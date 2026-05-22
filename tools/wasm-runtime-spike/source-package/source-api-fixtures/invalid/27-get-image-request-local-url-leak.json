@@ -1,0 +1,21 @@
+{
+  "type": "response",
+  "version": 1,
+  "ok": true,
+  "operation": "get_image_request",
+  "data": {
+    "imageRequest": {
+      "id": "image-request:fixture-page-1",
+      "url": "file:///data/app/private/page-1.jpg",
+      "method": "GET",
+      "headersRef": "headers:image:fixture-page-1",
+      "credentialsRef": "credentials:image:primary",
+      "sessionRef": "session:image:primary",
+      "cacheKey": "image-cache:fixture-page-1",
+      "requiresAuth": true
+    }
+  },
+  "hostHints": {
+    "network": false
+  }
+}
