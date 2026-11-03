@@ -1,13 +1,13 @@
 # Koma App Gap Plan vs Aidoku/Mihon
 
-> **历史 gap inventory。** 本文保留早期 lane 定义和验收思路，但基线、状态与脚本名可能过时；不能用本文的“已完成/进行中”关闭当前缺口。当前事实与队列以 [`CURRENT_STATUS.md`](CURRENT_STATUS.md) 为准。
+> **历史 gap inventory。** 本文保留早期 lane 定义和验收思路，但基线、状态与脚本名可能过时；不能用本文的“已完成/进行中”关闭当前缺口。当前事实与队列以 [`CURRENT_STATUS.md`](../CURRENT_STATUS.md) 为准。
 
 更新时间：2026-05-27
 基线：`master` / `1269199`
 
 ## 范围
 
-本计划只覆盖 Koma App 本体。漫画源生态不列为缺口：source index、source package、真实漫画源维护放在独立仓库 `/Users/honjow/git/source packages`，Koma App 侧只保留安装、信任、运行、设置、升级、错误恢复这些 host/runtime 能力。
+本计划只覆盖 Koma App 本体。漫画源生态不列为缺口：source index、source package、真实漫画源维护放在独立仓库 `/Users/honjow/git/koma-sources`，Koma App 侧只保留安装、信任、运行、设置、升级、错误恢复这些 host/runtime 能力。
 
 ## 当前判断
 
