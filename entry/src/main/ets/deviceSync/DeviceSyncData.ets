@@ -2,6 +2,21 @@ import { SyncEdit, SyncFact, SyncGroup, isSyncReplica, syncVisibleHeads, syncVis
 import { isSyncDigest, syncDigest } from './DeviceSyncWire'
 import { syncDefaultCaseFold } from './DeviceSyncCaseFold'
 
+/** Bulk projection is asynchronous but each synchronous chunk still shares the UI event loop. */
+export class SyncWorkSlice {
+  private deadline: number = Date.now() + 6
+
+  pause(): Promise<void> | undefined {
+    if (Date.now() < this.deadline) return undefined
+    return new Promise<void>((resolve: () => void): void => {
+      setTimeout((): void => {
+        this.deadline = Date.now() + 6
+        resolve()
+      }, 0)
+    })
+  }
+}
+
 // Digests of the legacy subscription address and record identifier.
 const LEGACY_CATALOG_ADDRESS_DIGEST = '90ae1cde12b3837a3c30bc2c5424d594dbdb147d318d6a369b8f5d6a3af18a91'
 const LEGACY_CATALOG_ID_DIGEST = 'b2430d7fcb1adb43911a1350f367c5b167a209bb92d7159ed9162d7043fb783d'
