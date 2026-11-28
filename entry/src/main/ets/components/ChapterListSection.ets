@@ -129,15 +129,15 @@ export struct ChapterListSection {
   }
 
   @Computed
-  private get sourceOrderDescending(): boolean {
-    return sourceCatalogDirection(this.chapters, this.sourceOrder) === 'newest_first'
+  private get catalogDirection(): SourceChapterOrder | undefined {
+    return sourceCatalogDirection(UIUtils.getTarget(this.chapters), this.sourceOrder)
   }
 
   @Computed
   private get defaultSortDirection(): ChapterSortDirection {
     // Match Mihon's newest-first list for a new work. Never guess a direction
     // for an undeclared legacy catalog; already saved preferences stay intact.
-    return sourceCatalogDirection(this.chapters, this.sourceOrder) === 'oldest_first'
+    return this.catalogDirection === 'oldest_first'
       ? ChapterSortDirection.REVERSE : ChapterSortDirection.FORWARD
   }
 
@@ -146,7 +146,7 @@ export struct ChapterListSection {
    * actual displayed chapters of existing preferences without a data migration.
    */
   private storageSortDirection(direction: ChapterSortDirection): ChapterSortDirection {
-    if (this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER || !this.sourceOrderDescending) return direction
+    if (this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER || this.catalogDirection !== 'newest_first') return direction
     return direction === ChapterSortDirection.FORWARD ? ChapterSortDirection.REVERSE : ChapterSortDirection.FORWARD
   }
 
@@ -187,7 +187,7 @@ export struct ChapterListSection {
     const filtered = this.filteredChapterList()
     if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER &&
       this.presentation.sortDirection === ChapterSortDirection.FORWARD) return filtered
-    const sorted = filtered === this.chapters ? filtered.slice() : filtered
+    const sorted = filtered === this.chapters ? UIUtils.getTarget(filtered).slice() : filtered
     if (this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER) {
       const policy: ChapterSortPolicy = {
         basis: this.presentation.sortBasis, locale: this.languageState.effectiveLocale || undefined,

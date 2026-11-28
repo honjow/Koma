@@ -367,6 +367,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onConfigurationUpdate(config: Configuration): void {
+    AppStrings.invalidateResources()
     if (config.colorMode !== undefined) connectAppearanceState().colorMode = config.colorMode
     this.publishLayoutWindowWidth()
   }

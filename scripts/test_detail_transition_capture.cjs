@@ -26,6 +26,7 @@ function fixture() {
           return states.get(key)
         } },
       }
+      if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace() {}, finishTrace() {} } }
       if (name === '../common/RouterHelper') return { RouterHelper: { getAppPathStack: () => stack } }
       if (name === '../common/Constants') return { RouteName: { MANGA_DETAIL: 'MangaDetailPage' } }
       if (name === '../theme/ThemeConstants') return { ThemeConstants: { RADIUS_COVER: 12, RADIUS_CARD: 16 } }

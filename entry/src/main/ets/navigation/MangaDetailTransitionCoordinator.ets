@@ -4,6 +4,7 @@ import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/
 import { image } from '@kit.ImageKit'
 import { FrameCallback, UIUtils, curves, display, window } from '@kit.ArkUI'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import {
   connectMangaDetailTransition,
   MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS,
@@ -586,6 +587,7 @@ export class MangaDetailTransitionCoordinator {
     sourceIsCurrent: () => boolean = (): boolean => true,
     refreshSourceLayout?: () => MangaDetailReturnLayout,
     sourceSurfaceStyle?: MangaDetailSourceSurfaceStyle,
+    warmDetail?: () => void,
   ): Promise<void> {
     if (MangaDetailTransitionCoordinator.opening) return
     const transition = connectMangaDetailTransition()
@@ -667,7 +669,15 @@ export class MangaDetailTransitionCoordinator {
           DiagnosticLogger.info('detail-transition', 'cover_snapshot_fallback', `${error}`)
         }
       } else if (mode === MangaDetailTransitionMode.COVER_EXPAND) selectedMode = MangaDetailTransitionMode.SEAMLESS
-      card = await uiContext.getComponentSnapshot().get(componentId, { waitUntilRenderFinished: true })
+      hiTraceMeter.startTrace('KomaDetailCardSnapshot', preparation)
+      try {
+        const snapshot = uiContext.getComponentSnapshot().get(componentId, { waitUntilRenderFinished: true })
+        // Catalog prefetch is optional. A failed read must leave this tap and snapshot usable.
+        try { warmDetail?.() } catch (_error) {}
+        card = await snapshot
+      } finally {
+        hiTraceMeter.finishTrace('KomaDetailCardSnapshot', preparation)
+      }
       if (!current()) { abort(); return }
       transition.coverSource = coverSource
       transition.refreshSourceLayout = refreshSourceLayout
@@ -691,7 +701,12 @@ export class MangaDetailTransitionCoordinator {
         await frame()
         if (!current()) { abort(); return }
       }
-      source = await uiContext.getComponentSnapshot().get(MANGA_DETAIL_ROOT_ID, { waitUntilRenderFinished: true })
+      hiTraceMeter.startTrace('KomaDetailRootSnapshot', preparation)
+      try {
+        source = await uiContext.getComponentSnapshot().get(MANGA_DETAIL_ROOT_ID, { waitUntilRenderFinished: true })
+      } finally {
+        hiTraceMeter.finishTrace('KomaDetailRootSnapshot', preparation)
+      }
       if (!current()) { abort(); return }
       // ArkUI V2 marks dirty in a microtask. Commit the actual collapsed surface before routing,
       // then commit each animation target inside its animateTo scope (official API22 applySync).
@@ -704,7 +719,12 @@ export class MangaDetailTransitionCoordinator {
       if (!current()) { abort(); return }
       MangaDetailTransitionCoordinator.opening = false
       dispatched = true
-      openDetail()
+      hiTraceMeter.startTrace('KomaDetailDispatchOpen', preparation)
+      try {
+        openDetail()
+      } finally {
+        hiTraceMeter.finishTrace('KomaDetailDispatchOpen', preparation)
+      }
       const token = transition.routeToken
       setTimeout((): void => {
         if (transition.routeToken === token && transition.pendingToken() !== undefined) transition.finishRouteContext()
@@ -850,7 +870,14 @@ export class MangaDetailTransitionCoordinator {
         }
         if (isPush) {
           // 详情布局就绪后再在独立帧边界启动转场，避免动画中重新挂载目录。
-          if (!await MangaDetailTransitionCoordinator.waitForDetailLayout(uiContext)) {
+          hiTraceMeter.startTrace('KomaDetailAwaitLayout', routeToken)
+          let layoutReady: boolean
+          try {
+            layoutReady = await MangaDetailTransitionCoordinator.waitForDetailLayout(uiContext)
+          } finally {
+            hiTraceMeter.finishTrace('KomaDetailAwaitLayout', routeToken)
+          }
+          if (!layoutReady) {
             if (current()) transition.finishRouteContext()
             finishProxy()
             return
@@ -1025,7 +1052,9 @@ export class MangaDetailTransitionCoordinator {
             }
             if (!current()) { finishProxy(); return }
             // The destination card and background are captured from the same projection.
+            hiTraceMeter.startTrace('KomaDetailRecaptureReturn', routeToken)
             MangaDetailTransitionCoordinator.refreshSourceGeometryForPop(uiContext, (success: boolean): void => {
+              hiTraceMeter.finishTrace('KomaDetailRecaptureReturn', routeToken)
               if (!current()) { finishProxy(); return }
               if (!success) {
                 transition.finishRouteContext()

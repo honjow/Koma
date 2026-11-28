@@ -109,11 +109,14 @@ export interface LibraryStore {
   shelfProgress(comic: Comic, progress?: ReadingProgress): ReadingProgress | undefined
   deferWorkSummaries(category: LibraryCategoryFilter, source: LibraryWorkSummaryReader): void
   readComicChapter(comicId: ComicId, chapterId: ChapterId): Chapter | undefined
+  listComicChapterSummaries(comic: Comic): Chapter[]
+  warmComicChapterSummaries(comicId: ComicId): void
   readComicChapterTitle(comicId: ComicId, chapterId?: ChapterId): string | undefined
   listComicChapterIds(comicId: ComicId): ChapterId[]
   listComicsChapterIds(comicIds: ComicId[]): Map<ComicId, ChapterId[]>
   deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
-    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[]): void
+    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
+    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void): void
   getComic(comicId: ComicId): Comic | undefined
   findByRemote(serverId: string, resourceId: string): Comic | undefined
   findBySourceManga(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
@@ -280,6 +283,8 @@ export class InMemoryLibraryStore implements LibraryStore {
   private readCatalog?: (comic: Comic, chapterId?: ChapterId) => Chapter[]
   private readChapterTitle?: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
   private readChapterIds?: (comicId: ComicId) => ChapterId[]
+  private readChapterSummaries?: (comic: Comic) => Chapter[]
+  private warmChapterSummaries?: (comic: Comic) => void
   private customCategories: Map<string, CustomLibraryCategory> = new Map<string, CustomLibraryCategory>()
   private categoryDisplayStrategies: Map<string, LibraryCategoryDisplayStrategy> = new Map<string, LibraryCategoryDisplayStrategy>()
 
@@ -399,6 +404,19 @@ export class InMemoryLibraryStore implements LibraryStore {
     return comic.chapters.find((chapter: Chapter): boolean => chapter.id === chapterId)
   }
 
+  /** Detail only needs chapter attributes. Leave page hydration to readers
+   * and operations that actually consume or persist the full catalog. */
+  listComicChapterSummaries(comic: Comic): Chapter[] {
+    if (comic.chapterCatalogDeferred !== true) return comic.chapters
+    return this.readChapterSummaries?.(comic) ?? this.getComic(comic.id)?.chapters ?? []
+  }
+
+  warmComicChapterSummaries(comicId: ComicId): void {
+    if (this.warmChapterSummaries === undefined) return
+    const comic = this.getComicSummary(comicId)
+    if (comic?.chapterCatalogDeferred === true) this.warmChapterSummaries(comic)
+  }
+
   readComicChapterTitle(comicId: ComicId, chapterId?: ChapterId): string | undefined {
     const comic = this.getComicSummary(comicId)
     if (comic === undefined) return undefined
@@ -449,10 +467,13 @@ export class InMemoryLibraryStore implements LibraryStore {
   /** A summary never replaces a stored catalog. Existing detail and full
    * snapshot consumers use getComic/listComics, which resolve the rows. */
   deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
-    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[]): void {
+    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
+    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void): void {
     this.readCatalog = read
     this.readChapterTitle = title
     this.readChapterIds = ids
+    this.readChapterSummaries = chapters
+    this.warmChapterSummaries = warmChapters
     for (const comic of this.comics.values()) comic.chapterCatalogDeferred = true
   }
 
@@ -819,6 +840,8 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.readCatalog = undefined
     this.readChapterTitle = undefined
     this.readChapterIds = undefined
+    this.readChapterSummaries = undefined
+    this.warmChapterSummaries = undefined
     this.replaceMihonImports([])
     this.smartCategories = []
     this.syncShelfMoves = []
