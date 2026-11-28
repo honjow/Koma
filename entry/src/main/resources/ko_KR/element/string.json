@@ -1306,6 +1306,10 @@
       "value": "그리드"
     },
     {
+      "name": "library_view_mode_cover_grid",
+      "value": "컴팩트 그리드"
+    },
+    {
       "name": "library_view_mode_list",
       "value": "리스트"
     },

@@ -53,9 +53,11 @@ import {
   LibraryFilterPreferences,
   LibraryFilterPreferenceChanges,
   LibraryFilterStore,
+  LIBRARY_VIEW_MODES,
   LibraryListDensity,
   LibraryGridSpacing,
   LibraryViewMode,
+  libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
 import {
   LibraryUpdateSummary,
@@ -729,10 +731,7 @@ export struct SettingsPage {
   }
 
   private libraryViewModeLabel(viewMode: LibraryViewMode): string {
-    if (viewMode === 'list') {
-      return this.t('library_view_mode_list')
-    }
-    return this.t('library_view_mode_grid')
+    return this.t(libraryViewModeLabelKey(viewMode))
   }
 
   private libraryListDensityLabel(listDensity: LibraryListDensity): string {
@@ -2782,8 +2781,10 @@ export struct SettingsPage {
           })
         }, (maxBytes: number) => `${maxBytes}`)
       } else if (row.key === 'library-view-mode') {
-        this.SelectionMenuItem(select, s('library_view_mode_grid'), this.libraryViewMode === 'grid', () => { this.saveLibraryViewMode('grid') })
-        this.SelectionMenuItem(select, s('library_view_mode_list'), this.libraryViewMode === 'list', () => { this.saveLibraryViewMode('list') })
+        ForEach(LIBRARY_VIEW_MODES, (mode: LibraryViewMode) => {
+          this.SelectionMenuItem(select, s(libraryViewModeLabelKey(mode)), this.libraryViewMode === mode,
+            () => { this.saveLibraryViewMode(mode) })
+        }, (mode: LibraryViewMode) => mode)
       } else if (row.key === 'list-density') {
         this.SelectionMenuItem(select, s('library_list_density_compact'), this.libraryListDensity === 'compact', () => { this.saveLibraryListDensity('compact') })
         this.SelectionMenuItem(select, s('common_standard'), this.libraryListDensity === 'standard', () => { this.saveLibraryListDensity('standard') })
