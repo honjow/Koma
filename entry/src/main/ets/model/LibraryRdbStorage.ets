@@ -453,6 +453,16 @@ export class LibraryRdbStorage {
     return readWorkCatalogs(this.store, where, args).get(comicId) ?? []
   }
 
+  readChapterSummaries(comicId: string): PersistedChapter[] {
+    return shelfChapters.read(this.store, 'comic_id = ?', [comicId]).map((row: ShelfChapterRow): PersistedChapter =>
+      row.chapter)
+  }
+
+  async readChapterSummariesAsync(comicId: string): Promise<PersistedChapter[]> {
+    const rows = await shelfChapters.readAsync(this.store, 'comic_id = ?', [comicId])
+    return rows.map((row: ShelfChapterRow): PersistedChapter => row.chapter)
+  }
+
   readChapterTitle(comicId: string, chapterId?: string): string | undefined {
     const where = chapterId === undefined ? 'comic_id = ?' : 'comic_id = ? AND chapter_id = ?'
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]

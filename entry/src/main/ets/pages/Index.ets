@@ -62,6 +62,7 @@ import {
 } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceIndexService } from '../sourceRuntime/SourceIndexService'
 import { common } from '@kit.AbilityKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { KomaReaderEntryStage, KomaReaderLabPage } from '../readerLab/KomaReaderLabPage'
 import { KomaReaderCatalogHost, KomaReaderChapterCatalogUpdate } from '../readerLab/KomaReaderCatalogHost'
 import { KomaReaderFailure } from '../readerLab/KomaReaderFailure'
@@ -458,6 +459,7 @@ struct Index {
   @Local private readerProgressRevision: number = 0
   @Local private readingPresentationChange?: ReadingPresentationChange = undefined
   @Local private libraryRevision: number = 0
+  @Local private shelfMihonLink?: ReadingPresentationChange = undefined
   private libraryPresentationPending: boolean = false
   private readingPresentationPending: boolean = false
   private pendingReadingComicIds?: string[]
@@ -914,6 +916,7 @@ struct Index {
   }
 
   private refreshLibrarySnapshot(): void {
+    this.shelfMihonLink = undefined
     this.libraryPresentationPending = true
     if (!this.isReaderRouteVisible()) this.publishDeferredReaderBackgroundPresentation()
     this.resumeAutomaticDownloadQueue()
@@ -937,14 +940,21 @@ struct Index {
     void this.languageState.effectiveLocale
     const candidates: Comic[] = []
     const positions = new Map<ComicId, ReadingProgress>()
-    const latest = this.readerSessionStore.latestMatchingProgress((progress: ReadingProgress): boolean => {
-      const comic = this.libraryStore.getComicSummary(progress.comicId)
-      if (comic === undefined || !showLibraryComic(comic, this.privateCategoryIds, scope)) return false
-      const saved = this.libraryStore.shelfProgress(comic, progress)
-      if (saved === undefined) return false
-      positions.set(comic.id, saved)
-      return true
-    })
+    const traceId = scope.length === 0 ? 0 : 1
+    hiTraceMeter.startTrace('KomaShelfFindResume', traceId)
+    let latest: ReadingProgress[]
+    try {
+      latest = this.readerSessionStore.latestMatchingProgress((progress: ReadingProgress): boolean => {
+        const comic = this.libraryStore.getComicSummary(progress.comicId)
+        if (comic === undefined || !showLibraryComic(comic, this.privateCategoryIds, scope)) return false
+        const saved = this.libraryStore.shelfProgress(comic, progress)
+        if (saved === undefined) return false
+        positions.set(comic.id, saved)
+        return true
+      })
+    } finally {
+      hiTraceMeter.finishTrace('KomaShelfFindResume', traceId)
+    }
     for (const progress of latest) {
       const comic = this.libraryStore.getComicSummary(progress.comicId)
       if (comic !== undefined) candidates.push(comic)
@@ -1001,8 +1011,9 @@ struct Index {
 
   private canShowResumeMiniBar(): boolean {
     // This device's bottom MiniBar preference is independent of the shelf card.
+    if (!this.appearanceState.showResumeMiniBar) return false
     const comicId = this.resumeMiniBarCard().comicId
-    return this.appearanceState.showResumeMiniBar && comicId.length > 0 && this.canOpenLibraryComic(comicId) &&
+    return comicId.length > 0 && this.canOpenLibraryComic(comicId) &&
       (this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
   }
 
@@ -3107,6 +3118,7 @@ struct Index {
   private loadLibraryChapterUpdateHistory(context: common.UIAbilityContext): void {
     void new LibraryUpdateResultStore(context).loadChapterUpdates()
       .then((): void => {
+        this.shelfMihonLink = undefined
         this.libraryPresentationPending = true
         if (!this.isReaderRouteVisible()) this.publishDeferredReaderBackgroundPresentation()
       })
@@ -3427,6 +3439,7 @@ struct Index {
       if (updated !== imported) {
         // The reader can open from the committed rows. Refresh the covered
         // list on its next appearance instead of rebuilding it during resume.
+        this.shelfMihonLink = undefined
         this.libraryPresentationPending = true
         this.queueReadingPresentation(updated.targetComicId === undefined ? [comicId] : [comicId, updated.targetComicId])
       }
@@ -4497,10 +4510,18 @@ struct Index {
               try {
                 const service = new MihonImportService(getContext(this) as common.UIAbilityContext, this.libraryStore)
                 if (!await service.linkOpenedCatalog(importedId, snapshot, fingerprint, isCurrent)) return false
-                // The detail reads the committed live stores. Reproject the
-                // covered shelf and history when the root becomes visible.
+                const targetId = this.libraryStore.getMihonImportWork(importedId)?.targetComicId
+                const changed = targetId === undefined ? undefined : [importedId, targetId]
+                // Publish the affected works when the shelf becomes visible.
+                // If another shelf change is pending, use the full projection.
+                if (!this.libraryPresentationPending) {
+                  this.shelfMihonLink = changed === undefined ? undefined :
+                    { revision: this.libraryRevision + 1, comicIds: changed }
+                } else {
+                  this.shelfMihonLink = undefined
+                }
                 this.libraryPresentationPending = true
-                this.queueReadingPresentation()
+                this.queueReadingPresentation(changed)
                 if (this.rootNavigation.visible) this.publishDeferredReaderBackgroundPresentation()
                 return true
               } catch (error) {
@@ -5525,6 +5546,7 @@ struct Index {
                 libraryStore: this.libraryStore,
                 libraryPreferencesRevision: this.libraryPreferencesRevision,
                 libraryRevision: this.libraryRevision,
+                shelfMihonLink: this.shelfMihonLink,
                 readerSessionStore: this.readerSessionStore,
                 readerProgressRevision: this.readerProgressRevision,
                 readingPresentationChange: this.readingPresentationChange,

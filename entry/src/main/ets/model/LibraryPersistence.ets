@@ -1111,12 +1111,43 @@ export class LibraryStorePersistenceService {
     if (saved === undefined) return
     validateLibraryStoreDocument(saved)
     hydrateLibraryStoreFromDocument(this.libraryStore, withLegacyLibraryCategories(saved))
+    let lastCatalogComic: Comic | undefined
+    let lastCatalogRevision: number = -1
+    let lastCatalog: Chapter[] = []
+    let catalogRequest: number = 0
+    const rememberCatalog = (comic: Comic, revision: number, rows: PersistedChapter[]): Chapter[] => {
+      const local = comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER
+      const mihon = comic.sourceRuntimeId?.startsWith('mihon:') === true
+      lastCatalog = rows.map((row: PersistedChapter): Chapter => hydrateChapter(row, mihon, local))
+      lastCatalogComic = comic
+      lastCatalogRevision = revision
+      return lastCatalog
+    }
     this.libraryStore.deferCatalogs((comic: Comic, chapterId?: ChapterId): Chapter[] =>
       database.readCatalog(comic.id, chapterId).map((row: PersistedChapter): Chapter =>
         hydrateChapter(row, comic.sourceRuntimeId?.startsWith('mihon:') === true,
           comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)),
       (id: ComicId, chapterId?: ChapterId): string | undefined => database.readChapterTitle(id, chapterId),
-      (id: ComicId): ChapterId[] => database.readChapterIds(id))
+      (id: ComicId): ChapterId[] => database.readChapterIds(id),
+      (comic: Comic): Chapter[] => {
+        const revision = database.currentWriteRevision()
+        if (lastCatalogComic === comic && lastCatalogRevision === revision) return lastCatalog
+        // Repeated detail visits reuse one projection. A write, a replaced
+        // work object or a shelf reload takes the current stored catalog.
+        catalogRequest += 1
+        return rememberCatalog(comic, revision, database.readChapterSummaries(comic.id))
+      }, (comic: Comic): void => {
+        const revision = database.currentWriteRevision()
+        if (lastCatalogComic === comic && lastCatalogRevision === revision) return
+        const request = ++catalogRequest
+        void database.readChapterSummariesAsync(comic.id).then((rows: PersistedChapter[]): void => {
+          if (request === catalogRequest && revision === database.currentWriteRevision()) {
+            rememberCatalog(comic, revision, rows)
+          }
+        }).catch((): void => {
+          // The detail can still use the usual read if this prefetch fails.
+        })
+      })
     const summarize = (row: PersistedComic): Comic => {
       const comic = hydrateComic(row)
       comic.chapterCatalogDeferred = true

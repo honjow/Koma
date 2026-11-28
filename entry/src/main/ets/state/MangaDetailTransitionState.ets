@@ -468,6 +468,15 @@ export class MangaDetailTransitionState {
     this.sourceComponentId = componentId
   }
 
+  retargetSourceCardForReturn(from: string, to: string): boolean {
+    if (!this.eligible || this.phase !== MangaDetailTransitionPhase.OPEN || this.sourceComponentId !== from) {
+      return false
+    }
+    this.sourceComponentId = to
+    this.sourceCoverComponentId = `${to}-cover`
+    return true
+  }
+
   beginSourceRecapture(): string {
     if (
       !this.eligible ||

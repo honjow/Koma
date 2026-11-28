@@ -31,6 +31,30 @@ function sourceModules(state = { effectiveLocale: 'zh-HK' }, extra = {}) {
   }
 }
 
+test('app strings share resource reads and reload after language or system configuration changes', () => {
+  const state = { effectiveLocale: 'zh-Hans' }
+  const { AppStrings } = sourceModules(state)('i18n/AppStrings.ets')
+  let reads = 0
+  let systemText = '书架'
+  const context = { resourceManager: {
+    getStringByNameSync() { reads += 1; return systemText },
+    getOverrideConfiguration: () => ({}),
+    getOverrideResourceManager: config => ({ getStringByNameSync: () => `${config.locale} Shelf` }),
+  } }
+  AppStrings.init(context)
+  assert.equal(AppStrings.get('library'), '书架')
+  assert.equal(AppStrings.get('library'), '书架')
+  assert.equal(reads, 1)
+  AppStrings.setOverrideLocale('en-US')
+  state.effectiveLocale = 'en-US'
+  assert.equal(AppStrings.get('library'), 'en-US Shelf')
+  AppStrings.setOverrideLocale('')
+  assert.equal(AppStrings.get('library'), '书架')
+  systemText = '書架'
+  AppStrings.invalidateResources()
+  assert.equal(AppStrings.get('library'), '書架')
+})
+
 test('static presentation resolves script/default per key, tolerates bad optional translations and keeps auth identity', () => {
   const load = sourceModules({}, { '@kit.ArkTS': { url: { URL } } })
   const { normalizeSourcePresentation: normalize, resolveSourcePresentationText: resolve } =

@@ -14,9 +14,10 @@ import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryLi
 import { MangaStatusBadge } from '../components/MangaStatusBadge'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { common } from '@kit.AbilityKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
-import { FrameCallback, SymbolGlyphModifier } from '@kit.ArkUI'
+import { FrameCallback, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { KomaMenuController, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo } from '../components/ComicCoverCard'
 import { PullRefresh, PullRefreshController } from '../components/PullRefresh'
@@ -355,6 +356,7 @@ export struct LibraryPage {
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param libraryRevision: number = 0
+  @Param shelfMihonLink?: ReadingPresentationChange = undefined
   @Param libraryPreferencesRevision: number = 0
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
   @Param readerProgressRevision: number = 0
@@ -374,6 +376,7 @@ export struct LibraryPage {
   private shelfCategoryProjection?: LibraryCategoryProjection
   private displayedLibraryStore?: LibraryStore
   private displayedLibraryRevision: number = -1
+  private displayedCategory?: LibraryCategoryFilter = undefined
   private displayedProgressRevision: number = -1
   private displayedReadingProgress = new Map<ComicId, ReadingProgress>()
   private displayedSessionStore?: ReaderSessionStore
@@ -545,7 +548,12 @@ export struct LibraryPage {
       if (this.displayedProgressRevision === this.readerProgressRevision) return
       if (this.applyWorkReadingChange()) return
     }
-    this.refreshDisplayedSnapshotFromStore()
+    hiTraceMeter.startTrace('KomaShelfProjection', this.libraryRevision)
+    try {
+      this.refreshDisplayedSnapshotFromStore(true)
+    } finally {
+      hiTraceMeter.finishTrace('KomaShelfProjection', this.libraryRevision)
+    }
   }
 
   /** Progress alone changes neither category membership nor static filters. */
@@ -631,14 +639,28 @@ export struct LibraryPage {
     if (this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
   }
 
-  private refreshDisplayedSnapshotFromStore(): void {
+  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false): void {
     const category = this.validCategoryFilter()
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
     const scoped = this.libraryStore.listShelfSummaries(category)
-    this.prepareShelfReadingFacts(scoped)
-    // Normal categories only need their members' positions. The full view and
-    // smart categories deliberately use all work summaries.
+    const link = this.shelfMihonLink
+    const reading = this.readingPresentationChange
+    const scopedLink = allowRemovalProjection && link?.revision === this.libraryRevision &&
+      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === category &&
+      this.displayedLibraryStore === this.libraryStore && this.displayedSessionStore === this.readerSessionStore &&
+      (this.displayedProgressRevision === this.readerProgressRevision ||
+        (this.displayedProgressRevision + 1 === this.readerProgressRevision && reading?.revision === this.readerProgressRevision &&
+          reading.comicIds.every((id: ComicId): boolean => link.comicIds.includes(id))))
+    // The link refreshes the two works' catalogs and positions in a single
+    // commit. Keep reading facts for other works from the existing projection.
+    const changed = scopedLink ? scoped.filter((comic: Comic): boolean => link.comicIds.includes(comic.id)) : scoped
+    hiTraceMeter.startTrace('KomaShelfReadingFacts', changed.length)
+    try {
+      this.prepareShelfReadingFacts(changed)
+    } finally {
+      hiTraceMeter.finishTrace('KomaShelfReadingFacts', changed.length)
+    }
     const positions = this.readerSessionStore.shelfPositions(scoped.map((comic: Comic): ComicId => comic.id))
     const nextComics = this.orderedCategoryComics(category, positions)
     const privateIds = this.privateCategoryIds
@@ -657,6 +679,7 @@ export struct LibraryPage {
       this.filterAvailabilityComics(this.filterPreciseSourceComics(scopedComics)))
     this.displayedLibraryStore = this.libraryStore
     this.displayedLibraryRevision = this.libraryRevision
+    this.displayedCategory = category
     this.displayedProgressRevision = this.readerProgressRevision
     this.displayedReadingProgress = positions
     this.displayedSessionStore = this.readerSessionStore
@@ -1666,9 +1689,11 @@ export struct LibraryPage {
       }, this.detailTransitionScope, `${sourceId}-cover`, this.detailTransitionCoverSource(comicId),
         (): boolean => this.active && this.rootNavigation.visible && !this.selectionMode &&
           this.viewMode === viewMode && this.filterPreferencesMutationRevision === filterRevision &&
-          this.displayedRevision === displayedRevision && this.displayedCards.some((comic: ComicCoverInfo): boolean => comic.id === comicId),
+          this.displayedRevision === displayedRevision &&
+          UIUtils.getTarget(this.displayedComics).some((comic: Comic): boolean => comic.id === comicId),
         (): MangaDetailReturnLayout => this.prepareDetailReturnLayout(comicId, viewMode, displayedRevision),
-        viewMode === 'list' ? { radius: ThemeConstants.LIST_ROW_RADIUS, background: ThemeConstants.CARD } : undefined)
+        viewMode === 'list' ? { radius: ThemeConstants.LIST_ROW_RADIUS, background: ThemeConstants.CARD } : undefined,
+        (): void => { this.libraryStore.warmComicChapterSummaries(comicId) })
     }
   }
 
@@ -1683,7 +1708,17 @@ export struct LibraryPage {
       this.syncDisplayedSnapshot()
     }
     if (this.displayedRevision === openedRevision) return MangaDetailReturnLayout.UNCHANGED
-    const destinationIndex = this.displayedComics.findIndex((comic: Comic): boolean => comic.id === comicId)
+    let destinationId = comicId
+    let destinationIndex = this.displayedComics.findIndex((comic: Comic): boolean => comic.id === destinationId)
+    if (destinationIndex < 0 && comicId.startsWith('mihon:') && this.viewMode === viewMode) {
+      // Opening an imported placeholder can commit its online replacement
+      // while the shelf is covered. Only use that saved link as a successor.
+      const linkedId = this.libraryStore.getMihonImportWork(comicId)?.targetComicId
+      if (linkedId !== undefined) {
+        destinationId = linkedId
+        destinationIndex = this.displayedComics.findIndex((comic: Comic): boolean => comic.id === destinationId)
+      }
+    }
     if (destinationIndex < 0) return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
     if (before !== this.displayedComics && this.viewMode === viewMode) {
       const sourceIndex = before.findIndex((comic: Comic): boolean => comic.id === comicId)
@@ -1698,6 +1733,13 @@ export struct LibraryPage {
           // If the list is rebuilding, measure its actual destination after layout.
         }
       }
+    }
+    if (destinationId !== comicId) {
+      const layout = viewMode === 'list' ? 'list' : 'grid'
+      const from = this.detailCardId(layout, comicId)
+      const to = this.detailCardId(layout, destinationId)
+      if (this.detailTransition.sourceComponentId !== to &&
+        !this.detailTransition.retargetSourceCardForReturn(from, to)) return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
     }
     return MangaDetailReturnLayout.CHANGED
   }

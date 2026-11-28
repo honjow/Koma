@@ -39,13 +39,21 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import { ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
 import { openUserDataDatabase } from './UserDataDatabase'
 
-export interface ChapterReadingState {
+export interface ChapterReadingFlags {
+  isRead: boolean
+  bookmarked?: boolean
+}
+
+interface RecentChapterDisplayFlags {
+  comicId: ComicId
+  flags: Map<ChapterId, ChapterReadingFlags>
+}
+
+export interface ChapterReadingState extends ChapterReadingFlags {
   comicId: ComicId
   chapterId: ChapterId
   sourceIdentity?: SyncReadingSource
   position?: ReadingProgress
-  isRead: boolean
-  bookmarked?: boolean
   updatedAt: number
 }
 
@@ -1039,6 +1047,11 @@ export abstract class ReaderSessionStore {
 
   prepareWorkChapterStates(_comicId: ComicId): void {}
 
+  chapterDisplayFlags(comicId: ComicId): (chapterId: ChapterId) => ChapterReadingFlags | undefined {
+    return (chapterId: ChapterId): ChapterReadingFlags | undefined =>
+      this.chapterStates.get(chapterStateKey(comicId, chapterId))
+  }
+
   listChapterStates(comicId?: ComicId): ChapterReadingState[] {
     const states = Array.from(this.chapterStates.values())
     return comicId === undefined ? states : states.filter((state: ChapterReadingState): boolean => state.comicId === comicId)
@@ -1251,6 +1264,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly pendingSourceHistory: Set<ComicId> = new Set<ComicId>()
   private readonly shelfFacts = new Map<ComicId, ShelfChapterFacts>()
   private deferredChapterDatabase?: ReaderRdbStorage
+  private recentChapterDisplayFlags?: RecentChapterDisplayFlags
   private readonly loadedChapterWorks = new Set<ComicId>()
   private readonly missingChapters = new Set<string>()
   private cloudChaptersReady: boolean = false
@@ -1321,6 +1335,17 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (database === undefined || this.loadedChapterWorks.has(comicId)) return
     this.loadChapterRows(database.readChapters(comicId))
     this.loadedChapterWorks.add(comicId)
+  }
+
+  chapterDisplayFlags(comicId: ComicId): (chapterId: ChapterId) => ChapterReadingFlags | undefined {
+    const live = super.chapterDisplayFlags(comicId)
+    const database = this.deferredChapterDatabase
+    if (database === undefined || this.loadedChapterWorks.has(comicId)) return live
+    if (this.recentChapterDisplayFlags?.comicId !== comicId) {
+      this.recentChapterDisplayFlags = { comicId, flags: database.readChapterDisplayFlags(comicId) }
+    }
+    const persisted = this.recentChapterDisplayFlags.flags
+    return (chapterId: ChapterId): ChapterReadingFlags | undefined => live(chapterId) ?? persisted.get(chapterId)
   }
 
   listChapterStates(comicId?: ComicId): ChapterReadingState[] {
@@ -1438,6 +1463,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   private applyCommittedReadingRows(comicIds: string[], snapshot: ReaderSessionDocumentSnapshot): void {
+    if (this.recentChapterDisplayFlags !== undefined && comicIds.includes(this.recentChapterDisplayFlags.comicId)) {
+      this.recentChapterDisplayFlags = undefined
+    }
     for (const id of comicIds) {
       this.queriedPositions.add(id)
       this.queriedSourceHistory.add(id)
@@ -1455,6 +1483,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.prepareSyncOutbox()
     this.resetReadingCoverage()
     this.deferredChapterDatabase = undefined
+    this.recentChapterDisplayFlags = undefined
     this.loadedChapterWorks.clear()
     this.missingChapters.clear()
     this.shelfFacts.clear()
@@ -1492,6 +1521,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // Finish loading before retiring the old snapshot or its pending write.
     if (replace) {
       this.shelfFacts.clear()
+      this.recentChapterDisplayFlags = undefined
       if (this.persistTimerId >= 0) clearTimeout(this.persistTimerId)
       this.persistTimerId = -1
       this.persistPending = false

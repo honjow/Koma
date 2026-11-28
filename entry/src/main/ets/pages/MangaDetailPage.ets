@@ -45,6 +45,7 @@ import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { repairLocalEpubCover } from '../import/EpubArchiveReader'
+import { isEpubArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
 import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, UIUtils } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
@@ -795,8 +796,8 @@ export struct MangaDetailPage {
     this.chrome.linkShareBusy = this.linkShareBusy
     this.chrome.localRefreshAvailable = actionsAvailable && this.canCheckLocalLibraryRefresh()
     this.chrome.localMetadataAvailable = actionsAvailable && this.canEditLocalMetadata()
-    this.chrome.migrationAvailable = actionsAvailable && canMigrateLibraryComic(this.libraryStore?.getComic(this.currentComicId()))
-    const comic = this.libraryStore?.getComic(this.currentComicId())
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
+    this.chrome.migrationAvailable = actionsAvailable && canMigrateLibraryComic(comic)
     this.personalNotes = comic?.personalNotes ?? ''
     this.chrome.personalDataAvailable = actionsAvailable && comic !== undefined
     this.chrome.coverActionsAvailable = actionsAvailable && comic !== undefined && !chapterPagesAreLocalOffline(comic.sourceKind)
@@ -1014,20 +1015,22 @@ export struct MangaDetailPage {
   /** An EPUB may have been upgraded while this detail route was covered by
    * Reader. Refresh only when its stored chapter catalog actually changed. */
   private refreshLocalEpubChapterProjection(): void {
-    const comic = this.libraryStore?.getComic(this.currentComicId())
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     if (comic?.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE || comic.localImportOrigin?.epubOrderRevision !== 1) return
-    const changed = comic.chapters.length !== this.chapters.length || comic.chapters.some((chapter: Chapter, index: number): boolean =>
+    const chapters = this.detailChapterItems(comic)
+    const changed = chapters.length !== this.chapters.length || chapters.some((chapter: MangaChapterItem, index: number): boolean =>
       this.chapters[index]?.id !== chapter.id || this.chapters[index]?.pageCount !== chapter.pageCount)
     if (!changed) return
     this.manga = mangaDetailFromComic(comic, this.sourceRegistry)
-    this.chapters = this.decorateChapterStates(comic.chapters.map((chapter: Chapter): MangaChapterItem =>
-      mangaChapterItemFromComicChapter(chapter, comic.sourceKind)))
+    this.chapters = this.decorateChapterStates(chapters)
   }
 
   private decorateChapterStates(chapters: MangaChapterItem[], downloadSnapshot?: OfflineDownloadQueueSnapshot): MangaChapterItem[] {
     if (chapters.length === 0) return chapters
     const comicId = this.currentComicId()
-    this.readerSessionStore.prepareWorkChapterStates(comicId)
+    hiTraceMeter.startTrace('KomaDetailChapterFlags', 0)
+    const chapterFlags = this.readerSessionStore.chapterDisplayFlags(comicId)
+    hiTraceMeter.finishTrace('KomaDetailChapterFlags', 0)
     const summaries = new Map<string, OfflineDownloadQueueEntry>()
     let wait: OfflineDownloadWaitReason | undefined
     let downloadRuntimeKey: string = ''
@@ -1045,10 +1048,10 @@ export struct MangaDetailPage {
     } finally {
       hiTraceMeter.finishTrace('KomaDetailQueueSnapshot', 0)
     }
-    const comic = this.libraryStore?.getComic(comicId)
+    const comic = this.libraryStore?.getComicSummary(comicId)
     const localOffline = comic !== undefined && chapterPagesAreLocalOffline(comic.sourceKind)
     return chapters.map((chapter: MangaChapterItem): MangaChapterItem => {
-      const reading = this.readerSessionStore.chapterReadingState(comicId, chapter.id)
+      const reading = chapterFlags(chapter.id)
       const isRead = reading?.isRead === true
       const isBookmarked = reading?.bookmarked === true
       const summary = summaries.get(chapter.id)
@@ -1132,6 +1135,8 @@ export struct MangaDetailPage {
   private async refreshLocalEpubCover(comicId: string): Promise<void> {
     const library = this.libraryStore
     const persistence = this.libraryPersistenceService
+    const summary = library?.getComicSummary(comicId)
+    if (summary?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && !isEpubArchivePath(summary.sourcePath)) return
     const comic = library?.getComic(comicId)
     if (comic === undefined || library === undefined || persistence === undefined ||
       (comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER)) return
@@ -1175,7 +1180,7 @@ export struct MangaDetailPage {
   }
 
   private loadLocalOrMissingManga(mangaId?: string): void {
-    const stored = mangaId === undefined ? undefined : this.libraryStore?.getComic(mangaId)
+    const stored = mangaId === undefined ? undefined : this.libraryStore?.getComicSummary(mangaId)
     const pending = stored === undefined && mangaId?.startsWith('mihon:') ?
       this.libraryStore?.readMihonImport(mangaId) : undefined
     const comic = stored ?? (pending === undefined ? undefined : mihonPlaceholder(pending))
@@ -1194,9 +1199,7 @@ export struct MangaDetailPage {
     }
     this.activeLibraryComicId = comic.id
     this.manga = mangaDetailFromComic(comic, this.sourceRegistry)
-    this.chapters = this.decorateChapterStates(
-      comic.chapters.map((chapter: Chapter): MangaChapterItem => mangaChapterItemFromComicChapter(chapter, comic.sourceKind))
-    )
+    this.chapters = this.decorateChapterStates(this.detailChapterItems(comic))
     this.isInLibrary = stored !== undefined
     this.sourceDetailDataResolved = true
     this.sourceDetailContentState = SourceDetailContentState.LOCAL
@@ -1205,7 +1208,7 @@ export struct MangaDetailPage {
   }
 
   private canEditLocalMetadata(): boolean {
-    const comic = this.libraryStore?.getComic(this.currentComicId())
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     return comic !== undefined &&
       (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)
   }
@@ -1561,12 +1564,12 @@ export struct MangaDetailPage {
   }
 
   private hasCompleteSavedSourceCatalog(sourceId: string, mangaId: string): boolean {
-    const comic = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId))
+    const comic = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId), true)
     const metadata = comic?.sourceMetadata
     const ids = metadata?.sharedChapterIds
     if (comic === undefined || ids === undefined || ids.length === 0 ||
       metadata?.settingsFingerprint !== this.sourceDetailSettingsFingerprint) return false
-    const localIds = new Set<string>(comic.chapters.map((chapter: Chapter): string => chapter.id))
+    const localIds = new Set<string>(this.libraryStore?.listComicChapterIds(comic.id) ?? [])
     return ids.every((id: string): boolean => localIds.has(id))
   }
 
@@ -1577,7 +1580,7 @@ export struct MangaDetailPage {
       return
     }
     const comicId = this.sourceComicId(sourceId, mangaId)
-    const libraryComic = this.findSourceRuntimeComic(sourceId, mangaId, comicId)
+    const libraryComic = this.findSourceRuntimeComic(sourceId, mangaId, comicId, true)
     const lookup = this.sourceRegistry.lookup(sourceId)
     const previousFingerprint = this.sourceDetailSettingsFingerprint
     try {
@@ -1591,8 +1594,7 @@ export struct MangaDetailPage {
       this.manga = cached.detail
       if (libraryComic?.customCoverUri) this.manga.coverUrl = libraryComic.customCoverUri
       this.manga.isInLibrary = libraryComic !== undefined
-      const stored = libraryComic?.chapters.map((ch: Chapter): MangaChapterItem =>
-        mangaChapterItemFromComicChapter(ch, libraryComic.sourceKind)) ?? []
+      const stored = libraryComic === undefined ? [] : this.detailChapterItems(libraryComic)
       this.chapters = this.decorateChapterStates(sourceChapterDisplayRows(cached.chapters, stored, cached.excludedChapterIds))
       this.appliedReadingStateRevision = this.readerProgressRevision
       this.manga.chapterCount = this.chapters.length
@@ -1622,8 +1624,7 @@ export struct MangaDetailPage {
           DiagnosticLogger.exception('persistence', 'source_detail_settings_read_failed', error as Error)
         }
       }
-      const stored = libraryComic.chapters.map((ch: Chapter): MangaChapterItem =>
-        mangaChapterItemFromComicChapter(ch, libraryComic.sourceKind))
+      const stored = this.detailChapterItems(libraryComic)
       // The shared IDs provide source order, but synced IDs alone are not
       // usable rows. Keep locally retained chapters available after that order.
       const storedById = new Map<string, MangaChapterItem>(stored.map((row): [string, MangaChapterItem] => [row.id, row]))
@@ -1917,19 +1918,17 @@ export struct MangaDetailPage {
   private sourceMangaRouteUrl(sourceId: string, mangaId: string): string | undefined {
     const current = this.manga
     const initial = this.validInitialRouteManga(sourceId, mangaId)
-    const stored = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId))
+    const currentRoute = current?.sourceId === sourceId && current?.id === mangaId ? current.url : undefined
+    for (const value of [currentRoute, initial?.url]) {
+      const route = value?.trim()
+      if (route !== undefined && (route.startsWith('https://') || route.startsWith('http://'))) return route
+    }
+    const stored = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId), true)
     // A direct shelf lookup can return another owner. Only its matching source/work may supply a route.
     const storedRoute = stored?.sourceRuntimeId === sourceId && stored?.remoteResourceId === mangaId
-      ? stored.sourcePath : undefined
-    const currentRoute = current?.sourceId === sourceId && current?.id === mangaId ? current.url : undefined
-    const routes: Array<string | undefined> = [currentRoute, initial?.url, storedRoute]
-    for (let index = 0; index < routes.length; index += 1) {
-      const route = routes[index]?.trim()
-      if (route !== undefined && (route.startsWith('https://') || route.startsWith('http://'))) {
-        return route
-      }
-    }
-    return undefined
+      ? stored.sourcePath?.trim() : undefined
+    return storedRoute !== undefined && (storedRoute.startsWith('https://') || storedRoute.startsWith('http://')) ?
+      storedRoute : undefined
   }
 
   private firstRouteDetailText(values: Array<string | undefined>): string | undefined {
@@ -2060,8 +2059,18 @@ export struct MangaDetailPage {
     )
   }
 
-  private findSourceRuntimeComic(sourceId: string, mangaId: string, comicId: string): Comic | undefined {
-    const direct = this.libraryStore?.getComic(comicId)
+  private detailChapterItems(comic: Comic): MangaChapterItem[] {
+    hiTraceMeter.startTrace('KomaDetailCatalogProjection', 0)
+    try {
+      const chapters = this.libraryStore?.listComicChapterSummaries(comic) ?? comic.chapters
+      return chapters.map((chapter: Chapter): MangaChapterItem => mangaChapterItemFromComicChapter(chapter, comic.sourceKind))
+    } finally {
+      hiTraceMeter.finishTrace('KomaDetailCatalogProjection', 0)
+    }
+  }
+
+  private findSourceRuntimeComic(sourceId: string, mangaId: string, comicId: string, summaryOnly: boolean = false): Comic | undefined {
+    const direct = summaryOnly ? this.libraryStore?.getComicSummary(comicId) : this.libraryStore?.getComic(comicId)
     if (direct !== undefined) {
       return direct
     }
@@ -2085,8 +2094,14 @@ export struct MangaDetailPage {
     // Follow a newly selected basis before its asynchronous preference flush.
     void this.chapterPresentation.sortBasis
     const comicId = this.currentComicId()
-    return firstReaderChapter(this.readingChaptersValue, sourceChapterOrderFor(this.manga?.sourceId),
-      (id: string): boolean => this.readerSessionStore.isChapterRead(comicId, id), chapterReadingSortFor(comicId))?.id
+    const chapters = this.readingChaptersValue
+    // The current display rows already carry these flags. Reuse them so
+    // choosing the start chapter cannot query the database once per row.
+    const read = new Set<string>(UIUtils.getTarget(chapters)
+      .filter((chapter: MangaChapterItem): boolean => chapter.isRead)
+      .map((chapter: MangaChapterItem): string => chapter.id))
+    return firstReaderChapter(chapters, sourceChapterOrderFor(this.manga?.sourceId),
+      (id: string): boolean => read.has(id), chapterReadingSortFor(comicId))?.id
   }
 
   private firstUnreadChapterId(): string | undefined {
@@ -2095,9 +2110,11 @@ export struct MangaDetailPage {
 
   private currentReadingProgress(): ReadingProgress | undefined {
     void this.readerProgressRevision
-    const comic = this.libraryStore?.getComic(this.currentComicId())
-    return comic === undefined ? this.readerSessionStore.getProgress(this.currentComicId()) :
-      this.readerSessionStore.getComicProgress(comic)
+    const id = this.currentComicId()
+    const progress = this.readerSessionStore.getProgress(id)
+    const library = this.libraryStore
+    const comic = library?.getComicSummary(id)
+    return library === undefined || comic === undefined ? progress : library.shelfProgress(comic, progress)
   }
 
   @Computed
@@ -2457,7 +2474,7 @@ export struct MangaDetailPage {
   }
 
   private canCheckLocalLibraryRefresh(): boolean {
-    const comic = this.libraryStore?.getComic(this.currentComicId())
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     return comic !== undefined &&
       (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE ||
         (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && canRescanLocalLibraryFolder()))
@@ -3046,8 +3063,9 @@ export struct MangaDetailPage {
 
   private localTrackerReadingProgress(): ReadingProgress | undefined {
     const comicId = this.currentComicId()
+    const chapterFlags = this.readerSessionStore.chapterDisplayFlags(comicId)
     const markedIds = this.chapters.filter((chapter: MangaChapterItem): boolean =>
-      this.readerSessionStore.isChapterRead(comicId, chapter.id)).map((chapter: MangaChapterItem): string => chapter.id)
+      chapterFlags(chapter.id)?.isRead === true).map((chapter: MangaChapterItem): string => chapter.id)
     // Resume location and completed chapters are stored independently.
     return this.latestTrackableMarkedReadProgress(markedIds) ?? this.currentReadingProgress()
   }
@@ -3112,7 +3130,8 @@ export struct MangaDetailPage {
           const number = chapter.chapterNumber
           return count > 0 && number !== undefined && Number.isFinite(number) && number > 0 && number <= count
         }).map((chapter: MangaChapterItem): string => chapter.id)
-        const targetIds = matchingIds.filter((id: string): boolean => !this.readerSessionStore.isChapterRead(comicId, id))
+        const chapterFlags = this.readerSessionStore.chapterDisplayFlags(comicId)
+        const targetIds = matchingIds.filter((id: string): boolean => chapterFlags(id)?.isRead !== true)
         if (targetIds.length === 0) {
           this.showToast(s(count <= 0 ? 'manga_detail_tracker_pull_empty' :
             matchingIds.length === 0 ? 'manga_detail_tracker_pull_no_match' : 'manga_detail_tracker_pull_up_to_date'))
@@ -3178,7 +3197,7 @@ export struct MangaDetailPage {
 
   private visibleCoverUrl(manga: MangaDetail): string {
     void this.libraryRevision
-    const comic = this.libraryStore?.getComic(this.currentComicId())
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     // #362: a collected work has one display owner. Route previews and cached
     // source details must not override the shelf's newer base or user cover.
     if (comic !== undefined) return comicDisplayCover(comic) ?? ''
@@ -4115,8 +4134,8 @@ export struct MangaDetailPage {
               objectFit: ImageFit.Cover,
               sourceRuntimeId: this.manga.sourceId ?? '',
               sourceImageId: this.manga.sourceImageId ?? this.manga.id,
-              sourceKind: this.libraryStore?.getComic(this.currentComicId())?.sourceKind,
-              remoteServerId: this.libraryStore?.getComic(this.currentComicId())?.remoteServerId ?? '',
+              sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
+              remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
               sourceMangaUrl: this.manga.url ?? '',
             })
           }
@@ -4175,8 +4194,8 @@ export struct MangaDetailPage {
         transitionCoverId: this.transitionCoverId,
         manga: this.displayedManga(this.manga),
         showChapterCount: this.shouldShowChapterCount(),
-        sourceKind: this.libraryStore?.getComic(this.currentComicId())?.sourceKind,
-        remoteServerId: this.libraryStore?.getComic(this.currentComicId())?.remoteServerId ?? '',
+        sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
+        remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
         sourceUnavailable: this.missingSourceName.length > 0,
         onTitleClick: (): void => {
           const title = this.manga?.title.trim() ?? ''

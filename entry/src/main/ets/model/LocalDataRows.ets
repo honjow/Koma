@@ -117,6 +117,11 @@ export class LocalDataRows<T> {
     return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode)
   }
 
+  async readAsync(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[]): Promise<T[]> {
+    const rows = await store.querySql(this.select + ' WHERE ' + filter + this.orderBy, args)
+    return collectLocalRows(rows, this.decode)
+  }
+
   /** A scheduler consumes the first eligible row in live storage order. */
   find(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[],
     predicate: (row: T) => boolean): T | undefined {

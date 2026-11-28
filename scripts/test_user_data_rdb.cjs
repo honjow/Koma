@@ -105,7 +105,9 @@ test('cold reading reads scoped positions and saves before loading history witho
       chapterId: 'c1', edits: [{ key: 'bookmark', kind: 'set', value: 'true', observed: [] }] }
     const initial = { progress: [position('keep', 2), position('tie', 2),
       ...Array.from({ length: 33 }, (_, i) => position('hidden-' + i, 10 + i))],
-      chapters: [], sourceHistory: [], readingSessions: [savedSession], syncActions: [action],
+      chapters: [{ comicId: 'display', chapterId: 'c1', isRead: true, bookmarked: true,
+        position: position('display', 4), updatedAt: 4 }],
+      sourceHistory: [], readingSessions: [savedSession], syncActions: [action],
       remoteHistory: [remote, { ...remote, comicId: 'webdav:server:unrelated' }] }
     await reader.migrate(initial)
     queries.length = 0
@@ -116,6 +118,11 @@ test('cold reading reads scoped positions and saves before loading history witho
       saveSnapshot: (snapshot, turns) => reader.save(snapshot, turns),
     })
     assert.deepEqual(queries, [])
+    assert.deepEqual(session.chapterDisplayFlags('display')('c1'), { isRead: true, bookmarked: true })
+    const afterFlags = queries.length
+    assert.equal(session.chapterDisplayFlags('display')('c1').bookmarked, true)
+    assert.equal(queries.length, afterFlags)
+    assert.deepEqual(plain(session.listChapterStates('display')[0].position), position('display', 4))
     assert.deepEqual([...session.shelfPositions(['keep', 'absent']).values()], [reader.readPositions(['keep'])[0]])
     assert.deepEqual(session.latestMatchingProgress(row => !row.comicId.startsWith('hidden-'))
       .map(row => row.comicId).sort(), ['keep', 'tie'])

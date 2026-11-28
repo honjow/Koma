@@ -1,12 +1,12 @@
 import { relationalStore } from '@kit.ArkData'
 import type { ReadingProgress } from './ComicModels'
-import type { ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+import type { ChapterReadingFlags, ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
-import { collectLocalRows } from './LocalDataRows'
+import { booleanColumn, collectLocalRows } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
 import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
@@ -213,6 +213,21 @@ export class ReaderRdbStorage {
     if (comicId === undefined) return readerChapterStates.read(this.store)
     if (chapterId === undefined) return readerChapterStates.read(this.store, 'comic_id = ?', [comicId])
     return readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?', [comicId, chapterId])
+  }
+
+  readChapterDisplayFlags(comicId: string): Map<string, ChapterReadingFlags> {
+    // Match the ordered merge in readChapters, without materializing saved positions.
+    const rows = this.store.querySqlSync('SELECT chapter_id, is_read, bookmarked FROM reader_chapter_states_all ' +
+      'WHERE comic_id = ? ORDER BY storage_order, comic_id', [comicId])
+    const flags = new Map<string, ChapterReadingFlags>()
+    try {
+      while (rows.goToNextRow()) {
+        flags.set(rows.getString(0), { isRead: booleanColumn(rows, 1) === true, bookmarked: booleanColumn(rows, 2) })
+      }
+    } finally {
+      rows.close()
+    }
+    return flags
   }
 
   readSharedChapters(): ChapterReadingState[] {
