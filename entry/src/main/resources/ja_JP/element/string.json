@@ -1170,6 +1170,10 @@
       "value": "保存に失敗しました: リストアビューアビューモード"
     },
     {
+      "name": "settings_library_chapter_count_save_failed",
+      "value": "総話数の表示設定を保存できませんでした"
+    },
+    {
       "name": "settings_library_badges_save_failed",
       "value": "保存に失敗しました: リストアビューディレクターボタン設定"
     },
@@ -1964,6 +1968,14 @@
     {
       "name": "settings_row_library_default_sort_detail",
       "value": "デフォルトのソート順"
+    },
+    {
+      "name": "settings_row_library_chapter_count_title",
+      "value": "総話数を表示"
+    },
+    {
+      "name": "settings_row_library_chapter_count_detail",
+      "value": "本棚のグリッドで作品タイトルの下に総話数を表示します。"
     },
     {
       "name": "settings_row_library_badges_title",

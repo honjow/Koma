@@ -145,7 +145,11 @@ export function setCompleteSourceChapterCatalog(comic: Comic, ids: string[], obs
   const distinct = Array.from(new Set<string>(ids))
   const old = comic.sourceMetadata?.sharedChapterIds
   if (old !== undefined && old.length === distinct.length && old.every((id: string, index: number): boolean => id === distinct[index])) {
-    return false
+    if (comic.chapterCount === distinct.length) return false
+    // A cloud favorite can already have this catalog while its local summary
+    // still has the placeholder count. Repair the summary without re-dating the catalog.
+    comic.chapterCount = distinct.length
+    return true
   }
   comic.sourceMetadata = comic.sourceMetadata ?? {}
   comic.sourceMetadata.sharedChapterIds = distinct

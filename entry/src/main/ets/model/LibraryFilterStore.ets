@@ -39,6 +39,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
   listDensity: LibraryListDensity
   gridSpacing: LibraryGridSpacing
   showBadges: boolean
+  showChapterCount: boolean
   showContinueReadingCard: boolean
   source: LibrarySourceFilter
   readState: LibraryReadStateFilter
@@ -55,6 +56,7 @@ export interface LibraryFilterPreferenceChanges {
   gridSpacing?: LibraryGridSpacing
   gridColumnWidth?: number
   showBadges?: boolean
+  showChapterCount?: boolean
   showContinueReadingCard?: boolean
   source?: LibrarySourceFilter
   readState?: LibraryReadStateFilter
@@ -84,6 +86,7 @@ const LIBRARY_LIST_DENSITY_KEY: string = 'library.listDensity'
 const LIBRARY_GRID_SPACING_KEY: string = 'library.gridSpacing'
 const LIBRARY_GRID_COLUMN_WIDTH_KEY: string = 'library.gridColumnWidth'
 const LIBRARY_SHOW_BADGES_KEY: string = 'library.showBadges'
+const LIBRARY_SHOW_CHAPTER_COUNT_KEY: string = 'library.showChapterCount'
 const LIBRARY_SHOW_CONTINUE_READING_CARD_KEY: string = 'library.showContinueReadingCard'
 const LIBRARY_FILTER_SOURCE_KEY: string = 'library.filter.source'
 const LIBRARY_FILTER_READ_STATE_KEY: string = 'library.filter.readState'
@@ -99,6 +102,7 @@ const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   listDensity: 'standard',
   gridSpacing: 'standard',
   showBadges: true,
+  showChapterCount: false,
   showContinueReadingCard: true,
   source: 'all',
   readState: 'all',
@@ -293,6 +297,7 @@ export class LibraryFilterStore {
       listDensity: density,
       gridSpacing: grid.gridSpacing,
       showBadges: normalizeShowBadges(showBadges),
+      showChapterCount: store.getSync(LIBRARY_SHOW_CHAPTER_COUNT_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showChapterCount) === true,
       showContinueReadingCard: store.getSync(LIBRARY_SHOW_CONTINUE_READING_CARD_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.showContinueReadingCard) !== false,
       source: normalizeSource(source),
@@ -316,6 +321,9 @@ export class LibraryFilterStore {
     if (changes.gridSpacing !== undefined) writes.push({ key: LIBRARY_GRID_SPACING_KEY, value: normalizedLibraryGridSpacing(changes.gridSpacing) })
     if (changes.gridColumnWidth !== undefined) writes.push({ key: LIBRARY_GRID_COLUMN_WIDTH_KEY, value: normalizeGridColumnWidth(changes.gridColumnWidth) })
     if (changes.showBadges !== undefined) writes.push({ key: LIBRARY_SHOW_BADGES_KEY, value: normalizeShowBadges(changes.showBadges) })
+    if (changes.showChapterCount !== undefined) {
+      writes.push({ key: LIBRARY_SHOW_CHAPTER_COUNT_KEY, value: changes.showChapterCount })
+    }
     if (changes.showContinueReadingCard !== undefined) {
       writes.push({ key: LIBRARY_SHOW_CONTINUE_READING_CARD_KEY, value: changes.showContinueReadingCard })
     }

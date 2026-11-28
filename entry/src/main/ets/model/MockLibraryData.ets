@@ -276,17 +276,17 @@ export function formatContinueReadingDetail(comic: MockLibraryComic, progress?: 
     .replace('%s', comic.chapterTitle)
 }
 
-function formatLibraryChapterCount(comic: Comic): string {
+export function formatLibraryChapterCount(chapterCount: number): string {
   // A synchronized work can arrive before its chapter catalog.
-  if (comic.chapterCount <= 0) return ''
-  return AppStrings.format(comic.chapterCount === 1 ?
-    'library_source_subtitle_chapter' : 'library_source_subtitle_chapters', comic.chapterCount)
+  if (chapterCount <= 0) return ''
+  return AppStrings.format(chapterCount === 1 ?
+    'library_source_subtitle_chapter' : 'library_source_subtitle_chapters', chapterCount)
 }
 
 function createFallbackPresentation(comic: Comic): LibraryComicPresentation {
   const colorIndex = hashComicId(comic.id) % FALLBACK_COVER_COLORS.length
   return {
-    subtitle: formatLibraryChapterCount(comic),
+    subtitle: formatLibraryChapterCount(comic.chapterCount),
     chapterTitle: comic.chapters.length === 0 ? comic.title : comic.chapters[0].title,
     fallbackProgressText: AppStrings.get('library_progress_unread'),
     coverColor: FALLBACK_COVER_COLORS[colorIndex],
@@ -362,7 +362,7 @@ export function createLibraryComicCard(comic: Comic, customPresentation: Library
   return {
     id: comic.id,
     title: comic.title,
-    subtitle: formatLibraryChapterCount(comic),
+    subtitle: formatLibraryChapterCount(comic.chapterCount),
     unreadChapterCount,
     coverColor: presentation.coverColor,
     accentColor: presentation.accentColor,

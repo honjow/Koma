@@ -53,7 +53,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   ],
   'koma_library_filter_preferences': [
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.listDensity',
-    'library.gridSpacing', 'library.showBadges',
+    'library.gridSpacing', 'library.showBadges', 'library.showChapterCount',
     'library.showContinueReadingCard',
     'library.filter.source', 'library.filter.readState', 'library.filter.category',
     'library.filter.availability', 'library.filter.metadataStatus', 'library.gridColumnWidth',

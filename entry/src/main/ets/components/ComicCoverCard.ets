@@ -17,7 +17,7 @@ export struct ComicCoverCard {
     accentColor: ThemeConstants.SOURCE_OPDS_COLOR
   }
   @Param title: string = ''
-  @Param subtitle: string = ''
+  @Param subtitle: string | undefined = undefined
   @Param coverColor: string = ''
   @Param accentColor: string = ''
   @Param categoryLabels: string[] = []
@@ -54,7 +54,7 @@ export struct ComicCoverCard {
   }
 
   private displaySubtitle(): string {
-    return this.subtitle.length > 0 ? this.subtitle : this.comic.subtitle
+    return this.subtitle ?? this.comic.subtitle
   }
 
   private displayCoverColor(): string {
@@ -158,12 +158,14 @@ export struct ComicCoverCard {
         .lineHeight(18)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-      Text(this.displaySubtitle())
-        .width('100%')
-        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-        .fontColor(ThemeConstants.TEXT_SECONDARY)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.displaySubtitle().length > 0) {
+        Text(this.displaySubtitle())
+          .width('100%')
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
 
       if (this.displayCategoryLabels().length > 0) {
         Row({ space: 6 }) {

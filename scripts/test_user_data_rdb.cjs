@@ -177,6 +177,41 @@ test('the first category migration keeps memberships when reads see only committ
   }
 })
 
+test('a cloud catalog counts before chapter hydration and hydrates an unchanged catalog with its real total', async () => {
+  const env = fixture()
+  try {
+    const { openUserDataDatabase } = env.load('UserDataDatabase')
+    const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { updatedSourceMangaDetail } = env.load('LibraryPersistence')
+    const store = await openUserDataDatabase({ filesDir: '/shelf-cloud-count' })
+    const library = new LibraryRdbStorage(store)
+    const reader = new ReaderRdbStorage(store)
+    const id = 'com.komiic.koma:kic:1'
+    const ids = ['kic-ch:100', 'kic-ch:101']
+    await store.execute('INSERT INTO shelf_works (comic_id, source_runtime_id, remote_resource_id, title, ' +
+      'chapter_catalog_updated_at, has_shared_chapters) VALUES (?,?,?,?,?,1)', [id, 'com.komiic.koma', 'kic:1', 'Work', 1])
+    for (const [index, chapter] of ids.entries()) {
+      await store.execute('INSERT INTO shelf_shared_chapters (comic_id, chapter_order, chapter_id) VALUES (?,?,?)',
+        [id, index, chapter])
+    }
+
+    const received = library.cloudShelfEdits([id], false, false).after.works[0]
+    assert.equal(received.chapters.length, 0)
+    assert.equal(reader.readShelfChapterFacts([id])[0].chapterCount, ids.length)
+
+    const catalog = ids.map((chapter, index) => ({ id: chapter, title: String(index + 1) }))
+    const refreshed = updatedSourceMangaDetail(received, { title: 'Work' }, catalog, true, [], 'same-catalog')
+    library.saveExistingWorks([refreshed])
+    const saved = library.readWork(id)
+    assert.deepEqual(saved.chapters.map(chapter => chapter.id), ids)
+    assert.equal(saved.chapterCount, ids.length)
+    assert.equal(saved.sourceMetadata.chapterCatalogUpdatedAt, 1)
+  } finally {
+    env.close()
+  }
+})
+
 test('a synced removal refreshes only the affected work when its membership row is already gone', async () => {
   const env = fixture()
   try {

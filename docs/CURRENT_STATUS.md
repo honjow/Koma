@@ -13254,6 +13254,37 @@
       "stage": "已验证，本地提交"
     },
     {
+      "id": "LIBRARY_GRID_CHAPTER_COUNT",
+      "number": 372,
+      "title": "书架网格总章节数缺失与显示开关",
+      "kind": "done",
+      "priority": "P2",
+      "owner": "Root",
+      "reportedAt": null,
+      "reportedDate": "2026-11-28",
+      "reportedAtSource": "用户要求用 201 上的实际作品调查章数缺失，随后要求修复并新增默认关闭的开关。",
+      "updatedAt": "2026-11-28T21:03:53+08:00",
+      "status": "201 已核对默认关闭、打开、重启保持与关闭恢复",
+      "progressPhase": "completed",
+      "result": "华为云首次接收收藏将本机总数初始化为 0。补存与同步一致的完整目录时，原判断跳过了总数写入；已按确认的目录纠正总数，保留原目录时间。书架网格从已有章节统计显示，201 原缺失样本《魔女單身300年！》《你們先走我斷後》《熊熊勇闖異世界》分别显示 49、183、152 话，《轉生成為魔劍》仍为 101 话，四本未读角标一致。",
+      "remaining": "",
+      "remainingActions": [],
+      "boundaries": [
+        "设置 → 书架 → 显示总章节数，默认关闭，仅控制网格标题下的总数。列表统计及未读角标保留原入口。",
+        "已有同步目录直接从书架统计显示，重新核实完整目录时修正持久总数，无须重新收藏。空目录无可用总数时保留空行不显示。",
+        "本轮验收签名验证包。用户已授权本地提交。"
+      ],
+      "evidencePoints": [
+        ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-count-readback/run-metadata.json",
+        ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate-installed/layout.json",
+        ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/enabled-shelf/layout.json",
+        ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/after-cold-start/layout.json",
+        ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/disabled-shelf/layout.json"
+      ],
+      "stage": "真机验收通过",
+      "relatedItems": ["LIBRARY_LIST_CARD_LAYOUT"]
+    },
+    {
       "id": "LIBRARY_LIST_CARD_LAYOUT",
       "number": 350,
       "title": "书架列表按下反馈留边与信息布局",
@@ -33078,6 +33109,14 @@
       "kind": "validation",
       "title": "237原包复现，直接重试与封面缓存统一后两作恢复",
       "detail": "天降之物原包详情有图而返回仍空。候选23清缓存重启后，详情成功再返回命中同一缓存；迷宫干 [UC]正常通过巴卡真人验证后恢复，详情重进及两作冷启动均通过。保留当前曲线和布局、同步配置；误入续读已恢复原第10页50%。设备恢复桌面/SLEEP10000并释租，保留23。用户要求立即提交；首次冷请求的identity_mismatch具体字段仍未结，不作修复完成声明。"
+    },
+    {
+      "id": "library-grid-chapter-count-201-20261128",
+      "at": "2026-11-28T21:03:53+08:00",
+      "itemId": "LIBRARY_GRID_CHAPTER_COUNT",
+      "kind": "validation",
+      "title": "201 原样例总章数与显示开关通过",
+      "detail": "201 在原书架上核对默认无总数、打开后显示 49/183/152/101 话、重启继续显示、关闭后总数行消失。每次检查四本的未读数一致。专项测试验证云下行章序在本机无目录时可计数、补存相同目录能修正总数且不更新目录时间；旧测试的缺依赖错误在修改前同样可复现。201 已恢复原书架设置页、休眠和十秒超时并释租，保留验证包。"
     }
   ],
   "reportAgeAudit": {
