@@ -28,6 +28,7 @@ export struct ComicCoverCard {
   @Param coverColor: string = ''
   @Param accentColor: string = ''
   @Param categoryLabels: string[] = []
+  @Param showCategoryLabels: boolean = true
   @Param selected: boolean = false
   @Param unreadBadgeCount: number | undefined = undefined
   @Param reuseAcrossWorks: boolean = false
@@ -218,7 +219,7 @@ export struct ComicCoverCard {
         }
       }
 
-      if (this.displayCategoryLabels().length > 0) {
+      if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) {
         Row({ space: 6 }) {
           ForEach(this.displayCategoryLabels(), (categoryLabel: string) => {
             Text(categoryLabel)

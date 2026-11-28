@@ -276,6 +276,7 @@ export class MangaDetailTransitionCoordinator {
       onComplete(false)
       return
     }
+    const seamless = !transition.isCoverExpand()
 
     let rootWidth: number = 0
     let rootHeight: number = 0
@@ -345,8 +346,13 @@ export class MangaDetailTransitionCoordinator {
           sourceSurfaceRect.windowOffset.y - rootRect.windowOffset.y,
         )
         if (sourceSurfaceWidth > 0 && sourceSurfaceHeight > 0) {
-          currentSourceSnapshot = await uiContext.getComponentSnapshot()
-            .get(transition.sourceSurfaceComponentId, { waitUntilRenderFinished: true })
+          hiTraceMeter.startTrace('KomaDetailReturnSurfaceSnapshot', token)
+          try {
+            currentSourceSnapshot = await uiContext.getComponentSnapshot()
+              .get(transition.sourceSurfaceComponentId, { waitUntilRenderFinished: true })
+          } finally {
+            hiTraceMeter.finishTrace('KomaDetailReturnSurfaceSnapshot', token)
+          }
           if (!current()) {
             currentSourceSnapshot.release().catch((_error: Error) => {})
             currentSourceSnapshot = undefined
@@ -375,7 +381,8 @@ export class MangaDetailTransitionCoordinator {
           fail('missing_current_source_surface')
           return
         }
-        const completed: boolean = transition.completeSourceRecapture(
+        const capturedCard = cardSnapshot
+        const publishSnapshots = (): boolean => transition.completeSourceRecapture(
           componentId,
           rootWidth,
           rootHeight,
@@ -383,7 +390,7 @@ export class MangaDetailTransitionCoordinator {
           sourceY,
           sourceWidth,
           sourceHeight,
-          cardSnapshot,
+          capturedCard,
           coverX,
           coverY,
           coverWidth,
@@ -396,6 +403,9 @@ export class MangaDetailTransitionCoordinator {
           sourceSurfaceWidth,
           sourceSurfaceHeight,
         )
+        let completed = false
+        if (seamless) UIUtils.applySync((): void => { completed = publishSnapshots() })
+        else completed = publishSnapshots()
         if (!completed) {
           cardSnapshot.release().catch((_releaseError: Error) => {})
           if (coverSnapshot !== undefined) {
@@ -419,7 +429,10 @@ export class MangaDetailTransitionCoordinator {
           `gid=${transition.galleryId} source=${componentId} root=${rootWidth}x${rootHeight} ` +
             `card=${sourceX},${sourceY},${sourceWidth}x${sourceHeight}`,
         )
-        finishAfterHiddenFrame(true)
+        // The two snapshots are current and bound to the hidden slot. The
+        // seamless animation can use them in this commit, before another idle frame.
+        if (seamless) onComplete(true)
+        else finishAfterHiddenFrame(true)
       } catch (error) {
         fail(`${error}`)
       }
@@ -427,21 +440,31 @@ export class MangaDetailTransitionCoordinator {
     const captureCard: () => Promise<void> = async (): Promise<void> => {
       try {
         if (!current()) { fail('route_cancelled'); return }
-        cardSnapshot = await uiContext.getComponentSnapshot()
-          .get(componentId, { waitUntilRenderFinished: true })
+        hiTraceMeter.startTrace('KomaDetailReturnCardSnapshot', token)
+        try {
+          cardSnapshot = await uiContext.getComponentSnapshot()
+            .get(componentId, { waitUntilRenderFinished: true })
+        } finally {
+          hiTraceMeter.finishTrace('KomaDetailReturnCardSnapshot', token)
+        }
         if (!current()) { fail('route_cancelled'); return }
-        if (!transition.hideSourceForSurfaceCapture(componentId)) {
+        let hidden = false
+        if (seamless) UIUtils.applySync((): void => { hidden = transition.hideSourceForSurfaceCapture(componentId) })
+        else hidden = transition.hideSourceForSurfaceCapture(componentId)
+        if (!hidden) {
           fail('source_hide_before_surface_capture_failed')
           return
         }
-        // The destination list is now active, but its virtualized item still needs rendered-frame
-        // barriers after the source card becomes Hidden. Independent POP renders that live list
-        // directly; only the legacy in-route path needs a captured source surface afterward.
-        uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(async (): Promise<void> => {
-          uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(
-            completeAfterSourceHidden,
-          ))
-        }))
+        const afterHide = new MangaDetailCaptureFrameCallback(completeAfterSourceHidden)
+        if (seamless) {
+          // The card has already painted. Hiding its opacity changes no
+          // layout. Apply the change synchronously and let one frame paint it.
+          uiContext.postFrameCallback(afterHide)
+        } else {
+          uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback((): void => {
+            uiContext.postFrameCallback(afterHide)
+          }))
+        }
       } catch (error) {
         fail(`${error}`)
       }
