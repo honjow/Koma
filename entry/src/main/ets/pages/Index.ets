@@ -4529,8 +4529,6 @@ struct Index {
         centerX: '50%', centerY: '50%' })
       .translate({ x: this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.isCoverExpand() ? this.detailTransition.translateX : 0,
         y: this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.isCoverExpand() ? this.detailTransition.translateY : 0 })
-      .borderRadius(this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.isCoverExpand() ? this.detailTransition.radius : 0)
-      .clip(this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.isCoverExpand())
       .bindToScrollable(this.mangaDetailScrollers(param as MangaDetailRouteParam))
       .onBackPressed((): boolean => {
         const selection = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).chapterPresentation
@@ -5325,12 +5323,21 @@ struct Index {
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 
-  private coverExpandSurfaceActive(): boolean {
+  private mangaDetailWindowClipActive(): boolean {
     return this.detailTransition.eligible &&
-      this.detailTransition.isCoverExpand() &&
       !this.detailTransition.independentPopSurfaceActive &&
       (this.detailTransition.phase === MangaDetailTransitionPhase.OPENING ||
         this.detailTransition.phase === MangaDetailTransitionPhase.CLOSING)
+  }
+
+  private mangaDetailBackdropColor(brightness: number): ResourceColor {
+    if (brightness === 1) {
+      return ThemeConstants.BG_SUB
+    }
+    // The viewport exposed by the scaled source must share its brightness.
+    // Tint only the backing fill so the detail and flying cover keep their colors.
+    return ColorMetrics.resourceColor(ThemeConstants.BG_SUB)
+      .blendColor(ColorMetrics.rgba(0, 0, 0, 1 - brightness)).color
   }
 
   private sourceCoverLeftInCard(): number {
@@ -5466,6 +5473,7 @@ struct Index {
           centerX: this.detailTransition.rootWidth / 2 - this.detailTransition.sourceSnapshotX,
           centerY: this.detailTransition.rootHeight / 2 - this.detailTransition.sourceSnapshotY,
         })
+        .brightness(this.detailTransition.sourceSurfaceBrightness)
         .hitTestBehavior(HitTestMode.None)
         .transition(TransitionEffect.IDENTITY)
     }
@@ -5749,17 +5757,17 @@ struct Index {
             if (comicId !== undefined) void this.openMihonImportedWork(comicId)
           } else this.resetRootBackConfirmation()
         })
-        .width(this.coverExpandSurfaceActive() ? Math.max(1, this.detailTransition.rootWidth) : '100%')
-        .height(this.coverExpandSurfaceActive() ? Math.max(1, this.detailTransition.rootHeight) : '100%')
-        .position({ x: this.coverExpandSurfaceActive() ? -this.detailTransition.clipX : 0,
-          y: this.coverExpandSurfaceActive() ? -this.detailTransition.clipY : 0 })
+        .width(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.rootWidth) : '100%')
+        .height(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.rootHeight) : '100%')
+        .position({ x: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipX : 0,
+          y: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipY : 0 })
         .id(MANGA_DETAIL_ROOT_ID)
         .backgroundColor(this.detailTransition.eligible ? Color.Transparent : $r('sys.color.ohos_id_color_sub_background'))
         }
-        .width(this.coverExpandSurfaceActive() ? Math.max(1, this.detailTransition.clipWidth) : '100%')
-        .height(this.coverExpandSurfaceActive() ? Math.max(1, this.detailTransition.clipHeight) : '100%')
-        .position({ x: this.coverExpandSurfaceActive() ? this.detailTransition.clipX : 0,
-          y: this.coverExpandSurfaceActive() ? this.detailTransition.clipY : 0 })
+        .width(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipWidth) : '100%')
+        .height(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipHeight) : '100%')
+        .position({ x: this.mangaDetailWindowClipActive() ? this.detailTransition.clipX : 0,
+          y: this.mangaDetailWindowClipActive() ? this.detailTransition.clipY : 0 })
         .backgroundColor(ThemeConstants.BG_SUB)
         // Independent POP has finished navigation underneath its separate detail snapshot. The live
         // shelf can now restore its scale without moving the detail or the already measured landing.
@@ -5768,9 +5776,13 @@ struct Index {
           y: this.detailTransition.independentPopSurfaceActive ? this.detailTransition.sourceSurfaceScale : 1,
           centerX: '50%', centerY: '50%',
         })
+        .brightness(this.detailTransition.independentPopSurfaceActive ?
+          this.detailTransition.sourceSurfaceBrightness : 1)
         .shadow(ShadowStyle.OUTER_DEFAULT_MD)
-        .borderRadius(this.coverExpandSurfaceActive() ? this.detailTransition.radius : 0)
-        .clip(this.coverExpandSurfaceActive())
+        // Both modes clip the foreground in window coordinates. The seamless
+        // destination's non-uniform content scale stays inside this shell.
+        .borderRadius(this.mangaDetailWindowClipActive() ? this.detailTransition.radius : 0)
+        .clip(this.mangaDetailWindowClipActive())
       }
       if (this.detailTransition.independentPopSurfaceVisible()) {
         Stack({ alignContent: Alignment.TopStart }) {
@@ -5939,7 +5951,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+    .backgroundColor(this.mangaDetailBackdropColor(this.detailTransition.sourceSurfaceBrightness))
   }
 
   private titleBarOptions(): Record<string, Object> {
