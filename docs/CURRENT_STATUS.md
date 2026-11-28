@@ -13254,6 +13254,36 @@
       "stage": "已验证，本地提交"
     },
     {
+      "id": "LIBRARY_COVER_GRID",
+      "number": 373,
+      "title": "书架紧凑网格与双入口切换",
+      "kind": "done",
+      "priority": "P2",
+      "owner": "Root",
+      "reportedAt": null,
+      "reportedDate": "2026-11-28",
+      "reportedAtSource": "用户要求新增标题内嵌的书架网格样式并在 201 验收，随后要求按 NextE 紧凑瀑布流调浅并缩小字。",
+      "updatedAt": "2026-11-28T21:22:36+08:00",
+      "status": "201 已核对最终渐变、两个入口、详情往返及重启持久化",
+      "progressPhase": "completed",
+      "result": "新增「紧凑网格」，设置与书架菜单共用三项视图偏好。标题 12fp、最多两行，底部渐变从透明到 60% 黑。201 同屏原样例核对一行和两行标题、未读徽标及可选章数，实际点标题进入作品后返回同样位置。列表和原网格可切回，重启保留选中的模式和显示开关。真机验收后按用户确认将显示名称从「封面网格」改为「紧凑网格」，沿用同一资源键和偏好值。",
+      "remaining": "",
+      "remainingActions": [],
+      "boundaries": [
+        "新样式仅在「紧凑网格」使用。原网格列宽、间距、选中状态和封面转场来源沿现有实现。",
+        "总章节数沿原开关，开启时放在标题下方同一封面区域。"
+      ],
+      "evidencePoints": [
+        ".hvigor/outputs/library-cover-grid-20261128/koma-cover-grid-refined-signed.hap",
+        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-installed/screen.png",
+        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-open-from-title/layout.json",
+        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-settings-cover-and-totals/layout.json",
+        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-cold-with-totals/layout.json"
+      ],
+      "stage": "真机验收通过",
+      "relatedItems": ["LIBRARY_GRID_CHAPTER_COUNT", "LIBRARY_LIST_CARD_LAYOUT"]
+    },
+    {
       "id": "LIBRARY_GRID_CHAPTER_COUNT",
       "number": 372,
       "title": "书架网格总章节数缺失与显示开关",
@@ -33117,6 +33147,14 @@
       "kind": "validation",
       "title": "201 原样例总章数与显示开关通过",
       "detail": "201 在原书架上核对默认无总数、打开后显示 49/183/152/101 话、重启继续显示、关闭后总数行消失。每次检查四本的未读数一致。专项测试验证云下行章序在本机无目录时可计数、补存相同目录能修正总数且不更新目录时间；旧测试的缺依赖错误在修改前同样可复现。201 已恢复原书架设置页、休眠和十秒超时并释租，保留验证包。"
+    },
+    {
+      "id": "library-cover-grid-device201-20261128",
+      "at": "2026-11-28T21:22:36+08:00",
+      "itemId": "LIBRARY_COVER_GRID",
+      "kind": "validation",
+      "title": "浅渐变封面网格在 201 实显",
+      "detail": "按用户反馈从初版 13fp、底部约 92% 黑改为 12fp、透明到 60% 黑。最终包同屏对照标题进入封面、一行和两行、底图可见、未读数仍为 34/132/150。两个入口切换后共享当前值，重启保留封面网格与开启的总章数，49/183/152 话均在封面以内。构建、设置备份和六套语言检查均成功。201 已恢复原网格、总章数关闭、休眠及 10 秒超时并释租，保留最终候选包。"
     }
   ],
   "reportAgeAudit": {

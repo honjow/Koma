@@ -22,7 +22,14 @@ export type LibraryRuntimeSourceFilter = string
 export type LibrarySourceFilter = 'all' | 'local' | 'private' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'source_package' | LibraryServerSourceFilter | LibraryRuntimeSourceFilter
 export type LibraryAvailabilityFilter = 'all' | 'downloaded' | 'fully_downloaded' | 'partially_downloaded' | 'not_downloaded'
 export type LibraryMetadataStatusFilter = 'all' | 'ongoing' | 'completed' | 'hiatus' | 'cancelled' | 'unknown'
-export type LibraryViewMode = 'grid' | 'list'
+export type LibraryViewMode = 'grid' | 'cover_grid' | 'list'
+export const LIBRARY_VIEW_MODES: LibraryViewMode[] = ['grid', 'cover_grid', 'list']
+
+export function libraryViewModeLabelKey(mode: LibraryViewMode): string {
+  if (mode === 'cover_grid') return 'library_view_mode_cover_grid'
+  return mode === 'list' ? 'library_view_mode_list' : 'library_view_mode_grid'
+}
+
 export type LibraryListDensity = 'compact' | 'standard' | 'comfortable'
 
 export interface LibrarySortSelection {
@@ -126,10 +133,7 @@ function normalizeSortBy(value: string): LibrarySortBy {
 }
 
 function normalizeViewMode(value: string): LibraryViewMode {
-  if (value === 'list') {
-    return 'list'
-  }
-  return 'grid'
+  return LIBRARY_VIEW_MODES.find((mode: LibraryViewMode): boolean => mode === value) ?? 'grid'
 }
 
 function normalizeListDensity(value: string): LibraryListDensity {

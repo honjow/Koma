@@ -348,6 +348,7 @@
     { "name": "library_update_interval_24h", "value": "每 24 小时" },
     { "name": "library_update_interval_48h", "value": "每 48 小时" },
     { "name": "library_view_mode_grid", "value": "网格" },
+    { "name": "library_view_mode_cover_grid", "value": "紧凑网格" },
     { "name": "library_view_mode_list", "value": "列表" },
     { "name": "settings_pane_appearance_title", "value": "外观" },
     { "name": "settings_pane_appearance_detail", "value": "主题、强调色、语言" },

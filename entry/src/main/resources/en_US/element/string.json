@@ -350,6 +350,7 @@
     { "name": "library_update_interval_24h", "value": "Every 24 hours" },
     { "name": "library_update_interval_48h", "value": "Every 48 hours" },
     { "name": "library_view_mode_grid", "value": "Grid" },
+    { "name": "library_view_mode_cover_grid", "value": "Compact grid" },
     { "name": "library_view_mode_list", "value": "List" },
     { "name": "settings_pane_appearance_title", "value": "Appearance" },
     { "name": "settings_pane_appearance_detail", "value": "Theme, accent color, and language" },

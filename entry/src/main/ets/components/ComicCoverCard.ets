@@ -5,6 +5,12 @@ import { ComicCoverInfo } from '../model/ComicModels'
 export { ComicCoverInfo } from '../model/ComicModels'
 
 export const COMIC_COVER_ASPECT_RATIO: number = 0.68
+const COVER_TITLE_FONT_SIZE: number = 12
+const COVER_TITLE_LINE_HEIGHT: number = 16
+const COVER_SUBTITLE_FONT_SIZE: number = 11
+const COVER_TITLE_FADE_HEIGHT: number = 16
+// Match the transparent-to-60% black scrim of NextE's compact waterfall.
+const COVER_TITLE_SCRIM: ResourceColor = '#99000000'
 
 @ComponentV2
 export struct ComicCoverCard {
@@ -18,6 +24,7 @@ export struct ComicCoverCard {
   }
   @Param title: string = ''
   @Param subtitle: string | undefined = undefined
+  @Param titleOnCover: boolean = false
   @Param coverColor: string = ''
   @Param accentColor: string = ''
   @Param categoryLabels: string[] = []
@@ -115,6 +122,42 @@ export struct ComicCoverCard {
     }).id(this.transitionCoverId)
   }
 
+  @Builder
+  private CoverCaption() {
+    Column() {
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Text(this.displayTitle())
+          .width('100%')
+          .fontSize(COVER_TITLE_FONT_SIZE)
+          .lineHeight(COVER_TITLE_LINE_HEIGHT)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Color.White)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textShadow({ radius: 2, offsetY: 1, color: '#99000000' })
+        if (this.displaySubtitle().length > 0) {
+          Text(this.displaySubtitle())
+            .width('100%')
+            .fontSize(COVER_SUBTITLE_FONT_SIZE)
+            .fontColor('#D9FFFFFF')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .width('100%')
+      .padding({ top: COVER_TITLE_FADE_HEIGHT, left: ThemeConstants.SPACE_SM,
+        right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+      .linearGradient({
+        direction: GradientDirection.Bottom,
+        colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
+      })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.End)
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Badge(libraryUnreadBadgeOptions(this.unreadBadgeCount ?? this.comic.unreadChapterCount,
@@ -135,6 +178,12 @@ export struct ComicCoverCard {
               .backgroundColor(ThemeConstants.SELECTED_OVERLAY)
           }
 
+          // Keep the caption within the clipped cover surface and leave the
+          // image node as the source for the existing cover transition.
+          if (this.titleOnCover) {
+            this.CoverCaption()
+          }
+
           if (!this.cacheUnreadBackdrop || this.selected || !this.shouldDisplayCoverImage()) {
             libraryUnreadBadgeBackdrop({ count: this.unreadBadgeCount ?? this.comic.unreadChapterCount, context: this.getUIContext() })
           }
@@ -149,22 +198,24 @@ export struct ComicCoverCard {
       }
       .width('100%')
 
-      Text(this.displayTitle())
-        .width('100%')
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-        .maxLines(2)
-        .lineHeight(18)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-      if (this.displaySubtitle().length > 0) {
-        Text(this.displaySubtitle())
+      if (!this.titleOnCover) {
+        Text(this.displayTitle())
           .width('100%')
-          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .maxLines(1)
+          .fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeConstants.TEXT_PRIMARY)
+          .maxLines(2)
+          .lineHeight(18)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+        if (this.displaySubtitle().length > 0) {
+          Text(this.displaySubtitle())
+            .width('100%')
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }
 
       if (this.displayCategoryLabels().length > 0) {

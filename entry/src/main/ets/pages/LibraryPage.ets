@@ -71,6 +71,7 @@ import {
   LibraryFilterPreferences,
   LibraryFilterStore,
   LibraryFilterPreferenceChanges,
+  LIBRARY_VIEW_MODES,
   LibraryGridSpacing,
   LibraryListDensity,
   LibraryMetadataStatusFilter,
@@ -80,6 +81,7 @@ import {
   libraryServerSourceFilter,
   LibrarySourceFilter,
   LibraryViewMode,
+  libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
 import { OfflineDownloadQueueEntry, OfflineDownloadQueueStore } from '../model/OfflineDownloadQueueStore'
 import { OfflineDownloadStatus } from '../model/OfflineDownloadStore'
@@ -2191,12 +2193,10 @@ export struct LibraryPage {
       ]
     }
     if (key === 'layout') {
-      return [
-        { label: s('library_view_mode_grid'), selected: this.viewMode === 'grid',
-          action: () => { this.setViewMode('grid') } },
-        { label: s('library_view_mode_list'), selected: this.viewMode === 'list',
-          action: () => { this.setViewMode('list') } },
-      ]
+      return LIBRARY_VIEW_MODES.map((mode: LibraryViewMode): LibraryTitleMenuItem => ({
+        label: s(libraryViewModeLabelKey(mode)), selected: this.viewMode === mode,
+        action: () => { this.setViewMode(mode) },
+      }))
     }
     return []
   }
@@ -2424,6 +2424,7 @@ export struct LibraryPage {
         transitionCoverId: `${this.detailCardId('grid', readComic().id)}-cover`,
         comic: this.gridCardForComic(readComic()),
         subtitle: this.chapterCountForCover(readComic().id),
+        titleOnCover: this.viewMode === 'cover_grid',
         unreadBadgeCount: this.unreadForCover(readComic().id),
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
