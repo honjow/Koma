@@ -20,6 +20,7 @@ export enum MangaDetailReturnLayout {
 }
 
 export const MANGA_DETAIL_SOURCE_SURFACE_SCALE: number = 0.94
+export const MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS: number = 0.8
 
 /**
  * Stable OPEN-state payload retained while a deeper list -> detail transition owns the render proxy.
@@ -49,7 +50,6 @@ class SuspendedMangaDetailTransitionContext {
   collapsedScaleY: number = 1
   collapsedTranslateX: number = 0
   collapsedTranslateY: number = 0
-  collapsedRadius: number = 0
   sourceSurfaceRadius: number = 0
   sourceSurfaceBackground?: ResourceColor = undefined
   sourceCoverX: number = 0
@@ -149,6 +149,7 @@ export class MangaDetailTransitionState {
   @Trace sourceSnapshot: image.PixelMap | undefined = undefined
   // Only the outgoing page uses this scale. Card/cover rectangles stay in unscaled window coordinates.
   @Trace sourceSurfaceScale: number = 1
+  @Trace sourceSurfaceBrightness: number = 1
   detailSnapshot: image.PixelMap | undefined = undefined
   @Trace cardSnapshot: image.PixelMap | undefined = undefined
   coverSnapshot: image.PixelMap | undefined = undefined
@@ -164,7 +165,6 @@ export class MangaDetailTransitionState {
   private collapsedScaleY: number = 1
   private collapsedTranslateX: number = 0
   private collapsedTranslateY: number = 0
-  private collapsedRadius: number = 0
   @Trace sourceCoverX: number = 0
   @Trace sourceCoverY: number = 0
   @Trace sourceCoverWidth: number = 0
@@ -216,7 +216,6 @@ export class MangaDetailTransitionState {
       context.collapsedScaleY = this.collapsedScaleY
       context.collapsedTranslateX = this.collapsedTranslateX
       context.collapsedTranslateY = this.collapsedTranslateY
-      context.collapsedRadius = this.collapsedRadius
       context.sourceSurfaceRadius = this.sourceSurfaceRadius
       context.sourceSurfaceBackground = this.sourceSurfaceBackground
       context.sourceCoverX = this.sourceCoverX
@@ -327,7 +326,6 @@ export class MangaDetailTransitionState {
     this.collapsedScaleY = context.collapsedScaleY
     this.collapsedTranslateX = context.collapsedTranslateX
     this.collapsedTranslateY = context.collapsedTranslateY
-    this.collapsedRadius = context.collapsedRadius
     this.sourceSurfaceRadius = context.sourceSurfaceRadius
     this.sourceSurfaceBackground = context.sourceSurfaceBackground
     this.sourceCoverX = context.sourceCoverX
@@ -658,7 +656,6 @@ export class MangaDetailTransitionState {
     scaleY: number,
     translateX: number,
     translateY: number,
-    radius: number,
     rootWidth: number,
     rootHeight: number,
     sourceSnapshot: image.PixelMap,
@@ -670,13 +667,11 @@ export class MangaDetailTransitionState {
     this.collapsedScaleY = scaleY
     this.collapsedTranslateX = translateX
     this.collapsedTranslateY = translateY
-    this.collapsedRadius = radius
     if (this.isCoverExpand()) {
       this.scaleX = 1
       this.scaleY = 1
       this.translateX = 0
       this.translateY = 0
-      this.radius = this.sourceSurfaceRadius
       this.cardOpacity = 1
       // The captured source-card remainder owns title/metadata/tags at the start. Fade the settled
       // detail content in only as that remainder leaves so the expanding clip never reveals both text
@@ -685,24 +680,16 @@ export class MangaDetailTransitionState {
       this.chromeVisible = true
       // The rounded surface grows from the whole source card. The cover moves independently inside that
       // surface, so starting the clip at the cover alone would make the requested card expansion invisible.
-      this.clipX = this.handoffX
-      this.clipY = this.handoffY
-      this.clipWidth = this.handoffWidth
-      this.clipHeight = this.handoffHeight
     } else {
       this.scaleX = scaleX
       this.scaleY = scaleY
       this.translateX = translateX
       this.translateY = translateY
-      this.radius = radius
       this.cardOpacity = 1
       this.contentOpacity = 0
       this.chromeVisible = false
-      this.clipX = 0
-      this.clipY = 0
-      this.clipWidth = rootWidth
-      this.clipHeight = rootHeight
     }
+    this.setCollapsedWindowBounds()
     this.sourceSnapshot = sourceSnapshot
     this.sourceSnapshotX = 0
     this.sourceSnapshotY = 0
@@ -718,15 +705,20 @@ export class MangaDetailTransitionState {
     return this.mode === MangaDetailTransitionMode.COVER_EXPAND
   }
 
-  seamlessSourceScale(componentId: string): number {
+  private usesSeamlessSourceSurface(componentId: string): boolean {
     // HDS can keep the outgoing page live in the seamless transition. Match its source scope
-    // and apply the scale only after preparation, so capture and landing use the unscaled layout.
-    if (this.eligible && this.mode === MangaDetailTransitionMode.SEAMLESS &&
+    // so capture and landing use the original layout and only the owning page is dimmed.
+    return this.eligible && this.mode === MangaDetailTransitionMode.SEAMLESS &&
       this.sourceSurfaceComponentId === componentId &&
-      (this.phase === MangaDetailTransitionPhase.OPENING || this.phase === MangaDetailTransitionPhase.CLOSING)) {
-      return this.sourceSurfaceScale
-    }
-    return 1
+      (this.phase === MangaDetailTransitionPhase.OPENING || this.phase === MangaDetailTransitionPhase.CLOSING)
+  }
+
+  seamlessSourceScale(componentId: string): number {
+    return this.usesSeamlessSourceSurface(componentId) ? this.sourceSurfaceScale : 1
+  }
+
+  seamlessSourceBrightness(componentId: string): number {
+    return this.usesSeamlessSourceSurface(componentId) ? this.sourceSurfaceBrightness : 1
   }
 
   coverFlightVisible(): boolean {
@@ -848,14 +840,10 @@ export class MangaDetailTransitionState {
     this.scaleY = this.collapsedScaleY
     this.translateX = this.collapsedTranslateX
     this.translateY = this.collapsedTranslateY
-    this.radius = this.collapsedRadius
     this.cardOpacity = 1
     this.contentOpacity = 0
     this.chromeVisible = false
-    this.clipX = 0
-    this.clipY = 0
-    this.clipWidth = this.rootWidth
-    this.clipHeight = this.rootHeight
+    this.setCollapsedWindowBounds()
   }
 
   useCoverFadePopFallback(): void {
@@ -874,13 +862,30 @@ export class MangaDetailTransitionState {
     this.clipHeight = this.rootHeight
   }
 
-  expandWindow(screenRadius: number | BorderRadiuses = 0): void {
+  private setCollapsedWindowBounds(): void {
+    this.radius = this.sourceSurfaceRadius
     if (this.isCoverExpand()) {
-      this.clipX = 0
-      this.clipY = 0
-      this.clipWidth = this.rootWidth
-      this.clipHeight = this.rootHeight
-      this.radius = screenRadius
+      this.clipX = this.handoffX
+      this.clipY = this.handoffY
+      this.clipWidth = this.handoffWidth
+      this.clipHeight = this.handoffHeight
+      return
+    }
+    // The seamless content keeps its scale and translation. Clip its projected rectangle
+    // in window coordinates so the card's round corners are not stretched by that scale.
+    this.clipWidth = this.rootWidth * this.collapsedScaleX
+    this.clipHeight = this.rootHeight * this.collapsedScaleY
+    this.clipX = this.collapsedTranslateX + (this.rootWidth - this.clipWidth) / 2
+    this.clipY = this.collapsedTranslateY + (this.rootHeight - this.clipHeight) / 2
+  }
+
+  expandWindow(screenRadius: number | BorderRadiuses = 0): void {
+    this.clipX = 0
+    this.clipY = 0
+    this.clipWidth = this.rootWidth
+    this.clipHeight = this.rootHeight
+    this.radius = screenRadius
+    if (this.isCoverExpand()) {
       if (this.targetCoverReady) {
         this.flightCoverX = this.targetCoverX
         this.flightCoverY = this.targetCoverY
@@ -894,7 +899,6 @@ export class MangaDetailTransitionState {
     this.scaleY = 1
     this.translateX = 0
     this.translateY = 0
-    this.radius = 0
   }
 
   crossfadeToDetail(): void {
@@ -935,13 +939,9 @@ export class MangaDetailTransitionState {
     this.fallbackCoverOpacity = 0
   }
 
-  collapseWindow(radius: number): void {
+  collapseWindow(): void {
+    this.setCollapsedWindowBounds()
     if (this.isCoverExpand()) {
-      this.clipX = this.handoffX
-      this.clipY = this.handoffY
-      this.clipWidth = this.handoffWidth
-      this.clipHeight = this.handoffHeight
-      this.radius = this.sourceSurfaceRadius
       this.flightCoverX = this.sourceCoverX
       this.flightCoverY = this.sourceCoverY
       this.flightCoverWidth = this.sourceCoverWidth
@@ -953,7 +953,6 @@ export class MangaDetailTransitionState {
     this.scaleY = this.collapsedScaleY
     this.translateX = this.collapsedTranslateX
     this.translateY = this.collapsedTranslateY
-    this.radius = radius
   }
 
   markPushSettled(success: boolean): void {
@@ -966,8 +965,9 @@ export class MangaDetailTransitionState {
     }
     this.phase = MangaDetailTransitionPhase.OPEN
     this.sourceSurfaceScale = 1
+    this.sourceSurfaceBrightness = 1
+    this.radius = 0
     if (this.isCoverExpand()) {
-      this.radius = 0
       this.cardOpacity = 0
       this.contentOpacity = 1
     }
@@ -975,19 +975,8 @@ export class MangaDetailTransitionState {
   }
 
   beginPop(screenRadius: number | BorderRadiuses = 0): void {
+    this.expandWindow(screenRadius)
     if (this.isCoverExpand()) {
-      this.clipX = 0
-      this.clipY = 0
-      this.clipWidth = this.rootWidth
-      this.clipHeight = this.rootHeight
-      this.radius = screenRadius
-      if (this.targetCoverReady) {
-        this.flightCoverX = this.targetCoverX
-        this.flightCoverY = this.targetCoverY
-        this.flightCoverWidth = this.targetCoverWidth
-        this.flightCoverHeight = this.targetCoverHeight
-        this.flightCoverRadius = this.targetCoverRadius
-      }
       this.cardOpacity = 0
     }
     this.coverPopPrepared = false
@@ -1025,6 +1014,7 @@ export class MangaDetailTransitionState {
     }
     this.phase = MangaDetailTransitionPhase.OPEN
     this.sourceSurfaceScale = 1
+    this.sourceSurfaceBrightness = 1
     this.coverFadePopFallback = false
     this.fallbackCoverOpacity = 0
     this.expandWindow()
@@ -1050,6 +1040,7 @@ export class MangaDetailTransitionState {
     this.eligible = false
     this.animationStarted = false
     this.sourceSurfaceScale = 1
+    this.sourceSurfaceBrightness = 1
     this.phase = MangaDetailTransitionPhase.IDLE
     this.mode = MangaDetailTransitionMode.SEAMLESS
     this.galleryId = ''
@@ -1094,7 +1085,6 @@ export class MangaDetailTransitionState {
     this.collapsedScaleY = 1
     this.collapsedTranslateX = 0
     this.collapsedTranslateY = 0
-    this.collapsedRadius = 0
     this.sourceSurfaceRadius = 0
     this.sourceSurfaceBackground = undefined
     this.sourceCoverX = 0

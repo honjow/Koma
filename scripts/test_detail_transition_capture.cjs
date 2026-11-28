@@ -20,7 +20,7 @@ function fixture() {
         FrameCallback: class {}, UIUtils: { applySync: action => action() },
         // Capture recovery does not run native animation; provide the SDK's
         // curve factory without changing this fixture's linear timing model.
-        curves: { initCurve: () => ({ interpolate: x => x }) },
+        curves: { cubicBezierCurve: () => ({ interpolate: x => x }) },
         AppStorageV2: { connect(_type, key, factory) {
           if (!states.has(key)) states.set(key, factory())
           return states.get(key)
@@ -33,7 +33,7 @@ function fixture() {
       if (name === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
       throw Error('Unexpected import ' + name)
-    }, exports, () => {}, () => {}, { FastOutSlowIn: 5 }, (action, delay) => {
+    }, exports, () => {}, () => {}, { Linear: 0 }, (action, delay) => {
       const id = ++timerId; timers.set(id, { action, delay }); return id
     }, id => timers.delete(id))
     return exports

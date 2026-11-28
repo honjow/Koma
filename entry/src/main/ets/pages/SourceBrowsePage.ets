@@ -990,6 +990,7 @@ export struct SourceBrowsePage {
         y: this.detailTransition.seamlessSourceScale(this.detailTransitionScope),
         centerX: '50%', centerY: '50%',
       })
+      .brightness(this.detailTransition.seamlessSourceBrightness(this.detailTransitionScope))
       .bindSheet($$this.filtersShown, this.SourceFiltersSheet,
         komaSheetOptions(sourceFilterSheetOptions(() => { this.finishFiltersDismiss() })))
     }

@@ -31,31 +31,38 @@ function fixture() {
     assert.equal(state.beginRouteContext(), true)
     state.beginSourceHandoff(mode, `card-${token}`, `cover-${token}`, 'source-list', false,
       `target-${token}`, 10, 30, 100, 150, resources[1], 10, 30, 100, 130, 12, resources[2], 'cover-uri', surfaceRadius)
-    state.prepare(String(token), 0.25, 0.25, 10, 30, 12, 400, 800, resources[0])
+    state.prepare(String(token), 0.25, 0.1875, -140, -295, 400, 800, resources[0])
     state.bindRouteDestination(`destination-${token}`)
     return resources
   }
   return { state, Phase, prepare, sourceScale: MANGA_DETAIL_SOURCE_SURFACE_SCALE }
 }
 
-test('cover expansion matches the source surface and each display corner in both directions', () => {
+test('both modes match source and display corners in window coordinates in both directions', () => {
   const { state, prepare } = fixture()
   const displayRadius = { topLeft: 32, topRight: 28, bottomLeft: 29, bottomRight: 34 }
-  for (const sourceRadius of [12, 20]) {
-    prepare(1, 'coverExpand', sourceRadius)
-    assert.equal(state.radius, sourceRadius)
-    assert.equal(state.flightCoverRadius, 12)
-    state.setCoverTarget(15, 25, 104, 150, 8, 400, 800)
-    state.expandWindow(displayRadius)
-    assert.deepEqual(state.radius, displayRadius)
-    assert.equal(state.flightCoverRadius, 8)
-    state.markPushSettled(true)
-    state.beginPop(displayRadius)
-    assert.deepEqual(state.radius, displayRadius)
-    state.collapseWindow(24)
-    assert.equal(state.radius, sourceRadius)
-    assert.equal(state.flightCoverRadius, 12)
-    state.markPopSettled(true)
+  const clip = () => [state.clipX, state.clipY, state.clipWidth, state.clipHeight]
+  for (const mode of ['coverExpand', 'seamless']) {
+    for (const sourceRadius of [12, 20]) {
+      prepare(1, mode, sourceRadius)
+      assert.equal(state.radius, sourceRadius)
+      assert.deepEqual(clip(), [10, 30, 100, 150])
+      assert.equal(state.flightCoverRadius, 12)
+      state.setCoverTarget(15, 25, 104, 150, 8, 400, 800)
+      state.expandWindow(displayRadius)
+      assert.deepEqual(state.radius, displayRadius)
+      assert.deepEqual(clip(), [0, 0, 400, 800])
+      if (mode === 'coverExpand') assert.equal(state.flightCoverRadius, 8)
+      state.markPushSettled(true)
+      state.beginPop(displayRadius)
+      assert.deepEqual(state.radius, displayRadius)
+      assert.deepEqual(clip(), [0, 0, 400, 800])
+      state.collapseWindow()
+      assert.equal(state.radius, sourceRadius)
+      assert.deepEqual(clip(), [10, 30, 100, 150])
+      assert.equal(state.flightCoverRadius, 12)
+      state.markPopSettled(true)
+    }
   }
 })
 
@@ -63,22 +70,34 @@ test('the backdrop animates only on its owning transition and recovers after a c
   const { state, prepare, sourceScale } = fixture()
   prepare(1, 'seamless')
   state.animationStarted = true
+  state.sourceSurfaceBrightness = 0.8
+  assert.equal(state.seamlessSourceScale('source-list'), 1)
+  assert.equal(state.seamlessSourceBrightness('source-list'), 0.8)
   state.sourceSurfaceScale = sourceScale
   assert.equal(state.seamlessSourceScale('source-list'), sourceScale)
   assert.equal(state.seamlessSourceScale('another-list'), 1)
+  assert.equal(state.seamlessSourceBrightness('another-list'), 1)
   state.markPushSettled(true)
   assert.equal(state.seamlessSourceScale('source-list'), 1)
+  assert.equal(state.sourceSurfaceBrightness, 1)
   state.beginPop()
   state.sourceSurfaceScale = sourceScale
+  state.sourceSurfaceBrightness = 0.8
   assert.equal(state.seamlessSourceScale('source-list'), sourceScale)
+  assert.equal(state.seamlessSourceBrightness('source-list'), 0.8)
   state.markPopSettled(false)
   assert.equal(state.sourceSurfaceScale, 1)
   assert.equal(state.seamlessSourceScale('source-list'), 1)
+  assert.equal(state.sourceSurfaceBrightness, 1)
   state.reset()
 
   prepare(2, 'coverExpand')
   state.sourceSurfaceScale = sourceScale
+  state.sourceSurfaceBrightness = 0.8
   assert.equal(state.seamlessSourceScale('source-list'), 1)
+  assert.equal(state.seamlessSourceBrightness('source-list'), 1)
+  state.reset()
+  assert.equal(state.sourceSurfaceBrightness, 1)
 })
 
 // NextE's route contract: nested transitions move ownership; a child failure restores the parent.
@@ -138,7 +157,7 @@ test('cancelled cover-expand return restores detail after fade fallback and rele
   state.markPushSettled(true)
   state.useCoverFadePopFallback()
   state.beginPop()
-  state.collapseWindow(12)
+  state.collapseWindow()
   state.revealSourceCard()
   assert.equal(state.fallbackCoverVisible(), true)
   state.markPopSettled(false)

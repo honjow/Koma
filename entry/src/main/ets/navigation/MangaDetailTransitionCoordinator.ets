@@ -6,6 +6,7 @@ import { FrameCallback, UIUtils, curves, display, window } from '@kit.ArkUI'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
   connectMangaDetailTransition,
+  MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS,
   MANGA_DETAIL_SOURCE_SURFACE_SCALE,
   MangaDetailReturnLayout,
   MangaDetailTransitionPhase,
@@ -16,12 +17,15 @@ import {
 } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
-const MANGA_DETAIL_TRANSITION_DURATION_MS: number = 350
-// CURRENT_STATUS #359: the user chose the system standard curve after rejecting
-// a front-loaded custom ease-out. Both directions start and settle at rest;
-// use this same native curve for geometry and spatial fade-time inversion.
-const MANGA_DETAIL_OPEN_CURVE: curves.ICurve = curves.initCurve(Curve.FastOutSlowIn)
-const MANGA_DETAIL_CLOSE_CURVE: curves.ICurve = MANGA_DETAIL_OPEN_CURVE
+// CURRENT_STATUS #359: fit each direction to the Huawei Mall card's measured geometry.
+const MANGA_DETAIL_OPEN_DURATION_MS: number = 420
+const MANGA_DETAIL_CLOSE_DURATION_MS: number = 340
+const MANGA_DETAIL_TRANSITION_TIMEOUT_MS: number = 4200
+const MANGA_DETAIL_OPEN_CURVE: curves.ICurve = curves.cubicBezierCurve(0.30, 0.45, 0.18, 1)
+const MANGA_DETAIL_CLOSE_CURVE: curves.ICurve = curves.cubicBezierCurve(0.04, 0.79, 0.44, 1)
+const MANGA_DETAIL_OPEN_DIM_END_PROGRESS: number = 0.5
+const MANGA_DETAIL_CLOSE_UNDIM_START_PROGRESS: number = 0.7
+const MANGA_DETAIL_CLOSE_UNDIM_END_PROGRESS: number = 0.98
 // Crossfade thresholds describe spatial window progress, not elapsed time. Curve changes therefore
 // keep the card/detail handoff at the same visible window size.
 const MANGA_DETAIL_OPEN_CARD_EXIT_START_PROGRESS: number = 0
@@ -50,6 +54,20 @@ function mangaDetailTimeAtProgress(curve: curves.ICurve, targetProgress: number)
   }
   return (lower + upper) / 2
 }
+// Brightness reaches its maximum dim early and recovers near landing. Use the same
+// geometric progress clock as the flight so a curve change keeps those milestones aligned.
+const MANGA_DETAIL_OPEN_DIM_END_TIME: number = mangaDetailTimeAtProgress(
+  MANGA_DETAIL_OPEN_CURVE,
+  MANGA_DETAIL_OPEN_DIM_END_PROGRESS,
+)
+const MANGA_DETAIL_CLOSE_UNDIM_START_TIME: number = mangaDetailTimeAtProgress(
+  MANGA_DETAIL_CLOSE_CURVE,
+  MANGA_DETAIL_CLOSE_UNDIM_START_PROGRESS,
+)
+const MANGA_DETAIL_CLOSE_UNDIM_END_TIME: number = mangaDetailTimeAtProgress(
+  MANGA_DETAIL_CLOSE_CURVE,
+  MANGA_DETAIL_CLOSE_UNDIM_END_PROGRESS,
+)
 const MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME: number = mangaDetailTimeAtProgress(
   MANGA_DETAIL_OPEN_CURVE,
   MANGA_DETAIL_OPEN_CARD_EXIT_START_PROGRESS,
@@ -679,7 +697,7 @@ export class MangaDetailTransitionCoordinator {
       // then commit each animation target inside its animateTo scope (official API22 applySync).
       UIUtils.applySync((): void => {
         transition.prepare(galleryId, Math.max(0.08, Math.min(1, w / rw)), Math.max(0.08, Math.min(1, h / rh)),
-          x + w / 2 - rw / 2, y + h / 2 - rh / 2, ThemeConstants.RADIUS_CARD, rw, rh, source!)
+          x + w / 2 - rw / 2, y + h / 2 - rh / 2, rw, rh, source!)
       })
       source = undefined
       clearTimeout(captureTimeout)
@@ -811,7 +829,7 @@ export class MangaDetailTransitionCoordinator {
     const current: () => boolean = (): boolean => transition.owns(routeToken) &&
       transitionSerial === MangaDetailTransitionCoordinator.transitionSerial
     return {
-      timeout: MANGA_DETAIL_TRANSITION_DURATION_MS * 12,
+      timeout: MANGA_DETAIL_TRANSITION_TIMEOUT_MS,
       transition: async (proxy: NavigationTransitionProxy): Promise<void> => {
         let proxyFinished: boolean = false
         let finishScheduled: boolean = false
@@ -831,7 +849,7 @@ export class MangaDetailTransitionCoordinator {
           }))
         }
         if (isPush) {
-          // 页面的真实元数据/章节布局全部完成后，在独立帧边界启动原350ms动画；不把目录后挂到动画中。
+          // 详情布局就绪后再在独立帧边界启动转场，避免动画中重新挂载目录。
           if (!await MangaDetailTransitionCoordinator.waitForDetailLayout(uiContext)) {
             if (current()) transition.finishRouteContext()
             finishProxy()
@@ -850,12 +868,12 @@ export class MangaDetailTransitionCoordinator {
             UIUtils.applySync((): void => { transition.useSeamlessFallback() })
           }
           const coverExpand: boolean = transition.isCoverExpand()
-          const screenRadius = coverExpand ? MangaDetailTransitionCoordinator.screenCornerRadii(uiContext) : 0
+          const screenRadius = MangaDetailTransitionCoordinator.screenCornerRadii(uiContext)
           // Remove the preparation-only copy synchronously outside the animation transaction.
           // Otherwise ArkUI gives the removed If node an implicit exit across the whole flight.
           UIUtils.applySync((): void => { transition.animationStarted = true })
           uiContext.animateTo({
-            duration: MANGA_DETAIL_TRANSITION_DURATION_MS,
+            duration: MANGA_DETAIL_OPEN_DURATION_MS,
             curve: MANGA_DETAIL_OPEN_CURVE,
             onFinish: (): void => {
               if (current()) {
@@ -869,10 +887,18 @@ export class MangaDetailTransitionCoordinator {
               transition.expandWindow(screenRadius)
             })
           })
+          uiContext.animateTo({
+            duration: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_DIM_END_TIME,
+            curve: Curve.Linear,
+          }, (): void => {
+            UIUtils.applySync((): void => {
+              transition.sourceSurfaceBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
+            })
+          })
           if (!coverExpand) {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_TRANSITION_DURATION_MS * MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME,
-              duration: MANGA_DETAIL_TRANSITION_DURATION_MS * (
+              delay: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME,
+              duration: MANGA_DETAIL_OPEN_DURATION_MS * (
                 MANGA_DETAIL_OPEN_CARD_EXIT_END_TIME - MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME
               ),
               curve: Curve.Linear,
@@ -881,8 +907,8 @@ export class MangaDetailTransitionCoordinator {
             })
           } else {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_TRANSITION_DURATION_MS * MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME,
-              duration: MANGA_DETAIL_TRANSITION_DURATION_MS * (
+              delay: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME,
+              duration: MANGA_DETAIL_OPEN_DURATION_MS * (
                 MANGA_DETAIL_COVER_OPEN_CARD_EXIT_END_TIME -
                   MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME
               ),
@@ -915,10 +941,13 @@ export class MangaDetailTransitionCoordinator {
           }
           // With a reordered shelf the snapshot in front still covers the live page here. Measure
           // first, then scale that live page under it so the first reveal already matches the motion.
-          UIUtils.applySync((): void => { transition.sourceSurfaceScale = MANGA_DETAIL_SOURCE_SURFACE_SCALE })
+          UIUtils.applySync((): void => {
+            transition.sourceSurfaceScale = MANGA_DETAIL_SOURCE_SURFACE_SCALE
+            transition.sourceSurfaceBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
+          })
           const coverExpand: boolean = transition.isCoverExpand()
           uiContext.animateTo({
-            duration: MANGA_DETAIL_TRANSITION_DURATION_MS,
+            duration: MANGA_DETAIL_CLOSE_DURATION_MS,
             curve: MANGA_DETAIL_CLOSE_CURVE,
             onFinish: (): void => {
               if (current()) {
@@ -928,13 +957,22 @@ export class MangaDetailTransitionCoordinator {
           }, (): void => {
             UIUtils.applySync((): void => {
               transition.sourceSurfaceScale = 1
-              transition.collapseWindow(ThemeConstants.RADIUS_CARD)
+              transition.collapseWindow()
             })
+          })
+          uiContext.animateTo({
+            delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_UNDIM_START_TIME,
+            duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
+              MANGA_DETAIL_CLOSE_UNDIM_END_TIME - MANGA_DETAIL_CLOSE_UNDIM_START_TIME
+            ),
+            curve: Curve.Linear,
+          }, (): void => {
+            UIUtils.applySync((): void => { transition.sourceSurfaceBrightness = 1 })
           })
           if (!coverExpand) {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_TRANSITION_DURATION_MS * MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME,
-              duration: MANGA_DETAIL_TRANSITION_DURATION_MS * (
+              delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME,
+              duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
                 MANGA_DETAIL_CLOSE_CARD_ENTRY_END_TIME - MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME
               ),
               curve: Curve.Linear,
@@ -943,8 +981,8 @@ export class MangaDetailTransitionCoordinator {
             })
           } else {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_TRANSITION_DURATION_MS * MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME,
-              duration: MANGA_DETAIL_TRANSITION_DURATION_MS * (
+              delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME,
+              duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
                 MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_END_TIME -
                   MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME
               ),
@@ -954,7 +992,7 @@ export class MangaDetailTransitionCoordinator {
             })
           }
         }
-        const screenRadius = transition.isCoverExpand() ? MangaDetailTransitionCoordinator.screenCornerRadii(uiContext) : 0
+        const screenRadius = MangaDetailTransitionCoordinator.screenCornerRadii(uiContext)
         const startPopAnimation: () => void = (): void => {
           if (!current()) { finishProxy(); return }
           UIUtils.applySync((): void => { transition.beginPop(screenRadius) })

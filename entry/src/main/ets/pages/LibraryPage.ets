@@ -3022,6 +3022,7 @@ export struct LibraryPage {
       y: this.detailTransition.seamlessSourceScale(this.detailTransitionScope),
       centerX: '50%', centerY: '50%',
     })
+    .brightness(this.detailTransition.seamlessSourceBrightness(this.detailTransitionScope))
     .bindSheet($$this.categoryEditorShown, this.CategoryEditor, libraryCategoryPickerSheetOptions())
     .onAreaChange((_old: Area, next: Area) => {
       this.containerWidth = next.width as number
