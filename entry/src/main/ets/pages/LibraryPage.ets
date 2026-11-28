@@ -37,6 +37,7 @@ import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
   ContinueReadingCardViewModel,
   LibraryComicPresentation,
@@ -356,8 +357,8 @@ export struct LibraryPage {
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param libraryRevision: number = 0
-  @Param shelfMihonLink?: ReadingPresentationChange = undefined
-  @Param libraryPreferencesRevision: number = 0
+  @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
+  private loadedLibraryPreferencesRevision: number = 0
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
   @Param readerProgressRevision: number = 0
   @Param readingPresentationChange?: ReadingPresentationChange = undefined
@@ -614,8 +615,13 @@ export struct LibraryPage {
     this.onProgressStoreReloadRequested()
   }
 
-  @Monitor('libraryPreferencesRevision')
+  @Monitor('libraryPageUpdates.preferencesRevision', 'active', 'rootNavigation.visible')
   private onLibraryPreferencesChanged(): void {
+    // A Settings save only invalidates this shelf. Read it when the shelf is
+    // visible so its re-render cannot interrupt the native switch (#361).
+    const revision = this.libraryPageUpdates.preferencesRevision
+    if (!this.active || !this.rootNavigation.visible || this.loadedLibraryPreferencesRevision === revision) return
+    this.loadedLibraryPreferencesRevision = revision
     this.beginFilterPreferencesRestore()
   }
 
@@ -644,7 +650,7 @@ export struct LibraryPage {
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
     const scoped = this.libraryStore.listShelfSummaries(category)
-    const link = this.shelfMihonLink
+    const link = this.libraryPageUpdates.mihonLink
     const reading = this.readingPresentationChange
     const scopedLink = allowRemovalProjection && link?.revision === this.libraryRevision &&
       this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === category &&
@@ -1278,7 +1284,7 @@ export struct LibraryPage {
 
   private listRowSubtitle(comic: ComicCoverInfo): string {
     const chapters = this.listDetails(comic).chapterText
-    if (comic.categoryLabels !== undefined && comic.categoryLabels.length > 0) {
+    if (this.showLibraryBadges && comic.categoryLabels !== undefined && comic.categoryLabels.length > 0) {
       return [chapters].concat(comic.categoryLabels).filter((label: string): boolean => label !== '').join(' · ')
     }
     return chapters
@@ -1313,12 +1319,12 @@ export struct LibraryPage {
     void this.libraryRevision
     void this.languageState.effectiveLocale
     void this.presentationByComicId
+    // The #361 display preference belongs to the badge views. Changing it
+    // must leave the cached cards, title and cover bindings intact.
     const categoryNames = new Map<string, string>()
-    if (this.showLibraryBadges) {
-      this.libraryStore.listCustomCategories().forEach((category: CustomLibraryCategory): void => {
-        categoryNames.set(category.id, category.name)
-      })
-    }
+    this.libraryStore.listCustomCategories().forEach((category: CustomLibraryCategory): void => {
+      categoryNames.set(category.id, category.name)
+    })
     return { cards: new Map<ComicId, LibraryCachedCard>(), categoryNames }
   }
 
@@ -2467,6 +2473,7 @@ export struct LibraryPage {
         comic: this.gridCardForComic(readComic()),
         subtitle: this.chapterCountForCover(readComic().id),
         titleOnCover: this.viewMode === 'cover_grid',
+        showCategoryLabels: this.showLibraryBadges,
         unreadBadgeCount: this.unreadForCover(readComic().id),
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
@@ -2804,7 +2811,7 @@ export struct LibraryPage {
       }
       .width('100%')
       .displayPriority(4)
-      if (row.item.categoryLabels !== undefined && row.item.categoryLabels.length > 0) {
+      if (this.showLibraryBadges && row.item.categoryLabels !== undefined && row.item.categoryLabels.length > 0) {
         Text(row.item.categoryLabels.join(' · '))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
@@ -2931,6 +2938,7 @@ export struct LibraryPage {
   }
 
   private restoreInitialFilterPreferences(): void {
+    this.loadedLibraryPreferencesRevision = this.libraryPageUpdates.preferencesRevision
     this.filterPreferencesRestoreEpoch += 1
     try {
       const context = getContext(this) as common.UIAbilityContext

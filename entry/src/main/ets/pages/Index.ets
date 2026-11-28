@@ -131,6 +131,7 @@ import { MangaMigrationPage } from './MangaMigrationPage'
 import { MihonImportWork } from '../model/MihonBackupReader'
 import { MihonImportService } from '../model/MihonImportService'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
+import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { SourceMangaDetailSnapshot, sourceMangaDetailSnapshotCache } from '../model/SourceMangaDetailSnapshotCache'
 import { MangaMigrationPreferencesStore } from '../model/MangaMigrationPreferencesStore'
 import { MigrationCommand } from '../state/MangaMigrationRouteChromeState'
@@ -354,7 +355,7 @@ class SettingsModalLayoutFrame extends FrameCallback {
   }
 }
 
-class StartupFrame extends FrameCallback {
+class IndexFrameCallback extends FrameCallback {
   private readonly publish: () => void
   constructor(publish: () => void) {
     super()
@@ -417,7 +418,7 @@ struct Index {
   @Local private trackerSettingsRevision: number = 0
   @Local private applicationSettingsRestoreRevision: number = 0
   @Local private backupSettingsRevision: number = 0
-  @Local private libraryPreferencesRevision: number = 0
+  private readonly libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Local private libraryTitleBar: LibraryTitleBarPresentation = {
     selectionMode: false,
     batchDownloadBusy: false,
@@ -459,8 +460,8 @@ struct Index {
   @Local private readerProgressRevision: number = 0
   @Local private readingPresentationChange?: ReadingPresentationChange = undefined
   @Local private libraryRevision: number = 0
-  @Local private shelfMihonLink?: ReadingPresentationChange = undefined
   private libraryPresentationPending: boolean = false
+  private pendingDetailShelfPublicationToken?: number
   private readingPresentationPending: boolean = false
   private pendingReadingComicIds?: string[]
   @Local private imageRuleState: ImageRuleState = connectImageRuleState()
@@ -916,7 +917,7 @@ struct Index {
   }
 
   private refreshLibrarySnapshot(): void {
-    this.shelfMihonLink = undefined
+    this.libraryPageUpdates.mihonLink = undefined
     this.libraryPresentationPending = true
     if (!this.isReaderRouteVisible()) this.publishDeferredReaderBackgroundPresentation()
     this.resumeAutomaticDownloadQueue()
@@ -1074,6 +1075,37 @@ struct Index {
       this.readingPresentationChange = ids === undefined ? undefined : { revision: this.readerProgressRevision + 1, comicIds: ids }
       this.readerProgressRevision += 1
     }
+  }
+
+  @Monitor('detailTransition.phase')
+  private publishLinkedShelfBehindDetail(): void {
+    const token = this.pendingDetailShelfPublicationToken
+    if (token === undefined) return
+    if (!this.detailTransition.owns(token)) {
+      this.pendingDetailShelfPublicationToken = undefined
+      return
+    }
+    if (this.detailTransition.phase !== MangaDetailTransitionPhase.OPEN) return
+    this.pendingDetailShelfPublicationToken = undefined
+    // Once the detail has settled, publish the committed link while it
+    // covers the shelf. A fast Back keeps the normal return-time handoff.
+    this.afterTwoFrames((): void => {
+      const paths = this.appPathStack.getAllPathName()
+      const top = paths.length - 1
+      if (paths[top] !== RouteName.MANGA_DETAIL) return
+      const param = this.appPathStack.getParamByIndex(top) as MangaDetailRouteParam | undefined
+      const link = this.libraryPageUpdates.mihonLink
+      if (!this.appForegroundState.active || param?.transitionToken !== token || !this.detailTransition.owns(token) ||
+        this.detailTransition.phase !== MangaDetailTransitionPhase.OPEN || !this.libraryPresentationPending ||
+        link?.revision !== this.libraryRevision + 1 ||
+        (this.readingPresentationPending && !this.pendingReadingComicIds?.every((id: string): boolean => link.comicIds.includes(id)))) return
+      hiTraceMeter.startTrace('KomaPublishLinkedShelfBehindDetail', token)
+      try {
+        this.publishDeferredReaderBackgroundPresentation()
+      } finally {
+        hiTraceMeter.finishTrace('KomaPublishLinkedShelfBehindDetail', token)
+      }
+    })
   }
 
   private cleanupService(): ReadDownloadCleanup {
@@ -3057,7 +3089,7 @@ struct Index {
     this.readerTrackerProgress?.resetAfterRestore()
     this.ensureLibraryPersistenceService()?.restoreForLaunch(this.savedShelfCategory())
     new TrackerPreferencesStore(getContext(this) as common.UIAbilityContext).invalidateMappingSnapshot()
-    this.libraryPreferencesRevision += 1
+    this.libraryPageUpdates.preferencesRevision += 1
     void synchronizeBackgroundMaintenance(getContext(this) as common.UIAbilityContext)
       .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'restore_schedule_failed', error) })
     this.applicationSettingsRestoreRevision += 1
@@ -3118,7 +3150,7 @@ struct Index {
   private loadLibraryChapterUpdateHistory(context: common.UIAbilityContext): void {
     void new LibraryUpdateResultStore(context).loadChapterUpdates()
       .then((): void => {
-        this.shelfMihonLink = undefined
+        this.libraryPageUpdates.mihonLink = undefined
         this.libraryPresentationPending = true
         if (!this.isReaderRouteVisible()) this.publishDeferredReaderBackgroundPresentation()
       })
@@ -3439,7 +3471,7 @@ struct Index {
       if (updated !== imported) {
         // The reader can open from the committed rows. Refresh the covered
         // list on its next appearance instead of rebuilding it during resume.
-        this.shelfMihonLink = undefined
+        this.libraryPageUpdates.mihonLink = undefined
         this.libraryPresentationPending = true
         this.queueReadingPresentation(updated.targetComicId === undefined ? [comicId] : [comicId, updated.targetComicId])
       }
@@ -4121,7 +4153,7 @@ struct Index {
             })
             .finally(() => {
               this.refreshLibrarySnapshot()
-              this.afterStartupFrame((): void => {
+              this.afterTwoFrames((): void => {
                 this.libraryUpdateReady = true
                 this.runLegacyZipImportMigration()
                 this.retryMihonAfterSourceChange()
@@ -4135,7 +4167,7 @@ struct Index {
         }
       }
     }
-    this.afterStartupFrame((): void => {
+    this.afterTwoFrames((): void => {
       this.continuationReadyForRestore = true
       this.tryStartPendingContinuationTask()
       if (!shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) {
@@ -4150,12 +4182,11 @@ struct Index {
     })
   }
 
-  /** The first layout requests its own frame. Start optional application work
-   * from the following frame so it cannot delay rendering the initial page. */
-  private afterStartupFrame(work: () => void): void {
+  /** Let the current layout reach the first frame before starting optional work. */
+  private afterTwoFrames(work: () => void): void {
     const ui = this.getUIContext()
-    ui.postFrameCallback(new StartupFrame((): void => {
-      ui.postFrameCallback(new StartupFrame(work))
+    ui.postFrameCallback(new IndexFrameCallback((): void => {
+      ui.postFrameCallback(new IndexFrameCallback(work))
     }))
   }
 
@@ -4512,17 +4543,21 @@ struct Index {
                 if (!await service.linkOpenedCatalog(importedId, snapshot, fingerprint, isCurrent)) return false
                 const targetId = this.libraryStore.getMihonImportWork(importedId)?.targetComicId
                 const changed = targetId === undefined ? undefined : [importedId, targetId]
-                // Publish the affected works when the shelf becomes visible.
-                // If another shelf change is pending, use the full projection.
+                // Keep the two affected works together. With another pending
+                // change, the shelf still needs the normal full projection.
                 if (!this.libraryPresentationPending) {
-                  this.shelfMihonLink = changed === undefined ? undefined :
+                  this.libraryPageUpdates.mihonLink = changed === undefined ? undefined :
                     { revision: this.libraryRevision + 1, comicIds: changed }
                 } else {
-                  this.shelfMihonLink = undefined
+                  this.libraryPageUpdates.mihonLink = undefined
                 }
                 this.libraryPresentationPending = true
                 this.queueReadingPresentation(changed)
                 if (this.rootNavigation.visible) this.publishDeferredReaderBackgroundPresentation()
+                else if (this.libraryPageUpdates.mihonLink !== undefined && this.ownsDetailTransition(param as MangaDetailRouteParam)) {
+                  this.pendingDetailShelfPublicationToken = (param as MangaDetailRouteParam).transitionToken
+                  this.publishLinkedShelfBehindDetail()
+                }
                 return true
               } catch (error) {
                 DiagnosticLogger.exception('backup', 'mihon_detail_restore_failed', error as Error)
@@ -5049,7 +5084,7 @@ struct Index {
         if (inModal && stack.size() === 1) this.settingsModalShown = false
         else stack.pop()
       },
-      onLibraryPreferencesChanged: () => { this.libraryPreferencesRevision += 1 },
+      onLibraryPreferencesChanged: () => { this.libraryPageUpdates.preferencesRevision += 1 },
       libraryStore: this.libraryStore,
       libraryPersistenceService: this.ensureLibraryPersistenceService(),
       sourceRegistry: this.sourceRegistry,
@@ -5544,9 +5579,8 @@ struct Index {
                 active: this.selectedTab === TabIndex.LIBRARY,
                 rootNavigation: this.rootNavigation,
                 libraryStore: this.libraryStore,
-                libraryPreferencesRevision: this.libraryPreferencesRevision,
+                libraryPageUpdates: this.libraryPageUpdates,
                 libraryRevision: this.libraryRevision,
-                shelfMihonLink: this.shelfMihonLink,
                 readerSessionStore: this.readerSessionStore,
                 readerProgressRevision: this.readerProgressRevision,
                 readingPresentationChange: this.readingPresentationChange,
@@ -5682,7 +5716,7 @@ struct Index {
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.SETTINGS, offset, state) },
             preferencesRestoreRevision: this.applicationSettingsRestoreRevision,
                 pane: 'root',
-                onLibraryPreferencesChanged: () => { this.libraryPreferencesRevision += 1 },
+                onLibraryPreferencesChanged: () => { this.libraryPageUpdates.preferencesRevision += 1 },
                 libraryStore: this.libraryStore,
                 libraryPersistenceService: this.ensureLibraryPersistenceService(),
                 sourceRegistry: this.sourceRegistry,
