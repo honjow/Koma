@@ -721,6 +721,12 @@ export class MangaDetailTransitionState {
     return this.usesSeamlessSourceSurface(componentId) ? this.sourceSurfaceBrightness : 1
   }
 
+  seamlessOpeningUsesSourceSnapshot(componentId: string): boolean {
+    return this.usesSeamlessSourceSurface(componentId) &&
+      this.phase === MangaDetailTransitionPhase.OPENING && this.animationStarted &&
+      this.sourceSnapshot !== undefined
+  }
+
   coverFlightVisible(): boolean {
     return this.isCoverExpand() &&
       !this.coverFadePopFallback &&

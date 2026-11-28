@@ -3023,6 +3023,9 @@ export struct LibraryPage {
       centerX: '50%', centerY: '50%',
     })
     .brightness(this.detailTransition.seamlessSourceBrightness(this.detailTransitionScope))
+    // The source snapshot already draws the shelf cards outside the expanding
+    // window. Skip the covered live cards while HDS keeps painting its mini bar.
+    .opacity(this.detailTransition.seamlessOpeningUsesSourceSnapshot(this.detailTransitionScope) ? 0 : 1)
     .bindSheet($$this.categoryEditorShown, this.CategoryEditor, libraryCategoryPickerSheetOptions())
     .onAreaChange((_old: Area, next: Area) => {
       this.containerWidth = next.width as number
