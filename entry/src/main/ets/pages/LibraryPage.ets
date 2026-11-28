@@ -41,6 +41,7 @@ import {
   LibraryComicPresentation,
   LibraryPresentationByComicId,
   createLibraryComicCard,
+  formatLibraryChapterCount,
 } from '../model/MockLibraryData'
 import {
   Comic,
@@ -388,6 +389,7 @@ export struct LibraryPage {
   @Local private listDensity: LibraryListDensity = 'standard'
   @Local private gridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = true
+  @Local private showLibraryChapterCount: boolean = false
   @Local private showContinueReadingCard: boolean = true
   @Local private filterSource: LibrarySourceFilter = 'all'
   @Local private filterReadState: LibraryReadStateFilter = 'all'
@@ -1381,6 +1383,17 @@ export struct LibraryPage {
     void this.readerProgressRevision
     const comic = this.libraryStore.getComicSummary(comicId)
     return comic === undefined ? undefined : this.readerSessionStore.unreadChapterCount(comic)
+  }
+
+  private chapterCountForCover(comicId: ComicId): string {
+    void this.libraryRevision
+    void this.readerProgressRevision
+    if (!this.showLibraryChapterCount) return ''
+    const comic = this.libraryStore.getComicSummary(comicId)
+    // Use the same prepared catalog as the unread badge when it is available.
+    // A known summary can still be shown while the local catalog is incomplete.
+    return comic === undefined ? '' :
+      formatLibraryChapterCount(this.readerSessionStore.shelfChapterCount(comic) ?? comic.chapterCount)
   }
 
   private libraryViewportWidth(): number {
@@ -2410,6 +2423,7 @@ export struct LibraryPage {
       ComicCoverCard({
         transitionCoverId: `${this.detailCardId('grid', readComic().id)}-cover`,
         comic: this.gridCardForComic(readComic()),
+        subtitle: this.chapterCountForCover(readComic().id),
         unreadBadgeCount: this.unreadForCover(readComic().id),
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
@@ -2846,6 +2860,7 @@ export struct LibraryPage {
     this.listDensity = preferencesValue.listDensity
     this.gridSpacing = preferencesValue.gridSpacing
     this.showLibraryBadges = preferencesValue.showBadges
+    this.showLibraryChapterCount = preferencesValue.showChapterCount
     this.showContinueReadingCard = preferencesValue.showContinueReadingCard
     this.filterSource = preferencesValue.source
     this.filterReadState = preferencesValue.readState

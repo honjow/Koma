@@ -1170,6 +1170,10 @@
       "value": "다이어리 뷰 모드 저장 실패"
     },
     {
+      "name": "settings_library_chapter_count_save_failed",
+      "value": "회차 수 표시 설정을 저장하지 못했습니다"
+    },
+    {
       "name": "settings_library_badges_save_failed",
       "value": "다이어리 락 설정 저장 실패"
     },
@@ -1964,6 +1968,14 @@
     {
       "name": "settings_row_library_default_sort_detail",
       "value": "기본 정렬 순서"
+    },
+    {
+      "name": "settings_row_library_chapter_count_title",
+      "value": "전체 회차 수 표시"
+    },
+    {
+      "name": "settings_row_library_chapter_count_detail",
+      "value": "책장 그리드에서 작품 제목 아래에 전체 회차 수를 표시합니다."
     },
     {
       "name": "settings_row_library_badges_title",

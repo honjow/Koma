@@ -339,6 +339,8 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'grid-spacing', titleKey: 'settings_row_grid_spacing_title', detailKey: 'settings_row_grid_spacing_detail' },
         { key: 'grid-column-width', titleKey: 'settings_column_width', detailKey: 'settings_column_width_hint' },
         { key: 'library-badges', titleKey: 'settings_row_library_badges_title', detailKey: 'settings_row_library_badges_detail' },
+        { key: 'library-chapter-count', titleKey: 'settings_row_library_chapter_count_title',
+          detailKey: 'settings_row_library_chapter_count_detail' },
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
           detailKey: 'settings_row_library_continue_reading_card_detail' },
         { key: 'local-library-refresh', titleKey: 'settings_row_local_library_refresh_title', detailKey: 'settings_row_local_library_refresh_detail' },
@@ -668,6 +670,7 @@ export struct SettingsPage {
   @Local private libraryListDensity: LibraryListDensity = 'standard'
   @Local private libraryGridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = true
+  @Local private showLibraryChapterCount: boolean = false
   @Local private showLibraryContinueReadingCard: boolean = true
   @Local private trackerAutoSyncEnabled: boolean = DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
@@ -930,6 +933,7 @@ export struct SettingsPage {
             'grid-spacing',
             'grid-column-width',
             'library-badges',
+            'library-chapter-count',
             'library-continue-reading-card',
           ]),
         },
@@ -2439,7 +2443,7 @@ export struct SettingsPage {
     return row.key === 'source-hide-in-library' || row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' || row.key === 'double-back-to-exit' ||
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
-      row.key === 'library-badges' || row.key === 'library-continue-reading-card' ||
+      row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-continue-reading-card' ||
       row.key === 'cache-auto-clean' ||
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
@@ -2470,6 +2474,7 @@ export struct SettingsPage {
     if (row.key === 'library-badges') {
       return this.showLibraryBadges
     }
+    if (row.key === 'library-chapter-count') return this.showLibraryChapterCount
     if (row.key === 'library-continue-reading-card') return this.showLibraryContinueReadingCard
     if (row.key === 'cache-auto-clean') {
       return this.imageCacheAutoCleanEnabled
@@ -2561,6 +2566,9 @@ export struct SettingsPage {
       this.setLibraryAutoUpdateEnabled(value)
     } else if (row.key === 'library-badges') {
       this.saveLibraryBadgesEnabled(value)
+    } else if (row.key === 'library-chapter-count') {
+      this.showLibraryChapterCount = value
+      this.saveLibraryFilterChanges({ showChapterCount: value }, s('settings_library_chapter_count_save_failed'))
     } else if (row.key === 'library-continue-reading-card') {
       this.showLibraryContinueReadingCard = value
       this.saveLibraryFilterChanges({ showContinueReadingCard: value }, s('settings_library_continue_reading_card_save_failed'))
@@ -2893,7 +2901,7 @@ export struct SettingsPage {
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
           row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
-          row.key === 'library-continue-reading-card' ? this.rowBaseDetail(row) :
+          row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ? this.rowBaseDetail(row) :
           row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',
         showChevron: false,
@@ -3291,6 +3299,7 @@ export struct SettingsPage {
     this.libraryListDensity = preferences.listDensity
     this.libraryGridSpacing = preferences.gridSpacing
     this.showLibraryBadges = preferences.showBadges
+    this.showLibraryChapterCount = preferences.showChapterCount
     this.showLibraryContinueReadingCard = preferences.showContinueReadingCard
   }
 

@@ -219,8 +219,8 @@ export class ReaderRdbStorage {
     return readerChapterStates.readShared(this.store)
   }
 
-  /** Return one display record per work in the selected shelf. The database
-   * joins chapter keys to their reading state without decoding either catalog. */
+  /** Return one display record per work in the selected shelf. Use the merged
+   * work flag so a cloud catalog counts even before local chapter rows arrive. */
   readShelfChapterFacts(comicIds: string[]): ShelfChapterFacts[] {
     const facts: ShelfChapterFacts[] = []
     for (let index = 0; index < comicIds.length; index += 200) {
@@ -231,10 +231,10 @@ export class ReaderRdbStorage {
         'stored AS (SELECT c.comic_id, c.chapter_id, c.date_upload FROM wanted w ' +
           'JOIN shelf_chapters c ON c.comic_id = w.comic_id), ' +
         'dedup AS (SELECT comic_id, chapter_id FROM stored GROUP BY comic_id, chapter_id), ' +
-        'keys AS (SELECT c.comic_id, c.chapter_id FROM dedup c LEFT JOIN shelf_work_details d ON d.comic_id = c.comic_id ' +
-          'WHERE COALESCE(d.has_shared_chapters, 0) = 0 UNION ' +
+        'keys AS (SELECT c.comic_id, c.chapter_id FROM dedup c LEFT JOIN shelf_works_all w ON w.comic_id = c.comic_id ' +
+          'WHERE COALESCE(w.has_shared_chapters, 0) = 0 UNION ' +
           'SELECT s.comic_id, s.chapter_id FROM wanted w JOIN shelf_shared_chapters_all s ON s.comic_id = w.comic_id ' +
-          'JOIN shelf_work_details d ON d.comic_id = s.comic_id AND d.has_shared_chapters = 1), ' +
+          'JOIN shelf_works_all work ON work.comic_id = s.comic_id AND work.has_shared_chapters = 1), ' +
         'state_keys AS (SELECT comic_id, chapter_id FROM keys UNION SELECT comic_id, chapter_id FROM dedup), ' +
         'states AS (SELECT k.comic_id, k.chapter_id, ' +
           'CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(r.rowid, -1) THEN l.is_read ELSE r.is_read END AS is_read, ' +
