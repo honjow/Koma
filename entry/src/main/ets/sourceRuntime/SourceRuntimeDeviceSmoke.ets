@@ -1160,7 +1160,7 @@ function verifySourceIndexVisibleLibraryReaderSmoke(
   }
 }
 
-function cleanupSourceIndexVisibleLibraryReaderSmoke(filesDir: string, comicId: string): boolean {
+async function cleanupSourceIndexVisibleLibraryReaderSmoke(filesDir: string, comicId: string): Promise<boolean> {
   // The smoke deliberately writes to the production shelf to verify the real
   // persistence path.  Remove only its own namespaced fixture immediately.
   if (!comicId.startsWith('source-index-smoke:')) {
@@ -1173,8 +1173,8 @@ function cleanupSourceIndexVisibleLibraryReaderSmoke(filesDir: string, comicId: 
       new AppFilesLibraryStorePersistenceAdapter(filesDir),
     )
     persistence.restore()
-    if (libraryStore.getComic(comicId) !== undefined) {
-      removeComicAndPersistLibraryStore(libraryStore, persistence, comicId)
+    if (libraryStore.getComicSummary(comicId) !== undefined) {
+      await removeComicAndPersistLibraryStore(libraryStore, persistence, comicId)
     }
     new PersistentReaderSessionStore(
       new AppFilesReaderSessionPersistenceAdapter(filesDir),
@@ -2778,7 +2778,7 @@ export async function maybeRunSourceRuntimeDeviceSmoke(
                 pageId,
                 result,
               )
-              result.sourceIndexVisibleLibraryCleanupOk = cleanupSourceIndexVisibleLibraryReaderSmoke(
+              result.sourceIndexVisibleLibraryCleanupOk = await cleanupSourceIndexVisibleLibraryReaderSmoke(
                 context.filesDir,
                 comic.id,
               )
@@ -3414,7 +3414,7 @@ export async function maybeRunSourceRuntimeDeviceSmoke(
                       pageId,
                       result,
                     )
-                    result.sourceIndexVisibleLibraryCleanupOk = cleanupSourceIndexVisibleLibraryReaderSmoke(
+                    result.sourceIndexVisibleLibraryCleanupOk = await cleanupSourceIndexVisibleLibraryReaderSmoke(
                       context.filesDir,
                       comic.id,
                     )

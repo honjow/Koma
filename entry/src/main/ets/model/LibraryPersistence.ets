@@ -1963,16 +1963,27 @@ function removeShelfWorks(library: LibraryStore, persistence: LibraryStorePersis
   signalDeviceSyncChange('shelf')
 }
 
-export function removeComicAndPersistLibraryStore(
+async function removeShelfWorksAsync(library: LibraryStore, persistence: LibraryStorePersistenceService,
+  ids: ComicId[]): Promise<void> {
+  await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+    const database = persistence.databaseForEdits?.()
+    if (database === undefined) throw new Error('library_database_unavailable')
+    await database.removeLocalWorks(ids)
+    for (const id of ids) library.removeComic(id)
+    signalDeviceSyncChange('shelf')
+  })
+}
+
+export async function removeComicAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
   comicId: ComicId
-): boolean {
-  const comic = libraryStore.getComic(comicId)
+): Promise<boolean> {
+  const comic = libraryStore.getComicSummary(comicId)
   if (!isRemovableLocalComic(comic)) {
     return false
   }
-  removeShelfWorks(libraryStore, persistenceService, [comicId])
+  await removeShelfWorksAsync(libraryStore, persistenceService, [comicId])
   return true
 }
 
@@ -2013,18 +2024,18 @@ export function removeComicRecordAndPersistLibraryStore(
   return true
 }
 
-export function removeComicsAndPersistLibraryStore(
+export async function removeComicsAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
   comicIds: ComicId[]
-): ComicId[] {
+): Promise<ComicId[]> {
   const removedIds: ComicId[] = []
   const syncEdits: SyncLibrarySignal[] = []
   comicIds.forEach((comicId: ComicId) => {
     if (removedIds.includes(comicId)) {
       return
     }
-    const comic = libraryStore.getComic(comicId)
+    const comic = libraryStore.getComicSummary(comicId)
     if (comic === undefined || !isRemovableShelfComic(comic)) return
     removedIds.push(comicId)
     if (comic.sourceRuntimeId !== undefined && comic.remoteResourceId !== undefined) {
@@ -2034,7 +2045,7 @@ export function removeComicsAndPersistLibraryStore(
   if (removedIds.length === 0) {
     return []
   }
-  removeShelfWorks(libraryStore, persistenceService, removedIds)
+  await removeShelfWorksAsync(libraryStore, persistenceService, removedIds)
   if (syncEdits.length > 0) signalDeviceSyncLibrary(syncEdits)
   return removedIds
 }

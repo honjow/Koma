@@ -361,6 +361,7 @@ export struct LibraryPage {
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param libraryRevision: number = 0
+  @Param shelfRemovalRevision: number = -1
   @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   private loadedLibraryPreferencesRevision: number = 0
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
@@ -372,6 +373,7 @@ export struct LibraryPage {
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private displayedComics: Comic[] = []
+  private displayedCategoryComics: Comic[] = []
   @Local private displayedRevision: number = 0
   private gridRows: LibraryGridRows = new LibraryGridRows()
   private pendingGridCategory: Comic[] | undefined = undefined
@@ -467,8 +469,9 @@ export struct LibraryPage {
   @Event onOpenCategoriesRequested: () => void = () => {}
   @Event onTitleBarChange: (presentation: LibraryTitleBarPresentation) => void =
     (_presentation: LibraryTitleBarPresentation) => {}
-  @Event onRemoveComicRequested: (comicId: ComicId) => boolean = (_comicId: ComicId) => false
-  @Event onRemoveComicsRequested: (comicIds: ComicId[]) => number = (_comicIds: ComicId[]) => 0
+  @Event onRemoveComicRequested: (comicId: ComicId) => Promise<boolean> = async (_comicId: ComicId) => false
+  @Event onRemoveComicsRequested: (comicIds: ComicId[]) => Promise<number> = async (_comicIds: ComicId[]) => 0
+  private shelfRemovalRunning: boolean = false
   @Event onEditCategoriesRequested: (comicIds: ComicId[], added: string[], removed: string[]) => void =
     (_comicIds: ComicId[], _added: string[], _removed: string[]) => {}
 
@@ -660,6 +663,25 @@ export struct LibraryPage {
     const category = this.validCategoryFilter()
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
+    // A committed removal doesn't invalidate the reading facts of survivors.
+    // Remove it from the last projection without sorting or querying its survivors.
+    const removalOnly = allowRemovalProjection && this.shelfRemovalRevision === this.libraryRevision &&
+      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === category &&
+      this.displayedLibraryStore === this.libraryStore && this.displayedSessionStore === this.readerSessionStore &&
+      this.displayedProgressRevision === this.readerProgressRevision
+    if (removalOnly) {
+      const remains = (comic: Comic): boolean => this.libraryStore.getComicSummary(comic.id) !== undefined
+      this.displayedCategoryComics = this.displayedCategoryComics.filter(remains)
+      this.hasCategoryContents = this.displayedCategoryComics.length > 0
+      this.displayedComics = UIUtils.getTarget(this.displayedComics).filter(remains)
+      for (const id of this.displayedReadingProgress.keys()) {
+        if (this.libraryStore.getComicSummary(id) === undefined) this.displayedReadingProgress.delete(id)
+      }
+      this.displayedLibraryRevision = this.libraryRevision
+      this.displayedRevision += 1
+      this.removeMissingSelectedComics()
+      return
+    }
     const scoped = this.libraryStore.listShelfSummaries(category)
     const link = this.libraryPageUpdates.mihonLink
     const reading = this.readingPresentationChange
@@ -685,6 +707,7 @@ export struct LibraryPage {
     const visibleComics = privateIds.size === 0 ? nextComics :
       nextComics.filter((comic: Comic): boolean => showLibraryComic(comic, privateIds, visibleScope))
     const categoryComics = this.filterSmartCategoryComics(visibleComics)
+    this.displayedCategoryComics = categoryComics
     this.hasCategoryContents = categoryComics.length > 0
     const sourceKinds = this.sourceKindsForFilter()
     const scopedComics = sourceKinds === undefined && this.filterReadState === 'all' ? categoryComics :
@@ -1850,15 +1873,31 @@ export struct LibraryPage {
 
   private async removeSelectedComics(): Promise<void> {
     const comicIds = this.selectedRemovableIds()
-    if (comicIds.length === 0) {
+    if (comicIds.length === 0 || this.shelfRemovalRunning) {
       return
     }
-    if (!await this.verifyShelfRemoval(comicIds)) return
-    console.info(`[Library] step=batch_remove count=${comicIds.length}`)
-    const removedCount = this.onRemoveComicsRequested(comicIds)
-    this.exitSelectionMode()
-    if (removedCount > 0) {
-      this.refreshDisplayedSnapshotFromStore()
+    this.shelfRemovalRunning = true
+    try {
+      if (!await this.verifyShelfRemoval(comicIds)) return
+      console.info(`[Library] step=batch_remove count=${comicIds.length}`)
+      await this.onRemoveComicsRequested(comicIds)
+      this.exitSelectionMode()
+    } catch (_error) {
+      this.showToast(s('common_remove_from_library_failed'))
+    } finally {
+      this.shelfRemovalRunning = false
+    }
+  }
+
+  private async removeConfirmedComic(id: ComicId): Promise<void> {
+    if (this.shelfRemovalRunning) return
+    this.shelfRemovalRunning = true
+    try {
+      if (await this.verifyShelfRemoval([id])) await this.onRemoveComicRequested(id)
+    } catch (_error) {
+      this.showToast(s('common_remove_from_library_failed'))
+    } finally {
+      this.shelfRemovalRunning = false
     }
   }
 
@@ -2050,9 +2089,7 @@ export struct LibraryPage {
         value: s('common_remove'),
         fontColor: ThemeConstants.DANGER,
         action: () => {
-          void this.verifyShelfRemoval([comic.id]).then((confirmed: boolean): void => {
-            if (confirmed && this.onRemoveComicRequested(comic.id)) this.refreshDisplayedSnapshotFromStore()
-          })
+          void this.removeConfirmedComic(comic.id)
         },
       },
     })
