@@ -105,6 +105,7 @@ export class MangaDetailTransitionState {
 
   @Trace eligible: boolean = false
   @Trace animationStarted: boolean = false
+  @Trace private shelfSnapshotPreparedForReturn: boolean = false
   @Trace phase: MangaDetailTransitionPhase = MangaDetailTransitionPhase.IDLE
   @Trace mode: string = MangaDetailTransitionMode.SEAMLESS
   @Trace galleryId: string = ''
@@ -737,6 +738,21 @@ export class MangaDetailTransitionState {
       this.sourceSnapshot !== undefined
   }
 
+  seamlessReturnReusesSourceSnapshot(): boolean {
+    return this.eligible && this.shelfSnapshotPreparedForReturn && this.sourceSnapshot !== undefined
+  }
+
+  prepareShelfSnapshotReturn(): boolean {
+    this.shelfSnapshotPreparedForReturn = this.eligible && this.mode === MangaDetailTransitionMode.SEAMLESS &&
+      this.phase === MangaDetailTransitionPhase.OPEN &&
+      this.sourceSnapshot !== undefined && !this.sourceSnapshotFreshForCurrentRoot
+    return this.shelfSnapshotPreparedForReturn
+  }
+
+  resumeLiveReturnSource(): void {
+    this.shelfSnapshotPreparedForReturn = false
+  }
+
   coverFlightVisible(): boolean {
     return this.isCoverExpand() &&
       !this.coverFadePopFallback &&
@@ -1021,6 +1037,7 @@ export class MangaDetailTransitionState {
   }
 
   markPopSettled(success: boolean): void {
+    this.resumeLiveReturnSource()
     if (this.phase !== MangaDetailTransitionPhase.CLOSING) {
       return
     }
@@ -1047,6 +1064,7 @@ export class MangaDetailTransitionState {
   }
 
   private clearCurrentFields(): void {
+    this.resumeLiveReturnSource()
     this.coverSource = undefined
     this.detailCoverSource = undefined
     this.refreshSourceLayout = undefined

@@ -66,6 +66,22 @@ test('both modes match source and display corners in window coordinates in both 
   }
 })
 
+test('the shelf starts drawing again if return is cancelled before or after animation begins', () => {
+  const { state, prepare } = fixture()
+  prepare(1, 'seamless')
+  state.markPushSettled(true)
+  assert.equal(state.prepareShelfSnapshotReturn(), true)
+  assert.equal(state.seamlessReturnReusesSourceSnapshot(), true)
+  state.markPopSettled(false)
+  assert.equal(state.seamlessReturnReusesSourceSnapshot(), false)
+
+  assert.equal(state.prepareShelfSnapshotReturn(), true)
+  state.beginPop()
+  assert.equal(state.seamlessReturnReusesSourceSnapshot(), true)
+  state.markPopSettled(false)
+  assert.equal(state.seamlessReturnReusesSourceSnapshot(), false)
+})
+
 test('the backdrop animates only on its owning transition and recovers after a cancelled return', () => {
   const { state, prepare, sourceScale } = fixture()
   prepare(1, 'seamless')

@@ -796,12 +796,14 @@ export class MangaDetailTransitionCoordinator {
     })
   }
 
-  static preparePop(uiContext: UIContext, token: number | undefined, pop: (systemAnimation: boolean) => void): boolean {
+  static preparePop(uiContext: UIContext, token: number | undefined, pop: (systemAnimation: boolean) => void,
+    isShelfReturn: boolean = false): boolean {
     const transition = connectMangaDetailTransition()
     if (!transition.owns(token) || transition.phase !== MangaDetailTransitionPhase.OPEN) return false
     if (MangaDetailTransitionCoordinator.popPreparationToken === token) return true
     const refreshSourceLayout = transition.refreshSourceLayout
-    if (refreshSourceLayout !== undefined && refreshSourceLayout() === MangaDetailReturnLayout.SOURCE_NOT_VISIBLE) {
+    const sourceLayout = refreshSourceLayout?.() ?? MangaDetailReturnLayout.UNCHANGED
+    if (sourceLayout === MangaDetailReturnLayout.SOURCE_NOT_VISIBLE) {
       // #359: release ownership before POP, while Navigation can still choose its system animation.
       // Finishing a custom proxy after POP starts would cut straight to the shelf.
       UIUtils.applySync((): void => { transition.finishRouteContext() })
@@ -809,7 +811,15 @@ export class MangaDetailTransitionCoordinator {
       pop(true)
       return true
     }
-    if (!transition.isCoverExpand()) return false
+    if (!transition.isCoverExpand()) {
+      if (isShelfReturn && sourceLayout === MangaDetailReturnLayout.UNCHANGED &&
+        !MangaDetailTransitionCoordinator.sourceGeometryNeedsRefresh(uiContext) &&
+        transition.prepareShelfSnapshotReturn()) {
+        hiTraceMeter.startTrace('KomaShelfSnapshotBeforePop', transition.routeToken)
+        hiTraceMeter.finishTrace('KomaShelfSnapshotBeforePop', transition.routeToken)
+      }
+      return false
+    }
     MangaDetailTransitionCoordinator.popPreparationToken = token ?? 0
     const prepare = async (): Promise<void> => {
       let snapshot: image.PixelMap | undefined = undefined
@@ -1070,6 +1080,7 @@ export class MangaDetailTransitionCoordinator {
         }
         const preparePopAnimation = async (sourceLayoutChanged: boolean, afterPopLayout: boolean): Promise<void> => {
           if (sourceLayoutChanged || MangaDetailTransitionCoordinator.sourceGeometryNeedsRefresh(uiContext)) {
+            UIUtils.applySync((): void => { transition.resumeLiveReturnSource() })
             const useIndependentPopSurface: boolean = transition.isCoverExpand()
             if (useIndependentPopSurface &&
               !await MangaDetailTransitionCoordinator.prepareIndependentPopSurface(uiContext, screenRadius)) {
