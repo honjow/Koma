@@ -67,27 +67,59 @@ function completeDetailEntry(f, sampler, token, options = {}) {
   const mode = options.mode ?? 'seamless'
   sampler.start(token, mode)
   f.advance(16)
-  f.sampleFrame(2)
+  f.sampleFrame(options.preparationWorkMs ?? 2)
   f.advance(options.extraPrepMs ?? 32)
   sampler.layoutReady(token)
   f.advance(16)
   sampler.animationStarted(token, options.fallback ?? mode)
-  f.advance(16)
-  f.sampleFrame(options.animationWorkMs ?? 2)
+  for (const workMs of options.animationWorkMs ?? [2]) {
+    f.advance(16)
+    f.sampleFrame(workMs)
+  }
   if (options.beforeFinish) options.beforeFinish()
   sampler.animationFinished(token)
   sampler.finish(token, options.success ?? true)
   assert.equal(f.listening(), false)
 }
 
+test('automatic entry weighs frame count and severity at each refresh rate', async () => {
+  for (const [refreshRate, tolerated, slow, long, veryLong] of [
+    [60, 20, 22, 40, 55], [90, 13.5, 15, 30, 35], [120, 10, 11, 20, 30],
+  ]) {
+    const scenarios = [
+      { times: Array(5).fill(tolerated), switches: false },
+      { times: Array(3).fill(slow), switches: false },
+      { times: [long, slow], switches: false },
+      { times: Array(4).fill(slow), switches: true },
+      { times: [long, long], switches: true },
+      { times: [long, slow, slow], switches: true },
+      { times: [veryLong], switches: true },
+    ]
+    for (const { times, switches } of scenarios) {
+      const f = fixture(), sampler = f.createPerformanceSampler()
+      f.display.refreshRate = refreshRate
+      await sampler.load(f.context)
+      sampler.bindWindow(f.mainWindow)
+      for (let token = 1; token <= 3; token++) {
+        completeDetailEntry(f, sampler, token, { animationWorkMs: times })
+        await new Promise(setImmediate)
+        assert.equal(sampler.usesSmooth('seamless'), switches && token === 3,
+          `${refreshRate} Hz entry ${token}, frames ${times}`)
+      }
+    }
+  }
+})
+
 test('repeated slow automatic entries change only that motion and survive a new app session', async () => {
   const f = fixture(), sampler = f.createPerformanceSampler()
+  f.values.set('v1.seamless', true)
   await sampler.load(f.context)
+  assert.equal(sampler.usesSmooth('seamless'), false)
   sampler.bindWindow(f.mainWindow)
-  completeDetailEntry(f, sampler, 1, { animationWorkMs: 11 })
+  completeDetailEntry(f, sampler, 1, { preparationWorkMs: 11, animationWorkMs: [2, 11, 11, 11] })
   completeDetailEntry(f, sampler, 2, { extraPrepMs: 100 })
   assert.equal(sampler.usesSmooth('seamless'), false)
-  completeDetailEntry(f, sampler, 3, { animationWorkMs: 11 })
+  completeDetailEntry(f, sampler, 3, { preparationWorkMs: 30 })
   await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), true)
   assert.equal(sampler.usesSmooth('coverExpand'), false)
@@ -101,7 +133,7 @@ test('fast entries reset the streak and invalid or cancelled entries cannot trai
   const f = fixture(), sampler = f.createPerformanceSampler()
   await sampler.load(f.context)
   sampler.bindWindow(f.mainWindow)
-  const slow = { animationWorkMs: 11 }
+  const slow = { animationWorkMs: [11, 11, 11, 11] }
   completeDetailEntry(f, sampler, 1, slow)
   completeDetailEntry(f, sampler, 2, slow)
   completeDetailEntry(f, sampler, 3)
@@ -120,11 +152,12 @@ test('a failed autosave leaves the initial decision in use and can be retried', 
   await sampler.load(f.context)
   sampler.bindWindow(f.mainWindow)
   f.failNextFlush()
-  for (let token = 1; token <= 3; token++) completeDetailEntry(f, sampler, token, { animationWorkMs: 11 })
+  const slow = { animationWorkMs: [11, 11, 11, 11] }
+  for (let token = 1; token <= 3; token++) completeDetailEntry(f, sampler, token, slow)
   await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), false)
-  assert.equal(f.values.get('v1.seamless'), undefined)
-  completeDetailEntry(f, sampler, 4, { animationWorkMs: 11 })
+  assert.equal(f.values.get('v2.seamless'), undefined)
+  completeDetailEntry(f, sampler, 4, slow)
   await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), true)
 })
