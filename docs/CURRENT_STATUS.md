@@ -13263,14 +13263,15 @@
       "reportedAt": null,
       "reportedDate": "2026-11-28",
       "reportedAtSource": "用户要求新增标题内嵌的书架网格样式并在 201 验收，随后要求按 NextE 紧凑瀑布流调浅并缩小字。",
-      "updatedAt": "2026-11-28T21:22:36+08:00",
-      "status": "201 已核对最终渐变、两个入口、详情往返及重启持久化",
+      "updatedAt": "2026-11-29T08:30:49+08:00",
+      "status": "201 已复核右上分类徽标、未读数和多选避让",
       "progressPhase": "completed",
       "result": "新增「紧凑网格」，设置与书架菜单共用三项视图偏好。标题 12fp、最多两行，底部渐变从透明到 60% 黑。201 同屏原样例核对一行和两行标题、未读徽标及可选章数，实际点标题进入作品后返回同样位置。列表和原网格可切回，重启保留选中的模式和显示开关。真机验收后按用户确认将显示名称从「封面网格」改为「紧凑网格」，沿用同一资源键和偏好值。",
       "remaining": "",
       "remainingActions": [],
       "boundaries": [
         "新样式仅在「紧凑网格」使用。原网格列宽、间距、选中状态和封面转场来源沿现有实现。",
+        "紧凑网格把分类徽标移入封面右上角，沿原书架徽标开关。主题色采用未读胶囊的 80% 底色不透明度及同样的圆角和阴影。多分类在同一胶囊内单行滚动，为未读数和右上操作保留空间。",
         "总章节数沿原开关，开启时放在标题下方同一封面区域。"
       ],
       "evidencePoints": [
@@ -13278,7 +13279,10 @@
         ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-installed/screen.png",
         ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-open-from-title/layout.json",
         ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-settings-cover-and-totals/layout.json",
-        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-cold-with-totals/layout.json"
+        ".hvigor/outputs/library-cover-grid-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/refined-cold-with-totals/layout.json",
+        ".hvigor/outputs/compact-grid-category-badge-20261129/201-compact-category-sample.png",
+        ".hvigor/outputs/compact-grid-category-badge-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/compact-selection/layout.json",
+        ".hvigor/outputs/compact-grid-category-badge-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/switch-grid-chosen/layout.json"
       ],
       "stage": "真机验收通过",
       "relatedItems": ["LIBRARY_GRID_CHAPTER_COUNT", "LIBRARY_LIST_CARD_LAYOUT"]
@@ -33316,6 +33320,14 @@
       "kind": "validation",
       "title": "浅渐变封面网格在 201 实显",
       "detail": "按用户反馈从初版 13fp、底部约 92% 黑改为 12fp、透明到 60% 黑。最终包同屏对照标题进入封面、一行和两行、底图可见、未读数仍为 34/132/150。两个入口切换后共享当前值，重启保留封面网格与开启的总章数，49/183/152 话均在封面以内。构建、设置备份和六套语言检查均成功。201 已恢复原网格、总章数关闭、休眠及 10 秒超时并释租，保留最终候选包。"
+    },
+    {
+      "id": "library-compact-grid-category-badges-device201-20261129",
+      "at": "2026-11-29T08:30:49+08:00",
+      "itemId": "LIBRARY_COVER_GRID",
+      "kind": "validation",
+      "title": "201 验证紧凑网格右上分类徽标",
+      "detail": "紧凑网格在封面右上绘制主题色分类胶囊，复用未读数字的 80% 底色、大小与阴影。《迷宮幹》的未读 148 与「韩漫」、《大象无形》的未读 493 与「国漫」同屏等高。长按徽标进入多选，分类退到勾选框下方，退出后返回右上；普通网格对照仍在封面下，关闭原徽标设置可隐藏。签名构建及原有书架分类和未读统计测试通过。201 已恢复原紧凑网格、徽标关闭、桌面、休眠及 10 秒超时，保留验收包并释租。"
     }
   ],
   "reportAgeAudit": {

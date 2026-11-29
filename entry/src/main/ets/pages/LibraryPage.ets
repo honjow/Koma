@@ -2496,6 +2496,7 @@ export struct LibraryPage {
         subtitle: this.chapterCountForCover(readComic().id),
         titleOnCover: this.viewMode === 'cover_grid',
         showCategoryLabels: this.showLibraryBadges,
+        hasTopRightControl: this.selectionMode || this.canRemoveComic(readComic().id),
         unreadBadgeCount: this.unreadForCover(readComic().id),
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
