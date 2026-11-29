@@ -42,6 +42,7 @@ export class RouteName {
   static readonly DEVICE_SYNC_CONNECTION: string = 'DeviceSyncConnectionPage'
   static readonly DEVICE_SYNC_REVIEW: string = 'DeviceSyncReviewPage'
   static readonly TRACKER_SETTINGS: string = 'TrackerSettingsPage'
+  static readonly COLLAPSING_CATEGORIES_LAB: string = 'CollapsingCategoriesLabPage'
 }
 
 export const KOMA_BUNDLE_NAME: string = 'com.honjow.koma'

@@ -86,6 +86,76 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "COLLAPSING_CATEGORIES_LAB",
+      "number": 374,
+      "title": "分类胶囊吸顶原型",
+      "priority": "用户试验",
+      "kind": "accepted",
+      "status": "用户确认保留已核对的 Debug 原型",
+      "owner": "Koma 界面原型",
+      "reportedAt": null,
+      "reportedDate": "2026-11-29",
+      "reportedAtSource": "用户要求在现有 App 加独立试验入口，以 201 对照应用市场游戏分类。",
+      "result": "201 用换轨道前的旧包及同签恢复包从「设置 → 高级 → 诊断日志」打开原型，录同一组上滑、回拉、横滑胶囊和点击。恢复原横向 Scroll、原生 Chip 的玻璃边缘及两端渐隐。点第二项先做选中颜色过渡，下方切页后照旧吸顶。横滑正文到「完结作品」后胶囊自动居中，两侧邻项渐隐，右侧搜索键打开实际输入框。吸顶结束时状态栏没有残留卡片。轮播中间卡与下方正文同宽，两边各露 28px。白底对照包按用户要求在吸顶前用未选中白底，到顶恢复玻璃。小幅来回拖动至卡片滑出前，旧包与白底对照包的应用侧帧耗时超过 16.67ms 分别为 6/203 和 0/229，峰值 26.43ms 和 8.33ms；白底对照包首次点第二项为 0/66，峰值 10.83ms。 201 的阴影试验包只开启吸顶后的未选中阴影，绘制范围下方多留 24vp。对照可见阴影自然淡完，胶囊与正文起始位置一致。轨道左端靠返回键仍有轻微竖直裁边。 201 实拍让左右使用同一原生滚动渐隐，左边移到主 HDS 返回按钮的内侧，返回和搜索均保持原位置。横滑可看到有色胶囊逐步淡入返回侧，右侧胶囊继续渐隐。停在首项时旧左界未见明显硬边，正文横滑到「完结作品」后仍完整居中，返回和搜索均可用。独立返回前景层按用户意见仅保留作技术备选。 用户确认保留这版独立页面和调试包入口，供后续测试使用。 回拉试验只在独立原型。201 同手势对照，正文滚过吸顶点后轻下拉并松手，胶囊从标题栏移到下方一行，书目标题恢复，轮播仍在屏外。反向上滑重新吸顶，继续向下滚到原卡片区域才把轮播带回来。 201 连续录到标题栏从搜索、更新、更多依次排列，过渡为胶囊吸顶时右边唯一的搜索；反向回拉后三按钮移回。两套搜索都打开样本输入框，更新打开样本，更多打开原生菜单；排序和筛选在样本菜单中仅展示入口。 随后的 201 同路径录屏和截图复现并修正单搜索左侧的阴影裁边。两种标题栏按钮状态使用有绘制余量的原生区域，吸顶搜索点击位置及胶囊渐隐边界保持原实测坐标。原型纵向 Scroll 到顶可以继续下拉，轮播和胶囊跟手并一起回弹。 用户确认当前原型并授权单独提交。",
+      "remaining": "保留独立 Debug 调试场地。书架接入另记。",
+      "boundaries": [
+        "产品页面只接入调试入口。",
+        "卡片与正文共用全屏滚动，状态栏无原型遮盖。卡片自身在到达吸顶时退出，按既有节奏完成上推。",
+        "点分类当场开始原有选中颜色过渡，保留正文滑页及吸顶节奏。横滑同步选中项可视位置。选中保持主题色、无阴影，未选中吸顶前用白底，吸顶后试验带阴影的原生玻璃。两端渐隐，原生返回和搜索仍可点击。"
+      ],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/games-slow-scroll.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/games-tap-category.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-original-motion/koma-201-recovery-original-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-current-motion/koma-201-recovery-current-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovered-chip-far.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovered-chip-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovered-chip-carousel-middle.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-before-short-drags/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-after-short-drags/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-after-tap/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-motion/koma-201-white-undocked-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-tinted-chip-edge.jpg",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-short-drags/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-tap/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-final-far.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-final-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-motion/koma-201-docked-native-shadow-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-pinned.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-motion/koma-201-shadow-foreground-back-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-exit.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-far.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-tap-check/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-edge-review.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-motion/koma-201-native-fade-aligned-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-docking/koma-201-native-fade-aligned-docking.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-far.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-exit.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-before/koma-201-header-pull-back-before.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-after/koma-201-header-pull-back-after.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-revealed.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-201/koma-201-title-actions-motion-201.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-live-expanded.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-verified-more.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-updates.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-expanded-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-pinned.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-pinned-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-spring-before/koma-201-docked-search-shadow-spring-before.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-spring-after/koma-201-docked-search-shadow-spring-after.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-after-rail-swipe.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-after-search.json"
+      ],
+      "updatedAt": "2026-11-30T01:36:17+08:00"
+    },
+    {
       "id": "READER_BOOK_SETTINGS_AND_FAVORITES",
       "number": 371,
       "title": "阅读器作品设置、常用与当次超分",
@@ -14117,6 +14187,134 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "collapsing-categories-docked-search-shadow-and-spring-201",
+      "at": "2026-11-30T01:33:36+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 核对单搜索阴影跨界及到顶下拉回弹",
+      "detail": "单搜索原本把 56vp 避让范围同时作为 HDS 绘制边界，吸顶后在 x1080 产生竖直裁边。放宽绘制范围并单独限定点击区后，按钮仍为 [1080,161][1220,301]，胶囊和渐隐位置不变；从阴影下横滑露出「正在连载」，点右侧搜索打开输入框。到顶启用 Scroll 原生 Spring 与 alwaysEnabled，前后相同手势对照，旧包卡片和胶囊静止，新包同向约移动 360px，松手回原位。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-spring-before/koma-201-docked-search-shadow-spring-before.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-spring-after/koma-201-docked-search-shadow-spring-after.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-after-rail-swipe.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-search-shadow-after-search.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-title-actions-handoff-201",
+      "at": "2026-11-30T01:26:39+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 核对三按钮收拢与单个搜索的交接",
+      "detail": "原生 HDS 标题栏按钮沿用展开态搜索、更新、更多顺序。滑动时三个按钮右移、缩小并淡出，右侧单搜索随后出现，回拉按相反顺序；轮播仍与正文滚动。不可见按钮组从可见控件和触摸、无障碍入口退出。201 展开搜索、更新和更多各点到对应样本面板，吸顶树仅余右侧搜索并实开输入框，胶囊渐隐仍在 x1080 边缘。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-201/koma-201-title-actions-motion-201.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-live-expanded.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-verified-more.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-updates.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-expanded-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-pinned.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/title-actions-motion-pinned-search.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-reveal-title-on-pull-back-201",
+      "at": "2026-11-30T01:12:36+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 实拍回拉露出标题栏，继续下拉再带回轮播",
+      "detail": "同一条胶囊轨道跟手下移，最多让出 56vp。松手试用 20vp 阈值和 160ms 归位；正文滚动和轮播位置仍以原滚动容器为准，回到轮播区域时自然接回。201 两次轻下拉露出标题，短距离反向上滑重新吸顶；匹配的旧版录屏在轻拉后仍保持吸顶。新包露出状态胶囊轨道从 y133 移到 y329，原生搜索仍在原位置。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-before/koma-201-header-pull-back-before.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-after/koma-201-header-pull-back-after.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/header-pull-back-revealed.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-keep-debug-lab",
+      "at": "2026-11-30T01:05:06+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "decision",
+      "title": "用户确认保留分类吸顶调试入口",
+      "detail": "保留当前分类吸顶原型页，以及「设置 → 高级 → 诊断日志」下仅调试包显示的入口，作为后续测试和调试场地。书架简洁模式和现代模式另行讨论。"
+    },
+    {
+      "id": "collapsing-categories-native-two-edge-fades-201",
+      "at": "2026-11-30T00:54:02+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 对照返回侧与搜索侧的原生渐隐",
+      "detail": "让同一条 Scroll 的两端各以 34vp 渐隐。左侧为绘制保留 12vp，补回同量滚动留白；首项按钮仍从 x224 开始，搜索左界仍为 x1080。取消吸顶时替换返回层。201 录到有色胶囊和文字逐渐淡进返回侧，搜索侧保持原渐隐。横滑正文到「完结作品」后胶囊中心只偏原窗口中心 0.5px，搜索打开输入框，返回到诊断日志。用户允许独立返回前景层留作备选，并反馈辨识度较弱。该试验的签名包和录屏留存于上一条记录对应的同一产物目录。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-edge-review.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-motion/koma-201-native-fade-aligned-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-docking/koma-201-native-fade-aligned-docking.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-far.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-exit.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-native-back-over-shadow-201",
+      "at": "2026-11-30T00:37:49+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 核对左侧阴影与原生返回键叠放",
+      "detail": "实测只有放宽横向 Scroll 本身，原生材质阴影才会越过旧左界；向左增加 28vp 绘制空间，同时补回同量的滚动内容起始留白，保持首项坐标、定位计算和点击区。吸顶时原生返回键独立绘制在前，停靠和横滑时无胶囊文字盖住箭头，点击返回诊断日志。搜索侧继续原渐隐。「完结作品」正文横滑后胶囊中心与原可用区中心相差 0.5px。点默认第二项的应用侧追踪为 0/68 超过 16.67ms，峰值 13.30ms。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-pinned.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-motion/koma-201-shadow-foreground-back-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-exit.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-far.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-search.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/shadow-foreground-back-tap-check/run-metadata.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-docked-native-shadow-201",
+      "at": "2026-11-30T00:07:49+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 对照吸顶未选中胶囊的原生阴影",
+      "detail": "按用户要求在试验包只开启吸顶后未选中胶囊的原生阴影，胶囊与点击区坐标维持原位，绘制底部多留 24vp。相同吸顶位置的 201 双截图中，旧裁切线以下还能逐渐淡出，外轮廓在纯色背景上更易辨认。轨道最左端靠返回按钮有轻微竖直边缘，仍待取舍。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-comparison.png",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-motion/koma-201-docked-native-shadow-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/docked-native-shadow-search.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-white-before-docking-201",
+      "at": "2026-11-30T00:00:38+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 核对吸顶前白底和吸顶后的玻璃",
+      "detail": "未选中胶囊在展开及上滑途中为不透明白色，吸顶后恢复原无阴影玻璃，回拉再次白底，选中颜色沿用主题色。重测两个原性能路径，卡片滑出前应用侧峰值 8.33ms，首次点第二项峰值 10.83ms。蓝色旧包的阴影在展开和吸顶分别止于轨道底界 y=1393、y=329。当前有色胶囊经过轨道边缘仍与原渐隐一起淡出。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-motion/koma-201-white-undocked-motion.mp4",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-tinted-chip-edge.jpg",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-short-drags/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/white-undocked-tap/run-metadata.json"
+      ]
+    },
+    {
+      "id": "collapsing-categories-original-rail-201-20261129",
+      "at": "2026-11-29T23:54:16+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "validation",
+      "title": "201 同手势对照恢复原胶囊轨道",
+      "detail": "对照旧包确认上一候选在普通容器内丢了玻璃。恢复原生标题栏材质环境，原横向 Scroll 和宽度测量保留，移动整条轨道由外层容器负责。两端渐隐、吸顶位移、展开与回拉及选中主题色见连续录像。正文横滑到屏外分类后选中居中，点击搜索键进入输入框。卡片移动段小幅来回拖动在恢复包中的应用侧峰值由 26.43ms 降至 7.77ms。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-chip-visual-evidence.jpg",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-current-motion/recording-manifest.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-before-short-drags/offline-summary.json",
+        ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/recovery-after-short-drags/offline-summary.json"
+      ]
+    },
     {
       "id": "detail-entry-weighted-frame-threshold-20261129",
       "at": "2026-11-29T20:51:21+08:00",

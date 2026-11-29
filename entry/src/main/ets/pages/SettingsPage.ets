@@ -598,6 +598,7 @@ export struct SettingsPage {
   @Event onOpenImagePlugins: (request: ImagePluginsRequest) => void = () => {}
   @Event onOpenSourcePackageManager: () => void = () => {}
   @Event onOpenDownloads: () => void = () => {}
+  @Event onOpenCollapsingCategoriesLab: () => void = () => {}
   @Event onOpenImportRequested: () => void = () => {}
   @Event onRefreshLocalFolders: () => Promise<LocalLibraryFolderRescanActionResult | undefined> =
     async () => undefined
@@ -3238,7 +3239,7 @@ export struct SettingsPage {
     } else if (this.pane === 'app-icon' && AppIconSettings.supported()) {
       AppIconPicker({ inModal: this.inModal })
     } else if (this.pane === 'diagnostics') {
-      DiagnosticsSettingsContent()
+      DiagnosticsSettingsContent({ onOpenCollapsingCategoriesLab: this.onOpenCollapsingCategoriesLab })
     } else if (this.pane === 'grid-column-width') {
       LibraryGridWidthSettings()
     } else if (this.pane === 'translation') {

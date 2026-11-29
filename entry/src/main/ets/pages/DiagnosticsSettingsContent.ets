@@ -16,7 +16,9 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 
 @ComponentV2
 export struct DiagnosticsSettingsContent {
+  @Event onOpenCollapsingCategoriesLab: () => void = () => {}
   @Local private diagnostics: DiagnosticsState = connectDiagnostics()
+  @Local private debugBuild: boolean = false
   @Local private files: DiagnosticsLogFileInfo[] = []
   @Local private count: number = 0
   @Local private busy: boolean = false
@@ -27,6 +29,7 @@ export struct DiagnosticsSettingsContent {
   }
 
   aboutToAppear(): void {
+    this.debugBuild = this.context().applicationInfo.debug
     this.refresh()
   }
 
@@ -131,6 +134,11 @@ export struct DiagnosticsSettingsContent {
 
   build() {
     Column({ space: ThemeConstants.SPACE_LG }) {
+      if (this.debugBuild) {
+        GroupedListSection() {
+          ConciseListRow({ title: '分类吸顶原型', action: () => { this.onOpenCollapsingCategoriesLab() } })
+        }
+      }
       GroupedListSection() {
         ConciseListRow({
           title: AppStrings.get('diagnostics_enabled'),
