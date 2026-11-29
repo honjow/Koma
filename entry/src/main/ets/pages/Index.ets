@@ -102,6 +102,7 @@ import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from '../model/Rem
 import { SearchPage } from './SearchPage'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
+import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
 import { LibraryResumeMiniBar } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, KomaModalScaffold, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { FormTitleActionState } from '../state/FormTitleActionState'
@@ -4493,6 +4494,14 @@ struct Index {
       .hideTitleBar(true)
       .backgroundColor(Color.Transparent)
       .onShown((): void => { this.settingsModalShown = true })
+    } else if (name === RouteName.COLLAPSING_CATEGORIES_LAB) {
+      HdsNavDestination() {
+        CollapsingCategoriesLabPage({
+          topInset: this.layoutSafeArea.topAvoidHeight,
+          onClose: () => { this.appPathStack.pop() },
+        })
+      }
+      .hideTitleBar(true)
     } else if (name === 'ReaderLab') {
       KomaReaderLabPage({ request: param as ReaderLabRequest,
         catalogHost: this.createReaderLabCatalogHost(),
@@ -5158,6 +5167,11 @@ struct Index {
       },
       onOpenDownloads: () => {
         this.openSettingsSecondary(RouteName.DOWNLOADS, stack)
+      },
+      onOpenCollapsingCategoriesLab: (): void => {
+        this.leaveSettingsModalFor((): void => {
+          this.appPathStack.pushPath({ name: RouteName.COLLAPSING_CATEGORIES_LAB })
+        }, inModal)
       },
       onOpenImportRequested: () => {
         this.leaveSettingsModalFor((): void => { this.openImport() }, inModal)
