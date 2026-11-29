@@ -15,6 +15,7 @@ const PAGE_INSET = 16
 const HERO_HEIGHT = 224
 const HERO_GAP = 12
 const HERO_ITEM_GAP = 8
+const HERO_MAX_CARD_WIDTH = 560
 const PILL_GAP = 8
 const PILL_SHADOW_ROOM = 24
 const PILL_SHADOW_LEFT_ROOM = 12
@@ -60,6 +61,9 @@ const STORIES: LabStory[] = [
   { title: '雨停之前', summary: '在屋檐下等一场突然来的雨。', color: '#486B8C', symbol: $r('sys.symbol.cloud') },
   { title: '望远镜', summary: '两位观星者交换今晚的记录。', color: '#823E57', symbol: $r('sys.symbol.eye_viewfinder') },
 ]
+const HERO_STORIES = STORIES.slice(0, 3)
+const HERO_MAX_STRIP_WIDTH = 2 * PAGE_INSET + HERO_STORIES.length * HERO_MAX_CARD_WIDTH +
+  (HERO_STORIES.length - 1) * HERO_ITEM_GAP
 
 function unit(value: number): number {
   return Math.max(0, Math.min(1, value))
@@ -73,6 +77,7 @@ export struct CollapsingCategoriesLabPage {
   @Local private expandedActionsProgress: number = 1
   @Local private dockedSearchProgress: number = 0
   @Local private heroExitOffset: number = 0
+  @Local private heroDisplayCount: number = 1
   @Local private titleOpacity: number = 1
   @Local private searchEdgeProgress: number = 0
   @Local private categoriesDocked: boolean = false
@@ -357,10 +362,17 @@ export struct CollapsingCategoriesLabPage {
     return STORIES.slice(offset).concat(STORIES.slice(0, offset)).slice(0, STORIES_PER_SECTION)
   }
 
+  private updateHeroDisplayCount(viewportWidth: number): void {
+    const cardSpace = Math.max(0, viewportWidth - 2 * PAGE_INSET)
+    const needed = Math.ceil((cardSpace + HERO_ITEM_GAP) / (HERO_MAX_CARD_WIDTH + HERO_ITEM_GAP))
+    const count = Math.min(HERO_STORIES.length, Math.max(1, needed))
+    if (this.heroDisplayCount !== count) this.heroDisplayCount = count
+  }
+
   @Builder
   private Carousel() {
     Swiper() {
-      ForEach(STORIES.slice(0, 3), (story: LabStory) => {
+      ForEach(HERO_STORIES, (story: LabStory) => {
         Stack({ alignContent: Alignment.BottomStart }) {
           SymbolGlyph(story.symbol)
             .fontSize(122)
@@ -381,8 +393,9 @@ export struct CollapsingCategoriesLabPage {
     }
     .id('collapse-lab-carousel')
     .width('100%')
+    .constraintSize({ maxWidth: HERO_MAX_STRIP_WIDTH })
     .height(HERO_HEIGHT)
-    .displayCount(1)
+    .displayCount(this.heroDisplayCount, false)
     .indicator(false)
     .loop(false)
     .itemSpace(HERO_ITEM_GAP)
@@ -391,6 +404,9 @@ export struct CollapsingCategoriesLabPage {
     .prevMargin(PAGE_INSET - HERO_ITEM_GAP)
     .nextMargin(PAGE_INSET - HERO_ITEM_GAP)
     .margin({ top: HERO_GAP, bottom: HERO_GAP })
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      this.updateHeroDisplayCount(Number(size.width))
+    })
   }
 
   @Builder
@@ -578,7 +594,7 @@ export struct CollapsingCategoriesLabPage {
               // This is the initial space for the native title row. It
               // scrolls with the feed; the viewport remains fullscreen.
               Blank().height(this.topInset + HEADER_HEIGHT)
-              Stack() {
+              Stack({ alignContent: Alignment.TopStart }) {
                 this.Carousel()
               }
               .width('100%')
