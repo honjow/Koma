@@ -836,6 +836,21 @@ export class LibraryRdbStorage {
       .map((row: ShelfMembershipRow): string => row.comicId)))
   }
 
+  async removeLocalWorks(ids: string[]): Promise<void> {
+    const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
+    try {
+      // Delete only the selected works and their owned rows without hydrating
+      // imported pages or blocking the UI while SQLite commits the deletion.
+      const empty = new ShelfWorkRows([])
+      for (const id of ids) await empty.replaceWork(transaction, id)
+      await transaction.commit()
+      this.writeRevision += 1
+    } catch (error) {
+      await transaction.rollback()
+      throw error as Error
+    }
+  }
+
   /** Local edits keep the existing work order and update only their own
    * collections. Collection presence stays compatible with the backup format. */
   saveLocalEdits(image: LibraryShelfSyncImage, removed: string[] = [], memberships: LibraryMembershipEdit[] = []): void {

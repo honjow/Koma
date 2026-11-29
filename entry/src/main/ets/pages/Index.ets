@@ -461,6 +461,7 @@ struct Index {
   @Local private readerProgressRevision: number = 0
   @Local private readingPresentationChange?: ReadingPresentationChange = undefined
   @Local private libraryRevision: number = 0
+  @Local private shelfRemovalRevision: number = -1
   @Local private shelfCategoryRevision: number = 0
   @Local private continueReadingShelfRevision: number = 0
   private libraryPresentationPending: boolean = false
@@ -919,10 +920,22 @@ struct Index {
     if (this.libraryUpdateState.shelfChanged) this.refreshLibrarySnapshot()
   }
 
-  private refreshLibrarySnapshot(): void {
+  private refreshLibrarySnapshot(removedIds?: ComicId[]): void {
+    const publishNow = !this.isReaderRouteVisible()
+    if (removedIds !== undefined && publishNow && !this.libraryPresentationPending) {
+      this.shelfRemovalRevision = this.libraryRevision + 1
+      // Removing a work cannot change the active category or promote another
+      // resume card while the existing card still belongs to the shelf.
+      if (removedIds.includes(this.continueReadingCard.comicId) ||
+        removedIds.includes(this.scopedContinueReadingCard?.comicId ?? '')) {
+        this.continueReadingShelfRevision += 1
+      }
+    } else {
+      this.shelfRemovalRevision = -1
+    }
     this.libraryPageUpdates.mihonLink = undefined
     this.libraryPresentationPending = true
-    if (!this.isReaderRouteVisible()) this.publishDeferredReaderBackgroundPresentation()
+    if (publishNow) this.publishDeferredReaderBackgroundPresentation()
     this.resumeAutomaticDownloadQueue()
   }
 
@@ -1069,10 +1082,12 @@ struct Index {
   private publishDeferredReaderBackgroundPresentation(): void {
     if (this.libraryPresentationPending) {
       this.libraryPresentationPending = false
-      // Linking replaces a work and its reading state, without editing category definitions.
-      if (this.libraryPageUpdates.mihonLink?.revision !== this.libraryRevision + 1) this.shelfCategoryRevision += 1
-      // A paired progress publication already refreshes the continue card.
-      if (!this.readingPresentationPending) this.continueReadingShelfRevision += 1
+      if (this.shelfRemovalRevision !== this.libraryRevision + 1) {
+        // Linking replaces a work and its reading state, without editing category definitions.
+        if (this.libraryPageUpdates.mihonLink?.revision !== this.libraryRevision + 1) this.shelfCategoryRevision += 1
+        // A paired progress publication already refreshes the continue card.
+        if (!this.readingPresentationPending) this.continueReadingShelfRevision += 1
+      }
       this.libraryRevision += 1
     }
     if (this.readingPresentationPending) {
@@ -3901,8 +3916,8 @@ struct Index {
     return finalized
   }
 
-  private handleRemoveComicRequested(comicId: ComicId): boolean {
-    const requestedComic = this.libraryStore.getComic(comicId)
+  private async handleRemoveComicRequested(comicId: ComicId): Promise<boolean> {
+    const requestedComic = this.libraryStore.getComicSummary(comicId)
     const removable = isRemovableLocalComic(requestedComic)
     console.info(
       `[library-remove] requested found=${requestedComic !== undefined} removable=${removable}`
@@ -3914,14 +3929,14 @@ struct Index {
         return false
       }
       this.libraryStore.removeComic(comicId)
-      this.refreshLibrarySnapshot()
+      this.refreshLibrarySnapshot([comicId])
       this.cleanupRemovedComicDownloads(comicId)
       console.info('[library-remove] result removed=true persistence=unavailable')
       return true
     }
     try {
-      if (removeComicAndPersistLibraryStore(this.libraryStore, persistenceService, comicId)) {
-        this.refreshLibrarySnapshot()
+      if (await removeComicAndPersistLibraryStore(this.libraryStore, persistenceService, comicId)) {
+        this.refreshLibrarySnapshot([comicId])
         this.cleanupRemovedComicDownloads(comicId)
         console.info('[library-remove] result removed=true persistence=available')
         return true
@@ -3935,9 +3950,9 @@ struct Index {
     }
   }
 
-  private handleRemoveComicsRequested(comicIds: ComicId[]): number {
+  private async handleRemoveComicsRequested(comicIds: ComicId[]): Promise<number> {
     const removableIds = comicIds.filter((comicId: ComicId): boolean => {
-      return isRemovableShelfComic(this.libraryStore.getComic(comicId))
+      return isRemovableShelfComic(this.libraryStore.getComicSummary(comicId))
     })
     console.info(`[library-remove] batch_requested count=${comicIds.length} removable=${removableIds.length}`)
     if (removableIds.length === 0) {
@@ -3947,13 +3962,13 @@ struct Index {
     // A source favorite can be removed while its downloads remain usable,
     // matching the detail page's shelf toggle. Keep local cleanup separate.
     const localIds = new Set<ComicId>(removableIds.filter((comicId: ComicId): boolean =>
-      isRemovableLocalComic(this.libraryStore.getComic(comicId))))
+      isRemovableLocalComic(this.libraryStore.getComicSummary(comicId))))
     const persistenceService = this.ensureLibraryPersistenceService()
     if (persistenceService === undefined) {
       removableIds.forEach((comicId: ComicId) => {
         this.libraryStore.removeComic(comicId)
       })
-      this.refreshLibrarySnapshot()
+      this.refreshLibrarySnapshot(removableIds)
       removableIds.forEach((comicId: ComicId) => {
         if (localIds.has(comicId)) this.cleanupRemovedComicDownloads(comicId)
       })
@@ -3961,9 +3976,9 @@ struct Index {
       return removableIds.length
     }
     try {
-      const removedIds = removeComicsAndPersistLibraryStore(this.libraryStore, persistenceService, removableIds)
+      const removedIds = await removeComicsAndPersistLibraryStore(this.libraryStore, persistenceService, removableIds)
       if (removedIds.length > 0) {
-        this.refreshLibrarySnapshot()
+        this.refreshLibrarySnapshot(removedIds)
         removedIds.forEach((comicId: ComicId) => {
           if (localIds.has(comicId)) this.cleanupRemovedComicDownloads(comicId)
         })
@@ -5604,6 +5619,7 @@ struct Index {
                 libraryStore: this.libraryStore,
                 libraryPageUpdates: this.libraryPageUpdates,
                 libraryRevision: this.libraryRevision,
+                shelfRemovalRevision: this.shelfRemovalRevision,
                 readerSessionStore: this.readerSessionStore,
                 readerProgressRevision: this.readerProgressRevision,
                 readingPresentationChange: this.readingPresentationChange,

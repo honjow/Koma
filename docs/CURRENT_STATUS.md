@@ -14099,6 +14099,17 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "library-local-remove-197-20261129",
+      "at": "2026-11-29T04:04:10+08:00",
+      "itemId": "LOCAL_DATA_RELATIONAL_REDESIGN",
+      "kind": "validation",
+      "title": "197 本地导入作品移出秒级冻结压缩至 170 ms",
+      "detail": "同一份用户授权的 900 页临时 CBZ 对照。保留版确认回调 1.7 ms，之后最慢帧 169.8 ms，根页面更新占 128.3 ms。SQLite 异步按作品提交，失败回滚后可重试。原书架作品未参与移除。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/removal-timing.json"
+      ]
+    },
+    {
       "id": "shelf-detail-return-live-tabs-snapshot-197-20261129",
       "at": "2026-11-29T09:54:00+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",

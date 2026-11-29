@@ -1709,10 +1709,10 @@ test('batch shelf removal persists selected source favorites and syncs their rem
     await device.engine.confirm((await device.engine.prepare(transport.draft, ['shelf'])).token, [])
   }
   const ids = books.slice(0, 2).map(book => book.id)
-  assert.throws(() => a.persistence.removeComicsAndPersistLibraryStore(left.shelf,
-    { databaseForEdits: () => ({ saveLocalEdits() { throw Error('disk full') } }) }, ids), /disk full/)
+  await assert.rejects(a.persistence.removeComicsAndPersistLibraryStore(left.shelf,
+    { databaseForEdits: () => ({ async removeLocalWorks() { throw Error('disk full') } }) }, ids), /disk full/)
   assert.ok(ids.every(id => left.shelf.getComic(id)))
-  assert.deepEqual(Array.from(a.persistence.removeComicsAndPersistLibraryStore(left.shelf, left.service, ids)), ids)
+  assert.deepEqual(Array.from(await a.persistence.removeComicsAndPersistLibraryStore(left.shelf, left.service, ids)), ids)
   await a.runtime.libraryEdits
   await a.engine.syncNow()
   await b.engine.syncNow()

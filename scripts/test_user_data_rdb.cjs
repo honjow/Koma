@@ -219,6 +219,41 @@ test('a cloud catalog counts before chapter hydration and hydrates an unchanged 
   }
 })
 
+test('local chapter summaries skip pages and a failed async shelf removal keeps both catalogs', async () => {
+  const env = fixture()
+  try {
+    const { openUserDataDatabase } = env.load('UserDataDatabase')
+    const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
+    const store = await openUserDataDatabase({ filesDir: '/local-remove-shelf' })
+    const makeWork = id => {
+      const sourcePath = `/fixture/${id}.cbz`
+      const chapterId = `${id}:chapter`
+      const pages = Array.from({ length: 500 }, (_, index) => ({ id: `${chapterId}:${index}`,
+        comicId: id, chapterId, index, uri: `file:///fixture/${id}/${index}.jpg`,
+        fileName: `${index}.jpg`, sortKey: String(index) }))
+      return { id, title: id, sourceKind: 'local_archive', sourcePath, sortTitle: id,
+        preferredDirection: 'left_to_right', chapterCount: 1, pageCount: pages.length, createdAt: 1, updatedAt: 1,
+        chapters: [{ id: chapterId, comicId: id, title: 'Chapter', index: 0, sourcePath, sortKey: 'chapter',
+          pages, pageCount: pages.length, createdAt: 1, updatedAt: 1 }] }
+    }
+    const library = new LibraryRdbStorage(store)
+    library.saveImportedWorks([makeWork('temporary'), makeWork('retained')])
+    const summary = library.readChapterSummaries('temporary')[0]
+    assert.deepEqual([summary.id, summary.pageCount, summary.pages.length], ['temporary:chapter', 500, 0])
+    assert.equal(library.readCatalog('temporary')[0].pages.length, 500)
+
+    env.failNextCommit('disk full')
+    await assert.rejects(library.removeLocalWorks(['temporary']), /disk full/)
+    assert.equal(library.readCatalog('temporary')[0].pages.length, 500)
+    await library.removeLocalWorks(['temporary'])
+    assert.equal(library.readWork('temporary', false), undefined)
+    assert.deepEqual(library.readCatalog('temporary'), [])
+    assert.equal(library.readCatalog('retained')[0].pages.length, 500)
+  } finally {
+    env.close()
+  }
+})
+
 test('a synced removal refreshes only the affected work when its membership row is already gone', async () => {
   const env = fixture()
   try {
