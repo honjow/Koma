@@ -6,7 +6,7 @@ import { common } from '@kit.AbilityKit'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSettingsSheetHost } from '../components/SourceSettingsSheetHost'
 import { MangaWebRouteParam } from '../common/RouterHelper'
-import { SourceWebSessionSheet } from '../components/SourceWebSessionSheet'
+import { SourceWebSessionSheet, sourceWebSessionSheetOptions } from '../components/SourceWebSessionSheet'
 import { appSourceWebSessionStore } from '../sourceRuntime/SourceWebSessionStore'
 import { SourceWebChallengeScope } from '../sourceRuntime/SourceWebChallengeGate'
 import { SourceMangaGrid } from '../components/SourceMangaGrid'
@@ -193,7 +193,7 @@ export struct SourceSearchPage {
     const fingerprint = this.authenticationFingerprint()
     this.authentication = new SourceAuthenticationRequest(this.currentSource().sourceId,
       (): boolean => this.chrome.formRouteActive && this.authenticationFingerprint() === fingerprint,
-      async (): Promise<void> => { this.chrome.markRefreshNeeded(); this.chrome.resume() })
+      async (): Promise<void> => { this.chrome.markRefreshNeeded(); this.chrome.resume() }, undefined, true)
   }
 
   private canAuthenticateSource(): boolean {
@@ -342,6 +342,7 @@ export struct SourceSearchPage {
   private syncTitleActions(): void {
     const source = this.currentSource()
     this.chrome.authenticationAvailable = source.enabled && source.authentication !== undefined
+    this.chrome.webLoginAvailable = source.enabled && source.authentication?.kind === 'web'
     this.chrome.webSessionAvailable = source.enabled && (source.webSessionOrigins ?? []).length > 0
     this.chrome.filtersAvailable = this.hasRuntimeFilters() ||
       (!this.selectionMode && this.searchFiltersReady && this.viewModel.sourceCanSearch(source))
@@ -414,10 +415,12 @@ export struct SourceSearchPage {
   @Builder
   private SearchErrorState() {
     KomaEmptyState({
-      title: this.canAuthenticateSource() ? s('source_login_required') : s('source_search_error_title'),
+      title: this.canAuthenticateSource() ? s(this.chrome.webLoginAvailable ? 'source_web_login_required' : 'source_login_required') :
+        s('source_search_error_title'),
       message: this.canAuthenticateSource() || this.viewModel.searchErrorMessage === s('search_state_failed')
         ? '' : this.viewModel.searchErrorMessage,
-      actionLabel: this.canAuthenticateSource() ? s('source_login') : this.canVerifySource() ? s('source_web_open') : s('common_retry'),
+      actionLabel: this.canAuthenticateSource() ? s(this.chrome.webLoginAvailable ? 'source_web_login' : 'source_login') :
+        this.canVerifySource() ? s('source_web_open') : s('common_retry'),
       showAction: !this.searchFiltersReady || this.viewModel.hasActiveSearch,
       action: () => {
         if (this.canAuthenticateSource()) this.authenticateSource()
@@ -609,11 +612,8 @@ export struct SourceSearchPage {
         Column() {}
           .width(0)
           .height(0)
-          .bindSheet($$this.webChallengeShown, this.WebChallengeSheet, komaSheetOptions({
-            detents: [SheetSize.LARGE], showClose: false,
-            enableOutsideInteractive: false, enableFloatingDragBar: true,
-            onDisappear: () => { this.finishWebChallengeDismiss() },
-          }))
+          .bindSheet($$this.webChallengeShown, this.WebChallengeSheet,
+            sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
         SourceMangaGrid({
           scroller: this.gridScroller,
           useSharedColumnWidth: true,

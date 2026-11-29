@@ -12,7 +12,7 @@ import { SourceRuntimeError } from '../model/SourceRuntimeError'
 import { komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
-import { SourceWebSessionSheet } from './SourceWebSessionSheet'
+import { SourceWebSessionSheet, sourceWebSessionSheetOptions } from './SourceWebSessionSheet'
 import { KomaFormTextField } from './ui/KomaFormTextField'
 import { KomaActionButton } from './ui/KomaActionButton'
 
@@ -404,7 +404,10 @@ export struct SourceAuthenticationSheetHost {
   @Builder
   private Content() {
     if (this.web) {
-      SourceWebSessionSheet({ params: this.webParams, autoRetryOnClearance: false,
+      // A deliberate visit to the site's account page can manage an existing
+      // session. An operation blocked on login still gets the login instruction.
+      SourceWebSessionSheet({ params: this.webParams,
+        mode: this.presented?.manageAccount === true && this.webTokenStorageKey.length === 0 ? 'account' : 'login',
         webTokenStorageKey: this.webTokenStorageKey,
         onWebToken: async (sessionId: string, documentUrl: string, token: string, current: () => boolean): Promise<boolean> =>
           await this.service?.completeWebToken(sessionId, documentUrl, token, current) === true,
@@ -435,7 +438,9 @@ export struct SourceAuthenticationSheetHost {
       if (this.shown) this.Content()
     } else {
       Column() {}.width(0).height(0).hitTestBehavior(HitTestMode.None)
-        .bindSheet($$this.shown, this.Content, komaSheetOptions({ detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+        .bindSheet($$this.shown, this.Content, this.web
+          ? sourceWebSessionSheetOptions(() => { this.finishDismissal() }, true)
+          : komaSheetOptions({ detents: [SheetSize.MEDIUM, SheetSize.LARGE],
           showClose: false, enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
           enableFloatingDragBar: true, keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
           onDisappear: () => { this.finishDismissal() } }))

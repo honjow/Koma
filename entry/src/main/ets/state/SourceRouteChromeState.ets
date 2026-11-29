@@ -19,6 +19,7 @@ export class SourceBrowseRouteChromeState {
   @Trace formRouteActive: boolean = false
   @Trace filtersAvailable: boolean = false
   @Trace webSessionAvailable: boolean = false
+  @Trace webLoginAvailable: boolean = false
   @Trace authenticationAvailable: boolean = false
   @Trace authenticationRequestSeq: number = 0
   @Trace settingsAvailable: boolean = false
@@ -27,7 +28,11 @@ export class SourceBrowseRouteChromeState {
   @Trace refreshRequestSeq: number = 0
   private refreshPending: boolean = false
 
-  markRefreshNeeded(): void { this.refreshPending = true }
+  markRefreshNeeded(): void {
+    // A verification sheet may leave this destination visible throughout.
+    if (this.visible) this.refreshRequestSeq += 1
+    else this.refreshPending = true
+  }
 
   hide(covered: boolean = false): void {
     // A system content cover (Password Vault) overlays the same destination.
@@ -82,6 +87,7 @@ export class SourceSearchRouteChromeState {
   @Trace formRouteActive: boolean = false
   @Trace filtersAvailable: boolean = false
   @Trace webSessionAvailable: boolean = false
+  @Trace webLoginAvailable: boolean = false
   @Trace authenticationAvailable: boolean = false
   @Trace authenticationRequestSeq: number = 0
   @Trace settingsAvailable: boolean = false
@@ -90,7 +96,10 @@ export class SourceSearchRouteChromeState {
   @Trace refreshRequestSeq: number = 0
   private refreshPending: boolean = false
 
-  markRefreshNeeded(): void { this.refreshPending = true }
+  markRefreshNeeded(): void {
+    if (this.visible) this.refreshRequestSeq += 1
+    else this.refreshPending = true
+  }
 
   hide(covered: boolean = false): void {
     if (!covered) this.formRouteActive = false

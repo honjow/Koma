@@ -1829,12 +1829,16 @@
     {"name": "diagnostics_file_choice", "value": "Log (.log)"},
     {
       "name": "source_web_open",
-      "value": "Web verification / sign in"
+      "value": "Website verification"
     },
     {
       "name": "source_web_complete",
       "value": "Done and retry"
     },
+    {"name": "source_web_login", "value": "Sign in on the website"},
+    {"name": "source_web_login_required", "value": "Sign in on the website to continue."},
+    {"name": "source_web_login_hint", "value": "Sign in below, then tap “Done and retry”."},
+    {"name": "source_web_account_complete", "value": "Done"},
     {
       "name": "source_web_not_allowed",
       "value": "This source has no permitted sign-in address. Check for a source update."

@@ -860,7 +860,7 @@ test('declared document readiness completes before subresources but retires on n
   const setup = (readyState, marker) => {
     const sheet = new exports.Sheet(), completed = [], address = 'https://site.invalid/catalog'
     const document = { readyState, querySelector: () => marker ? {} : null }
-    Object.assign(sheet, { params: { url: address, sourceSession: { sourceId: 'one', sessionId: 'verified' } },
+    Object.assign(sheet, { mode: 'challenge', params: { url: address, sourceSession: { sourceId: 'one', sessionId: 'verified' } },
       active: true, epoch: 1, pageRevision: 1, pageUrl: address, loading: true, pageFailed: false,
       completing: false, completed: false, autoRetryStarted: false, autoDocumentAttempt: 0, webTokenStorageKey: '',
       updateNavState() {}, delay: async () => {}, completeSourceSession: async (...args) => completed.push(args),
@@ -891,6 +891,10 @@ test('declared document readiness completes before subresources but retires on n
   stale.sheet.pageRevision += 1
   await pending
   assert.equal(stale.completed.length, 0)
+  const login = setup('interactive', true)
+  login.sheet.mode = 'login'
+  await login.sheet.autoCompleteRenderedDocument(1, 'one', 'verified', true)
+  assert.equal(login.completed.length, 0)
 })
 
 test('bridge preparation rechecks authorization before issuing a page fetch', async () => {
@@ -1617,8 +1621,11 @@ test('verification navigation uses the installed source name for the current lan
   const names = moduleFrom('SourceLocalizedNames', () => ({}))
   f.changeEntry(entry => ({ ...entry, manifestName: 'DM5', localizedNames: { 'zh-Hans': '动漫屋', 'zh-Hant': '動漫屋' } }))
   let locale = 'zh-CN', selectedHomepage, causalUrl = ''
+  const routes = []
+  const stack = { getAllPathName: () => routes.map(route => route.name), pushPath: route => routes.push(route) }
   const navigation = moduleFrom('SourceWebSessionNavigation', name => {
-    if (name === '../common/RouterHelper') return { RouterHelper: {} }
+    if (name === '../common/RouterHelper') return { RouterHelper: { getAppPathStack: () => stack } }
+    if (name === '../common/Constants') return { RouteName: { SOURCE_WEB_VERIFICATION: 'SourceWebVerification' } }
     if (name === './SourceHomepageSelection') return { selectedSourceHomepage: () => selectedHomepage }
     if (name === './SourceWebSessionStore') return { appSourceWebSessionStore: f.store }
     if (name === './SourceRuntimeHttpTransport') return { sourceRejectedRequestUrl: () => causalUrl, sourceRejectedRequestRequiresDocumentReadiness: () => false }
@@ -1655,6 +1662,13 @@ test('verification navigation uses the installed source name for the current lan
   check(undefined, www + '/') // A valid saved choice remains authoritative for manual connections.
   causalUrl = cn + '/chapter/original'
   check('original-operation', causalUrl) // Automatic validation follows its original GET, not the preference.
+  const resume = () => {}
+  assert(navigation.openSourceWebSession('source.one', 'DM5', resume))
+  assert(navigation.openSourceWebSession('source.one', 'DM5', resume))
+  assert.equal(routes.length, 1)
+  assert.equal(routes[0].name, 'SourceWebVerification')
+  assert.equal(routes[0].param.url, www + '/')
+  assert.equal(routes[0].param.onSessionCompleted, resume)
   causalUrl = ''
   check('ambiguous-operation', cn + '/') // Keep the existing no-unique-GET policy; never borrow old rejection.
   f.changeEntry(entry => ({ ...entry, enabled: false }))
@@ -2337,6 +2351,12 @@ test('ordinary source menus advertise only already-known website addresses',()=>
   chrome.webSessionAvailable=true
   const withSession=subject[method]({source,chrome})
   assert.deepEqual(Array.from(withSession.menu.value,item=>item.content.label).filter(label=>label!=='common_more_actions'),['manga_detail_menu_open_webview','source_web_open'])
+  chrome.authenticationAvailable=true
+  chrome.webLoginAvailable=true
+  const withWebLogin=subject[method]({source,chrome})
+  assert.deepEqual(Array.from(withWebLogin.menu.value,item=>item.content.label).filter(label=>label!=='common_more_actions'),['source_account_settings','manga_detail_menu_open_webview'])
+  chrome.authenticationAvailable=false
+  chrome.webLoginAvailable=false
   chrome.webSessionAvailable=false
   const absent=subject[method]({source:{...source,homepage:undefined},chrome})
   assert(!absent.menu?.value?.some(item=>item.content.label==='manga_detail_menu_open_webview'))
