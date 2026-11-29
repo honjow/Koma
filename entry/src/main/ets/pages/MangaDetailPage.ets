@@ -1,4 +1,8 @@
-import { connectMangaDetailTransition } from '../state/MangaDetailTransitionState'
+import { connectMangaDetailTransition, MangaDetailTransitionPhase,
+  MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
+import { automaticDetailEntryUsesSkeleton, connectAppearanceState, MangaDetailEntryMode } from '../state/AppearanceState'
+import { mangaDetailEntryPerformance } from '../navigation/MangaDetailEntryPerformance'
+import { deviceInfo } from '@kit.BasicServicesKit'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
 import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
@@ -39,7 +43,7 @@ import { ensureKomaContentStorageBase, komaContentStorageBase, komaRuntimeStorag
 import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { trackerChapterProgress } from '../model/TrackerReadingProgress'
 import { mangaHttpUrl } from '../model/MangaWebLink'
-import { MangaDetailHeader } from '../components/MangaDetailHeader'
+import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
 import { ComicCoverEnhancementSheet, coverEnhancementPreviewHeight, coverEnhancementSheetHeight } from '../components/ComicCoverEnhancementSheet'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
@@ -275,6 +279,29 @@ class DetailBodyAfterFrame extends FrameCallback {
   onFrame(_frameTimeInNano: number): void { this.attachBody() }
 }
 
+enum DetailEntryStage {
+  SKELETON,
+  SYNOPSIS,
+  TAGS,
+  READY,
+}
+
+const DETAIL_ENTRY_SKELETON_SYNOPSIS_WIDTHS: string[] = ['100%', '92%', '68%']
+const DETAIL_ENTRY_SKELETON_NOTES_WIDTHS: string[] = ['68%']
+const DETAIL_ENTRY_SKELETON_TAGS_WIDTHS: string[] = ['17%', '22%', '15%']
+const DETAIL_ENTRY_SKELETON_MAX_TAGS: number = 12
+const DETAIL_ENTRY_SKELETON_LATIN_GLYPH_WIDTH_RATIO: number = 0.58
+const DETAIL_ENTRY_SKELETON_FILTER_WIDTHS: string[] = ['15%', '19%', '17%']
+const DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS: string[] = ['52%', '46%', '57%']
+const DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_MD
+const DETAIL_ENTRY_SKELETON_EXPAND_WIDTH: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_LG
+const DETAIL_ENTRY_SKELETON_HANDOFF_MS: number = 110
+
+function detailEntrySkeletonExit(): TransitionEffect {
+  return TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
+    TransitionEffect.OPACITY.animation({ duration: DETAIL_ENTRY_SKELETON_HANDOFF_MS, curve: Curve.EaseOut }))
+}
+
 // Keep mid-size portrait windows such as device 103 in one column.
 const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
 const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
@@ -352,6 +379,9 @@ export struct MangaDetailPage {
   @Local private chapters: MangaChapterItem[] = []
   @Local private detailBodyReady: boolean = false
   @Local private detailChaptersReady: boolean = false
+  @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
+  @Local private detailEntryStage: DetailEntryStage = DetailEntryStage.READY
+  private detailEntryFramePending: boolean = false
   private detailMountGeneration: number = 0
   @Local private isInLibrary: boolean = false
   @Local private favoriteCategoryPickerShown: boolean = false
@@ -647,6 +677,48 @@ export struct MangaDetailPage {
         this.sourceDetailContentState === SourceDetailContentState.READY)
   }
 
+  private prefersLightweightDetailEntry(mode: MangaDetailEntryMode): boolean {
+    if (mode !== MangaDetailEntryMode.AUTO) return mode === MangaDetailEntryMode.SMOOTH
+    if (mangaDetailEntryPerformance.usesSmooth(this.detailTransition.mode)) return true
+    const deviceClass = deviceInfo.performanceClass
+    return automaticDetailEntryUsesSkeleton(deviceInfo.chipType || '',
+      deviceClass === deviceInfo.PerformanceClassLevel.CLASS_LEVEL_LOW ||
+      deviceClass === deviceInfo.PerformanceClassLevel.CLASS_LEVEL_MEDIUM)
+  }
+
+  private canFillDetailEntry(): boolean {
+    if (!this.chrome.visible || (this.detailTransition.owns(this.params.transitionToken) &&
+      this.detailTransition.phase !== MangaDetailTransitionPhase.OPEN)) return false
+    if (!this.isDetailPending()) return true
+    // Metadata and its chapter catalog arrive independently on a cold open.
+    // Keep the outstanding section's placeholder until that request settles.
+    return this.detailEntryStage < DetailEntryStage.TAGS && this.shouldRenderDetailMetadata()
+  }
+
+  @Monitor('detailTransition.phase', 'chrome.visible', 'sourceDetailContentState', 'sourceDetailDataResolved', 'manga')
+  private scheduleDetailEntryContent(): void {
+    if (this.detailEntryStage === DetailEntryStage.READY || this.detailEntryFramePending ||
+      !this.canFillDetailEntry()) return
+    const mount = this.detailMountGeneration
+    this.detailEntryFramePending = true
+    this.getUIContext().postFrameCallback(new DetailBodyAfterFrame((): void => {
+      if (mount !== this.detailMountGeneration) return
+      this.detailEntryFramePending = false
+      if (!this.canFillDetailEntry()) return
+      if (this.detailEntryStage === DetailEntryStage.SKELETON) {
+        this.detailBodyReady = true
+        this.detailEntryStage = DetailEntryStage.SYNOPSIS
+      } else if (this.detailEntryStage === DetailEntryStage.SYNOPSIS) {
+        this.detailEntryStage = DetailEntryStage.TAGS
+      } else {
+        this.detailChaptersReady = true
+        this.detailEntryStage = DetailEntryStage.READY
+      }
+      hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailEntryStage', this.detailEntryStage)
+      this.scheduleDetailEntryContent()
+    }))
+  }
+
   aboutToAppear(): void {
     configureSourceSettingsStore(getContext(this) as common.UIAbilityContext)
     this.chrome.showTitle = false
@@ -657,28 +729,49 @@ export struct MangaDetailPage {
       hiTraceMeter.finishTrace('KomaDetailSeed', 0)
     }
     const mount = ++this.detailMountGeneration
-    const transition = connectMangaDetailTransition()
+    const transition = this.detailTransition
+    this.detailEntryFramePending = false
+    this.detailEntryStage = DetailEntryStage.READY
     this.syncTransitionCoverSource()
     if (transition.owns(this.params.transitionToken)) {
-      // Prepare the real metadata and virtual chapter list before the first visible transition frame.
-      // Keeping the existing deferred mount here would place its List layout inside the 350ms animation.
       this.detailBodyReady = false
       this.detailChaptersReady = false
-      const token = this.params.transitionToken
+      const token = transition.routeToken
       const ui = this.getUIContext()
-      ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
-        if (this.detailMountGeneration !== mount || !transition.owns(token)) return
-        this.detailBodyReady = true
+      const entryMode = connectAppearanceState().detailEntryMode
+      if (this.prefersLightweightDetailEntry(entryMode)) {
+        if (entryMode === MangaDetailEntryMode.AUTO) {
+          hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailAutoUsesLearnedSmooth',
+            mangaDetailEntryPerformance.usesSmooth(transition.mode) ? 1 : 0)
+        }
+        // Only the cover landing layout gates the animation. The staged body
+        // resumes on separate frames when the real navigation animation ends.
+        this.detailEntryStage = DetailEntryStage.SKELETON
+        hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailEntryStage', this.detailEntryStage)
         ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
           if (this.detailMountGeneration !== mount || !transition.owns(token)) return
-          this.detailChaptersReady = true
+          MangaDetailTransitionCoordinator.syncDetailCoverTarget(ui)
+          transition.markDetailLayoutReady(token)
+        }))
+      } else {
+        if (entryMode === MangaDetailEntryMode.AUTO) mangaDetailEntryPerformance.start(token, transition.mode)
+        // The standard motion waits for the real layout so a list won't mount
+        // partway through the animation.
+        ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
+          if (this.detailMountGeneration !== mount || !transition.owns(token)) return
+          this.detailBodyReady = true
           ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
             if (this.detailMountGeneration !== mount || !transition.owns(token)) return
-            MangaDetailTransitionCoordinator.syncDetailCoverTarget(ui)
-            transition.markDetailLayoutReady(token)
+            this.detailChaptersReady = true
+            ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
+              if (this.detailMountGeneration !== mount || !transition.owns(token)) return
+              MangaDetailTransitionCoordinator.syncDetailCoverTarget(ui)
+              mangaDetailEntryPerformance.layoutReady(token)
+              transition.markDetailLayoutReady(token)
+            }))
           }))
         }))
-      }))
+      }
     } else if (!this.usesDetailPanes && this.sourceDetailDataResolved && this.chapters.length > 0) {
       // Let the cover and main reading action render first, followed by the
       // metadata and secondary actions, then the virtual chapter rows.
@@ -752,6 +845,8 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    const token = this.params.transitionToken
+    if (token !== undefined) mangaDetailEntryPerformance.cancel(token)
     this.commentsShown = false
     this.detailMountGeneration++
     this.downloadMenu.close()
@@ -1812,7 +1907,8 @@ export struct MangaDetailPage {
     this.isInLibrary = nextDetail.isInLibrary
     this.sourceDetailDataResolved = true
     this.feedbackText = feedbackText
-    if (skipLibraryWrite && contentState === SourceDetailContentState.READY && displayedChapters.length > 0 &&
+    if (this.detailEntryStage === DetailEntryStage.READY &&
+      skipLibraryWrite && contentState === SourceDetailContentState.READY && displayedChapters.length > 0 &&
       !this.usesDetailPanes && !this.shouldRenderChapterList()) {
       // A first linked catalog changes the header actions too. Mount the
       // virtual chapter group after that update has had a frame to paint.
@@ -3310,7 +3406,16 @@ export struct MangaDetailPage {
   @Builder
   private ActionButtons() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      if (this.isDetailPending()) {
+      if (this.isDetailPending() && this.detailEntryStage !== DetailEntryStage.READY) {
+        // Metadata may already be visible while the reading target is still
+        // pending. Preserve the action slot through the same handoff.
+        Row() {
+          this.DetailEntrySkeletonCapsule('100%')
+        }
+        .width('100%')
+        .hitTestBehavior(HitTestMode.None)
+        .transition(detailEntrySkeletonExit())
+      } else if (this.isDetailPending()) {
         Row({ space: ThemeConstants.SPACE_SM }) {
           LoadingProgress().width(20).height(20).color(ThemeConstants.BRAND_PRIMARY)
           Text(s('manga_detail_loading_chapters'))
@@ -3320,7 +3425,7 @@ export struct MangaDetailPage {
         .width('100%')
         .height(ThemeConstants.ACTION_CHIP_HEIGHT)
         .justifyContent(FlexAlign.Center)
-      } else if (this.progressChapterId() === undefined) {
+      } else if (this.manga !== undefined && this.progressChapterId() === undefined) {
         KomaActionButton({
           label: this.primaryReadLabel(),
           kind: 'primary',
@@ -3333,11 +3438,13 @@ export struct MangaDetailPage {
             this.handleStartReading()
           },
         })
-      } else {
+      } else if (this.manga !== undefined) {
         this.PrimaryContinueAction()
       }
 
-      if (this.detailBodyReady || this.usesDetailPanes) {
+      if (this.detailEntryStage === DetailEntryStage.SKELETON) {
+        this.DetailEntrySkeletonActions()
+      } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
         this.SecondaryActions()
       }
     }
@@ -4199,6 +4306,151 @@ export struct MangaDetailPage {
   }
 
   @Builder
+  private DetailEntrySkeletonLine(width: string) {
+    Blank()
+      .width(width)
+      .height(ThemeConstants.SPACE_MD)
+      .borderRadius(ThemeConstants.RADIUS_SM)
+      .backgroundColor(ThemeConstants.DIVIDER)
+  }
+
+  @Builder
+  private DetailEntrySkeletonRows(widths: string[], height: number) {
+    Column() {
+      ForEach(widths, (width: string) => {
+        Row() {
+          this.DetailEntrySkeletonLine(width)
+        }
+        .width('100%')
+        .height(height)
+      }, (width: string): string => width)
+    }
+    .width('100%')
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
+  private DetailEntrySkeletonCapsule(width: Length) {
+    Blank()
+      .width(width)
+      .constraintSize({ maxWidth: '100%' })
+      .height(ThemeConstants.ACTION_CHIP_HEIGHT)
+      .borderRadius(ThemeConstants.RADIUS_ROUND)
+      .backgroundColor(ThemeConstants.DIVIDER)
+  }
+
+  @Builder
+  private DetailEntrySkeletonActions() {
+    Row({ space: ThemeConstants.SPACE_MD }) {
+      Blank()
+        .layoutWeight(1)
+        .height(ThemeConstants.ACTION_CHIP_HEIGHT)
+        .borderRadius(ThemeConstants.RADIUS_ROUND)
+        .backgroundColor(ThemeConstants.DIVIDER)
+      if (this.sourceCommentsAvailable('manga')) {
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
+      }
+      if (this.canAddCurrentMangaToLibrary()) {
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
+      }
+    }
+    .width('100%')
+    .hitTestBehavior(HitTestMode.None)
+    .transition(detailEntrySkeletonExit())
+  }
+
+  @Builder
+  private DetailEntrySkeletonSynopsis(title: string, showExpand: boolean) {
+    Column({ space: ThemeConstants.SPACE_MD }) {
+      MangaDetailSectionTitle(title)
+      Column({ space: ThemeConstants.SPACE_MD }) {
+        this.DetailEntrySkeletonRows(showExpand ? DETAIL_ENTRY_SKELETON_SYNOPSIS_WIDTHS :
+          DETAIL_ENTRY_SKELETON_NOTES_WIDTHS, ThemeConstants.LINE_HEIGHT_TITLE)
+        if (showExpand) {
+          this.DetailEntrySkeletonCapsule(DETAIL_ENTRY_SKELETON_EXPAND_WIDTH)
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .transition(detailEntrySkeletonExit())
+  }
+
+  private detailEntrySkeletonTagWidth(tag: string): number {
+    const estimatedGlyphs = tag.replace(/[^\x00-\x7F]/g, 'xx').length
+    return ThemeConstants.SPACE_MD * 2 +
+      Math.ceil(estimatedGlyphs * ThemeConstants.FONT_SIZE_META * DETAIL_ENTRY_SKELETON_LATIN_GLYPH_WIDTH_RATIO)
+  }
+
+  @Builder
+  private DetailEntrySkeletonTags() {
+    Column({ space: ThemeConstants.SPACE_MD }) {
+      MangaDetailSectionTitle(s('common_tags'))
+      if (this.shouldRenderDetailMetadata() && (this.manga?.tags?.length ?? 0) === 0) {
+        Text(s('manga_detail_tags_empty'))
+          .width('100%')
+          .fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+      } else {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          if ((this.manga?.tags?.length ?? 0) > 0) {
+            ForEach(this.manga?.tags?.slice(0, DETAIL_ENTRY_SKELETON_MAX_TAGS) ?? [], (tag: string) => {
+              Row() {
+                this.DetailEntrySkeletonCapsule(this.detailEntrySkeletonTagWidth(tag))
+              }
+              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            }, (tag: string, index: number): string => `${index}:${tag}`)
+          } else {
+            ForEach(DETAIL_ENTRY_SKELETON_TAGS_WIDTHS, (width: string) => {
+              Row() {
+                this.DetailEntrySkeletonCapsule('100%')
+              }
+              .width(width)
+              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            }, (width: string): string => width)
+          }
+        }
+        .width('100%')
+        .hitTestBehavior(HitTestMode.None)
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .transition(detailEntrySkeletonExit())
+  }
+
+  @Builder
+  private DetailEntrySkeletonChapters() {
+    Column() {
+      Column({ space: ThemeConstants.SPACE_SM }) {
+        MangaDetailSectionTitle(s('chapter_list_heading'))
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          ForEach(DETAIL_ENTRY_SKELETON_FILTER_WIDTHS, (width: string) => {
+            this.DetailEntrySkeletonCapsule(width)
+          }, (width: string): string => width)
+        }
+        .width('100%')
+        .padding({ bottom: ThemeConstants.SPACE_SM })
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ bottom: ThemeConstants.SPACE_MD })
+      Column() {
+        this.DetailEntrySkeletonRows(DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS, DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT)
+      }
+      .width('100%')
+      .padding(ThemeConstants.LIST_SECTION_INSET)
+      .borderRadius(ThemeConstants.RADIUS_CARD)
+      .backgroundColor(ThemeConstants.CARD)
+    }
+    .width('100%')
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
   private DetailInformationItems() {
     if (this.manga !== undefined) {
       MangaDetailHeader({
@@ -4224,9 +4476,8 @@ export struct MangaDetailPage {
       })
     }
 
-    // Once metadata is visible, keep the final action row in place
-    // while the chapter request completes.
-    if (this.shouldRenderDetailActions() || this.shouldRenderDetailMetadata()) {
+    if (this.detailEntryStage !== DetailEntryStage.READY ||
+      this.shouldRenderDetailActions() || this.shouldRenderDetailMetadata()) {
       this.ActionButtons()
     } else if (this.isDetailPending()) {
       this.DetailPendingState()
@@ -4248,7 +4499,11 @@ export struct MangaDetailPage {
       this.LocalMetadataEditor()
     }
 
-    if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
+    if (this.detailEntryStage === DetailEntryStage.SKELETON) {
+      if (this.personalNotes.trim().length > 0) this.DetailEntrySkeletonSynopsis(s('manga_notes'), false)
+      this.DetailEntrySkeletonSynopsis(s('common_description'),
+        !this.shouldRenderDetailMetadata() || (this.manga?.description?.trim()?.length ?? 0) > 0)
+    } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
       if (this.shouldRenderDetailMetadata()) {
         if (this.personalNotes.trim().length > 0) {
           MangaDescriptionSection({ description: this.personalNotes, titleKey: 'manga_notes',
@@ -4261,19 +4516,29 @@ export struct MangaDetailPage {
           onLinkClick: (url: string) => { this.openMangaExternalLink(url) },
         })
 
-        MangaTagsSection({
-          tags: this.manga.tags === undefined ? [] : this.manga.tags,
-          onTagClick: (tag: string) => {
-            RouterHelper.openSearch({ query: tag })
-          },
-        })
       }
+    }
+    if (this.detailEntryStage < DetailEntryStage.TAGS) {
+      this.DetailEntrySkeletonTags()
+    } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes) &&
+      this.shouldRenderDetailMetadata()) {
+      MangaTagsSection({
+        tags: this.manga.tags === undefined ? [] : this.manga.tags,
+        onTagClick: (tag: string) => {
+          RouterHelper.openSearch({ query: tag })
+        },
+      })
     }
   }
 
   @Builder
   private DetailChapterItems() {
-    if (this.shouldRenderChapterList()) {
+    if (this.detailEntryStage !== DetailEntryStage.READY) {
+      ListItem() {
+        this.DetailEntrySkeletonChapters()
+      }
+      .transition(detailEntrySkeletonExit())
+    } else if (this.shouldRenderChapterList()) {
       ChapterListSection({
         sourceOrder: sourceChapterOrderFor(this.manga?.sourceId),
         chapterCommentsAvailable: this.sourceCommentsAvailable('chapter'),
@@ -4330,7 +4595,8 @@ export struct MangaDetailPage {
   }
 
   private onChapterViewport(start: VisibleListContentInfo, inChapterPane: boolean): void {
-    if (inChapterPane !== this.usesDetailPanes || !this.shouldRenderChapterList()) return
+    if (this.detailEntryStage !== DetailEntryStage.READY ||
+      inChapterPane !== this.usesDetailPanes || !this.shouldRenderChapterList()) return
     const groupIndex = inChapterPane ? 1 : 2 // The portrait list also has one work-information row.
     if (this.chapterToRestore.length > 0 && this.chrome.hasDisplayedChapters) {
       const target = this.chrome.displayedChapters.findIndex((chapter: MangaChapterItem): boolean =>
@@ -4504,7 +4770,7 @@ export struct MangaDetailPage {
         .alignItems(HorizontalAlign.Start)
       }
       .clip(false)
-      if (!this.usesDetailPanes && this.detailChaptersReady) {
+      if (!this.usesDetailPanes && (this.detailChaptersReady || this.detailEntryStage !== DetailEntryStage.READY)) {
         this.DetailChapterItems()
       }
     }

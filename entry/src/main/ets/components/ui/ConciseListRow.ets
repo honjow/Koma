@@ -485,6 +485,9 @@ export struct ConciseListRow {
       Row({ space: ThemeConstants.SPACE_XS }) {
         this.DropdownSuffixContent()
       }
+      // Reserve space inside the measured suffix so long descriptions wrap
+      // before reaching the selected value. The menu's right edge stays put.
+      .padding({ left: this.trailingText ? ThemeConstants.SPACE_MD : 0 })
       .alignItems(VerticalAlign.Center)
       .bindMenu(this.dropdownMenuShown, this.BoundDropdownMenu, komaMenuOptions({
         placement: Placement.BottomRight,

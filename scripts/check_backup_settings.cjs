@@ -256,6 +256,7 @@ async function verifyRoundTrip() {
     'appearance.autoHideBottomBar': false,
     'navigation.backGuardEnabled': false,
     'appearance.detailTransitionMode': 'coverExpand',
+    'appearance.detailEntryMode': 'smooth',
     'download.notifications.enabled': true,
     'download.saveAsCbz': false,
     'download.pageConcurrency': 4,
@@ -358,6 +359,7 @@ async function verifyRoundTrip() {
     { name: 'koma_download_format_v1', values: { 'download.saveAsCbz': 'false' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 6 }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
+    { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {
     const countBefore = mutations
     await assert.rejects(backup.importApplicationSettings(destination, { schemaVersion: 2, preferences: [invalid] }), /backup_application_settings_invalid/)

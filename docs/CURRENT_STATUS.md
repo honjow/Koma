@@ -14099,8 +14099,90 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
-      "id": "shelf-detail-playback-and-linked-prepublish-197-20261129",
-      "at": "2026-11-29T07:04:41+08:00",
+      "id": "detail-auto-entry-200-20261129",
+      "at": "2026-11-29T12:30:32+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "200 首次超预算后仍使用标准入场",
+      "detail": "200 折叠外屏 1264×1848，保留自动档及一镜到底，用与 197 相同签名候选从书架连续打开《大象无形》五次。120 Hz 下首次详情布局准备 88.40 ms，应用侧输入与布局合计最重一帧 12.86 ms。后四次准备 42.07–47.44 ms，最重帧 7.15–7.84 ms，播放阶段五次最高 1.17 ms。连续偏慢计数为 1、0、0、0、0，五次均走标准档。帧预算为 1 秒除以当前刷新率，准备时间预算为按 60 Hz 或更低的实际刷新率计算的 5 帧时长。此路径确认单次超预算不会触发切换。",
+      "evidence": [
+        ".hvigor/outputs/detail-auto-entry-20261129/device200__HOP-AL10/folded/portrait-1264x1848/auto-ordinary-five/hilog.txt",
+        ".hvigor/outputs/detail-auto-entry-20261129/device200__HOP-AL10/folded/portrait-1264x1848/auto-ordinary-five/run-metadata.json",
+        ".hvigor/outputs/detail-auto-entry-20261129/device200__HOP-AL10/folded/portrait-1264x1848/handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "detail-entry-system-performance-class-diagnostics-20261129",
+      "at": "2026-11-29T11:15:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "Koma 启动诊断保留鸿蒙原始性能定级",
+      "detail": "原实现读取系统定级供自动入场兜底，启动日志只记录系统版本。现有 app/platform 启动事件加入 deviceInfo.performanceClass 原值，沿用现有日志开关和留存。签名与 197 的候选一致，日志输出及留存相关 9 项测试通过。完整测试中的 4 项书源及图片诊断测试失败，测试路径未加载本次修改的启动入口。197、103、237 均用同一个 Koma 包同签覆盖后启动，实际系统定级均为 performanceClass=0（高档）。197、237 由 HiLog 读回。103 的 HiLog 未返回该行，诊断开关开启且级别为 INFO，从 Koma 自带的当前日志导出读回原始字段。",
+      "evidence": [
+        ".hvigor/outputs/device-performance-class/koma-startup-diagnostics-build.log",
+        ".hvigor/outputs/device-performance-class/Koma-startup-performance-diagnostics.hap",
+        ".hvigor/outputs/device-performance-class/197-koma-platform-20261129-111938/run-metadata.json",
+        ".hvigor/outputs/device-performance-class/103-koma-log-export-20261129-114530/koma-startup.log",
+        ".hvigor/outputs/device-performance-class/237-read-koma-performance-class-20261129-113647/run-metadata.json"
+      ]
+    },
+    {
+      "id": "appearance-dropdown-spacing-197-20261129",
+      "at": "2026-11-29T10:55:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "设置下拉选项和说明之间增加留白",
+      "detail": "ConciseListRow 有选中值的下拉菜单后缀复用 12 vp 标准左边距。197 在外观页前后使用同样的选中值，详情页入场说明与「自动」的文本布局框横向间隔由 1 px 变为 47 px，说明完整换行，右侧选项位置和菜单右侧锚点一致。点击左侧标题打开菜单并成功恢复「一镜到底」，入场仍为「自动」。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames233-gap-after/settings-gap-before-after.png",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames234-gap-menu-hit-area/after.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames235-gap-restore-mode/after.json"
+      ]
+    },
+    {
+      "id": "shelf-detail-entry-cold-handoff-197-20261129",
+      "at": "2026-11-29T10:46:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "197 核对首开详情占位直接衔接内容",
+      "detail": "首开等待详情和章目两个独立请求，旧实现会按导航时钟撤掉占位，且阅读按钮在章目请求未回时显示转圈。新版保留真实标题和待加载区域的占位，简介和标签就绪后分帧接替淡出的占位，阅读按钮和章节列表待章目返回后显示。无限动漫《我的專屬高塔攻略》连续录像核对到在等待章节时保留占位，随后展示实际阅读按钮与 127 个章节。用另一部作品《狂賭之淵》在同一包的一镜到底、自动档测首次与重进，首次两个请求分别用 430 ms 和 429 ms，自动画开始第 483 ms 补简介，第 994 ms 补章节，重进未发这两个请求，第 480 ms 补齐。抬手到动画启动分别为 239 ms、171 ms，两次入场中段的系统绘制峰值为 13.20 ms、12.49 ms。另用书架缓存作品确认封面展开时共享封面落位，内容分帧补齐，并返场到原卡片。未清理应用缓存，签名配置一致的候选保留在 197。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames218-cold-entry-video/frames218-cold-entry-video.mp4",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames222-cold-final-video/frames222-cold-final-video.mp4",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames223-cold-and-reopen/cold-entry-timing.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames230-cover-expand-smoke/frames230-cover-expand-smoke.mp4"
+      ]
+    },
+    {
+      "id": "shelf-detail-entry-adaptive-197-20261129",
+      "at": "2026-11-29T12:22:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "197 自动入场由标准切到流畅优先并跨冷启动保留",
+      "detail": "自动档按自定义动效分别采样成功的标准入场。采样区分详情布局准备与动画期间窗口报告的应用侧输入和布局。连续三次超预算后从下一次改用流畅优先。决定存于本机，不随外观偏好备份；手动档优先。197 原硬件规则已经选流畅优先，验证包仅将未知状态的起始档设为标准。用《用垃圾技能『陪睡』來打造我的最強後宮》的日漫书架缓存详情、一镜到底和 120 Hz 普通进入。三次标准布局阶段最重帧为 23.08、17.94、17.88 ms，窗口回报的播放阶段应用工作均未超过 0.76 ms。第 3 次后保存，第 4 次进入开始命中本机结果并分帧填入。等待详情布局就绪中位数 55.55→14.32 ms，同一轮动画中段系统绘制超过 8.33 ms 的帧从 68/74 到 14/94。强停、冷启动验证包仍读回结果；去掉硬件起始档覆盖的同签候选同样读回。两次冷启动首进均采到已学习标记及完整的四个内容阶段。当前签名候选留在 197。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/adaptive-entry-standard-trials/hilog.txt",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/adaptive-entry-standard-trials/stage-comparison.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/adaptive-entry-validation-cold/run-metadata.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/adaptive-entry-candidate-cold/run-metadata.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/adaptive-entry-device-handback/run-metadata.json",
+        ".hvigor/outputs/detail-auto-entry-20261129/candidate-sha256.txt"
+      ]
+    },
+    {
+      "id": "shelf-detail-entry-staged-fade-197-20261129",
+      "at": "2026-11-29T10:35:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "197 核对详情流畅入场与分帧淡出",
+      "detail": "外观中的详情页入场可选自动、标准、流畅优先。自动对可识别的麒麟芯片以 9020 为标准档边界，无法识别时用系统性能等级。流畅优先保留共享封面、可用主操作及简介、标签、章节的真实标题，按最终布局预留副操作、标签和章节筛选行。动画结束后在相邻三次 UI 帧依次挂载简介、标签和可见章节，旧占位局部淡出。197 在同一签名包和同一本缓存作品以一镜到底各测四次，标准档入场中段 P95 13.66 ms，88/103 超过 8.33 ms。自动档 P95 5.94 ms，0/127 超过 8.33 ms。点开到动画启动中位数约 185 降到 145 ms。自动档真实内容补入区间系统绘制最慢 9.47 ms。原速录像确认三节标题留在原位，章节计数随真实列表出现，灰色占位有连续多帧透明度变化。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames209-entry-standard/stage-comparison.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames212-entry-fade-auto/stage-comparison.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames212-entry-fade-auto/detail-entry-stages.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames212-entry-fade-video/frames212-entry-fade-video.mp4"
+      ]
+    },
     {
       "id": "shelf-detail-traces-and-cover-pixels-197-20261129",
       "at": "2026-11-29T07:57:10+08:00",
@@ -14117,6 +14199,9 @@
         ".hvigor/outputs/shelf-perf-20261129/frames159-final-lease.json"
       ]
     },
+    {
+      "id": "shelf-detail-playback-and-linked-prepublish-197-20261129",
+      "at": "2026-11-29T07:04:41+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
       "kind": "validation",
       "title": "197 隔离详情补图返场等待与转场掉帧",

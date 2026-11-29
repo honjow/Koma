@@ -12,6 +12,27 @@ export enum MangaDetailTransitionMode {
   COVER_EXPAND = 'coverExpand',
 }
 
+export enum MangaDetailEntryMode {
+  AUTO = 'auto',
+  STANDARD = 'standard',
+  SMOOTH = 'smooth',
+}
+
+export function normalizeAppearanceDetailEntryMode(mode: string): MangaDetailEntryMode {
+  if (mode === MangaDetailEntryMode.STANDARD) return MangaDetailEntryMode.STANDARD
+  if (mode === MangaDetailEntryMode.SMOOTH) return MangaDetailEntryMode.SMOOTH
+  return MangaDetailEntryMode.AUTO
+}
+
+const KIRIN_STANDARD_DETAIL_ENTRY_MIN: number = 9020
+
+export function automaticDetailEntryUsesSkeleton(chipType: string, lowerPerformanceClass: boolean): boolean {
+  // Huawei reports the chip name on supported devices. Apply the user's
+  // Kirin cutoff only to recognizable models, and use the OS class otherwise.
+  const kirin = /^(?:(?:hisilicon\s*)?(?:kirin|麒麟)[\s_-]*)?([789]\d{3})(?:[a-z][a-z0-9]*)?$/i.exec(chipType.trim())
+  return kirin ? Number(kirin[1]) < KIRIN_STANDARD_DETAIL_ENTRY_MIN : lowerPerformanceClass
+}
+
 // CURRENT_STATUS #359: the user chose cover expansion as the default.
 // Explicit saved choices still win; do not migrate them to the new default.
 export const DEFAULT_DETAIL_TRANSITION_MODE: string = MangaDetailTransitionMode.COVER_EXPAND
@@ -24,6 +45,7 @@ export function normalizeAppearanceDetailTransitionMode(mode: string): string {
 @ObservedV2
 export class AppearanceState {
   @Trace detailTransitionMode: string = DEFAULT_DETAIL_TRANSITION_MODE
+  @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
   // The theme shared by the app is published by the preferences store after a successful save.
   @Trace accentColor: string = 'emerald'
   @Trace accentColorFavorites: string[] = DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()

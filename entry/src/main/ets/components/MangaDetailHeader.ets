@@ -15,6 +15,15 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
+@Builder
+export function MangaDetailSectionTitle(title: string) {
+  Text(title)
+    .width('100%')
+    .fontSize(ThemeConstants.FONT_SIZE_H3)
+    .fontWeight(FontWeight.Bold)
+    .fontColor(ThemeConstants.TEXT_PRIMARY)
+}
+
 @ComponentV2
 export struct MangaDetailHeader {
   @Param transitionCoverId: string = ''

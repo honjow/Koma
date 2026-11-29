@@ -1,6 +1,7 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { MangaDetailSectionTitle } from './MangaDetailHeader'
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -18,11 +19,7 @@ export struct MangaTagsSection {
 
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      Text(s('common_tags'))
-        .width('100%')
-        .fontSize(ThemeConstants.FONT_SIZE_H3)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
+      MangaDetailSectionTitle(s('common_tags'))
 
       if (this.hasTags()) {
         Flex({ wrap: FlexWrap.Wrap }) {
