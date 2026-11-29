@@ -14,8 +14,8 @@ export class ReaderBrightnessController {
   private settledGeneration: number = 0
   private timer: number = -1
 
-  update(context: common.UIAbilityContext, active: boolean, settings: ReaderDisplaySettings): void {
-    this.requested = active && settings.brightnessEnabled ? readerWindowBrightness(settings) : null
+  update(context: common.UIAbilityContext, active: boolean, settings: ReaderDisplaySettings | null): void {
+    this.requested = active && settings?.brightnessEnabled ? readerWindowBrightness(settings) : null
     this.generation += 1
     // Match the reference's 100ms brightness sampling. Entry/restore are immediate;
     // only successive slider samples are coalesced (Window API discourages continuous writes).

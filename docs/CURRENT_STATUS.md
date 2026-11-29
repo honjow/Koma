@@ -91,8 +91,8 @@
       "title": "阅读器作品设置、常用与当次超分",
       "priority": "P1（用户已采用）",
       "kind": "open",
-      "status": "197 已验证，HD 共享依赖已接入",
-      "stage": "完整应用改动提交到主分支",
+      "status": "201 已复验作品超分和独立亮度",
+      "stage": "修复已提交，201 真机验证通过",
       "owner": "Koma 阅读器与 reader-kit",
       "dependencies": [],
       "relatedItems": [
@@ -104,7 +104,8 @@
       "remaining": "触感反馈使用系统短振，未单独量测马达。",
       "boundaries": [
         "保留三类既有设置与实时滤镜预览，增加常用分类。图像增强置于常规第一组。",
-        "常用只共享快捷入口，调整只保存到现在的作品；本次阅读的超分开关不写设置。"
+        "常用只共享快捷入口，调整只保存到现在的作品；本次阅读的超分开关不写设置。",
+        "超分和窗口亮度消费当前作品解析结果。作品超分未开启时隐藏 HD，长按临时关闭仍可从 HD 恢复。"
       ],
       "evidence": [
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/pin-enhancement-and-show-favorites/screen.png",
@@ -114,9 +115,15 @@
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/verified-footer-in-place-reset/screen.png",
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/restore-final-device-state/run-metadata.json",
         ".hvigor/outputs/reader-book-settings-20261128/koma-reader-book-settings-verified-signed.hap",
-        "https://github.com/erosTeam/reader-kit/commit/2ad45733d6fdaf41097984d702fc1fa1b66fd273"
+        "https://github.com/erosTeam/reader-kit/commit/2ad45733d6fdaf41097984d702fc1fa1b66fd273",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/before-work-enabled/run-metadata.json",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate-off/screen.png",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate-work-enabled/run-metadata.json",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate-reopened/run-metadata.json",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/brightness-reopened/run-metadata.json",
+        ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/restore-device/run-metadata.json"
       ],
-      "updatedAt": "2026-11-28T12:57:15+08:00"
+      "updatedAt": "2026-11-29T20:33:23+08:00"
     },
     {
       "id": "LIBRARY_UPDATE_PROVIDER_CONCURRENCY",
@@ -14899,6 +14906,14 @@
         ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/latency58-scoped-linked-return-video/recording-manifest.json",
         ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/latency70-hidebug-sample-retry/run-metadata.json"
       ]
+    },
+    {
+      "id": "reader-book-settings-effective-201-20261129",
+      "at": "2026-11-29T20:33:23+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "validation",
+      "title": "201 对照验证作品超分、HD 显示与独立亮度",
+      "detail": "普通阅读路径确认两处重新读取全局设置：图片增强处理服务和根宿主的窗口亮度。201 上《入間同學入魔了》第 4 话第 10 页，原包全局关闭、作品开启时仅显示原图，作品关闭仍有 HD。开发签名候选 a8143a0e6b01 关闭时隐藏 HD，从常用仅开启作品设置后正文为 3680×5280 的增强图，原图为 920×1320。长按关闭保留暗色 HD，正文像素与原图一致；退出再进重复显示增强图。独立一页归档保存亮度 63%，关闭设置维持，退出窗口读回原值 -1，重入再次读回约 0.63。其余阅读器设置在普通路径按作品解析，阅读页内共享的模型文件管理及收藏行为沿原合同。测试归档、独立偏好及历史已清理，日漫分类、最近阅读排序、原作品第 4 话第 10 页的常用分段及 120 秒超时已恢复，201 保留验证包并释租。"
     },
     {
       "id": "reader-book-settings-hd-integrated-20261128",
