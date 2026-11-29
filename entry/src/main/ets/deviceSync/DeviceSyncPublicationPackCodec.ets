@@ -1,6 +1,8 @@
 import { isSyncReplica } from './DeviceSyncFacts'
 import { SyncObject, SyncShardRef, syncDigest, syncUtf8, SYNC_MAX_OBJECT_BYTES } from './DeviceSyncWire'
 
+export const SYNC_PUBLICATION_PACK_NAME_PATTERN = /^pack-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{64})\.json$/
+
 export interface SyncPublicationPackMember { epoch: number; hash: string }
 export interface SyncPublicationPackEntry extends SyncPublicationPackMember { bytes: number; body: string }
 export interface SyncPublicationPackLocation {

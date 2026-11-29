@@ -1,6 +1,10 @@
 import { isSyncReplica } from './DeviceSyncFacts'
 import { syncDigest, syncUtf8, SYNC_MAX_OBJECT_BYTES } from './DeviceSyncWire'
 
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+export const LEGACY_ARCHIVE_COMMIT_PATH_PATTERN = new RegExp('^(' + UUID + ')/([0-9]{14})/([0-9]{16})-([0-9a-f]{64})\\.json$')
+export const LEGACY_ARCHIVE_PACK_NAME_PATTERN = new RegExp('^pack-(' + UUID + ')-([0-9a-f]{64})\\.json$')
+
 export interface LegacyEntry {
   path: string
   bytes: number
@@ -25,7 +29,7 @@ export interface LegacyBatch {
 export function legacyDirectory(path: string): string {
   const object = /^object-([1-9][0-9]*)-([0-9a-f]{64})\.json$/.exec(path)
   if (object !== null && Number.isSafeInteger(Number(object[1]))) return 'legacy-v3/objects/' + object[2].charAt(0) + '/'
-  const commit = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([0-9]{14})\/([0-9]{16})-([0-9a-f]{64})\.json$/.exec(path)
+  const commit = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path)
   if (commit !== null && isSyncReplica(commit[1])) return 'legacy-v3/commits/' + commit[1] + '/' + commit[2] + '/'
   throw new Error('sync_legacy_archive_invalid')
 }
@@ -33,7 +37,7 @@ export function legacyDirectory(path: string): string {
 export function checkedLegacyEntry(path: string, body: string): LegacyEntry {
   legacyDirectory(path)
   const object = /^object-([1-9][0-9]*)-([0-9a-f]{64})\.json$/.exec(path)
-  const commit = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([0-9]{14})\/([0-9]{16})-([0-9a-f]{64})\.json$/.exec(path)
+  const commit = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path)
   const hash = object !== null ? object[2] : commit![4]
   const bytes = syncUtf8(body).byteLength
   if (bytes < 1 || bytes > SYNC_MAX_OBJECT_BYTES || syncDigest(body) !== hash) throw new Error('sync_legacy_archive_damaged')
@@ -41,7 +45,7 @@ export function checkedLegacyEntry(path: string, body: string): LegacyEntry {
 }
 
 export function checkedLegacyPack(directory: string, name: string, body: string): LegacyPack {
-  const match = /^pack-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{64})\.json$/.exec(name)
+  const match = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)
   if (match === null || syncUtf8(body).byteLength > SYNC_MAX_OBJECT_BYTES || syncDigest(body) !== match[2]) {
     throw new Error('sync_legacy_archive_damaged')
   }
