@@ -4,6 +4,8 @@ import { image } from '@kit.ImageKit'
 import { coverMainColor } from '../model/CoverMainColor'
 
 const BADGE_SIZE: number = 20
+const BADGE_LABEL_HORIZONTAL_PADDING: number = 12
+const BADGE_BACKGROUND_OPACITY: number = 0.8
 export const BADGE_INSET: number = 4
 export const UNREAD_BADGE_BLUR_RADIUS: number = 10
 // The shelf defaults to a translucent surface. Retain the tested, cropped
@@ -19,7 +21,7 @@ export function badgeBackdropWidth(count: number, context: UIContext): number {
   // Native text measurement supplies geometry only; it creates no Text node.
   const textWidth = context.getMeasureUtils().measureText({ textContent: `${count}`,
     fontSize: `${ThemeConstants.FONT_SIZE_TAG}fp`, fontWeight: FontWeight.Medium })
-  return Math.max(badgeBackdropHeight(context), context.px2vp(textWidth) + 12)
+  return Math.max(badgeBackdropHeight(context), context.px2vp(textWidth) + BADGE_LABEL_HORIZONTAL_PADDING)
 }
 
 // Badge owns the digits, visibility and layout. Optional frosting is drawn
@@ -74,7 +76,7 @@ export function libraryUnreadBadgeOptions(count: number | undefined, color: Reso
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
       // Give the surface 80% opacity and keep the digits at their native opacity.
-      badgeColor: ColorMetrics.rgba(background.red, background.green, background.blue, 0.8).color,
+    badgeColor: ColorMetrics.rgba(background.red, background.green, background.blue, BADGE_BACKGROUND_OPACITY).color,
       borderColor: color,
       borderWidth: 0,
     },

@@ -295,6 +295,7 @@ const SOURCE_ROUTE_TITLE_MENU_MAX_COUNT = 3
 const SETTINGS_MODAL_ROUTE = 'SettingsModal'
 const ROOT_BACK_CONFIRMATION_MS: number = 1000
 const SETTINGS_MODAL_HOME = 'SettingsModalHome'
+const CONTINUATION_RESUME_LOADING_SIZE: number = 20
 interface ContinuationTargetPage {
   comicId: string
   chapterId: string
@@ -2596,7 +2597,10 @@ struct Index {
         .fontColor(ThemeConstants.TEXT_SECONDARY)
       if (this.continuationAwayResuming) {
         Row({ space: ThemeConstants.SPACE_SM }) {
-          LoadingProgress().width(20).height(20).color(ThemeConstants.BRAND_PRIMARY)
+          LoadingProgress()
+            .width(CONTINUATION_RESUME_LOADING_SIZE)
+            .height(CONTINUATION_RESUME_LOADING_SIZE)
+            .color(ThemeConstants.BRAND_PRIMARY)
           Text(AppStrings.get('history_resume_loading'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .fontColor(ThemeConstants.TEXT_SECONDARY)

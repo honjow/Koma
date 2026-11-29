@@ -3,10 +3,16 @@ import { APP_ICON_OPTIONS, AppIconOption, AppIconSettings, AppIconState, connect
 import { komaModalCardSurface, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
+const APP_ICON_PREVIEW_SIZE: number = 76
+const APP_ICON_CORNER_RATIO: number = 0.24
+const APP_ICON_SELECTION_MARK_SIZE: number = 18
+const APP_ICON_SELECTION_MARK_TOP: number = 27
+const APP_ICON_OPTION_BORDER_WIDTH: number = 1
+
 @ComponentV2
 export struct AppIconPreview {
   @Require @Param option: AppIconOption
-  @Param iconSize: number = 76
+  @Param iconSize: number = APP_ICON_PREVIEW_SIZE
 
   build() {
     Stack() {
@@ -15,7 +21,7 @@ export struct AppIconPreview {
     }
     .width(this.iconSize)
     .height(this.iconSize)
-    .borderRadius(this.iconSize * 0.24)
+    .borderRadius(this.iconSize * APP_ICON_CORNER_RATIO)
     .clip(true)
     .accessibilityLevel('no-hide-descendants')
   }
@@ -40,7 +46,7 @@ struct AppIconTile {
           .wordBreak(WordBreak.BREAK_WORD)
       }
       .width('100%')
-      .padding({ top: 27, left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS,
+      .padding({ top: APP_ICON_SELECTION_MARK_TOP, left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS,
         bottom: ThemeConstants.SPACE_MD })
 
       // One hit target controls the choice. The native checkbox mirrors the system's confirmed state.
@@ -48,8 +54,8 @@ struct AppIconTile {
         .select(this.checked)
         .selectedColor(ThemeConstants.BRAND_PRIMARY)
         .unselectedColor(ThemeConstants.TEXT_TERTIARY)
-        .width(18)
-        .height(18)
+        .width(APP_ICON_SELECTION_MARK_SIZE)
+        .height(APP_ICON_SELECTION_MARK_SIZE)
         .margin({ top: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM, left: 0, bottom: 0 })
         .hitTestBehavior(HitTestMode.None)
         .focusable(false)
@@ -94,7 +100,8 @@ export struct AppIconPicker {
             }
             .backgroundColor(option.name === this.iconState.activeName ? ThemeConstants.SOFT_TINT :
               (this.inModal ? komaModalCardSurface() : ThemeConstants.CARD))
-            .border({ width: 1, color: option.name === this.iconState.activeName ? ThemeConstants.BRAND_PRIMARY :
+            .border({ width: APP_ICON_OPTION_BORDER_WIDTH,
+              color: option.name === this.iconState.activeName ? ThemeConstants.BRAND_PRIMARY :
               Color.Transparent, radius: ThemeConstants.LIST_ROW_RADIUS })
             .focusable(true)
             .accessibilityGroup(true)

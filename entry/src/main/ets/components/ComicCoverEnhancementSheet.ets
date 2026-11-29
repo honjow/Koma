@@ -27,9 +27,14 @@ function s(key: string): string { return AppStrings.get(key) }
 const COMPARE_HEIGHT = ThemeConstants.BUTTON_HEIGHT + 2 * ThemeConstants.SPACE_XS
 const MODEL_ROW_HEIGHT = 48
 const STATUS_HEIGHT = ThemeConstants.BUTTON_HEIGHT
+const PREVIEW_MIN_HEIGHT: number = 112
+const PREVIEW_MAX_HEIGHT: number = 232
+const PREVIEW_VIEWPORT_RATIO: number = 0.30
+const SHEET_MAX_VIEWPORT_RATIO: number = 0.88
+const ENHANCEMENT_LOADING_SIZE: number = 22
 
 export function coverEnhancementPreviewHeight(viewportHeight: number): number {
-  return Math.round(Math.min(232, Math.max(112, viewportHeight * 0.30)))
+  return Math.round(Math.min(PREVIEW_MAX_HEIGHT, Math.max(PREVIEW_MIN_HEIGHT, viewportHeight * PREVIEW_VIEWPORT_RATIO)))
 }
 
 export function coverEnhancementSheetHeight(viewportHeight: number, bottomInset: number, canUndo: boolean): number {
@@ -37,7 +42,7 @@ export function coverEnhancementSheetHeight(viewportHeight: number, bottomInset:
     STATUS_HEIGHT + ThemeConstants.BUTTON_HEIGHT + (canUndo ? ThemeConstants.BUTTON_HEIGHT : 0)
   const gaps = ThemeConstants.SPACE_MD * (canUndo ? 5 : 4)
   const chrome = ThemeConstants.TITLE_BAR_HEIGHT + ThemeConstants.SPACE_LG + ThemeConstants.SPACE_MD + bottomInset
-  return Math.min(rows + gaps + chrome, Math.floor(viewportHeight * 0.88))
+  return Math.min(rows + gaps + chrome, Math.floor(viewportHeight * SHEET_MAX_VIEWPORT_RATIO))
 }
 
 
@@ -46,7 +51,7 @@ export struct ComicCoverEnhancementSheet {
   @Param @Require comic: Comic
   @Param baseCover: string = ''
   @Param sourceImageId: string = ''
-  @Param previewHeight: number = 232
+  @Param previewHeight: number = PREVIEW_MAX_HEIGHT
   @Param active: boolean = true
   @Event onClose: () => void = () => {}
   @Event onApply: (cover: string | undefined, model: string | undefined) => boolean =
@@ -297,7 +302,7 @@ export struct ComicCoverEnhancementSheet {
           }).height(MODEL_ROW_HEIGHT).id('cover-sr-model')
           Row({ space: ThemeConstants.SPACE_SM }) {
             if (this.busy) {
-              LoadingProgress().width(22).height(22).color(ThemeConstants.BRAND_PRIMARY)
+        LoadingProgress().width(ENHANCEMENT_LOADING_SIZE).height(ENHANCEMENT_LOADING_SIZE).color(ThemeConstants.BRAND_PRIMARY)
             }
             Text(this.error.length > 0 ? this.error : this.downloadedBytes > 0
               ? this.stage + ' ' + (this.downloadedBytes / 1048576).toFixed(1) + ' MB' : this.stage)

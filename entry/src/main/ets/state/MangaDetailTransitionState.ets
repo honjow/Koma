@@ -21,6 +21,7 @@ export enum MangaDetailReturnLayout {
 
 export const MANGA_DETAIL_SOURCE_SURFACE_SCALE: number = 0.94
 export const MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS: number = 0.8
+const MANGA_DETAIL_MIN_COLLAPSED_SCALE: number = 0.08
 
 /**
  * Stable OPEN-state payload retained while a deeper list -> detail transition owns the render proxy.
@@ -639,8 +640,8 @@ export class MangaDetailTransitionState {
     this.handoffY = y
     this.handoffWidth = width
     this.handoffHeight = height
-    this.collapsedScaleX = Math.max(0.08, Math.min(1, width / rootWidth))
-    this.collapsedScaleY = Math.max(0.08, Math.min(1, height / rootHeight))
+    this.collapsedScaleX = Math.max(MANGA_DETAIL_MIN_COLLAPSED_SCALE, Math.min(1, width / rootWidth))
+    this.collapsedScaleY = Math.max(MANGA_DETAIL_MIN_COLLAPSED_SCALE, Math.min(1, height / rootHeight))
     this.collapsedTranslateX = x + width / 2 - rootWidth / 2
     this.collapsedTranslateY = y + height / 2 - rootHeight / 2
     this.clipX = 0

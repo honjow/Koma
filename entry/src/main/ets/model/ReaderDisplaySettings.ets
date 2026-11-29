@@ -1,6 +1,9 @@
 /** Display-only settings. Never enter image preparation, export or per-book mode overrides. */
 export type ReaderFilterBlendMode = 'default' | 'multiply' | 'screen' | 'overlay' | 'lighten' | 'darken'
 
+export const READER_DISPLAY_BRIGHTNESS_MIN: number = -75
+export const READER_DISPLAY_BRIGHTNESS_MAX: number = 100
+
 export class ReaderDisplaySettings {
   brightnessEnabled: boolean = false
   brightness: number = 0
@@ -23,7 +26,7 @@ export function normalizeReaderDisplaySettings(value?: ReaderDisplaySettings): R
   const next = new ReaderDisplaySettings()
   if (value === undefined || value === null) return next
   next.brightnessEnabled = value.brightnessEnabled === true
-  next.brightness = bounded(value.brightness, -75, 100)
+  next.brightness = bounded(value.brightness, READER_DISPLAY_BRIGHTNESS_MIN, READER_DISPLAY_BRIGHTNESS_MAX)
   next.hdrBrightnessEnabled = value.hdrBrightnessEnabled === true
   next.filterEnabled = value.filterEnabled === true
   next.red = bounded(value.red, 0, 255)

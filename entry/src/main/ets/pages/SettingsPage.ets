@@ -227,6 +227,7 @@ interface SettingsPaneSection {
 }
 
 const SETTINGS_LIST_HORIZONTAL_PADDING: number = ThemeConstants.SPACE_MD
+const SETTINGS_APP_ICON_PREVIEW_SIZE: number = 28
 
 // Index uses this name for the settings modal width. The shared threshold lives
 // in WideTwoColumn so Browse and the source manager pair rows at the same width.
@@ -2958,7 +2959,7 @@ export struct SettingsPage {
   @Builder
   private AppIconRowPreview() {
     if (this.appIconState.activeOption() !== undefined) {
-      AppIconPreview({ option: this.appIconState.activeOption()!, iconSize: 28 })
+      AppIconPreview({ option: this.appIconState.activeOption()!, iconSize: SETTINGS_APP_ICON_PREVIEW_SIZE })
     }
   }
 

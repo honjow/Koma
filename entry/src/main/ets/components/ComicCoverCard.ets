@@ -11,6 +11,10 @@ const COVER_SUBTITLE_FONT_SIZE: number = 11
 const COVER_TITLE_FADE_HEIGHT: number = 16
 // Match the transparent-to-60% black scrim of NextE's compact waterfall.
 const COVER_TITLE_SCRIM: ResourceColor = '#99000000'
+const COMPACT_COVER_TITLE_SHADOW_RADIUS: number = 2
+const COMPACT_COVER_TITLE_SHADOW_OFFSET: number = 1
+const COMPACT_COVER_TITLE_SHADOW_COLOR: ResourceColor = '#99000000'
+const GRID_COVER_TITLE_LINE_HEIGHT: number = 18
 
 @ComponentV2
 export struct ComicCoverCard {
@@ -135,7 +139,8 @@ export struct ComicCoverCard {
           .fontColor(Color.White)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .textShadow({ radius: 2, offsetY: 1, color: '#99000000' })
+          .textShadow({ radius: COMPACT_COVER_TITLE_SHADOW_RADIUS, offsetY: COMPACT_COVER_TITLE_SHADOW_OFFSET,
+            color: COMPACT_COVER_TITLE_SHADOW_COLOR })
         if (this.displaySubtitle().length > 0) {
           Text(this.displaySubtitle())
             .width('100%')
@@ -206,7 +211,7 @@ export struct ComicCoverCard {
           .fontWeight(FontWeight.Medium)
           .fontColor(ThemeConstants.TEXT_PRIMARY)
           .maxLines(2)
-          .lineHeight(18)
+          .lineHeight(GRID_COVER_TITLE_LINE_HEIGHT)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         if (this.displaySubtitle().length > 0) {

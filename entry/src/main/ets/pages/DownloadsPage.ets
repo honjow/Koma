@@ -60,6 +60,7 @@ function s(name: string): string {
 
 const DOWNLOAD_LIST_TRANSITION_MS: number = 220
 const DOWNLOAD_CARD_COVER_INSET: number = ThemeConstants.SPACE_SM
+const CBZ_CONVERSION_PROGRESS_HEIGHT: number = 3
 
 function filterRowTransition(): TransitionEffect {
   // A removed row must release its pixels before another row appears in the same slot.
@@ -1203,7 +1204,7 @@ export struct DownloadsPage {
             Progress({ value: this.cbzQueue.status.processed, total: this.cbzQueue.status.total,
               type: ProgressType.Linear })
               .width('100%')
-              .height(3)
+              .height(CBZ_CONVERSION_PROGRESS_HEIGHT)
               .color(ThemeConstants.BRAND_PRIMARY)
               .backgroundColor(ThemeConstants.SOFT_TINT)
           } else {

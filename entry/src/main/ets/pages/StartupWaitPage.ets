@@ -1,4 +1,5 @@
 import { LoadingDialogV2 } from '@kit.ArkUI'
+import { ThemeConstants } from '../theme/ThemeConstants'
 
 @Entry({ useSharedStorage: true })
 @Component
@@ -54,7 +55,7 @@ struct StartupWaitPage {
         Text($r('app.string.startup_local_data_failed'))
           .fontColor($r('sys.color.font_primary'))
           .textAlign(TextAlign.Center)
-          .padding(24)
+          .padding(ThemeConstants.SPACE_XL)
       }
     }
     .width('100%')
