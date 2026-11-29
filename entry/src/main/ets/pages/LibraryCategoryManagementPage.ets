@@ -27,6 +27,8 @@ import { LibrarySmartCategoryEditorController, LibrarySmartCategorySection } fro
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 
+const SMART_CATEGORY_ACTION_GLYPH_SIZE: number = 20
+
 function s(name: string): string {
   return AppStrings.get(name)
 }
@@ -292,7 +294,9 @@ export struct LibraryCategoryManagementPage {
   private CategoryActions(category: CustomLibraryCategory) {
     Row({ space: ThemeConstants.SPACE_SM }) {
       Button({ type: ButtonType.Circle, stateEffect: true }) {
-        SymbolGlyph($r('sys.symbol.ellipsis_circle')).fontSize(20).fontColor([ThemeConstants.TEXT_SECONDARY])
+        SymbolGlyph($r('sys.symbol.ellipsis_circle'))
+          .fontSize(SMART_CATEGORY_ACTION_GLYPH_SIZE)
+          .fontColor([ThemeConstants.TEXT_SECONDARY])
       }
       .id('library-category-actions-' + category.id)
       .width(40)
@@ -379,15 +383,15 @@ export struct LibraryCategoryManagementPage {
         SymbolGlyph($r('sys.symbol.ellipsis_circle')).fontSize(20).fontColor([ThemeConstants.TEXT_SECONDARY])
       }
       .id('library-smart-category-actions-' + group.id)
-      .width(40)
-      .height(40)
+      .width(ThemeConstants.BUTTON_HEIGHT)
+      .height(ThemeConstants.BUTTON_HEIGHT)
       .backgroundColor(Color.Transparent)
       .accessibilityText(s('common_more_actions'))
       .bindMenu(this.SmartCategoryActionMenu(group), komaMenuOptions({ placement: Placement.BottomRight }))
 
       if (this.smartCategories.length > 1) {
         SymbolGlyph($r('sys.symbol.line_3_horizontal'))
-          .fontSize(20)
+          .fontSize(SMART_CATEGORY_ACTION_GLYPH_SIZE)
           .fontColor([ThemeConstants.TEXT_SECONDARY])
           .accessibilityText(s('library_category_drag_to_sort'))
       }

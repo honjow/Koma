@@ -280,6 +280,10 @@ const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
 const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
 const DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP: number = 4
 const DETAIL_COVER_BACKDROP_HEIGHT: string = '60%'
+const DETAIL_SHEET_VIEWPORT_FALLBACK: number = 640
+const DETAIL_PREVIEW_HEIGHT_RATIO: number = 0.8
+const DETAIL_PREVIEW_HEIGHT_FALLBACK: number = 520
+const DETAIL_PREVIEW_LANDSCAPE_VIEWPORT_RATIO: number = 0.9
 
 // The destination must choose single or split layout before its first frame.
 // Prefer the window width published by EntryAbility; the display query is only
@@ -3512,11 +3516,12 @@ export struct MangaDetailPage {
     const content = this.trackingBodyHeight > 0 ? this.trackingBodyHeight : estimatedBody
     const searchHeight = this.trackingSearchProvider === undefined ? 0 : SEARCH_TITLE_BOTTOM_HEIGHT
     const chrome = ThemeConstants.TITLE_BAR_HEIGHT + ThemeConstants.SPACE_MD + this.detailSafeArea.bottomAvoidHeight + searchHeight
-    const limit = this.detailViewportHeight > 0 ? this.detailViewportHeight * 0.8 : 520
+    const limit = this.detailViewportHeight > 0 ?
+      this.detailViewportHeight * DETAIL_PREVIEW_HEIGHT_RATIO : DETAIL_PREVIEW_HEIGHT_FALLBACK
     // The system clamps centered sheets to 90% of the window's short side.
     // Give the inner list the same bounds so the outer sheet cannot scroll its title away.
     const centeredLimit = this.trackingSheetType === SheetType.CENTER && this.detailContentWidth > 0
-      ? Math.floor(Math.min(this.detailContentWidth, this.detailViewportHeight) * 0.9) : limit
+      ? Math.floor(Math.min(this.detailContentWidth, this.detailViewportHeight) * DETAIL_PREVIEW_LANDSCAPE_VIEWPORT_RATIO) : limit
     return Math.min(Math.ceil(content + chrome), limit, centeredLimit)
   }
 
@@ -3929,7 +3934,7 @@ export struct MangaDetailPage {
   }
 
   private coverEnhancementHeight(): number {
-    return coverEnhancementSheetHeight(this.detailViewportHeight || 640, this.detailSafeArea.bottomAvoidHeight,
+    return coverEnhancementSheetHeight(this.detailViewportHeight || DETAIL_SHEET_VIEWPORT_FALLBACK, this.detailSafeArea.bottomAvoidHeight,
       this.coverEnhancementComic?.enhancedCoverUri !== undefined)
   }
 
@@ -3940,7 +3945,7 @@ export struct MangaDetailPage {
         ComicCoverEnhancementSheet({
           comic: this.coverEnhancementComic,
           baseCover: this.coverEnhancementArtwork,
-          previewHeight: coverEnhancementPreviewHeight(this.detailViewportHeight || 640),
+      previewHeight: coverEnhancementPreviewHeight(this.detailViewportHeight || DETAIL_SHEET_VIEWPORT_FALLBACK),
           sourceImageId: this.manga?.sourceImageId ?? this.coverEnhancementComic.remoteResourceId ?? this.coverEnhancementComic.id,
           active: this.coverEnhancementShown && this.chrome.visible,
           onClose: (): void => { this.coverEnhancementShown = false },

@@ -7,11 +7,26 @@ const COLOR_PICKER_MODE_GRID: number = 0
 const COLOR_PICKER_MODE_SLIDERS: number = 1
 const COLOR_PICKER_GRID_HUES: number[] = [190, 210, 235, 270, 315, 355, 25, 38, 50, 75, 125, 180]
 const COLOR_PICKER_GRID_ROWS: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const COLOR_PICKER_GRID_COLUMNS: number = COLOR_PICKER_GRID_HUES.length + 1
+const COLOR_PICKER_GRAY_BRIGHTNESS: number[] = [95, 90, 85, 80, 70, 60, 50, 30, 20]
+const COLOR_PICKER_GRAY_LAST_BRIGHTNESS: number = 10
+const COLOR_PICKER_FULL_BRIGHTNESS: number = 100
+const COLOR_PICKER_PREVIEW_SIZE: number = 40
+const COLOR_PICKER_HEX_INPUT_HEIGHT: number = 44
+const COLOR_PICKER_SLIDER_VALUE_WIDTH: number = 44
+const COLOR_PICKER_CELL_OVERLAP: string = '102%'
+const COLOR_PICKER_SELECTED_CELL_SIZE: number = 24
+const COLOR_PICKER_SELECTED_CELL_RADIUS: number = 6
+const COLOR_PICKER_SELECTED_CELL_STROKE: number = 3
+const COLOR_PICKER_SWATCH_STROKE: number = 1
 const COLOR_FAVORITE_SLOTS: number[] = Array.from(
   { length: MAX_APPEARANCE_COLOR_FAVORITES }, (_unused: Object, index: number) => index)
 
 const COLOR_FAVORITE_ADD_ICON_SIZE: number = 20
 const FAVORITE_SELECTION_STROKE: number = 3
+const FAVORITE_LONG_PRESS_MS: number = 500
+const FAVORITE_SHRINK_MS: number = 120
+const FAVORITE_RECOVER_MS: number = 160
 
 @ComponentV2
 export struct AppColorPicker {
@@ -24,7 +39,7 @@ export struct AppColorPicker {
   @Local private modeItems: SegmentButtonV2Items = new SegmentButtonV2Items([{ text: '' }, { text: '' }])
   @Local private draftHue: number = 210
   @Local private draftSaturation: number = 80
-  @Local private draftBrightness: number = 100
+  @Local private draftBrightness: number = COLOR_PICKER_FULL_BRIGHTNESS
   @Local private draftHex: string = '#3377FF'
   @Local private lastEmittedColor: string = ''
   @Local private shrinkingFavoriteIndex: number = -1
@@ -60,11 +75,11 @@ export struct AppColorPicker {
           .fontColor($r('sys.color.font_primary'))
           .layoutWeight(1)
         Column()
-          .width(40)
-          .height(40)
-          .borderRadius(20)
+          .width(COLOR_PICKER_PREVIEW_SIZE)
+          .height(COLOR_PICKER_PREVIEW_SIZE)
+          .borderRadius(COLOR_PICKER_PREVIEW_SIZE / 2)
           .backgroundColor(this.draftColor())
-          .borderWidth(1)
+          .borderWidth(COLOR_PICKER_SWATCH_STROKE)
           .borderColor($r('sys.color.ohos_id_color_list_separator'))
       }
       .width('100%')
@@ -103,7 +118,7 @@ export struct AppColorPicker {
         TextInput({ text: this.draftHex, placeholder: '#3377FF' })
           .id('accent-picker-hex')
           .layoutWeight(1)
-          .height(44)
+          .height(COLOR_PICKER_HEX_INPUT_HEIGHT)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
           .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
@@ -144,12 +159,12 @@ export struct AppColorPicker {
         (row: number) => `${row}`,
       )
     }
-    .columnsTemplate('repeat(13, 1fr)')
-    .rowsTemplate('repeat(10, 1fr)')
+    .columnsTemplate(`repeat(${COLOR_PICKER_GRID_COLUMNS}, 1fr)`)
+    .rowsTemplate(`repeat(${COLOR_PICKER_GRID_ROWS.length}, 1fr)`)
     .rowsGap(0)
     .columnsGap(0)
     .width('100%')
-    .aspectRatio(13 / 10)
+    .aspectRatio(COLOR_PICKER_GRID_COLUMNS / COLOR_PICKER_GRID_ROWS.length)
     .clip(true)
   }
 
@@ -158,15 +173,15 @@ export struct AppColorPicker {
     Stack({ alignContent: Alignment.Center }) {
       Column()
         // Slight overlap closes seams between fractional grid tracks.
-        .width('102%')
-        .height('102%')
+        .width(COLOR_PICKER_CELL_OVERLAP)
+        .height(COLOR_PICKER_CELL_OVERLAP)
         .backgroundColor(color)
       if (this.isCurrentColor(color)) {
         Column()
-          .width(24)
-          .height(24)
-          .borderRadius(6)
-          .borderWidth(3)
+          .width(COLOR_PICKER_SELECTED_CELL_SIZE)
+          .height(COLOR_PICKER_SELECTED_CELL_SIZE)
+          .borderRadius(COLOR_PICKER_SELECTED_CELL_RADIUS)
+          .borderWidth(COLOR_PICKER_SELECTED_CELL_STROKE)
           .borderColor(Color.White)
           .backgroundColor(Color.Transparent)
       }
@@ -226,7 +241,7 @@ export struct AppColorPicker {
         }
         .width('100%')
         .aspectRatio(1)
-        .borderRadius(8)
+        .borderRadius(ThemeConstants.RADIUS_CHIP)
         .backgroundColor(ThemeConstants.CARD)
         .padding(this.favoriteSelectionGap(index))
         .borderWidth(this.favoriteSelectionBorderWidth(index))
@@ -236,8 +251,8 @@ export struct AppColorPicker {
           .width('100%')
           .aspectRatio(1)
           .backgroundColor(ThemeConstants.CARD)
-          .borderRadius(8)
-          .borderWidth(1)
+          .borderRadius(ThemeConstants.RADIUS_CHIP)
+          .borderWidth(COLOR_PICKER_SWATCH_STROKE)
           .borderColor($r('sys.color.ohos_id_color_list_separator'))
         SymbolGlyph($r('sys.symbol.plus'))
           .fontSize(COLOR_FAVORITE_ADD_ICON_SIZE)
@@ -246,9 +261,9 @@ export struct AppColorPicker {
         Column()
           .width('100%')
           .aspectRatio(1)
-          .borderRadius(8)
+          .borderRadius(ThemeConstants.RADIUS_CHIP)
           .backgroundColor(ThemeConstants.CARD)
-          .borderWidth(1)
+          .borderWidth(COLOR_PICKER_SWATCH_STROKE)
           .borderColor($r('sys.color.ohos_id_color_list_separator'))
       }
     }
@@ -267,7 +282,7 @@ export struct AppColorPicker {
       }
     })
     .gesture(
-      LongPressGesture({ repeat: false, duration: 500 })
+      LongPressGesture({ repeat: false, duration: FAVORITE_LONG_PRESS_MS })
         .onAction(() => {
           if (!this.disabled && index < this.appearance.accentColorFavorites.length) {
             this.favoriteChange(this.appearance.accentColorFavorites[index], false)
@@ -298,7 +313,7 @@ export struct AppColorPicker {
         Text(`${Math.round(this.draftHue)}`)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor($r('sys.color.font_secondary'))
-          .width(44)
+          .width(COLOR_PICKER_SLIDER_VALUE_WIDTH)
           .textAlign(TextAlign.End)
       }
       .width('100%')
@@ -327,7 +342,7 @@ export struct AppColorPicker {
         Text(`${Math.round(this.draftSaturation)}`)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor($r('sys.color.font_secondary'))
-          .width(44)
+          .width(COLOR_PICKER_SLIDER_VALUE_WIDTH)
           .textAlign(TextAlign.End)
       }
       .width('100%')
@@ -356,11 +371,11 @@ export struct AppColorPicker {
         Text(`${Math.round(this.draftBrightness)}`)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor($r('sys.color.font_secondary'))
-          .width(44)
+          .width(COLOR_PICKER_SLIDER_VALUE_WIDTH)
           .textAlign(TextAlign.End)
       }
       .width('100%')
-      Slider({ value: this.draftBrightness, min: 0, max: 100, step: 1, style: SliderStyle.InSet })
+      Slider({ value: this.draftBrightness, min: 0, max: COLOR_PICKER_FULL_BRIGHTNESS, step: 1, style: SliderStyle.InSet })
         .width('100%')
         .enabled(!this.disabled)
         .trackColor(this.brightnessGradient())
@@ -406,11 +421,11 @@ export struct AppColorPicker {
       return
     }
     this.getUIContext().animateTo({
-      duration: 120,
+      duration: FAVORITE_SHRINK_MS,
       curve: Curve.EaseOut,
       onFinish: () => {
         if (this.shrinkingFavoriteIndex === index && !this.disabled) {
-          this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, () => {
+          this.getUIContext().animateTo({ duration: FAVORITE_RECOVER_MS, curve: Curve.EaseOut }, () => {
             this.shrinkingFavoriteIndex = -1
             this.selectColor(color)
           })
@@ -545,27 +560,8 @@ export struct AppColorPicker {
   }
 
   private grayForGridRow(row: number): string {
-    let brightness: number = 10
-    if (row <= 0) {
-      brightness = 95
-    } else if (row === 1) {
-      brightness = 90
-    } else if (row === 2) {
-      brightness = 85
-    } else if (row === 3) {
-      brightness = 80
-    } else if (row === 4) {
-      brightness = 70
-    } else if (row === 5) {
-      brightness = 60
-    } else if (row === 6) {
-      brightness = 50
-    } else if (row === 7) {
-      brightness = 30
-    } else if (row === 8) {
-      brightness = 20
-    }
-    const v: number = Math.round(brightness / 100 * 255)
+    const brightness = COLOR_PICKER_GRAY_BRIGHTNESS[Math.max(0, row)] ?? COLOR_PICKER_GRAY_LAST_BRIGHTNESS
+    const v: number = Math.round(brightness / COLOR_PICKER_FULL_BRIGHTNESS * 255)
     return `#${this.byteToHex(v)}${this.byteToHex(v)}${this.byteToHex(v)}`
   }
 

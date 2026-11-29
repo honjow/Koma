@@ -1,7 +1,10 @@
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { readerHdrBrightnessAvailable } from '@reader-kit/ui'
-import { ReaderDisplaySettings, ReaderFilterBlendMode, normalizeReaderDisplaySettings } from '../model/ReaderDisplaySettings'
+import {
+  READER_DISPLAY_BRIGHTNESS_MAX, READER_DISPLAY_BRIGHTNESS_MIN, ReaderDisplaySettings, ReaderFilterBlendMode,
+  normalizeReaderDisplaySettings,
+} from '../model/ReaderDisplaySettings'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -100,7 +103,8 @@ export struct ReaderDisplaySettingsContent {
                 switchAction: (value: boolean): void => { this.change((next): void => { next.brightnessEnabled = value }) } })
             }
             if (this.draft.brightnessEnabled) {
-              ReaderDisplayValueSlider({ field: 'brightness', value: this.draft.brightness, min: -75, max: 100,
+              ReaderDisplayValueSlider({ field: 'brightness', value: this.draft.brightness,
+                min: READER_DISPLAY_BRIGHTNESS_MIN, max: READER_DISPLAY_BRIGHTNESS_MAX,
                 onChange: (value: number, mode: SliderChangeMode): void => { this.setSlider('brightness', value, mode) } })
             }
           }

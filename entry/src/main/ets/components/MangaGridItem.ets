@@ -11,6 +11,8 @@ import { AppStrings } from '../i18n/AppStrings'
 
 const SOURCE_LIST_COVER_WIDTH = 56
 const SOURCE_LIST_COVER_HEIGHT = 78
+const SOURCE_LIST_SUMMARY_GAP: number = 2
+const SOURCE_LIST_SUMMARY_SPREAD_THRESHOLD: number = 3
 
 export interface MangaGridCoverOptions {
   nativeImage: boolean
@@ -190,7 +192,7 @@ export struct MangaGridItem {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
       if (this.listSummary.length > 0) {
-        Column({ space: 2 }) {
+        Column({ space: SOURCE_LIST_SUMMARY_GAP }) {
           ForEach(this.listSummary, (info: SourceMangaListInfo) => {
             Text(sourceMangaListInfoText(info))
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
@@ -206,7 +208,8 @@ export struct MangaGridItem {
     }
     .width('100%')
     .constraintSize({ minHeight: SOURCE_LIST_COVER_HEIGHT })
-    .justifyContent(this.listSummary.length < 3 ? FlexAlign.Start : FlexAlign.SpaceBetween)
+    .justifyContent(this.listSummary.length < SOURCE_LIST_SUMMARY_SPREAD_THRESHOLD ?
+      FlexAlign.Start : FlexAlign.SpaceBetween)
     .alignItems(HorizontalAlign.Start)
   }
 
