@@ -16,6 +16,7 @@ interface NativeSourceRuntimeModule {
   javaRegex(pattern: string, texts: string[]): Promise<NativeJavaRegexResult>;
   hello(): string;
   add(a: number, b: number): number;
+  payloadByteLimit(): number;
   runJsonCall(requestJson: string): string;
   runJsonCallFromBytes(requestJson: string, wasmBytes: Uint8Array, httpContextJson?: string, sourceId?: string,
     localCover?: boolean): string;
@@ -64,6 +65,10 @@ export class NativeSourceRuntime {
 
   static add(a: number, b: number): number {
     return nativeSourceRuntime.add(a, b);
+  }
+
+  static payloadByteLimit(): number {
+    return nativeSourceRuntime.payloadByteLimit();
   }
 
   static runJsonCall(request: SourceRuntimeCallRequest | string): SourceRuntimeCallResponse {

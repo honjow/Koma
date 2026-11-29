@@ -192,6 +192,13 @@ napi_value SourcePackageFilesMatch(napi_env env, napi_callback_info info)
     return result(matches);
 }
 
+napi_value PayloadByteLimit(napi_env env, napi_callback_info)
+{
+    napi_value result = nullptr;
+    napi_create_uint32(env, koma::kSourceRuntimeMaxPayloadBytes, &result);
+    return result;
+}
+
 napi_value ConfigureHttpTransport(napi_env env, napi_callback_info info)
 {
     size_t argc = 1;
@@ -213,6 +220,7 @@ static napi_value Init(napi_env env, napi_value exports)
         {"add", nullptr, Add, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"runJsonCall", nullptr, RunJsonCall, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"runJsonCallFromBytes", nullptr, RunJsonCallFromBytes, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"payloadByteLimit", nullptr, PayloadByteLimit, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"runImageProcessor", nullptr, KomaRunImageProcessor, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"inspectImageProcessor", nullptr, KomaInspectImageProcessor, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"configureHttpTransport", nullptr, ConfigureHttpTransport, nullptr, nullptr, nullptr, napi_default, nullptr},

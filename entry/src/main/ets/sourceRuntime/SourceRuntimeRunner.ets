@@ -125,7 +125,6 @@ const SOURCE_RUNTIME_NEGATIVE_EXECUTION_REQUESTS: string[] = [
   '{"type":"request","version":1,"requestId":"device-negative-non-string-operation-001","operation":123,"sourceId":"local.test.koma.fixture","args":{"query":"fixture"},"settings":{},"hostHints":{"network":false}}',
 ]
 
-const SOURCE_RUNTIME_MAX_PAYLOAD_BYTES: number = 1024 * 1024
 const SOURCE_RUNTIME_OVERSIZED_RESULT_REQUEST: string =
   '{"type":"request","version":1,"requestId":"device-size-limit-result-001","operation":"test_oversized_result","sourceId":"local.test.koma.fixture","args":{},"settings":{},"hostHints":{"network":false}}'
 const SOURCE_RUNTIME_MALFORMED_RESULT_REQUEST: string =
@@ -322,10 +321,12 @@ function includesForbiddenCompactEvidence(response: SourceRuntimeCallResponse): 
     lower.includes('bearer ')
 }
 
-function buildOversizedRequestJson(): string {
+const SOURCE_RUNTIME_OVERSIZED_REQUEST_MARGIN_BYTES: number = 128
+
+function buildOversizedRequestJson(payloadByteLimit: number): string {
   const prefix = '{"type":"request","version":1,"requestId":"device-size-limit-request-001","operation":"search","sourceId":"local.test.koma.fixture","args":{"query":"fixture","padding":"'
   const suffix = '"},"settings":{},"hostHints":{"network":false}}'
-  const paddingBytes = SOURCE_RUNTIME_MAX_PAYLOAD_BYTES + 128 - prefix.length - suffix.length
+  const paddingBytes = payloadByteLimit + SOURCE_RUNTIME_OVERSIZED_REQUEST_MARGIN_BYTES - prefix.length - suffix.length
   let padding = ''
   for (let index = 0; index < paddingBytes; index += 1) {
     padding += 'x'
@@ -598,7 +599,8 @@ export function runSourceRuntimeNegativeExecutionFromBytes(
 export function runSourceRuntimeSizeLimitNegativesFromBytes(
   wasmBytes: Uint8Array,
 ): SourceRuntimeSizeLimitNegativeSummary {
-  const oversizedRequestJson = buildOversizedRequestJson()
+  const SOURCE_RUNTIME_MAX_PAYLOAD_BYTES = NativeSourceRuntime.payloadByteLimit()
+  const oversizedRequestJson = buildOversizedRequestJson(SOURCE_RUNTIME_MAX_PAYLOAD_BYTES)
   const oversizedRequest = summarizeSizeLimitNegativeCase(
     'oversized_request',
     oversizedRequestJson,

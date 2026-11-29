@@ -16,7 +16,9 @@ function functions(file, names, globals) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const exports = {}
-  new Function('exports', ...Object.keys(globals), code)(exports, ...Object.values(globals))
+  const bindings = file.endsWith('SourcePackageImporter.ets') ?
+    { ...evaluate('utils/ZipRecordLayout.ets', () => ({})), ...globals } : globals
+  new Function('exports', ...Object.keys(bindings), code)(exports, ...Object.values(bindings))
   return exports
 }
 function evaluate(file, requireModule, globals = {}) {
@@ -288,6 +290,7 @@ function persistenceFixture() {
   Object.assign(guards, requestPolicy, websitePolicy)
   const importerModules = {
     '@kit.ArkTS': ark, '@kit.CoreFileKit': {fileIo:nativeFs},
+    '../utils/ZipRecordLayout': evaluate('utils/ZipRecordLayout.ets', () => ({})),
     './SourceRequestPolicy': requestPolicy, './SourceWebsitePolicy': websitePolicy,
     './SourceChapterOrder': chapterOrder, './SourceAuthenticationDescriptor': authentication,
     './SourceRequiredImageDecodeDeclaration': requiredDecode, './SourceLocalizedNames': names,

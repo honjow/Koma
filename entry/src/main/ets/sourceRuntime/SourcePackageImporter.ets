@@ -1,3 +1,12 @@
+import {
+  ZIP_END_SIGNATURE, ZIP_CENTRAL_HEADER_SIGNATURE,
+  ZIP_END_MIN_BYTES, ZIP_MAX_COMMENT_BYTES,
+  ZIP_END_ENTRY_COUNT_OFFSET, ZIP_END_CENTRAL_SIZE_OFFSET,
+  ZIP_END_CENTRAL_OFFSET, ZIP_CENTRAL_FIXED_BYTES,
+  ZIP_CENTRAL_UNCOMPRESSED_SIZE_OFFSET, ZIP_CENTRAL_NAME_LENGTH_OFFSET,
+  ZIP_CENTRAL_EXTRA_LENGTH_OFFSET, ZIP_CENTRAL_COMMENT_LENGTH_OFFSET,
+  ZIP_CENTRAL_EXTERNAL_ATTRIBUTES_OFFSET,
+} from '../utils/ZipRecordLayout'
 import { SourcePresentation, normalizeSourcePresentation } from './SourcePresentation'
 import { SourceCommentsCapability, normalizeSourceCommentsCapability } from './SourceCommentsContract'
 import { SourceWebsitePolicy, validSourceWebsitePolicy } from './SourceWebsitePolicy'
@@ -375,14 +384,13 @@ function archiveEntryIsSymlink(entry: SourceArchiveEntry): boolean {
 }
 
 function readArchiveEntries(archiveBytes: Uint8Array): SourceArchiveEntry[] {
-  const minEocdSize = 22
-  if (archiveBytes.byteLength < minEocdSize) {
+  if (archiveBytes.byteLength < ZIP_END_MIN_BYTES) {
     throw new Error('zip_eocd_missing')
   }
   let eocdOffset = -1
-  const firstPossible = Math.max(0, archiveBytes.byteLength - 65557)
-  for (let offset = archiveBytes.byteLength - minEocdSize; offset >= firstPossible; offset -= 1) {
-    if (readUInt32Le(archiveBytes, offset) === 0x06054b50) {
+  const firstPossible = Math.max(0, archiveBytes.byteLength - ZIP_END_MIN_BYTES - ZIP_MAX_COMMENT_BYTES)
+  for (let offset = archiveBytes.byteLength - ZIP_END_MIN_BYTES; offset >= firstPossible; offset -= 1) {
+    if (readUInt32Le(archiveBytes, offset) === ZIP_END_SIGNATURE) {
       eocdOffset = offset
       break
     }
@@ -390,9 +398,9 @@ function readArchiveEntries(archiveBytes: Uint8Array): SourceArchiveEntry[] {
   if (eocdOffset < 0) {
     throw new Error('zip_eocd_missing')
   }
-  const entryCount = readUInt16Le(archiveBytes, eocdOffset + 10)
-  const centralDirectorySize = readUInt32Le(archiveBytes, eocdOffset + 12)
-  const centralDirectoryOffset = readUInt32Le(archiveBytes, eocdOffset + 16)
+  const entryCount = readUInt16Le(archiveBytes, eocdOffset + ZIP_END_ENTRY_COUNT_OFFSET)
+  const centralDirectorySize = readUInt32Le(archiveBytes, eocdOffset + ZIP_END_CENTRAL_SIZE_OFFSET)
+  const centralDirectoryOffset = readUInt32Le(archiveBytes, eocdOffset + ZIP_END_CENTRAL_OFFSET)
   if (centralDirectoryOffset + centralDirectorySize > archiveBytes.byteLength) {
     throw new Error('zip_central_directory_invalid')
   }
@@ -400,21 +408,21 @@ function readArchiveEntries(archiveBytes: Uint8Array): SourceArchiveEntry[] {
   const entries: SourceArchiveEntry[] = []
   let offset = centralDirectoryOffset
   for (let index = 0; index < entryCount; index += 1) {
-    if (offset + 46 > archiveBytes.byteLength || readUInt32Le(archiveBytes, offset) !== 0x02014b50) {
+    if (offset + ZIP_CENTRAL_FIXED_BYTES > archiveBytes.byteLength || readUInt32Le(archiveBytes, offset) !== ZIP_CENTRAL_HEADER_SIGNATURE) {
       throw new Error('zip_central_directory_invalid')
     }
-    const nameLength = readUInt16Le(archiveBytes, offset + 28)
-    const extraLength = readUInt16Le(archiveBytes, offset + 30)
-    const commentLength = readUInt16Le(archiveBytes, offset + 32)
-    const nameOffset = offset + 46
+    const nameLength = readUInt16Le(archiveBytes, offset + ZIP_CENTRAL_NAME_LENGTH_OFFSET)
+    const extraLength = readUInt16Le(archiveBytes, offset + ZIP_CENTRAL_EXTRA_LENGTH_OFFSET)
+    const commentLength = readUInt16Le(archiveBytes, offset + ZIP_CENTRAL_COMMENT_LENGTH_OFFSET)
+    const nameOffset = offset + ZIP_CENTRAL_FIXED_BYTES
     const nextOffset = nameOffset + nameLength + extraLength + commentLength
     if (nextOffset > archiveBytes.byteLength) {
       throw new Error('zip_central_directory_invalid')
     }
     entries.push({
       name: decodeAscii(archiveBytes, nameOffset, nameLength),
-      uncompressedSize: readUInt32Le(archiveBytes, offset + 24),
-      externalAttributes: readUInt32Le(archiveBytes, offset + 38),
+      uncompressedSize: readUInt32Le(archiveBytes, offset + ZIP_CENTRAL_UNCOMPRESSED_SIZE_OFFSET),
+      externalAttributes: readUInt32Le(archiveBytes, offset + ZIP_CENTRAL_EXTERNAL_ATTRIBUTES_OFFSET),
     })
     offset = nextOffset
   }

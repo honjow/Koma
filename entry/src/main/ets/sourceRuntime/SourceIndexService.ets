@@ -7,7 +7,7 @@ import {
   SourceIndexEntry, SourceIndexRepository, SourceRepositoryMetadata, parseSourceRepositoryMetadata, SourceIndexMetadataCacheRecord,
   normalizeIndexUrl, resolveIndexDocumentUrl, isValidHttpUrl,
   normalizeSourceIndexRepositories, effectiveSourceIndexRepositories, safeResolvePkgUrl,
-  safeResolveIndexAssetUrl, entryWithCachedIcon, subscriptionIdentity,
+  safeResolveIndexAssetUrl, entryWithCachedIcon, subscriptionIdentity, SOURCE_INDEX_REPOSITORY_LIMIT,
 } from './SourceIndexMetadata'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { isInvalidSourceLocalizedNames, normalizeSourceLocalizedNames } from './SourceLocalizedNames'
@@ -27,6 +27,7 @@ import {
   SourcePackageInstallResult,
 } from './SourceRuntimeAppRegistry'
 import { RemoteImageCacheStore } from '../model/RemoteImageCacheStore'
+import { SOURCE_INDEX_ICON_CACHE_DIRECTORY_NAME } from '../model/SourceIndexIconCache'
 import {
   SOURCE_REPO_PACKAGE_ICON_MAX_BYTES,
   SOURCE_REPO_PACKAGE_ICON_FILES,
@@ -37,7 +38,6 @@ import {
 } from './SourcePackageImporter'
 export { SourceIndexEntry, SourceIndexRepository } from './SourceIndexMetadata'
 
-const SOURCE_INDEX_REPOSITORY_LIMIT: number = 12
 const SOURCE_PACKAGE_DOWNLOAD_MAX_BYTES: number = 50 * 1024 * 1024
 const SOURCE_PACKAGE_READ_TIMEOUT_MS: number = 60000
 export interface SourceIndexDeviceSyncSnapshot {
@@ -46,7 +46,6 @@ export interface SourceIndexDeviceSyncSnapshot {
 }
 const SOURCE_INDEX_METADATA_CACHE_KEY: string = 'source_index.metadata_cache.v1'
 // Bound only the optional cache, never truncate a successful online index.
-const SOURCE_INDEX_ICON_CACHE_DIRECTORY_NAME: string = 'source-index-icon-cache'
 const SOURCE_INDEX_ICON_CACHE_MAX_BYTES: number = 16 * 1024 * 1024
 const SOURCE_INDEX_ICON_FETCH_CONCURRENCY: number = 4
 

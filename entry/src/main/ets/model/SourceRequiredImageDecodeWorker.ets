@@ -3,6 +3,7 @@ import { downloadImageExtension } from './DownloadImageFormat'
 import { imagePluginNative } from './ImagePluginNative'
 import { imagePluginStraightAlpha } from './ImageProcessingPlugins'
 import { inflateSourceGzip, restoreJmStripePixels } from './SourceRequiredImageDecodePrimitives'
+import { SOURCE_REQUIRED_IMAGE_INPUT_MAX_BYTES, SOURCE_REQUIRED_IMAGE_OUTPUT_MAX_BYTES } from './SourceRequiredImageDecodeLimits'
 
 export interface SourceRequiredDecodedImage { bytes: ArrayBuffer; extension: string }
 
@@ -10,7 +11,7 @@ export interface SourceRequiredDecodedImage { bytes: ArrayBuffer; extension: str
 @Concurrent
 export async function sourceImageProcessorTask(original: ArrayBuffer, module: Uint8Array,
   byteConfig: string, pixelConfig: string): Promise<SourceRequiredDecodedImage> {
-  if (original.byteLength === 0 || original.byteLength > 128 * 1024 * 1024) {
+  if (original.byteLength === 0 || original.byteLength > SOURCE_REQUIRED_IMAGE_INPUT_MAX_BYTES) {
     throw new Error('source_required_decode_input_size')
   }
   let bytes = original
@@ -53,7 +54,7 @@ export async function sourceImageProcessorTask(original: ArrayBuffer, module: Ui
       alphaType: image.AlphaType.UNPREMUL, editable: false })
     packer = image.createImagePacker()
     const packed = await packer.packing(output, { format: 'image/png', quality: 100 })
-    if (packed.byteLength === 0 || packed.byteLength > 128 * 1024 * 1024) {
+    if (packed.byteLength === 0 || packed.byteLength > SOURCE_REQUIRED_IMAGE_OUTPUT_MAX_BYTES) {
       throw new Error('source_required_decode_output_size')
     }
     return { bytes: packed, extension: 'png' }
