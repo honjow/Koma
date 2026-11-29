@@ -21,7 +21,7 @@ import { classifyLibraryUpdateSummary, LibraryUpdateResultStore } from '../model
 import { countLibraryUpdateNewChapters } from '../model/LibraryUpdateService'
 import { setCachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { SourceSubscriptionsPage } from './SourceSubscriptionsPage'
-import { HdsNavigationBadgeOptions, TextStyleMode } from '@kit.UIDesignKit'
+import { TextStyleMode } from '@kit.UIDesignKit'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { SourceCatalogBottomSearchBuilder } from '../components/SourceCatalogBottomSearch'
 import { SourceCatalogHeaderActionsBuilder, SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
@@ -93,6 +93,7 @@ import {
 } from '@kit.UIDesignKit'
 import { AdvancedDialogV2Button, ColorMetrics, ComponentContent, CustomContentDialogV2, FrameCallback, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
+import { LibraryModernHeader, LibraryModernHeaderState } from '../components/LibraryModernHeader'
 import { BrowsePage } from './BrowsePage'
 import { HistoryPage } from './HistoryPage'
 import { ReadingStatisticsPage } from './ReadingStatisticsPage'
@@ -422,6 +423,7 @@ struct Index {
   @Local private applicationSettingsRestoreRevision: number = 0
   @Local private backupSettingsRevision: number = 0
   private readonly libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
+  @Local private libraryModernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Local private libraryTitleBar: LibraryTitleBarPresentation = {
     selectionMode: false,
     batchDownloadBusy: false,
@@ -929,7 +931,8 @@ struct Index {
       // Removing a work cannot change the active category or promote another
       // resume card while the existing card still belongs to the shelf.
       if (removedIds.includes(this.continueReadingCard.comicId) ||
-        removedIds.includes(this.scopedContinueReadingCard?.comicId ?? '')) {
+        removedIds.includes(this.scopedContinueReadingCard?.comicId ?? '') ||
+        this.modernContinueReadingCards.some((card: ContinueReadingCardViewModel): boolean => removedIds.includes(card.comicId))) {
         this.continueReadingShelfRevision += 1
       }
     } else {
@@ -953,6 +956,16 @@ struct Index {
   }
 
   private latestVisibleContinueReadingCard(scope: string): ContinueReadingCardViewModel {
+    return this.recentVisibleContinueReadingCards(scope, 1)[0] ?? createLibraryContinueReadingCard([])
+  }
+
+  @Computed
+  private get modernContinueReadingCards(): ContinueReadingCardViewModel[] {
+    if (!this.libraryModernHeader.enabled || !this.libraryModernHeader.continueReadingEnabled) return []
+    return this.recentVisibleContinueReadingCards(this.libraryPrivacy.visibleCategoryId, 3)
+  }
+
+  private recentVisibleContinueReadingCards(scope: string, limit: number): ContinueReadingCardViewModel[] {
     // A private work can contribute only while its current category is unlocked.
     void this.continueReadingShelfRevision
     void this.readerProgressRevision
@@ -970,7 +983,7 @@ struct Index {
         if (saved === undefined) return false
         positions.set(comic.id, saved)
         return true
-      })
+      }, limit)
     } finally {
       hiTraceMeter.finishTrace('KomaShelfFindResume', traceId)
     }
@@ -978,12 +991,13 @@ struct Index {
       const comic = this.libraryStore.getComicSummary(progress.comicId)
       if (comic !== undefined) candidates.push(comic)
     }
-    // Only equal last-read times need the existing shelf title tie-breaker.
     candidates.sort((left: Comic, right: Comic): number =>
+      (positions.get(right.id)?.updatedAt ?? 0) - (positions.get(left.id)?.updatedAt ?? 0) ||
       left.sortTitle.localeCompare(right.sortTitle) || left.createdAt - right.createdAt)
-    return createLibraryContinueReadingCard(candidates, this.readerSessionStore, this.presentationByComicId,
-      positions, (id: ComicId, chapterId?: string): string | undefined =>
-        this.libraryStore.readComicChapterTitle(id, chapterId))
+    return candidates.slice(0, limit).map((comic: Comic): ContinueReadingCardViewModel =>
+      createLibraryContinueReadingCard([comic], this.readerSessionStore, this.presentationByComicId,
+        positions, (id: ComicId, chapterId?: string): string | undefined =>
+          this.libraryStore.readComicChapterTitle(id, chapterId)))
   }
 
   @Computed
@@ -5644,6 +5658,7 @@ struct Index {
         HdsNavigation(this.appPathStack) {
           HdsTabs({ controller: this.tabController }) {
             TabContent() {
+              Stack({ alignContent: Alignment.TopStart }) {
               LibraryPage({
                 libraryScroller: this.libraryScroller,
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.LIBRARY, offset, state) },
@@ -5658,6 +5673,8 @@ struct Index {
                 readingPresentationChange: this.readingPresentationChange,
                 continueReadingCard: this.continueReadingCard,
                 scopedContinueReadingCard: this.scopedContinueReadingCard,
+                modernHeader: this.libraryModernHeader,
+                modernContinueReadingCards: this.modernContinueReadingCards,
                 presentationByComicId: this.presentationByComicId,
                 sourceRegistry: this.sourceRegistry,
                 libraryPersistenceService: this.ensureLibraryPersistenceService(),
@@ -5705,6 +5722,25 @@ struct Index {
                   if (changed > 0) this.refreshLibrarySnapshot()
                 }
               })
+              // Keep the rail inside its TabContent. HDS owns its visibility
+              // and stacking during both tab changes and navigation pops.
+              if (this.libraryModernHeader.enabled) {
+                LibraryModernHeader({
+                  state: this.libraryModernHeader,
+                  shelfScroller: this.libraryModernHeader.shelfScroller ?? this.libraryScroller,
+                  title: tabLabel(TabIndex.LIBRARY),
+                  topInset: this.layoutSafeArea.topAvoidHeight,
+                  selecting: this.libraryTitleBar.selectionMode,
+                  updatesUnseen: this.libraryUpdatesUnseen,
+                  onSearch: (): void => { RouterHelper.openSearch({}) },
+                  onUpdates: (): void => { RouterHelper.pushLibraryUpdates() },
+                  onMore: (): void => {
+                    this.libraryTitleBar.menuItems.find((item: HdsNavigationMenuItemOptions): boolean =>
+                      item.content?.componentId === 'library-title-more')?.content?.action?.()
+                  },
+                })
+              }
+              }.width('100%').height('100%')
             }.tabBar(this.TabIcon(tabLabel(TabIndex.LIBRARY), TabIndex.LIBRARY))
 
             TabContent() {
@@ -5855,7 +5891,14 @@ struct Index {
           })
         }
         .titleBar(this.titleBarOptions())
-        .bindToScrollable([this.titleScroller])
+        .hideTitleBar(this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode, false)
+        .systemBarStyle(
+          this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined,
+          this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined
+        )
+        .bindToScrollable(this.isModernLibraryTab()
+          ? (this.libraryTitleBar.selectionMode ? [this.libraryModernHeader.shelfScroller ?? this.titleScroller] : [])
+          : [this.titleScroller])
         .titleMode(HdsNavigationTitleMode.MINI)
         .hideBackButton(this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
         .dynamicHideTitleBar({
@@ -6083,6 +6126,24 @@ struct Index {
     .backgroundColor(this.mangaDetailBackdropColor(this.detailTransition.sourceSurfaceBrightness))
   }
 
+  private isModernLibraryTab(): boolean {
+    return this.selectedTab === TabIndex.LIBRARY && this.libraryModernHeader.enabled
+  }
+
+  private libraryTitleActions(): HdsNavigationMenuItemOptions[] {
+    return this.libraryTitleBar.menuItems.map((item: HdsNavigationMenuItemOptions): HdsNavigationMenuItemOptions => {
+      const action = item.content
+      if (action === undefined || action.componentId !== 'library-title-updates' || !this.libraryUpdatesUnseen) return item
+      return { content: action, badge: { value: '' } }
+    })
+  }
+
+  private rootMainTitleColorStyle(color: ResourceColor): Record<string, Object> {
+    const titleStyle: Record<string, Object> = { 'mainTitleColor': color }
+    const contentStyle: Record<string, Object> = { 'titleStyle': titleStyle }
+    return { 'contentStyle': contentStyle }
+  }
+
   private titleBarOptions(): Record<string, Object> {
     let titleInfo: Record<string, Object> = { 'mainTitle': tabLabel(this.selectedTab) }
     let content: Record<string, Object> = { 'title': titleInfo }
@@ -6104,17 +6165,9 @@ struct Index {
         titleInfo = { 'mainTitle': AppStrings.get('library_download_enqueuing') }
         content['title'] = titleInfo
       }
-      menu['value'] = this.libraryTitleBar.menuItems.map((item: Record<string, Object>): Record<string, Object> => {
-        const action = item['content'] as Record<string, Object>
-        if (action['componentId'] !== 'library-title-updates') return item
-        const bell: Record<string, Object> = { 'content': action }
-        if (this.libraryUpdatesUnseen) {
-          const badge: HdsNavigationBadgeOptions = { value: '' }
-          bell['badge'] = badge
-        }
-        return bell
-      })
-      menu['maxCount'] = 3
+      const replaceActions = this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode
+      menu['value'] = replaceActions ? [] : this.libraryTitleActions()
+      menu['maxCount'] = replaceActions ? 0 : 3
     } else if (this.selectedTab === TabIndex.HISTORY) {
       const statisticsContent: Record<string, Object> = { 'label': AppStrings.get('reading_statistics_title'),
         'icon': $r('app.media.ic_reading_statistics'),
@@ -6154,6 +6207,12 @@ struct Index {
       'systemMaterialEffect': mat,
       'scrollEffectOpts': scrollOpts,
     }
+    // The shared HDS title bar keeps style values when changing its content.
+    // The shelf scrolls under a background surface, so keep the foreground
+    // text color there and restore the native defaults for the other tabs.
+    style['originalStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
+    style['scrollEffectStyle'] = this.rootMainTitleColorStyle(this.selectedTab === TabIndex.LIBRARY ?
+      $r('sys.color.font_primary') : $r('sys.color.font_on_primary'))
     return {
       'avoidLayoutSafeArea': true,
       'enableComponentSafeArea': false,

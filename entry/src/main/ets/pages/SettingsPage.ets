@@ -54,10 +54,13 @@ import {
   LibraryFilterPreferences,
   LibraryFilterPreferenceChanges,
   LibraryFilterStore,
+  LIBRARY_LAYOUT_MODES,
   LIBRARY_VIEW_MODES,
+  LibraryLayoutMode,
   LibraryListDensity,
   LibraryGridSpacing,
   LibraryViewMode,
+  libraryLayoutModeLabelKey,
   libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
 import {
@@ -344,6 +347,7 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'download-read-cleanup', titleKey: 'automation_read_cleanup', detailKey: 'automation_read_cleanup' },
         { key: 'download-cleanup-exclude', titleKey: 'automation_cleanup_exclude', detailKey: 'automation_cleanup_exclude' },
         { key: 'library-update', titleKey: 'settings_row_library_update_title', detailKey: 'settings_row_library_update_detail' },
+        { key: 'library-layout-mode', titleKey: 'library_layout_title', detailKey: 'library_layout_description' },
         { key: 'library-view-mode', titleKey: 'settings_row_library_view_mode_title', detailKey: 'settings_row_library_view_mode_detail' },
         { key: 'list-density', titleKey: 'settings_row_list_density_title', detailKey: 'settings_row_list_density_detail' },
         { key: 'grid-spacing', titleKey: 'settings_row_grid_spacing_title', detailKey: 'settings_row_grid_spacing_detail' },
@@ -679,6 +683,7 @@ export struct SettingsPage {
   private libraryFilterMutationRevision: number = 0
   private libraryFilterLoadEpoch: number = 0
   @Local private libraryViewMode: LibraryViewMode = 'grid'
+  @Local private libraryLayoutMode: LibraryLayoutMode = 'simple'
   @Local private libraryListDensity: LibraryListDensity = 'standard'
   @Local private libraryGridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = true
@@ -894,6 +899,7 @@ export struct SettingsPage {
     if (row.key === 'library-view-mode') {
       return this.libraryViewModeLabel(this.libraryViewMode)
     }
+    if (row.key === 'library-layout-mode') return this.t(libraryLayoutModeLabelKey(this.libraryLayoutMode))
     if (row.key === 'list-density') {
       return this.libraryListDensityLabel(this.libraryListDensity)
     }
@@ -938,6 +944,7 @@ export struct SettingsPage {
           key: 'library-organization',
           titleKey: 'settings_section_library_organization',
           rows: this.rowsByKeys([
+            'library-layout-mode',
             'library-view-mode',
             'list-density',
             'grid-spacing',
@@ -2442,7 +2449,7 @@ export struct SettingsPage {
       row.key === 'download-concurrency' ||
       row.key === 'download-page-concurrency' ||
       row.key === 'cache-limit' ||
-      row.key === 'library-view-mode' ||
+      row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
       row.key === 'list-density' ||
       row.key === 'grid-spacing' ||
       row.key === 'library-update-interval' ||
@@ -2811,6 +2818,11 @@ export struct SettingsPage {
             this.saveImageCacheLimit(maxBytes)
           })
         }, (maxBytes: number) => `${maxBytes}`)
+      } else if (row.key === 'library-layout-mode') {
+        ForEach(LIBRARY_LAYOUT_MODES, (mode: LibraryLayoutMode) => {
+          this.SelectionMenuItem(select, s(libraryLayoutModeLabelKey(mode)), this.libraryLayoutMode === mode,
+            () => { this.saveLibraryFilterChanges({ layoutMode: mode }, s('library_layout_save_failed')) })
+        }, (mode: LibraryLayoutMode) => mode)
       } else if (row.key === 'library-view-mode') {
         ForEach(LIBRARY_VIEW_MODES, (mode: LibraryViewMode) => {
           this.SelectionMenuItem(select, s(libraryViewModeLabelKey(mode)), this.libraryViewMode === mode,
@@ -3327,6 +3339,7 @@ export struct SettingsPage {
   }
 
   private applyLibraryFilterPreferences(preferences: LibraryFilterPreferences): void {
+    this.libraryLayoutMode = preferences.layoutMode
     this.libraryViewMode = preferences.viewMode
     this.libraryListDensity = preferences.listDensity
     this.libraryGridSpacing = preferences.gridSpacing

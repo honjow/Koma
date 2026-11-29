@@ -23,6 +23,9 @@ export struct SecondaryListScaffold {
   @Param floatingTabTailPadding: number = 0
   @Param includeKeyboardPadding: boolean = true
   @Param reserveTitleBar: boolean = true
+  @Param includeTopSafeArea: boolean = true
+  @Param contentClipMode: ContentClipMode = ContentClipMode.CONTENT_ONLY
+  @Param nestedScrollOptions?: NestedScrollOptions = undefined
   @Param alwaysEnableEdgeSpring: boolean = true
   @Param scrollEnabled: boolean = true
   @Param deferPrefetch: boolean = false
@@ -41,19 +44,22 @@ export struct SecondaryListScaffold {
     this.visibleRowsOnly.cachedCount(0)
   }
 
+
   build() {
     Stack() {
       if (this.languageState.effectiveLocale.length >= 0) {
         List({ space: this.listSpace, scroller: this.scroller }) {
-          ListItem() {
-            Column() {
-              // The modal's HDS navigation places the list below its title.
-              Blank().height((this.inModal ? 0 : this.safeArea.topAvoidHeight + this.titleBarPadding()) +
-                this.pinnedOverlayReserve())
+          if (this.includeTopSafeArea || this.reserveTitleBar || this.pinnedOverlayHeight > 0) {
+            ListItem() {
+              Column() {
+                // The modal's HDS navigation places the list below its title.
+                Blank().height((this.inModal ? 0 : this.topSafeHeight() + this.titleBarPadding()) +
+                  this.pinnedOverlayReserve())
+              }
+              .width('100%')
             }
-            .width('100%')
+            .clip(false)
           }
-          .clip(false)
 
           this.content()
 
@@ -71,7 +77,10 @@ export struct SecondaryListScaffold {
         .height('100%')
         .padding(this.contentPadding())
         .onAreaChange((_old: Area, area: Area): void => { this.listViewport = viewportFromArea(area) })
-        .clipContent(this.inModal ? ContentClipMode.SAFE_AREA : ContentClipMode.CONTENT_ONLY)
+        .clipContent(this.inModal ? ContentClipMode.SAFE_AREA : this.contentClipMode)
+        .nestedScroll(this.nestedScrollOptions ?? {
+          scrollForward: NestedScrollMode.SELF_ONLY, scrollBackward: NestedScrollMode.SELF_ONLY,
+        })
         .enableScrollInteraction(this.scrollEnabled)
         .edgeEffect(this.alwaysEnableEdgeSpring ? EdgeEffect.Spring : EdgeEffect.None, {
           alwaysEnabled: this.alwaysEnableEdgeSpring,
@@ -118,6 +127,10 @@ export struct SecondaryListScaffold {
 
   private titleBarPadding(): number {
     return this.reserveTitleBar ? ThemeConstants.TITLE_BAR_HEIGHT : 0
+  }
+
+  private topSafeHeight(): number {
+    return this.includeTopSafeArea ? this.safeArea.topAvoidHeight : 0
   }
 
   private pinnedOverlayReserve(): number {

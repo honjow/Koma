@@ -797,15 +797,17 @@ export abstract class ReaderSessionStore {
     return result
   }
 
-  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean): ReadingProgress[] {
-    return this.matchNewestProgress(this.listProgress(), matches)
+  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1): ReadingProgress[] {
+    return this.matchNewestProgress(this.listProgress(), matches, limit)
   }
 
-  protected matchNewestProgress(rows: ReadingProgress[], matches: (progress: ReadingProgress) => boolean): ReadingProgress[] {
+  // Preserve ties at the cutoff so the shelf can use its existing title tie-breaker.
+  protected matchNewestProgress(rows: ReadingProgress[], matches: (progress: ReadingProgress) => boolean,
+    limit: number): ReadingProgress[] {
     rows.sort((a: ReadingProgress, b: ReadingProgress): number => b.updatedAt - a.updatedAt)
     const latest: ReadingProgress[] = []
     for (const row of rows) {
-      if (latest.length > 0 && row.updatedAt < latest[0].updatedAt) break
+      if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) break
       if (matches(row)) latest.push(row)
     }
     return latest
@@ -983,6 +985,10 @@ export abstract class ReaderSessionStore {
   }
 
   prepareShelfReadingFacts(_comics: Comic[]): boolean { return false }
+
+  async prepareShelfReadingFactsAsync(_comics: Comic[], _isCurrent: () => boolean): Promise<boolean> { return false }
+
+  async prepareShelfPositions(_comicIds: ComicId[], _isCurrent: () => boolean): Promise<void> {}
 
   protected shelfChapterFacts(_comicId: ComicId): ShelfChapterFacts | undefined { return undefined }
 
@@ -1311,6 +1317,32 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       DiagnosticLogger.exception('reader_session_store', 'shelf_facts_failed', error as Error)
       return false
     }
+  }
+
+  async prepareShelfReadingFactsAsync(comics: Comic[], isCurrent: () => boolean): Promise<boolean> {
+    const database = this.adapter.activityDatabase?.()
+    if (database === undefined) return false
+    const ids = comics.filter((comic: Comic): boolean => comic.chapterCatalogDeferred === true)
+      .map((comic: Comic): ComicId => comic.id)
+    const facts = await database.readShelfChapterFactsAsync(ids, isCurrent)
+    if (isCurrent() && this.adapter.activityDatabase?.() === database) {
+      for (const row of facts) this.shelfFacts.set(row.comicId, row)
+    }
+    return true
+  }
+
+  async prepareShelfPositions(comicIds: ComicId[], isCurrent: () => boolean): Promise<void> {
+    const database = this.deferredReadingDatabase
+    if (database === undefined || this.positionsComplete) return
+    const missing = comicIds.filter((id: ComicId): boolean => !this.queriedPositions.has(id) && !this.progressByComicId.has(id))
+    const rows = await database.readShelfPositionsAsync(missing, isCurrent)
+    if (!isCurrent() || this.positionsComplete || this.deferredReadingDatabase !== database) return
+    for (const row of rows) {
+      if (!this.queriedPositions.has(row.comicId) && !this.progressByComicId.has(row.comicId)) {
+        this.progressByComicId.set(row.comicId, row)
+      }
+    }
+    for (const id of missing) this.queriedPositions.add(id)
   }
 
   protected shelfChapterFacts(comicId: ComicId): ShelfChapterFacts | undefined {
@@ -1664,21 +1696,22 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return super.shelfPositions(comicIds)
   }
 
-  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean): ReadingProgress[] {
+  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1): ReadingProgress[] {
     const database = this.deferredReadingDatabase
-    if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches)
-    const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches)
+    if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches, limit)
+    const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit)
     const pageSize = 32
     for (let offset = 0; ; offset += pageSize) {
       const batch = database.readRecentPositions(pageSize, offset)
       for (const row of batch) {
-        if (latest.length > 0 && row.updatedAt < latest[0].updatedAt) return latest
+        if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) return latest
         if (this.queriedPositions.has(row.comicId) || this.progressByComicId.has(row.comicId)) continue
         const position = this.getProgress(row.comicId)
-        if (position === undefined || (latest.length > 0 && position.updatedAt < latest[0].updatedAt) ||
+        if (position === undefined || (latest.length >= limit && position.updatedAt < latest[limit - 1].updatedAt) ||
           !matches(position)) continue
-        if (latest.length > 0 && position.updatedAt > latest[0].updatedAt) latest.length = 0
         latest.push(position)
+        latest.sort((a: ReadingProgress, b: ReadingProgress): number => b.updatedAt - a.updatedAt)
+        while (latest.length > limit && latest[latest.length - 1].updatedAt < latest[limit - 1].updatedAt) latest.pop()
       }
       if (batch.length < pageSize) return latest
     }

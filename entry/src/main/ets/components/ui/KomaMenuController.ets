@@ -1,5 +1,8 @@
 import { ComponentContent, FrameCallback, UIContext } from '@kit.ArkUI'
+import { connectLayoutSafeArea } from '../../state/LayoutSafeAreaState'
 import { komaMenuOptions } from '../../theme/KomaPopupOptions'
+import { ThemeConstants } from '../../theme/ThemeConstants'
+import { usesWideTwoColumnLayout } from './WideTwoColumn'
 
 // Custom title-bar overflow keeps the system's four-dot affordance. Row-level
 // actions retain their existing icons; menu content and anchoring are unchanged.
@@ -13,6 +16,7 @@ export interface KomaMenuAction {
   selected?: boolean
   isEnabled?: boolean
   children?: KomaMenuAction[]
+  childGroups?: KomaMenuGroup[]
   action: () => void
 }
 
@@ -22,6 +26,11 @@ export interface KomaMenuGroup {
 }
 
 interface KomaMenuParams { groups: KomaMenuGroup[] }
+
+function hasSubmenu(groups: KomaMenuGroup[]): boolean {
+  return groups.some((group: KomaMenuGroup): boolean =>
+    group.items.some((item: KomaMenuAction): boolean => item.children !== undefined || item.childGroups !== undefined))
+}
 
 class KomaMenuAfterLayout extends FrameCallback {
   private open: () => void
@@ -36,18 +45,31 @@ struct KomaNestedMenu {
   @Param groups: KomaMenuGroup[] = []
 
   @Builder
+  private Choice(child: KomaMenuAction) {
+    MenuItem({ content: child.label }).selected(child.selected ?? false)
+      .selectIcon(child.selected !== undefined).enabled(child.isEnabled ?? true).onClick(child.action)
+  }
+
+  @Builder
   private Choices(item: KomaMenuAction) {
     Menu() {
-      ForEach(item.children ?? [], (child: KomaMenuAction) => {
-        MenuItem({ content: child.label }).selected(child.selected ?? false)
-          .selectIcon(child.selected !== undefined).enabled(child.isEnabled ?? true).onClick(child.action)
-      }, (child: KomaMenuAction, index: number) => `${index}:${child.label}`)
+      if (item.childGroups !== undefined) {
+        ForEach(item.childGroups, (group: KomaMenuGroup) => {
+          MenuItemGroup() {
+            ForEach(group.items, (child: KomaMenuAction) => { this.Choice(child) },
+              (child: KomaMenuAction, index: number) => `${index}:${child.label}`)
+          }
+        }, (group: KomaMenuGroup) => group.id)
+      } else {
+        ForEach(item.children ?? [], (child: KomaMenuAction) => { this.Choice(child) },
+          (child: KomaMenuAction, index: number) => `${index}:${child.label}`)
+      }
     }
   }
 
   @Builder
   private Action(item: KomaMenuAction) {
-    if (item.children !== undefined) {
+    if (item.children !== undefined || item.childGroups !== undefined) {
       MenuItem({ content: item.label, builder: () => { this.Choices(item) } })
         .enabled(item.isEnabled ?? true)
     } else {
@@ -75,8 +97,7 @@ struct KomaNestedMenu {
 
 @Builder
 function KomaMenuContent(params: KomaMenuParams) {
-  if (params.groups.some((group: KomaMenuGroup): boolean =>
-    group.items.some((item: KomaMenuAction): boolean => item.children !== undefined))) {
+  if (hasSubmenu(params.groups)) {
     KomaNestedMenu({ groups: params.groups })
   } else {
     Menu() {
@@ -152,8 +173,14 @@ export class KomaMenuController {
         wrapBuilder<[KomaMenuParams]>(KomaMenuContent), params)
       this.content = content
       this.context = context
+      // Leave room for the original stack when the right-aligned parent scales down.
+      // An explicit offset replaces ArkUI's default 8vp gap below the anchor.
+      const offset: Position | undefined = hasSubmenu(visibleGroups) &&
+        usesWideTwoColumnLayout(connectLayoutSafeArea().windowWidthVp)
+        ? { x: -ThemeConstants.SPACE_MD, y: ThemeConstants.SPACE_SM } : undefined
       void context.getPromptAction().openMenu(content, { id: target.getUniqueId() }, komaMenuOptions({
         placement: Placement.BottomRight,
+        offset: offset,
         onDisappear: (): void => { this.release(content) },
       })).catch((): void => { this.release(content); onError() })
     } catch (_error) { onError() }

@@ -273,16 +273,22 @@ function readWorks(store: relationalStore.RdbStore, comicId?: string, catalog: b
   const where = comicId === undefined ? query?.where : 'comic_id = ?'
   const args = comicId === undefined ? query?.args : [comicId]
   const chapters = catalog ? readWorkCatalogs(store, where, args) : undefined
+  return assembleShelfWorks(shelfWorks.read(store, where, args), shelfMembershipsAll.read(store, where, args),
+    shelfMetadataLists.read(store, where, args), shelfSharedChaptersAll.read(store, where, args), chapters)
+}
+
+function assembleShelfWorks(workRows: ShelfWorkRow[], membershipRows: ShelfMembershipRow[],
+  metadataRows: ShelfWorkListValue[], sharedChapters: ShelfSharedChapter[],
+  chapters?: Map<string, PersistedChapter[]>): PersistedComic[] {
   const memberships = new Map<string, string[]>()
-  for (const row of shelfMembershipsAll.read(store, where, args)) addToGroup(memberships, row.comicId, row.categoryId)
-  const workRows = shelfWorks.read(store, where, args)
+  for (const row of membershipRows) addToGroup(memberships, row.comicId, row.categoryId)
   const details = new Map<string, ShelfWorkMetadata>()
   for (const row of workRows) details.set(row.work.id, metadataRow(row.work))
-  for (const item of shelfMetadataLists.read(store, where, args)) {
+  for (const item of metadataRows) {
     const owner = details.get(item.comicId)
     if (owner !== undefined) appendMetadataItem(owner, item)
   }
-  for (const item of shelfSharedChaptersAll.read(store, where, args)) {
+  for (const item of sharedChapters) {
     details.get(item.comicId)?.sourceMetadata?.sharedChapterIds?.push(item.chapterId)
   }
   return workRows.map((row: ShelfWorkRow): PersistedComic => {
@@ -377,6 +383,15 @@ export class LibraryRdbStorage {
 
   readWorkSummaries(category: string): PersistedComic[] {
     return readWorks(this.store, undefined, false, workCategoryQuery(category))
+  }
+
+  async readWorkSummariesAsync(category: string): Promise<PersistedComic[]> {
+    const query = workCategoryQuery(category)
+    const works = await shelfWorks.readAsync(this.store, query?.where, query?.args)
+    const memberships = await shelfMembershipsAll.readAsync(this.store, query?.where, query?.args)
+    const metadata = await shelfMetadataLists.readAsync(this.store, query?.where, query?.args)
+    const sharedChapters = await shelfSharedChaptersAll.readAsync(this.store, query?.where, query?.args)
+    return assembleShelfWorks(works, memberships, metadata, sharedChapters)
   }
 
   readWorkSummariesByKind(kinds: string[]): PersistedComic[] {

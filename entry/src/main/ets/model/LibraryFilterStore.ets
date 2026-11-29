@@ -25,6 +25,13 @@ export type LibraryMetadataStatusFilter = 'all' | 'ongoing' | 'completed' | 'hia
 export type LibraryViewMode = 'grid' | 'cover_grid' | 'list'
 export const LIBRARY_VIEW_MODES: LibraryViewMode[] = ['grid', 'cover_grid', 'list']
 
+export type LibraryLayoutMode = 'simple' | 'modern'
+export const LIBRARY_LAYOUT_MODES: LibraryLayoutMode[] = ['simple', 'modern']
+
+export function libraryLayoutModeLabelKey(mode: LibraryLayoutMode): string {
+  return mode === 'modern' ? 'library_layout_modern' : 'library_layout_simple'
+}
+
 export function libraryViewModeLabelKey(mode: LibraryViewMode): string {
   if (mode === 'cover_grid') return 'library_view_mode_cover_grid'
   return mode === 'list' ? 'library_view_mode_list' : 'library_view_mode_grid'
@@ -42,6 +49,7 @@ export interface LibraryDefaultSortPreference extends LibrarySortSelection {
 }
 
 export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
+  layoutMode: LibraryLayoutMode
   viewMode: LibraryViewMode
   listDensity: LibraryListDensity
   gridSpacing: LibraryGridSpacing
@@ -56,6 +64,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
 }
 
 export interface LibraryFilterPreferenceChanges {
+  layoutMode?: LibraryLayoutMode
   sortBy?: LibrarySortBy
   sortDirection?: LibrarySortDirection
   viewMode?: LibraryViewMode
@@ -89,6 +98,7 @@ const LIBRARY_SORT_KEY: string = 'library.sort'
 const LIBRARY_SORT_DIRECTION_KEY: string = 'library.sortDirection'
 const LIBRARY_SORT_CONFIGURED_KEY: string = 'library.sortConfigured'
 const LIBRARY_VIEW_MODE_KEY: string = 'library.viewMode'
+const LIBRARY_LAYOUT_MODE_KEY: string = 'library.layoutMode'
 const LIBRARY_LIST_DENSITY_KEY: string = 'library.listDensity'
 const LIBRARY_GRID_SPACING_KEY: string = 'library.gridSpacing'
 const LIBRARY_GRID_COLUMN_WIDTH_KEY: string = 'library.gridColumnWidth'
@@ -105,6 +115,7 @@ const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   sortBy: 'lastRead',
   sortDirection: 'desc',
   sortConfigured: false,
+  layoutMode: 'simple',
   viewMode: 'grid',
   listDensity: 'standard',
   gridSpacing: 'standard',
@@ -297,6 +308,8 @@ export class LibraryFilterStore {
       sortBy,
       sortDirection,
       sortConfigured: store.getSync(LIBRARY_SORT_CONFIGURED_KEY, false) === true,
+      layoutMode: store.getSync(LIBRARY_LAYOUT_MODE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode) === 'modern' ?
+        'modern' : 'simple',
       viewMode: normalizeViewMode(viewMode),
       listDensity: density,
       gridSpacing: grid.gridSpacing,
@@ -321,6 +334,7 @@ export class LibraryFilterStore {
     }
     if (changes.sortDirection !== undefined) writes.push({ key: LIBRARY_SORT_DIRECTION_KEY, value: changes.sortDirection })
     if (changes.viewMode !== undefined) writes.push({ key: LIBRARY_VIEW_MODE_KEY, value: normalizeViewMode(changes.viewMode) })
+    if (changes.layoutMode !== undefined) writes.push({ key: LIBRARY_LAYOUT_MODE_KEY, value: changes.layoutMode })
     if (changes.listDensity !== undefined) writes.push({ key: LIBRARY_LIST_DENSITY_KEY, value: normalizeListDensity(changes.listDensity) })
     if (changes.gridSpacing !== undefined) writes.push({ key: LIBRARY_GRID_SPACING_KEY, value: normalizedLibraryGridSpacing(changes.gridSpacing) })
     if (changes.gridColumnWidth !== undefined) writes.push({ key: LIBRARY_GRID_COLUMN_WIDTH_KEY, value: normalizeGridColumnWidth(changes.gridColumnWidth) })
