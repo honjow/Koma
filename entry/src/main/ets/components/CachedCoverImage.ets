@@ -30,7 +30,25 @@ const COVER_DECODE_MAX_EDGE: number = 320
 const COVER_RESAMPLE_MAX_INPUT_EDGE: number = 2048
 const COVER_FADE_DURATION_MS: number = 200
 const BADGE_COVER_SCALE: number = 0.5
+const DETAIL_BACKDROP_CACHE_ENTRIES: number = 6
+const DETAIL_BACKDROP_CACHE_BYTES: number = 12 * 1024 * 1024
 const unreadBadgeCovers = new CoverPixelMapMemoryCache(96, 6 * 1024 * 1024)
+const detailCoverBackdrops = new CoverPixelMapMemoryCache(DETAIL_BACKDROP_CACHE_ENTRIES, DETAIL_BACKDROP_CACHE_BYTES)
+
+async function blurDetailCover(source: CoverPixelMapLease, radius: number): Promise<image.PixelMap> {
+  const retained = coverPixelMapMemoryCache.acquire(source.key)
+  if (retained === undefined || retained.entryToken !== source.entryToken) {
+    await coverPixelMapMemoryCache.release(retained)
+    throw new Error('Cover changed before preparing its backdrop')
+  }
+  try {
+    const blurred = await effectKit.createEffect(retained.pixelMap).blur(radius).getEffectPixelMap(true)
+    if (blurred === retained.pixelMap) throw new Error('Backdrop must have a separate PixelMap')
+    return blurred
+  } finally {
+    await coverPixelMapMemoryCache.release(retained)
+  }
+}
 
 async function blurBadgeCover(source: CoverPixelMapLease, radius: number, cover: image.Size,
   badge: image.Region): Promise<image.PixelMap> {
@@ -211,10 +229,14 @@ export struct CachedCoverImage {
   @Param decodeMaxEdge: number = COVER_DECODE_MAX_EDGE
   @Param extractMainColor: boolean = false
   @Param unreadBackdropCount: number | undefined = undefined
+  @Param backdropBlurRadius: number = 0
+  @Param backdropWidth: number = 0
+  @Param backdropHeight: number = 0
   @Event onError: () => void = () => {}
   @Event onReady: () => void = () => {}
   @Local private pixelMap: image.PixelMap | undefined = undefined
   @Local private unreadBackdrop: image.PixelMap | undefined = undefined
+  @Local private preparedBackdrop: image.PixelMap | undefined = undefined
   @Local private coverWidth: number = 0
   @Local private coverHeight: number = 0
   @Local private displayedOwnerId: string = ''
@@ -236,6 +258,8 @@ export struct CachedCoverImage {
   private loadingGeneration: number = 0
   private pixelMapLease: CoverPixelMapLease | undefined = undefined
   private unreadBackdropLease: CoverPixelMapLease | undefined = undefined
+  private preparedBackdropLease: CoverPixelMapLease | undefined = undefined
+  private preparedBackdropKey: string = ''
   private unreadBackdropGeneration: number = 0
   private unreadBackdropTimer: number = -1
   private failedAnimationSignature: string = ''
@@ -311,6 +335,7 @@ export struct CachedCoverImage {
     this.decodeGeneration += 1
     this.cancelAutomaticRetry()
     this.releaseUnreadBackdrop()
+    this.releasePreparedBackdrop()
     // Do not mutate @Local render state during component destruction. The
     // component tree is leaving; only return the ownership lease to the cache.
     const lease = this.pixelMapLease
@@ -327,6 +352,7 @@ export struct CachedCoverImage {
 
   private async releasePixelMap(): Promise<void> {
     this.releaseUnreadBackdrop()
+    this.releasePreparedBackdrop()
     this.pixelMap = undefined
     this.animatedCover = undefined
     this.displayedSignature = ''
@@ -346,6 +372,7 @@ export struct CachedCoverImage {
     // flash blank) between detail-list cover identities.
     const previousLease = this.pixelMapLease
     this.releaseUnreadBackdrop()
+    this.releasePreparedBackdrop()
     this.pixelMapLease = lease
     // A memory hit can paint in the first frame. Keep it immediate; fade only
     // when a loaded image actually replaces a placeholder, not another cover.
@@ -359,6 +386,7 @@ export struct CachedCoverImage {
     this.cancelAutomaticRetry()
     if (this.extractMainColor) void cacheCoverMainColor(this.mainColorKey(), lease)
     this.updateUnreadBackdrop()
+    this.prepareDetailBackdrop()
     await coverPixelMapMemoryCache.release(previousLease)
   }
 
@@ -380,6 +408,7 @@ export struct CachedCoverImage {
     this.cancelAutomaticRetry()
     const lease = this.pixelMapLease
     this.releaseUnreadBackdrop()
+    this.releasePreparedBackdrop()
     this.pixelMapLease = undefined
     this.pixelMap = undefined
     void coverPixelMapMemoryCache.release(lease)
@@ -617,6 +646,55 @@ export struct CachedCoverImage {
     this.handleSourceChanged(this.uri, this.sourceRuntimeId, this.sourceImageId, this.sourceKind, this.remoteServerId, this.sourceMangaUrl)
   }
 
+  private releasePreparedBackdrop(): void {
+    const lease = this.preparedBackdropLease
+    this.preparedBackdropKey = ''
+    this.preparedBackdropLease = undefined
+    if (!this.disposed && lease !== undefined) this.preparedBackdrop = undefined
+    void detailCoverBackdrops.release(lease)
+  }
+
+  @Monitor('backdropBlurRadius', 'backdropWidth', 'backdropHeight')
+  private prepareDetailBackdrop(): void {
+    const source = this.pixelMapLease
+    if (this.disposed || this.backdropBlurRadius <= 0 || source === undefined || this.animatedCover !== undefined) return
+    if (this.backdropWidth <= 0 || this.backdropHeight <= 0) {
+      this.releasePreparedBackdrop()
+      return
+    }
+    let size: image.Size
+    try {
+      size = source.pixelMap.getImageInfoSync().size
+    } catch {
+      return
+    }
+    if (size.width <= 0 || size.height <= 0) return
+    const context = this.getUIContext()
+    const scale = Math.max(context.vp2px(this.backdropWidth) / size.width, context.vp2px(this.backdropHeight) / size.height)
+    const radius = Math.round(context.vp2px(this.backdropBlurRadius) / scale * 100) / 100
+    if (!Number.isFinite(radius) || radius <= 0) return
+    const key = `${source.entryToken}:${radius}`
+    if (this.preparedBackdropKey === key) return
+    this.releasePreparedBackdrop()
+    this.preparedBackdropKey = key
+    const cached = detailCoverBackdrops.acquire(key)
+    if (cached !== undefined) {
+      this.preparedBackdropLease = cached
+      this.preparedBackdrop = cached.pixelMap
+      return
+    }
+    // Keep the original live blur until the CPU result is ready. The bitmap
+    // can then follow the existing transform without re-blurring each frame.
+    void detailCoverBackdrops.acquireOrLoad(key, () => blurDetailCover(source, radius)).then((lease: CoverPixelMapLease) => {
+      if (this.disposed || this.pixelMapLease !== source || this.preparedBackdropKey !== key) {
+        void detailCoverBackdrops.release(lease)
+        return
+      }
+      this.preparedBackdropLease = lease
+      this.preparedBackdrop = lease.pixelMap
+    }).catch((): void => { /* The original live blur remains available. */ })
+  }
+
   private releaseUnreadBackdrop(): void {
     if (this.unreadBackdropCount === undefined && this.unreadBackdropGeneration === 0) return
     this.unreadBackdropGeneration += 1
@@ -711,7 +789,7 @@ export struct CachedCoverImage {
   build() {
     Stack() {
       if (this.pixelMap !== undefined && this.displayedOwnerId === this.coverOwnerId) {
-        Image(this.pixelMap)
+        Image(this.preparedBackdrop ?? this.pixelMap)
           .width('100%')
           .height('100%')
           .objectFit(this.objectFit)
@@ -730,6 +808,7 @@ export struct CachedCoverImage {
     }
     .width('100%')
     .height('100%')
+    .blur(this.preparedBackdrop === undefined ? this.backdropBlurRadius : 0)
     .onVisibleAreaChange([0.01], (visible: boolean) => { this.coverVisibilityChanged(visible) })
   }
 }

@@ -126,6 +126,10 @@ interface LibraryServerSourceFilterOption {
 interface LibraryCardCache {
   cards: Map<ComicId, LibraryCachedCard>
   categoryNames: Map<string, string>
+  store: LibraryStore
+  revision: number
+  locale: string
+  presentation: LibraryPresentationByComicId
 }
 
 interface LibraryCachedCard {
@@ -628,7 +632,14 @@ export struct LibraryPage {
   @Computed
   private get privateCategoryIds(): Set<string> {
     void this.libraryRevision
-    return privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
+  private lastPrivateCategoryIds?: Set<string>
+
+    const next = privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
+    const previous = this.lastPrivateCategoryIds
+    if (previous !== undefined && previous.size === next.size &&
+      Array.from(next).every((id: string): boolean => previous.has(id))) return previous
+    this.lastPrivateCategoryIds = next
+    return next
   }
 
   @Monitor('privacy.unlocked', 'privacy.categoryId')
@@ -1316,16 +1327,32 @@ export struct LibraryPage {
 
   @Computed
   private get libraryCardCache(): LibraryCardCache {
-    void this.libraryRevision
-    void this.languageState.effectiveLocale
-    void this.presentationByComicId
+    const revision = this.libraryRevision
+    const locale = this.languageState.effectiveLocale
+    const presentation = this.presentationByComicId
+    const store = this.libraryStore
+    const prior = this.priorLibraryCardCache
+    if (prior !== undefined && prior.store === store && prior.locale === locale && prior.presentation === presentation) {
+      if (prior.revision === revision) return prior
+      const link = this.libraryPageUpdates.mihonLink
+      if (link?.revision === revision && prior.revision + 1 === revision) {
+        // The committed link changes two work identities. Preserve the other
+        // mounted cards so a covered shelf doesn't rebind all their images.
+        link.comicIds.forEach((id: ComicId): void => { prior.cards.delete(id) })
+        prior.revision = revision
+        return prior
+      }
+    }
     // The #361 display preference belongs to the badge views. Changing it
     // must leave the cached cards, title and cover bindings intact.
     const categoryNames = new Map<string, string>()
-    this.libraryStore.listCustomCategories().forEach((category: CustomLibraryCategory): void => {
+    store.listCustomCategories().forEach((category: CustomLibraryCategory): void => {
       categoryNames.set(category.id, category.name)
     })
-    return { cards: new Map<ComicId, LibraryCachedCard>(), categoryNames }
+    const next: LibraryCardCache = { cards: new Map<ComicId, LibraryCachedCard>(), categoryNames,
+      store, revision, locale, presentation }
+    this.priorLibraryCardCache = next
+    return next
   }
 
   private cardForComic(fallback: Comic): ComicCoverInfo {
@@ -1337,6 +1364,8 @@ export struct LibraryPage {
     if (existing?.comic === comic) return existing.card
     const labels: string[] = []
     if (cache.categoryNames.size > 0) {
+  private priorLibraryCardCache?: LibraryCardCache
+
       normalizeCategoryIds(comic.categoryIds).forEach((id: string): void => {
         const name = cache.categoryNames.get(id)
         if (name !== undefined) labels.push(name)
@@ -1347,17 +1376,10 @@ export struct LibraryPage {
     return row
   }
 
-  @Computed
-  private get displayedCards(): ComicCoverInfo[] {
-    void this.displayedRevision
     void this.libraryRevision
-    return this.displayedComics.map((comic: Comic): ComicCoverInfo => this.cardForComic(comic))
-  }
-
   private gridCardForComic(comic: Comic): ComicCoverInfo {
     // Lazy grid cells project the current record when the UI actually needs
     // it. A retained cell after a shelf edit still resolves by comic ID.
-    void this.libraryRevision
     return this.cardForComic(comic)
   }
 
@@ -1419,7 +1441,6 @@ export struct LibraryPage {
   private chapterCountForCover(comicId: ComicId): string {
     void this.libraryRevision
     void this.readerProgressRevision
-    if (!this.showLibraryChapterCount) return ''
     const comic = this.libraryStore.getComicSummary(comicId)
     // Use the same prepared catalog as the unread badge when it is available.
     // A known summary can still be shown while the local catalog is incomplete.
@@ -1440,6 +1461,7 @@ export struct LibraryPage {
       this.gridAdjustment.width(this.coverLayout.gridColumnWidth))
   }
 
+    if (!this.showLibraryChapterCount) return ''
   private libraryGridCoverDecodeEdge(): number {
     const columns = this.libraryGridColumnCount()
     const gap = this.libraryGridColumnGap()
@@ -2664,37 +2686,37 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListCover(row: RepeatItem<ComicCoverInfo>) {
-    Badge(libraryUnreadBadgeOptions(this.unreadForCover(row.item.id), row.item.accentColor,
-      cachedCoverFailureKey(row.item.coverUri, row.item.sourceRuntimeId, this.sourceImageIdForComic(row.item),
-        row.item.sourceKind, row.item.remoteServerId, row.item.sourceMangaUrl))) {
+  private LibraryListCover(readCard: () => ComicCoverInfo) {
+    Badge(libraryUnreadBadgeOptions(this.unreadForCover(readCard().id), readCard().accentColor,
+      cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
+        readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl))) {
       Stack({ alignContent: Alignment.Center }) {
-        if (this.shouldShowCoverUri(row.item.coverUri)) {
+        if (this.shouldShowCoverUri(readCard().coverUri)) {
           Stack({ alignContent: Alignment.Center }) {
             SymbolGlyph($r('sys.symbol.book'))
               .fontSize(ThemeConstants.FONT_SIZE_H2)
               .fontColor([ThemeConstants.TEXT_TERTIARY])
             CachedCoverImage({
-              uri: row.item.coverUri ?? '',
+              uri: readCard().coverUri ?? '',
               decodeMaxEdge: coverDecodeEdgeForDisplay(this.libraryListCoverHeight()),
-              coverOwnerId: row.item.id,
+              coverOwnerId: readCard().id,
               extractMainColor: true,
               objectFit: ImageFit.Cover,
-              sourceRuntimeId: row.item.sourceRuntimeId ?? '',
-              sourceImageId: this.sourceImageIdForComic(row.item),
-              sourceKind: row.item.sourceKind,
-              remoteServerId: row.item.remoteServerId ?? '',
-              sourceMangaUrl: row.item.sourceMangaUrl ?? '',
+              sourceRuntimeId: readCard().sourceRuntimeId ?? '',
+              sourceImageId: this.sourceImageIdForComic(readCard()),
+              sourceKind: readCard().sourceKind,
+              remoteServerId: readCard().remoteServerId ?? '',
+              sourceMangaUrl: readCard().sourceMangaUrl ?? '',
             })
           }.width('100%').height('100%')
-          .id(`${this.detailCardId('list', row.item.id)}-cover`)
+          .id(`${this.detailCardId('list', readCard().id)}-cover`)
         } else {
           SymbolGlyph($r('sys.symbol.book'))
-            .id(`${this.detailCardId('list', row.item.id)}-cover`)
+            .id(`${this.detailCardId('list', readCard().id)}-cover`)
             .fontSize(ThemeConstants.FONT_SIZE_H2)
             .fontColor([ThemeConstants.TEXT_TERTIARY])
         }
-        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(row.item.id), context: this.getUIContext() })
+        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id), context: this.getUIContext() })
       }
       .width(this.libraryListCoverWidth())
       .height(this.libraryListCoverHeight())
@@ -2707,28 +2729,28 @@ export struct LibraryPage {
   @Builder
   private LibraryList() {
     ListItemGroup({ space: this.libraryListSpace() }) {
-      Repeat<ComicCoverInfo>(this.displayedCards)
-        .each((row: RepeatItem<ComicCoverInfo>) => {
+      Repeat<Comic>(this.displayedComics)
+        .each((row: RepeatItem<Comic>) => {
           ListItem() {
-            // A virtual row must keep the live item when ArkUI reuses its node.
-            if (this.canSelectComic(row.item.id)) this.LibraryListRow(row)
+            // Project only mounted rows. Read the live item when ArkUI reuses a node.
+            if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item))
           }
         })
-        .key((comic: ComicCoverInfo): string => `list:${comic.id}`)
+        .key((comic: Comic): string => `list:${comic.id}`)
         .virtualScroll()
     }
     .width('100%')
   }
 
   @Builder
-  private LibraryListText(row: RepeatItem<ComicCoverInfo>) {
+  private LibraryListText(readCard: () => ComicCoverInfo) {
     // CURRENT_STATUS LIBRARY_LIST_CARD_LAYOUT: the former 60/68/78vp covers
     // cramped the text and even the largest was smaller than Continue Reading.
     // Give all three sizes real cover space and clear title/metadata leading.
     // Text still stays inside the cover height; native priorities hide optional
     // rows as a whole. Keep the original HDS insets and interaction surface.
     Column({ space: ThemeConstants.SPACE_XS }) {
-      Text(row.item.title)
+      Text(readCard().title)
         .fontSize(ThemeConstants.FONT_SIZE_TITLE)
         .lineHeight(ThemeConstants.LINE_HEIGHT_LIST_TITLE)
         .fontWeight(FontWeight.Medium)
@@ -2738,14 +2760,14 @@ export struct LibraryPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .displayPriority(5)
-      if (this.listDetails(row.item).authorText.length > 0 || this.listDetails(row.item).status.length > 0) {
+      if (this.listDetails(readCard()).authorText.length > 0 || this.listDetails(readCard()).status.length > 0) {
         Row({ space: ThemeConstants.SPACE_SM }) {
-          if (this.listDetails(row.item).status.length > 0) {
-            MangaStatusBadge({ status: this.listDetails(row.item).status, presentation: 'inline' })
+          if (this.listDetails(readCard()).status.length > 0) {
+            MangaStatusBadge({ status: this.listDetails(readCard()).status, presentation: 'inline' })
               .flexShrink(0)
           }
-          if (this.listDetails(row.item).authorText.length > 0) {
-            Text(this.listDetails(row.item).authorText)
+          if (this.listDetails(readCard()).authorText.length > 0) {
+            Text(this.listDetails(readCard()).authorText)
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
               .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
               .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -2758,15 +2780,15 @@ export struct LibraryPage {
         .displayPriority(2)
       }
       Row({ space: ThemeConstants.SPACE_SM }) {
-        Text(this.listDetails(row.item).readingText)
+        Text(this.listDetails(readCard()).readingText)
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
           .fontColor(ThemeConstants.TEXT_PRIMARY)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-        if (this.listDetails(row.item).pageText.length > 0) {
-          Text(this.listDetails(row.item).pageText)
+        if (this.listDetails(readCard()).pageText.length > 0) {
+          Text(this.listDetails(readCard()).pageText)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -2777,22 +2799,22 @@ export struct LibraryPage {
       .width('100%')
       .displayPriority(3)
       Row({ space: ThemeConstants.SPACE_XS }) {
-        if (this.listDetails(row.item).chapterText.length > 0) {
-          Text(this.listDetails(row.item).chapterText)
+        if (this.listDetails(readCard()).chapterText.length > 0) {
+          Text(this.listDetails(readCard()).chapterText)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
             .maxLines(1)
             .flexShrink(0)
         }
-        if (this.listDetails(row.item).unreadText.length > 0) {
-          if (this.listDetails(row.item).chapterText.length > 0) {
+        if (this.listDetails(readCard()).unreadText.length > 0) {
+          if (this.listDetails(readCard()).chapterText.length > 0) {
             Text('·')
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
               .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
               .fontColor(ThemeConstants.TEXT_TERTIARY)
           }
-          Text(this.listDetails(row.item).unreadText)
+          Text(this.listDetails(readCard()).unreadText)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
             .fontWeight(FontWeight.Medium)
@@ -2800,7 +2822,7 @@ export struct LibraryPage {
             .maxLines(1)
             .flexShrink(0)
         }
-        Text(this.listDetails(row.item).sourceName)
+        Text(this.listDetails(readCard()).sourceName)
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -2811,8 +2833,8 @@ export struct LibraryPage {
       }
       .width('100%')
       .displayPriority(4)
-      if (this.showLibraryBadges && row.item.categoryLabels !== undefined && row.item.categoryLabels.length > 0) {
-        Text(row.item.categoryLabels.join(' · '))
+      if (this.showLibraryBadges && (readCard().categoryLabels?.length ?? 0) > 0) {
+        Text(readCard().categoryLabels?.join(' · ') ?? '')
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
           .fontColor(ThemeConstants.TEXT_TERTIARY)
@@ -2831,54 +2853,54 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListRow(row: RepeatItem<ComicCoverInfo>) {
+  private LibraryListRow(readCard: () => ComicCoverInfo) {
     Row({ space: ThemeConstants.SPACE_SM }) {
       ConciseListRow({
-        title: row.item.title,
-        subtitle: this.listRowSubtitle(row.item),
-        textBuilderParam: () => { this.LibraryListText(row) },
+        title: readCard().title,
+        subtitle: this.listRowSubtitle(readCard()),
+        textBuilderParam: () => { this.LibraryListText(readCard) },
         showChevron: false,
         prefixActsAsLeading: true,
-        isEnabled: !this.selectionMode || this.canSelectComic(row.item.id),
+        isEnabled: !this.selectionMode || this.canSelectComic(readCard().id),
         action: () => {
-          this.handleComicClick(row.item.id)
+          this.handleComicClick(readCard().id)
         },
         prefixBuilderParam: () => {
-          this.LibraryListCover(row)
+          this.LibraryListCover(readCard)
         },
       })
         .layoutWeight(1)
         .onTouch((event: TouchEvent) => {
-          this.handleComicTouch(row.item.id, event)
+          this.handleComicTouch(readCard().id, event)
         })
         .priorityGesture(GestureGroup(GestureMode.Exclusive,
           LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
             .onAction(() => {
-              this.enterSelectionMode(row.item.id)
+              this.enterSelectionMode(readCard().id)
             }),
           TapGesture()
             .onAction(() => {
-              this.handleComicClick(row.item.id)
+              this.handleComicClick(readCard().id)
             })
         ))
 
       if (this.selectionMode) {
-        this.ComicSelectionCheckbox({ comic: row.item, onCover: false })
-      } else if (this.canRemoveComic(row.item.id)) {
+        this.ComicSelectionCheckbox({ comic: readCard(), onCover: false })
+      } else if (this.canRemoveComic(readCard().id)) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
           kind: 'secondary',
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
-            this.comicActionMenuKey = `list:${row.item.id}`
+            this.comicActionMenuKey = `list:${readCard().id}`
           },
         })
           .margin({ right: ThemeConstants.SPACE_SM })
-          .bindMenu(this.comicActionMenuKey === `list:${row.item.id}`, this.ComicActionMenu({ comic: row.item }), komaMenuOptions({
+          .bindMenu(this.comicActionMenuKey === `list:${readCard().id}`, this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
             placement: Placement.BottomRight,
             onDisappear: () => {
-              if (this.comicActionMenuKey === `list:${row.item.id}`) {
+              if (this.comicActionMenuKey === `list:${readCard().id}`) {
                 this.comicActionMenuKey = ''
               }
             },
@@ -2886,12 +2908,12 @@ export struct LibraryPage {
       }
     }
     .width('100%')
-    .id(this.detailCardId('list', row.item.id))
-    .opacity(this.detailTransition.hidesSource(this.detailCardId('list', row.item.id)) ? 0 : 1)
+    .id(this.detailCardId('list', readCard().id))
+    .opacity(this.detailTransition.hidesSource(this.detailCardId('list', readCard().id)) ? 0 : 1)
     // The native row owns its content insets and press surface. Extra outer
     // padding would leave unpressed bands above and below this separate card.
     .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
-    .backgroundColor(this.isComicSelected(row.item.id) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD)
+    .backgroundColor(this.isComicSelected(readCard().id) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD)
     .alignItems(VerticalAlign.Center)
   }
 

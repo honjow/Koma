@@ -32,6 +32,7 @@ const clone=v=>JSON.parse(JSON.stringify(v)),smart=load('model/LibrarySmartCateg
 const {InMemoryLibraryStore}=load('model/LibraryStore'),{InMemoryReaderSessionStore}=load('model/ReaderSessionStore')
 const backupExport=load('model/BusinessBackupExport'),persistence=load('model/LibraryPersistence'),{TrackerPreferencesStore}=load('model/TrackerModels')
 const { privateLibraryCategoryIds, showLibraryComic } = load('model/LibraryPrivacyVisibility')
+const { LibraryPageUpdateState } = load('state/LibraryPageUpdateState')
 function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.ComicSourceKind.PRIVATE_LIBRARY,sourceRuntimeId:source,
  sourcePath:'https://owned.invalid/'+id,preferredDirection:'right_to_left',chapterCount:2,pageCount:2,createdAt:1,updatedAt:1,lastImportedAt:1,
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
@@ -47,7 +48,11 @@ function shelfSubject(names, globals = {}) {
  const code = ts.transpileModule(`class Shelf { ${members.join('\n')} }; Shelf`, {
   compilerOptions: { target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
  }).outputText
- return vm.runInNewContext(code, { Monitor: () => () => {}, ...globals })
+ return vm.runInNewContext(code, {
+  Monitor: () => () => {},
+  hiTraceMeter: { startTrace() {}, finishTrace() {} },
+  ...globals,
+ })
 }
 test('the shelf publishes the selected sort and direction in the same refresh', () => {
  const library = new InMemoryLibraryStore()
@@ -90,6 +95,7 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  Object.assign(shelf, {
   active: true, rootNavigation: { visible: true },
   libraryStore: library, libraryRevision: 1, readerSessionStore: reader, readerProgressRevision: 1,
+  libraryPageUpdates: new LibraryPageUpdateState(),
   privacy: { visibleCategoryId: '' }, privateCategoryIds: new Set(),
   filterCategory: 'all', filterReadState: 'all', filterAvailability: 'all', displayedRevision: 0,
   defaultSort: { sortBy: 'lastRead', sortDirection: 'desc', sortConfigured: true },
