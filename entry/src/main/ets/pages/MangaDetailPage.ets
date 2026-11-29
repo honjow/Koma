@@ -277,6 +277,9 @@ class DetailBodyAfterFrame extends FrameCallback {
 
 // Keep mid-size portrait windows such as device 103 in one column.
 const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
+const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
+const DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP: number = 4
+const DETAIL_COVER_BACKDROP_HEIGHT: string = '60%'
 
 // The destination must choose single or split layout before its first frame.
 // Prefer the window width published by EntryAbility; the display query is only
@@ -411,7 +414,8 @@ export struct MangaDetailPage {
   @Local private coverBackdropScale: number = 1
   private detailScrollOffset: number = 0
   private detailTopPullOffset: number = 0
-  private coverBackdropHeight: number = 0
+  @Local private coverBackdropWidth: number = 0
+  @Local private coverBackdropHeight: number = 0
   private get detailScroller(): ListScroller {
     return this.chrome.detailScroller
   }
@@ -4120,9 +4124,8 @@ export struct MangaDetailPage {
 
   @Builder
   private CoverBackdrop() {
-    // Same cover/cache identity as the foreground. Mihon's 4dp blur and 20%
-    // image opacity sit under a theme-colour fade. Keep the backdrop outside
-    // both the inset list and the content moved by PullRefresh.
+    // Reuse the foreground cover identity. Keep more of its colour visible
+    // through the existing theme fade, outside the list and PullRefresh.
     if (this.manga !== undefined && this.visibleCoverUrl(this.manga).length > 0) {
       Stack({ alignContent: Alignment.TopStart }) {
         Stack() {
@@ -4137,12 +4140,14 @@ export struct MangaDetailPage {
               sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
               remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
               sourceMangaUrl: this.manga.url ?? '',
+              backdropBlurRadius: DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP,
+              backdropWidth: this.coverBackdropWidth,
+              backdropHeight: this.coverBackdropHeight,
             })
           }
             .width('100%')
             .height('100%')
-            .blur(4)
-            .opacity(0.2)
+            .opacity(DETAIL_COVER_BACKDROP_OPACITY)
           Column() {}
             .width('100%')
             .height('100%')
@@ -4151,12 +4156,13 @@ export struct MangaDetailPage {
             })
         }
         .width('100%')
-        .height('60%')
+        .height(DETAIL_COVER_BACKDROP_HEIGHT)
         .translate({ y: -this.coverBackdropOffset })
         .scale({ x: this.coverBackdropScale, y: this.coverBackdropScale, centerX: '50%', centerY: 0 })
         .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+          this.coverBackdropWidth = Number(size.width)
           this.coverBackdropHeight = Number(size.height)
-          const decodeEdge = this.backdropCoverDecodeEdge(Number(size.width), this.coverBackdropHeight)
+          const decodeEdge = this.backdropCoverDecodeEdge(this.coverBackdropWidth, this.coverBackdropHeight)
           if (decodeEdge !== this.detailBackdropDecodeEdge) this.detailBackdropDecodeEdge = decodeEdge
           this.updateCoverBackdropTransform()
         })

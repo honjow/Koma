@@ -58,29 +58,43 @@ function progress(book, chapterId, pageIndex = 9) {
   return { comicId: book.id, chapterId, pageIndex, totalPages: 10,
     progressRatio: (pageIndex + 1) / 10, completed: pageIndex === 9, updatedAt: 1 }
 }
-test('a retained shelf row cannot cache the old title or cover after a book is edited', () => {
+test('retained shelf rows use edited metadata and reuse unaffected cards after a scoped link', () => {
   const filename = path.join(root, 'pages/LibraryPage.ets')
   const source = fs.readFileSync(filename, 'utf8').replace(/\bstruct LibraryPage\b/, 'class LibraryPage')
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'LibraryPage')
-  const card = owner.members.find(node => node.name?.text === 'cardForComic').getText(tree)
-  const code = ts.transpileModule(`return class Shelf { ${card} }`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  const methods = ['cardForComic', 'libraryCardCache']
+    .map(name => owner.members.find(node => node.name?.text === name).getText(tree))
+  const code = ts.transpileModule(`class Shelf { ${methods.join('\n')} };\nreturn Shelf`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
   }).outputText
-  const Shelf = new Function('createLibraryComicCard', code)(view.createLibraryComicCard)
+  const Shelf = new Function('createLibraryComicCard', 'Computed', code)(view.createLibraryComicCard, () => {})
   const shelf = new Shelf(), original = comic(['only'])
   const saved = { ...original, title: 'Edited title', coverUri: '/edited-cover.jpg' }
+  const unaffected = comic(['other-chapter'], 'another-work')
   Object.assign(shelf, {
     // Shelf metadata now has a summary-only port. Keep the original stale-row
     // assertion and reject accidental full-catalog hydration while drawing it.
-    libraryStore: { getComicSummary: () => saved, getComic() { throw Error('shelf must not hydrate the catalog') } },
-    libraryCardCache: { cards: new Map(), categoryNames: new Map() },
+    libraryStore: {
+      getComicSummary: id => id === saved.id ? saved : unaffected,
+      getComic() { throw Error('shelf must not hydrate the catalog') },
+      listCustomCategories: () => [],
+    },
+    libraryRevision: 1,
+    libraryPageUpdates: {},
+    languageState: { effectiveLocale: 'zh-CN' },
     presentationByComicId: new Map(),
   })
   const fromRetainedRow = shelf.cardForComic(original)
   assert.equal(fromRetainedRow.title, saved.title)
   assert.equal(fromRetainedRow.coverUri, saved.coverUri)
   assert.equal(shelf.cardForComic(saved), fromRetainedRow)
+  const otherCard = shelf.cardForComic(unaffected)
+  saved.coverUri = '/linked-cover.jpg'
+  shelf.libraryPageUpdates.mihonLink = { revision: 2, comicIds: ['imported-work', saved.id] }
+  shelf.libraryRevision = 2
+  assert.equal(shelf.cardForComic(saved).coverUri, '/linked-cover.jpg')
+  assert.equal(shelf.cardForComic(unaffected), otherCard)
 })
 test('reading the newest chapter to 100% leaves earlier chapters unread', () => {
   const store = new stores.InMemoryReaderSessionStore(), book = comic()

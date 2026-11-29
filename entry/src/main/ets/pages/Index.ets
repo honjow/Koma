@@ -460,6 +460,8 @@ struct Index {
   @Local private readerProgressRevision: number = 0
   @Local private readingPresentationChange?: ReadingPresentationChange = undefined
   @Local private libraryRevision: number = 0
+  @Local private shelfCategoryRevision: number = 0
+  @Local private continueReadingShelfRevision: number = 0
   private libraryPresentationPending: boolean = false
   private pendingDetailShelfPublicationToken?: number
   private readingPresentationPending: boolean = false
@@ -936,7 +938,7 @@ struct Index {
 
   private latestVisibleContinueReadingCard(scope: string): ContinueReadingCardViewModel {
     // A private work can contribute only while its current category is unlocked.
-    void this.libraryRevision
+    void this.continueReadingShelfRevision
     void this.readerProgressRevision
     void this.languageState.effectiveLocale
     const candidates: Comic[] = []
@@ -970,11 +972,11 @@ struct Index {
 
   @Computed
   private get privateCategoryIds(): Set<string> {
-    void this.libraryRevision
+    void this.shelfCategoryRevision
     return privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
   }
 
-  @Monitor('libraryRevision')
+  @Monitor('shelfCategoryRevision')
   private reconcileLibraryPrivacy(): void {
     const scope = this.libraryPrivacy.categoryId
     if (scope.length > 0 && !this.privateCategoryIds.has(scope)) this.libraryPrivacy.leaveCategory()
@@ -1066,6 +1068,10 @@ struct Index {
   private publishDeferredReaderBackgroundPresentation(): void {
     if (this.libraryPresentationPending) {
       this.libraryPresentationPending = false
+      // Linking replaces a work and its reading state, without editing category definitions.
+      if (this.libraryPageUpdates.mihonLink?.revision !== this.libraryRevision + 1) this.shelfCategoryRevision += 1
+      // A paired progress publication already refreshes the continue card.
+      if (!this.readingPresentationPending) this.continueReadingShelfRevision += 1
       this.libraryRevision += 1
     }
     if (this.readingPresentationPending) {
