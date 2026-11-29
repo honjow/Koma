@@ -629,11 +629,11 @@ export struct LibraryPage {
     this.beginFilterPreferencesRestore()
   }
 
+  private lastPrivateCategoryIds?: Set<string>
+
   @Computed
   private get privateCategoryIds(): Set<string> {
     void this.libraryRevision
-  private lastPrivateCategoryIds?: Set<string>
-
     const next = privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
     const previous = this.lastPrivateCategoryIds
     if (previous !== undefined && previous.size === next.size &&
@@ -1325,6 +1325,8 @@ export struct LibraryPage {
     return details
   }
 
+  private priorLibraryCardCache?: LibraryCardCache
+
   @Computed
   private get libraryCardCache(): LibraryCardCache {
     const revision = this.libraryRevision
@@ -1358,14 +1360,13 @@ export struct LibraryPage {
   private cardForComic(fallback: Comic): ComicCoverInfo {
     // A retained row can be drawn before the shelf reprojects. Resolve its
     // current record first so a redraw cannot cache old metadata for its ID.
+    void this.libraryRevision
     const comic = this.libraryStore.getComicSummary(fallback.id) ?? fallback
     const cache = this.libraryCardCache
     const existing = cache.cards.get(comic.id)
     if (existing?.comic === comic) return existing.card
     const labels: string[] = []
     if (cache.categoryNames.size > 0) {
-  private priorLibraryCardCache?: LibraryCardCache
-
       normalizeCategoryIds(comic.categoryIds).forEach((id: string): void => {
         const name = cache.categoryNames.get(id)
         if (name !== undefined) labels.push(name)
@@ -1376,7 +1377,6 @@ export struct LibraryPage {
     return row
   }
 
-    void this.libraryRevision
   private gridCardForComic(comic: Comic): ComicCoverInfo {
     // Lazy grid cells project the current record when the UI actually needs
     // it. A retained cell after a shelf edit still resolves by comic ID.
@@ -1439,6 +1439,7 @@ export struct LibraryPage {
   }
 
   private chapterCountForCover(comicId: ComicId): string {
+    if (!this.showLibraryChapterCount) return ''
     void this.libraryRevision
     void this.readerProgressRevision
     const comic = this.libraryStore.getComicSummary(comicId)
@@ -1461,7 +1462,6 @@ export struct LibraryPage {
       this.gridAdjustment.width(this.coverLayout.gridColumnWidth))
   }
 
-    if (!this.showLibraryChapterCount) return ''
   private libraryGridCoverDecodeEdge(): number {
     const columns = this.libraryGridColumnCount()
     const gap = this.libraryGridColumnGap()

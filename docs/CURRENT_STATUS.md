@@ -14099,6 +14099,18 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "shelf-card-cache-build-repair-20261129",
+      "at": "2026-11-29T12:38:09+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "fix",
+      "title": "补齐候选已包含的书架编译修正",
+      "detail": "ea42d388 中有两处书架缓存字段落在方法体内，另有章节数判断落在方法外。将字段放回组件层，将刷新依赖和关闭章节数的短路放回对应方法。197 和 200 自动入场的可安装候选已使用修正后的书架源码。本记录补齐提交差异。",
+      "evidence": [
+        ".hvigor/outputs/detail-auto-entry-20261129/candidate-build.log",
+        ".hvigor/outputs/detail-auto-entry-20261129/candidate-sha256.txt"
+      ]
+    },
+    {
       "id": "detail-auto-entry-200-20261129",
       "at": "2026-11-29T12:30:32+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
