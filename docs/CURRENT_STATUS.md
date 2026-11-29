@@ -14099,6 +14099,22 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "shelf-detail-return-live-tabs-snapshot-197-20261129",
+      "at": "2026-11-29T09:54:00+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "197 减少一镜到底返场起步的重复绘制",
+      "detail": "197 同一本《用垃圾技能『陪睡』來打造我的最強後宮》以同签对照和候选各四次测原位返场。用静止详情的系统渲染树与返场追踪对照，25 个更新缓存均在详情页内。文字分组和动画开始后隐藏书架的试验未减少 25 个缓存或 67 个渲染步骤，未采用。最后候选在原生返回前停画书架标签页，使用已有书架快照，不变更 340 ms 曲线。返场起步最慢单帧范围 18.06–18.26 ms 降至 10.34–11.93 ms，渲染步骤 67 降至 53。其后至收尾超过 8.33 ms 的系统绘制帧合计 33 降至 3。输入抬手至动画开始中位数 18.19 增至 26.33 ms。连续录像确认同作品缩放、底栏和卡片原位接回。入场中段仍有 69/108 帧超过 8.33 ms，最高 14.81 ms。入场轻量模式未改动，缓存与未缓存的同作品对照尚未完成。",
+      "evidence": [
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames187-node-ids-return/return-node-map.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames190-text-reference/return-renders.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames197-shelf-direct/return-renders.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames197-shelf-direct/stage-comparison.json",
+        ".hvigor/outputs/shelf-perf-20261129/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-detail/frames197-direct-video/recording-manifest.json",
+        ".hvigor/outputs/shelf-perf-20261129/frames198-direct-final-lease.json"
+      ]
+    },
+    {
       "id": "shelf-card-cache-build-repair-20261129",
       "at": "2026-11-29T12:38:09+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",

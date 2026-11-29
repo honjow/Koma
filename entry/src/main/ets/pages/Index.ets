@@ -4243,9 +4243,13 @@ struct Index {
     if (!MangaDetailTransitionCoordinator.preparePop(this.getUIContext(), param.transitionToken,
       (systemAnimation: boolean): void => {
         this.appPathStack.pop(systemAnimation || this.isReaderDetailRouteVisible())
-      })) {
+      }, this.mangaDetailReturnsToShelf())) {
       this.appPathStack.pop(this.isReaderDetailRouteVisible())
     }
+  }
+
+  private mangaDetailReturnsToShelf(): boolean {
+    return this.selectedTab === TabIndex.LIBRARY && this.appPathStack.getAllPathName().length === 1
   }
 
   private ownsDetailTransition(param: MangaDetailRouteParam): boolean {
@@ -4600,7 +4604,8 @@ struct Index {
         const selection = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).chapterPresentation
         if (selection.selectionMode) { selection.setSelectionMode(false); return true }
         return MangaDetailTransitionCoordinator.preparePop(this.getUIContext(),
-          (param as MangaDetailRouteParam).transitionToken, (): void => { this.appPathStack.pop() })
+          (param as MangaDetailRouteParam).transitionToken, (): void => { this.appPathStack.pop() },
+          this.mangaDetailReturnsToShelf())
       })
       .onShown(() => {
         RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).visible = true
@@ -5396,6 +5401,14 @@ struct Index {
         this.detailTransition.phase === MangaDetailTransitionPhase.CLOSING)
   }
 
+  private reuseShelfSnapshotDuringDetailReturn(): boolean {
+    // The source snapshot contains the full shelf, including native tab and
+    // resume bars. Keep live layout for the landing and use that image until
+    // the existing navigation handoff. Recaptured routes keep their own path.
+    return this.selectedTab === TabIndex.LIBRARY &&
+      this.detailTransition.seamlessReturnReusesSourceSnapshot()
+  }
+
   private mangaDetailBackdropColor(brightness: number): ResourceColor {
     if (brightness === 1) {
       return ThemeConstants.BG_SUB
@@ -5761,6 +5774,7 @@ struct Index {
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.SETTINGS), TabIndex.SETTINGS))
           }
+          .visibility(this.reuseShelfSnapshotDuringDetailReturn() ? Visibility.Hidden : Visibility.Visible)
           .barOverlap(true)
           .barPosition(BarPosition.End)
           .barMode(BarMode.Fixed)
