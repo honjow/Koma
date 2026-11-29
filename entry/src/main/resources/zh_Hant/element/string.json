@@ -1831,12 +1831,16 @@
     {"name": "diagnostics_file_choice", "value": "日誌 (.log)"},
     {
       "name": "source_web_open",
-      "value": "網頁驗證 / 登錄"
+      "value": "網頁驗證"
     },
     {
       "name": "source_web_complete",
       "value": "完成並重試"
     },
+    {"name": "source_web_login", "value": "在網頁中登入"},
+    {"name": "source_web_login_required", "value": "請在網頁中登入後繼續"},
+    {"name": "source_web_login_hint", "value": "請在下方網頁登入，登入後點選「完成並重試」。"},
+    {"name": "source_web_account_complete", "value": "完成"},
     {
       "name": "source_web_not_allowed",
       "value": "此源尚未提供可用的網頁登錄地址，請先檢查書源更新。"

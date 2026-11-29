@@ -120,7 +120,7 @@ export struct SourceSettingsSheetContent {
     const request: SourceAuthenticationRequest = new SourceAuthenticationRequest(sourceId,
       (): boolean => this.mounted && this.active && this.settingsSourceId === sourceId && this.authentication === request,
       async (): Promise<void> => { if (this.authentication === request) this.authentication = null },
-      (): void => { if (this.authentication === request) this.authentication = null })
+      (): void => { if (this.authentication === request) this.authentication = null }, true)
     this.authentication = request
   }
 

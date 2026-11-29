@@ -49,8 +49,11 @@ export class SourceAuthenticationRequest {
   current: () => boolean
   complete: () => Promise<void>
   cancel: () => void
-  constructor(sourceId: string, current: () => boolean, complete: () => Promise<void>, cancel: () => void = () => {}) {
+  readonly manageAccount: boolean
+  constructor(sourceId: string, current: () => boolean, complete: () => Promise<void>, cancel: () => void = () => {},
+    manageAccount: boolean = false) {
     this.sourceId = sourceId; this.current = current; this.complete = complete; this.cancel = cancel
+    this.manageAccount = manageAccount
   }
 }
 

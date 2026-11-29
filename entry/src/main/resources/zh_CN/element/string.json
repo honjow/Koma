@@ -1831,12 +1831,16 @@
     {"name": "diagnostics_file_choice", "value": "日志 (.log)"},
     {
       "name": "source_web_open",
-      "value": "网页验证 / 登录"
+      "value": "网页验证"
     },
     {
       "name": "source_web_complete",
       "value": "完成并重试"
     },
+    {"name": "source_web_login", "value": "在网页中登录"},
+    {"name": "source_web_login_required", "value": "请在网页中登录后继续"},
+    {"name": "source_web_login_hint", "value": "请在下方网页登录，登录后点「完成并重试」。"},
+    {"name": "source_web_account_complete", "value": "完成"},
     {
       "name": "source_web_not_allowed",
       "value": "此源尚未提供可用的网页登录地址，请先检查书源更新。"

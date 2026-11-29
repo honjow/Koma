@@ -7,8 +7,9 @@ import { systemShare } from '@kit.ShareKit'
 import { BlurStrategy, hdsMaterial, HdsNavDestination, ScrollEffectType } from '@kit.UIDesignKit'
 import { MangaWebView } from '../components/MangaWebView'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
-import { MangaWebRouteParam, RouterHelper } from '../common/RouterHelper'
-import { appSourceWebSessionStore, sourceWebOrigin } from '../sourceRuntime/SourceWebSessionStore'
+import { MangaWebRouteParam } from '../common/RouterHelper'
+import { sourceWebOrigin } from '../sourceRuntime/SourceWebSessionStore'
+import { sourceChallengeWebUserAgent } from '../sourceRuntime/SourceWebChallengeGate'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { mangaHttpUrl } from '../model/MangaWebLink'
 import { AppStrings } from '../i18n/AppStrings'
@@ -120,7 +121,7 @@ export struct MangaWebPage {
   }
 
   private currentPageLink(): string | undefined {
-    if (!this.controllerReady || this.params.sourceSession !== undefined) return undefined
+    if (!this.controllerReady) return undefined
     try {
       return mangaHttpUrl(this.controller.getUrl())
     } catch (_error) {
@@ -193,30 +194,20 @@ export struct MangaWebPage {
       },
     }
     const items: Record<string, Object>[] = [{ 'content': back }, { 'content': forward }, { 'content': refresh }]
-    if (this.params.sourceSession !== undefined) {
-      const complete: Record<string, Object> = {
-        'label': AppStrings.get('source_web_complete'),
-        'icon': $r('sys.symbol.checkmark'),
-        'isEnabled': this.controllerReady && !this.loading,
-        'action': () => { void this.completeSourceSession() },
-      }
-      items.unshift({ 'content': complete })
-    } else {
-      // HDS uses the third slot for overflow, keeping the two history actions visible.
-      const share: Record<string, Object> = {
-        'label': AppStrings.get('manga_detail_menu_share_link'),
-        'icon': $r('sys.symbol.share'),
-        'isEnabled': this.canUsePageLink,
-        'action': (): void => { void this.sharePageLink() },
-      }
-      const browser: Record<string, Object> = {
-        'label': AppStrings.get('manga_detail_menu_open_browser'),
-        'icon': $r('sys.symbol.worldclock'),
-        'isEnabled': this.canUsePageLink,
-        'action': (): void => { void this.openPageInBrowser() },
-      }
-      items.push({ 'content': share }, { 'content': browser })
+    // HDS uses the third slot for overflow, keeping the two history actions visible.
+    const share: Record<string, Object> = {
+      'label': AppStrings.get('manga_detail_menu_share_link'),
+      'icon': $r('sys.symbol.share'),
+      'isEnabled': this.canUsePageLink,
+      'action': (): void => { void this.sharePageLink() },
     }
+    const browser: Record<string, Object> = {
+      'label': AppStrings.get('manga_detail_menu_open_browser'),
+      'icon': $r('sys.symbol.worldclock'),
+      'isEnabled': this.canUsePageLink,
+      'action': (): void => { void this.openPageInBrowser() },
+    }
+    items.push({ 'content': share }, { 'content': browser })
     return { 'value': items, 'maxCount': 3 }
   }
 
@@ -237,46 +228,35 @@ export struct MangaWebPage {
     return { 'avoidLayoutSafeArea': true, 'enableComponentSafeArea': false, 'content': content, 'style': style }
   }
 
-  private async completeSourceSession(): Promise<void> {
-    const session = this.params.sourceSession
-    if (session === undefined || !this.controllerReady) return
-    try {
-      const customUa = this.controller.getCustomUserAgent()
-      const actualUa = customUa.length > 0 ? customUa : this.controller.getUserAgent()
-      try { webview.WebCookieManager.saveCookieSync() }
-      catch (_error) { await webview.WebCookieManager.saveCookieAsync() }
-      const status = appSourceWebSessionStore.complete(session.sourceId, session.sessionId,
-        this.controller.getUrl(), actualUa)
-      if (status.state !== 'available') throw new Error('session_unavailable')
-      this.params.onSessionCompleted?.()
-      RouterHelper.pop()
-    } catch (_error) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_web_session_failed') }))
-    }
-  }
-
   aboutToDisappear(): void {
     this.webDiagnostic?.finish(this.loading ? 'partial' : 'closed',
       'revision=' + this.documentRevision + ' loading=' + this.loading +
       ' documentEndSeen=' + this.documentEndSeen + ' documentVisibleEventSeen=' + this.documentVisibleSeen +
       ' stageEvents=' + this.stageEventCount)
     this.webDiagnostic = undefined
-    const session = this.params.sourceSession
-    if (session !== undefined) appSourceWebSessionStore.cancel(session.sourceId, session.sessionId)
   }
 
   private applyOrdinaryUserAgentCompatibility(url: string): void {
     const sourceId = this.params.sourceId
-    if (this.params.sourceSession !== undefined || sourceId === undefined) return
+    if (sourceId === undefined) return
     const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
-    const origins = entry?.enabled === true ? entry.websitePolicy?.mobileWebAndroidAgentOrigins : undefined
-    if (origins?.includes(sourceWebOrigin(url)) !== true) return
+    if (entry?.enabled !== true) return
+    const origin = sourceWebOrigin(url)
+    const phoneCompatibility = entry.websitePolicy?.mobileWebAndroidAgentOrigins?.includes(origin) === true
+    const verificationOrigin = entry.webSessionOrigins?.includes(origin) === true &&
+      entry.websitePolicy?.systemWebAgentOrigins?.includes(origin) !== true
+    if (!phoneCompatibility && !verificationOrigin) return
     try {
       const userAgent = this.controller.getUserAgent()
-      // Apply the phone compatibility marker only to this ordinary WebView.
-      if (/OpenHarmony/i.test(userAgent) && /Mobile/i.test(userAgent) &&
+      // Preserve the explicit ordinary-page policy and legacy package exceptions.
+      // Standard verification origins share the verifier's Android-compatible identity.
+      if (phoneCompatibility && /OpenHarmony/i.test(userAgent) && /Mobile/i.test(userAgent) &&
         !/Android|iPhone|iPad|iPod/i.test(userAgent)) {
         this.controller.setCustomUserAgent(userAgent + ' Android')
+      } else if (verificationOrigin) {
+        const compatibleUserAgent = sourceChallengeWebUserAgent(userAgent, false)
+        this.controller.setCustomUserAgent(compatibleUserAgent)
+        this.stageDiagnostic('verification_origin_ua', 'androidCompatible=' + /Android/i.test(compatibleUserAgent))
       }
     } catch (_error) {
       this.webDiagnostic?.warn('compatibility_unavailable', 'reason=controller_ua_unavailable')
@@ -290,8 +270,7 @@ export struct MangaWebPage {
       this.loading = false
       return
     }
-    this.webDiagnostic = DiagnosticLogger.begin('web_page', 'navigation',
-      'hasSourceSession=' + (this.params.sourceSession !== undefined))
+    this.webDiagnostic = DiagnosticLogger.begin('web_page', 'navigation')
     this.applyOrdinaryUserAgentCompatibility(url)
     try {
       this.controller.loadUrl(url)

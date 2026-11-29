@@ -7172,12 +7172,16 @@
     },
     {
       "name": "source_web_open",
-      "value": "ウェブの確認/ログイン"
+      "value": "ウェブ認証"
     },
     {
       "name": "source_web_complete",
       "value": "完了しました。もう一度試してください"
     },
+    {"name": "source_web_login", "value": "ウェブでログイン"},
+    {"name": "source_web_login_required", "value": "続けるにはウェブでログインしてください。"},
+    {"name": "source_web_login_hint", "value": "下のページでログインし、下部の完了ボタンをタップしてください。"},
+    {"name": "source_web_account_complete", "value": "完了"},
     {
       "name": "source_web_not_allowed",
       "value": "このソースには認証可能なログインURLがありません。ソースの更新を確認してください。"

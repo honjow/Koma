@@ -113,6 +113,7 @@ import { LocalImportCommitService } from '../import/LocalImportCommitService'
 import { LegacyZipImportMigration } from '../import/LegacyZipImportMigration'
 import { MangaDetailPage } from './MangaDetailPage'
 import { MangaWebPage } from './MangaWebPage'
+import { SourceWebVerificationDestination } from './SourceWebVerificationDestination'
 import { resolveSourceChapterList, SourceChapterListResult } from '../model/SourceChapterListResolver'
 import {
   ReaderChapterDescriptor,
@@ -4529,6 +4530,20 @@ struct Index {
       this.SearchDestination(param as SearchRouteParam)
     } else if (name === RouteName.MANGA_WEB) {
       MangaWebPage({ params: param as MangaWebRouteParam })
+    } else if (name === RouteName.SOURCE_WEB_VERIFICATION) {
+      SourceWebVerificationDestination({ params: param as MangaWebRouteParam, onDismiss: (completed: boolean): void => {
+        const top = this.appPathStack.getAllPathName().length - 1
+        if (top < 0 || this.appPathStack.getParamByIndex(top) !== param) return
+        try {
+          // Browse and Search mark their refresh before the underlying route resumes.
+          if (completed) (param as MangaWebRouteParam).onSessionCompleted?.()
+        } finally {
+          if (this.appPathStack.getParamByIndex(top) === param) {
+            if (this.appPathStack.getAllPathName().length === top + 1) this.appPathStack.pop(false)
+            else this.appPathStack.removeByIndexes([top])
+          }
+        }
+      } })
     } else if (name === RouteName.MANGA_DETAIL) {
       HdsNavDestination() {
         Stack() {
@@ -6325,7 +6340,8 @@ struct Index {
     }
     if (chrome.authenticationAvailable) {
       const authenticationContent: Record<string, Object> = {
-        'label': AppStrings.get('source_login'), 'icon': $r('sys.symbol.person'),
+        'label': AppStrings.get(chrome.webLoginAvailable ? 'source_account_settings' : 'source_login'),
+        'icon': $r('sys.symbol.person'),
         'isEnabled': source.enabled, 'action': () => { chrome.requestAuthentication() },
       }
       menuItems.push({ 'content': authenticationContent })
@@ -6341,7 +6357,8 @@ struct Index {
     }
     const homepage = this.sourceHomepageMenuItem(source, (): boolean => chrome.visible)
     if (homepage !== undefined) menuItems.push(homepage)
-    if (chrome.webSessionAvailable) {
+    // The avatar is the manual account entry for sources with declared Web login.
+    if (chrome.webSessionAvailable && !chrome.webLoginAvailable) {
       const webContent: Record<string, Object> = {
         'label': AppStrings.get('source_web_open'),
         'icon': $r('sys.symbol.website'),
@@ -6416,7 +6433,8 @@ struct Index {
     }
     if (chrome.authenticationAvailable) {
       const authenticationContent: Record<string, Object> = {
-        'label': AppStrings.get('source_login'), 'icon': $r('sys.symbol.person'),
+        'label': AppStrings.get(chrome.webLoginAvailable ? 'source_account_settings' : 'source_login'),
+        'icon': $r('sys.symbol.person'),
         'isEnabled': source.enabled, 'action': () => { chrome.requestAuthentication() },
       }
       menuItems.push({ 'content': authenticationContent })
@@ -6432,7 +6450,7 @@ struct Index {
     }
     const homepage = this.sourceHomepageMenuItem(source, (): boolean => chrome.visible)
     if (homepage !== undefined) menuItems.push(homepage)
-    if (chrome.webSessionAvailable) {
+    if (chrome.webSessionAvailable && !chrome.webLoginAvailable) {
       const webContent: Record<string, Object> = {
         'label': AppStrings.get('source_web_open'),
         'icon': $r('sys.symbol.website'),

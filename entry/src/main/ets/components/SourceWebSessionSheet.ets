@@ -1,4 +1,4 @@
-import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { webview } from '@kit.ArkWeb'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { hasNewSourceClearance, sourceChallengeWebUserAgent, sourceClearanceCookieState } from '../sourceRuntime/SourceWebChallengeGate'
@@ -19,11 +19,20 @@ import { KomaActionButton } from './ui/KomaActionButton'
 import { readSourceWebAccessToken } from '../sourceRuntime/SourceWebToken'
 import { KomaIconButton } from './ui/KomaIconButton'
 
+export function sourceWebSessionSheetOptions(onDisappear: () => void, login: boolean = false): SheetOptions {
+  return komaSheetOptions({ detents: [SheetSize.LARGE], enableOutsideInteractive: false,
+    enableFloatingDragBar: true, onDisappear,
+    scrollSizeMode: login ? ScrollSizeMode.CONTINUOUS : undefined,
+    keyboardAvoidMode: login ? SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL : undefined,
+  })
+}
+
 /** Host begins/cancels the scoped grant and owns sheet dismissal and request retry. */
 @ComponentV2
 export struct SourceWebSessionSheet {
   @Param params: MangaWebRouteParam = { url: '', title: '' }
   @Param autoRetryOnClearance: boolean = false
+  @Param mode: 'challenge' | 'verification' | 'login' | 'account' = 'challenge'
   @Param webTokenStorageKey: string = ''
   @Event canProbeOriginal: () => boolean = (): boolean => false
   @Event onCompleted: (status: SourceWebSessionStatus) => void = () => {}
@@ -333,6 +342,8 @@ export struct SourceWebSessionSheet {
   /** Close the verification sheet only after the declared content actually exists. */
   private async autoCompleteRenderedDocument(epoch: number, sourceId: string, sessionId: string,
     documentVisible: boolean = false): Promise<void> {
+    // A site being reachable after its challenge does not complete its login.
+    if (this.mode !== 'challenge') return
     const policy = appSourceRuntimeRegistry.lookup(sourceId).entry?.websitePolicy
     const verification = this.params.sourceSession?.requiresDocumentReadiness === true
     const fallbackSelector = renderedDocumentReadySelector(policy)
@@ -499,7 +510,7 @@ export struct SourceWebSessionSheet {
       const redirectedDocument = sourceWebOrigin(documentUrl) !== sourceWebOrigin(this.params.url) && this.canProbeOriginal() &&
         appSourceWebSessionStore.canProbeRedirectedDocument(sourceId, sessionId, documentUrl)
       let documentStaged = false
-      if (authorizationCurrent === undefined && !redirectedDocument &&
+      if (this.mode === 'challenge' && authorizationCurrent === undefined && !redirectedDocument &&
         this.renderedDocumentFallbackEnabled(sourceId) && (!automatic || documentReady)) {
         const staged = await this.stageRenderedDocument(epoch, sourceId, sessionId)
         documentStaged = staged
@@ -556,6 +567,14 @@ export struct SourceWebSessionSheet {
       onClose: () => { this.close() },
     }) {
       Column() {
+        if (this.mode === 'login') {
+          Text(AppStrings.get('source_web_login_hint'))
+            .width('100%')
+            .fontSize(ThemeConstants.FONT_SIZE_META)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
+              top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+        }
         Stack({ alignContent: Alignment.Center }) {
           MangaWebView({
             controller: this.controller,
@@ -605,7 +624,8 @@ export struct SourceWebSessionSheet {
           Blank()
             .layoutWeight(1)
           KomaActionButton({
-            label: AppStrings.get('source_web_complete'), icon: $r('sys.symbol.checkmark'),
+            label: AppStrings.get(this.mode === 'account' ? 'source_web_account_complete' : 'source_web_complete'),
+            icon: $r('sys.symbol.checkmark'),
             kind: 'primary', compact: true, busy: this.completing,
             isEnabled: this.controllerReady && !this.loading && !this.completed && this.params.sourceSession !== undefined,
             action: () => {

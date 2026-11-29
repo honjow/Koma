@@ -7172,12 +7172,16 @@
     },
     {
       "name": "source_web_open",
-      "value": "웹 확인 / 로그인"
+      "value": "웹 인증"
     },
     {
       "name": "source_web_complete",
       "value": "완료하고 다시 시도"
     },
+    {"name": "source_web_login", "value": "웹에서 로그인"},
+    {"name": "source_web_login_required", "value": "계속하려면 웹에서 로그인하세요."},
+    {"name": "source_web_login_hint", "value": "아래 웹페이지에서 로그인한 뒤 ‘완료하고 다시 시도’를 누르세요."},
+    {"name": "source_web_account_complete", "value": "완료"},
     {
       "name": "source_web_not_allowed",
       "value": "이 소스는 허용된 로그인 주소가 없습니다. 소스 업데이트를 확인하세요."

@@ -16,6 +16,7 @@ export class RouteName {
   static readonly MANGA_MIGRATION: string = 'MangaMigrationPage'
   static readonly MANGA_MIGRATION_SEARCH: string = 'MangaMigrationSearchPage'
   static readonly MANGA_WEB: string = 'MangaWebPage'
+  static readonly SOURCE_WEB_VERIFICATION: string = 'SourceWebVerification'
   static readonly SOURCE_BROWSE: string = 'SourceBrowsePage'
   static readonly SOURCE_SEARCH: string = 'SourceSearchPage'
   static readonly SOURCE_RELATED: string = 'SourceRelatedPage'

@@ -1,5 +1,6 @@
 import { selectedSourceHomepage } from './SourceHomepageSelection'
 import { MangaWebRouteParam, RouterHelper, SourceWebSessionRouteParam } from '../common/RouterHelper'
+import { RouteName } from '../common/Constants'
 import { appSourceRuntimeRegistry, sourceDisplayName } from './SourceRuntimeAppRegistry'
 import { appSourceWebSessionStore } from './SourceWebSessionStore'
 import { sourceRejectedRequestRequiresDocumentReadiness, sourceRejectedRequestUrl } from './SourceRuntimeHttpTransport'
@@ -18,8 +19,7 @@ export function prepareSourceWebSession(sourceId: string, title: string, request
     const exactRequestUrl = requestHandle === undefined
       ? (selectedSourceHomepage(sourceId) ?? mirrorDefault) : sourceRejectedRequestUrl(sourceId, requestHandle)
     const url = appSourceWebSessionStore.launchUrl(appSourceRuntimeRegistry, sourceId, exactRequestUrl)
-    // Verification sheets and full WebView routes must use the same localized
-    // source identity as Browse, Search and the source manager.
+    // Verification uses the same localized source identity as Browse, Search and the source manager.
     const displayName = sourceDisplayName(sourceId, title)
     const status = appSourceWebSessionStore.begin(appSourceRuntimeRegistry, sourceId, url)
     if (status.state !== 'pending') return undefined
@@ -36,11 +36,15 @@ export function prepareSourceWebSession(sourceId: string, title: string, request
 
 /** Host-owned action: a source cannot open Web or grant itself access to the cookie jar. */
 export function openSourceWebSession(sourceId: string, title: string, onCompleted: () => void): boolean {
+  const stack = RouterHelper.getAppPathStack()
+  if (stack === undefined) return false
+  const names = stack.getAllPathName()
+  if (names[names.length - 1] === RouteName.SOURCE_WEB_VERIFICATION) return true
   const params = prepareSourceWebSession(sourceId, title)
   if (params === undefined) return false
   params.onSessionCompleted = onCompleted
   try {
-    RouterHelper.pushMangaWeb(params)
+    stack.pushPath({ name: RouteName.SOURCE_WEB_VERIFICATION, param: params }, false)
     return true
   } catch (_error) {
     const session = params.sourceSession
