@@ -14,7 +14,8 @@ import { FormTitleActionState } from '../state/FormTitleActionState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { LibraryAutomationSettingRow, LIBRARY_AUTOMATION_SETTING_KEYS } from '../components/LibraryAutomationSettingRow'
 import { LibraryAutomationPreferences, defaultLibraryAutomationPreferences } from '../model/LibraryAutomationPolicy'
-import { AppearanceState, connectAppearanceState, isCustomAppearanceAccentColor, MangaDetailTransitionMode } from '../state/AppearanceState'
+import { AppearanceState, connectAppearanceState, isCustomAppearanceAccentColor, MangaDetailEntryMode,
+  MangaDetailTransitionMode } from '../state/AppearanceState'
 import { AppColorPicker } from '../components/AppColorPicker'
 import { AppIconPicker, AppIconPreview } from '../components/AppIconPicker'
 import { AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
@@ -263,6 +264,7 @@ function createSettingsSections(): SettingsSection[] {
     { key: 'theme-color', titleKey: 'settings_row_theme_color_title', detailKey: 'settings_row_theme_color_detail' },
     { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail' },
     { key: 'detail-transition', titleKey: 'appearance_detail_transition', detailKey: 'appearance_detail_transition_hint' },
+    { key: 'detail-entry-mode', titleKey: 'appearance_detail_entry_mode', detailKey: 'appearance_detail_entry_mode_hint' },
     { key: 'auto-hide-bottom-bar', titleKey: 'settings_auto_hide_bottom_bar', detailKey: 'settings_auto_hide_bottom_bar_hint' },
     { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: 'settings_show_resume_mini_bar_hint' },
   ]
@@ -779,6 +781,7 @@ export struct SettingsPage {
       return getAppearanceAccentColorLabel(this.appearanceState.accentColor)
     }
     if (row.key === 'detail-transition') return this.detailTransitionModeLabel(this.appearanceState.detailTransitionMode)
+    if (row.key === 'detail-entry-mode') return this.detailEntryModeLabel(this.appearanceState.detailEntryMode)
     if (row.key === 'language') {
       return LanguageSettings.label(this.language.mode)
     }
@@ -2416,7 +2419,7 @@ export struct SettingsPage {
     return row.key === 'page-mode' ||
       row.key === 'reading-direction' ||
       row.key === 'theme' ||
-      row.key === 'theme-color' || row.key === 'detail-transition' ||
+      row.key === 'theme-color' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
       row.key === 'language' ||
       row.key === 'reader-screen-orientation' ||
       row.key === 'reader-spread-layout' ||
@@ -2682,6 +2685,21 @@ export struct SettingsPage {
     }
   }
 
+  private detailEntryModeLabel(mode: string): string {
+    if (mode === MangaDetailEntryMode.SMOOTH) return s('appearance_detail_entry_smooth')
+    if (mode === MangaDetailEntryMode.STANDARD) return s('common_standard')
+    return s('appearance_detail_entry_auto')
+  }
+
+  private async saveDetailEntryMode(mode: string): Promise<void> {
+    try {
+      await this.appearancePreferencesStore().saveDetailEntryMode(mode)
+    } catch (error) {
+      DiagnosticLogger.warn('settings_page', 'save_detail_entry_mode_failed', safeSettingsErrorCode(error as Error))
+      this.showToast(s('appearance_detail_transition_save_failed'))
+    }
+  }
+
   @Builder
   private SettingsSelectionMenu(row: SettingsRow, select: (action: () => void) => void) {
     Menu() {
@@ -2689,6 +2707,11 @@ export struct SettingsPage {
         ForEach([MangaDetailTransitionMode.SYSTEM, MangaDetailTransitionMode.SEAMLESS, MangaDetailTransitionMode.COVER_EXPAND], (mode: string) => {
           this.SelectionMenuItem(select, this.detailTransitionModeLabel(mode), this.appearanceState.detailTransitionMode === mode,
             (): void => { void this.saveDetailTransitionMode(mode) })
+        }, (mode: string): string => mode)
+      } else if (row.key === 'detail-entry-mode') {
+        ForEach([MangaDetailEntryMode.AUTO, MangaDetailEntryMode.STANDARD, MangaDetailEntryMode.SMOOTH], (mode: string) => {
+          this.SelectionMenuItem(select, this.detailEntryModeLabel(mode), this.appearanceState.detailEntryMode === mode,
+            (): void => { void this.saveDetailEntryMode(mode) })
         }, (mode: string): string => mode)
       } else if (row.key === 'page-mode') {
         ForEach(['single_page', 'double_page', 'auto_page'] as ReaderPageMode[], (mode: ReaderPageMode) => {
@@ -2922,7 +2945,7 @@ export struct SettingsPage {
         ConciseListRow({
           title: this.rowTitle(row),
           subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
-            : row.key === 'detail-transition' ? this.rowBaseDetail(row) : '',
+            : row.key === 'detail-transition' || row.key === 'detail-entry-mode' ? this.rowBaseDetail(row) : '',
           trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
           trailingDropdown: true,

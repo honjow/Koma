@@ -29,6 +29,11 @@
     {"name": "appearance_detail_transition_seamless", "value": "シームレス"},
     {"name": "appearance_detail_transition_cover_expand", "value": "表紙展開"},
     {"name": "appearance_detail_transition_save_failed", "value": "画面遷移の設定を保存できませんでした。もう一度お試しください。"},
+    {"name": "appearance_detail_entry_mode", "value": "詳細画面の表示"},
+    {"name": "appearance_detail_entry_mode_hint", "value": "滑らかさ優先では、画面遷移中にプレースホルダーを表示し、終了後に内容を順次描画します。"},
+    {"name": "appearance_detail_entry_auto", "value": "自動"},
+    {"name": "appearance_detail_entry_smooth", "value": "滑らかさ優先"},
+    {"name": "chapter_list_heading", "value": "チャプター"},
     {
       "name": "cover_sr_system",
       "value": "システム画像強化"

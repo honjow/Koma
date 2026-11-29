@@ -2,6 +2,8 @@ import {
   DEFAULT_DETAIL_TRANSITION_MODE,
   appearanceAccentValue,
   normalizeAppearanceDetailTransitionMode,
+  normalizeAppearanceDetailEntryMode,
+  MangaDetailEntryMode,
   connectAppearanceState,
   DEFAULT_APPEARANCE_COLOR_FAVORITES,
   isCustomAppearanceAccentColor,
@@ -18,6 +20,7 @@ export interface AppearancePreferences {
 
 const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
 const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
+const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
 const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
 const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
 const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
@@ -86,6 +89,8 @@ export class AppearancePreferencesStore {
       state.accentColor = accentColor
       state.detailTransitionMode = normalizeAppearanceDetailTransitionMode(
         await store.get(DETAIL_TRANSITION_MODE_KEY, DEFAULT_DETAIL_TRANSITION_MODE) as string)
+      state.detailEntryMode = normalizeAppearanceDetailEntryMode(
+        await store.get(DETAIL_ENTRY_MODE_KEY, MangaDetailEntryMode.AUTO) as string)
       state.autoHideBottomBar = await store.get(AUTO_HIDE_BOTTOM_BAR_KEY, true) as boolean
       state.showResumeMiniBar = await store.get(SHOW_RESUME_MINI_BAR_KEY, true) !== false
       state.doubleBackToExit = await store.get(DOUBLE_BACK_TO_EXIT_KEY, true) as boolean
@@ -149,6 +154,14 @@ export class AppearancePreferencesStore {
       const normalized = normalizeAppearanceDetailTransitionMode(mode)
       await this.writePreference(await this.preferences(), DETAIL_TRANSITION_MODE_KEY, normalized)
       connectAppearanceState().detailTransitionMode = normalized
+    }))
+  }
+
+  saveDetailEntryMode(mode: string): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      const normalized = normalizeAppearanceDetailEntryMode(mode)
+      await this.writePreference(await this.preferences(), DETAIL_ENTRY_MODE_KEY, normalized)
+      connectAppearanceState().detailEntryMode = normalized
     }))
   }
 

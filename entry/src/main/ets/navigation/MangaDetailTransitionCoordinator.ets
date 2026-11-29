@@ -17,6 +17,7 @@ import {
   MangaDetailTransitionMode,
 } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { mangaDetailEntryPerformance } from './MangaDetailEntryPerformance'
 
 // CURRENT_STATUS #359: fit each direction to the Huawei Mall card's measured geometry.
 const MANGA_DETAIL_OPEN_DURATION_MS: number = 420
@@ -901,6 +902,7 @@ export class MangaDetailTransitionCoordinator {
             hiTraceMeter.finishTrace('KomaDetailAwaitLayout', routeToken)
           }
           if (!layoutReady) {
+            mangaDetailEntryPerformance.cancel(routeToken)
             if (current()) transition.finishRouteContext()
             finishProxy()
             return
@@ -922,11 +924,13 @@ export class MangaDetailTransitionCoordinator {
           // Remove the preparation-only copy synchronously outside the animation transaction.
           // Otherwise ArkUI gives the removed If node an implicit exit across the whole flight.
           UIUtils.applySync((): void => { transition.animationStarted = true })
+          mangaDetailEntryPerformance.animationStarted(routeToken, transition.mode)
           uiContext.animateTo({
             duration: MANGA_DETAIL_OPEN_DURATION_MS,
             curve: MANGA_DETAIL_OPEN_CURVE,
             onFinish: (): void => {
               if (current()) {
+                mangaDetailEntryPerformance.animationFinished(routeToken)
                 finishOnFrame(true)
               }
             },
@@ -1117,6 +1121,7 @@ export class MangaDetailTransitionCoordinator {
         }
       },
       onTransitionEnd: (success: boolean): void => {
+        if (isPush) mangaDetailEntryPerformance.finish(routeToken, success && current())
         if (!current()) {
           return
         }

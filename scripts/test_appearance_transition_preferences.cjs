@@ -6,6 +6,9 @@ const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor
 function fixture() {
   const modules = new Map(), states = new Map(), values = new Map()
   let failFlush = false
+  let uptimeNs = 1_000_000_000
+  const display = { id: 0, rotation: 0, refreshRate: 120 }
+  let frameListener
   const preference = {
     has: async key => values.has(key), get: async (key, fallback) => values.get(key) ?? fallback,
     put: async (key, value) => { values.set(key, value) }, delete: async key => { values.delete(key) },
@@ -19,22 +22,112 @@ function fixture() {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
     } }).outputText
     new Function('require', 'exports', 'ObservedV2', 'Trace', js)(name => {
-      if (name === '@kit.ArkUI') return { AppStorageV2: { connect(_type, key, factory) {
-        if (!states.has(key)) states.set(key, factory())
-        return states.get(key)
-      } } }
+      if (name === '@kit.ArkUI') return {
+        AppStorageV2: { connect(_type, key, factory) {
+          if (!states.has(key)) states.set(key, factory())
+          return states.get(key)
+        } },
+        display: { getDisplayByIdSync: () => display },
+      }
       if (name === '@kit.ArkData') return { preferences: { getPreferences: async () => preference } }
+      if (name === '@kit.BasicServicesKit') return { systemDateTime: {
+        TimeType: { ACTIVE: 1 }, getUptime: () => uptimeNs,
+      } }
+      if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: {
+        HiTraceOutputLevel: { COMMERCIAL: 1 }, traceByValue() {},
+      } }
+      if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, exception() {} } }
       if (name === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
       throw Error('Unexpected import ' + name)
     }, exports, () => {}, () => {})
     return exports
   }
-  const state = load('state/AppearanceState').connectAppearanceState()
+  const appearance = load('state/AppearanceState')
+  const state = appearance.connectAppearanceState()
   const Store = load('model/AppearancePreferencesStore').AppearancePreferencesStore
-  return { state, Store, values, context: { filesDir: '/appearance-transition' },
+  return { state, Store, values, automaticDetailEntryUsesSkeleton: appearance.automaticDetailEntryUsesSkeleton,
+    createPerformanceSampler() { return new (load('navigation/MangaDetailEntryPerformance').MangaDetailEntryPerformance)() },
+    display,
+    mainWindow: {
+      getWindowProperties: () => ({ displayId: 0 }),
+      on(_event, callback) { frameListener = callback },
+      off(_event, callback) { if (frameListener === callback) frameListener = undefined },
+    },
+    advance(ms) { uptimeNs += ms * 1_000_000 },
+    sampleFrame(layoutMs) {
+      frameListener?.({ vsyncTimestamp: uptimeNs, layoutMeasureDuration: layoutMs * 1_000_000, inputHandlingDuration: 0 })
+    },
+    listening() { return frameListener !== undefined },
+    context: { filesDir: '/appearance-transition' },
     failNextFlush() { failFlush = true } }
 }
+
+function completeDetailEntry(f, sampler, token, options = {}) {
+  const mode = options.mode ?? 'seamless'
+  sampler.start(token, mode)
+  f.advance(16)
+  f.sampleFrame(2)
+  f.advance(options.extraPrepMs ?? 32)
+  sampler.layoutReady(token)
+  f.advance(16)
+  sampler.animationStarted(token, options.fallback ?? mode)
+  f.advance(16)
+  f.sampleFrame(options.animationWorkMs ?? 2)
+  if (options.beforeFinish) options.beforeFinish()
+  sampler.animationFinished(token)
+  sampler.finish(token, options.success ?? true)
+  assert.equal(f.listening(), false)
+}
+
+test('repeated slow automatic entries change only that motion and survive a new app session', async () => {
+  const f = fixture(), sampler = f.createPerformanceSampler()
+  await sampler.load(f.context)
+  sampler.bindWindow(f.mainWindow)
+  completeDetailEntry(f, sampler, 1, { animationWorkMs: 11 })
+  completeDetailEntry(f, sampler, 2, { extraPrepMs: 100 })
+  assert.equal(sampler.usesSmooth('seamless'), false)
+  completeDetailEntry(f, sampler, 3, { animationWorkMs: 11 })
+  await new Promise(setImmediate)
+  assert.equal(sampler.usesSmooth('seamless'), true)
+  assert.equal(sampler.usesSmooth('coverExpand'), false)
+  const restarted = f.createPerformanceSampler()
+  await restarted.load(f.context)
+  assert.equal(restarted.usesSmooth('seamless'), true)
+  assert.equal(restarted.usesSmooth('coverExpand'), false)
+})
+
+test('fast entries reset the streak and invalid or cancelled entries cannot train it', async () => {
+  const f = fixture(), sampler = f.createPerformanceSampler()
+  await sampler.load(f.context)
+  sampler.bindWindow(f.mainWindow)
+  const slow = { animationWorkMs: 11 }
+  completeDetailEntry(f, sampler, 1, slow)
+  completeDetailEntry(f, sampler, 2, slow)
+  completeDetailEntry(f, sampler, 3)
+  completeDetailEntry(f, sampler, 4, { ...slow, success: false })
+  completeDetailEntry(f, sampler, 5, { ...slow, fallback: 'coverExpand' })
+  completeDetailEntry(f, sampler, 6, { ...slow, beforeFinish: () => { f.display.rotation = 90 } })
+  completeDetailEntry(f, sampler, 7, { ...slow, beforeFinish: () => sampler.cancel() })
+  completeDetailEntry(f, sampler, 8, slow)
+  completeDetailEntry(f, sampler, 9, slow)
+  await new Promise(setImmediate)
+  assert.equal(sampler.usesSmooth('seamless'), false)
+})
+
+test('a failed autosave leaves the initial decision in use and can be retried', async () => {
+  const f = fixture(), sampler = f.createPerformanceSampler()
+  await sampler.load(f.context)
+  sampler.bindWindow(f.mainWindow)
+  f.failNextFlush()
+  for (let token = 1; token <= 3; token++) completeDetailEntry(f, sampler, token, { animationWorkMs: 11 })
+  await new Promise(setImmediate)
+  assert.equal(sampler.usesSmooth('seamless'), false)
+  assert.equal(f.values.get('v1.seamless'), undefined)
+  completeDetailEntry(f, sampler, 4, { animationWorkMs: 11 })
+  await new Promise(setImmediate)
+  assert.equal(sampler.usesSmooth('seamless'), true)
+})
 
 test('all three detail modes persist and reload; missing or invalid values use the user-selected cover expansion default', async () => {
   const f = fixture(), store = new f.Store(f.context)
@@ -72,4 +165,28 @@ test('a failed detail-mode write restores the saved value and does not publish a
   assert.equal(f.state.detailTransitionMode, 'coverExpand')
   await store.saveDetailTransitionMode('coverExpand')
   assert.equal(f.state.detailTransitionMode, 'coverExpand')
+})
+
+test('automatic detail entry uses the Kirin cutoff and falls back to the OS class for unknown chips', () => {
+  const { automaticDetailEntryUsesSkeleton: pick } = fixture()
+  assert.equal(pick('Kirin 9000S', false), true)
+  assert.equal(pick('Kirin 9020', true), false)
+  assert.equal(pick('Kirin 9030', true), false)
+  assert.equal(pick('Hi36A0', true), true)
+  assert.equal(pick('', false), false)
+})
+
+test('detail entry respects the saved override and rolls back a failed write', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.detailEntryMode, 'auto')
+  await store.saveDetailEntryMode('standard')
+  f.failNextFlush()
+  await assert.rejects(store.saveDetailEntryMode('smooth'), /disk full/)
+  assert.equal(f.state.detailEntryMode, 'standard')
+  await store.load()
+  assert.equal(f.state.detailEntryMode, 'standard')
+  await store.saveDetailEntryMode('smooth')
+  await store.load()
+  assert.equal(f.state.detailEntryMode, 'smooth')
 })

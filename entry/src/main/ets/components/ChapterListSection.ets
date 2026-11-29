@@ -6,6 +6,7 @@ import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaEmptyState } from './ui/KomaEmptyState'
 import { KomaMenuChip } from './ui/KomaMenuChip'
+import { MangaDetailSectionTitle } from './MangaDetailHeader'
 import { conciseCardOptions } from './ui/ConciseListRow'
 import { ChapterSortBasis, ChapterSortDirection, MangaChapterDownloadStatus, MangaChapterItem } from '../model/MangaDetailModels'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -894,11 +895,7 @@ export struct ChapterListSection {
   @Builder
   private SectionHeader() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      Text(this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
-        .fontSize(ThemeConstants.FONT_SIZE_H3)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-        .width('100%')
+      MangaDetailSectionTitle(this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
 
       Flex({ wrap: FlexWrap.Wrap }) {
         Row() {

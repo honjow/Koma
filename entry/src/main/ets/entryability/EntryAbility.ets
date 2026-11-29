@@ -8,6 +8,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { DiagnosticsSettings } from '../diagnostics/DiagnosticsSettings'
 import { AppearancePreferencesStore } from '../model/AppearancePreferencesStore'
+import { mangaDetailEntryPerformance } from '../navigation/MangaDetailEntryPerformance'
 import { IncognitoPreferencesStore } from '../model/IncognitoPreferencesStore'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
 import { restoreReaderRemoteImageCache } from '../model/ReaderPageSourceAdapter'
@@ -105,7 +106,8 @@ export default class EntryAbility extends UIAbility {
       const bundle = bundleManager.getBundleInfoForSelfSync(0)
       DiagnosticLogger.info('app', 'startup', 'version=' + bundle.versionName + ' versionCode=' + bundle.versionCode +
         ' debug=' + this.context.applicationInfo.debug + ' model=' + deviceInfo.productModel + ' sdk=' + deviceInfo.sdkApiVersion)
-      DiagnosticLogger.info('app', 'platform', 'os=' + deviceInfo.osFullName)
+      DiagnosticLogger.info('app', 'platform', 'os=' + deviceInfo.osFullName +
+        ' performanceClass=' + deviceInfo.performanceClass)
     } catch (error) { DiagnosticLogger.exception('app', 'metadata_failed', error as Error) }
     await Promise.all([
       prepareLiveLibraryStorage(this.context, false),
@@ -151,6 +153,9 @@ export default class EntryAbility extends UIAbility {
       }),
       new AppearancePreferencesStore(this.context).load().catch((_error: Error): void => {
         DiagnosticLogger.warn('app', 'startup_load_failed', '[Appearance] startup_load_failed retained_previous_runtime=true')
+      }),
+      mangaDetailEntryPerformance.load(this.context).catch((error: Error): void => {
+        DiagnosticLogger.exception('detail-entry', 'auto_load_failed', error)
       }),
       new ContinuationPreferencesStore(this.context).load().catch((_error: Error): void => {
         DiagnosticLogger.warn('app', 'startup_load_failed', '[Continuation] startup_load_failed retained_previous_runtime=true')
@@ -413,6 +418,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    mangaDetailEntryPerformance.cancel()
     connectLibraryPrivacyState().onBackground()
     this.syncForegroundGeneration++
     DiagnosticLogger.info('app', 'background', '')
@@ -428,8 +434,10 @@ export default class EntryAbility extends UIAbility {
   private bindLayoutWindow(win: window.Window): void {
     this.unbindLayoutWindow()
     this.layoutWindow = win
+    mangaDetailEntryPerformance.bindWindow(win)
     this.publishLayoutWindowWidth()
     this.layoutWindowSizeCallback = (size: window.Size): void => {
+      mangaDetailEntryPerformance.cancel()
       try {
         LayoutSafeAreaBridge.publishWindowWidth(win.getUIContext().px2vp(size.width))
         // Folding switches the display, which changes the status-bar and
@@ -458,6 +466,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   private unbindLayoutWindow(): void {
+    mangaDetailEntryPerformance.bindWindow(undefined)
     if (this.layoutWindow !== undefined && this.layoutWindowSizeCallback !== undefined) {
       try {
         this.layoutWindow.off('windowSizeChange', this.layoutWindowSizeCallback)

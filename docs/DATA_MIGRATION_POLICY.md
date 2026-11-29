@@ -22,6 +22,7 @@ Koma 当前使用文件 JSON、Harmony Preferences、AssetStore 和本地备份�
 | Tracker preferences | `TrackerModels.ets` | `TRACKER_PREFERENCES_STORE_NAME = koma_tracker_preferences_v1` |
 | Tracker pending sync | `TrackerPendingSyncStore.ets` | `TRACKER_PENDING_SYNC_STORE_NAME = koma_tracker_pending_sync_v1` |
 | Appearance preferences | `AppearancePreferencesStore.ets` | `APPEARANCE_PREFERENCES_STORE_NAME = koma_appearance_preferences_v1` |
+| Learned detail entrance mode (device-local) | `MangaDetailEntryPerformance.ets` | `koma_detail_entry_performance`, versioned keys per custom motion; no export or sync |
 | Local library folder | `LocalLibraryFolderContract.ets` | `LOCAL_LIBRARY_FOLDER_CONTRACT_VERSION = 1` |
 | Local rescan | `LocalLibraryRescanService.ets` | `LOCAL_LIBRARY_RESCAN_CONTRACT_VERSION = 1` |
 

@@ -29,6 +29,11 @@
     {"name": "appearance_detail_transition_seamless", "value": "매끄러운 전환"},
     {"name": "appearance_detail_transition_cover_expand", "value": "표지 펼치기"},
     {"name": "appearance_detail_transition_save_failed", "value": "화면 전환 설정을 저장하지 못했습니다. 다시 시도해 주세요."},
+    {"name": "appearance_detail_entry_mode", "value": "상세 화면 진입"},
+    {"name": "appearance_detail_entry_mode_hint", "value": "부드러운 전환 우선은 전환 중 자리표시자를 보여 주고 전환이 끝나면 내용을 나누어 표시합니다."},
+    {"name": "appearance_detail_entry_auto", "value": "자동"},
+    {"name": "appearance_detail_entry_smooth", "value": "부드러운 전환 우선"},
+    {"name": "chapter_list_heading", "value": "회차"},
     {
       "name": "cover_sr_system",
       "value": "시스템 이미지 향상"

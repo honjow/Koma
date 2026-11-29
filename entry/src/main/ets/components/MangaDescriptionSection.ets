@@ -5,6 +5,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaActionButton } from './ui/KomaActionButton'
+import { MangaDetailSectionTitle } from './MangaDetailHeader'
 import { MarkdownQuotedSynopsis, MarkdownSpans } from './MarkdownContent'
 import { MarkdownInline } from '../parser/MarkdownDocument'
 import { MarkdownSynopsis } from '../parser/MarkdownSynopsis'
@@ -83,11 +84,7 @@ export struct MangaDescriptionSection {
 
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      Text(s(this.titleKey))
-        .width('100%')
-        .fontSize(ThemeConstants.FONT_SIZE_H3)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
+      MangaDetailSectionTitle(s(this.titleKey))
 
       if (this.hasQuotedSynopsis) {
         MarkdownQuotedSynopsis({ segments: this.synopsisSpans, expanded: this.expanded, onLinkClick: this.onLinkClick })
