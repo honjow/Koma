@@ -14118,6 +14118,20 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "detail-entry-weighted-frame-threshold-20261129",
+      "at": "2026-11-29T20:51:21+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "详情自动入场按长帧程度和数量共同判定",
+      "detail": "用户要求轻微超预算不计，明显长帧赋予更高权重。按当前刷新率计算帧预算，给每帧预留 25% 余量，再分档计分。同一次入场累计 4 分或布局准备整体超时记一次偏慢，连续三次才在下次改用流畅优先。只按新策略读取本机学习结果。60、90、120 Hz 的计分、连续判定、冷启动持久化和转场生命周期共 14 项本地检查通过，签名 HAP 构建通过。回放 200 先前五次入场摘要，连续偏慢计数仍为 1、0、0、0、0，均使用标准档。截图相关两项因测试环境缺少 ArkData 模拟而失败，与原版一致。本次未安装真机。",
+      "evidence": [
+        ".hvigor/outputs/detail-entry-thresholds-20261129/final-tests.log",
+        ".hvigor/outputs/detail-entry-thresholds-20261129/final-build.log",
+        ".hvigor/outputs/detail-entry-thresholds-20261129/revised-tests-against-baseline.log",
+        ".hvigor/outputs/detail-entry-thresholds-20261129/device200-replay.log"
+      ]
+    },
+    {
       "id": "module-constants-cleanup-20261129",
       "at": "2026-11-29T20:21:37+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",

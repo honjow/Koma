@@ -9,11 +9,20 @@ import { MangaDetailTransitionMode } from '../state/AppearanceState'
 const STORE_NAME: string = 'koma_detail_entry_performance'
 const CUSTOM_MOTIONS: MangaDetailTransitionMode[] =
   [MangaDetailTransitionMode.SEAMLESS, MangaDetailTransitionMode.COVER_EXPAND]
-// Versioned, device-local keys in the same order as CUSTOM_MOTIONS.
-const LEARNED_SMOOTH_KEYS: string[] = ['v1.seamless', 'v1.coverExpand']
+// Relearn v1 decisions, which could be trained by a single slightly over-budget frame per entry.
+const LEARNING_POLICY_VERSION: number = 2
+const LEARNED_SMOOTH_KEYS: string[] = CUSTOM_MOTIONS.map(
+  (motion: MangaDetailTransitionMode): string => `v${LEARNING_POLICY_VERSION}.${motion}`,
+)
 const NANOS_PER_SECOND: number = 1_000_000_000
 const NANOS_PER_MILLISECOND: number = 1_000_000
 const SLOW_ENTRIES_TO_SWITCH: number = 3
+const TOLERATED_FRAME_BUDGET_MULTIPLIER: number = 1.25
+const LONG_FRAME_BUDGET_MULTIPLIER: number = 2
+const VERY_LONG_FRAME_BUDGET_MULTIPLIER: number = 3
+const SLOW_FRAME_POINTS: number = 1
+const LONG_FRAME_POINTS: number = 2
+const FRAME_POINTS_TO_MARK_SLOW: number = 4
 // Standard entry schedules three frames. Allow two extra frames at 60 Hz (or at
 // the display rate if lower) so normal UI pacing on a high-refresh panel passes.
 const PREPARATION_FRAME_ALLOWANCE: number = 5
@@ -30,11 +39,14 @@ class EntrySample {
   readonly mode: string
   readonly screen: EntryDisplay
   readonly startedAt: number
+  private readonly frameBudgetNs: number
   layoutReadyAt: number = 0
   animationStartedAt: number = 0
   animationFinishedAt: number = 0
   lastVsync: number = 0
   frames: number = 0
+  slowFrames: number = 0
+  framePenaltyPoints: number = 0
   preparationFrameNs: number = 0
   animationFrameNs: number = 0
 
@@ -43,6 +55,7 @@ class EntrySample {
     this.mode = mode
     this.screen = screen
     this.startedAt = startedAt
+    this.frameBudgetNs = NANOS_PER_SECOND / screen.refreshRate
   }
 
   observe(metrics: window.FrameMetrics): void {
@@ -63,6 +76,16 @@ class EntrySample {
       return
     }
     this.frames++
+    if (workNs <= this.frameBudgetNs * TOLERATED_FRAME_BUDGET_MULTIPLIER) return
+    this.slowFrames++
+    // Four ordinary overruns, two long frames, or one frame spanning three display intervals
+    // can mark this entry slow. The entry streak still filters isolated incidents.
+    if (workNs >= this.frameBudgetNs * VERY_LONG_FRAME_BUDGET_MULTIPLIER) {
+      this.framePenaltyPoints += FRAME_POINTS_TO_MARK_SLOW
+    } else {
+      this.framePenaltyPoints += workNs >= this.frameBudgetNs * LONG_FRAME_BUDGET_MULTIPLIER ?
+        LONG_FRAME_POINTS : SLOW_FRAME_POINTS
+    }
   }
 
   preparationNs(): number {
@@ -70,11 +93,9 @@ class EntrySample {
   }
 
   isSlow(): boolean {
-    const frameBudget = NANOS_PER_SECOND / this.screen.refreshRate
     const preparationBudget =
       PREPARATION_FRAME_ALLOWANCE * NANOS_PER_SECOND / Math.min(this.screen.refreshRate, NOMINAL_UI_RATE_HZ)
-    return this.preparationNs() > preparationBudget || this.preparationFrameNs > frameBudget ||
-      this.animationFrameNs > frameBudget
+    return this.preparationNs() > preparationBudget || this.framePenaltyPoints >= FRAME_POINTS_TO_MARK_SLOW
   }
 }
 
@@ -169,7 +190,8 @@ export class MangaDetailEntryPerformance {
     this.slowEntries.set(sample.mode, consecutive)
     hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailAutoSlowEntries', consecutive)
     DiagnosticLogger.info('detail-entry', 'auto_sample',
-      `mode=${sample.mode} hz=${screen.refreshRate} appFrames=${sample.frames} ` +
+      `mode=${sample.mode} hz=${screen.refreshRate} appFrames=${sample.frames} slowFrames=${sample.slowFrames} ` +
+      `framePenaltyPoints=${sample.framePenaltyPoints} ` +
       `prepMs=${(sample.preparationNs() / NANOS_PER_MILLISECOND).toFixed(2)} ` +
       `prepWorkMs=${(sample.preparationFrameNs / NANOS_PER_MILLISECOND).toFixed(2)} ` +
       `animationWorkMs=${(sample.animationFrameNs / NANOS_PER_MILLISECOND).toFixed(2)} consecutive=${consecutive}`)
