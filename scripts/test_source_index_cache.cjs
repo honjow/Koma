@@ -21,12 +21,14 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
  const pref={async has(k){return store.has(k)},async delete(k){store.delete(k)},async get(k,d){return store.has(k)?store.get(k):d},async put(k,v){store.set(k,v)},async flush(){}}
  const exports={}
  const serviceSource=fs.readFileSync(sourcePath,'utf8')
- const workerSource=(fs.readFileSync(sourcePath.replace('SourceIndexService.ets','SourceIndexMetadata.ets'),'utf8')+'\n'+fs.readFileSync(sourcePath.replace('SourceIndexService.ets','SourceIndexMetadataWorker.ets'),'utf8')).replace('const SOURCE_INDEX_REPOSITORY_LIMIT','const WORKER_REPOSITORY_LIMIT').replaceAll('SOURCE_INDEX_REPOSITORY_LIMIT','WORKER_REPOSITORY_LIMIT')
+ const workerSource=fs.readFileSync(sourcePath.replace('SourceIndexService.ets','SourceIndexMetadata.ets'),'utf8')+'\n'+
+  fs.readFileSync(sourcePath.replace('SourceIndexService.ets','SourceIndexMetadataWorker.ets'),'utf8')
  const activitySource=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','model/BackupRestoreActivity.ets'),'utf8')
  const signalsSource=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','deviceSync/DeviceSyncSignals.ets'),'utf8')
  const sqliteSource=[
   'model/LocalDataRows.ets','model/ReaderDisplaySettings.ets','model/ReaderPreferenceColumns.ets','model/ShelfSharedRows.ets',
   'model/UserDataDatabase.ets','model/UserKeyedRecords.ets','sourceRuntime/SourceSubscriptionStorage.ets',
+  'model/SourceIndexIconCache.ets',
  ].map(file=>fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets',file),'utf8')).join('\n')
  const data=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','deviceSync/DeviceSyncData.ets'),'utf8')
  const dataTree=ts.createSourceFile('DeviceSyncData.ts',data,ts.ScriptTarget.Latest,true)

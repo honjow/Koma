@@ -27,6 +27,9 @@
 namespace {
 
 /** Eyeball/pose sample from the most recent tracked face; guarded by the state mutex. */
+constexpr auto kGazeFramePollInterval = std::chrono::milliseconds(33);
+constexpr auto kGazeFailedPollBackoff = std::chrono::milliseconds(66);
+
 struct GazeArSnapshot {
     bool hasFace = false;
     int64_t frameSequence = 0;
@@ -156,7 +159,7 @@ void PumpLoop()
             // LATEST can return the preceding frame even on success. A
             // successful poll is not evidence of a distinct camera sample.
             if (timestampNs <= lastFrameTimestampNs) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(33));
+                std::this_thread::sleep_for(kGazeFramePollInterval);
                 continue;
             }
             lastFrameTimestampNs = timestampNs;
@@ -194,7 +197,7 @@ void PumpLoop()
             std::lock_guard<std::mutex> lock(g_tracker.mutex);
             g_tracker.latest = snapshot;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(snapshot.status == ARENGINE_SUCCESS ? 33 : 66));
+        std::this_thread::sleep_for(snapshot.status == ARENGINE_SUCCESS ? kGazeFramePollInterval : kGazeFailedPollBackoff);
     }
 }
 

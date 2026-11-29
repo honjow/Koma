@@ -46,7 +46,6 @@ constexpr uint32_t kRuntimeHeapBytes =
     (kMaxConcurrentSourceCalls + kMaxConcurrentImageCalls + kMaxConcurrentLocalCoverCalls) * 8u * 1024u * 1024u;
 constexpr uint32_t kWasmStackBytes = 64u * 1024u;
 constexpr uint32_t kWasmHeapBytes = 256u * 1024u;
-constexpr uint32_t kMaxPayloadBytes = 1024u * 1024u;
 constexpr uint32_t kMaxHostLogBytes = 1024u;
 constexpr uint32_t kMaxFixtureWasmBytes = 1024u * 1024u;
 constexpr const char *kTestCancelGuard = "\"testGuard\":\"cancel\"";
@@ -415,7 +414,7 @@ bool JsonEnvelopeIsPlausible(const std::string &payload)
 
 std::string ExtractOperation(const std::string &requestJson)
 {
-    if (requestJson.size() > kMaxPayloadBytes) {
+    if (requestJson.size() > kSourceRuntimeMaxPayloadBytes) {
         throw std::runtime_error("request JSON exceeds operation dispatch boundary");
     }
 
@@ -943,7 +942,7 @@ private:
         if (reserved != 0) {
             throw std::runtime_error("reserved result header field is non-zero");
         }
-        if (len == 0 || len > kMaxPayloadBytes) {
+        if (len == 0 || len > kSourceRuntimeMaxPayloadBytes) {
             throw std::runtime_error("unexpected payload length " + std::to_string(len));
         }
         if (!wasm_runtime_validate_app_addr(moduleInst_, resultPtr + 16u, len)) {

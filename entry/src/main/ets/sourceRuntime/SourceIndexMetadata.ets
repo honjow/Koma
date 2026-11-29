@@ -2,7 +2,7 @@ import { SourcePresentation, normalizeSourcePresentation } from './SourcePresent
 import { isInvalidSourceLocalizedNames, normalizeSourceLocalizedNames } from './SourceLocalizedNames'
 import { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage } from './SourcePackageMetadata'
 
-const SOURCE_INDEX_REPOSITORY_LIMIT: number = 12
+export const SOURCE_INDEX_REPOSITORY_LIMIT: number = 12
 export const SOURCE_INDEX_METADATA_ENTRY_LIMIT: number = 4096
 export const SOURCE_INDEX_METADATA_RECORD_LIMIT: number = 1024 * 1024
 export const SOURCE_INDEX_METADATA_CACHE_LIMIT: number = 4 * 1024 * 1024
