@@ -1,7 +1,8 @@
 import { taskpool, util } from '@kit.ArkTS'
 import { isSyncReplica } from './DeviceSyncFacts'
 import { SYNC_MAX_OBJECT_BYTES } from './DeviceSyncWire'
-import { LegacyBatch, LegacyEntry, LegacyPack, legacyDirectory, checkedLegacyEntry, checkedLegacyPack, makeLegacyBatches } from './DeviceSyncLegacyArchiveCodec'
+import { LegacyBatch, LegacyEntry, LegacyPack, legacyDirectory, checkedLegacyEntry, checkedLegacyPack, makeLegacyBatches,
+  LEGACY_ARCHIVE_COMMIT_PATH_PATTERN, LEGACY_ARCHIVE_PACK_NAME_PATTERN } from './DeviceSyncLegacyArchiveCodec'
 
 // Legacy originals live under the shared v3 root. Archives live separately
 // under v4/legacy-v3; storing raw bytes keeps unknown groups and old witnesses.
@@ -87,9 +88,6 @@ export class SyncLegacyArchiveSession {
   }
 }
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const COMMIT = new RegExp('^(' + UUID + ')/([0-9]{14})/([0-9]{16})-([0-9a-f]{64})\\.json$')
-const PACK = new RegExp('^pack-(' + UUID + ')-([0-9a-f]{64})\\.json$')
 const MAX_INPUT_BYTES = 4 * SYNC_MAX_OBJECT_BYTES
 const CONCURRENCY = 4
 const ATTEMPT_BACKOFF_MS = 5 * 60 * 1000
@@ -126,7 +124,7 @@ async function protectedLegacyHeads(store: SyncLegacyArchiveStore, writer: strin
     guard()
     for (const name of names) {
       const path = writer + '/' + segment + '/' + name
-      const match = COMMIT.exec(path)
+      const match = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path)
       if (match === null) continue
       if (!revisions.has(match[3]) && revisions.size >= 2) continue
       revisions.add(match[3])
@@ -140,7 +138,7 @@ async function protectedLegacyHeads(store: SyncLegacyArchiveStore, writer: strin
 async function reconcileLegacyAttempts(store: SyncLegacyArchiveStore, directory: string,
   guard: () => void): Promise<void> {
   const pending = (await store.loadPending()).filter((entry: SyncLegacyPendingAttempt): boolean =>
-    entry.path.startsWith(directory) && PACK.test(entry.path.substring(directory.length)))
+    entry.path.startsWith(directory) && LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(entry.path.substring(directory.length)))
   guard()
   const unresolved = new Set<string>(pending.map((entry: SyncLegacyPendingAttempt): string => entry.path))
   let visible: string[] | undefined
@@ -150,7 +148,7 @@ async function reconcileLegacyAttempts(store: SyncLegacyArchiveStore, directory:
       continue
     }
     const name = entry.path.substring(directory.length)
-    const hash = PACK.exec(name)![2]
+    const hash = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)![2]
     const body = await store.readArchive(entry.path)
     guard()
     if (body === undefined) {
@@ -168,7 +166,7 @@ async function reconcileLegacyAttempts(store: SyncLegacyArchiveStore, directory:
     }
     let verified = 0
     const others = Array.from(new Set<string>(visible)).filter((candidate: string): boolean =>
-      candidate !== name && !unresolved.has(directory + candidate) && PACK.exec(candidate)?.[2] === hash)
+      candidate !== name && !unresolved.has(directory + candidate) && LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(candidate)?.[2] === hash)
     for (const candidate of others) {
       const copy = await store.readArchive(directory + candidate)
       guard()
@@ -198,7 +196,7 @@ export async function reconcileLegacyArchivePending(store: SyncLegacyArchiveStor
     const split = entry.path.lastIndexOf('/')
     const directory = entry.path.substring(0, split + 1)
     if (/^legacy-v3\/(?:objects\/[0-9a-f]|commits\/[0-9a-f-]{36}\/[0-9]{14})\/$/.test(directory) &&
-      PACK.test(entry.path.substring(split + 1))) directories.add(directory)
+      LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(entry.path.substring(split + 1))) directories.add(directory)
   })
   for (const directory of Array.from(directories)) await reconcileLegacyAttempts(store, directory, guard)
 }
@@ -206,7 +204,7 @@ export async function reconcileLegacyArchivePending(store: SyncLegacyArchiveStor
 async function reserveLegacyAttempt(store: SyncLegacyArchiveStore, directory: string, hash: string,
   guard: () => void): Promise<string> {
   const pending = (await store.loadPending()).filter((entry: SyncLegacyPendingAttempt): boolean =>
-    entry.path.startsWith(directory) && PACK.exec(entry.path.substring(directory.length))?.[2] === hash)
+    entry.path.startsWith(directory) && LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(entry.path.substring(directory.length))?.[2] === hash)
   guard()
   const newest = pending.reduce((time: number, entry: SyncLegacyPendingAttempt): number => Math.max(time, entry.startedAt), 0)
   if (pending.length >= 4 && Date.now() - newest < ATTEMPT_BACKOFF_MS) throw new Error('sync_legacy_archive_pending')
@@ -223,7 +221,7 @@ async function coveredLegacyEntries(store: SyncLegacyArchiveStore, directory: st
   await reconcileLegacyAttempts(store, directory, guard)
   const indexed = session.names(directory, wanted)
   const names = indexed ?? Array.from(new Set<string>((await store.listArchive(directory))
-    .filter((name: string): boolean => PACK.test(name)))).sort()
+    .filter((name: string): boolean => LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(name)))).sort()
   guard()
   const unresolved = new Set<string>((await store.loadPending()).map((entry: SyncLegacyPendingAttempt): string => entry.path))
   guard()
@@ -238,7 +236,7 @@ async function coveredLegacyEntries(store: SyncLegacyArchiveStore, directory: st
     try {
       const pack = await taskpool.execute(checkLegacyPackTask, directory, name, body) as LegacyPack
       guard()
-      const hash = PACK.exec(name)![2]
+      const hash = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)![2]
       byHash.set(hash, (byHash.get(hash) ?? []).concat({ name, body, pack }))
       session.record(directory, name, pack)
       pack.entries.forEach((entry: LegacyEntry): void => {
@@ -320,7 +318,7 @@ export async function archiveLegacyV3(store: SyncLegacyArchiveStore, originals: 
   const protectedByWriter = new Map<string, Set<string>>()
   for (const path of unique.slice(0, 128)) {
     legacyDirectory(path)
-    const commit = COMMIT.exec(path)
+    const commit = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path)
     if (commit !== null && !protectedByWriter.has(commit[1])) {
       protectedByWriter.set(commit[1], await protectedLegacyHeads(store, commit[1], guard))
     }
@@ -329,7 +327,7 @@ export async function archiveLegacyV3(store: SyncLegacyArchiveStore, originals: 
   unique.forEach((path: string, i: number): void => {
     legacyDirectory(path)
     if (i >= 128) { remaining.push(path); return }
-    const commit = COMMIT.exec(path)
+    const commit = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path)
     if (commit !== null && protectedByWriter.get(commit[1])?.has(path)) { skipped.push(path); return }
     candidates.push(path)
   })
@@ -396,7 +394,7 @@ export async function archiveLegacyV3(store: SyncLegacyArchiveStore, originals: 
     }
     const toRemove: string[] = []
     for (const entry of batch.entries) {
-      const commit = COMMIT.exec(entry.path)
+      const commit = LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(entry.path)
       if (commit !== null && protectedByWriter.get(commit[1])?.has(entry.path)) { skipped.push(entry.path); continue }
       toRemove.push(entry.path)
     }
@@ -411,11 +409,11 @@ export async function archiveLegacyV3(store: SyncLegacyArchiveStore, originals: 
 async function readLegacyBucket(store: SyncLegacyArchiveStore, directory: string,
   guard: () => void, requiredPath: string = ''): Promise<LegacyEntry[]> {
   const names = Array.from(new Set<string>((await store.listArchive(directory))
-    .filter((name: string): boolean => PACK.test(name)))).sort()
+    .filter((name: string): boolean => LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(name)))).sort()
   guard()
   const groups = new Map<string, string[]>()
   names.forEach((name: string): void => {
-    const hash = PACK.exec(name)![2]
+    const hash = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)![2]
     groups.set(hash, (groups.get(hash) ?? []).concat(name))
   })
   const entries = new Map<string, LegacyEntry>()
@@ -544,11 +542,11 @@ export class SyncLegacyArchiveReader {
 
   private async scan(store: SyncLegacyArchiveStore, directory: string, guard: () => void): Promise<void> {
     const names = Array.from(new Set<string>((await store.listArchive(directory))
-      .filter((name: string): boolean => PACK.test(name)))).sort()
+      .filter((name: string): boolean => LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(name)))).sort()
     guard()
     const groups = new Map<string, string[]>()
     names.forEach((name: string): void => {
-      const hash = PACK.exec(name)![2]
+      const hash = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)![2]
       groups.set(hash, (groups.get(hash) ?? []).concat(name))
     })
     for (const alternatives of Array.from(groups.values())) {
@@ -634,11 +632,11 @@ export class SyncLegacyArchiveReader {
         session.completed.delete(directory)
       }
       const names = Array.from(new Set<string>((await store.listArchive(directory))
-        .filter((name: string): boolean => PACK.test(name)))).sort()
+        .filter((name: string): boolean => LEGACY_ARCHIVE_PACK_NAME_PATTERN.test(name)))).sort()
       guard()
       const groups = new Map<string, string[]>()
       names.forEach((name: string): void => {
-        const hash = PACK.exec(name)![2]
+        const hash = LEGACY_ARCHIVE_PACK_NAME_PATTERN.exec(name)![2]
         groups.set(hash, (groups.get(hash) ?? []).concat(name))
       })
       const found = new Map<string, string>()

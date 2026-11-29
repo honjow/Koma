@@ -3,9 +3,7 @@ import { SyncPackStore, SyncPackPendingAttempt } from './DeviceSyncObjectPack'
 import { SyncObject, SyncShardRef, syncDigest } from './DeviceSyncWire'
 import { isSyncReplica } from './DeviceSyncFacts'
 import { buildPublicationPackBatches, decodeCompactionPack, compactionPackDataset, SyncPublicationPackBuild,
-  SyncPublicationPackContent, SyncPublicationPackEntry } from './DeviceSyncPublicationPackCodec'
-
-const NAME = /^pack-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{64})\.json$/
+  SyncPublicationPackContent, SyncPublicationPackEntry, SYNC_PUBLICATION_PACK_NAME_PATTERN } from './DeviceSyncPublicationPackCodec'
 
 @Concurrent
 function decodeTask(writer: string, name: string, body: string): SyncPublicationPackContent {
@@ -56,7 +54,7 @@ export async function reconcileCompactionAttempts(store: SyncPackStore, writer: 
   const base = writer + '/' + kind + '/'
   const all = await store.loadPending(); guard()
   const pending = all.filter((row: SyncPackPendingAttempt): boolean => row.path.startsWith(base) &&
-    NAME.test(row.path.substring(row.path.lastIndexOf('/') + 1)) && (row.nextCheckAt ?? 0) <= Date.now())
+    SYNC_PUBLICATION_PACK_NAME_PATTERN.test(row.path.substring(row.path.lastIndexOf('/') + 1)) && (row.nextCheckAt ?? 0) <= Date.now())
   if (pending.length === 0) return
   const listings = new Map<string, string[]>()
   const pendingPaths = new Set<string>(all.map((row: SyncPackPendingAttempt): string => row.path))
@@ -64,12 +62,12 @@ export async function reconcileCompactionAttempts(store: SyncPackStore, writer: 
     const dir = row.path.substring(0, row.path.lastIndexOf('/') + 1)
     let names = listings.get(dir)
     if (names === undefined) { names = Array.from(new Set<string>(await store.list(dir))); guard(); listings.set(dir, names) }
-    const name = row.path.substring(dir.length), hash = NAME.exec(name)![2]
+    const name = row.path.substring(dir.length), hash = SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(name)![2]
     const body = await store.read(row.path); guard()
     if (body !== undefined && names.includes(name)) {
       let count = 0
       for (const candidate of names) {
-        if (candidate === name || pendingPaths.has(dir + candidate) || NAME.exec(candidate)?.[2] !== hash) continue
+        if (candidate === name || pendingPaths.has(dir + candidate) || SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(candidate)?.[2] !== hash) continue
         if (await verified(store, writer, dir, candidate, guard) !== undefined) count++
         if (count >= 2) break
       }
@@ -93,7 +91,7 @@ async function verified(store: SyncPackStore, writer: string, directory: string,
 
 async function archives(store: SyncPackStore, writer: string, directory: string, guard: () => void,
   session: SyncPackMaintenanceSession): Promise<VerifiedArchive[]> {
-  const names = Array.from(new Set<string>(await store.list(directory))).filter((name: string): boolean => NAME.test(name)).sort()
+  const names = Array.from(new Set<string>(await store.list(directory))).filter((name: string): boolean => SYNC_PUBLICATION_PACK_NAME_PATTERN.test(name)).sort()
   guard()
   const pending = new Set<string>((await store.loadPending()).map((item: SyncPackPendingAttempt): string => item.path))
   guard()
@@ -106,7 +104,7 @@ async function archives(store: SyncPackStore, writer: string, directory: string,
     if (cached !== undefined) { result.push(cached); continue }
     const pack = await verified(store, writer, directory, name, guard)
     if (pack !== undefined) {
-      const value: VerifiedArchive = { name, hash: NAME.exec(name)![2], members: pack.entries.map(
+      const value: VerifiedArchive = { name, hash: SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(name)![2], members: pack.entries.map(
         (entry: SyncPublicationPackEntry): SyncShardRef => ({ epoch: entry.epoch, hash: entry.hash, bytes: entry.bytes, bucket: '' })) }
       index.set(name, value); result.push(value)
     }
@@ -146,7 +144,7 @@ async function readCompactedBucket(store: SyncPackStore, writer: string,
   const directory = compactionArchiveDirectory(writer, dataset, sourceHash, kind)
   let bucket = session.buckets.get(directory)
   if (bucket === undefined) {
-    const names = Array.from(new Set<string>(await store.list(directory))).filter((name: string): boolean => NAME.test(name)).sort()
+    const names = Array.from(new Set<string>(await store.list(directory))).filter((name: string): boolean => SYNC_PUBLICATION_PACK_NAME_PATTERN.test(name)).sort()
     guard()
     bucket = { names, next: 0, seen: new Set<string>(), index: new Map<string, string[]>() }
     session.buckets.set(directory, bucket)
@@ -190,14 +188,14 @@ async function readCompactedBucket(store: SyncPackStore, writer: string,
     }
   }
   while (remaining.size > 0 && bucket.next < bucket.names.length) {
-    const name = bucket.names[bucket.next], hash = NAME.exec(name)![2]
+    const name = bucket.names[bucket.next], hash = SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(name)![2]
     if (pending.has(directory + name) || bucket.seen.has(hash)) { bucket.next++; continue }
     const pack = await read(name)
     guard()
     bucket.next++
     if (pack === undefined) continue
     bucket.seen.add(hash)
-    const alternatives = bucket.names.filter((item: string): boolean => NAME.exec(item)?.[2] === hash)
+    const alternatives = bucket.names.filter((item: string): boolean => SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(item)?.[2] === hash)
     for (const entry of pack.entries) {
       const key = entry.epoch.toString() + ':' + entry.hash
       bucket.index.set(key, (bucket.index.get(key) ?? []).concat(alternatives))
@@ -220,7 +218,7 @@ export async function compactSyncPublicationPacks(store: SyncPackStore, writer: 
   // A general pack lacks a head locator and cannot be found in a hash bucket after removal.
   const allowed = new Set<string>(allowNames)
   const allNames = Array.from(new Set<string>(await store.list(sourceDir))).filter((name: string): boolean =>
-    NAME.test(name) && !pending.has(sourceDir + name) && !protectedSet.has(name) && allowed.has(name)).sort()
+    SYNC_PUBLICATION_PACK_NAME_PATTERN.test(name) && !pending.has(sourceDir + name) && !protectedSet.has(name) && allowed.has(name)).sort()
   let names = allNames.filter((name: string): boolean => name > session.cursor).slice(0, Math.max(0, limit))
   if (names.length === 0) { session.cursor = ''; names = allNames.slice(0, Math.max(0, limit)) }
   guard()
@@ -234,7 +232,7 @@ export async function compactSyncPublicationPacks(store: SyncPackStore, writer: 
     const dataset = await taskpool.execute(identifyTask, pack) as string
     guard()
     if (dataset.length === 0) continue
-    const bucket = NAME.exec(name)![2].substring(0, 1)
+    const bucket = SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(name)![2].substring(0, 1)
     const key = dataset + ':' + bucket
     const hints = session.groups.get(key) ?? []
     const bytes = pack.entries.reduce((total: number, entry: SyncPublicationPackEntry): number => total + entry.bytes, 0)

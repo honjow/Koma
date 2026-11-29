@@ -5,9 +5,8 @@ import { SyncPackStore, SyncPackPendingAttempt } from './DeviceSyncObjectPack'
 import { readCompactedSyncPublicationPacks, reconcileCompactionAttempts, SyncPackCompactionRead,
   SyncPackCompactionSession } from './DeviceSyncPackCompaction'
 import { decodeCompactionPack, classifyCompactionPack, buildCompactionBatch, SyncPublicationPackContent,
-  SyncClassifiedCompactionEntry, SyncPublicationPackBatch } from './DeviceSyncPublicationPackCodec'
+  SyncClassifiedCompactionEntry, SyncPublicationPackBatch, SYNC_PUBLICATION_PACK_NAME_PATTERN } from './DeviceSyncPublicationPackCodec'
 
-const NAME = /^pack-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{64})\.json$/
 @Concurrent
 function decodeTask(writer: string, name: string, body: string): SyncPublicationPackContent { return decodeCompactionPack(writer, name, body) }
 @Concurrent
@@ -61,7 +60,7 @@ async function verified(store: SyncPackStore, writer: string, dir: string, name:
 }
 async function indexedArchives(store: SyncPackStore, writer: string, dir: string, guard: () => void,
   session: GenericPackSession, pending: Set<string>): Promise<GenericArchive[]> {
-  const names = Array.from(new Set<string>(await store.list(dir))).filter((name: string): boolean => NAME.test(name)).sort(); guard()
+  const names = Array.from(new Set<string>(await store.list(dir))).filter((name: string): boolean => SYNC_PUBLICATION_PACK_NAME_PATTERN.test(name)).sort(); guard()
   const index = session.index.get(dir) ?? new Map<string, GenericArchive>()
   session.index.set(dir, index)
   const result: GenericArchive[] = []
@@ -71,7 +70,7 @@ async function indexedArchives(store: SyncPackStore, writer: string, dir: string
     if (row === undefined) {
       const pack = await verified(store, writer, dir, name, guard)
       if (pack === undefined) continue
-      row = { name, hash: NAME.exec(name)![2], refs: pack.entries.map((entry): SyncShardRef =>
+      row = { name, hash: SYNC_PUBLICATION_PACK_NAME_PATTERN.exec(name)![2], refs: pack.entries.map((entry): SyncShardRef =>
         ({ epoch: entry.epoch, hash: entry.hash, bytes: entry.bytes, bucket: '' })) }
       index.set(name, row)
     }
@@ -91,7 +90,7 @@ export async function compactGenericSyncPacks(store: SyncPackStore, writer: stri
   const pending = new Set<string>(pendingRows.map((item: SyncPackPendingAttempt): string => item.path))
   const allow = new Set<string>(allowNames)
   const allNames = Array.from(new Set<string>(await store.list(sourceDir))).filter((name: string): boolean =>
-    NAME.test(name) && allow.has(name) && !pending.has(sourceDir + name)).sort(); guard()
+    SYNC_PUBLICATION_PACK_NAME_PATTERN.test(name) && allow.has(name) && !pending.has(sourceDir + name)).sort(); guard()
   const batchSize = Math.max(0, Math.min(limit, 16))
   let window = allNames.filter((name: string): boolean => name > session.cursor).slice(0, batchSize)
   if (window.length === 0) { session.cursor = ''; window = allNames.slice(0, batchSize) }

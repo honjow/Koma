@@ -1,17 +1,15 @@
 import { isSyncReplica } from './DeviceSyncFacts'
 import { SyncLegacyArchiveReader, SyncLegacyArchiveStore, listArchivedLegacyV3Commits } from './DeviceSyncLegacyArchive'
-import { checkedLegacyEntry } from './DeviceSyncLegacyArchiveCodec'
+import { checkedLegacyEntry, LEGACY_ARCHIVE_COMMIT_PATH_PATTERN } from './DeviceSyncLegacyArchiveCodec'
 import { taskpool } from '@kit.ArkTS'
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const COMMIT = new RegExp('^(' + UUID + ')/([0-9]{14})/([0-9]{16})-([0-9a-f]{64})\\.json$')
 
 @Concurrent
 function checkLegacyOriginalTask(path: string, body: string): boolean {
   try { checkedLegacyEntry(path, body); return true } catch (_error) { return false }
 }
 
-function pathParts(path: string): RegExpExecArray | null { return COMMIT.exec(path) }
+function pathParts(path: string): RegExpExecArray | null { return LEGACY_ARCHIVE_COMMIT_PATH_PATTERN.exec(path) }
 
 /** Merge physical and archived writers, including offline devices' witnesses. */
 export async function legacyArchiveWriters(store: SyncLegacyArchiveStore, physical: string[], witnesses: string[],
