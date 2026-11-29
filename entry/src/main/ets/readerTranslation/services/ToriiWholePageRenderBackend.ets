@@ -21,8 +21,10 @@ import {
   ComicWholePageRenderBackend,
   ComicWholePageRenderRequest,
 } from './ComicVisualTranslationBackend'
-import { ComicVisualTranslationContract } from './ComicVisualTranslationContract'
+import { ComicVisualTranslationContract, COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME,
+  MAX_COMIC_RENDERED_PAGE_BYTES } from './ComicVisualTranslationContract'
 import {
+  MAX_TORII_CONTEXT_CHARS,
   ToriiWholePageContextScope,
   ToriiWholePageContextStore,
 } from './ToriiWholePageContextStore'
@@ -39,13 +41,10 @@ export const TORII_WHOLE_PAGE_LAYOUT_PROFILE_ID: string = 'torii-cloud-layout-v2
 const MAX_TORII_SOURCE_IMAGE_BYTES: number = 20 * 1024 * 1024
 const MAX_TORII_MULTIPART_BYTES: number = 24 * 1024 * 1024
 const MAX_TORII_RESPONSE_BYTES: number = 96 * 1024 * 1024
-const MAX_TORII_RENDERED_IMAGE_BYTES: number = 80 * 1024 * 1024
 const MAX_TORII_NORMALIZE_PIXELS: number = 40 * 1024 * 1024
 const MAX_TORII_ERROR_DETAIL_CHARS: number = 512
-const MAX_TORII_CONTEXT_CHARS: number = 10000
 const TORII_CONNECT_TIMEOUT_MS: number = 15000
 const TORII_READ_TIMEOUT_MS: number = 5 * 60 * 1000
-const RENDER_CACHE_DIR: string = 'comic-translated-pages'
 
 class ToriiMultipartPart {
   name: string = ''
@@ -650,7 +649,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     }
     const encoded: string = value.substring(commaIndex + 1)
     if (encoded.length <= 0 || encoded.length > Math.ceil(
-      MAX_TORII_RENDERED_IMAGE_BYTES * 4 / 3,
+      MAX_COMIC_RENDERED_PAGE_BYTES * 4 / 3,
     ) + 4) {
       throw new Error('Torii whole-page image payload size is invalid')
     }
@@ -711,7 +710,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       fileIo.closeSync(outputFile)
       outputFile = null
       const stat: fileIo.Stat = fileIo.statSync(temporaryPath)
-      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_TORII_RENDERED_IMAGE_BYTES) {
+      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_COMIC_RENDERED_PAGE_BYTES) {
         throw new Error('Torii normalized PNG size is invalid')
       }
       return ToriiWholePageRenderBackend.readExact(temporaryPath, Math.floor(stat.size))
@@ -807,7 +806,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     expectedWidth: number,
     expectedHeight: number,
   ): Promise<ToriiPngDimensions> {
-    if (bytes.length <= 0 || bytes.length > MAX_TORII_RENDERED_IMAGE_BYTES ||
+    if (bytes.length <= 0 || bytes.length > MAX_COMIC_RENDERED_PAGE_BYTES ||
       !ToriiWholePageRenderBackend.isPng(bytes) ||
       !ToriiWholePageRenderBackend.asciiAt(bytes, 12, 'IHDR')) {
       throw new Error('Torii whole-page result is not a PNG image')
@@ -854,7 +853,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     artifactHash: string,
     bytes: Uint8Array,
   ): string {
-    const dir: string = `${context.cacheDir}/${RENDER_CACHE_DIR}`
+    const dir: string = `${context.cacheDir}/${COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME}`
     ToriiWholePageRenderBackend.ensureDir(dir)
     const identityHash: string = ToriiWholePageRenderBackend.sha256Text(identityKey)
     const path: string = `${dir}/${identityHash}-${artifactHash}.png`

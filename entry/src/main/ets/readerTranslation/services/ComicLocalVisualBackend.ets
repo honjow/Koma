@@ -27,7 +27,8 @@ import {
   ComicRegionRenderBackend,
   ComicRegionRenderRequest,
 } from './ComicVisualTranslationBackend'
-import { ComicVisualTranslationContract } from './ComicVisualTranslationContract'
+import { ComicVisualTranslationContract, COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME,
+  MAX_COMIC_RENDERED_PAGE_BYTES } from './ComicVisualTranslationContract'
 import {
   ComicLocalOcrEngine,
   ComicLocalOcrLine,
@@ -72,7 +73,6 @@ const LOCAL_VISUAL_PROFILE_ID: string = 'core-vision-ocr-bubble-group-v50'
 const LOCAL_VISUAL_PROTOCOL_REVISION: number = 51
 const LOCAL_PRESERVE_SOURCE_SIGNAL: string = 'local_source_geometry_not_supported'
 const LOCAL_TEMPLATE_MIME: string = 'application/vnd.nexte.comic-local-template+json'
-const LOCAL_RENDER_CACHE_DIR: string = 'comic-translated-pages'
 const LOCAL_OCR_TILE_EDGE: number = 2048
 const LOCAL_OCR_TILE_OVERLAP: number = 128
 const LOCAL_DETECTOR_TILE_EDGE: number = 2048
@@ -84,7 +84,6 @@ const LOCAL_DETECTOR_DUPLICATE_CENTER_DISTANCE: number = 10
 const LOCAL_MAX_BLOCKS: number = 512
 const LOCAL_MAX_SOURCE_TEXT_CHARS: number = 8192
 const LOCAL_HASH_CHUNK_BYTES: number = 256 * 1024
-const LOCAL_MAX_RENDERED_BYTES: number = 80 * 1024 * 1024
 const LOCAL_MAX_RENDER_PIXELS: number = 16 * 1024 * 1024
 const LOCAL_SUPPLEMENTAL_OCR_MAX_REGIONS: number = 16
 const LOCAL_CTD_SUPPLEMENTAL_MAX_REGIONS: number = 2
@@ -619,7 +618,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     let drawMs: number = 0
     let encodeMs: number = 0
     const identityHash: string = ComicLocalVisualBackend.sha256Text(request.identity.cacheKey())
-    const dir: string = `${this.context.cacheDir}/${LOCAL_RENDER_CACHE_DIR}`
+    const dir: string = `${this.context.cacheDir}/${COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME}`
     ComicLocalVisualBackend.ensureDir(dir)
     const partial: string = `${dir}/${identityHash}.part-${util.generateRandomUUID(true)}`
     try {
@@ -860,7 +859,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
       outputFile = null
       encodeMs = Date.now() - encodeStartedAt
       const stat: fileIo.Stat = fileIo.statSync(partial)
-      if (!stat.isFile() || stat.size <= 0 || stat.size > LOCAL_MAX_RENDERED_BYTES) {
+      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_COMIC_RENDERED_PAGE_BYTES) {
         throw new Error('Local comic rendered page size is invalid')
       }
       const artifactHash: string = ComicLocalVisualBackend.sha256File(partial)

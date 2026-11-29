@@ -1,3 +1,5 @@
+import { LIVE_EVALUATION_MANIFEST, LIVE_EVALUATION_SCHEMA_VERSION, LIVE_EVALUATION_EXPECTED_PAGES }
+  from './ComicTranslationLiveEvaluationFixture'
 // Ported from NextE: the ordinary explicit two-page live evaluation, using Koma-owned configuration.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
@@ -28,9 +30,6 @@ import {
   ComicTranslationReferencePage,
 } from './ComicTranslationEvaluation'
 
-const LIVE_EVALUATION_MANIFEST: string = 'comic_translation_live_eval_manifest.json'
-const LIVE_EVALUATION_SCHEMA_VERSION: number = 1
-const LIVE_EVALUATION_EXPECTED_PAGES: number = 2
 const LIVE_EVALUATION_TEMP_PREFIX: string = 'comic_translation_live_eval_'
 
 class RawLiveEvaluationBlock {

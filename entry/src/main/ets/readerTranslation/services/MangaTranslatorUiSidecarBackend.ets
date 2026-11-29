@@ -17,12 +17,13 @@ import {
   ComicRegionRenderRequest,
   ComicVisualPageSource,
 } from './ComicVisualTranslationBackend'
-import { ComicVisualTranslationContract } from './ComicVisualTranslationContract'
+import { ComicVisualTranslationContract, COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME } from './ComicVisualTranslationContract'
 import {
   MangaTranslatorUiExportFiles,
   MangaTranslatorUiSidecarArchive,
 } from './MangaTranslatorUiSidecarArchive'
 import {
+  MAX_EXPORT_ARCHIVE_BYTES,
   MANGA_TRANSLATOR_UI_BACKEND_ID,
   MANGA_TRANSLATOR_UI_EXPORT_PATH,
   MANGA_TRANSLATOR_UI_IMPORT_PATH,
@@ -41,7 +42,6 @@ import {
 
 const MAX_SOURCE_IMAGE_BYTES: number = 40 * 1024 * 1024
 const MAX_MULTIPART_BODY_BYTES: number = 48 * 1024 * 1024
-const MAX_EXPORT_RESPONSE_BYTES: number = 6 * 1024 * 1024
 const MAX_RENDER_RESPONSE_BYTES: number = 80 * 1024 * 1024
 const MAX_CONFIG_JSON_BYTES: number = 64 * 1024
 const MAX_BASE_URL_CHARS: number = 2048
@@ -50,7 +50,6 @@ const MAX_AUTH_USERNAME_CHARS: number = 50
 const MAX_AUTH_PASSWORD_CHARS: number = 2048
 const MIN_TIMEOUT_MS: number = 1000
 const MAX_TIMEOUT_MS: number = 10 * 60 * 1000
-const RENDER_CACHE_DIR: string = 'comic-translated-pages'
 
 class SidecarMultipartPart {
   name: string = ''
@@ -313,9 +312,9 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     const response: MangaTranslatorUiSidecarTransportResponse = await this.postMultipart(
       MANGA_TRANSLATOR_UI_EXPORT_PATH,
       MangaTranslatorUiSidecarBackend.exportParts(this.config.translationConfigJson, source),
-      MAX_EXPORT_RESPONSE_BYTES,
+      MAX_EXPORT_ARCHIVE_BYTES,
     )
-    MangaTranslatorUiSidecarBackend.requireSuccess(response, MAX_EXPORT_RESPONSE_BYTES, 'export')
+    MangaTranslatorUiSidecarBackend.requireSuccess(response, MAX_EXPORT_ARCHIVE_BYTES, 'export')
     const files: MangaTranslatorUiExportFiles = await MangaTranslatorUiSidecarArchive.extract(
       this.context,
       response.body,
@@ -720,7 +719,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     artifactHash: string,
     bytes: Uint8Array,
   ): string {
-    const dir: string = `${context.cacheDir}/${RENDER_CACHE_DIR}`
+    const dir: string = `${context.cacheDir}/${COMIC_RENDERED_PAGE_CACHE_DIRECTORY_NAME}`
     MangaTranslatorUiSidecarBackend.ensureDir(dir)
     const identityHash: string = MangaTranslatorUiSidecarBackend.sha256(
       new util.TextEncoder().encodeInto(identityKey),

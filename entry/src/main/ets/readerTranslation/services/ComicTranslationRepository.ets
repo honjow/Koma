@@ -3,12 +3,11 @@ import { util } from '@kit.ArkTS'
 import { ComicPageDocument, ComicTranslationState } from '../model/ComicTranslation'
 import { CacheStat } from './CacheStat'
 import { ComicPageAnalysisRequest, ComicPageAnalyzer } from './ComicPageAnalyzer'
-import { ComicPageAnalysisParser } from './ComicPageAnalysisParser'
+import { ComicPageAnalysisParser, MAX_COMIC_IMAGE_EDGE } from './ComicPageAnalysisParser'
 
 const DEFAULT_MEMORY_REPOSITORY_LIMIT: number = 64
 const MAX_COMIC_IDENTITY_CHARS: number = 160
 const MAX_COMIC_PROJECT_ID_CHARS: number = 160
-const MAX_COMIC_IMAGE_EDGE: number = 100000
 const MAX_COMIC_REPOSITORY_PREVIOUS_PAGES: number = 32
 
 export function boundedComicPreviousPageLimit(limit: number): number {

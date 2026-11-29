@@ -230,8 +230,10 @@ export class MangaTranslatorUiSidecarProfileCatalog {
 
 const MANGA_TRANSLATOR_UI_TEMPLATE_MIME: string =
   'application/vnd.manga-translator-ui.translation+json'
-const MAX_EXPORT_JSON_BYTES: number = 4 * 1024 * 1024
-const MAX_EXPORT_TEXT_BYTES: number = 1024 * 1024
+// Exported zip and its individual entries are checked independently at each boundary.
+export const MAX_EXPORT_ARCHIVE_BYTES: number = 6 * 1024 * 1024
+export const MAX_EXPORT_JSON_BYTES: number = 4 * 1024 * 1024
+export const MAX_EXPORT_TEXT_BYTES: number = 1024 * 1024
 const MAX_REGIONS: number = 512
 const MAX_LINES_PER_REGION: number = 64
 const MAX_SOURCE_TEXT_CHARS: number = 8192
