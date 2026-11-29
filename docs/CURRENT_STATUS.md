@@ -3214,7 +3214,7 @@
       "reportedAt": null,
       "reportedAtSource": "本会话用户反馈下载操作不直观、下载长按钮外观变形，以及无缓存详情首次进入停留在源详情加载。精确消息时刻未核实。",
       "firstEvidenceAt": "2026-11-08T03:07:55.825+08:00",
-      "updatedAt": "2026-11-27T00:51:42+08:00",
+      "updatedAt": null,
       "status": "197 单章已验，跨书与 Wi-Fi 队列逻辑已执行核对",
       "stage": "跨书批量、仅 Wi-Fi 和后台继续待核",
       "result": "下载统一进入持久队列；下载范围、取消、重试、删除与本机已下载分清。原长按钮外层绑定菜单导致宽度失效，已恢复原生按钮锚点。197 蔚蓝档案单章实际下载为 1/1，旧下载 Chibi Son Bra did her best! 从下载管理打开第 2/8 页。详情加载回归及其证据见 #002。图片下载空出名额立即补位，同一书源的章节共享请求上限；封包前检查目标卷空间。197 在只执行两章测试任务的隔离候选上从详情批量下载同源两章，98 页和 114 页均完成，系统文件管理器看到两个同层 CBZ，从下载管理打开其中一章看到正文。",
@@ -3239,8 +3239,7 @@
         ".hvigor/outputs/device-sync-independent/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-flow/navigate-20261108T032613444850/screen.png",
         ".hvigor/outputs/device-sync-independent/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-flow/navigate-20261108T032032793238/screen.png"
       ],
-      "progressPhase": null,
-      "updatedAt": null
+      "progressPhase": null
     },
     {
       "id": "LIBRARY_CATEGORY_AND_SETTINGS_REVIEW",
@@ -3777,7 +3776,7 @@
       "priority": "用户指定独立子代理",
       "owner": "new_source_ports 开发新源；Root 核对候选、237 和发布",
       "status": "13个候选已进入订阅，部分阅读能力与版本门槛存在缺口",
-      "updatedAt": "2026-11-24T04:16:56+08:00",
+      "updatedAt": "2026-11-28T21:38:50+08:00",
       "reportedAt": null,
       "reportedDate": "2026-11-05",
       "reportedAtSource": "本会话用户指出Mihon有哔哩漫画而当前未移植，随后明确要求开子代理负责新移植源；精确消息时刻未核实。 用户随后明确扩大为更多可移植源的检查与实际移植，不止BiliManga。 用户最新明确将哔咔、拷贝漫画、Buon Dua和CosplayTele列入优先移植队列，未指定五源内部排序。 用户随后明确优先真正禁漫天堂JM、绅士会所与紳士漫畫；要求按给定Keiyoushi index.pb和现有Mihon完整源行为直接移植，并反馈JM实测可用。",
@@ -3979,7 +3978,9 @@
         "喜漫漫画（favcomic）｜237 已确认四个备用域选项和网页入口。现有测试中目录未加载、部分入口进入停放页；需要核实可用入口与登录后重载。",
         "BookWalker Taiwan（bookwalkertw）｜0.1.3 已发布，修正最低 App 版本为 1.5.6；0.1.2 的解析代码未变。197 此前已验网页验证后的热门、搜索、目录和两部作品公开试读；真实重排页、已购和租阅仍待验。",
         "哔哩漫画（bilimanga）｜0.1.12 已正式发布，最低 App 仍为 1.4.1。自动输入搜索验证码默认关闭；只在 App 同时具备二进制响应与原生 Cookie 会话能力时显示，缺任一项就隐藏并保留手动验证，即使旧设置保存过开启值也不调用新接口。237 已验证自动搜索、同词及换词重搜、封面、详情和 147 章目录；公开最终包又通过四种能力组合及真实网站自动搜索验证，包和索引哈希一致。发布提交 ddc0546（功能提交 2fb8e12），完整 CI 成功，latest 已核对。本次只发布哔哩漫画、SDK 依赖及必要清单/流水线修正，原有 WIP 保留。App 能力本地提交 97da5605 尚未推送发布。",
-        "18漫画（eighteenmanhua）｜已打包并核对官网存档。实际访问遭拒，待验证目录和正文。",
+        "18漫画（eighteenmanhua）｜0.1.3 已发布，最低 Koma 1.6.1。237 已验 CF 后自动收起、连续三次下拉未重弹、筛选、详情、章节和阅读。年龄确认留在站点流程。本次只更新书源。",
+        "巴卡漫画（bakamh）｜原站仍返回 522，官方发布页暂无迁址公告。miwumh.com 自称迷雾漫画，游客首页和韩漫分类无作品，旧站样本路径返回页面未找到。登录后的目录与正文、旧作品身份能否沿用均待核。",
+        "迷雾漫画（miwumh）｜201 使用 0.1.6 实读 17 部作品、19 话，覆盖最近更新、新作、全年龄、BL、GL、英文、连载、完结、周榜与源内搜索。目录和封面、起始及后续图片、分页与条漫滚动均已抽验；《墮落城市》第 45 话可切第 46 话，两种阅读模式的续读回到原位置。周榜触发主站网页验证一次，完成后自动关闭并返回实际榜单；扩大抽样期间图域未重复验证。作品及章节评论已验空列表，非空留言与分页缺真实样本。0.1.6 已通过独立书源仓提交 ec30cab 推送，正式订阅正在构建发布。最低 Koma 1.6.1。",
         "Hanime1.me（hanime1）｜237 和普通浏览器都收到直接拒绝，未出现可操作的挑战。目录和阅读仍待可访问条件。",
         "Hikarinagi（hikarinagi）｜0.1.1 本地提交 423a6d7，修正空筛选默认值、连载/单行本/番外分组和图片 POST 解密，最低 App 1.6.0；103 已验列表和《链锯人》270 章及分组。本机模拟宿主核对图片分块解密和错误处理；真实正文接口要求登录，登录后图片和下载未验，尚未发布。",
         "JComic（jcomic）｜开发宿主已验最新、分类、搜索、连载和单章页表。首图 CDN 返回 403，待核实页图及下载。",
@@ -9056,8 +9057,8 @@
         "SOURCE_RUNTIME_ERRORS"
       ],
       "kind": "pending_verification",
-      "status": "0.1.15 已发布，237 验证后自动打开热门列表",
-      "result": "237 安装 0.1.15 后，普通进源触发 HTTP 403 并自动打开网页验证。网页加载同一热门目录后，自动关闭验证页，原生列表显示《斗破苍穹》《元尊》等。日志读回同一请求的页面已暂存、会话完成。",
+      "status": "0.1.18 已发布，201 验证列表、详情及正文",
+      "result": "201 确认网页验证使用带 Android 10 的兼容 UA，并成功返回原生热门列表。更新手机模板解析后，列表可加载更多，《元尊》显示 1270 章，第一话 1/10、2/10 均显示正文。另核对《斗破苍穹》517–519 回原站 HTML，三回的第一张都是同一张推广图，第二张原始图片均为 404。",
       "evidencePoints": [
         "直接产物索引：koma-log-20261024-120407.txt；405/history-result-receipt.json；228/search-baseline-wasm.json；search-current-http.json；228/search017-wasm-cases.json；manager-after-real-update.png；failure.png；manhuawu017-search197-only-session-507/result.json；native-source-search-results.png；recovery-773/runtime.log/reader-terminal.png；recovery-773/reader-records-review.json",
         "run773原证显示当前403进入challenge导航，排除该次错误状态丢失反例；不称验证完成或403已修。",
@@ -9078,10 +9079,10 @@
         "Host ad533787e00fa637c19014d99db1ea0964e60361已推，精确CI41111246354 completed/success；正常网页验证后原GET200/49926字符，013原生layout显示热门30本，015原日志已亲读。自动op6仍403；013无原生截图，仅具名布局语义，不扩为无需验证或全站通过。023原C6安装成功、两源八成员及六域逐字相等，024 SLEEP/120000无override、候选清理，lease f4497748 released；Root复核原件中。未新发App、tag或AGC。https://github.com/honjow/Koma/actions/runs/41111246354"
       ],
       "remainingActions": [],
-      "remaining": "0.1.15 已发布，正式索引、包及 SHA256 已核对。热门路径通过一次，偶发重复 403 和详情及阅读的验证回流仍开放。发布 https://github.com/honjow/koma-sources/releases/tag/sources-526f269deaa5ebfab247169ce6f347087660d2c0",
+      "remaining": "0.1.18 已进入正式订阅，最低 Koma 1.4.2，公开索引和包校验和一致。《斗破苍穹》517–519 回原站图片异常单独保留。",
       "boundaries": [
         "017搜索分页修复已交付；770–775元尊搜索→最早第1话→首图1/10具名，非完整叙事/全10页或全CF。首页get_manga_list仍403挑战，当前页表成功不追认旧460 timeout原因。",
-        "仅com.manhuawu.koma在https://www.mhua5.com验证窗口使用引擎默认UA，完成后本站请求沿该UA；Cookie、网络、端点、超时及目录/章节身份保持，不为取证重复已验查询或造挑战。",
+        "漫画屋验证仅绑定 https://www.mhua5.com，使用带 Android 10 标记的兼容 UA。手机模板继续沿用已有请求路径、章节 ID 和页序。",
         "旧460超时原因未知，原失败证据保留，不要求重现旧原因。"
       ],
       "reportedAt": "2026-10-23T21:26:00.332Z",
@@ -9098,7 +9099,7 @@
         "history": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
         "originalReason": "不向源暴露Cookie/任意响应头，不把全部403认挑战",
         "reopenEvidence": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "allowedDifference": "仅将精确标准响应头转可选accessSignal常量；保status/body/原错误；源仅对受支持状态消费并声明www.mhua5.com，保现有半模态/UI/权限边界；用户另已明确采用仅漫画屋及该origin验证窗口使用引擎默认UA，并在完成后本站请求沿该UA的例外，其他源和权限保持"
+        "allowedDifference": "仅将精确标准响应头转可选accessSignal常量；保status/body/原错误；源仅对受支持状态消费并声明www.mhua5.com，保现有半模态/UI/权限边界；本轮按用户最新要求使用带 Android 10 标记的验证 UA，解析适配同站手机模板"
       },
       "continuationGate": {
         "checkedAt": "2026-10-26T19:34:00+00:00",
@@ -9111,7 +9112,7 @@
       "knownFeedbackAgeSecondsAtAudit": 166071,
       "stage": "具名范围已交付",
       "progressPhase": "verification",
-      "updatedAt": "2026-11-19T07:02:03+08:00",
+      "updatedAt": "2026-11-29T05:34:26+08:00",
       "evidence": [
         ".hvigor/outputs/source-browse-regressions-20261119/manhuawu-list.headers",
         ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/59-manhuawu-open/layout.json",
@@ -13285,7 +13286,10 @@
         ".hvigor/outputs/compact-grid-category-badge-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/switch-grid-chosen/layout.json"
       ],
       "stage": "真机验收通过",
-      "relatedItems": ["LIBRARY_GRID_CHAPTER_COUNT", "LIBRARY_LIST_CARD_LAYOUT"]
+      "relatedItems": [
+        "LIBRARY_GRID_CHAPTER_COUNT",
+        "LIBRARY_LIST_CARD_LAYOUT"
+      ]
     },
     {
       "id": "LIBRARY_GRID_CHAPTER_COUNT",
@@ -13316,7 +13320,9 @@
         ".hvigor/outputs/shelf-chapter-count-20261128/device201__LMR-AL00/not-applicable/portrait-1276x2848/disabled-shelf/layout.json"
       ],
       "stage": "真机验收通过",
-      "relatedItems": ["LIBRARY_LIST_CARD_LAYOUT"]
+      "relatedItems": [
+        "LIBRARY_LIST_CARD_LAYOUT"
+      ]
     },
     {
       "id": "LIBRARY_LIST_CARD_LAYOUT",
@@ -14014,8 +14020,7 @@
         ".hvigor/outputs/cutout-boundary-tolerance-20261124/build.log"
       ],
       "stage": "4 个物理像素容差经用户验收"
-    }
-,
+    },
     {
       "id": "CUSTOM_ACCENT_SHEET_PREVIEW_ISOLATION",
       "number": 369,
@@ -14098,6 +14103,561 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-summary-plain-text-rating-20261129",
+      "at": "2026-11-29T12:02:35+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "validation",
+      "title": "201 验证迷雾及 XComic 简繁用单星显示原站评分",
+      "detail": "书源复用摘要纯文本行，将评分标签换成「★」符号，保留原数值和 XComic 的评测篇数。201 实际查看迷雾 0.1.8 最近更新、搜索和日榜，分别读回章名、原评分及搜索题材；XComic 简中 0.1.19 和繁中 0.1.21 的热门列表显示星标和原评价数量，验证后恢复两源原网格样式。迷雾重新回到日榜，临时导入文件全部清理，10 秒息屏恢复、设备读回休眠并释租。提交 a70f863 的流水线 46222796870 已完成。读回正式订阅的六个包，核对了索引版本、包摘要和图标。直接提取正式包的 WASM 回放，确认迷雾三条目录路径及 XComic 简繁列表的星标与原数值。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/rating-symbol-detail-201.png",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/rating-201-handback/run-metadata.json",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/second-public-readback.json",
+        "https://github.com/honjow/koma-sources/actions/runs/46222796870"
+      ]
+    },
+    {
+      "id": "miwumh-summary-icons-201-release-20261129",
+      "at": "2026-11-29T11:55:48+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "validation",
+      "title": "201 验收迷雾摘要和四张图标，四源进入正式订阅",
+      "detail": "201 从普通书源管理导入候选，在迷雾 0.1.7 的列表模式看到最近更新的章名和分值、《我靠升级》的后记、4 分、连载中及韩漫，以及日榜《FlashLight》的 4.8 分。首次进入日榜触发站点网页验证，随后返回原生列表并成功显示。已安装列表亲审迷雾 0.1.7 及 Dynasty Scans、FoamGirl 和 Idol.gravureprincess.date 0.1.1，爱心改用原始 16×16 图像的整数倍最近邻放大，保留阶梯轮廓和原始颜色。提交 021d1cc 的发布流水线 46222036915 完成，下载正式索引及四个包，逐一核对包摘要、版本和图标。201 候选保留，四个临时导入文件已清除，日榜和原 10 秒息屏已恢复并读回休眠，已释租。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/miwu-list-summary-201.png",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/four-icon-rows.png",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/first-public-readback.json",
+        "https://github.com/honjow/koma-sources/actions/runs/46222036915"
+      ]
+    },
+    {
+      "id": "miwumh-list-summary-20261129",
+      "at": "2026-11-29T11:32:00+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "implementation",
+      "title": "迷雾漫画列表补充最新章节与评分",
+      "detail": "已登录的官网确认普通列表有独立的最新章节和评分，搜索 HTML 另含状态、题材、作者、图源及更新时间，现有榜单 HTML 提供评分。迷雾漫画 0.1.7 复用现有列表摘要能力，普通列表展示章节和评分，搜索另外展示连载状态和题材，榜单显示原站评分；缺失项省略。编译后的源包与 0.1.6 做 HTML 回放对照，三条路径均只有一次列表请求，并核对旧版宿主的输出及登录提示。最低 App 版本仍为 1.6.1。实机呈现未验证，候选未发布。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/miwumh-0.1.7.koma",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/list-summary-replay.txt"
+      ]
+    },
+    {
+      "id": "recent-source-icon-quality-20261129",
+      "at": "2026-11-29T11:32:00+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "implementation",
+      "title": "复核近期新增书源图标的原始分辨率",
+      "detail": "以书源主分支 07daf35 为基线，核对 11 月 27 至 29 日新增的 114 个源和 76 张不同的图标，确认 7 张存在低分辨率或原件模糊。迷雾漫画改用官网同款 270×270 原图，Dynasty Scans 使用站方管理员指认原画的 78×78 原像素裁切，FoamGirl 和 Idol.gravureprincess.date 沿官网图案和原色重绘成 512×512。已在浅色及深色底核对四个候选安装包内实物，包内图标与源文件一致。CommitStrip 的 100×75 原图曾放大入包；ガンガンONLINE、Questionable Content 的现有官网原件本身模糊。三张生成候选改变角色线条或字形，保留原图。四个本地候选尚未在 App 列表验收，未发布。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/addition-icon-audit.json",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/package-icon-comparison.png",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/package-verification.json",
+        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/unselected-redraw-comparison.png"
+      ]
+    },
+    {
+      "id": "official-source-library-archive-split-20261129",
+      "at": "2026-11-29T05:57:22+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "delivery",
+      "title": "书源订阅附件与许可证归档分开发布",
+      "detail": "源仓 f23e1be 已发布。CI 先把两个订阅槽共用的 188 份版本归档发布至独立 Release，核对校验和后再清理待切换槽。新 latest 附件从 673 减至 486，保留原地址和 239 个源。公开索引中所有包校验和与附件元数据相符。GitHub 原址和 GH-Proxy 实测索引相同，两源的包与图标校验一致。GHFast 在本机迁移前后均 TLS 握手失败。旧订阅槽保留备用，下次轮换时清理其归档。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/actions/runs/46193287829/job/141130292349",
+        "https://github.com/honjow/koma-sources/releases/tag/source-delivery-archives",
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-a"
+      ]
+    },
+    {
+      "id": "manhuawu-018-published-20261129",
+      "at": "2026-11-29T05:34:26+08:00",
+      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
+      "kind": "delivery",
+      "title": "漫画屋 0.1.18 正式发布",
+      "detail": "独立书源仓提交 557bfbf。本轮公开 Release 上传 13 个文件并复用 658 个。订阅索引、正式包 SHA-256、最低 Koma 1.4.2 和 Android 10 验证声明已核对。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/actions/runs/46191473762/job/141125111018",
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
+        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/public-release/receipt.json"
+      ]
+    },
+    {
+      "id": "manhuawu-android10-reading-201-20261129",
+      "at": "2026-11-29T05:23:16+08:00",
+      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
+      "kind": "validation",
+      "title": "漫画屋 Android 10 网页验证与原生阅读复测",
+      "detail": "201 通过网页验证并回到原生列表。手机模板原先把页底白色加载图当成一章正文，0.1.18 改为读取章节图片行。《元尊》第一话实测从第 1 页翻到第 2 页，两页均显示正文。《斗破苍穹》517–519 回的推广图与第 2 张 404 已在原站资源交叉核对。测试文件已删，电源状态已恢复，201 已释租。",
+      "evidence": [
+        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/open-manhua-source-from-result/hilog.txt",
+        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/reader-yuanzun-screen/screen.png",
+        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/after-turn-screen/screen.png",
+        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-cf-only-release-20261128",
+      "at": "2026-11-28T13:36:46+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "accepted",
+      "title": "18 漫画 0.1.3 已进入正式订阅",
+      "detail": "发布任务和主仓后续批次在 GitHub 历史 Release 查询均返回 HTTP 504。使用提交 234f368 已通过 CI 的原始产物完成该提交的草稿；所有 525 个文件大小和 SHA-256 与产物一致。确认公开索引仍是原版本，并核对 190 个现有入口只变更 18 漫画后发布。latest 索引及正式包的版本、最低 App 版本、网站策略和包校验和已读回。正式包清单与 237 实测包相同，WASM 为 CI 独立构建；已直接执行正式 WASM 的延迟筛选入口。App 未提交或发布。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/releases/tag/sources-234f368819a7678a7a7a616d0890170d9c1c0e0b",
+        ".hvigor/outputs/eighteenmanhua-web-verification/cf-only-official/verification.json"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-cf-only-verified-20261128",
+      "at": "2026-11-28T13:19:41+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "18 漫画的验证页只处理 Cloudflare",
+      "detail": "取代此前把官网年龄确认加入关窗条件的候选，年龄相关宿主和版本草稿已撤回。首轮仅用选择器判断时，半模态虽已收起，启动时联网的筛选项 GET 复试仍返回 403。最终书源在打开筛选时才请求原站分类，列表直接接续既有同源网页会话。237 用开发签名的 Koma 1.6.4 验证，首个列表 GET 收到 403 后约 0.43 秒保存会话，约 1.27 秒取得热门列表 HTTP 200，全程未点完成或年龄提示。连续三次刷新均成功，分类选项、详情、252 章及首图可用。237 原站年龄此前已确认。临时导入文件已删，原 10 秒超时、页面及休眠状态恢复，租约已释放。独立书源主仓提交 234f368，最低 Koma 1.6.1（核对已发布代码中的能力）；正式索引待 CI 完成。",
+      "evidence": [
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-browse/hilog.txt",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-refresh-filters/hilog.txt",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-reader/hilog.txt",
+        "https://github.com/honjow/koma-sources/actions/runs/46111455033"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-initialized-verified-web-20261128",
+      "at": "2026-11-28T12:49:28+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "18 漫画保留年龄确认并提前完成网页验证",
+      "detail": "官网 DOMContentLoaded 才显示年龄提示，且 aria-hidden 仍为 true，单看控件树会漏掉；此前的判断以这次截图纠正。237 首轮实际年龄提示盖在目录上，等了超过 2 分钟仍保留半模态。点官网确认时曾被站点带到外链广告；返回已确认的原站页面约 0.9 秒触发收起。最终候选检查已确认的同源文档，暂存触发验证的准确 GET 文档，后续复用同源 Web 会话。最终 237 重入样本收到 403 到自动保存会话并收起约 0.84 秒，早于主文档 onPageEnd；起始浏览 GET 至热门请求在 Web 会话返回 200 约 2.4 秒。连续三次下拉，筛选与热门各三条 200，无重弹。最终包使用此前已完成的年龄确认，未再次制造待确认状态；跨域保护通过逻辑测试。测试 HAP 用本地 Reader 依赖构建，构建配置与依赖链接已恢复，App 与源均未发布。",
+      "evidence": [
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-prompt-visual/screen.png",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-filter-live-browse/hilog.txt",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-filter-consecutive-refresh/run-metadata.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/age-ready-filter-handoff-build.log"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-web-verification-auto-delay-20261128",
+      "at": "2026-11-28T12:14:59+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "18 漫画 0.1.2 自动完成延迟及重复刷新复测",
+      "detail": "237 上 Koma 1.6.3 (29)。第一次原生筛选请求 HTTP 403 challenge_required，WebView 已显示人气目录且「完成并重试」仍禁用，17 个非主文档资源报 HTTP 522，最后一次 522 后约 0.06 秒收到 document_end，随后自动保存会话并重试，距原请求约 44 秒。换入正式 0.1.2 后，原生请求再次报 403，网页直接显示站点内容而非可见挑战；最后一个 522 后 document_end、automatic=true，距原请求约 47 秒，全程未点完成。收起后两次下拉，筛选及热门列表均 HTTP 200 未重弹。原站公开页确认含年龄提示，237 这两次未显示该提示，无法把点击禁用归因于提示遮挡。未改宿主或源代码。",
+      "evidence": [
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-browse/layout.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-settled-no-input/run-metadata.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-official-settled/layout.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-official-refresh/hilog.txt"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-web-verification-release-20261128",
+      "at": "2026-11-28T11:53:46+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "release",
+      "title": "18 漫画 0.1.2 发布",
+      "detail": "书源主仓提交 ea05af1 只包含 18 漫画的网页验证声明及版本步进。CI 通过构建、离线校验和打包，上传时触发 GitHub 限流。为同一草稿补传 CI 产物中缺少的 39 个图标，全部 525 个文件与同次构建的哈希相符后发布。正式订阅索引已包含 0.1.2，下载包哈希和验证清单匹配。正式 WASM 与设备候选二进制不同，热门和搜索的挑战及普通 403 回放结果一致。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/releases/tag/sources-ea05af1561df260230d25885bf0b494aaf31af30",
+        "https://github.com/honjow/koma-sources/actions/runs/46104023355",
+        ".hvigor/outputs/eighteenmanhua-web-verification/official/verification.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/ci-challenge-probe.log"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-web-verification-device237-20261128",
+      "at": "2026-11-28T11:39:05+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "18 漫画真机确认自动弹出网页验证",
+      "detail": "237 使用 Koma 1.6.3 (29)，通过系统文件选择器导入 18 漫画 0.1.2 并核对版本。从书源菜单的「浏览」进入时，真实 403 自动打开 Cloudflare 验证。网站通过验证后点「完成并重试」，回到宿主的热门列表。真机验收覆盖本次热门入口修复，搜索和阅读没有纳入本次真机验证。",
+      "evidence": [
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/source-version/layout.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/ordinary-browse/layout.json",
+        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/browse-settled/layout.json"
+      ]
+    },
+    {
+      "id": "eighteenmanhua-web-verification-origin-20261128",
+      "at": "2026-11-28T09:29:51+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "18 漫画补齐网页验证站点声明",
+      "detail": "热门目录普通请求返回 HTTP 403，响应头 cf-mitigated 为 challenge。原包没有 webSessionOrigins，App 因此拒绝打开验证。0.1.2 只为 https://18mh.org 声明原有验证能力，沿用源 ID、Mihon 映射及最低 App 1.4.1。直接执行候选 .koma 中的 WASM 和当前 App 的验证调度，热门和搜索均确认新包的明确挑战可生成验证请求，旧包及普通 403 不生成。237、103、197 由 Wave17 三路验收持租，候选未覆盖安装或发布。",
+      "evidence": [
+        ".hvigor/outputs/eighteenmanhua-web-verification/build.log",
+        ".hvigor/outputs/eighteenmanhua-web-verification/package-challenge-probe.log",
+        ".hvigor/outputs/eighteenmanhua-web-verification/package/sources/eighteenmanhua/eighteenmanhua-0.1.2.koma"
+      ]
+    },
+    {
+      "id": "official-source-library-incremental-first-release-20261129",
+      "at": "2026-11-29T03:48:30+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "delivery",
+      "title": "改用可续传的增量发行，俊美图和迷雾漫画已公开",
+      "detail": "按用户指令取消旧 CI 46173189385，不更改账号、源提交或现有正式发行。独立源仓 138b588、244a018 快进推送，继续使用原 latest/download/index.json 和同目录资源。两个固定发行目录轮换，并校验大小和 SHA-256。首个目录初始化遇 GitHub 403 二级限流，保留 481 个已上传附件，原 latest 照常可用；仅续传发布任务用 46 秒，上传与切换步骤用 36 秒。source-library-a 已公开，原订阅实际下载俊美图 0.1.1／最低 1.5.5、迷雾 0.1.6／最低 1.6.1，校验和、清单和图标相符。两包此前已在 201 实读，公开构建包单独验证。606b858 补真实限流后自动退避续传与无变化跳过。精确 CI 46183165033 构建及发布均通过，发布检查耗时 5 秒，641 个候选附件和索引均匹配，上传为零，latest 保持 source-library-a。用换版前缓存的索引下载俊美图 0.1.0，仍通过原校验和。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/actions/runs/46181834159",
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-a",
+        "https://github.com/honjow/koma-sources/actions/runs/46183165033",
+        ".hvigor/outputs/junmeitu-source-check/release-011/incremental-public-verification.json"
+      ]
+    },
+    {
+      "id": "dm5-mangabz-reader-preload-audit-20261129",
+      "at": "2026-11-29T03:38:27+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "implementation",
+      "title": "动漫屋和 MangaBz 正文改为按预载请求逐页解析",
+      "detail": "扫描本地注册源的页表调用链，确认动漫屋及 MangaBz 入场循环解析图片地址。独立源仓 b4797b8 将正文解析移入 get_image_request，保留章页身份、当前镜像、Cookie、Referer、旧页表兼容。最终 WASM 在真实站点验证 46 页动漫屋页表只取一次章节文档，30 页 MangaBz 页表不发请求；两源首、中、末页各只发一次该页解析请求，原图均 HTTP 200。已本地提交，未实机复验或发布；DB Multiverse 的逐页正文同时生成气泡叠绘，现有宿主只从页表读取该数据。",
+      "evidence": [
+        ".hvigor/outputs/junmeitu-source-check/page-network-audit.txt",
+        ".hvigor/outputs/junmeitu-source-check/page-demand/exact-live-host-verification.json"
+      ]
+    },
+    {
+      "id": "junmeitu-011-reader-preload-on-demand-device201-20261129",
+      "at": "2026-11-29T03:10:00+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "俊美图 0.1.1 在 201 实读原 429 图集的首、中、末页",
+      "detail": "书源 get_pages 仅取图集首个 HTML，保留完整页表及既有页身份，后续分页按 get_image_request 解析并核对图集标题、页号和总数。预载由宿主现有页数配置调度，逐页错误沿同一重试链路。原 131 页图集在 Koma 1.6.4/30 上验证第 1、3、19 和第 131 页实际出图，页表从旧 19 次请求后 429 的 8854ms 变成一次请求、505ms 成功。另一个 158 页图集页表请求一次、508ms，第 2 页出图。最低 Koma 1.5.5 的逐页接口已做源码兼容核对。独立仓本地提交 688c74a，其中包含统一制作规范。201 保留 0.1.1，已清除临时导入文件并恢复设备。未推送到公开订阅。",
+      "evidence": [
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-version-readback/layout.json",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-original-gallery-reader/hilog.txt",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-cross-page19/layout.json",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-final-page/layout.json",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-second-album-read/layout.json",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "junmeitu-010-eager-reader-paging-429-device201-20261129",
+      "at": "2026-11-29T02:54:59+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "investigation",
+      "title": "俊美图 0.1.0 在 201 复现原生阅读限速",
+      "detail": "201 的 Koma 1.6.4/30 搜索已安装俊美图并打开列表首个图集。《JK白丝姐妹花》X-025 的 get_manga 与 get_chapters 各一次原站 GET 成功。点开始阅读后 get_pages 串行读取全部 HTML 分页，连续 18 次 HTTP 200，第 19 次接收原站 HTTP 429，操作 8854ms 失败并显示网站限速。系统浏览器从同一图集详情的外部打开入口正常进入第 1 页，并通过下一页进入有第 2 页图像节点的正文。宿主的 3 次/秒规则只排队，不生成 429；当前源与固定 Keiyoushi 上游差异为详情与目录重复请求，以及在进阅读器前完整拉取全部分页。上游首屏生成页描述，后续分页 HTML/AJAX 由逐页图片请求解析。后续可利用现有 get_image_request 还原按需路径，并保留完整图集范围以及分段的实际错误。此次只定位验证。",
+      "evidence": [
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-detail/hilog.txt",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-read/hilog.txt",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-read/layout.json",
+        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-browser-next-page/layout.json",
+        "https://github.com/keiyoushi/extensions-source/blob/c09b174459c037c62292e4e7a929a0cd59430bc4/src/all/junmeitu/src/eu/kanade/tachiyomi/extension/all/junmeitu/Junmeitu.kt"
+      ]
+    },
+    {
+      "id": "miwumh-work-webview-compatible-ua-device201-20261129",
+      "at": "2026-11-29T04:46:28+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "迷雾 0.1.6 同源作品网页沿用 Android 兼容 UA 后复验通过",
+      "detail": "撤回使用原始 ArkWeb UA 的本机迷雾 0.1.7 方案，201 回装并读回正式源 0.1.6。Koma 开发签名 1.6.4 候选复用原有验证 UA 派生方法，在同一书源声明的精确验证 origin 启动普通作品网页时使用含 Android 10 的兼容 UA；无新增接口、站点特判或授权。201 从普通书源入口复现首次主站检查并正常完成，日志确认验证 UA 与 ArkWeb 原始值不同、含 Android 标记。随后《WEAKNESS》和《野百合與紫羅蘭》从原生详情依次打开官网页面，第二部退回重开，三次均直接显示作品且日志记录 Android 兼容 UA。原生阅读的 t1.bakamh.de 照旧独立验证，通过现有完成并重试后显示 1/77 正文。此为本机候选 App 验证，公开 App 不变。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/restore016-version-confirmed/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-install-main-app/run-metadata.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-source-open/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-1-web/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-1-web/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-2-web/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-2-reopen/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-reader-complete-request/hilog.txt"
+      ]
+    },
+    {
+      "id": "source-arkweb-original-ua-audit-20261129",
+      "at": "2026-11-29T04:39:00+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "investigation",
+      "title": "正式索引有两处原始 ArkWeb UA 声明",
+      "detail": "对照源仓远端主分支 cb87b0e、236 项正式索引及公开包清单和 SHA-256，只有巴卡 0.1.4 的 https://bakamh.com（ed3933e）和漫画屋 0.1.17 的 https://www.mhua5.com（8373e5d、dc204a1）声明 systemWebAgentOrigins。迷雾正式 0.1.6 没有该声明；只在本机试过的 0.1.7 已撤回。书源制作规范禁止使用原始 UA，打包器拒绝该字段；去掉声明的巴卡 0.1.5 与漫画屋 0.1.18 已生成，包清单除声明和版本外与正式版一致。两候选尚未经各自的真机路径核验或发布。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
+        "https://github.com/honjow/koma-sources/commit/ed3933ed07b477ff1d87a6ef548410a8e8e5f74c",
+        "https://github.com/honjow/koma-sources/commit/dc204a1c3475cbab59dafa17d45d6ae1d005b5e9",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/raw-ua-published-audit/index.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/raw-ua-published-audit/old-policy-rejected.log",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/android-compatible-source-policy-validation.log"
+      ]
+    },
+    {
+      "id": "miwumh-work-webview-repeat-device201-20261129",
+      "at": "2026-11-29T04:16:00+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "201 复现迷雾从两部作品详情打开网页重复验证",
+      "detail": "201 的 Koma 1.6.4/30、迷雾 0.1.6 保留已有登录。通过 miwumh.com 的书源验证进入目录，打开《WEAKNESS》详情，再点右上角网页，此时同一主站重新要求验证。完成网页验证并返回后，原生《野百合與紫羅蘭》详情先提示请求未通过并再次弹验证；原生详情成功加载后，其右上角网页再次出现 Cloudflare 挑战。完成网页验证后退回同一部原生详情，立即点右上角重开，直接显示原站作品。复现范围是原生书源请求与普通网页交替使用。结合发布版源码，两入口的 ArkWeb UA 确认不同；本轮未切换 UA 做对照，未确认它是唯一触发因素。已有 App 和书源未改，201 已恢复原前台与 10 秒灭屏设置，确认休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/verified-catalogue/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-a-web/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/settle-a-verified-ui/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-web-detail-ready/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-web/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/settle-b-verified-ui/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-reopen/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "miwumh-work-webview-repeat-challenge-20261129",
+      "at": "2026-11-29T04:01:59+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "investigation",
+      "title": "核对迷雾作品页 WebView 重复验证的两套 UA",
+      "detail": "用户反馈从不同作品详情右上角打开 WebView 反复触发 CF。正式 0.1.6 的作品地址与登录地址均在 miwumh.com。Koma 1.6.4 及当前源码中，验证半模态使用从 ArkWeb 派生并在平台标记追加 Android 10 的 UA，普通作品页使用 ArkWeb 原始 UA，未读取同源已验证会话的 UA。历史 201 的普通作品网页主文档实际返回 403，布局显示 Cloudflare 真人验证；验证页日志记录 UA 与原始 UA 不同。两套 UA 已确认。本次未操作用户设备，未验证该设备普通网页连续完成挑战后的 Cookie 状态，不能认定是每次复验的唯一原因。此前 17 部抽样覆盖原生阅读，从详情打开普通网页反复验证是独立路径。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-ordinary-website-reference/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-ordinary-website-reference/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-source-catalogue-entry/hilog.txt"
+      ]
+    },
+    {
+      "id": "miwumh-016-public-delivery-20261129",
+      "at": "2026-11-29T01:57:59+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "delivery",
+      "title": "迷雾漫画 0.1.6 独立提交已推送",
+      "detail": "经用户授权发布。移除已通过验收的候选限制，维持最低 Koma 1.6.1，本地打出的可安装包与 201 真机验收包整包 SHA-256 完全相同。独立源仓 ec30cab 相对当时远端主分支只增加迷雾漫画及登记项，已快进推送；原本在构建的主分支变更保留于发布基线。CI 46173189385 正在执行，正式索引及公开包等待读回。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/commit/ec30cab696413f094e18882586d69f2bac79a626",
+        "https://github.com/honjow/koma-sources/actions/runs/46173189385",
+        ".hvigor/outputs/miwumh-source/miwumh-0.1.6-device201-sample.md"
+      ]
+    },
+    {
+      "id": "miwumh-016-device201-stratified-reading-sample-20261129",
+      "at": "2026-11-29T01:14:03+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "201 扩大迷雾漫画 0.1.6 抽样至 17 部 19 话",
+      "detail": "核查实际详情封面与目录，进入首话及非首话，沿分页与条漫滚动看后续图。《墮落城市》第 45 话读到第 5 页并切到第 46 话；《喵來的戀愛》回第 3 页，《斯德哥尔摩症候群》回第 5 页。《Show me your bust》第 53 话复查首图，读取可见解码状态，并实际滚到第 7 页。周榜主站验证完成后自动收起，另读两部。扩大抽样期间图域授权没有重复弹出。17 部 19 话均有实读证据，结论限本次账号、设备与样本。201 原灭屏策略已恢复，App 及书源候选留机。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/miwumh-0.1.6-device201-sample.md",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-10432-reloaded-first-page/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-3031-next-chapter-settled/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-week-rank-settled/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-201-handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "miwumh-cdn-original-image-grant-016-20261129",
+      "at": "2026-11-29T00:39:22+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "迷雾 0.1.6 图域独立验证后恢复原生正文",
+      "detail": "201 系统浏览器直接打开《吞噬暗夜》第 1 话的真实首图，t1.bakamh.de 单独要求验证，点击后显示该图。这解释了只验证主站仍取不到正文的复现。迷雾 0.1.6 为图域使用现有 Web HTTP 与独立原点授权。章节用第一张真实 CDN 图的拒绝地址进入既有阅读验证。201 由操作者点击图域确认，清晰记录验证自动收起并重试，正文 Web HTTP 200、实际图片显示。两部原失败作品各翻到第 3 页，第二部沿用有效会话无重复验证，退出后继续阅读回第 3 页。正文修复限书源，使用设备原 App 候选 9571273745d4。验证完成后保留 0.1.6 和现有账号，恢复原 120 秒灭屏策略，删除临时导入文件。未发布。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-cdn-system-browser-after-direct-check/layout.json",
+        ".hvigor/outputs/miwumh-account-cover/source-build-016.log",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-installed-code-check/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-enter-original-reader-cdn-challenge/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-complete-cdn-verify-and-render/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-night-reader-advance-pages/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-reuses-cdn-session/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-reader-advance-pages/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-resume-confirmed/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-successful-handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "miwumh-013-014-real-reader-verification-20261129",
+      "at": "2026-11-29T00:19:45+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "201 实机验证两版迷雾正文并对照官网 CDN",
+      "detail": "重新打开过期验证页并完成真人确认，原生列表、搜索及详情均正常。0.1.3 在《吞噬暗夜》第 1 话 133 页及《喵來的戀愛》第 1 话 228 页均发出新版图片请求，首图与预载返回 CDN 403、challenge_required。201 的普通 WebView 打开《吞噬暗夜》第 1 话，顶部图有内容，继续滚动后连续三处显示加载失败。Edge 刷新时禁用缓存，看到同章实际正文首图 HTTP 200、image/jpeg、h2，未命中磁盘缓存或 Service Worker；公开请求仅发送 miwumh.com 原点作为 Referer。0.1.4 对齐该字段，验证实际 WASM 请求后导入 201，主站通过，重测两部作品第 1 话正文仍 403。保留 0.1.4 候选及账号，未改 App 或发布书源。已恢复 201 原灭屏策略并清理导入文件。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-verify-and-return-to-native/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-night-reader-decoding/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-cat-reader-decoding/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-website-continues-original-reading/layout.json",
+        ".hvigor/outputs/miwumh-account-cover/edge-cdn-comparison-20261129.json",
+        ".hvigor/outputs/miwumh-account-cover/source-build-014.log",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-import-and-version-check/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-read-night-real/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-read-cat-real/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-verify-session-handback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "miwumh-native-cdn-image-policy-013-20261128",
+      "at": "2026-11-28T23:47:26+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "implementation",
+      "title": "迷雾正文复用巴卡已验的同图域图片请求",
+      "detail": "已核巴卡 e4b2f2a 和正式 0.1.2：原 t1.bakamh.de 首图 403 已通过 SDK 普通图片请求、独立 HTTP Cookie 罐及限速修复。迷雾 0.1.3 的同一图域改用 SDK ImageHeaders、章节实际 Referer 和原生 BodyRef，单独限制该 CDN 每秒两个请求。主站封面仍走原网页授权。现有 App 无需增加接口。已执行候选 WASM，确认正确选路、图片交付、旧能力兼容、错误文档和 403 分类。201 已读回 0.1.3，新版打开主站仍要求真人确认，尚未进入章节验证候选正文。已保留官网确认页和已安装候选，删除临时包，读回原 120 秒灭屏策略。",
+      "evidence": [
+        ".hvigor/outputs/bakamh-client-parity-20261124/client012-final-result.md",
+        ".hvigor/outputs/miwumh-account-cover/source-build-013.log",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-import-readback/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-manual-site-session-recheck/layout.json"
+      ]
+    },
+    {
+      "id": "miwumh-chapter-comments-012-201-20261128",
+      "at": "2026-11-28T23:27:28+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "201 核对迷雾账号、章名和评论入口，确认正文图域 403",
+      "detail": "登录后列表和详情封面可见，头像打开原站账号设置，官网菜单可见退出登录。0.1.2 保留作品及章节身份，改取章节文字链接，并复用公共只读评论协议。201 读回 0.1.2，《喵來的戀愛》显示第 47 话和第 46 话，《吞噬暗夜》目录显示第 55 话和第 54 话。前者的作品评论及第 47 话评论均显示暂无评论，真实留言和分页未验。两部作品的起始章分别取得 228 和 133 张图的页表，首图和预载请求均收到 t1.bakamh.de 403。《吞噬暗夜》同章节的 Edge 原站首图可显示，App 阅读尚未恢复。候选未加入公开索引。账号入口是公共 App 改动，章名和评论由独立书源实现。201 保留登录，删除临时导入文件，恢复 120 秒默认灭屏超时并释租。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-account-cover/source-build-012.log",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-confirm-012/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-signed-in-avatar-opens-user-settings/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-random-live-detail/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-work-comments-settled/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-chapter-comments-settled/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-work10482-reader-first-page/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-original-work-confirmed/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-original-work-reader-replay/hilog.txt",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-final-return-and-cleanup/run-metadata.json"
+      ]
+    },
+    {
+      "id": "miwumh-account-cover-011-201-20261128",
+      "at": "2026-11-28T22:52:31+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "转 201 实测迷雾账号入口并进入官网安全验证",
+      "detail": "按用户指示改用 201，覆盖安装同一 HAP 9571273745d4 并通过本地文件安装迷雾 0.1.1。头像进入账号半模态，底部为「完成」且未显示旧登录提示。点叉后回到源页，更多菜单无重复登录。报错按钮「网页验证」打开共享半模态，底部为「完成并重试」。官网仍停在安全验证，保留账号页面供用户本人继续。已恢复原 120 秒默认电源策略，删除本轮临时包并释放 201。封面、详情、正文与实际登录后账号页仍需真机观察。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-miwumh-installed-version/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-open-manual-web-verification/layout.json",
+        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-miwumh-account-human-handoff"
+      ]
+    },
+    {
+      "id": "miwumh-account-cover-011-20261128",
+      "at": "2026-11-28T22:46:14+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "implementation",
+      "title": "区分账号页与网页验证，修正迷雾同站图片路径",
+      "detail": "已登录时原头像仍强制显示登录提示，且同站封面被送到不携带网页会话的公开图片路径。官网实际核对用户设置地址，登录时打开设置，游客由网站返回带登录表单的首页。公共 App 将主动管理与被登录要求打断区分，账号页用完成，报错入口用网页验证。迷雾 0.1.1 通过现有 get_image_request 和同源 Web 会话交付图片，第三方 CDN 正文仍返回普通图片请求。237 安装 App 候选 9571273745d4，导入并读回 0.1.1；账号半模态显示「完成」，打开官网时触发真人验证。临时导入文件删除，超时恢复并释租，等待真人验证后验收图片和账号落点。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-account-cover/source-build.log",
+        ".hvigor/outputs/miwumh-account-cover/body-and-session-tests.log",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/miwumh-011-avatar-actual-account/layout.json",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/miwumh-011-cf-handoff-state/layout.json"
+      ]
+    },
+    {
+      "id": "source-web-entry-miwumh-237-20261128",
+      "at": "2026-11-28T22:19:07+08:00",
+      "itemId": "SOURCE_WEB_SESSION",
+      "kind": "validation",
+      "title": "237 实测迷雾漫画的登录入口、手动验证和正文回流",
+      "detail": "覆盖安装已签名 1.6.4 调试 HAP（SHA-256 98c70e7f4dfbed3402346a888c41fb5e0cbdf629d9aaff897f7370f825dff77a），保留迷雾 0.1.0 和原站登录。点头像显示网页登录提示，关闭回到原生列表，更多菜单只见普通网页和列表样式。两次从书源管理断开仅迷雾在 Koma 的会话授权，均实际触发站点验证失败。一次手动打开报错按钮，另一次关闭自动验证后由头像打开登录，两次点完成均收起半模态并重新加载原生作品列表。进入同事換換愛详情、章节和阅读器，实见 1/146 正文。官网右上菜单已核对有退出登录，保留现有登录，未重输凭据或重做真人确认。归还时原生列表可用，原 10000ms 超时已读回，租约已释放。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/avatar-login-sheet-visible",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/manual-403-completion-return",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/avatar-login-submit-reloads-source",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/post-login-work-and-reader",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/verify-final-catalogue-and-power"
+      ]
+    },
+    {
+      "id": "source-web-entry-login-guidance-20261128",
+      "at": "2026-11-28T21:53:35+08:00",
+      "itemId": "SOURCE_WEB_SESSION",
+      "kind": "implementation",
+      "title": "统一书源网页登录和手动验证，直接提示登录步骤",
+      "detail": "浏览和单源搜索通过账号按钮进入声明的网页登录，移除同屏重复的「网页验证 / 登录」菜单。登录半模态显示「请在下方网页登录，登录后点『完成并重试』」，手动处理 403 使用同一套原生半模态。普通作品网页继续独立浏览。针对性验证覆盖入口去重、手动验证路由、自动验证就绪与登录不自动结束，调试 HAP 已构建。237 登录现场保留，新的半模态与迷雾漫画的实际登录回流仍待真机验收。源仓切换期间迷雾候选源码保存在 d1d9bae 的 stash，已另存只包含该源的补丁；候选包与上机哈希一致。",
+      "evidence": [
+        ".hvigor/outputs/source-web-entry/build.log",
+        ".hvigor/outputs/source-web-entry/test-sessions.log",
+        ".hvigor/outputs/miwumh-source/miwumh-0.1.0-source.patch"
+      ]
+    },
+    {
+      "id": "miwumh-web-login-handoff-20261128",
+      "at": "2026-11-28T21:38:50+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "validation",
+      "title": "迷雾漫画候选已装到 237，进入原站真人确认",
+      "detail": "通过本地文件选择器导入迷雾漫画 0.1.0，读回独立源 ID、版本、官网页面登录声明及实际图标。正常进入浏览后，请求命中 Cloudflare，Koma 弹出的 miwumh.com 网页显示「请验证您是真人」。状态保留供用户亲自完成真人确认和官网登录。临时导入文件已删除，10 秒超时已恢复，237 租约已释放。确认账号登录成功后直接接续该页面，避免重装导致会话变化。",
+      "evidence": [
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/source-card/screen.png",
+        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/manual-login-handoff/layout.json",
+        ".hvigor/outputs/miwumh-source/package/sources/miwumh/miwumh-0.1.0.koma"
+      ]
+    },
+    {
+      "id": "miwumh-independent-source-20261128",
+      "at": "2026-11-28T21:35:45+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "implementation",
+      "title": "接入迷雾漫画独立源及原站网页登录",
+      "detail": "以 miwumh.com 的真实站点数据实现。Edge 已登录页面核对新作、搜索专用卡片、排行榜、数字作品 ID、原站章序和样本章节 19 张正文，保留图源真实路径及图片参数。采用独立源 ID，复用已发布的同源 Web 登录和网页会话，最低 Koma 1.6.1。官网 32 像素站点图标与 130×40 导航字标已取得和检查。待 237 验证实际网页登录及登录后的 Koma 应用路径，候选暂不进入公开索引。",
+      "evidence": [
+        "https://miwumh.com/",
+        "https://miwumh.com/new-manhwa/",
+        "https://miwumh.com/rankings/",
+        ".hvigor/outputs/miwumh-source/brand-contact-sheet.png"
+      ]
+    },
+    {
+      "id": "bakamh-miwumh-guest-check-20261128",
+      "at": "2026-11-28T21:10:35+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "verification",
+      "title": "核实迷雾漫画的游客可见范围与巴卡旧入口",
+      "detail": "本机浏览器实际进入 MIWU迷雾漫画。未登录时，首页及韩漫分类显示未找到任何内容，排行榜暂无数据。网页登录表单支持用户名或邮箱加密码，仍有旧巴卡使用过的 form-login 和 mkjp 标记。新站发布页链接和替换域名后的旧站作品样本均显示页面未找到；未取得登录后的目录、正文或跨域作品身份映射。巴卡原域 bakamh.com 在浏览器显示 Cloudflare 522，原官方发布页仍为告别页，无新域公告。Keiyoushi 与 Koma 源均仍指向原站。来源同一性及登录是否为完整目录的前置条件仍待确认，未改变现有书源配置。",
+      "evidence": [
+        "https://miwumh.com/",
+        "https://miwumh.com/zh-manhwa/",
+        "https://miwumh.com/rankings/",
+        "https://bakamh.app/",
+        "https://github.com/keiyoushi/extensions-source/blob/main/src/zh/bakamh/build.gradle.kts"
+      ]
+    },
+    {
+      "id": "bakamh-014-official-site-farewell-20261126",
+      "at": "2026-11-26T13:08:05+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "verification",
+      "title": "核对巴卡原站告别页，当前无可用官方替换入口",
+      "detail": "旧官网存档的「发布页」指向 bakamh.app。237 系统浏览器和本机均打开该地址的告别页，bakamh.xyz 返回相同页面，两者均未提供新入口。Keiyoushi 主线仍指向 bakamh.com，并已采用与 Koma 一致的章节容器及日期节点。237 的原站在通过网页验证后返回 522，源内重试及已知作品链接仍无法获取内容。本轮按源站停服处理，原包和宿主代码均未改动。",
+      "evidence": [
+        "https://bakamh.app/",
+        ".hvigor/outputs/source-brand-review-20261119/dedup-18/archived-bakamh.com",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/diagnosis-official-announcement/screen.png",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-landing/run-metadata.json",
+        "https://github.com/keiyoushi/extensions-source/tree/main/src/zh/bakamh"
+      ]
+    },
+    {
+      "id": "bakamh-014-verified-then-origin-timeout-20261126",
+      "at": "2026-11-26T12:47:09+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "verification",
+      "title": "巴卡 0.1.4 在 237 完成真人确认，回站请求仍失败",
+      "detail": "Koma 1.6.2 的验证页勾选真人后明确显示验证成功。随后同一 WebView 的主页面返回 Cloudflare 522，刷新时仍显示 522。手动完成后 Koma 收起验证页并重试，热门返回 403。关键词搜索的网页会话 POST 超时，已知作品链接的 GET 附带验证会话并完成 TLS，但 15 秒内收不到首字节。正文入口本次无法抵达。",
+      "evidence": [
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-check-box/layout.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-landing/screen.png",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-native-result/layout.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-search-result/run-metadata.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-direct-result/run-metadata.json"
+      ]
+    },
+    {
+      "id": "bakamh-014-public-device-check-20261126",
+      "at": "2026-11-26T12:31:00+08:00",
+      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
+      "kind": "verification",
+      "title": "巴卡 0.1.4 正式包已核，237 热门和搜索触发网页验证",
+      "detail": "校对正式 0.1.3 和 0.1.4 的包、索引及 WASM 运行结果，本次只更新站点简介与版本号，最低 Koma 仍为 1.6.1。237（Koma 1.6.2）从正式包导入 0.1.4，已读回新版本及简介。热门列表和搜索均提示站点验证未通过，搜索时原站 Cloudflare 要求人工确认。详情和正文未抵达。",
+      "evidence": [
+        ".hvigor/outputs/bakamh-014-check-20261126/package-comparison.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/published-wasm-comparison.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/restore-baka-incognito/layout.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/bakamh-browse/layout.json",
+        ".hvigor/outputs/bakamh-014-check-20261126/237/bakamh-search/layout.json",
+        "https://github.com/honjow/koma-sources/releases/tag/sources-a6334fa34576f22b5d8bcc3a3abafdd428769041"
+      ]
+    },
     {
       "id": "library-local-remove-197-20261129",
       "at": "2026-11-29T04:04:10+08:00",
