@@ -18,14 +18,14 @@ export interface AppearancePreferences {
   accentColor: string
 }
 
-const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
-const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
-const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
-const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
-const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
-const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
+export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
+export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
+export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
+export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
+export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
+export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
 const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
-const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
+export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
 
 export const DEFAULT_APPEARANCE_PREFERENCES: AppearancePreferences = {
   accentColor: 'emerald',

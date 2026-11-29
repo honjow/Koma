@@ -60,16 +60,16 @@ import {
 } from '../remote/OpdsParser'
 import { OpdsVersion } from '../remote/OpdsModels'
 
-const REMOTE_SERVER_STORE_NAME: string = 'koma_remote_servers_v1'
+export const REMOTE_SERVER_STORE_NAME: string = 'koma_remote_servers_v1'
 export const REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY: string = 'server.endpoint-identities'
-const KOMGA_SERVER_KEY: string = 'komga.server'
-const KOMGA_CREDENTIAL_KEY: string = 'komga.credential'
-const KAVITA_SERVER_KEY: string = 'kavita.server'
-const KAVITA_CREDENTIAL_KEY: string = 'kavita.credential'
-const WEBDAV_SERVER_KEY: string = 'webdav.server'
-const WEBDAV_CREDENTIAL_KEY: string = 'webdav.credential'
-const OPDS_SERVER_KEY: string = 'opds.server'
-const OPDS_CREDENTIAL_KEY: string = 'opds.credential'
+export const KOMGA_SERVER_KEY: string = 'komga.server'
+export const KOMGA_CREDENTIAL_KEY: string = 'komga.credential'
+export const KAVITA_SERVER_KEY: string = 'kavita.server'
+export const KAVITA_CREDENTIAL_KEY: string = 'kavita.credential'
+export const WEBDAV_SERVER_KEY: string = 'webdav.server'
+export const WEBDAV_CREDENTIAL_KEY: string = 'webdav.credential'
+export const OPDS_SERVER_KEY: string = 'opds.server'
+export const OPDS_CREDENTIAL_KEY: string = 'opds.credential'
 const DEFAULT_KOMGA_CREDENTIAL_REF: string = 'komga-default-credential'
 const DEFAULT_KAVITA_CREDENTIAL_REF: string = 'kavita-default-credential'
 const DEFAULT_WEBDAV_CREDENTIAL_REF: string = 'webdav-default-credential'
@@ -285,6 +285,9 @@ function remoteCredentialFailureCode(error: Object): string {
   return businessError.code === undefined ? 'unknown' : `${businessError.code}`
 }
 
+const REMOTE_SERVER_CONNECT_TIMEOUT_MS: number = 30000
+const REMOTE_SERVER_READ_TIMEOUT_MS: number = 60000
+
 export class HarmonyHttpAdapter implements KomgaHttpAdapter {
   async request(request: KomgaHttpRequest): Promise<KomgaHttpResponse> {
     const httpRequest = http.createHttp()
@@ -297,8 +300,8 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false,
         header: komgaHeadersToHttpHeaderObject(request.headers),
-        readTimeout: 60000,
-        connectTimeout: 30000,
+        readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
+        connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
       })
       const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
       console.info(`[Komga] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
@@ -327,8 +330,8 @@ export class KavitaHarmonyHttpAdapter implements KavitaHttpAdapter {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false,
         header: kavitaHeadersToHttpHeaderObject(request.headers),
-        readTimeout: 60000,
-        connectTimeout: 30000,
+        readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
+        connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
       })
       const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
       console.info(`[Kavita] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
@@ -358,8 +361,8 @@ export class WebDavHarmonyHttpAdapter implements WebDavHttpAdapter {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false,
         header: webDavHeadersToHttpHeaderObject(request.headers),
-        readTimeout: 60000,
-        connectTimeout: 30000,
+        readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
+        connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
       }
       const response = await httpRequest.request(request.url, options)
       const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
@@ -388,8 +391,8 @@ export class OpdsHarmonyHttpAdapter implements OpdsHttpAdapter {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false,
         header: opdsHeadersToHttpHeaderObject(request.headers),
-        readTimeout: 60000,
-        connectTimeout: 30000,
+        readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
+        connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
       })
       const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
       const headerObject = response.header as Record<string, Object>

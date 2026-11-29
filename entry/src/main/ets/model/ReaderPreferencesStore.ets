@@ -242,24 +242,38 @@ export function normalizeReaderColumnMode(value: string): ReaderColumnMode {
   return value === 'even_left' ? 'even_left' : 'odd_left'
 }
 
+// Presets are the menu choices. Reading saved values still accepts every integer in range.
+const READER_AUTO_PAGE_MIN_SECONDS: number = 1
+const READER_AUTO_PAGE_MAX_SECONDS: number = 60
+const READER_PRELOAD_MIN_PAGES: number = 0
+const READER_PRELOAD_MAX_PAGES: number = 5
+export const READER_AUTO_PAGE_SECONDS_OPTIONS: number[] = [
+  READER_AUTO_PAGE_MIN_SECONDS, 2, 3, 5, 8, 10, 15, 30, READER_AUTO_PAGE_MAX_SECONDS,
+]
+export const READER_PRELOAD_PAGE_OPTIONS: number[] = [
+  READER_PRELOAD_MIN_PAGES, 1, 2, 3, 4, READER_PRELOAD_MAX_PAGES,
+]
+
+export function clampReaderAutoPageSeconds(value: number): number {
+  return Math.max(READER_AUTO_PAGE_MIN_SECONDS, Math.min(READER_AUTO_PAGE_MAX_SECONDS, Math.round(value)))
+}
+
 export function normalizeReaderAutoPageSeconds(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 3
-  }
-  return Math.max(1, Math.min(60, Math.round(value)))
+  return Number.isFinite(value) ? clampReaderAutoPageSeconds(value) : DEFAULT_READER_PREFERENCES.autoPageSeconds
 }
 
 /** Native double-tap defaults to 300 ms; shorter choices reduce single-tap latency. */
 export const READER_DOUBLE_TAP_INTERVALS: number[] = [150, 200, 250, 300, 400, 500]
 export function normalizeReaderDoubleTapIntervalMs(value: number): number {
-  return READER_DOUBLE_TAP_INTERVALS.includes(value) ? value : 300
+  return READER_DOUBLE_TAP_INTERVALS.includes(value) ? value : DEFAULT_READER_PREFERENCES.doubleTapIntervalMs
+}
+
+export function clampReaderPreloadPages(value: number): number {
+  return Math.max(READER_PRELOAD_MIN_PAGES, Math.min(READER_PRELOAD_MAX_PAGES, Math.round(value)))
 }
 
 export function normalizeReaderPreloadPages(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 2
-  }
-  return Math.max(0, Math.min(5, Math.round(value)))
+  return Number.isFinite(value) ? clampReaderPreloadPages(value) : DEFAULT_READER_PREFERENCES.preloadPages
 }
 
 export function normalizeReaderPageGapMode(value: string): ReaderPageGapMode {

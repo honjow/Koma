@@ -244,6 +244,8 @@ async function verifyRoundTrip() {
   ports['./MigratedPreferenceRecords'] = evaluate(read('model/MigratedPreferenceRecords.ets'), ports)
   ports['./LibraryGridPreferences'] = evaluate(read('model/LibraryGridPreferences.ets'), ports)
   ports['./DownloadFormatPreferences'] = evaluate(read('model/DownloadFormatPreferences.ets'), ports)
+  ports['../state/AppearanceState'] = evaluate(read('state/AppearanceState.ets'), ports)
+  ports['./AppearancePreferencesStore'] = evaluate(read('model/AppearancePreferencesStore.ets'), ports)
   const backup = evaluate(read(applicationSettingsModule) + '\nexport { PORTABLE_FIELDS }', ports)
   const count = checkInventory(backup.PORTABLE_FIELDS)
   const valuesForStore = {}
@@ -571,7 +573,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       async saveForBackupRestore(value) { restoredReader = value }
       async restoreBannerOverrides(value) { restoredBanners = value }
     } },
-    './RemoteServerStore': { REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY: 'server.endpoint-identities',
+    './RemoteServerStore': { ...evaluate(read('model/RemoteServerStore.ets'), {}),
       parseRemoteServerEndpointIdentities: () => [], rememberRemoteServerEndpointIdentity() {},
       RemoteServerStore: class { async exportConfiguration() { return serverConfig } } },
     './TrackerModels': {
