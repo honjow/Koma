@@ -1,21 +1,23 @@
+import {
+  ZIP_END_SIGNATURE, ZIP_CENTRAL_HEADER_SIGNATURE,
+  ZIP_END_MIN_BYTES, ZIP_MAX_COMMENT_BYTES,
+  ZIP_END_ENTRY_COUNT_OFFSET, ZIP_END_CENTRAL_SIZE_OFFSET,
+  ZIP_END_CENTRAL_OFFSET, ZIP_CENTRAL_FIXED_BYTES,
+  ZIP_CENTRAL_UNCOMPRESSED_SIZE_OFFSET, ZIP_CENTRAL_NAME_LENGTH_OFFSET,
+  ZIP_CENTRAL_EXTRA_LENGTH_OFFSET, ZIP_CENTRAL_COMMENT_LENGTH_OFFSET,
+} from '../../utils/ZipRecordLayout'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { zlib } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import {
+  MAX_EXPORT_ARCHIVE_BYTES, MAX_EXPORT_JSON_BYTES, MAX_EXPORT_TEXT_BYTES,
   MANGA_TRANSLATOR_UI_EXPORT_JSON_ENTRY,
   MANGA_TRANSLATOR_UI_EXPORT_TEXT_ENTRY,
 } from './MangaTranslatorUiSidecarProtocol'
 
 const ZIP_LOCAL_HEADER_SIGNATURE: number = 0x04034b50
-const ZIP_CENTRAL_HEADER_SIGNATURE: number = 0x02014b50
-const ZIP_END_SIGNATURE: number = 0x06054b50
-const ZIP_END_MIN_BYTES: number = 22
-const ZIP_MAX_COMMENT_BYTES: number = 0xffff
-const MAX_EXPORT_ARCHIVE_BYTES: number = 6 * 1024 * 1024
-const MAX_EXPORT_JSON_BYTES: number = 4 * 1024 * 1024
-const MAX_EXPORT_TEXT_BYTES: number = 1024 * 1024
 const MAX_COMPRESSION_RATIO: number = 100
 const SIDECAR_ARCHIVE_CACHE_DIR: string = 'manga-translator-ui-archive'
 
@@ -92,9 +94,9 @@ export class MangaTranslatorUiSidecarArchive {
     const diskNumber: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + 4)
     const centralDisk: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + 6)
     const entriesOnDisk: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + 8)
-    const totalEntries: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + 10)
-    const centralBytes: number = MangaTranslatorUiSidecarArchive.u32(archive, endOffset + 12)
-    const centralOffset: number = MangaTranslatorUiSidecarArchive.u32(archive, endOffset + 16)
+    const totalEntries: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + ZIP_END_ENTRY_COUNT_OFFSET)
+    const centralBytes: number = MangaTranslatorUiSidecarArchive.u32(archive, endOffset + ZIP_END_CENTRAL_SIZE_OFFSET)
+    const centralOffset: number = MangaTranslatorUiSidecarArchive.u32(archive, endOffset + ZIP_END_CENTRAL_OFFSET)
     const commentBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, endOffset + 20)
     if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== 2 || totalEntries !== 2 ||
       commentBytes !== 0 || centralOffset + centralBytes !== endOffset) {
@@ -106,10 +108,10 @@ export class MangaTranslatorUiSidecarArchive {
     for (let index: number = 0; index < totalEntries; index++) {
       const entry: SidecarZipEntry = MangaTranslatorUiSidecarArchive.centralEntry(archive, offset)
       entries.push(entry)
-      const nameBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 28)
-      const extraBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 30)
-      const entryCommentBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 32)
-      offset += 46 + nameBytes + extraBytes + entryCommentBytes
+      const nameBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_NAME_LENGTH_OFFSET)
+      const extraBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_EXTRA_LENGTH_OFFSET)
+      const entryCommentBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_COMMENT_LENGTH_OFFSET)
+      offset += ZIP_CENTRAL_FIXED_BYTES + nameBytes + extraBytes + entryCommentBytes
     }
     if (offset !== endOffset) {
       throw new Error('Manga translator UI export central directory is invalid')
@@ -126,7 +128,7 @@ export class MangaTranslatorUiSidecarArchive {
   }
 
   private static centralEntry(archive: Uint8Array, offset: number): SidecarZipEntry {
-    MangaTranslatorUiSidecarArchive.requireRange(archive, offset, 46)
+    MangaTranslatorUiSidecarArchive.requireRange(archive, offset, ZIP_CENTRAL_FIXED_BYTES)
     if (MangaTranslatorUiSidecarArchive.u32(archive, offset) !== ZIP_CENTRAL_HEADER_SIGNATURE) {
       throw new Error('Manga translator UI export central header is invalid')
     }
@@ -134,18 +136,18 @@ export class MangaTranslatorUiSidecarArchive {
     entry.flags = MangaTranslatorUiSidecarArchive.u16(archive, offset + 8)
     entry.method = MangaTranslatorUiSidecarArchive.u16(archive, offset + 10)
     entry.compressedBytes = MangaTranslatorUiSidecarArchive.u32(archive, offset + 20)
-    entry.uncompressedBytes = MangaTranslatorUiSidecarArchive.u32(archive, offset + 24)
-    const nameBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 28)
-    const extraBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 30)
-    const commentBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 32)
+    entry.uncompressedBytes = MangaTranslatorUiSidecarArchive.u32(archive, offset + ZIP_CENTRAL_UNCOMPRESSED_SIZE_OFFSET)
+    const nameBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_NAME_LENGTH_OFFSET)
+    const extraBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_EXTRA_LENGTH_OFFSET)
+    const commentBytes: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + ZIP_CENTRAL_COMMENT_LENGTH_OFFSET)
     const diskStart: number = MangaTranslatorUiSidecarArchive.u16(archive, offset + 34)
     entry.localHeaderOffset = MangaTranslatorUiSidecarArchive.u32(archive, offset + 42)
     MangaTranslatorUiSidecarArchive.requireRange(
       archive,
-      offset + 46,
+      offset + ZIP_CENTRAL_FIXED_BYTES,
       nameBytes + extraBytes + commentBytes,
     )
-    entry.name = MangaTranslatorUiSidecarArchive.ascii(archive, offset + 46, nameBytes)
+    entry.name = MangaTranslatorUiSidecarArchive.ascii(archive, offset + ZIP_CENTRAL_FIXED_BYTES, nameBytes)
     const maxBytes: number = entry.name === MANGA_TRANSLATOR_UI_EXPORT_JSON_ENTRY ?
       MAX_EXPORT_JSON_BYTES : MAX_EXPORT_TEXT_BYTES
     if ((entry.flags & ~0x0800) !== 0 || (entry.method !== 0 && entry.method !== 8) ||

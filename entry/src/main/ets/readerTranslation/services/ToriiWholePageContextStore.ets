@@ -7,7 +7,7 @@ import { CacheStat } from './CacheStat'
 
 const TORII_CONTEXT_RECORD_VERSION: number = 1
 const TORII_CONTEXT_CACHE_DIR: string = 'comic-torii-context'
-const MAX_TORII_CONTEXT_CHARS: number = 10000
+export const MAX_TORII_CONTEXT_CHARS: number = 10000
 const MAX_TORII_CONTEXT_RECORD_CHARS: number = 16 * 1024
 const MAX_TORII_CONTEXT_RECORDS: number = 128
 
