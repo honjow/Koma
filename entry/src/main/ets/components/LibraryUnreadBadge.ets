@@ -6,6 +6,8 @@ import { coverMainColor } from '../model/CoverMainColor'
 const BADGE_SIZE: number = 20
 const BADGE_LABEL_HORIZONTAL_PADDING: number = 12
 const BADGE_BACKGROUND_OPACITY: number = 0.8
+const BADGE_SHADOW_RADIUS: number = 5
+const BADGE_SHADOW_COLOR: ResourceColor = '#99000000'
 export const BADGE_INSET: number = 4
 export const UNREAD_BADGE_BLUR_RADIUS: number = 10
 // The shelf defaults to a translucent surface. Retain the tested, cropped
@@ -22,6 +24,40 @@ export function badgeBackdropWidth(count: number, context: UIContext): number {
   const textWidth = context.getMeasureUtils().measureText({ textContent: `${count}`,
     fontSize: `${ThemeConstants.FONT_SIZE_TAG}fp`, fontWeight: FontWeight.Medium })
   return Math.max(badgeBackdropHeight(context), context.px2vp(textWidth) + BADGE_LABEL_HORIZONTAL_PADDING)
+}
+
+function coverBadgeBackground(color: ResourceColor): ResourceColor {
+  const background = ColorMetrics.resourceColor(color)
+  return ColorMetrics.rgba(background.red, background.green, background.blue, BADGE_BACKGROUND_OPACITY).color
+}
+
+function coverBadgeShadow(context: UIContext): ShadowOptions {
+  return { radius: context.vp2px(BADGE_SHADOW_RADIUS), color: BADGE_SHADOW_COLOR, fill: false }
+}
+
+interface LibraryCategoryBadgeParams {
+  label: string
+  context: UIContext
+  marqueeStarted: boolean
+}
+
+/** Match the unread capsule's material. Category text still owns its measured width and marquee. */
+@Builder
+export function libraryCategoryBadge($$: LibraryCategoryBadgeParams) {
+  Text($$.label)
+    .height(badgeBackdropHeight($$.context))
+    .constraintSize({ minWidth: badgeBackdropHeight($$.context), maxWidth: '100%' })
+    .padding({ left: BADGE_LABEL_HORIZONTAL_PADDING / 2, right: BADGE_LABEL_HORIZONTAL_PADDING / 2 })
+    .fontSize(ThemeConstants.FONT_SIZE_TAG)
+    .fontWeight(FontWeight.Medium)
+    .fontColor(ThemeConstants.TEXT_ON_BRAND)
+    .textAlign(TextAlign.Center)
+    .maxLines(1)
+    .textOverflow({ overflow: TextOverflow.MARQUEE })
+    .marqueeOptions({ start: $$.marqueeStarted, step: 0.5, loop: -1, delay: 1000, fromStart: true, fadeout: false })
+    .backgroundColor(coverBadgeBackground(ThemeConstants.BRAND_PRIMARY))
+    .borderRadius(badgeBackdropHeight($$.context) / 2)
+    .shadow(coverBadgeShadow($$.context))
 }
 
 // Badge owns the digits, visibility and layout. Optional frosting is drawn
@@ -55,7 +91,7 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
       .borderRadius(badgeBackdropHeight($$.context) / 2)
       .clip($$.blurredCover !== undefined)
       // A centered, unfilled shadow adds contrast along the capsule edge.
-      .shadow({ radius: $$.context.vp2px(5), color: '#99000000', fill: false })
+      .shadow(coverBadgeShadow($$.context))
       .position({ x: BADGE_INSET, y: BADGE_INSET })
       .hitTestBehavior(HitTestMode.None)
       .accessibilityLevel('no')
@@ -65,7 +101,6 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
 // Shared native Badge configuration for both bookshelf cover presentations.
 export function libraryUnreadBadgeOptions(count: number | undefined, color: ResourceColor,
   coverKey: string = ''): BadgeParamWithNumber {
-  const background = ColorMetrics.resourceColor(coverMainColor(coverKey, color))
   return {
     count: count ?? 0,
     maxCount: 2147483647,
@@ -76,7 +111,7 @@ export function libraryUnreadBadgeOptions(count: number | undefined, color: Reso
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
       // Give the surface 80% opacity and keep the digits at their native opacity.
-    badgeColor: ColorMetrics.rgba(background.red, background.green, background.blue, BADGE_BACKGROUND_OPACITY).color,
+      badgeColor: coverBadgeBackground(coverMainColor(coverKey, color)),
       borderColor: color,
       borderWidth: 0,
     },

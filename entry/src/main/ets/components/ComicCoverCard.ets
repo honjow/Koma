@@ -1,4 +1,6 @@
-import { libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions } from './LibraryUnreadBadge'
+import {
+  BADGE_INSET, badgeBackdropWidth, libraryCategoryBadge, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
+} from './LibraryUnreadBadge'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { ComicCoverInfo } from '../model/ComicModels'
@@ -33,6 +35,7 @@ export struct ComicCoverCard {
   @Param accentColor: string = ''
   @Param categoryLabels: string[] = []
   @Param showCategoryLabels: boolean = true
+  @Param hasTopRightControl: boolean = false
   @Param selected: boolean = false
   @Param unreadBadgeCount: number | undefined = undefined
   @Param reuseAcrossWorks: boolean = false
@@ -79,6 +82,13 @@ export struct ComicCoverCard {
 
   private displayCategoryLabels(): string[] {
     return this.categoryLabels.length > 0 ? this.categoryLabels : (this.comic.categoryLabels ?? [])
+  }
+
+  private categoryBadgeLeftInset(): number {
+    const unread = this.unreadBadgeCount ?? this.comic.unreadChapterCount ?? 0
+    if (this.hasTopRightControl || unread <= 0) return BADGE_INSET
+    // Leave room for the native badge's actual digit width on the same row.
+    return 2 * BADGE_INSET + badgeBackdropWidth(unread, this.getUIContext())
   }
 
   private displayCoverUri(): string {
@@ -164,6 +174,22 @@ export struct ComicCoverCard {
     .hitTestBehavior(HitTestMode.None)
   }
 
+  @Builder
+  private CoverCategoryBadge() {
+    Row() {
+      libraryCategoryBadge({ label: this.displayCategoryLabels().join(' · '),
+        context: this.getUIContext(), marqueeStarted: this.categoryMarqueeStarted })
+    }
+    .width('100%')
+    .justifyContent(FlexAlign.End)
+    .padding({ left: this.categoryBadgeLeftInset(), right: BADGE_INSET })
+    // The selection check and local-work menu retain their existing hit targets.
+    .position({ left: 0, top: this.hasTopRightControl ?
+      ThemeConstants.SPACE_SM + ThemeConstants.TOUCH_TARGET_SM + BADGE_INSET : BADGE_INSET })
+    .onAppear(() => this.scheduleCategoryMarqueeStart())
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Badge(libraryUnreadBadgeOptions(this.unreadBadgeCount ?? this.comic.unreadChapterCount,
@@ -188,6 +214,7 @@ export struct ComicCoverCard {
           // image node as the source for the existing cover transition.
           if (this.titleOnCover) {
             this.CoverCaption()
+            if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) this.CoverCategoryBadge()
           }
 
           if (!this.cacheUnreadBackdrop || this.selected || !this.shouldDisplayCoverImage()) {
@@ -224,7 +251,7 @@ export struct ComicCoverCard {
         }
       }
 
-      if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) {
+      if (!this.titleOnCover && this.showCategoryLabels && this.displayCategoryLabels().length > 0) {
         Row({ space: 6 }) {
           ForEach(this.displayCategoryLabels(), (categoryLabel: string) => {
             Text(categoryLabel)
