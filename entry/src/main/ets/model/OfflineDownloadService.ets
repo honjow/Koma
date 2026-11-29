@@ -1,4 +1,4 @@
-import { loadDownloadPageConcurrency, loadDownloadSaveAsCbz } from './DownloadFormatPreferences'
+import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, loadDownloadPageConcurrency, loadDownloadSaveAsCbz } from './DownloadFormatPreferences'
 import { cleanupCompletedDownload, DOWNLOAD_CBZ_INSUFFICIENT_SPACE, finishOfflineDownload,
   isDownloadCbzSpaceError } from './OfflineDownloadCbz'
 import { parseComicZipPage } from '../import/ComicZipPage'
@@ -527,7 +527,8 @@ export class OfflineDownloadService {
       return { page: row, reused: false }
     }
     try {
-      const pageConcurrency = this.requestContext === undefined ? 1 : await loadDownloadPageConcurrency(this.requestContext)
+      const pageConcurrency = this.requestContext === undefined ?
+        DEFAULT_DOWNLOAD_PAGE_CONCURRENCY : await loadDownloadPageConcurrency(this.requestContext)
       const sourceId = JSON.stringify([manifest.sourceKind, manifest.sourceId])
       const transfers = new Map<number, Promise<OfflineDownloadPageCompletion>>()
       let nextPage = 0

@@ -28,6 +28,7 @@ import {
 } from '../model/OfflineDownloadStore'
 import { validateStoredDownloadManifestAsync } from '../model/OfflineDownloadManifestWorker'
 import {
+  DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
   hasOfflineDownloadSourceIdentity,
   OfflineDownloadQueueEntry,
   OfflineDownloadQueuePreferences,
@@ -151,9 +152,9 @@ export struct DownloadsPage {
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private entries: OfflineDownloadQueueEntry[] = []
   @Local private preferences: OfflineDownloadQueuePreferences = {
-    foregroundConcurrencyLimit: 1,
-    isPaused: false,
-    wifiOnly: false,
+    foregroundConcurrencyLimit: DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit,
+    isPaused: DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.isPaused,
+    wifiOnly: DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.wifiOnly,
   }
   @Local private busyKey: string = ''
   @Local private filter: DownloadQueueFilter = DownloadQueueFilter.ALL

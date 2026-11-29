@@ -1,4 +1,4 @@
-import { DOWNLOAD_PAGE_CONCURRENCY_OPTIONS, loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
+import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_OPTIONS, loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
   saveDownloadPageConcurrency, saveDownloadSaveAsCbz } from '../model/DownloadFormatPreferences'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
@@ -98,6 +98,7 @@ import {
   normalizeLibraryUpdateFailureCount,
 } from '../model/LibraryUpdatePreferencesStore'
 import {
+  DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
   OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS,
   OfflineDownloadQueueStore,
 } from '../model/OfflineDownloadQueueStore'
@@ -137,7 +138,11 @@ import {
 } from '../model/ReaderPageSourceAdapter'
 import {
   DEFAULT_READER_PREFERENCES,
+  READER_AUTO_PAGE_SECONDS_OPTIONS,
+  READER_PRELOAD_PAGE_OPTIONS,
   READER_DOUBLE_TAP_INTERVALS,
+  clampReaderAutoPageSeconds,
+  clampReaderPreloadPages,
   ReaderBackgroundMode,
   ReaderImageScalingQuality,
   ReaderPageGapMode,
@@ -626,9 +631,9 @@ export struct SettingsPage {
   @Local private readerFullscreen: boolean = true
   @Local private readerPageTurnAnimation: boolean = true
   @Local private readerDoubleTapZoomEnabled: boolean = true
-  @Local private readerDoubleTapIntervalMs: number = 300
-  @Local private readerAutoPageSeconds: number = 3
-  @Local private readerPreloadPages: number = 2
+  @Local private readerDoubleTapIntervalMs: number = DEFAULT_READER_PREFERENCES.doubleTapIntervalMs
+  @Local private readerAutoPageSeconds: number = DEFAULT_READER_PREFERENCES.autoPageSeconds
+  @Local private readerPreloadPages: number = DEFAULT_READER_PREFERENCES.preloadPages
   @Local private readerPreloadWifiOnly: boolean = false
   @Local private showReaderProgressControls: boolean = true
   @Local private keepReaderScreenAwake: boolean = true
@@ -660,8 +665,9 @@ export struct SettingsPage {
   @Local private localLibraryRefreshBusy: boolean = false
   @Local private localLibraryRefreshSummary?: LocalLibraryRefreshSummary = undefined
   @Local private settingsSearchText: string = ''
-  @Local private downloadForegroundConcurrencyLimit: number = 1
-  @Local private downloadPageConcurrency: number = 1
+  @Local private downloadForegroundConcurrencyLimit: number =
+    DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit
+  @Local private downloadPageConcurrency: number = DEFAULT_DOWNLOAD_PAGE_CONCURRENCY
   private downloadPageConcurrencyEpoch: number = 0
   @Local private downloadWifiOnly: boolean = false
   @Local private downloadNotificationStatus: OfflineDownloadNotificationStatus = 'unavailable'
@@ -1766,7 +1772,7 @@ export struct SettingsPage {
   }
 
   private saveReaderAutoPageSeconds(autoPageSeconds: number): void {
-    this.readerAutoPageSeconds = Math.max(1, Math.min(60, Math.round(autoPageSeconds)))
+    this.readerAutoPageSeconds = clampReaderAutoPageSeconds(autoPageSeconds)
     void this.preferencesStore().saveAutoPageSeconds(this.readerAutoPageSeconds)
       .then(() => {
         console.info('[Settings] step=save_reader_auto_page value=' + this.readerAutoPageSeconds)
@@ -1777,7 +1783,7 @@ export struct SettingsPage {
   }
 
   private saveReaderPreloadPages(preloadPages: number): void {
-    this.readerPreloadPages = Math.max(0, Math.min(5, Math.round(preloadPages)))
+    this.readerPreloadPages = clampReaderPreloadPages(preloadPages)
     void this.preferencesStore().savePreloadPages(this.readerPreloadPages)
       .then(() => {
         console.info('[Settings] step=save_reader_preload_pages value=' + this.readerPreloadPages)
@@ -2756,11 +2762,11 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('reader_image_scaling_quality_medium'), this.readerImageScalingQuality === 'medium', () => { this.saveReaderImageScalingQuality('medium') })
         this.SelectionMenuItem(select, s('reader_image_scaling_quality_high'), this.readerImageScalingQuality === 'high', () => { this.saveReaderImageScalingQuality('high') })
       } else if (row.key === 'reader-auto-page') {
-        ForEach([1, 2, 3, 5, 8, 10, 15, 30, 60], (seconds: number) => {
+        ForEach(READER_AUTO_PAGE_SECONDS_OPTIONS, (seconds: number) => {
           this.SelectionMenuItem(select, `${seconds}s`, this.readerAutoPageSeconds === seconds, () => { this.saveReaderAutoPageSeconds(seconds) })
         }, (seconds: number) => `${seconds}`)
       } else if (row.key === 'reader-preload-pages') {
-        ForEach([0, 1, 2, 3, 4, 5], (pages: number) => {
+        ForEach(READER_PRELOAD_PAGE_OPTIONS, (pages: number) => {
           this.SelectionMenuItem(select, `${pages}`, this.readerPreloadPages === pages, () => { this.saveReaderPreloadPages(pages) })
         }, (pages: number) => `${pages}`)
       } else if (row.key === 'reader-double-tap-interval') {

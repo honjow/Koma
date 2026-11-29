@@ -34,7 +34,10 @@ import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, BackupFileSummary, bac
   publishBackupFile, readBackupBytes, readBackupFileHeader, writeBackupBytes } from './BackupFileFormat'
 import { beginAutomationRestore, finishAutomationRestore, resetGeneratedAutomationWork } from './AutomationStateEpoch'
 import { connectAppForegroundState } from '../state/AppForegroundState'
-import { RemoteServerStore, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity } from './RemoteServerStore'
+import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY,
+  KOMGA_SERVER_KEY, KOMGA_CREDENTIAL_KEY, KAVITA_SERVER_KEY, KAVITA_CREDENTIAL_KEY,
+  WEBDAV_SERVER_KEY, WEBDAV_CREDENTIAL_KEY, OPDS_SERVER_KEY, OPDS_CREDENTIAL_KEY,
+  parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity } from './RemoteServerStore'
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
 import {
   LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION,
@@ -134,7 +137,6 @@ export const BACKUP_ENCRYPTION_STATE: string = 'unencrypted'
 export const BACKUP_LOCAL_DIR_NAME: string = 'backups'
 export const BACKUP_AUTOMATIC_INTERVAL_HOUR_OPTIONS: number[] = [24, 72, 168]
 export const BACKUP_AUTOMATIC_RETENTION_COUNT_OPTIONS: number[] = [3, 5, 10]
-const REMOTE_SERVER_STORE_NAME: string = 'koma_remote_servers_v1'
 const BACKUP_AUTOMATIC_PREFS_STORE_NAME: string = 'koma_backup_automatic_v1'
 const BACKUP_CONTENT_PREFS_STORE_NAME: string = 'koma_backup_content_v1'
 const BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY: string = 'backup.automatic.directoryOwnedModes'
@@ -149,14 +151,6 @@ const BACKUP_AUTOMATIC_LAST_FAILURE_CODE_KEY: string = 'backup.automatic.lastFai
 const BACKUP_CONTENT_INCLUDE_SETTINGS_KEY: string = 'backup.content.includeSettings'
 const BACKUP_CONTENT_INCLUDE_DOWNLOAD_QUEUE_KEY: string = 'backup.content.includeDownloadQueue'
 const BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY: string = 'backup.content.includeTrackerMappings'
-const KOMGA_SERVER_KEY: string = 'komga.server'
-const KOMGA_CREDENTIAL_KEY: string = 'komga.credential'
-const KAVITA_SERVER_KEY: string = 'kavita.server'
-const KAVITA_CREDENTIAL_KEY: string = 'kavita.credential'
-const WEBDAV_SERVER_KEY: string = 'webdav.server'
-const WEBDAV_CREDENTIAL_KEY: string = 'webdav.credential'
-const OPDS_SERVER_KEY: string = 'opds.server'
-const OPDS_CREDENTIAL_KEY: string = 'opds.credential'
 
 interface RemoteServerBackupDocument {
   endpointIdentities?: string

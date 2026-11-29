@@ -1,13 +1,16 @@
 import { SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
 import { ContinuationPreferencesStore } from './ContinuationPreferencesStore'
-import { AppearancePreferencesStore } from './AppearancePreferencesStore'
+import { AppearancePreferencesStore, APPEARANCE_PREFERENCES_STORE_NAME, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
+  AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY } from './AppearancePreferencesStore'
+import { MangaDetailEntryMode, MangaDetailTransitionMode } from '../state/AppearanceState'
 import { LibraryFilterStore } from './LibraryFilterStore'
 import { legacyLibraryGridPreferences } from './LibraryGridPreferences'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
-import { DOWNLOAD_PAGE_CONCURRENCY_KEY, DOWNLOAD_PAGE_CONCURRENCY_OPTIONS } from './DownloadFormatPreferences'
+import { DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME, DOWNLOAD_SAVE_AS_CBZ_KEY,
+  DOWNLOAD_PAGE_CONCURRENCY_KEY, DOWNLOAD_PAGE_CONCURRENCY_OPTIONS } from './DownloadFormatPreferences'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from './KomaContentStorage'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { restoreReaderRemoteImageCache } from './ReaderPageSourceAdapter'
@@ -45,11 +48,11 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_source_browse_preferences_v1': ['sourceBrowse.hideInLibrary'],
   'koma_continuation_preferences_v1': ['continuation.enabled', 'continuation.autoInstallMissingSource'],
   // Keep accepting the alert style in older backups. The system now owns sound and vibration.
-  'koma_download_format_v1': ['download.saveAsCbz', DOWNLOAD_PAGE_CONCURRENCY_KEY],
+  'koma_download_format_v1': [DOWNLOAD_SAVE_AS_CBZ_KEY, DOWNLOAD_PAGE_CONCURRENCY_KEY],
   'koma_download_notifications_v1': ['download.notifications.enabled', 'download.notifications.sound'],
   'koma_appearance_preferences_v1': [
-    'appearance.accentColor', 'appearance.accentColorFavorites', 'appearance.autoHideBottomBar', 'navigation.backGuardEnabled',
-    'appearance.detailTransitionMode', 'appearance.detailEntryMode',
+    ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY,
+    DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
   ],
   'koma_library_filter_preferences': [
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.listDensity',
@@ -79,12 +82,12 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
 export const APPLICATION_SETTINGS_BACKUP_STORES: string[] = Object.keys(PORTABLE_FIELDS)
 
 function checkPortableValue(name: string, key: string, value: ApplicationSettingValue): void {
-  if (name === 'koma_download_format_v1' && key === DOWNLOAD_PAGE_CONCURRENCY_KEY) {
+  if (name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME && key === DOWNLOAD_PAGE_CONCURRENCY_KEY) {
     if (typeof value !== 'number' || !DOWNLOAD_PAGE_CONCURRENCY_OPTIONS.includes(value)) {
       throw new Error('backup_application_settings_invalid')
     }
   } else if (name === 'koma_source_browse_preferences_v1' || name === 'koma_continuation_preferences_v1' ||
-    name === 'koma_download_format_v1') {
+    name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
   } else if (migratedBackupPreference(name, key) !== undefined) {
     decodePreferenceRecordMap(value)
@@ -96,12 +99,14 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
     if (key === 'download.notifications.enabled' && typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
     if (key === 'download.notifications.sound' && (typeof value !== 'string' ||
       !['silent', 'sound', 'vibrate', 'sound_vibrate'].includes(value))) throw new Error('backup_application_settings_invalid')
-  } else if (name === 'koma_appearance_preferences_v1' && key === 'appearance.detailTransitionMode') {
-    if (value !== 'system' && value !== 'seamless' && value !== 'coverExpand') throw new Error('backup_application_settings_invalid')
-  } else if (name === 'koma_appearance_preferences_v1' && key === 'appearance.detailEntryMode') {
-    if (value !== 'auto' && value !== 'standard' && value !== 'smooth') throw new Error('backup_application_settings_invalid')
-  } else if (name === 'koma_appearance_preferences_v1' &&
-    (key === 'appearance.autoHideBottomBar' || key === 'navigation.backGuardEnabled')) {
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_TRANSITION_MODE_KEY) {
+    if (value !== MangaDetailTransitionMode.SYSTEM && value !== MangaDetailTransitionMode.SEAMLESS &&
+      value !== MangaDetailTransitionMode.COVER_EXPAND) throw new Error('backup_application_settings_invalid')
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_ENTRY_MODE_KEY) {
+    if (value !== MangaDetailEntryMode.AUTO && value !== MangaDetailEntryMode.STANDARD &&
+      value !== MangaDetailEntryMode.SMOOTH) throw new Error('backup_application_settings_invalid')
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME &&
+    (key === AUTO_HIDE_BOTTOM_BAR_KEY || key === DOUBLE_BACK_TO_EXIT_KEY)) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
   } else if (name === 'koma_manga_migration_v1') {
     if (typeof value !== 'string') throw new Error('backup_application_settings_invalid')
