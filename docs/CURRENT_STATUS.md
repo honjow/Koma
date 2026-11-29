@@ -14111,6 +14111,20 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "module-constants-cleanup-20261129",
+      "at": "2026-11-29T20:21:37+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "按模块归拢可调常量并核对原行为",
+      "detail": "沿 f293d613 归拢书架、详情及通用组件的原尺寸、阴影和定时值，并集中阅读设置、下载、备份、书源、同步及翻译各自共用的配置。参数用途独立时分别命名。Koma 本地签名构建通过，备份校验覆盖 100 个持久化配置项。前后对照 1608 个阅读设置输入和 8 份翻译 ZIP 样本，结果一致。定向测试的 31 个失败与原版本一致。共享阅读器在独立仓提交 9381e12，562/586 项通过，24 个失败与提交前一致。本次进行了本地验证，真机视觉路径没有重测。",
+      "evidence": [
+        ".hvigor/outputs/magic-values-20261129/refactor-koma-verified-build.log",
+        ".hvigor/outputs/magic-values-20261129/koma-verified-tests.log",
+        ".hvigor/outputs/magic-values-20261129/koma-behavior-comparison.log",
+        ".hvigor/outputs/magic-values-20261129/reader-kit-tests.log"
+      ]
+    },
+    {
       "id": "source-summary-plain-symbols-fields-201-20261129",
       "at": "2026-11-29T12:58:25+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",

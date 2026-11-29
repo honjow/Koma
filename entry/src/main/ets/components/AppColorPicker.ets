@@ -3,6 +3,11 @@ import { AppStrings } from '../i18n/AppStrings'
 import { AppearanceState, connectAppearanceState, MAX_APPEARANCE_COLOR_FAVORITES } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
+const COLOR_PICKER_FALLBACK_HEX: string = '#3377FF'
+const COLOR_FAVORITE_GRID_COLUMNS: number = 9
+const COLOR_FAVORITE_GRID_ROWS: number = 4
+const COLOR_FAVORITE_GRID_GAP: number = 8
+
 const COLOR_PICKER_MODE_GRID: number = 0
 const COLOR_PICKER_MODE_SLIDERS: number = 1
 const COLOR_PICKER_GRID_HUES: number[] = [190, 210, 235, 270, 315, 355, 25, 38, 50, 75, 125, 180]
@@ -40,7 +45,7 @@ export struct AppColorPicker {
   @Local private draftHue: number = 210
   @Local private draftSaturation: number = 80
   @Local private draftBrightness: number = COLOR_PICKER_FULL_BRIGHTNESS
-  @Local private draftHex: string = '#3377FF'
+  @Local private draftHex: string = COLOR_PICKER_FALLBACK_HEX
   @Local private lastEmittedColor: string = ''
   @Local private shrinkingFavoriteIndex: number = -1
   @Local private appearance: AppearanceState = connectAppearanceState()
@@ -115,7 +120,7 @@ export struct AppColorPicker {
         Text($r('app.string.color_picker_hex'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .fontColor($r('sys.color.font_secondary'))
-        TextInput({ text: this.draftHex, placeholder: '#3377FF' })
+        TextInput({ text: this.draftHex, placeholder: COLOR_PICKER_FALLBACK_HEX })
           .id('accent-picker-hex')
           .layoutWeight(1)
           .height(COLOR_PICKER_HEX_INPUT_HEIGHT)
@@ -216,12 +221,12 @@ export struct AppColorPicker {
           (index: number) => `${index}`,
         )
       }
-      .columnsTemplate('repeat(9, 1fr)')
-      .rowsTemplate('repeat(4, 1fr)')
-      .rowsGap(8)
-      .columnsGap(8)
+      .columnsTemplate(`repeat(${COLOR_FAVORITE_GRID_COLUMNS}, 1fr)`)
+      .rowsTemplate(`repeat(${COLOR_FAVORITE_GRID_ROWS}, 1fr)`)
+      .rowsGap(COLOR_FAVORITE_GRID_GAP)
+      .columnsGap(COLOR_FAVORITE_GRID_GAP)
       .width('100%')
-      .aspectRatio(9 / 4)
+      .aspectRatio(COLOR_FAVORITE_GRID_COLUMNS / COLOR_FAVORITE_GRID_ROWS)
     }
     .width('100%')
   }

@@ -130,6 +130,8 @@ export class ThemeConstants {
   // larger source-page icon surface above.
   static readonly SOURCE_LIST_ICON_SIZE: number = 30
   static readonly SOURCE_LIST_ICON_RADIUS: number = 7
+  static readonly GRID_COVER_SHADOW_RADIUS: number = 14
+  static readonly GRID_COVER_SHADOW_OFFSET_Y: number = 7
   static readonly LIST_COVER_WIDTH: number = 48
   static readonly LIST_COVER_HEIGHT: number = 64
   static readonly FILTER_CHIP_HEIGHT: number = 34

@@ -9,6 +9,9 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 
+const SOURCE_GRID_COVER_ASPECT_RATIO: number = 0.68
+const SOURCE_GRID_FALLBACK_SYMBOL_SIZE: number = 42
+
 const SOURCE_LIST_COVER_WIDTH = 56
 const SOURCE_LIST_COVER_HEIGHT = 78
 const SOURCE_LIST_SUMMARY_GAP: number = 2
@@ -106,7 +109,7 @@ export struct MangaGridItem {
   private CoverPlaceholder() {
     Column() {
       SymbolGlyph($r('sys.symbol.book'))
-        .fontSize(this.listLayout ? ThemeConstants.FONT_SIZE_H2 : 42)
+        .fontSize(this.listLayout ? ThemeConstants.FONT_SIZE_H2 : SOURCE_GRID_FALLBACK_SYMBOL_SIZE)
         .fontColor([ThemeConstants.TEXT_TERTIARY])
     }
       .width('100%')
@@ -221,11 +224,12 @@ export struct MangaGridItem {
         this.InLibraryBadge()
       }
       .width('100%')
-      .aspectRatio(0.68)
+      .aspectRatio(SOURCE_GRID_COVER_ASPECT_RATIO)
       .borderRadius(ThemeConstants.RADIUS_COVER)
       .clip(true)
       .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-      .shadow({ radius: 14, color: ThemeConstants.SHADOW_CARD, offsetY: 7 })
+      .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
+          offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
         // Search carousels and source grids can have different lane widths.
         // Resolve the actual cover box before requesting its first still image.

@@ -303,6 +303,11 @@ function detailEntrySkeletonExit(): TransitionEffect {
 }
 
 // Keep mid-size portrait windows such as device 103 in one column.
+const DETAIL_DOWNLOAD_REFRESH_DELAY_MS: number = 120
+const DETAIL_CHAPTER_LOADING_ICON_SIZE: number = 20
+const DETAIL_TRACKING_RESULT_COVER_WIDTH: number = 60
+const DETAIL_TRACKING_RESULT_COVER_HEIGHT: number = 88
+
 const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
 const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
 const DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP: number = 4
@@ -1102,7 +1107,7 @@ export struct MangaDetailPage {
     this.downloadRefreshTimer = setTimeout(() => {
       this.downloadRefreshTimer = -1
       if (this.chrome.visible) this.applyChapterStatesToCurrent()
-    }, 120)
+    }, DETAIL_DOWNLOAD_REFRESH_DELAY_MS)
   }
 
   private appliedReadingStateRevision: number = -1
@@ -3417,7 +3422,7 @@ export struct MangaDetailPage {
         .transition(detailEntrySkeletonExit())
       } else if (this.isDetailPending()) {
         Row({ space: ThemeConstants.SPACE_SM }) {
-          LoadingProgress().width(20).height(20).color(ThemeConstants.BRAND_PRIMARY)
+          LoadingProgress().width(DETAIL_CHAPTER_LOADING_ICON_SIZE).height(DETAIL_CHAPTER_LOADING_ICON_SIZE).color(ThemeConstants.BRAND_PRIMARY)
           Text(s('manga_detail_loading_chapters'))
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -3753,7 +3758,7 @@ export struct MangaDetailPage {
               .width('100%').height('100%')
           }
         }
-        .width(60).height(88)
+        .width(DETAIL_TRACKING_RESULT_COVER_WIDTH).height(DETAIL_TRACKING_RESULT_COVER_HEIGHT)
         .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
         .borderRadius(ThemeConstants.RADIUS_COVER)
         .clip(true)

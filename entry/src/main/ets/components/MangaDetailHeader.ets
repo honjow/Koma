@@ -9,6 +9,12 @@ import { ComicSourceKind } from '../model/ComicModels'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { formatMangaCreatorList } from './MangaCreatorText'
 
+const DETAIL_COVER_WIDTH: number = 104
+const DETAIL_EXISTING_COVER_PLACEHOLDER_SYMBOL_SIZE: number = 42
+const DETAIL_MISSING_COVER_SYMBOL_SIZE: number = 48
+const DETAIL_COVER_SHADOW_RADIUS: number = 10
+const DETAIL_COVER_SHADOW_OFFSET_Y: number = 4
+
 const DETAIL_COVER_HEIGHT = 148
 
 function s(name: string): string {
@@ -82,7 +88,7 @@ export struct MangaDetailHeader {
   private Cover() {
     Stack({ alignContent: Alignment.Center }) {
       SymbolGlyph($r('sys.symbol.book'))
-        .fontSize(this.hasCover() ? 42 : 48)
+        .fontSize(this.hasCover() ? DETAIL_EXISTING_COVER_PLACEHOLDER_SYMBOL_SIZE : DETAIL_MISSING_COVER_SYMBOL_SIZE)
         .fontColor([this.hasCover() ? ThemeConstants.TEXT_TERTIARY : ThemeConstants.TEXT_ON_BRAND])
       if ((this.manga.coverUrl ?? '').length > 0) {
         CachedCoverImage({
@@ -102,12 +108,12 @@ export struct MangaDetailHeader {
       }
     }
     .id(this.transitionCoverId)
-    .width(104)
+    .width(DETAIL_COVER_WIDTH)
     .height(DETAIL_COVER_HEIGHT)
     .backgroundColor(this.hasCover() ? ThemeConstants.COVER_PLACEHOLDER : ThemeConstants.BRAND_PRIMARY)
     .borderRadius(ThemeConstants.RADIUS_THUMB)
     .clip(true)
-    .shadow({ radius: 10, color: ThemeConstants.SHADOW_CARD, offsetY: 4 })
+    .shadow({ radius: DETAIL_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD, offsetY: DETAIL_COVER_SHADOW_OFFSET_Y })
     // CURRENT_STATUS #359: the flight owns the only visible cover. Keep this
     // node mounted for its landing geometry and cached image, but hide its
     // entire paint (including placeholder, fallback glyph and shadow) so the
