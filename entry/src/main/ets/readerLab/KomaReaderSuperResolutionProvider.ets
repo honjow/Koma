@@ -177,7 +177,8 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
       const sourcePath = this.sourcePaths.get(this.pageIdentity(page)) ?? ''
       if (sourcePath.length === 0) throw new Error('reader_variant_source_unavailable')
       const result: ReaderSuperResolutionResult = await readerSuperResolutionProcess(
-        this.context, sourcePath, sourceKey, (state: string): void => {
+        this.context, sourcePath, sourceKey, configuration.model, configuration.backend,
+        configuration.maxSourceHeight, (state: string): void => {
           if (!cancellation.isCancelled()) this.rememberInformation(page, identity, configuration.model, false, state)
         }, ownerKey, priority,
         (): boolean => {

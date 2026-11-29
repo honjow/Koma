@@ -9,6 +9,7 @@ import { SourceWebSessionSheet } from '../components/SourceWebSessionSheet'
 import { ReaderSourceWebChallenge } from './ReaderSourceWebChallenge'
 import { effectiveBannerFilter } from '../model/ImageBannerRules'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
+import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { komaReaderImageEffects } from './KomaReaderDisplayEffects'
 import { readerHdrBrightnessAvailable } from '@reader-kit/ui'
 import { util } from '@kit.ArkTS'
@@ -116,6 +117,7 @@ export struct KomaReaderLabPage {
   @Event prepareInitial: () => Promise<void> = async (): Promise<void> => {}
   @Event onRouteVisibleChange: (visible: boolean) => void = (_visible: boolean) => {}
   @Event onRouteDisappear: () => void = () => {}
+  @Event onWorkDisplayChange: (settings: ReaderDisplaySettings | null) => void = () => {}
   @Local private seriesOverrideActive: boolean = false
   private bookModeOverrideActive: boolean = false
   private initialFormat?: ReaderSeriesFormat
@@ -426,6 +428,7 @@ export struct KomaReaderLabPage {
     this.autoFormatApplied = false
     this.preferenceEditRevision += 1
     this.initialFormat = undefined
+    this.onWorkDisplayChange(null)
     this.sessionEnhancement = null
     this.checkedEnhancementModel = ''
     this.usableEnhancementModel = ''
@@ -531,6 +534,7 @@ export struct KomaReaderLabPage {
       const column = this.readInitialColumn(this.unitKey.work, this.unitKey.unit)
       preferences.columnMode = column
       this.hostPreferences = preferences
+      this.onWorkDisplayChange(preferences.displaySettings)
       this.refreshEnhancementModel()
       if (cancellation.isCancelled() || this.readerClosed) return
       if (this.request.progressReadWrite && !this.request.pageIndexProvided) {
@@ -1413,12 +1417,16 @@ export struct KomaReaderLabPage {
     return (await ReaderSuperResolutionModelService.installedModels(context))[0] ?? 'none'
   }
 
+  private savedEnhancementEnabled(): boolean {
+    return this.hostPreferences?.superResolutionEnabled ?? this.readerMode.superResolutionEnabled
+  }
+
   /** Both visible and prefetched enhancement requests consume the same host session choice. */
   private superResolutionConfiguration(): KomaReaderSuperResolutionConfiguration {
     const prefs = this.hostPreferences
     const preferred = this.preferredEnhancementModel
     const model = this.checkedEnhancementModel === preferred ? this.usableEnhancementModel : preferred
-    const enabled = this.sessionEnhancement ?? prefs?.superResolutionEnabled ?? this.readerMode.superResolutionEnabled
+    const enabled = this.sessionEnhancement ?? this.savedEnhancementEnabled()
     return new KomaReaderSuperResolutionConfiguration(enabled, model,
       prefs?.superResolutionBackend ?? this.readerMode.superResolutionBackend,
       prefs?.superResolutionMaxHeight ?? this.readerMode.superResolutionMaxHeight,
@@ -1426,7 +1434,9 @@ export struct KomaReaderLabPage {
   }
 
   private canToggleSessionEnhancement(): boolean {
-    return this.productionEntry && this.request.preferencesReadWrite && this.checkedEnhancementModel ===
+    // A saved off setting hides HD. Long-pressing HD off leaves it available to turn back on.
+    return this.productionEntry && this.request.preferencesReadWrite && this.savedEnhancementEnabled() &&
+      this.checkedEnhancementModel ===
       this.preferredEnhancementModel && this.usableEnhancementModel !== '' && this.usableEnhancementModel !== 'none'
   }
 
@@ -1573,6 +1583,7 @@ export struct KomaReaderLabPage {
     const session = this.session
     if (session === null) return
     this.hostPreferences = next
+    this.onWorkDisplayChange(next.displaySettings)
     if (previous !== null && previous.eyeGazePageTurnEnabled !== next.eyeGazePageTurnEnabled) {
       this.gazeTurnOverride = null
       if (next.eyeGazePageTurnEnabled) this.autoReadStopRevision += 1

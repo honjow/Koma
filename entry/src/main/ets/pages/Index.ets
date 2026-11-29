@@ -29,7 +29,7 @@ import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/Sour
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
 import { ReaderBrightnessController } from '../model/ReaderBrightnessController'
-import { connectReaderModeState, ReaderModeState } from '../state/ReaderModeState'
+import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
@@ -748,13 +748,13 @@ struct Index {
   private readerTrackerProgress?: ReaderTrackerProgressCoordinator
   private readerBrightness: ReaderBrightnessController = new ReaderBrightnessController()
   @Local private displayPreview: ReaderDisplayPreviewState = connectReaderDisplayPreview()
-  @Local private displayReaderMode: ReaderModeState = connectReaderModeState()
+  @Local private readerWorkDisplay: ReaderDisplaySettings | null = null
 
-  @Monitor('readerOpen', 'readerRouteVisible', 'appForegroundState.active', 'displayReaderMode.revision', 'displayPreview.settings')
+  @Monitor('readerOpen', 'readerRouteVisible', 'appForegroundState.active', 'readerWorkDisplay', 'displayPreview.settings')
   private syncReaderBrightness(): void {
     this.readerBrightness.update(this.getUIContext().getHostContext() as common.UIAbilityContext,
       this.readerOpen && this.readerRouteVisible && this.appForegroundState.active,
-      this.displayPreview.settings ?? this.displayReaderMode.displaySettings)
+      this.displayPreview.settings ?? this.readerWorkDisplay)
   }
 
   private readingStatisticsRecorder: ReadingSessionRecorder = new ReadingSessionRecorder((record: ReadingSessionRecord): void => {
@@ -2570,6 +2570,7 @@ struct Index {
       return
     }
     this.readerOpen = false
+    this.readerWorkDisplay = null
     this.readerClosing = false
     this.readerRouteVisible = false
     this.readerSessionLoading = false
@@ -4317,6 +4318,9 @@ struct Index {
           this.observeReadingPages(work, chapter, pages)
         },
         onOpenMangaDetail: (_work: string): void => { this.openReaderMangaDetail() },
+        onWorkDisplayChange: (settings: ReaderDisplaySettings | null): void => {
+          this.readerWorkDisplay = settings
+        },
         onRouteVisibleChange: (visible: boolean): void => {
           this.readerRouteVisible = visible
           if (!visible) {

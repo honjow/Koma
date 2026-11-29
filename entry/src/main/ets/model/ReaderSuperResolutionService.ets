@@ -108,8 +108,7 @@ let readerSuperResolutionInteractionPaused: boolean = false
 let readerSuperResolutionInteractionProtectionRequired: boolean = true
 
 function applyReaderSuperResolutionInteractionPause(): void {
-  const effectivePaused: boolean = connectReadMode().superResolutionEnabled &&
-    readerSuperResolutionInteractionPauseRequested &&
+  const effectivePaused: boolean = readerSuperResolutionInteractionPauseRequested &&
     readerSuperResolutionInteractionProtectionRequired
   if (readerSuperResolutionInteractionPaused === effectivePaused) return
   readerSuperResolutionInteractionPaused = effectivePaused
@@ -398,26 +397,17 @@ export class ReaderSuperResolutionService {
     context: common.UIAbilityContext,
     sourcePath: string,
     sourceKey: string,
+    model: string,
+    backend: string,
+    maxSourceHeight: number,
     onTaskState: (state: ReaderSuperResolutionTaskState) => void = (_state: ReaderSuperResolutionTaskState) => {},
     ownerKey: string = '',
     priority: () => number = (): number => ReaderSuperResolutionTaskPriority.CURRENT,
     current: () => boolean = (): boolean => true,
   ): Promise<ReaderSuperResolutionResult> {
-    if (!current()) return ReaderSuperResolutionService.originalResult(sourcePath, 'cancelled')
-    const settings = connectReadMode()
-    if (!settings.superResolutionEnabled) {
-      ReaderSuperResolutionService.releaseOwner(ownerKey)
-      return ReaderSuperResolutionService.originalResult(sourcePath, 'disabled')
-    }
-    const model = settings.superResolutionModel
-    const backend = settings.superResolutionBackend
-    const maxHeight = settings.superResolutionMaxHeight
-    return ReaderSuperResolutionService.processImage(context, sourcePath, sourceKey, model, backend, maxHeight,
-      onTaskState, ownerKey, priority, (): boolean => {
-        const latest = connectReadMode()
-        return current() && latest.superResolutionEnabled && latest.superResolutionModel === model &&
-          latest.superResolutionBackend === backend && latest.superResolutionMaxHeight === maxHeight
-      })
+    // The reader passes the resolved work/session recipe and owns its validity through cancellation.
+    return ReaderSuperResolutionService.processImage(context, sourcePath, sourceKey, model, backend, maxSourceHeight,
+      onTaskState, ownerKey, priority, current)
   }
 
   static processCover(
@@ -1582,10 +1572,14 @@ export function readerSuperResolutionProcess(
   context: common.UIAbilityContext,
   sourcePath: string,
   sourceKey: string,
+  model: string,
+  backend: string,
+  maxSourceHeight: number,
   onTaskState: (state: ReaderSuperResolutionTaskState) => void = (_state: ReaderSuperResolutionTaskState): void => {},
   ownerKey: string = '',
   priority: () => number = (): number => ReaderSuperResolutionTaskPriority.CURRENT,
   current: () => boolean = (): boolean => true,
 ): Promise<ReaderSuperResolutionResult> {
-  return ReaderSuperResolutionService.process(context, sourcePath, sourceKey, onTaskState, ownerKey, priority, current)
+  return ReaderSuperResolutionService.process(context, sourcePath, sourceKey, model, backend, maxSourceHeight,
+    onTaskState, ownerKey, priority, current)
 }

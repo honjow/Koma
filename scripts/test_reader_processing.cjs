@@ -87,9 +87,9 @@ function superResolutionSubject(imports) {
   return load('ReaderSuperResolutionService').ReaderSuperResolutionService
 }
 
-test('source fingerprint preparation retires cancelled or changed enhancement before cache/native work', async () => {
-  const readMode={superResolutionEnabled:true,superResolutionModel:'photo',superResolutionBackend:'auto',superResolutionMaxHeight:2000}
-  let release,started,current=true,cacheReads=0
+test('a work can enhance with the global switch off and invalid recipes never reach cache/native work', async () => {
+  const readMode={superResolutionEnabled:false,superResolutionModel:'global',superResolutionBackend:'cpu',superResolutionMaxHeight:4000}
+  let release,started,current=true,activeModel='photo',cacheReads=0
   const imports={
     '../state/ReaderModeState':{connectReaderModeState:()=>readMode,ReaderSuperResolutionModel:{NONE:'none',SYSTEM_CORE_VISION:'system'},READER_SUPER_RESOLUTION_MAX_SOURCE_HEIGHT:8000},
     './ReaderSuperResolutionModelRegistry':{ReaderSuperResolutionModelRegistry:{find:()=>({})}},
@@ -100,32 +100,32 @@ test('source fingerprint preparation retires cancelled or changed enhancement be
   }
   const service=superResolutionSubject(imports)
   Object.assign(service,{fileStat:()=>({size:123}),releaseOwner(){},pipelineVersion:()=> 'pipeline',
-    outputPath(_context,identity){cacheReads++;assert.ok(identity.includes('|123|verified-content|maxHeight=2000|backend=auto'));return '/cache/output'},
+    outputPath(_context,identity){
+      cacheReads++
+      assert.ok(identity.includes('|photo|page|123|verified-content|maxHeight=2000|backend=auto'))
+      return '/cache/output'
+    },
     fileSize:()=>42,touch(){},readBackendMetadata:()=> 'cpu'})
   const begin=async()=>{
     const ready=new Promise(resolve=>{started=resolve})
-    const request=service.process({},'/source','page',()=>{},'owner',()=>0,()=>current)
+    const request=service.process({},'/source','page','photo','auto',2000,()=>{},'owner',()=>0,
+      ()=>current&&activeModel==='photo')
     await ready;return {request}
   }
   const cancelled=await begin();current=false;release('verified-content')
   assert.equal((await cancelled.request).reason,'cancelled');assert.equal(cacheReads,0)
   current=true
-  const changed=await begin();readMode.superResolutionModel='art';release('verified-content')
+  const changed=await begin();activeModel='art';release('verified-content')
   assert.equal((await changed.request).reason,'cancelled');assert.equal(cacheReads,0)
-  readMode.superResolutionModel='photo'
+  activeModel='photo'
   const valid=await begin();release('verified-content')
   const result=await valid.request
   assert.equal(result.applied,true);assert.equal(result.reason,'cache_hit:cpu');assert.equal(cacheReads,1)
 })
 
 test('a newly selected page runs ahead of the old foreground and queued lookahead', async () => {
-  const readMode = {
-    superResolutionEnabled: true, superResolutionModel: 'photo',
-    superResolutionBackend: 'auto', superResolutionMaxHeight: 2000,
-  }
   const service = superResolutionSubject({
     '../state/ReaderModeState': {
-      connectReaderModeState: () => readMode,
       ReaderSuperResolutionModel: { NONE: 'none', SYSTEM_CORE_VISION: 'system' },
     },
     './ReaderSuperResolutionModelRegistry': { ReaderSuperResolutionModelRegistry: { find: () => ({}) } },
@@ -146,7 +146,7 @@ test('a newly selected page runs ahead of the old foreground and queued lookahea
       }),
   })
   const turn = () => new Promise(resolve => setImmediate(resolve))
-  const process = (key, priority) => service.process({}, key, key, () => {}, key, () => priority)
+  const process = (key, priority) => service.process({}, key, key, 'photo', 'auto', 2000, () => {}, key, () => priority)
   const previous = process('previous', 0)
   const lookahead = process('lookahead', 1)
   const selected = process('selected', 1)
