@@ -7,6 +7,8 @@ import { ComicCoverInfo } from '../model/ComicModels'
 export { ComicCoverInfo } from '../model/ComicModels'
 
 export const COMIC_COVER_ASPECT_RATIO: number = 0.68
+const LIBRARY_GRID_FALLBACK_SYMBOL_SIZE: number = 42
+
 const COVER_TITLE_FONT_SIZE: number = 12
 const COVER_TITLE_LINE_HEIGHT: number = 16
 const COVER_SUBTITLE_FONT_SIZE: number = 11
@@ -196,7 +198,7 @@ export struct ComicCoverCard {
         this.displayAccentColor(), this.coverFailureKey())) {
         Stack({ alignContent: Alignment.Center }) {
           SymbolGlyph($r('sys.symbol.book'))
-            .fontSize(42)
+            .fontSize(LIBRARY_GRID_FALLBACK_SYMBOL_SIZE)
             .fontColor([ThemeConstants.TEXT_TERTIARY])
 
           if (this.shouldDisplayCoverImage()) {
@@ -227,7 +229,8 @@ export struct ComicCoverCard {
         .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
         .borderRadius(ThemeConstants.RADIUS_COVER)
         .clip(true)
-        .shadow({ radius: 14, color: ThemeConstants.SHADOW_CARD, offsetY: 7 })
+        .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
+          offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
       }
       .width('100%')
 

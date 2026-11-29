@@ -40,6 +40,13 @@ export function conciseCardOptions(options: HdsListItemCardOptions,
   return options
 }
 
+const CONCISE_COUNTER_DISABLED_OPACITY: number = 0.45
+const CONCISE_COUNTER_BUTTON_WIDTH: number = 32
+const CONCISE_COUNTER_BUTTON_HEIGHT: number = 30
+const CONCISE_LEADING_ICON_SIZE: number = 30
+const CONCISE_LEADING_ICON_RADIUS: number = 7
+const CONCISE_WRAPPED_TITLE_MAX_LINES: number = 2147483647
+
 @ComponentV2
 export struct ConciseListRow {
   @Param title: ResourceStr = ''
@@ -167,7 +174,7 @@ export struct ConciseListRow {
       .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
       .fontWeight(FontWeight.Regular)
       .fontColor(this.primaryColor ?? (this.destructive ? Color.Red : $r('sys.color.font_primary')))
-      .maxLines(this.wrapTitle ? 2147483647 : 1)
+      .maxLines(this.wrapTitle ? CONCISE_WRAPPED_TITLE_MAX_LINES : 1)
       .wordBreak(this.wrapTitle && !this.wrapTitleByWord ? WordBreak.BREAK_ALL : WordBreak.BREAK_WORD)
       .textOverflow({ overflow: this.wrapTitle ? TextOverflow.Clip : TextOverflow.Ellipsis })
     if (!this.hasLeading()) {
@@ -418,7 +425,7 @@ export struct ConciseListRow {
       })
     }
     .alignItems(VerticalAlign.Center)
-    .opacity(this.isEnabled ? 1.0 : 0.45)
+    .opacity(this.isEnabled ? 1.0 : CONCISE_COUNTER_DISABLED_OPACITY)
     .padding({ right: ThemeConstants.SPACE_MD })
   }
 
@@ -434,10 +441,10 @@ export struct ConciseListRow {
     }
     .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
     .borderRadius(ThemeConstants.RADIUS_ROUND)
-    .width(32)
-    .height(30)
+    .width(CONCISE_COUNTER_BUTTON_WIDTH)
+    .height(CONCISE_COUNTER_BUTTON_HEIGHT)
     .enabled(enabled && this.isEnabled)
-    .opacity(enabled ? 1.0 : 0.45)
+    .opacity(enabled ? 1.0 : CONCISE_COUNTER_DISABLED_OPACITY)
     .onClick(action)
   }
 
@@ -513,9 +520,9 @@ export struct ConciseListRow {
               .fontSize(18)
               .fontColor([Color.White])
           }
-          .width(30)
-          .height(30)
-          .borderRadius(7)
+          .width(CONCISE_LEADING_ICON_SIZE)
+          .height(CONCISE_LEADING_ICON_SIZE)
+          .borderRadius(CONCISE_LEADING_ICON_RADIUS)
           .backgroundColor(this.leadingIconBackgroundColor)
         } else {
           SymbolGlyph(this.leadingIcon)

@@ -89,6 +89,8 @@ export class ChapterListPresentation implements ChapterMetadataFilter {
   }
 }
 
+const CHAPTER_ACTION_SYMBOL_SIZE: number = 18
+
 @ComponentV2
 export struct ChapterListSection {
   @Param comicId: string = ''
@@ -667,7 +669,7 @@ export struct ChapterListSection {
     if (ri.item.downloadStatus !== undefined) {
       Row() {
         SymbolGlyph(this.downloadStatusIcon(ri.item.downloadStatus!))
-          .fontSize(18)
+          .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
           .fontColor([this.downloadStatusColor(ri.item.downloadStatus!)])
       }
       .width(ThemeConstants.TOUCH_TARGET_SM)
@@ -683,7 +685,7 @@ export struct ChapterListSection {
     Row({ space: ThemeConstants.SPACE_XS }) {
       Button({ type: ButtonType.Circle, stateEffect: true }) {
         SymbolGlyph($r('sys.symbol.ellipsis_circle'))
-          .fontSize(18)
+          .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
           .fontColor([ThemeConstants.TEXT_SECONDARY])
       }
       .width(ThemeConstants.TOUCH_TARGET_SM)
@@ -735,7 +737,7 @@ export struct ChapterListSection {
       if (this.downloadActionsAvailable) {
         Button({ type: ButtonType.Circle, stateEffect: true }) {
           SymbolGlyph(this.downloadStatusIcon(ri.item.downloadStatus!))
-            .fontSize(18)
+            .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
             .fontColor([this.downloadStatusColor(ri.item.downloadStatus!)])
         }
         .width(ThemeConstants.TOUCH_TARGET_SM)
@@ -753,11 +755,11 @@ export struct ChapterListSection {
     } else if (this.downloadActionsAvailable) {
       Button({ type: ButtonType.Circle, stateEffect: true }) {
         SymbolGlyph(ri.item.isDownloaded ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.arrow_down_to_line'))
-          .fontSize(18)
+          .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
           .fontColor([ri.item.isDownloaded ? ThemeConstants.BRAND_PRIMARY : $r('sys.color.font_tertiary')])
       }
-      .width(36)
-      .height(36)
+      .width(ThemeConstants.TOUCH_TARGET_SM)
+      .height(ThemeConstants.TOUCH_TARGET_SM)
       .backgroundColor(Color.Transparent)
       .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' : 'manga_detail_action_download_chapter'))
       .onClick(() => {
@@ -798,7 +800,7 @@ export struct ChapterListSection {
     .alignItems(HorizontalAlign.Start)
     // HDS measures the text slot independently of a custom suffix. Preserve
     // the original row's 36vp download-button minimum without fixing height.
-    .constraintSize({ minHeight: this.shouldShowDownloadStatus(ri.item) ? 0 : 36 })
+    .constraintSize({ minHeight: this.shouldShowDownloadStatus(ri.item) ? 0 : ThemeConstants.TOUCH_TARGET_SM })
     .justifyContent(FlexAlign.Center)
   }
 
@@ -878,11 +880,11 @@ export struct ChapterListSection {
       } else {
         Button({ type: ButtonType.Circle, stateEffect: true }) {
           SymbolGlyph(ri.item.isDownloaded ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.arrow_down_to_line'))
-            .fontSize(18)
+            .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
             .fontColor([ri.item.isDownloaded ? ThemeConstants.BRAND_PRIMARY : $r('sys.color.font_tertiary')])
         }
-        .width(36)
-        .height(36)
+        .width(ThemeConstants.TOUCH_TARGET_SM)
+        .height(ThemeConstants.TOUCH_TARGET_SM)
         .backgroundColor(Color.Transparent)
         .enabled(false)
       }
