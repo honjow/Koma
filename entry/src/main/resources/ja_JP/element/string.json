@@ -1963,6 +1963,30 @@
       "value": "カスタムとスマートなカテゴリー"
     },
     {
+      "name": "library_layout_sort",
+      "value": "並べ替え"
+    },
+    {
+      "name": "library_layout_description",
+      "value": "見出しとカテゴリの配置を選択"
+    },
+    {
+      "name": "library_layout_title",
+      "value": "本棚のレイアウト"
+    },
+    {
+      "name": "library_layout_simple",
+      "value": "シンプルモード"
+    },
+    {
+      "name": "library_layout_modern",
+      "value": "モダンモード"
+    },
+    {
+      "name": "library_layout_save_failed",
+      "value": "本棚のレイアウトを保存できませんでした"
+    },
+    {
       "name": "settings_row_library_view_mode_title",
       "value": "ライブラリ表示モード"
     },

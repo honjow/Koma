@@ -1159,6 +1159,8 @@ export class LibraryStorePersistenceService {
         return row === undefined ? undefined : summarize(row)
       },
       category: (id: LibraryCategoryFilter): Comic[] => database.readWorkSummaries(id).map(summarize),
+      categoryAsync: async (id: LibraryCategoryFilter): Promise<Comic[]> =>
+        (await database.readWorkSummariesAsync(id)).map(summarize),
       kinds: (kinds: ComicSourceKind[]): Comic[] => database.readWorkSummariesByKind(kinds).map(summarize),
       source: (sourceId: string): Comic[] => database.readWorkSummariesBySource(sourceId).map(summarize),
       identity: (owner: string, work: string, remote: boolean): Comic[] =>

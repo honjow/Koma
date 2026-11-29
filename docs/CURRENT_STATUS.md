@@ -20,11 +20,11 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-11-27T16:43:15+08:00",
+  "updatedAt": "2026-11-30T05:33:20+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，koma-sources仍为独立原主仓",
-  "activeId": "DOWNLOAD_START_LATENCY_FULL_READ_20261124",
-  "activity": "197 在 376 行队列上核到冷启动首点下载的初始化与入队合计约 9 ms，全量读写路径已改为按目标行处理。",
-  "nextAction": "继续核长队列的批量入队、暂停、重排与批量取消耗时及顺序；显式重扫边界仍按原事项跟踪。",
+  "activeId": "LIBRARY_MODERN_SCROLL_JANK",
+  "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
+  "nextAction": "在相同动作下定位用户可见的滚动停顿，并用修复包真机对照。",
   "proof": [
     {
       "label": "正式主仓",
@@ -85,6 +85,143 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "LIBRARY_MODERN_LAYOUT",
+      "number": 375,
+      "title": "书架简洁模式与现代模式",
+      "priority": "用户试验",
+      "kind": "open",
+      "status": "基本布局已复核，分类切换位置与边界操作继续验证",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
+      "result": "简洁为默认；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。",
+      "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。",
+      "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
+      "boundaries": [
+        "书架只负责自己的标题和胶囊，切换根标签或打开阅读器均随页进退；不把滚动区从状态栏或胶囊处截断。",
+        "点击或横滑先响应选择；正文继续只挂载虚拟列表可见范围。依赖阅读统计的排序和筛选按真实数据得到结果，过时的查找不得覆盖较新的分类。",
+        "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
+      ],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-final-multi-select-selection.png",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-expanded-wide.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json"
+      ],
+      "updatedAt": "2026-11-30T05:14:30+08:00"
+    },
+    {
+      "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
+      "number": 379,
+      "title": "现代书架旋转时续读卡先跳变，滚深后内容叠层",
+      "priority": "用户正在复测",
+      "kind": "open",
+      "status": "200 验证卡片宽度和滚动位置，换列中仍有封面交叠",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户要求固定 200 内屏两倍动画，分别在续读可见、轮播滚出和关续读卡片时对照旋转，并保留现装 Demo。",
+      "result": "书架顶部可见时，横转竖第 126 至 128 帧卡片提前缩短，反向第 211 至 212 帧先拉长。滚深后旋转，外层分页容器上沿从 0 到 704 像素，列表相对它的约 705 像素滚动量还在，轮播回来后与胶囊和正文交叠。关闭续读时，第 130 帧开始仍见首排盖入胶囊区，内部列表随后复位。现装 Demo 的可见和滚深两段均已录片；起步卡片随页旋转，滚深往返时正文上沿持续为 −264 像素。",
+      "remaining": "200 同样两倍动画已确认，轮播改为流式宽度后随窗口变宽变窄，滚深往返时分页上沿仍为 0，关闭卡片时也保持原来展开或吸顶位置。网格由 7 列切 5 列时仍有封面交叠。尺寸适配和改用页面回调宽度两种试验均已撤回，原项保留待解决。Demo 按原有两个状态对照，原型没有关闭卡片开关。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "COLLAPSING_CATEGORIES_LAB"],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-top/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-scrolled/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-no-card/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/demo-top/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/demo-scrolled/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-top/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-scrolled/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-no-card-docked/koma-200-relative-no-card-docked.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-no-card-top/koma-200-relative-no-card-top.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/fit-scrolled/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/grid-width-scrolled/onset-contact.jpg"
+      ],
+      "updatedAt": "2026-11-30T06:14:30+08:00"
+    },
+    {
+      "id": "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT",
+      "number": 380,
+      "title": "现代书架初次加载时续读卡居中",
+      "priority": "用户正在复测",
+      "kind": "open",
+      "status": "已登记 197 加载期的位置异常",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户在 197 看到现代书架正文未加载时，顶部续读卡似乎在居中位置。",
+      "result": "原实现对正文高度使用测量回调，在回调前高度为 1vp。续读先出现而正文不足视口时，原生 Scroll 默认可以把较短的整段内容居中。此路径与真实录屏尚未对应。",
+      "remaining": "核对 197 初次打开的逐帧位置，区分整排纵向居中和单张卡片横向居中。用同一入口验证与旋转修复共用的相对高度。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "MODERN_LIBRARY_ROTATION_HANDOFF"],
+      "updatedAt": "2026-11-30T06:15:20+08:00"
+    },
+    {
+      "id": "LIBRARY_MODERN_SCROLL_JANK",
+      "number": 376,
+      "title": "现代书架网格惯性滚动掉帧",
+      "priority": "用户正在复测",
+      "kind": "active",
+      "status": "197 单层对照已确认胶囊模糊材质参与掉帧，继续定位",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈现代模式网格滚动比简洁模式卡很多，要求按国漫、日漫分别连续向上甩动。",
+      "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。",
+      "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。再用同源码同签名诊断包走国漫、日漫各五次上甩，对照为 213/1335，只关胶囊模糊材质为 71/1468，只关标题渐变模糊为 227/1314。逐层快照和连续画面确认两臂独立生效。胶囊整层的影响已证实，只关标题未见改善，仍需查找保留现有材质、颜色、阴影与渐隐的办法。两臂均已撤回，197 已恢复原包、现代全部顶部和原电源设置。分类切换和内屏旋转另记。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-trace-ab-summary.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-fling-fixed-window-ab.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-modern-baseline-trace/trace.htrace",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-modern-colors-trace/trace.htrace",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-modern-colors-video/koma-197-shelf-perf-full-modern-colors-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-e2e-presentation-fence-comparison.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-e2e-compositor-commit-cadence.txt",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-e2e-riman-last-fling-render-breakdown.txt",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-ab-comparison.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-ab-headers.jpg",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-material-layer-breakdown.txt",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-restored-original/run-metadata.json"
+      ],
+      "updatedAt": "2026-11-30T06:13:32+08:00"
+    },
+    {
+      "id": "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH",
+      "number": 377,
+      "title": "简洁书架切回大量作品的分类卡顿",
+      "priority": "用户正在复测",
+      "kind": "done",
+      "status": "197 最终候选已复核国漫与全部往返两轮",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈从国漫或其他分类切回全部时严重卡顿，要求不要等所有作品查出再切换。",
+      "result": "197 旧包国漫点到全部的主线程输入回调约 1.34 秒，最终候选对应的两次回调约 8 毫秒。普通路径录像核对两轮国漫与全部往返，各次均显示对应作品首屏，未见原来秒级停顿或空白。",
+      "remaining": "覆盖 197 简洁模式中的具名分类路径。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-classic-baseline-video/koma-197-classic-all-switch.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-classic-colors-video/koma-197-classic-all-switch-colors.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-classic-colors-trace/audit-native/trace.db",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-baseline-classic-to-all/trace-native/trace.db",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-final-classic-to-all/trace-native/trace.db"
+      ],
+      "updatedAt": "2026-11-30T05:27:44+08:00"
+    },
+    {
+      "id": "WIDE_STACKED_SUBMENU_POSITION",
+      "number": 378,
+      "title": "平板二级菜单偏离父菜单",
+      "priority": "用户正在复测",
+      "kind": "done",
+      "status": "103 已复验原生二级菜单落点与返回",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户报告平板等宽窗口中二级菜单弹出位置偏远，指定 103 复测。",
+      "result": "宽窗口右侧的原生堆叠菜单避让空间不足时，二级菜单会被挪到远处。为父菜单留出横向余量并保留原竖向间隔。103 书架布局子菜单从与父菜单相隔约 360 像素恢复为左缘相差约 1 像素。排序分组、原生开合、箭头返回和点空白关闭均已核对。103 的作品详情下载章节和 Komiic 列表样式也保持原生堆叠。",
+      "remaining": "具名宽窗口路径已验证，未纳入发版。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/existing-layout-submenu.json",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-final-layout.json",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-final-motion/koma-103-stack-anchor-final.mp4",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-detail-child.png",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-source-child.png"
+      ],
+      "updatedAt": "2026-11-30T05:13:36+08:00"
+    },
     {
       "id": "COLLAPSING_CATEGORIES_LAB",
       "number": 374,
@@ -14187,6 +14324,141 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-library-card-initial-alignment-reported",
+      "at": "2026-11-30T06:15:20+08:00",
+      "itemId": "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT",
+      "kind": "diagnosis",
+      "title": "登记 197 现代书架续读卡加载瞬间的位置异常",
+      "detail": "初步对应正文测量返回前的短内容居中分支，待用现装包逐帧确认方向和触发顺序。"
+    },
+    {
+      "id": "modern-library-rotation-200-relative-sizing",
+      "at": "2026-11-30T06:14:30+08:00",
+      "itemId": "MODERN_LIBRARY_ROTATION_HANDOFF",
+      "kind": "diagnosis",
+      "title": "200 轮播与分页改用同轮布局，复查旋转中间帧",
+      "detail": "横竖往返时续读卡的宽度随窗口变化。滚深开启或关闭续读卡两种条件下，分页上沿保持 0，内层列表上沿保持 −643 像素。无续读的展开首屏上沿一直为 154 像素。7 列与 5 列重排时仍有封面相盖，原项继续排查。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-top/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-scrolled/selected-frames.jpg",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-no-card-docked/koma-200-relative-no-card-docked.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/relative-no-card-top/koma-200-relative-no-card-top.mp4"
+      ]
+    },
+    {
+      "id": "modern-library-197-scroll-material-single-layer-ab",
+      "at": "2026-11-30T06:13:32+08:00",
+      "itemId": "LIBRARY_MODERN_SCROLL_JANK",
+      "kind": "diagnosis",
+      "title": "197 分别隔离胶囊模糊材质和标题渐变模糊",
+      "detail": "在 120Hz 下对照原效果、只关胶囊模糊材质、只关标题渐变模糊。三组各按国漫五次上甩、日漫五次上甩取完整轨迹和原速录屏。跨两个或更多显示周期的送显间隔分别是 213/1335、71/1468、227/1314，系统渲染帧均值分别是 9.124、7.839、9.250 毫秒。只关胶囊的诊断包括原生材质附带的边缘和阴影，收益归于这一整层，仍有残余掉帧。两臂未保留在正式实现；197 回装 b8ac55d45544，同现代全部顶部、120000 毫秒常规超时和 86400000 毫秒覆盖值一并读回并释租。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-ab-comparison.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-control-video/koma-197-shelf-blur-control-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-chips-off-video/koma-197-shelf-blur-chips-off-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-title-off-video/koma-197-shelf-blur-title-off-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-restored-original/run-metadata.json"
+      ]
+    },
+    {
+      "id": "modern-library-rotation-demo-200-frame-comparison",
+      "at": "2026-11-30T05:57:07+08:00",
+      "itemId": "MODERN_LIBRARY_ROTATION_HANDOFF",
+      "kind": "diagnosis",
+      "title": "200 五段连续录屏对照轮播和滚动位置交接",
+      "detail": "在同一安装包、内屏和用户设定的两倍动画下，录制书架三种状态和原型已有的两种状态。书架轮播独立读取数值宽度并定位，旋转起步先排到目标宽度；滚深时外层回到展开位置而分页列表仍有旧位移。原型外层 Scroll 承载页首和正文，滚深时往返保持相同正文锚点。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-top/koma-200-shelf-top.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-scrolled/koma-200-shelf-scrolled.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/shelf-no-card/koma-200-shelf-no-card.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/demo-top/koma-200-demo-top.mp4",
+        ".hvigor/outputs/user-flow-audit/rotation-shelf-demo-20261130/device200__HOP-AL10/unfolded/demo-scrolled/koma-200-demo-scrolled.mp4"
+      ]
+    },
+    {
+      "id": "collapsing-categories-adaptive-card-width-demo",
+      "at": "2026-11-30T05:36:11+08:00",
+      "itemId": "COLLAPSING_CATEGORIES_LAB",
+      "kind": "implementation",
+      "title": "Demo 顶部卡片按单张宽度上限自适应",
+      "detail": "用户要求在独立 Demo 中自测。按轮播实际可用宽度、560vp 单张上限和原卡片间距计算可见张数，以现有三张样卡为限。轮播仍逐张推进。签名调试包已构建，设备表现待用户对照。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/collapse-lab-responsive-20261130/koma-demo-responsive-cards.hap"
+      ]
+    },
+    {
+      "id": "modern-library-scroll-jank-reopened-after-user-retest",
+      "at": "2026-11-30T05:33:20+08:00",
+      "itemId": "LIBRARY_MODERN_SCROLL_JANK",
+      "kind": "diagnosis",
+      "title": "用户复测仍有实际掉帧，重开 #376",
+      "detail": "减少封面取色引起的重绘是局部收益。原有应用侧长帧统计不足以证明画面已经流畅，按用户反馈继续修复可见停顿。"
+    },
+    {
+      "id": "classic-library-all-category-final-197",
+      "at": "2026-11-30T05:27:44+08:00",
+      "itemId": "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH",
+      "kind": "validation",
+      "title": "197 最终候选复核简洁模式分类切换",
+      "detail": "从简洁书架普通分类入口在国漫与全部间往返两轮。每轮都显示相应的作品首屏，未见原先秒级停顿。保留最终签名候选，恢复简洁模式、全部分类和原电源状态后释租。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-classic-colors-video/koma-197-classic-all-switch-colors.mp4"
+      ]
+    },
+    {
+      "id": "modern-library-cover-color-scroll-ab-197",
+      "at": "2026-11-30T05:26:08+08:00",
+      "itemId": "LIBRARY_MODERN_SCROLL_JANK",
+      "kind": "validation",
+      "title": "197 同轨迹复验现代网格惯性滚动",
+      "detail": "国漫五次及日漫五次连续向上甩动，每次核对从接触起算的相同 1.45 秒窗口。应用侧超过 16.67ms 的帧 15→0，最长 22.69→10.89ms，系统渲染侧超过 16.67ms 的帧 1→1。完整 trace 中续读卡更新 432→8。保留原组件及选色。一次分类切换长帧留在 #375。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-fling-fixed-window-ab.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-modern-baseline-video/koma-197-shelf-perf-full-modern-baseline-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-modern-colors-video/koma-197-shelf-perf-full-modern-colors-video.mp4"
+      ]
+    },
+    {
+      "id": "wide-stacked-submenu-anchor-103",
+      "at": "2026-11-30T05:13:36+08:00",
+      "itemId": "WIDE_STACKED_SUBMENU_POSITION",
+      "kind": "validation",
+      "title": "103 原生堆叠子菜单返回父菜单处",
+      "detail": "父菜单在宽窗口向内让 12vp，维持原有 8vp 竖向间距。原书架布局子菜单左缘 x462、展开父菜单左缘 x1201，修复后分别为 x1174 与 x1173。原片核对书架布局打开和箭头返回、排序类型与顺序分隔线、外部关闭。详情下载章节与 Komiic 列表样式子菜单的两层左缘相差 1px 和 0px。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-final-motion/koma-103-stack-anchor-final.mp4",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/stack-anchor-final-root/run-metadata.json"
+      ]
+    },
+    {
+      "id": "library-performance-and-native-tablet-menu-restoration",
+      "at": "2026-11-30T04:57:00+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "197 对照分类切换与滚动，103 恢复原生子菜单",
+      "detail": "197 简洁模式国漫点到全部，对照采样中主线程输入回调从 1340.50ms 降到 3.02ms，候选包切换后可见全部作品。现代模式按国漫连续向上甩五次、日漫连续向上甩五次执行，系统 trace 仅留下开头数秒，可供局部诊断。103 平板子菜单偏位已复现；侧展改变了原有返回箭头和开合，撤回试验后录像确认原生子菜单打开、箭头返回、重开和点外部关闭。定位问题仍在。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-baseline-classic-to-all/trace-native/trace.db",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-final-classic-to-all/trace-native/trace.db",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-exact-current-guoman-riman/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/tablet-submenu-20261130/restored-native-menu-motion/koma-103-restored-native-menu-motion.mp4"
+      ]
+    },
+    {
+      "id": "library-mode-header-and-modern-viewport-197",
+      "at": "2026-11-30T03:53:50+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "197 核对简洁页首与现代网格顶部滚动",
+      "detail": "简洁页首在坏包中落入首个网格列。恢复原分组页首后，续读与分类操作横跨 x39 至 x1221，章节与进度可见，日漫切到全部后更新正文。现代网格把原上方留白纳入分页内的滚动区，展开后首排封面仍起于 y1189。正常速度录像显示横滑保留轮播，点另一分类后吸顶，吸顶后横滑两次再向上推，封面进入胶囊和标题栏背后。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/classic-header-fix-before-install.png",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/classic-header-fix-candidate-initial.png",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/classic-header-fix-category-selection-all.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-header-fix-modern-scroll-197/koma-197-shelf-header-fix-modern-scroll-197.mp4"
+      ]
+    },
     {
       "id": "collapsing-categories-docked-search-shadow-and-spring-201",
       "at": "2026-11-30T01:33:36+08:00",

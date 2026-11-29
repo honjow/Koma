@@ -55,7 +55,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
     DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
   ],
   'koma_library_filter_preferences': [
-    'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.listDensity',
+    'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.layoutMode', 'library.listDensity',
     'library.gridSpacing', 'library.showBadges', 'library.showChapterCount',
     'library.showContinueReadingCard',
     'library.filter.source', 'library.filter.readState', 'library.filter.category',

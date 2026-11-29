@@ -1,5 +1,6 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { LibrarySortBy, LibrarySortDirection, librarySortDirection } from '../model/LibraryStore'
+import { KomaMenuAction, KomaMenuGroup } from './ui/KomaMenuController'
 
 interface LibrarySortOption {
   key: LibrarySortBy
@@ -35,6 +36,29 @@ export function librarySortLabel(sortBy: LibrarySortBy): string {
 
 export function librarySortSummary(sortBy: LibrarySortBy, direction?: LibrarySortDirection): string {
   return librarySortLabel(sortBy) + ' · ' + directionLabel(sortBy, librarySortDirection(sortBy, direction))
+}
+
+export function librarySortGroups(sortBy: LibrarySortBy, direction: LibrarySortDirection,
+  select: (sortBy: LibrarySortBy, direction: LibrarySortDirection) => void, followDefault?: () => void,
+  followsDefault: boolean = false): KomaMenuGroup[] {
+  const typeItems = SORT_OPTIONS.map((item: LibrarySortOption): KomaMenuAction => ({
+    label: AppStrings.get(item.labelKey), selected: !followsDefault && sortBy === item.key,
+    action: () => {
+      if (sortBy !== item.key) select(item.key, librarySortDirection(item.key))
+      else if (followsDefault) select(item.key, direction)
+    },
+  }))
+  if (followDefault !== undefined) {
+    typeItems.push({ label: AppStrings.get('library_category_sort_follow_default'), selected: followsDefault,
+      action: followDefault })
+  }
+  const normal = librarySortDirection(sortBy)
+  const reverse = normal === 'asc' ? 'desc' : 'asc'
+  const directionItems: KomaMenuAction[] = [
+    { label: directionLabel(sortBy, normal), selected: direction === normal, action: () => { select(sortBy, normal) } },
+    { label: directionLabel(sortBy, reverse), selected: direction === reverse, action: () => { select(sortBy, reverse) } },
+  ]
+  return [{ id: 'sort-type', items: typeItems }, { id: 'sort-direction', items: directionItems }]
 }
 
 // All shelf sorting entries share the native group separator and checkmarks.

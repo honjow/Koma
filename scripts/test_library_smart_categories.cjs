@@ -72,8 +72,9 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  })
  const updates = new Map([['a', 20], ['b', 10], ['c', 30]])
  let frame = 0
- const Shelf = shelfSubject(['setSortBy', 'refreshDisplayedSnapshotFromStore', 'applyCategorySort', 'prepareShelfReadingFacts',
-  'orderedShelfComics', 'orderedShelfCategories', 'orderedCategoryComics', 'currentListOptions',
+ const Shelf = shelfSubject(['setSortBy', 'refreshDisplayedSnapshotFromStore', 'applyCategorySort', 'effectiveSortForCategory',
+  'prepareShelfReadingFacts', 'projectShelfWorks', 'publishShelfProjection', 'invalidateModernNeighbors',
+  'orderedShelfComics', 'shelfComicsForOptions', 'orderedShelfCategories', 'orderedCategoryComics', 'currentListOptions',
   'syncDisplayedSnapshotFromProps', 'syncDisplayedSnapshot', 'applyWorkReadingChange', 'usesLiveShelfFiltersOrSort'], {
   librarySortDirection, effectiveLibraryDefaultSort, normalizeCategoryIds: models.normalizeCategoryIds,
   cachedLibraryChapterUpdateTimes: () => updates,

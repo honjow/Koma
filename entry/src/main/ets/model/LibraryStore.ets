@@ -77,6 +77,7 @@ export interface LibraryShelfSourceFacet {
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
   category: (id: LibraryCategoryFilter) => Comic[]
+  categoryAsync?: (id: LibraryCategoryFilter) => Promise<Comic[]>
   kinds: (kinds: ComicSourceKind[]) => Comic[]
   source?: (sourceId: string) => Comic[]
   identity: (owner: string, work: string, remote: boolean) => Comic[]
@@ -102,6 +103,7 @@ export interface LibraryStore {
   getComicSummary(comicId: ComicId): Comic | undefined
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
+  prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean): Promise<void>
   listComicSummariesByKind(kinds: ComicSourceKind[]): Comic[]
   listSourceComicSummaries(sourceId: string): Comic[]
   listCategoryUsageCounts(): Map<string, number>
@@ -314,7 +316,23 @@ export class InMemoryLibraryStore implements LibraryStore {
   private loadShelfWorks(category: LibraryCategoryFilter): void {
     const reader = this.workSummaries
     if (reader === undefined || this.loadedShelfCategories.has(category)) return
-    const rows = reader.category(category)
+    this.acceptShelfWorks(category, reader.category(category))
+  }
+
+  async prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean): Promise<void> {
+    const reader = this.workSummaries
+    if (reader === undefined || this.loadedShelfCategories.has(category)) return
+    if (reader.categoryAsync === undefined) {
+      this.loadShelfWorks(category)
+      return
+    }
+    const rows = await reader.categoryAsync(category)
+    if (isCurrent() && this.workSummaries === reader && !this.loadedShelfCategories.has(category)) {
+      this.acceptShelfWorks(category, rows)
+    }
+  }
+
+  private acceptShelfWorks(category: LibraryCategoryFilter, rows: Comic[]): void {
     if (category === 'all') {
       const ordered = new Map<ComicId, Comic>()
       for (const row of rows) {

@@ -8,7 +8,9 @@ import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial
 import {
   LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
-import { LibrarySortMenuItems, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
+import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
+import { LIBRARY_CHIP_ROW_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
+  LibraryModernResumeCarousel } from '../components/LibraryModernHeader'
 import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'
 import { MangaStatusBadge } from '../components/MangaStatusBadge'
@@ -17,8 +19,9 @@ import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
-import { FrameCallback, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
-import { KomaMenuController, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
+import { curves, FrameCallback, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
+import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
+import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo } from '../components/ComicCoverCard'
 import { PullRefresh, PullRefreshController } from '../components/PullRefresh'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
@@ -68,13 +71,15 @@ import {
 } from '../model/LibraryStore'
 import {
   LibraryAvailabilityFilter,
-  effectiveLibraryDefaultSort,
+  effectiveLibraryDefaultSort, LibrarySortSelection,
   LibraryDefaultSortPreference,
   LibraryFilterPreferences,
   LibraryFilterStore,
   LibraryFilterPreferenceChanges,
+  LIBRARY_LAYOUT_MODES,
   LIBRARY_VIEW_MODES,
   LibraryGridSpacing,
+  LibraryLayoutMode,
   LibraryListDensity,
   LibraryMetadataStatusFilter,
   libraryRuntimeIdFromSourceFilter,
@@ -83,6 +88,7 @@ import {
   libraryServerSourceFilter,
   LibrarySourceFilter,
   LibraryViewMode,
+  libraryLayoutModeLabelKey,
   libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
 import { OfflineDownloadQueueEntry, OfflineDownloadQueueStore } from '../model/OfflineDownloadQueueStore'
@@ -148,6 +154,8 @@ interface LibraryCategoryProjection {
   categories: Map<string, Comic[]>
 }
 
+const LIBRARY_CATEGORY_PAGE_DURATION = 240
+
 class LibraryGridFrame extends FrameCallback {
   private publish: () => void
 
@@ -158,6 +166,11 @@ class LibraryGridFrame extends FrameCallback {
 
   onFrame(_timestamp: number): void { this.publish() }
   onIdle(_timeLeft: number): void {}
+}
+
+@ObservedV2
+class LibraryGridReadingFacts {
+  @Trace revision: number = 0
 }
 
 @ObservedV2
@@ -250,6 +263,36 @@ class LibraryGridRows implements IDataSource {
 
 interface LibraryComicBuilderParams {
   comic: ComicCoverInfo
+}
+
+interface LibraryShelfProjection {
+  scope: LibraryCategoryFilter
+  members: Comic[]
+  comics: Comic[]
+  positions: Map<ComicId, ReadingProgress>
+  deferredFacts: boolean
+}
+
+@ObservedV2
+class LibraryCategoryPane {
+  id: LibraryCategoryFilter
+  scroller = new ListScroller()
+  rows = new LibraryGridRows()
+  @Trace projection?: LibraryShelfProjection = undefined
+  @Trace waiting: boolean = false
+  @Trace cardLimit: number = 0
+  @Trace factsRevision: number = 0
+  offset: number = 0
+  attached: boolean = false
+  load?: Promise<void> = undefined
+  epoch: number = -1
+
+  constructor(id: LibraryCategoryFilter) { this.id = id }
+
+  present(projection: LibraryShelfProjection): void {
+    this.rows.update(projection.comics)
+    this.projection = projection
+  }
 }
 
 interface LibraryCheckboxBuilderParams {
@@ -351,7 +394,7 @@ export interface LibraryTitleBarPresentation {
   selectionMode: boolean
   batchDownloadBusy: boolean
   selectedCount: number
-  menuItems: Record<string, Object>[]
+  menuItems: HdsNavigationMenuItemOptions[]
   cancelSelection: () => void
 }
 
@@ -369,6 +412,8 @@ export struct LibraryPage {
   @Param readingPresentationChange?: ReadingPresentationChange = undefined
   @Param continueReadingCard: ContinueReadingCardViewModel = { title: '', detail: '', progress: 0, color: '', comicId: '' }
   @Param scopedContinueReadingCard: ContinueReadingCardViewModel | undefined = undefined
+  @Param modernContinueReadingCards: ContinueReadingCardViewModel[] = []
+  @Param modernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Param active: boolean = true
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Local private languageState: LanguageState = connectLanguageState()
@@ -403,6 +448,7 @@ export struct LibraryPage {
   @Local private showLibraryBadges: boolean = true
   @Local private showLibraryChapterCount: boolean = false
   @Local private showContinueReadingCard: boolean = true
+  @Local private layoutMode: LibraryLayoutMode = 'simple'
   @Local private filterSource: LibrarySourceFilter = 'all'
   @Local private filterReadState: LibraryReadStateFilter = 'all'
   @Local private filterCategory: LibraryCategoryFilter = 'all'
@@ -410,6 +456,7 @@ export struct LibraryPage {
   @Local private filterAvailability: LibraryAvailabilityFilter = 'all'
   @Local private filterMetadataStatus: LibraryMetadataStatusFilter = 'all'
   @Local private containerWidth: number = gridFallbackContainerWidth()
+  @Local private containerHeight: number = 0
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
   @Local private layoutSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
@@ -482,7 +529,7 @@ export struct LibraryPage {
 
   @Monitor('selectionMode', 'selectedIds', 'viewMode', 'batchDownloadBusy', 'languageState.effectiveLocale')
   private publishTitleBar(): void {
-    const items: Record<string, Object>[] = this.selectionMode ? [
+    const items: HdsNavigationMenuItemOptions[] = this.selectionMode ? [
       this.titleMenuItem(s('library_action_select_all'), $r('sys.symbol.checkmark_square'),
         () => { this.selectAllVisibleComics() }, this.hasVisibleLibraryContent),
       this.titleMenuItem(s('library_action_categories'), $r('sys.symbol.folder'),
@@ -505,7 +552,7 @@ export struct LibraryPage {
         () => { void this.confirmSelectedComicsDownload(false) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
     ] : [
       this.titleMenuItem(s('tab_search'), $r('sys.symbol.magnifyingglass'),
-        () => { this.onSearchRequested() }),
+        () => { this.onSearchRequested() }, true, 'library-title-search'),
       this.titleMenuItem(s('library_updates_title'), $r('sys.symbol.bell'),
         () => { this.onOpenUpdatesRequested() }, true, 'library-title-updates'),
       this.titleMenuItem(s('common_more_actions'), komaTitleMoreIcon(),
@@ -524,20 +571,424 @@ export struct LibraryPage {
   }
 
   private titleMenuItem(label: string, icon: Resource, action: () => void,
-    isEnabled: boolean = true, componentId: string = ''): Record<string, Object> {
-    const content: Record<string, Object> = { 'label': label, 'icon': icon, 'action': action, 'isEnabled': isEnabled }
-    if (componentId.length > 0) {
-      content['componentId'] = componentId
-    }
-    const item: Record<string, Object> = { 'content': content }
-    return item
+    isEnabled: boolean = true, componentId: string = ''): HdsNavigationMenuItemOptions {
+    return { content: { label, icon, action, isEnabled, componentId: componentId.length > 0 ? componentId : undefined } }
   }
 
   private closeTitleMenu(): void { this.titleMenu.close() }
 
   private openTitleMenu(key: string): void {
     this.titleMenu.open(this.getUIContext(), `library-title-${key}`,
-      () => [{ id: key, items: this.titleMenuItems(key) }], () => { this.showToast(s('common_unavailable')) })
+      () => this.titleMenuGroups(key), () => { this.showToast(s('common_unavailable')) })
+  }
+
+  @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',
+    'languageState.effectiveLocale', 'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
+  private syncModernHeader(): void {
+    this.modernHeader.continueReadingEnabled = this.showContinueReadingCard
+    this.modernHeader.enabled = this.layoutMode === 'modern'
+    if (!this.modernHeader.enabled) return
+    if (!this.modernHeaderReady) {
+      this.modernHeader.chooseCategory = (id: string): void => { this.chooseModernCategory(id) }
+      this.modernHeader.moveFeed = (delta: number): void => { this.moveModernFeed(delta) }
+    }
+    const categories: LibraryModernCategory[] = [{ id: 'all', name: s('common_all'), locked: false }]
+    for (const category of this.libraryStore.listCustomCategories()) {
+      categories.push({ id: category.id, name: category.name, locked: category.isPrivate === true })
+    }
+    for (const category of this.libraryStore.listSmartCategories()) {
+      categories.push({ id: category.id, name: category.name, locked: false })
+    }
+    if (categories.length !== this.modernHeader.categories.length ||
+      categories.some((category: LibraryModernCategory, index: number): boolean => {
+        const previous = this.modernHeader.categories[index]
+        return category.id !== previous.id || category.name !== previous.name || category.locked !== previous.locked
+      })) this.modernHeader.categories = categories
+    this.syncModernPanes(categories)
+    const hasCards = this.showContinueReadingCard && this.modernContinueReadingCards.length > 0
+    const listGap = this.viewMode === 'list' ? ThemeConstants.SPACE_SM : 0
+    if (hasCards !== this.modernHeroPresent || !this.modernHeaderReady || this.modernListGap !== listGap) {
+      this.modernHeroPresent = hasCards
+      this.modernHeaderReady = true
+      this.modernListGap = listGap
+      this.modernHeader.setHeader(hasCards, this.modernOuterOffset,
+        this.layoutSafeArea.topAvoidHeight, listGap)
+    }
+  }
+
+  private modernHeroPresent: boolean = false
+  private modernHeaderReady: boolean = false
+  private modernListGap: number = 0
+  private centerModernAfterDock: boolean = false
+  @Local private modernPanes: LibraryCategoryPane[] = []
+  @Local private activeModernPane?: LibraryCategoryPane = undefined
+  @Local private modernPagerIndex: number = 0
+  @Local private modernWarmIndex: number = 0
+  private readonly modernPager = new SwiperController()
+  private readonly modernOuterScroller = new Scroller()
+  private modernOuterOffset: number = 0
+  private modernOuterMounted: boolean = false
+  private modernPaneEpoch: number = 0
+  private modernPagerMounted: boolean = false
+  private modernDocking: boolean = false
+  private modernPageAnimating: boolean = false
+  // Swiper must receive both transitions of the temporary authentication lock.
+  @Local private movingToPrivatePane: boolean = false
+  @Local private modernDockPage?: LibraryCategoryPane = undefined
+  private modernAnimationEnd: number = -1
+  private modernSelectionIntent: number = 0
+  @Local private shelfFactsRevision: number = 0
+  private gridReadingFacts = new Map<ComicId, LibraryGridReadingFacts>()
+  private shelfFactsDeferred: boolean = false
+  private shelfFactsQueued = new Map<ComicId, Comic>()
+  private shelfFactsSeen = new Set<ComicId>()
+  private shelfFactsBatchPending: boolean = false
+  // The persisted layout may be restored before ArkUI attaches the list
+  // controller on a cold launch. Start with its natural zero position.
+
+  private onLibraryScroll(offset: number, state: ScrollState): void {
+    this.onRootScroll(offset, state)
+  }
+
+  private moveModernFeed(delta: number): void {
+    const pane = this.activeModernPane
+    if (!this.modernOuterMounted || pane === undefined) return
+    const body = pane.offset
+    if (delta > 0) {
+      const beforeDock = Math.max(0, this.modernHeader.dockTarget() - this.modernOuterOffset)
+      const headerMove = Math.min(beforeDock, delta)
+      if (headerMove !== 0) this.modernOuterScroller.scrollBy(0, headerMove)
+      if (delta > headerMove) pane.scroller.scrollBy(0, delta - headerMove)
+    } else {
+      const bodyMove = Math.min(Math.max(0, body), -delta)
+      if (bodyMove !== 0) pane.scroller.scrollBy(0, -bodyMove)
+      if (delta + bodyMove < 0) this.modernOuterScroller.scrollBy(0, delta + bodyMove)
+    }
+  }
+
+  private onModernScroll(state: ScrollState): void {
+    const body = this.activeModernPane?.offset ?? 0
+    this.modernHeader.scroll(this.modernOuterOffset, body, state === ScrollState.Scroll, this.layoutSafeArea.topAvoidHeight)
+    this.onRootScroll(this.modernOuterOffset + body, state)
+  }
+
+  private onModernOuterScrollStop(): void {
+    this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+    if (this.modernDocking) {
+      this.modernDocking = false
+      this.warmModernNeighbors()
+    }
+    if (this.centerModernAfterDock) {
+      this.centerModernAfterDock = false
+      this.modernHeader.centerRevision++
+    }
+  }
+
+  private currentLibraryScroller(): ListScroller {
+    return this.layoutMode === 'modern' ? this.activeModernPane?.scroller ?? this.libraryScroller : this.libraryScroller
+  }
+
+  private modernCategoryIndex(id: string): number {
+    return this.modernPanes.findIndex((pane: LibraryCategoryPane): boolean => pane.id === id)
+  }
+
+  private syncModernPanes(categories: LibraryModernCategory[]): void {
+    if (this.modernPanes.length !== categories.length ||
+      categories.some((category: LibraryModernCategory, index: number): boolean => this.modernPanes[index].id !== category.id)) {
+      const previous = this.modernPanes
+      this.modernPanes = categories.map((category: LibraryModernCategory): LibraryCategoryPane =>
+        previous.find((pane: LibraryCategoryPane): boolean => pane.id === category.id) ?? new LibraryCategoryPane(category.id))
+    }
+    if (!this.modernPagerMounted || this.activeModernPane === undefined || !this.modernPanes.includes(this.activeModernPane)) {
+      this.modernPagerIndex = Math.max(0, this.modernCategoryIndex(this.filterCategory))
+      this.modernWarmIndex = this.modernPagerIndex
+      this.activeModernPane = this.modernPanes[this.modernPagerIndex]
+      this.modernHeader.selectCategory(this.filterCategory)
+      this.modernHeader.shelfScroller = this.modernOuterScroller
+    }
+    const pane = this.activeModernPane
+    if (pane?.id === this.filterCategory && pane.projection?.comics !== this.displayedComics) {
+      pane.cardLimit = -1
+      pane.epoch = this.modernPaneEpoch
+      pane.present({
+        scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
+        comics: this.displayedComics, positions: this.displayedReadingProgress, deferredFacts: this.shelfFactsDeferred,
+      })
+      this.warmModernNeighbors()
+    }
+  }
+
+  @Monitor('libraryRevision', 'readerProgressRevision', 'filterSource', 'filterReadState',
+    'filterAvailability', 'filterMetadataStatus', 'libraryPageUpdates.preferencesRevision')
+  private invalidateModernNeighbors(): void {
+    if (this.layoutMode !== 'modern') return
+    this.modernPaneEpoch++
+    this.warmModernNeighbors()
+  }
+
+  @Monitor('active', 'rootNavigation.visible', 'projectionState')
+  private resumeModernNeighbors(): void {
+    if (this.layoutMode === 'modern') this.warmModernNeighbors()
+  }
+
+  private warmModernNeighbors(): void {
+    if (!this.active || !this.rootNavigation.visible || this.isProjectionPending() || !this.modernPagerMounted ||
+      this.modernDocking || this.modernDockPage !== undefined || this.modernPageAnimating) return
+    this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
+      if (!this.active || !this.rootNavigation.visible || this.layoutMode !== 'modern' || !this.modernPagerMounted ||
+        this.modernDocking || this.modernDockPage !== undefined || this.modernPageAnimating) return
+      this.modernWarmIndex = this.modernPagerIndex
+      this.modernPanes.forEach((pane: LibraryCategoryPane, index: number): void => {
+        if (pane === this.activeModernPane) return
+        if (Math.abs(this.modernPagerIndex - index) <= 1) {
+          void this.prepareModernPane(pane)
+        } else if (!pane.waiting && !pane.attached) {
+          pane.projection = undefined
+          pane.cardLimit = 0
+          pane.rows.update([])
+        }
+      })
+    }))
+  }
+
+  private prepareModernPane(pane: LibraryCategoryPane): Promise<void> {
+    if (pane.load !== undefined) return pane.load
+    if (pane.projection !== undefined && pane.epoch === this.modernPaneEpoch) return Promise.resolve()
+    if (this.privateCategoryIds.has(pane.id) && this.privacy.visibleCategoryId !== pane.id) return Promise.resolve()
+    pane.waiting = true
+    const epoch = this.modernPaneEpoch
+    const store = this.libraryStore
+    const session = this.readerSessionStore
+    const isFresh = (): boolean => this.layoutMode === 'modern' && this.active && this.rootNavigation.visible &&
+      epoch === this.modernPaneEpoch && store === this.libraryStore && session === this.readerSessionStore &&
+      this.modernPanes.includes(pane) &&
+      (!this.privateCategoryIds.has(pane.id) || this.privacy.visibleCategoryId === pane.id)
+    const operation = this.readModernPane(pane, isFresh).then((): void => {
+      if (isFresh()) pane.epoch = epoch
+    }).catch((): void => {
+      console.info('[Library] step=modern_category_projection_failed')
+    }).finally((): void => {
+      pane.waiting = false
+      pane.load = undefined
+      if (this.active && this.layoutMode === 'modern' && epoch !== this.modernPaneEpoch) this.warmModernNeighbors()
+    })
+    pane.load = operation
+    return operation
+  }
+
+  private async readModernPane(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
+    const group = this.libraryStore.listSmartCategories()
+      .find((category: LibrarySmartCategory): boolean => category.id === pane.id)
+    const scope = group === undefined ? pane.id : 'all'
+    const strategy = this.libraryStore.getCategoryDisplayStrategy(pane.id)
+    const sort = this.effectiveSortForCategory(pane.id, strategy)
+    const needsReadingFacts = sort.sortBy === 'latestChapter' || sort.sortBy === 'unreadCount' ||
+      this.filterReadState !== 'all' || group !== undefined
+    await this.libraryStore.prepareShelfSummaries(scope, isFresh)
+    if (!isFresh()) return
+    const comics = this.libraryStore.listShelfSummaries(scope)
+    await this.readerSessionStore.prepareShelfPositions(comics.map((comic: Comic): ComicId => comic.id), isFresh)
+    if (!isFresh()) return
+    if (needsReadingFacts) {
+      const prepared = await this.readerSessionStore.prepareShelfReadingFactsAsync(comics, isFresh)
+      if (!isFresh()) return
+      if (!prepared) this.prepareShelfReadingFacts(comics)
+    }
+    hiTraceMeter.startTrace('KomaModernPublishCategory', comics.length)
+    try {
+      const positions = this.readerSessionStore.shelfPositions(comics.map((comic: Comic): ComicId => comic.id))
+      const ordered = this.shelfComicsForOptions(positions, this.currentListOptions(scope, sort.sortBy, sort.sortDirection))
+      pane.present(this.projectShelfWorks(scope, ordered, positions, !needsReadingFacts, group))
+    } finally {
+      hiTraceMeter.finishTrace('KomaModernPublishCategory', comics.length)
+    }
+    if (!needsReadingFacts && pane.projection !== undefined) {
+      const visible = pane.projection.comics.slice(0, 18)
+      void this.readerSessionStore.prepareShelfReadingFactsAsync(visible, isFresh).then((prepared: boolean): void => {
+        if (prepared && isFresh()) {
+          pane.factsRevision++
+          if (this.viewMode === 'list') this.shelfFactsRevision++
+        }
+      }).catch((): void => { console.info('[Library] step=visible_reading_facts_failed') })
+    }
+    if (this.viewMode !== 'list' && pane.cardLimit >= 0) await this.prepareModernGridFrame(pane, isFresh)
+  }
+
+  private async prepareModernGridFrame(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
+    const columns = this.libraryGridColumnCount()
+    const rowHeight = this.modernCoverHeight() + this.libraryGridRowGap()
+    const viewportRows = Math.max(2, Math.ceil(this.containerHeight / Math.max(1, rowHeight)) + 1)
+    const limit = Math.min(pane.projection?.comics.length ?? 0, viewportRows * columns)
+    // Keep the whole virtual scroll extent from the start. Add real cover
+    // nodes one visible row at a time so a cold page cannot build an entire
+    // viewport in the frame that starts the Swiper animation.
+    while (pane.cardLimit >= 0 && pane.cardLimit < limit && isFresh()) {
+      await new Promise<void>((resolve: () => void): void => {
+        this.getUIContext().postFrameCallback(new LibraryGridFrame(resolve))
+      })
+      if (pane.cardLimit >= 0 && isFresh()) pane.cardLimit += columns
+    }
+    if (isFresh()) pane.cardLimit = -1
+  }
+
+  private chooseModernCategory(id: string): void {
+    const index = this.modernCategoryIndex(id)
+    if (index < 0 || this.movingToPrivatePane) return
+    const pane = this.modernPanes[index]
+    const intent = ++this.modernSelectionIntent
+    this.modernDockPage = pane
+    if (!this.paneLocked(pane)) this.modernHeader.selectCategory(id)
+    if (index === this.modernPagerIndex && pane === this.activeModernPane) {
+      this.modernAnimationEnd = index
+      if (this.paneLocked(pane)) void this.commitModernPage(index, true)
+      else this.finishModernDockIfReady()
+      return
+    }
+    // Like the Debug prototype, the tap selects the chip immediately. The
+    // native horizontal animation ends before the new page starts docking.
+    this.modernAnimationEnd = -1
+    const isCurrent = (): boolean => this.modernSelectionIntent === intent && this.active && this.rootNavigation.visible &&
+      this.layoutMode === 'modern' && this.modernDockPage === pane
+    void this.prepareModernPane(pane).then((): void => {
+      if (isCurrent()) this.modernPager.changeIndex(index, true)
+    })
+  }
+
+  private finishModernDockIfReady(): void {
+    if (this.modernAnimationEnd !== this.modernPagerIndex || this.modernDockPage === undefined ||
+      this.modernDockPage !== this.activeModernPane || !this.modernOuterMounted) return
+    this.modernDockPage = undefined
+    this.dockModernCategory()
+  }
+
+  private dockModernCategory(): void {
+    if (this.modernOuterOffset < this.modernHeader.dockTarget() - 0.5) {
+      this.modernDocking = true
+      this.centerModernAfterDock = true
+      this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: this.modernHeader.dockTarget(),
+        animation: { duration: 260, curve: curves.cubicBezierCurve(0.24, 0.70, 0.32, 1) } })
+    } else {
+      this.modernHeader.centerRevision++
+      this.warmModernNeighbors()
+    }
+  }
+
+  private async commitModernPage(index: number, openLocked: boolean = false): Promise<void> {
+    const pane = this.modernPanes[index]
+    if (pane === undefined || this.layoutMode !== 'modern' || this.movingToPrivatePane) return
+    if (this.modernPagerIndex === index && this.activeModernPane === pane && !openLocked) return
+    this.modernPagerIndex = index
+    const request = ++this.categoryRequest
+    const isCurrent = (): boolean => request === this.categoryRequest && this.layoutMode === 'modern' &&
+      this.active && this.rootNavigation.visible && this.modernPanes[this.modernPagerIndex] === pane
+    const isPrivate = this.privateCategoryIds.has(pane.id)
+    if (isPrivate && this.privacy.visibleCategoryId !== pane.id) {
+      this.movingToPrivatePane = true
+      const result = await this.privacy.openCategory(this.getUIContext().getHostContext() as common.UIAbilityContext,
+        pane.id, isCurrent)
+      this.movingToPrivatePane = false
+      if (!isCurrent() || result !== LibraryPrivacyAuthResult.SUCCESS) {
+        if (this.modernDockPage === pane) this.modernDockPage = undefined
+        const previousIndex = this.modernCategoryIndex(this.filterCategory)
+        if (previousIndex >= 0 && this.active && this.layoutMode === 'modern') this.modernPager.changeIndex(previousIndex, true)
+        this.modernHeader.selectCategory(this.filterCategory)
+        const message = libraryPrivacyAuthMessage(result)
+        if (message.length > 0 && this.active) this.showToast(message)
+        return
+      }
+    }
+    this.modernHeader.selectCategory(pane.id)
+    await this.prepareModernPane(pane)
+    if (!isCurrent()) return
+    const projection = pane.projection
+    if (projection === undefined) {
+      this.showToast(s('common_unavailable'))
+      const previousIndex = this.modernCategoryIndex(this.filterCategory)
+      if (previousIndex >= 0) this.modernPager.changeIndex(previousIndex, true)
+      this.modernHeader.selectCategory(this.filterCategory)
+      return
+    }
+    const previous = this.activeModernPane
+    this.markFilterPreferencesMutation()
+    this.filterCategory = pane.id
+    this.activeModernPane = pane
+    this.modernHeader.setBodyOffset(pane.offset)
+    this.applyCategorySort(this.libraryStore.getCategoryDisplayStrategy(pane.id))
+    this.setShelfFactsDeferred(projection.deferredFacts)
+    this.publishShelfProjection(projection)
+    if (previous !== undefined && previous !== pane && this.privateCategoryIds.has(previous.id)) {
+      previous.projection = undefined
+      previous.rows.update([])
+    }
+    if (!isPrivate) {
+      this.privacy.leaveCategory()
+      this.saveFilterPreferences({ category: pane.id })
+    }
+    if (this.shelfFactsDeferred) this.queueShelfReadingFacts(projection.comics.slice(0, 18))
+    this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
+      if (isCurrent()) this.finishModernDockIfReady()
+    }))
+    this.warmModernNeighbors()
+  }
+
+  private setShelfFactsDeferred(deferred: boolean): void {
+    this.shelfFactsDeferred = deferred
+    this.shelfFactsSeen.clear()
+    this.shelfFactsQueued.clear()
+  }
+
+  private queueShelfReadingFacts(comics: Comic[]): void {
+    if (!this.shelfFactsDeferred || !this.active) return
+    for (const comic of comics) {
+      if (comic.chapterCatalogDeferred !== true || this.shelfFactsSeen.has(comic.id)) continue
+      this.shelfFactsSeen.add(comic.id)
+      this.shelfFactsQueued.set(comic.id, comic)
+    }
+    this.scheduleShelfReadingFacts()
+  }
+
+  private scheduleShelfReadingFacts(): void {
+    if (this.shelfFactsBatchPending || this.shelfFactsQueued.size === 0) return
+    this.shelfFactsBatchPending = true
+    this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
+      const works: Comic[] = []
+      for (const comic of this.shelfFactsQueued.values()) {
+        works.push(comic)
+        this.shelfFactsQueued.delete(comic.id)
+        if (works.length >= 18) break
+      }
+      void this.loadVisibleReadingFacts(works).finally((): void => {
+        this.shelfFactsBatchPending = false
+        this.scheduleShelfReadingFacts()
+      })
+    }))
+  }
+
+  private async loadVisibleReadingFacts(comics: Comic[]): Promise<void> {
+    if (comics.length === 0) return
+    const revision = this.displayedRevision
+    const readingRevision = this.readerProgressRevision
+    const session = this.readerSessionStore
+    const layoutMode = this.layoutMode
+    const isCurrent = (): boolean => this.shelfFactsDeferred && revision === this.displayedRevision &&
+      readingRevision === this.readerProgressRevision && session === this.readerSessionStore && layoutMode === this.layoutMode
+    try {
+      const prepared = await session.prepareShelfReadingFactsAsync(comics, isCurrent)
+      if (!isCurrent()) return
+      if (!prepared) this.prepareShelfReadingFacts(comics)
+      if (this.viewMode === 'list') {
+        this.shelfFactsRevision++
+      } else {
+        // An unread count finishing for one cover must not rebuild every card
+        // in the active page while the user is flinging the grid.
+        for (const comic of comics) {
+          const facts = this.gridReadingFacts.get(comic.id)
+          if (facts !== undefined) facts.revision++
+        }
+      }
+    } catch (_error) {
+      console.info('[Library] step=visible_reading_facts_failed')
+    }
   }
 
   // Mihon links publish shelf and progress together. Project that committed
@@ -647,7 +1098,8 @@ export struct LibraryPage {
 
   @Monitor('privacy.unlocked', 'privacy.categoryId')
   private refreshPrivacyProjection(): void {
-    if (!this.privacy.unlocked && this.privateCategoryIds.has(this.filterCategory)) {
+    if (!this.privateCategoryIds.has(this.filterCategory)) return
+    if (!this.privacy.unlocked) {
       this.categoryEditorShown = false
       this.exitSelectionMode()
     }
@@ -659,7 +1111,7 @@ export struct LibraryPage {
     if (this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
   }
 
-  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false): void {
+  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false, factsPrepared: boolean = false): void {
     const category = this.validCategoryFilter()
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
@@ -694,34 +1146,48 @@ export struct LibraryPage {
     // The link refreshes the two works' catalogs and positions in a single
     // commit. Keep reading facts for other works from the existing projection.
     const changed = scopedLink ? scoped.filter((comic: Comic): boolean => link.comicIds.includes(comic.id)) : scoped
-    hiTraceMeter.startTrace('KomaShelfReadingFacts', changed.length)
-    try {
-      this.prepareShelfReadingFacts(changed)
-    } finally {
-      hiTraceMeter.finishTrace('KomaShelfReadingFacts', changed.length)
+    if (!factsPrepared) {
+      if (this.shelfFactsDeferred) this.setShelfFactsDeferred(false)
+      hiTraceMeter.startTrace('KomaShelfReadingFacts', changed.length)
+      try {
+        this.prepareShelfReadingFacts(changed)
+      } finally {
+        hiTraceMeter.finishTrace('KomaShelfReadingFacts', changed.length)
+      }
     }
     const positions = this.readerSessionStore.shelfPositions(scoped.map((comic: Comic): ComicId => comic.id))
     const nextComics = this.orderedCategoryComics(category, positions)
+    this.publishShelfProjection(this.projectShelfWorks(category, nextComics, positions,
+      this.shelfFactsDeferred, this.selectedSmartCategory()))
+  }
+
+  private projectShelfWorks(scope: LibraryCategoryFilter, ordered: Comic[], positions: Map<ComicId, ReadingProgress>,
+    deferredFacts: boolean, group?: LibrarySmartCategory): LibraryShelfProjection {
     const privateIds = this.privateCategoryIds
-    const visibleScope = this.privacy.visibleCategoryId === category ? category : ''
-    const visibleComics = privateIds.size === 0 ? nextComics :
-      nextComics.filter((comic: Comic): boolean => showLibraryComic(comic, privateIds, visibleScope))
-    const categoryComics = this.filterSmartCategoryComics(visibleComics)
-    this.displayedCategoryComics = categoryComics
-    this.hasCategoryContents = categoryComics.length > 0
+    const visibleScope = this.privacy.visibleCategoryId === scope ? scope : ''
+    const visibleComics = privateIds.size === 0 ? ordered :
+      ordered.filter((comic: Comic): boolean => showLibraryComic(comic, privateIds, visibleScope))
+    const categoryComics = this.filterSmartCategoryComics(visibleComics, group)
     const sourceKinds = this.sourceKindsForFilter()
     const scopedComics = sourceKinds === undefined && this.filterReadState === 'all' ? categoryComics :
       categoryComics.filter((comic: Comic): boolean => {
       if (sourceKinds !== undefined && !sourceKinds.includes(comic.sourceKind)) return false
       return this.filterReadState === 'all' || this.readerSessionStore.comicReadingState(comic) === this.filterReadState
     })
-    this.displayedComics = this.filterMetadataStatusComics(
+    const comics = this.filterMetadataStatusComics(
       this.filterAvailabilityComics(this.filterPreciseSourceComics(scopedComics)))
+    return { scope, members: categoryComics, comics, positions, deferredFacts }
+  }
+
+  private publishShelfProjection(projection: LibraryShelfProjection): void {
+    this.displayedCategoryComics = projection.members
+    this.hasCategoryContents = projection.members.length > 0
+    this.displayedComics = projection.comics
     this.displayedLibraryStore = this.libraryStore
     this.displayedLibraryRevision = this.libraryRevision
-    this.displayedCategory = category
+    this.displayedCategory = projection.scope
     this.displayedProgressRevision = this.readerProgressRevision
-    this.displayedReadingProgress = positions
+    this.displayedReadingProgress = projection.positions
     this.displayedSessionStore = this.readerSessionStore
     this.displayedRevision += 1
     this.removeMissingSelectedComics()
@@ -738,7 +1204,11 @@ export struct LibraryPage {
   }
 
   private orderedShelfComics(category: LibraryCategoryFilter, positions: Map<ComicId, ReadingProgress>): Comic[] {
-    const items = this.libraryStore.listLibraryItems(positions, this.currentListOptions(category))
+    return this.shelfComicsForOptions(positions, this.currentListOptions(category))
+  }
+
+  private shelfComicsForOptions(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[] {
+    const items = this.libraryStore.listLibraryItems(positions, options)
     const comics: Comic[] = []
     items.forEach((item: LibraryItem) => {
       const comic = this.libraryStore.getComicSummary(item.comicId)
@@ -792,8 +1262,7 @@ export struct LibraryPage {
     return this.libraryStore.listSmartCategories().find((category: LibrarySmartCategory): boolean => category.id === this.filterCategory)
   }
 
-  private filterSmartCategoryComics(comics: Comic[]): Comic[] {
-    const group = this.selectedSmartCategory()
+  private filterSmartCategoryComics(comics: Comic[], group?: LibrarySmartCategory): Comic[] {
     if (group === undefined) return comics
     const tracked = new Set<string>()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -921,13 +1390,14 @@ export struct LibraryPage {
       comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
   }
 
-  private currentListOptions(category: LibraryCategoryFilter): LibraryListOptions {
+  private currentListOptions(category: LibraryCategoryFilter, sortBy: LibrarySortBy = this.sortBy,
+    sortDirection: LibrarySortDirection = this.sortDirection): LibraryListOptions {
     return {
       readerSessionStore: this.readerSessionStore,
-      sortBy: this.sortBy,
-      sortDirection: this.sortDirection,
-      chapterUpdateTimes: this.sortBy === 'lastUpdate' ? cachedLibraryChapterUpdateTimes() : undefined,
-      sourceSortName: this.sortBy === 'source' ? (comic: Comic): string => this.librarySourceSortName(comic) : undefined,
+      sortBy,
+      sortDirection,
+      chapterUpdateTimes: sortBy === 'lastUpdate' ? cachedLibraryChapterUpdateTimes() : undefined,
+      sourceSortName: sortBy === 'source' ? (comic: Comic): string => this.librarySourceSortName(comic) : undefined,
       filterCategoryId: category,
     }
   }
@@ -1064,6 +1534,7 @@ export struct LibraryPage {
     this.markFilterPreferencesMutation()
     this.defaultSort = { sortBy, sortDirection, sortConfigured: true }
     this.refreshDisplayedSnapshotFromStore()
+    this.invalidateModernNeighbors()
     this.saveFilterPreferences({ sortBy, sortDirection })
   }
 
@@ -1081,6 +1552,7 @@ export struct LibraryPage {
         updatedAt: Date.now(),
       })
       this.refreshDisplayedSnapshotFromStore()
+      this.invalidateModernNeighbors()
     } catch (_error) {
       this.showToast(s('library_category_display_save_failed'))
     }
@@ -1129,16 +1601,61 @@ export struct LibraryPage {
         if (request === this.categoryRequest && message.length > 0) this.showToast(message)
         return
       }
-    } else {
-      this.privacy.leaveCategory()
     }
     if (this.filterCategory === category) {
+      if (!isPrivate) this.privacy.leaveCategory()
       return
     }
     this.markFilterPreferencesMutation()
+    const prepareInBackground = this.layoutMode === 'simple' && !isPrivate
+    let deferFacts = false
+    if (prepareInBackground) {
+      const preferenceRevision = this.filterPreferencesMutationRevision
+      const library = this.libraryStore
+      const reading = this.readerSessionStore
+      const isCurrent = (): boolean => request === this.categoryRequest && this.layoutMode === 'simple' &&
+        this.active && this.rootNavigation.visible && preferenceRevision === this.filterPreferencesMutationRevision &&
+        library === this.libraryStore && reading === this.readerSessionStore && !this.privateCategoryIds.has(category)
+      const smart = library.listSmartCategories().some((group: LibrarySmartCategory): boolean => group.id === category)
+      const scope = smart ? 'all' : category
+      const sort = this.effectiveSortForCategory(category, library.getCategoryDisplayStrategy(category))
+      // Only ordering and filtering can require chapter statistics for the whole
+      // category. Ordinary cards load their statistics as they enter the viewport.
+      deferFacts = !smart && sort.sortBy !== 'latestChapter' && sort.sortBy !== 'unreadCount' && this.filterReadState === 'all'
+      try {
+        while (isCurrent()) {
+          const libraryRevision = this.libraryRevision
+          const readingRevision = this.readerProgressRevision
+          const isFresh = (): boolean => isCurrent() && libraryRevision === this.libraryRevision &&
+            readingRevision === this.readerProgressRevision
+          await library.prepareShelfSummaries(scope, isFresh)
+          if (!isFresh()) continue
+          const comics = library.listShelfSummaries(scope)
+          await reading.prepareShelfPositions(comics.map((comic: Comic): ComicId => comic.id), isFresh)
+          if (!isFresh()) continue
+          if (!deferFacts) {
+            const prepared = await reading.prepareShelfReadingFactsAsync(comics, isFresh)
+            if (!isFresh()) continue
+            if (!prepared) this.prepareShelfReadingFacts(comics)
+          }
+          break
+        }
+      } catch (_error) {
+        if (isCurrent()) this.showToast(s('common_unavailable'))
+        return
+      }
+      if (!isCurrent()) return
+    }
     this.coverGridScrolling = false
     this.filterCategory = category
-    this.refreshDisplayedSnapshotFromStore()
+    if (!isPrivate) this.privacy.leaveCategory()
+    if (prepareInBackground) this.setShelfFactsDeferred(deferFacts)
+    hiTraceMeter.startTrace('KomaShelfCategoryPublish', request)
+    try {
+      this.refreshDisplayedSnapshotFromStore(false, prepareInBackground)
+    } finally {
+      hiTraceMeter.finishTrace('KomaShelfCategoryPublish', request)
+    }
     if (this.viewMode !== 'list' && this.displayedComics.length > this.libraryGridColumnCount()) {
       this.pendingGridCategory = this.displayedComics
     }
@@ -1189,14 +1706,17 @@ export struct LibraryPage {
   private applyCategorySort(strategy?: LibraryCategoryDisplayStrategy): void {
     const isCategory = this.filterCategory !== 'all'
     this.followsDefaultSort = isCategory && (strategy === undefined || strategy.followsDefaultSort === true)
-    if (isCategory && strategy !== undefined && !this.followsDefaultSort) {
-      this.sortBy = strategy.sortBy
-      this.sortDirection = librarySortDirection(strategy.sortBy, strategy.sortDirection)
-    } else {
-      const sort = effectiveLibraryDefaultSort(this.defaultSort, this.libraryStore)
-      this.sortBy = sort.sortBy
-      this.sortDirection = sort.sortDirection
+    const sort = this.effectiveSortForCategory(this.filterCategory, strategy)
+    this.sortBy = sort.sortBy
+    this.sortDirection = sort.sortDirection
+  }
+
+  private effectiveSortForCategory(category: LibraryCategoryFilter,
+    strategy?: LibraryCategoryDisplayStrategy): LibrarySortSelection {
+    if (category !== 'all' && strategy !== undefined && strategy.followsDefaultSort !== true) {
+      return { sortBy: strategy.sortBy, sortDirection: librarySortDirection(strategy.sortBy, strategy.sortDirection) }
     }
+    return effectiveLibraryDefaultSort(this.defaultSort, this.libraryStore)
   }
 
   private sourceLabel(): string {
@@ -1329,6 +1849,7 @@ export struct LibraryPage {
     void this.libraryRevision
     void this.readerProgressRevision
     void this.displayedRevision
+    void this.shelfFactsRevision
     void this.languageState.effectiveLocale
     return new Map<ComicId, LibraryListDetails>()
   }
@@ -1339,7 +1860,9 @@ export struct LibraryPage {
     if (cached !== undefined) return cached
     const comic = this.libraryStore.getComicSummary(card.id)
     if (comic === undefined) return { authorText: '', status: '', readingText: '', pageText: '', unreadText: '', sourceName: '', chapterText: '' }
-    const progress = this.displayedReadingProgress.get(comic.id)
+    if (this.layoutMode === 'simple') this.queueShelfReadingFacts([comic])
+    const progress = this.displayedReadingProgress.get(comic.id) ??
+      (this.layoutMode === 'modern' ? this.readerSessionStore.getProgress(comic.id) : undefined)
     const details = createLibraryListDetails(comic, progress,
       progress === undefined ? undefined : this.readerSessionStore.shelfResumeChapterTitle(comic, progress),
       this.readerSessionStore.unreadChapterCount(comic), this.readerSessionStore.hasStartedComic(comic),
@@ -1406,15 +1929,17 @@ export struct LibraryPage {
     return this.cardForComic(comic)
   }
 
-  private publishedGridComicId(index: number): ComicId | undefined {
-    return this.gridRows.isPublished(index) ? this.gridRows.comicAt(index)?.id : undefined
+  private publishedGridComicId(index: number, pane?: LibraryCategoryPane): ComicId | undefined {
+    if (pane !== undefined && pane !== this.activeModernPane) return undefined
+    const rows = pane?.rows ?? this.gridRows
+    return rows.isPublished(index) ? rows.comicAt(index)?.id : undefined
   }
 
-  private retainGridComic(index: number, comic: Comic): () => Comic {
+  private retainGridComic(index: number, comic: Comic, rows: LibraryGridRows): () => Comic {
     return (): Comic => {
       // A lazy slot can still receive a redraw or menu dismissal after the
       // data source drops its index. Keep its last bound work through teardown.
-      comic = this.gridRows.comicAt(index) ?? comic
+      comic = rows.comicAt(index) ?? comic
       return comic
     }
   }
@@ -1455,16 +1980,33 @@ export struct LibraryPage {
     }))
   }
 
-  private unreadForCover(comicId: ComicId): number | undefined {
+  private unreadForCover(comicId: ComicId, pane?: LibraryCategoryPane): number | undefined {
     void this.readerProgressRevision
+    void pane?.factsRevision
+    if (this.viewMode === 'list') void this.shelfFactsRevision
+    else this.observeGridReadingFacts(comicId)
     const comic = this.libraryStore.getComicSummary(comicId)
+    if (comic !== undefined && (pane === undefined || pane === this.activeModernPane)) {
+      this.queueShelfReadingFacts([comic])
+    }
     return comic === undefined ? undefined : this.readerSessionStore.unreadChapterCount(comic)
   }
 
-  private chapterCountForCover(comicId: ComicId): string {
+  private observeGridReadingFacts(comicId: ComicId): void {
+    let facts = this.gridReadingFacts.get(comicId)
+    if (facts === undefined) {
+      facts = new LibraryGridReadingFacts()
+      this.gridReadingFacts.set(comicId, facts)
+    }
+    void facts.revision
+  }
+
+  private chapterCountForCover(comicId: ComicId, pane?: LibraryCategoryPane): string {
     if (!this.showLibraryChapterCount) return ''
     void this.libraryRevision
     void this.readerProgressRevision
+    void pane?.factsRevision
+    this.observeGridReadingFacts(comicId)
     const comic = this.libraryStore.getComicSummary(comicId)
     // Use the same prepared catalog as the unread badge when it is available.
     // A known summary can still be shown while the local catalog is incomplete.
@@ -1498,6 +2040,16 @@ export struct LibraryPage {
 
   private libraryHorizontalInset(): number {
     return this.libraryGridColumnGap()
+  }
+
+  private modernCarouselStartInset(): number {
+    const inset = this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
+    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE).left
+  }
+
+  private modernCarouselEndInset(): number {
+    const inset = this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
+    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE).right
   }
 
   private libraryGridRowGap(): number {
@@ -1752,7 +2304,7 @@ export struct LibraryPage {
     const before = this.displayedComics
     // Grid controls are the group's header. In list mode the safe-area spacer,
     // optional continue-reading card and controls precede the group.
-    const groupIndex = viewMode === 'list' ? (this.canShowContinueReading() ? 3 : 2) : 0
+    const groupIndex = viewMode === 'list' && this.layoutMode === 'simple' ? (this.canShowContinueReading() ? 3 : 2) : 0
     if (this.active && (this.displayedLibraryStore !== this.libraryStore ||
       this.displayedLibraryRevision !== this.libraryRevision || this.displayedSessionStore !== this.readerSessionStore ||
       this.displayedProgressRevision !== this.readerProgressRevision)) {
@@ -1777,8 +2329,8 @@ export struct LibraryPage {
       // whether the new slot is in the current viewport without changing the offset.
       if (sourceIndex >= 0 && sourceIndex !== destinationIndex) {
         try {
-          const source = this.libraryScroller.getItemRectInGroup(groupIndex, sourceIndex)
-          const destination = this.libraryScroller.getItemRectInGroup(groupIndex, destinationIndex)
+          const source = this.currentLibraryScroller().getItemRectInGroup(groupIndex, sourceIndex)
+          const destination = this.currentLibraryScroller().getItemRectInGroup(groupIndex, destinationIndex)
           if (source.height > 0 && destination.height <= 0) return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
         } catch (_error) {
           // If the list is rebuilding, measure its actual destination after layout.
@@ -1801,8 +2353,10 @@ export struct LibraryPage {
       this.viewMode === 'list' ? coverDecodeEdgeForDisplay(this.libraryListCoverHeight()) : this.libraryGridCoverDecodeEdge())
   }
 
-  private detailCardId(mode: string, comicId: string): string {
-    return MangaDetailTransitionCoordinator.sourceId(this.detailTransitionScope, mode, comicId)
+  private detailCardId(mode: string, comicId: string, pane?: LibraryCategoryPane): string {
+    const category = pane?.id ?? (this.layoutMode === 'modern' ? this.activeModernPane?.id : undefined)
+    const presentation = category === undefined ? mode : mode + ':' + category
+    return MangaDetailTransitionCoordinator.sourceId(this.detailTransitionScope, presentation, comicId)
   }
 
   private openComicDetailFromLibrary(comicId: ComicId): void {
@@ -2286,18 +2840,50 @@ export struct LibraryPage {
       .onClick(() => { void this.setCategoryFilter(categoryId) })
   }
 
-  private titleMenuItems(key: string): LibraryTitleMenuItem[] {
-    if (key === 'more') {
-      // Moving the original layout entry must preserve its own choice menu.
-      // HDS's automatic overflow is flat, so use the shared native MenuItem
-      // submenu rather than promoting layout values to application actions.
-      return [
+  private titleMenuGroups(key: string): KomaMenuGroup[] {
+    if (key !== 'more') return [{ id: key, items: this.titleMenuItems(key) }]
+    // Keep sorting and filtering closest to the modern shelf, and retain
+    // their native group separators when the choices open inside More.
+    const selectionItems: LibraryTitleMenuItem[] = [
+      { label: s('common_select'), isEnabled: this.hasVisibleLibraryContent,
+        action: () => { this.beginSelectionMode() } },
+    ]
+    const groups: KomaMenuGroup[] = [
+      { id: 'appearance', items: [
+        { label: s('library_layout_title'), children: this.titleMenuItems('shelf-layout'), action: () => {} },
         { label: s('settings_row_library_view_mode_title'), children: this.titleMenuItems('layout'), action: () => {} },
+      ] },
+      { id: 'transfer', items: [
         { label: s('route_import_title'), action: () => { this.onImportRequested() } },
         { label: s('route_downloads_title'), action: () => { this.onOpenDownloadsRequested() } },
-        { label: s('common_select'), isEnabled: this.hasVisibleLibraryContent,
-          action: () => { this.beginSelectionMode() } },
-      ]
+      ] },
+      { id: 'management', items: selectionItems },
+    ]
+    if (this.layoutMode === 'modern') {
+      groups.unshift({ id: 'sort-and-filter', items: [
+        { label: s('library_layout_sort'), childGroups: librarySortGroups(this.sortBy, this.sortDirection,
+          (sortBy: LibrarySortBy, direction: LibrarySortDirection): void => { this.setSortBy(sortBy, direction) },
+          this.filterCategory === 'all' ? undefined : (): void => {
+            if (!this.followsDefaultSort) this.saveCategorySort(this.sortBy, this.sortDirection, true)
+          }, this.followsDefaultSort), action: () => {} },
+        { label: this.filtersButtonLabel(), action: () => { this.filtersShown = true } },
+      ] })
+      selectionItems.push({ label: s('settings_row_library_categories_title'),
+        action: () => { this.onOpenCategoriesRequested() } })
+    }
+    return groups
+  }
+
+  private titleMenuItems(key: string): LibraryTitleMenuItem[] {
+    if (key === 'shelf-layout') {
+      return LIBRARY_LAYOUT_MODES.map((mode: LibraryLayoutMode): LibraryTitleMenuItem => ({
+        label: s(libraryLayoutModeLabelKey(mode)), selected: this.layoutMode === mode,
+        action: () => {
+          if (mode === this.layoutMode) return
+          this.markFilterPreferencesMutation()
+          this.saveFilterPreferences({ layoutMode: mode })
+        },
+      }))
     }
     if (key === 'layout') {
       return LIBRARY_VIEW_MODES.map((mode: LibraryViewMode): LibraryTitleMenuItem => ({
@@ -2438,16 +3024,6 @@ export struct LibraryPage {
           },
         })
       }
-      .bindSheet($$this.filtersShown, this.LibraryFiltersSheet, komaSheetOptions({
-        detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-        showClose: false,
-        enableOutsideInteractive: false,
-        scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        enableFloatingDragBar: true,
-        onDisappear: () => {
-          this.closeFilterSheet()
-        },
-      }))
     }
     .width('100%')
   }
@@ -2525,34 +3101,34 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryGridCell(index: number, readComic: () => Comic) {
+  private LibraryGridCell(index: number, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
     Stack({ alignContent: Alignment.TopEnd }) {
       ComicCoverCard({
-        transitionCoverId: `${this.detailCardId('grid', readComic().id)}-cover`,
+        transitionCoverId: `${this.detailCardId('grid', readComic().id, pane)}-cover`,
         comic: this.gridCardForComic(readComic()),
-        subtitle: this.chapterCountForCover(readComic().id),
+        subtitle: this.chapterCountForCover(readComic().id, pane),
         titleOnCover: this.viewMode === 'cover_grid',
         showCategoryLabels: this.showLibraryBadges,
         hasTopRightControl: this.selectionMode || this.canRemoveComic(readComic().id),
-        unreadBadgeCount: this.unreadForCover(readComic().id),
+        unreadBadgeCount: this.unreadForCover(readComic().id, pane),
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
         cacheUnreadBackdrop: LIBRARY_UNREAD_BADGE_FROSTING_ENABLED,
         coverDecodeMaxEdge: this.libraryGridCoverDecodeEdge(),
       })
         .onTouch((event: TouchEvent) => {
-          const comicId = this.publishedGridComicId(index)
+          const comicId = this.publishedGridComicId(index, pane)
           if (comicId !== undefined) this.handleComicTouch(comicId, event)
         })
         .priorityGesture(GestureGroup(GestureMode.Exclusive,
           LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
             .onAction(() => {
-              const comicId = this.publishedGridComicId(index)
+              const comicId = this.publishedGridComicId(index, pane)
               if (comicId !== undefined) this.enterSelectionMode(comicId)
             }),
           TapGesture()
             .onAction(() => {
-              const comicId = this.publishedGridComicId(index)
+              const comicId = this.publishedGridComicId(index, pane)
               if (comicId !== undefined) this.handleComicClick(comicId)
             })
         ))
@@ -2566,7 +3142,7 @@ export struct LibraryPage {
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
-            const comicId = this.publishedGridComicId(index)
+            const comicId = this.publishedGridComicId(index, pane)
             if (comicId !== undefined) this.comicActionMenuKey = `grid:${comicId}`
           },
         })
@@ -2583,8 +3159,11 @@ export struct LibraryPage {
       }
     }
     .width('100%')
-    .id(this.detailCardId('grid', readComic().id))
-    .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id)) ? 0 : 1)
+    .id(this.detailCardId('grid', readComic().id, pane))
+    // A moving modern grid also feeds the live title material. Cache each
+    // composed cover so scrolling can reuse its image, caption and badges.
+    .renderGroup(pane !== undefined)
+    .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
   }
 
   @Builder
@@ -2638,12 +3217,8 @@ export struct LibraryPage {
   @Builder
   private LibraryGridHeader() {
     Column({ space: ThemeConstants.SPACE_LG }) {
-      Blank()
-        .height(this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT)
-        .width('100%')
-      if (this.canShowContinueReading()) {
-        this.LibraryContinueReadingCard()
-      }
+      Blank().height(this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT).width('100%')
+      if (this.canShowContinueReading()) this.LibraryContinueReadingCard()
       this.LibraryViewControls()
     }
     .width('100%')
@@ -2651,9 +3226,56 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryGridFooter() {
+  private ModernCarousel() {
+    if (this.showContinueReadingCard && this.modernContinueReadingCards.length > 0) {
+      LibraryModernResumeCarousel({
+        cards: this.modernContinueReadingCards,
+        exitOffset: this.modernHeader.heroExitOffset,
+        viewportWidth: this.containerWidth,
+        startInset: this.modernCarouselStartInset(),
+        endInset: this.modernCarouselEndInset(),
+        resume: (comicId: string): void => {
+          if (!this.selectionMode && showLibraryComic(this.libraryStore.getComicSummary(comicId),
+            this.privateCategoryIds, this.privacy.visibleCategoryId)) this.onContinueReading(comicId)
+        },
+      })
+        .zIndex(1)
+    }
+  }
+
+  private paneLocked(pane: LibraryCategoryPane): boolean {
+    return this.privateCategoryIds.has(pane.id) && this.privacy.visibleCategoryId !== pane.id
+  }
+
+  private modernCoverHeight(): number {
+    const columns = this.libraryGridColumnCount()
+    const gap = this.libraryGridColumnGap()
+    return Math.max(0, (this.libraryViewportWidth() - 2 * this.libraryHorizontalInset() - (columns - 1) * gap) /
+      columns / COMIC_COVER_ASPECT_RATIO)
+  }
+
+  @Builder
+  private ModernPaneState(pane: LibraryCategoryPane) {
+    if (this.paneLocked(pane)) {
+      if (pane === this.activeModernPane) this.LibraryUnlockWorks()
+      else this.LibraryProjectionLoading()
+    } else if (pane.projection === undefined || pane === this.activeModernPane && this.isProjectionPending()) {
+      this.LibraryProjectionLoading()
+    } else if (pane.projection.comics.length === 0) {
+      if (!this.hasLibraryContent && pane.id === 'all') this.EmptyLibrary()
+      else if (pane.id !== 'all' && pane.projection.members.length === 0) this.EmptyCategory()
+      else this.EmptyFilteredLibrary()
+    }
+  }
+
+  @Builder
+  private LibraryGridFooter(pane: LibraryCategoryPane | undefined) {
     Column() {
-      if (this.lockedCategoryWorks()) this.LibraryUnlockWorks()
+      if (pane !== undefined) {
+        this.ModernPaneState(pane)
+      } else if (this.lockedCategoryWorks()) {
+        this.LibraryUnlockWorks()
+      }
       Blank()
         .height(this.layoutSafeArea.bottomAvoidHeight + ThemeConstants.SPACE_XL +
           ThemeConstants.SPACE_LG - this.libraryGridRowGap() +
@@ -2663,40 +3285,79 @@ export struct LibraryPage {
     .width('100%')
   }
 
+  private paneRows(pane?: LibraryCategoryPane): LibraryGridRows {
+    return pane?.rows ?? this.gridRows
+  }
+
+  private showGridPaneComic(comic?: Comic, pane?: LibraryCategoryPane): boolean {
+    if (comic === undefined) return false
+    if (pane === undefined) return this.canSelectComic(comic.id)
+    // A page change updates the selected projection, not each card's
+    // permissions. Off-screen rows follow the actual privacy scope directly.
+    return showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
+  }
+
+  private paneScrolled(pane: LibraryCategoryPane, offset: number, state: ScrollState): void {
+    pane.offset = offset
+    if (pane === this.activeModernPane) this.onModernScroll(state)
+  }
+
   @Builder
-  private LibraryGrid() {
-    // Heading and tail span the whole width independently of item count.
-    // Category switches update only the keyed virtual rows inside that group.
-    List({ space: 0, scroller: this.libraryScroller }) {
-      ListItemGroup({ header: this.LibraryGridHeader(), footer: this.LibraryGridFooter() }) {
-        if (!this.lockedCategoryWorks()) {
-          LazyForEach(this.gridRows, (index: number) => {
-            ListItem() {
-              if (this.gridRows.comicAt(index) !== undefined && this.canSelectComic(this.gridRows.comicAt(index)!.id)) {
-                this.LibraryGridCell(index, this.retainGridComic(index, this.gridRows.comicAt(index) as Comic))
-              }
-            }
-            .visibility(this.gridRows.isPublished(index) ? Visibility.Visible : Visibility.Hidden)
-            .padding({ bottom: this.libraryGridRowGap() })
-            .clip(false)
-          }, (index: number): string => `${index}`)
+  private LibraryGridItems(pane: LibraryCategoryPane | undefined) {
+    if (!(pane === undefined ? this.lockedCategoryWorks() : this.paneLocked(pane))) {
+      LazyForEach(this.paneRows(pane), (index: number) => {
+        ListItem() {
+          if (pane !== undefined && pane.cardLimit >= 0 && index >= pane.cardLimit) {
+            Column().width('100%').height(this.modernCoverHeight())
+          } else if (this.showGridPaneComic(this.paneRows(pane).comicAt(index), pane)) {
+            this.LibraryGridCell(index, this.retainGridComic(index, this.paneRows(pane).comicAt(index) as Comic,
+              this.paneRows(pane)), pane)
+          }
         }
+        .visibility(this.paneRows(pane).isPublished(index) ? Visibility.Visible : Visibility.Hidden)
+        .padding({ bottom: this.libraryGridRowGap() })
+        .clip(false)
+      }, (index: number): string => `${index}`)
+    }
+  }
+
+  @Builder
+  private ModernGridLeadSpace() {
+    Blank().width('100%').height(this.modernGridHeadroom())
+  }
+
+  @Builder
+  private LibraryGrid(pane: LibraryCategoryPane | undefined) {
+    List({ space: 0, scroller: pane?.scroller ?? this.libraryScroller }) {
+      // ArkUI recognizes the direct builder call as a full-width group header.
+      // Keep the classic controls here and the modern controls outside the pager.
+      if (pane === undefined) {
+        ListItemGroup({ header: this.LibraryGridHeader(), footer: this.LibraryGridFooter(pane) }) {
+          this.LibraryGridItems(pane)
+        }
+        .clip(false)
+      } else {
+        ListItemGroup({ header: this.ModernGridLeadSpace(), footer: this.LibraryGridFooter(pane) }) {
+          this.LibraryGridItems(pane)
+        }
+        .clip(false)
       }
-      .clip(false)
     }
     .lanes(this.libraryGridColumnCount(), this.libraryGridColumnGap())
-    // Only retain a neighboring row while scrolling. A settled category
-    // switch should rebind the visible slots, not a prefetched screen.
-    .cachedCount(this.coverGridScrolling ? 1 : 0)
+    .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : 1)
     .scrollBar(BarState.Off)
     .width('100%')
     .height('100%')
     .padding(this.layoutSafeArea.sidePadding(this.libraryHorizontalInset(), undefined, true,
       ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
-    .clipContent(ContentClipMode.CONTENT_ONLY)
+    .clipContent(pane === undefined ? ContentClipMode.CONTENT_ONLY : ContentClipMode.BOUNDARY)
     .enableScrollInteraction(this.scrollEnabled)
-    .edgeEffect(this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
-      alwaysEnabled: true,
+    .edgeEffect(pane === undefined && this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
+      alwaysEnabled: pane === undefined,
+    })
+    .nestedScroll({
+      scrollForward: pane === undefined ? NestedScrollMode.SELF_ONLY : NestedScrollMode.PARENT_FIRST,
+      scrollBackward: pane === undefined ? NestedScrollMode.SELF_ONLY : NestedScrollMode.SELF_FIRST,
     })
     .gesture(PinchGesture({ fingers: 2 })
       .onActionStart((): void => {
@@ -2705,10 +3366,16 @@ export struct LibraryPage {
       .onActionUpdate((event: GestureEvent): void => { this.gridAdjustment.updatePinch(event.scale, this.getUIContext()) })
       .onActionEnd((): void => { this.gridAdjustment.endPinch(this.getUIContext()) })
       .onActionCancel((): void => { this.gridAdjustment.cancelPinch() }))
-    .onScrollStart(() => { this.coverGridScrolling = true })
-    .onScrollStop(() => { this.coverGridScrolling = false })
+    .onAttach((): void => { if (pane !== undefined) pane.attached = true })
+    .onDetach((): void => { if (pane !== undefined) pane.attached = false })
+    .onScrollStart(() => { if (pane === undefined) this.coverGridScrolling = true })
+    .onScrollStop(() => {
+      if (pane === undefined) this.coverGridScrolling = false
+      else if (pane === this.activeModernPane) this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+    })
     .onDidScroll((_offset: number, state: ScrollState) => {
-      this.onRootScroll(this.libraryScroller.currentOffset().yOffset, state)
+      if (pane !== undefined) this.paneScrolled(pane, pane.scroller.currentOffset().yOffset, state)
+      else this.onLibraryScroll(this.libraryScroller.currentOffset().yOffset, state)
     })
   }
 
@@ -2724,8 +3391,8 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListCover(readCard: () => ComicCoverInfo) {
-    Badge(libraryUnreadBadgeOptions(this.unreadForCover(readCard().id), readCard().accentColor,
+  private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
+    Badge(libraryUnreadBadgeOptions(this.unreadForCover(readCard().id, pane), readCard().accentColor,
       cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
         readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl))) {
       Stack({ alignContent: Alignment.Center }) {
@@ -2747,14 +3414,14 @@ export struct LibraryPage {
               sourceMangaUrl: readCard().sourceMangaUrl ?? '',
             })
           }.width('100%').height('100%')
-          .id(`${this.detailCardId('list', readCard().id)}-cover`)
+          .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
         } else {
           SymbolGlyph($r('sys.symbol.book'))
-            .id(`${this.detailCardId('list', readCard().id)}-cover`)
+            .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
             .fontSize(ThemeConstants.FONT_SIZE_H2)
             .fontColor([ThemeConstants.TEXT_TERTIARY])
         }
-        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id), context: this.getUIContext() })
+        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id, pane), context: this.getUIContext() })
       }
       .width(this.libraryListCoverWidth())
       .height(this.libraryListCoverHeight())
@@ -2765,13 +3432,13 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryList() {
+  private LibraryList(pane: LibraryCategoryPane | undefined) {
     ListItemGroup({ space: this.libraryListSpace() }) {
-      Repeat<Comic>(this.displayedComics)
+      Repeat<Comic>(pane?.projection?.comics ?? this.displayedComics)
         .each((row: RepeatItem<Comic>) => {
           ListItem() {
             // Project only mounted rows. Read the live item when ArkUI reuses a node.
-            if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item))
+            if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane)
           }
         })
         .key((comic: Comic): string => `list:${comic.id}`)
@@ -2891,7 +3558,7 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListRow(readCard: () => ComicCoverInfo) {
+  private LibraryListRow(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
     Row({ space: ThemeConstants.SPACE_SM }) {
       ConciseListRow({
         title: readCard().title,
@@ -2904,7 +3571,7 @@ export struct LibraryPage {
           this.handleComicClick(readCard().id)
         },
         prefixBuilderParam: () => {
-          this.LibraryListCover(readCard)
+          this.LibraryListCover(readCard, pane)
         },
       })
         .layoutWeight(1)
@@ -2946,8 +3613,8 @@ export struct LibraryPage {
       }
     }
     .width('100%')
-    .id(this.detailCardId('list', readCard().id))
-    .opacity(this.detailTransition.hidesSource(this.detailCardId('list', readCard().id)) ? 0 : 1)
+    .id(this.detailCardId('list', readCard().id, pane))
+    .opacity(this.detailTransition.hidesSource(this.detailCardId('list', readCard().id, pane)) ? 0 : 1)
     // The native row owns its content insets and press surface. Extra outer
     // padding would leave unpressed bands above and below this separate card.
     .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
@@ -2966,6 +3633,10 @@ export struct LibraryPage {
       this.filterCategory !== category || this.filterAvailability !== preferencesValue.availability ||
       this.filterMetadataStatus !== preferencesValue.metadataStatus
     this.defaultSort = preferencesValue
+    if (this.layoutMode !== preferencesValue.layoutMode) {
+      this.layoutMode = preferencesValue.layoutMode
+      this.modernHeaderReady = false
+    }
     this.viewMode = preferencesValue.viewMode
     this.listDensity = preferencesValue.listDensity
     this.gridSpacing = preferencesValue.gridSpacing
@@ -3025,6 +3696,7 @@ export struct LibraryPage {
     this.syncDisplayedSnapshotFromProps()
     this.updateGridRows()
     this.publishTitleBar()
+    if (this.layoutMode === 'modern') this.syncModernHeader()
   }
 
   aboutToDisappear(): void {
@@ -3050,8 +3722,8 @@ export struct LibraryPage {
   private LibraryListSurface() {
       SecondaryListScaffold({
         scroller: this.libraryScroller,
-        onDidScroll: this.onRootScroll,
-        scrollEnabled: this.scrollEnabled,
+        onDidScroll: (offset: number, state: ScrollState): void => { this.onLibraryScroll(offset, state) },
+                scrollEnabled: this.scrollEnabled,
         alwaysEnableEdgeSpring: this.pullRefreshController.nativeSpringEnabled,
         listSpace: this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG,
         horizontalPadding: this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset(),
@@ -3063,14 +3735,15 @@ export struct LibraryPage {
             this.LibraryProjectionLoading()
           }
         } else if (this.hasLibraryContent) {
-          if (this.canShowContinueReading()) {
-            ListItem() {
-              this.LibraryContinueReadingCard(this.viewMode === 'list')
+          if (this.layoutMode === 'simple') {
+            if (this.canShowContinueReading()) {
+              ListItem() {
+                this.LibraryContinueReadingCard(this.viewMode === 'list')
+              }
             }
-          }
-
-          ListItem() {
-            this.LibraryViewControls()
+            ListItem() {
+              this.LibraryViewControls()
+            }
           }
 
           if (this.lockedCategoryWorks()) {
@@ -3078,7 +3751,7 @@ export struct LibraryPage {
               this.LibraryUnlockWorks()
             }
           } else if (this.hasVisibleLibraryContent) {
-            this.LibraryList()
+            this.LibraryList(undefined)
           } else if (!this.hasCategoryContents && this.filterCategory !== 'all') {
             ListItem() {
               this.EmptyCategory()
@@ -3089,8 +3762,10 @@ export struct LibraryPage {
             }
           }
         } else {
-          ListItem() {
-            this.CategorySelector()
+          if (this.layoutMode === 'simple') {
+            ListItem() {
+              this.CategorySelector()
+            }
           }
           ListItem() {
             if (this.lockedCategoryWorks()) {
@@ -3105,23 +3780,164 @@ export struct LibraryPage {
       }
   }
 
+  private usesLibraryGrid(): boolean {
+    return this.viewMode !== 'list' && this.hasLibraryContent &&
+      (this.lockedCategoryWorks() || !this.isProjectionPending() && this.hasVisibleLibraryContent)
+  }
+
+  @Builder
+  private ModernListPane(pane: LibraryCategoryPane) {
+    SecondaryListScaffold({
+      scroller: pane.scroller,
+      onListAttach: (): void => { pane.attached = true },
+      onDidScroll: (offset: number, state: ScrollState): void => { this.paneScrolled(pane, offset, state) },
+      onScrollStop: (): void => { if (pane === this.activeModernPane) this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight) },
+      scrollEnabled: this.scrollEnabled,
+      alwaysEnableEdgeSpring: false,
+      reserveTitleBar: false,
+      includeTopSafeArea: false,
+      nestedScrollOptions: { scrollForward: NestedScrollMode.PARENT_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST },
+      listSpace: ThemeConstants.SPACE_SM,
+      horizontalPadding: ThemeConstants.SPACE_MD,
+      contentClipMode: ContentClipMode.BOUNDARY,
+      bottomPadding: ThemeConstants.SPACE_XL,
+      floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
+      deferPrefetch: pane !== this.activeModernPane,
+    }) {
+      if (pane.projection !== undefined && !this.paneLocked(pane) && pane.projection.comics.length > 0) {
+        this.LibraryList(pane)
+      } else {
+        ListItem() { this.ModernPaneState(pane) }
+      }
+    }
+  }
+
+  @Builder
+  private ModernPagerContent() {
+      Swiper(this.modernPager) {
+        ForEach(this.modernPanes, (pane: LibraryCategoryPane, index: number) => {
+          Stack() {
+            if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 || pane === this.modernDockPage) {
+              if (this.viewMode === 'list') this.ModernListPane(pane)
+              else this.LibraryGrid(pane)
+            }
+          }
+          .width('100%').height('100%')
+          .accessibilityLevel(pane === this.activeModernPane ? 'auto' : 'no-hide-descendants')
+          .onDisAppear((): void => { pane.attached = false })
+        }, (pane: LibraryCategoryPane): string => pane.id)
+      }
+      .id('library-modern-category-pages')
+      // Keep the pager and outer scroll viewport in the same layout pass (#379).
+      .width('100%').height(this.modernBodyHeight())
+      .margin({ top: -this.modernGridHeadroom() })
+      .index(this.modernPagerIndex)
+      .indicator(false).loop(false)
+      .duration(LIBRARY_CATEGORY_PAGE_DURATION)
+      .cachedCount(this.modernDockPage === undefined ? 1 :
+        Math.max(1, Math.abs(this.modernPagerIndex - this.modernCategoryIndex(this.modernDockPage.id))), true)
+      .disableSwipe(this.selectionMode || this.movingToPrivatePane)
+      .onAppear(() => { this.modernPagerMounted = true; this.warmModernNeighbors() })
+      .onDisAppear(() => {
+        this.modernPagerMounted = false
+        this.modernDocking = false
+        this.modernPageAnimating = false
+        this.modernDockPage = undefined
+      })
+      .onAnimationStart((_index: number, target: number): void => {
+        this.modernPageAnimating = true
+        const pane = this.modernPanes[target]
+        if (pane !== undefined && !this.paneLocked(pane)) this.modernHeader.selectCategory(pane.id)
+      })
+      .onChange((index: number): void => { void this.commitModernPage(index) })
+      .onGestureSwipe((): void => {
+        if (this.modernDockPage !== undefined) {
+          this.modernSelectionIntent++
+          this.modernDockPage = undefined
+        }
+      })
+      .onAnimationEnd((index: number): void => {
+        this.modernPageAnimating = false
+        this.modernAnimationEnd = index
+        this.finishModernDockIfReady()
+        this.warmModernNeighbors()
+      })
+  }
+
+  @Builder
+  private ModernSharedFeed() {
+    Scroll(this.modernOuterScroller) {
+      Column() {
+        Blank().width('100%').height(this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
+          (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : 0))
+        this.ModernCarousel()
+        Blank().width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + this.modernBodyGap())
+        this.ModernPagerContent()
+      }.width('100%')
+    }
+    .id('library-modern-shared-scroll')
+    .width('100%').height('100%')
+    .clipContent(ContentClipMode.BOUNDARY)
+    .scrollBar(BarState.Off)
+    .enableScrollInteraction(this.scrollEnabled)
+    .edgeEffect(this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, { alwaysEnabled: true })
+    .onAppear((): void => { this.modernOuterMounted = true })
+    .onDisAppear((): void => { this.modernOuterMounted = false; this.modernOuterOffset = 0 })
+    .onDidScroll((_offset: number, state: ScrollState): void => {
+      this.modernOuterOffset = this.modernOuterScroller.currentOffset().yOffset
+      this.onModernScroll(state)
+    })
+    .onScrollStop((): void => { this.onModernOuterScrollStop() })
+  }
+
+  private modernBodyGap(): number {
+    return this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG
+  }
+
+  private modernGridHeadroom(): number {
+    // Put the grid's leading space inside its scrollable viewport so covers can
+    // continue through it behind the title bar. The pager keeps the same bottom edge.
+    return this.viewMode === 'list' ? 0 : this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
+      this.modernBodyGap()
+  }
+
+  private modernBodyHeight(): string {
+    if (this.viewMode !== 'list') return '100%'
+    const reservedHeight = this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT + this.modernBodyGap()
+    return `calc(100% - ${reservedHeight}vp)`
+  }
+
   build() {
     Column() {
+      Stack({ alignContent: Alignment.TopStart }) {
       PullRefresh({
-        scroller: this.libraryScroller,
+        scroller: this.layoutMode === 'modern' ? this.modernOuterScroller : this.libraryScroller,
         controller: this.pullRefreshController,
         indicatorTop: this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT / 2,
         onRefresh: async (): Promise<void> => { await this.onRefresh() },
         onScrollEnableChange: (enabled: boolean): void => { this.scrollEnabled = enabled },
+        onTopPullOffsetChange: (offset: number): void => {
+          if (this.layoutMode === 'modern') this.modernHeader.pullOffset = offset
+        },
       }) {
-        // Keep the same shelf header and scroller when removing private rows.
-        if (this.viewMode !== 'list' && this.hasLibraryContent &&
-          (this.lockedCategoryWorks() || !this.isProjectionPending() && this.hasVisibleLibraryContent)) {
-          this.LibraryGrid()
+        if (this.layoutMode === 'modern') {
+          this.ModernSharedFeed()
+        } else if (this.usesLibraryGrid()) {
+          this.LibraryGrid(undefined)
         } else {
           this.LibraryListSurface()
         }
       }
+      }
+      .width('100%').height('100%')
+      .bindSheet($$this.filtersShown, this.LibraryFiltersSheet, komaSheetOptions({
+        detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+        showClose: false,
+        enableOutsideInteractive: false,
+        scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+        enableFloatingDragBar: true,
+        onDisappear: () => { this.closeFilterSheet() },
+      }))
     }
     .width('100%')
     .height('100%')
@@ -3139,6 +3955,7 @@ export struct LibraryPage {
     .bindSheet($$this.categoryEditorShown, this.CategoryEditor, libraryCategoryPickerSheetOptions())
     .onAreaChange((_old: Area, next: Area) => {
       this.containerWidth = next.width as number
+      this.containerHeight = next.height as number
     })
   }
 }

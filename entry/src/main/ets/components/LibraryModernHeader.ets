@@ -1,0 +1,483 @@
+import { Chip, ChipSize, ColorMetrics, LengthMetrics, SymbolGlyphModifier, UIContext, uiMaterial } from '@kit.ArkUI'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { BlurStrategy, HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, HdsNavigationTitleBarStyle,
+  HdsNavigationTitleMode, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit'
+import { AppStrings } from '../i18n/AppStrings'
+import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
+import { coverMainColor } from '../model/CoverMainColor'
+import { ThemeConstants } from '../theme/ThemeConstants'
+import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
+import { komaTitleMoreIcon } from './ui/KomaMenuController'
+import { usesWideTwoColumnLayout } from './ui/WideTwoColumn'
+
+export const LIBRARY_CHIP_ROW_HEIGHT = ThemeConstants.TITLE_BAR_HEIGHT
+const CARD_HEIGHT = 176
+const CARD_GAP = 12
+const LIBRARY_RESUME_CAROUSEL_HEIGHT = CARD_HEIGHT + CARD_GAP * 2
+const CAROUSEL_GAP = 8
+const CHIP_GAP = 8
+const PAINT_ROOM = 24
+const BACKGROUND_EXIT_DISTANCE = 46
+const EDGE_FADE = 34
+const CENTERED_CHIP_PADDING = (ThemeConstants.SPACE_MD + EDGE_FADE) / 2
+const SEARCH_WIDTH = 56
+const ACTION_PAINT_WIDTH = 192
+const ACTION_HANDOFF = 40
+const SEARCH_FADE = 22
+const REVEAL_THRESHOLD = 20
+const REVEAL_SETTLE_MS = 160
+const CHIP_SCROLL_MS = 240
+
+function unit(value: number): number {
+  return Math.max(0, Math.min(1, value))
+}
+
+export interface LibraryModernCategory {
+  id: string
+  name: string
+  locked: boolean
+}
+
+@ObservedV2
+export class LibraryModernHeaderState {
+  @Trace shelfScroller?: Scroller = undefined
+  @Trace enabled: boolean = false
+  @Trace continueReadingEnabled: boolean = true
+  @Trace categories: LibraryModernCategory[] = []
+  @Trace categoryId: string = 'all'
+  @Trace railDrop: number = LIBRARY_CHIP_ROW_HEIGHT
+  @Trace titleOpacity: number = 1
+  @Trace expandedActions: number = 1
+  @Trace singleSearch: number = 0
+  @Trace docked: boolean = false
+  @Trace edgeProgress: number = 0
+  @Trace pullOffset: number = 0
+  @Trace heroExitOffset: number = 0
+  @Trace centerRevision: number = 0
+  chooseCategory: (id: string) => void = (_id: string) => {}
+  moveFeed: (delta: number) => void = (_delta: number) => {}
+  onCategorySelected: (id: string) => void = (_id: string) => {}
+  private feedOffset: number = 0
+  private bodyOffset: number = 0
+  private revealDrop: number = 0
+  private dockOffset: number = LIBRARY_CHIP_ROW_HEIGHT
+
+  selectCategory(id: string): void {
+    if (this.categoryId === id) return
+    this.categoryId = id
+    this.onCategorySelected(id)
+  }
+
+  setHeader(hasCards: boolean, offset: number, statusInset: number, listGap: number): void {
+    this.dockOffset = LIBRARY_CHIP_ROW_HEIGHT + listGap + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
+    this.feedOffset = offset
+    this.revealDrop = 0
+    this.update(statusInset)
+  }
+
+  setBodyOffset(offset: number): void { this.bodyOffset = offset }
+
+  scroll(offset: number, body: number, drag: boolean, statusInset: number): void {
+    const delta = offset + body - this.feedOffset - this.bodyOffset
+    const wasDocked = this.feedOffset >= this.dockOffset
+    this.feedOffset = offset
+    this.bodyOffset = body
+    // Only the first title-bar height of a reverse drag is used to reveal
+    // the tools. The carousel stays part of the existing list header.
+    if (offset <= this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT) {
+      this.revealDrop = 0
+    } else if ((wasDocked || this.revealDrop > 0) && (delta > 0 || (delta < 0 && drag))) {
+      this.revealDrop = Math.max(0, Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop - delta))
+    }
+    this.update(statusInset)
+  }
+
+  settle(context: UIContext, statusInset: number): void {
+    if (this.revealDrop <= 0 || this.revealDrop >= LIBRARY_CHIP_ROW_HEIGHT) return
+    context.animateTo({ duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut }, (): void => {
+      this.revealDrop = this.revealDrop >= REVEAL_THRESHOLD ? LIBRARY_CHIP_ROW_HEIGHT : 0
+      this.update(statusInset)
+    })
+  }
+
+  dockTarget(): number {
+    return this.dockOffset
+  }
+
+  private update(statusInset: number): void {
+    const drop = Math.max(this.dockOffset - this.feedOffset, this.revealDrop)
+    if (this.railDrop !== drop) this.railDrop = drop
+    const title = unit((drop - 10) / 36)
+    if (this.titleOpacity !== title) this.titleOpacity = title
+    const expanded = unit((drop - ACTION_HANDOFF) / (LIBRARY_CHIP_ROW_HEIGHT - ACTION_HANDOFF))
+    if (expanded !== this.expandedActions) this.expandedActions = expanded
+    const search = unit((ACTION_HANDOFF - drop) / SEARCH_FADE)
+    if (search !== this.singleSearch) this.singleSearch = search
+    const docked = this.feedOffset >= this.dockOffset
+    if (docked !== this.docked) this.docked = docked
+    const edge = unit((BACKGROUND_EXIT_DISTANCE - drop) / BACKGROUND_EXIT_DISTANCE)
+    if (edge !== this.edgeProgress) this.edgeProgress = edge
+    const exit = unit((this.feedOffset - this.dockOffset + BACKGROUND_EXIT_DISTANCE) / BACKGROUND_EXIT_DISTANCE)
+    const heroExit = -Math.max(0, statusInset - CARD_GAP) * exit * exit
+    if (heroExit !== this.heroExitOffset) this.heroExitOffset = heroExit
+  }
+}
+
+@ComponentV2
+export struct LibraryModernHeader {
+  @Param shelfScroller: Scroller = new Scroller()
+  @Param title: string = ''
+  @Param state: LibraryModernHeaderState = new LibraryModernHeaderState()
+  @Param topInset: number = 0
+  @Param selecting: boolean = false
+  @Param updatesUnseen: boolean = false
+  @Event onSearch: () => void = () => {}
+  @Event onUpdates: () => void = () => {}
+  @Event onMore: () => void = () => {}
+  @Local private activeCategoryId: string = 'all'
+  @Local private railFits: boolean = false
+  private readonly scroller: Scroller = new Scroller()
+  private readonly widths: Map<string, number> = new Map()
+  private railViewportWidth: number = 0
+  private railContentWidth: number = 0
+  private railDrag: number = 0
+
+  aboutToAppear(): void {
+    this.activeCategoryId = this.state.categoryId
+    this.state.onCategorySelected = (id: string): void => { this.animateSelection(id) }
+  }
+
+  aboutToDisappear(): void {
+    this.state.onCategorySelected = (_id: string): void => {}
+  }
+
+  private animateSelection(id: string): void {
+    this.getUIContext().animateTo({ duration: CHIP_SCROLL_MS, curve: Curve.EaseOut }, (): void => {
+      this.activeCategoryId = id
+    })
+    this.center()
+  }
+
+  @Monitor('state.centerRevision')
+  private center(): void {
+    if (this.railFits || this.railViewportWidth <= 0) return
+    let target = ThemeConstants.SPACE_MD
+    for (const category of this.state.categories) {
+      const width = this.widths.get(category.id)
+      if (width === undefined) return
+      if (category.id === this.state.categoryId) {
+        this.scroller.scrollTo({
+          xOffset: Math.max(0, target + width / 2 - this.railViewportWidth / 2),
+          yOffset: 0,
+          animation: { duration: CHIP_SCROLL_MS, curve: Curve.EaseOut },
+        })
+        return
+      }
+      target += width + CHIP_GAP
+    }
+  }
+
+  private updateRailFit(): void {
+    this.railFits = this.railContentWidth > 0 && this.railContentWidth <= this.railViewportWidth
+  }
+
+  private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
+    if (!deviceInfo.apiAvailable('26.0.0') || !uiMaterial.isImmersiveMaterialSupported()) return undefined
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: selected ? ThemeConstants.BRAND_PRIMARY : undefined,
+      colorInvert: !selected,
+      applyShadow: !selected,
+      interactive: true,
+    })
+  }
+
+  private readonly glassChip = this.chipMaterial(false)
+  private readonly selectedChip = this.chipMaterial(true)
+  private readonly emptyMaterial = deviceInfo.apiAvailable('26.0.0') ? uiMaterial.Material.empty : undefined
+
+  @Builder
+  private Chips() {
+    Scroll(this.scroller) {
+      Row({ space: CHIP_GAP }) {
+        ForEach(this.state.categories, (category: LibraryModernCategory) => {
+          Row() {
+            Chip({
+              size: ChipSize.NORMAL,
+              label: { text: category.name, fontColor: this.state.docked ? undefined : '#181A18' },
+              prefixSymbol: category.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
+              allowClose: false,
+              activated: this.activeCategoryId === category.id,
+              backgroundColor: this.state.docked ? (this.glassChip === undefined ? undefined : Color.Transparent) : Color.White,
+              activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
+              backgroundSystemMaterial: this.state.docked ? this.glassChip : this.emptyMaterial,
+              activatedBackgroundSystemMaterial: this.selectedChip,
+              onClicked: (): void => {
+                if (!this.selecting) this.state.chooseCategory(category.id)
+              },
+            })
+          }.height(LIBRARY_CHIP_ROW_HEIGHT)
+            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+              this.widths.set(category.id, Number(size.width))
+              this.centerIfInitial()
+            })
+        }, (category: LibraryModernCategory): string => category.id)
+      }
+      .height(LIBRARY_CHIP_ROW_HEIGHT)
+      .padding({ left: this.railFits ? CENTERED_CHIP_PADDING : ThemeConstants.SPACE_MD,
+        right: this.railFits ? CENTERED_CHIP_PADDING : EDGE_FADE })
+      .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+        this.railContentWidth = Number(size.width)
+        this.updateRailFit()
+      })
+    }
+    .id('library-modern-categories')
+    .width('100%')
+    .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+    .align(this.railFits ? Alignment.Top : Alignment.TopStart)
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .fadingEdge(this.state.edgeProgress > 0, { fadingEdgeLength: LengthMetrics.vp(EDGE_FADE * this.state.edgeProgress) })
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      this.railViewportWidth = Number(size.width)
+      this.updateRailFit()
+      this.centerIfInitial()
+    })
+    .parallelGesture(
+      PanGesture({ direction: PanDirection.Vertical })
+        .onActionStart((): void => { this.railDrag = 0 })
+        .onActionUpdate((event: GestureEvent): void => {
+          this.state.moveFeed(this.railDrag - event.offsetY)
+          this.railDrag = event.offsetY
+        })
+        .onActionEnd((): void => { this.state.settle(this.getUIContext(), this.topInset) })
+        .onActionCancel((): void => { this.state.settle(this.getUIContext(), this.topInset) })
+    )
+  }
+
+  private centeredInitially: boolean = false
+
+  private centerIfInitial(): void {
+    if (this.centeredInitially || this.railViewportWidth <= 0 || this.widths.size < this.state.categories.length) return
+    this.centeredInitially = true
+    this.center()
+  }
+
+  private actionProgress(expanded: boolean): number {
+    return expanded ? this.state.expandedActions : this.state.singleSearch
+  }
+
+  private readonly expandedSearchAction: HdsNavigationMenuItemOptions = {
+    content: { label: AppStrings.get('tab_search'), icon: $r('sys.symbol.magnifyingglass'),
+      componentId: 'library-title-search',
+      action: (): void => { if (this.state.expandedActions === 1) this.onSearch() } },
+  }
+  private readonly dockedSearchAction: HdsNavigationMenuItemOptions = {
+    content: { label: AppStrings.get('tab_search'), icon: $r('sys.symbol.magnifyingglass'),
+      componentId: 'library-title-docked-search',
+      action: (): void => { if (this.state.singleSearch === 1) this.onSearch() } },
+  }
+  private readonly updateAction: HdsNavigationMenuItemOptions = {
+    content: { label: AppStrings.get('library_updates_title'), icon: $r('sys.symbol.bell'),
+      componentId: 'library-title-updates',
+      action: (): void => { if (this.state.expandedActions === 1) this.onUpdates() } },
+  }
+  private readonly moreAction: HdsNavigationMenuItemOptions = {
+    content: { label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(), componentId: 'library-title-more',
+      action: (): void => { if (this.state.expandedActions === 1) this.onMore() } },
+  }
+
+  private expandedMenu(): HdsNavigationMenuItemOptions[] {
+    const updates: HdsNavigationMenuItemOptions = this.updatesUnseen ?
+      { content: this.updateAction.content, badge: { value: '' } } : this.updateAction
+    return [this.expandedSearchAction, updates, this.moreAction]
+  }
+
+  private shelfTitleOptions(): HdsNavigationTitleBarOptions {
+    const text = ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY)
+    const color = ColorMetrics.rgba(text.red, text.green, text.blue, this.state.titleOpacity).color
+    const style: HdsNavigationTitleBarStyle = { contentStyle: { titleStyle: { mainTitleColor: color } } }
+    return {
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false,
+      content: { title: { mainTitle: this.title } },
+      style: {
+        blurStrategy: BlurStrategy.ENABLE,
+        systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
+          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE },
+        scrollEffectOpts: { enableScrollEffect: true, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
+        originalStyle: style,
+        scrollEffectStyle: style,
+      },
+    }
+  }
+
+  @Builder
+  private TitleActions(expanded: boolean) {
+    Stack() {
+      HdsNavigation() {}
+        .width('100%').height('100%')
+        .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
+        .titleBar({
+          avoidLayoutSafeArea: true, enableComponentSafeArea: false,
+          content: { title: { mainTitle: '' }, menu: { value: expanded ? this.expandedMenu() : [this.dockedSearchAction],
+            maxCount: expanded ? 3 : 1 } },
+          style: {
+            blurStrategy: BlurStrategy.DISABLE,
+            systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
+              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE },
+            originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
+          },
+        })
+        .backgroundColor(Color.Transparent)
+        .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
+    }
+    // Both native rows keep room for their shadows. Only the title-row grip
+    // owns input, and the rail's search-side fade retains its own boundary.
+    .width(ACTION_PAINT_WIDTH).height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+    .position({ right: 0, top: 0 })
+    .responseRegion({ x: expanded ? 0 : ACTION_PAINT_WIDTH - SEARCH_WIDTH, y: this.topInset,
+      width: expanded ? ACTION_PAINT_WIDTH : SEARCH_WIDTH, height: LIBRARY_CHIP_ROW_HEIGHT })
+    .hitTestBehavior(this.actionProgress(expanded) === 1 ? HitTestMode.Default : HitTestMode.None)
+    .onTouchIntercept((event: TouchEvent): HitTestMode => {
+      const point = event.touches[0]
+      if (this.actionProgress(expanded) !== 1 ||
+        (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) return HitTestMode.None
+      return HitTestMode.Default
+    })
+    .accessibilityLevel(this.actionProgress(expanded) === 1 ? 'auto' : 'no-hide-descendants')
+    .visibility(this.actionProgress(expanded) > 0 ? Visibility.Visible : Visibility.Hidden)
+    .translate({ x: (expanded ? 36 : 8) * (1 - this.actionProgress(expanded)) })
+    .scale({ x: 0.86 + 0.14 * this.actionProgress(expanded), y: 0.86 + 0.14 * this.actionProgress(expanded),
+      centerX: '100%', centerY: this.topInset + LIBRARY_CHIP_ROW_HEIGHT / 2 })
+    .opacity(this.actionProgress(expanded))
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (!this.selecting) {
+        HdsNavigation() {}
+          .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
+          .titleBar(this.shelfTitleOptions())
+          .bindToScrollable([this.shelfScroller])
+          .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+          .backgroundColor(Color.Transparent)
+          .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel(this.state.titleOpacity > 0 ? 'auto' : 'no-hide-descendants')
+        this.TitleActions(true)
+        this.TitleActions(false)
+      }
+      Stack({ alignContent: Alignment.TopStart }) {
+        Navigation() {}
+          .title({ builder: this.Chips, height: LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM }, {
+            backgroundColor: Color.Transparent, systemMaterial: this.emptyMaterial,
+          })
+          .mode(NavigationMode.Stack).hideBackButton(true).hideToolBar(true)
+          .titleMode(NavigationTitleMode.Mini)
+          .width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+          .backgroundColor(Color.Transparent)
+      }
+      .width(this.selecting ? '100%' : `calc(100% - ${SEARCH_WIDTH * this.state.edgeProgress}vp)`)
+      .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+      .clip(true)
+      .responseRegion({ x: 0, y: 0, width: '100%', height: LIBRARY_CHIP_ROW_HEIGHT })
+      .onTouchIntercept((event: TouchEvent): HitTestMode => {
+        const point = event.touches[0]
+        return point !== undefined && (point.y < 0 || point.y >= LIBRARY_CHIP_ROW_HEIGHT) ?
+          HitTestMode.None : HitTestMode.Default
+      })
+      .translate({ y: this.topInset + this.state.pullOffset +
+        Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) })
+    }
+    .width('100%').height('100%')
+    .hitTestBehavior(HitTestMode.Transparent)
+  }
+}
+
+@ComponentV2
+struct LibraryModernResumeCard {
+  @Param info: ContinueReadingCardViewModel = { title: '', detail: '', progress: 0, color: '', comicId: '' }
+  @Event resume: (comicId: string) => void = (_id: string) => {}
+
+  private cardTone(alpha: number = 1, brighter: boolean = false): string {
+    const source = coverMainColor(cachedCoverFailureKey(this.info.coverUri, this.info.sourceRuntimeId,
+      this.info.sourceImageId ?? this.info.comicId, this.info.sourceKind, this.info.remoteServerId,
+      this.info.sourceMangaUrl), this.info.color || ThemeConstants.SOURCE_LOCAL_COLOR)
+    const color = ColorMetrics.resourceColor(source)
+    const factor = brighter ? 0.57 : 0.40
+    return ColorMetrics.rgba(Math.round(color.red * factor + 12), Math.round(color.green * factor + 14),
+      Math.round(color.blue * factor + 20), alpha).color
+  }
+
+  build() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Row() {
+        Column({ space: ThemeConstants.SPACE_SM }) {
+          Text(AppStrings.get('library_continue_reading')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor('#DAFFFFFF')
+          Text(this.info.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Bold)
+            .fontColor(Color.White).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.info.detail).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor('#EEFFFFFF')
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .padding({ left: 20, right: 10 })
+        .alignItems(HorizontalAlign.Start)
+        Stack({ alignContent: Alignment.TopStart }) {
+          if ((this.info.coverUri ?? '').length > 0) {
+            CachedCoverImage({
+              uri: this.info.coverUri ?? '', coverOwnerId: this.info.comicId, objectFit: ImageFit.Cover,
+              sourceRuntimeId: this.info.sourceRuntimeId ?? '', sourceImageId: this.info.sourceImageId ?? this.info.comicId,
+              sourceKind: this.info.sourceKind, remoteServerId: this.info.remoteServerId ?? '',
+              sourceMangaUrl: this.info.sourceMangaUrl ?? '', extractMainColor: true, decodeMaxEdge: 512,
+            })
+            Blank().width(36).height('100%')
+              .linearGradient({ angle: 90, colors: [[this.cardTone(), 0], [this.cardTone(0), 1]] })
+              .hitTestBehavior(HitTestMode.None)
+          } else {
+            Row() {
+              SymbolGlyph($r('sys.symbol.book')).fontSize(42).fontColor(['#BBFFFFFF'])
+            }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+          }
+        }.width('40%').height('100%')
+      }.width('100%').height('100%')
+    }
+    .width('100%').height(CARD_HEIGHT).padding(0)
+    .backgroundColor(Color.Transparent)
+    .linearGradient({ angle: 90, colors: [[this.cardTone(1, true), 0], [this.cardTone(), 0.6], [this.cardTone(), 1]] })
+    .borderRadius(ThemeConstants.RADIUS_CARD)
+    .clip(true)
+    .onClick((): void => { this.resume(this.info.comicId) })
+  }
+}
+
+@ComponentV2
+export struct LibraryModernResumeCarousel {
+  @Param cards: ContinueReadingCardViewModel[] = []
+  @Param exitOffset: number = 0
+  @Param viewportWidth: number = 0
+  @Param startInset: number = 0
+  @Param endInset: number = 0
+  @Event resume: (comicId: string) => void = (_id: string) => {}
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Swiper() {
+        ForEach(this.cards, (card: ContinueReadingCardViewModel) => {
+          LibraryModernResumeCard({ info: card, resume: this.resume })
+        }, (card: ContinueReadingCardViewModel): string => card.comicId)
+      }
+      .id('library-modern-resume')
+      // Share the scroll viewport's width with the rest of the shelf during rotation (#379).
+      .width('100%')
+      .height(CARD_HEIGHT)
+      .indicator(false).loop(false).displayCount(usesWideTwoColumnLayout(this.viewportWidth) ? 2 : 1, false)
+      .itemSpace(this.cards.length > 1 ? CAROUSEL_GAP : 0)
+      .prevMargin(Math.max(0, this.startInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))
+      .nextMargin(Math.max(0, this.endInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))
+      .margin({ top: CARD_GAP })
+      .translate({ y: this.exitOffset })
+    }
+    .width('100%').height(LIBRARY_RESUME_CAROUSEL_HEIGHT).clip(false)
+  }
+}

@@ -50,6 +50,10 @@ class ScopedReaderRows<T> {
     return this.combined.read(store, filter, args)
   }
 
+  readAsync(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[]): Promise<T[]> {
+    return this.combined.readAsync(store, filter, args)
+  }
+
   readShared(store: relationalStore.RdbStore): T[] {
     return this.shared.read(store)
   }

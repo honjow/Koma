@@ -1963,6 +1963,30 @@
       "value": "사용자 정의 및 인공지능 카테고리"
     },
     {
+      "name": "library_layout_sort",
+      "value": "정렬"
+    },
+    {
+      "name": "library_layout_description",
+      "value": "책장 상단과 카테고리 레이아웃을 선택합니다"
+    },
+    {
+      "name": "library_layout_title",
+      "value": "책장 레이아웃"
+    },
+    {
+      "name": "library_layout_simple",
+      "value": "간결 모드"
+    },
+    {
+      "name": "library_layout_modern",
+      "value": "모던 모드"
+    },
+    {
+      "name": "library_layout_save_failed",
+      "value": "책장 레이아웃을 저장하지 못했습니다"
+    },
+    {
       "name": "settings_row_library_view_mode_title",
       "value": "도서관 표시 모드"
     },

@@ -9,13 +9,26 @@ class CoverMainColors {
   @Trace colors: Map<string, string> = new Map<string, string>()
 }
 
-const mainColors: CoverMainColors = new CoverMainColors()
+const COLOR_GROUP_COUNT: number = 64
+const colorGroups: CoverMainColors[] = Array.from<number, CoverMainColors>({ length: COLOR_GROUP_COUNT },
+  (): CoverMainColors => new CoverMainColors())
 const tokens: Map<string, number> = new Map<string, number>()
 const pending: Map<string, Promise<void>> = new Map<string, Promise<void>>()
 const MAX_COLORS: number = 512
 
+// ArkUI tracks mutations to the observed Map, including for a get() of another
+// key. Keep observation groups stable across eviction and refill so a cover
+// only invalidates a small group of readers. The cache still has one limit.
+function colorsForKey(key: string): Map<string, string> {
+  let hash = 0
+  for (let index = 0; index < key.length; index++) {
+    hash = (hash * 31 + key.charCodeAt(index)) | 0
+  }
+  return colorGroups[(hash >>> 0) % COLOR_GROUP_COUNT].colors
+}
+
 export function coverMainColor(key: string, fallback: ResourceColor): ResourceColor {
-  return mainColors.colors.get(key) || fallback
+  return colorsForKey(key).get(key) || fallback
 }
 
 function channelHex(channel: number): string {
@@ -40,7 +53,7 @@ export function cacheCoverMainColor(key: string, lease: CoverPixelMapLease): Pro
   while (tokens.size > MAX_COLORS) {
     const oldest: string = tokens.keys().next().value
     tokens.delete(oldest)
-    mainColors.colors.delete(oldest)
+    colorsForKey(oldest).delete(oldest)
   }
   const loading = extractMainColor(key, retained).finally(() => { pending.delete(requestKey) })
   pending.set(requestKey, loading)
@@ -62,7 +75,9 @@ async function extractMainColor(key: string, lease: CoverPixelMapLease): Promise
     const selected = await taskpool.execute(scoreCoverPalettePixels, bytes, info.size.width, info.size.height,
       swatches, info.pixelFormat === image.PixelMapFormat.BGRA_8888) as number
     if (tokens.get(key) === lease.entryToken && selected >= 0) {
-      mainColors.colors.set(key, `#${channelHex((selected >>> 16) & 255)}${channelHex((selected >>> 8) & 255)}${channelHex(selected & 255)}`)
+      const color = `#${channelHex((selected >>> 16) & 255)}${channelHex((selected >>> 8) & 255)}${channelHex(selected & 255)}`
+      const colors = colorsForKey(key)
+      if (colors.get(key) !== color) colors.set(key, color)
     }
   } catch (_) {
     // Extraction is optional. Keep the cover and original badge color usable.
