@@ -26,7 +26,7 @@ export type ReaderBackgroundMode = 'black' | 'gray' | 'white' | 'auto'
 export type ReaderImageFitMode = 'contain' | 'fit_width' | 'fit_height'
 export type ReaderImageScalingQuality = 'low' | 'medium' | 'high'
 export type ReaderPageGapMode = 'compact' | 'normal' | 'wide'
-export type ReaderTapZonePreset = 'edge' | 'wide_edges' | 'right_left' | 'l_shaped' | 'kindle'
+export type ReaderTapZonePreset = 'edge' | 'wide_edges' | 'right_left' | 'l_shaped' | 'kindle' | 'menu_only'
 export type ReaderTapZoneInvert = 'none' | 'horizontal' | 'vertical' | 'both'
 export type ReaderVolumeKeyBehavior = 'up_previous_down_next' | 'up_next_down_previous'
 export type ReaderWideImageMode = 'keep_single' | 'split_wide_pages' | 'rotate_wide_pages'
@@ -293,7 +293,8 @@ export function normalizeReaderPageGapMode(value: string): ReaderPageGapMode {
 }
 
 export function normalizeReaderTapZonePreset(value: string): ReaderTapZonePreset {
-  if (value === 'edge' || value === 'wide_edges' || value === 'right_left' || value === 'l_shaped' || value === 'kindle') {
+  if (value === 'edge' || value === 'wide_edges' || value === 'right_left' || value === 'l_shaped' ||
+    value === 'kindle' || value === 'menu_only') {
     return value
   }
   return 'right_left'
@@ -725,6 +726,9 @@ export function getReaderPageGapModeLabel(mode: ReaderPageGapMode): string {
 }
 
 export function getReaderTapZonePresetLabel(mode: ReaderTapZonePreset): string {
+  if (mode === 'menu_only') {
+    return AppStrings.get('reader_tap_zone_menu_only')
+  }
   if (mode === 'wide_edges') {
     return AppStrings.get('reader_tap_zone_wide')
   }

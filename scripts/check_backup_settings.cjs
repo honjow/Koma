@@ -542,6 +542,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const readerSettings = Object.fromEntries(readerKeys.filter(key => !key.endsWith('.v1')).map(key =>
     [key.slice('reader.'.length), 'saved:' + key]))
   readerSettings.webtoonWidth = 60
+  readerSettings.tapZonePreset = 'menu_only'
   readerSettings.webtoonTurnDistance = 85
   const { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } =
     evaluate(read('model/ReaderWebtoonSettings.ets'), {})
