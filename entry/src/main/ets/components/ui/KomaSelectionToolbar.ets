@@ -37,8 +37,11 @@ export struct KomaSelectionToolbar {
 
   private floatingStyle(): FloatingTabBarStyle {
     if (this.material === undefined) {
-      this.material = new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.THIN,
-        colorInvert: true, applyShadow: true })
+      this.material = new uiMaterial.ImmersiveMaterial({
+        style: uiMaterial.ImmersiveStyle.THIN,
+        interactive: true,
+        lightEffect: { color: Color.White },
+      })
     }
     const width = this.barWidth
     return {
@@ -47,6 +50,16 @@ export struct KomaSelectionToolbar {
       // The toolbar needs the native backplate without a tab-content fade.
       maskColor: Color.Transparent,
       systemMaterial: this.material,
+    }
+  }
+
+  private toolbarTouchRegion(): Rectangle {
+    const height = ThemeConstants.TITLE_BAR_HEIGHT
+    return {
+      x: `calc(50% - ${this.barWidth / 2}vp)`,
+      y: `calc(100% - ${this.bottomMargin() + height}vp)`,
+      width: this.barWidth,
+      height,
     }
   }
 
@@ -99,45 +112,42 @@ export struct KomaSelectionToolbar {
   }
 
   @Builder
-  private BackingSlot() {
-    Row() { Blank() }
-    .width(this.barWidth)
-    .height(ThemeConstants.TITLE_BAR_HEIGHT)
-  }
-
-  @Builder
   private Toolbar(immersive: boolean) {
     Stack({ alignContent: Alignment.Bottom }) {
       if (immersive) {
-        // The native material can paint its shadow anywhere in the viewport.
-        // Its visual pill has a fixed width, while its host owns no input.
+        // The full-size native host paints the shadow and handles material
+        // feedback. Only the pill underneath stops touches reaching the list.
+        Row() {}
+          .width(this.barWidth)
+          .height(ThemeConstants.TITLE_BAR_HEIGHT)
+          .margin({ bottom: this.bottomMargin() })
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+          .onTouch((event: TouchEvent): void => { event.stopPropagation() })
         Tabs({ barPosition: BarPosition.End }) {
-          TabContent() {}.tabBar(this.BackingSlot())
+          TabContent() {}.tabBar(this.Controls())
         }
         .width('100%')
         .height('100%')
+        .scrollable(false)
         .barHeight(ThemeConstants.TITLE_BAR_HEIGHT)
         .barOverlap(true)
         .barFloatingStyle(this.floatingStyle())
-        .hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS)
-        .accessibilityLevel('no-hide-descendants')
-      }
-      Row() {
-        if (immersive) {
-          this.Controls()
-        } else {
+        .responseRegion(this.toolbarTouchRegion())
+        .hitTestBehavior(HitTestMode.Transparent)
+      } else {
+        Row() {
           Row() { this.Controls() }
           .borderRadius(ThemeConstants.RADIUS_ROUND)
           .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
           .backgroundColor(ThemeConstants.MODAL_CARD)
           .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         }
+        .width(this.barWidth)
+        .margin({ bottom: this.bottomMargin() })
+        // Include the pill's empty padding in its input surface.
+        .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+        .onTouch((event: TouchEvent): void => { event.stopPropagation() })
       }
-      .width(this.barWidth)
-      .margin({ bottom: this.bottomMargin() })
-      // Include the pill's empty padding in its input surface.
-      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-      .onTouch((event: TouchEvent): void => { event.stopPropagation() })
     }
     .width('100%')
     .height('100%')
