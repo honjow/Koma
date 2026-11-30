@@ -7,7 +7,7 @@ export const READER_TAP_ACTION_MENU: string = 'menu'
 // Koma name; new resolver output uses the exact NextE `menu` action.
 export const READER_TAP_ACTION_CENTER: string = READER_TAP_ACTION_MENU
 
-export type ReaderTapZoneAction = 'previous' | 'next' | 'left' | 'right' | 'menu' | 'center'
+export type ReaderTapZoneAction = 'previous' | 'next' | 'left' | 'right' | 'menu' | 'center' | 'none'
 
 export interface ReaderTapZoneRegion {
   action: ReaderTapZoneAction
@@ -57,6 +57,10 @@ export function readerTapZoneRegions(
 ): ReaderTapZoneRegion[] {
   const oneThird = 1 / 3
   const twoThirds = 2 / 3
+  if (preset === 'menu_only') {
+    // Omit the inactive sides from the preview. The center is symmetric under either inversion.
+    return [{ action: 'menu', left: oneThird, top: 0, right: twoThirds, bottom: 1 }]
+  }
   let base: ReaderTapZoneRegion[]
   if (preset === 'l_shaped') {
     base = [
@@ -100,7 +104,7 @@ export function resolveReaderTapZoneAction(
   viewHeight: number,
 ): ReaderTapZoneAction {
   if (viewWidth <= 0 || viewHeight <= 0) {
-    return 'menu'
+    return preset === 'menu_only' ? 'none' : 'menu'
   }
   const normalizedX = Math.min(Math.max(x / viewWidth, 0), 1)
   const normalizedY = Math.min(Math.max(y / viewHeight, 0), 1)
@@ -113,5 +117,5 @@ export function resolveReaderTapZoneAction(
       return region.action
     }
   }
-  return 'menu'
+  return preset === 'menu_only' ? 'none' : 'menu'
 }
