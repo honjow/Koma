@@ -4363,6 +4363,8 @@ struct Index {
         },
       })
     }
+    // A return recapture needs the destination's title and search along with its scrolling content.
+    .id(param.chrome.transitionSurfaceId)
     .onDisAppear(() => {
       this.disposeSourceBrowseFieldContent(param.chrome)
     })
@@ -5891,7 +5893,7 @@ struct Index {
           })
         }
         .titleBar(this.titleBarOptions())
-        .hideTitleBar(this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode, false)
+        .hideTitleBar(this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode)
         .systemBarStyle(
           this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined,
           this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined
@@ -6207,12 +6209,11 @@ struct Index {
       'systemMaterialEffect': mat,
       'scrollEffectOpts': scrollOpts,
     }
-    // The shared HDS title bar keeps style values when changing its content.
-    // The shelf scrolls under a background surface, so keep the foreground
-    // text color there and restore the native defaults for the other tabs.
-    style['originalStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
-    style['scrollEffectStyle'] = this.rootMainTitleColorStyle(this.selectedTab === TabIndex.LIBRARY ?
-      $r('sys.color.font_primary') : $r('sys.color.font_on_primary'))
+    if (this.selectedTab === TabIndex.LIBRARY) {
+      // Shelf content scrolls under its title. Keep the readable foreground in both states.
+      style['originalStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
+      style['scrollEffectStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
+    }
     return {
       'avoidLayoutSafeArea': true,
       'enableComponentSafeArea': false,

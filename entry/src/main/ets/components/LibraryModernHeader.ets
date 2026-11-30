@@ -471,7 +471,7 @@ export struct LibraryModernResumeCarousel {
       // Share the scroll viewport's width with the rest of the shelf during rotation (#379).
       .width('100%')
       .height(CARD_HEIGHT)
-      .indicator(false).loop(false).displayCount(usesWideTwoColumnLayout(this.viewportWidth) ? 2 : 1, false)
+      .indicator(false).loop(false).displayCount(usesWideTwoColumnLayout(this.viewportWidth) ? 2 : 1)
       .itemSpace(this.cards.length > 1 ? CAROUSEL_GAP : 0)
       .prevMargin(Math.max(0, this.startInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))
       .nextMargin(Math.max(0, this.endInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))

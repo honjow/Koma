@@ -106,6 +106,45 @@
       "updatedAt": "2026-11-30T22:23:37+08:00"
     },
     {
+      "id": "ROOT_NON_LIBRARY_TITLE_SCROLL_COLOR",
+      "number": 382,
+      "title": "非书架标签上滚时标题与状态栏文字变白",
+      "priority": "用户正在复测",
+      "kind": "verified",
+      "status": "已修复并在 197 逐帧核对浏览、历史和设置",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈浏览、历史、设置等非书架标签上滚后标题和状态栏文字变白，要求先查清原因、引入时间和多余的参数。",
+      "result": "cbf1aea1（2026-11-30 06:34:52 +08:00）给共享 HdsNavigation 增加了标题颜色，非书架上滚时被强制设为固定白色 font_on_primary，状态栏也继承了该颜色。已仅在书架保留显式标题色，并去掉另外五处重复默认值的配置。197 原包录到浏览上滚后白字，并传到历史和设置。候选 5d08771f 上，现代书架吸顶后切到浏览，再分别滚动浏览、历史、设置，标题和状态栏都保持深色。",
+      "remaining": "本轮候选留在 197。宽屏轮播两处省略参数按平台默认保持逐张切换，本轮未在宽屏设备专项复录。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/root-tabs/baseline-colors/header-comparison.png",
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/root-tabs/candidate-colors/header-comparison.png"
+      ],
+      "updatedAt": "2026-11-30T20:11:00+08:00"
+    },
+    {
+      "id": "SOURCE_BROWSE_POP_TITLE_AND_SEARCH_GAP",
+      "number": 383,
+      "title": "作品详情返场到书源浏览时标题和搜索框消失",
+      "priority": "用户正在复测",
+      "kind": "verified",
+      "status": "已修复书源返场的快照范围，197 验证跨尺寸重抓",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈返场到书源页时标题栏和搜索框都消失。",
+      "result": "源名和搜索框归 HdsNavDestination。9b1e451f 把返场重抓设在正文容器，替换整页画面时漏掉两者。已把书源专属快照锚点移到原生目的页。197 候选 5d08771f 从漫画屋《斗破苍穹》进入并用一镜到底、封面展开分别返场，画面均保留两者。一镜到底从竖屏详情切至 2720×1260 返回时，系统快照日志确认抓取 NavDestination 并完成 source_recaptured；逐帧核对两者在作品缩回过程中已出现，结束后层级树中仍存在。",
+      "remaining": "原反馈未指明作品或重抓触发方式。跨尺寸重抓已确认；未单独制造在线封面换图。",
+      "relatedItems": ["ROOT_NON_LIBRARY_TITLE_SCROLL_COLOR"],
+      "evidence": [
+        ".hvigor/outputs/detail-transition-20261123/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-roundtrip/cover20-seamless-browse/koma_cover20_seamless_browse_20261124.mp4",
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-browse/candidate-return/koma-source-browse-candidate-return-20261130.mp4",
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-browse/candidate-cover-expand/koma-source-browse-candidate-cover-expand-20261130.mp4",
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/landscape-2720x1260/source-browse/candidate-resized-return/koma-source-browse-candidate-resized-20261130.mp4",
+        ".hvigor/outputs/component-defaults-20261130/device197__ALN-AL80/not-applicable/landscape-2720x1260/source-browse/candidate-return-settled/layout.json"
+      ],
+      "updatedAt": "2026-11-30T20:18:30+08:00"
+    },
+    {
       "id": "READER_WEBTOON_VIEWPORT_SETTINGS",
       "number": 381,
       "title": "条漫显示宽度与翻页距离",
@@ -14405,6 +14444,46 @@
         "https://github.com/honjow/Koma/actions/runs/46423130855",
         ".hvigor/outputs/webtoon-dependency-delivery-20261130/release-preflight.log"
       ]
+    },
+    {
+      "id": "source-browse-pop-cover-expand-197",
+      "at": "2026-11-30T20:18:30+08:00",
+      "itemId": "SOURCE_BROWSE_POP_TITLE_AND_SEARCH_GAP",
+      "kind": "validation",
+      "title": "197 补测封面展开的普通书源返场",
+      "detail": "临时通过外观设置选择封面展开。漫画屋《斗破苍穹》返场录像逐帧确认，动画未结束时源名、搜索栏已出现。完成后读回原设置一镜到底。"
+    },
+    {
+      "id": "source-browse-pop-destination-recapture-fixed-197",
+      "at": "2026-11-30T20:14:00+08:00",
+      "itemId": "SOURCE_BROWSE_POP_TITLE_AND_SEARCH_GAP",
+      "kind": "validation",
+      "title": "197 核对在横屏返回时重抓整个书源页",
+      "detail": "HdsNavDestination 现在持有书源返场快照 ID，列表原变形仍归自身。录制漫画屋《斗破苍穹》同尺寸一镜到底返场，以及在详情内从 1260×2720 旋转到 2720×1260 再返场。后者日志确认 NavDestination 全尺寸截图和 source_recaptured，逐帧可见源名、搜索框随背景出现；定格布局保留源名和搜索框。"
+    },
+    {
+      "id": "root-tab-default-parameters-fixed-197",
+      "at": "2026-11-30T20:11:00+08:00",
+      "itemId": "ROOT_NON_LIBRARY_TITLE_SCROLL_COLOR",
+      "kind": "validation",
+      "title": "197 录屏对照验证非书架上滚及切标签颜色",
+      "detail": "现装 1.6.4 开发包实测浏览滚动后标题和状态栏变白，历史与设置继承白字。移除两处非书架颜色覆盖和五处重复平台默认值。同签候选 1.7.0 在 197 从吸顶的现代书架切入浏览，浏览、历史、设置上滚均保持深色。Koma 当前 HEAD 已调用新阅读器接口，验证包临时按本地 reader-kit fec3d0c 构建，构建后子模块回到固定提交 2ad4573。"
+    },
+    {
+      "id": "audit-root-tab-default-parameters-and-source-pop",
+      "at": "2026-11-30T19:55:08+08:00",
+      "itemId": "ROOT_NON_LIBRARY_TITLE_SCROLL_COLOR",
+      "kind": "diagnosis",
+      "title": "复核共用组件显式参数并记录有据设置的规则",
+      "detail": "核对现代书架接入和 Demo 宽度两个提交。共享标题栏向非书架多传两个色值，其中滚动态固定白色造成回归。另有五处重复平台默认：根 HDS 隐显动画 false，公共列表及简洁网格的双向 SELF_ONLY 两处，两套轮播的按组翻页 false 两处。现代列表三个按需选项、书架工具替换和 103 验过的宽屏菜单偏移各有具体用途。尚未更改产品代码。"
+    },
+    {
+      "id": "source-browse-pop-snapshot-missing-destination-chrome",
+      "at": "2026-11-30T19:55:08+08:00",
+      "itemId": "SOURCE_BROWSE_POP_TITLE_AND_SEARCH_GAP",
+      "kind": "diagnosis",
+      "title": "区分正文快照与完整书源目的页的返场范围",
+      "detail": "源内标题和搜索由外层 HDS 目的页负责，重截取源内正文不含二者。代码引入点为 9b1e451f。历史 201 的普通一镜到底录像中，在详情仍缩小的帧已经露出书源标题，搜索框随后随遮挡离开而完整露出。当前用户现场的路径和实际触发条件尚未由录屏或日志绑定。"
     },
     {
       "id": "reader-webtoon-width-step-inside-fold-20261130",

@@ -19,7 +19,7 @@ import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
-import { curves, FrameCallback, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
+import { curves, FrameCallback, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo } from '../components/ComicCoverCard'
@@ -402,6 +402,8 @@ export interface LibraryTitleBarPresentation {
 @ComponentV2
 export struct LibraryPage {
   private detailTransitionScope: string = MangaDetailTransitionCoordinator.allocateScope('library')
+  private readonly classicGridModifier = new ListModifier()
+  private readonly modernGridModifier = new ListModifier()
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param libraryRevision: number = 0
@@ -3356,10 +3358,7 @@ export struct LibraryPage {
     .edgeEffect(pane === undefined && this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
       alwaysEnabled: pane === undefined,
     })
-    .nestedScroll({
-      scrollForward: pane === undefined ? NestedScrollMode.SELF_ONLY : NestedScrollMode.PARENT_FIRST,
-      scrollBackward: pane === undefined ? NestedScrollMode.SELF_ONLY : NestedScrollMode.SELF_FIRST,
-    })
+    .attributeModifier(pane === undefined ? this.classicGridModifier : this.modernGridModifier)
     .gesture(PinchGesture({ fingers: 2 })
       .onActionStart((): void => {
         this.gridAdjustment.beginPinch(this.libraryViewportWidth(), this.gridSpacing, this.coverLayout.gridColumnWidth)
@@ -3683,6 +3682,10 @@ export struct LibraryPage {
   }
 
   aboutToAppear(): void {
+    // The shared header scroll consumes upward movement before a modern pane.
+    this.modernGridModifier.nestedScroll({
+      scrollForward: NestedScrollMode.PARENT_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST,
+    })
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const refreshSmart = (): void => { if (this.selectedSmartCategory() !== undefined) this.refreshDisplayedSnapshotFromStore() }
     this.smartSubscriptions = [OfflineDownloadRuntime.subscribe(komaRuntimeStorageKey(context), (signal) => {

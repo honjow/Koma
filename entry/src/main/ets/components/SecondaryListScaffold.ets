@@ -42,6 +42,11 @@ export struct SecondaryListScaffold {
 
   aboutToAppear(): void {
     this.visibleRowsOnly.cachedCount(0)
+    // Only a list inside the modern shelf's shared scroll supplies a parent policy.
+    if (this.nestedScrollOptions !== undefined) {
+      this.defaultList.nestedScroll(this.nestedScrollOptions)
+      this.visibleRowsOnly.nestedScroll(this.nestedScrollOptions)
+    }
   }
 
 
@@ -78,9 +83,6 @@ export struct SecondaryListScaffold {
         .padding(this.contentPadding())
         .onAreaChange((_old: Area, area: Area): void => { this.listViewport = viewportFromArea(area) })
         .clipContent(this.inModal ? ContentClipMode.SAFE_AREA : this.contentClipMode)
-        .nestedScroll(this.nestedScrollOptions ?? {
-          scrollForward: NestedScrollMode.SELF_ONLY, scrollBackward: NestedScrollMode.SELF_ONLY,
-        })
         .enableScrollInteraction(this.scrollEnabled)
         .edgeEffect(this.alwaysEnableEdgeSpring ? EdgeEffect.Spring : EdgeEffect.None, {
           alwaysEnabled: this.alwaysEnableEdgeSpring,
