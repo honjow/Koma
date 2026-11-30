@@ -128,7 +128,7 @@ export class BangumiTrackerClient extends TrackerJsonClient {
 
   async searchManga(token: string, query: string): Promise<RemoteTrackerResult<RemoteTrackerTitle[]>> {
     if (query.trim().length === 0) return { ok: true, value: [] }
-    const body: BangumiSearchRequest = { keyword: query.trim().slice(0, 120), sort: 'match', filter: { type: [1] } }
+    const body: BangumiSearchRequest = { keyword: query.trim(), sort: 'match', filter: { type: [1] } }
     const result = await this.send<BangumiSearch>('POST', '/v0/search/subjects?limit=20', token, body)
     if (!result.ok) return { ok: false, errorCode: result.errorCode }
     if (!Array.isArray(result.value?.data)) return { ok: false, errorCode: 'malformed_response' }
@@ -235,7 +235,7 @@ export class MangaUpdatesTrackerClient extends TrackerJsonClient {
 
   async searchManga(token: string, query: string): Promise<RemoteTrackerResult<RemoteTrackerTitle[]>> {
     if (query.trim().length === 0) return { ok: true, value: [] }
-    const body: MangaUpdatesSearchRequest = { search: query.trim().slice(0, 120), filter_types: ['drama cd', 'novel'] }
+    const body: MangaUpdatesSearchRequest = { search: query.trim(), filter_types: ['drama cd', 'novel'] }
     const result = await this.send<MangaUpdatesSearch>('POST', '/series/search', token, body)
     if (!result.ok) return { ok: false, errorCode: result.errorCode }
     if (!Array.isArray(result.value?.results)) return { ok: false, errorCode: 'malformed_response' }

@@ -687,8 +687,8 @@ class DeviceSyncRuntime {
   openReading(request: SourceReaderSessionRequest, recordProgress: boolean = true): 'ready' | 'missing' {
     this.retainBlockedReading()
     this.session = undefined
-    if (this.owners?.receivedReading(request.comicId, request.chapterId) === true &&
-      getInstalledSourcePackage(request.sourceId)?.enabled !== true) return 'missing'
+    // Missing sources have the same recovery path for local and received history.
+    if (getInstalledSourcePackage(request.sourceId)?.enabled !== true) return 'missing'
     if (recordProgress) this.beginReadingChapter(request)
     return 'ready'
   }

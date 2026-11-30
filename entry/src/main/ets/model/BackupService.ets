@@ -96,7 +96,7 @@ import {
   normalizeOfflineDownloadFailureReasonCode,
 } from './OfflineDownloadQueueStore'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
-import { ensureLocalBackupDirectory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
+import { ensureLocalBackupDirectory, pruneLocalPlainBackups, resolvedLocalBackupDirectory } from './BackupLocalStorage'
 import { readLegacyBackupPreviewTask } from './BackupPreviewWorker'
 import {
   LocalLibraryMetadataBackupEntry,
@@ -1167,12 +1167,8 @@ export class BackupService {
 
   async pruneLocalBackups(retentionCount: number): Promise<number> {
     const keepCount = normalizeBackupAutomaticRetentionCount(retentionCount)
-    const records = await this.listLocalBackups()
-    const staleRecords = records.slice(keepCount)
-    for (let index = 0; index < staleRecords.length; index += 1) {
-      await this.deleteLocalBackup(staleRecords[index].fileName)
-    }
-    return staleRecords.length
+    const directory = await ensureLocalBackupDirectory(this.context)
+    return pruneLocalPlainBackups(directory, keepCount)
   }
 
   managementState(): BackupManagementState {

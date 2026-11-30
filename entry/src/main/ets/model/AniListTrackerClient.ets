@@ -203,7 +203,7 @@ export function aniListTrackerHeadersToHttpHeaderObject(headers: AniListTrackerH
 }
 
 export function normalizeAniListTrackerSearchQuery(query: string): string {
-  return query.trim().slice(0, 120)
+  return query.trim()
 }
 
 export function normalizeAniListTrackerProgress(progress: number): number {

@@ -177,7 +177,7 @@ export function myAnimeListTrackerHeadersToHttpHeaderObject(headers: MyAnimeList
 }
 
 export function normalizeMyAnimeListTrackerSearchQuery(query: string): string {
-  return query.trim().slice(0, 120)
+  return query.trim()
 }
 
 export function normalizeMyAnimeListTrackerProgress(progress: number): number {

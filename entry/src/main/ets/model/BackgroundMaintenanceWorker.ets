@@ -17,11 +17,10 @@ import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
 import { LibraryUpdateService, summarizeResults } from './LibraryUpdateService'
 import { publishLibraryUpdateNotification } from './LibraryUpdateResultStore'
 import { writeAutomaticBackupToDirectory } from './BackupAutomaticDirectory'
-import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, encodeBackupFile, publishBackupFile,
-  readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
+import { BACKUP_FILE_EXTENSION, encodeBackupFile, publishBackupFile } from './BackupFileFormat'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
-import { migrateLocalBackups } from './BackupLocalStorage'
+import { migrateLocalBackups, pruneLocalPlainBackups } from './BackupLocalStorage'
 import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsServerRecord } from './RemoteServerStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -112,17 +111,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
         if (!await fs.access(directory)) await fs.mkdir(directory)
         await publishBackupFile(`${directory}/koma-backup-${exportedAt}${BACKUP_FILE_EXTENSION}`, payload)
         try {
-          const names = (await fs.listFile(directory)).filter((name: string): boolean =>
-            /^koma-backup-\d+\.(json|komabk)$/.test(name)).sort().reverse()
-          const automatic: string[] = []
-          for (const name of names) {
-            const path = `${directory}/${name}`
-            if (name.endsWith('.json') ||
-              readBackupFileHeader(await readBackupBytes(path, BACKUP_FILE_HEADER_BYTES))?.encrypted === false) {
-              automatic.push(path)
-            }
-          }
-          for (const path of automatic.slice(config.backup.retentionCount)) await fs.unlink(path)
+          await pruneLocalPlainBackups(directory, config.backup.retentionCount)
         } catch (error) {
           DiagnosticLogger.exception('maintenance', 'background_backup_retention_failed', error as Error)
         }

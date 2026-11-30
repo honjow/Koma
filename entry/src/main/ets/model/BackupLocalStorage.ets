@@ -1,7 +1,10 @@
 import { common } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
 import { fileIo as fs, hash } from '@kit.CoreFileKit'
 import { ensureKomaContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
-import { backupFileExtension } from './BackupFileFormat'
+import { BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
+import { readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 const activeDirectories = new Map<string, string>()
 const pendingDirectories = new Map<string, Promise<string>>()
@@ -10,6 +13,51 @@ interface MigratedBackup { path: string; digest: string }
 function backupName(name: string): boolean {
   return name.length > 0 && !name.includes('/') && !name.includes('\\') &&
     backupFileExtension(name).length > 0
+}
+
+interface LocalBackupRetentionCandidate {
+  name: string
+  createdAt: number
+}
+
+/** Both automatic writers rotate the ordinary, generated names. Encrypted,
+ * explicitly named or unreadable backups stay outside automatic deletion. */
+export async function pruneLocalPlainBackups(directory: string, keepCount: number): Promise<number> {
+  const candidates: LocalBackupRetentionCandidate[] = []
+  for (const name of await fs.listFile(directory)) {
+    const match = /^koma-backup-(\d+)\.(json|komabk)$/.exec(name)
+    if (match === null) continue
+    const path = directory + '/' + name
+    try {
+      const header = readBackupFileHeader(await readBackupBytes(path, BACKUP_FILE_HEADER_BYTES))
+      if (header !== undefined) {
+        if (header.encrypted) continue
+      } else {
+        if (match[2] !== 'json') continue
+        const task = new taskpool.Task(readLegacyBackupPreviewTask, path)
+        const legacy = JSON.parse(await taskpool.execute(task, taskpool.Priority.LOW) as string) as Record<string, Object>
+        if (legacy['kind'] !== undefined || typeof legacy['libraryStore'] !== 'string' ||
+          typeof legacy['readingProgress'] !== 'string') continue
+      }
+      candidates.push({ name, createdAt: Number(match[1]) })
+    } catch (error) {
+      DiagnosticLogger.exception('backup', 'retention_scan_failed', error as Error)
+    }
+  }
+  candidates.sort((left, right): number => right.createdAt - left.createdAt || right.name.localeCompare(left.name))
+  let deletedCount = 0
+  for (const candidate of candidates.slice(keepCount)) {
+    const path = directory + '/' + candidate.name
+    try {
+      if (await fs.access(path)) {
+        await fs.unlink(path)
+        deletedCount++
+      }
+    } catch (error) {
+      DiagnosticLogger.exception('backup', 'retention_delete_failed', error as Error)
+    }
+  }
+  return deletedCount
 }
 
 /** Copy and verify every legacy file before removing any original. On failure the

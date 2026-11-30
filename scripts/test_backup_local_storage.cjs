@@ -130,10 +130,30 @@ function load(overrides = {}) {
  const hash = { hash: async p => crypto.createHash('sha256').update(await fs.promises.readFile(p)).digest('hex') }
  const requireMock = name => name === '@kit.CoreFileKit' ? { fileIo, hash } :
   name === './BackupFileFormat' ? format :
+  name === '@kit.ArkTS' ? { taskpool: { Task: class { constructor(worker, ...args) { this.worker = worker; this.args = args } },
+   Priority: { LOW: 0 }, execute: task => task.worker(...task.args) } } :
+  name === './BackupPreviewWorker' ? { readLegacyBackupPreviewTask: legacyPreview() } :
+  name === '../diagnostics/DiagnosticLogger' ? { DiagnosticLogger: { exception() {} } } :
   name === './KomaContentStorage' ? { ensureKomaContentStorageBase: async context => context.publicBase,
    hasKomaPublicContentStorage: context => context.publicExpected === true } : {}
  return evaluate('BackupLocalStorage', requireMock)
 }
+test('shared automatic retention keeps encrypted, custom-named, and unreadable backups', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-rotation-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const write = async (name, at, encrypted) => fs.writeFileSync(path.join(root, name),
+  Buffer.from(await format.encodeBackupFile('{}', { exportedAt: at, encrypted })))
+ await write('koma-backup-1000.komabk', 1000, false)
+ await write('koma-backup-2000.komabk', 2000, false)
+ await write('koma-backup-100.komabk', 100, true)
+ await write('keep-manually.komabk', 200, false)
+ fs.writeFileSync(path.join(root, 'koma-backup-400.json'),
+  JSON.stringify({ schemaVersion: 3, libraryStore: '{}', readingProgress: '{}' }))
+ fs.writeFileSync(path.join(root, 'koma-backup-300.json'), '{"libraryStore":')
+ assert.equal(await load().pruneLocalPlainBackups(root, 1), 2)
+ assert.deepEqual(fs.readdirSync(root).sort(),
+  ['keep-manually.komabk', 'koma-backup-100.komabk', 'koma-backup-2000.komabk', 'koma-backup-300.json'])
+})
 test('migrate preserves old backups, resolves conflicting names, and does not repeat deleted records', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-test-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
  const priv = path.join(root, 'private'), pub = path.join(root, 'public')
@@ -239,6 +259,7 @@ test('Mihon import merges an existing edition and keeps a newer local reading po
   './MangaDetailModels': evaluate('MangaDetailModels', () => ({})),
   './SourceMangaMigration': migration, '../i18n/AppStrings': appStrings,
   '../sourceRuntime/MihonSourceIdentity': evaluate('../sourceRuntime/MihonSourceIdentity', () => ({})),
+  '../deviceSync/DeviceSyncWire': { syncDigest: value => crypto.createHash('sha256').update(value).digest('hex') },
  })[name] ?? {})
  const work = {
   sourceId: '8212829630734804062', url: '/work/17', title: 'Original title',
@@ -279,6 +300,19 @@ test('Mihon import merges an existing edition and keeps a newer local reading po
  assert.deepEqual(result.categoryIds.map(id => categoryById.get(id)).sort(),
   ['First category', 'Later category', 'Local category'])
  assert.equal(categoryById.size, 4)
+ const longNames = new InMemoryLibraryStore()
+ const prefix = '同名分类的相同前缀'.repeat(6)
+ const twoGroups = { ...backup, works: [{ ...work, categoryIds: ['0'] },
+  { ...work, url: '/work/other', title: 'Second title', categoryIds: ['8'] }],
+  categories: [{ id: '4', name: prefix + '甲', order: 0 }, { id: '9', name: prefix + '乙', order: 8 }] }
+ planning.importMihonWorks(twoGroups, longNames)
+ const groups = longNames.listCustomCategories().map(row => row.id)
+ assert.equal(new Set(groups).size, 2)
+ const memberships = () => longNames.listComics().map(comic => comic.categoryIds[0]).sort()
+ assert.deepEqual(memberships(), groups.sort())
+ planning.importMihonWorks(twoGroups, longNames)
+ assert.deepEqual(memberships(), groups)
+ assert.equal(longNames.listCustomCategories().length, 2)
  assert.equal(library.listMihonImports()[0].work.chapters[0].pageIndex, 4)
  assert.deepEqual(snapshot.progress, [current])
  assert.equal(snapshot.chapterStates[0].bookmarked, false)

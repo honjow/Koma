@@ -1,5 +1,6 @@
 import { Chapter, Comic, ComicSourceKind, ReadingDirection, ReadingProgress, normalizeSortKey,
-  libraryCategoryNameKey, normalizeCategoryIds } from './ComicModels'
+  LIBRARY_CATEGORY_NAME_MAX_LENGTH, libraryCategoryNameKey, normalizeCategoryIds, normalizeLibraryCategoryName } from './ComicModels'
+import { syncDigest } from '../deviceSync/DeviceSyncWire'
 import { LibraryStore } from './LibraryStore'
 import { ChapterReadingState, ReaderSessionReadingSnapshot } from './ReaderSessionStore'
 import { SourceReadHistoryEntry } from './SourceReaderSession'
@@ -182,18 +183,32 @@ function categoryLinks(backup: MihonBackup, library: LibraryStore): Map<string, 
   library.listCustomCategories().forEach(category => { names.set(libraryCategoryNameKey(category.name), category.id) })
   const smartNames = new Set<string>(library.listSmartCategories().map(category => libraryCategoryNameKey(category.name)))
   const links = new Map<string, string>()
-  for (const category of backup.categories.slice().sort((left, right): number => left.order - right.order)) {
-    const base = category.name.trim().slice(0, 40)
+  const categories = backup.categories.slice().sort((left, right): number => left.order - right.order)
+  const exactNames = new Set<string>(categories.filter(category =>
+    normalizeLibraryCategoryName(category.name).length <= LIBRARY_CATEGORY_NAME_MAX_LENGTH)
+    .map(category => libraryCategoryNameKey(category.name)))
+  const assigned = new Set<string>()
+  for (const category of categories) {
+    const base = normalizeLibraryCategoryName(category.name)
     if (!base) continue
+    const baseKey = libraryCategoryNameKey(base)
+    const needsShortName = base.length > LIBRARY_CATEGORY_NAME_MAX_LENGTH
+    // The shelf/legacy sync contract bounds the display name. Derive its
+    // alias from the full original, so equal prefixes never become one category.
+    const digest = needsShortName ? syncDigest(baseKey).substring(0, 8) : ''
     let name = base
-    let suffix = 2
-    while (smartNames.has(libraryCategoryNameKey(name))) {
-      const marker = ' (' + suffix++ + ')'
-      name = base.slice(0, 40 - marker.length) + marker
+    let index = needsShortName ? 1 : 2
+    while (name.length > LIBRARY_CATEGORY_NAME_MAX_LENGTH || smartNames.has(libraryCategoryNameKey(name)) ||
+      assigned.has(libraryCategoryNameKey(name)) || (name !== base && exactNames.has(libraryCategoryNameKey(name)))) {
+      const suffix = needsShortName && index === 1 ? digest : needsShortName ? digest + '-' + index : index.toString()
+      const marker = ' (' + suffix + ')'
+      name = base.slice(0, LIBRARY_CATEGORY_NAME_MAX_LENGTH - marker.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + marker
+      index++
     }
     const key = libraryCategoryNameKey(name)
     const id = names.get(key) ?? library.createCustomCategory(name).id
     names.set(key, id)
+    assigned.add(key)
     // Mihon exports manga memberships by category order, including order 0.
     links.set(category.order.toString(), id)
   }

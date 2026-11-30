@@ -62,7 +62,7 @@ const client = new KavitaClient({ ...record, http: { async request(request) {
 const subject = new sectionExports.Subject()
 subject.remoteStore = { loadKavita: async () => record, createKavitaClient: () => client }
 async function run() {
-  const result = clone((await subject.searchKavita('Owned')).section)
+  const result = clone((await subject.searchKavita('Owned', { cancelled: false })).section)
   assert.equal(result.state, 'ready')
   assert.deepEqual(result.items.map(item => [item.kavitaSeriesId, item.kavitaLibraryId]), [['41', 11], ['21', 1]])
   assert.equal(result.items[0].subtitle, 'Later library · 3/12')
@@ -75,7 +75,7 @@ async function run() {
 
   requests.length = 0
   matches = []
-  assert.equal((await subject.searchKavita('nothing')).section.state, 'empty')
+  assert.equal((await subject.searchKavita('nothing', { cancelled: false })).section.state, 'empty')
   assert.equal(requests.length, 1)
   await client.searchSeries('name & query=other /汉字')
   const queryUrl = new URL(requests[1].url)
@@ -85,20 +85,20 @@ async function run() {
 
   matches = [{ seriesId: 41, libraryId: 11, libraryName: 'Later library' }]
   rows = [] // Deleted/access-revoked after candidate search: no invented metadata.
-  assert.equal((await subject.searchKavita('Owned')).section.items.length, 0)
+  assert.equal((await subject.searchKavita('Owned', { cancelled: false })).section.items.length, 0)
   bulkStatus = 403
-  assert.equal((await subject.searchKavita('Owned')).section.state, 'failed')
+  assert.equal((await subject.searchKavita('Owned', { cancelled: false })).section.state, 'failed')
   bulkStatus = 200
   searchStatus = 401
-  assert.equal((await subject.searchKavita('Owned')).section.state, 'failed')
+  assert.equal((await subject.searchKavita('Owned', { cancelled: false })).section.state, 'failed')
   searchStatus = 200
   malformed = true
-  assert.equal((await subject.searchKavita('Owned')).section.state, 'failed')
+  assert.equal((await subject.searchKavita('Owned', { cancelled: false })).section.state, 'failed')
 
   malformed = false
   matches = Array.from({ length: 25 }, (_, i) => ({ seriesId: i + 1, libraryId: 1, libraryName: 'Library' }))
   rows = matches.map(match => ({ id: match.seriesId, name: `Owned ${String(match.seriesId).padStart(2, '0')}` }))
-  const complete = (await subject.searchKavita('Owned')).section
+  const complete = (await subject.searchKavita('Owned', { cancelled: false })).section
   assert.equal(complete.items.length, 25)
   assert.equal(complete.resultCount, 25)
   assert.equal(complete.items[24].kavitaSeriesId, '25')

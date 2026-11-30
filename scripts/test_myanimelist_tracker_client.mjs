@@ -19,7 +19,7 @@ assert.match(
 assert.match(source, /const MYANIMELIST_API_BASE: string = 'https:\/\/api\.myanimelist\.net\/v2'/, 'MyAnimeList client must target the official API v2 base')
 assert.match(source, /MYANIMELIST_PROVIDER_ID: TrackerProviderId = 'myanimelist'/, 'MyAnimeList client must identify the tracker provider id')
 assert.match(source, /fetchProfile\(accessToken: string\)[\s\S]*'\/users\/@me'[\s\S]*fields: 'id,name'/, 'MyAnimeList client must support profile fetch')
-assert.match(source, /searchManga\(accessToken: string, query: string[\s\S]*'\/manga'[\s\S]*q: normalizedQuery[\s\S]*fields: 'id,title,main_picture,media_type,status,alternative_titles'/, 'MyAnimeList client must support manga search mapping')
+// The search request and its mapping fields run in test_tracker_progress_sync.cjs.
 assert.match(source, /fetchProgress\(accessToken: string, providerTitleId: string\)[\s\S]*`\/manga\/\$\{mangaId\}`[\s\S]*fields: 'id,title,status,media_type,my_list_status,num_chapters'/, 'MyAnimeList client must support progress pull')
 
 assert.match(
@@ -61,11 +61,6 @@ assert.match(
   'MyAnimeList client must fail closed for transport and malformed JSON errors',
 )
 
-assert.match(
-  source,
-  /normalizeMyAnimeListTrackerSearchQuery\(query: string\): string[\s\S]*query\.trim\(\)\.slice\(0, 120\)/,
-  'MyAnimeList search query must be bounded before transport',
-)
 assert.match(
   source,
   /limit: `\$\{Math\.max\(1, Math\.min\(20, Math\.floor\(limit\)\)\)\}`/,

@@ -80,11 +80,6 @@ assert.match(
 
 assert.match(
   source,
-  /normalizeAniListTrackerSearchQuery\(query: string\): string[\s\S]*query\.trim\(\)\.slice\(0, 120\)/,
-  'AniList search query must be bounded before transport',
-)
-assert.match(
-  source,
   /perPage: Math\.max\(1, Math\.min\(20, Math\.floor\(perPage\)\)\)/,
   'AniList search page size must be bounded',
 )

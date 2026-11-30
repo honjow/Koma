@@ -37,7 +37,6 @@ import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeA
 import { RootNavigationState } from '../state/RootNavigationState'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 
-const HISTORY_LIMIT: number = 50
 const MS_PER_MINUTE: number = 60 * 1000
 const MS_PER_HOUR: number = 60 * MS_PER_MINUTE
 const MS_PER_DAY: number = 24 * MS_PER_HOUR
@@ -219,12 +218,12 @@ export struct HistoryPage {
         }
       })
     }
+    // History keeps every visible saved position; Repeat virtualizes the rendered rows.
     this.publishHistoryItems(libraryItems.concat(sourceItems, remoteItems)
       .filter((item: HistoryItem): boolean => this.canShowHistory(item.comicId, this.privacy.visibleCategoryId))
       .sort((a: HistoryItem, b: HistoryItem): number => {
         return (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)
-      })
-      .slice(0, HISTORY_LIMIT))
+      }))
     console.info(`[History] step=load_done count=${this.historyItems.length}`)
   }
 
@@ -235,14 +234,6 @@ export struct HistoryPage {
     const next = this.historyItems.filter((item: HistoryItem): boolean => !changed.has(item.comicId))
     for (const id of changed) {
       const updated = this.historyItemsForWork(store, id)
-      const old = this.historyItems.find((item: HistoryItem): boolean => item.comicId === id)
-      // A shortened capped list may need rows outside its current window.
-      if (old !== undefined && this.historyItems.length === HISTORY_LIMIT &&
-        (updated.length !== this.historyItems.filter((item: HistoryItem): boolean => item.comicId === id).length ||
-          updated.some((item: HistoryItem): boolean => (item.lastReadAt ?? 0) < (old.lastReadAt ?? 0)))) {
-        this.reloadHistory('history_window_changed')
-        return
-      }
       // Preserve the original library/source/remote tie order on exact dates.
       if (updated.some((item: HistoryItem): boolean => next.some((row: HistoryItem): boolean => row.lastReadAt === item.lastReadAt))) {
         this.reloadHistory('history_date_tie')
@@ -251,7 +242,7 @@ export struct HistoryPage {
       next.push(...updated)
     }
     this.publishHistoryItems(next.sort((a: HistoryItem, b: HistoryItem): number =>
-      (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)).slice(0, HISTORY_LIMIT))
+      (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)))
   }
 
   private historyItemsForWork(store: ReaderSessionStore, id: ComicId): HistoryItem[] {
@@ -577,7 +568,12 @@ export struct HistoryPage {
       oldEnd--
       newEnd--
     }
-    if (oldEnd > start || newEnd > start) this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
+    if (oldEnd === start && newEnd === start) return
+    if (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length) {
+      this.historyRows = rows
+    } else {
+      this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
+    }
   }
 
   private shouldShowCoverUri(

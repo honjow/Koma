@@ -53,6 +53,7 @@ import { SourceManga } from '../model/SourceModels'
 import { MangaGridCoverOptions, MangaGridItem } from '../components/MangaGridItem'
 
 const SEARCH_DEBOUNCE_MS: number = 400
+const SEARCH_HISTORY_PAGE_SIZE: number = 20
 const SEARCH_RESULT_CARD_WIDTH: number = 92
 const SEARCH_SIDE_INSET: number = ThemeConstants.SPACE_MD
 const SEARCH_SIDE_PADDING: Padding = { left: SEARCH_SIDE_INSET, right: SEARCH_SIDE_INSET }
@@ -97,6 +98,7 @@ export struct SearchPage {
   }
 
   @Local private history: SearchHistoryEntry[] = []
+  @Local private visibleHistoryCount: number = SEARCH_HISTORY_PAGE_SIZE
   @Local private historyLoadState: SearchHistoryLoadState = SearchHistoryLoadState.LOADING
   @Local private loading: boolean = false
   @Local private feedbackText: string = ''
@@ -993,7 +995,7 @@ export struct SearchPage {
           .padding({ left: 4, right: 4, bottom: ThemeConstants.SPACE_XS })
 
           Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(this.history, (entry: SearchHistoryEntry) => {
+            ForEach(this.history.slice(0, this.visibleHistoryCount), (entry: SearchHistoryEntry) => {
               Row({ space: ThemeConstants.SPACE_XS }) {
                 Text(this.historyLabel(entry))
                   .fontSize(ThemeConstants.FONT_SIZE_BODY)
@@ -1019,6 +1021,13 @@ export struct SearchPage {
                     this.removeHistoryEntry(entry)
                   })
               )
+              .onVisibleAreaChange([0.01], (visible: boolean) => {
+                if (!visible || this.history.length <= this.visibleHistoryCount) return
+                const tail = this.history[this.visibleHistoryCount - 1]
+                if (searchHistoryEntryKey(entry.query, entry) === searchHistoryEntryKey(tail.query, tail)) {
+                  this.visibleHistoryCount += SEARCH_HISTORY_PAGE_SIZE
+                }
+              })
             }, (entry: SearchHistoryEntry) => `${searchHistoryEntryKey(entry.query, entry)}:${entry.updatedAt}`)
           }
         }
@@ -1224,7 +1233,9 @@ export struct SearchPage {
       }
     } else {
       Column({ space: ThemeConstants.SPACE_SM }) {
-        this.SectionHeader(this.sourceSectionTitle(row.section))
+        if (row.section.items.length === 0) {
+          this.SectionHeader(this.sourceSectionTitle(row.section))
+        }
         if (row.section.state === 'running' || row.section.state === 'pending') {
           Row({ space: ThemeConstants.SPACE_MD }) {
             LoadingProgress()
