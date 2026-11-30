@@ -715,6 +715,14 @@
       "value": "端"
     },
     {
+      "name": "reader_tap_zone_menu_only",
+      "value": "メニューのみ"
+    },
+    {
+      "name": "reader_tap_zone_menu_only_detail",
+      "value": "中央をタップするとメニューが開き、両端は反応しません。"
+    },
+    {
       "name": "reader_tap_zone_wide",
       "value": "幅広の端"
     },

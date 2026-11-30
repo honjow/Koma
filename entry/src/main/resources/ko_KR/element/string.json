@@ -715,6 +715,14 @@
       "value": "가장자리"
     },
     {
+      "name": "reader_tap_zone_menu_only",
+      "value": "메뉴만"
+    },
+    {
+      "name": "reader_tap_zone_menu_only_detail",
+      "value": "가운데를 탭하면 메뉴가 열리고, 양쪽은 반응하지 않습니다."
+    },
+    {
       "name": "reader_tap_zone_wide",
       "value": "넓은 가장자리"
     },

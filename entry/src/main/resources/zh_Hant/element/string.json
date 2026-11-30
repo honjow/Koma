@@ -204,6 +204,8 @@
     { "name": "reader_image_fit_width", "value": "適應寬度" },
     { "name": "reader_image_fit_height", "value": "適應高度" },
     { "name": "reader_tap_zone_edge", "value": "邊緣" },
+    { "name": "reader_tap_zone_menu_only", "value": "僅選單" },
+    { "name": "reader_tap_zone_menu_only_detail", "value": "點中央開啟選單，兩側不回應。" },
     { "name": "reader_tap_zone_wide", "value": "寬邊緣" },
     { "name": "reader_tap_zone_right_left", "value": "左右分區" },
     { "name": "reader_tap_zone_l_shaped", "value": "L 形" },
