@@ -66,11 +66,9 @@ AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，�
 
 ## 构建开关
 
-普通构建声明 `cloudStructuredDataSyncEnabled` 并显示华为云同步功能。每台设备由用户开启同步。公开 GitHub Actions 构建继续关闭入口与声明。
+从 1.7.0 起，GitHub Actions 公开构建与其他构建一样保留华为云同步入口、`cloudStructuredDataSyncEnabled` 声明和 `ohos.permission.DISTRIBUTED_DATASYNC` 权限。公开构建的产物检查核对声明和权限。每台设备由用户开启同步。
 
-GitHub Actions [运行 44908929314](https://github.com/honjow/Koma/actions/runs/44908929314) 构建的是 `ff28dbf3`。直接检查该 HAP 的应用声明和字节码，确认同步菜单与设置搜索均隐藏华为云同步入口。第 91 页续读修复在本地测试包验证。
-
-当前源码在本地执行工作流的开关步骤并生成两种 Release HAP。普通包的云能力为启用，公开包的云能力和入口开关均关闭，公开包字节码中的同步菜单与设置搜索不会生成该入口。
+此前的 GitHub Actions [运行 44908929314](https://github.com/honjow/Koma/actions/runs/44908929314) 构建 `ff28dbf3`，其 HAP 的应用声明和字节码均采用当时关闭云同步的公开构建策略。第 91 页续读修复在当时的本地测试包验证。
 
 旧开发环境的五张传输表已删除，以下记录只保留此前的验证事实。
 

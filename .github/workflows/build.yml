@@ -130,26 +130,6 @@ jobs:
           PY
           ohpm install --all
 
-      - name: Disable Huawei Cloud sync for public builds
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          for path, enabled, disabled in (
-              ("entry/src/main/ets/deviceSync/HuaweiCloudSyncBuildFlag.ets",
-               "HUAWEI_CLOUD_SYNC_BUILD_ENABLED: boolean = true",
-               "HUAWEI_CLOUD_SYNC_BUILD_ENABLED: boolean = false"),
-              ("AppScope/app.json5",
-               '"cloudStructuredDataSyncEnabled": true',
-               '"cloudStructuredDataSyncEnabled": false'),
-          ):
-              file = Path(path)
-              source = file.read_text(encoding="utf-8")
-              if source.count(enabled) != 1:
-                  raise SystemExit(f"Expected exactly one enabled Huawei Cloud flag in {path}")
-              file.write_text(source.replace(enabled, disabled), encoding="utf-8")
-          PY
-
       - name: Build unsigned HAP (release)
         run: hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
 
@@ -168,13 +148,17 @@ jobs:
           with zipfile.ZipFile(source) as archive:
               if archive.testzip() is not None:
                   raise SystemExit("HAP archive integrity check failed")
-              app = json.loads(archive.read("module.json"))["app"]
+              package = json.loads(archive.read("module.json"))
+              app = package["app"]
               if app["bundleName"] != "com.honjow.koma":
                   raise SystemExit("Unexpected HAP bundle name")
               if app.get("buildMode") != "release" or app.get("debug") is not False:
                   raise SystemExit("Expected a non-debug Release HAP")
-              if app.get("cloudStructuredDataSyncEnabled") is True:
-                  raise SystemExit("Public HAP must disable Huawei Cloud sync")
+              if app.get("cloudStructuredDataSyncEnabled") is not True:
+                  raise SystemExit("Public HAP must retain the Huawei Cloud sync declaration")
+              permissions = {entry["name"] for entry in package["module"].get("requestPermissions", [])}
+              if "ohos.permission.DISTRIBUTED_DATASYNC" not in permissions:
+                  raise SystemExit("Public HAP is missing the distributed data sync permission")
               required = {
                   "libs/arm64-v8a/libkoma_source_runtime.so",
                   "libs/arm64-v8a/libc++_shared.so",
