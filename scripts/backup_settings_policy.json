@@ -216,6 +216,8 @@
       "reader.tapZonePreset",
       "reader.tapZoneInvert",
       "reader.pageGapMode",
+      "reader.webtoonWidth",
+      "reader.webtoonTurnDistance",
       "reader.bannerFilter",
       "reader.trimPageMarginsEnabled",
       "reader.cropStrength",

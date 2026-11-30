@@ -14366,10 +14366,12 @@
       "itemId": "READER_WEBTOON_VIEWPORT_SETTINGS",
       "kind": "validation",
       "title": "条漫设置已同步共享依赖并完成默认路径编译",
-      "detail": "从公共依赖地址检出共享提交并更新 Koma 子模块指针。默认模块路径 Release 构建出具签名 HAP。推送范围为条漫设置及依赖更新，其他本地源码改动未纳入。",
+      "detail": "从公共依赖地址检出共享提交并更新 Koma 子模块指针。默认模块路径 Release 构建出具签名 HAP。推送范围为条漫设置及依赖更新，其他本地源码改动未纳入。 CI 首次预检发现备份清单未登记两个新字段。补齐后，预检验证已保存的比例可往返，旧备份缺少字段时恢复为 100% 和 75%。",
       "evidence": [
         ".hvigor/outputs/webtoon-dependency-delivery-20261130/assembleHap.log",
-        "https://github.com/erosTeam/reader-kit/commit/fec3d0c7eb291999a7d4b2d3630d728b8ded86d4"
+        "https://github.com/erosTeam/reader-kit/commit/fec3d0c7eb291999a7d4b2d3630d728b8ded86d4",
+        "https://github.com/honjow/Koma/actions/runs/46423130855",
+        ".hvigor/outputs/webtoon-dependency-delivery-20261130/release-preflight.log"
       ]
     },
     {
