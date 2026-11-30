@@ -221,7 +221,9 @@ export struct LibraryModernHeader {
               this.widths.set(category.id, Number(size.width))
               this.centerIfInitial()
             })
-        }, (category: LibraryModernCategory): string => category.id)
+        // Chip's optional prefix must be rebuilt when the privacy flag changes.
+        // Selection and width tracking still use the stable category ID.
+        }, (category: LibraryModernCategory): string => category.id + ':' + (category.locked ? 'private' : 'public'))
       }
       .height(LIBRARY_CHIP_ROW_HEIGHT)
       .padding({ left: this.railFits ? CENTERED_CHIP_PADDING : ThemeConstants.SPACE_MD,
