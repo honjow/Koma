@@ -86,6 +86,26 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "READER_STATUS_BAR_ADAPTIVE_CONTRAST",
+      "number": 385,
+      "title": "非全屏阅读器状态栏字色随正文切换",
+      "priority": "用户反馈",
+      "kind": "verified",
+      "status": "已实现，197 非全屏条漫及横向分页验证通过",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈关闭全屏后浅色图片上的白色状态栏文字不清楚，要求按此前的采样和节流方案处理。",
+      "result": "普通阅读器根据状态栏背后的实际渲染区域切换黑白字色。位置变化合并，停稳 180ms 后取一条最多约 96px 宽的低分辨率快照，以双阈值避免临界亮度反复切换。现有窗口控制负责颜色更新和退出恢复。197 签名包 ece9247f9be0 从普通书架打开三页浅深浅本地样书，非全屏条漫滚动和横向分页均验证黑字、白字、黑字。展开工具栏恢复白字，开启全屏后工具栏收起时状态栏隐藏，退出阅读回到详情时恢复详情的深色字。",
+      "remaining": "实际验证覆盖 197 竖屏和上述两种阅读方式。未单独测量帧率差异。",
+      "evidence": [
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/continuous-status-comparison.png",
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/continuous-light-dark-light/koma_reader_status_continuous-light-dark-light.mp4",
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/paged-light-dark-light/koma_reader_status_paged-light-dark-light.mp4",
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/fullscreen-and-exit/fullscreen.png",
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/fullscreen-and-exit/source.png"
+      ],
+      "updatedAt": "2026-11-30T23:09:00+08:00"
+    },
+    {
       "id": "TOP_REFRESH_SWIPE_DISMISS",
       "number": 384,
       "title": "书架下拉刷新后上滑仍占用顶部",
@@ -14419,6 +14439,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-status-bar-adaptive-197-20261130",
+      "at": "2026-11-30T23:09:00+08:00",
+      "itemId": "READER_STATUS_BAR_ADAPTIVE_CONTRAST",
+      "kind": "validation",
+      "title": "197 普通阅读器验证状态栏随浅深页面切换",
+      "detail": "同一本从浅色滚到深色再滚到浅色，横向分页反向翻过三页，状态栏均跟随正文切换；工具栏打开后交还旧样式。已完成签名构建。",
+      "evidence": [".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/continuous-status-comparison.png"]
+    },
     {
       "id": "top-refresh-swipe-dismiss-197-20261130",
       "at": "2026-11-30T22:23:37+08:00",

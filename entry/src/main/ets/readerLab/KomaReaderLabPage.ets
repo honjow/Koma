@@ -35,6 +35,7 @@ import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, 
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
   ReaderTapZonePreviewRegion, ReaderModeControlParams, ReaderTitleParams, ReaderChromeAppearance, ReaderRouteTransition, ReaderVariantPolicy, ReaderTemporaryVariantControl, ReaderHostStatus } from '@reader-kit/ui'
 import { KomaReaderLabAdapter, KomaReaderLabChapterChoice } from './KomaReaderLabAdapter'
+import { KomaReaderStatusBarContrast, sampleReaderStatusBarLightIcons } from './KomaReaderStatusBarContrast'
 import { KomaReaderTurnVSync } from './KomaReaderTurnVSync'
 import { KomaReaderLabImageShareHost } from './KomaReaderLabImageShareHost'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -66,6 +67,7 @@ import { ReaderTurnAssist, ReaderTurnAssistControl } from '../components/ReaderT
 import { ReaderSmartKeyNavigation } from '../model/ReaderSmartKeyNavigation'
 
 const READER_ENHANCEMENT_HAPTIC_MS = 20
+const READER_SURFACE_SNAPSHOT_ID = 'rkit-reading-surface'
 
 // A surface keeps one non-null session for its whole component lifetime.
 // Re-entry replaces the entry, rather than updating a mounted surface to null.
@@ -272,6 +274,21 @@ export struct KomaReaderLabPage {
   private initialPageIndex: number = 0
   private trialWindow: ReaderTrialWindow = new ReaderTrialWindow(null, true,
     undefined, (): boolean => !this.readerClosed && this.routeActive && this.labVisibility.foreground && this.routeTransition.ready())
+  private statusBarContrast: KomaReaderStatusBarContrast = new KomaReaderStatusBarContrast()
+  private readerChromeVisible: boolean = false
+  private readerInteractionBusy: boolean = false
+  private sampleStatusBarContrast = async (current: () => boolean): Promise<void> => {
+    if (!current() || !this.ownsReadingStatusBar() || this.readerInteractionBusy) return
+    const session = this.session
+    const presentation = this.trialWindow.presentation
+    const lightIcons = await sampleReaderStatusBarLightIcons(this.getUIContext(), READER_SURFACE_SNAPSHOT_ID,
+      this.safeArea.topAvoidHeight, presentation.lightIcons)
+    const ownsStatusBar = (): boolean => this.session === session && this.ownsReadingStatusBar()
+    if (!current() || !ownsStatusBar() || this.readerInteractionBusy || lightIcons === presentation.lightIcons) return
+    // Use the current window lease so the source page still restores its
+    // original status-bar properties on return.
+    await presentation.requestVisible(true, lightIcons, ownsStatusBar)
+  }
   private screenOrientation: KomaReaderScreenOrientation = new KomaReaderScreenOrientation()
   private keepScreenOn: ReaderKeepScreenOn | null = null
   private imageSave: ReaderImageSaveHost | null = null
@@ -594,6 +611,7 @@ export struct KomaReaderLabPage {
 
 
   aboutToDisappear(): void {
+    this.statusBarContrast.cancel()
     this.preloadNetworkMonitor?.dispose()
     this.preloadNetworkMonitor = null
     this.releaseEnhancementInteraction()
@@ -645,6 +663,26 @@ export struct KomaReaderLabPage {
     }
   }
 
+  private ownsReadingStatusBar(): boolean {
+    return this.productionEntry && this.request.readingChrome && !this.readerClosed &&
+      this.routeActive && this.labVisibility.foreground && this.routeTransition.ready() && this.session !== null &&
+      !(this.hostPreferences?.fullscreen ?? this.readerMode.fullscreen) && !this.readerChromeVisible &&
+      !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown &&
+      !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null &&
+      this.safeArea.topAvoidHeight > 0
+  }
+
+  @Monitor('hostPreferences', 'readerMode.fullscreen', 'routeActive', 'routeTransition.phase',
+    'labVisibility.foreground', 'safeArea.topAvoidHeight', 'inputLocked', 'authenticationShown',
+    'readerSettingsSheetShown', 'chapterPickerShown', 'commentsShown', 'presentedWebChallenge')
+  private updateStatusBarContrast(): void {
+    if (this.ownsReadingStatusBar() && !this.readerInteractionBusy) {
+      this.statusBarContrast.request(this.sampleStatusBarContrast)
+    } else {
+      this.statusBarContrast.cancel()
+    }
+  }
+
   @Monitor('routeActive')
   private yieldCoveredReaderSystemBar(): void {
     if (!this.request.readingChrome || this.readerClosed || this.routeActive) return
@@ -669,6 +707,7 @@ export struct KomaReaderLabPage {
   }
 
   private closeReader(): void {
+    this.statusBarContrast.cancel()
     this.releaseEnhancementInteraction()
     this.translationAutoEnabled = false
     this.translationSettingsGeneration += 1
@@ -975,6 +1014,8 @@ export struct KomaReaderLabPage {
     const session = this.session
     if (session === null || this.readerClosed || !this.routeActive ||
       !this.labVisibility.foreground) return
+    // Observe fractional movement before the per-page persistence deduplication.
+    this.updateStatusBarContrast()
     // Fractional scroll observations only need the current chapter and policy.
     const policy = session.displayPolicyForUnit(position.anchor.unit)
     if (policy === null) return
@@ -1813,8 +1854,14 @@ export struct KomaReaderLabPage {
               webtoonTurnDistanceRatio: (this.hostPreferences?.webtoonTurnDistance ??
                 this.readerMode.webtoonTurnDistance) / 100,
               preloadDepth: this.readerPreloadDepth(),
-              activitySink: new ReaderActivitySink(null,
-                (busy: boolean): void => { this.setEnhancementInteractionBusy(busy) }),
+              activitySink: new ReaderActivitySink((visible: boolean): void => {
+                this.readerChromeVisible = visible
+                this.updateStatusBarContrast()
+              }, (busy: boolean): void => {
+                this.readerInteractionBusy = busy
+                this.updateStatusBarContrast()
+                this.setEnhancementInteractionBusy(busy)
+              }),
               variantPolicy: this.translationPolicy(),
               temporaryVariantControl: new ReaderTemporaryVariantControl(
                 this.enhancementPreference().variant === 'enhanced', null,
@@ -1887,6 +1934,7 @@ export struct KomaReaderLabPage {
     }
     .width('100%').height('100%')
     .backgroundColor(this.productionEntry ? this.readerCanvasBackground() : Color.Transparent)
+    .onSizeChange((): void => { this.updateStatusBarContrast() })
     .padding({ top: this.productionEntry || this.request.readingChrome && this.session !== null ? 0 : this.safeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT,
       bottom: this.productionEntry || this.request.readingChrome && this.session !== null ? 0 : this.safeArea.bottomAvoidHeight })
     .bindSheet($$this.readerSettingsSheetShown, this.ReaderHostSettingsSheet, komaSheetOptions({
