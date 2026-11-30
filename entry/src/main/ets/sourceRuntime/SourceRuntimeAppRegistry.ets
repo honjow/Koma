@@ -1464,26 +1464,52 @@ export function setSourcePresentationMetadata(
   return true
 }
 
-export function setEnabled(context: common.UIAbilityContext, id: string, enabled: boolean): boolean {
-  const entry = appSourceRuntimeRegistry.lookup(id).entry
-  if (entry === undefined) return false
-  const previous = entry.enabled
-  if (!appSourceRuntimeRegistry.setEnabled(id, enabled)) return false
+export interface SourceEnabledChangeResult {
+  changed: string[]
+  failed: string[]
+}
+
+export function setSourcesEnabled(context: common.UIAbilityContext, ids: string[],
+  enabled: boolean): SourceEnabledChangeResult {
+  const changed: SourceRuntimeRegistryEntry[] = []
+  const failed: string[] = []
+  for (const id of new Set(ids)) {
+    const entry = appSourceRuntimeRegistry.lookup(id).entry
+    if (entry === undefined) {
+      failed.push(id)
+    } else if (entry.enabled !== enabled) {
+      changed.push(entry)
+      entry.enabled = enabled
+    }
+  }
+  if (changed.length === 0) return { changed: [], failed }
   try {
+    // Commit once before retiring any session. A failed persistence must leave
+    // every source and its live web session in the previous state.
     persistInstalledSources(context)
   } catch (_error) {
-    appSourceRuntimeRegistry.setEnabled(id, previous)
-    return false
+    changed.forEach((entry: SourceRuntimeRegistryEntry): void => {
+      entry.enabled = !enabled
+      failed.push(entry.sourceId)
+    })
+    return { changed: [], failed }
   }
-  if (!enabled) {
-    if (entry.authentication?.webToken !== undefined) {
-      SourcePrivateSessionHost.retireWebTokenPackage(id, sourceWebPackageIdentity(entry), sourceSessionStorageIdentity(entry))
+  changed.forEach((entry: SourceRuntimeRegistryEntry): void => {
+    if (!enabled) {
+      if (entry.authentication?.webToken !== undefined) {
+        SourcePrivateSessionHost.retireWebTokenPackage(entry.sourceId, sourceWebPackageIdentity(entry), sourceSessionStorageIdentity(entry))
+      }
+      appSourceWebSessionStore.revoke(entry.sourceId)
     }
-    appSourceWebSessionStore.revoke(id)
-  }
+    DiagnosticLogger.info('source_package', 'step',
+      '[SourceManager] step=' + (enabled ? 'enable' : 'disable') + ' id=' + entry.sourceId)
+  })
   SourceRuntimeStateBridge.notifyChanged()
-  DiagnosticLogger.info('source_package', 'step', '[SourceManager] step=' + (enabled ? 'enable' : 'disable') + ' id=' + id)
-  return true
+  return { changed: changed.map((entry: SourceRuntimeRegistryEntry): string => entry.sourceId), failed }
+}
+
+export function setEnabled(context: common.UIAbilityContext, id: string, enabled: boolean): boolean {
+  return setSourcesEnabled(context, [id], enabled).failed.length === 0
 }
 
 interface SourceRemovePreferenceImage {

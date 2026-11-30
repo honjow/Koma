@@ -11,7 +11,8 @@ import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
 import { gridColumnCount, gridFallbackContainerWidth } from '../utils/GridColumns'
-import { ActionBarButton, ActionBarStyle, BottomBuilderShowType, HdsActionBar } from '@kit.UIDesignKit'
+import { BottomBuilderShowType } from '@kit.UIDesignKit'
+import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
 import { ReaderPreferencesStore } from '../model/ReaderPreferencesStore'
 import { comicFromSourceManga, sourceLibraryComicId } from '../model/SourceLibraryComic'
 import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
@@ -189,11 +190,6 @@ interface DetailReadActionPresentation {
   label: string
   chapterLabel: string
   pageLabel: string
-}
-
-interface DetailChapterSelectionButtons {
-  download: ActionBarButton[]
-  reading: ActionBarButton[]
 }
 
 interface SourceOperationDataPayload {
@@ -468,8 +464,6 @@ export struct MangaDetailPage {
   @Local private detailContentWidth: number = initialDetailContentWidth(this.detailSafeArea.windowWidthVp)
   private visibleChapterId: string = ''
   private chapterToRestore: string = ''
-  @Local private chapterActionBarHeight: number = 0
-  private chapterSelectionButtons?: DetailChapterSelectionButtons
 
   // Reserve both panes' usable widths before splitting. Window or device
   // orientation alone does not describe the space inside a destination.
@@ -4654,95 +4648,44 @@ export struct MangaDetailPage {
   }
 
   private chapterListBottomPadding(): number {
-    return ThemeConstants.SPACE_XL + (this.chapterPresentation.selectionMode ? this.chapterActionBarHeight : 0)
+    return ThemeConstants.SPACE_XL + (this.chapterPresentation.selectionMode ? SELECTION_TOOLBAR_CLEARANCE : 0)
   }
 
-  private chapterSelectionActionButtons(): DetailChapterSelectionButtons {
-    if (this.chapterSelectionButtons === undefined) {
-      this.chapterSelectionButtons = {
-        download: [new ActionBarButton({
-          id: 'detail-selected-download',
-          baseIcon: $r('sys.symbol.arrow_down_to_line'),
-          enabled: false,
-          onClick: () => { this.downloadSelectedChapters() },
-        })],
-        reading: [new ActionBarButton({
-          id: 'detail-selected-mark-read',
-          baseIcon: $r('sys.symbol.checkmark_circle'),
-          enabled: false,
-          onClick: () => { this.markSelectedChaptersRead(true) },
-        }), new ActionBarButton({
-          id: 'detail-selected-mark-unread',
-          baseIcon: $r('sys.symbol.circle'),
-          enabled: false,
-          onClick: () => { this.markSelectedChaptersRead(false) },
-        })],
-      }
-    }
-    return this.chapterSelectionButtons
-  }
-
-  @Monitor('chrome.chapterPresentation.selectionMode', 'chrome.chapterPresentation.selectedChapterIds', 'chrome.chapterDownloadAvailable',
-    'downloadBusy', 'languageState.effectiveLocale')
+  @Monitor('chrome.chapterPresentation.selectionMode', 'chrome.chapterPresentation.selectedChapterIds',
+    'chrome.chapterDownloadAvailable', 'downloadBusy')
   private syncChapterSelectionActions(): void {
-    const selectionMode = this.chapterPresentation.selectionMode
-    const hasSelection = selectionMode && this.chapterPresentation.selectedChapterIds.size > 0
+    const hasSelection = this.chapterPresentation.selectionMode && this.chapterPresentation.selectedChapterIds.size > 0
     this.chrome.selectedChapterDownloadEnabled = hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy
-    if (!selectionMode) return
-    // Update the existing HDS models in place while the bar is in use.
-    const buttons = this.chapterSelectionActionButtons()
-    const download = buttons.download[0]
-    const markRead = buttons.reading[0]
-    const markUnread = buttons.reading[1]
-    download.enabled = this.chrome.selectedChapterDownloadEnabled
-    markRead.enabled = hasSelection
-    markUnread.enabled = hasSelection
-    download.accessibilityText = s('manga_detail_action_download_chapter')
-    markRead.accessibilityText = s('chapter_list_menu_mark_read')
-    markUnread.accessibilityText = s('chapter_list_menu_mark_unread')
-    download.hoverTips = download.accessibilityText
-    markRead.hoverTips = markRead.accessibilityText
-    markUnread.hoverTips = markUnread.accessibilityText
   }
 
-  @Builder
-  private ChapterSelectionActions() {
-    // Keep the native bar at its measured width, as in Huawei's horizontal
-    // sample. The coextensive shadow separates its own backplate from cards.
-    Row() {
-      Stack() {
-        HdsActionBar({
-          startButtons: this.chapterSelectionActionButtons().download,
-          endButtons: this.chapterSelectionActionButtons().reading,
-          actionBarStyle: new ActionBarStyle({ margin: LengthMetrics.vp(0) }),
-        })
-      }
-      .borderRadius(ThemeConstants.RADIUS_ROUND)
-      .backgroundColor(ThemeConstants.CARD)
-      .shadow({ radius: 12, color: ThemeConstants.SHADOW_PROMINENT, offsetY: 4 })
-    }
-    .width('100%')
-    .justifyContent(FlexAlign.Center)
-    .alignItems(VerticalAlign.Center)
-    .hitTestBehavior(HitTestMode.Transparent)
-    .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-    .margin({ bottom: this.detailSafeArea.bottomAvoidHeight })
-    .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
-      this.chapterActionBarHeight = Number(size.height)
-    })
+  @Computed
+  private get chapterToolbarActions(): KomaSelectionToolbarAction[] {
+    const hasSelection = this.chapterPresentation.selectedChapterIds.size > 0
+    return [
+      { id: 'detail-selected-download', icon: $r('sys.symbol.arrow_down_to_line'),
+        label: s('chapter_list_selection_download'), accessibilityText: s('manga_detail_action_download_chapter'),
+        enabled: hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy,
+        onClick: (): void => { this.downloadSelectedChapters() } },
+      { id: 'detail-selected-mark-read', icon: $r('sys.symbol.checkmark_circle'),
+        label: s('chapter_list_filter_read'), accessibilityText: s('chapter_list_menu_mark_read'), enabled: hasSelection,
+        onClick: (): void => { this.markSelectedChaptersRead(true) } },
+      { id: 'detail-selected-mark-unread', icon: $r('sys.symbol.circle'),
+        label: s('chapter_list_filter_unread'), accessibilityText: s('chapter_list_menu_mark_unread'), enabled: hasSelection,
+        onClick: (): void => { this.markSelectedChaptersRead(false) } },
+    ]
   }
 
   @Builder
   private ChapterViewport(inChapterPane: boolean) {
     // Keep the list mounted when toggling selection. The action bar overlays
-    // only the chapter viewport, and the list tail clears its measured height.
+    // only the chapter viewport, and the list tail clears the shared toolbar.
     Stack({ alignContent: Alignment.Bottom }) {
       if (!inChapterPane) {
         this.CoverBackdrop()
       }
       this.RefreshableDetail(inChapterPane)
       if (this.chapterPresentation.selectionMode) {
-        this.ChapterSelectionActions()
+        KomaSelectionToolbar({ actions: this.chapterToolbarActions, bottomInset: this.detailSafeArea.bottomAvoidHeight })
       }
     }
     .width('100%')

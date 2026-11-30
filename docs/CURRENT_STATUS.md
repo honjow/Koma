@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-11-30T05:33:20+08:00",
+  "updatedAt": "2026-12-01T00:32:00+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,31 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "SOURCE_MANAGER_BATCH_ACTIONS",
+      "number": 386,
+      "title": "书源管理支持批量安装、更新、启停和删除",
+      "priority": "用户直接需求",
+      "kind": "verified",
+      "status": "197 已核对批量管理、单栏与双栏、最终工具栏触摸",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户要求在书源管理批量操作，随后反馈全选闪退，并要求使用有背板、图标下带短标签的悬浮工具栏。",
+      "result": "长按书源或从更多进入多选。全选以当前搜索和筛选结果为范围，收起语言组保留勾选。首版的程序化分组 Checkbox 更新触发 onChange，分组反复反转导致主线程卡死。修复后只有用户点按才改变分组选择，197 核对全选 116 个书源、取消全选、折叠保留勾选及横屏左右列独立点选。197 经订阅批量安装、停用、启用和删除两个临时源，并将临时 Dynasty Scans 由 0.1.1 更新到 0.1.2。删除用原生确认，成功用系统 Toast。最终工具栏的图标和字号为 22、11，宽高沿用户确认尺寸。原生背板在整个视口绘制，阴影自然淡出。点胶囊边缘计数保持 1，点外部列表变为 2，返回点选变回 1。录像核对删除前按钮与底层行均无按压闪动。 此后的签名包把底栏降低 16 vp，书源管理和章节多选共用底栏。197 在可安装页搜索 Pepper 后验证全选只包含该结果。系统振动服务记录了书源管理与书架首次长按各一次轻振动，书源已处于多选时再次长按无新增记录。",
+      "remaining": "实际网络故障后的重试由行为回归覆盖，真机验证使用正常订阅。",
+      "evidence": [
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-source-haptic-readback/run-metadata.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-shelf-haptic-readback/run-metadata.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-filtered-select-all/filtered-reselected.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/read-all-fault/select-all-main-thread-freeze.log",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-manager-and-all/all.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/group-then-select-test-pair/folded.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/landscape-2720x1260/wide-two-column-selection/screen.png",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/update-temp-dynasty/layout.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-touch-proof/screen.png",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-no-pressed-feedback/summary.json"
+      ],
+      "updatedAt": "2026-12-01T00:32:00+08:00"
+    },
     {
       "id": "READER_STATUS_BAR_ADAPTIVE_CONTRAST",
       "number": 385,
@@ -5585,13 +5610,16 @@
       "status": "已关闭：197 单栏与 103 双栏验证完成",
       "stage": "章节多选与默认 HDS 返回键已核对",
       "owner": "Root：Koma 漫画详情",
-      "result": "撤下章节头吸顶和专用起始偏移，恢复封面、下拉刷新和章节头随列表滚动。普通态由右上角更多进入选择章节，下载未完成及重试失败归下载章节子菜单并沿用当前筛选范围。多选时标题栏显示已选数量、全选当前筛选结果和取消，底部 HdsActionBar 只处理所选章节的下载、已读及未读。平板操作栏只覆盖右侧章节视口。单章长按的标记之前章节为已读继续按所属阅读序列处理，排除当前章。197 首轮包录屏核对封面完整、短滑即模糊且回顶退出，验证章节中段进入多选、点选和标题计数。103 最终包全选 634 章后底栏按钮启用，批量已读确认显示 634 章，取消后保留选区。第 1169 话可取消勾选，系统返回仅退出多选，右栏保持在末尾且左栏原位。下载子菜单两个原操作均可见。用户已处理 197 的系统隐私声明；恢复租约后读回 Koma 书架，未再出现该弹窗。197 最终包从章节中段点选两章，已读、未读和下载确认框分别显示所选两章，取消保留选区。叉号退出后，原来可见章节的纵向位置相同。197 回到接手时的书架，恢复原屏幕超时和休眠并释租。随后用户指出悬浮栏与章节卡看不出边界。对照华为无主按钮横向示例，原生栏按内容宽度在章节区域居中，下载和阅读状态分组，原生背板下的轻阴影分隔列表。多选右上角保留全选和带文字的更多菜单。普通章节的更多位于下载图标左侧，380 ms 长按打开同一菜单并请求系统触感反馈。下载状态用图标和颜色区分，保留读屏标签。103 浅色双栏实机核对了悬浮栏边界、更多菜单的两章确认、单章更多、长按及短按进入阅读。 后续实机对歸還者的魔法要特別全选 269 章，再点归零且保留选择模式。叉号或系统返回退出多选，普通更多菜单可再打开。HDS 返回配置显式复位为空，恢复系统默认箭头和默认返回动作。同一 197 与备份普通页裁图对比箭头尺寸一致，点默认返回回书架。轻点更多与长按都能打开单章菜单，仅长按请求软触感。 103 横屏《名偵探柯南》在同一个全选按钮完成 634→0，底栏动作随之禁用。点叉号回普通双栏，右上菜单可再次打开，默认返回键回书架，设备状态恢复后释租。",
+      "result": "撤下章节头吸顶和专用起始偏移，恢复封面、下拉刷新和章节头随列表滚动。普通态由右上角更多进入选择章节，下载未完成及重试失败归下载章节子菜单并沿用当前筛选范围。多选时标题栏显示已选数量、全选当前筛选结果和取消，底部 HdsActionBar 只处理所选章节的下载、已读及未读。平板操作栏只覆盖右侧章节视口。单章长按的标记之前章节为已读继续按所属阅读序列处理，排除当前章。197 首轮包录屏核对封面完整、短滑即模糊且回顶退出，验证章节中段进入多选、点选和标题计数。103 最终包全选 634 章后底栏按钮启用，批量已读确认显示 634 章，取消后保留选区。第 1169 话可取消勾选，系统返回仅退出多选，右栏保持在末尾且左栏原位。下载子菜单两个原操作均可见。用户已处理 197 的系统隐私声明；恢复租约后读回 Koma 书架，未再出现该弹窗。197 最终包从章节中段点选两章，已读、未读和下载确认框分别显示所选两章，取消保留选区。叉号退出后，原来可见章节的纵向位置相同。197 回到接手时的书架，恢复原屏幕超时和休眠并释租。随后用户指出悬浮栏与章节卡看不出边界。对照华为无主按钮横向示例，原生栏按内容宽度在章节区域居中，下载和阅读状态分组，原生背板下的轻阴影分隔列表。多选右上角保留全选和带文字的更多菜单。普通章节的更多位于下载图标左侧，380 ms 长按打开同一菜单并请求系统触感反馈。下载状态用图标和颜色区分，保留读屏标签。103 浅色双栏实机核对了悬浮栏边界、更多菜单的两章确认、单章更多、长按及短按进入阅读。 后续实机对歸還者的魔法要特別全选 269 章，再点归零且保留选择模式。叉号或系统返回退出多选，普通更多菜单可再打开。HDS 返回配置显式复位为空，恢复系统默认箭头和默认返回动作。同一 197 与备份普通页裁图对比箭头尺寸一致，点默认返回回书架。轻点更多与长按都能打开单章菜单，仅长按请求软触感。 103 横屏《名偵探柯南》在同一个全选按钮完成 634→0，底栏动作随之禁用。点叉号回普通双栏，右上菜单可再次打开，默认返回键回书架，设备状态恢复后释租。 按本轮要求升级为与书源管理共用的悬浮工具栏。197 最终包 041bef763cdf 的《坐拥星球》通过普通书架进入详情，零选时三个按钮不可用，选一章后三项马上启用。已读、未读和下载均打开原确认，全部取消。横屏时工具栏仍在右章节栏，第二章可继续独立选中。",
       "remaining": "触感强度依赖系统设置，未做强度量化；深色主题与完整下载状态组合未单独对照。",
       "reportedAt": null,
       "reportedDate": "2026-11-04",
       "reportedAtSource": "本会话用户原文提出，随后明确要求在 197 和 103 验证。首次消息的精确时刻未核实。",
       "closedAt": "2026-11-04T20:05:32+08:00",
       "evidence": [
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-live-toolbar-single/screen.png",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-chapter-actions-confirmations/layout.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/landscape-2720x1260/chapter-wide-selection/screen.png",
         ".hvigor/outputs/detail-chapter-controls/device103__MLR-AL00/landscape-2560x1600/final-chapters-all-window-000514949244",
         ".hvigor/outputs/detail-chapter-controls/device103__MLR-AL00/landscape-2560x1600/final-chapters-clear-window-000519153359",
         ".hvigor/outputs/detail-chapter-controls/device103__MLR-AL00/landscape-2560x1600/final-chapters-normal-menu-window-000624297715",
@@ -5651,7 +5679,7 @@
         ".hvigor/outputs/detail-chapter-controls/device103__MLR-AL00/landscape-2560x1600/backdrop-hds-anchor-wide-window-200443889188"
       ],
       "remainingActions": [],
-      "updatedAt": "2026-11-05T00:31:58+08:00",
+      "updatedAt": "2026-12-01T00:32:00+08:00",
       "progressPhase": null
     },
     {
@@ -14439,6 +14467,31 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shared-selection-toolbar-197-20261201",
+      "at": "2026-12-01T00:32:00+08:00",
+      "itemId": "DETAIL_CHAPTER_LIST_ACTIONS",
+      "kind": "validation",
+      "title": "197 验证移动后的共用工具栏及书架、书源长按",
+      "detail": "按钮停用到启用随章节选中立即更新。已读、未读与下载确认均显示 1 章；横屏工具栏位于章节右栏，点选两章正常。书架与书源长按的系统振动记录均为一次 physicalFeedback，书源多选中再次长按不触发。",
+      "evidence": [
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-live-toolbar-single/layout.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/landscape-2720x1260/chapter-wide-selection/screen.png",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-source-haptic-readback/run-metadata.json"
+      ]
+    },
+    {
+      "id": "source-manager-batch-197-20261201",
+      "at": "2026-12-01T00:18:00+08:00",
+      "itemId": "SOURCE_MANAGER_BATCH_ACTIONS",
+      "kind": "validation",
+      "title": "197 复测全选、批量操作及浮动工具栏触摸",
+      "detail": "签名包经普通浏览入口验收。全选故障取证为 THREAD_BLOCK_6S。修复后分组选择和单双栏均已核对，安装、更新、停用、启用、删除使用临时书源完成。最终包保留玻璃阴影，胶囊内吞掉触摸，外部列表仍可点选，按钮关闭按压态。",
+      "evidence": [
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-touch-proof/pill-gap.json",
+        ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-touch-proof/outside.json"
+      ]
+    },
     {
       "id": "reader-status-bar-adaptive-197-20261130",
       "at": "2026-11-30T23:09:00+08:00",

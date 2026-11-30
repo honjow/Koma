@@ -33,6 +33,7 @@ import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSec
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
+import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -2253,10 +2254,11 @@ export struct LibraryPage {
     this.selectionMode = true
   }
 
-  private enterSelectionMode(comicId: ComicId): void {
+  private enterSelectionMode(comicId: ComicId, fromLongPress: boolean = false): void {
     if (!this.canSelectComic(comicId)) {
       return
     }
+    const enteringByLongPress = fromLongPress && !this.selectionMode
     const nextSelectedIds = new Set<ComicId>()
     nextSelectedIds.add(comicId)
     this.selectedIds = nextSelectedIds
@@ -2264,6 +2266,7 @@ export struct LibraryPage {
     this.comicActionMenuKey = ''
     this.closeTitleMenu()
     this.suppressOpenComicId = comicId
+    if (enteringByLongPress) playLongPressHaptic()
   }
 
   private exitSelectionMode(): void {
@@ -3127,7 +3130,7 @@ export struct LibraryPage {
           LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
             .onAction(() => {
               const comicId = this.publishedGridComicId(index, pane)
-              if (comicId !== undefined) this.enterSelectionMode(comicId)
+              if (comicId !== undefined) this.enterSelectionMode(comicId, true)
             }),
           TapGesture()
             .onAction(() => {
@@ -3581,7 +3584,7 @@ export struct LibraryPage {
         .priorityGesture(GestureGroup(GestureMode.Exclusive,
           LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
             .onAction(() => {
-              this.enterSelectionMode(readCard().id)
+              this.enterSelectionMode(readCard().id, true)
             }),
           TapGesture()
             .onAction(() => {

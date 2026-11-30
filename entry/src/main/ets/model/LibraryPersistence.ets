@@ -1387,19 +1387,24 @@ export function retainLibrarySourceNameAndPersist(
   libraryStore: LibraryStore, persistence: LibraryStorePersistenceService,
   sourceId: string, sourceName: string,
 ): boolean {
-  const name = sourceName.trim()
-  if (name.length === 0) return false
-  const changed = libraryStore.listComicSummaries().filter((comic: Comic): boolean =>
-    comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY && comic.sourceRuntimeId === sourceId &&
-    comic.sourceMetadata?.sourceName !== name)
-    .map((comic: Comic): Comic => libraryStore.getComic(comic.id) as Comic)
-  if (changed.length === 0) return false
-  const next = changed.map((comic: Comic): Comic => {
-    const next = copyComicShell(comic)
-    next.sourceMetadata = next.sourceMetadata ?? {}
-    next.sourceMetadata.sourceName = name
-    return next
-  })
+  return retainLibrarySourceNamesAndPersist(libraryStore, persistence, new Map<string, string>([[sourceId, sourceName]]))
+}
+
+export function retainLibrarySourceNamesAndPersist(libraryStore: LibraryStore, persistence: LibraryStorePersistenceService,
+  sourceNames: Map<string, string>): boolean {
+  const next: Comic[] = []
+  for (const summary of libraryStore.listComicSummaries()) {
+    if (summary.sourceKind !== ComicSourceKind.PRIVATE_LIBRARY || summary.sourceRuntimeId === undefined) continue
+    const name = sourceNames.get(summary.sourceRuntimeId)?.trim() ?? ''
+    if (name.length === 0 || summary.sourceMetadata?.sourceName === name) continue
+    const comic = libraryStore.getComic(summary.id)
+    if (comic === undefined) continue
+    const changed = copyComicShell(comic)
+    changed.sourceMetadata = changed.sourceMetadata ?? {}
+    changed.sourceMetadata.sourceName = name
+    next.push(changed)
+  }
+  if (next.length === 0) return false
   persistence.persistExistingWorks(next, false)
   next.forEach((comic: Comic): void => { libraryStore.upsertComic(comic) })
   return true

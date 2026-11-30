@@ -14,6 +14,7 @@ export struct SourcePackageListItem {
   @Param updateEnabled: boolean = true
   @Param updateProgress: number = 0
   @Param remoteNsfw: boolean = false
+  @Param selectionChecked?: boolean = undefined
   @Event onOpen: (source: InstalledSourcePackage) => void = () => {}
   @Event onUpdate: (source: InstalledSourcePackage) => void = () => {}
 
@@ -21,6 +22,7 @@ export struct SourcePackageListItem {
     ConciseListRow({
       title: sourceDisplayName(this.source.id, this.source.name),
       subtitle: this.subtitle,
+      selectionChecked: this.selectionChecked,
       showChevron: !this.updateAvailable,
       trailingText: this.updateAvailable ? '' : AppStrings.get(this.source.enabled ? 'source_pkg_enabled' : 'source_pkg_disabled'),
       actionButtonText: this.updateAvailable ? this.updateLabel : '',

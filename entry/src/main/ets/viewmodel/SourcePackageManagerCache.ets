@@ -276,8 +276,14 @@ export class SourcePackageManagerCache {
   recordInstalledPackage(source: InstalledSourcePackage): void {
     const previous = this.installedPackage(source.id)
     if (previous !== undefined && JSON.stringify(previous) === JSON.stringify(source)) return
-    const packages = this.packages.filter((item: InstalledSourcePackage): boolean => item.id !== source.id)
-    packages.push(source)
+    this.recordPackageChanges([source], [])
+  }
+
+  recordPackageChanges(changed: InstalledSourcePackage[], removed: string[]): void {
+    if (changed.length === 0 && removed.length === 0) return
+    const affected = new Set(removed.concat(changed.map((source: InstalledSourcePackage): string => source.id)))
+    const packages = this.packages.filter((source: InstalledSourcePackage): boolean => !affected.has(source.id))
+    packages.push(...changed)
     const locale = this.locale
     const names = new Map<string, string>()
     packages.forEach((item: InstalledSourcePackage): void => {
