@@ -1180,7 +1180,7 @@
     },
     {
       "name": "settings_library_badges_save_failed",
-      "value": "保存に失敗しました: リストアビューディレクターボタン設定"
+      "value": "本棚のカテゴリーバッジ設定を保存できませんでした"
     },
     {
       "name": "settings_library_continue_reading_card_save_failed",
@@ -2012,11 +2012,11 @@
     },
     {
       "name": "settings_row_library_badges_title",
-      "value": "ライブラリバッジ"
+      "value": "本棚のカテゴリーバッジ"
     },
     {
       "name": "settings_row_library_badges_detail",
-      "value": "ライブラリの状態バッジを表示"
+      "value": "本棚の作品にカテゴリーバッジを表示"
     },
     {
       "name": "settings_row_library_continue_reading_card_title",

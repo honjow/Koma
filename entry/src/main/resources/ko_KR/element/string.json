@@ -1180,7 +1180,7 @@
     },
     {
       "name": "settings_library_badges_save_failed",
-      "value": "다이어리 락 설정 저장 실패"
+      "value": "책장 카테고리 배지 설정을 저장하지 못했습니다"
     },
     {
       "name": "settings_library_continue_reading_card_save_failed",
@@ -2012,11 +2012,11 @@
     },
     {
       "name": "settings_row_library_badges_title",
-      "value": "도서관 띄어쓰기"
+      "value": "책장 카테고리 배지"
     },
     {
       "name": "settings_row_library_badges_detail",
-      "value": "도서관 상태 띄어쓰기 표시"
+      "value": "책장 작품에 카테고리 배지 표시"
     },
     {
       "name": "settings_row_library_continue_reading_card_title",
