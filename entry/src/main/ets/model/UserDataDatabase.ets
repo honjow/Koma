@@ -1,12 +1,12 @@
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { CREATE_BOOK_READER_PREFERENCES, CREATE_READER_PREFERENCES, CREATE_READER_SHARED_PREFERENCES, copyReaderPreferenceColumns,
-  migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
+  addWebtoonPreferenceColumns, migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
 import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope } from './ShelfSharedRows'
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 11
+const DATABASE_VERSION = 12
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -697,7 +697,18 @@ async function initializeTables(store: relationalStore.RdbStore, previous?: rela
         }
         if (!statement.includes('IF NOT EXISTS')) await transaction.execute(statement)
         // Several legacy owners consume rowid as insertion order.
-        await transferTable(previous, transaction, 'INSERT INTO ' + name, 'SELECT * FROM ' + name + ' ORDER BY rowid')
+        let insert = 'INSERT INTO ' + name
+        if (name === 'reader_preferences' || name === 'book_reader_preferences') {
+          const columns = await previous.querySql('PRAGMA table_info(' + name + ')')
+          const names: string[] = []
+          try {
+            while (columns.goToNextRow()) names.push(columns.getString(1))
+          } finally {
+            columns.close()
+          }
+          insert += ' (' + names.join(', ') + ')'
+        }
+        await transferTable(previous, transaction, insert, 'SELECT * FROM ' + name + ' ORDER BY rowid')
       }
       await copyReaderPreferenceColumns(transaction)
       await copyBookPreferences(previous, transaction, existing)
@@ -710,6 +721,7 @@ async function initializeTables(store: relationalStore.RdbStore, previous?: rela
     await splitBookReaderModes(transaction)
     if (store.version === 8) await upgradeCloudTableConstraints(transaction)
     await addShelfCoverEnhancement(transaction)
+    await addWebtoonPreferenceColumns(transaction)
     await transaction.execute('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [RENAMED_DATABASE])
     await transaction.commit()
   } catch (error) {

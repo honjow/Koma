@@ -1739,6 +1739,18 @@
       "value": "タップゾーンの幾何学を反転"
     },
     {
+      "name": "reader_webtoon_settings",
+      "value": "縦スクロール漫画"
+    },
+    {
+      "name": "reader_webtoon_width",
+      "value": "縦スクロール漫画の表示幅"
+    },
+    {
+      "name": "reader_webtoon_turn_distance",
+      "value": "縦スクロール漫画のページ送り距離"
+    },
+    {
       "name": "settings_row_reader_page_gap_title",
       "value": "ページ間隔"
     },

@@ -30,6 +30,8 @@ export class KomaReaderPreferenceBridge {
       tapZonePreset: current.tapZonePreset,
       tapZoneInvert: current.tapZoneInvert,
       pageGapMode: current.pageGapMode,
+      webtoonWidth: current.webtoonWidth,
+      webtoonTurnDistance: current.webtoonTurnDistance,
       trimPageMarginsEnabled: current.trimPageMarginsEnabled,
       cropStrength: current.cropStrength,
       superResolutionEnabled: current.superResolutionEnabled,
@@ -68,6 +70,8 @@ export class KomaReaderPreferenceBridge {
       left.tapZonePreset === right.tapZonePreset &&
       left.tapZoneInvert === right.tapZoneInvert &&
       left.pageGapMode === right.pageGapMode &&
+      left.webtoonWidth === right.webtoonWidth &&
+      left.webtoonTurnDistance === right.webtoonTurnDistance &&
       left.trimPageMarginsEnabled === right.trimPageMarginsEnabled &&
       left.cropStrength === right.cropStrength &&
       left.superResolutionEnabled === right.superResolutionEnabled &&

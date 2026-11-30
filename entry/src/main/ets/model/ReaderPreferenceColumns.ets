@@ -34,6 +34,8 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.tapZonePreset', column: 'tap_zone_preset', type: 'string' },
   { key: 'reader.tapZoneInvert', column: 'tap_zone_invert', type: 'string' },
   { key: 'reader.pageGapMode', column: 'page_gap_mode', type: 'string' },
+  { key: 'reader.webtoonWidth', column: 'webtoon_width', type: 'number' },
+  { key: 'reader.webtoonTurnDistance', column: 'webtoon_turn_distance', type: 'number' },
   { key: 'reader.bannerFilter', column: 'banner_filter', type: 'string' },
   { key: 'reader.trimPageMarginsEnabled', column: 'trim_page_margins_enabled', type: 'boolean' },
   { key: 'reader.cropStrength', column: 'crop_strength', type: 'string' },
@@ -85,6 +87,26 @@ export const BOOK_READER_FIELDS = BOOK_READER_PREFERENCE_FIELDS.concat(BOOK_READ
 export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_reader_preferences (' +
   'comic_id TEXT PRIMARY KEY NOT NULL, ' + BOOK_READER_FIELDS.map((field: ReaderPreferenceField): string =>
     field.column + ' ' + sqlType(field.type)).join(', ') + ')'
+
+export async function addWebtoonPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
+  const webtoonFields = fields.filter((field: ReaderPreferenceField): boolean =>
+    field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance')
+  for (const table of ['reader_preferences', 'book_reader_preferences']) {
+    const existing = new Set<string>()
+    const columns = await transaction.querySql('PRAGMA table_info(' + table + ')')
+    try {
+      while (columns.goToNextRow()) existing.add(columns.getString(1))
+    } finally {
+      columns.close()
+    }
+    // NULL leaves the previous defaults and per-field work inheritance intact.
+    for (const field of webtoonFields) {
+      if (!existing.has(field.column)) {
+        await transaction.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + field.column + ' ' + sqlType(field.type))
+      }
+    }
+  }
+}
 
 function sqlType(type: string): string {
   if (type === 'number') return 'REAL'

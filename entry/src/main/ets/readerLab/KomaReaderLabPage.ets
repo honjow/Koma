@@ -1675,6 +1675,8 @@ export struct KomaReaderLabPage {
     if (this.hostPreferences !== null) {
       ReaderSettingsContent({
         readerMode: this.currentReaderMode(),
+        verticalWebtoon: this.currentReaderMode() === ReaderMode.CONTINUOUS_SCROLL &&
+          this.session?.snapshot().policy.continuousAxis === 'vertical',
         preferences: this.hostPreferences,
         selectedTab: this.readerMode.settingsSheetTab,
         onTabSelect: (index: number): void => { this.readerMode.settingsSheetTab = index },
@@ -1807,6 +1809,9 @@ export struct KomaReaderLabPage {
               pageTurnAnimation: this.request.pageTurnAnimationOverride ??
                 (this.hostPreferences?.pageTurnAnimation ?? this.readerMode.pageTurnAnimation),
               pageGap: this.readerPageGap(),
+              webtoonWidthRatio: (this.hostPreferences?.webtoonWidth ?? this.readerMode.webtoonWidth) / 100,
+              webtoonTurnDistanceRatio: (this.hostPreferences?.webtoonTurnDistance ??
+                this.readerMode.webtoonTurnDistance) / 100,
               preloadDepth: this.readerPreloadDepth(),
               activitySink: new ReaderActivitySink(null,
                 (busy: boolean): void => { this.setEnhancementInteractionBusy(busy) }),

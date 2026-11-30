@@ -1,5 +1,6 @@
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { AppStorageV2 } from '@kit.ArkUI'
+import { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } from '../model/ReaderWebtoonSettings'
 
 /** Same executable model identities as NextE; model installation stays host-owned. */
 export enum ReaderSuperResolutionModel {
@@ -54,6 +55,8 @@ export class ReaderModeSnapshot {
   tapZonePreset: string
   tapZoneInvert: string
   pageGapMode: string
+  webtoonWidth: number
+  webtoonTurnDistance: number
   trimPageMarginsEnabled: boolean
   cropStrength: string
   superResolutionEnabled: boolean
@@ -102,6 +105,8 @@ export class ReaderModeSnapshot {
     preloadWifiOnly: boolean = false,
     displaySettings: ReaderDisplaySettings = new ReaderDisplaySettings(),
     screenOrientation: string = 'system',
+    webtoonWidth: number = DEFAULT_WEBTOON_WIDTH,
+    webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -125,6 +130,8 @@ export class ReaderModeSnapshot {
     this.tapZonePreset = tapZonePreset
     this.tapZoneInvert = tapZoneInvert
     this.pageGapMode = pageGapMode
+    this.webtoonWidth = webtoonWidth
+    this.webtoonTurnDistance = webtoonTurnDistance
     this.trimPageMarginsEnabled = trimPageMarginsEnabled
     this.cropStrength = cropStrength
     this.superResolutionEnabled = superResolutionEnabled
@@ -166,6 +173,8 @@ export class ReaderModeState {
   @Trace tapZonePreset: string = 'right_left'
   @Trace tapZoneInvert: string = 'none'
   @Trace pageGapMode: string = 'normal'
+  @Trace webtoonWidth: number = DEFAULT_WEBTOON_WIDTH
+  @Trace webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE
   @Trace trimPageMarginsEnabled: boolean = false
   @Trace cropStrength: string = 'standard'
   @Trace superResolutionEnabled: boolean = false
@@ -218,6 +227,8 @@ export class ReaderModeStateBridge {
       state.tapZonePreset !== next.tapZonePreset ||
       state.tapZoneInvert !== next.tapZoneInvert ||
       state.pageGapMode !== next.pageGapMode ||
+      state.webtoonWidth !== next.webtoonWidth ||
+      state.webtoonTurnDistance !== next.webtoonTurnDistance ||
       state.trimPageMarginsEnabled !== next.trimPageMarginsEnabled ||
       state.cropStrength !== next.cropStrength ||
       state.superResolutionEnabled !== next.superResolutionEnabled ||
@@ -252,6 +263,8 @@ export class ReaderModeStateBridge {
     state.tapZonePreset = next.tapZonePreset
     state.tapZoneInvert = next.tapZoneInvert
     state.pageGapMode = next.pageGapMode
+    state.webtoonWidth = next.webtoonWidth
+    state.webtoonTurnDistance = next.webtoonTurnDistance
     state.trimPageMarginsEnabled = next.trimPageMarginsEnabled
     state.cropStrength = next.cropStrength
     state.superResolutionEnabled = next.superResolutionEnabled
@@ -306,6 +319,8 @@ export class ReaderModeStateBridge {
       state.preloadWifiOnly,
       state.displaySettings,
       state.screenOrientation,
+      state.webtoonWidth,
+      state.webtoonTurnDistance,
     )
   }
 }
