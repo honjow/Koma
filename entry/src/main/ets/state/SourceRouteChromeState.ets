@@ -13,6 +13,7 @@ export class SourceBrowseRouteChromeState {
   readonly sourceName: string
   readonly sourceId: string
   readonly menuAnchorId: string = `source-browse-more-${SourceBrowseRouteChromeState.nextMenuId++}`
+  readonly transitionSurfaceId: string = `${this.menuAnchorId}-destination`
   readonly scroller: Scroller = new Scroller()
   @Trace layout: SourceBrowseLayout = 'grid'
   @Trace visible: boolean = false

@@ -395,7 +395,7 @@ export struct CollapsingCategoriesLabPage {
     .width('100%')
     .constraintSize({ maxWidth: HERO_MAX_STRIP_WIDTH })
     .height(HERO_HEIGHT)
-    .displayCount(this.heroDisplayCount, false)
+    .displayCount(this.heroDisplayCount)
     .indicator(false)
     .loop(false)
     .itemSpace(HERO_ITEM_GAP)

@@ -1,4 +1,3 @@
-import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
 import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
@@ -73,7 +72,6 @@ interface SourceBrowseGridProjection {
 
 @ComponentV2
 export struct SourceBrowsePage {
-  private detailTransitionScope: string = MangaDetailTransitionCoordinator.allocateScope('browse')
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param source: SourceRuntimeRegistryInstalledSourceSummary = {
     sourceId: '',
@@ -741,7 +739,7 @@ export struct SourceBrowsePage {
   @Builder
   private GridRowContent(row: RepeatItem<SourceBrowseGridRow>) {
     if (row.item.kind === 'manga') {
-      MangaGridItem({ detailTransitionScope: this.detailTransitionScope,
+      MangaGridItem({ detailTransitionScope: this.chrome.transitionSurfaceId,
         coverUriOverride: this.shelvedCovers.get(sourceLibraryKey(row.item.manga!.sourceId, row.item.manga!.id)),
         transitionSourceIsCurrent: (): boolean => this.chrome.visible, manga: row.item.manga!, inLibrary: row.item.inLibrary === true, listLayout: this.chrome.layout === 'list', deferOffscreenCover: true,
         onMangaTap: (selected: SourceManga) => { this.onMangaTap(selected) } })
@@ -983,13 +981,12 @@ export struct SourceBrowsePage {
       }
       .width('100%')
       .height('100%')
-      .id(this.detailTransitionScope)
       .scale({
-        x: this.detailTransition.seamlessSourceScale(this.detailTransitionScope),
-        y: this.detailTransition.seamlessSourceScale(this.detailTransitionScope),
+        x: this.detailTransition.seamlessSourceScale(this.chrome.transitionSurfaceId),
+        y: this.detailTransition.seamlessSourceScale(this.chrome.transitionSurfaceId),
         centerX: '50%', centerY: '50%',
       })
-      .brightness(this.detailTransition.seamlessSourceBrightness(this.detailTransitionScope))
+      .brightness(this.detailTransition.seamlessSourceBrightness(this.chrome.transitionSurfaceId))
       .bindSheet($$this.filtersShown, this.SourceFiltersSheet,
         komaSheetOptions(sourceFilterSheetOptions(() => { this.finishFiltersDismiss() })))
     }
