@@ -541,6 +541,10 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const readerKeys = policy.rdbSeparateBackupFields['model/ReaderPreferencesStore.ets']
   const readerSettings = Object.fromEntries(readerKeys.filter(key => !key.endsWith('.v1')).map(key =>
     [key.slice('reader.'.length), 'saved:' + key]))
+  readerSettings.webtoonWidth = 60
+  readerSettings.webtoonTurnDistance = 85
+  const { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } =
+    evaluate(read('model/ReaderWebtoonSettings.ets'), {})
   let restoredReader
   let restoredBanners
   let committed = false
@@ -593,7 +597,9 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './LocalLibraryMetadataService': {
       exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries: value => value,
     },
-    './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {}, ReaderPreferencesStore: class {
+    './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
+      webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+    }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
       async exportBannerOverrides() { return { comic: 'banner-off' } }
       async saveForBackupRestore(value) { restoredReader = value }
@@ -669,6 +675,13 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.deepEqual(stores.get('koma_remote_servers_v1'), {
     'server.endpoint-identities': 'endpoint-ids', 'komga.server': 'komga', 'kavita.server': 'kavita',
     'webdav.server': 'webdav', 'opds.server': 'opds',
+  })
+  const legacySettings = { ...document.settings }
+  delete legacySettings.webtoonWidth
+  delete legacySettings.webtoonTurnDistance
+  await service.import(JSON.stringify({ ...document, settings: legacySettings }))
+  assert.deepEqual(restoredReader, {
+    ...legacySettings, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   sourceConstructionFailure = true
   await assert.rejects(service.import(raw), /fixture_cache_directory_failed/)
