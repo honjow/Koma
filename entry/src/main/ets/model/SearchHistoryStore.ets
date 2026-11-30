@@ -24,7 +24,6 @@ export const SEARCH_HISTORY_STORE_NAME: string = 'koma_search_history_v1'
 export const SEARCH_HISTORY_QUERIES_KEY: string = 'search.history.queries'
 export const SEARCH_SOURCE_FILTER_KEY: string = 'search.source.filter'
 const SEARCH_RESULTS_ONLY_KEY: string = 'search.results.only'
-export const MAX_SEARCH_HISTORY_COUNT: number = 20
 
 export interface SearchHistoryRecord {
   syncSourceSet?: string
@@ -120,7 +119,7 @@ export function normalizeSearchHistoryEntries(input: SearchHistoryRecord[], now:
   })
   return entries.sort((left: SearchHistoryEntry, right: SearchHistoryEntry): number => {
     return right.updatedAt - left.updatedAt
-  }).slice(0, MAX_SEARCH_HISTORY_COUNT)
+  })
 }
 
 export function addSearchHistoryEntry(entries: SearchHistoryEntry[], query: string, updatedAt: number = Date.now(), scope?: SearchHistoryScope): SearchHistoryEntry[] {
@@ -250,8 +249,8 @@ export class SearchHistoryStore {
     const remaining = new Map<string, StoredSearchHistoryEntry>()
     previous.forEach((row: StoredSearchHistoryEntry): void => { remaining.set(row.table + ':' + row.key, row) })
     const sharedTerms = new Set<string>()
-    // The list is bounded to 20 entries. Finish the write without yielding
-    // while holding the shared database's write transaction.
+    // The view pages recent terms. Only an explicit remove or clear prunes
+    // older entries. Finish each write without yielding in the transaction.
     writeUserRecords(store, (): void => {
       if (migrating && hasUserDataMigration(store, SHARED_HISTORY_MIGRATION)) return
       let tieOrder = 0
@@ -322,7 +321,6 @@ export class SearchHistoryStore {
         if (syncSearchIdentity(row.value.query) === term) matching.push(row)
         else others.push(row.value)
       }
-      // A cloud merge can temporarily exceed the visible history limit.
       // Removing a term can change its representative, but owns no other term.
       const kept = removeSearchHistoryEntry(matching.map(row => row.value), query, scope)
       if (matching.length > 0) this.writeHistory(store, matching, kept)

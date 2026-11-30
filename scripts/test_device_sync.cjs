@@ -290,6 +290,8 @@ test('received reading opens through any enabled source and identifies a missing
   installed = undefined
   assert.equal(await runtime.openReading(request), 'missing')
   received = false
+  assert.equal(await runtime.openReading(request), 'missing')
+  installed = { enabled: true }
   assert.equal(await runtime.openReading(request), 'ready')
 })
 

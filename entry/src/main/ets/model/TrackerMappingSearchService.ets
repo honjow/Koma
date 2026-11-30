@@ -364,7 +364,7 @@ export class TrackerMappingSearchService {
   }
 
   private searchQueryForComic(comic: Comic): string {
-    return comic.title.trim().replace(/\s+/g, ' ').slice(0, 120)
+    return comic.title.trim().replace(/\s+/g, ' ')
   }
 
   private singleSkipped(

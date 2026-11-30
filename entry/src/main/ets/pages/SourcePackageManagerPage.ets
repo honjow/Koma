@@ -2617,7 +2617,7 @@ export struct SourcePackageManagerPage {
       prefixPaddingLeft: ThemeConstants.SPACE_MD,
       prefixPaddingRight: ThemeConstants.SPACE_SM,
       showChevron: false,
-      action: this.recoverySourceId.length === 0 ? (): void => {
+      action: (): void => {
         if (this.chrome.selecting) {
           this.toggleSourceSelection([params.entry.id])
           return
@@ -2627,7 +2627,7 @@ export struct SourcePackageManagerPage {
         this.getUIContext().getFocusController().clearFocus()
         this.catalogSourceInfo = params.entry
         this.catalogSourceInfoShown = true
-      } : undefined,
+      },
       actionButtonText: this.hasUpdate(params.entry) || !this.isSourceInstalled(params.entry.id)
         ? this.packageActionLabel(params.entry.id, this.hasUpdate(params.entry)) : '',
       actionButtonEnabled: !this.packageInstallAdmissionBlocked() && !this.packageInstallPending(params.entry.id),

@@ -69,7 +69,7 @@ export class KitsuTrackerClient extends TrackerJsonClient {
 
   async searchManga(token: string, query: string): Promise<RemoteTrackerResult<RemoteTrackerTitle[]>> {
     if (query.trim().length === 0) return { ok: true, value: [] }
-    const variables: KitsuSearchVariables = { query: query.trim().slice(0, 120) }
+    const variables: KitsuSearchVariables = { query: query.trim() }
     const result = await this.graph<KitsuSearchData>(
       'query KomaSearch($query: String!) { searchMangaByTitle(title: $query, first: 20) { nodes { id titles { preferred } posterImage { original { url } } subtype status startDate chapterCount description(locales: ["zh-Hans", "zh-CN", "en"]) } } }',
       variables, token)

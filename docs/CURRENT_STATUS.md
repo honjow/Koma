@@ -86,6 +86,49 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "HISTORY_UNDISCLOSED_LIMITS_AUDIT",
+      "number": 387,
+      "title": "阅读历史 50 条截断与宿主隐性限制核查",
+      "kind": "pending_verification",
+      "owner": "Root：阅读历史和宿主数据入口",
+      "reportedAt": null,
+      "reportedDate": "2026-12-01",
+      "reportedAtSource": "用户反馈旧历史不可见，追问 50 条的引入和决策，并要求检查其他未说明的限制。",
+      "registeredAt": "2026-12-01T00:48:52+08:00",
+      "updatedAt": "2026-12-01T01:20:55+08:00",
+      "status": "六处修复已实现，197 已复核搜索历史与缺源续读",
+      "result": "50 条源于 2026-05-24 14:00 的 1f4d62b5，324ef844 将同一上限加入增量刷新。未查到此数字的理由、汇报或用户确认。移除两处截断，保留隐私和虚拟列表。同一批 120 条本机对照为 50 到 120，197 普通历史页实际加载 1841 条并看到旧记录。 余下六处已改。搜索历史完整落盘，旧词到列表尾部自动出现，页面沿用原标签排版。Mihon 长分类用全名生成稳定短名，避免同前缀合并。远端书库按单次请求超时，WebDAV 显示部分结果。追踪保留完整关键词。备份前后台共用清理规则，保护加密或自定义命名的备份。本地缺源续读提示查找书源，完整离线章节仍可读。",
+      "remainingActions": [
+        "真实远端书库、追踪账户服务及系统后台调度未在真机上专门触发。重导入分组、远端失败保留结果、长关键词与备份清理均已用受控数据核对。候选未发布。"
+      ],
+      "boundaries": [
+        "197 按普通路径验证了 25 条搜索历史，滚动可达第 20 条以后的旧词，页面没有加载按钮。删除本轮创建的测试词后，原 19 条及顺序保留。",
+        "197 使用同一个已缺源作品。从历史正文进入会提示不可用，查找书源后可打开命中源的简介。旧的 50 条历史上限保持移除。",
+        "Mihon 的显示名仍受现有书架及旧同步协议的 40 字符兼容边界，原来已经错误合并的本地分类不自动拆改。",
+        "备份清理验证只触及临时目录，未对真实备份运行删除。"
+      ],
+      "relatedItems": [
+        "HISTORY_AND_SOURCE_LIST_VIRTUALIZATION",
+        "MANGA_DETAIL_MISSING_SOURCE_HINT",
+        "MIHON_BACKUP_CATEGORY_MEMBERSHIP",
+        "CROSS_SEARCH_HORIZONTAL_RESULTS"
+      ],
+      "evidence": [
+        ".hvigor/outputs/history-visibility-20261201/audit.md",
+        ".hvigor/outputs/history-visibility-20261201/probe.log",
+        ".hvigor/outputs/history-visibility-20261201/build.log",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/03-history-open/history-hilog.txt",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/05-history-and-source-anchor/layout.json",
+        ".hvigor/outputs/host-limits-fix-20261201/build-no-button.log",
+        ".hvigor/outputs/host-limits-fix-20261201/regression-tests.log",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/13-host-limits-missing-source/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/14-host-limits-find-source/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/24-host-limits-history-no-keyboard-scroll/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/26-host-limits-search-cleanup/layout.json"
+      ],
+      "progressPhase": "verification"
+    },
+    {
       "id": "SOURCE_MANAGER_BATCH_ACTIONS",
       "number": 386,
       "title": "书源管理支持批量安装、更新、启停和删除",
@@ -14470,6 +14513,22 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "host-hidden-limits-fixes-20261201",
+      "at": "2026-12-01T01:20:55+08:00",
+      "itemId": "HISTORY_UNDISCLOSED_LIMITS_AUDIT",
+      "kind": "verification",
+      "title": "197 验证无按钮搜索历史及本机缺源恢复",
+      "detail": "自动接续块采用已有列表可见事件，不增加按钮或更换原有搜索标签样式。197 核到 25 条，清理本轮测试数据后原 19 条及顺序完整。本机缺源作品正文由通用失败变为查找书源。签名构建成功。52 项专门回归以及五家追踪的完整关键词请求检查通过。Mihon 两个同前缀分类重导仍各自独立；用隔离文件验证备份清理。",
+      "evidence": [
+        ".hvigor/outputs/host-limits-fix-20261201/build-no-button.log",
+        ".hvigor/outputs/host-limits-fix-20261201/regression-tests.log",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/13-host-limits-missing-source/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/14-host-limits-find-source/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/24-host-limits-history-no-keyboard-scroll/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/26-host-limits-search-cleanup/layout.json"
+      ]
+    },
+    {
       "id": "selection-toolbar-immersive-input-237-20261201",
       "at": "2026-12-01T00:59:00+08:00",
       "itemId": "SOURCE_MANAGER_BATCH_ACTIONS",
@@ -14483,6 +14542,34 @@
         ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-chapter-input/run-metadata.json",
         ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/color-probe-record/probe-frames.jpg",
         ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/color-probe-restore-source/manager.json"
+      ]
+    },
+    {
+      "id": "history-uncapped-app-audit-20261201",
+      "at": "2026-12-01T00:48:52+08:00",
+      "itemId": "HISTORY_UNDISCLOSED_LIMITS_AUDIT",
+      "kind": "verification",
+      "title": "核对历史截断来历及 197 全量显示",
+      "detail": "同输入旧逻辑 50 行、新逻辑 120 行，增量刷新仍 120 行。197 签名候选普通历史加载日志 count=1841，下滑显示较早记录。另六处宿主行为、引入记录、已有说明和验证边界见本项及审计报告。",
+      "evidence": [
+        ".hvigor/outputs/history-visibility-20261201/audit.md",
+        ".hvigor/outputs/history-visibility-20261201/probe.log",
+        ".hvigor/outputs/history-visibility-20261201/build.log",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/03-history-open/history-hilog.txt",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/05-history-and-source-anchor/layout.json"
+      ]
+    },
+    {
+      "id": "recovery-catalog-description-197-20261201",
+      "at": "2026-12-01T00:48:52+08:00",
+      "itemId": "MANGA_DETAIL_MISSING_SOURCE_HINT",
+      "kind": "verification",
+      "title": "197 查找书源命中项可以查看简介",
+      "detail": "从 197 历史封面进入已缺 UpcomingCons 源的作品详情，点查找书源，再点命中项名称，打开共用资料半模态，可读简介、作者、内容分级及最低版本。关闭后回到同一个命中项，安装按钮仍可见。真机未安装书源。197 已回到历史、恢复原 10 秒超时和休眠并释租。另核到同一作品从本机历史正文直接续读仍报页面目录加载失败，该不同入口的原因登记在审计事项。",
+      "evidence": [
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/08-missing-source-detail/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/09-find-source/layout.json",
+        ".hvigor/outputs/history-visibility-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/history-and-source-info/10-recovery-source-info/screen.png"
       ]
     },
     {

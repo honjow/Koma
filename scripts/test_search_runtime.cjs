@@ -99,6 +99,9 @@ source.update([empty, ready], false)
 assert.deepEqual(visible, ['b:status', 'a:header', 'a:results'])
 source.update([], false)
 assert.deepEqual(visible, [])
+source.update([section('webdav', 'failed', [{ id: 'matched' }])], true)
+assert.deepEqual(visible, ['webdav:header', 'webdav:results', 'webdav:status'])
+assert.equal(source.getData(1).section.items[0].id, 'matched')
 console.log('PASS: local matching, source identity, field/boolean predicates, stable order and existing result controls')
 
 const persisted = new Map()
@@ -151,12 +154,15 @@ async function historyScope() {
     await database.execute('INSERT INTO search_history (entry_key, query, updated_at) VALUES (?, ?, ?)',
       [`term ${index}`, `term ${index}`, index + 1])
   }
-  assert.equal((await fresh.remove('term 21')).length, 20)
+  // A search-history page size must never trim the persisted collection.
+  await fresh.record('new term')
+  assert.equal((await fresh.load()).length, 23)
+  assert.equal((await fresh.remove('term 21')).length, 22)
   const afterRemove = database.querySqlSync('SELECT entry_key FROM search_history ORDER BY updated_at')
   try {
     const remaining = []
     while (afterRemove.goToNextRow()) remaining.push(afterRemove.getString(0))
-    assert.deepEqual(remaining, Array.from({ length: 21 }, (_, index) => `term ${index}`))
+    assert.deepEqual(remaining, Array.from({ length: 21 }, (_, index) => `term ${index}`).concat('new term'))
   } finally { afterRemove.close() }
   console.log('PASS: RDB history migration and retry, source scopes, rollback, and clear without legacy replay')
 
@@ -165,14 +171,18 @@ async function historyScope() {
   const serviceSource = fs.readFileSync(path.join(root, 'CrossSearchService.ets'), 'utf8')
   const tree = ts.createSourceFile('CrossSearchService', serviceSource, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'CrossSearchService')
-  const method = owner.members.find(n => n.name?.getText(tree) === 'search').getText(tree)
+  const dispatchMethods = new Set(['search', 'searchWebDav', 'webDavSearchSection', 'collectWebDavSearchResources',
+    'ensureWebDavSearchActive', 'section', 'stateSection', 'errorSection'])
+  const methods = owner.members.filter(n => dispatchMethods.has(n.name?.getText(tree))).map(n => n.getText(tree))
   const subjectExports = {}
-  const code = ts.transpileModule('export class Subject {' + method + '}', { compilerOptions: {
+  const code = ts.transpileModule('export class Subject {' + methods.join('\n') + '}', { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
   } }).outputText
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery,
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,
-    DiagnosticLogger: { begin: () => ({ finish() {}, fail() {} }) },
+    DiagnosticLogger: { info() {}, error() {}, begin: () => ({ finish() {}, fail() {} }) },
+    safeSearchDiagnostic: error => ({ code: 'timeout', userText: error.message }),
+    searchStateUserText: state => state,
     AppStrings: { get: key => key }, Promise,
   })
   const subject = new subjectExports.Subject(), calls = []
@@ -201,5 +211,32 @@ async function historyScope() {
   assert.equal(received[0].items[0].title, 'imported')
   assert.equal(sections[0].resultCount, 1)
   console.log('PASS: library predicates never reach providers; migration keeps provider-only routing')
+
+  const folder = name => ({ href: '/' + name, isCollection: true })
+  const requests = []
+  const remote = {
+    buildUrl: segments => '/' + segments.join('/'),
+    async propfind(segments) {
+      const path = segments.join('/')
+      requests.push(path)
+      if (path === '') return [folder('owned-broken'), folder('later')]
+      if (path === 'owned-broken') throw Error('remote request timed out')
+      return path === 'later' ? [folder('later/owned-intact')] : []
+    },
+  }
+  subject.sourceMatchesFilter = kind => kind === 'webdav'
+  subject.remoteStore = { loadWebDav: async () => ({ server: { id: 'remote' } }), createWebDavClient: () => remote }
+  subject.normalizeUrl = href => href
+  subject.webDavRelativeSegments = (_client, href) => href.split('/').filter(Boolean)
+  subject.isCurrentWebDavResource = (client, parts, resource) => client.buildUrl(parts) === resource.href
+  subject.normalizeSearchText = subject.compactSearchText = value => value.toLowerCase()
+  subject.davResourceName = resource => resource.href.split('/').at(-1)
+  subject.textMatchesQuery = (title, query) => title.includes(query)
+  subject.sortSearchResultItems = (_query, items) => items
+  const [partial] = await subject.search('owned', 'private')
+  assert.equal(partial.state, 'timeout')
+  assert.deepEqual(plain(partial.items.map(item => item.title)), ['owned-broken', 'owned-intact'])
+  assert.deepEqual(requests, ['', 'owned-broken', 'later', 'later/owned-intact'])
+  console.log('PASS: a timed-out WebDAV directory preserves matches and search continues in other directories')
 }
 historyScope().catch(error => { console.error(error); process.exitCode = 1 })

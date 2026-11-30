@@ -39,10 +39,11 @@ export class SearchResultRowSource implements IDataSource {
       // even in results-only mode so an unsuccessful search is not reported as no matches.
       if (resultsOnly && section.state !== 'failed' && section.state !== 'timeout' &&
         (section.state !== 'ready' || section.items.length === 0)) continue
-      if (section.state === 'ready' && section.items.length > 0) {
+      if (section.items.length > 0) {
         next.push(new SearchResultRow(`${section.id}:header`, 'header', section))
         next.push(new SearchResultRow(`${section.id}:results`, 'results', section))
-      } else {
+      }
+      if (section.state !== 'ready' || section.items.length === 0) {
         next.push(new SearchResultRow(`${section.id}:status`, 'status', section))
       }
     }

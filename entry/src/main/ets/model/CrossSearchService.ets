@@ -116,7 +116,6 @@ interface WebDavSearchRun {
   diagnostic?: SearchDiagnostic
 }
 
-const SEARCH_TIMEOUT_MS: number = 5000
 const KOMGA_PAGE_SIZE: number = 20
 const SOURCE_PAGE_SIZE: number = 20
 
@@ -182,21 +181,19 @@ export class CrossSearchService {
     if (this.sourceMatchesFilter('komga', sourceFilter)) {
       const run: PagedSearchRun = { cancelled: false }
       this.pagedSearchRuns.push(run)
-      tasks.push(this.withTimeout(this.searchKomga(normalizedQuery, run, onSectionResolved), this.emptySection('komga', AppStrings.get('route_komga_title'), 'komga'), () => {
-        run.cancelled = true
-        return this.timeoutSection('komga', AppStrings.get('route_komga_title'), 'komga')
-      }))
+      // The remote client owns each request's timeout. Traversing a library
+      // can take several requests, and the view can cancel the whole search.
+      tasks.push(this.searchKomga(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('kavita', sourceFilter)) {
-      tasks.push(this.withTimeout(this.searchKavita(normalizedQuery, onSectionResolved), this.emptySection('kavita', AppStrings.get('route_kavita_title'), 'kavita')))
+      const run: PagedSearchRun = { cancelled: false }
+      this.pagedSearchRuns.push(run)
+      tasks.push(this.searchKavita(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('opds', sourceFilter)) {
       const run: PagedSearchRun = { cancelled: false }
       this.pagedSearchRuns.push(run)
-      tasks.push(this.withTimeout(this.searchOpds(normalizedQuery, run, onSectionResolved), this.emptySection('opds', AppStrings.get('route_opds_title'), 'opds'), () => {
-        run.cancelled = true
-        return this.timeoutSection('opds', AppStrings.get('route_opds_title'), 'opds')
-      }))
+      tasks.push(this.searchOpds(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('webdav', sourceFilter)) {
       const run: WebDavSearchRun = { cancelled: false, resources: [] }
@@ -204,10 +201,7 @@ export class CrossSearchService {
       const search = this.searchWebDav(normalizedQuery, run, onSectionResolved).finally(() => {
         if (this.webDavSearchRun === run) this.webDavSearchRun = undefined
       })
-      tasks.push(this.withTimeout(search, this.emptySection('webdav', AppStrings.get('route_webdav_title'), 'webdav'), () => {
-        run.cancelled = true
-        return this.webDavSearchSection(normalizedQuery, run, true)
-      }))
+      tasks.push(search)
     }
 
     const sourceRun: PagedSearchRun = { cancelled: false, webChallengeCurrent }
@@ -469,16 +463,19 @@ export class CrossSearchService {
     }
   }
 
-  private async searchKavita(query: string, onConfigured?: (section: CrossSearchSection) => void): Promise<SourceSearchOutcome> {
+  private async searchKavita(query: string, run: PagedSearchRun, onConfigured?: (section: CrossSearchSection) => void): Promise<SourceSearchOutcome> {
     try {
       const record = await this.remoteStore.loadKavita()
+      if (run.cancelled) throw new Error('search_cancelled')
       if (record === undefined) {
         return { section: this.stateSection('kavita', AppStrings.get('route_kavita_title'), 'kavita', 'unsupported', 'not_configured') }
       }
       onConfigured?.(this.stateSection('kavita', AppStrings.get('route_kavita_title'), 'kavita', 'running'))
       const client = this.remoteStore.createKavitaClient(record)
       const matches = await client.searchSeries(query)
+      if (run.cancelled) throw new Error('search_cancelled')
       const rows = await client.getSeriesByIds(matches.map((match: KavitaSearchResultDto): number => match.seriesId))
+      if (run.cancelled) throw new Error('search_cancelled')
       const matchedItems: CrossSearchResultItem[] = []
       matches.forEach((match: KavitaSearchResultDto) => {
         const series = rows.find((row: KavitaSeriesDto): boolean => row.id === match.seriesId)
@@ -577,7 +574,7 @@ export class CrossSearchService {
     }
   }
 
-  private webDavSearchSection(query: string, run: WebDavSearchRun, timedOut: boolean = false): CrossSearchSection {
+  private webDavSearchSection(query: string, run: WebDavSearchRun): CrossSearchSection {
     const client = run.client
     const normalizedQuery = this.normalizeSearchText(query)
     const compactQuery = this.compactSearchText(query)
@@ -602,9 +599,9 @@ export class CrossSearchService {
       }
     })
     const items = this.sortSearchResultItems(query, matchedItems)
-    const section = timedOut ? this.timeoutSection('webdav', AppStrings.get('route_webdav_title'), 'webdav') :
-      run.diagnostic !== undefined ? this.errorSection('webdav', AppStrings.get('route_webdav_title'), 'webdav', run.diagnostic) :
-        this.section('webdav', AppStrings.get('route_webdav_title'), 'webdav', items)
+    const section = run.diagnostic !== undefined ?
+      this.errorSection('webdav', AppStrings.get('route_webdav_title'), 'webdav', run.diagnostic) :
+      this.section('webdav', AppStrings.get('route_webdav_title'), 'webdav', items)
     section.items = items
     section.resultCount = items.length
     DiagnosticLogger.info('search', 'webdav_done', `[Search] step=webdav_done count=${items.length} state=${section.state}`)
@@ -724,43 +721,6 @@ export class CrossSearchService {
         DiagnosticLogger.error('cross_search_service', 'webdav_child_scan_failed', '[Search] step=webdav_child_scan_failed code=' + diagnostic.code)
       }
     }
-  }
-
-  private async withTimeout(task: Promise<SourceSearchOutcome>, fallback: CrossSearchSection, onTimeout: (() => CrossSearchSection) | undefined = undefined): Promise<SourceSearchOutcome> {
-    const trace = DiagnosticLogger.begin('search', 'section', 'kind=' + fallback.sourceKind + ' timeoutMs=' + SEARCH_TIMEOUT_MS)
-    return new Promise<SourceSearchOutcome>((resolve) => {
-      let done = false
-      const timer = setTimeout(() => {
-        if (done) {
-          return
-        }
-        done = true
-        trace.finish('timeout')
-        DiagnosticLogger.error('cross_search_service', 'source_timeout', `[Search] step=source_timeout source=${fallback.id}`)
-        resolve({
-          section: onTimeout === undefined ? this.timeoutSection(fallback.id, fallback.title, fallback.sourceKind) : onTimeout(),
-        })
-      }, SEARCH_TIMEOUT_MS)
-      task.then((value: SourceSearchOutcome) => {
-        if (done) {
-          return
-        }
-        done = true
-        clearTimeout(timer)
-        trace.finish('completed', 'state=' + value.section.state + ' count=' + value.section.resultCount + ' code=' + value.section.diagnosticCode)
-        resolve(value)
-      }).catch((error: Error) => {
-        if (done) {
-          return
-        }
-        done = true
-        clearTimeout(timer)
-        trace.fail(error)
-        resolve({
-          section: this.errorSection(fallback.id, fallback.title, fallback.sourceKind, safeSearchDiagnostic(error)),
-        })
-      })
-    })
   }
 
   private findOpdsSearchUrl(catalog: OpdsParseResult, query: string): string {
@@ -1068,10 +1028,6 @@ export class CrossSearchService {
     }
   }
 
-  private emptySection(id: string, title: string, kind: CrossSearchSourceKind): CrossSearchSection {
-    return this.section(id, title, kind, [])
-  }
-
   private stateSection(
     id: string,
     title: string,
@@ -1098,24 +1054,10 @@ export class CrossSearchService {
       title,
       sourceKind: kind,
       loading: false,
-      state: 'failed',
+      state: diagnostic.code === 'timeout' ? 'timeout' : 'failed',
       resultCount: 0,
       diagnosticCode: diagnostic.code,
       errorText: diagnostic.userText,
-      items: [],
-    }
-  }
-
-  private timeoutSection(id: string, title: string, kind: CrossSearchSourceKind): CrossSearchSection {
-    return {
-      id,
-      title,
-      sourceKind: kind,
-      loading: false,
-      state: 'timeout',
-      resultCount: 0,
-      diagnosticCode: 'timeout',
-      errorText: searchStateUserText('timeout', 'timeout'),
       items: [],
     }
   }

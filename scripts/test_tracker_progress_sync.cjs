@@ -528,7 +528,35 @@ async function runChapterCompletionBeforeClose() {
   assert.deepEqual(submitted[1], { chapter: 'chapter34', trigger: 'on_chapter_complete', count: 34 })
   console.log('Chapter completion deferred by a failed local commit retries on the next page without closing the reader')
 }
+async function runLongSearchQueries() {
+  const query = '長い作品名'.repeat(30) + ' & 完結編'
+  const calls = []
+  const adapter = { async request(request) {
+    calls.push(request)
+    return { status: 200, body: '{}' }
+  } }
+  const { KitsuTrackerClient } = load('model/KitsuTrackerClient')
+  const { BangumiTrackerClient, MangaUpdatesTrackerClient } = load('model/AdditionalTrackerClients')
+  await new ani.AniListTrackerClient(adapter).searchPublicManga(query)
+  assert.equal(JSON.parse(calls.at(-1).body).variables.search, query)
+  await new mal.MyAnimeListTrackerClient(adapter).searchManga('owned-test-token', query)
+  const request = new URL(calls.at(-1).url)
+  assert.equal(request.pathname, '/v2/manga')
+  assert.equal(request.searchParams.get('q'), query)
+  const fields = request.searchParams.get('fields').split(',')
+  for (const field of ['id', 'title', 'main_picture', 'media_type', 'status', 'alternative_titles']) {
+    assert.ok(fields.includes(field))
+  }
+  await new KitsuTrackerClient(adapter).searchManga('owned-test-token', query)
+  assert.equal(JSON.parse(calls.at(-1).body).variables.query, query)
+  await new BangumiTrackerClient(adapter).searchManga('owned-test-token', query)
+  assert.equal(JSON.parse(calls.at(-1).body).keyword, query)
+  await new MangaUpdatesTrackerClient(adapter).searchManga('owned-test-token', query)
+  assert.equal(JSON.parse(calls.at(-1).body).search, query)
+  console.log('Five tracker clients sent the full long keyword.')
+}
 async function run() {
+  await runLongSearchQueries()
   await runChapterCompletionBeforeClose()
   await runSimultaneousProgress()
   await runBangumiBrowserOAuth()
@@ -551,4 +579,5 @@ async function run() {
   await runAssetTokenStorage()
   console.log('Host binding checks completed; live accounts and native NetworkKit transport remain unaccepted.')
 }
-run().catch(error => { console.error(error); process.exitCode = 1 })
+const verify = process.argv.includes('--search-queries-only') ? runLongSearchQueries : run
+verify().catch(error => { console.error(error); process.exitCode = 1 })
