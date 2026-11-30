@@ -13,6 +13,7 @@ const PULL_LOADING_SIZE_SMALL: number = 24
 const HAPTIC_HD_INTENSITY: number = 80
 const HAPTIC_FALLBACK_DURATION: number = 30
 const DIRECTION_LOCK_VP: number = 6
+const VERTICAL_DIRECTION_RATIO: number = 1.5
 const PROGRAMMATIC_PULL_ANIM_DURATION: number = 300
 const PULL_ANIM_DURATION: number = 400
 const PULL_ANIM_STATE_RESET_MS: number = 420
@@ -58,6 +59,12 @@ export struct PullRefresh {
   // fade with the collapsing pull gap instead of vanishing on the rebound.
   @Local private topIndicatorMounted: boolean = false
   @Local private bottomIndicatorMounted: boolean = false
+  // Retraction ends the visual hold; the original refresh still owns the
+  // request until it finishes, even after the indicator has unmounted.
+  private topRefreshInFlight: boolean = false
+  private returnTouchId: number = -1
+  private returnTouchStartX: number = 0
+  private returnTouchStartY: number = 0
   private hapticFired: boolean = false
   private touchStartX: number = 0
   private touchStartY: number = 0
@@ -81,6 +88,7 @@ export struct PullRefresh {
   aboutToDisappear(): void {
     this.mounted = false
     this.activeTouchIds.clear()
+    this.returnTouchId = -1
     this.controller.nativeSpringEnabled = true
     if (this.pullOffset > 0) this.onTopPullOffsetChange?.(0)
   }
@@ -115,6 +123,36 @@ export struct PullRefresh {
     if (this.mounted) this.onTopPullOffsetChange?.(offset)
   }
 
+  private trackTopRefreshReturn(event: TouchEvent): void {
+    if (this.refreshState < 2 || this.pullOffset <= 0 ||
+      event.type === TouchType.Up || event.type === TouchType.Cancel || event.touches.length !== 1) {
+      this.returnTouchId = -1
+      return
+    }
+
+    const touch = event.touches[0]
+    if (event.type === TouchType.Down) {
+      this.returnTouchId = touch.id
+      this.returnTouchStartX = touch.windowX
+      this.returnTouchStartY = touch.windowY
+      return
+    }
+    if (event.type !== TouchType.Move || this.returnTouchId !== touch.id) {
+      return
+    }
+
+    const distanceX = Math.abs(touch.windowX - this.returnTouchStartX)
+    const deltaY = touch.windowY - this.returnTouchStartY
+    if (distanceX > DIRECTION_LOCK_VP && distanceX > Math.abs(deltaY)) {
+      this.returnTouchId = -1
+    } else if (deltaY < -PULL_ARM_VP && -deltaY > distanceX * VERTICAL_DIRECTION_RATIO) {
+      this.returnTouchId = -1
+      // Restore the viewport and its clip edge together while native scrolling
+      // continues to receive this gesture.
+      this.bounceBack(0)
+    }
+  }
+
   private isListAtTop(): boolean {
     try {
       return this.scroller.currentOffset().yOffset <= 0
@@ -141,7 +179,7 @@ export struct PullRefresh {
     )
     if (target === 0) {
       setTimeout(() => {
-        if (this.pullOffset <= 0) {
+        if (this.mounted && this.pullOffset <= 0) {
           this.refreshState = 0
           this.hapticFired = false
           this.topIndicatorMounted = false
@@ -188,7 +226,8 @@ export struct PullRefresh {
   }
 
   private triggerProgrammaticTopRefresh(): void {
-    if (this.refreshState >= 2 || this.topIndicatorMounted || this.pullOffset > 0 || this.bottomPullOffset > 0) {
+    if (this.topRefreshInFlight || this.refreshState >= 2 || this.topIndicatorMounted ||
+      this.pullOffset > 0 || this.bottomPullOffset > 0) {
       return
     }
     try {
@@ -229,13 +268,21 @@ export struct PullRefresh {
   }
 
   private async doRefresh(): Promise<void> {
+    this.topRefreshInFlight = true
     try {
       await this.onRefresh()
     } catch (_error) {
       this.notifyRefreshFailed()
     } finally {
-      this.refreshState = 3
-      setTimeout(() => this.bounceBack(0), PULL_ANIM_DONE_DELAY_MS)
+      this.topRefreshInFlight = false
+      if (this.mounted && this.pullOffset > 0) {
+        this.refreshState = 3
+        setTimeout(() => {
+          if (this.mounted && this.refreshState === 3 && this.pullOffset > 0) {
+            this.bounceBack(0)
+          }
+        }, PULL_ANIM_DONE_DELAY_MS)
+      }
     }
   }
 
@@ -327,7 +374,7 @@ export struct PullRefresh {
       .offset({ y: this.pullOffset - this.bottomPullOffset })
       .onTouch((event: TouchEvent) => {
         this.trackNativeSpringTouch(event)
-        if (this.refreshState >= 2 || this.bottomRefreshState >= 2) {
+        if (this.topRefreshInFlight || this.refreshState >= 2 || this.bottomRefreshState >= 2) {
           return
         }
 
@@ -359,7 +406,7 @@ export struct PullRefresh {
               this.isHorizontalGesture = true
               return
             }
-            const verticalDominant = Math.abs(deltaY) > Math.abs(deltaX) * 1.5
+            const verticalDominant = Math.abs(deltaY) > Math.abs(deltaX) * VERTICAL_DIRECTION_RATIO
             if (verticalDominant && deltaY > PULL_ARM_VP && this.isListAtTop()) {
               this.isTracking = true
               this.topEdgeDragStartY = touch.y - PULL_START_DRAG_VP
@@ -458,6 +505,7 @@ export struct PullRefresh {
     .width('100%')
     .height('100%')
     .clip(false)
+    .onTouch((event: TouchEvent) => this.trackTopRefreshReturn(event))
     .onAreaChange((_oldValue: Area, newValue: Area) => {
       this.containerHeight = this.areaLength(newValue.height)
     })
