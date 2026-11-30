@@ -39,6 +39,7 @@ const mod = evaluate('entry/src/main/ets/model/ReaderPreferencesStore.ets',{
  './BackupRestoreActivity':{BackupRestoreActivity:activity}, '@kit.AbilityKit':{ConfigurationConstant:{ColorMode:{COLOR_MODE_DARK:0,COLOR_MODE_LIGHT:1,COLOR_MODE_NOT_SET:-1}}},
  './UserDataDatabase': database, './UserKeyedRecords': keyed, './MigratedPreferenceRecords': migrations,
  './ReaderPreferenceColumns': readerColumns,
+ './ReaderWebtoonSettings': evaluate(model+'ReaderWebtoonSettings.ets',{}),
  '../i18n/AppStrings':{AppStrings:{get:s=>s}},'./ComicModels':{ReadingDirection},
  '../state/ReaderModeState':{ReaderModeSnapshot:class{constructor(...a){this.args=a}},ReaderModeStateBridge:{publish:v=>published.push(v),snapshot:columnMode=>({...mod.DEFAULT_READER_PREFERENCES,columnMode})}},
  '../state/AppearanceState':{connectAppearanceState:()=>appearance}
@@ -117,6 +118,20 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.equal((await store.loadForComic('manga', 'manga')).readingDirection, ReadingDirection.RIGHT_TO_LEFT);
  assert.equal((await store.loadForComic('unknown')).readingDirection, ReadingDirection.LEFT_TO_RIGHT);
  assert.equal((await store.load()).pageMode, 'single_page');
+ const webtoonDefault=await store.load();
+ assert.equal(webtoonDefault.webtoonWidth,100);
+ assert.equal(webtoonDefault.webtoonTurnDistance,75);
+ const webtoonStrip=await store.loadForComic('strip');
+ await store.saveChangesForComic('strip',webtoonStrip,{
+  ...webtoonStrip,webtoonWidth:60
+ });
+ await other.saveChanges(webtoonDefault,{...webtoonDefault,webtoonTurnDistance:85});
+ const savedStrip=await new mod.ReaderPreferencesStore(ctx).loadForComic('strip');
+ assert.deepEqual([savedStrip.webtoonWidth,savedStrip.webtoonTurnDistance],[60,85]);
+ assert.equal((await store.loadForComic('other-strip')).webtoonWidth,100);
+ await store.clearSeriesOverride('strip');
+ assert.equal((await store.loadForComic('strip')).webtoonWidth,100);
+ await store.save(mod.DEFAULT_READER_PREFERENCES);
  const displayBase=await store.load();
  const gray={...displayBase,displaySettings:{...displayBase.displaySettings,grayscale:true}};
  const tint={...displayBase,displaySettings:{...displayBase.displaySettings,filterEnabled:true,red:160,alpha:64}};

@@ -86,6 +86,40 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "READER_WEBTOON_VIEWPORT_SETTINGS",
+      "number": 381,
+      "title": "条漫显示宽度与翻页距离",
+      "priority": "用户已采用",
+      "kind": "pending_verification",
+      "status": "237 折叠内屏验证通过，宿主与共享实现已本地提交",
+      "stage": "本地提交，待同步共享依赖",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈宽屏手机看条漫时画面过宽，经 Haka Comic 源码调研后确认实现、默认值、档位反馈和折叠屏内屏验证。",
+      "relatedItems": [
+        "READER_BOOK_SETTINGS_AND_FAVORITES"
+      ],
+      "result": "条漫宽度 20%～100%，默认 100%。翻页距离 30%～100%，默认 75%。应用设置提供默认值，阅读器按作品覆盖。237 展开内屏实录里滑杆从 100% 经过各档到 60%，拖动中正文保持 1320 像素，松手缩到 792 像素。前后同一长图顶端测得约 721 原图像素。留白区点按在 75% 与 50% 时分别前进约 1590、1060 屏幕像素，50% 反向回到原处。 最终签名包重新进入时保留作品的 60% 和 50%，应用设置实机显示 100% 和 75%。60% 调到 80% 后，长图顶端测量差约 0.5 个原图像素。测试归档、作品和临时搜索记录已清理，恢复原超时和休眠。",
+      "remaining": "共享 Reader 提交可从远端检出后再更新 Koma 依赖指针。系统滑杆触感已启用，实机录屏未测马达触感。现有本地续读按原图页码保存，退出后重进恢复到该页开头。",
+      "boundaries": [
+        "仅纵向连续阅读消费新参数，完整视口仍用于点按和滚动。现有定时翻页与横向连续模式保留原步长。",
+        "连续列表保留原图锚点，不重建章节和阅读会话。宽度拖动仅预览滑杆，结束后持久化并应用一次。"
+      ],
+      "evidence": [
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/drag-recording/koma_webtoon_width_20261130_237.mp4",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/long-image-mid/screen.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/width-after/screen.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/step50/committed.json",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/step50/after-next.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/anchor-comparison.txt",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/final-reopen/restored-sliders.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/final-anchor-after/after.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/global-sliders/screen.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/restore/run-metadata.json"
+      ],
+      "updatedAt": "2026-11-30T19:43:49+08:00",
+      "sharedCommit": "fec3d0c7eb291999a7d4b2d3630d728b8ded86d4"
+    },
+    {
       "id": "LIBRARY_MODERN_LAYOUT",
       "number": 375,
       "title": "书架简洁模式与现代模式",
@@ -14324,6 +14358,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-webtoon-width-step-inside-fold-20261130",
+      "at": "2026-11-30T19:37:57.053678+08:00",
+      "itemId": "READER_WEBTOON_VIEWPORT_SETTINGS",
+      "kind": "validation",
+      "title": "237 折叠内屏验证条漫缩放与翻页",
+      "detail": "书架导入并打开本地长图样本。录屏核对滑杆过档与松手重排，截图配准核对原图锚点。实测 75% 前进 1590 像素和 50% 往返 1060 像素。最终包验证作品设置读回、变宽时保持位置、全局默认与测试清理。",
+      "evidence": [
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/drag-recording/koma_webtoon_width_20261130_237.mp4",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/anchor-comparison.txt",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/final-reopen/restored-sliders.png",
+        ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/global-sliders/screen.png"
+      ]
+    },
     {
       "id": "modern-library-card-initial-alignment-reported",
       "at": "2026-11-30T06:15:20+08:00",

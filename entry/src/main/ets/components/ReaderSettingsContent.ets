@@ -1,5 +1,9 @@
 import { common } from '@kit.AbilityKit'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { ReaderWebtoonSlider } from './ReaderWebtoonSlider'
+import {
+  WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
+} from '../model/ReaderWebtoonSettings'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { HdsNavigationMenuItemOptions, TextStyleMode } from '@kit.UIDesignKit'
 import { ImagePluginsPage } from '../pages/ImagePluginsPage'
@@ -58,6 +62,8 @@ const LAYOUT_SETTINGS: string[] = [
   'reader_page_turn_animation_title',
 ]
 
+const WEBTOON_SETTINGS: string[] = ['reader_webtoon_width', 'reader_webtoon_turn_distance']
+
 const TAP_ZONES_SETTINGS: string[] = [
   'settings_row_reader_tap_zone_preset_title',
   'settings_row_reader_tap_zone_invert_title',
@@ -97,6 +103,7 @@ export struct ReaderSettingsContent {
   // The tab bodies are declared here, outside the scaffold's builder scope.
   @Provider('koma.modal.groupedCards') private modalGroupedCards: boolean = true
   @Param readerMode: ReaderMode = ReaderMode.SINGLE_PAGE
+  @Param verticalWebtoon: boolean = false
   @Param preferences: ReaderPreferences = DEFAULT_READER_PREFERENCES
   @Event onPreferencesChange: (preferences: ReaderPreferences) => void = (_preferences: ReaderPreferences) => {}
   @Event onClose: () => void = () => {}
@@ -196,6 +203,8 @@ export struct ReaderSettingsContent {
       tapZonePreset: p.tapZonePreset,
       tapZoneInvert: p.tapZoneInvert,
       pageGapMode: p.pageGapMode,
+      webtoonWidth: p.webtoonWidth,
+      webtoonTurnDistance: p.webtoonTurnDistance,
       bannerFilter: p.bannerFilter, bannerFilterOverride: p.bannerFilterOverride,
       trimPageMarginsEnabled: p.trimPageMarginsEnabled,
       cropStrength: p.cropStrength,
@@ -574,7 +583,18 @@ export struct ReaderSettingsContent {
 
   @Builder
   private PreferenceRow(key: string) {
-    if (key === 'reader_control_mode') {
+    if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
+      ReaderWebtoonSlider({ titleKey: key,
+        value: key === 'reader_webtoon_width' ? this.preferences.webtoonWidth : this.preferences.webtoonTurnDistance,
+        min: key === 'reader_webtoon_width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,
+        step: key === 'reader_webtoon_width' ? WEBTOON_WIDTH_STEP : WEBTOON_TURN_DISTANCE_STEP,
+        onCommit: (value: number): void => {
+          const next = this.copyPreferences()
+          if (key === 'reader_webtoon_width') next.webtoonWidth = value
+          else next.webtoonTurnDistance = value
+          this.update(next)
+        } })
+    } else if (key === 'reader_control_mode') {
       ConciseListRow({ title: s('reader_control_mode'), trailingText: getReaderPageModeLabel(this.selectedPageMode()), trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.isWebtoonLayout(), dropdownMenuBuilder: (select: (action: () => void) => void) => { this.PageModeMenu(select) } })
     } else if (key === 'settings_row_reading_direction_title') {
       ConciseListRow({ title: s('settings_row_reading_direction_title'), trailingText: this.effectiveDirectionLabel(), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.DirectionMenu(select) } })
@@ -663,6 +683,7 @@ export struct ReaderSettingsContent {
         .padding({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_LG })
     } else {
       this.PreferenceSection('settings_reader_group_layout', LAYOUT_SETTINGS, true)
+      if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', WEBTOON_SETTINGS, true)
       this.ImageSettings('crop', true)
       this.PreferenceSection('settings_reader_group_tap_zones', TAP_ZONES_SETTINGS, true)
       this.PreferenceSection('settings_row_reader_page_gap_title', PAGE_GAP_SETTINGS, true)
@@ -691,6 +712,7 @@ export struct ReaderSettingsContent {
         Column({ space: ThemeConstants.SPACE_SM }) {
           if (index === 0) {
             this.PreferenceSection('settings_reader_group_layout', LAYOUT_SETTINGS)
+            if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', WEBTOON_SETTINGS)
             this.ImageSettings('crop')
             this.PreferenceSection('settings_reader_group_tap_zones', TAP_ZONES_SETTINGS)
             this.PreferenceSection('settings_row_reader_page_gap_title', PAGE_GAP_SETTINGS)

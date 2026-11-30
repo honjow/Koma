@@ -30,6 +30,10 @@ import { clearAllImageCaches, getAllImageCacheStats } from '../model/ImageCacheA
 import { KomaTranslationSourcesContent, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { ReaderImageSettingsContent } from '../components/ReaderImageSettingsContent'
 import { ReaderSuperResolutionModelsContent } from '../components/ReaderSuperResolutionModelsContent'
+import { ReaderWebtoonSlider } from '../components/ReaderWebtoonSlider'
+import {
+  WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
+} from '../model/ReaderWebtoonSettings'
 import { readerModeSelection, readerDirectionSelection, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { ReaderDirectionMenuItems } from '../components/ReaderDirectionMenu'
 import { ReaderDirectionChoice, readerControlDirection, readerControlDirectionSelection, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
@@ -308,6 +312,8 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'reader-keep-screen-awake', titleKey: 'settings_row_reader_keep_screen_awake_title', detailKey: 'settings_row_reader_keep_screen_awake_detail' },
         { key: 'reader-tap-zone-preset', titleKey: 'settings_row_reader_tap_zone_preset_title', detailKey: 'settings_row_reader_tap_zone_preset_detail' },
         { key: 'reader-tap-zone-invert', titleKey: 'settings_row_reader_tap_zone_invert_title', detailKey: 'settings_row_reader_tap_zone_invert_detail' },
+        { key: 'reader-webtoon-width', titleKey: 'reader_webtoon_width', detailKey: 'reader_webtoon_settings' },
+        { key: 'reader-webtoon-turn-distance', titleKey: 'reader_webtoon_turn_distance', detailKey: 'reader_webtoon_settings' },
         { key: 'reader-page-gap', titleKey: 'settings_row_reader_page_gap_title', detailKey: 'settings_row_reader_page_gap_detail' },
         { key: 'reader-wide-image-mode', titleKey: 'settings_row_reader_wide_image_mode_title', detailKey: 'settings_row_reader_wide_image_mode_detail' },
         { key: 'reader-volume-key-navigation', titleKey: 'settings_row_reader_volume_key_navigation_title', detailKey: 'settings_row_reader_volume_key_navigation_detail' },
@@ -981,6 +987,8 @@ export struct SettingsPage {
       const groups: SettingsSection[] = [
         { key: 'reader-layout', titleKey: 'settings_reader_group_layout', rows: this.rowsByKeys([
           'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader-page-gap']) },
+        { key: 'reader-webtoon', titleKey: 'reader_webtoon_settings', rows: this.rowsByKeys([
+          'reader-webtoon-width', 'reader-webtoon-turn-distance']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
           'reader-display-effects', 'reader-background', 'reader-image-scaling', 'reader-show-page-number', 'reader-screen-orientation', 'reader-fullscreen', 'reader-keep-screen-awake']) },
         { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', rows: this.rowsByKeys(['image-plugins', 'reader-trim-margins', 'reader-crop-strength', 'reader-images', 'reader-super-resolution', 'reader-super-resolution-model', 'reader-super-resolution-max-height', 'enhancement-models']) },
@@ -2919,7 +2927,18 @@ export struct SettingsPage {
 
   @Builder
   private SectionRow(row: SettingsRow) {
-    if (row.key === 'app-icon') {
+    if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
+      ReaderWebtoonSlider({ titleKey: row.titleKey,
+        value: row.key === 'reader-webtoon-width' ? this.readerPreferences.webtoonWidth : this.readerPreferences.webtoonTurnDistance,
+        min: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,
+        step: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_STEP : WEBTOON_TURN_DISTANCE_STEP,
+        onCommit: (value: number): void => {
+          const next = normalizeReaderPreferences(this.readerPreferences)
+          if (row.key === 'reader-webtoon-width') next.webtoonWidth = value
+          else next.webtoonTurnDistance = value
+          this.saveImagePreferences(next)
+        } })
+    } else if (row.key === 'app-icon') {
       ConciseListRow({ title: this.rowTitle(row),
         action: () => { this.handleRowClick(row) },
         titlePreviewBuilder: () => { this.AppIconRowPreview() },

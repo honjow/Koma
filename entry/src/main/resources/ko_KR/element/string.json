@@ -1739,6 +1739,18 @@
       "value": "타apping 영역의 형상 반전"
     },
     {
+      "name": "reader_webtoon_settings",
+      "value": "웹툰"
+    },
+    {
+      "name": "reader_webtoon_width",
+      "value": "웹툰 표시 너비"
+    },
+    {
+      "name": "reader_webtoon_turn_distance",
+      "value": "웹툰 페이지 넘김 거리"
+    },
+    {
       "name": "settings_row_reader_page_gap_title",
       "value": "페이지 간격"
     },

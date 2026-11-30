@@ -12,6 +12,11 @@ import { ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeSt
 import { connectAppearanceState } from '../state/AppearanceState'
 import { BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode } from './ReaderPreferenceColumns'
 
+import {
+  DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE,
+  normalizeWebtoonWidth, normalizeWebtoonTurnDistance,
+} from './ReaderWebtoonSettings'
+
 export type ReaderPageMode = 'single_page' | 'double_page' | 'auto_page' | 'continuous_scroll' |
   'horizontal_continuous_scroll' | 'vertical_page'
 export type ReaderScreenOrientation = 'system' | 'portrait' | 'landscape'
@@ -57,6 +62,8 @@ export interface ReaderPreferences {
   tapZonePreset: ReaderTapZonePreset
   tapZoneInvert: ReaderTapZoneInvert
   pageGapMode: ReaderPageGapMode
+  webtoonWidth: number
+  webtoonTurnDistance: number
   trimPageMarginsEnabled: boolean
   cropStrength: string
   superResolutionEnabled: boolean
@@ -157,6 +164,8 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   tapZonePreset: 'right_left',
   tapZoneInvert: 'none',
   pageGapMode: 'normal',
+  webtoonWidth: DEFAULT_WEBTOON_WIDTH,
+  webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   trimPageMarginsEnabled: false,
   cropStrength: 'standard',
   superResolutionEnabled: false,
@@ -340,6 +349,8 @@ export function normalizeReaderPreferences(value: ReaderPreferences): ReaderPref
     tapZonePreset: normalizeReaderTapZonePreset(value.tapZonePreset),
     tapZoneInvert: normalizeReaderTapZoneInvert(value.tapZoneInvert),
     pageGapMode: normalizeReaderPageGapMode(value.pageGapMode),
+    webtoonWidth: normalizeWebtoonWidth(value.webtoonWidth),
+    webtoonTurnDistance: normalizeWebtoonTurnDistance(value.webtoonTurnDistance),
     bannerFilter: normalizeBannerFilter(value.bannerFilter),
     bannerFilterOverride: value.bannerFilterOverride,
     trimPageMarginsEnabled: value.trimPageMarginsEnabled === true,
@@ -389,6 +400,8 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
     tapZonePreset: normalizeReaderTapZonePreset(runtime.tapZonePreset),
     tapZoneInvert: normalizeReaderTapZoneInvert(runtime.tapZoneInvert),
     pageGapMode: normalizeReaderPageGapMode(runtime.pageGapMode),
+    webtoonWidth: runtime.webtoonWidth,
+    webtoonTurnDistance: runtime.webtoonTurnDistance,
     trimPageMarginsEnabled: runtime.trimPageMarginsEnabled,
     cropStrength: normalizeReaderCropStrength(runtime.cropStrength),
     superResolutionEnabled: runtime.superResolutionEnabled === true,
@@ -441,6 +454,8 @@ function publishReaderModeState(preferences: ReaderPreferences): void {
     preferences.preloadWifiOnly,
     preferences.displaySettings,
     preferences.screenOrientation,
+    preferences.webtoonWidth,
+    preferences.webtoonTurnDistance,
   ))
 }
 
@@ -492,6 +507,9 @@ function preferencesFromRecord(record: Record<string, Object>, fallback: ReaderP
     tapZonePreset: normalizeReaderTapZonePreset(stringField(record, 'tapZonePreset', fallback.tapZonePreset)),
     tapZoneInvert: normalizeReaderTapZoneInvert(stringField(record, 'tapZoneInvert', fallback.tapZoneInvert)),
     pageGapMode: normalizeReaderPageGapMode(stringField(record, 'pageGapMode', fallback.pageGapMode)),
+    webtoonWidth: typeof record['webtoonWidth'] === 'number' ? record['webtoonWidth'] as number : fallback.webtoonWidth,
+    webtoonTurnDistance: typeof record['webtoonTurnDistance'] === 'number'
+      ? record['webtoonTurnDistance'] as number : fallback.webtoonTurnDistance,
     bannerFilter: normalizeBannerFilter(record['bannerFilter']),
     trimPageMarginsEnabled: booleanField(record, 'trimPageMarginsEnabled', fallback.trimPageMarginsEnabled),
     cropStrength: normalizeReaderCropStrength(stringField(record, 'cropStrength', fallback.cropStrength)),
@@ -613,6 +631,8 @@ export function applyReaderSeriesModeOverride(
     tapZonePreset: preferences.tapZonePreset,
     tapZoneInvert: preferences.tapZoneInvert,
     pageGapMode: preferences.pageGapMode,
+    webtoonWidth: preferences.webtoonWidth,
+    webtoonTurnDistance: preferences.webtoonTurnDistance,
     bannerFilter: normalizeBannerFilter(preferences.bannerFilter),
     bannerFilterOverride: preferences.bannerFilterOverride,
     trimPageMarginsEnabled: preferences.trimPageMarginsEnabled,
@@ -818,6 +838,8 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
   if (previous.tapZonePreset !== next.tapZonePreset) rebased.tapZonePreset = next.tapZonePreset
   if (previous.tapZoneInvert !== next.tapZoneInvert) rebased.tapZoneInvert = next.tapZoneInvert
   if (previous.pageGapMode !== next.pageGapMode) rebased.pageGapMode = next.pageGapMode
+  if (previous.webtoonWidth !== next.webtoonWidth) rebased.webtoonWidth = next.webtoonWidth
+  if (previous.webtoonTurnDistance !== next.webtoonTurnDistance) rebased.webtoonTurnDistance = next.webtoonTurnDistance
   if (previous.bannerFilter !== next.bannerFilter) rebased.bannerFilter = next.bannerFilter
   if (previous.bannerFilterOverride !== next.bannerFilterOverride) rebased.bannerFilterOverride = next.bannerFilterOverride
   if (previous.trimPageMarginsEnabled !== next.trimPageMarginsEnabled) rebased.trimPageMarginsEnabled = next.trimPageMarginsEnabled
@@ -1009,6 +1031,8 @@ export class ReaderPreferencesStore {
       tapZonePreset: normalizeReaderTapZonePreset(tapZonePreset),
       tapZoneInvert: normalizeReaderTapZoneInvert(tapZoneInvert),
       pageGapMode: normalizeReaderPageGapMode(pageGapMode),
+      webtoonWidth: normalizeWebtoonWidth(field('reader.webtoonWidth', DEFAULT_WEBTOON_WIDTH) as number),
+      webtoonTurnDistance: normalizeWebtoonTurnDistance(field('reader.webtoonTurnDistance', DEFAULT_WEBTOON_TURN_DISTANCE) as number),
       bannerFilter,
       trimPageMarginsEnabled,
       cropStrength: normalizeReaderCropStrength(cropStrength),
@@ -1143,6 +1167,8 @@ export class ReaderPreferencesStore {
     values.set('reader.tapZonePreset', JSON.stringify(normalized.tapZonePreset))
     values.set('reader.tapZoneInvert', JSON.stringify(normalized.tapZoneInvert))
     values.set('reader.pageGapMode', JSON.stringify(normalized.pageGapMode))
+    values.set('reader.webtoonWidth', JSON.stringify(normalized.webtoonWidth))
+    values.set('reader.webtoonTurnDistance', JSON.stringify(normalized.webtoonTurnDistance))
     values.set('reader.trimPageMarginsEnabled', JSON.stringify(normalized.trimPageMarginsEnabled))
     values.set('reader.cropStrength', JSON.stringify(normalized.cropStrength))
     values.set('reader.superResolutionEnabled', JSON.stringify(normalized.superResolutionEnabled))
