@@ -86,6 +86,26 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "TOP_REFRESH_SWIPE_DISMISS",
+      "number": 384,
+      "title": "书架下拉刷新后上滑仍占用顶部",
+      "priority": "用户反馈",
+      "kind": "verified",
+      "status": "已修复，197 现代书架对照验证通过",
+      "reportedDate": "2026-11-30",
+      "reportedAtSource": "用户反馈现代书架刷新期间上滑无法收回指示器，继续阅读卡片与网格内容在上沿被裁切，要求后台刷新继续。",
+      "result": "刷新等待时原实现把滚动区及其原生裁切边界一起下移 56vp，反向手势只能滚动内容。现在共享 PullRefresh 识别单指上滑，同步收回指示器、内容位移和书架背景。等待中的刷新请求继续执行，完成时不会再弹一次。197 在同一现代紧凑网格与相同五秒刷新等待下对照，上滑后的原实现保留顶部空带，修复后封面延伸到顶部，后台检查提示仍可见。临时延迟已移除，最终签名包重新构建。",
+      "remaining": "本轮覆盖 197 的现代紧凑网格及继续阅读区域，共享组件其他入口未逐页复测。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "LIST_EDGE_SCROLL_FEEL"],
+      "evidence": [
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/grid-top-comparison.png",
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/slow-baseline-grid/koma_refresh_slow-baseline-grid.mp4",
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/slow-candidate-grid/koma_refresh_slow-candidate-grid.mp4",
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-grid/koma_refresh_final-grid.mp4"
+      ],
+      "updatedAt": "2026-11-30T22:23:37+08:00"
+    },
+    {
       "id": "READER_WEBTOON_VIEWPORT_SETTINGS",
       "number": 381,
       "title": "条漫显示宽度与翻页距离",
@@ -14360,6 +14380,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "top-refresh-swipe-dismiss-197-20261130",
+      "at": "2026-11-30T22:23:37+08:00",
+      "itemId": "TOP_REFRESH_SWIPE_DISMISS",
+      "kind": "validation",
+      "title": "197 对照确认上滑同时移除刷新占位与裁切",
+      "detail": "在普通现代书架对比两个同签包，只切换上滑收回处理，两个回调都等待同样的五秒。上滑后的同一时段，旧包封面上沿留白，修复包的封面滚到状态栏下方，回调等待结束时书架没有再次回弹。最终包移除延迟并重新构建。",
+      "evidence": [
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/grid-top-comparison.png",
+        ".hvigor/outputs/refresh-dismiss-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-grid/koma_refresh_final-grid.mp4"
+      ]
+    },
     {
       "id": "reader-webtoon-shared-dependency-build-20261130",
       "at": "2026-11-30T20:54:01+08:00",
