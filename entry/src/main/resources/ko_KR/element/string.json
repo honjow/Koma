@@ -4502,6 +4502,7 @@
       "name": "chapter_list_menu_download_incomplete",
       "value": "미완료 챕터 다운로드"
     },
+    { "name": "chapter_list_selection_download", "value": "다운로드" },
     {
       "name": "chapter_list_menu_mark_read",
       "value": "읽음으로 표시"
@@ -6370,6 +6371,22 @@
       "name": "source_pkg_batch_no_updates",
       "value": "소스 업데이트가 없습니다"
     },
+    { "name": "source_pkg_selected_count", "value": "%s개 선택됨" },
+    { "name": "source_pkg_batch_result", "value": "일괄 작업 결과" },
+    { "name": "source_pkg_batch_action_count", "value": "%s (%s)" },
+    { "name": "source_pkg_batch_progress", "value": "%s · %s/%s" },
+    { "name": "source_pkg_batch_delete_title", "value": "소스 %s개를 삭제할까요?" },
+    { "name": "source_pkg_batch_delete_message", "value": "소스 설정과 로그인 정보가 삭제됩니다. 책장, 읽기 기록, 다운로드는 유지됩니다." },
+    { "name": "source_pkg_batch_summary", "value": "성공 %s개 · 실패 %s개 · 건너뜀 %s개" },
+    { "name": "source_pkg_batch_retry_failed", "value": "실패한 항목 다시 시도" },
+    { "name": "source_pkg_batch_no_targets", "value": "작업할 소스가 없습니다" },
+    { "name": "source_pkg_batch_success_install", "value": "소스 %s개를 설치했습니다" },
+    { "name": "source_pkg_batch_success_update", "value": "소스 %s개를 업데이트했습니다" },
+    { "name": "source_pkg_batch_success_enable", "value": "소스 %s개를 활성화했습니다" },
+    { "name": "source_pkg_batch_success_disable", "value": "소스 %s개를 비활성화했습니다" },
+    { "name": "source_pkg_batch_success_delete", "value": "소스 %s개를 삭제했습니다" },
+    { "name": "source_pkg_batch_skipped", "value": "%s개 건너뜀" },
+    { "name": "source_pkg_batch_more_sources", "value": "외 %s개" },
     {
       "name": "source_pkg_batch_install_running",
       "value": "소스 %s 설치 중..."

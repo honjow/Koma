@@ -66,6 +66,7 @@ export struct ConciseListRow {
   @Param actionButtonEnabled: boolean = true
   @Param actionButtonProgress: number | undefined = undefined
   @Param trailingMaxLines: number = 1
+  @Param selectionChecked?: boolean = undefined
   @Param trailingTextFontSize: Resource | number = ThemeConstants.FONT_SIZE_CAPTION
   @Param leadingImageUrl: string = ''
   @Param leadingImage: Resource | undefined = undefined
@@ -84,6 +85,7 @@ export struct ConciseListRow {
   @Param sourceIdentityFallbackColor: ResourceColor = ThemeConstants.SOURCE_WASM_COLOR
   private sourceIdentityPrefixItem: PrefixCustomBuilder | undefined = undefined
   private customSuffixItem: SuffixCustomBuilder | undefined = undefined
+  private selectionSuffixItem: SuffixCustomBuilder | undefined = undefined
   private progressSuffixItem: SuffixCustomBuilder | undefined = undefined
   @Local private switchSuffixItem: SuffixSwitch | undefined = undefined
   @Local private switchAppearanceState: AppearanceState = connectAppearanceState()
@@ -319,7 +321,25 @@ export struct ConciseListRow {
     })
   }
 
+  @Builder
+  private SelectionSuffix() {
+    // The whole native row owns selection, including taps on the mark.
+    Checkbox()
+      .select(this.selectionChecked === true)
+      .selectedColor(ThemeConstants.BRAND_PRIMARY)
+      .margin({ right: this.suffixPaddingRight })
+      .hitTestBehavior(HitTestMode.None)
+      .focusable(false)
+      .accessibilityLevel('no')
+  }
+
   private suffixItem(): SuffixTextAndArrow | SuffixText | SuffixCustomBuilder | SuffixSwitch | SuffixButton | SuffixIcon | SuffixSubIcon | undefined {
+    if (this.selectionChecked !== undefined) {
+      if (this.selectionSuffixItem === undefined) {
+        this.selectionSuffixItem = new SuffixCustomBuilder(() => { this.SelectionSuffix() })
+      }
+      return this.selectionSuffixItem
+    }
     if (this.suffixBuilderParam) {
       // A suffix may own a native menu anchor. Replacing its HDS descriptor
       // on a row update destroys that anchor while the menu is opening.
@@ -684,6 +704,7 @@ export struct ConciseListRow {
       this.RowContent()
     }
     .width('100%')
+    .accessibilityChecked(this.selectionChecked)
     .opacity(this.isEnabled ? 1.0 : 0.4)
   }
 }

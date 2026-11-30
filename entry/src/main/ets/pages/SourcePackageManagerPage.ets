@@ -4,6 +4,8 @@ import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { connectSourcePackageBatch, SourcePackageBatchAction, SourcePackageBatchFailure,
+  SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { ImagePluginsPage } from './ImagePluginsPage'
 import { groupSourcesByLanguage, SourceCatalogFilters, sourceCatalogLanguage, SourceLanguageGroup,
@@ -33,6 +35,8 @@ import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/Li
 import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
+import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
+import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
@@ -46,10 +50,12 @@ import {
   appSourceRuntimeRegistry,
   listInstalled,
   getInstalledSourcePackage,
+  isSourcePackageMinAppVersionSatisfied,
   pickSourcePackageArchive,
   remove,
   runSmokeAsync,
   setEnabled,
+  setSourcesEnabled,
 } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { runRegisteredSourceRequestByIdAsync } from '../sourceRuntime/SourceRuntimeService'
 import {
@@ -77,6 +83,8 @@ import {
   sourcePackageTrustBoundaryNotice,
 } from '../sourceRuntime/SourcePackageTrustPolicy'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+
+const BATCH_DELETE_PREVIEW_LIMIT = 3
 
 function t(name: string): string {
   return AppStrings.get(name)
@@ -118,6 +126,7 @@ interface SourceManagerRow {
   first: boolean
   last: boolean
   disclosureRows?: SourceManagerRow[]
+  sourceIds?: string[]
 }
 
 interface SourceSettingsValidationStatus {
@@ -171,6 +180,9 @@ export struct SourcePackageManagerPage {
   @Local private localImport: SourcePackageLocalImport = appSourcePackageLocalImport
   @Local private catalogFiltersShown: boolean = false
   @Local private managerSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
+  @Local private batch: SourcePackageBatchState = connectSourcePackageBatch()
+  @Local private batchResultShown: boolean = false
+  private retryBatchAfterDismiss: boolean = false
 
   @Computed
   private get usesWideSourceRows(): boolean {
@@ -185,6 +197,9 @@ export struct SourcePackageManagerPage {
   private onCatalogAction(): void {
     if (!this.settingsRouteActive || this.initialSettingsSourceId.length > 0 || this.chrome.section === 'plugins') return
     if (this.chrome.action === 'filters') this.catalogFiltersShown = true
+    else if (this.chrome.action === 'select') this.beginSourceSelection()
+    else if (this.chrome.action === 'selectAll') this.toggleSourceSelection(this.selectableSourceIds)
+    else if (this.chrome.action === 'batchResult') this.presentBatchResult()
     else void this.importPackage()
   }
 
@@ -215,6 +230,7 @@ export struct SourcePackageManagerPage {
   @Param recoverySourceName: string = ''
   @Event onSettingsSaved: () => void = () => {}
   @Event onBeforeRemove: (sourceId: string, sourceName: string) => void = () => {}
+  @Event onBeforeBatchRemove: (sourceNames: Map<string, string>) => void = () => {}
   private settingsRouteActive: boolean = false
   private displayCacheRevision: number = 0
   @Local private managerCache: SourcePackageManagerCache = appSourcePackageManagerCache
@@ -300,6 +316,7 @@ export struct SourcePackageManagerPage {
   }
 
   aboutToDisappear(): void {
+    if (this.chrome.selecting) this.chrome.exitSourceSelection()
     if (this.initialSettingsSourceId.length === 0) this.retainDisplayCache()
     this.settingsRouteActive = false
     this.indexLoadRevision += 1
@@ -976,7 +993,8 @@ export struct SourcePackageManagerPage {
     const sectionSpace = rows.length === 0 ? 0 : ThemeConstants.SPACE_MD
     const disclosureRows: SourceManagerRow[] | undefined = this.languageMotion.section === section ? [] : undefined
     rows.push({ key: section + ':header', section, title, updateHeader, language,
-      count: cards.length, index: 0, cards: [], leadingSpace: sectionSpace, first: false, last: false, disclosureRows })
+      count: cards.length, index: 0, cards: [], leadingSpace: sectionSpace, first: false, last: false, disclosureRows,
+      sourceIds: language === undefined ? undefined : cards.map((card: SourceManagerCard): string => card.id) })
     const cardRows = disclosureRows ?? rows
     const step = this.usesWideSourceRows ? 2 : 1
     const count = Math.ceil(cards.length / step)
@@ -993,6 +1011,258 @@ export struct SourcePackageManagerPage {
   }
 
   @Computed
+  private get selectableSourceCards(): SourceManagerCard[] {
+    if (this.chrome.section === 'available') {
+      const cards: SourceManagerCard[] = []
+      this.availableLanguageGroups.forEach((group: SourceLanguageGroup<SourceIndexEntry>): void => {
+        group.items.forEach((offer: SourceIndexEntry): void => { cards.push({ id: offer.id, offer }) })
+      })
+      return cards
+    }
+    if (this.chrome.section !== 'sources') return []
+    const cards = this.listGroups.installed.map((installed: InstalledSourcePackage): SourceManagerCard => ({
+      id: installed.id, installed,
+    }))
+    this.listGroups.updates.forEach((update: SourcePackageUpdateCandidate): void => {
+      const installed = this.installedPackage(update.entry.id)
+      if (installed !== undefined) cards.push({ id: installed.id, installed, update })
+    })
+    return cards
+  }
+
+  @Computed
+  private get selectableSourceIds(): string[] {
+    return this.selectableSourceCards.map((card: SourceManagerCard): string => card.id)
+  }
+
+  @Monitor('selectableSourceIds', 'chrome.selecting', 'chrome.selectedSourceIds')
+  private reconcileSourceSelection(): void {
+    if (!this.chrome.selecting) return
+    const ids = this.selectableSourceIds
+    const selected = this.chrome.selectedSourceIds
+    const kept = ids.filter((id: string): boolean => selected.has(id))
+    if (kept.length !== selected.size) this.chrome.selectedSourceIds = new Set(kept)
+    this.chrome.allSourcesSelected = kept.length > 0 && kept.length === ids.length
+  }
+
+  private beginSourceSelection(id?: string): void {
+    if (this.recoverySourceId.length > 0 || this.initialSettingsSourceId.length > 0 ||
+      this.chrome.section === 'plugins' || this.batch.action !== undefined) return
+    if (!this.chrome.selecting) {
+      this.chrome.selecting = true
+      if (id !== undefined) {
+        this.chrome.selectedSourceIds = new Set([id])
+        playLongPressHaptic()
+      }
+    }
+  }
+
+  private allSourceIdsSelected(ids: string[]): boolean {
+    return ids.length > 0 && ids.every((id: string): boolean => this.chrome.selectedSourceIds.has(id))
+  }
+
+  private toggleSourceSelection(ids: string[]): void {
+    if (!this.chrome.selecting || this.batch.action !== undefined || ids.length === 0) return
+    const selected = new Set(this.chrome.selectedSourceIds)
+    const clear = this.allSourceIdsSelected(ids)
+    ids.forEach((id: string): void => {
+      if (clear) selected.delete(id)
+      else selected.add(id)
+    })
+    this.chrome.selectedSourceIds = selected
+  }
+
+  private isBatchEligible(card: SourceManagerCard, action: SourcePackageBatchAction): boolean {
+    if (this.packageInstallPending(card.id)) return false
+    if (action === 'install') {
+      return card.offer !== undefined && isSourcePackageMinAppVersionSatisfied(card.offer.minAppVersion)
+    }
+    if (card.installed === undefined) return false
+    if (action === 'update') {
+      return card.update !== undefined && isSourcePackageMinAppVersionSatisfied(card.update.entry.minAppVersion)
+    }
+    if (action === 'enable') return !card.installed.enabled
+    if (action === 'disable') return card.installed.enabled
+    return true
+  }
+
+  private selectedBatchTargets(action: SourcePackageBatchAction): SourceManagerCard[] {
+    return this.selectableSourceCards.filter((card: SourceManagerCard): boolean =>
+      this.chrome.selectedSourceIds.has(card.id) && this.isBatchEligible(card, action))
+  }
+
+  private batchActionLabel(action: SourcePackageBatchAction): string {
+    switch (action) {
+      case 'install': return t('source_pkg_install')
+      case 'update': return t('source_pkg_action_update')
+      case 'enable': return t('source_pkg_enable')
+      case 'disable': return t('source_pkg_disable')
+      case 'delete': return t('source_pkg_delete')
+    }
+  }
+
+  private batchTargetName(card: SourceManagerCard): string {
+    return card.offer !== undefined ? this.indexDisplayName(card.offer) :
+      sourceDisplayName(card.id, card.installed?.name ?? card.id)
+  }
+
+  private requestSelectedBatch(action: SourcePackageBatchAction): void {
+    if (this.batch.action !== undefined || this.busy || this.localImport.busy) return
+    const targets = this.selectedBatchTargets(action)
+    if (targets.length === 0) return
+    this.requestBatch(action, targets, this.chrome.selectedSourceIds.size)
+  }
+
+  private requestBatch(action: SourcePackageBatchAction, targets: SourceManagerCard[], selected: number): void {
+    if (action !== 'delete') {
+      void this.runSourceBatch(action, targets, selected)
+      return
+    }
+    const preview = targets.slice(0, BATCH_DELETE_PREVIEW_LIMIT)
+      .map((card: SourceManagerCard): string => this.batchTargetName(card)).join('\n')
+    const remaining = targets.length - BATCH_DELETE_PREVIEW_LIMIT
+    const names = remaining > 0 ? preview + '\n' + tf('source_pkg_batch_more_sources', remaining) : preview
+    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      title: tf('source_pkg_batch_delete_title', targets.length),
+      message: names + '\n\n' + t('source_pkg_batch_delete_message'),
+      primaryButton: { value: t('common_cancel'), action: () => {} },
+      secondaryButton: { value: t('source_pkg_delete'), fontColor: ThemeConstants.DANGER,
+        action: () => { void this.runSourceBatch('delete', targets, selected) } },
+    })
+  }
+
+  private presentBatchResult(): void {
+    const result = this.batch.result
+    if (result === undefined) return
+    if (result.failures.length > 0 || result.refreshFailed) {
+      this.batchResultShown = true
+      return
+    }
+    const message = tf('source_pkg_batch_success_' + result.action, result.succeeded)
+    this.showToast(result.skipped > 0 ? message + ' · ' + tf('source_pkg_batch_skipped', result.skipped) : message)
+  }
+
+  private retrySourceBatch(): void {
+    const result = this.batch.result
+    if (result === undefined || this.batch.action !== undefined || this.busy || this.localImport.busy) return
+    const ids = new Set(result.failures.map((failure: SourcePackageBatchFailure): string => failure.id))
+    const targets: SourceManagerCard[] = []
+    if (result.action === 'install') {
+      this.indexEntries.forEach((offer: SourceIndexEntry): void => {
+        if (ids.has(offer.id)) targets.push({ id: offer.id, offer })
+      })
+    } else {
+      const updates = new Map<string, SourcePackageUpdateCandidate>()
+      if (result.action === 'update') {
+        this.availablePackageUpdates().forEach((update: SourcePackageUpdateCandidate): void => {
+          if (ids.has(update.entry.id)) updates.set(update.entry.id, update)
+        })
+      }
+      ids.forEach((id: string): void => {
+        const installed = getInstalledSourcePackage(id)
+        if (installed !== undefined) targets.push({ id, installed, update: updates.get(id) })
+      })
+    }
+    const eligible = targets.filter((card: SourceManagerCard): boolean => this.isBatchEligible(card, result.action))
+    this.batchResultShown = false
+    if (eligible.length > 0) this.requestBatch(result.action, eligible, ids.size)
+    else this.showToast(t('source_pkg_batch_no_targets'))
+  }
+
+  private async runSourceBatch(action: SourcePackageBatchAction, targets: SourceManagerCard[], selected: number): Promise<void> {
+    if (this.batch.action !== undefined || this.busy || this.localImport.busy) return
+    this.batch.completed = 0
+    this.batch.total = targets.length
+    this.batch.action = action
+    this.chrome.exitSourceSelection()
+    const failures: SourcePackageBatchFailure[] = []
+    const changed: InstalledSourcePackage[] = []
+    const removed: string[] = []
+    let succeeded = 0
+    let refreshFailed = false
+    const fail = (card: SourceManagerCard, reason: string): void => {
+      failures.push({ id: card.id, name: this.batchTargetName(card), reason })
+    }
+    const current = targets.filter((card: SourceManagerCard): boolean => {
+      if (this.packageInstallPending(card.id)) return false
+      const live = getInstalledSourcePackage(card.id)
+      if (action === 'install') return live === undefined
+      if (live === undefined) return false
+      if (action === 'update') return card.update !== undefined && this.updateAvailableFor(live, card.update.entry)
+      if (action === 'enable' || action === 'disable') return live.enabled !== (action === 'enable')
+      return true
+    })
+    this.batch.completed = targets.length - current.length
+    try {
+      if (action === 'enable' || action === 'disable') {
+        const result = setSourcesEnabled(this.context(), current.map((card: SourceManagerCard): string => card.id),
+          action === 'enable')
+        const ids = new Set(result.changed)
+        const failed = new Set(result.failed)
+        current.forEach((card: SourceManagerCard): void => {
+          if (failed.has(card.id)) fail(card, t('source_pkg_unavailable'))
+          if (ids.has(card.id)) {
+            succeeded++
+            const live = getInstalledSourcePackage(card.id)
+            if (live !== undefined) changed.push(live)
+            else refreshFailed = true
+          }
+        })
+      } else if (action === 'delete') {
+        const names = new Map<string, string>()
+        current.forEach((card: SourceManagerCard): void => { names.set(card.id, this.batchTargetName(card)) })
+        if (names.size > 0) this.onBeforeBatchRemove(names)
+        for (const card of current) {
+          try {
+            if (await remove(this.context(), card.id)) {
+              succeeded++
+              removed.push(card.id)
+            }
+          } catch (_error) {
+            fail(card, this.sourceReasonText('unknown'))
+          } finally {
+            this.batch.completed++
+          }
+        }
+      } else {
+        // The existing queue caps preparation at two and deduplicates IDs.
+        // A failed item is recorded independently; it cannot stop later items.
+        await Promise.all(current.map(async (card: SourceManagerCard): Promise<void> => {
+          try {
+            const entry = card.offer ?? card.update!.entry
+            const url = entry.repositoryUrl ?? card.update?.indexUrl ?? this.sourceIndexUrl.trim()
+            const result = await this.sourceIndexService.installPackage(url, entry, true)
+            if (result.actualEntry !== undefined) this.adoptRecoveredInstall(result, entry)
+            if (result.ok) {
+              succeeded++
+              const live = getInstalledSourcePackage(card.id)
+              if (live !== undefined) changed.push(live)
+              refreshFailed = refreshFailed || live === undefined || result.install?.refreshFailed === true
+            } else {
+              fail(card, this.sourceReasonText(result.reasonCode, result.requiredAppVersion))
+            }
+          } catch (error) {
+            fail(card, this.sourceReasonText(this.packageInstallFailureReason(error as Error)))
+          } finally {
+            this.batch.completed++
+          }
+        }))
+      }
+    } catch (_error) {
+      current.forEach((card: SourceManagerCard): void => { fail(card, this.sourceReasonText('unknown')) })
+    } finally {
+      this.batch.completed = targets.length
+      this.batch.result = { action, succeeded, skipped: selected - succeeded - failures.length, failures, refreshFailed }
+      this.batch.action = undefined
+    }
+    this.managerCache.recordPackageChanges(changed, removed)
+    if (this.settingsRouteActive) {
+      this.restoreDisplayCache()
+      if (this.chrome.section !== 'plugins') this.presentBatchResult()
+    }
+  }
+
+  @Computed
   private get checkedUpdateStatuses(): SourcePackageUpdateStatus[] {
     return this.packageUpdateStatuses.filter((status: SourcePackageUpdateStatus): boolean => {
       return status.status === 'update' && status.remoteEntry !== undefined && status.remoteIndexUrl !== undefined &&
@@ -1001,7 +1271,7 @@ export struct SourcePackageManagerPage {
   }
 
   private sourceIndexBatchBusy(): boolean {
-    return this.indexInstallBusy || this.indexFetchBusy || this.busy || this.updateCheckBusy ||
+    return this.indexInstallBusy || this.indexFetchBusy || this.busy || this.updateCheckBusy || this.batch.action !== undefined ||
       this.packageInstallTasks.pendingIds.length > 0 || this.updateInstallSourceId.length > 0
   }
 
@@ -1178,7 +1448,7 @@ export struct SourcePackageManagerPage {
   // The install queue still owns each task. Collect only the outcomes of
   // updates started here so that a batch reports once after its last task.
   private async updateAllAvailablePackages(): Promise<void> {
-    if (this.busy) return
+    if (this.busy || this.batch.action !== undefined) return
     const updates: Promise<boolean | 'refresh_failed' | undefined>[] = []
     for (const candidate of this.availablePackageUpdates()) {
       const source = this.installedPackage(candidate.entry.id)
@@ -1563,7 +1833,7 @@ export struct SourcePackageManagerPage {
   }
 
   private async importPackage(): Promise<void> {
-    if (this.busy || this.localImport.busy) {
+    if (this.busy || this.localImport.busy || this.batch.action !== undefined) {
       return
     }
     this.importingLocalArchive = true
@@ -1597,7 +1867,7 @@ export struct SourcePackageManagerPage {
     // Local imports use an exclusive barrier in the shared install scheduler. Keep destructive actions
     // and duplicate pickers blocked, without toggling every unrelated row's
     // suffix and rebuilding its HDS prefix when one archive finishes.
-    return this.busy && !this.importingLocalArchive
+    return (this.busy && !this.importingLocalArchive) || this.batch.action !== undefined
   }
 
   private async fetchIndex(): Promise<void> {
@@ -1924,6 +2194,7 @@ export struct SourcePackageManagerPage {
   }
 
   private togglePackage(id: string): void {
+    if (this.batch.action !== undefined) return
     const source = this.packages.find((item: InstalledSourcePackage): boolean => item.id === id)
     if (source === undefined) {
       this.statusText = t('source_pkg_unavailable')
@@ -1939,7 +2210,7 @@ export struct SourcePackageManagerPage {
   }
 
   private async removePackage(source: InstalledSourcePackage): Promise<void> {
-    if (this.busy || this.localImport.busy) {
+    if (this.busy || this.localImport.busy || this.batch.action !== undefined) {
       return
     }
     this.busy = true
@@ -1960,7 +2231,7 @@ export struct SourcePackageManagerPage {
   }
 
   private confirmRemovePackage(source: InstalledSourcePackage): void {
-    if (this.busy || this.localImport.busy) {
+    if (this.busy || this.localImport.busy || this.batch.action !== undefined) {
       return
     }
     this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
@@ -2338,6 +2609,7 @@ export struct SourcePackageManagerPage {
       title: this.indexDisplayName(params.entry),
       subtitle: this.indexVersionText(params.entry) + (sourceLanguageName(params.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.entry.lang) : ''),
       subtitleMaxLines: 1,
+      selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.entry.id) : undefined,
       subtitleContentRating: params.entry.nsfw,
       hasSourceIdentityPrefix: true,
       sourceIdentityIconState: this.indexIconStates[params.entry.id],
@@ -2346,6 +2618,10 @@ export struct SourcePackageManagerPage {
       prefixPaddingRight: ThemeConstants.SPACE_SM,
       showChevron: false,
       action: this.recoverySourceId.length === 0 ? (): void => {
+        if (this.chrome.selecting) {
+          this.toggleSourceSelection([params.entry.id])
+          return
+        }
         // Read the selected catalog record directly. Opening the sheet does
         // not download or load the source package.
         this.getUIContext().getFocusController().clearFocus()
@@ -2500,6 +2776,7 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
+      selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.card.id) : undefined,
       subtitle: params.card.update === undefined ? this.packageListMetaText(params.card.installed!)
         : this.indexVersionText(params.card.update.entry) + (sourceLanguageName(params.card.update.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.card.update.entry.lang) : ''),
       updateAvailable: params.card.update !== undefined,
@@ -2510,7 +2787,10 @@ export struct SourcePackageManagerPage {
       onUpdate: (selected: InstalledSourcePackage): void => {
         if (params.card.update !== undefined) void this.updateInstalledPackage(selected, params.card.update)
       },
-      onOpen: (selected: InstalledSourcePackage): void => { this.openSourceSheet(selected) },
+      onOpen: (selected: InstalledSourcePackage): void => {
+        if (this.chrome.selecting) this.toggleSourceSelection([selected.id])
+        else this.openSourceSheet(selected)
+      },
     })
   }
 
@@ -2838,11 +3118,17 @@ export struct SourcePackageManagerPage {
 
   @Builder
   private ManagerCard(params: SourceManagerCardParams) {
-    if (params.card.offer !== undefined) {
-      this.RemoteIndexCard({ entry: params.card.offer! })
-    } else {
-      this.PackageCard({ card: params.card })
+    Column() {
+      if (params.card.offer !== undefined) {
+        this.RemoteIndexCard({ entry: params.card.offer! })
+      } else {
+        this.PackageCard({ card: params.card })
+      }
     }
+    .width('100%')
+    .gesture(LongPressGesture({ repeat: false }).onAction((): void => {
+      this.beginSourceSelection(params.card.id)
+    }))
   }
 
   @Builder
@@ -2885,14 +3171,27 @@ export struct SourcePackageManagerPage {
     ListItem() {
       if (row.item.title !== undefined) {
         Column() {
-          SectionHeader({ title: `${row.item.title!} (${row.item.count})`,
-            actionLabel: row.item.updateHeader ? t('source_pkg_update_all') : undefined,
-            action: (): void => { void this.updateAllAvailablePackages() },
-            expanded: row.item.language === undefined ? undefined : this.managerLanguageExpanded(row.item.language, available),
-            onToggle: (bottom?: number): void => {
-              const language = row.item.language
-              if (language !== undefined) this.toggleManagerLanguage(row.item.section, language, available, row.item.count, bottom)
-            } })
+          Row() {
+            SectionHeader({ title: `${row.item.title!} (${row.item.count})`,
+              actionLabel: row.item.updateHeader && !this.chrome.selecting ? t('source_pkg_update_all') : undefined,
+              action: (): void => { void this.updateAllAvailablePackages() },
+              expanded: row.item.language === undefined ? undefined : this.managerLanguageExpanded(row.item.language, available),
+              onToggle: (bottom?: number): void => {
+                const language = row.item.language
+                if (language !== undefined) this.toggleManagerLanguage(row.item.section, language, available, row.item.count, bottom)
+              } })
+              .layoutWeight(1)
+            if (this.chrome.selecting && row.item.sourceIds !== undefined) {
+              Checkbox()
+                .select(this.allSourceIdsSelected(row.item.sourceIds!))
+                .selectedColor(ThemeConstants.BRAND_PRIMARY)
+                .accessibilityText(row.item.title!)
+                // ArkUI also emits onChange for declarative select updates.
+                // Only user input may toggle the group, including after select-all.
+                .onClick((): void => { this.toggleSourceSelection(row.item.sourceIds!) })
+            }
+          }
+          .width('100%')
           // Grow the existing header item. Inserting virtual rows up front can
           // evict following groups before the first card has been revealed.
           if (row.item.disclosureRows !== undefined) {
@@ -3007,7 +3306,7 @@ export struct SourcePackageManagerPage {
       },
       pinnedOverlayHeight: this.initialSettingsSourceId.length === 0 ? SOURCE_MANAGER_SECTIONS_HEIGHT : 0,
       listSpace: ThemeConstants.SPACE_MD,
-      bottomPadding: ThemeConstants.SPACE_XL,
+      bottomPadding: ThemeConstants.SPACE_XL + (this.showsBatchBar() ? SELECTION_TOOLBAR_CLEARANCE : 0),
       onRefresh: async (): Promise<void> => { await this.checkInstalledUpdates() },
     }) {
       if (this.recoverySourceId.length > 0) {
@@ -3020,9 +3319,76 @@ export struct SourcePackageManagerPage {
     }
   }
 
+  private showsBatchBar(): boolean {
+    return this.recoverySourceId.length === 0 && this.initialSettingsSourceId.length === 0 &&
+      this.chrome.section !== 'plugins' && (this.chrome.selecting || this.batch.action !== undefined)
+  }
+
+  private batchToolbarAction(action: SourcePackageBatchAction, icon: Resource): KomaSelectionToolbarAction {
+    const label = this.batchActionLabel(action)
+    const count = this.chrome.selecting ? this.selectedBatchTargets(action).length : 0
+    return { id: 'source-manager-batch-' + action, icon, label,
+      accessibilityText: tf('source_pkg_batch_action_count', label, count),
+      enabled: count > 0 && !this.busy && !this.localImport.busy,
+      onClick: (): void => { this.requestSelectedBatch(action) } }
+  }
+
+  @Computed
+  private get batchToolbarActions(): KomaSelectionToolbarAction[] {
+    return this.chrome.section === 'available'
+      ? [this.batchToolbarAction('install', $r('sys.symbol.arrow_down_to_line'))]
+      : [
+        this.batchToolbarAction('update', $r('sys.symbol.arrow_clockwise')),
+        this.batchToolbarAction('enable', $r('sys.symbol.checkmark_circle')),
+        this.batchToolbarAction('disable', $r('sys.symbol.nosign')),
+        this.batchToolbarAction('delete', $r('sys.symbol.trash')),
+      ]
+  }
+
+  @Computed
+  private get batchProgressText(): string {
+    return this.batch.action === undefined ? '' : tf('source_pkg_batch_progress', this.batchActionLabel(this.batch.action),
+      this.batch.completed, this.batch.total)
+  }
+
+  @Builder
+  private BatchResultSheet() {
+    if (this.batch.result !== undefined) {
+      KomaModalScaffold({
+        title: t('source_pkg_batch_result'),
+        subtitle: tf('source_pkg_batch_summary', this.batch.result!.succeeded,
+          this.batch.result!.failures.length, this.batch.result!.skipped),
+        onClose: (): void => { this.batchResultShown = false },
+      }) {
+        if (this.batch.result!.refreshFailed) {
+          ListItem() {
+            Text(t('source_pkg_committed_refresh_failed'))
+              .fontSize(ThemeConstants.FONT_SIZE_BODY)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+          }
+        }
+        if (this.batch.result!.failures.length > 0) {
+          ListItem() {
+            Button(t('source_pkg_batch_retry_failed'))
+              .enabled(this.batch.action === undefined)
+              .onClick((): void => {
+                this.retryBatchAfterDismiss = true
+                this.batchResultShown = false
+              })
+          }
+          ForEach(this.batch.result!.failures, (failure: SourcePackageBatchFailure) => {
+            ListItem() {
+              ConciseListRow({ title: failure.name, subtitle: failure.reason, showChevron: false })
+            }
+          }, (failure: SourcePackageBatchFailure): string => failure.id)
+        }
+      }
+    }
+  }
+
   build() {
     if (this.languageState.effectiveLocale.length >= 0) {
-      Stack() {
+      Stack({ alignContent: Alignment.Bottom }) {
         Column() {
           this.SourcePackageList(false)
         }
@@ -3038,6 +3404,20 @@ export struct SourcePackageManagerPage {
           ImagePluginsPage({ pinnedOverlayHeight: SOURCE_MANAGER_SECTIONS_HEIGHT, embedded: this.inModal })
             .visibility(this.chrome.section === 'plugins' ? Visibility.Visible : Visibility.Hidden)
         }
+        if (this.showsBatchBar()) {
+          KomaSelectionToolbar({ actions: this.batchToolbarActions, progressText: this.batchProgressText,
+            bottomInset: this.inModal ? 0 : this.managerSafeArea.bottomAvoidHeight })
+        }
+        Column() {}.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+          .bindSheet($$this.batchResultShown, this.BatchResultSheet, komaSheetOptions({
+            detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+            enableFloatingDragBar: true,
+            onDisappear: (): void => {
+              const retry = this.retryBatchAfterDismiss
+              this.retryBatchAfterDismiss = false
+              if (retry && this.settingsRouteActive) this.retrySourceBatch()
+            },
+          }))
         Column() {
         }
         .width('100%')

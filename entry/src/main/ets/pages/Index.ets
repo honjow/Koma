@@ -13,6 +13,7 @@ import { ImageRuleStore } from '../model/ImageRuleStore'
 import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { SourceCatalogSectionsBuilder, SourceCatalogSectionsParams, SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
+import { connectSourcePackageBatch, SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { ImagePluginsRequest } from '../model/ImagePluginManagement'
 import { ReaderPreferencesStore } from '../model/ReaderPreferencesStore'
 import { LibraryUpdatesPage } from './LibraryUpdatesPage'
@@ -218,6 +219,7 @@ import {
   removeComicAndPersistLibraryStore,
   removeComicsAndPersistLibraryStore,
   retainLibrarySourceNameAndPersist,
+  retainLibrarySourceNamesAndPersist,
   upsertComicAndPersistLibraryStore,
   upsertLocalLibraryFolderScanAndPersistLibraryStore,
   upsertLocalLibraryFolderRescanAndPersistLibraryStore,
@@ -487,6 +489,7 @@ struct Index {
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private localSourceImport: SourcePackageLocalImport = appSourcePackageLocalImport
   private defaultSourceManagerChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
+  @Local private sourcePackageBatch: SourcePackageBatchState = connectSourcePackageBatch()
   private sourceManagerSectionContents: Map<SourceCatalogPageChrome, ComponentContent<SourceCatalogSectionsParams>> = new Map()
   private catalogSearchContents: Map<SourceCatalogPageChrome, ComponentContent<SourceCatalogPageChrome>> = new Map()
   private catalogHeaderActions?: ComponentContent<SourceCatalogHeaderActionsParams>
@@ -567,10 +570,15 @@ struct Index {
 
   private sourceManagerTitleBarOptions(param?: SourcePackageManagerRouteParam, stack: NavPathStack = this.appPathStack): Record<string, Object> {
     // Flat actions use HDS's native overflow; only Filter remains exposed.
-    const options = this.navDestTitleBarOpts(AppStrings.get('route_source_package_manager_title'))
-    if ((param?.settingsSourceId.length ?? 0) > 0) return options
     const chrome = this.sourceManagerChrome(param)
+    const recovery = (param?.recoverySourceId?.length ?? 0) > 0
+    const options = this.navDestTitleBarOpts(chrome.selecting
+      ? AppStrings.format('source_pkg_selected_count', chrome.selectedSourceIds.size)
+      : AppStrings.get('route_source_package_manager_title'))
+    if ((param?.settingsSourceId.length ?? 0) > 0) return options
     const content = options['content'] as Record<string, Object>
+    // HDS retains a previously supplied custom back icon unless it is reset.
+    content['backIcon'] = {} as Record<string, Object>
     content['bottomBuilder'] = { 'builderComponent': this.sourceManagerSectionContent(chrome, (param?.recoverySourceId?.length ?? 0) > 0),
       'height': SOURCE_MANAGER_SECTIONS_HEIGHT,
       'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
@@ -592,9 +600,31 @@ struct Index {
       'icon': chrome.searchExpanded ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
       'componentId': 'source-catalog-manager-search',
       'action': (): void => { this.toggleManagerCatalogSearch(chrome) } }
-    const items: Record<string, Object>[] = (param?.recoverySourceId?.length ?? 0) > 0 ?
+    if (chrome.selecting) {
+      const close: Record<string, Object> = { 'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'),
+        'action': (): void => { chrome.exitSourceSelection() } }
+      content['backIcon'] = close
+      const selectAll: Record<string, Object> = { 'label': AppStrings.get(chrome.allSourcesSelected
+        ? 'chapter_list_menu_deselect_all_filtered' : 'chapter_list_menu_select_all_filtered'),
+        'icon': chrome.allSourcesSelected ? $r('sys.symbol.square') : $r('sys.symbol.checkmark_square'),
+        'action': (): void => { chrome.request('selectAll') } }
+      const selectionItems: Record<string, Object>[] = [{ 'content': selectAll }, { 'content': search }, filterItem]
+      content['menu'] = { 'value': selectionItems, 'maxCount': 3 } as Record<string, Object>
+      return options
+    }
+    const items: Record<string, Object>[] = recovery ?
       [filterItem, localItem, subscriptionsItem] : [{ 'content': search }, filterItem, localItem, subscriptionsItem]
-    content['menu'] = { 'value': items, 'maxCount': (param?.recoverySourceId?.length ?? 0) > 0 ? 2 : 3 } as Record<string, Object>
+    if (!recovery) {
+      const select: Record<string, Object> = { 'label': AppStrings.get('common_select'),
+        'icon': $r('sys.symbol.checkmark_square'), 'action': (): void => { chrome.request('select') } }
+      items.splice(2, 0, { 'content': select })
+      if (this.sourcePackageBatch.result !== undefined) {
+        const result: Record<string, Object> = { 'label': AppStrings.get('source_pkg_batch_result'),
+          'action': (): void => { chrome.request('batchResult') } }
+        items.push({ 'content': result })
+      }
+    }
+    content['menu'] = { 'value': items, 'maxCount': recovery ? 2 : 3 } as Record<string, Object>
     return options
   }
 
@@ -4978,6 +5008,13 @@ struct Index {
                 this.refreshLibrarySnapshot()
               }
             },
+            onBeforeBatchRemove: (sourceNames: Map<string, string>): void => {
+              const persistence = this.ensureLibraryPersistenceService()
+              if (persistence === undefined) throw new Error('library_persistence_unavailable')
+              if (retainLibrarySourceNamesAndPersist(this.libraryStore, persistence, sourceNames)) {
+                this.refreshLibrarySnapshot()
+              }
+            },
           })
         }
       }
@@ -4986,7 +5023,8 @@ struct Index {
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.sourceManagerTitleBarOptions(param as SourcePackageManagerRouteParam | undefined, stack)))
       .dynamicHideTitleBar({
-        hideTitleArea: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).searchExpanded,
+        hideTitleArea: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).searchExpanded &&
+          !this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).selecting,
         hideBottomBuilder: false,
         hideStatusBar: false,
         mode: HideMode.SCROLL_UP,
@@ -4995,6 +5033,7 @@ struct Index {
         this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).availableScroller])
       .onBackPressed((): boolean => {
         const chrome = this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined)
+        if (chrome.selecting) { chrome.exitSourceSelection(); return true }
         if (!chrome.searchExpanded) return false
         this.toggleManagerCatalogSearch(chrome)
         return true

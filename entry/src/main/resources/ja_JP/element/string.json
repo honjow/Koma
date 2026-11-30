@@ -4502,6 +4502,7 @@
       "name": "chapter_list_menu_download_incomplete",
       "value": "ダウンロード未完了の話があります"
     },
+    { "name": "chapter_list_selection_download", "value": "保存" },
     {
       "name": "chapter_list_menu_mark_read",
       "value": "既読にする"
@@ -6370,6 +6371,22 @@
       "name": "source_pkg_batch_no_updates",
       "value": "ソースの更新はありません"
     },
+    { "name": "source_pkg_selected_count", "value": "%s 件を選択中" },
+    { "name": "source_pkg_batch_result", "value": "一括操作の結果" },
+    { "name": "source_pkg_batch_action_count", "value": "%s（%s）" },
+    { "name": "source_pkg_batch_progress", "value": "%s · %s/%s" },
+    { "name": "source_pkg_batch_delete_title", "value": "%s 件のソースを削除しますか？" },
+    { "name": "source_pkg_batch_delete_message", "value": "ソースの設定とログイン情報は削除されます。本棚、閲覧履歴、ダウンロードは残ります。" },
+    { "name": "source_pkg_batch_summary", "value": "成功 %s 件 · 失敗 %s 件 · スキップ %s 件" },
+    { "name": "source_pkg_batch_retry_failed", "value": "失敗した項目を再試行" },
+    { "name": "source_pkg_batch_no_targets", "value": "操作できるソースがありません" },
+    { "name": "source_pkg_batch_success_install", "value": "%s 件のソースをインストールしました" },
+    { "name": "source_pkg_batch_success_update", "value": "%s 件のソースを更新しました" },
+    { "name": "source_pkg_batch_success_enable", "value": "%s 件のソースを有効にしました" },
+    { "name": "source_pkg_batch_success_disable", "value": "%s 件のソースを無効にしました" },
+    { "name": "source_pkg_batch_success_delete", "value": "%s 件のソースを削除しました" },
+    { "name": "source_pkg_batch_skipped", "value": "%s 件をスキップ" },
+    { "name": "source_pkg_batch_more_sources", "value": "ほか %s 件" },
     {
       "name": "source_pkg_batch_install_running",
       "value": "%s ソースをインストール中..."

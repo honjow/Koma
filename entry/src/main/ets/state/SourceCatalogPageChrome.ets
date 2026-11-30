@@ -1,6 +1,6 @@
 import { SearchRouteChromeState } from './SearchRouteChromeState'
 
-export type SourceCatalogPageAction = 'filters' | 'addSubscription' | 'import'
+export type SourceCatalogPageAction = 'filters' | 'addSubscription' | 'import' | 'select' | 'selectAll' | 'batchResult'
 export type SourceCatalogSection = 'sources' | 'available' | 'plugins'
 
 @ObservedV2
@@ -16,11 +16,15 @@ export class SourceCatalogPageChrome {
   @Trace searchHeight: number = 0
   @Trace searchFocus: boolean = false
   @Trace searchAnimating: boolean = false
+  @Trace selecting: boolean = false
+  @Trace selectedSourceIds: Set<string> = new Set<string>()
+  @Trace allSourcesSelected: boolean = false
   readonly search: SearchRouteChromeState = new SearchRouteChromeState(false)
   searchTransitionId: number = 0
   action: SourceCatalogPageAction = 'filters'
   selectSection(section: SourceCatalogSection): void {
     if (section === this.section) return
+    this.exitSourceSelection()
     this.searchTransitionId += 1
     this.closeSearch()
     this.searchVisible = false
@@ -32,6 +36,12 @@ export class SourceCatalogPageChrome {
   }
   openSearch(): void { this.searchExpanded = true; this.searchVisible = true }
   closeSearch(): void { this.search.updateQuery(''); this.searchFocus = false; this.searchExpanded = false }
+  exitSourceSelection(): void {
+    if (!this.selecting) return
+    this.selecting = false
+    this.selectedSourceIds = new Set<string>()
+    this.allSourcesSelected = false
+  }
   request(action: SourceCatalogPageAction): void {
     this.action = action
     this.requestId += 1

@@ -19,7 +19,7 @@ function subject(file, owner, methods, globals) {
   vm.runInNewContext(ts.transpileModule(`export class Subject {${body}}`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports, console, sourceSettingsDescriptorsCurrent: () => true, ...globals })
-  return Object.assign(new exports.Subject(), {catalogFilters:{rating:'all'},chrome:{search:{query:''}},localImport:{busy:false},packages:[],indexEntries:[],managerCache:{retireCheck(){},rememberSavedIndex(){},recordInstalledPackage(){}}})
+  return Object.assign(new exports.Subject(), {catalogFilters:{rating:'all'},chrome:{search:{query:''}},localImport:{busy:false},batch:{},packages:[],indexEntries:[],managerCache:{retireCheck(){},rememberSavedIndex(){},recordInstalledPackage(){}}})
 }
 function productionModule(file, bindings = {}, names) {
   let source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -276,6 +276,96 @@ function packageManager(packages, indexEntries, packageUpdateStatuses = []) {
 }
 const installed = (id, version, enabled = true) => ({ id, name: id, version, enabled, lang: 'zh', icon: 'file://installed.png' })
 const indexed = (id, version) => ({ ...entry(id), version })
+
+test('bulk source disable persists once and failed persistence keeps the old enabled state', () => {
+  const sources = new Map(['A', 'B'].map(sourceId => [sourceId, { sourceId, enabled: true }]))
+  const revoked = []
+  let writes = 0
+  let published = 0
+  let failWrite = false
+  const { setSourcesEnabled } = productionModule('sourceRuntime/SourceRuntimeAppRegistry.ets', {
+    ...globals,
+    appSourceRuntimeRegistry: { lookup: id => ({ entry: sources.get(id) }) },
+    persistInstalledSources: () => {
+      writes++
+      if (failWrite) throw new Error('failed to write')
+    },
+    appSourceWebSessionStore: { revoke: id => revoked.push(id) },
+    SourceRuntimeStateBridge: { notifyChanged: () => { published++ } },
+  }, ['setSourcesEnabled'])
+  assert.deepEqual([...setSourcesEnabled({}, ['A', 'B', 'A'], false).changed], ['A', 'B'])
+  assert.equal(writes, 1)
+  assert.equal(published, 1)
+  assert.deepEqual(revoked, ['A', 'B'])
+  failWrite = true
+  assert.deepEqual([...setSourcesEnabled({}, ['A', 'B'], true).failed], ['A', 'B'])
+  assert.deepEqual([...sources.values()].map(source => source.enabled), [false, false])
+  assert.equal(writes, 2)
+  assert.equal(published, 1)
+})
+
+test('selected installs retain individual failures and publish successful rows together', async () => {
+  const live = new Map([['C', installed('C', '1')]])
+  const writes = []
+  const manager = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage', [
+    'runSourceBatch', 'batchTargetName', 'retrySourceBatch', 'isBatchEligible',
+  ], { ...globals, getInstalledSourcePackage: id => live.get(id), isSourcePackageMinAppVersionSatisfied: () => true })
+  const offers = ['A', 'B', 'C'].map(id => indexed(id, '1'))
+  Object.assign(manager, {
+    chrome: new SourceCatalogPageChrome(),
+    context: () => ({}),
+    packageInstallPending: () => false,
+    indexEntries: offers,
+    sourceIndexUrl: 'https://source.test/index.json',
+    indexDisplayName: offer => offer.name,
+    sourceReasonText: reason => reason,
+    managerCache: { recordPackageChanges: (changed, removed) => writes.push([changed, removed]) },
+    sourceIndexService: { installPackage: async (_url, offer) => {
+      if (offer.id === 'B') return { ok: false, reasonCode: 'network_error' }
+      live.set(offer.id, installed(offer.id, offer.version))
+      return { ok: true }
+    } },
+  })
+  await manager.runSourceBatch('install', offers.map(offer => ({ id: offer.id, offer })), 3)
+  const result = manager.batch.result
+  assert.equal(result.succeeded, 1)
+  assert.equal(result.skipped, 1)
+  assert.deepEqual([...result.failures].map(failure => [failure.id, failure.reason]), [['B', 'network_error']])
+  assert.equal(manager.batch.action, undefined)
+  assert.deepEqual(writes.map(([changed]) => [...changed].map(source => source.id)), [['A']])
+  const retried = []
+  manager.requestBatch = (action, targets, selected) => {
+    retried.push([action, [...targets].map(card => card.id), selected])
+  }
+  manager.retrySourceBatch()
+  assert.deepEqual(retried, [['install', ['B'], 1]])
+})
+test('selected updates use each offer repository and skip a source that was already updated', async () => {
+  const live = new Map([['A', installed('A', '1.0', false)], ['B', installed('B', '2.0')], ['C', installed('C', '1.0')]])
+  const calls = []
+  const manager = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage', [
+    'runSourceBatch', 'batchTargetName', 'updateAvailableFor', 'compareVersion', 'needsPackageIdentityIconRepair',
+    'entryDeclaresPackageIcon',
+  ], { ...globals, getInstalledSourcePackage: id => live.get(id) })
+  Object.assign(manager, {
+    chrome: new SourceCatalogPageChrome(),
+    packageInstallPending: () => false,
+    sourceIndexUrl: 'https://default.test/index.json',
+    managerCache: { recordPackageChanges() {} },
+    sourceIndexService: { installPackage: async (url, offer, preserveSession) => {
+      calls.push([url, offer.id, preserveSession])
+      live.set(offer.id, installed(offer.id, offer.version, live.get(offer.id).enabled))
+      return { ok: true }
+    } },
+  })
+  const targets = ['A', 'B', 'C'].map(id => ({ id, installed: installed(id, '1.0'),
+    update: { entry: indexed(id, '2.0'), indexUrl: `https://${id.toLowerCase()}.test/index.json` } }))
+  await manager.runSourceBatch('update', targets, targets.length)
+  assert.deepEqual(calls, [['https://a.test/index.json', 'A', true], ['https://c.test/index.json', 'C', true]])
+  assert.equal(manager.batch.result.succeeded, 2)
+  assert.equal(manager.batch.result.skipped, 1)
+  assert.equal(live.get('A').enabled, false)
+})
 test('source search matches localized and canonical names and source ID', () => {
   const match=presentation.sourceMatchesCatalogSearch
   assert.equal(match('  mixed   CASE  ','Mixed Case','Canonical',{zh:'漫画源'},'com.example'),true)

@@ -1,5 +1,5 @@
 import { RouterHelper } from '../common/RouterHelper'
-import { vibrator } from '@kit.SensorServiceKit'
+import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { komaContextMenuOptions, komaMenuOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
@@ -22,8 +22,6 @@ import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 export { ChapterReadFilter } from '../model/ChapterListPreferencesStore'
 
 const CHAPTER_MENU_HOLD_MS: number = 380
-const CHAPTER_MENU_HAPTIC_INTENSITY: number = 25
-const CHAPTER_MENU_HAPTIC_FALLBACK_MS: number = 8
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -807,15 +805,7 @@ export struct ChapterListSection {
   private openChapterMenuFromLongPress(chapterId: string): void {
     if (this.readStateMenuChapterId.length > 0) return
     this.readStateMenuChapterId = chapterId
-    try {
-      if (vibrator.isHdHapticSupported()) {
-        void vibrator.startVibration({ type: 'preset', effectId: vibrator.HapticFeedback.EFFECT_SOFT,
-          count: 1, intensity: CHAPTER_MENU_HAPTIC_INTENSITY }, { usage: 'physicalFeedback' }).catch(() => {})
-      } else {
-        void vibrator.startVibration({ type: 'time', duration: CHAPTER_MENU_HAPTIC_FALLBACK_MS },
-          { usage: 'physicalFeedback' }).catch(() => {})
-      }
-    } catch (_error) {}
+    playLongPressHaptic()
   }
 
   @Builder
