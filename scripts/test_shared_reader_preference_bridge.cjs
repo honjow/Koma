@@ -27,12 +27,41 @@ new Function('exports', 'require', output)(exportsBridge, name => {
 })
 const { KomaReaderPreferenceBridge } = exportsBridge
 
+const presetExports = {}
+new Function('exports', ts.transpileModule(
+  storeAst.statements.find(node => node.name?.text === 'normalizeReaderTapZonePreset').getText(storeAst),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(presetExports)
+const geometryExports = {}
+const geometry = fs.readFileSync(path.resolve(__dirname, '../entry/src/main/ets/model/ReaderTapZoneGeometry.ets'), 'utf8')
+new Function('exports', ts.transpileModule(geometry, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText)(geometryExports)
+const { readerTapZoneRegions, resolveReaderTapZoneAction } = geometryExports
+const menuOnly = presetExports.normalizeReaderTapZonePreset(JSON.parse(JSON.stringify('menu_only')))
+assert.equal(menuOnly, 'menu_only')
+assert.equal(presetExports.normalizeReaderTapZonePreset('unknown'), 'right_left')
+for (const invert of ['none', 'horizontal', 'vertical', 'both']) {
+  assert.deepEqual(readerTapZoneRegions(menuOnly, invert), [
+    { action: 'menu', left: 1 / 3, top: 0, right: 2 / 3, bottom: 1 },
+  ])
+  for (const y of [0, 50, 100]) {
+    for (const [x, action] of [[0, 'none'], [99, 'none'], [100, 'menu'], [150, 'menu'],
+      [199, 'menu'], [200, 'none'], [300, 'none']]) {
+      assert.equal(resolveReaderTapZoneAction(menuOnly, invert, x, y, 300, 100), action)
+    }
+  }
+}
+assert.equal(resolveReaderTapZoneAction(menuOnly, 'none', 0, 0, 0, 100), 'none')
+assert.equal(resolveReaderTapZoneAction('right_left', 'none', 10, 50, 300, 100), 'left')
+assert.equal(resolveReaderTapZoneAction('right_left', 'horizontal', 10, 50, 300, 100), 'right')
+assert.deepEqual(readerTapZoneRegions('wide_edges', 'none'), readerTapZoneRegions('edge', 'none'))
+
 const base = {
   pageMode: 'single_page', readingDirection: ReadingDirection.LEFT_TO_RIGHT,
   themeMode: 'dark', backgroundMode: 'gray', showProgressControls: false,
   keepScreenAwake: false, fullscreen: false, imageFitMode: 'fit_height', imageScalingQuality: 'high',
   showPageNumber: false, pageTurnAnimation: false, autoPageSeconds: 9, preloadPages: 4, preloadWifiOnly: true,
-  spreadLayoutMode: 'joined', columnMode: 'odd_left', tapZonePreset: 'kindle', tapZoneInvert: 'both',
+  spreadLayoutMode: 'joined', columnMode: 'odd_left', tapZonePreset: menuOnly, tapZoneInvert: 'both',
   pageGapMode: 'wide', trimPageMarginsEnabled: false, cropStrength: 'strong', superResolutionEnabled: true, superResolutionModel: 'waifu2xPhotoNoise0_2x',
   superResolutionBackend: 'auto', superResolutionMaxHeight: 2000, wideImageMode: 'rotate_wide_pages',
   volumeKeyNavigationEnabled: true, volumeKeyBehavior: 'up_next_down_previous',

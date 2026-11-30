@@ -2796,6 +2796,7 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('reader_tap_zone_right_left'), this.readerTapZonePreset === 'right_left', () => { this.saveReaderTapZonePreset('right_left') })
         this.SelectionMenuItem(select, s('reader_tap_zone_l_shaped'), this.readerTapZonePreset === 'l_shaped', () => { this.saveReaderTapZonePreset('l_shaped') })
         this.SelectionMenuItem(select, s('reader_tap_zone_kindle'), this.readerTapZonePreset === 'kindle', () => { this.saveReaderTapZonePreset('kindle') })
+        this.SelectionMenuItem(select, getReaderTapZonePresetLabel('menu_only'), this.readerTapZonePreset === 'menu_only', () => { this.saveReaderTapZonePreset('menu_only') })
       } else if (row.key === 'reader-tap-zone-invert') {
         this.SelectionMenuItem(select, s('reader_tap_zone_invert_none'), this.readerTapZoneInvert === 'none', () => { this.saveReaderTapZoneInvert('none') })
         this.SelectionMenuItem(select, s('reader_tap_zone_invert_horizontal'), this.readerTapZoneInvert === 'horizontal', () => { this.saveReaderTapZoneInvert('horizontal') })
@@ -2984,6 +2985,7 @@ export struct SettingsPage {
         ConciseListRow({
           title: this.rowTitle(row),
           subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
+            : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
             : row.key === 'detail-transition' || row.key === 'detail-entry-mode' ? this.rowBaseDetail(row) : '',
           trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
