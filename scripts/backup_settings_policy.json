@@ -70,8 +70,8 @@
   },
   "deviceOnly": {
     "navigation/MangaDetailEntryPerformance.ets": [
-      "v1.seamless",
-      "v1.coverExpand"
+      "v2.seamless",
+      "v2.coverExpand"
     ],
     "model/AppearancePreferencesStore.ets": [
       "appearance.showResumeMiniBar"

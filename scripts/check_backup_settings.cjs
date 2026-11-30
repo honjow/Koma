@@ -74,25 +74,51 @@ function preferenceInventory() {
     visit(source)
   }
 
-  function resolveKeys(node, stack = new Set()) {
+  function resolveKeys(node, stack = new Set(), bindings = new Map()) {
     if (!node || stack.has(node)) return { keys: [], unknown: true }
     if (ts.isStringLiteralLike(node)) return { keys: [node.text], unknown: false }
+    if (ts.isNumericLiteral(node)) return { keys: [node.text], unknown: false }
     const next = new Set(stack).add(node)
-    if (ts.isElementAccessExpression(node)) return resolveKeys(node.expression, next)
+    if (ts.isElementAccessExpression(node)) return resolveKeys(node.expression, next, bindings)
     if (ts.isArrayLiteralExpression(node)) {
-      const results = node.elements.map(item => resolveKeys(item, next))
+      const results = node.elements.map(item => resolveKeys(item, next, bindings))
       return { keys: results.flatMap(result => result.keys), unknown: results.some(result => result.unknown) }
+    }
+    if (ts.isPropertyAccessExpression(node)) {
+      const declaration = checker.getSymbolAtLocation(node.name)?.valueDeclaration
+      if (declaration && ts.isEnumMember(declaration)) return resolveKeys(declaration.initializer, next, bindings)
+    }
+    if (ts.isTemplateExpression(node)) {
+      let keys = [node.head.text]
+      for (const span of node.templateSpans) {
+        const value = resolveKeys(span.expression, next, bindings)
+        if (value.unknown) return { keys: [], unknown: true }
+        keys = keys.flatMap(prefix => value.keys.map(key => prefix + key + span.literal.text))
+      }
+      return { keys, unknown: false }
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'map') {
+      const [callback] = node.arguments
+      if (callback && ts.isArrowFunction(callback) && callback.parameters.length === 1 && !ts.isBlock(callback.body)) {
+        const parameter = checker.getSymbolAtLocation(callback.parameters[0].name)
+        if (parameter) {
+          // Keep finite, computed preference key lists subject to the normal inventory check.
+          const input = resolveKeys(node.expression.expression, next, bindings)
+          if (!input.unknown) return resolveKeys(callback.body, next, new Map(bindings).set(parameter, input))
+        }
+      }
     }
     if (!ts.isIdentifier(node)) return { keys: [], unknown: true }
     let symbol = checker.getSymbolAtLocation(node)
     if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
+    if (bindings.has(symbol)) return bindings.get(symbol)
     const declaration = symbol?.valueDeclaration
-    if (declaration && ts.isVariableDeclaration(declaration)) return resolveKeys(declaration.initializer, next)
+    if (declaration && ts.isVariableDeclaration(declaration)) return resolveKeys(declaration.initializer, next, bindings)
     if (declaration && ts.isParameter(declaration)) {
       const owner = declaration.parent
       const index = owner.parameters.indexOf(declaration)
       const argumentsFound = (argumentsByDeclaration.get(owner) ?? [])
-        .map(site => resolveKeys(site.node.arguments[index], next))
+        .map(site => resolveKeys(site.node.arguments[index], next, bindings))
       return { keys: argumentsFound.flatMap(result => result.keys),
         unknown: argumentsFound.length === 0 || argumentsFound.some(result => result.unknown) }
     }
