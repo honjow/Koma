@@ -111,15 +111,16 @@ const LIBRARY_FILTER_CATEGORY_KEY: string = 'library.filter.category'
 const LIBRARY_FILTER_AVAILABILITY_KEY: string = 'library.filter.availability'
 const LIBRARY_FILTER_METADATA_STATUS_KEY: string = 'library.filter.metadataStatus'
 
-const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
+// Defaults apply when there is no saved choice. Keep explicit layouts and badge settings on upgrade and restore.
+export const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   sortBy: 'lastRead',
   sortDirection: 'desc',
   sortConfigured: false,
-  layoutMode: 'simple',
+  layoutMode: 'modern',
   viewMode: 'grid',
   listDensity: 'standard',
   gridSpacing: 'standard',
-  showBadges: true,
+  showBadges: false,
   showChapterCount: false,
   showContinueReadingCard: true,
   source: 'all',
@@ -159,7 +160,7 @@ function normalizeGridColumnWidth(value: number): number {
 }
 
 function normalizeShowBadges(value: boolean): boolean {
-  return value === false ? false : true
+  return value === true
 }
 
 export function libraryServerSourceFilter(serverId: string): LibraryServerSourceFilter {
@@ -289,6 +290,7 @@ export class LibraryFilterStore {
   private readSnapshot(store: preferences.Preferences): LibraryFilterPreferences {
     const sortBy = normalizeSortBy(store.getSync(LIBRARY_SORT_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.sortBy) as string)
     const sortDirection = librarySortDirection(sortBy, store.getSync(LIBRARY_SORT_DIRECTION_KEY, '') as string)
+    const layoutMode = store.getSync(LIBRARY_LAYOUT_MODE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode)
     const viewMode = store.getSync(LIBRARY_VIEW_MODE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.viewMode) as string
     const listDensity = store.getSync(LIBRARY_LIST_DENSITY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.listDensity) as string
     const showBadges = store.getSync(LIBRARY_SHOW_BADGES_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges) as boolean
@@ -308,8 +310,8 @@ export class LibraryFilterStore {
       sortBy,
       sortDirection,
       sortConfigured: store.getSync(LIBRARY_SORT_CONFIGURED_KEY, false) === true,
-      layoutMode: store.getSync(LIBRARY_LAYOUT_MODE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode) === 'modern' ?
-        'modern' : 'simple',
+      layoutMode: layoutMode === 'simple' || layoutMode === 'modern' ?
+        layoutMode : DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode,
       viewMode: normalizeViewMode(viewMode),
       listDensity: density,
       gridSpacing: grid.gridSpacing,

@@ -76,6 +76,7 @@ import {
   LibraryFilterPreferences,
   LibraryFilterStore,
   LibraryFilterPreferenceChanges,
+  DEFAULT_LIBRARY_FILTER_PREFERENCES,
   LIBRARY_LAYOUT_MODES,
   LIBRARY_VIEW_MODES,
   LibraryGridSpacing,
@@ -445,10 +446,10 @@ export struct LibraryPage {
   @Local private viewMode: LibraryViewMode = 'grid'
   @Local private listDensity: LibraryListDensity = 'standard'
   @Local private gridSpacing: LibraryGridSpacing = 'standard'
-  @Local private showLibraryBadges: boolean = true
+  @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
   @Local private showLibraryChapterCount: boolean = false
   @Local private showContinueReadingCard: boolean = true
-  @Local private layoutMode: LibraryLayoutMode = 'simple'
+  @Local private layoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
   @Local private filterSource: LibrarySourceFilter = 'all'
   @Local private filterReadState: LibraryReadStateFilter = 'all'
   @Local private filterCategory: LibraryCategoryFilter = 'all'

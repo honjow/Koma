@@ -96,7 +96,7 @@
       "reportedAt": null,
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
-      "result": "简洁为默认；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。",
+      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。",
       "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。",
       "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
       "boundaries": [
@@ -14528,6 +14528,18 @@
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-far.json",
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-search.json",
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-exit.json"
+      ]
+    },
+    {
+      "id": "library-modern-and-category-badge-defaults-20261130",
+      "at": "2026-11-30T12:10:39.953046+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "197 核对现代模式及书架分类徽标",
+      "detail": "用户改定默认现代模式并关闭书架分类徽标。生产偏好读取路径核对缺省值及已保存的简洁模式、开启徽标和紧凑网格。197 签名候选普通书架显示现代布局，设置中的「书架分类徽标」可见且为关闭。保留此前分类切换、滚动及旋转各项验收边界。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png",
+        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/run-metadata.json"
       ]
     },
     {
