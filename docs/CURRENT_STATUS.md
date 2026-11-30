@@ -91,12 +91,14 @@
       "title": "书源管理支持批量安装、更新、启停和删除",
       "priority": "用户直接需求",
       "kind": "verified",
-      "status": "197 已核对批量管理、单栏与双栏、最终工具栏触摸",
+      "status": "197 已核对批量管理与单双栏，237 已复测原生材质和点选",
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户要求在书源管理批量操作，随后反馈全选闪退，并要求使用有背板、图标下带短标签的悬浮工具栏。",
       "result": "长按书源或从更多进入多选。全选以当前搜索和筛选结果为范围，收起语言组保留勾选。首版的程序化分组 Checkbox 更新触发 onChange，分组反复反转导致主线程卡死。修复后只有用户点按才改变分组选择，197 核对全选 116 个书源、取消全选、折叠保留勾选及横屏左右列独立点选。197 经订阅批量安装、停用、启用和删除两个临时源，并将临时 Dynasty Scans 由 0.1.1 更新到 0.1.2。删除用原生确认，成功用系统 Toast。最终工具栏的图标和字号为 22、11，宽高沿用户确认尺寸。原生背板在整个视口绘制，阴影自然淡出。点胶囊边缘计数保持 1，点外部列表变为 2，返回点选变回 1。录像核对删除前按钮与底层行均无按压闪动。 此后的签名包把底栏降低 16 vp，书源管理和章节多选共用底栏。197 在可安装页搜索 Pepper 后验证全选只包含该结果。系统振动服务记录了书源管理与书架首次长按各一次轻振动，书源已处于多选时再次长按无新增记录。",
       "remaining": "实际网络故障后的重试由行为回归覆盖，真机验证使用正常订阅。",
       "evidence": [
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-input/run-metadata.json",
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-material/button-press-frames.jpg",
         ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-source-haptic-readback/run-metadata.json",
         ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/shared-shelf-haptic-readback/run-metadata.json",
         ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-filtered-select-all/filtered-reselected.json",
@@ -108,7 +110,7 @@
         ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-touch-proof/screen.png",
         ".hvigor/outputs/source-batch-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-no-pressed-feedback/summary.json"
       ],
-      "updatedAt": "2026-12-01T00:32:00+08:00"
+      "updatedAt": "2026-12-01T00:59:00+08:00"
     },
     {
       "id": "READER_STATUS_BAR_ADAPTIVE_CONTRAST",
@@ -14467,6 +14469,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "selection-toolbar-immersive-input-237-20261201",
+      "at": "2026-12-01T00:59:00+08:00",
+      "itemId": "SOURCE_MANAGER_BATCH_ACTIONS",
+      "kind": "validation",
+      "title": "237 复测工具栏形变、高光和栏外多选",
+      "detail": "首版在全屏材质容器上拦截触摸，237 复现栏外无法继续选。修复后签名包 5ed84da26428 的书源管理点胶囊留白保持 1 项，点栏外同行和上方行依次增加到 2、3 项，删除确认列出对应三条并取消。共用章节工具栏可滚动，点栏外章节从 0 到 1、2 章，胶囊留白不改变勾选，已读确认显示 2 章并取消。浅色底上白色光感很淡，同设备临时红光包 fb472f8d3e4f 确认彩色光斑出现在胶囊边缘及按钮下，录屏触点圆圈在胶囊外也会出现。诊断长按触发 Buon Dua 停用，已恢复启用并读回。应用保留默认白色光感。",
+      "relatedItems": ["DETAIL_CHAPTER_LIST_ACTIONS"],
+      "evidence": [
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-input/run-metadata.json",
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-material/button-press-frames.jpg",
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-chapter-input/run-metadata.json",
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/color-probe-record/probe-frames.jpg",
+        ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/color-probe-restore-source/manager.json"
+      ]
+    },
     {
       "id": "shared-selection-toolbar-197-20261201",
       "at": "2026-12-01T00:32:00+08:00",
