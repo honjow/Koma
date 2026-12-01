@@ -14546,6 +14546,15 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "settings-card-leading-symbols-197-20261201",
+      "at": "2026-12-01T22:28:04+08:00",
+      "itemId": "SETTINGS_GROUPING_ADVANCED",
+      "kind": "validation",
+      "title": "设置子页按卡片补充前置图标",
+      "detail": "参照 NextE 子页，在外观、书架整理、下载基础设置和书源卡片统一使用无底色的系统图标。197 从设置首页逐张核对图标、标题对齐和右侧控件，并验证强调色菜单和应用图标选择页可以打开。应用图标行的右侧预览可见。签名构建通过。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-row-icons-20261201"
+    },
+    {
       "id": "background-archive-migration-device197-20261201",
       "at": "2026-12-01T21:17:00+08:00",
       "itemId": "LOCAL_READING_REAL_CBZ_20261112",

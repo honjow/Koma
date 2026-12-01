@@ -196,6 +196,7 @@ interface SettingsRow {
   key: string
   titleKey: string
   detailKey: string
+  leadingIcon?: Resource
 }
 
 interface SettingsSection {
@@ -273,16 +274,24 @@ const READER_PAGED_ROW_KEYS: string[] = [
 
 function createSettingsSections(): SettingsSection[] {
   const appearanceRows: SettingsRow[] = [
-    { key: 'theme', titleKey: 'settings_row_theme_title', detailKey: 'settings_row_theme_detail' },
-    { key: 'theme-color', titleKey: 'settings_row_theme_color_title', detailKey: 'settings_row_theme_color_detail' },
-    { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail' },
-    { key: 'detail-transition', titleKey: 'appearance_detail_transition', detailKey: 'appearance_detail_transition_hint' },
-    { key: 'detail-entry-mode', titleKey: 'appearance_detail_entry_mode', detailKey: 'appearance_detail_entry_mode_hint' },
-    { key: 'auto-hide-bottom-bar', titleKey: 'settings_auto_hide_bottom_bar', detailKey: 'settings_auto_hide_bottom_bar_hint' },
-    { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: 'settings_show_resume_mini_bar_hint' },
+    { key: 'theme', titleKey: 'settings_row_theme_title', detailKey: 'settings_row_theme_detail',
+      leadingIcon: $r('sys.symbol.moon') },
+    { key: 'theme-color', titleKey: 'settings_row_theme_color_title', detailKey: 'settings_row_theme_color_detail',
+      leadingIcon: $r('sys.symbol.paintbrush') },
+    { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail',
+      leadingIcon: $r('sys.symbol.translate') },
+    { key: 'detail-transition', titleKey: 'appearance_detail_transition', detailKey: 'appearance_detail_transition_hint',
+      leadingIcon: $r('sys.symbol.rectangle_on_rectangle') },
+    { key: 'detail-entry-mode', titleKey: 'appearance_detail_entry_mode', detailKey: 'appearance_detail_entry_mode_hint',
+      leadingIcon: $r('sys.symbol.bolt') },
+    { key: 'auto-hide-bottom-bar', titleKey: 'settings_auto_hide_bottom_bar', detailKey: 'settings_auto_hide_bottom_bar_hint',
+      leadingIcon: $r('sys.symbol.smart_dock_hide') },
+    { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: 'settings_show_resume_mini_bar_hint',
+      leadingIcon: $r('sys.symbol.book') },
   ]
   if (AppIconSettings.supported()) {
-    appearanceRows.splice(2, 0, { key: 'app-icon', titleKey: 'settings_app_icon_title', detailKey: 'settings_app_icon_detail' })
+    appearanceRows.splice(2, 0, { key: 'app-icon', titleKey: 'settings_app_icon_title', detailKey: 'settings_app_icon_detail',
+      leadingIcon: $r('sys.symbol.square_grid_2x2') })
   }
   return [
     {
@@ -354,27 +363,43 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'download-read-cleanup', titleKey: 'automation_read_cleanup', detailKey: 'automation_read_cleanup' },
         { key: 'download-cleanup-exclude', titleKey: 'automation_cleanup_exclude', detailKey: 'automation_cleanup_exclude' },
         { key: 'library-update', titleKey: 'settings_row_library_update_title', detailKey: 'settings_row_library_update_detail' },
-        { key: 'library-layout-mode', titleKey: 'library_layout_title', detailKey: 'library_layout_description' },
-        { key: 'library-view-mode', titleKey: 'settings_row_library_view_mode_title', detailKey: 'settings_row_library_view_mode_detail' },
-        { key: 'list-density', titleKey: 'settings_row_list_density_title', detailKey: 'settings_row_list_density_detail' },
-        { key: 'grid-spacing', titleKey: 'settings_row_grid_spacing_title', detailKey: 'settings_row_grid_spacing_detail' },
-        { key: 'grid-column-width', titleKey: 'settings_column_width', detailKey: 'settings_column_width_hint' },
-        { key: 'library-badges', titleKey: 'settings_row_library_badges_title', detailKey: 'settings_row_library_badges_detail' },
+        { key: 'library-layout-mode', titleKey: 'library_layout_title', detailKey: 'library_layout_description',
+          leadingIcon: $r('sys.symbol.rectangle_grid_1x2') },
+        { key: 'library-view-mode', titleKey: 'settings_row_library_view_mode_title', detailKey: 'settings_row_library_view_mode_detail',
+          leadingIcon: $r('sys.symbol.square_grid_2x2') },
+        { key: 'list-density', titleKey: 'settings_row_list_density_title', detailKey: 'settings_row_list_density_detail',
+          leadingIcon: $r('sys.symbol.list_square') },
+        { key: 'grid-spacing', titleKey: 'settings_row_grid_spacing_title', detailKey: 'settings_row_grid_spacing_detail',
+          leadingIcon: $r('sys.symbol.arrowtriangle_2_inward_square') },
+        { key: 'grid-column-width', titleKey: 'settings_column_width', detailKey: 'settings_column_width_hint',
+          leadingIcon: $r('sys.symbol.rectangle_split_2x1') },
+        { key: 'library-badges', titleKey: 'settings_row_library_badges_title', detailKey: 'settings_row_library_badges_detail',
+          leadingIcon: $r('sys.symbol.label') },
         { key: 'library-chapter-count', titleKey: 'settings_row_library_chapter_count_title',
-          detailKey: 'settings_row_library_chapter_count_detail' },
+          detailKey: 'settings_row_library_chapter_count_detail',
+          leadingIcon: $r('sys.symbol.list_number') },
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
-          detailKey: 'settings_row_library_continue_reading_card_detail' },
+          detailKey: 'settings_row_library_continue_reading_card_detail',
+          leadingIcon: $r('sys.symbol.bookmark') },
         { key: 'local-library-refresh', titleKey: 'settings_row_local_library_refresh_title', detailKey: 'settings_row_local_library_refresh_detail' },
-        { key: 'source-hide-in-library', titleKey: 'source_hide_in_library', detailKey: 'source_hide_in_library_hint' },
-        { key: 'sources', titleKey: 'route_source_package_manager_title', detailKey: 'settings_row_sources_detail' },
-        { key: 'download-notifications', titleKey: 'settings_row_download_notifications_title', detailKey: 'settings_row_download_notifications_detail' },
+        { key: 'source-hide-in-library', titleKey: 'source_hide_in_library', detailKey: 'source_hide_in_library_hint',
+          leadingIcon: $r('sys.symbol.eye_slash') },
+        { key: 'sources', titleKey: 'route_source_package_manager_title', detailKey: 'settings_row_sources_detail',
+          leadingIcon: $r('sys.symbol.compass') },
+        { key: 'download-notifications', titleKey: 'settings_row_download_notifications_title', detailKey: 'settings_row_download_notifications_detail',
+          leadingIcon: $r('sys.symbol.bell') },
         { key: 'download-system-notification-settings', titleKey: 'settings_download_system_notification_title',
-          detailKey: 'settings_download_system_notification_detail' },
-        { key: 'download-concurrency', titleKey: 'settings_row_download_concurrency_title', detailKey: 'settings_row_download_concurrency_detail' },
+          detailKey: 'settings_download_system_notification_detail',
+          leadingIcon: $r('sys.symbol.gearshape') },
+        { key: 'download-concurrency', titleKey: 'settings_row_download_concurrency_title', detailKey: 'settings_row_download_concurrency_detail',
+          leadingIcon: $r('sys.symbol.arrow_down_to_line') },
         { key: 'download-page-concurrency', titleKey: 'settings_download_page_concurrency_title',
-          detailKey: 'settings_download_page_concurrency_detail' },
-        { key: 'download-wifi-only', titleKey: 'settings_row_download_wifi_only_title', detailKey: 'settings_row_download_wifi_only_detail' },
-        { key: 'download-save-as-cbz', titleKey: 'settings_row_download_cbz_title', detailKey: 'settings_row_download_cbz_detail' },
+          detailKey: 'settings_download_page_concurrency_detail',
+          leadingIcon: $r('sys.symbol.picture') },
+        { key: 'download-wifi-only', titleKey: 'settings_row_download_wifi_only_title', detailKey: 'settings_row_download_wifi_only_detail',
+          leadingIcon: $r('sys.symbol.wifi') },
+        { key: 'download-save-as-cbz', titleKey: 'settings_row_download_cbz_title', detailKey: 'settings_row_download_cbz_detail',
+          leadingIcon: $r('sys.symbol.archivebox') },
         { key: 'tracker-auto-sync', titleKey: 'settings_row_tracker_auto_sync_title', detailKey: 'settings_row_tracker_auto_sync_detail' },
         { key: 'tracker-update-strategy', titleKey: 'settings_row_tracker_update_strategy_title', detailKey: 'settings_row_tracker_update_strategy_detail' },
         { key: 'backup-create', titleKey: 'backup_task_create', detailKey: 'backup_task_create_hint' },
@@ -2675,6 +2700,7 @@ export struct SettingsPage {
     Column() {
       ConciseListRow({
         title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
         trailingSwatchColor: getAppearanceAccentColorValue(this.appearanceState.accentColor),
         trailingMaxLines: this.rowDetailMaxLines(row),
@@ -2942,11 +2968,13 @@ export struct SettingsPage {
         } })
     } else if (row.key === 'app-icon') {
       ConciseListRow({ title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon,
         action: () => { this.handleRowClick(row) },
         titlePreviewBuilder: () => { this.AppIconRowPreview() },
       })
     } else if (row.key === 'grid-column-width' || row.key === 'download-system-notification-settings') {
-      ConciseListRow({ title: this.rowTitle(row), subtitle: this.rowBaseDetail(row), subtitleMaxLines: 2,
+      ConciseListRow({ title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon, subtitle: this.rowBaseDetail(row), subtitleMaxLines: 2,
         showChevron: true, action: () => { this.handleRowClick(row) } })
     } else if (row.key === 'translation-cache') {
       KomaTranslationCacheRow()
@@ -2960,6 +2988,7 @@ export struct SettingsPage {
     } else if (this.isSwitchRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon,
         // The switch itself is the state affordance. Repeating “on/off” in
         // the subtitle adds noise and hides the setting's actual purpose.
         subtitle: row.key === 'download-notifications' && this.downloadNotificationsEnabled && this.downloadNotificationStatus === 'disabled'
@@ -2985,6 +3014,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row) && this.canOpenSelectionMenu(row)) {
         ConciseListRow({
           title: this.rowTitle(row),
+          leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
             : row.key === 'detail-transition' || row.key === 'detail-entry-mode' ? this.rowBaseDetail(row) : '',
@@ -3001,6 +3031,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
         showChevron: false,
@@ -3011,6 +3042,7 @@ export struct SettingsPage {
     } else {
       ConciseListRow({
         title: this.rowTitle(row),
+        leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
         showChevron: row.key !== 'image-cache',
