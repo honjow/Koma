@@ -26,6 +26,8 @@ import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerR
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { exportLocalLibraryMetadataBackupEntries } from './LocalLibraryMetadataService'
+import { normalizeBackupDownloadQueuePayload } from './BackupPreviewAnalysis'
+import type { KomaBackupDocument } from './BackupService'
 import { LIBRARY_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID, MAINTENANCE_CONFIG_FILE,
   BACKUP_SNAPSHOT, JOURNAL_DIR, UPDATE_CURSOR, BackgroundServerSnapshot, BackgroundMaintenanceConfiguration,
   BackgroundLibraryChange, BackgroundLibraryJournal, BackgroundUpdateCursor,
@@ -34,6 +36,12 @@ import { LIBRARY_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID, MAINTENANCE_CONF
 function readConfiguration(context: common.Context): BackgroundMaintenanceConfiguration | undefined {
   const path = `${context.filesDir}/${MAINTENANCE_CONFIG_FILE}`
   return fs.accessSync(path) ? JSON.parse(fs.readTextSync(path)) as BackgroundMaintenanceConfiguration : undefined
+}
+
+export async function foregroundKomaIsRunning(): Promise<boolean> {
+  const processes = await appManager.getRunningProcessInformation()
+  return processes.some((process: appManager.ProcessInformation): boolean => process.processName === KOMA_BUNDLE_NAME &&
+    (process.state === appManager.ProcessState.STATE_FOREGROUND || process.state === appManager.ProcessState.STATE_ACTIVE))
 }
 
 class SnapshotRemoteServerStore extends RemoteServerStore {
@@ -55,13 +63,11 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     DiagnosticLogger.warn('maintenance', 'configuration_missing', 'files_dir=' + context.filesDir)
     return
   }
-  const contentBase = await ensureKomaBackgroundContentStorageBase(context)
-  const processes = await appManager.getRunningProcessInformation()
-  if (processes.some((process: appManager.ProcessInformation): boolean => process.processName === KOMA_BUNDLE_NAME &&
-    (process.state === appManager.ProcessState.STATE_FOREGROUND || process.state === appManager.ProcessState.STATE_ACTIVE))) {
-    DiagnosticLogger.info('maintenance', 'foreground_skip', 'states=' + processes.map((process: appManager.ProcessInformation): number => process.state).join(','))
+  if (await foregroundKomaIsRunning()) {
+    DiagnosticLogger.info('maintenance', 'foreground_skip', '')
     return
   }
+  const contentBase = await ensureKomaBackgroundContentStorageBase(context)
   // A maintenance launch only reads the selected storage. The UI owns migration and recovery.
   await prepareLiveLibraryStorage(context, false)
   await prepareLiveReaderStorage(context, false)
@@ -74,34 +80,35 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (Date.now() - Math.max(config.backup.lastRunAt, previous.lastRunAt) < config.backup.intervalHours * 3600000) return
     const snapshot = `${context.filesDir}/${BACKUP_SNAPSHOT}`
     if (!await fs.access(snapshot)) return
-    const document = JSON.parse(await fs.readText(snapshot)) as Record<string, Object>
+    const document = JSON.parse(await fs.readText(snapshot)) as KomaBackupDocument
     // Settings/credentials are captured by their UI owner. Refresh domains that may keep changing
     // after background entry (in-flight updates/downloads) from their atomic persisted documents.
     const librarySnapshot = exportLibraryBackup(context.filesDir)
-    if (librarySnapshot !== undefined) document['libraryStore'] = librarySnapshot
+    if (librarySnapshot !== undefined) document.libraryStore = librarySnapshot
     const readingSnapshot = exportReaderBackup(context.filesDir)
-    if (readingSnapshot !== undefined) document['readingProgress'] = readingSnapshot
-    if (document['downloadQueue'] !== undefined) {
+    if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
+    if (document.downloadQueue !== undefined) {
       const relativeQueue = offlineDownloadQueuePath(contentBase, context.filesDir).substring(context.filesDir.length + 1)
       if (usesOfflineQueueDatabase(context.filesDir, relativeQueue)) {
         const queue = readOfflineQueueDatabaseSnapshot(context.filesDir, relativeQueue)
-        if (queue !== undefined) document['downloadQueue'] = queue
+        if (queue !== undefined) document.downloadQueue = normalizeBackupDownloadQueuePayload(queue)
       } else {
         const queuePath = readableOfflineDownloadQueuePath(contentBase, context.filesDir)
-        if (await fs.access(queuePath)) document['downloadQueue'] = await fs.readText(queuePath)
+        if (await fs.access(queuePath)) document.downloadQueue = normalizeBackupDownloadQueuePayload(await fs.readText(queuePath))
       }
+      if (document.downloadQueue === '') document.downloadQueue = undefined
     }
-    document['sourcePackages'] = exportInstalledSourcePackages()
-    document['customCovers'] = await exportComicCovers(context, document['libraryStore'] as string)
-    document['enhancedCovers'] = await exportComicCovers(context, document['libraryStore'] as string, true)
-    document['localLibraryMetadata'] = exportLocalLibraryMetadataBackupEntries(document['libraryStore'] as string)
+    document.sourcePackages = exportInstalledSourcePackages()
+    document.customCovers = await exportComicCovers(context, document.libraryStore as string)
+    document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
+    document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
     const exportedAt = Date.now()
-    document['exportedAt'] = exportedAt
+    document.exportedAt = exportedAt
     if (stopped()) return
     // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
     try {
       const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt)
-      if (stopped()) return
+      if (stopped() || await foregroundKomaIsRunning()) return
       if (config.backup.directoryUri) {
         await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)
       } else {

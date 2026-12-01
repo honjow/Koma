@@ -2,7 +2,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import type { PersistedCategoryDisplayStrategy, PersistedLibraryCategory, PersistedLibraryStoreDocument } from './LibraryPersistence'
 import type { LibrarySmartCategory, LibrarySmartFilter, LibrarySmartFilterMethod } from './LibrarySmartCategory'
-import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataRows, textColumn } from './LocalDataRows'
+import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
 
 interface ShelfCollections {
   id: number
@@ -98,7 +98,7 @@ export function smartFilterRows(categories: LibrarySmartCategory[] | undefined):
   return rows
 }
 
-export function readSmartCategories(store: relationalStore.RdbStore, incompleteIds?: string[]): LibrarySmartCategory[] {
+export function readSmartCategories(store: LocalDataReader, incompleteIds?: string[]): LibrarySmartCategory[] {
   const categories = shelfSmartCategories.read(store).map((row: OrderedShelfRow<LibrarySmartCategory>): LibrarySmartCategory => row.entry)
   const byId = new Map<string, LibrarySmartCategory>()
   for (const category of categories) byId.set(category.id, category)
@@ -153,7 +153,7 @@ export function shelfMoveCategoryRows(moves: SyncLocalShelfMove[] | undefined): 
   return rows
 }
 
-export function readShelfMoves(store: relationalStore.RdbStore): SyncLocalShelfMove[] {
+export function readShelfMoves(store: LocalDataReader): SyncLocalShelfMove[] {
   const moves = shelfMoves.read(store).map((row: OrderedShelfRow<SyncLocalShelfMove>): SyncLocalShelfMove => row.entry)
   const byKey = new Map<string, SyncLocalShelfMove>()
   for (const move of moves) byKey.set(JSON.stringify([move.space, move.source, move.work]), move)

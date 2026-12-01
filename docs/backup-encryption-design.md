@@ -107,6 +107,13 @@ This change adds an export domain. The restore path continues to handle its exis
 - Read container v1 and v2, earlier `.koma-backup` envelopes and plain JSON business schemas v1/v2/v3. The file picker continues to detect and import Mihon gzip backups.
 - Older single-stream files remain readable. Preview streams their content and keeps only fields used for the summary. Current legacy encrypted containers can ask for a passphrase after reading a bounded prefix, then verify the captured prefix and authenticate the ciphertext on decrypt.
 - Existing snapshots stay in their original format. Exporting an unchanged copy preserves the original bytes. Creating a new backup uses the indexed container.
+- Koma 1.7.0 and other readers limited to container v1 reject newly written v2 files at the header, even when the ordinary document uses the same business schema v3. Restore a v2 file with a build that includes the indexed reader. Keep a pre-upgrade backup when a rollback to a v1-only build is required.
+
+## Foreground and Scheduled Export
+
+The foreground owner captures committed settings and flushes pending reading progress. A low-priority TaskPool job reads the persisted shelf, reading and selected download rows in a deferred RDB snapshot, then prepares attachments and encodes the file. The deferred transaction only covers reads. The worker releases it before processing file attachments and compression. Foreground automatic catch-up defers while the reader is open or entering or leaving it, and checks again when the reader closes. An export already admitted can finish on the worker.
+
+The scheduler receives the settings template and reads current business data on its own run. The template carries the download-queue inclusion choice without serializing queue rows or reading history as the UI moves to the background. The scheduled backup checks foreground state before preparing source services and before publication.
 
 ## Verification Gates
 

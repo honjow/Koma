@@ -3,6 +3,7 @@ import { relationalStore } from '@kit.ArkData'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } from '../model/UserDataDatabase'
 import { UserKeyedRecords, writeUserRecords } from '../model/UserKeyedRecords'
+import type { LocalDataReader } from '../model/LocalDataRows'
 import type { SourceRuntimeRegistryPersistedEntry, SourceRuntimeRegistryPersistedMetadata } from './SourceRuntimeRegistry'
 import { readSourceRegistryRows, replaceSourceRegistryRows } from './SourceRegistryRows'
 
@@ -60,6 +61,15 @@ export function usesSourceRegistryDatabase(path: string): boolean {
 export function readSourceRegistryMetadata(path: string): SourceRuntimeRegistryPersistedMetadata | undefined {
   const store = opened.get(path)
   if (store === undefined) return undefined
+  return readSourceRegistryDatabaseRows(store)
+}
+
+export function readSourceRegistrySnapshot(store: LocalDataReader, path: string): SourceRuntimeRegistryPersistedMetadata | undefined {
+  if (hasUserDataMigration(store, MIGRATION)) return readSourceRegistryDatabaseRows(store)
+  return fs.accessSync(path) ? JSON.parse(fs.readTextSync(path)) as SourceRuntimeRegistryPersistedMetadata : undefined
+}
+
+function readSourceRegistryDatabaseRows(store: LocalDataReader): SourceRuntimeRegistryPersistedMetadata | undefined {
   const state = store.querySqlSync('SELECT id FROM source_registry_state WHERE id = 1')
   try {
     if (!state.goToNextRow()) return undefined

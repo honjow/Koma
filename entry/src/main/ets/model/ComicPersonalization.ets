@@ -134,9 +134,7 @@ export async function stageEnhancedComicCover(context: common.Context, sourcePat
 }
 
 @Concurrent
-export function exportComicCoversWorker(filesDir: string, libraryJson: string, enhanced: boolean): string {
-  const document = JSON.parse(libraryJson) as Record<string, Object>
-  const comics = document['comics'] as Comic[]
+export function readComicCoversForBackup(filesDir: string, comics: PersistedComic[], enhanced: boolean): ComicCoverBackup[] {
   const covers: ComicCoverBackup[] = []
   for (const comic of comics) {
     const uri = enhanced ? comic.enhancedCoverUri : comic.customCoverUri
@@ -151,13 +149,14 @@ export function exportComicCoversWorker(filesDir: string, libraryJson: string, e
       covers.push({ comicId: comic.id, base64: buffer.from(bytes).toString('base64') })
     } finally { fs.closeSync(file) }
   }
-  return JSON.stringify(covers)
+  return covers
 }
 
 export async function exportComicCovers(context: common.Context, libraryJson: string,
   enhanced: boolean = false): Promise<ComicCoverBackup[]> {
-  const result = await taskpool.execute(exportComicCoversWorker, context.filesDir, libraryJson, enhanced)
-  return JSON.parse(result as string) as ComicCoverBackup[]
+  const document = JSON.parse(libraryJson) as Record<string, Object>
+  return await taskpool.execute(readComicCoversForBackup, context.filesDir, document['comics'] as PersistedComic[],
+    enhanced) as ComicCoverBackup[]
 }
 
 /** Build new immutable files before replacing any live library record. Rollback keeps the old files. */

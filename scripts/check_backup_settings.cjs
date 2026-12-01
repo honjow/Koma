@@ -605,12 +605,39 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './ApplicationSettingsBackup': applicationSettings,
     './LibraryPersistence': libraryPersistence,
   })
+  const snapshotWorker = evaluate(read('model/BackupExportWorker.ets'), {
+    '@kit.ArkData': { relationalStore: { TransactionType: { DEFERRED: 0 } } },
+    './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({
+      createTransaction: async () => ({ rollback: async () => {} }), close: async () => {},
+    }) },
+    './BusinessBackupExport': {
+      exportLibraryBackup: directory => JSON.stringify(libraryPersistence.readLibraryBackupDocument(directory)),
+      exportReaderBackup: () => undefined,
+    },
+    './LibraryPersistence': libraryPersistence,
+    './LibraryRdbStorage': { LibraryRdbStorage: class { migrated() { return false } } },
+    './ReaderRdbStorage': { ReaderRdbStorage: class { migrated() { return false } } },
+    './ReaderSessionStore': { normalizeReaderSessionBackupPayload: value => value },
+    './ComicPersonalization': { readComicCoversForBackup: () => [] },
+    './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
+    '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
+    '../sourceRuntime/SourceRegistryDatabase': { readSourceRegistrySnapshot: () => undefined },
+    '../sourceRuntime/SourceRuntimeRegistry': { SourceRuntimeRegistry: { reloadFromMetadata: () => ({
+      ok: false, reasonCode: 'metadata_missing', registry: { list: () => [] },
+    }) } },
+  })
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     ...ports,
     './BackupDocumentJson': backupDocumentJson,
     './BackupIndexedFile': evaluate(read('model/BackupIndexedFile.ets'), {}),
     './BackupRestoreAttachments': evaluate(read('model/BackupRestoreAttachments.ets'), {}),
-    '@kit.ArkTS': { ...ports['@kit.ArkTS'], util: { generateRandomUUID: require('node:crypto').randomUUID } },
+    './BackupExportWorker': snapshotWorker,
+    './KomaContentStorage': { ...ports['./KomaContentStorage'], komaContentStorageBase: ctx => ctx.filesDir },
+    '@kit.ArkTS': { ...ports['@kit.ArkTS'], util: { generateRandomUUID: require('node:crypto').randomUUID }, taskpool: {
+      Task: class {
+        constructor(worker, ...args) { this.worker = worker; this.args = args }
+      }, Priority: { LOW: 0 }, execute: task => task.worker(...task.args),
+    } },
     './LibraryPersistence': { ...libraryPersistence, writeLiveLibrarySnapshot: (_directory, value) => { restoredLibrarySnapshot = value } },
     './BackupPreviewAnalysis': backupPreviewAnalysis,
     './ApplicationSettingsBackup': { ...applicationSettings, reloadApplicationSettingsRuntime: async () => {} },
@@ -741,6 +768,26 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert(!Object.hasOwn(JSON.parse(await service.exportBackgroundTemplate()), 'applicationSettings'))
   service.loadContentPreferences = async () => content
   assert.deepEqual(JSON.parse(await service.exportBackgroundTemplate()).applicationSettings, document.applicationSettings)
+
+  const automaticPreferences = { enabled: true, lastRunAt: 0, intervalHours: 24 }
+  let readerOpen = false
+  let automaticRuns = 0
+  service.loadAutomaticPreferences = async () => {
+    readerOpen = true // The reader can open while the due check is loading preferences.
+    return automaticPreferences
+  }
+  service.runAutomaticLocalBackupWithPreferences = async () => {
+    automaticRuns++
+    return { ran: true, deletedCount: 0, preferences: automaticPreferences }
+  }
+  const deferred = await service.runAutomaticLocalBackupIfDue(1, false, () => !readerOpen)
+  assert.equal(deferred.skippedReason, 'reader_active')
+  assert.equal(automaticRuns, 0)
+  assert.equal(deferred.preferences.lastRunAt, 0)
+  readerOpen = false
+  service.loadAutomaticPreferences = async () => automaticPreferences
+  assert.equal((await service.runAutomaticLocalBackupIfDue(1, false, () => !readerOpen)).ran, true)
+  assert.equal(automaticRuns, 1)
 }
 
 verifyRoundTrip().catch(error => { console.error(error); process.exitCode = 1 })

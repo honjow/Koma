@@ -902,15 +902,17 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  const exportsByPort = {
   BACKUP_SCHEMA_VERSION: 3, BACKUP_ENCRYPTED_SCHEMA_VERSION: 4, BACKUP_PASSPHRASE_MIN_LENGTH: 8,
   BACKUP_FILE_EXTENSION: '.komabk', formatBackupExportedAt: String, ensureLocalBackupDirectory: async () => {},
-  exportBackupSensitiveData, writeIndexedBackup: indexed.writeIndexedBackup, DiagnosticLogger: { info() {} },
+  exportBackupSensitiveData, BackupRestoreActivity: { runWrite: action => action() }, DiagnosticLogger: { info() {} },
  }
  const BackupExport = new Function(...Object.keys(exportsByPort), js + '\nreturn BackupExport')(...Object.values(exportsByPort))
  const instance = new BackupExport()
  const outputs = []
  const passphrase = 'test-only passphrase 2026'
  instance.context = { filesDir: 'fixture' }
- instance.buildBackupDocument = async schemaVersion => ({ schemaVersion, exportedAt: 100,
+ instance.buildBackupMetadata = async schemaVersion => ({ schemaVersion, exportedAt: 100,
   libraryStore: '{"comics":[]}', readingProgress: '{"progress":[]}' })
+ instance.exportFromSnapshot = async (document, password, plainJson) => plainJson ? JSON.stringify(document) :
+  indexed.writeIndexedBackup(document, document.exportedAt, password)
  instance.writeLocalBackup = async (_name, bytes) => { outputs.push(bytes) }
  instance.saveBackupToPicker = async bytes => { outputs.push(bytes); return 'fixture-uri' }
  await instance.exportLocal()

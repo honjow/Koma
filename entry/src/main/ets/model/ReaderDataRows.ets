@@ -5,7 +5,7 @@ import type { ChapterReadingState } from './ReaderSessionStore'
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteHistoryKind, RemoteReadHistoryEntry } from './RemoteReaderSession'
-import { booleanColumn, booleanValue, collectLocalRows, integerColumn, LocalColumnValue, LocalDataRows, realColumn,
+import { booleanColumn, booleanValue, collectLocalRows, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, realColumn,
   textColumn } from './LocalDataRows'
 
 const POSITION_FIELDS: string[] = ['page_id', 'page_index', 'total_pages', 'progress_ratio', 'completed', 'saved_at', 'column_mode']
@@ -46,7 +46,7 @@ class ScopedReaderRows<T> {
     this.key = key
   }
 
-  read(store: relationalStore.RdbStore, filter?: string, args?: LocalColumnValue[]): T[] {
+  read(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
     return this.combined.read(store, filter, args)
   }
 
@@ -255,7 +255,7 @@ export function remotePathRows(entries: RemoteReadHistoryEntry[]): ReaderRemoteP
   return parts
 }
 
-export function readRemoteHistory(store: relationalStore.RdbStore, comicId?: string): RemoteReadHistoryEntry[] {
+export function readRemoteHistory(store: LocalDataReader, comicId?: string): RemoteReadHistoryEntry[] {
   const filter = comicId === undefined ? undefined : 'comic_id = ?'
   const args = comicId === undefined ? undefined : [comicId]
   const paths = new Map<string, string[]>()

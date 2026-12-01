@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
+import type { LocalDataReader } from './LocalDataRows'
 import { CREATE_BOOK_READER_PREFERENCES, CREATE_READER_PREFERENCES, CREATE_READER_SHARED_PREFERENCES, copyReaderPreferenceColumns,
   addWebtoonPreferenceColumns, migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
 import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope } from './ShelfSharedRows'
@@ -765,7 +766,7 @@ async function upgradeUserDataDatabase(context: common.Context, store: relationa
   return store
 }
 
-export function hasUserDataMigration(store: relationalStore.RdbStore, name: string): boolean {
+export function hasUserDataMigration(store: LocalDataReader, name: string): boolean {
   const result = store.querySqlSync('SELECT name FROM local_data_migrations WHERE name = ?', [name])
   try {
     return result.goToNextRow()

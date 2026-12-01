@@ -3,8 +3,8 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { connectLanguageState } from '../state/LanguageState'
-import { executeBackgroundMaintenance } from '../model/BackgroundMaintenanceWorker'
-import { ARCHIVE_MIGRATION_BACKGROUND_WORK_ID } from '../model/BackgroundMaintenanceContract'
+import { executeBackgroundMaintenance, foregroundKomaIsRunning } from '../model/BackgroundMaintenanceWorker'
+import { ARCHIVE_MIGRATION_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID } from '../model/BackgroundMaintenanceContract'
 import { runBackgroundArchiveMigration } from '../model/BackgroundArchiveMigrationWorker'
 import { bootstrapSourceRuntimeAppRegistry, appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { prepareSourceConfigurationDatabases } from '../sourceRuntime/SourceConfigurationDatabases'
@@ -38,9 +38,14 @@ export default class KomaMaintenanceAbility extends WorkSchedulerExtensionAbilit
     }
     // Shared adapters require file/resource Context services, never fabricated UIAbility operations.
     const context = this.context
-    AppStrings.init(context)
-    configureSourceRuntimeHttpTransport()
-    void prepareSourceConfigurationDatabases(context, false).then(async (): Promise<void> => {
+    void Promise.resolve().then(async (): Promise<void> => {
+      if (work.workId === BACKUP_BACKGROUND_WORK_ID && await foregroundKomaIsRunning()) {
+        DiagnosticLogger.info('maintenance', 'foreground_skip', '')
+        return
+      }
+      AppStrings.init(context)
+      configureSourceRuntimeHttpTransport()
+      await prepareSourceConfigurationDatabases(context, false)
       // A headless process has no EntryAbility restore. Reuse the preference
       // owner once before source work; page/image calls only read this snapshot.
       if (connectLanguageState().effectiveLocale.length === 0) await LanguageSettings.restore(context)

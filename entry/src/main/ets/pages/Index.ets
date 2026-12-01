@@ -4082,9 +4082,10 @@ struct Index {
     }
   }
 
-  @Monitor('appForegroundState.revision')
+  @Monitor('appForegroundState.revision', 'readerOpen', 'readerClosing', 'readerSessionLoading')
   private runForegroundAutomaticBackup(): void {
     if (!this.libraryUpdateReady || !this.appForegroundState.active ||
+      this.readerOpen || this.readerClosing || this.readerSessionLoading ||
       shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
     this.triggerAutomaticBackup(getContext(this) as common.UIAbilityContext)
   }
@@ -4099,7 +4100,8 @@ struct Index {
       .catch((error: Error): void => {
         DiagnosticLogger.exception('backup', 'automatic_default_directory_failed', error)
       })
-      .then(() => service.runAutomaticLocalBackupIfDue(Date.now(), true))
+      .then(() => service.runAutomaticLocalBackupIfDue(Date.now(), true,
+        () => !this.readerOpen && !this.readerClosing && !this.readerSessionLoading))
       .then((result: BackupAutomaticRunResult) => {
         if (result.ran || result.failureCode !== undefined) this.backupSettingsRevision += 1
         if (result.ran) {

@@ -1,4 +1,4 @@
-import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
+import { exportBackupTask } from './BackupExportWorker'
 import { BackupSensitiveData, exportBackupSensitiveData } from './BackupSensitiveData'
 import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
 import { liveReadingProgressIds } from './ReaderSessionStore'
@@ -6,7 +6,7 @@ import { signalDeviceSyncRestoreFinish, signalDeviceSyncRestoreStart } from '../
 import { ImageRuleStore } from './ImageRuleStore'
 import { ImageRuleConfiguration, BannerFilterMode } from './ImageBannerRules'
 import { BACKUP_BACKGROUND_RESULT, BackgroundBackupResult } from './BackgroundMaintenanceContract'
-import { ComicCoverBackup, exportComicCovers, prepareRestoredComicCovers } from './ComicPersonalization'
+import { ComicCoverBackup, prepareRestoredComicCovers } from './ComicPersonalization'
 import { localLibraryFolderRootUrisFromComics } from './LocalLibraryFolderContract'
 import { InMemoryLibraryStore } from './LibraryStore'
 import { hydrateLibraryStoreFromJson } from './LibraryPersistence'
@@ -43,7 +43,6 @@ import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
 import {
   LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION,
   PersistedLibraryStoreDocument,
-  libraryStoreBackupPayload,
   validateLibraryStoreDocument,
   writeLiveLibrarySnapshot,
 } from './LibraryPersistence'
@@ -51,7 +50,6 @@ import {
   READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION,
   ReaderSessionDocumentSnapshot,
   appReaderSessionStore,
-  normalizeReaderSessionBackupPayload,
   parseReaderBackupSnapshot,
   writeLiveReaderSnapshot,
 } from './ReaderSessionStore'
@@ -62,7 +60,6 @@ import {
 } from './ReaderPreferencesStore'
 import {
   SourcePackageBackupEntry,
-  exportInstalledSourcePackages,
   prepareSourcePackagesFromBackup,
   PreparedSourcePackageRestore,
   restoreInstalledSourcePackagesAfterBackup,
@@ -117,7 +114,6 @@ import { IndexedBackupReference, readIndexedBackupDocument, readIndexedBackupPre
   writeIndexedBackup } from './BackupIndexedFile'
 import {
   LocalLibraryMetadataBackupEntry,
-  exportLocalLibraryMetadataBackupEntries,
   restoreLocalLibraryMetadataBackupEntries,
 } from './LocalLibraryMetadataService'
 import {
@@ -222,11 +218,6 @@ export interface BackupLocalFilePreview extends BackupFileSummary {
 interface EncodedBackup {
   bytes: ArrayBuffer
   preview: BackupLocalFilePreview
-}
-
-interface SerializedPlainBackup {
-  payload: string
-  exportedAt: number
 }
 
 interface BackupFileHeader {
@@ -783,32 +774,22 @@ export class BackupService {
   }
 
   async export(content?: BackupContentPreferences): Promise<string> {
-    return (await this.serializePlainBackup(content)).payload
-  }
-
-  private async serializePlainBackup(content?: BackupContentPreferences): Promise<SerializedPlainBackup> {
-    const document = await this.buildBackupDocument(BACKUP_SCHEMA_VERSION, false, content)
-    return { payload: JSON.stringify(document), exportedAt: document.exportedAt }
+    return BackupRestoreActivity.runWrite(async (): Promise<string> => {
+      const document = await this.buildBackupMetadata(BACKUP_SCHEMA_VERSION, content)
+      return await this.exportFromSnapshot(document, undefined, true) as string
+    })
   }
 
   async exportBackgroundTemplate(): Promise<string> {
     // Capture only UI-owned Preferences here; the Extension reads the current library
     // and encodes packages itself, keeping the large export off the UI lifecycle.
-    return JSON.stringify(await this.buildBackupDocument(BACKUP_SCHEMA_VERSION, true))
+    return BackupRestoreActivity.runWrite(async (): Promise<string> =>
+      JSON.stringify(await this.buildBackupMetadata(BACKUP_SCHEMA_VERSION)))
   }
 
   private async encodeEncryptedBackup(passphrase: string, content?: BackupContentPreferences): Promise<EncodedBackup> {
     if (passphrase.length < BACKUP_PASSPHRASE_MIN_LENGTH) throw new Error('backup_passphrase_too_short')
-    const document = await this.buildBackupDocument(BACKUP_ENCRYPTED_SCHEMA_VERSION, false, content)
-    document.sensitiveData = await exportBackupSensitiveData(this.context)
-    const bytes = await writeIndexedBackup(document as Object as Record<string, Object>, document.exportedAt, passphrase)
-    DiagnosticLogger.info('backup', 'export_encrypted', '[Backup] step=export_encrypted')
-    const preview: BackupLocalFilePreview = {
-      exportedAt: document.exportedAt,
-      exportedAtText: formatBackupExportedAt(document.exportedAt),
-      encrypted: true,
-    }
-    return { bytes, preview }
+    return this.encodeNewBackup(content, passphrase)
   }
 
   async exportLocal(content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
@@ -982,8 +963,9 @@ export class BackupService {
     }))
   }
 
-  async runAutomaticLocalBackupIfDue(now: number = Date.now(), requireForeground: boolean = false): Promise<BackupAutomaticRunResult> {
-    return this.requestAutomaticLocalBackup('due', now, requireForeground)
+  async runAutomaticLocalBackupIfDue(now: number = Date.now(), requireForeground: boolean = false,
+    canStart?: () => boolean): Promise<BackupAutomaticRunResult> {
+    return this.requestAutomaticLocalBackup('due', now, requireForeground, canStart)
   }
 
   async runAutomaticLocalBackupNow(now: number = Date.now()): Promise<BackupAutomaticRunResult> {
@@ -991,7 +973,7 @@ export class BackupService {
   }
 
   private requestAutomaticLocalBackup(
-    reason: 'due' | 'manual', now: number, requireForeground: boolean,
+    reason: 'due' | 'manual', now: number, requireForeground: boolean, canStart?: () => boolean,
   ): Promise<BackupAutomaticRunResult> {
     const active = automaticBackupInFlight
     const activeReason = automaticBackupInFlightReason
@@ -1007,7 +989,7 @@ export class BackupService {
     automaticBackupInFlightReason = reason
     // Reserve the slot before preference IO; restore admission covers export, pruning and status commit.
     const operation = Promise.resolve().then(() => BackupRestoreActivity.runWrite(() =>
-      this.runAdmittedAutomaticLocalBackup(reason, now, requireForeground)))
+      this.runAdmittedAutomaticLocalBackup(reason, now, requireForeground, canStart)))
     automaticBackupInFlight = operation.finally(() => {
       automaticBackupInFlight = undefined
       automaticBackupInFlightReason = undefined
@@ -1016,7 +998,7 @@ export class BackupService {
   }
 
   private async runAdmittedAutomaticLocalBackup(
-    reason: 'due' | 'manual', now: number, requireForeground: boolean,
+    reason: 'due' | 'manual', now: number, requireForeground: boolean, canStart?: () => boolean,
   ): Promise<BackupAutomaticRunResult> {
     const preferencesValue = await this.loadAutomaticPreferences()
     if (reason === 'due' && !preferencesValue.enabled) {
@@ -1038,6 +1020,9 @@ export class BackupService {
     }
     if (reason === 'due' && requireForeground && !connectAppForegroundState().active) {
       return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'background' }
+    }
+    if (reason === 'due' && canStart !== undefined && !canStart()) {
+      return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'reader_active' }
     }
     DiagnosticLogger.info('backup', 'auto_started', '[Backup] step=auto_started reason=' + reason)
     return this.runAutomaticLocalBackupWithPreferences(now)
@@ -1177,56 +1162,42 @@ export class BackupService {
     return selection
   }
 
-  private async buildBackupDocument(schemaVersion: number, backgroundTemplate: boolean = false,
-    content?: BackupContentPreferences): Promise<KomaBackupDocument> {
-    return BackupRestoreActivity.runWrite(async (): Promise<KomaBackupDocument> => {
-      const contentPreferences = content === undefined ? await this.loadContentPreferences() :
-        normalizeBackupContentPreferences(content)
-      if (appReaderSessionStore(this.context.filesDir).flush() === false) {
-        throw new Error('reader_progress_save_failed')
-      }
-      const sourceSettingObservations = await appSourceSettingObservationStore.exportAll()
-      const libraryStore = backgroundTemplate ? emptyLibraryStorePayload() :
-        libraryStoreBackupPayload(exportLibraryBackup(this.context.filesDir) ?? emptyLibraryStorePayload())
-      const document: KomaBackupDocument = {
-        schemaVersion,
-        exportedAt: Date.now(),
-        encryption: {
-          state: BACKUP_ENCRYPTION_STATE,
-          algorithm: 'none',
-        },
-        libraryStore,
-        customCovers: backgroundTemplate ? undefined : await exportComicCovers(this.context, libraryStore),
-        enhancedCovers: backgroundTemplate ? undefined : await exportComicCovers(this.context, libraryStore, true),
-        readingProgress: normalizeReaderSessionBackupPayload(exportReaderBackup(this.context.filesDir) ?? emptyReaderProgressPayload()),
-        remoteServers: await this.exportRemoteServers(),
-        sourcePackages: backgroundTemplate ? undefined : exportInstalledSourcePackages(),
-        sourceSettings: appSourceSettingsStore.exportAll(),
-        sourceSettingObservations,
-        sourceFilterPreferences: appSourceFilterPreferencesStore.exportAll(),
-      }
-      document.imageRules = await ImageRuleStore.forContext(this.context).exportSnapshot()
-      document.bannerFilters = await new ReaderPreferencesStore(this.context).exportBannerOverrides()
+  private async buildBackupMetadata(schemaVersion: number, content?: BackupContentPreferences): Promise<KomaBackupDocument> {
+    const contentPreferences = content === undefined ? await this.loadContentPreferences() :
+      normalizeBackupContentPreferences(content)
+    if (appReaderSessionStore(this.context.filesDir).flush() === false) {
+      throw new Error('reader_progress_save_failed')
+    }
+    const sourceSettingObservations = await appSourceSettingObservationStore.exportAll()
+    const document: KomaBackupDocument = {
+      schemaVersion,
+      exportedAt: Date.now(),
+      encryption: {
+        state: BACKUP_ENCRYPTION_STATE,
+        algorithm: 'none',
+      },
+      libraryStore: emptyLibraryStorePayload(),
+      readingProgress: emptyReaderProgressPayload(),
+      remoteServers: await this.exportRemoteServers(),
+      sourceSettings: appSourceSettingsStore.exportAll(),
+      sourceSettingObservations,
+      sourceFilterPreferences: appSourceFilterPreferencesStore.exportAll(),
+    }
+    document.imageRules = await ImageRuleStore.forContext(this.context).exportSnapshot()
+    document.bannerFilters = await new ReaderPreferencesStore(this.context).exportBannerOverrides()
 
-      if (contentPreferences.includeSettings) {
-        document.settings = await new ReaderPreferencesStore(this.context).load()
-        document.applicationSettings = await exportApplicationSettings(this.context)
-        document.sourceIndexUrl = await this.exportSourceIndexUrl()
-        document.trackerSyncPreferences = await this.exportTrackerSyncPreferences()
-      }
-      if (contentPreferences.includeDownloadQueue) {
-        const downloadQueue = new OfflineDownloadQueueStore(komaContentStorageBase(this.context), this.context.filesDir).exportSnapshotText()
-        if (downloadQueue !== undefined && downloadQueue.length > 0) {
-          document.downloadQueue = normalizeBackupDownloadQueuePayload(downloadQueue)
-        }
-      }
-      if (contentPreferences.includeTrackerMappings) {
-        document.trackerMappings = await this.exportTrackerMappings()
-      }
-      document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
-      DiagnosticLogger.info('backup', backgroundTemplate ? 'background_template' : 'export_json', '')
-      return document
-    })
+    if (contentPreferences.includeSettings) {
+      document.settings = await new ReaderPreferencesStore(this.context).load()
+      document.applicationSettings = await exportApplicationSettings(this.context)
+      document.sourceIndexUrl = await this.exportSourceIndexUrl()
+      document.trackerSyncPreferences = await this.exportTrackerSyncPreferences()
+    }
+    // The empty marker carries the inclusion choice until the worker takes a persisted snapshot.
+    if (contentPreferences.includeDownloadQueue) document.downloadQueue = ''
+    if (contentPreferences.includeTrackerMappings) {
+      document.trackerMappings = await this.exportTrackerMappings()
+    }
+    return document
   }
 
   async import(json: BackupRestorePayload, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
@@ -1566,15 +1537,25 @@ export class BackupService {
   }
 
   private async encodePlainBackup(content?: BackupContentPreferences): Promise<EncodedBackup> {
-    const backup = await this.buildBackupDocument(BACKUP_SCHEMA_VERSION, false, content)
-    // The writer already owns the timestamp and format. Read-back parsing here retained another
-    // full copy of the library, source packages and covers just to recover those two fields.
-    const preview: BackupLocalFilePreview = {
-      exportedAt: backup.exportedAt,
-      exportedAtText: formatBackupExportedAt(backup.exportedAt),
-      encrypted: false,
-    }
-    return { bytes: await writeIndexedBackup(backup as Object as Record<string, Object>, backup.exportedAt), preview }
+    return this.encodeNewBackup(content)
+  }
+
+  private async encodeNewBackup(content?: BackupContentPreferences, passphrase?: string): Promise<EncodedBackup> {
+    return BackupRestoreActivity.runWrite(async (): Promise<EncodedBackup> => {
+      const encrypted = passphrase !== undefined
+      const document = await this.buildBackupMetadata(encrypted ? BACKUP_ENCRYPTED_SCHEMA_VERSION : BACKUP_SCHEMA_VERSION, content)
+      if (encrypted) document.sensitiveData = await exportBackupSensitiveData(this.context)
+      const bytes = await this.exportFromSnapshot(document, passphrase) as ArrayBuffer
+      return { bytes, preview: { exportedAt: document.exportedAt,
+        exportedAtText: formatBackupExportedAt(document.exportedAt), encrypted } }
+    })
+  }
+
+  private async exportFromSnapshot(document: KomaBackupDocument, passphrase?: string,
+    plainJson: boolean = false): Promise<ArrayBuffer | string> {
+    const task = new taskpool.Task(exportBackupTask, this.context, komaContentStorageBase(this.context),
+      JSON.stringify(document), passphrase ?? '', plainJson)
+    return await taskpool.execute(task, taskpool.Priority.LOW) as ArrayBuffer | string
   }
 
   async exportLocalCopyToPicker(fileName: string, passphrase?: string, observe?: BackupExportObserver): Promise<string | undefined> {

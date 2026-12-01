@@ -2,7 +2,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { SourceRuntimeRegistryPersistedEntry, SourceRuntimeRegistryRouteStatus } from './SourceRuntimeRegistry'
 import type { SourceChapterOrder } from './SourceChapterOrder'
 import { normalizeSourcePresentation } from './SourcePresentation'
-import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataRows, textColumn } from '../model/LocalDataRows'
+import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from '../model/LocalDataRows'
 
 interface RegistryRow {
   order: number
@@ -120,7 +120,7 @@ function registryKey(sourceId: string, occurrence: number): string {
   return JSON.stringify([sourceId, occurrence])
 }
 
-export function readSourceRegistryRows(store: relationalStore.RdbStore): SourceRuntimeRegistryPersistedEntry[] {
+export function readSourceRegistryRows(store: LocalDataReader): SourceRuntimeRegistryPersistedEntry[] {
   const entries = registry.read(store)
   const byId = new Map<string, SourceRuntimeRegistryPersistedEntry>()
   for (const row of entries) byId.set(registryKey(row.entry.sourceId, row.occurrence), row.entry)

@@ -2,7 +2,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { MihonBackupChapter, MihonBackupHistory, MihonBackupTracking, MihonBackupWorkSummary, MihonImportRecord,
   MihonImportWork } from './MihonBackupReader'
 import type { SourceManga, SourceMangaStatus } from './SourceModels'
-import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataRows, LocalRecord, realColumn, textColumn } from './LocalDataRows'
+import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRecord, realColumn, textColumn } from './LocalDataRows'
 
 interface MihonImportRow {
   order: number
@@ -292,7 +292,7 @@ export async function stageMihonCatalogLink(transaction: relationalStore.Transac
 
 /** Shelf restore and source discovery use the work information. Original
  * reading rows are only needed for a chapter match, a fallback detail or export. */
-export function readMihonImportWorks(store: relationalStore.RdbStore, importId?: string): MihonImportWork[] {
+export function readMihonImportWorks(store: LocalDataReader, importId?: string): MihonImportWork[] {
   const where = importId === undefined ? undefined : 'import_id = ?'
   const args = importId === undefined ? undefined : [importId]
   const records: MihonImportWork[] = []
@@ -317,7 +317,7 @@ export function readMihonImportWorks(store: relationalStore.RdbStore, importId?:
   return records
 }
 
-export function readMihonImports(store: relationalStore.RdbStore, importId?: string): MihonImportRecord[] {
+export function readMihonImports(store: LocalDataReader, importId?: string): MihonImportRecord[] {
   const where = importId === undefined ? undefined : 'import_id = ?'
   const args = importId === undefined ? undefined : [importId]
   const records = readMihonImportWorks(store, importId).map((record: MihonImportWork): MihonImportRecord => {

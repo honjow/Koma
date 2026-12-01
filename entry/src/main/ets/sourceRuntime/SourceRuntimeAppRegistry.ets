@@ -743,8 +743,8 @@ function persistInstalledSources(context: common.UIAbilityContext, excludedSourc
   }
 }
 
-export function exportInstalledSourcePackages(): SourcePackageBackupEntry[] {
-  const entries = appSourceRuntimeRegistry.list()
+export function exportInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[] =
+  appSourceRuntimeRegistry.list()): SourcePackageBackupEntry[] {
   const packages: SourcePackageBackupEntry[] = []
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]

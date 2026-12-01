@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData'
 
 export type LocalColumnValue = string | number | null
+export type LocalDataReader = relationalStore.RdbStore | relationalStore.Transaction
 
 export function textColumn(rows: relationalStore.ResultSet, index: number): string | undefined {
   return rows.isColumnNull(index) ? undefined : rows.getString(index)
@@ -112,7 +113,7 @@ export class LocalDataRows<T> {
     this.decode = decode
   }
 
-  read(store: relationalStore.RdbStore, filter?: string, args?: LocalColumnValue[]): T[] {
+  read(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
     const where = filter === undefined ? '' : ' WHERE ' + filter
     return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode)
   }

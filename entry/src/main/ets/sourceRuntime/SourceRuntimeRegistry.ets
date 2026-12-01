@@ -809,11 +809,19 @@ export class SourceRuntimeRegistry {
   }
 
   static reloadFromAppLocalMetadata(metadataPath: string): SourceRuntimeRegistryReloadResult {
-    const registry = new SourceRuntimeRegistry()
     try {
       let metadata: SourceRuntimeRegistryPersistedMetadata | undefined
       if (usesSourceRegistryDatabase(metadataPath)) metadata = readSourceRegistryMetadata(metadataPath)
       else if (fs.accessSync(metadataPath)) metadata = JSON.parse(readTextSync(metadataPath)) as SourceRuntimeRegistryPersistedMetadata
+      return SourceRuntimeRegistry.reloadFromMetadata(metadataPath, metadata)
+    } catch (_err) {
+      return reloadFailure('metadata_invalid', metadataPath, new SourceRuntimeRegistry())
+    }
+  }
+
+  static reloadFromMetadata(metadataPath: string, metadata: SourceRuntimeRegistryPersistedMetadata | undefined): SourceRuntimeRegistryReloadResult {
+    const registry = new SourceRuntimeRegistry()
+    try {
       if (metadata === undefined) return reloadFailure('metadata_missing', metadataPath, registry)
       if (metadata === null || metadata.schemaVersion !== 1 || !Array.isArray(metadata.entries)) {
         return reloadFailure('metadata_invalid', metadataPath, registry)

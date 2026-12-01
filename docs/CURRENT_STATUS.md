@@ -86,6 +86,28 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BACKUP_EXPORT_UI_RESPONSIVENESS",
+      "number": 400,
+      "title": "创建备份卡住加载动画与阅读期间的自动备份",
+      "kind": "open",
+      "owner": "Koma 备份",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户询问新版能否在旧应用恢复，并报告创建备份的加载动画反复停住，担心到期自动备份打断阅读。",
+      "updatedAt": "2026-12-02T04:44:03+08:00",
+      "status": "237 已对照同一书库创建普通备份，读取旧客户端兼容边界已核对",
+      "result": "普通数据仍是 v3，分区文件头为 v2。用 1.7.0 的实际读取函数验证其拒绝普通和加密的 v2 文件头。整库、进度、下载队列和书源列表由低优先级工作线程在只读 RDB 快照中读取，之后在同一线程处理附件、压缩和加密。前台补做避开阅读和进出阅读器，退出后复查；系统调度进入前台时跳过。237 两次新建均显示为 29 MB。同一段录屏内，加载指示最长更新间隔约 1608 ms 降至 51 ms。候选恢复预览读出 107 个书架项目和 514 条阅读进度。仅删除本轮两份手动测试记录，保留原计划生成的备份。原 10000 ms 超时和休眠已读回，设备已释租。",
+      "remainingActions": ["在隔离设备数据上复测计划到期时从阅读器退回后的前台补做，以及系统后台实际触发。"],
+      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE"],
+      "evidence": [
+        ".hvigor/outputs/backup-export-thread-20261202/compatibility.log",
+        ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json",
+        ".hvigor/outputs/backup-export-thread-20261202/final-regression.log",
+        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/final-create-preview/run-metadata.json",
+        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/cleanup-and-restore/run-metadata.json"
+      ]
+    },
+    {
       "id": "DETAIL_CHAPTER_SKELETON_LAYOUT",
       "number": 397,
       "title": "对齐作品页的章节骨架条和胶囊占位",
@@ -14747,6 +14769,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "backup-export-ui-responsiveness-237-20261202",
+      "at": "2026-12-02T04:44:03+08:00",
+      "itemId": "BACKUP_EXPORT_UI_RESPONSIVENESS",
+      "kind": "verification",
+      "title": "237 对照创建普通备份时的加载动画",
+      "detail": "两次均从备份与恢复的创建入口保存至 Koma 内，产物均为 29 MB。比较录屏中加载指示已显示的 0.5 至 8 秒，最长更新间隔 1608 ms 降至 51 ms。最终候选完成写入且可打开预览，书架和进度数量与当前库一致。主机回放确认到期检查时已进入阅读会延后，退出后能重新通过检查。系统计划未在候选上真机触发。",
+      "evidence": ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json"
+    },
     {
       "id": "detail-chapter-skeleton-layout-201-20261202",
       "at": "2026-12-02T04:09:20+08:00",

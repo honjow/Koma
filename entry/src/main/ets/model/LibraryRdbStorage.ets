@@ -14,7 +14,7 @@ import { orderShelfRows, readShelfMoves, readSmartCategories, shelfCategories, s
   shelfDisplayStrategies, shelfMoveCategories, shelfMoveCategoryRows, shelfMoves, shelfSmartCategories, shelfSmartFilters,
   smartFilterRows } from './LibraryListRows'
 import { readMihonImports, readMihonImportWorks, ShelfMihonImports, stageMihonCatalogLink } from './LibraryMihonRows'
-import { collectLocalRows, textColumn } from './LocalDataRows'
+import { collectLocalRows, LocalDataReader, textColumn } from './LocalDataRows'
 import { hasUserDataMigration } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { sharedShelfIdentity, sharedShelfWork, ShelfSharedWork, shelfSharedWorks } from './ShelfSharedRows'
@@ -244,7 +244,7 @@ class ShelfWorkRows {
   }
 }
 
-function readWorkCatalogs(store: relationalStore.RdbStore, where?: string, args?: string[]): Map<string, PersistedChapter[]> {
+function readWorkCatalogs(store: LocalDataReader, where?: string, args?: string[]): Map<string, PersistedChapter[]> {
   const pages = new Map<string, PersistedPage[]>()
   const byPage = new Map<string, PersistedPage>()
   for (const row of shelfPages.read(store, where, args)) {
@@ -268,7 +268,7 @@ function readWorkCatalogs(store: relationalStore.RdbStore, where?: string, args?
   return chapters
 }
 
-function readWorks(store: relationalStore.RdbStore, comicId?: string, catalog: boolean = true,
+function readWorks(store: LocalDataReader, comicId?: string, catalog: boolean = true,
   query?: ShelfWorkQuery): PersistedComic[] {
   const where = comicId === undefined ? query?.where : 'comic_id = ?'
   const args = comicId === undefined ? query?.args : [comicId]
@@ -328,8 +328,8 @@ export class LibraryRdbStorage {
     return this.writeRevision
   }
 
-  migrated(): boolean {
-    return hasUserDataMigration(this.store, MIGRATION)
+  migrated(reader: LocalDataReader = this.store): boolean {
+    return hasUserDataMigration(reader, MIGRATION)
   }
 
   usesPreviousDatabase(): boolean {
@@ -361,8 +361,8 @@ export class LibraryRdbStorage {
     }
   }
 
-  read(): PersistedLibraryStoreDocument | undefined {
-    return this.readDocument(true, true)
+  read(reader: LocalDataReader = this.store): PersistedLibraryStoreDocument | undefined {
+    return this.readDocument(true, true, undefined, undefined, reader)
   }
 
   workIds(): string[] {
@@ -457,8 +457,8 @@ export class LibraryRdbStorage {
       'WHERE ' + ownerColumn + ' = ? AND remote_resource_id = ?)', args: [owner, work] })
   }
 
-  hasWorks(): boolean {
-    const result = this.store.querySqlSync('SELECT 1 FROM shelf_works_all LIMIT 1')
+  hasWorks(reader: LocalDataReader = this.store): boolean {
+    const result = reader.querySqlSync('SELECT 1 FROM shelf_works_all LIMIT 1')
     try { return result.goToNextRow() } finally { result.close() }
   }
 
@@ -513,20 +513,21 @@ export class LibraryRdbStorage {
   }
 
   private readDocument(catalog: boolean, includeMihonOriginals: boolean,
-    incompleteSmartCategoryIds?: string[], query?: ShelfWorkQuery): LibraryShelfSyncDocument | undefined {
+    incompleteSmartCategoryIds?: string[], query?: ShelfWorkQuery,
+    reader: LocalDataReader = this.store): LibraryShelfSyncDocument | undefined {
     // Older first folder imports committed works without this row. The flags
     // describe optional collections and do not determine whether works exist.
-    const header = shelfCollections.read(this.store)[0] ??
-      (this.hasWorks() ? shelfCollectionRow({ schemaVersion: 1, comics: [] }) : undefined)
+    const header = shelfCollections.read(reader)[0] ??
+      (this.hasWorks(reader) ? shelfCollectionRow({ schemaVersion: 1, comics: [] }) : undefined)
     if (header === undefined) return undefined
     const smart = header.smart || incompleteSmartCategoryIds !== undefined ?
-      readSmartCategories(this.store, incompleteSmartCategoryIds) : undefined
-    return { schemaVersion: 1, comics: readWorks(this.store, undefined, catalog, query),
-      customCategories: header.categories ? shelfCategories.read(this.store).map(row => row.entry) : undefined,
-      categoryDisplayStrategies: header.display ? shelfDisplayStrategies.read(this.store).map(row => row.entry) : undefined,
+      readSmartCategories(reader, incompleteSmartCategoryIds) : undefined
+    return { schemaVersion: 1, comics: readWorks(reader, undefined, catalog, query),
+      customCategories: header.categories ? shelfCategories.read(reader).map(row => row.entry) : undefined,
+      categoryDisplayStrategies: header.display ? shelfDisplayStrategies.read(reader).map(row => row.entry) : undefined,
       smartCategories: header.smart || (smart?.length ?? 0) > 0 ? smart : undefined,
-      mihonImports: includeMihonOriginals && header.mihon ? this.readMihonImports() : undefined,
-      syncShelfMoves: header.moves ? readShelfMoves(this.store) : undefined,
+      mihonImports: includeMihonOriginals && header.mihon ? readMihonImports(reader) : undefined,
+      syncShelfMoves: header.moves ? readShelfMoves(reader) : undefined,
     }
   }
 

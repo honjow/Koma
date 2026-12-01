@@ -6,7 +6,7 @@ import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
-import { booleanColumn, collectLocalRows } from './LocalDataRows'
+import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
 import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
@@ -116,8 +116,8 @@ export class ReaderRdbStorage {
     this.store = store
   }
 
-  migrated(): boolean {
-    return hasUserDataMigration(this.store, READER_MIGRATION)
+  migrated(reader: LocalDataReader = this.store): boolean {
+    return hasUserDataMigration(reader, READER_MIGRATION)
   }
 
   usesPreviousDatabase(): boolean {
@@ -169,6 +169,12 @@ export class ReaderRdbStorage {
     reading.remoteHistory = this.readRemoteHistory()
     reading.readingSessions = this.readReadingSessions()
     return reading
+  }
+
+  readForBackup(reader: LocalDataReader): ReaderSessionDocumentSnapshot {
+    return { progress: readerPositions.read(reader), sourceHistory: readerSourceHistory.read(reader),
+      chapters: readerChapterStates.read(reader), remoteHistory: readRemoteHistory(reader),
+      readingSessions: readerSessions.read(reader).map(row => row.session) }
   }
 
   readPositions(comicIds?: string[]): ReadingProgress[] {

@@ -9,7 +9,7 @@ import { selectedChapterIdsInReadingOrder } from './ReaderChapterSequence'
 import { sourceLibraryComicId } from './SourceLibraryComic'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } from './UserDataDatabase'
 import { UserKeyedRecords, writeUserRecords } from './UserKeyedRecords'
-import { booleanColumn, booleanValue, LocalColumnValue, LocalDataRows, textColumn } from './LocalDataRows'
+import { booleanColumn, booleanValue, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
 import type { relationalStore } from '@kit.ArkData'
 import {
   OFFLINE_DOWNLOAD_ROOT_DIR_NAME,
@@ -253,8 +253,8 @@ class OfflineQueueRdbStorage {
     return this.queueId
   }
 
-  isMigrated(): boolean {
-    if (!this.migrated) this.migrated = hasUserDataMigration(this.database, this.marker)
+  isMigrated(reader: LocalDataReader = this.database): boolean {
+    if (!this.migrated) this.migrated = hasUserDataMigration(reader, this.marker)
     return this.migrated
   }
 
@@ -285,15 +285,15 @@ class OfflineQueueRdbStorage {
     this.migrated = true
   }
 
-  private state(): QueueStateRow | undefined {
-    return offlineQueueState.read(this.database, 'queue_id = ?', [this.queueId])[0]
+  private state(reader: LocalDataReader = this.database): QueueStateRow | undefined {
+    return offlineQueueState.read(reader, 'queue_id = ?', [this.queueId])[0]
   }
 
-  read(): OfflineDownloadQueueDocument | undefined {
-    const state = this.state()
+  read(reader: LocalDataReader = this.database): OfflineDownloadQueueDocument | undefined {
+    const state = this.state(reader)
     if (state === undefined) return undefined
     return { schemaVersion: OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION, preferences: state.preferences,
-      entries: offlineTasks.read(this.database, 'queue_id = ?', [this.queueId]).map((row: OfflineTaskRow) => row.entry) }
+      entries: offlineTasks.read(reader, 'queue_id = ?', [this.queueId]).map((row: OfflineTaskRow) => row.entry) }
   }
 
   incompleteEntries(automaticOnly: boolean, includePaused: boolean): OfflineDownloadQueueEntry[] {
@@ -518,6 +518,19 @@ export function usesOfflineQueueDatabase(filesDir: string, path: string): boolea
 export function readOfflineQueueDatabaseSnapshot(filesDir: string, path: string): string | undefined {
   const value = sqliteQueues.get(filesDir + '/' + path)?.read()
   return value === undefined ? undefined : JSON.stringify(value)
+}
+
+/** Backup readers use a read-only connection without initializing or migrating the queue. */
+export function exportOfflineQueueSnapshot(database: relationalStore.RdbStore, reader: LocalDataReader,
+  filesDir: string, contentBase: string): string | undefined {
+  const relativePath = offlineDownloadQueuePath(contentBase, filesDir).substring(filesDir.length + 1)
+  const queue = new OfflineQueueRdbStorage(database, relativePath)
+  if (queue.isMigrated(reader)) {
+    const document = queue.read(reader)
+    return document === undefined ? undefined : JSON.stringify(document)
+  }
+  const path = readableOfflineDownloadQueuePath(contentBase, filesDir)
+  return fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : undefined
 }
 
 export function restoreOfflineQueueDatabaseSnapshot(filesDir: string, path: string, content: string | undefined): void {
