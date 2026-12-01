@@ -507,8 +507,8 @@
     { "name": "settings_row_library_update_interval_detail", "value": "How often to check updates" },
     { "name": "settings_row_library_update_notifications_title", "value": "Update notifications" },
     { "name": "settings_row_library_update_notifications_detail", "value": "System permission for update alerts" },
-    { "name": "settings_row_library_update_title", "value": "Check updates now" },
-    { "name": "settings_row_library_update_detail", "value": "Run a library update check" },
+    { "name": "settings_row_library_update_title", "value": "Check entire library" },
+    { "name": "settings_row_library_update_detail", "value": "Check all categories, skipping works set to manual checks only" },
     {"name": "library_privacy_set", "value": "Make category private"},
     {"name": "library_privacy_unset", "value": "Remove category privacy"},
     {"name": "library_privacy_disable_message", "value": "Works in this category can appear in the public bookshelf again if they have no other private category."},
@@ -2790,6 +2790,17 @@
     {"name": "continuation_privacy_required", "value": "Authenticate to open this private continuation"},
     {"name": "continuation_restore_failed", "value": "Could not restore continued reading"},
     {"name": "continuation_chapter_unavailable", "value": "Could not open the continued chapter. Saved position is kept on the detail page"},
-    {"name": "continuation_local_work_unsupported", "value": "Local works cannot be continued across devices"}
+    {"name": "continuation_local_work_unsupported", "value": "Local works cannot be continued across devices"},
+    {"name": "manga_update_policy", "value": "Update policy"},
+    {"name": "manga_update_policy_follow", "value": "Follow library settings"},
+    {"name": "manga_update_policy_follow_detail", "value": "This work follows your library update settings."},
+    {"name": "manga_update_policy_manual_detail", "value": "Batch checks skip this work. Pull down on the details page to refresh it."},
+    {"name": "manga_update_policy_expected", "value": "Estimated check date: %s"},
+    {"name": "manga_update_policy_skipped", "value": "Current skip reason: %s"},
+    {"name": "manga_update_policy_load_failed", "value": "Could not read the update policy"},
+    {"name": "library_update_skip_manual_only", "value": "Manual checks only"},
+    {"name": "library_update_skip_category", "value": "Outside the update scope"},
+    {"name": "library_update_skipped_count", "value": "Skipped %s works"},
+    {"name": "library_update_skipped_details", "value": "Skipped works"}
   ]
 }

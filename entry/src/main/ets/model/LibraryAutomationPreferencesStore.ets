@@ -25,6 +25,7 @@ function normalize(value: LibraryAutomationPreferences): LibraryAutomationPrefer
     skipCompleted: value.skipCompleted === true, skipNotStarted: value.skipNotStarted === true,
     skipHasUnread: value.skipHasUnread === true, autoDownloadNewChapters: value.autoDownloadNewChapters === true,
     skipOutsideReleasePeriod: value.skipOutsideReleasePeriod === true,
+    manualOnlyComicIds: categoryIds(value.manualOnlyComicIds),
     downloadUnreadOnly: value.downloadUnreadOnly !== false,
     downloadIncludedCategories: categoryIds(value.downloadIncludedCategories),
     downloadExcludedCategories: categoryIds(value.downloadExcludedCategories),
@@ -75,8 +76,11 @@ export class LibraryAutomationPreferencesStore {
     const pending = mutations.then(() => BackupRestoreActivity.runWrite(async (): Promise<LibraryAutomationPreferences> => {
       const current = await this.load()
       const previous = JSON.stringify(current)
-      change(current)
-      const next = normalize(current)
+      // Readers share this cached snapshot. Edits become visible only after
+      // the durable write succeeds, including when flush rolls back.
+      const draft = normalize(current)
+      change(draft)
+      const next = normalize(draft)
       const store = await preferences.getPreferences(this.context, LIBRARY_AUTOMATION_STORE_NAME)
       try {
         await store.put(LIBRARY_AUTOMATION_POLICY_KEY, JSON.stringify(next))
@@ -86,12 +90,10 @@ export class LibraryAutomationPreferencesStore {
         await store.flush()
         throw error as Error
       }
+      cachedAutomationPolicy = next
       return next
     }))
     mutations = pending.then(() => {}, () => {})
-    void pending.then((next: LibraryAutomationPreferences): void => {
-      cachedAutomationPolicy = next
-    })
     return pending
   }
 }

@@ -57,6 +57,7 @@ export struct LibraryUpdatesPage {
   @Local private failures: LibraryUpdateFailureDetails = cachedLibraryUpdateFailureDetails()
   @Local private openedFailures: LibraryUpdateFailureDetails = { results: [] }
   @Local private failuresShown: boolean = false
+  @Local private showingSkipped: boolean = false
   @Local private visibleLimit: number = 80
   private loadRevision: number = 0
 
@@ -94,7 +95,13 @@ export struct LibraryUpdatesPage {
   @Computed
   private get visibleFailures(): LibraryUpdateComicResult[] {
     return this.failures.results.filter((item: LibraryUpdateComicResult): boolean =>
-      showLibraryComic(this.libraryStore.getComic(item.comicId), this.privateCategoryIds))
+      showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds))
+  }
+
+  @Computed
+  private get visibleSkipped(): LibraryUpdateComicResult[] {
+    return (this.failures.skipped ?? []).filter((item: LibraryUpdateComicResult): boolean =>
+      showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds))
   }
 
   @Computed
@@ -298,14 +305,15 @@ export struct LibraryUpdatesPage {
   }
 
   @Builder
-  private FailureRow(comic: Comic | undefined, failureCode: string) {
+  private UpdateReportRow(comic: Comic | undefined, message: string) {
     ConciseListRow({ title: libraryUpdateComicTitle(comic),
-      subtitle: libraryUpdateRowSubtitle(comic, libraryUpdateFailureText(failureCode)), showChevron: false })
+      subtitle: libraryUpdateRowSubtitle(comic, this.showingSkipped ? message : libraryUpdateFailureText(message)),
+      showChevron: false })
   }
 
   @Builder
   private FailureSheet() {
-    KomaModalScaffold({ title: AppStrings.get('library_update_failure_details'),
+    KomaModalScaffold({ title: AppStrings.get(this.showingSkipped ? 'library_update_skipped_details' : 'library_update_failure_details'),
       onClose: (): void => { this.failuresShown = false } }) {
       if (this.openedFailures.checkFailureCode !== undefined) {
         ListItem() {
@@ -316,11 +324,11 @@ export struct LibraryUpdatesPage {
         }
       } else {
         Repeat<LibraryUpdateComicResult>(this.openedFailures.results.filter((item: LibraryUpdateComicResult): boolean =>
-          showLibraryComic(this.libraryStore.getComic(item.comicId), this.privateCategoryIds)))
+          showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds)))
           .each((row: RepeatItem<LibraryUpdateComicResult>) => {
             ListItem() {
               GroupedListSection({ inModal: true }) {
-                this.FailureRow(this.libraryStore.getComic(row.item.comicId), row.item.message)
+                this.UpdateReportRow(this.libraryStore.getComicSummary(row.item.comicId), row.item.message)
               }
             }
           })
@@ -355,7 +363,20 @@ export struct LibraryUpdatesPage {
                     ? AppStrings.format('library_update_failures_count', this.visibleFailures.length)
                     : AppStrings.get('library_updates_check_failed'),
                   action: (): void => {
+                    this.showingSkipped = false
                     this.openedFailures = this.failures
+                    this.failuresShown = true
+                  } })
+              }
+            }
+          }
+          if (!this.chrome.selecting && this.visibleSkipped.length > 0) {
+            ListItem() {
+              GroupedListSection() {
+                ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
+                  action: (): void => {
+                    this.showingSkipped = true
+                    this.openedFailures = { results: this.visibleSkipped }
                     this.failuresShown = true
                   } })
               }

@@ -13,6 +13,7 @@ export interface LibraryAutomationPreferences {
   skipNotStarted: boolean
   skipHasUnread: boolean
   skipOutsideReleasePeriod: boolean
+  manualOnlyComicIds?: string[]
   autoDownloadNewChapters: boolean
   downloadUnreadOnly: boolean
   downloadIncludedCategories: string[]
@@ -27,6 +28,7 @@ export function defaultLibraryAutomationPreferences(): LibraryAutomationPreferen
     updateWifiOnly: false, updateChargingOnly: false, refreshWorkInfo: false,
     updateIncludedCategories: [], updateExcludedCategories: [],
     skipCompleted: false, skipNotStarted: false, skipHasUnread: false, skipOutsideReleasePeriod: false,
+    manualOnlyComicIds: [],
     autoDownloadNewChapters: false, downloadUnreadOnly: true,
     downloadIncludedCategories: [], downloadExcludedCategories: [],
     removeAfterRead: -1, cleanupExcludedCategories: [],
@@ -40,17 +42,34 @@ export function comicMatchesAutomationCategories(comic: Comic, included: string[
     (included.length === 0 || categories.some((id: string): boolean => included.includes(id)))
 }
 
-export function shouldAutomaticallyUpdateComic(
-  comic: Comic, reader: ReaderSessionStore, policy: LibraryAutomationPreferences,
-): boolean {
-  if (!comicMatchesAutomationCategories(comic, policy.updateIncludedCategories, policy.updateExcludedCategories)) return false
-  if (policy.skipOutsideReleasePeriod && !comicUpdateScheduleDue(comic.updateSchedule, Date.now())) return false
-  if (policy.skipCompleted && (comic.sourceMetadata?.status ?? comic.localMetadata?.status) === 'completed') return false
-  if (policy.skipNotStarted && reader.getProgress(comic.id) === undefined &&
-    !comic.chapters.some((chapter: Chapter): boolean =>
-      reader.isChapterRead(comic.id, chapter.id) || reader.getChapterProgress(comic.id, chapter.id) !== undefined)) return false
-  return !(policy.skipHasUnread && comic.chapters.some((chapter: Chapter): boolean =>
-    !reader.isChapterRead(comic.id, chapter.id)))
+export type LibraryUpdateScope = 'library' | 'category' | 'complete'
+
+export function libraryUpdateSkipReason(
+  comic: Comic, reader: ReaderSessionStore, policy: LibraryAutomationPreferences, scope: LibraryUpdateScope = 'library',
+): string | undefined {
+  // Only a direct work refresh bypasses an explicit per-work opt-out.
+  if (policy.manualOnlyComicIds?.includes(comic.id)) return 'library_update_skip_manual_only'
+  if (scope === 'complete') return undefined
+  if (scope === 'library' &&
+    !comicMatchesAutomationCategories(comic, policy.updateIncludedCategories, policy.updateExcludedCategories)) {
+    return 'library_update_skip_category'
+  }
+  if (policy.skipCompleted && (comic.sourceMetadata?.status ?? comic.localMetadata?.status) === 'completed') {
+    return 'automation_skip_completed'
+  }
+  if (policy.skipOutsideReleasePeriod && !comicUpdateScheduleDue(comic.updateSchedule, Date.now())) {
+    return 'automation_skip_not_due'
+  }
+  // An empty catalog needs a first fetch. A deferred catalog must be loaded
+  // before deciding whether this work has been started or has unread chapters.
+  if ((!policy.skipNotStarted && !policy.skipHasUnread) || comic.chapterCatalogDeferred || comic.chapters.length === 0) {
+    return undefined
+  }
+  reader.prepareWorkChapterStates(comic.id)
+  if (policy.skipNotStarted && !reader.hasStartedComic(comic)) {
+    return 'automation_skip_not_started'
+  }
+  return policy.skipHasUnread && (reader.unreadChapterCount(comic) ?? 0) > 0 ? 'automation_skip_unread' : undefined
 }
 
 export function newlyAddedChapterIds(previousIds: Set<string>, comic: Comic): string[] {

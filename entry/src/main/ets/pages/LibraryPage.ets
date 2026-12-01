@@ -36,6 +36,7 @@ import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import type { LibraryUpdateCategoryTarget } from '../model/LibraryUpdateCoordinator'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
@@ -508,7 +509,7 @@ export struct LibraryPage {
   @Event onContinueReading: (comicId: ComicId) => void = (_comicId: ComicId) => {}
   @Event onProgressStoreReloadRequested: () => void = () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
-  @Event onRefresh: () => Promise<void> = async () => {}
+  @Event onRefresh: (category?: LibraryUpdateCategoryTarget) => Promise<void> = async () => {}
   @Local private scrollEnabled: boolean = true
   @Local private pullRefreshController: PullRefreshController = new PullRefreshController()
   @Local private coverGridScrolling: boolean = false
@@ -3934,6 +3935,18 @@ export struct LibraryPage {
     return `calc(100% - ${reservedHeight}vp)`
   }
 
+  private refreshCurrentCategory(): Promise<void> {
+    const id = this.filterCategory
+    if (id === 'all') return this.onRefresh()
+    if (this.privateCategoryIds.has(id) && this.privacy.visibleCategoryId !== id) return Promise.resolve()
+    const smart = this.selectedSmartCategory()
+    const visible = this.libraryStore.listShelfSummaries(smart === undefined ? id : 'all')
+      .filter((comic: Comic): boolean => showLibraryComic(comic, this.privateCategoryIds, id))
+    if (smart !== undefined) this.prepareShelfReadingFacts(visible)
+    const members = this.filterSmartCategoryComics(visible, smart)
+    return this.onRefresh({ id, workIds: new Set<string>(members.map((comic: Comic): string => comic.id)) })
+  }
+
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopStart }) {
@@ -3941,7 +3954,7 @@ export struct LibraryPage {
         scroller: this.layoutMode === 'modern' ? this.modernOuterScroller : this.libraryScroller,
         controller: this.pullRefreshController,
         indicatorTop: this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT / 2,
-        onRefresh: async (): Promise<void> => { await this.onRefresh() },
+        onRefresh: async (): Promise<void> => { await this.refreshCurrentCategory() },
         onScrollEnableChange: (enabled: boolean): void => { this.scrollEnabled = enabled },
         onTopPullOffsetChange: (offset: number): void => {
           if (this.layoutMode === 'modern') this.modernHeader.pullOffset = offset

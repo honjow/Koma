@@ -13,12 +13,17 @@ function load(name, deps = {}) {
   }, module, module.exports)
   return module.exports
 }
-const sequence = load('ReaderChapterSequence')
+const sequence = load('ReaderChapterSequence', { './ChapterSortOrder': load('ChapterSortOrder') })
 const releaseSchedule = load('ComicReleaseSchedule')
 const policy = load('LibraryAutomationPolicy', { './ReaderChapterSequence': sequence, './ComicReleaseSchedule': releaseSchedule })
 const activity = load('BackupRestoreActivity')
 const read = new Set(['chapter-0', 'chapter-2', 'chapter-3'])
-const reader = { isChapterRead: (_comic, id) => read.has(id), getProgress: () => undefined, getChapterProgress: () => undefined }
+const reader = {
+  isChapterRead: (_comic, id) => read.has(id),
+  prepareWorkChapterStates: () => {},
+  hasStartedComic: (work) => work.chapters.some(chapter => read.has(chapter.id)),
+  unreadChapterCount: (work) => work.chapters.filter(chapter => !read.has(chapter.id)).length,
+}
 const comic = { id: 'book', categoryIds: ['included', 'excluded'], sourceMetadata: { status: 'completed' },
   chapters: [4,3,2,1,0].map(n => ({ id: 'chapter-' + n, readingOrder: n, readingGroup: 'main', continuationEligible: true })) }
 const batchChapters = [
@@ -35,7 +40,7 @@ assert.deepEqual(sequence.previousUnreadChapterIds([
 ], 'local-last'), ['local-first'])
 assert.equal(policy.comicMatchesAutomationCategories(comic, ['included'], ['excluded']), false)
 assert.equal(policy.comicMatchesAutomationCategories({ categoryIds: [] }, ['uncategorized'], []), true)
-assert.equal(policy.shouldAutomaticallyUpdateComic(comic, reader, policy.defaultLibraryAutomationPreferences()), true)
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, policy.defaultLibraryAutomationPreferences()), undefined)
 // Calendar examples from the reference schedule, independent of catalog display order.
 const day = value => new Date(value + 'T12:00:00').getTime()
 const dates = values => values.map(value => ({ dateUpload: day(value), createdAt: day('2026-10-30') }))
@@ -52,16 +57,25 @@ const monthly = releaseSchedule.estimateComicUpdateSchedule(dates(
 assert.equal(new Date(monthly.nextCheckAt).getMonth(), 11)
 assert.equal(new Date(monthly.nextCheckAt).getDate(), 1)
 const futurePolicy = policy.defaultLibraryAutomationPreferences(); futurePolicy.skipOutsideReleasePeriod = true
-assert.equal(policy.shouldAutomaticallyUpdateComic({ ...comic,
-  updateSchedule: { intervalDays: 7, nextCheckAt: Date.now() + 7 * 86400000 } }, reader, futurePolicy), false)
-assert.equal(policy.shouldAutomaticallyUpdateComic(comic, reader, futurePolicy), true, 'Unknown schedules must still be checked')
-for (const field of ['skipCompleted', 'skipHasUnread']) {
+assert.equal(policy.libraryUpdateSkipReason({ ...comic,
+  updateSchedule: { intervalDays: 7, nextCheckAt: Date.now() + 7 * 86400000 } }, reader, futurePolicy), 'automation_skip_not_due')
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, futurePolicy), undefined, 'Unknown schedules must still be checked')
+for (const [field, reason] of [['skipCompleted', 'automation_skip_completed'], ['skipHasUnread', 'automation_skip_unread']]) {
   const config = policy.defaultLibraryAutomationPreferences(); config[field] = true
-  assert.equal(policy.shouldAutomaticallyUpdateComic(comic, reader, config), false)
+  assert.equal(policy.libraryUpdateSkipReason(comic, reader, config), reason)
 }
 const notStarted = policy.defaultLibraryAutomationPreferences(); notStarted.skipNotStarted = true
-assert.equal(policy.shouldAutomaticallyUpdateComic(comic, reader, notStarted), true)
-assert.equal(policy.shouldAutomaticallyUpdateComic(comic, { ...reader, isChapterRead: () => false }, notStarted), false)
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, notStarted), undefined)
+const neverRead = { ...reader, hasStartedComic: () => false }
+assert.equal(policy.libraryUpdateSkipReason(comic, neverRead, notStarted), 'automation_skip_not_started')
+assert.equal(policy.libraryUpdateSkipReason({ ...comic, chapters: [] }, neverRead, notStarted), undefined)
+assert.equal(policy.libraryUpdateSkipReason({ ...comic, chapterCatalogDeferred: true, chapters: [] }, neverRead, notStarted), undefined)
+const scopedPolicy = { ...notStarted, skipCompleted: true, updateExcludedCategories: ['excluded'] }
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, scopedPolicy), 'library_update_skip_category')
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, scopedPolicy, 'category'), 'automation_skip_completed')
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, scopedPolicy, 'complete'), undefined)
+scopedPolicy.manualOnlyComicIds = [comic.id]
+assert.equal(policy.libraryUpdateSkipReason(comic, reader, scopedPolicy, 'complete'), 'library_update_skip_manual_only')
 assert.deepEqual(policy.newlyAddedChapterIds(new Set(['chapter-4','chapter-3','chapter-1']), comic), ['chapter-2','chapter-0'])
 const config = policy.defaultLibraryAutomationPreferences(); config.removeAfterRead = 2
 assert.deepEqual(policy.chaptersToRemoveAfterReading(comic, 'chapter-3', reader, config), ['chapter-0'])
@@ -91,8 +105,16 @@ async function main() {
   assert.equal((await preferences.load()).autoDownloadNewChapters, true)
   assert.equal((await preferences.load()).skipCompleted, true)
   fail = true
-  await assert.rejects(preferences.update(p => { p.removeAfterRead = 0 }), /disk full/)
+  await assert.rejects(preferences.update(p => { p.removeAfterRead = 0; p.skipCompleted = false }), /disk full/)
   assert.equal((await preferences.load()).removeAfterRead, -1)
+  assert.equal((await preferences.load()).skipCompleted, true)
+  await preferences.update(p => { p.manualOnlyComicIds = [comic.id] })
+  store.invalidateLibraryAutomationPolicyCache()
+  assert.deepEqual((await preferences.load()).manualOnlyComicIds, [comic.id])
+  if (process.argv.includes('--policy-only')) {
+    console.log('PASS library update conditions, work exclusion and preference rollback')
+    return
+  }
 
   const directory = fs.mkdtempSync('/private/tmp/koma-auto-cleanup-')
   const deleted = []

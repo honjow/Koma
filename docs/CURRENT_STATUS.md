@@ -86,6 +86,30 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LIBRARY_UPDATE_SCOPE_AND_WORK_POLICY",
+      "number": 388,
+      "title": "完善书架和单部作品的更新检查",
+      "kind": "pending_verification",
+      "owner": "Koma 书架更新",
+      "reportedAt": null,
+      "reportedDate": "2026-12-01",
+      "reportedAtSource": "用户反馈已完结的作品仍参与检查，要求对比 Mihon 后完善检查范围和单部作品策略。",
+      "updatedAt": "2026-12-01T10:49:32+08:00",
+      "status": "已实现，197 已核对分类检查和单部作品策略",
+      "result": "普通批量检查应用全局分类和作品跳过条件。在指定分类下拉只查该分类，仍应用作品跳过条件。设置里的完整检查覆盖全书架，仍尊重单部作品的「仅手动检查」。详情菜单可查看当前策略、跳过原因或预计检查日期，更新页可查看每部被跳过的原因。修正还没有章节目录的作品被误判为未开读，以及设置写入失败后候选值提前生效。",
+      "remainingActions": [
+        "后台系统实际唤醒及全书架完整检查只核对了公共规则和接线路径，未在 197 单独运行。"
+      ],
+      "boundaries": [
+        "保持现有全局跳过开关默认值。分类检查不改变全局自动检查计时。",
+        "单部设为仅手动检查后，详情下拉仍可刷新。策略随 App 设置备份，未增加云同步字段。"
+      ],
+      "relatedItems": [
+        "LIBRARY_SORT_AND_UPDATE_DEFAULTS"
+      ],
+      "progressPhase": "verification"
+    },
+    {
       "id": "HISTORY_UNDISCLOSED_LIMITS_AUDIT",
       "number": 387,
       "title": "阅读历史 50 条截断与宿主隐性限制核查",
@@ -14518,6 +14542,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-update-scope-work-policy-197-20261201",
+      "at": "2026-12-01T10:49:32+08:00",
+      "itemId": "LIBRARY_UPDATE_SCOPE_AND_WORK_POLICY",
+      "kind": "validation",
+      "title": "197 核对分类下拉、单部手动刷新和跳过原因",
+      "detail": "签名候选已安装。详情将包子漫画《開局一座山》设为仅手动检查，重开确认保存，详情下拉成功取回 1,244 章。国漫下拉检查 94 部，其中 1 部无更新、1 部跳过、92 部失败。跳过清单明确显示该作品及仅手动检查，失败清单抽查显示来源不可用或返回异常。已将该作品恢复为跟随书架设置，回到原「全部」书架位置，电源状态相同并释租。保留候选包，未提交或发布。规则专项测试覆盖完结跳过、首次目录、空分类与设置写入失败回滚。",
+      "evidence": [
+        ".hvigor/outputs/library-update-policy-20261201/assembleHap-direct.log",
+        ".hvigor/outputs/library-update-policy-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/category-update/hilog.txt",
+        ".hvigor/outputs/library-update-policy-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/update-skipped/screen.png",
+        ".hvigor/outputs/library-update-policy-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/restore-final/run-metadata.json",
+        ".hvigor/outputs/library-update-policy-20261201/lease-final-197.json"
+      ]
+    },
     {
       "id": "modern-shelf-chip-inversion-237-20261201",
       "at": "2026-12-01T10:22:06+08:00",

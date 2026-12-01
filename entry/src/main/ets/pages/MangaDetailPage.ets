@@ -166,6 +166,9 @@ import {
 } from '../model/TrackerProgressSyncService'
 import { RouterHelper } from '../common/RouterHelper'
 import { MangaDetailRouteChromeState, MangaDetailTitleAction } from '../state/MangaDetailRouteChromeState'
+import { LibraryAutomationPreferences, libraryUpdateSkipReason } from '../model/LibraryAutomationPolicy'
+import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
+import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import {
   TrackerMappingSearchService,
   TrackerTitleSearchCandidate,
@@ -473,6 +476,7 @@ export struct MangaDetailPage {
   }
   private detailRefreshController: PullRefreshController = new PullRefreshController()
   private detailRefreshTask: Promise<void> | undefined = undefined
+  private updatePolicyBusy: boolean = false
   @Param libraryStore?: LibraryStore = undefined
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
@@ -902,6 +906,7 @@ export struct MangaDetailPage {
     this.chrome.migrationAvailable = actionsAvailable && canMigrateLibraryComic(comic)
     this.personalNotes = comic?.personalNotes ?? ''
     this.chrome.personalDataAvailable = actionsAvailable && comic !== undefined
+    this.chrome.updatePolicyAvailable = actionsAvailable && comic !== undefined && !chapterPagesAreLocalOffline(comic.sourceKind)
     this.chrome.coverActionsAvailable = actionsAvailable && comic !== undefined && !chapterPagesAreLocalOffline(comic.sourceKind)
     this.chrome.customCoverAvailable = comic?.customCoverUri !== undefined
     this.chrome.coverEnhancementAvailable = this.chrome.coverActionsAvailable &&
@@ -1000,6 +1005,58 @@ export struct MangaDetailPage {
     }
   }
 
+  private async showUpdatePolicy(): Promise<void> {
+    if (this.updatePolicyBusy) return
+    const comicId = this.currentComicId()
+    const context = getContext(this) as common.UIAbilityContext
+    const store = new LibraryAutomationPreferencesStore(context)
+    this.updatePolicyBusy = true
+    try {
+      const policy = await store.load()
+      const comic = this.libraryStore?.getComic(comicId)
+      if (comic === undefined || !this.chrome.visible || comicId !== this.currentComicId()) return
+      const reason = libraryUpdateSkipReason(comic, this.readerSessionStore, policy)
+      const manualOnly = policy.manualOnlyComicIds?.includes(comicId) === true
+      let message = manualOnly ? s('manga_update_policy_manual_detail') : s('manga_update_policy_follow_detail')
+      if (reason !== undefined && !manualOnly && reason !== 'automation_skip_not_due') {
+        message += '\n' + AppStrings.format('manga_update_policy_skipped', s(reason))
+      } else if (!manualOnly && policy.skipOutsideReleasePeriod && comic.updateSchedule !== undefined) {
+        const locale = connectLanguageState().effectiveLocale
+        const date = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+          .format(new Date(comic.updateSchedule.nextCheckAt))
+        message += '\n' + AppStrings.format('manga_update_policy_expected', date)
+      }
+      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+        title: s('manga_update_policy'), message, autoCancel: true,
+        primaryButton: { value: s('common_cancel'), action: () => {} },
+        secondaryButton: { value: s(manualOnly ? 'manga_update_policy_follow' : 'library_update_skip_manual_only'),
+          action: (): void => { void this.saveUpdatePolicy(context, comicId, !manualOnly) } },
+      })
+    } catch (_error) {
+      if (this.chrome.visible) this.showToast(s('manga_update_policy_load_failed'))
+    } finally {
+      this.updatePolicyBusy = false
+    }
+  }
+
+  private async saveUpdatePolicy(context: common.UIAbilityContext, comicId: string, manualOnly: boolean): Promise<void> {
+    if (this.updatePolicyBusy || this.libraryStore?.getComicSummary(comicId) === undefined) return
+    this.updatePolicyBusy = true
+    try {
+      await new LibraryAutomationPreferencesStore(context).update((policy: LibraryAutomationPreferences): void => {
+        const ids = (policy.manualOnlyComicIds ?? []).filter((id: string): boolean => id !== comicId)
+        if (manualOnly) ids.push(comicId)
+        policy.manualOnlyComicIds = ids
+      })
+      await synchronizeBackgroundMaintenance(context)
+    } catch (error) {
+      DiagnosticLogger.exception('library_update', 'work_policy_save_failed', error as Error)
+      if (this.chrome.visible) this.showToast(s('automation_save_failed'))
+    } finally {
+      this.updatePolicyBusy = false
+    }
+  }
+
   private runTitleAction(action: MangaDetailTitleAction): void {
     if (action === MangaDetailTitleAction.SELECT_CHAPTERS && this.chrome.hasDisplayedChapters) {
       this.chapterPresentation.setSelectionMode(true)
@@ -1032,6 +1089,10 @@ export struct MangaDetailPage {
     if (action === MangaDetailTitleAction.EDIT_NOTES && this.chrome.personalDataAvailable) {
       this.notesDraft = this.personalNotes
       this.notesEditorShown = true
+      return
+    }
+    if (action === MangaDetailTitleAction.EDIT_UPDATE_POLICY && this.chrome.updatePolicyAvailable) {
+      void this.showUpdatePolicy()
       return
     }
     if (action === MangaDetailTitleAction.CHANGE_COVER && this.chrome.coverActionsAvailable) {

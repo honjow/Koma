@@ -507,8 +507,8 @@
     { "name": "settings_row_library_update_interval_detail", "value": "多久檢查一次更新" },
     { "name": "settings_row_library_update_notifications_title", "value": "更新通知" },
     { "name": "settings_row_library_update_notifications_detail", "value": "書架更新提醒的系統通知權限" },
-    { "name": "settings_row_library_update_title", "value": "立即檢查更新" },
-    { "name": "settings_row_library_update_detail", "value": "手動執行書架更新檢查" },
+    { "name": "settings_row_library_update_title", "value": "完整檢查書架" },
+    { "name": "settings_row_library_update_detail", "value": "檢查所有分類，略過設為僅手動檢查的作品" },
     {"name": "library_privacy_set", "value": "設為隱私分類"},
     {"name": "library_privacy_unset", "value": "取消分類隱私"},
     {"name": "library_privacy_disable_message", "value": "此分類中的作品如無其他隱私歸屬，將重新顯示在公開書架中。"},
@@ -2790,6 +2790,17 @@
     {"name": "continuation_privacy_required", "value": "此接續作品受隱私保護，請先完成身分驗證"},
     {"name": "continuation_restore_failed", "value": "恢復接續閱讀失敗"},
     {"name": "continuation_chapter_unavailable", "value": "無法開啟接續章節，已在作品詳情頁保留位置"},
-    {"name": "continuation_local_work_unsupported", "value": "本機作品暫不支援跨裝置接續"}
+    {"name": "continuation_local_work_unsupported", "value": "本機作品暫不支援跨裝置接續"},
+    {"name": "manga_update_policy", "value": "更新策略"},
+    {"name": "manga_update_policy_follow", "value": "跟隨書架設定"},
+    {"name": "manga_update_policy_follow_detail", "value": "這部作品跟隨書架更新設定。"},
+    {"name": "manga_update_policy_manual_detail", "value": "批次檢查會略過這部作品。可以在詳情頁下拉重新整理。"},
+    {"name": "manga_update_policy_expected", "value": "預計檢查日期：%s"},
+    {"name": "manga_update_policy_skipped", "value": "目前略過原因：%s"},
+    {"name": "manga_update_policy_load_failed", "value": "無法讀取更新策略"},
+    {"name": "library_update_skip_manual_only", "value": "僅手動檢查"},
+    {"name": "library_update_skip_category", "value": "不在更新範圍內"},
+    {"name": "library_update_skipped_count", "value": "略過 %s 部作品"},
+    {"name": "library_update_skipped_details", "value": "略過的作品"}
   ]
 }

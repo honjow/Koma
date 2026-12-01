@@ -1928,11 +1928,11 @@
     },
     {
       "name": "settings_row_library_update_title",
-      "value": "現在のライブラリの更新を確認する"
+      "value": "ライブラリ全体を確認"
     },
     {
       "name": "settings_row_library_update_detail",
-      "value": "定期的なライブラリの更新を実行する"
+      "value": "手動確認のみの作品を除き、すべてのカテゴリを確認します"
     },
     {
       "name": "library_privacy_set",
@@ -10021,6 +10021,17 @@
     {"name": "continuation_privacy_required", "value": "非公開作品の引き継ぎを開くには認証が必要です"},
     {"name": "continuation_restore_failed", "value": "引き継ぎの復元に失敗しました"},
     {"name": "continuation_chapter_unavailable", "value": "引き継いだチャプターを開けませんでした。詳細ページに保存位置を保持しています"},
-    {"name": "continuation_local_work_unsupported", "value": "ローカル作品は端末間の引き継ぎに対応していません"}
+    {"name": "continuation_local_work_unsupported", "value": "ローカル作品は端末間の引き継ぎに対応していません"},
+    {"name": "manga_update_policy", "value": "更新方法"},
+    {"name": "manga_update_policy_follow", "value": "ライブラリ設定に従う"},
+    {"name": "manga_update_policy_follow_detail", "value": "この作品はライブラリの更新設定に従います。"},
+    {"name": "manga_update_policy_manual_detail", "value": "一括確認ではこの作品をスキップします。詳細画面を下に引いて更新できます。"},
+    {"name": "manga_update_policy_expected", "value": "確認予定日：%s"},
+    {"name": "manga_update_policy_skipped", "value": "スキップの理由：%s"},
+    {"name": "manga_update_policy_load_failed", "value": "更新方法を読み込めませんでした"},
+    {"name": "library_update_skip_manual_only", "value": "手動確認のみ"},
+    {"name": "library_update_skip_category", "value": "更新対象外"},
+    {"name": "library_update_skipped_count", "value": "%s 件をスキップ"},
+    {"name": "library_update_skipped_details", "value": "スキップした作品"}
   ]
 }

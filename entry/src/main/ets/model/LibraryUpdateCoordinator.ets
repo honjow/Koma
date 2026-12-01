@@ -31,11 +31,16 @@ import {
 import { LibraryUpdateStateBridge } from '../state/LibraryUpdateState'
 import { connectAppForegroundState } from '../state/AppForegroundState'
 import { LibraryAutomationPreferencesStore } from './LibraryAutomationPreferencesStore'
-import { shouldAutomaticallyUpdateComic } from './LibraryAutomationPolicy'
+import { libraryUpdateSkipReason, LibraryUpdateScope } from './LibraryAutomationPolicy'
 import { enqueueAutomaticallyAddedChapters } from './LibraryAutomaticDownload'
 import { committedLibraryChapterUpdates } from './LibraryChapterUpdates'
 import { LibraryAutomationPreferences } from './LibraryAutomationPolicy'
 import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
+
+export interface LibraryUpdateCategoryTarget {
+  id: string
+  workIds: Set<string>
+}
 
 export interface LibraryUpdateCheckRequest {
   context: common.UIAbilityContext
@@ -43,6 +48,8 @@ export interface LibraryUpdateCheckRequest {
   sourceRegistry: SourceRuntimeRegistry
   libraryPersistenceService?: LibraryStorePersistenceService
   reason: 'manual' | 'due'
+  category?: LibraryUpdateCategoryTarget
+  complete?: boolean
   requireForeground?: boolean
 }
 
@@ -56,7 +63,7 @@ export interface LibraryUpdateCheckResult {
 
 // One execution owner on the application's main thread. No secondary library or process is created.
 let inFlight: Promise<LibraryUpdateCheckResult> | undefined = undefined
-let inFlightReason: 'manual' | 'due' | undefined = undefined
+let inFlightRequest: LibraryUpdateCheckRequest | undefined = undefined
 let preferenceMutation: Promise<void> = Promise.resolve()
 
 // Settings edits and completion writes share this short read-modify-write queue, not the network job.
@@ -74,20 +81,20 @@ export function pendingLibraryUpdateCheck(): Promise<LibraryUpdateCheckResult> |
 
 export function requestLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promise<LibraryUpdateCheckResult> {
   const active = inFlight
-  const activeReason = inFlightReason
+  const activeRequest = inFlightRequest
   if (active !== undefined) {
     DiagnosticLogger.info('library_update', 'admission', '[LibraryUpdateCoordinator] step=admission reason=' + request.reason + ' status=joined')
     if (request.reason === 'manual') {
       return active.then((result: LibraryUpdateCheckResult): Promise<LibraryUpdateCheckResult> | LibraryUpdateCheckResult => {
-        // Automatic checks may exclude categories or books outside their release window.
-        // The adopted manual action still checks the whole library after that job finishes.
-        return activeReason === 'due' || result.status === 'not-due'
+        // A request for another scope must run after the active check.
+        return activeRequest?.reason !== 'manual' || result.status === 'not-due' ||
+          activeRequest.category?.id !== request.category?.id || activeRequest.complete !== request.complete
           ? requestLibraryUpdateCheck(request) : result
       })
     }
     return active
   }
-  inFlightReason = request.reason
+  inFlightRequest = request
   let ran = false
   let shelfChanged = false
   // Defer work until after the slot is reserved, including preference reads and running-state writes.
@@ -102,7 +109,7 @@ export function requestLibraryUpdateCheck(request: LibraryUpdateCheckRequest): P
     })
   inFlight = operation.finally(() => {
     inFlight = undefined
-    inFlightReason = undefined
+    inFlightRequest = undefined
     LibraryUpdateStateBridge.setBusy(false)
     if (ran) {
       LibraryUpdateStateBridge.notifyCompleted(shelfChanged)
@@ -139,14 +146,18 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   if (request.reason === 'due' && request.requireForeground && !connectAppForegroundState().active) {
     return result
   }
-  let policy: LibraryAutomationPreferences | undefined = undefined
+  let policy: LibraryAutomationPreferences
   try { policy = await new LibraryAutomationPreferencesStore(request.context).load() }
   catch (error) {
     DiagnosticLogger.exception('library_update', 'automation_policy_read_failed', error as Error)
-    if (request.reason === 'due') { result.persistenceFailed = true; return result }
+    // Unknown policies may include works explicitly excluded from bulk checks.
+    result.persistenceFailed = true
+    return result
   }
-  if (request.reason === 'due' && policy !== undefined && !automaticUpdateConditionsSatisfied(policy)) return result
+  if (request.reason === 'due' && !automaticUpdateConditionsSatisfied(policy)) return result
 
+  const scope: LibraryUpdateScope = request.category !== undefined ? 'category' :
+    request.complete === true ? 'complete' : 'library'
   LibraryUpdateStateBridge.setBusy(true)
   const startedAt = Date.now()
   DiagnosticLogger.info('library_update', 'check_started', '[LibraryUpdateCoordinator] step=check_started reason=' + request.reason)
@@ -165,24 +176,22 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   try {
     const storageBase = await ensureKomaContentStorageBase(request.context)
     const runtimeKey = komaRuntimeStorageKey(request.context)
-    const automaticPolicy = policy
     const service = new LibraryUpdateService(request.libraryStore, request.sourceRegistry,
       request.libraryPersistenceService, new RemoteServerStore(request.context),
       (comic: Comic): Set<string> | undefined => protectedSourceChapterIds(
         comic, storageBase, reader,
         request.sourceRegistry.lookup(comic.sourceRuntimeId ?? '').entry?.websitePolicy?.chapterIdentity,
         runtimeKey),
-      request.reason === 'due' && automaticPolicy !== undefined ?
-        (comic: Comic): boolean => shouldAutomaticallyUpdateComic(comic, reader, automaticPolicy) : undefined,
-      policy?.refreshWorkInfo === true)
-    summary = await service.checkLibraryUpdates()
+      (comic: Comic): string | undefined => libraryUpdateSkipReason(comic, reader, policy, scope),
+      policy.refreshWorkInfo)
+    summary = await service.checkLibraryUpdates(request.category?.workIds)
   } catch (_error) {
     // Only a service exception reaches this branch; persistence and notification failures are separate.
     result.status = 'failed'
     const checkedAt = Date.now()
     const failureCode = 'check_failed'
     clearLatestLibraryUpdateSummary()
-    if (result.preferences !== undefined) {
+    if (result.preferences !== undefined && scope !== 'category') {
       try {
         result.preferences = await mutateLibraryUpdatePreferences(() =>
           preferencesStore.saveFailedCheck(checkedAt, failureCode, true))
@@ -222,7 +231,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
     DiagnosticLogger.exception('library_update', 'automatic_download_enqueue_failed', error as Error)
   }
   setLatestLibraryUpdateSummary(summary)
-  if (result.preferences !== undefined) {
+  if (result.preferences !== undefined && scope !== 'category') {
     try {
       result.preferences = await mutateLibraryUpdatePreferences(() => preferencesStore.saveLastSummary(
         summary.checkedAt, summary.totalCount, countLibraryUpdateNewChapters(summary),
