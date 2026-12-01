@@ -193,8 +193,13 @@ export struct LibraryModernHeader {
   }
 
   private readonly glassChip = this.chipMaterial(false)
-  private readonly selectedChip = this.chipMaterial(true)
   private readonly emptyMaterial = deviceInfo.apiAvailable('26.0.0') ? uiMaterial.Material.empty : undefined
+
+  @Computed
+  private get selectedChip(): uiMaterial.ImmersiveMaterial | undefined {
+    // The retained shelf must pick up the saved accent without rebuilding the chip rail.
+    return this.chipMaterial(true)
+  }
 
   @Builder
   private Chips() {

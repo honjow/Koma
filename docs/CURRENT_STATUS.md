@@ -314,6 +314,7 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/modern-chip-theme-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/candidate-change/shelf-chip-after.jpg",
         ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fixture-black-pass/chip-inversion-comparison.png",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-reorder/return-frames.jpg",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-cover-reorder/return-frames.jpg",
@@ -323,7 +324,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-expanded-wide.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json"
       ],
-      "updatedAt": "2026-12-01T10:22:06+08:00"
+      "updatedAt": "2026-12-01T16:25:22+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14542,6 +14543,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-shelf-chip-reactive-accent-237-20261201",
+      "at": "2026-12-01T16:25:22+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "237 复测现代书架高亮即时跟随强调色",
+      "detail": "旧包的选中胶囊材质在组件创建时固定主题色。外观保存海蓝后第一次返回书架，展开与吸顶仍显示原自定义红色。候选 46bb636bb4de 由已保存的强调色派生选中材质，启动时读回海蓝。切琥珀后首次返回两种状态都显示新颜色；翠绿预设切深色主题后，实际胶囊像素采用深色资源 #5CC8A8。分类栏保留原实例、选择和滑动行为，未选中材质沿用原反色配置。",
+      "evidence": [
+        ".hvigor/outputs/modern-chip-theme-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/baseline-change/summary.json",
+        ".hvigor/outputs/modern-chip-theme-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/candidate-change/summary.json",
+        ".hvigor/outputs/modern-chip-theme-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/candidate-dark/dark-chip.png"
+      ]
+    },
     {
       "id": "library-update-scope-work-policy-197-20261201",
       "at": "2026-12-01T10:49:32+08:00",
