@@ -96,7 +96,7 @@ export struct BackupManagementPage {
   private active: boolean = false
   private backupDialogRequest: number = 0
   private finishBackupDialogClose?: () => void = undefined
-  private finishReadingBackup?: () => Promise<void> = undefined
+  private finishBackupLoading?: () => Promise<void> = undefined
   @Local private backupDialog: 'save' | 'restore' = 'save'
   @Local private exportFileName: string = ''
   @Local private saveToFile: boolean = false
@@ -483,24 +483,24 @@ export struct BackupManagementPage {
     if (this.saveToFile || fileName.length > 0) {
       this.exportBackupFile(fileName, passphrase)
     } else {
-      this.createLocalBackup(passphrase)
+      void this.createLocalBackup(passphrase)
     }
   }
 
   private exportBackupFile(fileName: string, passphrase?: string): void {
     if (this.busy) return
-    const draft: BackupSaveDraft | undefined = this.backupDialogShown ? {
-      saveToFile: this.saveToFile, encrypted: this.encryptBackup,
-      passphrase: this.exportPassphrase, confirmation: this.exportPassphraseConfirm,
-    } : undefined
+    const draft = this.backupSaveDraft()
     // The system picker owns its dialog. Reopen the same draft when the user cancels it.
     this.busy = true
     const dismissed = draft === undefined ? Promise.resolve() : this.closeBackupDialog()
     const service = this.backupService()
     // A named record exports its saved snapshot. Creating straight to a file does not write a local record.
-    void dismissed.then((): Promise<string | undefined> => {
+    void dismissed.then(async (): Promise<string | undefined> => {
       if (fileName.length > 0) return service.exportLocalCopyToPicker(fileName, passphrase)
-      return passphrase === undefined ? service.exportToPicker() : service.exportEncryptedToPicker(passphrase)
+      await this.showBackupLoading($r('app.string.backup_creating_file'))
+      const beforePicker = (): Promise<void> => this.closeBackupLoading()
+      return passphrase === undefined ? await service.exportToPicker(undefined, beforePicker) :
+        await service.exportEncryptedToPicker(passphrase, undefined, beforePicker)
     })
       .then((uri: string | undefined) => {
         if (uri !== undefined) {
@@ -510,28 +510,45 @@ export struct BackupManagementPage {
           this.openSaveDialog(fileName, draft)
         }
       })
-      .catch((error: Error) => {
+      .catch(async (error: Error): Promise<void> => {
+        await this.closeBackupLoading()
         this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_file_failed_message', 'file_export_failed', error)
       })
       .finally(() => { this.busy = false })
   }
 
-  private createLocalBackup(passphrase?: string): void {
+  private backupSaveDraft(): BackupSaveDraft | undefined {
+    if (!this.backupDialogShown) return undefined
+    return { saveToFile: this.saveToFile, encrypted: this.encryptBackup,
+      passphrase: this.exportPassphrase, confirmation: this.exportPassphraseConfirm }
+  }
+
+  private async createLocalBackup(passphrase?: string): Promise<void> {
     if (this.busy || this.contentPreferencesSaving) return
+    const draft = this.backupSaveDraft()
     this.busy = true
-    const service = this.backupService()
-    // Both manual creation and the scheduler read the same saved content preferences.
-    const operation = passphrase === undefined ? service.exportLocal() : service.exportEncryptedLocal(passphrase)
-    void operation
-      .then((_record: BackupLocalFileRecord) => {
-        if (this.backupDialogShown) void this.closeBackupDialog()
+    try {
+      await this.closeBackupDialog()
+      await this.showBackupLoading($r('app.string.backup_creating_file'))
+      const service = this.backupService()
+      // Both manual creation and the scheduler read the same saved content preferences.
+      if (passphrase === undefined) await service.exportLocal()
+      else await service.exportEncryptedLocal(passphrase)
+      await this.closeBackupLoading()
+      if (this.active) {
         this.loadLocalBackups()
         this.showToast(t('backup_local_saved_toast'))
-      })
-      .catch((error: Error) => {
-        this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message', 'local_export_failed', error)
-      })
-      .finally(() => { this.busy = false })
+      }
+    } catch (error) {
+      await this.closeBackupLoading()
+      if (this.active) {
+        this.busy = false
+        if (draft !== undefined) this.openSaveDialog('', draft)
+        this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message', 'local_export_failed', error as Error)
+      }
+    } finally {
+      this.busy = false
+    }
   }
 
   private openRestorePreview(selection: BackupImportSelectionPreview, name: string): void {
@@ -556,37 +573,43 @@ export struct BackupManagementPage {
     this.importPassphrase = ''
   }
 
-  @Builder
-  private ReadingBackup() {
-    LoadingDialogV2({ content: $r('app.string.backup_reading_file') })
-  }
-
-  private async showReadingBackup(): Promise<void> {
+  private async showBackupLoading(content: Resource): Promise<void> {
     if (!this.active) return
     const prompt = this.getUIContext().getPromptAction()
+    let didAppear: () => void = () => {}
     let didDisappear: () => void = () => {}
+    const visible = new Promise<void>((resolve: () => void) => { didAppear = resolve })
     const dismissed = new Promise<void>((resolve: () => void) => { didDisappear = resolve })
+    let closed = false
     try {
       const id = await prompt.openCustomDialog({
         alignment: DialogAlignment.Center,
         autoCancel: false,
         onWillDismiss: (_action: DismissDialogAction): void => {},
-        onDidDisappear: (): void => { didDisappear() },
-        builder: () => { this.ReadingBackup() },
+        onDidAppear: (): void => { didAppear() },
+        onDidDisappear: (): void => { closed = true; didAppear(); didDisappear() },
+        builder: () => { this.BackupLoadingDialog(content) },
       })
-      this.finishReadingBackup = (): Promise<void> => {
-        prompt.closeCustomDialog(id)
+      this.finishBackupLoading = (): Promise<void> => {
+        if (!closed) prompt.closeCustomDialog(id)
         return dismissed
       }
-      if (!this.active) await this.closeReadingBackup()
+      if (!this.active) await this.closeBackupLoading()
+      // Opening returns an ID before the loading dialog has painted.
+      await visible
     } catch (_error) {
-      // The file can still be read if the system cannot present the indicator.
+      // The backup operation can still run if the system cannot show the indicator.
     }
   }
 
-  private async closeReadingBackup(): Promise<void> {
-    const finish = this.finishReadingBackup
-    this.finishReadingBackup = undefined
+  @Builder
+  private BackupLoadingDialog(content: Resource) {
+    LoadingDialogV2({ content })
+  }
+
+  private async closeBackupLoading(): Promise<void> {
+    const finish = this.finishBackupLoading
+    this.finishBackupLoading = undefined
     await finish?.()
   }
 
@@ -595,8 +618,8 @@ export struct BackupManagementPage {
     this.busy = true
     try {
       const selection: BackupFileSelection | undefined = await this.backupService()
-        .selectImportPreviewFromPicker((): Promise<void> => this.showReadingBackup())
-      await this.closeReadingBackup()
+        .selectImportPreviewFromPicker((): Promise<void> => this.showBackupLoading($r('app.string.backup_reading_file')))
+      await this.closeBackupLoading()
       if (!this.active) return
       if (selection?.mihon !== undefined) {
         this.clearRestorePreview()
@@ -604,7 +627,7 @@ export struct BackupManagementPage {
         this.openBackupDialog('restore')
       } else if (selection?.koma !== undefined) this.openRestorePreview(selection.koma, '')
     } catch (error) {
-      await this.closeReadingBackup()
+      await this.closeBackupLoading()
       this.showBackupFailure('backup_dialog_preview_failed_title', 'backup_preview_failed_message', 'preview_failed', error as Error)
     } finally {
       this.busy = false
@@ -920,16 +943,24 @@ export struct BackupManagementPage {
 
   @Builder
   private BackupSaveDialogContent() {
-    Column() {
-      this.BackupSaveOptions()
+    Flex({ direction: FlexDirection.Column }) {
+      // With the IME visible the form can exceed the dialog's available height.
+      // Let the options scroll and keep the action row within the native dialog.
+      Scroll() {
+        this.BackupSaveOptions()
+      }
+      .width('100%')
+      .height('auto')
+      .flexShrink(1)
+      .edgeEffect(EdgeEffect.None)
       KomaDialogActionRow({
         busy: this.busy,
         confirmLabel: t(this.busy ? 'backup_processing' : this.saveToFile || this.exportFileName.length > 0 ?
           (this.encryptBackup ? 'backup_create_destination_file' : 'backup_unencrypted_confirm_action') : 'common_save'),
         cancel: () => { void this.closeBackupDialog() },
         confirm: () => { this.submitBackupSave() },
-      })
-    }.width('100%')
+      }).flexShrink(0)
+    }.width('100%').height('auto')
   }
 
   @Builder
@@ -1474,7 +1505,7 @@ export struct BackupManagementPage {
 
   aboutToDisappear(): void {
     this.active = false
-    void this.closeReadingBackup()
+    void this.closeBackupLoading()
     if (this.backupDialogShown) void this.closeBackupDialog()
   }
 

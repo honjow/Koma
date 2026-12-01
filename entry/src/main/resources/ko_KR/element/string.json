@@ -327,6 +327,10 @@
       "value": "복구 확인"
     },
     {
+      "name": "backup_creating_file",
+      "value": "백업을 만드는 중…"
+    },
+    {
       "name": "backup_reading_file",
       "value": "백업 읽기 중…"
     },

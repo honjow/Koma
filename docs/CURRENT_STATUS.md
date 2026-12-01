@@ -8085,8 +8085,9 @@
       "title": "备份与恢复按记录和动作重新组织",
       "priority": "用户直接需求",
       "kind": "done",
-      "status": "197 已验证普通与加密 .komabk、旧 JSON 预览和按自动备份设置运行一次",
-      "stage": "恢复摘要共用 Dialog 底板，校验与解密保持对话框",
+      "updatedAt": "2026-12-02T01:41:41+08:00",
+      "status": "237 已实测创建时显示 Loading Dialog，加密口令在键盘弹出时可编辑",
+      "stage": "创建表单交接加载和系统选择器，口令区随键盘压缩并滚动",
       "owner": "Root：Koma 备份与恢复",
       "result": "首页只留一个创建入口。居中系统 Dialog 用原生菜单选保存位置，只有开启加密才显示口令。已有记录仅有一个导出入口，支持复制所选历史备份。未加密文件警告内联，取消系统保存选择器回到原文件选项。刷新时不在已有记录上方插入加载行和分割线，列表仅计算文件信息，恢复冲突点开记录后计算。加密口令和恢复明细采用同一 200ms 过渡。197 实机核对保存位置的原生菜单、从创建直达系统文件选择器及取消恢复草稿。103 实机录到加密口令展开和收起时 Dialog 尺寸渐变。 首次改版中，103 实机创建普通和加密本地备份，验证口令解密和替换确认取消。将加密记录导出到系统下载目录，随后从系统选择器重新选中文件，实读加密预览。普通记录的导出加密副本入口显示口令输入。默认记录显示本地化日期，自定义名称单独保留。开启自动备份后连进两次，录屏中开关直接显示已开，未出现保存提示。主动关闭显示一次保存提示，读回原状态。自动备份与备份内容搜索均定位同页分组。删除两份本轮本地备份和外部测试副本，确认空列表，103 回书架、恢复电源并释租。 197 确认 HDS 行点击回调同步重排会触发原生 SIGSEGV，将展开动画移出该回调后，在最终包连续验证展开、收起和取消，同一进程留在备份列表。取消 Dialog 后再清理内容、打开文件选择器。两台设备的临时记录均已清理。 197 在系统文件选择器实际写出普通 JSON，从文件重新打开，确认替换范围后取消。恢复摘要去掉内层白底，保留原有布局和展开动画。真机探针确认 AdvancedDialogV2Button 会在回调后直接关闭，使空口令错误丢失，也会打断异步解密。备份表单复用 Koma 原生按钮操作行；空口令提交保留 Dialog 并显示校验提示。最终包实际写出加密文件，重选并解密后留在同一恢复预览。长明细滚动到书源条目，底部取消与恢复按钮位置保持，实机从滚动末尾进入确认并取消。测试导出已清理，设备恢复原电源状态。 197 新普通备份 13.11 MB，加密备份 17.49 MB，两份均从系统文件选择器重开并读出 50 个书架项目和 205 条进度。旧 JSON 仍可预览。按自动备份设置运行一次生成的本地与所选目录副本摘要一致。测试文件已清理，两处既有文件列表一致，保留份数与设备电源状态已恢复。",
       "remaining": "新格式恢复验证到预览，未执行覆盖恢复。系统后台定时触发本轮仅有本地回归。",
@@ -8095,6 +8096,11 @@
       "reportedAtSource": "用户先报告自动备份每次重进都会闪回并重复提示，随后要求整套菜单重新设计。精确时刻未核实。",
       "closedAt": "2026-11-05T00:31:58+08:00",
       "evidence": [
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/baseline-keyboard/ui.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/candidate-keyboard-settled/ui.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/candidate-create-loading/screen.png",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/candidate-create-finished/run-metadata.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/candidate-file-picker-cancelled/ui.json",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/compressed-backup",
         ".hvigor/outputs/backup-dialog/Koma-backup-preview-scroll-debug.hap",
         ".hvigor/outputs/backup-dialog/build-preview-scroll.log",
@@ -8161,8 +8167,7 @@
       "boundaries": [
         "仅调整备份菜单、界面和所选快照导出。恢复的数据事务及计划的调度、目录授权和保留策略沿用原实现。",
         "设置搜索定位到同一个备份页面，不替用户执行操作。103 测试不确认真实数据覆盖。"
-      ],
-      "updatedAt": "2026-11-05T00:31:58+08:00"
+      ]
     },
     {
       "id": "LOCAL_READER_TAPS",
@@ -14659,6 +14664,15 @@
       "title": "本机解密核对两条加密导出及明文边界",
       "detail": "应用内和直接存文件都以测试凭据新建加密备份，正确口令逐域核对，错误口令被拒绝。普通导出与后台模板没有读取敏感存储。书源增加私有凭据和授权站点 Cookie 断言，完整回归的 6 个失败在原实现也可复现。追踪安全存储专项通过。",
       "evidence": ".hvigor/outputs/sensitive-backup-20261202"
+    },
+    {
+      "id": "backup-create-loading-keyboard-237-20261202",
+      "at": "2026-12-02T01:41:41+08:00",
+      "itemId": "BACKUP_WORKFLOW_REDESIGN",
+      "kind": "verification",
+      "title": "237 复测创建备份加载状态和加密口令键盘避让",
+      "detail": "原包点确认口令后受键盘压缩，第二个文本框退出可见范围。修正版从同一入口验证两个口令框都可获得焦点并输入，从键盘仍开启的状态点击保存；表单收起后显示原生 Loading Dialog，约 7 秒后新建 39 MB 加密备份且返回列表。删除本次测试快照后原有记录仍在。保存到文件先显示加载，随后进入系统文件选择器；取消回原表单，保存位置仍为文件。",
+      "evidence": ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog"
     },
     {
       "id": "reader-settings-missing-options-device237-20261202",

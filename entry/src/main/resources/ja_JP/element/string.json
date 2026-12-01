@@ -327,6 +327,10 @@
       "value": "復元プレビュー"
     },
     {
+      "name": "backup_creating_file",
+      "value": "バックアップを作成中…"
+    },
+    {
       "name": "backup_reading_file",
       "value": "読み込みバックアップ…"
     },

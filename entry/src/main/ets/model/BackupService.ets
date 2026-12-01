@@ -1415,8 +1415,9 @@ export class BackupService {
     }
   }
 
-  async exportToPicker(content?: BackupContentPreferences): Promise<string | undefined> {
+  async exportToPicker(content?: BackupContentPreferences, beforePicker?: () => Promise<void>): Promise<string | undefined> {
     const backup = await this.encodePlainBackup(content)
+    await beforePicker?.()
     return this.saveBackupToPicker(backup.bytes,
       `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`, false)
   }
@@ -1554,8 +1555,10 @@ export class BackupService {
     return candidate
   }
 
-  async exportEncryptedToPicker(passphrase: string, content?: BackupContentPreferences): Promise<string | undefined> {
+  async exportEncryptedToPicker(passphrase: string, content?: BackupContentPreferences,
+    beforePicker?: () => Promise<void>): Promise<string | undefined> {
     const backup = await this.encodeEncryptedBackup(passphrase, content)
+    await beforePicker?.()
     return this.saveBackupToPicker(backup.bytes,
       `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`, true)
   }

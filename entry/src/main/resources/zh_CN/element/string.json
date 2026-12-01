@@ -107,6 +107,7 @@
     { "name": "backup_export_copy", "value": "导出副本" },
     { "name": "backup_export_protected_copy", "value": "导出加密副本" },
     { "name": "backup_restore_preview", "value": "恢复预览" },
+    { "name": "backup_creating_file", "value": "正在创建备份…" },
     { "name": "backup_reading_file", "value": "正在读取备份…" },
     { "name": "backup_auto_retention_detail", "value": "本地清理只计算使用默认文件名的未加密备份。加密备份和已改名的备份会保留。" },
     { "name": "backup_record_plain", "value": "未加密" },

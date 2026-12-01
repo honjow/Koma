@@ -109,6 +109,7 @@
     { "name": "backup_export_copy", "value": "Export copy" },
     { "name": "backup_export_protected_copy", "value": "Export encrypted copy" },
     { "name": "backup_restore_preview", "value": "Restore preview" },
+    { "name": "backup_creating_file", "value": "Creating backup…" },
     { "name": "backup_reading_file", "value": "Reading backup…" },
     { "name": "backup_auto_retention_detail", "value": "Local cleanup counts unencrypted backups with their default file names. Encrypted and renamed backups are kept." },
     { "name": "backup_record_plain", "value": "Unencrypted" },

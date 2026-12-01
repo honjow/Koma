@@ -16,7 +16,7 @@ function evaluate(source, globals) {
 
 const source = read('pages/BackupManagementPage.ets')
 const firstBuilder = source.indexOf('  @Builder')
-const restoreLogicStart = source.indexOf('  private async closeReadingBackup(): Promise<void> {')
+const restoreLogicStart = source.indexOf('  private async closeBackupLoading(): Promise<void> {')
 const restoreLogicEnd = source.indexOf('  @Builder\n  private BackupActions()', restoreLogicStart)
 if (firstBuilder < 0 || restoreLogicStart < 0 || restoreLogicEnd < 0) {
   throw new Error('BackupManagementPage import logic boundaries were not found')
@@ -69,8 +69,18 @@ function fixture() {
     loadContentPreferences: async () => ({}),
     exportLocal: async () => { calls.push('local') },
     exportEncryptedLocal: async passphrase => { calls.push(['encrypted local', passphrase]) },
-    exportToPicker: async () => { calls.push('new file'); return undefined },
-    exportEncryptedToPicker: async passphrase => { calls.push(['encrypted new file', passphrase]); return undefined },
+    exportToPicker: async (_content, beforePicker) => {
+      assert.equal(ui.dialog.autoCancel, false)
+      await beforePicker()
+      assert.equal(ui.dialog, undefined)
+      calls.push('new file')
+      return undefined
+    },
+    exportEncryptedToPicker: async (passphrase, _content, beforePicker) => {
+      await beforePicker()
+      calls.push(['encrypted new file', passphrase])
+      return undefined
+    },
     exportLocalCopyToPicker: async (fileName, passphrase) => { calls.push([fileName, passphrase]); return undefined },
     selectImportPreviewFromPicker: async () => undefined,
     selectLocalBackup: async fileName => {
@@ -87,8 +97,17 @@ function fixture() {
   page.context = () => ({})
   page.getUIContext = () => ({
     getPromptAction: () => ({
-      openCustomDialog: async options => { ui.dialog = options; return 1 },
-      closeCustomDialog: () => ui.dialog.onDidDisappear(),
+      openCustomDialog: async options => {
+        assert.equal(ui.dialog, undefined, 'the previous dialog must be dismissed before opening a new one')
+        ui.dialog = options
+        if (options.autoCancel !== false) options.onDidAppear?.()
+        return 1
+      },
+      closeCustomDialog: () => {
+        const dialog = ui.dialog
+        ui.dialog = undefined
+        dialog.onDidDisappear()
+      },
     }),
     showAlertDialog: options => { ui.alert = options },
   })
@@ -117,6 +136,11 @@ async function run() {
   page.submitBackupSave()
   page.submitBackupSave()
   await drain()
+  assert.equal(ui.dialog.autoCancel, false)
+  assert.deepEqual(calls, [], 'creation waits until the loading dialog is visible')
+  ui.dialog.onDidAppear()
+  await drain()
+  assert.equal(ui.dialog, undefined)
   assert.deepEqual(calls.splice(0), ['local', 'backup_local_saved_toast'])
 
   page.openSaveDialog()
@@ -128,18 +152,39 @@ async function run() {
   assert.deepEqual(calls, [])
   page.exportPassphraseConfirm = page.exportPassphrase
   page.submitBackupSave(); await drain()
+  ui.dialog.onDidAppear()
+  await drain()
   assert.deepEqual(calls.splice(0), [['encrypted local', 'secure test value'], 'backup_local_saved_toast'])
   assert.equal(page.backupDialogShown, false)
+
+  const exportEncryptedLocal = service.exportEncryptedLocal
+  service.exportEncryptedLocal = async () => { throw new Error('backup_content_invalid') }
+  page.openSaveDialog()
+  page.encryptBackup = true
+  page.exportPassphrase = page.exportPassphraseConfirm = 'secure test value'
+  page.submitBackupSave(); await drain()
+  ui.dialog.onDidAppear()
+  await drain()
+  assert.equal(page.busy, false)
+  assert.equal(ui.dialog.autoCancel, true, 'a failed save returns to the form after dismissing loading')
+  assert.equal(page.exportPassphraseConfirm, 'secure test value')
+  assert.deepEqual(calls.splice(0), ['backup_dialog_export_failed_title'])
+  page.closeBackupDialog()
+  service.exportEncryptedLocal = exportEncryptedLocal
 
   page.openSaveDialog()
   page.saveToFile = true
   page.submitBackupSave()
+  await drain()
+  ui.dialog.onDidAppear()
   await drain()
   assert.deepEqual(calls.splice(0), ['new file'], 'direct export does not generate a local record')
   assert.equal(page.backupDialogShown, true)
   page.encryptBackup = true
   page.exportPassphrase = page.exportPassphraseConfirm = 'secure test value'
   page.submitBackupSave(); await drain()
+  ui.dialog.onDidAppear()
+  await drain()
   assert.deepEqual(calls.splice(0), [['encrypted new file', 'secure test value']])
   page.closeBackupDialog()
 

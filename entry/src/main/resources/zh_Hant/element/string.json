@@ -107,6 +107,7 @@
     { "name": "backup_export_copy", "value": "導出副本" },
     { "name": "backup_export_protected_copy", "value": "導出加密副本" },
     { "name": "backup_restore_preview", "value": "恢復預覽" },
+    { "name": "backup_creating_file", "value": "正在建立備份…" },
     { "name": "backup_reading_file", "value": "正在讀取備份…" },
     { "name": "backup_auto_retention_detail", "value": "本機清理只計入使用預設檔名的未加密備份。已加密或重新命名的備份會保留。" },
     { "name": "backup_record_plain", "value": "未加密" },
