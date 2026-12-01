@@ -204,7 +204,12 @@ export struct LibraryModernHeader {
           Row() {
             Chip({
               size: ChipSize.NORMAL,
-              label: { text: category.name, fontColor: this.state.docked ? undefined : '#181A18' },
+              label: {
+                text: category.name,
+                // Chip's default text color does not opt into material inversion.
+                fontColor: this.state.docked ?
+                  (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : '#181A18',
+              },
               prefixSymbol: category.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
               activated: this.activeCategoryId === category.id,

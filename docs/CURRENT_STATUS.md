@@ -290,6 +290,7 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fixture-black-pass/chip-inversion-comparison.png",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-reorder/return-frames.jpg",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-cover-reorder/return-frames.jpg",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-seamless-reorder/return-frames.jpg",
@@ -298,7 +299,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-expanded-wide.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json"
       ],
-      "updatedAt": "2026-12-01T05:01:26+08:00"
+      "updatedAt": "2026-12-01T10:22:06+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14517,6 +14518,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-shelf-chip-inversion-237-20261201",
+      "at": "2026-12-01T10:22:06+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "237 实拍分类胶囊文字随背景反色",
+      "detail": "给吸顶后的未选中 Chip 配置系统可反色文字资源，薄材质及选中主题色沿用原有配置。签名候选 dc3e8ca72ec0 在 237 内屏从普通书架滚动，临时纯黑封面经过同一枚未选中的「日漫」时字色由深变浅，旁边的「全部」保留原选中样式。普通封面和浅底下文字仍保持清晰。展开态和不支持该材质时沿用原配色。",
+      "evidence": [
+        ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/baseline-scroll/summary.json",
+        ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/candidate-scroll/summary.json",
+        ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fixture-black-pass/summary.json",
+        ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fixture-black-pass/chip-inversion-comparison.png"
+      ]
+    },
     {
       "id": "modern-shelf-return-render-wait-237-20261201",
       "at": "2026-12-01T05:01:26+08:00",
