@@ -27,13 +27,29 @@ const pageLogic = (source.slice(0, firstBuilder) + source.slice(restoreLogicStar
   .replace(/^import[\s\S]*?from '[^']+'\n/gm, '').replace('@ComponentV2', '')
   .replace(/@(Local|Param|Event) /g, '').replace(/@(Monitor|Provider)\('[^']+'\)/g, '')
   .replace('export struct', 'export class')
+const { DiagnosticsRedactor } = evaluate(read('diagnostics/DiagnosticsRedactor.ets'), {})
+const { BackupRestoreActivity } = evaluate(read('model/BackupRestoreActivity.ets'), {})
+let mihonImportError
+let finishMihonImport
 const { BackupManagementPage } = evaluate(pageLogic, {
   Scroller: class {}, connectLayoutSafeArea: () => ({}),
   BackupManagementState: class {}, InMemoryLibraryStore: class {},
   DEFAULT_BACKUP_AUTOMATIC_PREFERENCES: { enabled: false },
-  DEFAULT_BACKUP_CONTENT_PREFERENCES: {}, AppStrings: { get: key => key, format: key => key },
+  DEFAULT_BACKUP_CONTENT_PREFERENCES: {}, AppStrings: { get: key => key,
+    format: (key, ...args) => key === 'backup_failure_diagnostics' ? args[0] : key },
   connectLanguageState: () => ({}),
-  DiagnosticLogger: { error() {}, warn() {}, exception() {} },
+  DiagnosticLogger: { error() {}, warn() {}, exception() {}, errorSummary: DiagnosticsRedactor.errorSummary },
+  MihonImportService: class {
+    async importBackup(_bytes, current, observe) {
+      assert.equal(await BackupRestoreActivity.beginRestoreWhenIdle(current, observe), true)
+      try {
+        await new Promise(resolve => { finishMihonImport = resolve })
+        throw mihonImportError
+      } finally {
+        BackupRestoreActivity.finishRestore()
+      }
+    }
+  },
   synchronizeBackgroundMaintenance: async () => {},
   BACKUP_PASSPHRASE_MIN_LENGTH: 8, BACKUP_DECRYPT_FAILURE_CODE: 'backup_decrypt_failed',
   BACKUP_ENVELOPE_FAILURE_CODE: 'backup_invalid_encrypted_envelope',
@@ -146,7 +162,24 @@ async function run() {
   page.decryptSelectedBackup(); await drain()
   assert.equal(page.selectedBackupPreview.decrypted, true)
   assert.deepEqual(calls.splice(0), ['local.koma-backup'])
+  let finishCurrentWrite, finishRestore
+  const pendingWrite = BackupRestoreActivity.runWrite(() => new Promise(resolve => { finishCurrentWrite = resolve }))
+  const importDecrypted = service.importDecrypted
+  service.importDecrypted = async (payload, current, observe) => {
+    assert.equal(await BackupRestoreActivity.beginRestoreWhenIdle(current, observe), true)
+    try {
+      await new Promise(resolve => { finishRestore = resolve })
+      return await importDecrypted(payload)
+    } finally {
+      BackupRestoreActivity.finishRestore()
+      service.importDecrypted = importDecrypted
+    }
+  }
   page.runRestoreSelectedBackup(); await drain()
+  assert.equal(page.restoreConfirmLabel(), 'backup_waiting_for_writes')
+  finishCurrentWrite(); await pendingWrite; await drain()
+  assert.equal(page.restoreConfirmLabel(), 'backup_restore_in_progress')
+  finishRestore(); await drain()
   assert.deepEqual(calls.splice(0), [['restore decrypted', 'decrypted fixture'], 'backup_dialog_imported_title'])
   assert.equal(page.backupDialogShown, false)
   assert.equal(page.selectedBackupPayload, '')
@@ -164,6 +197,35 @@ async function run() {
   assert.deepEqual(calls.splice(0), [['restore decrypted', 'decrypted fixture'],
     ['backup_dialog_imported_title', 'backup_imported_refresh_failed']])
   assert.equal(page.backupDialogShown, false)
+
+  page.openRestorePreview({ payload: 'confirmed backup', preview: { encrypted: false } }, '')
+  await drain()
+  service.import = async (_payload, isCurrent) => {
+    assert.equal(isCurrent(), true)
+    throw Error('backup_recovery_pending')
+  }
+  page.runRestoreSelectedBackup()
+  await drain()
+  assert.deepEqual(calls.splice(0), [['backup_restore_failed_title', 'backup_restore_recovery_needed']])
+  assert.equal(page.selectedBackupPayload, 'confirmed backup')
+  await page.closeBackupDialog()
+
+  page.selectedMihonBackup = { bytes: new ArrayBuffer(1) }
+  page.openBackupDialog('restore')
+  await drain()
+  mihonImportError = Object.assign(Error('data at /data/storage/private/application token=secret'), { code: 14800021 })
+  page.runMihonImport()
+  await drain()
+  assert.equal(page.restoreConfirmLabel(), 'backup_import_in_progress')
+  finishMihonImport(); await drain()
+  const [[title, message]] = calls.splice(0)
+  assert.equal(title, 'backup_dialog_import_failed_title')
+  assert.match(message, /backup_mihon_import_failed_message/)
+  assert.match(message, /14800021/)
+  assert.doesNotMatch(message, /private\/application|token=secret|mihon_import_failed\b/)
+  assert.equal(page.backupDialogShown, true)
+  assert.equal(page.restoreConfirmLabel(), 'mihon_import_confirm')
+  await page.closeBackupDialog()
 
   const saved = []
   const backupSource = read('model/BackupService.ets')

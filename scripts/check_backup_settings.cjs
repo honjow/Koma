@@ -655,7 +655,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './ImageRuleStore': { ImageRuleStore: {
       forContext: () => ({ exportSnapshot: async () => ({ subscriptions: [] }), async restore() {} }),
     } },
-    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {} } },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, exception() {} } },
   })
   const context = { filesDir: '/test' }
   await ports['../sourceRuntime/SourceSubscriptionStorage'].saveSourceSubscriptionPreferences(context,

@@ -5912,6 +5912,18 @@
       "value": "ローカルバックアップが削除されました。"
     },
     {
+      "name": "backup_waiting_for_writes",
+      "value": "書き込み待ち"
+    },
+    {
+      "name": "backup_restore_in_progress",
+      "value": "復元中"
+    },
+    {
+      "name": "backup_import_in_progress",
+      "value": "インポート中"
+    },
+    {
       "name": "backup_processing",
       "value": "処理中"
     },
@@ -6013,7 +6025,7 @@
     },
     {
       "name": "backup_auto_run_failed_message",
-      "value": "自動バックアップが完了しませんでした。バックアップフォルダが利用可能か、再度選択してください。エラーコード: %s"
+      "value": "自動バックアップが完了しませんでした。バックアップフォルダが利用可能か、再度選択してください。"
     },
     {
       "name": "backup_auto_local_saved_external_failed",
@@ -6064,8 +6076,68 @@
       "value": "インポートに失敗しました"
     },
     {
-      "name": "backup_failure_message",
-      "value": "完了できませんでした。もう一度試してみてください。エラーコード: %s"
+      "name": "backup_restore_failed_title",
+      "value": "復元できませんでした"
+    },
+    {
+      "name": "backup_restore_failed_message",
+      "value": "バックアップを復元できませんでした。原因の調査には以下の診断情報を参照してください。"
+    },
+    {
+      "name": "backup_failure_diagnostics",
+      "value": "診断情報\n%s"
+    },
+    {
+      "name": "backup_data_busy",
+      "value": "Koma は別のデータを保存中です。処理の完了後にもう一度お試しください。"
+    },
+    {
+      "name": "backup_restore_recovery_needed",
+      "value": "前回のデータ復旧がまだ完了していません。Koma を閉じて開き直してからお試しください。"
+    },
+    {
+      "name": "backup_restore_progress_save_failed",
+      "value": "現在の読書進捗を保存できなかったため、復元は開始していません。Koma を開き直してお試しください。"
+    },
+    {
+      "name": "backup_file_version_unsupported",
+      "value": "このバージョンの Koma はこのバックアップ形式に対応していません。Koma を更新するか、対応するバックアップを選んでください。"
+    },
+    {
+      "name": "backup_preview_local_data_unavailable",
+      "value": "端末のデータを読み取れなかったため、復元のプレビューを表示できません。Koma を開き直してお試しください。"
+    },
+    {
+      "name": "backup_existing_download_queue_unreadable",
+      "value": "端末のダウンロードタスクを読み取れなかったため、復元を中止しました。ダウンロード済みのファイルを残し、調査用に診断ログを保存してください。"
+    },
+    {
+      "name": "backup_mihon_empty",
+      "value": "この Mihon バックアップにインポートできるライブラリのデータがありません。Mihon のバックアップ設定を確認してください。"
+    },
+    {
+      "name": "backup_file_invalid",
+      "value": "バックアップに必要なデータを読み取れませんでした。ファイルが完全か確認するか、バックアップを作り直してください。"
+    },
+    {
+      "name": "backup_preview_failed_message",
+      "value": "バックアップのプレビューを開けませんでした。ファイルにアクセスできるか確認してください。"
+    },
+    {
+      "name": "backup_mihon_import_failed_message",
+      "value": "Mihon バックアップをインポートできませんでした。原因の調査には以下の診断情報を参照してください。"
+    },
+    {
+      "name": "backup_mihon_refresh_failed",
+      "value": "Mihon バックアップをインポートしました。Koma を開き直してライブラリを読み込んでください。"
+    },
+    {
+      "name": "backup_export_file_failed_message",
+      "value": "選択した場所にバックアップを書き込めませんでした。書き込み権限と空き容量を確認してください。"
+    },
+    {
+      "name": "backup_export_local_failed_message",
+      "value": "端末にバックアップを保存できませんでした。空き容量を確認してください。"
     },
     {
       "name": "backup_passphrase_too_short",

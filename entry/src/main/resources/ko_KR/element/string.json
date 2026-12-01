@@ -5912,6 +5912,18 @@
       "value": "백업이 삭제되었습니다."
     },
     {
+      "name": "backup_waiting_for_writes",
+      "value": "쓰기 완료 대기"
+    },
+    {
+      "name": "backup_restore_in_progress",
+      "value": "복원 중"
+    },
+    {
+      "name": "backup_import_in_progress",
+      "value": "가져오는 중"
+    },
+    {
       "name": "backup_processing",
       "value": "처리 중"
     },
@@ -6013,7 +6025,7 @@
     },
     {
       "name": "backup_auto_run_failed_message",
-      "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요. 오류 코드: %s"
+      "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요."
     },
     {
       "name": "backup_auto_local_saved_external_failed",
@@ -6064,8 +6076,68 @@
       "value": "복구 실패"
     },
     {
-      "name": "backup_failure_message",
-      "value": "작업이 완료되지 않았습니다. 다시 시도하거나 백업 파일을 다시 선택하세요. 오류 코드: %s"
+      "name": "backup_restore_failed_title",
+      "value": "복원 실패"
+    },
+    {
+      "name": "backup_restore_failed_message",
+      "value": "백업을 복원하지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다."
+    },
+    {
+      "name": "backup_failure_diagnostics",
+      "value": "진단 정보\n%s"
+    },
+    {
+      "name": "backup_data_busy",
+      "value": "Koma가 다른 데이터를 저장하고 있습니다. 작업이 끝난 후 다시 시도해 주세요."
+    },
+    {
+      "name": "backup_restore_recovery_needed",
+      "value": "이전 데이터 복구가 아직 완료되지 않았습니다. Koma를 닫았다가 다시 열고 시도해 주세요."
+    },
+    {
+      "name": "backup_restore_progress_save_failed",
+      "value": "현재 읽기 진행 상황을 저장하지 못해 복원을 시작하지 않았습니다. Koma를 다시 열고 시도해 주세요."
+    },
+    {
+      "name": "backup_file_version_unsupported",
+      "value": "이 Koma 버전에서는 이 백업 형식을 지원하지 않습니다. Koma를 업데이트하거나 호환되는 백업을 선택해 주세요."
+    },
+    {
+      "name": "backup_preview_local_data_unavailable",
+      "value": "기기의 데이터를 읽지 못해 복원 미리보기를 표시할 수 없습니다. Koma를 다시 열고 시도해 주세요."
+    },
+    {
+      "name": "backup_existing_download_queue_unreadable",
+      "value": "기기의 기존 다운로드 작업을 읽지 못해 복원을 중단했습니다. 기존 다운로드 파일을 보존하고 조사를 위해 진단 로그를 저장해 주세요."
+    },
+    {
+      "name": "backup_mihon_empty",
+      "value": "이 Mihon 백업에는 가져올 서재 데이터가 없습니다. Mihon의 백업 옵션을 확인해 주세요."
+    },
+    {
+      "name": "backup_file_invalid",
+      "value": "백업에 필요한 데이터를 읽을 수 없습니다. 파일이 온전한지 확인하거나 백업을 다시 내보내 주세요."
+    },
+    {
+      "name": "backup_preview_failed_message",
+      "value": "백업 미리보기를 열 수 없습니다. 백업 파일에 접근할 수 있는지 확인해 주세요."
+    },
+    {
+      "name": "backup_mihon_import_failed_message",
+      "value": "Mihon 백업을 가져오지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다."
+    },
+    {
+      "name": "backup_mihon_refresh_failed",
+      "value": "Mihon 백업을 가져왔습니다. Koma를 다시 열어 서재를 불러와 주세요."
+    },
+    {
+      "name": "backup_export_file_failed_message",
+      "value": "선택한 위치에 백업을 저장할 수 없습니다. 쓰기 권한과 여유 공간을 확인해 주세요."
+    },
+    {
+      "name": "backup_export_local_failed_message",
+      "value": "이 기기에 백업을 저장할 수 없습니다. 여유 저장 공간을 확인해 주세요."
     },
     {
       "name": "backup_passphrase_too_short",

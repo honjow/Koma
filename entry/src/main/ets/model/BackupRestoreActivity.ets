@@ -1,5 +1,8 @@
 // Admission for this app's destructive backup restore, not a task scheduler.
 // Existing async mutation owners hold a count across their awaited work.
+export type BackupRestoreWritePhase = 'waiting' | 'active'
+export type BackupRestoreWriteObserver = (phase: BackupRestoreWritePhase) => void
+
 export class BackupRestoreActivity {
   private static writers: number = 0
   private static restoring: boolean = false
@@ -21,16 +24,27 @@ export class BackupRestoreActivity {
     BackupRestoreActivity.restoring = true
   }
 
-  /** A Mihon link replaces two documents together. Existing writes can finish
-   * before it takes ownership, including a previous book's progress save. */
-  static async beginRestoreWhenIdle(isCurrent?: () => boolean): Promise<boolean> {
+  /** A confirmed restore reports waiting only when an existing writer blocks admission. */
+  static async beginRestoreWhenIdle(isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<boolean> {
+    let reportedWaiting = false
     while (isCurrent === undefined || isCurrent()) {
       if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('backup_recovery_pending')
       if (!BackupRestoreActivity.isBusy()) {
         BackupRestoreActivity.beginRestore()
+        try {
+          observe?.('active')
+        } catch (error) {
+          BackupRestoreActivity.finishRestore()
+          throw error as Error
+        }
         return true
       }
-      await BackupRestoreActivity.idleSignal()
+      const idle = BackupRestoreActivity.idleSignal()
+      if (!reportedWaiting) {
+        reportedWaiting = true
+        observe?.('waiting')
+      }
+      await idle
     }
     return false
   }

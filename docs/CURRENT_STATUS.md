@@ -86,6 +86,28 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
+      "number": 389,
+      "title": "旧下载转 CBZ 时恢复可能失败，失败提示只有通用码",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 备份恢复与下载队列",
+      "reportedAt": null,
+      "reportedDate": "2026-12-01",
+      "reportedAtSource": "用户提供 Koma 恢复预览后的失败截图，询问与旧下载迁移的关系，随后指出 Mihon 导入也显示类似错误码。",
+      "updatedAt": "2026-12-01T19:45:02+08:00",
+      "status": "已修复可复现的写入冲突，Koma 和 Mihon 的失败提示已改",
+      "result": "旧 CBZ 转换持有写入保护时，确认 Koma 恢复或 Mihon 导入会在写入前被拒绝。现在恢复等当前写入完成，转换在恢复提交或回滚后续跑。预览按钮在实际等待时显示「等待写入完成」，取得写入权后改为「正在恢复」或「正在导入」。备份页将已知原因写成可读提示，其他失败保留实际阶段和脱敏后的异常细节。截图没有原始日志，无法判断该次失败是否就是并发拒绝。",
+      "remainingActions": ["当前签名候选尚未用反馈者的原备份在真机复测。"],
+      "relatedItems": ["BACKUP_WORKFLOW_REDESIGN", "MIHON_BACKUP_IMPORT", "DOWNLOAD_PUBLIC_READABLE_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/backup-restore-conflict-20261201/final-regression.log",
+        ".hvigor/outputs/backup-restore-conflict-20261201/final-settings.log",
+        ".hvigor/outputs/backup-restore-conflict-20261201/diagnostics-baseline.log",
+        ".hvigor/outputs/backup-restore-conflict-20261201/final-build.log"
+      ]
+    },
+    {
       "id": "LIBRARY_UPDATE_SCOPE_AND_WORK_POLICY",
       "number": 388,
       "title": "完善书架和单部作品的更新检查",
@@ -14615,6 +14637,31 @@
       "title": "197 验证书架封面控件左右间距及列表操作",
       "detail": "紧凑网格右上菜单与多选框的可见上沿和右沿距封面 13px，与左上未读徽标的上、左边距相同。实机核对无常驻菜单底色、菜单正常展开、长按进入多选，并从 20vp 可见框外的触控范围成功切换状态。列表核对本地菜单及顶部复选框。",
       "evidence": ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/zip-folder-cover-20261201/aligned-install-and-check"
+    },
+    {
+      "id": "backup-restore-wait-copy-20261201",
+      "at": "2026-12-01T19:45:02+08:00",
+      "itemId": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
+      "kind": "validation",
+      "title": "备份弹窗显示实际等待与开始写入的状态",
+      "detail": "预览按钮从写入保护接收状态。持有写入时本地回放验证 Koma 提示等待，释放后自动改为正在恢复。空闲时 Mihon 直接显示正在导入，导入失败后恢复原按钮文案。保留用户原有的确认步骤、数据写入顺序和弹窗样式。",
+      "evidence": [
+        ".hvigor/outputs/backup-restore-wait-copy-20261201/tests.log",
+        ".hvigor/outputs/backup-restore-wait-copy-20261201/settings.log",
+        ".hvigor/outputs/backup-restore-wait-copy-20261201/build.log"
+      ]
+    },
+    {
+      "id": "backup-restore-cbz-write-order-and-errors-20261201",
+      "at": "2026-12-01T19:36:11+08:00",
+      "itemId": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
+      "kind": "validation",
+      "title": "本地验证旧章转换、恢复提交及下一章续跑的顺序",
+      "detail": "调用真实下载执行和恢复写入保护复现旧判定的 busy；新版等待第一章转换结束，恢复独占，随后下一章续跑。核对 Koma 恢复检查点、101 项偏好往返、Mihon 导入失败诊断及原预览保留。签名 HAP 构建通过。备份错误码展示始于 686361fa，当时的测试要求用固定码替代异常原文。现保留可识别原因和脱敏诊断，自动备份的记录行也说明实际失败或部分成功。",
+      "evidence": [
+        ".hvigor/outputs/backup-restore-conflict-20261201/final-regression.log",
+        ".hvigor/outputs/backup-restore-conflict-20261201/final-build.log"
+      ]
     },
     {
       "id": "detail-short-scroll-197-20261201",

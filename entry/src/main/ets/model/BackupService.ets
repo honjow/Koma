@@ -28,7 +28,7 @@ import { buffer, taskpool } from '@kit.ArkTS'
 import { preferences } from '@kit.ArkData'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
-import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { BackupRestoreActivity, BackupRestoreWriteObserver } from './BackupRestoreActivity'
 import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, BackupFileSummary, backupFileExtension, decodeBackupFile, encodeBackupFile,
   publishBackupFile, readBackupBytes, readBackupFileHeader, writeBackupBytes } from './BackupFileFormat'
 import { beginAutomationRestore, finishAutomationRestore, resetGeneratedAutomationWork } from './AutomationStateEpoch'
@@ -461,7 +461,13 @@ export function backupAutomaticLastFailureText(preferencesValue: BackupAutomatic
   if (preferencesValue.lastFailureCode.length === 0) {
     return AppStrings.get('backup_auto_no_failure')
   }
-  return AppStrings.format('backup_failure_message', preferencesValue.lastFailureCode)
+  if (preferencesValue.lastFailureCode === 'backup_auto_external_copy_failed') {
+    return AppStrings.get('backup_auto_local_saved_external_failed')
+  }
+  if (preferencesValue.lastFailureCode === 'backup_auto_followup_failed') {
+    return AppStrings.get('backup_auto_local_saved_followup_failed')
+  }
+  return AppStrings.get('backup_auto_run_failed_message')
 }
 
 function normalizeLocalBackupName(value: string, fallback: string): string {
@@ -611,7 +617,7 @@ async function prepareBackupRestoreDocument(json: string, allowEncryptedContentS
   const accepted = allowEncryptedContentSchema ?
     isAcceptedDecryptedSchemaVersion(document.schemaVersion) :
     isAcceptedPlaintextSchemaVersion(document.schemaVersion)
-  if (!accepted) throw new Error(`Unsupported backup schema version: ${document.schemaVersion}`)
+  if (!accepted) throw new Error('backup_version_unsupported')
   if (typeof document.libraryStore !== 'string' || typeof document.readingProgress !== 'string') {
     throw new Error('Invalid backup payload')
   }
@@ -1158,26 +1164,37 @@ export class BackupService {
     })
   }
 
-  async import(json: string): Promise<BackupRestoreCompletion> {
-    return await this.importDocument(json, false)
+  async import(json: string, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+    return await this.importDocument(json, false, isCurrent, observe)
   }
 
-  async importDecrypted(json: string): Promise<BackupRestoreCompletion> {
-    return await this.importDocument(json, true)
+  async importDecrypted(json: string, isCurrent?: () => boolean,
+    observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+    return await this.importDocument(json, true, isCurrent, observe)
   }
 
   /** The restore is durable after commit. Report subsequent reload and cleanup errors independently. */
-  private async importDocument(json: string, allowEncryptedContentSchema: boolean): Promise<BackupRestoreCompletion> {
-    const document = await prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
-    await BackupRestoreActivity.beginRestoreWhenIdle()
-    appSourceSettingObservationStore.invalidateCachedDocument()
+  private async importDocument(json: string, allowEncryptedContentSchema: boolean,
+    isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+    let document: KomaBackupDocument
+    try {
+      document = await prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
+    } catch (error) {
+      DiagnosticLogger.exception('backup', 'restore_validation_failed', error as Error)
+      if ((error as Error).message === 'backup_version_unsupported') throw error as Error
+      throw new Error('backup_content_invalid')
+    }
+    // The confirmation remains valid only while the same restore preview is open.
+    if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent, observe)) throw new Error('backup_restore_cancelled')
     let sourcePlan: PreparedSourcePackageRestore | undefined
     let checkpoint: BackupRestoreCheckpoint | undefined
     let coverPlan: PreparedComicCovers | undefined
     let committed = false
     let refreshFailed = false
     let cleanupFailed = false
+    let stage = 'restore_prepare_failed'
     try {
+      appSourceSettingObservationStore.invalidateCachedDocument()
       // Retire in-flight results before restoring durable subscription choices.
       // Keep construction inside cleanup: its cache directory may fail to open.
       new SourceIndexService(this.context).invalidateForBackupRestore()
@@ -1203,6 +1220,7 @@ export class BackupService {
         new OfflineDownloadQueueStore(storageBase, this.context.filesDir).migratePublicQueue()
       }
       checkpoint = await BackupRestoreCheckpoint.prepare(this.context)
+      stage = 'restore_write_failed'
       writeLiveLibrarySnapshot(this.context.filesDir, document.libraryStore)
       writeLiveReaderSnapshot(this.context.filesDir, document.readingProgress)
       sessionStore.reload()
@@ -1242,7 +1260,10 @@ export class BackupService {
       if (committed) {
         refreshFailed = true
         DiagnosticLogger.exception('backup', 'restore_reload_failed', error as Error)
-      } else if (checkpoint !== undefined) {
+      } else {
+        DiagnosticLogger.exception('backup', stage, error as Error)
+      }
+      if (!committed && checkpoint !== undefined) {
         try {
           await checkpoint.rollback()
           await ImageRuleStore.forContext(this.context).reload()
@@ -1258,7 +1279,9 @@ export class BackupService {
           BackupRestoreActivity.blockUntilRestart()
           DiagnosticLogger.error('backup', 'rollback_failed', '[BackupRecovery] step=rollback_failed code=backup_recovery_pending')
           // Keep PREPARED and prevent this Ability from consuming mixed state.
-          await this.context.terminateSelf()
+          await this.context.terminateSelf().catch((error: Error): void => {
+            DiagnosticLogger.exception('backup', 'restore_restart_failed', error)
+          })
           throw new Error('backup_recovery_pending')
         }
       }
@@ -1266,18 +1289,25 @@ export class BackupService {
     } finally {
       try {
         try {
-          await sourcePlan?.discard()
-        } finally {
-          if (!committed && coverPlan !== undefined) await discardPreparedComicCovers(coverPlan.files)
-          try { finishAutomationRestore(this.context) } finally {
-            BackupRestoreActivity.finishRestore()
-            signalDeviceSyncRestoreFinish(committed)
+          try {
+            await sourcePlan?.discard()
+          } finally {
+            if (!committed && coverPlan !== undefined) await discardPreparedComicCovers(coverPlan.files)
           }
+        } finally {
+          finishAutomationRestore(this.context)
         }
       } catch (error) {
-        if (!committed) throw error as Error
         cleanupFailed = true
         DiagnosticLogger.exception('backup', 'restore_cleanup_failed', error as Error)
+      } finally {
+        BackupRestoreActivity.finishRestore()
+        try {
+          signalDeviceSyncRestoreFinish(committed)
+        } catch (error) {
+          if (committed) refreshFailed = true
+          DiagnosticLogger.exception('backup', 'restore_resume_sync_failed', error as Error)
+        }
       }
     }
     try {
@@ -1753,7 +1783,7 @@ export class BackupService {
         await this.persistAutomaticPreferences(current)
         return current
       })
-      DiagnosticLogger.error('backup', 'auto_export_failed', '[Backup] step=auto_export_failed code=backup_auto_export_failed')
+      DiagnosticLogger.exception('backup', 'auto_export_failed', error as Error)
       return {
         ran: false,
         deletedCount: 0,

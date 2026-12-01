@@ -5,7 +5,7 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { signalDeviceSyncChange, signalDeviceSyncRestoreStart, signalDeviceSyncRestoreFinish } from '../deviceSync/DeviceSyncSignals'
 import { beginAutomationRestore } from './AutomationStateEpoch'
-import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { BackupRestoreActivity, BackupRestoreWriteObserver } from './BackupRestoreActivity'
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
 import { commitLiveMihonCatalog, commitLiveMihonImport, saveLiveMihonSourceMatches, usesLibraryDatabase } from './LibraryPersistence'
 import { LibraryStore } from './LibraryStore'
@@ -36,6 +36,7 @@ export interface MihonImportSelection {
 export interface MihonImportResult {
   unmatchedChapters: number
   targetComicId?: string
+  refreshFailed?: boolean
 }
 
 interface MihonMatch {
@@ -60,8 +61,8 @@ export class MihonImportService {
     return { bytes, summary: await taskpool.execute(task) as MihonImportSummary }
   }
 
-  importBackup(bytes: ArrayBuffer): Promise<MihonImportResult> {
-    return this.commit(undefined, bytes)
+  importBackup(bytes: ArrayBuffer, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<MihonImportResult> {
+    return this.commit(undefined, bytes, undefined, isCurrent, undefined, observe)
   }
 
   private sourceIdentities(): Map<string, MihonSourceIdentity> {
@@ -398,7 +399,8 @@ export class MihonImportService {
   }
 
   private async commit(links?: MihonLinkRequest[], bytes?: ArrayBuffer,
-    sourceMatches?: MihonSourceMatch[], isCurrent?: () => boolean, catalogLink?: MihonCatalogLink): Promise<MihonImportResult> {
+    sourceMatches?: MihonSourceMatch[], isCurrent?: () => boolean, catalogLink?: MihonCatalogLink,
+    observe?: BackupRestoreWriteObserver): Promise<MihonImportResult> {
     if (bytes === undefined && usesLibraryDatabase(this.context.filesDir)) {
       if (sourceMatches !== undefined) return this.commitSourceMatches(sourceMatches, isCurrent)
       const link = links?.length === 1 ? links[0] : undefined
@@ -407,21 +409,26 @@ export class MihonImportService {
         return this.commitSingleLink(id, isCurrent ?? ((): boolean => true), catalogLink, link)
       }
     }
-    if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent)) {
+    if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent, observe)) {
+      if (bytes !== undefined) throw new Error('backup_restore_cancelled')
       return { unmatchedChapters: 0 }
     }
     let checkpoint: BackupRestoreCheckpoint | undefined
     let committed = false
     let automationPrepared = false
     const context = this.context
-    const reader = appReaderSessionStore(context.filesDir)
-    const tracker = new TrackerPreferencesStore(context)
+    let tracker: TrackerPreferencesStore | undefined
+    let stage = 'mihon_import_prepare_failed'
+    const result: MihonImportResult = { unmatchedChapters: 0 }
     try {
+      const reader = appReaderSessionStore(context.filesDir)
+      const trackerStore = new TrackerPreferencesStore(context)
+      tracker = trackerStore
       signalDeviceSyncRestoreStart(catalogLink !== undefined)
       beginAutomationRestore(context)
       automationPrepared = true
       if (!await reader.flushAsync()) throw new Error('reader_progress_save_failed')
-      const beforeMappings = tracker.mappingSnapshot()
+      const beforeMappings = trackerStore.mappingSnapshot()
       // The detail may reference ArkUI-observed tags or chapter rows. Send
       // only one work's plain data across the TaskPool boundary.
       const catalogLinkJson = catalogLink === undefined ? undefined : JSON.stringify(catalogLink)
@@ -436,30 +443,41 @@ export class MihonImportService {
       checkpoint = await BackupRestoreCheckpoint.prepare(context, true)
       const staged = checkpoint.stagedFilesDirectory()
       const prepared = await this.prepareTransaction(staged, request)
+      result.unmatchedChapters = prepared.unmatchedChapters
+      result.targetComicId = prepared.targetComicId
+      stage = 'mihon_import_write_failed'
       await commitLiveMihonImport(context.filesDir, prepared.library.mihonImports, prepared.library.comics,
         prepared.removedComicIds ?? [], prepared.library.customCategories,
         async (transaction: relationalStore.Transaction): Promise<void> => {
           await stageLiveMihonReading(context.filesDir, transaction, prepared.linkedComicIds ?? [], prepared.reader)
-          await tracker.stageMihonCandidates(transaction, prepared.trackerMappings)
+          await trackerStore.stageMihonCandidates(transaction, prepared.trackerMappings)
         })
       await checkpoint.commitAsync()
       committed = true
+      stage = 'mihon_import_refresh_failed'
       reader.applyCommittedMihonLinks(prepared.linkedComicIds ?? [], prepared.reader)
       this.library.replaceCustomCategories(prepared.library.customCategories)
       for (const id of prepared.removedComicIds ?? []) this.library.removeComic(id)
       for (const comic of prepared.library.comics) this.library.upsertComic(comic)
       this.library.updateMihonImports(prepared.library.mihonImports)
-      if (prepared.trackerMappings.length > beforeMappings.length) tracker.invalidateMappingSnapshot()
-      return { unmatchedChapters: prepared.unmatchedChapters, targetComicId: prepared.targetComicId }
+      if (prepared.trackerMappings.length > beforeMappings.length) trackerStore.invalidateMappingSnapshot()
+      return result
     } catch (error) {
+      if (bytes !== undefined) DiagnosticLogger.exception('backup', stage, error as Error)
+      if (committed && bytes !== undefined) {
+        result.refreshFailed = true
+        return result
+      }
       if (checkpoint !== undefined && !committed) {
         try {
           await checkpoint.rollback()
-          tracker.invalidateMappingSnapshot()
+          tracker?.invalidateMappingSnapshot()
           checkpoint.completeRollback()
         } catch (_rollbackError) {
           BackupRestoreActivity.blockUntilRestart()
-          await context.terminateSelf()
+          await context.terminateSelf().catch((error: Error): void => {
+            DiagnosticLogger.exception('backup', 'mihon_restart_failed', error)
+          })
           throw new Error('backup_recovery_pending')
         }
       }
@@ -467,6 +485,10 @@ export class MihonImportService {
     } finally {
       try {
         if (automationPrepared) await taskpool.execute(finishMihonAutomationRestoreTask, context.filesDir)
+      } catch (error) {
+        if (bytes === undefined) throw error as Error
+        if (committed) result.refreshFailed = true
+        DiagnosticLogger.exception('backup', 'mihon_import_cleanup_failed', error as Error)
       } finally {
         BackupRestoreActivity.finishRestore()
         hiTraceMeter.startTrace('KomaMihonResumeSync', 0)
@@ -477,6 +499,10 @@ export class MihonImportService {
             signalDeviceSyncChange('shelf')
             signalDeviceSyncChange('reading')
           }
+        } catch (error) {
+          if (bytes === undefined) throw error as Error
+          if (committed) result.refreshFailed = true
+          DiagnosticLogger.exception('backup', 'mihon_import_resume_sync_failed', error as Error)
         } finally {
           hiTraceMeter.finishTrace('KomaMihonResumeSync', 0)
         }

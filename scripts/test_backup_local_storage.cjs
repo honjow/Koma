@@ -467,6 +467,41 @@ test('a Mihon link waits for existing writes and skips a closed detail', async (
  BackupRestoreActivity.finishRestore()
 })
 
+test('a confirmed restore runs between CBZ chapter writes without failing the next chapter', async () => {
+ const activity = evaluate('BackupRestoreActivity', () => ({}))
+ const { BackupRestoreActivity } = activity
+ const { OfflineDownloadRuntime } = evaluate('OfflineDownloadRuntime', name => {
+  if (name === './BackupRestoreActivity') return activity
+  throw Error('Unexpected import ' + name)
+ })
+ const order = []
+ let finishChapter
+ const chapterOne = OfflineDownloadRuntime.run('/downloads', 'old-work', 'one', async () => {
+  order.push('old chapter started')
+  await new Promise(resolve => { finishChapter = resolve })
+  order.push('old chapter committed')
+  return {}
+ }, undefined, true)
+ await Promise.resolve()
+ assert.deepEqual(order, ['old chapter started'])
+ assert.throws(() => BackupRestoreActivity.beginRestore(), /backup_restore_busy/)
+ const restore = BackupRestoreActivity.beginRestoreWhenIdle()
+ assert.equal(BackupRestoreActivity.isRestoring(), false)
+ finishChapter()
+ await chapterOne
+ assert.equal(await restore, true)
+ const chapterTwo = OfflineDownloadRuntime.run('/downloads', 'old-work', 'two', async () => {
+  order.push('next chapter committed')
+  return {}
+ }, undefined, true)
+ await Promise.resolve()
+ assert.deepEqual(order, ['old chapter started', 'old chapter committed'])
+ order.push('backup committed')
+ BackupRestoreActivity.finishRestore()
+ await chapterTwo
+ assert.deepEqual(order, ['old chapter started', 'old chapter committed', 'backup committed', 'next chapter committed'])
+})
+
 test('a failed Mihon import lookup remembers its source and history retries the original address before search', async () => {
  const record = { id: 'original', sourceName: 'Old label', categoryIds: [],
   work: { sourceId: '5183325399429659419', url: '/book/12/', title: 'Saved work' } }

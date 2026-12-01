@@ -43,7 +43,8 @@ import {
   backupManagementStorageNote,
   backupUnencryptedExportWarning,
 } from '../model/BackupService'
-import { MihonImportService, MihonImportSelection } from '../model/MihonImportService'
+import { MihonImportResult, MihonImportService, MihonImportSelection } from '../model/MihonImportService'
+import { BackupRestoreWriteObserver, BackupRestoreWritePhase } from '../model/BackupRestoreActivity'
 import { InMemoryLibraryStore, LibraryStore } from '../model/LibraryStore'
 import { MihonImportSummary } from '../model/MihonImportPlanning'
 import { BACKUP_DECRYPT_FAILURE_CODE, BACKUP_ENVELOPE_FAILURE_CODE, BACKUP_PASSPHRASE_MIN_LENGTH } from '../model/BackupEncryptionService'
@@ -106,6 +107,7 @@ export struct BackupManagementPage {
   @Local private showAutomaticOptions: boolean = false
   @Local private showPreviewDetails: boolean = false
   @Local private busy: boolean = false
+  @Local private restoreWritePhase: BackupRestoreWritePhase | undefined = undefined
   @Local private selectedBackupPayload: string = ''
   @Local private selectedEncryptedBackupPayload: string = ''
   @Local private selectedBackupPreview: BackupImportPreview | undefined = undefined
@@ -204,8 +206,57 @@ export struct BackupManagementPage {
     })
   }
 
-  private backupFailureMessage(code: string): string {
-    return tf('backup_failure_message', code)
+  private showBackupFailure(title: string, fallback: string, stage: string, error: Error): void {
+    const reason = error?.message ?? ''
+    if (reason === 'backup_restore_cancelled') return
+    DiagnosticLogger.exception('backup_management_page', stage, error)
+    if (!this.active) return
+    let explanation = ''
+    if (reason === 'backup_recovery_pending' || reason === 'backup_checkpoint_recovery_pending') {
+      explanation = 'backup_restore_recovery_needed'
+    } else if (reason === 'backup_restore_busy') {
+      explanation = 'backup_data_busy'
+    } else if (reason === 'reader_progress_save_failed') {
+      explanation = 'backup_restore_progress_save_failed'
+    } else if (reason === 'backup_version_unsupported') {
+      explanation = 'backup_file_version_unsupported'
+    } else if (reason === 'backup_current_data_read_failed') {
+      explanation = 'backup_preview_local_data_unavailable'
+    } else if (reason === 'offline_download_queue_read_failed') {
+      explanation = 'backup_existing_download_queue_unreadable'
+    } else if (reason === 'mihon_backup_no_library_data') {
+      explanation = 'backup_mihon_empty'
+    } else if (reason === 'backup_content_invalid' || reason === BACKUP_ENVELOPE_FAILURE_CODE ||
+      reason === 'backup_invalid_file_header' || reason === 'backup_invalid_gzip' ||
+      reason === 'backup_invalid_content_size' || reason === 'backup_file_read_incomplete' ||
+      reason.startsWith('mihon_backup_')) {
+      explanation = 'backup_file_invalid'
+    }
+    const message = explanation.length > 0 ? t(explanation) :
+      `${t(fallback)}\n\n${tf('backup_failure_diagnostics', DiagnosticLogger.errorSummary(error))}`
+    this.showInfoDialog(t(title), message)
+  }
+
+  private sameRestorePreview(request: number): boolean {
+    return this.active && this.backupDialogShown && this.backupDialogRequest === request &&
+      this.finishBackupDialogClose === undefined
+  }
+
+  private observeRestoreWrite(request: number): BackupRestoreWriteObserver {
+    return (phase: BackupRestoreWritePhase): void => {
+      if (this.sameRestorePreview(request)) this.restoreWritePhase = phase
+    }
+  }
+
+  private restoreConfirmLabel(): string {
+    const mihon = this.selectedMihonBackup !== undefined
+    if (this.busy) {
+      if (this.restoreWritePhase === 'waiting') return t('backup_waiting_for_writes')
+      if (this.restoreWritePhase === 'active') return t(mihon ? 'backup_import_in_progress' : 'backup_restore_in_progress')
+      return t('backup_processing')
+    }
+    if (mihon) return t('mihon_import_confirm')
+    return t(this.selectedEncryptedBackupPayload.length > 0 ? 'backup_decrypt_preview_action' : 'backup_restore_selected_action')
   }
 
   private saveAutomaticPreferences(patch: BackupAutomaticPreferencesPatch): void {
@@ -320,14 +371,13 @@ export struct BackupManagementPage {
             this.showToast(t('backup_local_saved_toast'))
           }
         } else if (result.failureCode !== undefined) {
-          this.showInfoDialog(t('backup_auto_run_failed_title'), tf('backup_auto_run_failed_message', result.failureCode))
+          this.showInfoDialog(t('backup_auto_run_failed_title'), t('backup_auto_run_failed_message'))
         } else {
           this.showToast(t('backup_auto_skipped_toast'))
         }
       })
-      .catch((_error: Error) => {
-        DiagnosticLogger.error('backup_management_page', 'auto_run_now_failed', '[BackupManagement] step=auto_run_now_failed code=backup_auto_export_failed')
-        this.showInfoDialog(t('backup_auto_run_failed_title'), tf('backup_auto_run_failed_message', 'backup_auto_export_failed'))
+      .catch((error: Error) => {
+        this.showBackupFailure('backup_auto_run_failed_title', 'backup_auto_run_failed_message', 'auto_run_now_failed', error)
       })
       .finally(() => {
         this.busy = false
@@ -460,9 +510,8 @@ export struct BackupManagementPage {
           this.openSaveDialog(fileName, draft)
         }
       })
-      .catch((_error: Error) => {
-        DiagnosticLogger.error('backup_management_page', 'file_export_failed', '[BackupManagement] step=file_export_failed')
-        this.showInfoDialog(t('backup_dialog_export_failed_title'), this.backupFailureMessage('backup_export_failed'))
+      .catch((error: Error) => {
+        this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_file_failed_message', 'file_export_failed', error)
       })
       .finally(() => { this.busy = false })
   }
@@ -479,9 +528,8 @@ export struct BackupManagementPage {
         this.loadLocalBackups()
         this.showToast(t('backup_local_saved_toast'))
       })
-      .catch((_error: Error) => {
-        DiagnosticLogger.error('backup_management_page', 'local_export_failed', '[BackupManagement] step=local_export_failed code=backup_local_export_failed')
-        this.showInfoDialog(t('backup_dialog_export_failed_title'), this.backupFailureMessage('backup_local_export_failed'))
+      .catch((error: Error) => {
+        this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message', 'local_export_failed', error)
       })
       .finally(() => { this.busy = false })
   }
@@ -555,10 +603,9 @@ export struct BackupManagementPage {
         this.selectedMihonBackup = selection.mihon
         this.openBackupDialog('restore')
       } else if (selection?.koma !== undefined) this.openRestorePreview(selection.koma, '')
-    } catch (_error) {
+    } catch (error) {
       await this.closeReadingBackup()
-      DiagnosticLogger.error('backup_management_page', 'preview_failed', '[BackupManagement] step=preview_failed code=backup_preview_failed')
-      if (this.active) this.showInfoDialog(t('backup_dialog_preview_failed_title'), this.backupFailureMessage('backup_preview_failed'))
+      this.showBackupFailure('backup_dialog_preview_failed_title', 'backup_preview_failed_message', 'preview_failed', error as Error)
     } finally {
       this.busy = false
     }
@@ -567,18 +614,27 @@ export struct BackupManagementPage {
   private runMihonImport(): void {
     const backup = this.selectedMihonBackup?.bytes
     if (backup === undefined || this.busy) return
+    const request = this.backupDialogRequest
+    const isCurrent = (): boolean => this.sameRestorePreview(request)
     this.busy = true
-    void new MihonImportService(this.context(), this.libraryStore).importBackup(backup)
-      .then(async (): Promise<void> => {
-        await this.closeBackupDialog()
-        this.onMihonImported()
-        this.showToast(t('mihon_import_finished'))
+    void new MihonImportService(this.context(), this.libraryStore).importBackup(backup, isCurrent, this.observeRestoreWrite(request))
+      .then(async (result: MihonImportResult): Promise<void> => {
+        let refreshFailed = result.refreshFailed === true
+        try {
+          await this.closeBackupDialog()
+          this.onMihonImported()
+        } catch (error) {
+          refreshFailed = true
+          DiagnosticLogger.exception('backup_management_page', 'mihon_refresh_failed', error as Error)
+        }
+        if (this.active) this.showToast(t(refreshFailed ? 'backup_mihon_refresh_failed' : 'mihon_import_finished'))
+      }, (error: Error): void => {
+        this.showBackupFailure('backup_dialog_import_failed_title', 'backup_mihon_import_failed_message', 'mihon_import_failed', error)
       })
-      .catch((error: Error): void => {
-        DiagnosticLogger.exception('backup', 'mihon_import_failed', error)
-        this.showInfoDialog(t('backup_dialog_import_failed_title'), this.backupFailureMessage('mihon_import_failed'))
+      .finally((): void => {
+        this.restoreWritePhase = undefined
+        this.busy = false
       })
-      .finally((): void => { this.busy = false })
   }
 
   private isGeneratedBackupName(record: BackupLocalFileRecord): boolean {
@@ -601,9 +657,8 @@ export struct BackupManagementPage {
     this.busy = true
     void this.backupService().selectLocalBackup(record.fileName)
       .then((selection: BackupImportSelectionPreview) => { this.openRestorePreview(selection, this.isGeneratedBackupName(record) ? '' : record.displayName) })
-      .catch((_error: Error) => {
-        DiagnosticLogger.error('backup_management_page', 'local_preview_failed', '[BackupManagement] step=local_preview_failed code=backup_preview_failed')
-        this.showInfoDialog(t('backup_dialog_preview_failed_title'), this.backupFailureMessage('backup_preview_failed'))
+      .catch((error: Error) => {
+        this.showBackupFailure('backup_dialog_preview_failed_title', 'backup_preview_failed_message', 'local_preview_failed', error)
       })
       .finally(() => { this.busy = false })
   }
@@ -752,11 +807,14 @@ export struct BackupManagementPage {
     if (this.busy || this.selectedBackupPayload.length === 0) {
       return
     }
+    const request = this.backupDialogRequest
+    const isCurrent = (): boolean => this.sameRestorePreview(request)
+    const observe = this.observeRestoreWrite(request)
     this.busy = true
     console.info('[BackupManagement] step=import_start')
     const importPromise = this.selectedBackupPreview?.encrypted === true && this.selectedBackupPreview?.decrypted === true ?
-      this.backupService().importDecrypted(this.selectedBackupPayload) :
-      this.backupService().import(this.selectedBackupPayload)
+      this.backupService().importDecrypted(this.selectedBackupPayload, isCurrent, observe) :
+      this.backupService().import(this.selectedBackupPayload, isCurrent, observe)
     void importPromise
       .then(async (result: BackupRestoreCompletion): Promise<void> => {
         let refreshFailed = result.refreshFailed
@@ -773,11 +831,11 @@ export struct BackupManagementPage {
           await this.closeBackupDialog()
           this.showInfoDialog(t('backup_dialog_imported_title'), message)
         } catch (_error) { this.showToast(message) }
-      }, (_error: Error): void => {
-        DiagnosticLogger.error('backup_management_page', 'import_failed', '[BackupManagement] step=import_failed code=backup_import_failed')
-        this.showInfoDialog(t('backup_dialog_import_failed_title'), this.backupFailureMessage('backup_import_failed'))
+      }, (error: Error): void => {
+        this.showBackupFailure('backup_restore_failed_title', 'backup_restore_failed_message', 'restore_failed', error)
       })
       .finally(() => {
+        this.restoreWritePhase = undefined
         this.busy = false
       })
   }
@@ -1031,9 +1089,7 @@ export struct BackupManagementPage {
       KomaDialogActionRow({
         busy: this.busy,
         confirmEnabled: this.selectedMihonBackup !== undefined || this.selectedBackupPayload.length > 0 || this.importPassphrase.length > 0,
-        confirmLabel: t(this.busy ? 'backup_processing' : this.selectedMihonBackup !== undefined ? 'mihon_import_confirm' :
-          this.selectedEncryptedBackupPayload.length > 0 ?
-          'backup_decrypt_preview_action' : 'backup_restore_selected_action'),
+        confirmLabel: this.restoreConfirmLabel(),
         cancel: () => { void this.closeBackupDialog() },
         confirm: () => {
           if (this.selectedMihonBackup !== undefined) this.runMihonImport()
