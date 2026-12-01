@@ -1,7 +1,7 @@
 import { buffer, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { AppStrings } from '../i18n/AppStrings'
-import { compressBackupJson, decompressBackupJson } from './BackupFileFormat'
+import { allocateBackupFile, BACKUP_FILE_HEADER_BYTES, compressBackupJson, inflateBackupGzip } from './BackupFileFormat'
 
 export const BACKUP_ENCRYPTED_KIND: string = 'koma.backup.encrypted'
 export const BACKUP_ENCRYPTED_KIND_V1: string = 'koma.backup.encrypted.v1'
@@ -21,6 +21,7 @@ export const BACKUP_GCM_TAG_BYTES: number = 16
 export const BACKUP_PASSPHRASE_MIN_LENGTH: number = 8
 export const BACKUP_DECRYPT_FAILURE_CODE: string = 'backup_decrypt_failed'
 export const BACKUP_ENVELOPE_FAILURE_CODE: string = 'backup_invalid_encrypted_envelope'
+const BACKUP_BASE64_CHUNK_BYTES: number = 48 * 1024 // A multiple of three; only the last chunk can need padding.
 
 export interface BackupEncryptedAad {
   kind: string
@@ -36,7 +37,7 @@ export interface BackupEncryptedKdfMetadata {
   salt: string
 }
 
-export interface BackupEncryptedEnvelopeV1 {
+interface BackupEncryptedEnvelopeMetadata {
   kind: string
   envelopeVersion: number
   contentSchemaVersion: number
@@ -46,7 +47,21 @@ export interface BackupEncryptedEnvelopeV1 {
   nonce: string
   tag: string
   aad: BackupEncryptedAad
+}
+
+export interface BackupEncryptedEnvelopeV1 extends BackupEncryptedEnvelopeMetadata {
   payload: string
+}
+
+export interface EncodedEncryptedBackup {
+  bytes: ArrayBuffer
+  exportedAt: number
+}
+
+export interface DecryptedBackup {
+  plaintext: ArrayBuffer
+  algorithm: string
+  kdfId: string
 }
 
 export interface BackupEncryptedPublicPreview {
@@ -67,10 +82,6 @@ function bytesToExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 function utf8Encode(value: string): Uint8Array {
   return new Uint8Array(buffer.from(value, 'utf-8').buffer)
-}
-
-function utf8Decode(value: Uint8Array): string {
-  return buffer.from(bytesToExactArrayBuffer(value)).toString('utf-8')
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {
@@ -123,13 +134,6 @@ function validatePassphrase(passphrase: string): void {
   }
 }
 
-function asObject(value: Object): Record<string, Object> {
-  if (value === null || Array.isArray(value) || typeof value !== 'object') {
-    throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
-  }
-  return value as Record<string, Object>
-}
-
 function validateEnvelopeShape(envelope: BackupEncryptedEnvelopeV1): void {
   if (envelope.kind !== BACKUP_ENCRYPTED_KIND && envelope.kind !== BACKUP_ENCRYPTED_KIND_V1) {
     throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
@@ -154,18 +158,11 @@ function validateEnvelopeShape(envelope: BackupEncryptedEnvelopeV1): void {
   }
 }
 
-export function isEncryptedBackupPayload(json: string): boolean {
-  try {
-    const parsed = asObject(JSON.parse(json) as Object)
-    const kind = parsed['kind']
-    return kind === BACKUP_ENCRYPTED_KIND || kind === BACKUP_ENCRYPTED_KIND_V1
-  } catch (_err) {
-    return false
-  }
+export function previewEncryptedBackupEnvelope(json: string): BackupEncryptedPublicPreview {
+  return encryptedBackupPublicPreview(JSON.parse(json) as BackupEncryptedEnvelopeV1)
 }
 
-export function previewEncryptedBackupEnvelope(json: string): BackupEncryptedPublicPreview {
-  const envelope = JSON.parse(json) as BackupEncryptedEnvelopeV1
+export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1): BackupEncryptedPublicPreview {
   validateEnvelopeShape(envelope)
   return {
     kind: envelope.kind,
@@ -179,7 +176,7 @@ export function previewEncryptedBackupEnvelope(json: string): BackupEncryptedPub
 }
 
 export class BackupEncryptionService {
-  async encrypt(plaintextBackupJson: string, passphrase: string): Promise<string> {
+  async encryptFile(plaintextBackupJson: string, passphrase: string): Promise<EncodedEncryptedBackup> {
     validatePassphrase(passphrase)
     const salt = this.randomBytes(BACKUP_KDF_SALT_BYTES)
     const nonce = this.randomBytes(BACKUP_GCM_NONCE_BYTES)
@@ -189,9 +186,8 @@ export class BackupEncryptionService {
     const cipherWithTag = await this.encryptBytes(key, nonce, utf8Encode(canonicalBackupJson(aad as Object)),
       new Uint8Array(compressed))
     const tagOffset = cipherWithTag.length - BACKUP_GCM_TAG_BYTES
-    const ciphertext = cipherWithTag.slice(0, tagOffset)
-    const tag = cipherWithTag.slice(tagOffset)
-    const envelope: BackupEncryptedEnvelopeV1 = {
+    const tag = cipherWithTag.subarray(tagOffset)
+    const envelope: BackupEncryptedEnvelopeMetadata = {
       kind: BACKUP_ENCRYPTED_KIND,
       envelopeVersion: BACKUP_COMPRESSED_ENVELOPE_VERSION,
       contentSchemaVersion: BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION,
@@ -205,13 +201,32 @@ export class BackupEncryptionService {
       nonce: base64UrlEncode(nonce),
       tag: base64UrlEncode(tag),
       aad,
-      payload: base64UrlEncode(ciphertext),
     }
+    // Preserve the JSON envelope on disk, but never allocate a Base64 string for the whole
+    // ciphertext. A large shared-heap string can terminate the process before the write.
+    const metadata = JSON.stringify(envelope)
+    const prefix = utf8Encode(metadata.slice(0, -1) + ',"payload":"')
+    const suffix = utf8Encode('"}')
+    const payloadSize = Math.ceil(tagOffset * 4 / 3)
+    const bytes = allocateBackupFile({ exportedAt: envelope.createdAt, encrypted: true },
+      prefix.length + payloadSize + suffix.length)
+    const body = new Uint8Array(bytes, BACKUP_FILE_HEADER_BYTES)
+    body.set(prefix)
+    const helper = new util.Base64Helper()
+    let offset = prefix.length
+    for (let start = 0; start < tagOffset; start += BACKUP_BASE64_CHUNK_BYTES) {
+      const chunk = cipherWithTag.subarray(start, Math.min(tagOffset, start + BACKUP_BASE64_CHUNK_BYTES))
+      const encoded = helper.encodeSync(chunk, util.Type.BASIC_URL_SAFE)
+      const size = Math.ceil(chunk.length * 4 / 3)
+      body.set(encoded.subarray(0, size), offset)
+      offset += size
+    }
+    body.set(suffix, offset)
     console.info('[BackupEncryption] step=encrypt ok=true')
-    return JSON.stringify(envelope)
+    return { bytes, exportedAt: envelope.createdAt }
   }
 
-  async decrypt(envelopeJson: string, passphrase: string): Promise<string> {
+  async decrypt(envelopeJson: string, passphrase: string): Promise<DecryptedBackup> {
     validatePassphrase(passphrase)
     let envelope: BackupEncryptedEnvelopeV1
     let plaintext: Uint8Array
@@ -237,10 +252,11 @@ export class BackupEncryptionService {
       throw new Error(BACKUP_DECRYPT_FAILURE_CODE)
     }
     try {
+      const bytes = bytesToExactArrayBuffer(plaintext)
       const document = envelope.envelopeVersion === BACKUP_COMPRESSED_ENVELOPE_VERSION
-        ? await decompressBackupJson(bytesToExactArrayBuffer(plaintext)) : utf8Decode(plaintext)
+        ? await inflateBackupGzip(bytes) : bytes
       console.info('[BackupEncryption] step=decrypt ok=true')
-      return document
+      return { plaintext: document, algorithm: envelope.algorithm, kdfId: envelope.kdf.id }
     } catch (_error) { throw new Error('backup_content_invalid') }
   }
 

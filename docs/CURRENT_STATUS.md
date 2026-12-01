@@ -8273,15 +8273,15 @@
       "id": "BACKUP_ENCRYPTED",
       "number": 136,
       "title": "本地加密备份创建与预览",
-      "status": "具名路径通过",
+      "status": "197 实机通过大备份创建、正确口令解密预览和提示按钮主题核查",
       "kind": "accepted",
-      "result": "具名路径通过",
-      "remaining": "恢复、失败回滚与cold不在本次通过范围。",
+      "result": "创建使用分块 Base64 写入原格式。197 原包保存时共享堆耗尽，修复后生成 31 MB 加密备份，最终包 9d078c4bd940 打开同一文件并显示书架与阅读进度。备份提示的确认色跟随应用强调色，海蓝实测为 #3268B8。",
+      "remaining": "31 MB 样本解密预览仍较慢。197 未执行覆盖恢复，失败回滚与冷启动沿原验收边界。",
       "closedAt": "2026-10-20T00:44:00Z",
       "owner": "冻结路径：无当前执行者",
       "evidencePoints": [],
       "remainingActions": [
-        "恢复、失败回滚与cold不在本次通过范围。"
+        "31 MB 样本解密预览仍较慢。197 未执行覆盖恢复，失败回滚与冷启动沿原验收边界。"
       ],
       "boundaries": []
     },
@@ -14649,6 +14649,20 @@
       "title": "197 实测用户提供的三份 PDF 从文件夹导入并阅读",
       "detail": "已安装候选 9d078c4bd940 通过普通系统目录选择器导入。海贼王、JOJO、大雄之国在打开详情前均显示首页封面，分别核到 181、187、9 页和正文第 2、3、2 页。JOJO 第 2 页白底符合源文件 CropBox。仅移出本轮测试条目，清理设备副本及测试搜索，阅读历史不再显示三部样本。回到原书架并恢复设备超时。",
       "evidence": ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/user-pdfs-20261201/summary.json"
+    },
+    {
+      "id": "encrypted-backup-large-payload-197-20261201",
+      "at": "2026-12-01T17:22:24+08:00",
+      "itemId": "BACKUP_ENCRYPTED",
+      "kind": "validation",
+      "title": "197 对照复测加密备份保存、解密预览和提示按钮",
+      "detail": "同一设备从普通备份入口保存时，原包在 Base64 转字符串时申请 32,556,520 字节失败并退出。分块写入后生成 31 MB 加密文件。后续定位到解密成功后，整个文档解析及拼接后的书架字符串重分配也会耗尽共享堆，主线程扫描还触发过系统超时。最终包通过后台分段读取同一备份并显示可恢复的预览，仍有等待。海蓝强调色下，错误口令提示的「确定」实际为 #3268B8，与恢复完成提示共用实现。未改凭据导出范围，未执行覆盖恢复。",
+      "evidence": [
+        ".hvigor/outputs/encrypted-backup-crash-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline-save-encrypted/backup-crash-evidence.txt",
+        ".hvigor/outputs/encrypted-backup-crash-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-save-encrypted/summary.json",
+        ".hvigor/outputs/encrypted-backup-crash-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate8-preview-check/screen.png",
+        ".hvigor/outputs/encrypted-backup-crash-20261201/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-confirm-theme/confirm-color.png"
+      ]
     },
     {
       "id": "local-pdf-folder-cover-device-237-20261201",

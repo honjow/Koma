@@ -569,11 +569,23 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     '../deviceSync/DeviceSyncFacts': syncFacts,
     '../deviceSync/DeviceSyncData': evaluate(read('deviceSync/DeviceSyncData.ets'), { './DeviceSyncFacts': syncFacts }),
   })
+  const backupDocumentJson = evaluate(read('model/BackupDocumentJson.ets'), {})
+  const backupPreviewAnalysis = evaluate(read('model/BackupPreviewAnalysis.ets'), {
+    ...ports,
+    './BackupDocumentJson': backupDocumentJson,
+    './ApplicationSettingsBackup': applicationSettings,
+    './LibraryPersistence': libraryPersistence,
+  })
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     ...ports,
+    './BackupDocumentJson': backupDocumentJson,
+    './BackupPreviewAnalysis': backupPreviewAnalysis,
     './ApplicationSettingsBackup': { ...applicationSettings, reloadApplicationSettingsRuntime: async () => {} },
     './BackupRestoreActivity': { BackupRestoreActivity: {
-      runWrite: action => action(), beginRestore: () => { restoreActive = true; setRestoring(true) },
+      runWrite: action => action(), beginRestoreWhenIdle: async current => {
+        if (current && !current()) return false
+        restoreActive = true; setRestoring(true); return true
+      },
       finishRestore: () => { restoreActive = false; setRestoring(false) },
     } },
     '../deviceSync/DeviceSyncSignals': evaluate(read('deviceSync/DeviceSyncSignals.ets'), {}),

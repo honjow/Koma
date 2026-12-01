@@ -169,23 +169,23 @@ async function run() {
   const backupSource = read('model/BackupService.ets')
   const copy = backupSource.slice(backupSource.indexOf('  async exportLocalCopyToPicker('),
     backupSource.indexOf('  private async saveBackupToPicker('))
+  const decode = backupSource.slice(backupSource.indexOf('  private async decodeBackupSelection('),
+    backupSource.indexOf('  private async previewDecrypted('))
   let original = 'earlier snapshot'
   let encrypted = false
-  const { CopyService } = evaluate('export class CopyService { ' + copy + ' }', {
+  const { CopyService } = evaluate('export class CopyService { ' + decode + copy + ' }', {
     BACKUP_FILE_EXTENSION: '.komabk',
     ensureLocalBackupDirectory: async () => {},
     backupFileExtension: name => name.endsWith('.json') ? '.json' : '.koma-backup',
     readBackupBytes: async name => { saved.push(name); return original },
     readBackupFileHeader: () => undefined,
     decodeBackupFile: async bytes => bytes,
-    encodeBackupFile: async payload => payload,
-    BackupEncryptionService: class { async encrypt(payload, password) { return [payload, password] } },
+    BackupEncryptionService: class { async encryptFile(payload, password) { return { bytes: [payload, password] } } },
   })
   const copyService = new CopyService()
   copyService.requireLocalBackupFileName = name => name
   copyService.localBackupPath = name => name
   copyService.preview = () => ({ encrypted })
-  copyService.localBackupFilePreview = copyService.preview
   copyService.saveBackupToPicker = async (...args) => { saved.push(args); return 'saved' }
   assert.equal(await copyService.exportLocalCopyToPicker('earlier.json', 'test secret'), 'saved')
   assert.deepEqual(saved, ['earlier.json', [['earlier snapshot', 'test secret'], 'earlier.komabk', true]])

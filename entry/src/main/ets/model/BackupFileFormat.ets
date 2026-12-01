@@ -90,13 +90,18 @@ export async function inflateBackupGzip(input: ArrayBuffer): Promise<ArrayBuffer
 export async function encodeBackupFile(payload: string, summary: BackupFileSummary): Promise<ArrayBuffer> {
   // The encryption service compresses plaintext before encryption.
   const body = summary.encrypted ? backupUtf8Bytes(payload) : await compressBackupJson(payload)
-  const output = new ArrayBuffer(BACKUP_FILE_HEADER_BYTES + body.byteLength)
+  const output = allocateBackupFile(summary, body.byteLength)
+  new Uint8Array(output, BACKUP_FILE_HEADER_BYTES).set(new Uint8Array(body))
+  return output
+}
+
+export function allocateBackupFile(summary: BackupFileSummary, bodySize: number): ArrayBuffer {
+  const output = new ArrayBuffer(BACKUP_FILE_HEADER_BYTES + bodySize)
   const view = new DataView(output)
   view.setUint32(0, BACKUP_FILE_MAGIC)
   view.setUint8(4, BACKUP_FILE_VERSION)
   view.setUint8(5, summary.encrypted ? 1 : 0)
   view.setFloat64(8, summary.exportedAt)
-  new Uint8Array(output, BACKUP_FILE_HEADER_BYTES).set(new Uint8Array(body))
   return output
 }
 

@@ -6,11 +6,11 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { gzipSync, gunzipSync } = require('node:zlib')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
-function evaluate(model, requireMock) {
+function evaluate(model, requireMock, json = JSON) {
  const src = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model', model + '.ets'), 'utf8')
  const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
  const exports = {}
- new Function('exports', 'require', js)(exports, requireMock)
+ new Function('exports', 'require', 'JSON', js)(exports, requireMock, json)
  return exports
 }
 const exactBytes = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
@@ -27,7 +27,11 @@ const fileIoBytes = {
 const arkTS = { buffer: { from(value, ...args) {
  const bytes = Buffer.from(value, ...args)
  return typeof value === 'string' ? Buffer.from(exactBytes(bytes)) : bytes
-} }, util: { generateRandomUUID: () => crypto.randomUUID(), Base64Helper: class {
+} }, util: { generateRandomUUID: () => crypto.randomUUID(), Type: { BASIC_URL_SAFE: 2 }, Base64Helper: class {
+ encodeSync(bytes, type) {
+  assert.ok(bytes.length <= 64 * 1024, 'large ciphertext must be encoded in bounded chunks')
+  return Uint8Array.from(Buffer.from(Buffer.from(bytes).toString(type === 2 ? 'base64url' : 'base64')))
+ }
  encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64') }
  decodeSync(value) { return Uint8Array.from(Buffer.from(value, 'base64')) }
 } } }
@@ -66,6 +70,29 @@ function legacyPreview(read = fileIoBytes.read) {
   } } } },
  })[name]).readLegacyBackupPreviewJson
 }
+
+test('large backup document parses by field and array entry and rejects malformed contents', async () => {
+ const { BackupJsonStringChunks, parseBackupDocumentJson } = evaluate('BackupDocumentJson', () => {}, { parse(value) {
+  assert.ok(value.length < 1024 * 1024, 'parse each entry without materializing the entire document')
+  return JSON.parse(value)
+ } })
+ const largeText = '頁"\\},]'.repeat(60_000)
+ const document = { schemaVersion: 4, sourcePackages: [{ bytes: largeText }, { bytes: largeText }],
+  customCovers: [{ data: largeText }],
+  libraryStore: JSON.stringify({ comics: [{ title: ('字\\👀"\u0000').repeat(200_000) }] }),
+  readingProgress: '{"progress":[]}' }
+ assert.deepEqual(await parseBackupDocumentJson(JSON.stringify(document)), document)
+ const library = { comics: Array.from({ length: 600 }, (_, id) => ({ id, title: '字\\👀'.repeat(450) })) }
+ const segmented = await parseBackupDocumentJson(JSON.stringify({
+  ...document, libraryStore: JSON.stringify(library),
+ }), false, true)
+ assert.ok(segmented.libraryStore instanceof BackupJsonStringChunks)
+ assert.deepEqual(await parseBackupDocumentJson(segmented.libraryStore, false), library)
+ for (const corrupt of ['{"libraryStore":"\\x"}', '{"sourcePackages":[{},]}', '{"sourcePackages":[{"k":[1}}]}',
+  '{"readingProgress":"{}"} {}', '{"schemaVersion":4,}', '{"libraryStore":"\\uXYZA"}']) {
+  await assert.rejects(parseBackupDocumentJson(corrupt))
+ }
+})
 
 test('large legacy backup preview reads bounded chunks and retains metadata after the book payload', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-preview-'))
@@ -561,17 +588,17 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
   decryptedBytes = Buffer.concat([decipher.update(data), decipher.final()])
   return Uint8Array.from(decryptedBytes)
  }
- const payload = '{"readingProgress":"第18话 · 37页"}'
+ const payload = JSON.stringify({ readingProgress: '第18话 · 37页', libraryStore: crypto.randomBytes(96 * 1024).toString('base64') })
  const passphrase = 'fixture password'
- const envelope = await service.encrypt(payload, passphrase)
- const wrapped = await format.encodeBackupFile(envelope, { exportedAt: 100, encrypted: true })
+ const { bytes: wrapped, exportedAt } = await service.encryptFile(payload, passphrase)
  assert.equal(format.readBackupFileHeader(wrapped.slice(0, 16)).encrypted, true)
+ assert.equal(format.readBackupFileHeader(wrapped.slice(0, 16)).exportedAt, exportedAt)
  const decoded = await format.decodeBackupFile(wrapped)
- assert.equal(await service.decrypt(decoded, passphrase), payload)
+ assert.equal(Buffer.from((await service.decrypt(decoded, passphrase)).plaintext).toString('utf8'), payload)
  assert.equal(gunzipSync(decryptedBytes).toString(), payload)
  await assert.rejects(service.decrypt(decoded, 'wrong password'), /backup_decrypt_failed/)
 
- const legacy = JSON.parse(envelope)
+ const legacy = JSON.parse(decoded)
  legacy.envelopeVersion = 1
  legacy.aad = encryption.backupEncryptedAad(4)
  const b64 = value => Buffer.from(value, 'base64url')
@@ -581,7 +608,7 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  legacy.payload = protectedText.subarray(0, -16).toString('base64url')
  legacy.tag = protectedText.subarray(-16).toString('base64url')
  const restored = await format.decodeBackupFile(exactBytes(Buffer.from(JSON.stringify(legacy))))
- assert.equal(await service.decrypt(restored, passphrase), payload)
+ assert.equal(Buffer.from((await service.decrypt(restored, passphrase)).plaintext).toString('utf8'), payload)
 })
 test('background app-managed backup writes to public directory after migration', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-background-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))

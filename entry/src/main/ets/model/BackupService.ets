@@ -3,8 +3,7 @@ import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
 import { liveReadingProgressIds } from './ReaderSessionStore'
 import { signalDeviceSyncRestoreFinish, signalDeviceSyncRestoreStart } from '../deviceSync/DeviceSyncSignals'
 import { ImageRuleStore } from './ImageRuleStore'
-import { ImageRuleConfiguration, BannerFilterMode, validateImageRuleConfiguration } from './ImageBannerRules'
-import { normalizeBannerOverrides } from './ReaderPreferencesStore'
+import { ImageRuleConfiguration, BannerFilterMode } from './ImageBannerRules'
 import { BACKUP_BACKGROUND_RESULT, BackgroundBackupResult } from './BackgroundMaintenanceContract'
 import { ComicCoverBackup, PreparedComicCovers, exportComicCovers,
   prepareRestoredComicCovers, discardPreparedComicCovers } from './ComicPersonalization'
@@ -21,11 +20,11 @@ import { SourceIndexService } from '../sourceRuntime/SourceIndexService'
 import { saveSourceSubscriptionPreferences } from '../sourceRuntime/SourceSubscriptionStorage'
 import { appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { ApplicationSettingsBackup, checkedApplicationSettingsBackup, exportApplicationSettings,
-  importApplicationSettings, countApplicationSettings, reloadApplicationSettingsRuntime } from './ApplicationSettingsBackup'
+  importApplicationSettings, reloadApplicationSettingsRuntime } from './ApplicationSettingsBackup'
 import { MihonImportService, MihonImportSelection } from './MihonImportService'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { taskpool } from '@kit.ArkTS'
+import { buffer, taskpool } from '@kit.ArkTS'
 import { preferences } from '@kit.ArkData'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
@@ -76,28 +75,33 @@ import {
   configureSourceFilterPreferencesStore,
 } from '../sourceRuntime/SourceFilterPreferencesStore'
 import {
-  BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION,
   BACKUP_ENCRYPTED_KIND,
   BACKUP_ENCRYPTED_KIND_V1,
   BACKUP_PASSPHRASE_MIN_LENGTH,
+  BackupEncryptedEnvelopeV1,
   BackupEncryptedPublicPreview,
   BackupEncryptionService,
-  isEncryptedBackupPayload,
+  encryptedBackupPublicPreview,
   previewEncryptedBackupEnvelope,
 } from './BackupEncryptionService'
-import { OfflineDownloadStatus } from './OfflineDownloadStore'
-import {
-  DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
-  OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS,
-  OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION,
-  OfflineDownloadQueueEntry,
-  OfflineDownloadQueuePreferences,
-  OfflineDownloadQueueStore,
-  normalizeOfflineDownloadFailureReasonCode,
-} from './OfflineDownloadQueueStore'
+import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { ensureLocalBackupDirectory, pruneLocalPlainBackups, resolvedLocalBackupDirectory } from './BackupLocalStorage'
-import { readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import { analyzeDecryptedBackupPreviewTask, readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import {
+  BACKUP_SCHEMA_VERSION,
+  BACKUP_ENCRYPTED_SCHEMA_VERSION,
+  BACKUP_SCHEMA_VERSION_V2,
+  BACKUP_ENCRYPTION_STATE,
+  AnalyzedBackupPreview,
+  analyzeBackupPreview,
+  asJsonObject,
+  isAcceptedPlaintextSchemaVersion,
+  isAcceptedDecryptedSchemaVersion,
+  normalizeBackupExportedAt,
+  normalizeBackupDownloadQueuePayload,
+} from './BackupPreviewAnalysis'
+import { parseBackupDocumentJson } from './BackupDocumentJson'
 import {
   LocalLibraryMetadataBackupEntry,
   exportLocalLibraryMetadataBackupEntries,
@@ -115,15 +119,15 @@ import {
   normalizeTrackerUpdateStrategy,
 } from './TrackerModels'
 
-export const BACKUP_SCHEMA_VERSION: number = 3
-export const BACKUP_ENCRYPTED_SCHEMA_VERSION: number = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
-export const BACKUP_SCHEMA_VERSION_V2: number = 2
-export const BACKUP_SCHEMA_VERSION_V1: number = 1
-export const BACKUP_ACCEPTED_SCHEMA_VERSIONS: number[] = [
+export {
+  BACKUP_SCHEMA_VERSION,
+  BACKUP_ENCRYPTED_SCHEMA_VERSION,
   BACKUP_SCHEMA_VERSION_V1,
   BACKUP_SCHEMA_VERSION_V2,
-  BACKUP_SCHEMA_VERSION,
-]
+  BACKUP_ACCEPTED_SCHEMA_VERSIONS,
+  BACKUP_ENCRYPTION_STATE,
+} from './BackupPreviewAnalysis'
+
 export const BACKUP_INCLUDED_DOMAINS: string[] = [
   'library',
   'progress',
@@ -133,7 +137,6 @@ export const BACKUP_INCLUDED_DOMAINS: string[] = [
   'download queue metadata',
   'tracker comic mappings',
 ]
-export const BACKUP_ENCRYPTION_STATE: string = 'unencrypted'
 export const BACKUP_LOCAL_DIR_NAME: string = 'backups'
 export const BACKUP_AUTOMATIC_INTERVAL_HOUR_OPTIONS: number[] = [24, 72, 168]
 export const BACKUP_AUTOMATIC_RETENTION_COUNT_OPTIONS: number[] = [3, 5, 10]
@@ -164,12 +167,12 @@ interface RemoteServerBackupDocument {
   opdsCredential: string
 }
 
-interface BackupEncryptionMetadata {
+export interface BackupEncryptionMetadata {
   state: string
   algorithm: string
 }
 
-interface KomaBackupDocument {
+export interface KomaBackupDocument {
   schemaVersion: number
   exportedAt: number
   encryption: BackupEncryptionMetadata
@@ -193,7 +196,7 @@ interface KomaBackupDocument {
   trackerSyncPreferences?: BackupTrackerSyncPreferences
 }
 
-interface BackupTrackerSyncPreferences {
+export interface BackupTrackerSyncPreferences {
   autoSyncEnabled: boolean
   updateStrategy: TrackerUpdateStrategy
 }
@@ -202,7 +205,7 @@ export interface BackupLocalFilePreview extends BackupFileSummary {
   exportedAtText: string
 }
 
-interface EncodedPlainBackup {
+interface EncodedBackup {
   bytes: ArrayBuffer
   preview: BackupLocalFilePreview
 }
@@ -534,40 +537,6 @@ function emptyReaderProgressPayload(): string {
   })
 }
 
-function asJsonObject(value: Object, label: string): Record<string, Object> {
-  if (value === null || Array.isArray(value) || typeof value !== 'object') {
-    throw new Error(`Invalid backup ${label}`)
-  }
-  return value as Record<string, Object>
-}
-
-function arrayFieldCount(source: Record<string, Object>, key: string): number {
-  const value = source[key]
-  if (!Array.isArray(value)) {
-    return 0
-  }
-  return value.length
-}
-
-function stringFieldSet(source: Record<string, Object>, arrayKey: string, fieldKey: string): Set<string> {
-  const value = source[arrayKey]
-  const ids = new Set<string>()
-  if (!Array.isArray(value)) {
-    return ids
-  }
-  const rows = value as Object[]
-  rows.forEach((row: Object) => {
-    if (row === null || Array.isArray(row) || typeof row !== 'object') {
-      return
-    }
-    const id = (row as Record<string, Object>)[fieldKey]
-    if (typeof id === 'string' && id.length > 0) {
-      ids.add(id)
-    }
-  })
-  return ids
-}
-
 function overlapCount(left: Set<string>, right: Set<string>): number {
   let count = 0
   left.forEach((id: string) => {
@@ -588,45 +557,6 @@ function missingInRightCount(left: Set<string>, right: Set<string>): number {
   return count
 }
 
-function countLibraryCategories(libraryStore: Record<string, Object>): number {
-  const customCategories = libraryStore['customCategories']
-  const comics = libraryStore['comics']
-  if (Array.isArray(customCategories)) {
-    return customCategories.length
-  }
-  if (!Array.isArray(comics)) {
-    return 0
-  }
-  const categories = new Set<string>()
-  comics.forEach((item: Object) => {
-    if (item === null || Array.isArray(item) || typeof item !== 'object') {
-      return
-    }
-    const row = item as Record<string, Object>
-    const categoryIds = row['categoryIds']
-    if (!Array.isArray(categoryIds)) {
-      return
-    }
-    categoryIds.forEach((categoryId: Object) => {
-      if (typeof categoryId === 'string' && categoryId.trim().length > 0) {
-        categories.add(categoryId.trim())
-      }
-    })
-  })
-  return categories.size
-}
-
-function countReaderPreferences(settings: ReaderPreferences | undefined): number {
-  if (settings === undefined || settings === null || Array.isArray(settings) || typeof settings !== 'object') {
-    return 0
-  }
-  return Object.keys(settings).length
-}
-
-function countBackupTrackerSyncPreferences(preferencesValue: BackupTrackerSyncPreferences | undefined): number {
-  return preferencesValue === undefined ? 0 : 2
-}
-
 function normalizeBackupTrackerSyncPreferences(
   preferencesValue: BackupTrackerSyncPreferences | undefined,
 ): BackupTrackerSyncPreferences | undefined {
@@ -639,126 +569,11 @@ function normalizeBackupTrackerSyncPreferences(
   }
 }
 
-function normalizeBackupString(value: Object | undefined): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
-}
-
-function normalizeBackupCount(value: Object | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
-}
-
-function normalizeBackupForegroundConcurrencyLimit(value: Object | undefined): number {
-  const normalized = normalizeBackupCount(value)
-  return OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS.indexOf(normalized) >= 0 ?
-    normalized :
-    DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit
-}
-
-function normalizeBackupDownloadStatus(value: Object | undefined): OfflineDownloadStatus {
-  if (value === OfflineDownloadStatus.DOWNLOADED) {
-    return OfflineDownloadStatus.DOWNLOADED
-  }
-  if (value === OfflineDownloadStatus.PARTIAL) {
-    return OfflineDownloadStatus.PARTIAL
-  }
-  if (value === OfflineDownloadStatus.FAILED) {
-    return OfflineDownloadStatus.FAILED
-  }
-  if (value === OfflineDownloadStatus.BLOCKED) {
-    return OfflineDownloadStatus.BLOCKED
-  }
-  return OfflineDownloadStatus.QUEUED
-}
-
-function normalizeBackupDownloadQueuePayload(payload: string): string {
-  const document = asJsonObject(JSON.parse(payload) as Object, 'download queue')
-  if (document['schemaVersion'] !== OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION || !Array.isArray(document['entries'])) {
-    throw new Error('Invalid backup download queue')
-  }
-  const preferencesRecord = document['preferences'] === undefined ? undefined :
-    asJsonObject(document['preferences'] as Object, 'download queue preferences')
-  const preferences: OfflineDownloadQueuePreferences = {
-    foregroundConcurrencyLimit: preferencesRecord === undefined ?
-      DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit :
-      normalizeBackupForegroundConcurrencyLimit(preferencesRecord['foregroundConcurrencyLimit']),
-    isPaused: preferencesRecord === undefined ?
-      DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.isPaused :
-      preferencesRecord['isPaused'] === true,
-    wifiOnly: preferencesRecord === undefined ?
-      DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.wifiOnly :
-      preferencesRecord['wifiOnly'] === true,
-  }
-  const entries = (document['entries'] as Object[]).map((item: Object): OfflineDownloadQueueEntry => {
-    const row = asJsonObject(item, 'download queue entry')
-    const comicId = normalizeBackupString(row['comicId'])
-    const chapterId = normalizeBackupString(row['chapterId'])
-    if (comicId === undefined || chapterId === undefined) {
-      throw new Error('Invalid backup download queue entry')
-    }
-    const entry: OfflineDownloadQueueEntry = {
-      comicId,
-      chapterId,
-      status: normalizeBackupDownloadStatus(row['status']),
-      pageCount: normalizeBackupCount(row['pageCount']),
-      downloadedPageCount: normalizeBackupCount(row['downloadedPageCount']),
-      updatedAt: normalizeBackupCount(row['updatedAt']),
-      sourceId: normalizeBackupString(row['sourceId']),
-      sourceMangaId: normalizeBackupString(row['sourceMangaId']),
-      sourceMangaUrl: normalizeBackupString(row['sourceMangaUrl']),
-      sourceName: normalizeBackupString(row['sourceName']),
-    }
-    const comicTitle = normalizeBackupString(row['comicTitle'])
-    if (comicTitle !== undefined) {
-      entry.comicTitle = comicTitle
-    }
-    const chapterTitle = normalizeBackupString(row['chapterTitle'])
-    if (chapterTitle !== undefined) {
-      entry.chapterTitle = chapterTitle
-    }
-    const failureReasonCode = normalizeOfflineDownloadFailureReasonCode(normalizeBackupString(row['failureReasonCode']))
-    if (failureReasonCode !== undefined) {
-      entry.failureReasonCode = failureReasonCode
-    }
-    return entry
-  })
-  return JSON.stringify({
-    schemaVersion: OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION,
-    preferences,
-    entries,
-  })
-}
-
-function countBackupDownloadQueueEntries(payload: string | undefined): number {
-  if (payload === undefined || payload.length === 0) {
-    return 0
-  }
-  const document = asJsonObject(JSON.parse(normalizeBackupDownloadQueuePayload(payload)) as Object, 'download queue')
-  return Array.isArray(document['entries']) ? document['entries'].length : 0
-}
-
-function countBackupTrackerMappings(mappings: ComicTrackerMapping[] | undefined): number {
-  if (mappings === undefined || !Array.isArray(mappings)) {
-    return 0
-  }
-  return normalizeComicTrackerMappings(mappings).length
-}
-
 function formatBackupExportedAt(exportedAt: number | undefined): string {
   if (exportedAt === undefined || !Number.isFinite(exportedAt) || exportedAt <= 0) {
     return AppStrings.get('backup_preview_not_provided')
   }
   return new Date(exportedAt).toLocaleString()
-}
-
-function normalizeBackupExportedAt(exportedAt: number | undefined): number {
-  return exportedAt === undefined || !Number.isFinite(exportedAt) || exportedAt <= 0 ? 0 : Math.floor(exportedAt)
-}
-
-function formatBackupEncryption(encryption: BackupEncryptionMetadata | undefined): string {
-  if (encryption !== undefined && encryption.state === BACKUP_ENCRYPTION_STATE && encryption.algorithm === 'none') {
-    return AppStrings.get('backup_encryption_unencrypted_json')
-  }
-  return AppStrings.get('backup_encryption_unencrypted_legacy')
 }
 
 function emptyEncryptedCountsPreview(publicPreview: BackupEncryptedPublicPreview): BackupImportPreview {
@@ -790,20 +605,9 @@ function emptyEncryptedCountsPreview(publicPreview: BackupEncryptedPublicPreview
   }
 }
 
-function isAcceptedPlaintextSchemaVersion(schemaVersion: number): boolean {
-  return schemaVersion === BACKUP_SCHEMA_VERSION ||
-    schemaVersion === BACKUP_SCHEMA_VERSION_V2 ||
-    schemaVersion === BACKUP_SCHEMA_VERSION_V1
-}
-
-function isAcceptedDecryptedSchemaVersion(schemaVersion: number): boolean {
-  return isAcceptedPlaintextSchemaVersion(schemaVersion) || schemaVersion === BACKUP_ENCRYPTED_SCHEMA_VERSION
-}
-
 /** Normalize every payload that can fail before any live restore writer runs. */
-function prepareBackupRestoreDocument(json: string, allowEncryptedContentSchema: boolean): KomaBackupDocument {
-  const document = JSON.parse(json) as KomaBackupDocument
-  asJsonObject(document as Object, 'document')
+async function prepareBackupRestoreDocument(json: string, allowEncryptedContentSchema: boolean): Promise<KomaBackupDocument> {
+  const document = await parseBackupDocumentJson(json) as Object as KomaBackupDocument
   const accepted = allowEncryptedContentSchema ?
     isAcceptedDecryptedSchemaVersion(document.schemaVersion) :
     isAcceptedPlaintextSchemaVersion(document.schemaVersion)
@@ -924,11 +728,16 @@ export class BackupService {
     return JSON.stringify(await this.buildBackupDocument(BACKUP_SCHEMA_VERSION, true))
   }
 
-  async exportEncrypted(passphrase: string, content?: BackupContentPreferences): Promise<string> {
+  private async encodeEncryptedBackup(passphrase: string, content?: BackupContentPreferences): Promise<EncodedBackup> {
     const document = await this.buildBackupDocument(BACKUP_ENCRYPTED_SCHEMA_VERSION, false, content)
-    const payload = await new BackupEncryptionService().encrypt(JSON.stringify(document), passphrase)
+    const backup = await new BackupEncryptionService().encryptFile(JSON.stringify(document), passphrase)
     DiagnosticLogger.info('backup', 'export_encrypted', '[Backup] step=export_encrypted')
-    return payload
+    const preview: BackupLocalFilePreview = {
+      exportedAt: backup.exportedAt,
+      exportedAtText: formatBackupExportedAt(backup.exportedAt),
+      encrypted: true,
+    }
+    return { bytes: backup.bytes, preview }
   }
 
   async exportLocal(content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
@@ -942,11 +751,9 @@ export class BackupService {
 
   async exportEncryptedLocal(passphrase: string, content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
     await ensureLocalBackupDirectory(this.context)
-    const payload = await this.exportEncrypted(passphrase, content)
-    const preview = this.localBackupFilePreview(payload)
-    const bytes = await encodeBackupFile(payload, preview)
+    const backup = await this.encodeEncryptedBackup(passphrase, content)
     const fileName = `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`
-    const record = await this.writeLocalBackup(fileName, bytes, preview)
+    const record = await this.writeLocalBackup(fileName, backup.bytes, backup.preview)
     DiagnosticLogger.info('backup', 'local_export_encrypted', '[Backup] step=local_export_encrypted')
     return record
   }
@@ -1294,13 +1101,9 @@ export class BackupService {
   async selectLocalBackup(fileName: string): Promise<BackupImportSelectionPreview> {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)
-    const payload = await decodeBackupFile(await readBackupBytes(this.localBackupPath(safeName)))
-    const preview = this.preview(payload)
+    const selection = await this.decodeBackupSelection(await readBackupBytes(this.localBackupPath(safeName)))
     DiagnosticLogger.info('backup', 'local_select', '[Backup] step=local_select')
-    return {
-      payload,
-      preview,
-    }
+    return selection
   }
 
   private async buildBackupDocument(schemaVersion: number, backgroundTemplate: boolean = false,
@@ -1365,7 +1168,7 @@ export class BackupService {
 
   /** The restore is durable after commit. Report subsequent reload and cleanup errors independently. */
   private async importDocument(json: string, allowEncryptedContentSchema: boolean): Promise<BackupRestoreCompletion> {
-    const document = prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
+    const document = await prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
     await BackupRestoreActivity.beginRestoreWhenIdle()
     appSourceSettingObservationStore.invalidateCachedDocument()
     let sourcePlan: PreparedSourcePackageRestore | undefined
@@ -1491,88 +1294,70 @@ export class BackupService {
     appSourcePackageManagerCache.invalidate()
   }
 
-  preview(json: string): BackupImportPreview {
-    if (isEncryptedBackupPayload(json)) {
-      return emptyEncryptedCountsPreview(previewEncryptedBackupEnvelope(json))
+  async preview(json: string): Promise<BackupImportPreview> {
+    const fields = await parseBackupDocumentJson(json, true, true)
+    if (fields['kind'] === BACKUP_ENCRYPTED_KIND || fields['kind'] === BACKUP_ENCRYPTED_KIND_V1) {
+      return emptyEncryptedCountsPreview(encryptedBackupPublicPreview(fields as Object as BackupEncryptedEnvelopeV1))
     }
-    return this.previewDocument(json, false)
+    return this.completeBackupPreview(await analyzeBackupPreview(fields, false))
   }
 
-  private previewDecrypted(json: string): BackupImportPreview {
-    try { return this.previewDocument(json, true) }
-    catch (error) {
+  private async decodeBackupSelection(bytes: ArrayBuffer): Promise<BackupImportSelectionPreview> {
+    const payload = await decodeBackupFile(bytes)
+    const header = readBackupFileHeader(bytes)
+    const preview = header?.encrypted === true
+      ? emptyEncryptedCountsPreview(previewEncryptedBackupEnvelope(payload))
+      : await this.preview(payload)
+    return { payload, preview }
+  }
+
+  private async previewDecrypted(plaintext: ArrayBuffer): Promise<BackupImportPreview> {
+    try {
+      // Transfer the preview buffer. Cloning a large backup through TaskPool's serializer fails.
+      // Keep the original authenticated bytes for the explicit Restore action.
+      const previewBytes = plaintext.slice(0)
+      const task = new taskpool.Task(analyzeDecryptedBackupPreviewTask, previewBytes)
+      task.setTransferList([previewBytes])
+      const details = await taskpool.execute(task) as AnalyzedBackupPreview
+      return this.completeBackupPreview(details)
+    } catch (error) {
       const code = (error as Error).message
       if (code === 'backup_version_unsupported' || code === 'backup_current_data_read_failed') throw error as Error
       throw new Error('backup_content_invalid')
     }
   }
 
-  private previewDocument(json: string, allowEncryptedContentSchema: boolean): BackupImportPreview {
-    const document = JSON.parse(json) as KomaBackupDocument
-    if (document.imageRules !== undefined) validateImageRuleConfiguration(document.imageRules)
-    if (document.bannerFilters !== undefined) normalizeBannerOverrides(JSON.stringify(document.bannerFilters))
-    const accepted = allowEncryptedContentSchema ?
-      isAcceptedDecryptedSchemaVersion(document.schemaVersion) :
-      isAcceptedPlaintextSchemaVersion(document.schemaVersion)
-    if (!accepted) {
-      throw new Error(typeof document.schemaVersion === 'number' ? 'backup_version_unsupported' : 'backup_content_invalid')
-    }
-    if (typeof document.libraryStore !== 'string' || typeof document.readingProgress !== 'string') {
-      throw new Error('Invalid backup payload')
-    }
-    assertValidLibraryStoreJson(document.libraryStore)
-    const libraryStore = asJsonObject(JSON.parse(document.libraryStore) as Object, 'library')
-    const readingProgress = asJsonObject(JSON.parse(document.readingProgress) as Object, 'progress')
+  private completeBackupPreview(details: AnalyzedBackupPreview): BackupImportPreview {
     let currentComicIds: Set<string>
     let currentProgressComicIds: Set<string>
     try {
       currentComicIds = new Set<string>(liveLibraryWorkIds(this.context.filesDir))
       currentProgressComicIds = new Set<string>(liveReadingProgressIds(this.context.filesDir))
     } catch (_error) { throw new Error('backup_current_data_read_failed') }
-    const backupComicIds = stringFieldSet(libraryStore, 'comics', 'id')
-    const backupProgressComicIds = stringFieldSet(readingProgress, 'progress', 'comicId')
-    return {
-      schemaVersion: document.schemaVersion,
-      exportedAt: normalizeBackupExportedAt(document.exportedAt),
-      exportedAtText: formatBackupExportedAt(document.exportedAt),
-      encryptionText: formatBackupEncryption(document.encryption),
-      encrypted: false,
-      decrypted: true,
-      algorithm: 'none',
-      kdfId: '',
-      libraryItemCount: arrayFieldCount(libraryStore, 'comics'),
-      progressCount: arrayFieldCount(readingProgress, 'progress'),
-      currentLibraryItemCount: currentComicIds.size,
-      currentProgressCount: currentProgressComicIds.size,
-      libraryAddCount: missingInRightCount(backupComicIds, currentComicIds),
-      libraryConflictCount: overlapCount(backupComicIds, currentComicIds),
-      progressAddCount: missingInRightCount(backupProgressComicIds, currentProgressComicIds),
-      progressConflictCount: overlapCount(backupProgressComicIds, currentProgressComicIds),
-      settingsCount: countReaderPreferences(document.settings) + countBackupTrackerSyncPreferences(document.trackerSyncPreferences) +
-        countApplicationSettings(checkedApplicationSettingsBackup(document.applicationSettings)),
-      categoryCount: countLibraryCategories(libraryStore),
-      downloadQueueCount: countBackupDownloadQueueEntries(document.downloadQueue),
-      trackerMappingCount: countBackupTrackerMappings(document.trackerMappings),
-      sourcePackageCount: Array.isArray(document.sourcePackages) ? document.sourcePackages.length : 0,
-      sourceSettingsCount: (document.sourceSettings === undefined ? 0 : Object.keys(document.sourceSettings).length) +
-        (document.sourceFilterPreferences === undefined ? 0 : Object.keys(document.sourceFilterPreferences).length),
-      hasDownloadQueueCount: document.downloadQueue !== undefined,
-      hasTrackerMappingCount: document.trackerMappings !== undefined,
-    }
+    const backupComicIds = new Set<string>(details.comicIds)
+    const backupProgressComicIds = new Set<string>(details.progressComicIds)
+    const preview = details.preview
+    preview.exportedAtText = formatBackupExportedAt(preview.exportedAt)
+    preview.currentLibraryItemCount = currentComicIds.size
+    preview.currentProgressCount = currentProgressComicIds.size
+    preview.libraryAddCount = missingInRightCount(backupComicIds, currentComicIds)
+    preview.libraryConflictCount = overlapCount(backupComicIds, currentComicIds)
+    preview.progressAddCount = missingInRightCount(backupProgressComicIds, currentProgressComicIds)
+    preview.progressConflictCount = overlapCount(backupProgressComicIds, currentProgressComicIds)
+    return preview
   }
 
   async decryptPreview(json: string, passphrase: string): Promise<BackupImportSelectionPreview> {
-    const plaintext = await new BackupEncryptionService().decrypt(json, passphrase)
-    const encryptedPreview = previewEncryptedBackupEnvelope(json)
-    const preview = this.previewDecrypted(plaintext)
+    const decrypted = await new BackupEncryptionService().decrypt(json, passphrase)
+    const preview = await this.previewDecrypted(decrypted.plaintext)
     return {
-      payload: plaintext,
+      payload: buffer.from(decrypted.plaintext).toString('utf-8'),
       preview: {
         schemaVersion: preview.schemaVersion,
         exportedAt: preview.exportedAt,
         exportedAtText: preview.exportedAtText,
-        algorithm: encryptedPreview.algorithm,
-        kdfId: encryptedPreview.kdfId,
+        algorithm: decrypted.algorithm,
+        kdfId: decrypted.kdfId,
         libraryItemCount: preview.libraryItemCount,
         progressCount: preview.progressCount,
         currentLibraryItemCount: preview.currentLibraryItemCount,
@@ -1602,7 +1387,7 @@ export class BackupService {
       `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`, false)
   }
 
-  private async encodePlainBackup(content?: BackupContentPreferences): Promise<EncodedPlainBackup> {
+  private async encodePlainBackup(content?: BackupContentPreferences): Promise<EncodedBackup> {
     const backup = await this.serializePlainBackup(content)
     // The writer already owns the timestamp and format. Read-back parsing here retained another
     // full copy of the library, source packages and covers just to recover those two fields.
@@ -1618,19 +1403,17 @@ export class BackupService {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)
     const bytes = await readBackupBytes(this.localBackupPath(safeName))
-    const original = await decodeBackupFile(bytes)
-    const preview = this.preview(original)
+    const selection = await this.decodeBackupSelection(bytes)
     const baseName = safeName.slice(0, -backupFileExtension(safeName).length)
     if (passphrase === undefined) {
       const header = readBackupFileHeader(bytes)
-      const extension = header !== undefined ? BACKUP_FILE_EXTENSION : (preview.encrypted ? '.koma-backup' : '.json')
-      return this.saveBackupToPicker(bytes, baseName + extension, preview.encrypted)
+      const extension = header !== undefined ? BACKUP_FILE_EXTENSION : (selection.preview.encrypted ? '.koma-backup' : '.json')
+      return this.saveBackupToPicker(bytes, baseName + extension, selection.preview.encrypted)
     }
-    if (preview.encrypted) throw new Error('backup_already_encrypted')
+    if (selection.preview.encrypted) throw new Error('backup_already_encrypted')
     // The selected snapshot supplies the data, including its original schema.
-    const payload = await new BackupEncryptionService().encrypt(original, passphrase)
-    return this.saveBackupToPicker(await encodeBackupFile(payload, this.localBackupFilePreview(payload)),
-      baseName + BACKUP_FILE_EXTENSION, true)
+    const backup = await new BackupEncryptionService().encryptFile(selection.payload, passphrase)
+    return this.saveBackupToPicker(backup.bytes, baseName + BACKUP_FILE_EXTENSION, true)
   }
 
   private async saveBackupToPicker(bytes: ArrayBuffer, fileName: string, encrypted: boolean): Promise<string | undefined> {
@@ -1738,8 +1521,8 @@ export class BackupService {
   }
 
   async exportEncryptedToPicker(passphrase: string, content?: BackupContentPreferences): Promise<string | undefined> {
-    const payload = await this.exportEncrypted(passphrase, content)
-    return this.saveBackupToPicker(await encodeBackupFile(payload, this.localBackupFilePreview(payload)),
+    const backup = await this.encodeEncryptedBackup(passphrase, content)
+    return this.saveBackupToPicker(backup.bytes,
       `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`, true)
   }
 
@@ -1766,10 +1549,9 @@ export class BackupService {
     if (prefix[0] === 0x1f && prefix[1] === 0x8b) {
       return { mihon: await MihonImportService.preview(bytes) }
     }
-    const payload = await decodeBackupFile(bytes)
-    const preview = this.preview(payload)
+    const selection = await this.decodeBackupSelection(bytes)
     DiagnosticLogger.info('backup', 'preview_select', '[Backup] step=preview_select')
-    return { koma: { payload, preview } }
+    return { koma: selection }
   }
 
   private localBackupsDir(): string {

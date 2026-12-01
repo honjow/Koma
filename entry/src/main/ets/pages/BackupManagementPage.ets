@@ -199,7 +199,7 @@ export struct BackupManagementPage {
       title,
       message,
       buttons: [
-        { text: t('common_confirm'), color: $r('app.color.koma_accent') },
+        { text: t('common_confirm'), color: ThemeConstants.BRAND_PRIMARY },
       ],
     })
   }
