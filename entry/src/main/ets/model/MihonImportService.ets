@@ -407,9 +407,7 @@ export class MihonImportService {
         return this.commitSingleLink(id, isCurrent ?? ((): boolean => true), catalogLink, link)
       }
     }
-    if (bytes !== undefined) {
-      BackupRestoreActivity.beginRestore()
-    } else if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent)) {
+    if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent)) {
       return { unmatchedChapters: 0 }
     }
     let checkpoint: BackupRestoreCheckpoint | undefined

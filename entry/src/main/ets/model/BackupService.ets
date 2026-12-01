@@ -1366,7 +1366,7 @@ export class BackupService {
   /** The restore is durable after commit. Report subsequent reload and cleanup errors independently. */
   private async importDocument(json: string, allowEncryptedContentSchema: boolean): Promise<BackupRestoreCompletion> {
     const document = prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
-    BackupRestoreActivity.beginRestore()
+    await BackupRestoreActivity.beginRestoreWhenIdle()
     appSourceSettingObservationStore.invalidateCachedDocument()
     let sourcePlan: PreparedSourcePackageRestore | undefined
     let checkpoint: BackupRestoreCheckpoint | undefined

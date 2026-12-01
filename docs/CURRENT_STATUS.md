@@ -14546,6 +14546,18 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "cbz-migration-restore-admission-20261201",
+      "at": "2026-12-01T22:39:33+08:00",
+      "itemId": "LOCAL_READING_REAL_CBZ_20261112",
+      "kind": "verification",
+      "title": "补齐 Koma 恢复和 Mihon 导入等待当前 CBZ 章节",
+      "detail": "提交范围复核发现，队列已有恢复期间等待逻辑，两个正式恢复入口仍立即申请写入权。使用实际入口方法和下载执行器在本机复现两个入口均返回 backup_restore_busy。调整后分别确认第一章提交、恢复或导入提交、下一章提交的顺序。",
+      "evidence": [
+        ".hvigor/outputs/background-archive-migration/commit-audit/before.log",
+        ".hvigor/outputs/background-archive-migration/commit-audit/staged-regression.log"
+      ]
+    },
+    {
       "id": "settings-card-leading-symbols-197-20261201",
       "at": "2026-12-01T22:28:04+08:00",
       "itemId": "SETTINGS_GROUPING_ADVANCED",
