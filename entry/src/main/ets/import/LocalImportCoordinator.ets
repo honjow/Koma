@@ -5,6 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { fileIo as fs, fileUri, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
+import { Comic } from '../model/ComicModels'
 import { ensureKomaContentStorageBase } from '../model/KomaContentStorage'
 import {
   ArchiveExtractionResult,
@@ -62,16 +63,11 @@ export interface LocalArchiveImportResult extends LocalArchiveImportSelection {
   extractionResult: ArchiveExtractionResult
 }
 
-export interface LocalArchiveImportFailedResult {
-  status: 'failed'
-  sourceUri: string
-  sandboxZipPath?: string
-  extractionDir?: string
-  cacheRootDir?: string
-  error: string
+export interface LocalArchiveImportBatchResult {
+  succeededCount: number
+  failedCount: number
+  passwordRequiredCount: number
 }
-
-export type LocalArchiveImportItemResult = LocalArchiveImportResult | LocalArchiveImportFailedResult
 
 export interface LocalImageImportSelection {
   sourceUris: string[]
@@ -139,8 +135,7 @@ export const IMAGE_FILE_SUFFIX_FILTER = 'Images(.jpg, .jpeg, .png, .webp, .gif, 
 const LOCAL_IMPORT_ERROR_COPY_FAILED = 'copy_failed'
 const LOCAL_IMPORT_ERROR_EXTRACTION_FAILED = 'extraction_failed'
 const LOCAL_IMPORT_ERROR_IMPORT_FAILED = 'import_failed'
-const LOCAL_IMPORT_ERROR_ARCHIVE_IMPORT_FAILED = 'archive_import_failed'
-export const LOCAL_IMPORT_PDF_PASSWORD_REQUIRED = 'pdf_password_required'
+const LOCAL_IMPORT_PDF_PASSWORD_REQUIRED = 'pdf_password_required'
 const LOCAL_IMPORT_ERROR_IMAGE_IMPORT_FAILED = 'image_import_failed'
 const LOCAL_IMPORT_ERROR_FOLDER_PICKER_FAILED = 'folder_picker_failed'
 const LOCAL_IMPORT_ERROR_FOLDER_ACCESS_FAILED = 'folder_access_failed'
@@ -469,6 +464,7 @@ export class LocalImportCoordinator {
         sandboxZipPath: paths.archiveZipPath,
       })
     } catch (error) {
+      await fs.rmdir(paths.rootDir).catch((): void => {})
       this.reportDebugEvent({
         step: LOCAL_ARCHIVE_DEBUG_STEP_COPY_FAILED,
         sourceUri: request.sourceUri,
@@ -558,39 +554,40 @@ export class LocalImportCoordinator {
     }
   }
 
-  async pickAndImportArchives(context: common.UIAbilityContext, maxSelectNumber: number = 100): Promise<LocalArchiveImportItemResult[]> {
+  /** Commit each selected archive before preparing the next one. One failed
+   * file can neither hold back other books nor count as a successful import. */
+  async pickAndImportArchives(context: common.UIAbilityContext,
+    commit: (comic: Comic) => Promise<void>): Promise<LocalArchiveImportBatchResult> {
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_STARTED,
     })
-    const uris = await pickArchiveUris(context, maxSelectNumber)
+    const uris = await pickArchiveUris(context)
     const storageBase = uris.some((uri: string): boolean => !isComicZip(uri)) ?
       await ensureKomaContentStorageBase(context) : context.filesDir
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_RETURNED,
       uriCount: uris.length,
     })
-    const results: LocalArchiveImportItemResult[] = []
+    const result: LocalArchiveImportBatchResult = { succeededCount: 0, failedCount: 0, passwordRequiredCount: 0 }
     for (const uri of uris) {
       this.reportDebugEvent({
         step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_RETURNED,
         sourceUri: uri,
       })
+      let prepared: LocalArchiveImportResult | undefined
       try {
-        results.push(await this.importPickedArchive({
-          context,
-          sourceUri: uri,
-          storageBase,
-        }))
+        prepared = await this.importPickedArchive({ context, sourceUri: uri, storageBase })
+        await commit(prepared.extractionResult.importResult.comic)
+        result.succeededCount += 1
       } catch (error) {
-        results.push({
-          status: 'failed',
-          sourceUri: uri,
-          error: String((error as Error).message ?? '') === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED ?
-            LOCAL_IMPORT_PDF_PASSWORD_REQUIRED : LOCAL_IMPORT_ERROR_ARCHIVE_IMPORT_FAILED,
-        })
+        result.failedCount += 1
+        if (prepared !== undefined) await fs.rmdir(prepared.cacheRootDir).catch((): void => {})
+        if (String((error as Error).message ?? '') === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED) {
+          result.passwordRequiredCount += 1
+        }
       }
     }
-    return results
+    return result
   }
 
   async preparePickedImages(request: LocalImageImportRequest): Promise<LocalImageImportSelection> {

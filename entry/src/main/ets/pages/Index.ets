@@ -111,7 +111,7 @@ import { FormTitleActionState } from '../state/FormTitleActionState'
 import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { KomaMenuController, KomaMenuAction, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { ImportPage, LocalFolderImportPersistResult } from './ImportPage'
-import { LocalImportCoordinator, LOCAL_IMPORT_PDF_PASSWORD_REQUIRED } from '../import/LocalImportCoordinator'
+import { LocalImportCoordinator } from '../import/LocalImportCoordinator'
 import { LocalImportCommitService } from '../import/LocalImportCommitService'
 import { LegacyZipImportMigration } from '../import/LegacyZipImportMigration'
 import { MangaDetailPage } from './MangaDetailPage'
@@ -421,6 +421,7 @@ struct Index {
   private afterSettingsModalDismiss?: () => void
   @Local private settingsModalDestination?: SettingsModalDestination = undefined
   @Local private importMenuShown: boolean = false
+  private archiveImportInProgress: boolean = false
   @Local private trackerSettingsRevision: number = 0
   @Local private applicationSettingsRestoreRevision: number = 0
   @Local private backupSettingsRevision: number = 0
@@ -3333,28 +3334,20 @@ struct Index {
   }
 
   private async startArchiveImport(): Promise<void> {
+    if (this.archiveImportInProgress) return
+    this.archiveImportInProgress = true
     try {
       const context = getContext(this) as common.UIAbilityContext
-      const results = await this.localImportCoordinator.pickAndImportArchives(context, 1)
-      let succeededCount = 0
-      let failedCount = 0
-      for (const result of results) {
-        if (result.status === 'succeeded') {
-          succeededCount += 1
-          await this.handleArchiveImportSucceeded(result.extractionResult.importResult.comic)
-        } else {
-          failedCount += 1
-        }
-      }
-      if (results.length === 0) {
-        return
-      }
+      const result = await this.localImportCoordinator.pickAndImportArchives(
+        context, (comic: Comic): Promise<void> => this.persistLocalImport(comic))
+      const succeededCount = result.succeededCount
+      const failedCount = result.failedCount
+      if (succeededCount === 0 && failedCount === 0) return
+      if (succeededCount > 0) this.showImportedWorks()
       if (failedCount === 0) {
         this.showToast(AppStrings.format('import_feedback_success', succeededCount))
       } else if (succeededCount === 0) {
-        const passwordRequired = results.length === 1 && results[0].status === 'failed' &&
-          results[0].error === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED
-        this.showToast(passwordRequired ? AppStrings.get('import_pdf_password_required') :
+        this.showToast(result.passwordRequiredCount === failedCount ? AppStrings.get('import_pdf_password_required') :
           AppStrings.format('import_feedback_failed_files', failedCount))
       } else {
         this.showToast(AppStrings.format('import_feedback_partial', succeededCount, failedCount))
@@ -3362,6 +3355,8 @@ struct Index {
     } catch (error) {
       DiagnosticLogger.error('index', 'archive_import_failed', '[Import] step=archive_import_failed code=archive_import_failed')
       this.showToast(AppStrings.get('import_feedback_failed_file'))
+    } finally {
+      this.archiveImportInProgress = false
     }
   }
 
@@ -3782,6 +3777,11 @@ struct Index {
   }
 
   private async handleArchiveImportSucceeded(comic: Comic): Promise<void> {
+    await this.persistLocalImport(comic)
+    this.showImportedWorks()
+  }
+
+  private async persistLocalImport(comic: Comic): Promise<void> {
     const persistenceService = this.ensureLibraryPersistenceService()
     if (persistenceService === undefined) throw new Error('Local import persistence unavailable')
     try {
@@ -3790,6 +3790,9 @@ struct Index {
       DiagnosticLogger.exception('index', 'persist_imported_comic_failed', error as Error)
       throw error as Error
     }
+  }
+
+  private showImportedWorks(): void {
     this.refreshLibrarySnapshot()
     this.selectRootTab(TabIndex.LIBRARY)
   }
@@ -4567,9 +4570,11 @@ struct Index {
     } else if (name === RouteName.IMPORT) {
       HdsNavDestination() {
         ImportPage({
-          onArchiveImportSucceeded: async (comic: Comic): Promise<void> => {
-            await this.handleArchiveImportSucceeded(comic)
-            this.appPathStack.pop(false)
+          onArchiveImported: (comic: Comic): Promise<void> => this.persistLocalImport(comic),
+          onArchiveBatchCompleted: (): void => {
+            this.showImportedWorks()
+            const routes = this.appPathStack.getAllPathName()
+            if (routes[routes.length - 1] === RouteName.IMPORT) this.appPathStack.pop(false)
           },
           onLocalImageImportSucceeded: async (comic: Comic): Promise<void> => {
             await this.handleArchiveImportSucceeded(comic)

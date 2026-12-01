@@ -40,6 +40,53 @@ function comic(id, root) {
   return { id,title:'Title',sortTitle:'title',sourceKind:models.ComicSourceKind.LOCAL_ARCHIVE,
     localImportOrigin:{kind:'archive',sourceUris:['file://book.zip']},chapters,createdAt:1 }
 }
+
+test('archive batch commits each book and continues after extraction and persistence failures', async () => {
+  const seen = []
+  const uris = ['First.cbz', 'Locked.pdf', 'WriteFailed.cbz', 'Last.pdf']
+  const imported = load('import/LocalImportCoordinator', {
+    '@kit.CoreFileKit': {
+      fileIo: { rmdir: async root => { seen.push('remove ' + root) } },
+      picker: {
+        DocumentSelectOptions: class {},
+        DocumentViewPicker: class {
+          async select(options) {
+            assert.equal(options.maxSelectNumber, 100)
+            assert.ok(options.fileSuffixFilters[0].includes('.pdf'))
+            return uris
+          }
+        },
+      },
+    },
+    '@kit.ArkTS': {},
+    '../i18n/AppStrings': {},
+    '../model/KomaContentStorage': { ensureKomaContentStorageBase: async () => '/sandbox' },
+    '../model/LocalLibraryFolderContract': {},
+    '../model/LocalLibraryFolderAccessService': {},
+    './ArchiveExtractionService': {},
+    './ComicZipPage': zipPage,
+    './ImageSortUtils': load('import/ImageSortUtils'),
+    './LocalFolderArchiveCover': {},
+    './LocalImageImportService': {},
+    './LocalImportDebugModels': load('import/LocalImportDebugModels'),
+  })
+  const coordinator = new imported.LocalImportCoordinator({})
+  coordinator.importPickedArchive = async ({ sourceUri }) => {
+    seen.push('prepare ' + sourceUri)
+    if (sourceUri === 'Locked.pdf') throw Error('pdf_password_required')
+    return { cacheRootDir: '/sandbox/import/' + sourceUri, extractionResult: { importResult: { comic: { id: sourceUri } } } }
+  }
+  const result = await coordinator.pickAndImportArchives({ filesDir: '/sandbox' }, async work => {
+    seen.push('commit ' + work.id)
+    if (work.id === 'WriteFailed.cbz') throw Error('write failed')
+  })
+  assert.deepEqual(result, { succeededCount: 2, failedCount: 2, passwordRequiredCount: 1 })
+  assert.deepEqual(seen, [
+    'prepare First.cbz', 'commit First.cbz', 'prepare Locked.pdf', 'prepare WriteFailed.cbz',
+    'commit WriteFailed.cbz', 'remove /sandbox/import/WriteFailed.cbz', 'prepare Last.pdf', 'commit Last.pdf',
+  ])
+})
+
 test('reimporting the same multi-chapter archive keeps every chapter and page identity', async () => {
   const old = comic('old','/old'), fresh = comic('fresh','/new')
   fresh.author = 'Archive author'

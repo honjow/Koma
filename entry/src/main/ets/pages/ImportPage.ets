@@ -1,7 +1,7 @@
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
-import { LocalImportCoordinator, LOCAL_IMPORT_PDF_PASSWORD_REQUIRED } from '../import/LocalImportCoordinator'
+import { LocalImportCoordinator } from '../import/LocalImportCoordinator'
 import {
   LocalArchiveImportDebugEvent,
 } from '../import/LocalImportDebugModels'
@@ -74,7 +74,8 @@ export struct ImportPage {
   @Local private importing: boolean = false
   @Local private activeImportKind: ImportEntryKind | '' = ''
   @Local private languageState: LanguageState = connectLanguageState()
-  @Event onArchiveImportSucceeded: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
+  @Event onArchiveImported: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
+  @Event onArchiveBatchCompleted: () => void = () => {}
   @Event onLocalImageImportSucceeded: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
   @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => LocalFolderImportPersistResult =
     (_scanResult: LocalLibraryFolderScanResult, _rootUri: string) => ({
@@ -128,34 +129,23 @@ export struct ImportPage {
     })
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const results = await this.localImportCoordinator.pickAndImportArchives(context, 1)
-      let succeededCount = 0
-      let failedCount = 0
-      results.forEach((result) => {
-        if (result.status === 'succeeded') {
-          succeededCount += 1
-          return
-        }
-        failedCount += 1
-      })
-      for (const result of results) {
-        if (result.status === 'succeeded') {
-          await this.onArchiveImportSucceeded(result.extractionResult.importResult.comic)
-        }
-      }
-      if (results.length === 0) {
+      const result = await this.localImportCoordinator.pickAndImportArchives(
+        context, (comic: Comic): Promise<void> => this.onArchiveImported(comic))
+      const succeededCount = result.succeededCount
+      const failedCount = result.failedCount
+      if (succeededCount === 0 && failedCount === 0) {
         this.feedbackText = t('import_feedback_no_selection')
       } else if (failedCount === 0) {
         this.feedbackText = tf('import_feedback_success', succeededCount)
         this.showToast(this.feedbackText)
       } else if (succeededCount === 0) {
-        this.feedbackText = results.length === 1 && results[0].status === 'failed' &&
-          results[0].error === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED ? t('import_pdf_password_required') :
+        this.feedbackText = result.passwordRequiredCount === failedCount ? t('import_pdf_password_required') :
           tf('import_feedback_failed_files', failedCount)
       } else {
         this.feedbackText = tf('import_feedback_partial', succeededCount, failedCount)
         this.showToast(this.feedbackText)
       }
+      if (succeededCount > 0) this.onArchiveBatchCompleted()
       console.info(`[Import] step=archive_import_finished succeeded=${succeededCount} failed=${failedCount}`)
     } catch (error) {
       DiagnosticLogger.error('import_page', 'archive_import_failed', '[Import] step=archive_import_failed code=archive_import_failed')

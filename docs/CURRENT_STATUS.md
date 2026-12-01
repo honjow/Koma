@@ -86,6 +86,23 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LOCAL_ARCHIVE_MULTISELECT_20261202",
+      "number": 399,
+      "title": "漫画归档支持一次导入多部",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 本地阅读",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户转述漫画归档只能逐本导入，并确认开放多选；原始反馈时刻未核实。",
+      "updatedAt": "2026-12-02T04:53:05+08:00",
+      "status": "漫画归档支持多选，237 已实测混合格式和部分失败",
+      "result": "漫画归档一次最多选 100 个文件，逐本准备和提交，整批结束后刷新书架并反馈。237 从普通书架入口同批勾选有效 PDF、损坏 PDF 和有效 CBZ，显示已导入 2 本、失败 1 个。冷启动仍有两本，CBZ 的详情封面和正文均可见。主机回放也验证了入库失败后仍会处理其他书。",
+      "remaining": "独立导入页路由已接入多选并通过构建，未找到普通入口供真机覆盖。另观察到 CBZ 在现有书架搜索卡片显示占位，详情封面与正文可见。候选包尚未发布。",
+      "relatedItems": ["LOCAL_READING_REAL_CBZ_20261112", "LOCAL_PDF_READING_20261112"],
+      "evidence": ["scripts/test_local_import_multichapter.cjs", ".hvigor/outputs/archive-multiselect-20261202/local-tests.log", ".hvigor/outputs/archive-multiselect-20261202/build-final.log", ".hvigor/outputs/archive-multiselect-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/summary.json"]
+    },
+    {
       "id": "BACKUP_EXPORT_UI_RESPONSIVENESS",
       "number": 400,
       "title": "创建备份卡住加载动画与阅读期间的自动备份",
@@ -14769,6 +14786,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "local-archive-multiselect-device-237-20261202",
+      "at": "2026-12-02T04:53:05+08:00",
+      "itemId": "LOCAL_ARCHIVE_MULTISELECT_20261202",
+      "kind": "validation",
+      "title": "237 验证一批混选 PDF、损坏文件和 CBZ",
+      "detail": "书架更多→导入→漫画归档→系统下载列表显示选中 3/100。一次确认后成功入库两本，损坏的 PDF 计一次失败。冷启动两本仍在，CBZ 详情封面及正文实显。书架搜索卡片使用既有原生图片入口，CBZ 的内部归档页 URI 仍显示占位。导入页的独立路由未发现可达普通入口，仅核对调用与编译。清理测试书、三份输入文件及本轮阅读历史和搜索记录，恢复原备份页面、休眠和超时，已释租。保留同工作区开发签名候选，包内含并行备份改动。",
+      "evidence": ".hvigor/outputs/archive-multiselect-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/summary.json"
+    },
     {
       "id": "backup-export-ui-responsiveness-237-20261202",
       "at": "2026-12-02T04:44:03+08:00",
