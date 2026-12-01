@@ -56,7 +56,7 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   const persisted = []
   const rolledBack = []
   const update = new ParallelCheck()
-  update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id) }
+  update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id) }
   update.persistenceService = {
     persistExistingWorks: (works) => { persisted.push(works) },
     restoreFailedWorkUpdates: (works) => { rolledBack.push(works) },
@@ -111,6 +111,14 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   assert.deepEqual(rolledBack, [[comics.find(comic => comic.id === 'c1')]])
   backup.BackupRestoreActivity.beginRestore()
   backup.BackupRestoreActivity.finishRestore()
+
+  started.length = 0
+  const scoped = update.checkLibraryUpdates(new Set(['a2', 'c1', 'removed']))
+  assert.deepEqual(started, ['a2', 'c1'])
+  await finish('a2')
+  await finish('c1')
+  assert.deepEqual((await scoped).results.map(result => result.comicId), ['a2', 'c1'])
+  assert.equal((await update.checkLibraryUpdates(new Set())).totalCount, 0)
 })
 
 test('library checks reuse fresh chapter context and only skip a confirmed recent status', async () => {

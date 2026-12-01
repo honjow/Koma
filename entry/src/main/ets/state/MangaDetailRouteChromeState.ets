@@ -25,6 +25,7 @@ export enum MangaDetailTitleAction {
   EDIT_LOCAL_METADATA = 'edit_local_metadata',
   MIGRATE = 'migrate',
   EDIT_NOTES = 'edit_notes',
+  EDIT_UPDATE_POLICY = 'edit_update_policy',
   CHANGE_COVER = 'change_cover',
   ENHANCE_COVER = 'enhance_cover',
   RESTORE_COVER = 'restore_cover',
@@ -52,6 +53,7 @@ export class MangaDetailRouteChromeState {
   @Trace localMetadataAvailable: boolean = false
   @Trace migrationAvailable: boolean = false
   @Trace personalDataAvailable: boolean = false
+  @Trace updatePolicyAvailable: boolean = false
   @Trace coverActionsAvailable: boolean = false
   @Trace coverEnhancementAvailable: boolean = false
   @Trace customCoverAvailable: boolean = false

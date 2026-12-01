@@ -289,7 +289,8 @@ import { AppForegroundState, connectAppForegroundState } from '../state/AppForeg
 import { RootNavigationState } from '../state/RootNavigationState'
 import { shouldSuppressKomaDeviceVerificationBackgroundSideEffects } from '../state/KomaDeviceVerificationIsolation'
 import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryUpdateState'
-import { LibraryUpdateCheckResult, pendingLibraryUpdateCheck, requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
+import { LibraryUpdateCategoryTarget, LibraryUpdateCheckResult, pendingLibraryUpdateCheck,
+  requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
 
 const readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
 const seededLibraryStore: LibraryStore = createSeededLibraryStore()
@@ -375,7 +376,6 @@ class IndexFrameCallback extends FrameCallback {
 @ComponentV2
 struct Index {
   private libraryUpdatesRefreshController: PullRefreshController = new PullRefreshController()
-  private libraryManualUpdate?: Promise<void>
   private libraryUpdateBadgeRevision: number = 0
   @Local private enhancementModelsRevision: number = 0
 
@@ -1216,20 +1216,18 @@ struct Index {
     })
   }
 
-  private checkLibraryUpdatesNow(showStart: boolean = false): Promise<void> {
-    if (this.libraryManualUpdate !== undefined) return this.libraryManualUpdate
+  private checkLibraryUpdatesNow(showStart: boolean = false, category?: LibraryUpdateCategoryTarget): Promise<void> {
     if (showStart && this.appForegroundState.active) this.showLibraryUpdateToast(AppStrings.get('library_updates_checking'))
-    this.libraryManualUpdate = this.runLibraryUpdateCheck().finally((): void => { this.libraryManualUpdate = undefined })
-    return this.libraryManualUpdate
+    return this.runLibraryUpdateCheck(category)
   }
 
-  private async runLibraryUpdateCheck(): Promise<void> {
+  private async runLibraryUpdateCheck(category?: LibraryUpdateCategoryTarget): Promise<void> {
     try {
       const context = getContext(this) as common.UIAbilityContext
       await applyBackgroundLibraryResults(context, this.libraryStore, this.libraryPersistenceService)
       const result = await requestLibraryUpdateCheck({ context, libraryStore: this.libraryStore,
         sourceRegistry: this.sourceRegistry, libraryPersistenceService: this.libraryPersistenceService,
-        reason: 'manual', requireForeground: true })
+        reason: 'manual', category, requireForeground: true })
       this.showLibraryUpdateResult(result, true)
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'check_failed', error as Error)
@@ -1255,12 +1253,12 @@ struct Index {
     }
   }
 
-  private async refreshBookshelf(): Promise<void> {
+  private async refreshBookshelf(category?: LibraryUpdateCategoryTarget): Promise<void> {
     try {
       await this.syncFromRootRefresh()
     } finally {
       // Include newly synced books and avoid competing for the library write guard.
-      void this.checkLibraryUpdatesNow(true)
+      void this.checkLibraryUpdatesNow(true, category)
     }
   }
 
@@ -5729,7 +5727,9 @@ struct Index {
                   this.reloadReaderSessionStore('bootstrap_sync')
                 },
                 onReadingStateChanged: (comicIds: string[]): void => { this.refreshReadingPresentation(comicIds) },
-                onRefresh: async (): Promise<void> => { await this.refreshBookshelf() },
+                onRefresh: async (category?: LibraryUpdateCategoryTarget): Promise<void> => {
+                  await this.refreshBookshelf(category)
+                },
                 onImportRequested: () => {
                   this.openImport()
                 },
@@ -6782,6 +6782,7 @@ struct Index {
     if (chrome.relatedMangaAvailable) add(opening, 'manga_detail_related', MangaDetailTitleAction.OPEN_RELATED)
     if (chrome.pageActionsAvailable) {
       if (chrome.personalDataAvailable) add(work, 'manga_notes', MangaDetailTitleAction.EDIT_NOTES, !chrome.personalizationBusy)
+      if (chrome.updatePolicyAvailable) add(work, 'manga_update_policy', MangaDetailTitleAction.EDIT_UPDATE_POLICY)
       if (chrome.coverActionsAvailable) {
         add(work, 'manga_cover_change', MangaDetailTitleAction.CHANGE_COVER, !chrome.personalizationBusy)
         if (chrome.coverEnhancementAvailable) add(work, 'cover_sr_title', MangaDetailTitleAction.ENHANCE_COVER, !chrome.personalizationBusy)

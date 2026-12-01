@@ -830,6 +830,7 @@ export function getLatestLibraryUpdateJobSnapshot(): LibraryUpdateJobSnapshot | 
 
 export interface LibraryUpdateFailureDetails {
   results: LibraryUpdateComicResult[]
+  skipped?: LibraryUpdateComicResult[]
   checkFailureCode?: string
 }
 
@@ -848,7 +849,12 @@ export function libraryUpdateFailureDetails(
     if (job.state === 'success') return { results: [] }
   }
   const results = latest?.results.filter((row: LibraryUpdateComicResult): boolean => row.status === 'failed') ?? []
-  return { results, checkFailureCode: results.length === 0 && (latest?.failedCount ?? 0) > 0 ? 'unknown' : undefined }
+  const skipped = latest?.results.filter((row: LibraryUpdateComicResult): boolean => row.status === 'skipped') ?? []
+  const details: LibraryUpdateFailureDetails = {
+    results, checkFailureCode: results.length === 0 && (latest?.failedCount ?? 0) > 0 ? 'unknown' : undefined,
+  }
+  if (skipped.length > 0) details.skipped = skipped
+  return details
 }
 
 export function cachedLibraryUpdateFailureDetails(): LibraryUpdateFailureDetails {

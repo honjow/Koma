@@ -12,7 +12,7 @@ import { offlineDownloadQueuePath, prepareOfflineQueueDatabase, readOfflineQueue
 import { KOMA_BUNDLE_NAME } from '../common/Constants'
 import { automationEpoch, currentAutomationEpoch } from './AutomationStateEpoch'
 import { protectedSourceChapterIds } from './SourceChapterIdentityGuard'
-import { shouldAutomaticallyUpdateComic } from './LibraryAutomationPolicy'
+import { libraryUpdateSkipReason } from './LibraryAutomationPolicy'
 import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
 import { LibraryUpdateService, summarizeResults } from './LibraryUpdateService'
 import { publishLibraryUpdateNotification } from './LibraryUpdateResultStore'
@@ -134,7 +134,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
   const service = new LibraryUpdateService(library, registry, undefined, new SnapshotRemoteServerStore(context, config.servers),
     (comic: Comic): Set<string> | undefined => protectedSourceChapterIds(comic, contentBase, reader,
       registry.lookup(comic.sourceRuntimeId ?? '').entry?.websitePolicy?.chapterIdentity, context.filesDir),
-    (comic: Comic): boolean => shouldAutomaticallyUpdateComic(comic, reader, config.policy),
+    (comic: Comic): string | undefined => libraryUpdateSkipReason(comic, reader, config.policy),
     config.policy.refreshWorkInfo === true)
   const cursorPath = `${context.filesDir}/${UPDATE_CURSOR}`
   const savedCursor: BackgroundUpdateCursor | undefined = await fs.access(cursorPath)
@@ -147,7 +147,8 @@ export async function executeBackgroundMaintenance(context: common.Context, work
   while (cursor.remaining.length > 0 && !stopped() && Date.now() < deadline) {
     const id = cursor.remaining[0]
     const summary = library.getComicSummary(id)
-    const comic = summary !== undefined && shouldAutomaticallyUpdateComic(summary, reader, config.policy) ? library.getComic(id) : summary
+    const comic = summary !== undefined && libraryUpdateSkipReason(summary, reader, config.policy) === undefined ?
+      library.getComic(id) : summary
     if (comic !== undefined) {
       const before = JSON.parse(JSON.stringify(comic)) as Comic
       const result = await service.checkComic(comic)

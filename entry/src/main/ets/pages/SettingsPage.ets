@@ -2278,6 +2278,7 @@ export struct SettingsPage {
       sourceRegistry: this.sourceRegistry,
       libraryPersistenceService: this.libraryPersistenceService,
       reason,
+      complete: reason === 'manual',
     }).then((result) => {
       this.libraryUpdateJobSnapshot = getLatestLibraryUpdateJobSnapshot()
       if (result.status === 'completed' || result.status === 'failed') {

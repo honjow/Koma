@@ -528,7 +528,7 @@ export class LibraryUpdateService {
   private persistenceService?: LibraryStorePersistenceService
   private remoteServerStore?: RemoteServerStore
   private protectedChapterIds?: (comic: Comic) => Set<string> | undefined
-  private includeComic?: (comic: Comic) => boolean
+  private skipComic?: (comic: Comic) => string | undefined
   private refreshWorkInfo: boolean
 
   constructor(
@@ -537,7 +537,7 @@ export class LibraryUpdateService {
     persistenceService?: LibraryStorePersistenceService,
     remoteServerStore?: RemoteServerStore,
     protectedChapterIds?: (comic: Comic) => Set<string> | undefined,
-    includeComic?: (comic: Comic) => boolean,
+    skipComic?: (comic: Comic) => string | undefined,
     refreshWorkInfo: boolean = false,
   ) {
     this.libraryStore = libraryStore
@@ -545,14 +545,20 @@ export class LibraryUpdateService {
     this.persistenceService = persistenceService
     this.remoteServerStore = remoteServerStore
     this.protectedChapterIds = protectedChapterIds
-    this.includeComic = includeComic
+    this.skipComic = skipComic
     this.refreshWorkInfo = refreshWorkInfo
   }
 
-  async checkLibraryUpdates(): Promise<LibraryUpdateSummary> {
+  async checkLibraryUpdates(workIds?: Set<string>): Promise<LibraryUpdateSummary> {
     return BackupRestoreActivity.runWrite(async (): Promise<LibraryUpdateSummary> => {
       const checkedAt = Date.now()
-      const comics = this.libraryStore.listComicSummaries()
+      const comics: Comic[] = workIds === undefined ? this.libraryStore.listComicSummaries() : []
+      if (workIds !== undefined) {
+        for (const id of workIds) {
+          const comic = this.libraryStore.getComicSummary(id)
+          if (comic !== undefined) comics.push(comic)
+        }
+      }
       const results: LibraryUpdateComicResult[] = []
       const modified = new Map<number, Comic>()
       const updated = new Map<string, LibraryUpdateComicResult>()
@@ -580,8 +586,7 @@ export class LibraryUpdateService {
             for (const index of group) {
               if (interrupted) return
               const comic = comics[index]
-              const before = this.includeComic !== undefined && !this.includeComic(comic) ? comic :
-                this.libraryStore.getComic(comic.id)
+              const before = this.skipComic?.(comic) !== undefined ? comic : this.libraryStore.getComic(comic.id)
               if (before === undefined || !sameComicIdentity(comic, before)) {
                 // A queued book may have left the shelf or moved to another source.
                 results[index] = this.skippedResult(comic, comic.chapterCount, AppStrings.get('library_update_no_new_chapters'))
@@ -665,8 +670,9 @@ export class LibraryUpdateService {
 
   private async checkComicContent(comic: Comic): Promise<LibraryUpdateComicResult> {
     const previousChapterCount = comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount
-    if (this.includeComic !== undefined && !this.includeComic(comic)) {
-      return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_automatic_policy'))
+    const skipReason = this.skipComic?.(comic)
+    if (skipReason !== undefined) {
+      return this.skippedResult(comic, previousChapterCount, AppStrings.get(skipReason))
     }
     if (comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0) {
       return this.checkSourceRuntimeComic(comic, previousChapterCount)

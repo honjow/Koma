@@ -507,8 +507,8 @@
     { "name": "settings_row_library_update_interval_detail", "value": "多久检查一次更新" },
     { "name": "settings_row_library_update_notifications_title", "value": "更新通知" },
     { "name": "settings_row_library_update_notifications_detail", "value": "书架更新提醒的系统通知权限" },
-    { "name": "settings_row_library_update_title", "value": "立即检查更新" },
-    { "name": "settings_row_library_update_detail", "value": "手动执行书架更新检查" },
+    { "name": "settings_row_library_update_title", "value": "完整检查书架" },
+    { "name": "settings_row_library_update_detail", "value": "检查所有分类，跳过设为仅手动检查的作品" },
     {"name": "library_privacy_set", "value": "设为隐私分类"},
     {"name": "library_privacy_unset", "value": "取消分类隐私"},
     {"name": "library_privacy_disable_message", "value": "此分类中的作品如无其他隐私归属，将重新显示在公开书架中。"},
@@ -2790,6 +2790,17 @@
     {"name": "continuation_privacy_required", "value": "此接续作品受隐私保护，请先完成身份验证"},
     {"name": "continuation_restore_failed", "value": "恢复接续阅读失败"},
     {"name": "continuation_chapter_unavailable", "value": "无法打开接续章节，已在作品详情页保留位置"},
-    {"name": "continuation_local_work_unsupported", "value": "本地作品暂不支持跨设备接续"}
+    {"name": "continuation_local_work_unsupported", "value": "本地作品暂不支持跨设备接续"},
+    {"name": "manga_update_policy", "value": "更新策略"},
+    {"name": "manga_update_policy_follow", "value": "跟随书架设置"},
+    {"name": "manga_update_policy_follow_detail", "value": "这部作品跟随书架更新设置。"},
+    {"name": "manga_update_policy_manual_detail", "value": "批量检查会跳过这部作品。可以在详情页下拉刷新。"},
+    {"name": "manga_update_policy_expected", "value": "预计检查日期：%s"},
+    {"name": "manga_update_policy_skipped", "value": "当前跳过原因：%s"},
+    {"name": "manga_update_policy_load_failed", "value": "无法读取更新策略"},
+    {"name": "library_update_skip_manual_only", "value": "仅手动检查"},
+    {"name": "library_update_skip_category", "value": "不在更新范围内"},
+    {"name": "library_update_skipped_count", "value": "跳过 %s 部作品"},
+    {"name": "library_update_skipped_details", "value": "跳过的作品"}
   ]
 }
