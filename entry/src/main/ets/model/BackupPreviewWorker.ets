@@ -1,7 +1,10 @@
 import { buffer } from '@kit.ArkTS'
 import { AnalyzedBackupPreview, analyzeBackupPreview } from './BackupPreviewAnalysis'
 import { parseBackupDocumentJson } from './BackupDocumentJson'
-import { readLegacyBackupPreviewJson } from './LegacyBackupPreview'
+import { readBackupFileText } from './BackupFileFormat'
+import { BACKUP_ENCRYPTED_KIND, BACKUP_ENCRYPTED_KIND_V1, BACKUP_ENVELOPE_FAILURE_CODE,
+  BackupEncryptedEnvelopeV1, BackupEncryptedPublicPreview, encryptedBackupPublicPreview } from './BackupEncryptionService'
+import { projectBackupPreviewJson, readLegacyBackupPreviewJson } from './LegacyBackupPreview'
 
 @Concurrent
 export async function readLegacyBackupPreviewTask(path: string): Promise<string> {
@@ -14,4 +17,25 @@ export async function analyzeDecryptedBackupPreviewTask(plaintext: ArrayBuffer):
   const json = buffer.from(plaintext).toString('utf-8')
   const document = await parseBackupDocumentJson(json, false, true)
   return await analyzeBackupPreview(document, true)
+}
+
+export interface BackupFilePreviewDetails {
+  fingerprint: string
+  size: number
+  plain?: AnalyzedBackupPreview
+  encrypted?: BackupEncryptedPublicPreview
+}
+
+@Concurrent
+export async function analyzeBackupFilePreviewTask(path: string): Promise<BackupFilePreviewDetails> {
+  const file = await readBackupFileText(path, projectBackupPreviewJson)
+  const document = await parseBackupDocumentJson(file.payload.json, false, true)
+  const details: BackupFilePreviewDetails = { fingerprint: file.fingerprint, size: file.size }
+  if (document['kind'] === BACKUP_ENCRYPTED_KIND || document['kind'] === BACKUP_ENCRYPTED_KIND_V1) {
+    details.encrypted = encryptedBackupPublicPreview(document as Object as BackupEncryptedEnvelopeV1)
+  } else {
+    if (file.header?.encrypted === true) throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
+    details.plain = await analyzeBackupPreview(document, false, false, file.payload.sourcePackageCount)
+  }
+  return details
 }

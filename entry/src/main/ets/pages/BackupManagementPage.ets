@@ -29,6 +29,7 @@ import {
   BackupLocalFileRecord,
   BackupManagementState,
   BackupRestoreCompletion,
+  BackupRestorePayload,
   BackupService,
   BackupAutomaticPreferencesPatch,
   DEFAULT_BACKUP_AUTOMATIC_PREFERENCES,
@@ -108,8 +109,8 @@ export struct BackupManagementPage {
   @Local private showPreviewDetails: boolean = false
   @Local private busy: boolean = false
   @Local private restoreWritePhase: BackupRestoreWritePhase | undefined = undefined
-  @Local private selectedBackupPayload: string = ''
-  @Local private selectedEncryptedBackupPayload: string = ''
+  @Local private selectedBackupPayload: BackupRestorePayload = ''
+  @Local private selectedEncryptedBackupPayload: BackupRestorePayload = ''
   @Local private selectedBackupPreview: BackupImportPreview | undefined = undefined
   @Local private selectedMihonBackup: MihonImportSelection | undefined = undefined
   @Local private backupState: BackupManagementState = new BackupManagementState()

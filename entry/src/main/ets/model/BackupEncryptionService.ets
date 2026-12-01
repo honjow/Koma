@@ -2,6 +2,7 @@ import { buffer, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { allocateBackupFile, BACKUP_FILE_HEADER_BYTES, compressBackupJson, inflateBackupGzip } from './BackupFileFormat'
+import { BackupJsonStringChunks, parseBackupDocumentJson } from './BackupDocumentJson'
 
 export const BACKUP_ENCRYPTED_KIND: string = 'koma.backup.encrypted'
 export const BACKUP_ENCRYPTED_KIND_V1: string = 'koma.backup.encrypted.v1'
@@ -50,7 +51,7 @@ interface BackupEncryptedEnvelopeMetadata {
 }
 
 export interface BackupEncryptedEnvelopeV1 extends BackupEncryptedEnvelopeMetadata {
-  payload: string
+  payload: string | BackupJsonStringChunks
 }
 
 export interface EncodedEncryptedBackup {
@@ -149,7 +150,8 @@ function validateEnvelopeShape(envelope: BackupEncryptedEnvelopeV1): void {
     throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
   }
   if (typeof envelope.kdf.salt !== 'string' || typeof envelope.nonce !== 'string' ||
-    typeof envelope.tag !== 'string' || typeof envelope.payload !== 'string') {
+    typeof envelope.tag !== 'string' ||
+    (typeof envelope.payload !== 'string' && !(envelope.payload instanceof BackupJsonStringChunks))) {
     throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
   }
   const expectedAad = backupEncryptedAad(envelope.contentSchemaVersion, envelope.envelopeVersion)
@@ -176,7 +178,7 @@ export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1
 }
 
 export class BackupEncryptionService {
-  async encryptFile(plaintextBackupJson: string, passphrase: string): Promise<EncodedEncryptedBackup> {
+  async encryptFile(plaintextBackupJson: string | BackupJsonStringChunks, passphrase: string): Promise<EncodedEncryptedBackup> {
     validatePassphrase(passphrase)
     const salt = this.randomBytes(BACKUP_KDF_SALT_BYTES)
     const nonce = this.randomBytes(BACKUP_GCM_NONCE_BYTES)
@@ -226,12 +228,12 @@ export class BackupEncryptionService {
     return { bytes, exportedAt: envelope.createdAt }
   }
 
-  async decrypt(envelopeJson: string, passphrase: string): Promise<DecryptedBackup> {
+  async decrypt(envelopeJson: string | BackupJsonStringChunks, passphrase: string): Promise<DecryptedBackup> {
     validatePassphrase(passphrase)
     let envelope: BackupEncryptedEnvelopeV1
     let plaintext: Uint8Array
     try {
-      envelope = JSON.parse(envelopeJson) as BackupEncryptedEnvelopeV1
+      envelope = await parseBackupDocumentJson(envelopeJson, true, true) as Object as BackupEncryptedEnvelopeV1
       validateEnvelopeShape(envelope)
     } catch (_err) {
       throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
@@ -240,7 +242,7 @@ export class BackupEncryptionService {
       const salt = base64UrlDecode(envelope.kdf.salt)
       const nonce = base64UrlDecode(envelope.nonce)
       const tag = base64UrlDecode(envelope.tag)
-      const ciphertext = base64UrlDecode(envelope.payload)
+      const ciphertext = this.decodeCiphertext(envelope.payload)
       if (salt.length !== BACKUP_KDF_SALT_BYTES || nonce.length !== BACKUP_GCM_NONCE_BYTES ||
         tag.length !== BACKUP_GCM_TAG_BYTES || ciphertext.length === 0) {
         throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
@@ -258,6 +260,22 @@ export class BackupEncryptionService {
       console.info('[BackupEncryption] step=decrypt ok=true')
       return { plaintext: document, algorithm: envelope.algorithm, kdfId: envelope.kdf.id }
     } catch (_error) { throw new Error('backup_content_invalid') }
+  }
+
+  private decodeCiphertext(payload: string | BackupJsonStringChunks): Uint8Array {
+    if (typeof payload === 'string') return base64UrlDecode(payload)
+    const size = 64 * 1024 // Keep Base64 quartets intact across blocks.
+    const output = new Uint8Array(Math.ceil(payload.length * 3 / 4))
+    let offset = 0
+    for (let start = 0; start < payload.length; start += size) {
+      const end = Math.min(start + size, payload.length)
+      const chunk = payload.slice(start, end)
+      if (end < payload.length && chunk.includes('=')) throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
+      const bytes = base64UrlDecode(chunk)
+      output.set(bytes, offset)
+      offset += bytes.byteLength
+    }
+    return output.subarray(0, offset)
   }
 
   private randomBytes(length: number): Uint8Array {

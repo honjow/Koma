@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
-const { gzipSync, gunzipSync } = require('node:zlib')
+const { gzipSync, gunzipSync, createGzip, createGunzip } = require('node:zlib')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 function evaluate(model, requireMock, json = JSON) {
  const src = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model', model + '.ets'), 'utf8')
@@ -14,20 +14,32 @@ function evaluate(model, requireMock, json = JSON) {
  return exports
 }
 const exactBytes = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
+const seekPositions = new Map()
 const fileIoBytes = {
+ WhenceType: { SEEK_SET: 0 },
+ lseek: (fd, offset) => seekPositions.set(fd, offset),
  OpenMode: { READ_ONLY: fs.constants.O_RDONLY, WRITE_ONLY: fs.constants.O_WRONLY,
   CREATE: fs.constants.O_CREAT, TRUNC: fs.constants.O_TRUNC },
  open: async (p, mode) => ({ fd: fs.openSync(p, mode) }),
  stat: async fd => fs.fstatSync(fd),
- read: async (fd, bytes) => fs.readSync(fd, Buffer.from(bytes)),
+ read: async (fd, bytes) => {
+  if (!seekPositions.has(fd)) return fs.readSync(fd, Buffer.from(bytes))
+  const position = seekPositions.get(fd)
+  const count = fs.readSync(fd, Buffer.from(bytes), 0, bytes.byteLength, position)
+  seekPositions.set(fd, position + count)
+  return count
+ },
  write: async (fd, bytes) => fs.writeSync(fd, Buffer.from(bytes)),
- fsync: async fd => fs.fsyncSync(fd), close: async file => fs.closeSync(file.fd),
+ fsync: async fd => fs.fsyncSync(fd), close: async file => { seekPositions.delete(file.fd); fs.closeSync(file.fd) },
  rename: fs.promises.rename, unlink: fs.promises.unlink,
 }
 const arkTS = { buffer: { from(value, ...args) {
  const bytes = Buffer.from(value, ...args)
  return typeof value === 'string' ? Buffer.from(exactBytes(bytes)) : bytes
-} }, util: { generateRandomUUID: () => crypto.randomUUID(), Type: { BASIC_URL_SAFE: 2 }, Base64Helper: class {
+} }, util: { TextDecoder: { create(label, options) {
+ const decoder = new TextDecoder(label, options)
+ return { decodeToString: (bytes, settings) => decoder.decode(bytes, settings) }
+} }, generateRandomUUID: () => crypto.randomUUID(), Type: { BASIC_URL_SAFE: 2 }, Base64Helper: class {
  encodeSync(bytes, type) {
   assert.ok(bytes.length <= 64 * 1024, 'large ciphertext must be encoded in bounded chunks')
   return Uint8Array.from(Buffer.from(Buffer.from(bytes).toString(type === 2 ? 'base64url' : 'base64')))
@@ -35,40 +47,83 @@ const arkTS = { buffer: { from(value, ...args) {
  encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64') }
  decodeSync(value) { return Uint8Array.from(Buffer.from(value, 'base64')) }
 } } }
+const backupDoc = evaluate('BackupDocumentJson', () => {})
+const zlibKit = { zlib: {
+ CompressLevel: { COMPRESS_LEVEL_DEFAULT_COMPRESSION: -1 }, CompressMethod: { DEFLATED: 8 },
+ MemLevel: { MEM_LEVEL_DEFAULT: 8 }, CompressStrategy: { COMPRESS_STRATEGY_DEFAULT_STRATEGY: 0 },
+ CompressFlushMode: { NO_FLUSH: 0, FINISH: 4 }, ReturnStatus: { OK: 0, STREAM_END: 1 },
+ createZipSync() {
+  let native, closed = false, state, totalOut = 0
+  const pending = []
+  function start(factory) {
+   native = factory()
+   native.on('data', bytes => pending.push(bytes))
+   return 0
+  }
+  async function transform(stream, flush) {
+   if (!closed) {
+    const input = Buffer.from(stream.nextIn, 0, stream.availableIn)
+    await new Promise((resolve, reject) => {
+     const fail = error => reject(error)
+     native.once('error', fail)
+     const done = error => {
+      native.removeListener('error', fail)
+      if (error) reject(error)
+      else resolve()
+     }
+     if (flush === 4) {
+      native.once('end', done)
+      native.end(input)
+     } else native.write(input, done)
+    })
+    closed = flush === 4
+   }
+   const dest = new Uint8Array(stream.nextOut)
+   let wrote = 0
+   while (pending.length && wrote < dest.length) {
+    const bytes = pending.shift()
+    const count = Math.min(dest.length - wrote, bytes.length)
+    dest.set(bytes.subarray(0, count), wrote)
+    wrote += count
+    if (count < bytes.length) pending.unshift(bytes.subarray(count))
+   }
+   totalOut += wrote
+   state = { totalOut, availableIn: 0, availableOut: dest.length - wrote }
+   return closed && !pending.length ? 1 : 0
+  }
+  return {
+   async deflateInit2() { return start(createGzip) }, async inflateInit2() { return start(createGunzip) },
+   async compressBound(size) { return size + 128 + Math.ceil(size / 64) },
+   deflate: transform, inflate: transform, async getZStream() { return state },
+   async deflateEnd() { native.destroy() }, async inflateEnd() { native.destroy() },
+  }
+ },
+} }
+const backupGzip = evaluate('BackupGzipStream', name => ({
+ '@kit.ArkTS': arkTS, '@kit.BasicServicesKit': zlibKit, './BackupDocumentJson': backupDoc,
+})[name])
 const format = evaluate('BackupFileFormat', name => ({
  '@kit.ArkTS': arkTS, '@kit.CoreFileKit': { fileIo: fileIoBytes },
- '@kit.BasicServicesKit': { zlib: {
-  CompressLevel: { COMPRESS_LEVEL_DEFAULT_COMPRESSION: -1 }, CompressMethod: { DEFLATED: 8 },
-  MemLevel: { MEM_LEVEL_DEFAULT: 8 }, CompressStrategy: { COMPRESS_STRATEGY_DEFAULT_STRATEGY: 0 },
-  CompressFlushMode: { FINISH: 4 }, ReturnStatus: { OK: 0, STREAM_END: 1 },
-  createZipSync() {
-   let totalOut
-   function transform(stream, fn) {
-    const output = fn(Buffer.from(stream.nextIn))
-    new Uint8Array(stream.nextOut).set(output)
-    totalOut = output.length
-    return 1
-   }
-   return {
-    async deflateInit2() { return 0 }, async inflateInit2() { return 0 },
-    async compressBound(size) { return size + 128 + Math.ceil(size / 64) },
-    async deflate(stream) { return transform(stream, gzipSync) },
-    async inflate(stream) { return transform(stream, gunzipSync) },
-    async getZStream() { return { totalOut, availableIn: 0 } },
-    async deflateEnd() {}, async inflateEnd() {},
-   }
-  },
- } },
+ '@kit.BasicServicesKit': zlibKit, './BackupDocumentJson': backupDoc, './BackupGzipStream': backupGzip,
+ '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() {
+  const hash = crypto.createHash('sha256')
+  return { updateSync: ({ data }) => hash.update(data), digestSync: () => ({ data: hash.digest() }) }
+ } } },
 })[name])
 
-function legacyPreview(read = fileIoBytes.read) {
+function backupPreviewReader(read = fileIoBytes.read) {
  return evaluate('LegacyBackupPreview', name => ({
   '@kit.CoreFileKit': { fileIo: { ...fileIoBytes, read } },
+  './BackupDocumentJson': backupDoc,
   '@kit.ArkTS': { util: { TextDecoder: { create(label, options) {
    const decoder = new TextDecoder(label, options)
    return { decodeToString: (bytes, options) => decoder.decode(bytes, options) }
   } } } },
- })[name]).readLegacyBackupPreviewJson
+ })[name])
+}
+
+function legacyPreview(read = fileIoBytes.read) {
+ return backupPreviewReader(read).readLegacyBackupPreviewJson
 }
 
 test('large backup document parses by field and array entry and rejects malformed contents', async () => {
@@ -91,6 +146,22 @@ test('large backup document parses by field and array entry and rejects malforme
  for (const corrupt of ['{"libraryStore":"\\x"}', '{"sourcePackages":[{},]}', '{"sourcePackages":[{"k":[1}}]}',
   '{"readingProgress":"{}"} {}', '{"schemaVersion":4,}', '{"libraryStore":"\\uXYZA"}']) {
   await assert.rejects(parseBackupDocumentJson(corrupt))
+ }
+})
+
+test('backup preview lets timers run while scanning one large embedded asset', async () => {
+ let timerRan = false
+ const asset = ('頁"\\},]').repeat(256 * 1024)
+ const document = { sourcePackages: [{ bytes: asset }] }
+ const { parseBackupDocumentJson } = evaluate('BackupDocumentJson', () => {}, { parse(value) {
+  if (value.length >= asset.length) assert.equal(timerRan, true)
+  return JSON.parse(value)
+ } })
+ const timer = setTimeout(() => { timerRan = true }, 0)
+ try {
+  assert.deepEqual(await parseBackupDocumentJson(JSON.stringify(document)), document)
+ } finally {
+  clearTimeout(timer)
  }
 })
 
@@ -127,7 +198,7 @@ test('legacy backup metadata survives split UTF-8 and escapes, and corrupt files
  const preview = legacyPreview(async (fd, buffer) => fs.readSync(fd, Buffer.from(buffer), 0, 7))
  const encrypted = evaluate('BackupEncryptionService', name => ({
   '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': { cryptoFramework: {} },
-  '../i18n/AppStrings': { AppStrings: { get: key => key } }, './BackupFileFormat': format,
+  '../i18n/AppStrings': { AppStrings: { get: key => key } }, './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
  })[name])
  const aad = encrypted.backupEncryptedAad(4)
  const envelope = {
@@ -229,6 +300,56 @@ test('compressed files retain unicode and exact positions and reject corrupt gzi
  assert.equal(await format.decodeBackupFile(plain), payload)
  assert.equal(await format.decodeBackupFile(exactBytes(Buffer.from(payload))), payload)
  await assert.rejects(format.decodeBackupFile(plain.slice(0, -1)))
+})
+
+test('large backup file slots preserve the old format and decode across gzip and UTF-8 boundaries', async t => {
+ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-stream-'))
+ t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+ const filename = path.join(directory, 'large.komabk')
+ const doc = { schemaVersion: 3, libraryStore: '字'.repeat(65_535) + '🧭\n"' + 'b'.repeat(900_000),
+  readingProgress: '{"pages":[]} ', sourcePackages: [{ name: '旧书源', settings: ['cat', true] }] }
+ const parts = backupDoc.encodeBackupDocumentChunks(doc)
+ const bytes = await format.encodeBackupFile(parts, { exportedAt: 100, encrypted: false })
+ assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(bytes.slice(16))).toString()), doc)
+ fs.writeFileSync(filename, Buffer.from(bytes))
+ const selected = await format.readBackupRestorePayload(filename)
+ assert.deepEqual(selected.header, { exportedAt: 100, encrypted: false })
+ assert.equal(selected.fingerprint, crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex'))
+ assert.equal(selected.size, bytes.byteLength)
+ assert.deepEqual(await backupDoc.parseBackupDocumentJson(selected.payload, false), doc)
+ const damaged = Buffer.from(bytes.slice(0))
+ damaged[damaged.length - 8] ^= 1
+ fs.writeFileSync(filename, damaged)
+ await assert.rejects(format.readBackupRestorePayload(filename))
+})
+
+test('file preview counts large assets without retaining them and validates the skipped JSON through EOF', async t => {
+ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-projection-'))
+ t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+ const file = path.join(directory, 'backup.komabk')
+ const { projectBackupPreviewJson } = backupPreviewReader()
+ const asset = 'b'.repeat(3 * 1024 * 1024) + '封面"\\'
+ const libraryStore = JSON.stringify({ comics: [{ id: '漫画', title: 'a'.repeat(128 * 1024) + '頁🧭' }] })
+ const readingProgress = JSON.stringify({ progress: [{ comicId: '漫画' }] })
+ const retained = { schemaVersion: 3, libraryStore, readingProgress, settings: { readerMode: 'vertical' } }
+ const raw = JSON.stringify({
+  ...retained, sourcePackages: [{ bytes: asset }, { bytes: asset }], customCovers: [{ bytes: asset }],
+  localLibraryMetadata: [{ label: asset }],
+ })
+ const gzipFile = text => Buffer.concat([
+  Buffer.from(format.allocateBackupFile({ exportedAt: 100, encrypted: false }, 0)), gzipSync(text),
+ ])
+ const bytes = gzipFile(raw)
+ fs.writeFileSync(file, bytes)
+ const result = await format.readBackupFileText(file, projectBackupPreviewJson)
+ assert.equal(result.fingerprint, crypto.createHash('sha256').update(bytes).digest('hex'))
+ assert.equal(result.payload.sourcePackageCount, 2)
+ assert.ok(result.payload.json.length < 140 * 1024)
+ assert.deepEqual(await backupDoc.parseBackupDocumentJson(result.payload.json, false), retained)
+ fs.writeFileSync(file, gzipFile(raw.replace('封面', '\\q封面')))
+ await assert.rejects(format.readBackupFileText(file, projectBackupPreviewJson), /backup_content_invalid/)
+ fs.writeFileSync(file, gzipFile(raw + '{}'))
+ await assert.rejects(format.readBackupFileText(file, projectBackupPreviewJson))
 })
 const mihon = evaluate('MihonBackupReader', name => ({
  '@kit.ArkTS': arkTS, './BackupFileFormat': format,
@@ -606,7 +727,7 @@ if (process.env.KOMA_MIHON_BACKUP_FIXTURE) {
 }
 function backupEncryptionFixture() {
  const encryption = evaluate('BackupEncryptionService', name => ({
-  '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': {}, './BackupFileFormat': format,
+  '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': {}, './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
   '../i18n/AppStrings': { AppStrings: { get: key => key } },
  })[name])
  const service = new encryption.BackupEncryptionService()
@@ -627,7 +748,7 @@ function backupEncryptionFixture() {
  return { encryption, service, decryptedCompressedBytes: () => decryptedBytes }
 }
 
-test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async () => {
+test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async t => {
  const { encryption, service, decryptedCompressedBytes } = backupEncryptionFixture()
  const payload = JSON.stringify({ readingProgress: '第18话 · 37页', libraryStore: crypto.randomBytes(96 * 1024).toString('base64') })
  const passphrase = 'fixture password'
@@ -650,7 +771,21 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  legacy.tag = protectedText.subarray(-16).toString('base64url')
  const restored = await format.decodeBackupFile(exactBytes(Buffer.from(JSON.stringify(legacy))))
  assert.equal(Buffer.from((await service.decrypt(restored, passphrase)).plaintext).toString('utf8'), payload)
+
+ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-envelope-preview-'))
+ t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+ const file = path.join(directory, 'backup')
+ for (const [bytes, original] of [[Buffer.from(wrapped), decoded], [Buffer.from(restored), restored]]) {
+  fs.writeFileSync(file, bytes)
+  const { payload: projected } = await format.readBackupFileText(file, backupPreviewReader().projectBackupPreviewJson)
+  assert.ok(projected.json.length < 1024)
+  const previewEnvelope = await backupDoc.parseBackupDocumentJson(projected.json, false, true)
+  assert.deepEqual(encryption.encryptedBackupPublicPreview(previewEnvelope), encryption.previewEncryptedBackupEnvelope(original))
+  const fullFile = await format.readBackupRestorePayload(file)
+  assert.equal(Buffer.from((await service.decrypt(fullFile.payload, passphrase)).plaintext).toString('utf8'), payload)
+ }
 })
+
 test('new encrypted backups contain saved credentials and plaintext outputs never open the credential stores', async () => {
  const { service: codec, encryption } = backupEncryptionFixture()
  const credentials = {
@@ -730,7 +865,7 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  const exportsByPort = {
   BACKUP_SCHEMA_VERSION: 3, BACKUP_ENCRYPTED_SCHEMA_VERSION: 4, BACKUP_PASSPHRASE_MIN_LENGTH: 8,
   BACKUP_FILE_EXTENSION: '.komabk', formatBackupExportedAt: String, ensureLocalBackupDirectory: async () => {},
-  exportBackupSensitiveData, encodeBackupFile: format.encodeBackupFile,
+  exportBackupSensitiveData, encodeBackupDocumentChunks: backupDoc.encodeBackupDocumentChunks, encodeBackupFile: format.encodeBackupFile,
   BackupEncryptionService: class { constructor() { return codec } }, DiagnosticLogger: { info() {} },
  }
  const BackupExport = new Function(...Object.keys(exportsByPort), js + '\nreturn BackupExport')(...Object.values(exportsByPort))
@@ -789,7 +924,7 @@ test('background app-managed backup writes to public directory after migration',
   './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => pub, hasKomaPublicContentStorage: () => true }, './BackupLocalStorage': load(),
   '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' }, './AutomationStateEpoch': { automationEpoch: () => ({ restoring: false, generation: 1 }), currentAutomationEpoch: () => true },
   './BackupAutomaticDirectory': { writeAutomaticBackupToDirectory: async () => { throw new Error('unexpected external destination') } },
-  './BackupFileFormat': format,
+  './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
   './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) }, './RemoteServerStore': { RemoteServerStore: class {} },
   '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
   './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
@@ -824,7 +959,7 @@ test('automatic directory retains one mixed-format history and leaves other file
    fileShare: { activatePermission: async () => {}, OperationMode: { READ_MODE: 1, WRITE_MODE: 2 } },
    fileUri: { FileUri: class { constructor(uri) { this.path = uri } } },
   },
-  './BackupFileFormat': format,
+  './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception(_tag, _event, error) { throw error } } },
  })[name])
  const saved = await automatic.writeAutomaticBackupToDirectory(root, bytes, 2, at)

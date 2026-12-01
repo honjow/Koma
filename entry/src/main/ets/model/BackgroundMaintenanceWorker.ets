@@ -18,6 +18,7 @@ import { LibraryUpdateService, summarizeResults } from './LibraryUpdateService'
 import { publishLibraryUpdateNotification } from './LibraryUpdateResultStore'
 import { writeAutomaticBackupToDirectory } from './BackupAutomaticDirectory'
 import { BACKUP_FILE_EXTENSION, encodeBackupFile, publishBackupFile } from './BackupFileFormat'
+import { encodeBackupDocumentChunks } from './BackupDocumentJson'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
 import { migrateLocalBackups, pruneLocalPlainBackups } from './BackupLocalStorage'
@@ -99,7 +100,8 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (stopped()) return
     // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
     try {
-      const payload = await encodeBackupFile(JSON.stringify(document), { exportedAt, encrypted: false })
+      const payload = await encodeBackupFile(encodeBackupDocumentChunks(document as Object as Record<string, Object>),
+        { exportedAt, encrypted: false })
       if (stopped()) return
       if (config.backup.directoryUri) {
         await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)

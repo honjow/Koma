@@ -31,7 +31,7 @@ import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { BackupRestoreActivity, BackupRestoreWriteObserver } from './BackupRestoreActivity'
 import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, BackupFileSummary, backupFileExtension, decodeBackupFile, encodeBackupFile,
-  publishBackupFile, readBackupBytes, readBackupFileHeader, writeBackupBytes } from './BackupFileFormat'
+  publishBackupFile, readBackupBytes, readBackupFileHeader, readBackupRestorePayload, writeBackupBytes } from './BackupFileFormat'
 import { beginAutomationRestore, finishAutomationRestore, resetGeneratedAutomationWork } from './AutomationStateEpoch'
 import { connectAppForegroundState } from '../state/AppForegroundState'
 import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY,
@@ -88,7 +88,8 @@ import {
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { ensureLocalBackupDirectory, pruneLocalPlainBackups, resolvedLocalBackupDirectory } from './BackupLocalStorage'
-import { analyzeDecryptedBackupPreviewTask, readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import { analyzeBackupFilePreviewTask, analyzeDecryptedBackupPreviewTask, BackupFilePreviewDetails,
+  readLegacyBackupPreviewTask } from './BackupPreviewWorker'
 import {
   BACKUP_SCHEMA_VERSION,
   BACKUP_ENCRYPTED_SCHEMA_VERSION,
@@ -102,7 +103,7 @@ import {
   normalizeBackupExportedAt,
   normalizeBackupDownloadQueuePayload,
 } from './BackupPreviewAnalysis'
-import { parseBackupDocumentJson } from './BackupDocumentJson'
+import { BackupJsonStringChunks, encodeBackupDocumentChunks, parseBackupDocumentJson } from './BackupDocumentJson'
 import {
   LocalLibraryMetadataBackupEntry,
   exportLocalLibraryMetadataBackupEntries,
@@ -249,7 +250,28 @@ export interface BackupImportPreview extends BackupLocalFilePreview {
   hasTrackerMappingCount: boolean
 }
 
+type BackupRestoreJson = string | BackupJsonStringChunks
+
+class SelectedBackupFile {
+  readonly path: string
+  readonly fingerprint: string
+  readonly length: number
+
+  constructor(path: string, fingerprint: string, length: number) {
+    this.path = path
+    this.fingerprint = fingerprint
+    this.length = length
+  }
+}
+
+export type BackupRestorePayload = BackupRestoreJson | SelectedBackupFile
+
 export interface BackupImportSelectionPreview {
+  payload: BackupRestorePayload
+  preview: BackupImportPreview
+}
+
+interface BackupBytesPreview {
   payload: string
   preview: BackupImportPreview
 }
@@ -614,7 +636,7 @@ function emptyEncryptedCountsPreview(publicPreview: BackupEncryptedPublicPreview
 }
 
 /** Normalize every payload that can fail before any live restore writer runs. */
-async function prepareBackupRestoreDocument(json: string, allowEncryptedContentSchema: boolean): Promise<KomaBackupDocument> {
+async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryptedContentSchema: boolean): Promise<KomaBackupDocument> {
   const document = await parseBackupDocumentJson(json) as Object as KomaBackupDocument
   const accepted = allowEncryptedContentSchema ?
     isAcceptedDecryptedSchemaVersion(document.schemaVersion) :
@@ -740,7 +762,8 @@ export class BackupService {
     if (passphrase.length < BACKUP_PASSPHRASE_MIN_LENGTH) throw new Error('backup_passphrase_too_short')
     const document = await this.buildBackupDocument(BACKUP_ENCRYPTED_SCHEMA_VERSION, false, content)
     document.sensitiveData = await exportBackupSensitiveData(this.context)
-    const backup = await new BackupEncryptionService().encryptFile(JSON.stringify(document), passphrase)
+    const backup = await new BackupEncryptionService().encryptFile(
+      encodeBackupDocumentChunks(document as Object as Record<string, Object>), passphrase)
     DiagnosticLogger.info('backup', 'export_encrypted', '[Backup] step=export_encrypted')
     const preview: BackupLocalFilePreview = {
       exportedAt: backup.exportedAt,
@@ -1111,7 +1134,7 @@ export class BackupService {
   async selectLocalBackup(fileName: string): Promise<BackupImportSelectionPreview> {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)
-    const selection = await this.decodeBackupSelection(await readBackupBytes(this.localBackupPath(safeName)))
+    const selection = await this.decodeBackupPath(this.localBackupPath(safeName))
     DiagnosticLogger.info('backup', 'local_select', '[Backup] step=local_select')
     return selection
   }
@@ -1168,21 +1191,21 @@ export class BackupService {
     })
   }
 
-  async import(json: string, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+  async import(json: BackupRestorePayload, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
     return await this.importDocument(json, false, isCurrent, observe)
   }
 
-  async importDecrypted(json: string, isCurrent?: () => boolean,
+  async importDecrypted(json: BackupRestorePayload, isCurrent?: () => boolean,
     observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
     return await this.importDocument(json, true, isCurrent, observe)
   }
 
   /** The restore is durable after commit. Report subsequent reload and cleanup errors independently. */
-  private async importDocument(json: string, allowEncryptedContentSchema: boolean,
+  private async importDocument(json: BackupRestorePayload, allowEncryptedContentSchema: boolean,
     isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
     let document: KomaBackupDocument
     try {
-      document = await prepareBackupRestoreDocument(json, allowEncryptedContentSchema)
+      document = await prepareBackupRestoreDocument(await this.resolveSelectedBackup(json), allowEncryptedContentSchema)
     } catch (error) {
       DiagnosticLogger.exception('backup', 'restore_validation_failed', error as Error)
       if ((error as Error).message === 'backup_version_unsupported') throw error as Error
@@ -1328,7 +1351,7 @@ export class BackupService {
     appSourcePackageManagerCache.invalidate()
   }
 
-  async preview(json: string): Promise<BackupImportPreview> {
+  async preview(json: BackupRestoreJson): Promise<BackupImportPreview> {
     const fields = await parseBackupDocumentJson(json, true, true)
     if (fields['kind'] === BACKUP_ENCRYPTED_KIND || fields['kind'] === BACKUP_ENCRYPTED_KIND_V1) {
       return emptyEncryptedCountsPreview(encryptedBackupPublicPreview(fields as Object as BackupEncryptedEnvelopeV1))
@@ -1336,7 +1359,26 @@ export class BackupService {
     return this.completeBackupPreview(await analyzeBackupPreview(fields, false))
   }
 
-  private async decodeBackupSelection(bytes: ArrayBuffer): Promise<BackupImportSelectionPreview> {
+  private async decodeBackupPath(path: string): Promise<BackupImportSelectionPreview> {
+    // Large JSON entries can block the UI watchdog even when read in chunks.
+    // Only counts and identities return from TaskPool. Keep the verified
+    // file reference for the later password or explicit restore action.
+    const task = new taskpool.Task(analyzeBackupFilePreviewTask, path)
+    const selected = await taskpool.execute(task) as BackupFilePreviewDetails
+    const preview = selected.encrypted === undefined ? this.completeBackupPreview(selected.plain!) :
+      emptyEncryptedCountsPreview(selected.encrypted)
+    if (selected.encrypted !== undefined) preview.exportedAtText = formatBackupExportedAt(preview.exportedAt)
+    return { payload: new SelectedBackupFile(path, selected.fingerprint, selected.size), preview }
+  }
+
+  private async resolveSelectedBackup(payload: BackupRestorePayload): Promise<BackupRestoreJson> {
+    if (!(payload instanceof SelectedBackupFile)) return payload
+    const selected = await readBackupRestorePayload(payload.path)
+    if (payload.fingerprint !== selected.fingerprint) throw new Error('backup_content_invalid')
+    return selected.payload
+  }
+
+  private async decodeBackupSelection(bytes: ArrayBuffer): Promise<BackupBytesPreview> {
     const payload = await decodeBackupFile(bytes)
     const header = readBackupFileHeader(bytes)
     const preview = header?.encrypted === true
@@ -1372,6 +1414,7 @@ export class BackupService {
     const backupProgressComicIds = new Set<string>(details.progressComicIds)
     const preview = details.preview
     preview.exportedAtText = formatBackupExportedAt(preview.exportedAt)
+    if (details.encryptionTextKey.length > 0) preview.encryptionText = AppStrings.get(details.encryptionTextKey)
     preview.currentLibraryItemCount = currentComicIds.size
     preview.currentProgressCount = currentProgressComicIds.size
     preview.libraryAddCount = missingInRightCount(backupComicIds, currentComicIds)
@@ -1381,8 +1424,8 @@ export class BackupService {
     return preview
   }
 
-  async decryptPreview(json: string, passphrase: string): Promise<BackupImportSelectionPreview> {
-    const decrypted = await new BackupEncryptionService().decrypt(json, passphrase)
+  async decryptPreview(json: BackupRestorePayload, passphrase: string): Promise<BackupImportSelectionPreview> {
+    const decrypted = await new BackupEncryptionService().decrypt(await this.resolveSelectedBackup(json), passphrase)
     const preview = await this.previewDecrypted(decrypted.plaintext)
     return {
       payload: buffer.from(decrypted.plaintext).toString('utf-8'),
@@ -1423,7 +1466,7 @@ export class BackupService {
   }
 
   private async encodePlainBackup(content?: BackupContentPreferences): Promise<EncodedBackup> {
-    const backup = await this.serializePlainBackup(content)
+    const backup = await this.buildBackupDocument(BACKUP_SCHEMA_VERSION, false, content)
     // The writer already owns the timestamp and format. Read-back parsing here retained another
     // full copy of the library, source packages and covers just to recover those two fields.
     const preview: BackupLocalFilePreview = {
@@ -1431,7 +1474,7 @@ export class BackupService {
       exportedAtText: formatBackupExportedAt(backup.exportedAt),
       encrypted: false,
     }
-    return { bytes: await encodeBackupFile(backup.payload, preview), preview }
+    return { bytes: await encodeBackupFile(encodeBackupDocumentChunks(backup as Object as Record<string, Object>), preview), preview }
   }
 
   async exportLocalCopyToPicker(fileName: string, passphrase?: string): Promise<string | undefined> {
@@ -1581,12 +1624,11 @@ export class BackupService {
       return undefined
     }
     await beforeRead?.()
-    const bytes = await readBackupBytes(result[0])
-    const prefix = new Uint8Array(bytes)
+    const prefix = new Uint8Array(await readBackupBytes(result[0], BACKUP_FILE_HEADER_BYTES))
     if (prefix[0] === 0x1f && prefix[1] === 0x8b) {
-      return { mihon: await MihonImportService.preview(bytes) }
+      return { mihon: await MihonImportService.preview(await readBackupBytes(result[0])) }
     }
-    const selection = await this.decodeBackupSelection(bytes)
+    const selection = await this.decodeBackupPath(result[0])
     DiagnosticLogger.info('backup', 'preview_select', '[Backup] step=preview_select')
     return { koma: selection }
   }

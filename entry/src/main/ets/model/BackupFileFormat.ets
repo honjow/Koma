@@ -1,16 +1,25 @@
 import { buffer, util } from '@kit.ArkTS'
 import { zlib } from '@kit.BasicServicesKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
+import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { BackupJsonStringChunks } from './BackupDocumentJson'
+import { BackupGzipReader, compressBackupGzip, MAX_BACKUP_GZIP_BYTES } from './BackupGzipStream'
 
 export const BACKUP_FILE_EXTENSION: string = '.komabk'
 export const BACKUP_FILE_HEADER_BYTES: number = 16
 const BACKUP_FILE_MAGIC: number = 0x4b4f4d41 // KOMA
 const BACKUP_FILE_VERSION: number = 1
-const MAX_GZIP_CONTENT_BYTES: number = 512 * 1024 * 1024
 
 export interface BackupFileSummary {
   exportedAt: number
   encrypted: boolean
+}
+
+export interface BackupReadFile<T> {
+  payload: T
+  header?: BackupFileSummary
+  fingerprint: string
+  size: number
 }
 
 export function backupFileExtension(fileName: string): string {
@@ -37,9 +46,10 @@ function backupUtf8Bytes(text: string): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)
 }
 
-export async function compressBackupJson(text: string): Promise<ArrayBuffer> {
+export async function compressBackupJson(text: string | BackupJsonStringChunks): Promise<ArrayBuffer> {
+  if (typeof text !== 'string' || text.length > 64 * 1024) return compressBackupGzip(text)
   const input = backupUtf8Bytes(text)
-  if (input.byteLength === 0 || input.byteLength > MAX_GZIP_CONTENT_BYTES) throw new Error('backup_invalid_content_size')
+  if (input.byteLength === 0 || input.byteLength > MAX_BACKUP_GZIP_BYTES) throw new Error('backup_invalid_content_size')
   const zip = zlib.createZipSync()
   // compressBound covers the default zlib stream. Reserve the full gzip header and trailer as well.
   const output = new ArrayBuffer(await zip.compressBound(input.byteLength) + 18)
@@ -70,7 +80,7 @@ export async function inflateBackupGzip(input: ArrayBuffer): Promise<ArrayBuffer
   const bytes = new Uint8Array(input)
   if (bytes.byteLength < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error('backup_invalid_gzip')
   const size = new DataView(input).getUint32(bytes.byteLength - 4, true)
-  if (size === 0 || size > MAX_GZIP_CONTENT_BYTES) throw new Error('backup_invalid_content_size')
+  if (size === 0 || size > MAX_BACKUP_GZIP_BYTES) throw new Error('backup_invalid_content_size')
   const output = new ArrayBuffer(size)
   const stream: zlib.ZStream = { nextIn: input, availableIn: bytes.byteLength, nextOut: output, availableOut: size }
   const zip = zlib.createZipSync()
@@ -87,9 +97,10 @@ export async function inflateBackupGzip(input: ArrayBuffer): Promise<ArrayBuffer
   }
 }
 
-export async function encodeBackupFile(payload: string, summary: BackupFileSummary): Promise<ArrayBuffer> {
+export async function encodeBackupFile(payload: string | BackupJsonStringChunks, summary: BackupFileSummary): Promise<ArrayBuffer> {
   // The encryption service compresses plaintext before encryption.
-  const body = summary.encrypted ? backupUtf8Bytes(payload) : await compressBackupJson(payload)
+  const body = summary.encrypted ? backupUtf8Bytes(typeof payload === 'string' ? payload : payload.slice(0, payload.length)) :
+    await compressBackupJson(payload)
   const output = allocateBackupFile(summary, body.byteLength)
   new Uint8Array(output, BACKUP_FILE_HEADER_BYTES).set(new Uint8Array(body))
   return output
@@ -113,6 +124,86 @@ export async function decodeBackupFile(bytes: ArrayBuffer): Promise<string> {
     return buffer.from(bytes, BACKUP_FILE_HEADER_BYTES, bytes.byteLength - BACKUP_FILE_HEADER_BYTES).toString('utf-8')
   }
   return decompressBackupJson(bytes.slice(BACKUP_FILE_HEADER_BYTES))
+}
+
+/** Read the selected restore payload in chunks. Legacy encrypted JSON still
+ * uses the existing envelope and is assembled only when the password is used. */
+export async function readBackupRestorePayload(path: string): Promise<BackupReadFile<BackupJsonStringChunks>> {
+  return await readBackupFileText(path, async (next: () => Promise<string | undefined>): Promise<BackupJsonStringChunks> => {
+    const parts: string[] = []
+    for (let part = await next(); part !== undefined; part = await next()) parts.push(part)
+    return new BackupJsonStringChunks(parts)
+  })
+}
+
+/** Share the file identity and decoded stream between full restore and projected preview. */
+export async function readBackupFileText<T>(path: string,
+  consume: (next: () => Promise<string | undefined>) => Promise<T>): Promise<BackupReadFile<T>> {
+  const file = await fs.open(path, fs.OpenMode.READ_ONLY)
+  try {
+    const size = (await fs.stat(file.fd)).size
+    const digest = cryptoFramework.createMd('SHA256')
+    let hashedThrough = 0
+    const read = async (offset: number, length: number): Promise<ArrayBuffer> => {
+      fs.lseek(file.fd, offset, fs.WhenceType.SEEK_SET)
+      const result = new Uint8Array(length)
+      let done = 0
+      while (done < length) {
+        const chunk = new ArrayBuffer(length - done)
+        const count = await fs.read(file.fd, chunk)
+        if (count <= 0) throw new Error('backup_file_read_incomplete')
+        result.set(new Uint8Array(chunk, 0, count), done)
+        done += count
+      }
+      return result.buffer as ArrayBuffer
+    }
+    const readContent = async (offset: number, length: number): Promise<ArrayBuffer> => {
+      const bytes = await read(offset, length)
+      // The header and gzip trailer are inspected separately. Hash each byte
+      // once, in the same order as the input used to decode the backup.
+      if (offset <= hashedThrough && hashedThrough < offset + length) {
+        digest.updateSync({ data: new Uint8Array(bytes, hashedThrough - offset) })
+        hashedThrough = offset + length
+      }
+      return bytes
+    }
+    const prefix = await read(0, Math.min(size, BACKUP_FILE_HEADER_BYTES))
+    const header = readBackupFileHeader(prefix)
+    const start = header === undefined ? 0 : BACKUP_FILE_HEADER_BYTES
+    if (size <= start) throw new Error('backup_invalid_file_header')
+    if (header !== undefined) {
+      digest.updateSync({ data: new Uint8Array(prefix) })
+      hashedThrough = start
+    }
+    const decoder = util.TextDecoder.create('utf-8', { ignoreBOM: true })
+    const gzip = header !== undefined && !header.encrypted ? await BackupGzipReader.open(size - start,
+      (offset: number, length: number): Promise<ArrayBuffer> => readContent(start + offset, length)) : undefined
+    let offset = start
+    let ended = false
+    const next = async (): Promise<string | undefined> => {
+      if (ended) return undefined
+      let bytes: Uint8Array | undefined
+      if (gzip !== undefined) {
+        bytes = await gzip.next()
+      } else if (offset < size) {
+        bytes = new Uint8Array(await readContent(offset, Math.min(128 * 1024, size - offset)))
+        offset += bytes.byteLength
+      }
+      ended = bytes === undefined
+      return decoder.decodeToString(bytes ?? new Uint8Array(0), { stream: !ended })
+    }
+    try {
+      const payload = await consume(next)
+      if (!ended || hashedThrough !== size) throw new Error('backup_file_read_incomplete')
+      const fingerprint = Array.from(digest.digestSync().data)
+        .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+      return { payload, header, fingerprint, size }
+    } finally {
+      await gzip?.close()
+    }
+  } finally {
+    await fs.close(file)
+  }
 }
 
 export async function readBackupBytes(path: string, limit?: number): Promise<ArrayBuffer> {

@@ -155,6 +155,46 @@
       ]
     },
     {
+      "id": "LARGE_DATA_MEMORY_PATHS",
+      "number": 391,
+      "title": "降低备份、导入、同步和图片处理的内存峰值",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 存储、导入与图片处理",
+      "reportedAt": null,
+      "reportedDate": "2026-12-01",
+      "reportedAtSource": "用户要求全面检查大数据驻留问题，随后明确要求处理已经列出的风险。",
+      "updatedAt": "2026-12-02T01:45:31+08:00",
+      "status": "237 同一份 26 MB 备份已复测，采样峰值下降，取消后仍高于起点",
+      "result": "备份预览边解压边取摘要，书源包只计数，封面和加密正文仅验证 JSON 格式；恢复时再校验完整文件摘要。合成备份主机峰值内存增量中位数约 164 → 80 MiB。237 实际 26 MB 样本显示 97 部作品和 500 条进度。前一版在 541 MiB 上升到至少 864 MiB；修正版从 466 MiB 上升到本轮采样最高 752 MiB。取消后约 17 秒为 712 MiB，约 86 秒回落到 586 MiB。两轮启动基线不同，修正版相对基线的峰值增量约 286 MiB。本次备份部分覆盖分块生成、后台预览及同一文件复核。其他内存路径继续独立核验。",
+      "remainingActions": ["继续定位取消后仍高于基线的内存和预览末段的增长。", "在隔离数据上验证超大 Koma 备份实际恢复和按新入口解密；预览验证未覆盖写入。", "对其它大数据入口使用真机样本测量端到端内存和界面响应。"],
+      "relatedItems": ["DOWNLOAD_RECORD_RECOVERY_MEMORY", "BACKUP_WORKFLOW_REDESIGN", "MIHON_BACKUP_IMPORT"],
+      "evidence": [
+        ".hvigor/outputs/large-data-memory-20261201/final-tests.log",
+        ".hvigor/outputs/large-data-memory-20261201/file-probe.log",
+        ".hvigor/outputs/large-data-memory-20261201/source-focused.log",
+        ".hvigor/outputs/large-data-memory-20261201/baseline-harness.log",
+        ".hvigor/outputs/large-data-memory-20261201/current-harness.log",
+        ".hvigor/outputs/large-data-memory-20261201/signed-build.log",
+        ".hvigor/outputs/large-data-memory-20261201/host-backup-ab-32m.json",
+        ".hvigor/outputs/large-data-memory-20261201/host-preview-projection-ab.json",
+        ".hvigor/outputs/large-data-memory-20261201/projected-preview-tests.log",
+        ".hvigor/outputs/large-data-memory-20261201/projected-preview-build.log",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/preview-memory-samples/run-metadata.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/preview-memory-after-cancel/run-metadata.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/restore-device-after-backup-validation/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/preview-worker-tests.log",
+        ".hvigor/outputs/large-data-memory-20261201/preview-worker-final-build.log",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/baseline-26mb-preview/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/candidate-system-fault/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/yield-fix-preview-settled/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-26mb-preview/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-settled/run-metadata.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-cancel/ui.json",
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-restore-device/run-metadata.json"
+      ]
+    },
+    {
       "id": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
       "number": 389,
       "title": "旧下载转 CBZ 时恢复可能失败，失败提示只有通用码",
@@ -14666,6 +14706,18 @@
       "evidence": ".hvigor/outputs/sensitive-backup-20261202"
     },
     {
+      "id": "large-data-memory-projected-preview-237-20261202",
+      "at": "2026-12-02T01:45:31+08:00",
+      "itemId": "LARGE_DATA_MEMORY_PATHS",
+      "kind": "verification",
+      "title": "237 同一份大备份复测峰值和取消后回落",
+      "detail": "冷启动后从同一列表选择前一次的 26 MB 备份，核对日期与摘要。24 次 PSS 采样期间从约 466 MiB 到 752 MiB；取消时约 712 MiB，约 86 秒后 586 MiB。上一版最高已采样值为 864 MiB，空闲基线约 541 MiB。只预览并取消。备份页、设备电源和租约已恢复。",
+      "evidence": [
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/preview-memory-samples/run-metadata.json",
+        ".hvigor/outputs/backup-dialog-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-dialog/preview-memory-after-cancel/run-metadata.json"
+      ]
+    },
+    {
       "id": "backup-create-loading-keyboard-237-20261202",
       "at": "2026-12-02T01:41:41+08:00",
       "itemId": "BACKUP_WORKFLOW_REDESIGN",
@@ -14693,6 +14745,15 @@
       "evidence": ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-readback/saved-navigation.json"
     },
     {
+      "id": "large-data-memory-projected-preview-20261202",
+      "at": "2026-12-02T00:52:20+08:00",
+      "itemId": "LARGE_DATA_MEMORY_PATHS",
+      "kind": "verification",
+      "title": "减少大备份预览保留的正文",
+      "detail": "书源包逐项计数，封面无需加载，语法与完整文件摘要仍检查。对同一份约 26 MiB 合成备份各运行三个独立主机进程，峰值增量范围从 123–168 MiB 降到 47–84 MiB，三项摘要计数与文件身份一致。主机 RSS 和真机 PSS 分开记录。",
+      "evidence": ".hvigor/outputs/large-data-memory-20261201/host-preview-projection-ab.json"
+    },
+    {
       "id": "reader-settings-missing-options-20261202",
       "at": "2026-12-02T00:37:35+08:00",
       "itemId": "READER_SETTINGS_MISSING_OPTIONS",
@@ -14709,6 +14770,15 @@
       "title": "修正阅读器半模态智控键检测后的列表更新",
       "detail": "核对 1.7.1 发布清单与 tag 指向同一提交。开发签名 Release 构建通过，编译产物的主机回放对照了检测成功、未支持及收藏路径。工作区候选同时含独立的存储改动，本轮未安装到设备。",
       "evidence": ".hvigor/outputs/reader-smart-key-settings-20261202/render-replay.log"
+    },
+    {
+      "id": "large-data-memory-preview-237-20261202",
+      "at": "2026-12-02T00:24:30+08:00",
+      "itemId": "LARGE_DATA_MEMORY_PATHS",
+      "kind": "verification",
+      "title": "237 同一份备份复现主线程冻结并验证后台预览",
+      "detail": "197 正占用租约。237 从设置进入备份列表打开原有 26 MB 未加密备份，原包和两版前台候选触发系统 6 秒无响应。后台候选保留原界面，成功显示 97 部作品、500 条阅读进度，取消回到同一列表，未确认恢复。原包和后台版前八个 PSS 样本峰值分别约 913 / 676 MiB，后台版稍后读到约 864 MiB。主机的 32 MiB gzip 样本读写最大单个显式缓冲均降到 128 KiB，压缩后的还原内容一致。",
+      "evidence": ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-settled"
     },
     {
       "id": "settings-leading-icons-expanded-197-20261201",

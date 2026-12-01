@@ -1,5 +1,4 @@
 import { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION } from './BackupEncryptionService'
-import { AppStrings } from '../i18n/AppStrings'
 import { checkedApplicationSettingsBackup, countApplicationSettings } from './ApplicationSettingsBackup'
 import { validateImageRuleConfiguration } from './ImageBannerRules'
 import {
@@ -213,11 +212,11 @@ export function normalizeBackupExportedAt(exportedAt: number | undefined): numbe
   return exportedAt === undefined || !Number.isFinite(exportedAt) || exportedAt <= 0 ? 0 : Math.floor(exportedAt)
 }
 
-function formatBackupEncryption(encryption: BackupEncryptionMetadata | undefined): string {
+function backupEncryptionTextKey(encryption: BackupEncryptionMetadata | undefined): string {
   if (encryption !== undefined && encryption.state === BACKUP_ENCRYPTION_STATE && encryption.algorithm === 'none') {
-    return AppStrings.get('backup_encryption_unencrypted_json')
+    return 'backup_encryption_unencrypted_json'
   }
-  return AppStrings.get('backup_encryption_unencrypted_legacy')
+  return 'backup_encryption_unencrypted_legacy'
 }
 
 export function isAcceptedPlaintextSchemaVersion(schemaVersion: number): boolean {
@@ -233,11 +232,13 @@ export function isAcceptedDecryptedSchemaVersion(schemaVersion: number): boolean
 export interface AnalyzedBackupPreview {
   comicIds: string[]
   progressComicIds: string[]
+  encryptionTextKey: string
   preview: BackupImportPreview
 }
 
 export async function analyzeBackupPreview(fields: Record<string, Object>,
-  allowEncryptedContentSchema: boolean): Promise<AnalyzedBackupPreview> {
+  allowEncryptedContentSchema: boolean, yieldOnUi: boolean = !allowEncryptedContentSchema,
+  sourcePackageCount?: number): Promise<AnalyzedBackupPreview> {
   const document = fields as Object as KomaBackupDocument
   if (document.imageRules !== undefined) validateImageRuleConfiguration(document.imageRules)
   if (document.bannerFilters !== undefined) normalizeBannerOverrides(JSON.stringify(document.bannerFilters))
@@ -252,17 +253,18 @@ export async function analyzeBackupPreview(fields: Record<string, Object>,
   if (!(libraryText instanceof BackupJsonStringChunks) || !(progressText instanceof BackupJsonStringChunks)) {
     throw new Error('Invalid backup payload')
   }
-  const libraryStore = await parseBackupDocumentJson(libraryText, !allowEncryptedContentSchema)
+  const libraryStore = await parseBackupDocumentJson(libraryText, yieldOnUi)
   validateLibraryStoreDocument(libraryStore as Object as PersistedLibraryStoreDocument)
-  const readingProgress = await parseBackupDocumentJson(progressText, !allowEncryptedContentSchema)
+  const readingProgress = await parseBackupDocumentJson(progressText, yieldOnUi)
   return {
     comicIds: Array.from(stringFieldSet(libraryStore, 'comics', 'id')),
     progressComicIds: Array.from(stringFieldSet(readingProgress, 'progress', 'comicId')),
+    encryptionTextKey: allowEncryptedContentSchema ? '' : backupEncryptionTextKey(document.encryption),
     preview: {
       schemaVersion: document.schemaVersion,
       exportedAt: normalizeBackupExportedAt(document.exportedAt),
       exportedAtText: '',
-      encryptionText: allowEncryptedContentSchema ? '' : formatBackupEncryption(document.encryption),
+      encryptionText: '',
       encrypted: false,
       decrypted: true,
       algorithm: 'none',
@@ -280,7 +282,7 @@ export async function analyzeBackupPreview(fields: Record<string, Object>,
       categoryCount: countLibraryCategories(libraryStore),
       downloadQueueCount: countBackupDownloadQueueEntries(document.downloadQueue),
       trackerMappingCount: countBackupTrackerMappings(document.trackerMappings),
-      sourcePackageCount: Array.isArray(document.sourcePackages) ? document.sourcePackages.length : 0,
+      sourcePackageCount: sourcePackageCount ?? (Array.isArray(document.sourcePackages) ? document.sourcePackages.length : 0),
       sourceSettingsCount: (document.sourceSettings === undefined ? 0 : Object.keys(document.sourceSettings).length) +
         (document.sourceFilterPreferences === undefined ? 0 : Object.keys(document.sourceFilterPreferences).length),
       hasDownloadQueueCount: document.downloadQueue !== undefined,

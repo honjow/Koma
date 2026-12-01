@@ -1,5 +1,6 @@
 import { util } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
+import { BackupJsonStringChunks } from './BackupDocumentJson'
 
 const READ_CHUNK_BYTES = 64 * 1024
 const MAX_METADATA_TOKEN_LENGTH = 256
@@ -17,6 +18,15 @@ const ROOT_FIELDS: string[] = ['kind', 'schemaVersion', 'exportedAt', 'librarySt
 const KDF_FIELDS: string[] = ['id', 'iterations', 'salt']
 const AAD_FIELDS: string[] = ['kind', 'envelopeVersion', 'contentSchemaVersion', 'algorithm', 'kdfId']
 const STRING_TYPE_FIELDS: string[] = ['libraryStore', 'readingProgress', 'nonce', 'tag', 'payload', 'salt']
+const RESTORE_PREVIEW_FIELDS: string[] = ['kind', 'schemaVersion', 'exportedAt', 'encryption', 'libraryStore',
+  'readingProgress', 'settings', 'applicationSettings', 'trackerSyncPreferences', 'downloadQueue', 'trackerMappings',
+  'sourceSettings', 'sourceFilterPreferences', 'imageRules', 'bannerFilters', 'envelopeVersion', 'contentSchemaVersion',
+  'createdAt', 'algorithm', 'kdf', 'nonce', 'tag', 'aad']
+
+export interface BackupPreviewDocument {
+  json: BackupJsonStringChunks
+  sourcePackageCount: number
+}
 
 function invalidBackup(): Error {
   return new Error('backup_invalid_legacy_preview')
@@ -27,22 +37,40 @@ function invalidBackup(): Error {
 export async function readLegacyBackupPreviewJson(path: string): Promise<string> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
-    return await new LegacyBackupPreviewReader(file.fd).read()
+    const data = new ArrayBuffer(READ_CHUNK_BYTES)
+    const decoder = util.TextDecoder.create('utf-8', { fatal: true })
+    let eof = false
+    return await new BackupPreviewReader(async (): Promise<string | undefined> => {
+      if (eof) return undefined
+      const count = await fs.read(file.fd, data)
+      eof = count === 0
+      return decoder.decodeToString(new Uint8Array(data, 0, count), { stream: !eof })
+    }).read()
   } finally {
     await fs.close(file)
   }
 }
 
-class LegacyBackupPreviewReader {
-  private readonly fd: number
-  private readonly data = new ArrayBuffer(READ_CHUNK_BYTES)
-  private readonly decoder = util.TextDecoder.create('utf-8', { fatal: true })
+export async function projectBackupPreviewJson(next: () => Promise<string | undefined>): Promise<BackupPreviewDocument> {
+  try {
+    return await new BackupPreviewReader(next).projectRestorePreview()
+  } catch (error) {
+    if ((error as Error).message === 'backup_invalid_legacy_preview') throw new Error('backup_content_invalid')
+    throw error as Error
+  }
+}
+
+class BackupPreviewReader {
+  private readonly next: () => Promise<string | undefined>
   private chunk = ''
   private offset = 0
   private eof = false
+  private capture?: string[]
+  private captureStart = 0
+  private readonly stringDelimiter: RegExp = /["\\\u0000-\u001f]/g
 
-  constructor(fd: number) {
-    this.fd = fd
+  constructor(next: () => Promise<string | undefined>) {
+    this.next = next
   }
 
   async read(): Promise<string> {
@@ -52,12 +80,71 @@ class LegacyBackupPreviewReader {
     return summary
   }
 
+  /** Retain only fields consulted by restore preview analysis. The scanner still
+   * validates skipped values and scans through EOF so the selected file hash is complete. */
+  async projectRestorePreview(): Promise<BackupPreviewDocument> {
+    if (await this.nextToken() !== '{') throw invalidBackup()
+    this.offset++
+    const fields = new Map<string, string[]>()
+    let sourcePackageCount = 0
+    let token = await this.nextToken()
+    if (token !== '}') {
+      for (;;) {
+        if (token !== '"') throw invalidBackup()
+        const key = JSON.parse(await this.readString(true)) as string
+        if (await this.nextToken() !== ':') throw invalidBackup()
+        this.offset++
+        const valueToken = await this.nextToken()
+        if (key === 'sourcePackages' && valueToken === '[') {
+          sourcePackageCount = await this.readArray(1)
+        } else if (key === 'payload') {
+          await this.readValue(false, false, MetadataSection.Skip, 1)
+          fields.set(key, [valueToken === '"' ? '""' : 'null'])
+        } else if (RESTORE_PREVIEW_FIELDS.includes(key)) {
+          const parts: string[] = []
+          this.capture = parts
+          this.captureStart = this.offset
+          await this.readValue(false, false, MetadataSection.Skip, 1)
+          this.flushCapture()
+          this.capture = undefined
+          fields.set(key, parts)
+        } else {
+          if (key === 'sourcePackages') sourcePackageCount = 0
+          await this.readValue(false, false, MetadataSection.Skip, 1)
+        }
+        token = await this.nextToken()
+        if (token !== ',') break
+        this.offset++
+        token = await this.nextToken()
+      }
+      if (token !== '}') throw invalidBackup()
+    }
+    this.offset++
+    if (await this.nextToken() !== '') throw invalidBackup()
+    const parts: string[] = ['{']
+    fields.forEach((values: string[], key: string): void => {
+      if (parts.length > 1) parts.push(',')
+      parts.push(JSON.stringify(key), ':')
+      for (const value of values) parts.push(value)
+    })
+    parts.push('}')
+    return { json: new BackupJsonStringChunks(parts), sourcePackageCount }
+  }
+
+  private flushCapture(): void {
+    if (this.capture !== undefined && this.captureStart < this.offset) {
+      this.capture.push(this.chunk.slice(this.captureStart, this.offset))
+    }
+  }
+
   private async fill(): Promise<boolean> {
     while (this.offset >= this.chunk.length && !this.eof) {
-      const count = await fs.read(this.fd, this.data)
-      this.eof = count === 0
-      this.chunk = this.decoder.decodeToString(new Uint8Array(this.data, 0, count), { stream: !this.eof })
+      this.flushCapture()
+      const next = await this.next()
+      this.eof = next === undefined
+      this.chunk = next ?? ''
       this.offset = 0
+      this.captureStart = 0
     }
     return this.offset < this.chunk.length
   }
@@ -106,11 +193,13 @@ class LegacyBackupPreviewReader {
     return '{' + properties.join(',') + '}'
   }
 
-  private async readArray(depth: number): Promise<void> {
+  private async readArray(depth: number): Promise<number> {
     this.offset++
+    let count = 0
     if (await this.nextToken() !== ']') {
       for (;;) {
         await this.readValue(false, false, MetadataSection.Skip, depth + 1)
+        count++
         const next = await this.nextToken()
         if (next === ']') break
         if (next !== ',') throw invalidBackup()
@@ -118,6 +207,7 @@ class LegacyBackupPreviewReader {
       }
     }
     this.offset++
+    return count
   }
 
   private async readValue(keep: boolean, keepString: boolean, section: MetadataSection, depth: number): Promise<string> {
@@ -156,6 +246,17 @@ class LegacyBackupPreviewReader {
     while (await this.fill()) {
       const start = this.offset
       while (this.offset < this.chunk.length) {
+        // Long Base64 and other plain runs contain no escapes. Advance by runs
+        // while still validating every delimiter and any cross-block escape.
+        if (!retain && !escaped && unicodeDigits === 0) {
+          this.stringDelimiter.lastIndex = this.offset
+          const delimiter = this.stringDelimiter.exec(this.chunk)
+          if (delimiter === null) {
+            this.offset = this.chunk.length
+            break
+          }
+          this.offset = delimiter.index
+        }
         const code = this.chunk.charCodeAt(this.offset++)
         if (unicodeDigits > 0) {
           if (!((code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102))) {

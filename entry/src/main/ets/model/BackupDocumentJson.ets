@@ -9,6 +9,40 @@ export async function parseBackupDocumentJson(json: string | BackupJsonStringChu
 const BACKUP_JSON_STRING_CHUNK: number = 64 * 1024
 const BACKUP_JSON_YIELD_INTERVAL: number = 4 * BACKUP_JSON_STRING_CHUNK
 
+/** Keep the existing JSON schema, but serialize large strings and array items
+ * separately so the file writer never needs a second whole-document string. */
+export function encodeBackupDocumentChunks(document: Record<string, Object>): BackupJsonStringChunks {
+  const parts: string[] = ['{']
+  let first = true
+  for (const key of Object.keys(document)) {
+    const value = document[key]
+    if (value === undefined) continue
+    if (!first) parts.push(',')
+    first = false
+    parts.push(JSON.stringify(key), ':')
+    if (typeof value === 'string') {
+      parts.push('"')
+      for (let start = 0; start < value.length; start += BACKUP_JSON_STRING_CHUNK) {
+        const quoted = JSON.stringify(value.slice(start, start + BACKUP_JSON_STRING_CHUNK))
+        parts.push(quoted.slice(1, -1))
+      }
+      parts.push('"')
+    } else if (Array.isArray(value)) {
+      const items = value as Object[]
+      parts.push('[')
+      for (let index = 0; index < items.length; index += 1) {
+        if (index > 0) parts.push(',')
+        parts.push(JSON.stringify(items[index]) ?? 'null')
+      }
+      parts.push(']')
+    } else {
+      parts.push(JSON.stringify(value))
+    }
+  }
+  parts.push('}')
+  return new BackupJsonStringChunks(parts)
+}
+
 /** Nested library and progress JSON stays segmented. Reading a joined Ark string
  * can flatten it into another full-size shared heap allocation. */
 export class BackupJsonStringChunks {
@@ -80,10 +114,11 @@ class BackupDocumentJsonReader {
       do {
         if (this.peek() !== '"') throw new Error('backup_content_invalid')
         const start = this.offset
-        this.skipString()
+        this.offset++
+        while (!this.skipStringUntilYield()) await this.yieldToUi()
         const key = JSON.parse(this.json.slice(start, this.offset)) as string
         this.expect(':')
-        const keepChunks = this.keepPreviewStringsInChunks && (key === 'libraryStore' || key === 'readingProgress')
+        const keepChunks = this.keepPreviewStringsInChunks && (key === 'libraryStore' || key === 'readingProgress' || key === 'payload')
         const value = this.peek() === '[' ? await this.readArray() : await this.readValue(keepChunks)
         if (key !== '__proto__') document[key] = value
         if (this.offset >= this.nextYield) await this.yieldToUi()
@@ -116,9 +151,11 @@ class BackupDocumentJsonReader {
       let depth = 0
       do {
         if (this.offset >= this.json.length) throw new Error('backup_content_invalid')
+        if (this.offset >= this.nextYield) await this.yieldToUi()
         const code = this.json.charCodeAt(this.offset)
         if (code === 34) {
-          this.skipString()
+          this.offset++
+          while (!this.skipStringUntilYield()) await this.yieldToUi()
           continue
         }
         if (code === 123 || code === 91) depth++
@@ -128,6 +165,7 @@ class BackupDocumentJsonReader {
     } else {
       while (this.offset < this.json.length && !',]}'.includes(this.json.charAt(this.offset))) {
         this.offset++
+        if (this.offset >= this.nextYield) await this.yieldToUi()
       }
     }
     // The native parser still validates the complete value and handles its escaping.
@@ -169,14 +207,17 @@ class BackupDocumentJsonReader {
     await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0) })
   }
 
-  private skipString(): void {
-    this.offset++
-    while (this.offset < this.json.length) {
+  // Binary data embedded in one entry can span many blocks. Yield while
+  // locating its closing quote, even before the entry reaches JSON.parse.
+  private skipStringUntilYield(): boolean {
+    const limit = Math.min(this.json.length, this.nextYield)
+    while (this.offset < limit) {
       const code = this.json.charCodeAt(this.offset++)
-      if (code === 34) return
+      if (code === 34) return true
       if (code === 92) this.offset++
     }
-    throw new Error('backup_content_invalid')
+    if (this.offset >= this.json.length) throw new Error('backup_content_invalid')
+    return false
   }
 
   private peek(): string {
