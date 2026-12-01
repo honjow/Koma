@@ -43,6 +43,13 @@ import {
   SearchHistoryStore,
 } from '../model/SearchHistoryStore'
 import { safeSearchDiagnostic, searchStateUserText } from '../model/SearchStateMapper'
+import {
+  DEFAULT_SEARCH_MATCH_MODE,
+  normalizeSearchMatchMode,
+  searchMatchModeLabelKey,
+  SEARCH_MATCH_MODES,
+  SearchMatchMode,
+} from '../model/SearchMatchMode'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectIncognitoState, IncognitoState } from '../state/IncognitoState'
@@ -103,8 +110,10 @@ export struct SearchPage {
   @Local private loading: boolean = false
   @Local private feedbackText: string = ''
   @Local private sourceFilter: CrossSearchSourceFilter = 'all'
+  @Local private matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   @Local private resultRowCount: number = 0
   private resultModeMutationEpoch: number = 0
+  private matchModeMutationEpoch: number = 0
   private filterMenu: KomaMenuController = new KomaMenuController()
   @Local private webChallengeShown: boolean = false
   @Local private webChallengeParams: MangaWebRouteParam = { url: '', title: '' }
@@ -180,6 +189,7 @@ export struct SearchPage {
     } else {
       this.loadHistory()
       this.loadResultMode()
+      this.loadMatchMode()
       if (this.initialSourceFilter !== undefined) {
         this.sourceFilter = this.initialSourceFilter
         this.sourceFilterLoaded = true
@@ -401,6 +411,7 @@ export struct SearchPage {
     const sourceFilter = this.effectiveSourceFilter(query)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
     if (this.migrationSources === undefined) this.recordHistory(query)
+    service.setMatchMode(this.matchMode)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
       const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
@@ -671,7 +682,13 @@ export struct SearchPage {
         isEnabled: !this.libraryQueryActive() || kind === 'local',
         action: (): void => { if (!this.libraryQueryActive()) this.setSourceFilter(kind) },
       }))
-      return [{ id: 'scope', items }]
+      const matchItems: KomaMenuAction[] = SEARCH_MATCH_MODES.map((mode: SearchMatchMode): KomaMenuAction => ({
+        label: s(searchMatchModeLabelKey(mode)),
+        selected: this.matchMode === mode,
+        action: (): void => { this.setMatchMode(mode) },
+      }))
+      // Scope first, then how strictly a title must match the query.
+      return [{ id: 'scope', items }, { id: 'match', items: matchItems }]
     }, (): void => { DiagnosticLogger.warn('search_page', 'filter_menu_open_failed', 'native_anchor') })
   }
 
@@ -701,6 +718,33 @@ export struct SearchPage {
     void this.historyStore?.saveResultsOnly(value).catch((error: Error): void => {
       DiagnosticLogger.exception('search_page', 'result_filter_save_failed', error)
     })
+  }
+
+  private loadMatchMode(): void {
+    const epoch = this.matchModeMutationEpoch
+    const route = this.routeEpoch
+    void this.historyStore?.loadMatchMode().then((mode: SearchMatchMode): void => {
+      if (!this.ownsRoute(route) || epoch !== this.matchModeMutationEpoch) return
+      this.matchMode = mode
+      this.service?.setMatchMode(mode)
+    }).catch((error: Error): void => {
+      DiagnosticLogger.exception('search_page', 'match_mode_load_failed', error)
+    })
+  }
+
+  private setMatchMode(mode: SearchMatchMode): void {
+    if (!this.ownsRoute(this.routeEpoch)) return
+    const normalized = normalizeSearchMatchMode(mode)
+    this.matchModeMutationEpoch++
+    const changed = this.matchMode !== normalized
+    this.matchMode = normalized
+    this.service?.setMatchMode(normalized)
+    void this.historyStore?.saveMatchMode(normalized).catch((error: Error): void => {
+      DiagnosticLogger.exception('search_page', 'match_mode_save_failed', error)
+    })
+    // Re-run a finished query so the stricter filter applies on screen; an
+    // empty query only needs the menu label to change.
+    if (changed && this.hasMeaningfulSearchQuery()) this.runImmediateQuery(this.queryText)
   }
 
   private consumeChromeQuery(): void {
@@ -926,6 +970,16 @@ export struct SearchPage {
         .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
         .textAlign(TextAlign.Center)
+      // A strict mode can empty a section the source did return hits for, so
+      // name the reason instead of implying the query has no results at all.
+      if (this.hasMeaningfulSearchQuery() && this.matchMode !== DEFAULT_SEARCH_MATCH_MODE) {
+        Text(s('search_match_no_results_hint'))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .fontColor(ThemeConstants.BRAND_PRIMARY)
+          .textAlign(TextAlign.Center)
+          .onClick(() => { this.setMatchMode(DEFAULT_SEARCH_MATCH_MODE) })
+      }
     }
     .width('100%')
     .padding(ThemeConstants.SPACE_XL)

@@ -1,5 +1,12 @@
 import { taskpool } from '@kit.ArkTS'
 import { normalizeSearchText } from './CrossSearchText'
+import {
+  DEFAULT_SEARCH_MATCH_MODE,
+  normalizeSearchMatchMode,
+  searchMatchModeFilters,
+  searchModeDropsTitle,
+  SearchMatchMode,
+} from './SearchMatchMode'
 import { LocalLibrarySearchDocument, LocalLibrarySearchMatch, searchLocalLibraryTask } from './LocalLibrarySearchTask'
 import { privateLibraryCategoryIds, showLibraryComic } from './LibraryPrivacyVisibility'
 import { LibrarySearchSource, parseLibrarySearchQuery, libraryQueryNeedsReadState } from './LibrarySearchQuery'
@@ -134,12 +141,21 @@ export class CrossSearchService {
   private webChallengeGates: Map<string, SourceWebChallengeGate> = new Map<string, SourceWebChallengeGate>()
   private webChallengeHandles: Map<string, string> = new Map<string, string>()
   private webDavSearchRun?: WebDavSearchRun = undefined
+  private matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
 
   constructor(context: common.UIAbilityContext, libraryStore: LibraryStore) {
     this.context = context
     this.libraryStore = libraryStore
     this.remoteStore = new RemoteServerStore(context)
     this.sourceViewModel = new BrowseViewModel(appSourceRuntimeRegistry)
+  }
+
+  setMatchMode(mode: SearchMatchMode): void {
+    this.matchMode = normalizeSearchMatchMode(mode)
+  }
+
+  currentMatchMode(): SearchMatchMode {
+    return this.matchMode
   }
 
   async search(
@@ -895,7 +911,14 @@ export class CrossSearchService {
     // the worker's stable order and do not invent a title-match label for them.
     if (normalizedQuery.length === 0) return items
     const compactQuery = this.compactSearchText(query)
-    return items.map((item: CrossSearchResultItem): CrossSearchResultItem => {
+    const mode = normalizeSearchMatchMode(this.matchMode)
+    // Sources return their own fuzzy hits; strict/exact modes drop titles that
+    // do not actually match the query, without rewriting what was sent to the
+    // source (so source paging and hit counts stay intact).
+    const candidates = searchMatchModeFilters(mode) ?
+      items.filter((item: CrossSearchResultItem): boolean => !searchModeDropsTitle(mode, item.title, query)) :
+      items
+    return candidates.map((item: CrossSearchResultItem): CrossSearchResultItem => {
       return this.searchResultWithMatchQuality(item, normalizedQuery, compactQuery)
     }).sort((left: CrossSearchResultItem, right: CrossSearchResultItem): number => {
       const scoreDiff = (left.matchScore ?? 9) - (right.matchScore ?? 9)
