@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-01T00:32:00+08:00",
+  "updatedAt": "2026-12-02T01:14:51+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,52 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "READER_SETTINGS_MISSING_OPTIONS",
+      "number": 393,
+      "title": "补齐阅读器内缺少的作品设置选项",
+      "kind": "done",
+      "owner": "Koma 阅读设置",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户要求检查智控键之外阅读器内还有哪些缺少和应补的选项。",
+      "updatedAt": "2026-12-02T01:14:51+08:00",
+      "status": "237 已验收选项、重进读回和恢复全局",
+      "result": "导航组补上仅 Wi-Fi 预载，自动翻页间隔复用全局档位。237 勾选开关、加入常用并选择 15 秒，退出重进后读回，恢复全局后确认 3 秒及预载关闭、收藏仍在。原有宽边缘和边缘的点击区域相同，最终菜单只显示一个边缘，237 已确认兼容值正确勾选。移动网络策略通过主机回放，237 验证时保持原网络。原作品页码、收藏、超时和休眠状态均已恢复。",
+      "relatedItems": ["READER_SMART_KEY_SETTINGS_VISIBILITY", "READER_BOOK_SETTINGS_AND_FAVORITES"],
+      "evidence": [
+        ".hvigor/outputs/reader-settings-parity-20261202/build.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/menu-replay.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/preference-replay.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/final-build.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/network-policy-replay.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-readback/run-metadata.json",
+        ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-alias-and-reset/run-metadata.json",
+        ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-cleanup/run-metadata.json"
+      ]
+    },
+    {
+      "id": "READER_SMART_KEY_SETTINGS_VISIBILITY",
+      "number": 392,
+      "title": "1.7.1 阅读器内看不到智控键翻页",
+      "kind": "pending_verification",
+      "owner": "Koma 阅读设置",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户反馈 1.7.1 全局设置能看到智控键翻页，阅读器内看不到。",
+      "updatedAt": "2026-12-02T01:14:51+08:00",
+      "status": "237 已核实无可用能力时两边均隐藏，待支持智控键的真机复测",
+      "result": "从 1.7.1 发布源码确认，阅读器半模态把检测前的列表按值传给构建函数，设备异步检测成功后不会补行。改为渲染时读取检测结果。主机回放确认常规与已收藏的常用入口会补行。237 的全局设置和阅读器导航组都未显示智控键。",
+      "remainingActions": ["在全局设置可见智控键翻页的授权真机，从普通阅读路径核对常规与常用入口。"],
+      "relatedItems": ["READER_EYE_GAZE_PR1"],
+      "evidence": [
+        ".hvigor/outputs/release-v1.7.1/github-release/build-manifest.json",
+        ".hvigor/outputs/reader-smart-key-settings-20261202/render-replay.log",
+        ".hvigor/outputs/reader-smart-key-settings-20261202/build.log",
+        ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/global-controls/navigation.json",
+        ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-readback/saved-navigation.json"
+      ]
+    },
     {
       "id": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
       "number": 389,
@@ -14567,6 +14613,42 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-settings-missing-options-device237-20261202",
+      "at": "2026-12-02T01:14:51+08:00",
+      "itemId": "READER_SETTINGS_MISSING_OPTIONS",
+      "kind": "verification",
+      "title": "237 普通阅读路径通过设置保存、恢复和点击区域兼容",
+      "detail": "测试包 1.7.1 / 32，最终开发签名构建包含另一项未提交的存储改动。早期候选实机确认四个补充档位、选中 15 秒、Wi-Fi 开关与收藏；发现宽边缘与边缘共用几何后，最终候选确认旧值在边缘勾选且菜单无重复。退出重进后回读，恢复全局及临时收藏，回到最初第 150 页。保留最终包，恢复 10000 ms 超时与休眠并释放租约。",
+      "evidence": ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-alias-and-reset"
+    },
+    {
+      "id": "reader-smart-key-unsupported-device237-20261202",
+      "at": "2026-12-02T01:14:51+08:00",
+      "itemId": "READER_SMART_KEY_SETTINGS_VISIBILITY",
+      "kind": "verification",
+      "title": "237 核对阅读器和全局设置的智控键隐藏行为",
+      "detail": "从应用设置阅读页和书架普通阅读路径分别核对完整导航组，237 的两处都没有智控键入口。检测成功而追加开关的分支以主机回放核对，待支持设备正向实测。",
+      "evidence": ".hvigor/outputs/reader-settings-parity-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reader-settings/final-readback/saved-navigation.json"
+    },
+    {
+      "id": "reader-settings-missing-options-20261202",
+      "at": "2026-12-02T00:37:35+08:00",
+      "itemId": "READER_SETTINGS_MISSING_OPTIONS",
+      "kind": "verification",
+      "title": "补齐仅 Wi-Fi 预载、自动翻页间隔和宽边缘",
+      "detail": "开发签名 Release 构建通过。编译产物主机对照确认缺失控件和菜单项现可操作，偏好回放确认作品隔离、保存重入和清除覆盖后保留常用。候选包还包含独立的存储改动，本轮未安装到设备。",
+      "evidence": ".hvigor/outputs/reader-settings-parity-20261202/menu-replay.log"
+    },
+    {
+      "id": "reader-smart-key-settings-visibility-20261202",
+      "at": "2026-12-02T00:17:39+08:00",
+      "itemId": "READER_SMART_KEY_SETTINGS_VISIBILITY",
+      "kind": "verification",
+      "title": "修正阅读器半模态智控键检测后的列表更新",
+      "detail": "核对 1.7.1 发布清单与 tag 指向同一提交。开发签名 Release 构建通过，编译产物的主机回放对照了检测成功、未支持及收藏路径。工作区候选同时含独立的存储改动，本轮未安装到设备。",
+      "evidence": ".hvigor/outputs/reader-smart-key-settings-20261202/render-replay.log"
+    },
     {
       "id": "settings-leading-icons-expanded-197-20261201",
       "at": "2026-12-01T23:12:07+08:00",

@@ -38,8 +38,12 @@ import {
   ReaderTapZonePreset,
   ReaderVolumeKeyBehavior,
   ReaderWideImageMode,
+  clampReaderAutoPageSeconds,
+  clampReaderPreloadPages,
   DEFAULT_READER_PREFERENCES,
+  READER_AUTO_PAGE_SECONDS_OPTIONS,
   READER_DOUBLE_TAP_INTERVALS,
+  READER_PRELOAD_PAGE_OPTIONS,
   getReaderBackgroundModeLabel,
   getReaderPageGapModeLabel,
   getReaderTapZoneInvertLabel,
@@ -88,6 +92,7 @@ const DISPLAY_SETTINGS: string[] = [
 const NAVIGATION_SETTINGS: string[] = [
   'reader_auto_page_title',
   'reader_preload_pages_title',
+  'reader_preload_wifi_title',
   'settings_row_reader_eye_gaze_page_turn_title',
   'settings_row_reader_volume_key_navigation_title',
   'settings_row_reader_volume_key_behavior_title',
@@ -257,9 +262,15 @@ export struct ReaderSettingsContent {
   }
 
   private setTapZone(mode: ReaderTapZonePreset): void {
+    if (mode === this.selectedTapZonePreset()) return
     const next = this.copyPreferences()
     next.tapZonePreset = mode
     this.update(next)
+  }
+
+  private selectedTapZonePreset(): ReaderTapZonePreset {
+    // Both stored values use the same tap geometry. Show one preset in the reader menu.
+    return this.preferences.tapZonePreset === 'wide_edges' ? 'edge' : this.preferences.tapZonePreset
   }
 
   private setTapInvert(mode: ReaderTapZoneInvert): void {
@@ -300,13 +311,13 @@ export struct ReaderSettingsContent {
 
   private setAutoPageSeconds(seconds: number): void {
     const next = this.copyPreferences()
-    next.autoPageSeconds = Math.max(1, Math.min(60, Math.round(seconds)))
+    next.autoPageSeconds = clampReaderAutoPageSeconds(seconds)
     this.update(next)
   }
 
   private setPreloadPages(pages: number): void {
     const next = this.copyPreferences()
-    next.preloadPages = Math.max(0, Math.min(5, Math.round(pages)))
+    next.preloadPages = clampReaderPreloadPages(pages)
     this.update(next)
   }
 
@@ -332,6 +343,7 @@ export struct ReaderSettingsContent {
     if (key === 'volume') next.volumeKeyNavigationEnabled = value
     if (key === 'eye-gaze') next.eyeGazePageTurnEnabled = value
     if (key === 'smart-key') next.smartKeyPageTurnEnabled = value
+    if (key === 'preload-wifi-only') next.preloadWifiOnly = value
     if (key === 'trim-margins') next.trimPageMarginsEnabled = value
     this.update(next)
   }
@@ -407,7 +419,7 @@ export struct ReaderSettingsContent {
       MenuItem({ content: getReaderTapZonePresetLabel('right_left'), symbolEndIcon: this.preferences.tapZonePreset === 'right_left' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('right_left') }) })
       MenuItem({ content: getReaderTapZonePresetLabel('l_shaped'), symbolEndIcon: this.preferences.tapZonePreset === 'l_shaped' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('l_shaped') }) })
       MenuItem({ content: getReaderTapZonePresetLabel('kindle'), symbolEndIcon: this.preferences.tapZonePreset === 'kindle' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('kindle') }) })
-      MenuItem({ content: getReaderTapZonePresetLabel('edge'), symbolEndIcon: this.preferences.tapZonePreset === 'edge' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('edge') }) })
+      MenuItem({ content: getReaderTapZonePresetLabel('edge'), symbolEndIcon: this.selectedTapZonePreset() === 'edge' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('edge') }) })
       MenuItem({ content: getReaderTapZonePresetLabel('menu_only'), symbolEndIcon: this.preferences.tapZonePreset === 'menu_only' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setTapZone('menu_only') }) })
     }
   }
@@ -478,7 +490,7 @@ export struct ReaderSettingsContent {
   @Builder
   private AutoPageMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach([2, 3, 5, 8, 10], (seconds: number) => {
+      ForEach(READER_AUTO_PAGE_SECONDS_OPTIONS, (seconds: number) => {
         MenuItem({ content: `${seconds}s`, symbolEndIcon: this.preferences.autoPageSeconds === seconds ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setAutoPageSeconds(seconds) }) })
       }, (seconds: number) => `auto-page-${seconds}`)
     }
@@ -487,7 +499,7 @@ export struct ReaderSettingsContent {
   @Builder
   private PreloadMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach([0, 1, 2, 3, 4, 5], (pages: number) => {
+      ForEach(READER_PRELOAD_PAGE_OPTIONS, (pages: number) => {
         MenuItem({ content: `${pages}`, symbolEndIcon: this.preferences.preloadPages === pages ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setPreloadPages(pages) }) })
       }, (pages: number) => `preload-${pages}`)
     }
@@ -566,10 +578,11 @@ export struct ReaderSettingsContent {
   }
 
   @Builder
-  private PreferenceSection(title: string, keys: string[], favoritesOnly: boolean = false) {
-    if (this.shownSettingKeys(keys, favoritesOnly).length > 0) {
+  private PreferenceSection(title: string, getKeys: () => string[], favoritesOnly: boolean = false) {
+    // Read capability-dependent keys during rendering so a late device check can add a row.
+    if (this.shownSettingKeys(getKeys(), favoritesOnly).length > 0) {
       GroupedListSection({ title: s(title), headerSpacing: ThemeConstants.SPACE_SM }) {
-        ForEach(this.shownSettingKeys(keys, favoritesOnly), (key: string, index: number) => {
+        ForEach(this.shownSettingKeys(getKeys(), favoritesOnly), (key: string, index: number) => {
           if (index > 0) {
             ListDivider()
           }
@@ -608,7 +621,7 @@ export struct ReaderSettingsContent {
     } else if (key === 'settings_row_reader_tap_zone_preset_title') {
       ConciseListRow({ title: s('settings_row_reader_tap_zone_preset_title'),
         subtitle: this.preferences.tapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail') : '',
-        trailingText: getReaderTapZonePresetLabel(this.preferences.tapZonePreset), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.TapZoneMenu(select) } })
+        trailingText: getReaderTapZonePresetLabel(this.selectedTapZonePreset()), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.TapZoneMenu(select) } })
     } else if (key === 'settings_row_reader_tap_zone_invert_title') {
       ConciseListRow({ title: s('settings_row_reader_tap_zone_invert_title'), trailingText: getReaderTapZoneInvertLabel(this.preferences.tapZoneInvert), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.TapInvertMenu(select) } })
     } else if (key === 'reader_double_tap_zoom_title') {
@@ -639,6 +652,10 @@ export struct ReaderSettingsContent {
       ConciseListRow({ title: s('reader_auto_page_title'), trailingText: `${this.preferences.autoPageSeconds}s`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutoPageMenu(select) } })
     } else if (key === 'reader_preload_pages_title') {
       ConciseListRow({ title: s('reader_preload_pages_title'), trailingText: `${this.preferences.preloadPages}`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.PreloadMenu(select) } })
+    } else if (key === 'reader_preload_wifi_title') {
+      ConciseListRow({ title: s('reader_preload_wifi_title'), subtitle: s('reader_preload_wifi_detail'), hasSwitch: true,
+        checked: this.preferences.preloadWifiOnly, showChevron: false,
+        switchAction: (value: boolean) => { this.setToggle('preload-wifi-only', value) } })
     } else if (key === 'settings_row_reader_eye_gaze_page_turn_title') {
       ConciseListRow({ title: s('settings_row_reader_eye_gaze_page_turn_title'), subtitle: s('settings_row_reader_eye_gaze_page_turn_detail'), hasSwitch: true, checked: this.preferences.eyeGazePageTurnEnabled, showChevron: false, switchAction: (value: boolean) => { this.setToggle('eye-gaze', value) } })
     } else if (key === 'settings_row_reader_volume_key_navigation_title') {
@@ -685,14 +702,14 @@ export struct ReaderSettingsContent {
         .width('100%').textAlign(TextAlign.Center).fontColor(ThemeConstants.TEXT_SECONDARY)
         .padding({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_LG })
     } else {
-      this.PreferenceSection('settings_reader_group_layout', LAYOUT_SETTINGS, true)
-      if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', WEBTOON_SETTINGS, true)
+      this.PreferenceSection('settings_reader_group_layout', () => LAYOUT_SETTINGS, true)
+      if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS, true)
       this.ImageSettings('crop', true)
-      this.PreferenceSection('settings_reader_group_tap_zones', TAP_ZONES_SETTINGS, true)
-      this.PreferenceSection('settings_row_reader_page_gap_title', PAGE_GAP_SETTINGS, true)
+      this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS, true)
+      this.PreferenceSection('settings_row_reader_page_gap_title', () => PAGE_GAP_SETTINGS, true)
       this.ImageSettings('enhancement', true)
-      this.PreferenceSection('settings_reader_group_display', DISPLAY_SETTINGS, true)
-      this.PreferenceSection('settings_reader_group_navigation', this.navigationSettingKeys(), true)
+      this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS, true)
+      this.PreferenceSection('settings_reader_group_navigation', () => this.navigationSettingKeys(), true)
       this.ImageSettings('plugins', true)
       this.DisplaySettings(true)
     }
@@ -714,15 +731,15 @@ export struct ReaderSettingsContent {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_SM }) {
           if (index === 0) {
-            this.PreferenceSection('settings_reader_group_layout', LAYOUT_SETTINGS)
-            if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', WEBTOON_SETTINGS)
+            this.PreferenceSection('settings_reader_group_layout', () => LAYOUT_SETTINGS)
+            if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS)
             this.ImageSettings('crop')
-            this.PreferenceSection('settings_reader_group_tap_zones', TAP_ZONES_SETTINGS)
-            this.PreferenceSection('settings_row_reader_page_gap_title', PAGE_GAP_SETTINGS)
+            this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS)
+            this.PreferenceSection('settings_row_reader_page_gap_title', () => PAGE_GAP_SETTINGS)
           } else if (index === 1) {
             this.ImageSettings('enhancement')
-            this.PreferenceSection('settings_reader_group_display', DISPLAY_SETTINGS)
-            this.PreferenceSection('settings_reader_group_navigation', this.navigationSettingKeys())
+            this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS)
+            this.PreferenceSection('settings_reader_group_navigation', () => this.navigationSettingKeys())
             this.ImageSettings('plugins')
           } else if (index === 2) {
             this.DisplaySettings()
