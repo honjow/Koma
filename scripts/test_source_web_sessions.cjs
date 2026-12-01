@@ -73,6 +73,9 @@ test('a web token is private, exact-origin, installation and generation scoped',
   const { sourceId, packageIdentity } = f.identity
   const firstToken = syntheticAccessToken('a')
   assert.equal(await f.host.installWebToken(sourceId, packageIdentity, f.webToken.parseSourceWebAccessToken(firstToken), () => true), true)
+  assert.equal(await f.host.readBackupValue(sourceId, packageIdentity, true), firstToken)
+  assert.equal(await f.host.readBackupValue(sourceId, packageIdentity, false), undefined)
+  assert.equal(await f.host.readBackupValue('another-source', packageIdentity, true), undefined)
   const a = f.begin({ webToken: testWebToken, diagnosticOperation: 'get_image_request' })
   const aIdentity = { ...f.identity, privateCallId: a.call.id }
   const reply = await f.rpc(a.scope, 'web_token', { deriveImageKey: true })
@@ -2790,7 +2793,14 @@ test('mirror grants retain independent origin identities across restart and revo
   const restarted = f.reload()
   assert.equal(restarted.requestSession(f.identity(), 'https://site.invalid/page').userAgent, 'SiteUA')
   assert.equal(restarted.requestSession(f.identity(), 'https://mirror.invalid/page').userAgent, 'MirrorUA')
+  assert.deepEqual(JSON.parse(JSON.stringify(restarted.exportBackupSessions())), [
+    { sourceId: 'source.one', origin: 'https://site.invalid', url: 'https://site.invalid/',
+      userAgent: 'SiteUA', cookie: 'private-cookie-value' },
+    { sourceId: 'source.one', origin: 'https://mirror.invalid', url: 'https://mirror.invalid/',
+      userAgent: 'MirrorUA', cookie: 'private-cookie-value' },
+  ])
   f.changeEntry(entry => ({ ...entry, manifestVersion: '2' }))
+  assert.equal(restarted.exportBackupSessions().length, 0)
   assert.equal(restarted.requestSession(f.identity(), 'https://site.invalid/page'), undefined)
   assert.equal(restarted.requestSession(f.identity(), 'https://mirror.invalid/page'), undefined)
 })

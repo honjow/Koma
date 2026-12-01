@@ -10,7 +10,8 @@ import { CodexOAuthTokenSet } from './model/CodexOAuth'
 import { CodexOAuthTokenCodec, CODEX_OAUTH_TOKEN_STORE_MAX_CHARS } from './services/CodexOAuthTokenCodec'
 import { MAX_LLM_SOURCE_PROFILES, MAX_LLM_SOURCE_PROFILE_STORE_CHARS } from './services/LlmSourceProfileContract'
 
-/** Only this non-sensitive revision is reactive; credentials never enter AppStorage or backups. */
+/** Only this non-sensitive revision is reactive. The backup exporter reads
+ * settings directly only when preparing the authenticated encryption payload. */
 @ObservedV2
 export class KomaTranslationSettingsState {
   @Trace revision: number = 0

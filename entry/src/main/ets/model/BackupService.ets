@@ -1,4 +1,5 @@
 import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
+import { BackupSensitiveData, exportBackupSensitiveData } from './BackupSensitiveData'
 import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
 import { liveReadingProgressIds } from './ReaderSessionStore'
 import { signalDeviceSyncRestoreFinish, signalDeviceSyncRestoreStart } from '../deviceSync/DeviceSyncSignals'
@@ -176,6 +177,7 @@ export interface KomaBackupDocument {
   schemaVersion: number
   exportedAt: number
   encryption: BackupEncryptionMetadata
+  sensitiveData?: BackupSensitiveData
   libraryStore: string
   customCovers?: ComicCoverBackup[]
   enhancedCovers?: ComicCoverBackup[]
@@ -735,7 +737,9 @@ export class BackupService {
   }
 
   private async encodeEncryptedBackup(passphrase: string, content?: BackupContentPreferences): Promise<EncodedBackup> {
+    if (passphrase.length < BACKUP_PASSPHRASE_MIN_LENGTH) throw new Error('backup_passphrase_too_short')
     const document = await this.buildBackupDocument(BACKUP_ENCRYPTED_SCHEMA_VERSION, false, content)
+    document.sensitiveData = await exportBackupSensitiveData(this.context)
     const backup = await new BackupEncryptionService().encryptFile(JSON.stringify(document), passphrase)
     DiagnosticLogger.info('backup', 'export_encrypted', '[Backup] step=export_encrypted')
     const preview: BackupLocalFilePreview = {

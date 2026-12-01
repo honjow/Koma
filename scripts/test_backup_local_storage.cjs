@@ -604,9 +604,10 @@ if (process.env.KOMA_MIHON_BACKUP_FIXTURE) {
   })
  })
 }
-test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async () => {
+function backupEncryptionFixture() {
  const encryption = evaluate('BackupEncryptionService', name => ({
   '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': {}, './BackupFileFormat': format,
+  '../i18n/AppStrings': { AppStrings: { get: key => key } },
  })[name])
  const service = new encryption.BackupEncryptionService()
  service.randomBytes = size => Uint8Array.from(crypto.randomBytes(size))
@@ -623,6 +624,11 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
   decryptedBytes = Buffer.concat([decipher.update(data), decipher.final()])
   return Uint8Array.from(decryptedBytes)
  }
+ return { encryption, service, decryptedCompressedBytes: () => decryptedBytes }
+}
+
+test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async () => {
+ const { encryption, service, decryptedCompressedBytes } = backupEncryptionFixture()
  const payload = JSON.stringify({ readingProgress: '第18话 · 37页', libraryStore: crypto.randomBytes(96 * 1024).toString('base64') })
  const passphrase = 'fixture password'
  const { bytes: wrapped, exportedAt } = await service.encryptFile(payload, passphrase)
@@ -630,7 +636,7 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  assert.equal(format.readBackupFileHeader(wrapped.slice(0, 16)).exportedAt, exportedAt)
  const decoded = await format.decodeBackupFile(wrapped)
  assert.equal(Buffer.from((await service.decrypt(decoded, passphrase)).plaintext).toString('utf8'), payload)
- assert.equal(gunzipSync(decryptedBytes).toString(), payload)
+ assert.equal(gunzipSync(decryptedCompressedBytes()).toString(), payload)
  await assert.rejects(service.decrypt(decoded, 'wrong password'), /backup_decrypt_failed/)
 
  const legacy = JSON.parse(decoded)
@@ -645,6 +651,122 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  const restored = await format.decodeBackupFile(exactBytes(Buffer.from(JSON.stringify(legacy))))
  assert.equal(Buffer.from((await service.decrypt(restored, passphrase)).plaintext).toString('utf8'), payload)
 })
+test('new encrypted backups contain saved credentials and plaintext outputs never open the credential stores', async () => {
+ const { service: codec, encryption } = backupEncryptionFixture()
+ const credentials = {
+  translation: { llmSources: [{ apiKey: 'fixture-llm-key', codexTokens: 'fixture-codex-token' }],
+   toriiApiKey: 'fixture-torii-key', sidecarPassword: 'fixture-sidecar-password' },
+  remoteServers: { komga: { credential: { basicToken: 'fixture-komga-token' } },
+   kavita: { credential: { apiKey: 'fixture-kavita-key' } },
+   webdav: { credential: { basicToken: 'fixture-webdav-token' } },
+   opds: { credential: { basicToken: 'fixture-opds-token' } } },
+  webDavConnections: { active: { directory: 'https://fixture.invalid/backup', password: 'fixture-webdav-password' } },
+  tracker: { accounts: [{ account: { providerId: 'anilist' }, refreshToken: 'fixture-tracker-refresh' }] },
+  sourceCredentials: [
+   { sourceId: 'fixture.source', sourceVersion: '1', webToken: false, value: 'fixture-source-private' },
+   { sourceId: 'fixture.source', sourceVersion: '1', webToken: true, value: 'fixture-source-token' },
+  ],
+  sourceWebSessions: [{ sourceId: 'fixture.source', cookie: 'session=fixture-source-cookie' }],
+ }
+ let reads = 0, sourceReadFails = false
+ const read = key => { reads++; return credentials[key] }
+ const remotePreferences = new Map()
+ const remoteAssets = new Map()
+ for (const [kind, record] of Object.entries(credentials.remoteServers)) {
+  const credentialRef = `fixture-${kind}-ref`
+  record.server = { credentialRef, baseUrl: `https://${kind}.fixture.invalid` }
+  record.credential.credentialRef = credentialRef
+  remotePreferences.set(`${kind}.server`, JSON.stringify(record.server))
+  const payload = JSON.stringify(record.credential)
+  if (kind === 'komga' || kind === 'kavita') {
+   remoteAssets.set(`koma.remote-server.${kind}.${credentialRef}`, Uint8Array.from(Buffer.from(payload)))
+  } else {
+   remotePreferences.set(`${kind}.credential`, payload)
+  }
+ }
+ const tags = ['ALIAS', 'SECRET', 'GROUP_ID', 'DATA_LABEL_CRITICAL_1', 'DATA_LABEL_CRITICAL_2', 'RETURN_TYPE', 'RETURN_LIMIT']
+ const { RemoteServerStore } = evaluate('RemoteServerStore', name => ({
+  './BackupRestoreActivity': { BackupRestoreActivity: { runWrite: action => action() } },
+  '@kit.ArkData': { preferences: { getPreferences: async () => ({ get(key, fallback) {
+   reads++
+   return remotePreferences.get(key) ?? fallback
+  } }) } },
+  '@kit.ArkTS': { buffer: { from(value, encoding) {
+   const result = Buffer.from(value, encoding)
+   return { buffer: exactBytes(result), toString: (format) => result.toString(format) }
+  } } },
+  '@kit.AssetStoreKit': { asset: { Tag: Object.fromEntries(tags.map(tag => [tag, tag])), ReturnType: { ALL: 1 },
+   async query(query) {
+    const secret = remoteAssets.get(Buffer.from(query.get('ALIAS')).toString())
+    return secret === undefined ? [] : [new Map([['SECRET', secret]])]
+   } } },
+ })[name] ?? {})
+ const { exportBackupSensitiveData } = evaluate('BackupSensitiveData', name => ({
+  '../readerTranslation/KomaTranslationSettings': { KomaTranslationSettings: { load: () => read('translation') } },
+  './RemoteServerStore': { RemoteServerStore },
+  '../deviceSync/DeviceSyncRuntime': { appDeviceSync: { exportBackupCredentials: () => read('webDavConnections') } },
+  './TrackerModels': { TrackerPreferencesStore: class { exportBackupCredentials() { return read('tracker') } } },
+  '../sourceRuntime/SourceRuntimeAppRegistry': { appSourceRuntimeRegistry: { list: () => [
+   { importStatus: 'imported', sourceId: 'fixture.source', manifestVersion: '1', authentication: { webToken: {} } },
+   { importStatus: 'catalog', sourceId: 'available.only', manifestVersion: '1' },
+  ] } },
+  '../sourceRuntime/SourcePrivateSessionHost': { SourcePrivateSessionHost: { readBackupValue: (sourceId, identity, web) => {
+   if (sourceReadFails) throw new Error('fixture-forbidden-secret')
+   assert.equal(sourceId, 'fixture.source')
+   assert.equal(identity, 'persisted identity')
+   return read('sourceCredentials')[Number(web)].value
+  } } },
+  '../sourceRuntime/SourceWebSessionStore': { sourceSessionStorageIdentity: () => 'persisted identity',
+   appSourceWebSessionStore: { exportBackupSessions: () => read('sourceWebSessions') } },
+ })[name])
+ const src = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/BackupService.ets'), 'utf8')
+ const between = (start, end) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)))
+ const methods = between('  async export(content?', '  async loadAutomaticPreferences()') +
+  between('  async exportToPicker(', '  async exportLocalCopyToPicker(') +
+  between('  async exportEncryptedToPicker(', '  async importFromPicker(')
+ const js = ts.transpileModule('class BackupExport { ' + methods + ' }', {
+  compilerOptions: { target: ts.ScriptTarget.ES2020 },
+ }).outputText
+ const exportsByPort = {
+  BACKUP_SCHEMA_VERSION: 3, BACKUP_ENCRYPTED_SCHEMA_VERSION: 4, BACKUP_PASSPHRASE_MIN_LENGTH: 8,
+  BACKUP_FILE_EXTENSION: '.komabk', formatBackupExportedAt: String, ensureLocalBackupDirectory: async () => {},
+  exportBackupSensitiveData, encodeBackupFile: format.encodeBackupFile,
+  BackupEncryptionService: class { constructor() { return codec } }, DiagnosticLogger: { info() {} },
+ }
+ const BackupExport = new Function(...Object.keys(exportsByPort), js + '\nreturn BackupExport')(...Object.values(exportsByPort))
+ const instance = new BackupExport()
+ const outputs = []
+ const passphrase = 'test-only passphrase 2026'
+ instance.context = { filesDir: 'fixture' }
+ instance.buildBackupDocument = async schemaVersion => ({ schemaVersion, exportedAt: 100, libraryStore: '{"comics":[]}' })
+ instance.writeLocalBackup = async (_name, bytes) => { outputs.push(bytes) }
+ instance.saveBackupToPicker = async bytes => { outputs.push(bytes); return 'fixture-uri' }
+ await instance.exportLocal()
+ await instance.exportToPicker()
+ for (const bytes of outputs.splice(0)) {
+  assert.equal(format.readBackupFileHeader(bytes).encrypted, false)
+  assert.equal(JSON.parse(await format.decodeBackupFile(bytes)).sensitiveData, undefined)
+ }
+ assert.equal(JSON.parse(await instance.exportBackgroundTemplate()).sensitiveData, undefined)
+ assert.equal(JSON.parse(await instance.export()).sensitiveData, undefined)
+ await assert.rejects(instance.exportEncryptedLocal('short'), /backup_passphrase_too_short/)
+ assert.equal(reads, 0)
+ await instance.exportEncryptedLocal(passphrase)
+ await instance.exportEncryptedToPicker(passphrase)
+ for (const bytes of outputs.splice(0)) {
+  const outer = await format.decodeBackupFile(bytes)
+  assert.equal(format.readBackupFileHeader(bytes).encrypted, true)
+  assert.doesNotMatch(outer, /sensitiveData|fixture-(?:llm|tracker|webdav|source)|test-only passphrase/)
+  assert.equal(encryption.previewEncryptedBackupEnvelope(outer).contentSchemaVersion, 4)
+  await assert.rejects(codec.decrypt(outer, 'wrong passphrase'), /backup_decrypt_failed/)
+  const decoded = JSON.parse(Buffer.from((await codec.decrypt(outer, passphrase)).plaintext).toString('utf8'))
+  assert.deepEqual(decoded.sensitiveData, { schemaVersion: 1, ...credentials })
+ }
+ sourceReadFails = true
+ await assert.rejects(instance.exportEncryptedLocal(passphrase), { message: 'backup_sensitive_data_unavailable' })
+ assert.equal(outputs.length, 0)
+})
+
 test('background app-managed backup writes to public directory after migration', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-background-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
  const priv = path.join(root, 'private'), pub = path.join(root, 'public'); fs.mkdirSync(path.join(priv, 'backups'), { recursive: true }); fs.mkdirSync(pub)

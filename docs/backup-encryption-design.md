@@ -7,7 +7,7 @@ This document specifies the real encrypted backup path. Current code keeps the l
 - Current unencrypted exports are schema v3 JSON with explicit `encryption.state = "unencrypted"` and `algorithm = "none"`.
 - Current encrypted exports wrap a schema v4 backup JSON payload in envelope v1 using PBKDF2-HMAC-SHA-256 and AES-256-GCM.
 - Current import preview parses unencrypted JSON before restore and shows schema, export time, encryption state, and safe counts. Encrypted preview shows only public envelope metadata until passphrase authentication succeeds.
-- Credential-like source settings are filtered before persistence and backup. This remains required for encrypted backups because encryption is not a substitute for safe export policy.
+- Ordinary source settings continue to filter credential-like values. New passphrase-encrypted backups separately capture committed sensitive configuration from its owning stores.
 
 ## Encrypted Envelope
 
@@ -74,26 +74,18 @@ Encrypted envelope v1:
 - After successful authentication, report unsupported backup versions, damaged contents, and failures reading the local data for preview at their respective stages.
 - Once the restore checkpoint commits, report the restore as completed. A subsequent reload or cleanup error can qualify that result, while the committed backup remains in place.
 
-## Exclusion And Redaction
+## Sensitive Configuration in Encrypted Exports
 
-Encrypted backup support does not change the export allowlist. The backup document must continue to be built from explicit domains, not from broad preferences or database dumps.
+Creating a new passphrase-encrypted backup in Koma or directly to a file adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
 
-Allowed in encrypted payload when already supported by backup schema:
+- Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii credentials and sidecar credentials.
+- Configured Komga, Kavita, WebDAV and OPDS connections include their associated saved credentials. Saved WebDAV sync connection drafts include their address, username and password.
+- Tracker accounts include saved access and refresh tokens and Bangumi authorization. In-progress OAuth verifiers are transient.
+- Installed source identities include their committed private values and web tokens. Browser cookies are read from saved grants for the installed source's exact authorized origin and known login URLs.
 
-- Library metadata and local identifiers needed for restore.
-- Reading progress.
-- Reader/settings preferences.
-- Installed source package manifests and package bytes.
-- Sanitized non-secret source settings.
-- Remote server non-secret configuration required to rebuild connection rows.
+The ordinary document builder, automatic backup template and outer envelope contain no copy of this section. The export holds it in memory until encryption. Secure-store read failures abort the export and expose only a fixed error code. Encrypting a copy of an existing snapshot preserves that snapshot's contents.
 
-Excluded unless a separate secure storage export design is implemented and reviewed:
-
-- OAuth access tokens, refresh tokens, authorization codes, client secrets, session cookies, API keys, Basic auth material, WebDAV credentials, Komga session tokens, OPDS credentials, and any raw `Authorization` or `Cookie` header.
-- Password fields from source descriptors or provider settings.
-- Raw request/response bodies, signed image URLs, private library URLs with query secrets, local filesystem paths not required for restore, crash logs, diagnostics, and artifact paths.
-
-If future secure credential export is supported, it must be a distinct opt-in design with provider-specific consent, secure storage read/export APIs, revocation guidance, and tests proving credentials do not enter logs or unencrypted artifacts. It must not be added implicitly because backup encryption exists.
+This change adds an export domain. The restore path continues to handle its existing fields. System sign-in credentials, device identity, pending OAuth challenges, temporary request data and global browser storage are outside the domain.
 
 ## Migration Path
 
@@ -116,6 +108,6 @@ When changing the backup format or flow, verify the affected boundaries:
 - Wrong-passphrase tests proving authentication fails, no partial plaintext preview is returned, no restore writes occur, and the error is neutral.
 - Tamper tests for changed `payload`, `tag`, `nonce`, `salt`, `algorithm`, `kdf`, `contentSchemaVersion`, and `aad`.
 - Legacy tests proving v1/v2/v3 unencrypted imports still work and plaintext v3 exports are marked unencrypted.
-- Static or integration checks proving backup files, logs, artifacts, dialog strings, and exceptions do not contain passphrases, OAuth tokens, cookies, authorization headers, raw credentials, or decrypted payload snippets.
+- Integration checks proving OAuth tokens, cookies and credentials appear only in authenticated encrypted payloads. Verify plaintext outputs, public previews, logs and exceptions omit secret contents and backup passphrases.
 - Picker/export tests proving plaintext schema v4 is never written to the destination before encryption succeeds.
 - Device performance tests for KDF latency, cancellation behavior, memory pressure, and repeated wrong-passphrase attempts.

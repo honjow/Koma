@@ -164,6 +164,13 @@ interface StoredOpdsCredential {
 
 export type RemoteServerCredentialKind = 'komga' | 'kavita' | 'webdav' | 'opds'
 
+export interface RemoteServerBackupCredentials {
+  komga?: KomgaServerRecord
+  kavita?: KavitaServerRecord
+  webdav?: WebDavServerRecord
+  opds?: OpdsServerRecord
+}
+
 interface RemoteServerEndpointIdentity {
   kind: RemoteServerCredentialKind
   endpointKey: string
@@ -454,6 +461,19 @@ export class RemoteServerStore {
     })
   }
 
+  /** Read the configured endpoints and their matching credentials for an
+   * encrypted backup. Legacy credentials are read without migrating storage. */
+  exportBackupCredentials(): Promise<RemoteServerBackupCredentials> {
+    return this.ordered(async (): Promise<RemoteServerBackupCredentials> => {
+      return {
+        komga: await this.readKomga(false),
+        kavita: await this.readKavita(false),
+        webdav: await this.readWebDav(false),
+        opds: await this.readOpds(false),
+      }
+    })
+  }
+
   async hasSavedConfiguration(kind: RemoteServerCredentialKind): Promise<boolean> {
     return this.ordered(async (): Promise<boolean> => {
       const store = await this.preferences()
@@ -474,7 +494,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<KomgaServerRecord | undefined> => this.readKomga())
   }
 
-  private async readKomga(): Promise<KomgaServerRecord | undefined> {
+  private async readKomga(migrateLegacy: boolean = true): Promise<KomgaServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(KOMGA_SERVER_KEY, '') as string
     if (serverPayload.length === 0) {
@@ -489,6 +509,7 @@ export class RemoteServerStore {
       KOMGA_CREDENTIAL_KEY,
       'komga',
       server.credentialRef,
+      migrateLegacy,
     )
     if (credentialPayload === undefined) {
       return { server }
@@ -554,7 +575,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<KavitaServerRecord | undefined> => this.readKavita())
   }
 
-  private async readKavita(): Promise<KavitaServerRecord | undefined> {
+  private async readKavita(migrateLegacy: boolean = true): Promise<KavitaServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(KAVITA_SERVER_KEY, '') as string
     if (serverPayload.length === 0) {
@@ -566,6 +587,7 @@ export class RemoteServerStore {
       KAVITA_CREDENTIAL_KEY,
       'kavita',
       server.credentialRef,
+      migrateLegacy,
     )
     if (credentialPayload === undefined) {
       return undefined
@@ -628,7 +650,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<WebDavServerRecord | undefined> => this.readWebDav())
   }
 
-  private async readWebDav(): Promise<WebDavServerRecord | undefined> {
+  private async readWebDav(migrateLegacy: boolean = true): Promise<WebDavServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(WEBDAV_SERVER_KEY, '') as string
     if (serverPayload.length === 0) {
@@ -643,6 +665,7 @@ export class RemoteServerStore {
       WEBDAV_CREDENTIAL_KEY,
       'webdav',
       server.credentialRef,
+      migrateLegacy,
     )
     if (credentialPayload === undefined) {
       return { server }
@@ -708,7 +731,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<OpdsServerRecord | undefined> => this.readOpds())
   }
 
-  private async readOpds(): Promise<OpdsServerRecord | undefined> {
+  private async readOpds(migrateLegacy: boolean = true): Promise<OpdsServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(OPDS_SERVER_KEY, '') as string
     if (serverPayload.length === 0) {
@@ -723,6 +746,7 @@ export class RemoteServerStore {
       OPDS_CREDENTIAL_KEY,
       'opds',
       server.credentialRef,
+      migrateLegacy,
     )
     if (credentialPayload === undefined) {
       return { server }
@@ -984,6 +1008,7 @@ export class RemoteServerStore {
     legacyKey: string,
     kind: RemoteServerCredentialKind,
     credentialRef: string,
+    migrateLegacy: boolean,
   ): Promise<string | undefined> {
     const secure = await this.readCredentialAssetPayload(kind, credentialRef)
     if (secure !== undefined) {
@@ -997,6 +1022,7 @@ export class RemoteServerStore {
     if (legacyCredential.credentialRef !== credentialRef) {
       return undefined
     }
+    if (!migrateLegacy) return legacyPayload
     try {
       await this.commitStoredState(store, kind, legacyKey, credentialRef, legacyPayload, [])
       console.info(`[RemoteServerStore] step=credential_migrated provider=${kind}`)

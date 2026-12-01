@@ -91,6 +91,22 @@ export class SourcePrivateSessionHost {
     return webToken ? JSON.stringify([sourceId, storageIdentity, 'web_token']) : JSON.stringify([sourceId, storageIdentity])
   }
 
+  /** Read only the committed value for an installed source. Do not start
+   * authentication or keep otherwise unused sessions resident after export. */
+  static async readBackupValue(sourceId: string, storageIdentity: string, webToken: boolean): Promise<string | undefined> {
+    const key = SourcePrivateSessionHost.storageKey(sourceId, storageIdentity, webToken)
+    const state = new PrivateState()
+    state.key = key
+    state.root = PRIVATE_PREFIX + await SourcePrivateSessionHost.hash(SourcePrivateSessionHost.bytes(key))
+    state.webToken = webToken
+    const read = async (): Promise<string | undefined> => {
+      await SourcePrivateSessionHost.load(state)
+      return state.value?.value
+    }
+    const current = SourcePrivateSessionHost.states.get(key)
+    return current === undefined ? await read() : await SourcePrivateSessionHost.locked(current, read)
+  }
+
   /** In-process cache fence. This exposes neither the private value nor its storage identifier. */
   static authenticationRevision(sourceId: string, packageIdentity: string): string {
     const key = JSON.stringify([sourceId, packageIdentity])

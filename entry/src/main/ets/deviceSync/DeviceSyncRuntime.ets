@@ -17,7 +17,7 @@ import { mergeSyncVectors, SyncEditKind, SyncGroup, SyncVersion } from './Device
 import { KomaDeviceSyncOwners, SyncShelfRemoval } from './DeviceSyncOwners'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import {
-  DeviceSyncStorage, SyncBlockedReading, SyncGroupState, SyncLocalDocument, SyncReadingRestoreCandidate,
+  DeviceSyncStorage, readSyncCredential, SyncBlockedReading, SyncGroupState, SyncLocalDocument, SyncReadingRestoreCandidate,
 } from './DeviceSyncStorage'
 import {
   syncBusinessKey, syncCatalogRecordKey, syncKey, syncKeyParts, syncReadingIdentity, syncReadingPosition, syncReadingRecent, syncSearchIdentity,
@@ -86,6 +86,11 @@ interface PendingReadingSync {
   observedActions: string[]
 }
 
+export interface WebDavBackupCredentials {
+  active?: SyncConnectionDraft
+  pending?: SyncConnectionDraft
+}
+
 class DeviceSyncRuntime {
   readonly view: DeviceSyncViewState = new DeviceSyncViewState()
   private context?: common.UIAbilityContext
@@ -111,6 +116,20 @@ class DeviceSyncRuntime {
   private recoveredOnForeground: boolean = false
   private libraryEdits: Promise<void> = Promise.resolve()
   private bookModeEdits: Promise<void> = Promise.resolve()
+
+  /** Capture saved connection drafts without reading any remote data or
+   * bringing device identity, cursors, or uncommitted edits into a backup. */
+  async exportBackupCredentials(context: common.UIAbilityContext): Promise<WebDavBackupCredentials> {
+    const storage = this.context?.filesDir === context.filesDir && this.storage !== undefined ?
+      this.storage : new DeviceSyncStorage(context.filesDir)
+    const state = storage.load()
+    const active = state.active?.credential
+    const pending = state.pendingConfiguration?.credential
+    return {
+      active: active === undefined ? undefined : await readSyncCredential(active),
+      pending: pending === undefined || pending === active ? undefined : await readSyncCredential(pending),
+    }
+  }
 
   async startup(context: common.UIAbilityContext, afterRecovery?: () => Promise<void>): Promise<void> {
     if (this.engine !== undefined) return

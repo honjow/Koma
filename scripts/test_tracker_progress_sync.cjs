@@ -84,7 +84,8 @@ async function runAssetTokenStorage() {
     util: { ...bindings['@kit.ArkTS'].util, generateRandomUUID: randomUUID },
   }
   modules.delete('model/TrackerModels')
-  const { AssetStoreTrackerCredentialSecretStore } = load('model/TrackerModels')
+  const { AssetStoreTrackerCredentialSecretStore, TrackerPreferencesStore,
+    TRACKER_PREFERENCES_STORE_NAME, TRACKER_ACCOUNTS_KEY } = load('model/TrackerModels')
   const store = new AssetStoreTrackerCredentialSecretStore()
   const ref = { providerId: 'anilist', accountKey: 'long-secret-test', secretKind: 'access_token' }
   const legacy = new Uint8Array([5, 1, 3])
@@ -98,8 +99,24 @@ async function runAssetTokenStorage() {
   assert.equal((await store.writeToken({ ...ref, secretBytes: long })).ok, true)
   assert.deepEqual([...await store.readToken(ref)], [...long])
   assert.equal(saved.size, 3)
+  const context = { filesDir: 'encrypted-tracker-backup-fixture' }
+  const prefs = await bindings['@kit.ArkData'].preferences.getPreferences(context, TRACKER_PREFERENCES_STORE_NAME)
+  await prefs.put(TRACKER_ACCOUNTS_KEY, JSON.stringify([{ providerId: ref.providerId, status: 'connected',
+    credentialAccountKey: ref.accountKey }]))
+  await store.writeToken({ ...ref, secretKind: 'refresh_token', secretBytes: Buffer.from('test-refresh-token') })
+  await store.writeToken({ ...ref, secretKind: 'oauth_code_verifier', secretBytes: Buffer.from('test-pending-verifier') })
+  const accounts = new TrackerPreferencesStore(context)
+  const projected = await accounts.exportBackupCredentials()
+  assert.equal(projected.accounts[0].accessToken, Buffer.from(long).toString('utf8'))
+  assert.equal(projected.accounts[0].refreshToken, 'test-refresh-token')
+  assert.doesNotMatch(JSON.stringify(projected), /test-pending-verifier/)
+  const savedChunk = [...saved].find(([, row]) => Buffer.from(row.get('ALIAS')).toString().endsWith('.1'))
+  saved.delete(savedChunk[0])
+  await assert.rejects(accounts.exportBackupCredentials(), /tracker_credential_read_failed/)
+  assert.equal(await store.readToken(ref), undefined)
   assert.equal((await store.deleteAccount(ref)).ok, true)
   assert.equal(saved.size, 0)
+  console.log('Encrypted backup reads saved tracker tokens and rejects incomplete secure payloads.')
 }
 async function runBangumiBrowserOAuth() {
   stores.clear()
@@ -579,5 +596,7 @@ async function run() {
   await runAssetTokenStorage()
   console.log('Host binding checks completed; live accounts and native NetworkKit transport remain unaccepted.')
 }
-const verify = process.argv.includes('--search-queries-only') ? runLongSearchQueries : run
+let verify = run
+if (process.argv.includes('--search-queries-only')) verify = runLongSearchQueries
+if (process.argv.includes('--asset-storage-only')) verify = runAssetTokenStorage
 verify().catch(error => { console.error(error); process.exitCode = 1 })

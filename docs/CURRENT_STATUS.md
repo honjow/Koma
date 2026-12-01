@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T01:14:51+08:00",
+  "updatedAt": "2026-12-02T02:30:38+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,29 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "ENCRYPTED_BACKUP_SENSITIVE_DATA",
+      "number": 394,
+      "title": "新建加密备份包含应用保存的凭据",
+      "kind": "done",
+      "owner": "Koma 备份",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户明确要求清点敏感数据、纳入加密备份并测试，本轮不处理恢复或 WebDAV 凭据覆盖。",
+      "updatedAt": "2026-12-02T02:30:38+08:00",
+      "status": "237 通过两种加密导出和普通文件对照",
+      "result": "237 从设置创建应用内 39 MB 加密备份，解密核对 Torii、WebDAV、追踪与书源会话。对照同机普通备份，未出现核验的 14 个凭据值。用临时 OpenAI 兼容配置直接保存加密文件，解密读出的测试 Key 与输入一致。两份加密文件均拒绝错误口令。其他远程服务使用本机测试凭据验证。",
+      "relatedItems": ["BACKUP_WORKFLOW_REDESIGN"],
+      "evidence": [
+        ".hvigor/outputs/sensitive-backup-20261202/device237-credential-check.json",
+        ".hvigor/outputs/sensitive-backup-20261202/device237-model-key-check.json",
+        ".hvigor/outputs/sensitive-backup-20261202/backup-regression.log",
+        ".hvigor/outputs/sensitive-backup-20261202/tracker-asset.log",
+        ".hvigor/outputs/sensitive-backup-20261202/source-current.log",
+        ".hvigor/outputs/sensitive-backup-20261202/source-baseline.log",
+        ".hvigor/outputs/sensitive-backup-20261202/build.log"
+      ]
+    },
     {
       "id": "READER_SETTINGS_MISSING_OPTIONS",
       "number": 393,
@@ -14613,6 +14636,30 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "encrypted-backup-sensitive-export-device237-20261202",
+      "at": "2026-12-02T02:30:38+08:00",
+      "itemId": "ENCRYPTED_BACKUP_SENSITIVE_DATA",
+      "kind": "verification",
+      "title": "237 真机核对加密备份内容与普通备份",
+      "detail": "197 被另一项真机测试占用，使用同样已授权的 237 和开发签名候选 1.7.1 / 32。应用内加密备份与直接保存加密文件均通过解密核对，本机只保留脱敏计数与比较结果。普通备份不含核对过的 14 个值，直接加密文件中的临时模型 Key 与输入一致。临时模型、测试备份及外部副本均已清理，原备份记录读回仍在，237 保留候选包并恢复休眠、10 秒超时，租约已释放。",
+      "evidence": [
+        ".hvigor/outputs/sensitive-backup-20261202/device237-credential-check.json",
+        ".hvigor/outputs/sensitive-backup-20261202/device237-model-key-check.json",
+        ".hvigor/outputs/sensitive-backup-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-export/encrypted-create/run-metadata.json",
+        ".hvigor/outputs/sensitive-backup-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-export/save-direct-encrypted-file/run-metadata.json",
+        ".hvigor/outputs/sensitive-backup-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-export/restore-after-encrypted-export/run-metadata.json"
+      ]
+    },
+    {
+      "id": "encrypted-backup-sensitive-payload-20261202",
+      "at": "2026-12-02T02:12:11+08:00",
+      "itemId": "ENCRYPTED_BACKUP_SENSITIVE_DATA",
+      "kind": "verification",
+      "title": "本机解密核对两条加密导出及明文边界",
+      "detail": "应用内和直接存文件都以测试凭据新建加密备份，正确口令逐域核对，错误口令被拒绝。普通导出与后台模板没有读取敏感存储。书源增加私有凭据和授权站点 Cookie 断言，完整回归的 6 个失败在原实现也可复现。追踪安全存储专项通过。",
+      "evidence": ".hvigor/outputs/sensitive-backup-20261202"
+    },
     {
       "id": "reader-settings-missing-options-device237-20261202",
       "at": "2026-12-02T01:14:51+08:00",

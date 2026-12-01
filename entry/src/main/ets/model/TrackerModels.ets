@@ -82,6 +82,18 @@ export interface TrackerAccount {
   statusReason?: string
 }
 
+export interface TrackerBackupAccount {
+  account: TrackerAccount
+  accessToken?: string
+  refreshToken?: string
+  bangumiOAuth?: string
+}
+
+export interface TrackerBackupCredentials {
+  accounts: TrackerBackupAccount[]
+  providerOAuthConfigs: TrackerProviderOAuthConfig[]
+}
+
 export interface TrackerCredentialAccountRef {
   providerId: TrackerProviderId
   accountKey: string
@@ -918,31 +930,43 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
 
   async readToken(ref: TrackerCredentialSecretRef): Promise<Uint8Array | undefined> {
     try {
-      const root = await this.readAsset(trackerAssetQuery(ref))
-      const first = root?.get(asset.Tag.SECRET) as Uint8Array | undefined
-      const metadata = root?.get(asset.Tag.DATA_LABEL_CRITICAL_4) as Uint8Array | undefined
-      if (first === undefined || metadata === undefined) return first
-
-      const fields = decodeTrackerSecretBytes(metadata).split(':')
-      const partCount = Number(fields[1])
-      if (first.length !== TRACKER_ASSET_SECRET_LIMIT || !Number.isInteger(partCount) || partCount < 2 ||
-        partCount > 64 || !/^[0-9a-f-]{36}$/i.test(fields[0])) return undefined
-      const result = new Uint8Array(partCount * TRACKER_ASSET_SECRET_LIMIT)
-      result.set(first)
-      let offset = first.length
-      for (let part = 1; part < partCount; part++) {
-        const row = await this.readAsset(trackerAssetQuery(ref, `.${fields[0]}.${part}`))
-        const bytes = row?.get(asset.Tag.SECRET) as Uint8Array | undefined
-        if (bytes === undefined || (part < partCount - 1 && bytes.length !== TRACKER_ASSET_SECRET_LIMIT)) {
-          return undefined
-        }
-        result.set(bytes, offset)
-        offset += bytes.length
-      }
-      return result.slice(0, offset)
+      return await this.readSavedToken(ref)
     } catch (_) {
       return undefined
     }
+  }
+
+  /** A missing token is normal across providers. Fail the encrypted export if
+   * secure storage is unavailable or a committed token is incomplete. */
+  async readSavedToken(ref: TrackerCredentialSecretRef): Promise<Uint8Array | undefined> {
+    let root: asset.AssetMap | undefined
+    try {
+      root = await this.readAsset(trackerAssetQuery(ref))
+    } catch (error) {
+      if (trackerCredentialErrorCode(error as BusinessError) === 'not_found') return undefined
+      throw new Error('tracker_credential_read_failed')
+    }
+    if (root === undefined) return undefined
+    const first = root.get(asset.Tag.SECRET) as Uint8Array | undefined
+    const metadata = root.get(asset.Tag.DATA_LABEL_CRITICAL_4) as Uint8Array | undefined
+    if (first === undefined || first.length === 0) throw new Error('tracker_credential_read_failed')
+    if (metadata === undefined) return first
+    const fields = decodeTrackerSecretBytes(metadata).split(':')
+    const partCount = Number(fields[1])
+    if (first.length !== TRACKER_ASSET_SECRET_LIMIT || !Number.isInteger(partCount) || partCount < 2 ||
+      partCount > 64 || !/^[0-9a-f-]{36}$/i.test(fields[0])) throw new Error('tracker_credential_read_failed')
+    const result = new Uint8Array(partCount * TRACKER_ASSET_SECRET_LIMIT)
+    result.set(first)
+    let offset = first.length
+    for (let part = 1; part < partCount; part++) {
+      const row = await this.readAsset(trackerAssetQuery(ref, `.${fields[0]}.${part}`))
+      const bytes = row?.get(asset.Tag.SECRET) as Uint8Array | undefined
+      if (bytes === undefined || bytes.length === 0 || bytes.length > TRACKER_ASSET_SECRET_LIMIT ||
+        (part < partCount - 1 && bytes.length !== TRACKER_ASSET_SECRET_LIMIT)) throw new Error('tracker_credential_read_failed')
+      result.set(bytes, offset)
+      offset += bytes.length
+    }
+    return result.slice(0, offset)
   }
 
   private async readAsset(query: asset.AssetMap): Promise<asset.AssetMap | undefined> {
@@ -1040,6 +1064,28 @@ export class TrackerPreferencesStore {
 
   async load(): Promise<TrackerPreferences> {
     return this.write(() => this.loadCurrent())
+  }
+
+  exportBackupCredentials(): Promise<TrackerBackupCredentials> {
+    return this.write(async (): Promise<TrackerBackupCredentials> => {
+      const store = await this.preferences()
+      const secrets = new AssetStoreTrackerCredentialSecretStore()
+      const rows = this.parseAccounts(await store.get(TRACKER_ACCOUNTS_KEY, '[]') as string)
+      const accounts: TrackerBackupAccount[] = []
+      for (const row of rows) {
+        const account = normalizeTrackerAccount(row, true)
+        const accountKey = account?.credentialAccountKey
+        if (account === undefined || accountKey === undefined || accountKey.length === 0) continue
+        const read = async (secretKind: TrackerCredentialSecretKind): Promise<string | undefined> => {
+          const bytes = await secrets.readSavedToken({ providerId: account.providerId, accountKey, secretKind })
+          return bytes === undefined ? undefined : decodeTrackerSecretBytes(bytes)
+        }
+        accounts.push({ account, accessToken: await read('access_token'), refreshToken: await read('refresh_token'),
+          bangumiOAuth: await read('bangumi_oauth') })
+      }
+      const configs = await store.get(TRACKER_PROVIDER_OAUTH_CONFIGS_KEY, '[]') as string
+      return { accounts, providerOAuthConfigs: normalizeTrackerProviderOAuthConfigs(this.parseProviderOAuthConfigs(configs)) }
+    })
   }
 
   private async loadCurrent(): Promise<TrackerPreferences> {

@@ -143,6 +143,14 @@ function emptyStatus(sourceId: string): SourceWebSessionStatus {
 // Keep grants per exact origin; legacy persisted records already carry the origin.
 function sourceSessionKey(sourceId: string, origin: string): string { return JSON.stringify([sourceId, origin]) }
 
+export interface SourceWebBackupSession {
+  sourceId: string
+  origin: string
+  url: string
+  userAgent: string
+  cookie: string
+}
+
 export class SourceWebSessionStore {
   private sessions: Map<string, SourceWebSession> = new Map<string, SourceWebSession>()
   private pending: Map<string, SourceWebSession> = new Map<string, SourceWebSession>()
@@ -152,6 +160,31 @@ export class SourceWebSessionStore {
   private nextAuthorizationRevision: number = 0
   private registry?: SourceRuntimeRegistry
   private storagePath: string = ''
+
+  /** The browser jar stays private. Snapshot only first-party cookies for a
+   * saved grant whose installed source still owns that exact origin. */
+  exportBackupSessions(): SourceWebBackupSession[] {
+    const sessions: SourceWebBackupSession[] = []
+    this.persisted.forEach((record: PersistedWebSession): void => {
+      const entry = this.registry?.lookup(record.sourceId).entry
+      if (entry === undefined || sourceSessionStorageIdentity(entry) !== record.packageIdentity ||
+        !(entry.webSessionOrigins ?? []).includes(record.origin)) return
+      const urls = new Set<string>([record.origin + '/'])
+      const auth = entry.authentication
+      if (auth !== undefined) {
+        for (const target of auth.loginUrls ?? [auth.loginUrl]) {
+          if (sourceWebOrigin(target) === record.origin) urls.add(target)
+        }
+      }
+      for (const target of urls) {
+        const cookie = readSourceWebCookies(target)
+        if (cookie.length === 0 || /[\r\n]/.test(cookie)) continue
+        sessions.push({ sourceId: record.sourceId, origin: record.origin, url: target,
+          userAgent: record.userAgent, cookie })
+      }
+    })
+    return sessions
+  }
 
   configure(context: common.Context, registry: SourceRuntimeRegistry): void {
     this.registry = registry
