@@ -1,5 +1,5 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
-import { MangaDetailTransitionCoordinator, MANGA_DETAIL_ROOT_ID } from '../navigation/MangaDetailTransitionCoordinator'
+import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
@@ -5781,7 +5781,15 @@ struct Index {
                   },
                 })
               }
-              }.width('100%').height('100%')
+              }
+              .width('100%').height('100%')
+              .id(MANGA_DETAIL_MODERN_SHELF_SURFACE_ID)
+              .scale({
+                x: this.detailTransition.seamlessSourceScale(MANGA_DETAIL_MODERN_SHELF_SURFACE_ID),
+                y: this.detailTransition.seamlessSourceScale(MANGA_DETAIL_MODERN_SHELF_SURFACE_ID),
+                centerX: '50%', centerY: '50%',
+              })
+              .brightness(this.detailTransition.seamlessSourceBrightness(MANGA_DETAIL_MODERN_SHELF_SURFACE_ID))
             }.tabBar(this.TabIcon(tabLabel(TabIndex.LIBRARY), TabIndex.LIBRARY))
 
             TabContent() {
