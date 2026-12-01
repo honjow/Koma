@@ -31,10 +31,16 @@ function loadSearchText() {
   vm.runInNewContext(compile(fs.readFileSync(path.join(root, 'model/CrossSearchText.ets'), 'utf8')), { exports })
   return exports
 }
+const searchText = loadSearchText()
+const matchMode = {}
+vm.runInNewContext(compile(fs.readFileSync(path.join(root, 'model/SearchMatchMode.ets'), 'utf8')), {
+  exports: matchMode, require: () => searchText,
+})
 const sectionExports = {}
 vm.runInNewContext(compile(normalizer.getText(tree) + '\nexport class Subject {' + members.join('\n') + '}'), {
   exports: sectionExports, SOURCE_PAGE_SIZE: 20,
-  normalizeSearchText: loadSearchText().normalizeSearchText,
+  normalizeSearchText: searchText.normalizeSearchText,
+  DEFAULT_SEARCH_MATCH_MODE: matchMode.DEFAULT_SEARCH_MATCH_MODE, searchTitleMatcher: matchMode.searchTitleMatcher,
   AppStrings: { get: key => key === 'kavita_series_pages_progress' ? '%s/%s' : key },
   safeSearchDiagnostic: error => ({ code: error.message, userText: error.message }),
   searchStateUserText: (_state, code) => code,

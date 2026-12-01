@@ -25,20 +25,8 @@ export function searchMatchModeLabelKey(mode: SearchMatchMode): string {
   return 'search_match_loose'
 }
 
-/** Loose keeps today's behaviour so an existing user sees no change on upgrade. */
-export function searchMatchModeFilters(mode: SearchMatchMode): boolean {
-  return mode !== 'loose'
-}
-
-/** Drops spaces so "海贼 王" and "海贼王" compare equal. */
-function compactSearchText(value: string): string {
-  return normalizeSearchText(value).replace(/ /g, '')
-}
-
-function searchQueryTokens(query: string): string[] {
-  const normalized = normalizeSearchText(query)
-  if (normalized.length === 0) return []
-  return normalized.split(' ').filter((token: string): boolean => token.length > 0)
+function normalizeTitleMatchText(value: string): string {
+  return normalizeSearchText(value.replace(/[\p{P}\p{Z}\s]+/gu, ' '))
 }
 
 /**
@@ -46,25 +34,17 @@ function searchQueryTokens(query: string): string[] {
  * Exact: the title, ignoring case/punctuation/spacing, equals the query.
  * Loose: everything a source returned.
  */
-export function searchTitleMatchesMode(mode: SearchMatchMode, title: string, query: string): boolean {
-  if (mode === 'loose') return true
-  const normalizedTitle = normalizeSearchText(title)
+export function searchTitleMatcher(mode: SearchMatchMode, query: string): (title: string) => boolean {
+  if (mode === 'loose') return (_title: string): boolean => true
+  const normalizedQuery = normalizeTitleMatchText(query)
+  if (normalizedQuery.length === 0) return (_title: string): boolean => false
   if (mode === 'exact') {
-    return normalizedTitle.length > 0 && compactSearchText(title) === compactSearchText(query)
+    const compactQuery = normalizedQuery.replace(/ /g, '')
+    return (title: string): boolean => normalizeTitleMatchText(title).replace(/ /g, '') === compactQuery
   }
-  const tokens = searchQueryTokens(query)
-  if (tokens.length === 0) return true
-  if (normalizedTitle.length === 0) return false
-  const titleCompact = compactSearchText(title)
-  const titleTokens = normalizedTitle.split(' ')
-  return tokens.every((token: string): boolean => {
-    // CJK titles are a single token, so substring containment is the useful test.
-    if (titleCompact.includes(token)) return true
-    return titleTokens.some((candidate: string): boolean => candidate.includes(token))
-  })
-}
-
-/** True when the mode would drop a title the source returned. */
-export function searchModeDropsTitle(mode: SearchMatchMode, title: string, query: string): boolean {
-  return searchMatchModeFilters(mode) && !searchTitleMatchesMode(mode, title, query)
+  const tokens = normalizedQuery.split(' ')
+  return (title: string): boolean => {
+    const compactTitle = normalizeTitleMatchText(title).replace(/ /g, '')
+    return tokens.every((token: string): boolean => compactTitle.includes(token))
+  }
 }

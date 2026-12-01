@@ -16,11 +16,12 @@ const { SourceRuntimeError } = moduleFrom('model/SourceRuntimeError', () => ({
   AppStrings: { get: key => key, format: (_key, text, status) => `${text}:${status}` },
 }))
 const { sourceFiltersForQuery } = moduleFrom('model/SourceModels', () => ({ AppStrings: { get: key => key } }))
+const { DEFAULT_SEARCH_MATCH_MODE, searchTitleMatcher } = moduleFrom('model/SearchMatchMode', () => moduleFrom('model/CrossSearchText'))
 const ast = ts.createSourceFile('vm.ts', read('viewmodel/BrowseViewModel'), ts.ScriptTarget.Latest, true)
 const owner = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'BrowseViewModel')
 const methods = ['authenticationRequest', 'challengeGate', 'clearWebChallenge', 'claimWebChallenge', 'canRetryWebChallenge', 'cancelWebChallenge',
   'completeWebChallenge', 'challengeFingerprint', 'webChallengeGuard', 'publishWebChallenge',
-  'searchResultFingerprint', 'hasActiveSearch', 'submitSearch', 'runSearch', 'clearSearch', 'loadMoreSearch', 'retrySearchPage', 'retryBrowseFailure', 'beginBrowseLoad',
+  'searchResultFingerprint', 'searchPageTitleFilter', 'hasActiveSearch', 'submitSearch', 'runSearch', 'clearSearch', 'loadMoreSearch', 'retrySearchPage', 'retryBrowseFailure', 'beginBrowseLoad',
   'failBrowseLoad', 'loadMoreBrowse', 'selectBrowseListing', 'selectBrowseHome', 'loadBrowseHome', 'setSelectedSource',
   'selectBrowseDestination', 'browseDestinationCacheKey', 'rememberBrowseDestination',
   'sourceSupportsOperation', 'clearBrowseContent', 'clearBrowseListing', 'hasBrowseContent', 'resolveBrowseLoad',
@@ -41,14 +42,15 @@ function fixture() {
   new Function('exports', 'SourceRuntimeError', 'SourceAuthenticationRequest', 'appSourceSettingsStore', 'safeSearchDiagnostic',
     'safeSourceBrowseErrorText', 'BrowseLoadIntent', 'BrowseContentState', 'appendUniqueSourceManga',
     'sourceFiltersForQuery', 'appSourceFilterPreferencesStore', 'sourceWebPackageIdentity', 'appSourceWebSessionStore',
-    'SourcePrivateSessionHost', 'BROWSE_DESTINATION_CACHE_LIMIT', 'sourceRuntimeLocale', 'sourceRuntimeLocaleRevision', compile(source))(
+    'SourcePrivateSessionHost', 'BROWSE_DESTINATION_CACHE_LIMIT', 'sourceRuntimeLocale', 'sourceRuntimeLocaleRevision',
+    'searchTitleMatcher', compile(source))(
     exports, SourceRuntimeError, SourceAuthenticationRequest, { revisionForSource: () => revision }, error => ({ userText: error.userText }),
     error => error.userText, intents, { CONTENT: 'content', LOADING: 'loading', ERROR: 'error', EMPTY: 'empty', UNRESOLVED: 'unresolved' }, (a,b) => a.concat(b),
     sourceFiltersForQuery, {
       loadForSource: (id, kind) => { preferenceReads.push([id, kind]); return kind === 'search' ? savedSearchFilters : {} },
       saveForSource: (...args) => preferenceWrites.push(args),
     }, () => 'test-package', { status: () => ({ sessionId: '' }) },
-    { authenticationRevision: () => String(sessionRevision) }, 12, () => 'fixture-locale', () => 'fixture-locale')
+    { authenticationRevision: () => String(sessionRevision) }, 12, () => 'fixture-locale', () => 'fixture-locale', searchTitleMatcher)
   const model = new exports.Model(), calls = [], replies = []
   const sourceSummary = { sourceId: 'test', version: '1', wasmByteCount: 12, webSessionOrigins: ['https://test.invalid'], capabilities: ['home'] }
   Object.assign(model, { selectedSource: sourceSummary, registry: { lookup: () => ({ ok: true, entry }) },
@@ -58,7 +60,7 @@ function fixture() {
     browseAuthenticationGate: new SourceWebChallengeGate(), searchAuthenticationGate: new SourceWebChallengeGate(),
     browseAuthentication: null, searchAuthentication: null,
     browseDestinationCache: new Map(), browseCacheContext: '',
-    browseRequestId: 1, searchRequestId: 1, selectedListingId: 'popular', searchQuery: '',
+    browseRequestId: 1, searchRequestId: 1, selectedListingId: 'popular', searchQuery: '', searchMatchMode: DEFAULT_SEARCH_MATCH_MODE,
     browseFilterValues: {}, searchFilterValues: {}, filters: [], persistSearchFilters: true,
     filterDataRevision: 0, browsePage: 1, searchPage: 1,
     browseNextCursor: '', searchNextCursor: '', searchResults: [], hasMoreSearch: false,
@@ -1044,7 +1046,8 @@ const crossMethods = ['search','cancelPendingSearch','cancelWebChallenges','clai
 const pageAst = ts.createSourceFile('page.ts', read('pages/SearchPage').replace('struct SearchPage', 'class SearchPage'), ts.ScriptTarget.Latest, true)
 const pageOwner = pageAst.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'SearchPage')
 const pageMethods = ['authenticateSection','ownsRoute','runSearch','prepareSearchResults','hasMeaningfulSearchQuery','effectiveSourceFilter',
-  'libraryQueryActive','invalidateWebChallenges','cancelCurrentWebSession',
+  'loadMatchMode','consumeChromeQuery','handleSearchSubmit','runImmediateQuery',
+  'libraryQueryActive','invalidateWebChallenges','cancelCurrentWebSession','cancelPresentedWebChallenge',
   'handleWebChallenges','closeWebChallenge','completeWebChallenge','finishWebChallengeDismiss']
 const classText = (owner, ast, names) => `export class Owner { ${names.map(name => owner.members.find(n => n.name?.text === name).getText(ast)).join('\n')} }`
 function deferredSearchReply() {
@@ -1066,12 +1069,12 @@ function crossWebFixture(ids) {
   new Function('exports','SourceWebChallengeGate','SourceRuntimeError','appSourceRuntimeRegistry','appSourceSettingsStore',
     'DiagnosticLogger','AppStrings','safeSearchDiagnostic','searchStateUserText','SOURCE_PAGE_SIZE','isCrossSearchQueryMeaningful',
     'newSourceRuntimeOperationGuardId','clearSourceRejectedRequest','selectSourceRejectedRequest',
-    'parseLibrarySearchQuery',
+    'parseLibrarySearchQuery','DEFAULT_SEARCH_MATCH_MODE',
     compile(classText(crossOwner,crossAst,crossMethods)))(exports,SourceWebChallengeGate,SourceRuntimeError,registry,
     {revisionForSource:id=>revisions.get(id)},
     {begin:()=>({finish(){},fail(){}}),info(){},error(){}},{get:key=>key},
     error=>({code:error.diagnostic?.code??'unknown',userText:error.userText??'failed'}),()=>'',20,q=>q.length>0,
-    ()=>`search-${++guardSequence}`,()=>{},()=>{},moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery)
+    ()=>`search-${++guardSequence}`,()=>{},()=>{},moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE)
   const service=new exports.Owner(), replies=new Map(), calls=[]
   Object.assign(service,{pagedSearchRuns:[],webChallengeGates:new Map(),webChallengeHandles:new Map(),sortSearchResultItems:(_q,items)=>items,
     sourceViewModel:{searchSource:async(source,query,page,cursor,active,handle)=>{
@@ -1093,14 +1096,32 @@ function crossWebFixture(ids) {
       {view:{connected:false,selected:[]}})
   const page=new pageExports.Owner()
   Object.assign(page,{service,routeEpoch:1,routeActive:true,chrome:{visible:true},searchSerial:0,sections:[],
-    sourceFilter:'source',resultsQuery:'',resultsSourceFilter:'source',webChallengeEpoch:0,webChallengeRetrySerial:0,
+    automaticallyOpenWebChallenge:true,
+    sourceFilter:'source',matchMode:DEFAULT_SEARCH_MATCH_MODE,resultsQuery:'',resultsSourceFilter:'source',webChallengeEpoch:0,webChallengeRetrySerial:0,
     webChallengeRetryPending:false,webChallengeClosing:false,webChallengeShown:false,webChallengeParams:{url:'',title:''},
-    recordHistory(){}})
+    recordHistory(){}, onMigrationShelfResults(){ return undefined }})
   return {page,service,calls,revisions,entries,sources,
     reply:(id,query,...values)=>replies.set(id+'|'+query,values),
     ready:id=>({manga:[{id,sourceId:id,title:id}],hasNextPage:false}),
     section:id=>page.sections.find(s=>s.id==='wasm:'+id)}
 }
+
+test('a prefilled query waits for the saved title mode before making its first provider request', async () => {
+  const f = crossWebFixture(['one'])
+  const preference = deferredSearchReply()
+  Object.assign(f.page, { historyStore: { loadMatchMode: () => preference.promise },
+    sourceFilterLoaded: true, matchModeLoaded: false, matchModeMutationEpoch: 0,
+    handledQueryChangeSeq: 0, handledQuerySubmitSeq: 0 })
+  Object.assign(f.page.chrome, { query: 'One', queryChangeSeq: 0, querySubmitSeq: 1 })
+  f.reply('one', 'One', f.ready('one'))
+  f.page.loadMatchMode()
+  f.page.consumeChromeQuery()
+  assert.equal(f.calls.length, 0)
+  preference.resolve('exact')
+  await untilSearch(() => f.section('one')?.state === 'ready')
+  assert.deepEqual(f.calls.map(call => call[1]), ['One'])
+  assert.equal(f.page.resultsMatchMode, 'exact')
+})
 
 test('global explicit login recovers only its source and canceled forms cannot replay', async () => {
   const f = crossWebFixture(['one', 'two'])

@@ -53,7 +53,7 @@ const books = [
   { ...docs[1], sourceKey: 'source:b', sourceNames: ['另一源'], tags: ['恐怖'], unreadCount: 0 },
   { ...docs[2], sourceKey: 'source:a', sourceNames: ['漫画160'], tags: ['热血', '恐怖'], unreadCount: 2 },
 ]
-const queryBooks = (query, source) => plain(searchLocalLibraryTask(plain(books), query, '%s / %s', source)).map(x => x.comicId)
+const queryBooks = (query, source, mode) => plain(searchLocalLibraryTask(plain(books), query, '%s / %s', source, mode)).map(x => x.comicId)
 assert.deepEqual(queryBooks('', { key: 'source:a', name: '卸载后仍保留的来源名' }), ['old', 'new'])
 assert.deepEqual(queryBooks('alpha', { key: 'source:b', name: '另一源' }), [])
 assert.deepEqual(queryBooks('source:"漫画160" author:Alice'), ['new'])
@@ -63,6 +63,15 @@ assert.deepEqual(queryBooks('(title:Alpha || author:nobody) && -tag:恐怖'), ['
 assert.deepEqual(queryBooks('tag:恐怖 || title:Alpha author:Alice'), ['old', 'new', 'chapter'])
 assert.deepEqual(queryBooks('unread=0'), ['chapter'])
 assert.deepEqual(queryBooks('total>=2 read=0'), ['old'])
+assert.deepEqual(queryBooks('title:Alpha || title:Beta', undefined, 'exact'), ['old', 'new', 'chapter'])
+assert.deepEqual(queryBooks('author:Alice || -title:Alpha', undefined, 'strict'), ['new', 'chapter'])
+const { searchTitleMatcher, DEFAULT_SEARCH_MATCH_MODE } = load('SearchMatchMode')
+assert.equal(searchTitleMatcher('exact', '海贼　王')('海贼、王'), true)
+const { onlineWorkMatchScore } = load('SourceWorkOnlineComparison')
+assert.equal(onlineWorkMatchScore('Example Series (Main Story)', 'Example Series (Side Story)'), 0)
+assert.equal(onlineWorkMatchScore('Example Series Vol. 1', 'Example Series Ch. 1'), 0)
+assert.equal(onlineWorkMatchScore('Example Series 1', 'Example Series 2'), 0)
+assert.equal(onlineWorkMatchScore('Example Series', 'Example-Series'), 1)
 const { parseLibrarySearchQuery } = load('LibrarySearchQuery')
 assert.equal(parseLibrarySearchQuery('one-piece').libraryOnly, false)
 assert.equal(parseLibrarySearchQuery('https://example.test').libraryOnly, false)
@@ -93,6 +102,8 @@ assert.equal(source.getData(2), statusRow)
 assert.equal(statusRow.section.state, 'failed')
 source.update([ready, empty], true)
 assert.deepEqual(visible, ['a:header', 'a:results'])
+source.update([{ ...empty, hasMore: true }], true)
+assert.deepEqual(visible, ['b:header'])
 source.update([section('local', 'failed'), section('remote', 'timeout'), empty], true)
 assert.deepEqual(visible, ['local:status', 'remote:status'])
 source.update([empty, ready], false)
@@ -178,7 +189,7 @@ async function historyScope() {
   const code = ts.transpileModule('export class Subject {' + methods.join('\n') + '}', { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
   } }).outputText
-  vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery,
+  vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,
     DiagnosticLogger: { info() {}, error() {}, begin: () => ({ finish() {}, fail() {} }) },
     safeSearchDiagnostic: error => ({ code: 'timeout', userText: error.message }),

@@ -78,23 +78,34 @@ test('filter-only search uses search scope through first-page retry and cursor c
   const ast = ts.createSourceFile('model.ts', src, ts.ScriptTarget.Latest, true)
   const model = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'BrowseViewModel')
   const methods = ['hasActiveSearch', 'runSearch', 'retrySearchPage', 'loadMoreSearch', 'searchSource',
-    'clearSearch', 'filterValuesForQuery']
+    'clearSearch', 'filterValuesForQuery', 'searchPageTitleFilter']
   const body = methods.map(name => model.members.find(node => node.name?.text === name).getText(ast))
     .join('\n').replace(/@Computed\s*/g, '')
   const output = ts.transpileModule(`export class Model { ${body} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const exports = {}
+  const matchModePath = path.join(__dirname, '../entry/src/main/ets/model/SearchMatchMode.ets')
+  const matchModeJs = ts.transpileModule(fs.readFileSync(matchModePath, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const matching = {}
+  const textJs = ts.transpileModule(fs.readFileSync(path.join(path.dirname(matchModePath), 'CrossSearchText.ets'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const searchText = {}
+  new Function('exports', textJs)(searchText)
+  new Function('exports', 'require', matchModeJs)(matching, () => searchText)
   class SourceRuntimeError extends Error {}
   new Function('exports', 'appSourceSettingsStore', 'sourceFiltersForQuery', 'safeSearchDiagnostic',
-    'SourceRuntimeError', 'appendUniqueSourceManga', 'SOURCE_OPERATION_PAGE_SIZE', output)(
+    'SourceRuntimeError', 'appendUniqueSourceManga', 'SOURCE_OPERATION_PAGE_SIZE', 'searchTitleMatcher', output)(
     exports, { revisionForSource: () => 'current' },
     (rows, query, emptySearch) => rows.filter(filter => filter.scope === (query || emptySearch ? 'search' : 'browse')),
-    error => ({ userText: error.message }), SourceRuntimeError, (left, right) => [...left, ...right], 20)
+    error => ({ userText: error.message }), SourceRuntimeError, (left, right) => [...left, ...right], 20, matching.searchTitleMatcher)
   const source = { sourceId: 'source' }, entry = {}, calls = []
   const vm = Object.assign(new exports.Model(), {
     selectedSource: source, registry: { lookup: () => ({ entry }) },
-    searchQuery: '', searchRequestId: 0, searchResults: [], useSearchForFilters: true,
+    searchQuery: '', searchRequestId: 0, searchResults: [], useSearchForFilters: true, searchMatchMode: 'loose',
     searchFilterValues: { genre: 'mystery', feed: 'old' },
     filters: [{ id: 'genre', scope: 'search', type: 'select' }, { id: 'feed', scope: 'browse', type: 'select' }],
     filterRequestKey: filter => filter.id, clearWebChallenge: () => {}, webChallengeGuard: () => () => true,
@@ -120,6 +131,18 @@ test('filter-only search uses search scope through first-page retry and cursor c
   await vm.runSearch(source, '', false, undefined, true)
   assert.equal(vm.hasActiveSearch, false)
   assert.equal(calls.length, 3)
+
+  vm.searchMatchMode = 'exact'
+  const requests = []
+  vm.runSourceOperation = async (_id, _operation, args) => {
+    requests.push([args.query, args.page.cursor])
+    const page = requests.length
+    return { manga: [{ id: String(page), title: page === 3 ? 'Alpha' : 'Alpha Deluxe' }],
+      hasNextPage: page < 3, nextCursor: String(page) }
+  }
+  await vm.runSearch(source, 'Alpha')
+  assert.deepEqual(requests, [['Alpha', ''], ['Alpha', '1'], ['Alpha', '2']])
+  assert.deepEqual(vm.searchResults.map(item => item.id), ['3'])
 })
 
 test('a listing can omit filters without changing the saved values or other listings', async () => {

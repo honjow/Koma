@@ -1,7 +1,7 @@
 import { CrossSearchResultItem, CrossSearchSection } from './CrossSearchService'
 import { searchWorkKey } from './SearchWorkKey'
 import { SourceWorkCandidate } from './SourceWorkComparison'
-import { migrationComparisonTitle, migrationTitleSimilarity } from './MangaMigrationMatching'
+import { migrationTitleSimilarity } from './MangaMigrationMatching'
 
 const MAX_ONLINE_SOURCE_WORK_CANDIDATES: number = 5
 export const ONLINE_COMPARE_HIGH_CONFIDENCE_SCORE: number = 0.8
@@ -16,12 +16,16 @@ export function onlineComparisonItemKey(item: CrossSearchResultItem): string {
   return `${sourceId}\u0000${mangaId}`
 }
 
-/** Volume/part qualifiers must agree before a fuzzy title can be accepted. */
-export function onlineVolumeKey(title: string): string {
-  const match = title.toLocaleLowerCase().match(
-    /(?:vol(?:ume)?\.?|part|ch(?:apter)?\.?)\s*(\d+)|第\s*(\d+)\s*[卷話话]|卷\s*(\d+)/i)
-  if (match === null) return ''
-  return match[1] ?? match[2] ?? match[3] ?? ''
+/** Preserve qualifiers that distinguish works even when their main titles are close. */
+function onlineTitleQualifiers(title: string): string {
+  const lower = title.toLocaleLowerCase()
+  const groups = lower.match(/[(\[{（【［][^\)\]\}）】］]+[)\]}）】］]/g) ?? []
+  const numbered = lower.match(/[0-9０-９]+/g) ?? []
+  const kind = lower.match(/\b(vol(?:ume)?|part|ch(?:apter)?)\.?\s*\d|(?:第\s*\d+\s*)?([卷部章話话])/i)
+  const marker = kind?.[1] ?? kind?.[2] ?? ''
+  const unit = marker === '卷' || marker.startsWith('vol') ? 'volume' :
+    marker === '部' || marker === 'part' ? 'part' : marker.length > 0 ? 'chapter' : ''
+  return JSON.stringify([groups.map(searchWorkKey), numbered, unit])
 }
 
 /**
@@ -31,13 +35,11 @@ export function onlineVolumeKey(title: string): string {
  */
 export function onlineWorkMatchScore(title: string, candidateTitle: string): number {
   const key = searchWorkKey(title)
-  if (key.length === 0) return 0
-  if (searchWorkKey(candidateTitle) === key) return 1
-  if (onlineVolumeKey(title) !== onlineVolumeKey(candidateTitle)) return 0
-  const left = migrationComparisonTitle(title)
-  const right = migrationComparisonTitle(candidateTitle)
-  if (left.length === 0 || right.length === 0) return 0
-  return migrationTitleSimilarity(left, right)
+  const candidateKey = searchWorkKey(candidateTitle)
+  if (key.length === 0 || candidateKey.length === 0) return 0
+  if (candidateKey === key) return 1
+  if (onlineTitleQualifiers(title) !== onlineTitleQualifiers(candidateTitle)) return 0
+  return migrationTitleSimilarity(key, candidateKey)
 }
 
 /**
@@ -56,7 +58,6 @@ export function onlineWorkCandidates(
   const key = searchWorkKey(title)
   if (key.length === 0) return []
   const best: Map<string, SourceWorkCandidate> = new Map<string, SourceWorkCandidate>()
-  const bestScores: Map<string, number> = new Map<string, number>()
   sections.forEach((section: CrossSearchSection): void => {
     section.items.forEach((item: CrossSearchResultItem): void => {
       const score = onlineWorkMatchScore(title, item.title)
@@ -67,10 +68,11 @@ export function onlineWorkCandidates(
       if (currentSourceId.length > 0 && sourceId === currentSourceId) return
       const chapterCount: number = Math.max(0, chapterCountOf(item) ?? 0)
       const previous: SourceWorkCandidate | undefined = best.get(sourceId)
-      const previousScore: number = bestScores.get(sourceId) ?? 0
-      if (previous !== undefined &&
-        (previous.chapterCount > chapterCount ||
-          (previous.chapterCount === chapterCount && previousScore >= score))) return
+      if (previous !== undefined) {
+        if (previous.matchScore === 1 && score < 1) return
+        if ((previous.matchScore === 1) === (score === 1) && (previous.chapterCount > chapterCount ||
+          (previous.chapterCount === chapterCount && previous.matchScore >= score))) return
+      }
       const sourceLabel: string = item.sourceLabel.length > 0 ? item.sourceLabel : section.title
       best.set(sourceId, {
         kind: 'online',
@@ -84,7 +86,6 @@ export function onlineWorkCandidates(
         chapterCount,
         matchScore: score,
       })
-      bestScores.set(sourceId, score)
     })
   })
   return Array.from(best.values()).sort((left: SourceWorkCandidate, right: SourceWorkCandidate): number =>
