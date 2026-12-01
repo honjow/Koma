@@ -61,7 +61,8 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { systemShare } from '@kit.ShareKit'
 import { MangaDescriptionSection } from '../components/MangaDescriptionSection'
-import { MangaTagsSection } from '../components/MangaTagsSection'
+import { MANGA_TAG_VERTICAL_PADDING, MangaTagsSection } from '../components/MangaTagsSection'
+import { KomaMenuChip } from '../components/ui/KomaMenuChip'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
@@ -288,10 +289,10 @@ enum DetailEntryStage {
 
 const DETAIL_ENTRY_SKELETON_SYNOPSIS_WIDTHS: string[] = ['100%', '92%', '68%']
 const DETAIL_ENTRY_SKELETON_NOTES_WIDTHS: string[] = ['68%']
-const DETAIL_ENTRY_SKELETON_TAGS_WIDTHS: string[] = ['17%', '22%', '15%']
+const DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_WIDTHS: number[] = [50, 58, 46]
+const DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_HEIGHT: number =
+  ThemeConstants.LINE_HEIGHT_CAPTION + MANGA_TAG_VERTICAL_PADDING * 2
 const DETAIL_ENTRY_SKELETON_MAX_TAGS: number = 12
-const DETAIL_ENTRY_SKELETON_LATIN_GLYPH_WIDTH_RATIO: number = 0.58
-const DETAIL_ENTRY_SKELETON_FILTER_WIDTHS: string[] = ['15%', '19%', '17%']
 const DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS: string[] = ['52%', '46%', '57%']
 const DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_MD
 const DETAIL_ENTRY_SKELETON_EXPAND_WIDTH: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_LG
@@ -4381,7 +4382,7 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private DetailEntrySkeletonRows(widths: string[], height: number) {
+  private DetailEntrySkeletonRows(widths: string[], height: number, textInset: number = 0) {
     Column() {
       ForEach(widths, (width: string) => {
         Row() {
@@ -4392,6 +4393,7 @@ export struct MangaDetailPage {
       }, (width: string): string => width)
     }
     .width('100%')
+    .offset({ x: textInset })
     .hitTestBehavior(HitTestMode.None)
   }
 
@@ -4445,12 +4447,6 @@ export struct MangaDetailPage {
     .transition(detailEntrySkeletonExit())
   }
 
-  private detailEntrySkeletonTagWidth(tag: string): number {
-    const estimatedGlyphs = tag.replace(/[^\x00-\x7F]/g, 'xx').length
-    return ThemeConstants.SPACE_MD * 2 +
-      Math.ceil(estimatedGlyphs * ThemeConstants.FONT_SIZE_META * DETAIL_ENTRY_SKELETON_LATIN_GLYPH_WIDTH_RATIO)
-  }
-
   @Builder
   private DetailEntrySkeletonTags() {
     Column({ space: ThemeConstants.SPACE_MD }) {
@@ -4464,23 +4460,31 @@ export struct MangaDetailPage {
         Flex({ wrap: FlexWrap.Wrap }) {
           if ((this.manga?.tags?.length ?? 0) > 0) {
             ForEach(this.manga?.tags?.slice(0, DETAIL_ENTRY_SKELETON_MAX_TAGS) ?? [], (tag: string) => {
-              Row() {
-                this.DetailEntrySkeletonCapsule(this.detailEntrySkeletonTagWidth(tag))
-              }
-              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+              // Keep the tag's actual text layout without exposing its label during loading.
+              Text(tag)
+                .fontSize(ThemeConstants.FONT_SIZE_META)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Color.Transparent)
+                .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+                  top: MANGA_TAG_VERTICAL_PADDING, bottom: MANGA_TAG_VERTICAL_PADDING })
+                .borderRadius(ThemeConstants.RADIUS_ROUND)
+                .backgroundColor(ThemeConstants.DIVIDER)
+                .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
             }, (tag: string, index: number): string => `${index}:${tag}`)
           } else {
-            ForEach(DETAIL_ENTRY_SKELETON_TAGS_WIDTHS, (width: string) => {
-              Row() {
-                this.DetailEntrySkeletonCapsule('100%')
-              }
-              .width(width)
-              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-            }, (width: string): string => width)
+            ForEach(DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_WIDTHS, (width: number) => {
+              Blank()
+                .width(width)
+                .height(DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_HEIGHT)
+                .borderRadius(ThemeConstants.RADIUS_ROUND)
+                .backgroundColor(ThemeConstants.DIVIDER)
+                .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            }, (width: number): string => `${width}`)
           }
         }
         .width('100%')
         .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no-hide-descendants')
       }
     }
     .width('100%')
@@ -4493,19 +4497,25 @@ export struct MangaDetailPage {
     Column() {
       Column({ space: ThemeConstants.SPACE_SM }) {
         MangaDetailSectionTitle(s('chapter_list_heading'))
-        Row({ space: ThemeConstants.SPACE_SM }) {
-          ForEach(DETAIL_ENTRY_SKELETON_FILTER_WIDTHS, (width: string) => {
-            this.DetailEntrySkeletonCapsule(width)
-          }, (width: string): string => width)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          KomaMenuChip({ label: s('chapter_list_filter_all'), placeholder: true })
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          KomaMenuChip({ label: s('chapter_bookmarks'), placeholder: true })
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          KomaMenuChip({ label: `${s('chapter_list_sort_source_order')} · ${s('chapter_list_sort_forward')}`,
+            placeholder: true })
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
         }
         .width('100%')
-        .padding({ bottom: ThemeConstants.SPACE_SM })
+        .accessibilityLevel('no-hide-descendants')
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
       .padding({ bottom: ThemeConstants.SPACE_MD })
       Column() {
-        this.DetailEntrySkeletonRows(DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS, DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT)
+        // The section inset also wraps live rows. Match the HDS title's inset within each row.
+        this.DetailEntrySkeletonRows(DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS, DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT,
+          ThemeConstants.LIST_ROW_TEXT_INDENT)
       }
       .width('100%')
       .padding(ThemeConstants.LIST_SECTION_INSET)

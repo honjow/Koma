@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T02:30:38+08:00",
+  "updatedAt": "2026-12-02T04:09:20+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -89,20 +89,22 @@
       "id": "DETAIL_CHAPTER_SKELETON_LAYOUT",
       "number": 397,
       "title": "对齐作品页的章节骨架条和胶囊占位",
-      "kind": "pending_verification",
+      "kind": "done",
       "owner": "Koma 作品详情",
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户反馈章节骨架横条太贴卡片左侧，随后指出标签和章节筛选胶囊占位略大。",
-      "updatedAt": "2026-12-02T03:50:25+08:00",
-      "status": "197 已确认章节横条对齐，胶囊候选编译已通过",
-      "result": "197 在同作品原速对照中，章节横条左缘从屏幕 52 px 调到 78 px，与加载后的标题一致。胶囊改用真实标签文字的排版尺寸与现有筛选胶囊的布局。标签尚未返回时使用紧凑的固定占位。",
-      "remainingActions": ["用签名候选在授权测试机核对标签与章节筛选胶囊的加载交接。"],
+      "updatedAt": "2026-12-02T04:09:20+08:00",
+      "status": "201 已核对章节骨架条、标签与筛选胶囊的加载交接",
+      "result": "201 在同作品与原有流畅优先模式下原速对照。章节骨架左缘从 56 px 调到 84 px，与正文标题一致。已知标签以原字体和内边距测量，三个默认筛选胶囊使用同款组件排版，录屏折算宽度与正文相差不超过 2 px。真实筛选菜单仍可正常打开。标签尚未返回时使用紧凑的固定占位。197 初轮亦已核对横条对齐。",
       "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
       "evidence": [
         ".hvigor/outputs/detail-skeleton-inset-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-skeleton/chapter-alignment.json",
         ".hvigor/outputs/detail-skeleton-inset-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-skeleton/cleanup/run-metadata.json",
-        ".hvigor/outputs/detail-skeleton-inset-20261202/capsules-retry.log"
+        ".hvigor/outputs/detail-skeleton-inset-20261202/capsules-retry.log",
+        ".hvigor/outputs/detail-skeleton-inset-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/skeleton-capsules/capsule-alignment.json",
+        ".hvigor/outputs/detail-skeleton-inset-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/skeleton-capsules/filter-menu/run-metadata.json",
+        ".hvigor/outputs/detail-skeleton-inset-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/skeleton-capsules/cleanup/run-metadata.json"
       ]
     },
     {
@@ -14745,6 +14747,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-chapter-skeleton-layout-201-20261202",
+      "at": "2026-12-02T04:09:20+08:00",
+      "itemId": "DETAIL_CHAPTER_SKELETON_LAYOUT",
+      "kind": "verification",
+      "title": "201 原速对照章节与胶囊骨架",
+      "detail": "同签最终候选从书架进入同一作品，对照已知标签、默认筛选和正文标题尺寸。标签占位的录屏宽度从约 131 降至 119，实物布局换算后约 119；三颗筛选占位改用真实布局后宽度约 125、125、217，实物布局折算约 124、124、218。正式筛选菜单可打开。测试包留机，原入场偏好保持，测试后恢复原书架和电源。",
+      "evidence": ".hvigor/outputs/detail-skeleton-inset-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/skeleton-capsules/capsule-alignment.json"
+    },
     {
       "id": "detail-chapter-skeleton-layout-20261202",
       "at": "2026-12-02T03:50:25+08:00",

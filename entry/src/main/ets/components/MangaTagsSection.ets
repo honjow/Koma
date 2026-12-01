@@ -3,6 +3,8 @@ import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { MangaDetailSectionTitle } from './MangaDetailHeader'
 
+export const MANGA_TAG_VERTICAL_PADDING: number = 7
+
 function s(name: string): string {
   return AppStrings.get(name)
 }
@@ -28,7 +30,8 @@ export struct MangaTagsSection {
               .fontSize(ThemeConstants.FONT_SIZE_META)
               .fontWeight(FontWeight.Medium)
               .fontColor(ThemeConstants.BRAND_PRIMARY)
-              .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: 7, bottom: 7 })
+              .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+                top: MANGA_TAG_VERTICAL_PADDING, bottom: MANGA_TAG_VERTICAL_PADDING })
               .borderRadius(ThemeConstants.RADIUS_ROUND)
               .backgroundColor(ThemeConstants.SOFT_TINT)
               .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
