@@ -22,6 +22,7 @@ const PULL_ANIM_DONE_DELAY_MS: number = 200
 @ObservedV2
 export class PullRefreshController {
   @Trace nativeSpringEnabled: boolean = true
+  @Trace refreshOwnsEdge: boolean = false
   private topRefreshAction: () => void = () => {}
 
   setTopRefreshAction(action: () => void): void {
@@ -89,6 +90,7 @@ export struct PullRefresh {
     this.mounted = false
     this.activeTouchIds.clear()
     this.returnTouchId = -1
+    this.controller.refreshOwnsEdge = false
     this.controller.nativeSpringEnabled = true
     if (this.pullOffset > 0) this.onTopPullOffsetChange?.(0)
   }
@@ -97,8 +99,9 @@ export struct PullRefresh {
     // Refresh owns the edge while a finger is down or its offset is settling.
     // Released list momentum needs the native spring on both edges (#147).
     if (this.mounted) {
-      this.controller.nativeSpringEnabled =
-        this.activeTouchIds.size === 0 && !this.topIndicatorMounted && !this.bottomIndicatorMounted
+      const ownsEdge = this.topIndicatorMounted || this.bottomIndicatorMounted
+      this.controller.refreshOwnsEdge = ownsEdge
+      this.controller.nativeSpringEnabled = this.activeTouchIds.size === 0 && !ownsEdge
     }
   }
 
@@ -429,8 +432,9 @@ export struct PullRefresh {
           if (this.isTracking) {
             const topPullDelta = touch.y - this.topEdgeDragStartY
             this.setTopPullOffset(Math.max(0, this.touchStartPullOffset + topPullDelta * PULL_RESISTANCE_FACTOR))
-            if (this.pullOffset > 0) {
+            if (this.pullOffset > 0 && !this.topIndicatorMounted) {
               this.topIndicatorMounted = true
+              this.updateNativeSpring()
             }
             if (this.pullOffset >= this.threshold) {
               this.refreshState = 1
@@ -444,8 +448,9 @@ export struct PullRefresh {
               0,
               this.touchStartBottomPullOffset + bottomPullDelta * PULL_RESISTANCE_FACTOR,
             )
-            if (this.bottomPullOffset > 0) {
+            if (this.bottomPullOffset > 0 && !this.bottomIndicatorMounted) {
               this.bottomIndicatorMounted = true
+              this.updateNativeSpring()
             }
             if (this.bottomPullOffset >= this.threshold) {
               this.bottomRefreshState = 1

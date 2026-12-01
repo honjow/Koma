@@ -8567,7 +8567,7 @@
       "priority": "P2（当前连续性能P0后）",
       "owner": "Root",
       "kind": "pending_verification",
-      "status": "197 已验证书架、浏览和源内目录两端回弹，用户确认保留当前交互",
+      "status": "书架等既有回弹通过，197 复测短作品详情双向拖动和刷新",
       "dependencies": [],
       "relatedItems": [
         "MANGA_DETAIL_PULL_REFRESH"
@@ -8578,7 +8578,7 @@
       "firstEvidenceAt": null,
       "firstHandlingAt": "2026-10-23T10:54:45.461347+00:00",
       "closedAt": "2026-10-25T20:17:00.688656+00:00",
-      "result": "保197116/117普通长短List、118书架Grid顶部原具名结果。新增174普通筛选sheet拖bar到LARGE后内部空白区上下滑，全261帧/8表已Root顺审：上滑标题/关闭/内容随外层原生Scroll移动、dragbar不动，释放复位；下滑走原生挡位缩放，Back正常原书架。175三次normal fling至实际末行；176全201帧/6表已顺审，底部一次边缘动作内容上移再自然弹回，标题/底Tab正常。178恢复原顶部/原首三书，library-store和reader-preferences逐字同173，恢复系统120000无Override并释cded1338。 2026-11-20 新反馈覆盖接入下拉刷新的页面。197 的 Koma 1.5.5 连续录制对照，设置页越过顶底边界再收回，书架网格和 MANGA Plus Creators 的 30 本源内列表到顶底直接停住，源内末尾明确显示「没有更多了」。书架和源内滚动容器在刷新分支关闭原生 EdgeEffect。自定义 PullRefresh 只处理手指仍在屏上的拖动与松手收回，缺少松手后的惯性回弹。 197 覆盖安装同签修复包 Koma 1.5.6（25，d7ca1f708d87），连续录像按原始帧时间戳核对：书架网格、浏览书源列表与 MANGA Plus Creators 的 Popular (English) 网格都能在惯性到顶和到底后越界、回弹并复位。源内在「没有更多了」确认到达末尾。短拉松手后复位，长拉显示原刷新指示器并回到原栏目和首屏作品，随后快速滑动仍能回弹。197 保留修复包，恢复原设置页顶部、10 秒息屏和休眠；五条临时相册录像逐条确认删除，租约已释放。 用户确认沿用当前交互，惯性到边回弹，主动下拉超过阈值才刷新。",
+      "result": "保197116/117普通长短List、118书架Grid顶部原具名结果。新增174普通筛选sheet拖bar到LARGE后内部空白区上下滑，全261帧/8表已Root顺审：上滑标题/关闭/内容随外层原生Scroll移动、dragbar不动，释放复位；下滑走原生挡位缩放，Back正常原书架。175三次normal fling至实际末行；176全201帧/6表已顺审，底部一次边缘动作内容上移再自然弹回，标题/底Tab正常。178恢复原顶部/原首三书，library-store和reader-preferences逐字同173，恢复系统120000无Override并释cded1338。 2026-11-20 新反馈覆盖接入下拉刷新的页面。197 的 Koma 1.5.5 连续录制对照，设置页越过顶底边界再收回，书架网格和 MANGA Plus Creators 的 30 本源内列表到顶底直接停住，源内末尾明确显示「没有更多了」。书架和源内滚动容器在刷新分支关闭原生 EdgeEffect。自定义 PullRefresh 只处理手指仍在屏上的拖动与松手收回，缺少松手后的惯性回弹。 197 覆盖安装同签修复包 Koma 1.5.6（25，d7ca1f708d87），连续录像按原始帧时间戳核对：书架网格、浏览书源列表与 MANGA Plus Creators 的 Popular (English) 网格都能在惯性到顶和到底后越界、回弹并复位。源内在「没有更多了」确认到达末尾。短拉松手后复位，长拉显示原刷新指示器并回到原栏目和首屏作品，随后快速滑动仍能回弹。197 保留修复包，恢复原设置页顶部、10 秒息屏和休眠；五条临时相册录像逐条确认删除，租约已释放。 用户确认沿用当前交互，惯性到边回弹，主动下拉超过阈值才刷新。 12 月 1 日详情短内容复测：同一个 1 章 PDF 在原包向上拖时封面位置不动，新包 92d4f2d5034d 上移后回弹。轻下拉复位，长拉确实刷新并保留 1 章 2 页；横屏短章节栏回弹及刷新时左栏保持原位。",
       "remaining": "修复待随应用版本发布。197 本次实测覆盖书架网格、浏览根列表和源内网格，并验证源内主动下拉刷新。其他书架布局、短内容及仍有下一页的场景未单独取样。",
       "evidencePoints": [
         "直接产物索引：library-store.v1.json"
@@ -12945,12 +12945,12 @@
       "title": "详情首次加载时简介与标签上下跳动",
       "kind": "done",
       "priority": "P1（用户反馈）",
-      "status": "197 已核对详情与章节两段加载提示",
+      "status": "197 验证封面旁章节数原位出现",
       "stage": "真实非空目录首次加载已验证",
       "owner": "Root",
       "reportedAt": null,
       "reportedAtSource": "本会话用户直接反馈；精确时间未核实。",
-      "result": "首次详情显示后仍保留额外加载块；目录完成后加载块被操作按钮替换，造成下方简介和标签跳动。 简介与标签开始显示时即预留最终操作区，目录未就绪时阅读和下载禁用。构建与详情路径通过；237 漫画人样本为 0 章。 197 在 MANGA Plus Creators 首次打开 Depressed hero，先看到源详情加载，简介和标签出现后在原阅读按钮位置显示“正在加载章节”，最终同一位置显示“开始阅读”，章节 16/16。",
+      "result": "首次详情显示后仍保留额外加载块；目录完成后加载块被操作按钮替换，造成下方简介和标签跳动。 简介与标签开始显示时即预留最终操作区，目录未就绪时阅读和下载禁用。构建与详情路径通过；237 漫画人样本为 0 章。 197 在 MANGA Plus Creators 首次打开 Depressed hero，先看到源详情加载，简介和标签出现后在原阅读按钮位置显示“正在加载章节”，最终同一位置显示“开始阅读”，章节 16/16。 12 月 1 日 MANGA Plus Creators 首开对照：旧包的 Little Monster 在「1 章」出现时上方标题上移。候选首开 Queen of Jacks 时，「2 章」在预留位置显示，标题、作者和书源标签保持位置；同一作品标题的录像测量边界像素不变。",
       "remaining": "本次验证覆盖 197 上 Depressed hero 的首次详情加载。",
       "boundaries": [
         "按用户建议保留最终阅读／下载按钮的位置，未就绪不可用；不改变目录顺序或加载权限。"
@@ -12960,7 +12960,7 @@
         ".hvigor/outputs/reader-settings-tabs-20261103/device237__VDE-AL00/unfolded/portrait-1320x2120/mhr-work-detail-settled/",
         ".hvigor/outputs/detail-chapter-loading-20261103/device197__ALN-AL80/not-applicable/portrait-1260x2720/detail/cold-record-second/koma_detail_loading_197_second.mp4"
       ],
-      "updatedAt": "2026-11-03T18:58:00+08:00"
+      "updatedAt": "2026-12-01T18:34:52+08:00"
     },
     {
       "id": "READER_MORE_MENU_GROUPS",
@@ -14545,6 +14545,31 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-short-scroll-197-20261201",
+      "at": "2026-12-01T18:34:52+08:00",
+      "itemId": "LIST_EDGE_SCROLL_FEEL",
+      "kind": "validation",
+      "title": "197 复测短作品详情的回弹和刷新",
+      "detail": "同一份 1 章 2 页短 PDF。原包上拖不动，候选竖屏上拖有跟手和回弹，轻下拉复位，长拉刷新记录仍为 unchanged。横屏右侧独立短章节栏上拖回弹，左侧封面和标题不动，长下拉后同一数据保持。测试条目、公开文件副本和测试搜索已清理，恢复竖屏和原超时。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/detail-short-scroll-20261201/baseline-short-drag/summary.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/detail-short-scroll-20261201/candidate-short-drag/summary.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/landscape-2720x1260/detail-short-scroll-20261201/wide-chapter-drag/summary.json"
+      ]
+    },
+    {
+      "id": "detail-hero-chapter-count-reserve-197-20261201",
+      "at": "2026-12-01T18:34:52+08:00",
+      "itemId": "MANGA_DETAIL_LOADING_LAYOUT_SHIFT",
+      "kind": "validation",
+      "title": "197 核对初开作品的总章节数原位显示",
+      "detail": "MANGA Plus Creators 普通初开。旧包 Little Monster 的章节数可见前后，标题顶部在录像向上移 27 像素。候选 Queen of Jacks 同步观察到「2 章」从隐藏到可见，标题的测量区上下边界均保持，作者和来源标签视觉位置相同。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/detail-short-scroll-20261201/baseline-chapter-count-before-after.png",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/detail-short-scroll-20261201/candidate-chapter-count-before-after.png"
+      ]
+    },
     {
       "id": "local-pdf-three-user-files-197-20261201",
       "at": "2026-12-01T17:54:36+08:00",

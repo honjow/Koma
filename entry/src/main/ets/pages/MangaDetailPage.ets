@@ -4523,6 +4523,7 @@ export struct MangaDetailPage {
         transitionCoverId: this.transitionCoverId,
         manga: this.displayedManga(this.manga),
         showChapterCount: this.shouldShowChapterCount(),
+        reserveChapterCountSpace: this.isDetailPending(),
         sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
         remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
         sourceUnavailable: this.missingSourceName.length > 0,
@@ -4759,14 +4760,22 @@ export struct MangaDetailPage {
     .height('100%')
   }
 
+  @Computed
+  private get detailRefreshSpringEdge(): number {
+    // While a finger is down, the refresh container owns the top gesture.
+    // The list still needs its native end spring even if its contents fit.
+    return this.detailRefreshController.nativeSpringEnabled ? EffectEdge.START | EffectEdge.END : EffectEdge.END
+  }
+
   @Builder
-  private InformationList(nativeSpring: boolean) {
+  private InformationList(refreshable: boolean) {
     SecondaryListScaffold({
       surfaceColor: Color.Transparent,
       scroller: this.detailScroller,
       scrollEnabled: this.usesDetailPanes || this.detailScrollEnabled,
       deferPrefetch: !this.chrome.visible,
-      alwaysEnableEdgeSpring: this.usesDetailPanes || nativeSpring,
+      alwaysEnableEdgeSpring: !refreshable || !this.detailRefreshController.refreshOwnsEdge,
+      springEffectEdge: refreshable ? this.detailRefreshSpringEdge : undefined,
       horizontalPadding: ThemeConstants.SPACE_MD,
       bottomPadding: this.usesDetailPanes ? ThemeConstants.SPACE_XL : this.chapterListBottomPadding(),
       listSpace: ThemeConstants.SPACE_LG,
@@ -4792,13 +4801,14 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private ChapterPane(nativeSpring: boolean) {
+  private ChapterPane(refreshable: boolean) {
     SecondaryListScaffold({
       surfaceColor: Color.Transparent,
       scroller: this.chapterScroller,
       scrollEnabled: this.detailScrollEnabled,
       deferPrefetch: !this.chrome.visible,
-      alwaysEnableEdgeSpring: nativeSpring,
+      alwaysEnableEdgeSpring: !refreshable || !this.detailRefreshController.refreshOwnsEdge,
+      springEffectEdge: refreshable ? this.detailRefreshSpringEdge : undefined,
       horizontalPadding: ThemeConstants.SPACE_MD,
       bottomPadding: this.chapterListBottomPadding(),
       listSpace: ThemeConstants.SPACE_LG,
@@ -4823,15 +4833,15 @@ export struct MangaDetailPage {
         },
       }) {
         if (chapterPane) {
-          this.ChapterPane(false)
+          this.ChapterPane(true)
         } else {
-          this.InformationList(false)
+          this.InformationList(true)
         }
       }
     } else if (chapterPane) {
-      this.ChapterPane(true)
+      this.ChapterPane(false)
     } else {
-      this.InformationList(true)
+      this.InformationList(false)
     }
   }
 
@@ -4841,7 +4851,7 @@ export struct MangaDetailPage {
       Row() {
         Stack({ alignContent: Alignment.TopStart }) {
           this.CoverBackdrop()
-          this.InformationList(true)
+          this.InformationList(false)
         }
         .width(Math.max(264, Math.min(360, this.detailContentWidth * 0.38,
           this.detailContentWidth - 332)))

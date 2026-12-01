@@ -27,6 +27,7 @@ export struct SecondaryListScaffold {
   @Param contentClipMode: ContentClipMode = ContentClipMode.CONTENT_ONLY
   @Param nestedScrollOptions?: NestedScrollOptions = undefined
   @Param alwaysEnableEdgeSpring: boolean = true
+  @Param springEffectEdge?: number = undefined
   @Param scrollEnabled: boolean = true
   @Param deferPrefetch: boolean = false
   @Param surfaceColor: ResourceColor = ThemeConstants.BG_SUB
@@ -86,6 +87,7 @@ export struct SecondaryListScaffold {
         .enableScrollInteraction(this.scrollEnabled)
         .edgeEffect(this.alwaysEnableEdgeSpring ? EdgeEffect.Spring : EdgeEffect.None, {
           alwaysEnabled: this.alwaysEnableEdgeSpring,
+          effectEdge: this.springEffectEdge,
         })
         .onScrollStart(() => { this.onScrollStart?.() })
         .onScrollStop(() => { this.onScrollStop?.() })

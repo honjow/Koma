@@ -41,6 +41,7 @@ export struct MangaDetailHeader {
     isInLibrary: false,
   }
   @Param showChapterCount: boolean = true
+  @Param reserveChapterCountSpace: boolean = false
   @Param sourceKind: ComicSourceKind | undefined = undefined
   @Param remoteServerId: string = ''
   @Param sourceUnavailable: boolean = false
@@ -173,10 +174,12 @@ export struct MangaDetailHeader {
         }
         .width('100%')
 
-        if (this.showChapterCount) {
+        if (this.showChapterCount || this.reserveChapterCountSpace) {
           Text(s('manga_detail_chapter_count').replace('%s', `${this.manga.chapterCount}`))
             .fontSize(ThemeConstants.FONT_SIZE_META)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
+            // Match the localized line's layout while the chapter count is pending.
+            .visibility(this.showChapterCount ? Visibility.Visible : Visibility.Hidden)
         }
       }
       .layoutWeight(1)
