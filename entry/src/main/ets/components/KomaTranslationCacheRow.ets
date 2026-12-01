@@ -8,6 +8,7 @@ import { ConciseListRow } from './ui/ConciseListRow'
 /** Generated translation files belong to Storage, separate from service credentials and model assets. */
 @ComponentV2
 export struct KomaTranslationCacheRow {
+  @Param leadingIcon: Resource | undefined = undefined
   @Local private stat: CacheStat = new CacheStat()
   @Local private clearing: boolean = false
   private active: boolean = false
@@ -59,7 +60,7 @@ export struct KomaTranslationCacheRow {
   }
 
   build() {
-    ConciseListRow({ title: AppStrings.get('cache_comic_translation'), trailingText: this.detail(),
+    ConciseListRow({ title: AppStrings.get('cache_comic_translation'), leadingIcon: this.leadingIcon, trailingText: this.detail(),
       showChevron: false, isEnabled: !this.clearing, action: () => { this.confirmClear() } })
   }
 }

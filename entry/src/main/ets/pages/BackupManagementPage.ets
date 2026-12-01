@@ -994,9 +994,9 @@ export struct BackupManagementPage {
   }
 
   @Builder
-  private ContentPreferenceSwitchRow(label: string, checked: Binding<boolean>, onChange: (isOn: boolean) => void) {
+  private ContentPreferenceSwitchRow(label: string, icon: Resource, checked: Binding<boolean>, onChange: (isOn: boolean) => void) {
     ConciseListRow({
-      title: label, hasSwitch: true, checked: checked.value, showChevron: false,
+      title: label, leadingIcon: icon, hasSwitch: true, checked: checked.value, showChevron: false,
       isEnabled: !this.contentPreferencesSaving,
       switchAction: (value: boolean) => { if (value !== checked.value) onChange(value) },
     })
@@ -1007,15 +1007,15 @@ export struct BackupManagementPage {
     Column({ space: ThemeConstants.SPACE_XS }) {
       GroupedListSection({ title: t('backup_content_heading') }) {
         if (this.contentPreferencesState === 'ready') {
-          this.ContentPreferenceSwitchRow(t('backup_domain_reader_preferences'),
+          this.ContentPreferenceSwitchRow(t('backup_domain_reader_preferences'), $r('sys.symbol.gearshape'),
             UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeSettings),
             (value: boolean) => { this.setBackupIncludeSettings(value) })
           ListDivider()
-          this.ContentPreferenceSwitchRow(t('backup_domain_download_queue'),
+          this.ContentPreferenceSwitchRow(t('backup_domain_download_queue'), $r('sys.symbol.arrow_down_to_line'),
             UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeDownloadQueue),
             (value: boolean) => { this.setBackupIncludeDownloadQueue(value) })
           ListDivider()
-          this.ContentPreferenceSwitchRow(t('backup_domain_tracker_mappings'),
+          this.ContentPreferenceSwitchRow(t('backup_domain_tracker_mappings'), $r('sys.symbol.link'),
             UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeTrackerMappings),
             (value: boolean) => { this.setBackupIncludeTrackerMappings(value) })
         } else {
@@ -1148,7 +1148,7 @@ export struct BackupManagementPage {
   private AutomaticBackupControls() {
     GroupedListSection() {
       ConciseListRow({
-        title: t('backup_auto_enabled_title'), subtitle: t('backup_auto_enabled_detail'),
+        title: t('backup_auto_enabled_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise_clock'), subtitle: t('backup_auto_enabled_detail'),
         hasSwitch: true, checked: this.autoPreferences.enabled, showChevron: false,
         isEnabled: !this.busy && !this.automaticPreferencesSaving,
         switchAction: (value: boolean) => { this.setAutomaticBackupEnabled(value) },
@@ -1156,7 +1156,7 @@ export struct BackupManagementPage {
       if (!this.autoPreferences.enabled) {
         ListDivider()
         ConciseListRow({
-          title: t('backup_auto_options'),
+          title: t('backup_auto_options'), leadingIcon: $r('sys.symbol.gearshape'),
           trailingText: t(this.showAutomaticOptions ? 'common_collapse' : 'common_expand'),
           showChevron: false,
           action: () => { this.showAutomaticOptions = !this.showAutomaticOptions },
@@ -1164,12 +1164,12 @@ export struct BackupManagementPage {
       }
       if (this.showAutomaticOptions || this.autoPreferences.enabled) {
         ListDivider()
-        ConciseListRow({ title: t('backup_auto_directory'),
+        ConciseListRow({ title: t('backup_auto_directory'), leadingIcon: $r('sys.symbol.folder'),
           trailingText: this.autoPreferences.directoryUri ? decodeURIComponent(this.autoPreferences.directoryUri.split('/').pop() ?? '') : t('backup_auto_directory_local'),
           isEnabled: !this.busy && !this.automaticPreferencesSaving, trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticDirectoryMenu(select) } })
         ListDivider()
-        ConciseListRow({ title: t('backup_auto_background'), hasSwitch: true,
+        ConciseListRow({ title: t('backup_auto_background'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
           checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.busy && !this.automaticPreferencesSaving,
           switchAction: (enabled: boolean) => {
             if (enabled !== (this.autoPreferences.backgroundEnabled === true)) {
@@ -1178,33 +1178,33 @@ export struct BackupManagementPage {
           } })
         ListDivider()
         ConciseListRow({
-          title: t('backup_auto_interval_label'),
+          title: t('backup_auto_interval_label'), leadingIcon: $r('sys.symbol.clock'),
           trailingText: backupAutomaticIntervalLabel(this.autoPreferences.intervalHours),
           trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.automaticPreferencesSaving,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticIntervalMenu(select) },
         })
         ListDivider()
         ConciseListRow({
-          title: t('backup_auto_retention_label'), subtitle: t('backup_auto_retention_detail'),
+          title: t('backup_auto_retention_label'), leadingIcon: $r('sys.symbol.list_number'), subtitle: t('backup_auto_retention_detail'),
           trailingText: backupAutomaticRetentionLabel(this.autoPreferences.retentionCount),
           trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.automaticPreferencesSaving,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticRetentionMenu(select) },
         })
         ListDivider()
         ConciseListRow({
-          title: t('backup_auto_last_run_label'), trailingText: backupAutomaticLastRunText(this.autoPreferences),
+          title: t('backup_auto_last_run_label'), leadingIcon: $r('sys.symbol.checkmark_circle'), trailingText: backupAutomaticLastRunText(this.autoPreferences),
           trailingMaxLines: 2, showChevron: false,
         })
         if (this.autoPreferences.lastFailureCode.length > 0) {
           ListDivider()
           ConciseListRow({
-            title: t('backup_auto_last_failure_label'), trailingText: backupAutomaticLastFailureText(this.autoPreferences),
+            title: t('backup_auto_last_failure_label'), leadingIcon: $r('sys.symbol.exclamationmark_circle'), trailingText: backupAutomaticLastFailureText(this.autoPreferences),
             trailingMaxLines: 2, showChevron: false,
           })
         }
       }
       ListDivider()
-      ConciseListRow({ title: t('backup_auto_run_now_action'), subtitle: t('backup_auto_run_now_detail'), showChevron: false,
+      ConciseListRow({ title: t('backup_auto_run_now_action'), leadingIcon: $r('sys.symbol.play_circle'), subtitle: t('backup_auto_run_now_detail'), showChevron: false,
         isEnabled: !this.busy && !this.automaticPreferencesSaving && !this.contentPreferencesSaving,
         action: () => { this.runAutomaticBackupNow() } })
     }
@@ -1455,7 +1455,7 @@ export struct BackupManagementPage {
               if (section === 'backup-actions') this.BackupActions()
               else if (section === 'device-sync') {
                 GroupedListSection() {
-                  ConciseListRow({ title: t('device_sync_title'), subtitle: t('device_sync_entry_detail'),
+                  ConciseListRow({ title: t('device_sync_title'), leadingIcon: $r('sys.symbol.arrow_2_circlepath'), subtitle: t('device_sync_entry_detail'),
                     action: (): void => { this.onOpenDeviceSync() } })
                 }
               } else if (section === 'backup-files') this.LocalBackupsCard()

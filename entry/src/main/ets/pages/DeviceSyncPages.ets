@@ -23,6 +23,14 @@ function t(key: string): string {
   return AppStrings.get(key)
 }
 
+const SYNC_GROUP_ICONS: Record<SyncGroup, Resource> = {
+  'shelf': $r('sys.symbol.books_vertical_fill'),
+  'reading': $r('sys.symbol.book'),
+  'reader-settings': $r('sys.symbol.gearshape'),
+  'source-subscriptions': $r('sys.symbol.link'),
+  'search-history': $r('sys.symbol.magnifyingglass'),
+}
+
 function groupKey(group: SyncGroup): string {
   return 'device_sync_group_' + group.replace(/-/g, '_')
 }
@@ -233,11 +241,11 @@ export struct DeviceSyncOverviewPage {
     SecondaryListScaffold({ inModal: this.inModal, scroller: this.scroller, bottomPadding: ThemeConstants.SPACE_XL }) {
       ListItem() {
         GroupedListSection({ inModal: this.inModal }) {
-          ConciseListRow({ title: t('device_sync_webdav'), subtitle: webDavOverviewStatus(this.state),
+          ConciseListRow({ title: t('device_sync_webdav'), leadingIcon: $r('sys.symbol.externaldrive'), subtitle: webDavOverviewStatus(this.state),
             action: (): void => { this.onOpenWebDav() } })
           if (this.cloud.available) {
             ListDivider()
-            ConciseListRow({ title: t('device_sync_cloud_title'),
+            ConciseListRow({ title: t('device_sync_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
               subtitle: cloudOverviewStatus(this.cloud, this.state.selected.length > 0),
               action: (): void => { this.onOpenHuaweiCloud() } })
           }
@@ -247,7 +255,7 @@ export struct DeviceSyncOverviewPage {
         GroupedListSection({ inModal: this.inModal, title: t('device_sync_contents') }) {
           ForEach(SYNC_GROUPS, (group: SyncGroup, index: number) => {
             if (index > 0) ListDivider()
-            ConciseListRow({ title: t(groupKey(group)), subtitle: t(groupKey(group) + '_detail'),
+            ConciseListRow({ title: t(groupKey(group)), leadingIcon: SYNC_GROUP_ICONS[group], subtitle: t(groupKey(group) + '_detail'),
               hasSwitch: true, showChevron: false, checked: this.state.selected.includes(group),
               isEnabled: this.state.ready,
               switchAction: (value: boolean): void => { this.toggle(group, value) } })
@@ -303,10 +311,10 @@ struct DeviceSyncActionRows {
 
   build() {
     Column() {
-      ConciseListRow({ title: t('device_sync_last_result'), subtitle: this.status.replace(/[。.]$/, ''),
+      ConciseListRow({ title: t('device_sync_last_result'), leadingIcon: $r('sys.symbol.clock'), subtitle: this.status.replace(/[。.]$/, ''),
         subtitleMaxLines: 5, showChevron: false })
       ListDivider()
-      ConciseListRow({ title: t('device_sync_now'), showChevron: false,
+      ConciseListRow({ title: t('device_sync_now'), leadingIcon: $r('sys.symbol.arrow_clockwise'), showChevron: false,
         subtitle: this.hasSelection ? undefined : t('device_sync_choose_in_overview'),
         isEnabled: this.canSync, action: (): void => { this.onSync() } })
     }
@@ -332,14 +340,14 @@ export struct DeviceSyncHuaweiCloudPage {
     SecondaryListScaffold({ inModal: this.inModal, scroller: this.scroller, bottomPadding: ThemeConstants.SPACE_XL }) {
       ListItem() {
         GroupedListSection({ inModal: this.inModal }) {
-          ConciseListRow({ title: t('device_sync_enabled'), hasSwitch: true, showChevron: false,
+          ConciseListRow({ title: t('device_sync_enabled'), leadingIcon: $r('sys.symbol.arrow_2_circlepath'), hasSwitch: true, showChevron: false,
             checked: this.cloud.enabled, isEnabled: this.cloud.available && !this.cloud.configuring,
             switchAction: (enabled: boolean): void => { void appHuaweiCloudSync.setEnabled(enabled) } })
         }
       }
       ListItem() {
         GroupedListSection({ inModal: this.inModal }) {
-          ConciseListRow({ title: t('device_sync_cloud_system'), action: (): void => { this.openSystemCloud() } })
+          ConciseListRow({ title: t('device_sync_cloud_system'), leadingIcon: $r('sys.symbol.gearshape'), action: (): void => { this.openSystemCloud() } })
         }
       }
       ListItem() {
@@ -398,7 +406,7 @@ export struct DeviceSyncWebDavPage {
     SecondaryListScaffold({ inModal: this.inModal, scroller: this.chrome.scroller, bottomPadding: ThemeConstants.SPACE_XL }) {
       ListItem() {
         GroupedListSection({ inModal: this.inModal }) {
-          ConciseListRow({ title: t('device_sync_enabled'), hasSwitch: true, checked: this.state.enabled,
+          ConciseListRow({ title: t('device_sync_enabled'), leadingIcon: $r('sys.symbol.arrow_2_circlepath'), hasSwitch: true, checked: this.state.enabled,
             showChevron: false, isEnabled: this.state.ready && this.state.configured,
             subtitle: !this.state.configured ? t('device_sync_configure_first') : this.state.enabled ?
               t(this.state.automatic ? 'device_sync_auto' : 'device_sync_manual') : undefined,
@@ -407,7 +415,7 @@ export struct DeviceSyncWebDavPage {
       }
       ListItem() {
         GroupedListSection({ inModal: this.inModal, title: t('device_sync_connection') }) {
-          ConciseListRow({ title: t(this.state.configured ? 'device_sync_edit' : 'device_sync_configure'),
+          ConciseListRow({ title: t(this.state.configured ? 'device_sync_edit' : 'device_sync_configure'), leadingIcon: $r('sys.symbol.link'),
             subtitle: this.state.configured ? this.connectionLabel : t('device_sync_configure_detail'), subtitleMaxLines: 3,
             isEnabled: this.state.ready, action: (): void => { this.onEditConnection() } })
         }
@@ -420,12 +428,12 @@ export struct DeviceSyncWebDavPage {
             onSync: (): void => { void appDeviceSync.syncManually().catch((): void => {}) } })
           if (this.state.requiresExplicitReview && this.state.selected.length > 0) {
             ListDivider()
-            ConciseListRow({ title: t('device_sync_review_restore_title'),
+            ConciseListRow({ title: t('device_sync_review_restore_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise'),
               action: (): void => { this.onReview(this.state.selected.slice(), 'restore') } })
           }
           if (this.state.shelfRemovals.length > 0 || this.state.blockedReadings.length > 0) {
             ListDivider()
-            ConciseListRow({ title: t('device_sync_pending_items'),
+            ConciseListRow({ title: t('device_sync_pending_items'), leadingIcon: $r('sys.symbol.list_bullet'),
               action: (): void => { this.onReview(this.state.selected.slice(), 'pending') } })
           }
         }

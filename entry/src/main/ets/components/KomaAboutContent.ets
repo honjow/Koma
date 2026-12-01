@@ -333,19 +333,19 @@ export struct KomaAboutContent {
   AppInfoRows() {
     Column() {
       ConciseListRow({
-        title: AppStrings.get('about_app_name'),
+        title: AppStrings.get('about_app_name'), leadingIcon: $r('sys.symbol.square_grid_2x2'),
         trailingText: 'Koma',
         showChevron: false,
       })
       this.DividerRow()
       ConciseListRow({
-        title: AppStrings.get('about_version'),
+        title: AppStrings.get('about_version'), leadingIcon: $r('sys.symbol.info_circle'),
         trailingText: this.versionText(),
         showChevron: false,
       })
       this.DividerRow()
       ConciseListRow({
-        title: AppStrings.get('about_check_update'),
+        title: AppStrings.get('about_check_update'), leadingIcon: $r('sys.symbol.arrow_clockwise'),
         subtitle: this.updateSubtitle(),
         trailingText: this.updateChecking ? AppStrings.get('about_update_checking') : '',
         showChevron: this.releaseHistory.length > 0 || !this.updateChecking,
@@ -356,13 +356,13 @@ export struct KomaAboutContent {
       })
       this.DividerRow()
       ConciseListRow({
-        title: AppStrings.get('about_platform'),
+        title: AppStrings.get('about_platform'), leadingIcon: $r('sys.symbol.phone'),
         trailingText: 'HarmonyOS NEXT',
         showChevron: false,
       })
       this.DividerRow()
       ConciseListRow({
-        title: AppStrings.get('about_community_group'),
+        title: AppStrings.get('about_community_group'), leadingIcon: $r('sys.symbol.text_bubble_left_2'),
         subtitle: AppStrings.get('about_community_group_number'),
         action: () => {
           this.openCommunityGroup()

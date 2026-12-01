@@ -14568,6 +14568,15 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "settings-leading-icons-expanded-197-20261201",
+      "at": "2026-12-01T23:12:07+08:00",
+      "itemId": "SETTINGS_GROUPING_ADVANCED",
+      "kind": "validation",
+      "title": "扩展设置子页的整组前置图标",
+      "detail": "197 由设置首页逐页核对备份、自动备份、同步、WebDAV、华为云、存储、追踪、高级、诊断、关于、阅读、书架更新、服务、漫画翻译和下载。设置行沿用无底色系统图标，补图标的卡片按整组对齐。签名构建通过，普通入口及返回已核对。同步两种提供方仅打开配置页。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-row-icons-expanded-20261201"
+    },
+    {
       "id": "cbz-migration-restore-admission-20261201",
       "at": "2026-12-01T22:39:33+08:00",
       "itemId": "LOCAL_READING_REAL_CBZ_20261112",

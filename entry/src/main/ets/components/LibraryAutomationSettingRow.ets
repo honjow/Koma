@@ -14,6 +14,7 @@ interface AutomationChoice { key: string; title: string }
 
 @ComponentV2
 export struct LibraryAutomationSettingRow {
+  @Param leadingIcon: Resource | undefined = undefined
   @Param rowKey: string = ''
   @Param title: string = ''
   @Param policy: LibraryAutomationPreferences = defaultLibraryAutomationPreferences()
@@ -144,11 +145,11 @@ export struct LibraryAutomationSettingRow {
 
   build() {
     if (this.isSwitch()) {
-      ConciseListRow({ title: this.title, hasSwitch: true, checked: this.value(), showChevron: false,
+      ConciseListRow({ title: this.title, leadingIcon: this.leadingIcon, hasSwitch: true, checked: this.value(), showChevron: false,
         subtitle: this.rowKey === 'library-update-work-info' ? AppStrings.get('automation_refresh_work_info_detail') : '',
         switchAction: (value: boolean) => { this.setValue(value) } })
     } else {
-      ConciseListRow({ title: this.title, trailingText: this.detail(), trailingMaxLines: 2,
+      ConciseListRow({ title: this.title, leadingIcon: this.leadingIcon, trailingText: this.detail(), trailingMaxLines: 2,
         trailingDropdown: true, dropdownMenuEnabled: true,
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.Options(select) } })
     }

@@ -454,21 +454,21 @@ export struct KomaTranslationSettingsContent {
   private SettingsForm() {
       Column({ space: ThemeConstants.SPACE_LG }) {
         GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_translation_group_language') }) {
-          ConciseListRow({ title: t('comic_visual_route'), trailingText: this.routeLabel(),
+          ConciseListRow({ title: t('comic_visual_route'), leadingIcon: $r('sys.symbol.arrowshape_3_triangle_path'), trailingText: this.routeLabel(),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RouteMenu(select) } })
           ListDivider()
-          ConciseListRow({ title: t('reader_translation_source_language'), trailingText: this.languageLabel(this.draft.sourceLanguage),
+          ConciseListRow({ title: t('reader_translation_source_language'), leadingIcon: $r('sys.symbol.translate'), trailingText: this.languageLabel(this.draft.sourceLanguage),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.LanguageMenu(true, select) } })
           ListDivider()
-          ConciseListRow({ title: t('reader_translation_target_language'), trailingText: this.languageLabel(this.draft.targetLanguage),
+          ConciseListRow({ title: t('reader_translation_target_language'), leadingIcon: $r('sys.symbol.textformat'), trailingText: this.languageLabel(this.draft.targetLanguage),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.LanguageMenu(false, select) } })
         }
         if (this.draft.route === 'local') {
           GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_local_detector_model') }) {
-            ConciseListRow({ title: t('comic_local_detector_model'),
+            ConciseListRow({ title: t('comic_local_detector_model'), leadingIcon: $r('sys.symbol.viewfinder_square'),
               subtitle: t('comic_local_detector_notice'),
               trailingText: this.modelDownloading ? t('comic_local_detector_downloading') :
                 this.modelInstalled ? t('settings_reader_super_resolution_system_ready') : '',
@@ -479,14 +479,14 @@ export struct KomaTranslationSettingsContent {
         }
         if (this.draft.route !== 'torii_whole_page') {
           GroupedListSection({ inModal: this.sheetPresentation }) {
-            ConciseListRow({ title: t('llm_binding_select_source'),
+            ConciseListRow({ title: t('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
               trailingText: this.draft.textSource()?.profile.displayName ?? t('llm_binding_not_configured'),
               trailingDropdown: this.compatibleSources().length > 0, dropdownMenuEnabled: this.compatibleSources().length > 0,
               isEnabled: this.ready && !this.saving,
               dropdownMenuBuilder: (select: (action: () => void) => void) => { this.SourceMenu(select) },
               action: () => { if (this.compatibleSources().length === 0) void this.openSources() } })
             ListDivider()
-            ConciseListRow({ title: t('llm_binding_manage_sources'), subtitle: t('llm_sources_hint'),
+            ConciseListRow({ title: t('llm_binding_manage_sources'), leadingIcon: $r('sys.symbol.gearshape'), subtitle: t('llm_sources_hint'),
               isEnabled: this.ready && !this.saving,
               action: () => { void this.openSources() } })
             ListDivider()
@@ -496,24 +496,24 @@ export struct KomaTranslationSettingsContent {
                 .padding(ThemeConstants.SPACE_MD)
               ListDivider()
             }
-            ConciseListRow({ title: t('llm_source_catalog'),
+            ConciseListRow({ title: t('llm_source_catalog'), leadingIcon: $r('sys.symbol.list_square'),
               trailingText: this.fetchingModels ? t('comment_translation_fetch_models_loading') : '', showChevron: false,
               isEnabled: this.ready && !this.saving && !this.fetchingModels &&
                 (this.draft.textSource()?.profile.capabilities.modelCatalog ?? false),
               action: () => { void this.fetchModels() } })
             if (this.modelOptions.length > 0) {
               ListDivider()
-              ConciseListRow({ title: t('llm_binding_model'), trailingText: this.draft.apiModel,
+              ConciseListRow({ title: t('llm_binding_model'), leadingIcon: $r('sys.symbol.archivebox'), trailingText: this.draft.apiModel,
                 trailingDropdown: true, dropdownMenuEnabled: true,
                 dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ModelMenu(select) } })
             }
             ListDivider()
-            ConciseListRow({ title: t('llm_reasoning_effort'), subtitle: t('llm_reasoning_effort_hint'),
+            ConciseListRow({ title: t('llm_reasoning_effort'), leadingIcon: $r('sys.symbol.slider_horizontal_2_square'), subtitle: t('llm_reasoning_effort_hint'),
               trailingText: this.draft.reasoningEffort || t('llm_reasoning_effort_model_default'),
               trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
               dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ReasoningMenu(select) } })
             ListDivider()
-            ConciseListRow({ title: t('comic_translation_multimodal_assist'),
+            ConciseListRow({ title: t('comic_translation_multimodal_assist'), leadingIcon: $r('sys.symbol.picture'),
               subtitle: t('comic_translation_multimodal_assist_notice'), hasSwitch: true, showChevron: false,
               checked: this.draft.multimodal, isEnabled: this.ready && !this.saving,
               switchAction: (value: boolean) => {
@@ -574,7 +574,7 @@ export struct KomaTranslationSettingsContent {
         }
         if (this.draft.route !== 'self_hosted') {
           GroupedListSection({ inModal: this.sheetPresentation }) {
-            ConciseListRow({ title: t('comic_translation_live_evaluation_title'), subtitle: this.evaluationSubtitle(), subtitleMaxLines: 3,
+            ConciseListRow({ title: t('comic_translation_live_evaluation_title'), leadingIcon: $r('sys.symbol.checkmark_circle'), subtitle: this.evaluationSubtitle(), subtitleMaxLines: 3,
               trailingText: this.draft.route === 'torii_whole_page' ?
                 t(this.toriiEvaluationReport.passed() ? 'comic_torii_live_evaluation_view' : 'comic_torii_live_evaluation_pages') : '',
               isEnabled: this.ready && !this.saving && !this.evaluationRunning &&

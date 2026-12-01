@@ -141,37 +141,37 @@ export struct DiagnosticsSettingsContent {
       }
       GroupedListSection() {
         ConciseListRow({
-          title: AppStrings.get('diagnostics_enabled'),
+          title: AppStrings.get('diagnostics_enabled'), leadingIcon: $r('sys.symbol.doc_plaintext'),
           subtitle: AppStrings.get('diagnostics_privacy'),
           hasSwitch: true, checked: this.diagnostics.enabled,
           switchAction: (value: boolean) => this.saveSettings(value, this.diagnostics.minLevel),
         })
         ListDivider()
         ConciseListRow({
-          title: AppStrings.get('diagnostics_level'), trailingText: this.diagnostics.minLevel.toUpperCase(),
+          title: AppStrings.get('diagnostics_level'), leadingIcon: $r('sys.symbol.slider_horizontal_2_square'), trailingText: this.diagnostics.minLevel.toUpperCase(),
           trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.LevelMenu(select) },
         })
       }
       GroupedListSection() {
         ConciseListRow({
-          title: AppStrings.format('diagnostics_count', this.count), showChevron: false,
+          title: AppStrings.format('diagnostics_count', this.count), leadingIcon: $r('sys.symbol.list_number'), showChevron: false,
           action: () => this.refresh(),
         })
         ListDivider()
-        ConciseListRow({ title: AppStrings.get('diagnostics_export'), action: () => this.exportCurrent() })
+        ConciseListRow({ title: AppStrings.get('diagnostics_export'), leadingIcon: $r('sys.symbol.share'), action: () => this.exportCurrent() })
         ListDivider()
-        ConciseListRow({ title: AppStrings.get('diagnostics_save'), isEnabled: !this.busy,
+        ConciseListRow({ title: AppStrings.get('diagnostics_save'), leadingIcon: $r('sys.symbol.square_and_arrow_down'), isEnabled: !this.busy,
           action: () => { void this.saveCurrent() } })
         ListDivider()
-        ConciseListRow({ title: AppStrings.get('diagnostics_marker'), showChevron: false,
+        ConciseListRow({ title: AppStrings.get('diagnostics_marker'), leadingIcon: $r('sys.symbol.bookmark'), showChevron: false,
           action: () => {
             DiagnosticLogger.info('diagnostics', 'manual_marker', 'user_marked=true')
             this.refresh()
             this.toast('diagnostics_marker_written')
           } })
         ListDivider()
-        ConciseListRow({ title: AppStrings.get('diagnostics_clear_memory'), showChevron: false,
+        ConciseListRow({ title: AppStrings.get('diagnostics_clear_memory'), leadingIcon: $r('sys.symbol.trash'), showChevron: false,
           action: () => { DiagnosticsSettings.clearLogs(); this.refresh() } })
       }
       Column({ space: ThemeConstants.SPACE_XS }) {

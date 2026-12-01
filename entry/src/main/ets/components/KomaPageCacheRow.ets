@@ -8,6 +8,7 @@ import { common } from '@kit.AbilityKit'
 /** Local detail and chapter rows, available again after an app restart. */
 @ComponentV2
 export struct KomaPageCacheRow {
+  @Param leadingIcon: Resource | undefined = undefined
   @Local private count: number = 0
   private active: boolean = false
 
@@ -45,7 +46,7 @@ export struct KomaPageCacheRow {
   }
 
   build() {
-    ConciseListRow({ title: AppStrings.get('cache_content_title'), trailingText: this.detail(),
+    ConciseListRow({ title: AppStrings.get('cache_content_title'), leadingIcon: this.leadingIcon, trailingText: this.detail(),
       showChevron: false, action: (): void => { this.confirmClear() } })
   }
 }
