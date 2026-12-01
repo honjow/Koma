@@ -90,3 +90,12 @@ export function latestMigrationChapter(chapters: MigrationNumberedChapter[]): nu
   })
   return latest
 }
+
+// Aliases used by cross-source work comparison (same normalization/scoring).
+export function migrationComparisonTitle(title: string): string {
+  return cleanMigrationTitle(title)
+}
+
+export function migrationTitleSimilarity(left: string, right: string): number {
+  return migrationSimilarity(left, right)
+}
