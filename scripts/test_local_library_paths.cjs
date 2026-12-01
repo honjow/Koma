@@ -81,6 +81,22 @@ test('folder discovery recognizes the same archive formats the reader opens', ()
   assert.ok(comic.chapters.every(models.isDeferredFolderArchiveChapter))
 })
 
+test('a PDF-only folder keeps its generated cover through an unsuccessful rescan', () => {
+  const rootUri = 'file://picked/root'
+  const coverUri = 'file:///sandbox/folder-pdf-covers/' + 'a'.repeat(64) + '.jpg'
+  const entries = [{ kind: 'file', relativePath: 'Series/01.pdf' }]
+  const first = folder.scanLocalLibraryFolderEntries(entries)
+  assert.equal(folder.folderArchiveCoverChapter(first.series[0]).relativePath, 'Series/01.pdf')
+  first.series[0].archiveCoverUri = coverUri
+  const work = folder.buildComicFromLocalLibraryFolderSeries(first.series[0], { rootUri })
+  const retry = folder.bindLocalLibraryFolderScanIdentity(folder.scanLocalLibraryFolderEntries(entries), rootUri, [work])
+  const rescanned = folder.buildComicFromLocalLibraryFolderSeries(retry.series[0], { rootUri })
+  assert.equal(rescanned.coverUri, coverUri)
+  assert.equal(rescanned.chapters[0].id, work.chapters[0].id)
+  const mixed = folder.scanLocalLibraryFolderEntries([...entries, { kind: 'file', relativePath: 'Series/02.epub' }])
+  assert.equal(folder.folderArchiveCoverChapter(mixed.series[0]).relativePath, 'Series/02.epub')
+})
+
 test('EPUB cover declarations do not insert auxiliary cover pages into reading order', () => {
   function element(name, attributes, children = []) {
     return { _name: name, _attributes: attributes, _elements: children }

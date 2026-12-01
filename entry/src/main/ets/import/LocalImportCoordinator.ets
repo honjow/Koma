@@ -1,5 +1,5 @@
 import { isComicZip } from './ComicZipPage'
-import { saveFolderEpubCover } from './EpubArchiveReader'
+import { saveFolderArchiveCover } from './LocalFolderArchiveCover'
 import { util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
@@ -26,7 +26,7 @@ import {
 import {
   LocalLibraryFolderEntry,
   LocalLibraryFolderScanResult,
-  folderEpubCoverChapter,
+  folderArchiveCoverChapter,
   scanLocalLibraryFolderEntries,
 } from '../model/LocalLibraryFolderContract'
 import {
@@ -340,7 +340,7 @@ function readPickedFolderTextIfNeeded(entryUri: string, relativePath: string, by
   }
 }
 
-export async function scanPickedFolderUri(rootUri: string, filesDir?: string): Promise<LocalLibraryFolderScanResult> {
+export async function scanPickedFolderUri(rootUri: string, context?: common.UIAbilityContext): Promise<LocalLibraryFolderScanResult> {
   const listFileOptions: ListFileOptions = {
     recursion: true,
     listNum: 0,
@@ -370,13 +370,12 @@ export async function scanPickedFolderUri(rootUri: string, filesDir?: string): P
     }
   }
   const scan = scanLocalLibraryFolderEntries(entries, createPickedFolderRootName(rootUri))
-  if (filesDir !== undefined) {
+  if (context !== undefined) {
     for (const series of scan.series) {
-      // Prefer the folder's explicit cover and loose-page fallback. Only the
-      // first EPUB can supply the automatic cover for a series of archives.
-      const chapter = folderEpubCoverChapter(series)
+      const chapter = folderArchiveCoverChapter(series)
       if (chapter !== undefined) {
-        series.epubCoverUri = await saveFolderEpubCover(joinPickedFolderUri(rootUri, chapter.relativePath), filesDir)
+        series.archiveCoverUri = await saveFolderArchiveCover(joinPickedFolderUri(rootUri, chapter.relativePath),
+          context.filesDir, context.cacheDir)
           .catch((): undefined => undefined)
       }
     }
@@ -770,7 +769,7 @@ export class LocalImportCoordinator {
           })
           continue
         }
-        const scanResult = await scanPickedFolderUri(rootUri, context.filesDir)
+        const scanResult = await scanPickedFolderUri(rootUri, context)
         results.push({
           status: 'succeeded',
           rootUri,
@@ -787,7 +786,7 @@ export class LocalImportCoordinator {
     return results
   }
 
-  async rescanPersistedFolder(rootUri: string, filesDir: string): Promise<LocalFolderRuntimeRescanResult> {
+  async rescanPersistedFolder(rootUri: string, context: common.UIAbilityContext): Promise<LocalFolderRuntimeRescanResult> {
     const access = await activateLocalLibraryFolderAccess(rootUri)
     if (access.status === 'not_persisted') {
       return { status: 'reselect_required' }
@@ -801,7 +800,7 @@ export class LocalImportCoordinator {
     try {
       return {
         status: 'succeeded',
-        scanResult: await scanPickedFolderUri(rootUri, filesDir),
+        scanResult: await scanPickedFolderUri(rootUri, context),
       }
     } catch (_error) {
       return {

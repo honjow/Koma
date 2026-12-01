@@ -50,6 +50,7 @@ import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { repairLocalEpubCover } from '../import/EpubArchiveReader'
+import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover } from '../import/LocalFolderArchiveCover'
 import { isEpubArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
 import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, UIUtils } from '@kit.ArkUI'
@@ -1292,10 +1293,10 @@ export struct MangaDetailPage {
       return
     }
     this.loadLocalOrMissingManga(mangaId)
-    if (mangaId !== undefined) await this.refreshLocalEpubCover(mangaId)
+    if (mangaId !== undefined) await this.refreshLocalArchiveCover(mangaId)
   }
 
-  private async refreshLocalEpubCover(comicId: string): Promise<void> {
+  private async refreshLocalArchiveCover(comicId: string): Promise<void> {
     const library = this.libraryStore
     const persistence = this.libraryPersistenceService
     const summary = library?.getComicSummary(comicId)
@@ -1303,15 +1304,20 @@ export struct MangaDetailPage {
     const comic = library?.getComic(comicId)
     if (comic === undefined || library === undefined || persistence === undefined ||
       (comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER)) return
+    const folder = comic.sourceKind === ComicSourceKind.LOCAL_FOLDER
+    const coverChapter = folder ? localFolderArchiveCoverChapter(comic) : undefined
+    if (folder && coverChapter === undefined) return
     const context = getContext(this) as common.UIAbilityContext
     try {
       await BackupRestoreActivity.runWrite(async (): Promise<void> => {
-        const cover = await repairLocalEpubCover(comic, context.filesDir)
+        const cover = coverChapter === undefined ? await repairLocalEpubCover(comic) :
+          await repairLocalFolderArchiveCover(comic, coverChapter, context.filesDir, context.cacheDir)
         const latest = library.getComic(comicId)
-        if (cover === undefined || latest === undefined || latest.sourcePath !== comic.sourcePath ||
+        if (cover === undefined || latest === undefined || latest.sourceKind !== comic.sourceKind || latest.sourcePath !== comic.sourcePath ||
           latest.chapters[0]?.sourcePath !== comic.chapters[0]?.sourcePath ||
           latest.chapters[0]?.pages[0]?.uri !== comic.chapters[0]?.pages[0]?.uri ||
           latest.localMetadata?.coverOverridePath !== comic.localMetadata?.coverOverridePath) return
+        if (folder && localFolderArchiveCoverChapter(latest)?.sourcePath !== coverChapter?.sourcePath) return
         const previousCover = comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri
         const latestCover = latest.customCoverUri ? latest.sourceCoverUri : latest.coverUri
         if (latestCover === cover || latestCover !== previousCover) return
@@ -1322,7 +1328,7 @@ export struct MangaDetailPage {
         this.onLibraryChanged()
       })
     } catch (_error) {
-      DiagnosticLogger.warn('local_import', 'epub_cover_repair', '[LocalImport] epub_cover_repair_failed')
+      DiagnosticLogger.warn('local_import', 'archive_cover_repair', '[LocalImport] archive_cover_repair_failed')
     }
   }
 

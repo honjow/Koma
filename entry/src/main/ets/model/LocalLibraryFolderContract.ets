@@ -3,6 +3,7 @@ import {
   compareNaturalPath,
   getBaseName,
   isEpubArchivePath,
+  isPdfArchivePath,
   isSupportedArchivePath,
   isSupportedImagePath,
   normalizeSortKey,
@@ -80,7 +81,7 @@ export interface LocalLibraryFolderSeries {
   title: string
   relativePath: string
   sidecarMetadata?: LocalLibrarySidecarMetadata
-  epubCoverUri?: string
+  archiveCoverUri?: string
   chapters: LocalLibraryFolderChapter[]
   chapterCount: number
   pageCount: number
@@ -88,18 +89,27 @@ export interface LocalLibraryFolderSeries {
 }
 
 export const FOLDER_EPUB_COVER_DIRECTORY: string = 'folder-epub-covers'
+export const FOLDER_PDF_COVER_DIRECTORY: string = 'folder-pdf-covers'
 
-export function folderEpubCoverUri(uri: string | undefined): string | undefined {
+export function folderArchiveCoverUri(uri: string | undefined): string | undefined {
   if (uri === undefined || !uri.startsWith('file://')) return undefined
   const segments = uri.split('/')
-  return segments[segments.length - 2] === FOLDER_EPUB_COVER_DIRECTORY &&
+  const directory = segments[segments.length - 2]
+  return (directory === FOLDER_EPUB_COVER_DIRECTORY || directory === FOLDER_PDF_COVER_DIRECTORY) &&
     /^[a-f0-9]{64}\.[a-z0-9]+$/i.test(segments[segments.length - 1]) ? uri : undefined
 }
 
-export function folderEpubCoverChapter(series: LocalLibraryFolderSeries): LocalLibraryFolderChapter | undefined {
+/** Existing EPUB covers, loose images and explicit folder covers retain priority. */
+export function folderArchiveCoverIndex(paths: string[]): number {
+  const epubIndex = paths.findIndex(isEpubArchivePath)
+  return epubIndex >= 0 ? epubIndex : paths.findIndex(isPdfArchivePath)
+}
+
+export function folderArchiveCoverChapter(series: LocalLibraryFolderSeries): LocalLibraryFolderChapter | undefined {
   if (series.sidecarMetadata?.coverPath || series.pageCount > 0) return undefined
-  return series.chapters.find((chapter: LocalLibraryFolderChapter): boolean =>
-    chapter.kind === 'archive' && isEpubArchivePath(chapter.relativePath))
+  const paths = series.chapters.map((chapter: LocalLibraryFolderChapter): string =>
+    chapter.kind === 'archive' ? chapter.relativePath : '')
+  return series.chapters[folderArchiveCoverIndex(paths)]
 }
 
 export interface LocalLibraryFolderRejectedEntry {
@@ -434,7 +444,7 @@ export function buildComicFromLocalLibraryFolderSeries(
     sidecar: series.sidecarMetadata,
     derived: createDerivedLocalLibraryMetadata(metadataSeries),
   })
-  let coverUri = chapters.find((chapter: Chapter): boolean => chapter.pages.length > 0)?.pages[0].uri ?? series.epubCoverUri
+  let coverUri = chapters.find((chapter: Chapter): boolean => chapter.pages.length > 0)?.pages[0].uri ?? series.archiveCoverUri
   if (resolvedMetadata.coverReference !== undefined && resolvedMetadata.coverReferenceSource === 'valid_sidecar') {
     coverUri = localLibraryFolderUri(options.rootUri, resolveLocalLibrarySeriesCoverReference(metadataSeries, resolvedMetadata.coverReference))
   }
@@ -490,11 +500,11 @@ export function bindLocalLibraryFolderScanIdentity(
   })
   const series = scanResult.series.map((fresh: LocalLibraryFolderSeries): LocalLibraryFolderSeries => {
     const previous = knownByPath.get(fresh.relativePath)
-    const epubChapter = folderEpubCoverChapter(fresh)
+    const coverChapter = folderArchiveCoverChapter(fresh)
     // An isolated cover read failure must not erase the previous cover for an
     // unchanged archive path. A new first archive starts with its own asset.
-    const previousEpubCover = previous !== undefined && epubChapter !== undefined &&
-      folderEpubCoverChapter(previous)?.relativePath === epubChapter.relativePath ? previous.epubCoverUri : undefined
+    const previousArchiveCover = previous !== undefined && coverChapter !== undefined &&
+      folderArchiveCoverChapter(previous)?.relativePath === coverChapter.relativePath ? previous.archiveCoverUri : undefined
     const seriesId = previous?.id ?? `${LOCAL_LIBRARY_FOLDER_ID_PREFIX}-series-${util.generateRandomUUID()}`
     const chapters = fresh.chapters.map((chapter: LocalLibraryFolderChapter): LocalLibraryFolderChapter => {
       const oldChapter = previous?.chapters.find((known: LocalLibraryFolderChapter): boolean => {
@@ -535,7 +545,7 @@ export function bindLocalLibraryFolderScanIdentity(
       title: fresh.title,
       relativePath: fresh.relativePath,
       sidecarMetadata: fresh.sidecarMetadata,
-      epubCoverUri: fresh.epubCoverUri ?? previousEpubCover,
+      archiveCoverUri: fresh.archiveCoverUri ?? previousArchiveCover,
       chapters,
       chapterCount: fresh.chapterCount,
       pageCount: fresh.pageCount,
@@ -631,7 +641,7 @@ export function buildKnownLocalLibraryFolderSeriesFromComics(comics: Comic[], ro
         coverPath: comic.localMetadata.coverOverridePath,
       }
     }
-    series.epubCoverUri = folderEpubCoverUri(comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri)
+    series.archiveCoverUri = folderArchiveCoverUri(comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri)
     seriesList.push(series)
   })
   return seriesList.sort((left: LocalLibraryFolderSeries, right: LocalLibraryFolderSeries): number => compareNaturalPath(left.relativePath, right.relativePath))

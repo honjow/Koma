@@ -3911,7 +3911,7 @@ struct Index {
     }
     for (const rootUri of rootUris) {
       const runtimeResult = await this.localImportCoordinator.rescanPersistedFolder(rootUri,
-        (getContext(this) as common.UIAbilityContext).filesDir)
+        getContext(this) as common.UIAbilityContext)
       if (runtimeResult.status === 'reselect_required') {
         result.reselectRequiredCount += 1
         continue

@@ -1,21 +1,18 @@
 import { taskpool, util } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { image } from '@kit.ImageKit'
 import { EPUB_CONTAINER_PATH, epubImageReferences, epubIsPageDocument, epubPackagePath, EpubResource,
   parseEpubPackage, readEpubImages, readEpubPackage } from './EpubReadingOrder'
-import { getExtension, isEpubArchivePath, isSupportedImagePath } from './ImageSortUtils'
+import { isSupportedImagePath } from './ImageSortUtils'
 import { nativeComicArchive } from './NativeArchiveExtraction'
 import { comicArchiveExtractionRoot } from './ComicArchiveBookmarks'
-import { Chapter, Comic, ComicSourceKind, isDeferredFolderArchiveChapter } from '../model/ComicModels'
-import { FOLDER_EPUB_COVER_DIRECTORY, folderEpubCoverUri, localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
-import { activateLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
+import { Comic } from '../model/ComicModels'
 
 const EPUB_XML_LIMIT: number = 4 * 1024 * 1024
 const EPUB_COVER_LIMIT: number = 32 * 1024 * 1024
 const EPUB_COVER_PROBE_EDGE: number = 128
 
-interface EpubCover {
+export interface EpubCover {
   path: string
   bytes: ArrayBuffer
 }
@@ -118,74 +115,30 @@ async function zipEpubCover(archive: number): Promise<EpubCover | undefined> {
   return pick(parseEpubPackage(xml, packagePath).readingOrder)
 }
 
-/** Persist only the selected cover bytes. Content-addressed paths keep re-scans idempotent
- * and ensure new cover pixels cannot reuse a cached image for an earlier archive revision. */
-export async function saveFolderEpubCover(sourceUri: string, filesDir: string): Promise<string | undefined> {
+/** Read just the optional cover entry; folder chapter pages remain deferred. */
+export async function readFolderEpubCover(sourceUri: string): Promise<EpubCover | undefined> {
   const archive = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
-  let cover: EpubCover | undefined
   try {
-    cover = await zipEpubCover(archive.fd)
+    return await zipEpubCover(archive.fd)
   } finally {
     await fs.close(archive)
   }
-  if (cover === undefined) return undefined
-  const digest = cryptoFramework.createMd('SHA256')
-  await digest.update({ data: new Uint8Array(cover.bytes) })
-  const hash = Array.from((await digest.digest()).data)
-    .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
-  const directory = `${filesDir}/${FOLDER_EPUB_COVER_DIRECTORY}`
-  const extension = getExtension(cover.path)
-  const path = `${directory}/${hash}${/^\.[a-z0-9]+$/i.test(extension) ? extension : '.img'}`
-  if (await fs.access(path)) return coverUri(path)
-  try {
-    await fs.mkdir(directory, true)
-  } catch (error) {
-    if (!(await fs.stat(directory)).isDirectory()) throw error as Error
-  }
-  const temporary = `${path}.${util.generateRandomUUID()}.tmp`
-  try {
-    const file = await fs.open(temporary, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
-    try {
-      if (await fs.write(file.fd, cover.bytes) !== cover.bytes.byteLength) throw new Error('Incomplete EPUB cover write')
-    } finally {
-      await fs.close(file)
-    }
-    await fs.rename(temporary, path)
-  } finally {
-    await fs.unlink(temporary).catch((): void => {})
-  }
-  return coverUri(path)
 }
 
-/** Repair one work when its detail is opened. A folder grant remains the
- * authority for its archive; a standalone import can use its retained assets. */
-export async function repairLocalEpubCover(comic: Comic, filesDir: string): Promise<string | undefined> {
+/** Repair one standalone EPUB using its retained assets. */
+export async function repairLocalEpubCover(comic: Comic): Promise<string | undefined> {
   const storedCover = comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri
-  if (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && isEpubArchivePath(comic.sourcePath)) {
-    const firstPage = comic.chapters[0]?.pages[0]?.uri
-    const root = firstPage === undefined ? undefined : comicArchiveExtractionRoot(firstPage)
-    if (root === undefined) return undefined
-    if (storedCover !== undefined && storedCover !== firstPage &&
-      !comic.chapters[0]?.pages.some((page): boolean => page.uri === storedCover)) {
-      const existing = storedCover.startsWith('file://') ? decodeURIComponent(storedCover.substring(7)) : ''
-      if (existing && await fs.access(existing).catch((): boolean => false)) return undefined
-    }
-    const declared = await findExtractedEpubCover(root)
-    if (declared !== undefined) return declared
-    if (storedCover !== undefined && storedCover.startsWith('file://') &&
-      await fs.access(decodeURIComponent(storedCover.substring(7))).catch((): boolean => false)) return undefined
-    return findExtractedEpubCover(root, await readOrderedEpubImages(root))
+  const firstPage = comic.chapters[0]?.pages[0]?.uri
+  const root = firstPage === undefined ? undefined : comicArchiveExtractionRoot(firstPage)
+  if (root === undefined) return undefined
+  if (storedCover !== undefined && storedCover !== firstPage &&
+    !comic.chapters[0]?.pages.some((page): boolean => page.uri === storedCover)) {
+    const existing = storedCover.startsWith('file://') ? decodeURIComponent(storedCover.substring(7)) : ''
+    if (existing && await fs.access(existing).catch((): boolean => false)) return undefined
   }
-  if (comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER || comic.localMetadata?.coverOverridePath ||
-    comic.chapters.some((chapter: Chapter): boolean => chapter.pages.length > 0)) return undefined
-  const chapter = comic.chapters.find((item: Chapter): boolean =>
-    isDeferredFolderArchiveChapter(item) && isEpubArchivePath(item.sourcePath))
-  if (chapter === undefined || (storedCover !== undefined && folderEpubCoverUri(storedCover) === undefined)) return undefined
-  if (storedCover !== undefined &&
+  const declared = await findExtractedEpubCover(root)
+  if (declared !== undefined) return declared
+  if (storedCover !== undefined && storedCover.startsWith('file://') &&
     await fs.access(decodeURIComponent(storedCover.substring(7))).catch((): boolean => false)) return undefined
-  const rootUri = localLibraryFolderRootUriFromComic(comic)
-  if (rootUri === undefined) return undefined
-  const access = await activateLocalLibraryFolderAccess(rootUri)
-  if (access.status !== 'activated' && access.status !== 'persisted') return undefined
-  return saveFolderEpubCover(chapter.sourcePath, filesDir)
+  return findExtractedEpubCover(root, await readOrderedEpubImages(root))
 }

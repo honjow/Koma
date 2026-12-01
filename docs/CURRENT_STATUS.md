@@ -2444,10 +2444,10 @@
       "reportedDate": "2026-11-12",
       "reportedAtSource": "用户要求支持 PDF 漫画，重点解析目录章节；原始消息时刻未核实。",
       "registeredAt": "2026-11-12T17:50:04+08:00",
-      "updatedAt": "2026-11-12T17:50:04+08:00",
-      "status": "PDF 导入、目录、翻页和缩放已在 197 核对",
-      "result": "197 已核真实漫画 PDF 封面、正文、目录跳页、重导续读；有嵌套书签及无书签文件均可阅读。左右翻页和双指放大、缩小实测通过。加密 PDF 提示先解锁。",
-      "remaining": "文件夹内 PDF 及其他设备尚未真机验证；PDF 多级书签按原顺序平铺显示。",
+      "updatedAt": "2026-12-01T17:54:36+08:00",
+      "status": "PDF 文件夹空白封面已修，237 回归及 197 三份实样验证通过",
+      "result": "197 已核单文件导入真实漫画 PDF 的封面、正文、目录跳页、重导续读、左右翻页和双指缩放。有嵌套书签及无书签文件均可阅读，需要打开口令的 PDF 提示先解锁。237 复现文件夹导入缺封面并验证旧作品补封面、正文阅读、新导入封面、重扫换封面和冷启动保留。197 用用户提供的三份 PDF 走文件夹导入，封面在打开详情前出现，阅读器分别读出 181、187、9 页并翻到正文。JOJO 带 AES-256 权限限制，无需口令即可读，第 2 页的白底与源文件 CropBox 一致，第 3 页正文正常。",
+      "remaining": "最初空白封面反馈所用文件和导入方式未确认，不能判断与已复现原因是否一致。PDF 多级书签按原顺序平铺。",
       "relatedItems": [
         "LOCAL_READING_REAL_CBZ_20261112"
       ],
@@ -2455,7 +2455,9 @@
         "entry/src/main/ets/import/PdfPageService.ets",
         ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/actions-20261112T174655769407",
         ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/pdf-multitouch-20261112T174725771233",
-        ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/actions-20261112T174813733698"
+        ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/actions-20261112T174813733698",
+        ".hvigor/outputs/pdf-folder-cover-20261201/local-replay.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-folder-cover-20261201/summary.json"
       ]
     },
     {
@@ -14543,6 +14545,33 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "local-pdf-three-user-files-197-20261201",
+      "at": "2026-12-01T17:54:36+08:00",
+      "itemId": "LOCAL_PDF_READING_20261112",
+      "kind": "validation",
+      "title": "197 实测用户提供的三份 PDF 从文件夹导入并阅读",
+      "detail": "已安装候选 9d078c4bd940 通过普通系统目录选择器导入。海贼王、JOJO、大雄之国在打开详情前均显示首页封面，分别核到 181、187、9 页和正文第 2、3、2 页。JOJO 第 2 页白底符合源文件 CropBox。仅移出本轮测试条目，清理设备副本及测试搜索，阅读历史不再显示三部样本。回到原书架并恢复设备超时。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/user-pdfs-20261201/summary.json"
+    },
+    {
+      "id": "local-pdf-folder-cover-device-237-20261201",
+      "at": "2026-12-01T17:14:23+08:00",
+      "itemId": "LOCAL_PDF_READING_20261112",
+      "kind": "validation",
+      "title": "237 复现并验证 PDF 文件夹封面",
+      "detail": "237 的旧 1.7.1 用系统目录选择器导入独立两页 PDF，成功入库但书架只见占位图。覆盖开发签名候选后，打开同一作品详情生成红色首页封面，正文实显第 1/2 页，退出后书架搜索也显示封面。再次走普通文件夹入口，第二份 PDF 在首次打开详情前就显示绿色封面。替换测试 PDF 后检查本地库报告变更 1 本，封面换成橙色。冷启动后红色与橙色均保留。两本测试书、输入目录及两条测试搜索记录已移除，历史页无测试作品，应用私有封面目录因系统权限未能检查。已回到原作品详情章节列表，恢复休眠和 10000ms 超时并释租。候选包含同工作区的并行备份改动。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-folder-cover-20261201/summary.json"
+    },
+    {
+      "id": "local-pdf-folder-cover-20261201",
+      "at": "2026-12-01T16:58:00+08:00",
+      "itemId": "LOCAL_PDF_READING_20261112",
+      "kind": "checkpoint",
+      "title": "修复文件夹导入 PDF 时缺少封面",
+      "detail": "用户于 12 月 1 日转述空白封面反馈，原始反馈时间、文件及导入方式未知。用独立 PDF 回放旧文件夹导入逻辑，有章节但没有封面。接入 PDF 首页封面后，保留作品和章节 ID，旧作品详情可补封面，重复扫描复用相同封面，临时 PDF 已清理。本地用 Poppler 验证样本渲染并回放宿主导入流程，开发签名调试包构建通过，真机待测。",
+      "evidence": ".hvigor/outputs/pdf-folder-cover-20261201/local-replay.json"
+    },
     {
       "id": "modern-shelf-chip-reactive-accent-237-20261201",
       "at": "2026-12-01T16:25:22+08:00",
