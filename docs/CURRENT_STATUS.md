@@ -276,7 +276,7 @@
       "title": "书架简洁模式与现代模式",
       "priority": "用户试验",
       "kind": "open",
-      "status": "基本布局已复核，分类切换位置与边界操作继续验证",
+      "status": "237 已复测返场起步与顶部连续性，分类切换位置与边界操作继续验证",
       "stage": "开发包",
       "reportedAt": null,
       "reportedDate": "2026-11-30",
@@ -290,11 +290,15 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-reorder/return-frames.jpg",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-cover-reorder/return-frames.jpg",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-seamless-reorder/return-frames.jpg",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-cover-reorder/return-frames.jpg",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-final-multi-select-selection.png",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-expanded-wide.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json"
       ],
-      "updatedAt": "2026-11-30T05:14:30+08:00"
+      "updatedAt": "2026-12-01T05:01:26+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14513,6 +14517,36 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-shelf-return-render-wait-237-20261201",
+      "at": "2026-12-01T05:01:26+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "kind": "validation",
+      "title": "237 复测减少现代书架返场的绘制等待",
+      "detail": "同两部临时本地 CBZ、现代网格最近阅读降序、胶囊吸顶。候选 15c0e51ba339 取消普通现代书架卡片重拍前的固定帧等待，封面展开同步请求卡片和封面、缩短实时书架接管。一镜到底保留渲染同步后拍完整书架。按详情返回按钮到第一个 340 毫秒几何动画计时，一镜到底由上一候选 220 毫秒降至 154–155 毫秒，封面展开由 294 毫秒降至 140–153 毫秒，最终版各复测两次。逐帧观察新落点、卡片标题和顶部胶囊、模糊连续，保持原时长和曲线。剩余等待包括真实卡片布局、ArkUI 截图及封面展开的原生导航交接；样本是 237 内屏的普通网格。",
+      "evidence": [
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-reorder/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-repeat/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-cover-reorder/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-cover-repeat/summary.json"
+      ]
+    },
+    {
+      "id": "modern-shelf-return-chrome-start-237-20261201",
+      "at": "2026-12-01T04:45:00+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "kind": "validation",
+      "title": "237 对照现代书架重排返场的起步与顶部层",
+      "detail": "两部临时本地 CBZ 在现代网格、最近阅读降序、胶囊吸顶状态复现。改前一镜到底在重排返场只重拍正文，胶囊与原生模糊到动画结束才出现。修复后整块书架表面参与返场。普通排序从真实已保存位置确定新落点，章节统计异步按可见作品补齐；封面展开的详情截图与落点准备可并行。237 签名基线 8d56d2f7c375 与候选 2ad94bf04456 按导航返回按钮日志到首个 340 毫秒几何动画计时，同作品一镜到底 479→220 毫秒、封面展开 643→294 毫秒。两段逐帧可见顶部跟随正文、作品从第二格回到重排后的第一格，保持 340 毫秒及原曲线。采样各一组，不外推大书架或依赖章节统计的排序。",
+      "evidence": [
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/baseline-seamless-reorder/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/baseline-after-reading/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-seamless-reorder/summary.json",
+        ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-cover-reorder/summary.json"
+      ]
+    },
     {
       "id": "library-modern-privacy-chip-refresh-237-20261201",
       "at": "2026-12-01T03:13:00+08:00",

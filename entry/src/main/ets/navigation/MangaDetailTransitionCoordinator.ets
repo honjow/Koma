@@ -104,6 +104,7 @@ const MANGA_DETAIL_CLOSE_CARD_ENTRY_END_TIME: number = mangaDetailTimeAtProgress
 )
 
 export const MANGA_DETAIL_ROOT_ID = 'koma-root-navigation'
+export const MANGA_DETAIL_MODERN_SHELF_SURFACE_ID = 'koma-modern-shelf-transition-surface'
 
 interface MangaDetailSourceSurfaceStyle {
   radius: number
@@ -269,6 +270,7 @@ export class MangaDetailTransitionCoordinator {
   static refreshSourceGeometryForPop(
     uiContext: UIContext,
     onComplete: (success: boolean) => void,
+    useLiveSourceSurface: boolean = false,
   ): void {
     const transition = connectMangaDetailTransition()
     const token: number = transition.routeToken
@@ -278,6 +280,9 @@ export class MangaDetailTransitionCoordinator {
       return
     }
     const seamless = !transition.isCoverExpand()
+    const modernShelf = transition.sourceSurfaceComponentId === MANGA_DETAIL_MODERN_SHELF_SURFACE_ID
+    const captureTogether = modernShelf && !transition.preserveSourceCoverBackground
+    const fastLiveReturn = captureTogether && useLiveSourceSurface
 
     let rootWidth: number = 0
     let rootHeight: number = 0
@@ -328,7 +333,7 @@ export class MangaDetailTransitionCoordinator {
     const captureSourceSurface: () => Promise<void> = async (): Promise<void> => {
       if (!current()) return
       if (
-        transition.independentPopSurfaceActive ||
+        useLiveSourceSurface ||
         transition.sourceSurfaceComponentId.length === 0 ||
         currentSourceSnapshot !== undefined
       ) {
@@ -374,7 +379,7 @@ export class MangaDetailTransitionCoordinator {
         if (!current()) { fail('route_cancelled'); return }
         if (
           cardSnapshot === undefined ||
-          (!transition.independentPopSurfaceActive &&
+          (!useLiveSourceSurface &&
             (currentSourceSnapshot === undefined ||
               sourceSurfaceWidth <= 0 ||
               sourceSurfaceHeight <= 0))
@@ -430,23 +435,40 @@ export class MangaDetailTransitionCoordinator {
           `gid=${transition.galleryId} source=${componentId} root=${rootWidth}x${rootHeight} ` +
             `card=${sourceX},${sourceY},${sourceWidth}x${sourceHeight}`,
         )
-        // The two snapshots are current and bound to the hidden slot. The
-        // seamless animation can use them in this commit, before another idle frame.
-        if (seamless) onComplete(true)
+        // The seamless snapshots already include the hidden slot. Independent modern POP
+        // also has its own paint barrier before exposing the live shelf under the detail.
+        if (seamless || fastLiveReturn) onComplete(true)
         else finishAfterHiddenFrame(true)
       } catch (error) {
         fail(`${error}`)
       }
     }
+    const captureCover = async (): Promise<void> => {
+      coverSnapshot = await uiContext.getComponentSnapshot()
+        .get(transition.sourceCoverComponentId, { waitUntilRenderFinished: true })
+    }
+    const snapshotCard = async (): Promise<void> => {
+      hiTraceMeter.startTrace('KomaDetailReturnCardSnapshot', token)
+      try {
+        cardSnapshot = await uiContext.getComponentSnapshot()
+          .get(componentId, { waitUntilRenderFinished: true })
+      } finally {
+        hiTraceMeter.finishTrace('KomaDetailReturnCardSnapshot', token)
+      }
+    }
     const captureCard: () => Promise<void> = async (): Promise<void> => {
       try {
         if (!current()) { fail('route_cancelled'); return }
-        hiTraceMeter.startTrace('KomaDetailReturnCardSnapshot', token)
-        try {
-          cardSnapshot = await uiContext.getComponentSnapshot()
-            .get(componentId, { waitUntilRenderFinished: true })
-        } finally {
-          hiTraceMeter.finishTrace('KomaDetailReturnCardSnapshot', token)
+        if (captureTogether && !seamless) {
+          // Both bitmaps use the same paint. Settle both even on failure so the other
+          // callback cannot leave an unowned PixelMap after route cleanup.
+          const captures = await Promise.allSettled([snapshotCard(), captureCover()])
+          if (captures[0].status !== 'fulfilled' || captures[1].status !== 'fulfilled') {
+            fail('card_or_cover_snapshot_failed')
+            return
+          }
+        } else {
+          await snapshotCard()
         }
         if (!current()) { fail('route_cancelled'); return }
         let hidden = false
@@ -454,6 +476,12 @@ export class MangaDetailTransitionCoordinator {
         else hidden = transition.hideSourceForSurfaceCapture(componentId)
         if (!hidden) {
           fail('source_hide_before_surface_capture_failed')
+          return
+        }
+        if (captureTogether) {
+          // The live shelf waits for the detail handoff. For seamless return, the
+          // render-synchronized surface snapshot waits for the applied hide itself.
+          await completeAfterSourceHidden()
           return
         }
         const afterHide = new MangaDetailCaptureFrameCallback(completeAfterSourceHidden)
@@ -507,11 +535,18 @@ export class MangaDetailTransitionCoordinator {
             fail('invalid_current_cover_geometry')
             return
           }
-          coverSnapshot = await uiContext.getComponentSnapshot()
-            .get(transition.sourceCoverComponentId, { waitUntilRenderFinished: true })
-          if (!current()) { fail('route_cancelled'); return }
+          if (!captureTogether) {
+            await captureCover()
+            if (!current()) { fail('route_cancelled'); return }
+          }
         }
 
+        if (captureTogether) {
+          // Modern shelf geometry has already settled in this frame. ArkUI waits for rendering
+          // before taking either bitmap. Layered wide covers still require a separate paint.
+          await captureCard()
+          return
+        }
         if (transition.isCoverExpand() && transition.preserveSourceCoverBackground) {
           uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(async (): Promise<void> => {
             uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(async (): Promise<void> => {
@@ -572,14 +607,20 @@ export class MangaDetailTransitionCoordinator {
         return
       }
       finishNavigation()
-      // HDS applies the destination route and its title/tab chrome on rendered-frame boundaries. Wait
-      // for two such boundaries before shrinking the snapshot; no visual millisecond delay is inferred.
-      uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(async (): Promise<void> => {
-        uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(async (): Promise<void> => {
-          if (transition.owns(token) && transition.independentPopSurfaceVisible()) {
-            onSourceReady()
-          }
-        }))
+      const startAfterSourcePaint = (): void => {
+        if (transition.owns(token) && transition.independentPopSurfaceVisible()) {
+          onSourceReady()
+        }
+      }
+      // Modern shelf chrome lives with the already laid-out source tab, so its next
+      // rendered frame is enough. Other source layouts keep their HDS handoff barriers.
+      uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback((): void => {
+        if (transition.sourceSurfaceComponentId === MANGA_DETAIL_MODERN_SHELF_SURFACE_ID &&
+          !transition.preserveSourceCoverBackground) {
+          startAfterSourcePaint()
+        } else {
+          uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(startAfterSourcePaint))
+        }
       }))
     }))
   }
@@ -1082,26 +1123,30 @@ export class MangaDetailTransitionCoordinator {
           if (sourceLayoutChanged || MangaDetailTransitionCoordinator.sourceGeometryNeedsRefresh(uiContext)) {
             UIUtils.applySync((): void => { transition.resumeLiveReturnSource() })
             const useIndependentPopSurface: boolean = transition.isCoverExpand()
-            if (useIndependentPopSurface &&
-              !await MangaDetailTransitionCoordinator.prepareIndependentPopSurface(uiContext, screenRadius)) {
+            const detailSurfaceReady = useIndependentPopSurface ?
+              MangaDetailTransitionCoordinator.prepareIndependentPopSurface(uiContext, screenRadius) : undefined
+            // Once the updated modern shelf is laid out, the outgoing detail and destination card
+            // are independent captures. Let the card's paint barriers overlap the detail snapshot.
+            if (detailSurfaceReady !== undefined &&
+              transition.sourceSurfaceComponentId !== MANGA_DETAIL_MODERN_SHELF_SURFACE_ID && !await detailSurfaceReady) {
               if (current()) transition.finishRouteContext()
               finishProxy()
               return
             }
             if (!current()) { finishProxy(); return }
-            // The destination card and background are captured from the same projection.
             hiTraceMeter.startTrace('KomaDetailRecaptureReturn', routeToken)
-            MangaDetailTransitionCoordinator.refreshSourceGeometryForPop(uiContext, (success: boolean): void => {
-              hiTraceMeter.finishTrace('KomaDetailRecaptureReturn', routeToken)
-              if (!current()) { finishProxy(); return }
-              if (!success) {
-                transition.finishRouteContext()
-                finishProxy()
-                return
-              }
-              if (useIndependentPopSurface) startIndependentPopAnimation()
-              else startPopAnimation()
-            })
+            const sourceReady = new Promise<boolean>((resolve): void => {
+              MangaDetailTransitionCoordinator.refreshSourceGeometryForPop(uiContext, resolve, useIndependentPopSurface)
+            }).finally((): void => { hiTraceMeter.finishTrace('KomaDetailRecaptureReturn', routeToken) })
+            const captures = await Promise.all([detailSurfaceReady ?? Promise.resolve(true), sourceReady])
+            if (!current()) { finishProxy(); return }
+            if (!captures.every((ready: boolean): boolean => ready)) {
+              transition.finishRouteContext()
+              finishProxy()
+              return
+            }
+            if (useIndependentPopSurface) startIndependentPopAnimation()
+            else startPopAnimation()
           } else if (afterPopLayout) {
             startPopAnimation()
           } else {

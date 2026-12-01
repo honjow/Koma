@@ -1,5 +1,5 @@
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
-import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
+import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import {
   connectMangaDetailTransition, MangaDetailReturnLayout, MangaDetailTransitionState,
 } from '../state/MangaDetailTransitionState'
@@ -1004,23 +1004,23 @@ export struct LibraryPage {
     this.syncDisplayedSnapshot()
   }
 
-  private syncDisplayedSnapshot(): void {
+  private syncDisplayedSnapshot(deferReturnFacts: boolean = false): void {
     const sameShelf = this.displayedLibraryStore === this.libraryStore && this.displayedLibraryRevision === this.libraryRevision &&
       this.displayedSessionStore === this.readerSessionStore
     if (sameShelf && !this.usesLiveShelfFiltersOrSort()) {
       if (this.displayedProgressRevision === this.readerProgressRevision) return
-      if (this.applyWorkReadingChange()) return
+      if (this.applyWorkReadingChange(deferReturnFacts)) return
     }
     hiTraceMeter.startTrace('KomaShelfProjection', this.libraryRevision)
     try {
-      this.refreshDisplayedSnapshotFromStore(true)
+      this.refreshDisplayedSnapshotFromStore(true, false, deferReturnFacts)
     } finally {
       hiTraceMeter.finishTrace('KomaShelfProjection', this.libraryRevision)
     }
   }
 
   /** Progress alone changes neither category membership nor static filters. */
-  private applyWorkReadingChange(): boolean {
+  private applyWorkReadingChange(deferReturnFacts: boolean): boolean {
     const change = this.readingPresentationChange
     if (change?.revision !== this.readerProgressRevision || this.displayedProgressRevision + 1 !== change.revision ||
       change.comicIds.length !== 1 || this.filterReadState !== 'all' || this.sortBy === 'unreadCount' ||
@@ -1029,7 +1029,7 @@ export struct LibraryPage {
     }
     const id = change.comicIds[0]
     const summary = this.libraryStore.getComicSummary(id)
-    if (summary !== undefined) this.prepareShelfReadingFacts([summary])
+    if (summary !== undefined && !deferReturnFacts) this.prepareShelfReadingFacts([summary])
     const positions = this.displayedReadingProgress
     const progress = this.readerSessionStore.getProgress(id)
     const updatedAt = progress?.updatedAt
@@ -1060,6 +1060,11 @@ export struct LibraryPage {
     this.displayedProgressRevision = this.readerProgressRevision
     if (progress === undefined) positions.delete(id)
     else positions.set(id, progress)
+    if (summary !== undefined && deferReturnFacts) {
+      if (!this.shelfFactsDeferred) this.setShelfFactsDeferred(true)
+      this.shelfFactsSeen.delete(id)
+      this.queueShelfReadingFacts([summary])
+    }
     return true
   }
 
@@ -1115,7 +1120,8 @@ export struct LibraryPage {
     if (this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
   }
 
-  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false, factsPrepared: boolean = false): void {
+  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false, factsPrepared: boolean = false,
+    deferReturnFacts: boolean = false): void {
     const category = this.validCategoryFilter()
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
@@ -1150,7 +1156,14 @@ export struct LibraryPage {
     // The link refreshes the two works' catalogs and positions in a single
     // commit. Keep reading facts for other works from the existing projection.
     const changed = scopedLink ? scoped.filter((comic: Comic): boolean => link.comicIds.includes(comic.id)) : scoped
-    if (!factsPrepared) {
+    const smartCategory = this.selectedSmartCategory()
+    const deferDisplayFacts = deferReturnFacts && smartCategory === undefined && this.filterReadState === 'all' &&
+      this.sortBy !== 'latestChapter' && this.sortBy !== 'unreadCount'
+    if (deferDisplayFacts) {
+      // For ordinary ordering, positions determine the new slot. Chapter
+      // statistics can update the visible cards asynchronously after projection.
+      this.setShelfFactsDeferred(true)
+    } else if (!factsPrepared) {
       if (this.shelfFactsDeferred) this.setShelfFactsDeferred(false)
       hiTraceMeter.startTrace('KomaShelfReadingFacts', changed.length)
       try {
@@ -1162,7 +1175,8 @@ export struct LibraryPage {
     const positions = this.readerSessionStore.shelfPositions(scoped.map((comic: Comic): ComicId => comic.id))
     const nextComics = this.orderedCategoryComics(category, positions)
     this.publishShelfProjection(this.projectShelfWorks(category, nextComics, positions,
-      this.shelfFactsDeferred, this.selectedSmartCategory()))
+      this.shelfFactsDeferred, smartCategory))
+    if (deferDisplayFacts) this.queueShelfReadingFacts(this.displayedComics.slice(0, 18))
   }
 
   private projectShelfWorks(scope: LibraryCategoryFilter, ordered: Comic[], positions: Map<ComicId, ReadingProgress>,
@@ -2295,7 +2309,7 @@ export struct LibraryPage {
       const sourceId = this.detailCardId(viewMode === 'list' ? 'list' : 'grid', comicId)
       MangaDetailTransitionCoordinator.open(this.getUIContext(), sourceId, (): void => {
         this.openComicDetailFromLibrary(comicId)
-      }, this.detailTransitionScope, `${sourceId}-cover`, this.detailTransitionCoverSource(comicId),
+      }, this.detailTransitionSurfaceId(), `${sourceId}-cover`, this.detailTransitionCoverSource(comicId),
         (): boolean => this.active && this.rootNavigation.visible && !this.selectionMode &&
           this.viewMode === viewMode && this.filterPreferencesMutationRevision === filterRevision &&
           this.displayedRevision === displayedRevision &&
@@ -2314,7 +2328,7 @@ export struct LibraryPage {
     if (this.active && (this.displayedLibraryStore !== this.libraryStore ||
       this.displayedLibraryRevision !== this.libraryRevision || this.displayedSessionStore !== this.readerSessionStore ||
       this.displayedProgressRevision !== this.readerProgressRevision)) {
-      this.syncDisplayedSnapshot()
+      this.syncDisplayedSnapshot(this.layoutMode === 'modern')
     }
     if (this.displayedRevision === openedRevision) return MangaDetailReturnLayout.UNCHANGED
     let destinationId = comicId
@@ -2363,6 +2377,12 @@ export struct LibraryPage {
     const category = pane?.id ?? (this.layoutMode === 'modern' ? this.activeModernPane?.id : undefined)
     const presentation = category === undefined ? mode : mode + ':' + category
     return MangaDetailTransitionCoordinator.sourceId(this.detailTransitionScope, presentation, comicId)
+  }
+
+  private detailTransitionSurfaceId(): string {
+    // The modern shelf rail and native blur are siblings of the scrolling feed.
+    // Capture and animate their shared surface so the return never reveals a body-only image.
+    return this.layoutMode === 'modern' ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
   }
 
   private openComicDetailFromLibrary(comicId: ComicId): void {
@@ -3958,7 +3978,7 @@ export struct LibraryPage {
     .brightness(this.detailTransition.seamlessSourceBrightness(this.detailTransitionScope))
     // The source snapshot already draws the shelf cards outside the expanding
     // window. Skip the covered live cards while HDS keeps painting its mini bar.
-    .opacity(this.detailTransition.seamlessOpeningUsesSourceSnapshot(this.detailTransitionScope) ? 0 : 1)
+    .opacity(this.detailTransition.seamlessOpeningUsesSourceSnapshot(this.detailTransitionSurfaceId()) ? 0 : 1)
     .bindSheet($$this.categoryEditorShown, this.CategoryEditor, libraryCategoryPickerSheetOptions())
     .onAreaChange((_old: Area, next: Area) => {
       this.containerWidth = next.width as number

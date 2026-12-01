@@ -127,6 +127,30 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  assert.deepEqual(ids(), ['b', 'a'])
 })
 
+test('a modern shelf return reorders by the saved position before refreshing chapter statistics', () => {
+ const { compareShelfTime } = load('model/LibraryStore')
+ const Shelf = shelfSubject(['applyWorkReadingChange'], { compareShelfTime })
+ const shelf = new Shelf(), first = book('first'), returning = book('returning')
+ const latest = { comicId: returning.id, updatedAt: 30 }
+ const queued = []
+ Object.assign(shelf, {
+  sortBy: 'lastRead', sortDirection: 'desc', filterReadState: 'all', selectedSmartCategory: () => undefined,
+  libraryStore: { getComicSummary: () => returning }, readerSessionStore: { getProgress: () => latest },
+  displayedProgressRevision: 1, readerProgressRevision: 2,
+  readingPresentationChange: { revision: 2, comicIds: [returning.id] },
+  displayedComics: [first, returning], displayedRevision: 4,
+  displayedReadingProgress: new Map([[first.id, { updatedAt: 20 }], [returning.id, { updatedAt: 10 }]]),
+  shelfFactsDeferred: true, shelfFactsSeen: new Set([returning.id]),
+  prepareShelfReadingFacts() { assert.fail('chapter statistics must not block return') },
+  queueShelfReadingFacts(works) { queued.push(...works.map(work => work.id)) },
+ })
+ assert.equal(shelf.applyWorkReadingChange(true), true)
+ assert.deepEqual(Array.from(shelf.displayedComics, work => work.id), [returning.id, first.id])
+ assert.equal(shelf.displayedReadingProgress.get(returning.id), latest)
+ assert.equal(shelf.shelfFactsSeen.has(returning.id), false)
+ assert.deepEqual(queued, [returning.id])
+})
+
 test('privacy survives a rename and backup restore without removing any memberships', () => {
  const store = new InMemoryLibraryStore()
  const publicCategory = store.createCustomCategory('Public')
