@@ -99,6 +99,17 @@ interface DownloadListRow {
   chapterKey?: string
 }
 
+interface DownloadMenuAction {
+  titleKey: string
+  action: () => void
+  enabled?: boolean
+}
+
+interface DownloadMenuSnapshot {
+  request: number
+  actions: DownloadMenuAction[]
+}
+
 @ObservedV2
 class DownloadChapterRowState {
   @Trace downloaded: number = 0
@@ -160,7 +171,7 @@ export struct DownloadsPage {
   @Local private filter: DownloadQueueFilter = DownloadQueueFilter.ALL
   @Local private recoveryText: string = ''
   @Local private actionMenuKey: string = ''
-  @Local private convertibleChapterIds: string[] = []
+  @Local private downloadMenuSnapshots: Map<string, DownloadMenuSnapshot> = new Map<string, DownloadMenuSnapshot>()
   @Local private cbzQueue: DownloadCbzConversionQueue = connectDownloadCbzConversionQueue()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private cbzStatusHeight: number = 0
@@ -309,7 +320,7 @@ export struct DownloadsPage {
 
   private confirmConvertChapter(key: string): void {
     const entry = this.entryForKey(key)
-    if (entry === undefined || !this.canRead(entry) || !this.convertibleChapterIds.includes(entry.chapterId)) return
+    if (entry === undefined || !this.canRead(entry) || this.cbzQueue.isScheduled(this.context(), entry.comicId, entry.chapterId)) return
     const title = entry.comicTitle ?? this.libraryStore?.getComic(entry.comicId)?.title ?? this.rowTitle(entry)
     this.confirmConvertDownloads(entry.comicId, title, [entry.chapterId], false)
   }
@@ -1023,7 +1034,7 @@ export struct DownloadsPage {
       void this.openDownloadedChapter(entry)
       return
     }
-    void this.showDownloadActions(`row:${this.rowKey(entry)}`)
+    this.showChapterActions(entry)
   }
 
   private closeActionMenu(): void {
@@ -1031,7 +1042,17 @@ export struct DownloadsPage {
     this.actionMenuKey = ''
   }
 
-  private async showDownloadActions(key: string, comicId: string = '', chapterIds: string[] = []): Promise<void> {
+  private downloadMenuOptions(key: string): MenuOptions {
+    const request = this.downloadMenuSnapshots.get(key)?.request
+    return komaMenuOptions({ placement: Placement.BottomRight, onDisappear: () => {
+      if (request === undefined || this.downloadMenuSnapshots.get(key)?.request !== request) return
+      if (this.actionMenuKey === key) this.closeActionMenu()
+      this.downloadMenuSnapshots.delete(key)
+    } })
+  }
+
+  private async showDownloadActions(key: string, comicId: string = '', chapterIds: string[] = [],
+    buildActions?: (looseChapters: string[]) => DownloadMenuAction[]): Promise<void> {
     const request = ++this.actionMenuRequest
     let looseChapters: string[] = []
     if (chapterIds.length > 0) {
@@ -1046,8 +1067,32 @@ export struct DownloadsPage {
       }
     }
     if (!this.queueVisible || request !== this.actionMenuRequest) return
-    this.convertibleChapterIds = looseChapters
+    if (buildActions !== undefined) {
+      const actions = buildActions(looseChapters)
+      if (actions.length === 0) return
+      this.downloadMenuSnapshots.set(key, { request, actions })
+    }
     this.actionMenuKey = key
+  }
+
+  private showChapterActions(entry: OfflineDownloadQueueEntry): void {
+    const key = this.rowKey(entry)
+    void this.showDownloadActions(`row:${key}`, entry.comicId, this.canRead(entry) ? [entry.chapterId] : [],
+      (looseChapters: string[]) => this.chapterMenuActions(key, looseChapters))
+  }
+
+  @Builder
+  private DownloadActionsMenu(key: string) {
+    Menu() {
+      // These options belong to this opening, even if a command immediately changes the queue.
+      ForEach(this.downloadMenuSnapshots.get(key)?.actions ?? [], (item: DownloadMenuAction) => {
+        MenuItem({ content: s(item.titleKey) }).enabled(item.enabled ?? true).onClick(() => {
+          if (this.actionMenuKey !== key) return
+          this.closeActionMenu()
+          item.action()
+        })
+      }, (item: DownloadMenuAction) => item.titleKey)
+    }
   }
 
   @Builder
@@ -1139,6 +1184,7 @@ export struct DownloadsPage {
   aboutToDisappear(): void {
     this.queueVisible = false
     this.closeActionMenu()
+    this.downloadMenuSnapshots.clear()
     this.openDownloadRequest += 1
     this.chapterRows.clear()
     this.queueRowIndexes.clear()
@@ -1338,51 +1384,45 @@ export struct DownloadsPage {
     }
   }
 
-  @Builder
-  private DownloadRowMenu(row: RepeatItem<DownloadListRow>) {
-    if (this.entryForKey(row.item.chapterKey!) !== undefined) {
-      Menu() {
-        if (this.libraryStore?.getComic(this.entryForKey(row.item.chapterKey!)!.comicId) !== undefined ||
-          hasOfflineDownloadSourceIdentity(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_view_work') })
-            .onClick(() => { this.openDownloadEntry(this.entryForKey(row.item.chapterKey!)!) })
-        }
-        if (this.recoveryLabel(this.entryForKey(row.item.chapterKey!)!).length > 0) {
-          MenuItem({ content: s(this.recoveryLabel(this.entryForKey(row.item.chapterKey!)!)) })
-            .onClick(() => { this.recoverSource(this.entryForKey(row.item.chapterKey!)!) })
-        }
-        if (this.canPause(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_pause_chapter') })
-            .onClick(() => { this.setPaused([this.entryForKey(row.item.chapterKey!)!], true) })
-        }
-        if (this.canResume(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_resume_chapter') })
-            .onClick(() => { this.setPaused([this.entryForKey(row.item.chapterKey!)!], false) })
-        }
-        if (this.canMove(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_move_top') }).onClick(() => { this.moveDownload(row.item.chapterKey!, true, false) })
-          MenuItem({ content: s('downloads_move_bottom') }).onClick(() => { this.moveDownload(row.item.chapterKey!, false, false) })
-        }
-        if (this.canRetry(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_retry_chapter') }).onClick(() => { this.retryDownloads([this.entryForKey(row.item.chapterKey!)!]) })
-        }
-        if (this.canRead(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('chapter_export_cbz') }).enabled(!this.chapterExportBusy)
-            .onClick(() => { void this.exportChapter(row.item.chapterKey!, false) })
-          MenuItem({ content: s('chapter_share_cbz') }).enabled(!this.chapterExportBusy)
-            .onClick(() => { void this.exportChapter(row.item.chapterKey!, true) })
-          if (this.convertibleChapterIds.includes(this.entryForKey(row.item.chapterKey!)!.chapterId)) {
-            MenuItem({ content: s('downloads_convert_cbz') })
-              .onClick(() => { this.confirmConvertChapter(row.item.chapterKey!) })
-          }
-          MenuItem({ content: s('downloads_delete_completed') })
-            .onClick(() => { this.confirmDelete([this.entryForKey(row.item.chapterKey!)!], s('downloads_delete_completed')) })
-        } else if (this.canCancel(this.entryForKey(row.item.chapterKey!)!)) {
-          MenuItem({ content: s('downloads_cancel_task') })
-            .onClick(() => { this.confirmCancel([this.entryForKey(row.item.chapterKey!)!], s('downloads_cancel_task')) })
-        }
-      }
+  private chapterMenuActions(key: string, looseChapters: string[]): DownloadMenuAction[] {
+    const entry = this.entryForKey(key)
+    const actions: DownloadMenuAction[] = []
+    if (entry === undefined) return actions
+    if (this.libraryStore?.getComic(entry.comicId) !== undefined || hasOfflineDownloadSourceIdentity(entry)) {
+      actions.push({ titleKey: 'downloads_view_work', action: () => { this.openDownloadEntry(entry) } })
     }
+    const recovery = this.recoveryLabel(entry)
+    if (recovery.length > 0) {
+      actions.push({ titleKey: recovery, action: () => { this.recoverSource(entry) } })
+    }
+    if (this.canPause(entry)) {
+      actions.push({ titleKey: 'downloads_pause_chapter', action: () => { this.setPaused([entry], true) } })
+    }
+    if (this.canResume(entry)) {
+      actions.push({ titleKey: 'downloads_resume_chapter', action: () => { this.setPaused([entry], false) } })
+    }
+    if (this.canMove(entry)) {
+      actions.push({ titleKey: 'downloads_move_top', action: () => { this.moveDownload(key, true, false) } })
+      actions.push({ titleKey: 'downloads_move_bottom', action: () => { this.moveDownload(key, false, false) } })
+    }
+    if (this.canRetry(entry)) {
+      actions.push({ titleKey: 'downloads_retry_chapter', action: () => { this.retryDownloads([entry]) } })
+    }
+    if (this.canRead(entry)) {
+      actions.push({ titleKey: 'chapter_export_cbz', enabled: !this.chapterExportBusy,
+        action: () => { void this.exportChapter(key, false) } })
+      actions.push({ titleKey: 'chapter_share_cbz', enabled: !this.chapterExportBusy,
+        action: () => { void this.exportChapter(key, true) } })
+      if (looseChapters.includes(entry.chapterId)) {
+        actions.push({ titleKey: 'downloads_convert_cbz', action: () => { this.confirmConvertChapter(key) } })
+      }
+      actions.push({ titleKey: 'downloads_delete_completed',
+        action: () => { this.confirmDelete([entry], s('downloads_delete_completed')) } })
+    } else if (this.canCancel(entry)) {
+      actions.push({ titleKey: 'downloads_cancel_task',
+        action: () => { this.confirmCancel([entry], s('downloads_cancel_task')) } })
+    }
+    return actions
   }
 
   @Computed
@@ -1488,52 +1528,51 @@ export struct DownloadsPage {
     }
   }
 
-  @Builder
-  private GroupMenu(row: RepeatItem<DownloadListRow>) {
-    Menu() {
-      if (this.libraryStore?.getComic(row.item.group!.comicId) !== undefined || row.item.group!.entries.some(hasOfflineDownloadSourceIdentity)) {
-        MenuItem({ content: s('downloads_view_work') }).onClick(() => { this.openGroupWork(row.item.group!, row.item.completed) })
-      }
-      if (row.item.completed) {
-        MenuItem({ content: s('chapter_export_cbz') }).onClick(() => { this.openWorkArchive(row.item.group!) })
-        if (this.convertibleChapterIds.length > 0) {
-          MenuItem({ content: s('downloads_convert_cbz_group') }).onClick(() => {
-            this.confirmConvertDownloads(row.item.group!.comicId, row.item.group!.title, this.convertibleChapterIds.slice(), true)
-          })
-        }
-        MenuItem({ content: s('downloads_delete_group') }).onClick(() => {
-          this.confirmDelete(this.fullGroup(row.item.group!.comicId, true), s('downloads_delete_group'))
-        })
-      } else {
-        if (this.groupRecoveryEntry(row.item.group!) !== undefined) {
-          MenuItem({ content: s(this.recoveryLabel(this.groupRecoveryEntry(row.item.group!)!)) }).onClick(() => {
-            const entry = this.groupRecoveryEntry(row.item.group!)
-            if (entry !== undefined) this.recoverSource(entry)
-          })
-        }
-        if (this.groupCanExplain(row.item.group!) && !this.expandedGroups.has(this.groupKey(row.item.group!, row.item.completed))) {
-          MenuItem({ content: s('downloads_group_view_reason') }).onClick(() => { this.toggleGroup(row.item.group!, row.item.completed, true) })
-        }
-        if (this.groupCanPause(row.item.group!)) {
-          MenuItem({ content: s('downloads_pause_group') }).onClick(() => { this.setPaused(this.fullGroup(row.item.group!.comicId, false), true) })
-        }
-        if (this.groupCanResume(row.item.group!)) {
-          MenuItem({ content: s('downloads_resume_group') }).onClick(() => { this.setPaused(this.fullGroup(row.item.group!.comicId, false), false) })
-        }
-        if (this.groupCanRetry(row.item.group!)) {
-          MenuItem({ content: s('downloads_retry_group') }).onClick(() => { this.retryDownloads(this.fullGroup(row.item.group!.comicId, false)) })
-        }
-        if (this.groupCanMove(row.item.group!)) {
-          MenuItem({ content: s('downloads_move_top') }).onClick(() => { this.moveGroup(row.item.group!, true) })
-          MenuItem({ content: s('downloads_move_bottom') }).onClick(() => { this.moveGroup(row.item.group!, false) })
-        }
-        if (this.groupCanCancel(row.item.group!)) {
-          MenuItem({ content: s('downloads_cancel_group') }).onClick(() => {
-            this.confirmCancel(this.fullGroup(row.item.group!.comicId, false), s('downloads_cancel_group'))
-          })
-        }
-      }
+  private groupMenuActions(group: DownloadComicGroup, completed: boolean, looseChapters: string[]): DownloadMenuAction[] {
+    const comicId = group.comicId
+    const actions: DownloadMenuAction[] = []
+    if (this.libraryStore?.getComic(comicId) !== undefined || group.entries.some(hasOfflineDownloadSourceIdentity)) {
+      actions.push({ titleKey: 'downloads_view_work', action: () => { this.openGroupWork(group, completed) } })
     }
+    if (completed) {
+      actions.push({ titleKey: 'chapter_export_cbz', action: () => { this.openWorkArchive(group) } })
+      if (looseChapters.length > 0) {
+        actions.push({ titleKey: 'downloads_convert_cbz_group',
+          action: () => { this.confirmConvertDownloads(comicId, group.title, looseChapters, true) } })
+      }
+      actions.push({ titleKey: 'downloads_delete_group',
+        action: () => { this.confirmDelete(this.fullGroup(comicId, true), s('downloads_delete_group')) } })
+      return actions
+    }
+
+    const recovery = this.groupRecoveryEntry(group)
+    if (recovery !== undefined) {
+      actions.push({ titleKey: this.recoveryLabel(recovery), action: () => {
+        const current = this.groupRecoveryEntry(group)
+        if (current !== undefined) this.recoverSource(current)
+      } })
+    }
+    if (this.groupCanExplain(group) && !this.expandedGroups.has(this.groupKey(group, completed))) {
+      actions.push({ titleKey: 'downloads_group_view_reason', action: () => { this.toggleGroup(group, completed, true) } })
+    }
+    if (this.groupCanPause(group)) {
+      actions.push({ titleKey: 'downloads_pause_group', action: () => { this.setPaused(this.fullGroup(comicId, false), true) } })
+    }
+    if (this.groupCanResume(group)) {
+      actions.push({ titleKey: 'downloads_resume_group', action: () => { this.setPaused(this.fullGroup(comicId, false), false) } })
+    }
+    if (this.groupCanRetry(group)) {
+      actions.push({ titleKey: 'downloads_retry_group', action: () => { this.retryDownloads(this.fullGroup(comicId, false)) } })
+    }
+    if (this.groupCanMove(group)) {
+      actions.push({ titleKey: 'downloads_move_top', action: () => { this.moveGroup(group, true) } })
+      actions.push({ titleKey: 'downloads_move_bottom', action: () => { this.moveGroup(group, false) } })
+    }
+    if (this.groupCanCancel(group)) {
+      actions.push({ titleKey: 'downloads_cancel_group',
+        action: () => { this.confirmCancel(this.fullGroup(comicId, false), s('downloads_cancel_group')) } })
+    }
+    return actions
   }
 
   @Builder
@@ -1599,18 +1638,11 @@ export struct DownloadsPage {
             action: () => {
               const entry = this.entryForKey(row.item.chapterKey!)
               if (entry === undefined) return
-              void this.showDownloadActions(`row:${row.item.chapterKey!}`, entry.comicId,
-                this.canRead(entry) ? [entry.chapterId] : [])
+              this.showChapterActions(entry)
             },
           })
-            .bindMenu(this.actionMenuKey === `row:${row.item.chapterKey!}`, this.DownloadRowMenu(row), komaMenuOptions({
-              placement: Placement.BottomRight,
-              onDisappear: () => {
-                if (this.actionMenuKey === `row:${row.item.chapterKey!}`) {
-                  this.closeActionMenu()
-                }
-              },
-            }))
+            .bindMenu(this.actionMenuKey === `row:${row.item.chapterKey!}`,
+              this.DownloadActionsMenu(`row:${row.item.chapterKey!}`), this.downloadMenuOptions(`row:${row.item.chapterKey!}`))
         }
       }
       .width('100%')
@@ -1664,15 +1696,16 @@ export struct DownloadsPage {
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
             const group = row.item.group!
-            const chapterIds = row.item.completed ? this.fullGroup(group.comicId, true)
+            const completed = row.item.completed
+            const chapterIds = completed ? this.fullGroup(group.comicId, true)
               .map((entry: OfflineDownloadQueueEntry): string => entry.chapterId) : []
-            void this.showDownloadActions(this.groupKey(group, row.item.completed), group.comicId, chapterIds)
+            void this.showDownloadActions(this.groupKey(group, completed), group.comicId, chapterIds,
+              (looseChapters: string[]) => this.groupMenuActions(group, completed, looseChapters))
           },
         })
-          .bindMenu(this.actionMenuKey === this.groupKey(row.item.group!, row.item.completed), this.GroupMenu(row),
-            komaMenuOptions({ placement: Placement.BottomRight, onDisappear: () => {
-              if (this.actionMenuKey === this.groupKey(row.item.group!, row.item.completed)) this.closeActionMenu()
-            } }))
+          .bindMenu(this.actionMenuKey === this.groupKey(row.item.group!, row.item.completed),
+            this.DownloadActionsMenu(this.groupKey(row.item.group!, row.item.completed)),
+            this.downloadMenuOptions(this.groupKey(row.item.group!, row.item.completed)))
       }
     }
     .width('100%')

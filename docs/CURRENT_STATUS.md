@@ -13518,10 +13518,10 @@
       "reportedDate": "2026-11-11",
       "reportedAtSource": "本会话用户反馈无法按作品批量暂停或取消，任务多时只能断网后清理失败任务。原始消息时刻未核实。",
       "registeredAt": "2026-11-11T18:22:33+08:00",
-      "updatedAt": "2026-11-15T06:00:05+08:00",
-      "status": "197 已核对中英文下载菜单",
-      "result": "下载管理在设置首页无痕模式下方。标题栏露出当前主要操作，分组菜单按任务能否重试显示操作或原因。197 已核对章节菜单对齐，逐帧确认展开、收起时卡片连续移动，筛选切换无新旧文字重叠。CBZ 选章拖动后保存至系统 Download，已回导并按排序阅读两页。 197 已核对长列表末章避让和点选、隐藏滚动条、设置首页图标配色，以及继续图标居中。目录索引仅在映射变化或重建时落盘，章节进度不再读写索引。本地验证误删后重建与交错增删，197 用已有三章生成可解压的 CBZ。197 核对实际封面及占位，封面 60×80 vp，左侧和上下留白 8 vp，内外圆角 16/24 vp。197 核对中英文标题栏、主菜单、分组、单章和多选。删除按范围显示全部、本组或所选。两种语言的全量删除确认均显示 23 章，均取消。",
-      "remaining": "全队列取消只核对确认范围，未取消原有任务；独立暂停和分组取消已跑逻辑回归。断网、后台传输、大文件导出及其他保存目录仍未全面实机验证。",
+      "updatedAt": "2026-12-02T04:12:40+08:00",
+      "status": "重试和菜单状态已分离，197 已验常规分组菜单",
+      "result": "下载管理在设置首页无痕模式下方。标题栏露出当前主要操作，分组菜单按任务能否重试显示操作或原因。197 已核对章节菜单对齐，逐帧确认展开、收起时卡片连续移动，筛选切换无新旧文字重叠。CBZ 选章拖动后保存至系统 Download，已回导并按排序阅读两页。 197 已核对长列表末章避让和点选、隐藏滚动条、设置首页图标配色，以及继续图标居中。目录索引仅在映射变化或重建时落盘，章节进度不再读写索引。本地验证误删后重建与交错增删，197 用已有三章生成可解压的 CBZ。197 核对实际封面及占位，封面 60×80 vp，左侧和上下留白 8 vp，内外圆角 16/24 vp。197 核对中英文标题栏、主菜单、分组、单章和多选。删除按范围显示全部、本组或所选。两种语言的全量删除确认均显示 23 章，均取消。 197 首版候选点击「重试本组」后实际启动下载，逐帧看见退场时闪出重试后的菜单项。已撤销等待菜单退场再重试的方案。当前在点击时立即清除菜单打开状态并执行操作，菜单用本次打开时的选项完成退场，旧的消失回调只负责旧菜单。本地执行验证了即时下发、队列状态改变时退场选项保持，以及旧回调与新菜单隔离。正使用的修正版已装 197，从普通分组菜单可打开 CBZ 选章面板。",
+      "remaining": "全队列取消只核对确认范围，未取消原有任务；独立暂停和分组取消已跑逻辑回归。断网、后台传输、大文件导出及其他保存目录仍未全面实机验证。 首版重试后原失败任务已离开待处理队列，菜单状态修正版在 197 只有已下载分组样本。旧包录屏启动时系统先关闭了弹层，未捕获最初报告的回弹。",
       "relatedItems": [
         "DOWNLOAD_USER_FLOW",
         "DOWNLOAD_PUBLIC_READABLE_LAYOUT"
@@ -13558,7 +13558,14 @@
         ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/actions-20261111T225041053377/screen.png",
         ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/actions-20261111T225428677948/screen.png",
         ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/install-20261111T225850511385/screen.png",
-        ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/capture-cbz-20261111T231228647981/selected.cbz"
+        ".hvigor/outputs/download-management-278/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-management/capture-cbz-20261111T231228647981/selected.cbz",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/candidate-retry-evidence/retry.mp4",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/candidate-retry-confirmed/layout.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/final-menu-check/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/menu-dismissal-build.log",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/menu-state-build.log",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/menu-state-install/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-retry-concurrency-20261202/menu-state-command-in-session/layout.json"
       ]
     },
     {
