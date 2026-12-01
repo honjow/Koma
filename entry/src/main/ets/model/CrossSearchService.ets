@@ -2,9 +2,7 @@ import { taskpool } from '@kit.ArkTS'
 import { normalizeSearchText } from './CrossSearchText'
 import {
   DEFAULT_SEARCH_MATCH_MODE,
-  normalizeSearchMatchMode,
-  searchMatchModeFilters,
-  searchModeDropsTitle,
+  searchTitleMatcher,
   SearchMatchMode,
 } from './SearchMatchMode'
 import { LocalLibrarySearchDocument, LocalLibrarySearchMatch, searchLocalLibraryTask } from './LocalLibrarySearchTask'
@@ -102,6 +100,7 @@ export interface CrossSearchSection {
   diagnosticCode: string
   errorText: string
   items: CrossSearchResultItem[]
+  hasMore?: boolean
   webChallenge?: SourceWebChallengeReceipt
   authentication?: SourceWebChallengeReceipt
 }
@@ -112,11 +111,13 @@ interface SourceSearchOutcome {
 
 interface PagedSearchRun {
   cancelled: boolean
+  matchMode: SearchMatchMode
   webChallengeCurrent?: () => boolean
 }
 
 interface WebDavSearchRun {
   cancelled: boolean
+  matchMode: SearchMatchMode
   resources: DavResource[]
   serverId?: string
   client?: WebDavClient
@@ -141,21 +142,12 @@ export class CrossSearchService {
   private webChallengeGates: Map<string, SourceWebChallengeGate> = new Map<string, SourceWebChallengeGate>()
   private webChallengeHandles: Map<string, string> = new Map<string, string>()
   private webDavSearchRun?: WebDavSearchRun = undefined
-  private matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
 
   constructor(context: common.UIAbilityContext, libraryStore: LibraryStore) {
     this.context = context
     this.libraryStore = libraryStore
     this.remoteStore = new RemoteServerStore(context)
     this.sourceViewModel = new BrowseViewModel(appSourceRuntimeRegistry)
-  }
-
-  setMatchMode(mode: SearchMatchMode): void {
-    this.matchMode = normalizeSearchMatchMode(mode)
-  }
-
-  currentMatchMode(): SearchMatchMode {
-    return this.matchMode
   }
 
   async search(
@@ -166,6 +158,7 @@ export class CrossSearchService {
     sourceIds: string[] | undefined = undefined,
     librarySource: LibrarySearchSource | undefined = undefined,
     onSourcePlan?: (sourceIds: string[]) => void,
+    matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE,
   ): Promise<CrossSearchSection[]> {
     this.cancelPendingSearch()
     const normalizedQuery = query.trim()
@@ -180,7 +173,7 @@ export class CrossSearchService {
     // Migration's provider-only search keeps its existing query contract.
     if (sourceIds === undefined && (librarySource !== undefined || parseLibrarySearchQuery(normalizedQuery).libraryOnly)) {
       try {
-        const outcome = await this.searchLocal(normalizedQuery, librarySource)
+        const outcome = await this.searchLocal(normalizedQuery, librarySource, matchMode)
         onSectionResolved?.(outcome.section)
         trace.finish('completed', 'scope=library')
         return [outcome.section]
@@ -190,29 +183,29 @@ export class CrossSearchService {
     if (this.sourceMatchesFilter('local', sourceFilter)) {
       // Local matching runs in the worker pool and can wait behind other work.
       // A network deadline must not discard its eventual, valid library result.
-      tasks.push(this.searchLocal(normalizedQuery).catch((error: Error): SourceSearchOutcome => {
+      tasks.push(this.searchLocal(normalizedQuery, undefined, matchMode).catch((error: Error): SourceSearchOutcome => {
         return { section: this.errorSection('local', AppStrings.get('tab_library'), 'local', safeSearchDiagnostic(error)) }
       }))
     }
     if (this.sourceMatchesFilter('komga', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false }
+      const run: PagedSearchRun = { cancelled: false, matchMode }
       this.pagedSearchRuns.push(run)
       // The remote client owns each request's timeout. Traversing a library
       // can take several requests, and the view can cancel the whole search.
       tasks.push(this.searchKomga(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('kavita', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false }
+      const run: PagedSearchRun = { cancelled: false, matchMode }
       this.pagedSearchRuns.push(run)
       tasks.push(this.searchKavita(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('opds', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false }
+      const run: PagedSearchRun = { cancelled: false, matchMode }
       this.pagedSearchRuns.push(run)
       tasks.push(this.searchOpds(normalizedQuery, run, onSectionResolved))
     }
     if (this.sourceMatchesFilter('webdav', sourceFilter)) {
-      const run: WebDavSearchRun = { cancelled: false, resources: [] }
+      const run: WebDavSearchRun = { cancelled: false, resources: [], matchMode }
       this.webDavSearchRun = run
       const search = this.searchWebDav(normalizedQuery, run, onSectionResolved).finally(() => {
         if (this.webDavSearchRun === run) this.webDavSearchRun = undefined
@@ -220,7 +213,7 @@ export class CrossSearchService {
       tasks.push(search)
     }
 
-    const sourceRun: PagedSearchRun = { cancelled: false, webChallengeCurrent }
+    const sourceRun: PagedSearchRun = { cancelled: false, webChallengeCurrent, matchMode }
     this.pagedSearchRuns.push(sourceRun)
     const sourcePlan = this.sourceMatchesFilter('wasm', sourceFilter) ? this.selectedSourceSummaries(sourceIds) : []
     onSourcePlan?.(sourcePlan.map((source: SourceRuntimeRegistryInstalledSourceSummary): string => source.sourceId))
@@ -393,7 +386,8 @@ export class CrossSearchService {
     return true
   }
 
-  private async searchLocal(query: string, source: LibrarySearchSource | undefined = undefined): Promise<SourceSearchOutcome> {
+  private async searchLocal(query: string, source: LibrarySearchSource | undefined,
+    matchMode: SearchMatchMode): Promise<SourceSearchOutcome> {
     const libraryStore = this.libraryStore
     const startedAt = Date.now()
     const privateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
@@ -412,7 +406,7 @@ export class CrossSearchService {
     }))
     DiagnosticLogger.info('search', 'local_prepared', `durationMs=${Date.now() - startedAt} comics=${documents.length}`)
     const matches = await taskpool.execute(searchLocalLibraryTask, documents, query,
-      AppStrings.get('search_local_subtitle'), source) as LocalLibrarySearchMatch[]
+      AppStrings.get('search_local_subtitle'), source, matchMode) as LocalLibrarySearchMatch[]
     const byId = new Map<string, Comic>()
     comics.forEach((comic: Comic): void => { byId.set(comic.id, comic) })
     const currentPrivateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
@@ -468,7 +462,7 @@ export class CrossSearchService {
           sourceLabel: AppStrings.get('route_komga_title'),
           komgaSeriesId: series.id,
         }
-      }))
+      }), run.matchMode)
       DiagnosticLogger.info('search', 'komga_done', `[Search] step=komga_done count=${items.length}`)
       return { section: this.section('komga', AppStrings.get('route_komga_title'), 'komga', items) }
     } catch (error) {
@@ -511,7 +505,7 @@ export class CrossSearchService {
           kavitaSeriesId: `${series.id}`,
         })
       })
-      const items = this.sortSearchResultItems(query, matchedItems)
+      const items = this.sortSearchResultItems(query, matchedItems, run.matchMode)
       DiagnosticLogger.info('search', 'kavita_done', `[Search] step=kavita_done candidates=${matches.length} count=${items.length}`)
       return { section: this.section('kavita', AppStrings.get('route_kavita_title'), 'kavita', items) }
     } catch (error) {
@@ -540,7 +534,7 @@ export class CrossSearchService {
       while (true) {
         if (run.cancelled) throw new Error('search_cancelled')
         visited.add(catalog.feedUrl)
-        this.filterOpdsPublications(client, catalog, query).forEach((item: CrossSearchResultItem) => {
+        this.filterOpdsPublications(client, catalog, query, run.matchMode).forEach((item: CrossSearchResultItem) => {
           item.remoteServerId = record.server.id
           items.push(item)
         })
@@ -614,7 +608,7 @@ export class CrossSearchService {
         webDavIsCollection: resource.isCollection,
       }
     })
-    const items = this.sortSearchResultItems(query, matchedItems)
+    const items = this.sortSearchResultItems(query, matchedItems, run.matchMode)
     const section = run.diagnostic !== undefined ?
       this.errorSection('webdav', AppStrings.get('route_webdav_title'), 'webdav', run.diagnostic) :
       this.section('webdav', AppStrings.get('route_webdav_title'), 'webdav', items)
@@ -655,9 +649,13 @@ export class CrossSearchService {
           sourceMangaId: manga.id,
           sourceMangaUrl: manga.url,
         }
-      })).slice(0, SOURCE_PAGE_SIZE)
+      }), run.matchMode).slice(0, SOURCE_PAGE_SIZE)
       DiagnosticLogger.info('search', 'wasm_done', `[Search] step=wasm_done source=${source.sourceId} count=${items.length}`)
-      return { section: this.section(`wasm:${source.sourceId}`, source.displayName, 'wasm', items) }
+      const section = this.section(`wasm:${source.sourceId}`, source.displayName, 'wasm', items)
+      // Keep the existing continuation link even if title matching hides the
+      // whole first page. Global search still requests only one page per source.
+      if (run.matchMode !== 'loose' && result.hasNextPage) section.hasMore = true
+      return { section }
     } catch (error) {
       const e = error as Error
       const diagnostic = safeSearchDiagnostic(e)
@@ -743,7 +741,8 @@ export class CrossSearchService {
     return resolveOpdsSearchUrl(catalog, query)
   }
 
-  private filterOpdsPublications(client: OpdsClient, catalog: OpdsParseResult, query: string): CrossSearchResultItem[] {
+  private filterOpdsPublications(client: OpdsClient, catalog: OpdsParseResult, query: string,
+    mode: SearchMatchMode): CrossSearchResultItem[] {
     const normalizedQuery = this.normalizeSearchText(query)
     const compactQuery = this.compactSearchText(query)
     const items = catalog.publications.filter((publication: OpdsBookDto): boolean => {
@@ -766,7 +765,7 @@ export class CrossSearchService {
         opdsPublicationId: publication.id,
       }
     })
-    return this.sortSearchResultItems(query, items)
+    return this.sortSearchResultItems(query, items, mode)
   }
 
   private installWebDavReaderSession(
@@ -905,19 +904,16 @@ export class CrossSearchService {
     }
   }
 
-  private sortSearchResultItems(query: string, items: CrossSearchResultItem[]): CrossSearchResultItem[] {
+  private sortSearchResultItems(query: string, items: CrossSearchResultItem[],
+    mode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE): CrossSearchResultItem[] {
     const normalizedQuery = this.normalizeSearchText(query)
     // Source/metadata-only queries have no title phrase to rank against. Keep
     // the worker's stable order and do not invent a title-match label for them.
     if (normalizedQuery.length === 0) return items
     const compactQuery = this.compactSearchText(query)
-    const mode = normalizeSearchMatchMode(this.matchMode)
-    // Sources return their own fuzzy hits; strict/exact modes drop titles that
-    // do not actually match the query, without rewriting what was sent to the
-    // source (so source paging and hit counts stay intact).
-    const candidates = searchMatchModeFilters(mode) ?
-      items.filter((item: CrossSearchResultItem): boolean => !searchModeDropsTitle(mode, item.title, query)) :
-      items
+    const matchesTitle = searchTitleMatcher(mode, query)
+    const candidates = mode === 'loose' ? items :
+      items.filter((item: CrossSearchResultItem): boolean => matchesTitle(item.title))
     return candidates.map((item: CrossSearchResultItem): CrossSearchResultItem => {
       return this.searchResultWithMatchQuality(item, normalizedQuery, compactQuery)
     }).sort((left: CrossSearchResultItem, right: CrossSearchResultItem): number => {

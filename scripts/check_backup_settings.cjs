@@ -272,6 +272,7 @@ async function verifyRoundTrip() {
   ports['./DownloadFormatPreferences'] = evaluate(read('model/DownloadFormatPreferences.ets'), ports)
   ports['../state/AppearanceState'] = evaluate(read('state/AppearanceState.ets'), ports)
   ports['./AppearancePreferencesStore'] = evaluate(read('model/AppearancePreferencesStore.ets'), ports)
+  ports['./SearchMatchMode'] = evaluate(read('model/SearchMatchMode.ets'), ports)
   const backup = evaluate(read(applicationSettingsModule) + '\nexport { PORTABLE_FIELDS }', ports)
   const count = checkInventory(backup.PORTABLE_FIELDS)
   const valuesForStore = {}
@@ -301,7 +302,7 @@ async function verifyRoundTrip() {
     'sourceBrowse.hideInLibrary': true,
     'continuation.enabled': false,
     'continuation.autoInstallMissingSource': true,
-    'search.source.filter': 'wasm', 'search.results.only': 'true',
+    'search.source.filter': 'wasm', 'search.results.only': 'true', 'search.match.mode': 'exact',
   }
   for (const [store, keys] of Object.entries(backup.PORTABLE_FIELDS)) {
     const values = Object.fromEntries(keys.map((key, index) => [key, structuredValues[key] ?? [false, 7, 'fixture'][index % 3]]))
@@ -383,6 +384,7 @@ async function verifyRoundTrip() {
     { name: sourceGroup.name, values: { 'source_index.repositories.v1': '[]', 'source_index.url': 'https://extra.example.test/' }, clearedKeys: [] },
     { name: 'koma_manga_migration_v1', values: { 'migration.selectedSources': '[1]' }, clearedKeys: [] },
     { name: 'koma_search_history_v1', values: { 'search.results.only': true }, clearedKeys: [] },
+    { name: 'koma_search_history_v1', values: { 'search.match.mode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_notifications_v1', values: { 'download.notifications.sound': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.saveAsCbz': 'false' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 6 }, clearedKeys: [] },
