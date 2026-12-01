@@ -97,7 +97,7 @@ export class DownloadCbzConversionQueue {
         if (finished === 'all' || (!convertLoose && finished === 'packed')) return
       }
       const jobs = await listFlatCbzMigrationWork(root, komaRuntimeStorageKey(context), convertLoose)
-      const options: DownloadCbzMigrationOptions = { convertLoose, canRemoveOriginals }
+      const options: DownloadCbzMigrationOptions = { convertLoose, canRemoveOriginals, cacheDir: context.cacheDir }
       let remaining = jobs.length
       let complete = true
       const record = (): void => {

@@ -4,6 +4,8 @@ import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { connectLanguageState } from '../state/LanguageState'
 import { executeBackgroundMaintenance } from '../model/BackgroundMaintenanceWorker'
+import { ARCHIVE_MIGRATION_BACKGROUND_WORK_ID } from '../model/BackgroundMaintenanceContract'
+import { runBackgroundArchiveMigration } from '../model/BackgroundArchiveMigrationWorker'
 import { bootstrapSourceRuntimeAppRegistry, appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { prepareSourceConfigurationDatabases } from '../sourceRuntime/SourceConfigurationDatabases'
 import { configureSourceRuntimeHttpTransport } from '../sourceRuntime/SourceRuntimeHttpTransport'
@@ -15,6 +17,25 @@ export default class KomaMaintenanceAbility extends WorkSchedulerExtensionAbilit
   onWorkStart(work: workScheduler.WorkInfo): void {
     DiagnosticLogger.info('maintenance', 'work_started', 'work_id=' + work.workId)
     this.cancelled.set(work.workId, false)
+    if (work.workId === ARCHIVE_MIGRATION_BACKGROUND_WORK_ID) {
+      void runBackgroundArchiveMigration(this.context, (): boolean => this.cancelled.get(work.workId) === true)
+        .then((complete: boolean): void => {
+          if (!this.cancelled.get(work.workId)) {
+            work.parameters = {}
+            workScheduler.stopWork(work, complete)
+          }
+        })
+        .catch((error: Error): void => {
+          DiagnosticLogger.exception('maintenance', 'archive_migration_failed', error)
+          work.parameters = {}
+          if (!this.cancelled.get(work.workId)) {
+            try { workScheduler.stopWork(work, false) }
+            catch (failure) { DiagnosticLogger.exception('maintenance', 'work_stop_failed', failure as Error) }
+          }
+        })
+        .finally((): void => { this.cancelled.delete(work.workId) })
+      return
+    }
     // Shared adapters require file/resource Context services, never fabricated UIAbility operations.
     const context = this.context
     AppStrings.init(context)

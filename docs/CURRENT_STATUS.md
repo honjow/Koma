@@ -14546,6 +14546,38 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "background-archive-migration-device197-20261201",
+      "at": "2026-12-01T21:17:00+08:00",
+      "itemId": "LOCAL_READING_REAL_CBZ_20261112",
+      "kind": "verification",
+      "title": "197 锁屏验证后台归档、主进程退出后迁移与冷启动阅读",
+      "detail": "系统诊断命令触发实际 WorkScheduler 扩展。真机发现文件锁竞争返回 13900010，以及缓存键把 BigInt inode 直接写成 JSON，两处均修复。主进程仍驻留时，旧下载保留且私有准备包可读回。主进程受控退出后，设备锁屏，扩展取得写入权并迁移旧 ZIP 及两章旧下载。两个公开作品目录各只剩一个可见 CBZ，原散图目录已移除；两个私有 ZIP 的 SHA-256 与旧原包一致，原章页 ID 保持。两份 CBZ 图片逐页与散图字节一致，已准备包与成品 SHA-256 一致。无夹具候选冷启动经普通书架搜索打开迁移作品，两张缩略图均已解码，点第二张到 2/2，实拍两页与原图对应。17 项本地回归通过。自然调度观察窗口内未出现回调，105 秒预算和中断续接在本地回放验证，真机未做超时大库测试。两套夹具及其阅读记录已移除，原下载索引 79 项逐项一致。",
+      "evidence": [
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/11b-locked-warm-callback/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/12-release-live-owner/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/13-locked-headless-callback/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/14-cold-start-reader-and-archive-bytes/cbz-byte-verification.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/14-cold-start-reader-and-archive-bytes/original-sha256-verification.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/15b-confirm-page-two/reader-pixel-verification.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/16-scoped-fixture-cleanup/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/17-final-package-and-handback/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/device197__ALN-AL80/not-applicable/portrait-1260x2720/18-settled-final-shelf/run-metadata.json",
+        ".hvigor/outputs/background-archive-migration/host-tests-197-followup.log"
+      ]
+    },
+    {
+      "id": "background-archive-migration-20261201",
+      "at": "2026-12-01T20:31:39+08:00",
+      "itemId": "LOCAL_READING_REAL_CBZ_20261112",
+      "kind": "verification",
+      "title": "旧下载与旧导入接入系统后台分批迁移",
+      "detail": "主进程仍持有阅读和书库数据时，系统扩展只准备私有缓存；主进程不存在时可提交并清理。沿用章节清单和作品迁移日志保留已完成进度。主机验证覆盖后台预算中断后接续、旧恢复代次失效、升级仍能读取原文件、重用已校验的 CBZ 和旧导入原包，以及保留页身份。调试 HAP 构建通过；系统自然调度、锁屏与实际冷启动接管待真机验证。",
+      "evidence": [
+        ".hvigor/outputs/background-archive-migration/host-tests.log",
+        ".hvigor/outputs/background-archive-migration/debug-build.log"
+      ]
+    },
+    {
       "id": "local-folder-zip-cover-197-20261201",
       "at": "2026-12-01T20:13:00+08:00",
       "itemId": "LOCAL_READING_REAL_CBZ_20261112",

@@ -1,11 +1,12 @@
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { fileIo as fs, fileUri, hash } from '@kit.CoreFileKit'
+import { fileIo as fs, fileUri, hash, statfs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { Chapter, Comic, ComicSourceKind, Page, copyComicShell } from '../model/ComicModels'
 import { komaContentStorageBase } from '../model/KomaContentStorage'
+import { createOfflineDownloadStableHash } from '../model/OfflineDownloadStore'
 import { LibraryStore } from '../model/LibraryStore'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
@@ -145,6 +146,32 @@ async function copyVerifiedArchive(source: string, target: string): Promise<void
   if (await hash.hash(source, 'sha256') !== await hash.hash(target, 'sha256')) throw new Error('zip_migration_copy_mismatch')
 }
 
+// The Extension may copy and verify an original while the UI still owns its
+// catalog. Only the owner can publish paths and retire the extracted files.
+function stagedArchive(cacheDir: string, source: string, stat: fs.Stat): string {
+  return `${cacheDir}/archive-upgrade/${createOfflineDownloadStableHash(JSON.stringify([source, stat.ino.toString(), stat.size,
+    stat.mtimeNs?.toString() ?? stat.mtime, stat.ctimeNs?.toString() ?? stat.ctime]))}.zip`
+}
+
+async function prepareOriginal(cacheDir: string, source: string, stat: fs.Stat, idle: () => boolean,
+  allowSpace: (bytes: number) => boolean): Promise<void> {
+  const candidate = stagedArchive(cacheDir, source, stat)
+  if (await statIfPresent(candidate) !== undefined || !idle()) return
+  if ((await statfs.getFreeSize(cacheDir)) < stat.size || !allowSpace(stat.size) || !idle()) return
+  const directory = candidate.substring(0, candidate.lastIndexOf('/'))
+  if (!await checkedDirectory(directory)) await fs.mkdir(directory)
+  const temporary = candidate + '.tmp'
+  try {
+    await copyVerifiedArchive(source, temporary)
+    const latest = await statIfPresent(source)
+    if (idle() && latest !== undefined && candidate === stagedArchive(cacheDir, source, latest)) {
+      await fs.rename(temporary, candidate)
+    }
+  } finally {
+    if (await statIfPresent(temporary) !== undefined) await fs.unlink(temporary)
+  }
+}
+
 class MigratedArchivePages {
   private readonly indexedArchives = new Set<string>()
   private readonly verified = new Map<string, string>()
@@ -226,28 +253,32 @@ export class LegacyZipImportMigration {
     this.imports = imports
   }
 
-  async run(context: common.UIAbilityContext, idle: () => boolean, published: () => void): Promise<void> {
-    if (!idle() || BackupRestoreActivity.isRestoring()) return
+  async run(context: common.Context, idle: () => boolean, published: () => void,
+    backgroundRoot?: string, stageSpace?: (bytes: number) => boolean): Promise<boolean> {
+    const prepareOnly = stageSpace !== undefined
+    const storageBase = backgroundRoot ?? komaContentStorageBase(context)
+    if (!idle() || BackupRestoreActivity.isRestoring()) return false
     if (this.running) {
       this.resumeRequested = true
-      return
+      return false
     }
-    const storageBase = komaContentStorageBase(context)
     if (this.storageBase !== storageBase) {
       this.storageBase = storageBase
       this.scanned = false
       this.considered.clear()
     }
-    if (this.scanned && !this.mayHaveJournal) return
+    if (this.scanned && !this.mayHaveJournal) return true
     this.running = true
     const bases = [context.filesDir, storageBase]
     const directory = context.filesDir + '/.koma-zip-import-migration'
     try {
-      await this.recover(context, bases, directory, idle)
-      if (this.scanned) return
+      if (!prepareOnly) await this.recover(context, bases, directory, idle)
+      if (this.scanned) return idle()
+      let pending = prepareOnly && await checkedDirectory(directory) && (await fs.listFile(directory)).length > 0
+      let failed = false
       const summaries = this.library.listComicSummariesByKind([ComicSourceKind.LOCAL_ARCHIVE])
       for (const summary of summaries) {
-        if (!idle() || BackupRestoreActivity.isRestoring()) return
+        if (!idle() || BackupRestoreActivity.isRestoring()) return false
         const origin = originOf(summary)
         if (origin === undefined || this.considered.has(summary.id)) continue
         const sourceCover = summary.customCoverUri ? summary.sourceCoverUri : summary.coverUri
@@ -259,23 +290,35 @@ export class LegacyZipImportMigration {
           if (previous === undefined) continue
           const oldRoot = oldGeneration(previous, context, bases, origin)
           if (oldRoot === undefined) continue
+          if (prepareOnly) {
+            const source = oldRoot + '/archive.zip'
+            const stat = await statIfPresent(source)
+            if (stat?.isFile() === true) {
+              pending = true
+              await prepareOriginal(context.cacheDir, source, stat, idle, stageSpace)
+            }
+            continue
+          }
           const done = await this.migrate(context, directory, previous, origin, oldRoot, idle)
           if (done) published()
           else {
             this.considered.delete(summary.id)
-            return
+            return false
           }
           await this.recover(context, bases, directory, idle)
         } catch (error) {
+          failed = true
           DiagnosticLogger.exception('import', 'zip_upgrade_retained_original', error as Error)
         }
       }
       this.scanned = true
+      return idle() && !pending && !failed
     } catch (error) {
       DiagnosticLogger.exception('import', 'zip_upgrade_recovery_deferred', error as Error)
+      return false
     } finally {
       this.running = false
-      const resume = this.resumeRequested || storageBase !== komaContentStorageBase(context)
+      const resume = this.resumeRequested || (backgroundRoot === undefined && storageBase !== komaContentStorageBase(context))
       this.resumeRequested = false
       if (resume && idle()) void this.run(context, idle, published)
     }
@@ -287,7 +330,8 @@ export class LegacyZipImportMigration {
       const oldParent = oldRoot.substring(0, oldRoot.lastIndexOf('/'))
       if (!await checkedDirectory(oldParent) || !await checkedDirectory(oldRoot)) return true
       const oldArchive = oldRoot + '/archive.zip'
-      if ((await statIfPresent(oldArchive))?.isFile() !== true) return true
+      const archiveStat = await statIfPresent(oldArchive)
+      if (archiveStat?.isFile() !== true) return true
       if (!await checkedDirectory(directory)) await fs.mkdir(directory)
       const paths = createManagedImportPaths(context.filesDir, origin)
       await createManagedImportRoot(context.filesDir, paths.rootDir)
@@ -297,7 +341,15 @@ export class LegacyZipImportMigration {
       try {
         writeAppTextFile(marker, JSON.stringify(journal))
         this.mayHaveJournal = true
-        await copyVerifiedArchive(oldArchive, paths.archiveZipPath)
+        const staged = stagedArchive(context.cacheDir, oldArchive, archiveStat)
+        if ((await statIfPresent(staged))?.isFile() === true) {
+          // Cache eviction or a move across storage volumes falls back to the old archive.
+          try { await fs.rename(staged, paths.archiveZipPath) }
+          catch (_error) { await copyVerifiedArchive(oldArchive, paths.archiveZipPath) }
+        } else {
+          await copyVerifiedArchive(oldArchive, paths.archiveZipPath)
+        }
+        if (!idle()) return false
         const prepared = await this.extraction.extractArchive({ archivePath: origin, sandboxZipPath: paths.archiveZipPath,
           extractionDir: paths.extractionDir, cleanOutputDir: false })
         const replacements = new MigratedArchivePages(oldRoot, paths.rootDir, prepared.importResult.comic)

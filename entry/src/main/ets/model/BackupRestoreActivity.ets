@@ -30,12 +30,7 @@ export class BackupRestoreActivity {
         BackupRestoreActivity.beginRestore()
         return true
       }
-      if (BackupRestoreActivity.waitForIdle === undefined) {
-        BackupRestoreActivity.waitForIdle = new Promise<void>((resolve: () => void): void => {
-          BackupRestoreActivity.resolveIdle = resolve
-        })
-      }
-      await BackupRestoreActivity.waitForIdle
+      await BackupRestoreActivity.idleSignal()
     }
     return false
   }
@@ -43,6 +38,15 @@ export class BackupRestoreActivity {
   private static isBusy(): boolean {
     return BackupRestoreActivity.isRestoring() || BackupRestoreActivity.writers > 0 ||
       BackupRestoreActivity.deviceSyncCommit !== undefined
+  }
+
+  private static idleSignal(): Promise<void> {
+    if (BackupRestoreActivity.waitForIdle === undefined) {
+      BackupRestoreActivity.waitForIdle = new Promise<void>((resolve: () => void): void => {
+        BackupRestoreActivity.resolveIdle = resolve
+      })
+    }
+    return BackupRestoreActivity.waitForIdle
   }
 
   private static notifyIdle(): void {
@@ -104,12 +108,7 @@ export class BackupRestoreActivity {
     while (stillAllowed === undefined || stillAllowed()) {
       BackupRestoreActivity.ensureDeviceSyncCanWait()
       if (BackupRestoreActivity.writers === 0 && BackupRestoreActivity.deviceSyncCommit === undefined) return
-      if (BackupRestoreActivity.waitForIdle === undefined) {
-        BackupRestoreActivity.waitForIdle = new Promise<void>((resolve: () => void): void => {
-          BackupRestoreActivity.resolveIdle = resolve
-        })
-      }
-      await BackupRestoreActivity.waitForIdle
+      await BackupRestoreActivity.idleSignal()
     }
     throw new Error('sync_local_busy')
   }
@@ -149,6 +148,21 @@ export class BackupRestoreActivity {
     } finally {
       BackupRestoreActivity.writers -= 1
       BackupRestoreActivity.notifyIdle()
+    }
+  }
+
+  /** A CBZ job remains queued if a restore owns the data between two chapters. */
+  static async runConversionWrite<T>(write: () => Promise<T>): Promise<T> {
+    while (true) {
+      if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('backup_recovery_pending')
+      const syncCommit = BackupRestoreActivity.deviceSyncCommit
+      if (syncCommit !== undefined) {
+        await syncCommit
+      } else if (BackupRestoreActivity.isRestoring()) {
+        await BackupRestoreActivity.idleSignal()
+      } else {
+        return await BackupRestoreActivity.runWrite(write)
+      }
     }
   }
 }

@@ -80,6 +80,7 @@ export class OfflineDownloadRuntime {
     chapterId: string,
     start: () => Promise<OfflineChapterDownloadManifest>,
     concurrencyLimit?: () => number,
+    isCbzConversion: boolean = false,
   ): Promise<OfflineChapterDownloadManifest> {
     const key = OfflineDownloadRuntime.key(filesDir, comicId, chapterId)
     if (OfflineDownloadRuntime.chapterRemovals.has(key) ||
@@ -90,21 +91,22 @@ export class OfflineDownloadRuntime {
     if (existing !== undefined) {
       return existing.promise
     }
+    const write = async (): Promise<OfflineChapterDownloadManifest> => {
+      if (concurrencyLimit !== undefined) {
+        await OfflineDownloadRuntime.acquireSlot(filesDir, (): number => Math.min(3, concurrencyLimit()))
+      } else {
+        await Promise.resolve()
+      }
+      try {
+        return await start()
+      } finally {
+        if (concurrencyLimit !== undefined) OfflineDownloadRuntime.releaseSlot(filesDir)
+      }
+    }
     const execution: OfflineDownloadExecution = {
       filesDir,
       comicId,
-      promise: BackupRestoreActivity.runWrite(async (): Promise<OfflineChapterDownloadManifest> => {
-        if (concurrencyLimit !== undefined) {
-          await OfflineDownloadRuntime.acquireSlot(filesDir, (): number => Math.min(3, concurrencyLimit()))
-        } else {
-          await Promise.resolve()
-        }
-        try {
-          return await start()
-        } finally {
-          if (concurrencyLimit !== undefined) OfflineDownloadRuntime.releaseSlot(filesDir)
-        }
-      }),
+      promise: isCbzConversion ? BackupRestoreActivity.runConversionWrite(write) : BackupRestoreActivity.runWrite(write),
       pauseRequested: false,
     }
     OfflineDownloadRuntime.executions.set(key, execution)

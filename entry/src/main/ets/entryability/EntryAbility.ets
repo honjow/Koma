@@ -1,5 +1,7 @@
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
+import { claimLiveArchiveStorage } from '../model/ArchiveMigrationOwnership'
+import { scheduleBackgroundArchiveMigration } from '../model/BackgroundArchiveMigrationSchedule'
 import { ChapterListPreferencesStore } from '../model/ChapterListPreferencesStore'
 import { appSourceBrowseDestinationPreferences } from '../model/SourceBrowseDestinationPreferences'
 import { sourceBrowseLayoutRecords, synopsisRecords, trackerMappingRecords, readerGlobalRecords,
@@ -101,6 +103,7 @@ export default class EntryAbility extends UIAbility {
   private async prepareStartup(want: Want): Promise<void> {
     // Recover before theme Preferences, installed packages, Library or Reader
     // consumers are initialized. A failed recovery never loads ordinary Index.
+    await claimLiveArchiveStorage(this.context.filesDir)
     await DiagnosticsSettings.restore(this.context)
     try {
       const bundle = bundleManager.getBundleInfoForSelfSync(0)
@@ -426,6 +429,8 @@ export default class EntryAbility extends UIAbility {
     AppForegroundStateBridge.onBackground()
     appDeviceSync.onForeground(false)
     if (!shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) {
+      void this.startupPromise.then(() => scheduleBackgroundArchiveMigration(this.context))
+        .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'archive_schedule_failed', error) })
       void this.startupPromise.then(() => synchronizeBackgroundMaintenance(this.context, true))
         .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'snapshot_failed', error) })
     }

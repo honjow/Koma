@@ -178,11 +178,12 @@ const migrationZip = load('import/ComicZipPage', {
 })
 const imageSort = load('import/ImageSortUtils')
 const nodeFiles = {
-  lstat: async file => fs.promises.lstat(file).catch(error => {
+  lstat: async file => fs.promises.lstat(file).then(stat => Object.assign(stat, { ino: BigInt(stat.ino) })).catch(error => {
     if (error.code === 'ENOENT') error.code = 13900002
     throw error
   }),
   copyFile: fs.promises.copyFile,
+  rename: fs.promises.rename,
   listFile: async file => fs.promises.readdir(file),
   readText: async file => fs.promises.readFile(file, 'utf8'),
   mkdir: async (file, recursive) => fs.promises.mkdir(file, { recursive }),
@@ -226,12 +227,13 @@ const archiveExtraction = load('import/ArchiveExtractionService', {
   './ImageSortUtils': imageSort,
 })
 const migration = load('import/LegacyZipImportMigration', {
-  '@kit.CoreFileKit': { fileIo: nodeFiles, hash: { hash: realHash } },
+  '@kit.CoreFileKit': { fileIo: nodeFiles, hash: { hash: realHash }, statfs: { getFreeSize: async () => Infinity } },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception: (_tag, code, error) => diagnostic.push([code, error.message]) } },
   '../model/AppFileTextPersistence': { writeAppTextFile: fs.writeFileSync },
   '../model/BackupRestoreActivity': load('model/BackupRestoreActivity'),
   '../model/ComicModels': models,
   '../model/KomaContentStorage': { komaContentStorageBase: context => context.publicDir },
+  '../model/OfflineDownloadStore': { createOfflineDownloadStableHash: value => createHash('sha256').update(value).digest('hex') },
   '../model/LocalLibraryFolderContract': { localLibraryFolderRootUriFromComic: comic => comic.folderRoot },
   './ArchiveExtractionService': archiveExtraction,
   './ComicZipPage': migrationZip,
@@ -255,6 +257,7 @@ function legacyFixture(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const context = { filesDir: path.join(dir, 'files'), cacheDir: path.join(dir, 'cache'), publicDir: path.join(dir, 'Download/Koma') }
   fs.mkdirSync(context.filesDir)
+  fs.mkdirSync(context.cacheDir)
   const oldRoot = path.join(context.publicDir, 'import', 'v1-' + randomUUID())
   const extracted = path.join(oldRoot, 'extract')
   const child = path.join(oldRoot, 'extract.chapters/0/extract')
@@ -333,6 +336,23 @@ test('upgrade restores nested ZIP pages and the cover in place in the catalog, t
   await make().run(context, () => true, () => assert.fail('The already migrated catalog must not be written again'))
   assert.deepEqual(fs.readdirSync(oldRoot), ['user-note.txt'])
   assert.deepEqual(fs.readFileSync(source), originalBytes)
+})
+
+test('background preparation leaves live references readable and the next owner adopts the verified archive', async t => {
+  const { context, oldRoot, old, outerPage, originalBytes, storage, make } = legacyFixture(t)
+  assert.equal(await make().run(context, () => true, () => assert.fail('The live catalog still owns the work'),
+    context.publicDir, () => true), false)
+  assert.equal(storage.value, old)
+  assert.ok(fs.existsSync(outerPage))
+  const stage = path.join(context.cacheDir, 'archive-upgrade')
+  const [name] = fs.readdirSync(stage)
+  assert.deepEqual(fs.readFileSync(path.join(stage, name)), originalBytes)
+
+  assert.equal(await make().run(context, () => true, () => {}), true)
+  assert.deepEqual(fs.readdirSync(stage), [])
+  assert.equal(fs.existsSync(oldRoot), false)
+  assert.deepEqual(storage.value.chapters.map(ch => [ch.id, ch.pages[0].id]),
+    old.chapters.map(ch => [ch.id, ch.pages[0].id]))
 })
 
 test('missing archives, failed persistence and mismatched pages leave the readable old import intact', async t => {

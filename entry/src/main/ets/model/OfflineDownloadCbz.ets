@@ -93,7 +93,13 @@ function setPackagePath(pages: OfflineDownloadedPage[], path: string): OfflineDo
   return pages
 }
 
-async function finishCbz(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest): Promise<OfflineDownloadedPage[]> {
+interface DownloadCbzInput {
+  pages: OfflineDownloadedPage[]
+  bytes: number
+  write: (target: string) => Promise<void>
+}
+
+async function looseCbzInput(manifest: OfflineChapterDownloadManifest): Promise<DownloadCbzInput> {
   const pages = await taskpool.execute(prepareCbzPages, manifest.pages) as OfflineDownloadedPage[]
   const files: string[] = []
   const names = new Set<string>()
@@ -107,8 +113,64 @@ async function finishCbz(store: OfflineDownloadStore, manifest: OfflineChapterDo
     '</Title><Series>' + xml(manifest.comicTitle ?? '') + '</Series><PageCount>' + pages.length + '</PageCount></ComicInfo>'
   // The ZIP writer stores images without recompressing them.
   const payloadBytes = pages.reduce((total, page): number => total + page.size, info.length * 4)
-  return publishFlatCbz(store, manifest, pages, payloadBytes, (temp: string): Promise<void> =>
-    nativeComicArchive.writeZip(temp, files, info))
+  return { pages, bytes: payloadBytes, write: (target: string): Promise<void> => nativeComicArchive.writeZip(target, files, info) }
+}
+
+async function existingCbzInput(manifest: OfflineChapterDownloadManifest): Promise<DownloadCbzInput> {
+  const original = manifest.pages[0].localPath
+  if (!manifest.pages.every((page: OfflineDownloadedPage): boolean => page.archiveEntry !== undefined && page.localPath === original)) {
+    throw new Error('download_cbz_mixed_formats')
+  }
+  return { pages: manifest.pages.map(copyOfflineDownloadedPage), bytes: (await fs.stat(original)).size,
+    write: (target: string): Promise<void> => fs.copyFile(original, target) }
+}
+
+function stagedDownloadCbz(cacheDir: string, root: string, manifest: OfflineChapterDownloadManifest): string {
+  const key = createOfflineDownloadStableHash(JSON.stringify([root, manifest.comicId, manifest.chapterId, manifest.integrityHash]))
+  return `${cacheDir}/download-cbz-upgrade/${key}.cbz`
+}
+
+function publishPreparedCbz(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest, input: DownloadCbzInput,
+  cacheDir?: string): Promise<OfflineDownloadedPage[]> {
+  return publishFlatCbz(store, manifest, input.pages, input.bytes, async (temp: string): Promise<void> => {
+    if (cacheDir !== undefined) {
+      const staged = stagedDownloadCbz(cacheDir, store.filesRootDir(), manifest)
+      try {
+        if (fs.accessSync(staged) && await verifiedCbz(staged, input.pages)) {
+          try { await fs.rename(staged, temp) }
+          catch (_error) { await fs.copyFile(staged, temp) }
+          if (fs.accessSync(staged)) await fs.unlink(staged).catch((): void => {})
+          return
+        }
+      } catch (_error) {
+        // Cache eviction and failed moves must not invalidate completed source pages.
+      }
+    }
+    await input.write(temp)
+  })
+}
+
+export async function prepareBackgroundDownloadCbz(store: OfflineDownloadStore, comicId: string, chapterId: string,
+  cacheDir: string, idle: () => boolean, allowSpace: (bytes: number) => boolean = () => true): Promise<void> {
+  const manifest = store.loadLegacyManifest(comicId, chapterId)
+  if (manifest === undefined || !hasValidOfflineManifestIntegrity(manifest)) return
+  const candidate = stagedDownloadCbz(cacheDir, store.filesRootDir(), manifest)
+  if (fs.accessSync(candidate) || !idle()) return
+  const valid = await validateDownloadManifestAsync(store, comicId, chapterId)
+  if (valid.status !== OfflineDownloadedChapterStatus.DOWNLOADED || valid.manifest?.integrityHash !== manifest.integrityHash || !idle()) return
+  const input = isCompletedLooseDownload(manifest) ? await looseCbzInput(manifest) : await existingCbzInput(manifest)
+  if (!idle() || !allowSpace(input.bytes + CBZ_METADATA_RESERVE + input.pages.length * CBZ_METADATA_PER_PAGE)) return
+  const directory = candidate.substring(0, candidate.lastIndexOf('/'))
+  if (!fs.accessSync(directory)) await fs.mkdir(directory)
+  await checkCbzSpace(directory, input.bytes + CBZ_METADATA_RESERVE + input.pages.length * CBZ_METADATA_PER_PAGE)
+  const temporary = candidate + '.tmp'
+  try {
+    if (fs.accessSync(temporary)) await fs.unlink(temporary)
+    await input.write(temporary)
+    if (idle() && await verifiedCbz(temporary, input.pages) && idle()) await fs.rename(temporary, candidate)
+  } finally {
+    if (fs.accessSync(temporary)) await fs.unlink(temporary).catch((): void => {})
+  }
 }
 
 function publishFlatCbz(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest,
@@ -186,9 +248,12 @@ async function finishLoosePages(store: OfflineDownloadStore, manifest: OfflineCh
 /** Publish the completed chapter only after the output exists and is verified.
  * The old manifest and private checkpoint remain usable if packing is interrupted. */
 export async function finishOfflineDownload(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest,
-  asCbz: boolean, canRemoveOriginals: () => boolean = () => true): Promise<OfflineChapterDownloadManifest> {
+  asCbz: boolean, canRemoveOriginals: () => boolean = () => true, cacheDir?: string,
+  canCommit: () => boolean = () => true): Promise<OfflineChapterDownloadManifest> {
   if (manifest.pageCount === 0 || manifest.pages.length !== manifest.pageCount) throw new Error('download_pages_incomplete')
-  const pages = asCbz ? await finishCbz(store, manifest) : await finishLoosePages(store, manifest)
+  const pages = asCbz ? await publishPreparedCbz(store, manifest, await looseCbzInput(manifest), cacheDir) :
+    await finishLoosePages(store, manifest)
+  if (!canCommit()) throw new Error('download_cbz_cleanup_pending')
   const previousPages = manifest.pages
   const previousStatus = manifest.status
   const previousReasonCode = manifest.failureReasonCode
@@ -289,12 +354,14 @@ export async function convertDownloadedChapterToCbz(store: OfflineDownloadStore,
 }
 
 export async function migrateDownloadedChapterToFlatCbz(store: OfflineDownloadStore, comicId: string, chapterId: string,
-  convertLoose: boolean, canRemoveOriginals: () => boolean = () => true): Promise<boolean> {
+  convertLoose: boolean, canRemoveOriginals: () => boolean = () => true, cacheDir?: string,
+  canCommit: () => boolean = () => true): Promise<boolean> {
   const runtimeKey = store.runtimeKey()
   if (OfflineDownloadRuntime.isActive(runtimeKey, comicId, chapterId)) throw new Error('download_active')
   let converted = false
   await OfflineDownloadRuntime.run(runtimeKey, comicId, chapterId, async (): Promise<OfflineChapterDownloadManifest> => {
     const validation = await validateDownloadManifestAsync(store, comicId, chapterId)
+    if (!canCommit()) throw new Error('download_cbz_cleanup_pending')
     const manifest = validation.manifest
     if (validation.status !== OfflineDownloadedChapterStatus.DOWNLOADED || manifest === undefined) {
       throw new Error('chapter_export_download_incomplete')
@@ -308,13 +375,8 @@ export async function migrateDownloadedChapterToFlatCbz(store: OfflineDownloadSt
         converted = wasPending
         return manifest
       }
-      if (!manifest.pages.every((page: OfflineDownloadedPage): boolean => page.localPath === original)) {
-        throw new Error('download_cbz_mixed_formats')
-      }
-      const pages = manifest.pages.map(copyOfflineDownloadedPage)
-      const archiveBytes = (await fs.stat(original)).size
-      manifest.pages = await publishFlatCbz(store, manifest, pages, archiveBytes,
-        (temp: string): Promise<void> => fs.copyFile(original, temp))
+      manifest.pages = await publishPreparedCbz(store, manifest, await existingCbzInput(manifest), cacheDir)
+      if (!canCommit()) throw new Error('download_cbz_cleanup_pending')
       const committed = await saveDownloadManifestAsync(store, manifest)
       if (!await cleanupCompletedDownload(store, committed, canRemoveOriginals)) throw new Error('download_cbz_cleanup_pending')
       converted = true
@@ -322,11 +384,11 @@ export async function migrateDownloadedChapterToFlatCbz(store: OfflineDownloadSt
     }
     if (!isCompletedLooseDownload(manifest)) throw new Error('download_cbz_mixed_formats')
     if (!convertLoose) return manifest
-    const completed = await finishOfflineDownload(store, manifest, true, canRemoveOriginals)
+    const completed = await finishOfflineDownload(store, manifest, true, canRemoveOriginals, cacheDir, canCommit)
     if (store.loadLegacyManifest(comicId, chapterId) !== undefined) throw new Error('download_cbz_cleanup_pending')
     converted = true
     return completed
-  })
+  }, undefined, true)
   return converted
 }
 
@@ -339,6 +401,7 @@ export interface DownloadCbzConversionResult {
 export interface DownloadCbzMigrationOptions {
   convertLoose: boolean
   canRemoveOriginals: () => boolean
+  cacheDir?: string
 }
 
 @Concurrent
@@ -382,7 +445,8 @@ async function runUpgradeChapterMigration(store: OfflineDownloadStore, comicId: 
   while (true) {
     while (!options.canRemoveOriginals()) await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 800) })
     try {
-      return await migrateDownloadedChapterToFlatCbz(store, comicId, chapterId, options.convertLoose, options.canRemoveOriginals)
+      return await migrateDownloadedChapterToFlatCbz(store, comicId, chapterId,
+        options.convertLoose, options.canRemoveOriginals, options.cacheDir)
     } catch (error) {
       if ((error as Error).message !== 'download_cbz_cleanup_pending' || options.canRemoveOriginals()) throw error as Error
     }

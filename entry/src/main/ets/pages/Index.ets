@@ -3767,7 +3767,7 @@ struct Index {
   @Monitor('readerOpen', 'readerClosing', 'readerRouteVisible', 'readerSessionLoading', 'appForegroundState.active')
   private runLegacyZipImportMigration(): void {
     if (!this.libraryUpdateReady || shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
-    const idle = (): boolean => this.appForegroundState.active && !this.readerOpen && !this.readerClosing &&
+    const idle = (): boolean => !this.readerOpen && !this.readerClosing &&
       !this.readerRouteVisible && !this.readerSessionLoading
     if (!idle()) return
     const persistence = this.ensureLibraryPersistenceService()

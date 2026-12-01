@@ -7,6 +7,15 @@ import type { KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsSer
 
 export const LIBRARY_BACKGROUND_WORK_ID: number = 7101
 export const BACKUP_BACKGROUND_WORK_ID: number = 7102
+export const ARCHIVE_MIGRATION_BACKGROUND_WORK_ID: number = 7103
+export const ARCHIVE_MIGRATION_PLAN: string = '.background-archive-migration.json'
+export const ARCHIVE_MIGRATION_DONE: string = '.background-archive-migration.done'
+
+export interface BackgroundArchiveMigrationPlan {
+  root: string
+  generation: number
+  convertLoose: boolean
+}
 export const MAINTENANCE_ABILITY: string = 'KomaMaintenanceAbility'
 export const MAINTENANCE_CONFIG_FILE: string = 'background-maintenance.v1.json'
 export const BACKUP_SNAPSHOT: string = 'background-backup-snapshot.v1.json'

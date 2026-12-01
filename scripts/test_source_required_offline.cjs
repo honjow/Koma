@@ -169,12 +169,13 @@ async function verifyDownloadResume() {
   let nativeWriteFails = true
   let preferenceReads = 0
   const { OfflineDownloadRuntime: runtime } = load(fs.readFileSync(base + 'OfflineDownloadRuntime.ets', 'utf8'), {
-    BackupRestoreActivity: { runWrite: async operation => operation() },
+    BackupRestoreActivity: { runWrite: async operation => operation(), runConversionWrite: async operation => operation() },
   })
   const tasks = { execute: async (fn, ...args) => fn(...args) }
   const manifests = load(fs.readFileSync(base + 'OfflineDownloadManifestWorker.ets', 'utf8').replace(/@Concurrent\s*/g, ''),
     { ...offline, taskpool: tasks })
   const asyncIo = { ...io, copyFile: fs.promises.copyFile, stat: fs.promises.stat, rename: fs.promises.rename,
+    mkdir: fs.promises.mkdir,
     open: async file => ({ fd: fs.openSync(file, 'r+') }),
     fsync: async fd => fs.fsyncSync(fd), close: async file => fs.closeSync(file.fd),
     unlink: fs.promises.unlink, rmdir: directory => fs.promises.rm(directory, { recursive: true }) }
@@ -358,6 +359,23 @@ async function verifyDownloadResume() {
     assert.equal(new Set(recovered.pages.map(page => page.localPath)).size, 1)
     assert.ok(fs.existsSync(recovered.pages[0].localPath))
     console.log('Low space keeps old downloads readable, and a retry packages the saved pages without re-fetching')
+
+    await cbz.prepareBackgroundDownloadCbz(storageAfterRestart, comic.id, 'chapter', dir, () => true)
+    assert.equal(archiveWrites, 3)
+    const stillLoose = storageAfterRestart.loadManifest(comic.id, 'chapter')
+    assert.ok(stillLoose.pages.every(page => page.archiveEntry === undefined && fs.existsSync(page.localPath)))
+    let checkpoints = 0
+    await assert.rejects(cbz.migrateDownloadedChapterToFlatCbz(storageAfterRestart, comic.id, 'chapter', true, () => true,
+      dir, () => ++checkpoints === 1), /download_cbz_cleanup_pending/)
+    assert.ok(storageAfterRestart.loadManifest(comic.id, 'chapter').pages.every(page =>
+      page.archiveEntry === undefined && fs.existsSync(page.localPath)))
+    assert.equal(archiveWrites, 3)
+    assert.equal(await cbz.migrateDownloadedChapterToFlatCbz(storageAfterRestart, comic.id, 'chapter', true, () => true, dir), true)
+    const migrated = storageAfterRestart.loadManifest(comic.id, 'chapter')
+    assert.equal(archiveWrites, 3, 'The foreground reuses the verified background pack')
+    assert.deepEqual(migrated.pages.map(page => page.pageId), stillLoose.pages.map(page => page.pageId))
+    assert.ok(stillLoose.pages.every(page => !fs.existsSync(page.localPath)))
+    assert.equal(new Set(migrated.pages.map(page => page.localPath)).size, 1)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 }
 verifyDownloadResume().catch(error => { console.error(error); process.exitCode = 1 })
