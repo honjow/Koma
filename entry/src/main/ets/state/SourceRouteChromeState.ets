@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode } from '../model/SearchMatchMode'
 import { SourceBrowseLayout } from '../model/SourceBrowseLayoutPreferences'
 
 /**
@@ -84,6 +85,7 @@ export class SourceSearchRouteChromeState {
   readonly sourceName: string
   readonly sourceId: string
   readonly initialQuery: string
+  readonly matchMode: SearchMatchMode
   @Trace visible: boolean = false
   @Trace formRouteActive: boolean = false
   @Trace filtersAvailable: boolean = false
@@ -119,10 +121,12 @@ export class SourceSearchRouteChromeState {
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
 
-  constructor(sourceName: string = '', initialQuery: string = '', sourceId: string = '') {
+  constructor(sourceName: string = '', initialQuery: string = '', sourceId: string = '',
+    matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE) {
     this.sourceName = sourceName
     this.sourceId = sourceId
     this.initialQuery = initialQuery.trim()
+    this.matchMode = matchMode
     this.query = this.initialQuery
   }
 

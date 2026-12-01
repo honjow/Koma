@@ -5,6 +5,7 @@ import { common } from '@kit.AbilityKit'
 import { preferences, relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { CrossSearchSourceFilter } from './CrossSearchService'
+import { DEFAULT_SEARCH_MATCH_MODE, normalizeSearchMatchMode, SearchMatchMode } from './SearchMatchMode'
 import { LibrarySearchSource, copyLibrarySearchSource } from './LibrarySearchQuery'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
@@ -24,6 +25,7 @@ export const SEARCH_HISTORY_STORE_NAME: string = 'koma_search_history_v1'
 export const SEARCH_HISTORY_QUERIES_KEY: string = 'search.history.queries'
 export const SEARCH_SOURCE_FILTER_KEY: string = 'search.source.filter'
 const SEARCH_RESULTS_ONLY_KEY: string = 'search.results.only'
+const SEARCH_MATCH_MODE_KEY: string = 'search.match.mode'
 
 export interface SearchHistoryRecord {
   syncSourceSet?: string
@@ -372,6 +374,22 @@ export class SearchHistoryStore {
     return this.ordered(async (): Promise<boolean> => {
       return await (await this.preferences()).get(SEARCH_RESULTS_ONLY_KEY, 'false') === 'true'
     })
+  }
+
+  async loadMatchMode(): Promise<SearchMatchMode> {
+    return this.ordered(async (): Promise<SearchMatchMode> => {
+      const value = await (await this.preferences()).get(SEARCH_MATCH_MODE_KEY,
+        DEFAULT_SEARCH_MATCH_MODE) as string
+      return normalizeSearchMatchMode(value)
+    })
+  }
+
+  async saveMatchMode(mode: SearchMatchMode): Promise<SearchMatchMode> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<SearchMatchMode> => {
+      const normalized = normalizeSearchMatchMode(mode)
+      await this.commit(await this.preferences(), SEARCH_MATCH_MODE_KEY, normalized)
+      return normalized
+    }))
   }
 
   async saveResultsOnly(value: boolean): Promise<void> {

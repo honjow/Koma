@@ -105,6 +105,9 @@
     "model/SearchHistoryStore.ets": [
       "search.history.queries"
     ],
+    "model/SourceOnlineComparisonCache.ets": [
+      "onlineCompare.cache"
+    ],
     "readerTranslation/services/ToriiCreditsService.ets": [
       "credits"
     ],

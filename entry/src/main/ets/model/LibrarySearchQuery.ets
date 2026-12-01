@@ -1,4 +1,5 @@
 import { normalizeSearchText, searchTextMatchesQuery } from './CrossSearchText'
+import { SearchMatchMode, searchTitleMatcher } from './SearchMatchMode'
 
 /** A query condition, not a change to the user's saved global search range. */
 export interface LibrarySearchSource {
@@ -169,6 +170,28 @@ export function copyLibrarySearchSource(value: LibrarySearchSource | undefined):
 
 export function libraryQueryNeedsReadState(value: LibrarySearchNode): boolean {
   return (value.kind === 'compare' && value.field !== 'total') || value.children.some(libraryQueryNeedsReadState)
+}
+
+// rankingText is only a display ranking hint. Apply title matching to the
+// individual predicates so OR, negation and metadata fields keep their meaning.
+export function librarySearchMatcher(query: LibrarySearchNode, mode: SearchMatchMode):
+  (document: LibrarySearchFields) => boolean {
+  if (mode !== 'loose') {
+    if (query.kind === 'text' || (query.kind === 'field' && query.field === 'title')) {
+      const titleMatches = searchTitleMatcher(mode, query.value)
+      return (document: LibrarySearchFields): boolean => titleMatches(document.title)
+    }
+    if (query.kind === 'and' || query.kind === 'or') {
+      const children = query.children.map((child: LibrarySearchNode) => librarySearchMatcher(child, mode))
+      return (document: LibrarySearchFields): boolean => query.kind === 'and' ?
+        children.every((matches): boolean => matches(document)) : children.some((matches): boolean => matches(document))
+    }
+    if (query.kind === 'not') {
+      const matches = librarySearchMatcher(query.children[0], mode)
+      return (document: LibrarySearchFields): boolean => !matches(document)
+    }
+  }
+  return (document: LibrarySearchFields): boolean => matchesLibrarySearch(document, query)
 }
 
 function matchesText(text: string | undefined, value: string): boolean {
