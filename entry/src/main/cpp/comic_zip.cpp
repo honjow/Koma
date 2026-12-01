@@ -129,10 +129,10 @@ void WriteBlock(archive *writer, const void *data, size_t size)
 }
 }
 
-std::vector<ComicZipEntry> ListComicZip(const std::string &source, bool hash)
+std::vector<ComicZipEntry> ListComicZip(const std::string &source, bool hash, int sourceFd)
 {
     const Utf8Locale locale;
-    auto reader = OpenZip(source);
+    auto reader = OpenZip(source, sourceFd);
     std::vector<ComicZipEntry> entries;
     std::unordered_set<std::string> names;
     archive_entry *entry;

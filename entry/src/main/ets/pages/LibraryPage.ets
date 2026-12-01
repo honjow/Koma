@@ -6,7 +6,7 @@ import {
 import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
 import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import {
-  LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
+  BADGE_INSET, LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
 import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
 import { LIBRARY_CHIP_ROW_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
@@ -302,6 +302,12 @@ interface LibraryCheckboxBuilderParams {
   comic: ComicCoverInfo
   onCover: boolean
 }
+
+const LIBRARY_SELECTION_CHECKBOX_SIZE = 20
+const LIBRARY_SELECTION_CHECKBOX_HIT_INSET =
+  (ThemeConstants.TOUCH_TARGET_SM - LIBRARY_SELECTION_CHECKBOX_SIZE) / 2
+// The ellipsis circle glyph draws its outline 1vp inside its nominal font box.
+const LIBRARY_COVER_MENU_ICON_OFFSET = (ThemeConstants.TOUCH_TARGET_SM - ThemeConstants.FONT_SIZE_H3) / 2 - BADGE_INSET + 1
 
 /**
  * `displayedComics` is a projection that depends on both the injected library
@@ -3106,17 +3112,21 @@ export struct LibraryPage {
 
   @Builder
   private ComicSelectionCheckbox(params: LibraryCheckboxBuilderParams) {
-    Stack({ alignContent: Alignment.Center }) {
+    Stack({ alignContent: params.onCover ? Alignment.TopEnd : Alignment.Center }) {
       Checkbox({ name: params.comic.id })
         .select(this.isComicSelected(params.comic.id))
         .selectedColor(ThemeConstants.BRAND_PRIMARY)
         .unselectedColor(ThemeConstants.TEXT_SECONDARY)
-        .width(24)
-        .height(24)
-        .margin(0)
+        .width(LIBRARY_SELECTION_CHECKBOX_SIZE)
+        .height(LIBRARY_SELECTION_CHECKBOX_SIZE)
+        .margin({ top: params.onCover ? BADGE_INSET : 0, right: params.onCover ? BADGE_INSET : 0 })
         .backgroundColor(ThemeConstants.CARD)
         .borderRadius(ThemeConstants.RADIUS_ROUND)
-        .responseRegion({ x: -6, y: -6, width: 36, height: 36 })
+        .responseRegion({
+          x: params.onCover ? LIBRARY_SELECTION_CHECKBOX_SIZE + BADGE_INSET - ThemeConstants.TOUCH_TARGET_SM :
+            -LIBRARY_SELECTION_CHECKBOX_HIT_INSET,
+          y: params.onCover ? -BADGE_INSET : -LIBRARY_SELECTION_CHECKBOX_HIT_INSET,
+          width: ThemeConstants.TOUCH_TARGET_SM, height: ThemeConstants.TOUCH_TARGET_SM })
         .accessibilityText(params.comic.title)
         .onChange((selected: boolean) => {
           this.setComicSelected(params.comic.id, selected)
@@ -3124,7 +3134,7 @@ export struct LibraryPage {
     }
     .width(ThemeConstants.TOUCH_TARGET_SM)
     .height(ThemeConstants.TOUCH_TARGET_SM)
-    .margin({ top: params.onCover ? ThemeConstants.SPACE_SM : 0, right: ThemeConstants.SPACE_SM })
+    .alignSelf(params.onCover ? ItemAlign.Auto : ItemAlign.Start)
   }
 
   @Builder
@@ -3165,15 +3175,15 @@ export struct LibraryPage {
       } else if (this.canRemoveComic(readComic().id)) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
-          kind: 'secondary',
+          kind: 'ghost',
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
+          iconOffset: { x: LIBRARY_COVER_MENU_ICON_OFFSET, y: -LIBRARY_COVER_MENU_ICON_OFFSET },
           action: () => {
             const comicId = this.publishedGridComicId(index, pane)
             if (comicId !== undefined) this.comicActionMenuKey = `grid:${comicId}`
           },
         })
-          .margin({ top: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
           .bindMenu(this.comicActionMenuKey === `grid:${readComic().id}`,
             this.ComicActionMenu({ comic: this.gridCardForComic(readComic()) }), komaMenuOptions({
             placement: Placement.BottomRight,
@@ -3618,14 +3628,13 @@ export struct LibraryPage {
       } else if (this.canRemoveComic(readCard().id)) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
-          kind: 'secondary',
+          kind: 'ghost',
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
             this.comicActionMenuKey = `list:${readCard().id}`
           },
         })
-          .margin({ right: ThemeConstants.SPACE_SM })
           .bindMenu(this.comicActionMenuKey === `list:${readCard().id}`, this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
             placement: Placement.BottomRight,
             onDisappear: () => {

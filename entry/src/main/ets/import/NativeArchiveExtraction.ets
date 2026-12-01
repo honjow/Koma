@@ -8,7 +8,7 @@ export interface ComicZipEntry {
 
 interface NativeComicArchive {
   extract(source: string, destination: string): Promise<void>
-  listZip(source: string): Promise<ComicZipEntry[]>
+  listZip(source: string | number): Promise<ComicZipEntry[]>
   listZipSync(source: string, hash: boolean): ComicZipEntry[]
   readZipEntry(source: string | number, path: string, limit: number): Promise<ArrayBuffer>
   readZipPrefix(source: string, path: string, limit: number): Promise<ArrayBuffer>

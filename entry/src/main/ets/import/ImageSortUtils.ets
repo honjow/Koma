@@ -48,6 +48,10 @@ export function isSupportedArchivePath(path: string): boolean {
   return SUPPORTED_ARCHIVE_EXTENSIONS.indexOf(extension) >= 0
 }
 
+export function isComicZip(path: string): boolean {
+  try { return /\.(zip|cbz)$/i.test(decodeURIComponent(path)) } catch (_error) { return /\.(zip|cbz)$/i.test(path) }
+}
+
 export function isEpubArchivePath(path: string): boolean {
   return /\.epub$/i.test(path.replace(/%2e/ig, '.'))
 }

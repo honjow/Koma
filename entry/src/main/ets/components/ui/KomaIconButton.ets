@@ -12,6 +12,7 @@ export struct KomaIconButton {
   @Param iconSize: number = ThemeConstants.FONT_SIZE_H2
   @Param iconWeight: FontWeight = FontWeight.Normal
   @Param accentColor: ResourceColor | undefined = undefined
+  @Param iconOffset: Position = { x: 0, y: 0 }
   @Event action: () => void = () => {}
 
   private buttonForegroundColor(): ResourceColor {
@@ -43,6 +44,7 @@ export struct KomaIconButton {
         .fontSize(this.iconSize)
         .fontWeight(this.iconWeight)
         .fontColor([this.buttonForegroundColor()])
+        .offset(this.iconOffset)
     }
     .width(this.controlSize)
     .height(this.controlSize)

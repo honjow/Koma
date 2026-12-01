@@ -81,19 +81,24 @@ test('folder discovery recognizes the same archive formats the reader opens', ()
   assert.ok(comic.chapters.every(models.isDeferredFolderArchiveChapter))
 })
 
-test('a PDF-only folder keeps its generated cover through an unsuccessful rescan', () => {
+test('folder archives keep the generated cover through an unsuccessful rescan of the same chapter', () => {
   const rootUri = 'file://picked/root'
-  const coverUri = 'file:///sandbox/folder-pdf-covers/' + 'a'.repeat(64) + '.jpg'
-  const entries = [{ kind: 'file', relativePath: 'Series/01.pdf' }]
-  const first = folder.scanLocalLibraryFolderEntries(entries)
-  assert.equal(folder.folderArchiveCoverChapter(first.series[0]).relativePath, 'Series/01.pdf')
-  first.series[0].archiveCoverUri = coverUri
-  const work = folder.buildComicFromLocalLibraryFolderSeries(first.series[0], { rootUri })
-  const retry = folder.bindLocalLibraryFolderScanIdentity(folder.scanLocalLibraryFolderEntries(entries), rootUri, [work])
-  const rescanned = folder.buildComicFromLocalLibraryFolderSeries(retry.series[0], { rootUri })
-  assert.equal(rescanned.coverUri, coverUri)
-  assert.equal(rescanned.chapters[0].id, work.chapters[0].id)
-  const mixed = folder.scanLocalLibraryFolderEntries([...entries, { kind: 'file', relativePath: 'Series/02.epub' }])
+  for (const [extension, coverDirectory] of [['pdf', 'folder-pdf-covers'],
+    ['ZIP', 'folder-zip-covers'], ['cbz', 'folder-zip-covers']]) {
+    const archive = `Series/01.${extension}`
+    const coverUri = `file:///sandbox/${coverDirectory}/` + 'a'.repeat(64) + '.jpg'
+    const entries = [{ kind: 'file', relativePath: archive }]
+    const first = folder.scanLocalLibraryFolderEntries(entries)
+    assert.equal(folder.folderArchiveCoverChapter(first.series[0]).relativePath, archive)
+    first.series[0].archiveCoverUri = coverUri
+    const work = folder.buildComicFromLocalLibraryFolderSeries(first.series[0], { rootUri })
+    const retry = folder.bindLocalLibraryFolderScanIdentity(folder.scanLocalLibraryFolderEntries(entries), rootUri, [work])
+    const rescanned = folder.buildComicFromLocalLibraryFolderSeries(retry.series[0], { rootUri })
+    assert.equal(rescanned.coverUri, coverUri)
+    assert.equal(rescanned.chapters[0].id, work.chapters[0].id)
+  }
+  const mixed = folder.scanLocalLibraryFolderEntries(['00.cbz', '01.pdf', '02.epub']
+    .map(name => ({ kind: 'file', relativePath: `Series/${name}` })))
   assert.equal(folder.folderArchiveCoverChapter(mixed.series[0]).relativePath, 'Series/02.epub')
 })
 

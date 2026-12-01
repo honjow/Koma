@@ -185,9 +185,9 @@ export struct ComicCoverCard {
     .width('100%')
     .justifyContent(FlexAlign.End)
     .padding({ left: this.categoryBadgeLeftInset(), right: BADGE_INSET })
-    // The selection check and local-work menu retain their existing hit targets.
+    // Leave the full corner control's touch target clear when a badge is visible.
     .position({ left: 0, top: this.hasTopRightControl ?
-      ThemeConstants.SPACE_SM + ThemeConstants.TOUCH_TARGET_SM + BADGE_INSET : BADGE_INSET })
+      ThemeConstants.TOUCH_TARGET_SM + BADGE_INSET : BADGE_INSET })
     .onAppear(() => this.scheduleCategoryMarqueeStart())
     .hitTestBehavior(HitTestMode.None)
   }

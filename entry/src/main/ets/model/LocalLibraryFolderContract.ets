@@ -2,6 +2,7 @@ import { util } from '@kit.ArkTS'
 import {
   compareNaturalPath,
   getBaseName,
+  isComicZip,
   isEpubArchivePath,
   isPdfArchivePath,
   isSupportedArchivePath,
@@ -90,19 +91,23 @@ export interface LocalLibraryFolderSeries {
 
 export const FOLDER_EPUB_COVER_DIRECTORY: string = 'folder-epub-covers'
 export const FOLDER_PDF_COVER_DIRECTORY: string = 'folder-pdf-covers'
+export const FOLDER_ZIP_COVER_DIRECTORY: string = 'folder-zip-covers'
 
 export function folderArchiveCoverUri(uri: string | undefined): string | undefined {
   if (uri === undefined || !uri.startsWith('file://')) return undefined
   const segments = uri.split('/')
   const directory = segments[segments.length - 2]
-  return (directory === FOLDER_EPUB_COVER_DIRECTORY || directory === FOLDER_PDF_COVER_DIRECTORY) &&
+  return (directory === FOLDER_EPUB_COVER_DIRECTORY || directory === FOLDER_PDF_COVER_DIRECTORY ||
+    directory === FOLDER_ZIP_COVER_DIRECTORY) &&
     /^[a-f0-9]{64}\.[a-z0-9]+$/i.test(segments[segments.length - 1]) ? uri : undefined
 }
 
-/** Existing EPUB covers, loose images and explicit folder covers retain priority. */
+/** Preserve EPUB/PDF priority for mixed folders. Callers handle explicit covers and loose pages first. */
 export function folderArchiveCoverIndex(paths: string[]): number {
   const epubIndex = paths.findIndex(isEpubArchivePath)
-  return epubIndex >= 0 ? epubIndex : paths.findIndex(isPdfArchivePath)
+  if (epubIndex >= 0) return epubIndex
+  const pdfIndex = paths.findIndex(isPdfArchivePath)
+  return pdfIndex >= 0 ? pdfIndex : paths.findIndex(isComicZip)
 }
 
 export function folderArchiveCoverChapter(series: LocalLibraryFolderSeries): LocalLibraryFolderChapter | undefined {

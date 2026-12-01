@@ -1,16 +1,15 @@
 import { util } from '@kit.ArkTS'
-import { getBaseName, isSafeArchiveEntryPath } from './ImageSortUtils'
+import { getBaseName, isComicZip, isSafeArchiveEntryPath } from './ImageSortUtils'
 import { nativeComicArchive } from './NativeArchiveExtraction'
 
+export { isComicZip } from './ImageSortUtils'
+
 const PAGE_PREFIX = 'koma-zip-page://'
+const COMIC_ZIP_PAGE_LIMIT = 128 * 1024 * 1024
 
 export interface ComicZipPage {
   archive: string
   entry: string
-}
-
-export function isComicZip(path: string): boolean {
-  try { return /\.(zip|cbz)$/i.test(decodeURIComponent(path)) } catch (_error) { return /\.(zip|cbz)$/i.test(path) }
 }
 
 export function comicZipPageUri(archive: string, entry: string, revision?: string): string {
@@ -34,7 +33,11 @@ export function parseComicZipPage(uri: string): ComicZipPage | undefined {
 }
 
 export function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
-  return nativeComicArchive.readZipEntry(page.archive, page.entry, 128 * 1024 * 1024)
+  return readComicZipImage(page.archive, page.entry)
+}
+
+export function readComicZipImage(archive: string | number, entry: string): Promise<ArrayBuffer> {
+  return nativeComicArchive.readZipEntry(archive, entry, COMIC_ZIP_PAGE_LIMIT)
 }
 
 export async function readComicZipInfo(archive: string): Promise<string> {
