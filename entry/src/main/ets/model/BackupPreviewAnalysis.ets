@@ -10,7 +10,7 @@ import { ComicTrackerMapping, normalizeComicTrackerMappings } from './TrackerMod
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import {
   DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
-  OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS,
+  normalizeDownloadSourceConcurrency,
   OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION,
   OfflineDownloadQueueEntry,
   OfflineDownloadQueuePreferences,
@@ -112,13 +112,6 @@ function normalizeBackupCount(value: Object | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
 }
 
-function normalizeBackupForegroundConcurrencyLimit(value: Object | undefined): number {
-  const normalized = normalizeBackupCount(value)
-  return OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS.indexOf(normalized) >= 0 ?
-    normalized :
-    DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit
-}
-
 function normalizeBackupDownloadStatus(value: Object | undefined): OfflineDownloadStatus {
   if (value === OfflineDownloadStatus.DOWNLOADED) {
     return OfflineDownloadStatus.DOWNLOADED
@@ -145,7 +138,7 @@ export function normalizeBackupDownloadQueuePayload(payload: string): string {
   const preferences: OfflineDownloadQueuePreferences = {
     foregroundConcurrencyLimit: preferencesRecord === undefined ?
       DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit :
-      normalizeBackupForegroundConcurrencyLimit(preferencesRecord['foregroundConcurrencyLimit']),
+      normalizeDownloadSourceConcurrency(normalizeBackupCount(preferencesRecord['foregroundConcurrencyLimit'])),
     isPaused: preferencesRecord === undefined ?
       DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.isPaused :
       preferencesRecord['isPaused'] === true,

@@ -1,30 +1,78 @@
 import { OfflineDownloadQueueEntry, OfflineDownloadQueueStore, offlineDownloadTaskKey } from './OfflineDownloadQueueStore'
 
-/** All batch callers select the next chapter from the same durable queue. */
+interface OfflineDownloadQueueRunOptions {
+  canRun: () => boolean
+  canSelect: (entry: OfflineDownloadQueueEntry) => boolean
+  sourceKey: (entry: OfflineDownloadQueueEntry) => string
+  subscribe?: (wake: () => void) => () => void
+}
+
+interface OfflineDownloadSourceWork {
+  activeChapters: number
+  readyForNextChapter: boolean
+}
+
+/** Admit distinct sources in queue order. Each source takes its earliest eligible chapter. */
 export async function runOrderedDownloadQueueBatch(queue: OfflineDownloadQueueStore,
-  targets: OfflineDownloadQueueEntry[], execute: (entry: OfflineDownloadQueueEntry) => Promise<void>,
-  canRun: () => boolean): Promise<void> {
-  const requests = new Map<string, string | undefined>()
-  targets.forEach((entry: OfflineDownloadQueueEntry): void => {
-    requests.set(offlineDownloadTaskKey(entry), entry.requestId)
-  })
-  const claimed: Set<string> = new Set()
-  const worker = async (): Promise<void> => {
-    while (canRun()) {
-      // Claim synchronously before yielding. Active chapters retain their slots;
-      // only the next selection changes when a user reorders the queue.
-      const entry = queue.findRunnableEntry((item: OfflineDownloadQueueEntry): boolean => {
-        const key = offlineDownloadTaskKey(item)
-        return requests.has(key) && requests.get(key) === item.requestId && !claimed.has(key)
-      })
-      if (entry === undefined) return
-      claimed.add(offlineDownloadTaskKey(entry))
-      await execute(entry)
+  execute: (entry: OfflineDownloadQueueEntry, pagesStarted: () => void) => Promise<void>,
+  options: OfflineDownloadQueueRunOptions): Promise<void> {
+  const claimed = new Map<string, string | undefined>()
+  const sources = new Map<string, OfflineDownloadSourceWork>()
+  const active = new Map<string, Promise<void>>()
+  let firstError: Error | undefined
+  let wake: (() => void) | undefined
+  const unsubscribe = options.subscribe?.(() => { wake?.() })
+  try {
+    while (true) {
+      if (options.canRun()) {
+        const limit = queue.loadPreferences().foregroundConcurrencyLimit
+        while (sources.size <= limit) {
+          let source = ''
+          const entry = queue.findRunnableEntry((item: OfflineDownloadQueueEntry): boolean => {
+            const key = offlineDownloadTaskKey(item)
+            if (active.has(key) || (claimed.has(key) && claimed.get(key) === item.requestId) || !options.canSelect(item)) {
+              return false
+            }
+            source = options.sourceKey(item)
+            return sources.get(source)?.readyForNextChapter ?? (sources.size < limit)
+          })
+          if (entry === undefined) break
+          const key = offlineDownloadTaskKey(entry)
+          claimed.set(key, entry.requestId)
+          const admittedSource = source
+          const work: OfflineDownloadSourceWork = sources.get(admittedSource) ?? {
+            activeChapters: 0, readyForNextChapter: true,
+          }
+          sources.set(admittedSource, work)
+          work.activeChapters += 1
+          work.readyForNextChapter = false
+          let pagesStarted = false
+          const allowNextChapter = (): void => {
+            if (pagesStarted) return
+            pagesStarted = true
+            work.readyForNextChapter = true
+            wake?.()
+          }
+          const pending = execute(entry, allowNextChapter).catch((error: Error): void => {
+            firstError = firstError ?? error
+          }).finally(() => {
+            active.delete(key)
+            work.activeChapters -= 1
+            if (work.activeChapters === 0) sources.delete(admittedSource)
+            // A chapter that fails before starting its pages must also unblock the source.
+            allowNextChapter()
+            wake?.()
+          })
+          active.set(key, pending)
+        }
+      }
+      if (active.size === 0) break
+      await new Promise<void>((resolve: () => void) => { wake = resolve })
+      wake = undefined
     }
+  } finally {
+    unsubscribe?.()
+    await Promise.allSettled(Array.from(active.values()))
   }
-  const workers: Promise<void>[] = []
-  const limit = queue.loadPreferences().foregroundConcurrencyLimit
-  for (let index = 0; index < limit && index < targets.length; index += 1) workers.push(worker())
-  const results = await Promise.allSettled(workers)
-  for (const result of results) if (result.status === 'rejected') throw result.reason as Error
+  if (firstError !== undefined) throw firstError
 }

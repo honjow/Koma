@@ -1,4 +1,5 @@
-import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_OPTIONS, loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
+import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_MIN, DOWNLOAD_PAGE_CONCURRENCY_MAX,
+  loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
   saveDownloadPageConcurrency, saveDownloadSaveAsCbz } from '../model/DownloadFormatPreferences'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
@@ -107,7 +108,7 @@ import {
 } from '../model/LibraryUpdatePreferencesStore'
 import {
   DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
-  OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS,
+  OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN, OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX,
   OfflineDownloadQueueStore,
 } from '../model/OfflineDownloadQueueStore'
 import { ensureKomaContentStorageBase, komaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
@@ -676,6 +677,49 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
 }
 
 @ComponentV2
+struct DownloadConcurrencySlider {
+  @Require @Param sliderId: string
+  @Require @Param title: string
+  @Require @Param subtitle: string
+  @Param leadingIcon: Resource | undefined = undefined
+  @Require @Param value: number
+  @Require @Param min: number
+  @Require @Param max: number
+  @Event onCommit: (value: number) => void = () => {}
+  @Local private preview: number | undefined = undefined
+
+  build() {
+    Column() {
+      ConciseListRow({ title: this.title, subtitle: this.subtitle, leadingIcon: this.leadingIcon,
+        trailingText: `${this.preview ?? this.value}`, showChevron: false })
+
+      // The native thumb handles movement. Only completed gestures update the download preference.
+      Slider({ value: this.value, min: this.min, max: this.max, step: 1, style: SliderStyle.InSet })
+        .width('100%')
+        .id(this.sliderId)
+        .accessibilityText(this.title)
+        .showSteps(true)
+        .enableHapticFeedback(true)
+        .selectedColor(ThemeConstants.BRAND_PRIMARY)
+        .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK_UP)
+        .padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_XS })
+        .onChange((value: number, mode: SliderChangeMode): void => {
+          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            this.preview = undefined
+            if (value !== this.value) this.onCommit(value)
+          } else {
+            this.preview = value
+          }
+        })
+        .onTouch((event: TouchEvent): void => {
+          if (event.type === TouchType.Cancel) this.preview = undefined
+        })
+    }
+    .width('100%')
+  }
+}
+
+@ComponentV2
 export struct SettingsPage {
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
@@ -767,8 +811,10 @@ export struct SettingsPage {
   @Local private localLibraryRefreshBusy: boolean = false
   @Local private localLibraryRefreshSummary?: LocalLibraryRefreshSummary = undefined
   @Local private settingsSearchText: string = ''
-  @Local private downloadForegroundConcurrencyLimit: number =
+  @Local private downloadSourceConcurrencyLimit: number =
     DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit
+  @Local private downloadSourceConcurrencyPending: number | undefined = undefined
+  private downloadSourceConcurrencyEpoch: number = 0
   @Local private downloadPageConcurrency: number = DEFAULT_DOWNLOAD_PAGE_CONCURRENCY
   private downloadPageConcurrencyEpoch: number = 0
   @Local private downloadWifiOnly: boolean = false
@@ -945,12 +991,6 @@ export struct SettingsPage {
     }
     if (row.key === 'reader-volume-key-behavior') {
       return getReaderVolumeKeyBehaviorLabel(this.readerVolumeKeyBehavior)
-    }
-    if (row.key === 'download-concurrency') {
-      return `${this.downloadForegroundConcurrencyLimit}`
-    }
-    if (row.key === 'download-page-concurrency') {
-      return `${this.downloadPageConcurrency}`
     }
     if (row.key === 'download-wifi-only') {
       return this.downloadWifiOnly ? this.t('common_on') : this.t('common_off')
@@ -1498,7 +1538,7 @@ export struct SettingsPage {
     })
     try {
       const preferences = this.offlineDownloadQueueStore().loadPreferences()
-      this.downloadForegroundConcurrencyLimit = preferences.foregroundConcurrencyLimit
+      this.downloadSourceConcurrencyLimit = preferences.foregroundConcurrencyLimit
       this.downloadWifiOnly = preferences.wifiOnly
     } catch (error) {
       DiagnosticLogger.warn('settings_page', 'load_download_queue_preferences_failed', '[Settings] step=load_download_queue_preferences_failed code=' + safeSettingsErrorCode(error as Error))
@@ -2181,27 +2221,35 @@ export struct SettingsPage {
       })
   }
 
-  private async saveDownloadForegroundConcurrencyLimit(limit: number): Promise<void> {
+  private async saveDownloadSourceConcurrencyLimit(limit: number): Promise<void> {
+    const epoch = ++this.downloadSourceConcurrencyEpoch
+    this.downloadSourceConcurrencyPending = limit
     try {
       const context = this.context()
       const storageBase = await ensureKomaContentStorageBase(context)
       await OfflineDownloadService.ensureQueueInitialized(storageBase, komaRuntimeStorageKey(context))
-      this.downloadForegroundConcurrencyLimit = this.offlineDownloadQueueStore().setForegroundConcurrencyLimit(limit).foregroundConcurrencyLimit
-      console.info('[Settings] step=save_download_concurrency limit=' + this.downloadForegroundConcurrencyLimit)
+      if (epoch !== this.downloadSourceConcurrencyEpoch) return
+      this.downloadSourceConcurrencyLimit = this.offlineDownloadQueueStore().setSourceConcurrencyLimit(limit).foregroundConcurrencyLimit
+      console.info('[Settings] step=save_download_concurrency limit=' + this.downloadSourceConcurrencyLimit)
     } catch (error) {
       DiagnosticLogger.warn('settings_page', 'save_download_concurrency_failed', '[Settings] step=save_download_concurrency_failed code=' + safeSettingsErrorCode(error as Error))
-      this.showToast(s('settings_download_concurrency_save_failed'))
+      if (epoch === this.downloadSourceConcurrencyEpoch) this.showToast(s('settings_download_concurrency_save_failed'))
+    } finally {
+      if (epoch === this.downloadSourceConcurrencyEpoch) this.downloadSourceConcurrencyPending = undefined
     }
   }
 
   private async setDownloadPageConcurrency(limit: number): Promise<void> {
     const epoch = ++this.downloadPageConcurrencyEpoch
+    const previous = this.downloadPageConcurrency
+    this.downloadPageConcurrency = limit
     try {
       await saveDownloadPageConcurrency(this.context(), limit)
       if (epoch === this.downloadPageConcurrencyEpoch) this.downloadPageConcurrency = limit
     } catch (error) {
       DiagnosticLogger.exception('downloads', 'download_page_concurrency_save_failed', error as Error)
       if (epoch === this.downloadPageConcurrencyEpoch) {
+        this.downloadPageConcurrency = previous
         this.loadDownloadQueuePreferences()
         this.showToast(s('settings_download_concurrency_save_failed'))
       }
@@ -2546,8 +2594,6 @@ export struct SettingsPage {
       row.key === 'reader-tap-zone-invert' ||
       row.key === 'reader-page-gap' ||
       row.key === 'reader-wide-image-mode' ||
-      row.key === 'download-concurrency' ||
-      row.key === 'download-page-concurrency' ||
       row.key === 'cache-limit' ||
       row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
       row.key === 'list-density' ||
@@ -2902,18 +2948,6 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('reader_wide_mode_keep_single'), this.readerWideImageMode === 'keep_single', () => { this.saveReaderWideImageMode('keep_single') })
         this.SelectionMenuItem(select, s('reader_wide_mode_split'), this.readerWideImageMode === 'split_wide_pages', () => { this.saveReaderWideImageMode('split_wide_pages') })
         this.SelectionMenuItem(select, s('reader_wide_mode_rotate'), this.readerWideImageMode === 'rotate_wide_pages', () => { this.saveReaderWideImageMode('rotate_wide_pages') })
-      } else if (row.key === 'download-concurrency') {
-        ForEach(OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS, (limit: number) => {
-          this.SelectionMenuItem(select, `${limit}`, this.downloadForegroundConcurrencyLimit === limit, () => {
-            this.saveDownloadForegroundConcurrencyLimit(limit)
-          })
-        }, (limit: number) => `${limit}`)
-      } else if (row.key === 'download-page-concurrency') {
-        ForEach(DOWNLOAD_PAGE_CONCURRENCY_OPTIONS, (limit: number) => {
-          this.SelectionMenuItem(select, `${limit}`, this.downloadPageConcurrency === limit, () => {
-            void this.setDownloadPageConcurrency(limit)
-          })
-        }, (limit: number) => `${limit}`)
       } else if (row.key === 'cache-limit') {
         ForEach(READER_REMOTE_IMAGE_CACHE_MAX_BYTES_OPTIONS, (maxBytes: number) => {
           this.SelectionMenuItem(select, formatReaderRemoteImageCacheSize(maxBytes), this.imageCacheMaxBytes === maxBytes, () => {
@@ -3031,6 +3065,16 @@ export struct SettingsPage {
           else next.webtoonTurnDistance = value
           this.saveImagePreferences(next)
         } })
+    } else if (row.key === 'download-concurrency') {
+      DownloadConcurrencySlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
+        leadingIcon: row.leadingIcon, value: this.downloadSourceConcurrencyPending ?? this.downloadSourceConcurrencyLimit,
+        min: OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN, max: OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX,
+        onCommit: (value: number) => { void this.saveDownloadSourceConcurrencyLimit(value) } })
+    } else if (row.key === 'download-page-concurrency') {
+      DownloadConcurrencySlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
+        leadingIcon: row.leadingIcon, value: this.downloadPageConcurrency,
+        min: DOWNLOAD_PAGE_CONCURRENCY_MIN, max: DOWNLOAD_PAGE_CONCURRENCY_MAX,
+        onCommit: (value: number) => { void this.setDownloadPageConcurrency(value) } })
     } else if (row.key === 'app-icon') {
       ConciseListRow({ title: this.rowTitle(row),
         leadingIcon: row.leadingIcon,

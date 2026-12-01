@@ -2,13 +2,22 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
-const source = fs.readFileSync('entry/src/main/ets/model/OfflineDownloadBatch.ets', 'utf8')
-const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+function load(name, deps) {
+ const source = fs.readFileSync(`entry/src/main/ets/model/${name}.ets`, 'utf8')
+ const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+ const exports = {}
+ new Function('exports', 'require', code)(exports, key => { assert.ok(key in deps, key); return deps[key] })
+ return exports
+}
 let rows = [], runnable = true, published = [], pauseAfter = false, downloaded = []
+let sourceLimit = 1
+const listeners = new Set()
+const chapterRuns = new Map()
 const statuses = { DOWNLOADED: 'downloaded', QUEUED: 'queued', DOWNLOADING: 'downloading', BLOCKED: 'blocked', FAILED: 'failed' }
 const pending = e => e.status === 'queued' || e.status === 'downloading'
 class Queue {
- loadPreferences() { return {} }
+ loadPreferences() { return { foregroundConcurrencyLimit: sourceLimit } }
+ findRunnableEntry(matches) { return this.loadAutomaticPendingEntries().find(matches) }
  loadAutomaticPendingEntries(includePaused = false) {
   return rows.filter(e => e.automatic && !e.canceling && (includePaused || !e.pausedByUser) && pending(e))
     .map(e => ({ ...e }))
@@ -24,16 +33,22 @@ class Service {
  static async ensureQueueInitialized() {
   for (const row of rows) if (row.status === 'downloading') row.status = 'queued'
  }
- async downloadChapter(comic, chapter) {
+ async downloadChapter(comic, chapter, _labels, _isPending, _pages, pagesStarted) {
   downloaded.push({ comic, chapter })
   const row = rows.find(e => e.chapterId === chapter)
+  const run = chapterRuns.get(chapter)
+  if (run !== undefined) {
+   row.status = 'downloading'
+   run.pagesStarted = pagesStarted
+   await run.finished
+  }
   row.status = chapter === 'bad' ? 'failed' : 'downloaded'
   if (pauseAfter) runnable = false
   return { status: row.status }
  }
 }
 const deps = {
- './ComicModels': { sameComicIdentity: () => true },
+ './ComicModels': { ComicSourceKind: { PRIVATE_LIBRARY: 'private_library' }, sameComicIdentity: () => true },
  './OfflineDownloadQueueStore': { OfflineDownloadQueueStore: Queue, isOfflineDownloadTaskPending: pending,
    offlineDownloadTaskKey: task => JSON.stringify([task.comicId, task.chapterId]),
    hasOfflineDownloadSourceIdentity: entry => Boolean(entry.sourceId && entry.sourceMangaId) },
@@ -42,10 +57,11 @@ const deps = {
  './OfflineDownloadStore': { OfflineDownloadStore: class {}, OfflineDownloadStatus: statuses },
  './BackgroundDownloadOwner': { BackgroundDownloadOwner: { run: async (_c, op) => op() } },
  './OfflineDownloadNotificationStore': { publishOfflineDownloadSummary: async (_c, ok, failed) => { published.push([ok, failed]) } },
- './OfflineDownloadQueueExecution': { runOrderedDownloadQueueBatch: async (_q, targets, execute, canRun) => {
-  for (const item of targets) { if (!canRun()) break; await execute(item) }
+ './OfflineDownloadRuntime': { OfflineDownloadRuntime: {
+  isRemovingChapter: () => false, isActive: () => false,
+  sourceKey: (kind, id) => JSON.stringify([kind, id ?? kind]),
+  subscribe: (_key, listener) => { listeners.add(listener); return () => listeners.delete(listener) },
  } },
- './OfflineDownloadRuntime': { OfflineDownloadRuntime: { isRemovingChapter: () => false } },
  '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception() {} } },
  './KomaContentStorage': { ensureKomaContentStorageBase: async () => '/tmp', komaRuntimeStorageKey: () => '/tmp' },
  './SourceChapterPageHydrator': { SourceChapterPageHydrator: class {}, resolveSourceChapterPages: async (_registry, request) => {
@@ -64,10 +80,11 @@ const deps = {
  '../sourceRuntime/SourceSettingsStore': { appSourceSettingsStore: { loadForSource: () => ({}) } },
  '../sourceRuntime/SourceSettingsIdentity': { sourceSettingsFingerprint: () => '' },
 }
-const mod = {}
-new Function('exports', 'require', code)(mod, name => { if (!(name in deps)) throw Error(name); return deps[name] })
+deps['./OfflineDownloadQueueExecution'] = load('OfflineDownloadQueueExecution', deps)
+const mod = load('OfflineDownloadBatch', deps)
 const make = chapterId => ({ comicId: 'book', chapterId, requestId: chapterId, automatic: true, status: 'queued' })
-const request = { context: { filesDir: '/test' }, library: { getComic: () => ({ id: 'book', title: 'Book', chapters: [] }) }, registry: {} }
+const getComic = () => ({ id: 'book', title: 'Book', chapters: [] })
+const request = { context: { filesDir: '/test' }, library: { getComic, getComicSummary: getComic }, registry: {} }
 test('completed and failed chapters publish one queue summary', async () => {
  rows = [make('one'), make('two'), make('bad')]; published = []; runnable = true; pauseAfter = false
  await mod.resumeAutomaticDownloads(request)
@@ -92,7 +109,7 @@ test('a cold download queue resolves the work and chapter without a shelf record
  published = []; downloaded = []; runnable = true; pauseAfter = false
  const requestWithoutShelf = {
   ...request,
-  library: { getComic: () => undefined },
+  library: { getComic: () => undefined, getComicSummary: () => undefined },
   registry: { lookup: () => ({ entry: { enabled: true } }) },
  }
  await mod.resumeAutomaticDownloads(requestWithoutShelf)
@@ -100,4 +117,43 @@ test('a cold download queue resolves the work and chapter without a shelf record
  assert.equal(downloaded[0].comic.sourcePath, 'https://test.invalid/works/remote-book')
  assert.equal(downloaded[0].comic.chapters[0].pages.length, 1)
  assert.deepEqual(published, [[1, 0]])
+})
+
+test('an unused source slot starts new work before existing sources finish', async () => {
+ const first = { ...make('a1'), comicId: 'work-a1' }
+ const next = { ...make('a2'), comicId: 'work-a2' }
+ const second = { ...make('b1'), comicId: 'work-b' }
+ const third = { ...make('c1'), comicId: 'work-c' }
+ const works = new Map([[first.comicId, 'server-a'], [next.comicId, 'server-a'],
+  [second.comicId, 'server-b'], [third.comicId, 'server-c']])
+ const getWork = id => ({ id, sourceKind: 'komga_remote', remoteServerId: works.get(id), chapters: [] })
+ const waitForDispatch = () => new Promise(resolve => setImmediate(resolve))
+ for (const row of [first, next, second, third]) {
+  const run = {}
+  run.finished = new Promise(resolve => { run.finish = resolve })
+  chapterRuns.set(row.chapterId, run)
+ }
+ rows = [first]; sourceLimit = 2; downloaded = []; published = []; runnable = true; pauseAfter = false
+ const batch = mod.resumeAutomaticDownloads({ ...request, library: { getComic: getWork, getComicSummary: getWork } })
+ const started = () => downloaded.map(entry => entry.chapter)
+ try {
+  await waitForDispatch()
+  assert.deepEqual(started(), ['a1'])
+  rows.push(next, second, third)
+  for (const listener of listeners) listener('change')
+  await waitForDispatch()
+  assert.deepEqual(started(), ['a1', 'b1'])
+  chapterRuns.get('a1').pagesStarted()
+  await waitForDispatch()
+  assert.deepEqual(started(), ['a1', 'b1', 'a2'])
+  chapterRuns.get('b1').finish()
+  await waitForDispatch()
+  assert.deepEqual(started(), ['a1', 'b1', 'a2', 'c1'])
+ } finally {
+  for (const run of chapterRuns.values()) run.finish()
+  await batch
+  chapterRuns.clear()
+  sourceLimit = 1
+ }
+ assert.deepEqual(published, [[4, 0]])
 })

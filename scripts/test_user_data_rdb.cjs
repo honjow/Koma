@@ -1201,11 +1201,10 @@ test('automatic download recovery reads only pending tasks in their saved order'
     const started = []
     let finishFirst
     const first = new Promise(resolve => { finishFirst = resolve })
-    const targets = queue.loadRunnableEntries().filter(item => item.chapterId !== 'error')
-    const running = runOrderedDownloadQueueBatch(queue, targets, async item => {
+    const running = runOrderedDownloadQueueBatch(queue, async item => {
       started.push(item.chapterId)
       if (started.length === 1) await first
-    }, () => true)
+    }, { canRun: () => true, canSelect: item => item.chapterId !== 'error', sourceKey: item => item.comicId })
     assert.deepEqual(started, ['offline'])
     queue.move('sample', 'next', true)
     finishFirst()
@@ -1213,6 +1212,8 @@ test('automatic download recovery reads only pending tasks in their saved order'
     assert.deepEqual(started, ['offline', 'next', 'manual'])
     assert.equal(queue.loadTask({ comicId: 'sample', chapterId: 'complete' }).requestId, 'request-complete')
     assert.equal(queue.load().length, 7)
+    queue.setSourceConcurrencyLimit(10)
+    assert.equal(new OfflineDownloadQueueStore(context.filesDir).loadPreferences().foregroundConcurrencyLimit, 10)
   } finally {
     env.close()
   }

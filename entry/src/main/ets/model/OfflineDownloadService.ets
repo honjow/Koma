@@ -296,7 +296,8 @@ export class OfflineDownloadService {
   }
 
   async downloadChapter(comic: Comic, chapterId: string, labels?: OfflineDownloadLabels,
-    isRequested: () => boolean = () => true, preparedPages?: Page[]): Promise<OfflineChapterDownloadManifest> {
+    isRequested: () => boolean = () => true, preparedPages?: Page[],
+    pagesStarted?: () => void): Promise<OfflineChapterDownloadManifest> {
     const trace = DiagnosticLogger.begin('download', 'chapter')
     try {
       const filesDir = this.store.filesRootDir()
@@ -307,12 +308,11 @@ export class OfflineDownloadService {
         () => {
           const start = (): Promise<OfflineChapterDownloadManifest> => {
             if (!isRequested()) throw new Error('download_request_removed')
-            return this.runChapterDownload(comic, chapterId, key, trace, labels, preparedPages)
+            return this.runChapterDownload(comic, chapterId, key, trace, labels, preparedPages, pagesStarted)
           }
           return canRunOfflineDownloadQueueNow(this.queueStore.loadPreferences())
             ? BackgroundDownloadOwner.run(this.requestContext, start) : start()
-        },
-        () => this.queueStore.loadPreferences().foregroundConcurrencyLimit)
+        })
       trace.finish(manifest.status === OfflineDownloadStatus.DOWNLOADED ? 'completed' : manifest.status,
         'pages=' + manifest.downloadedPageCount + '/' + manifest.pageCount + ' reason=' + (manifest.failureReasonCode ?? 'none'))
       return manifest
@@ -333,7 +333,8 @@ export class OfflineDownloadService {
   }
 
   private async runChapterDownload(
-    comic: Comic, chapterId: string, executionKey: string, trace: DiagnosticOperation, labels?: OfflineDownloadLabels, preparedPages?: Page[],
+    comic: Comic, chapterId: string, executionKey: string, trace: DiagnosticOperation, labels?: OfflineDownloadLabels,
+    preparedPages?: Page[], pagesStarted?: () => void,
   ): Promise<OfflineChapterDownloadManifest> {
     const initialPreferences = this.queueStore.loadPreferences()
     this.queueStore.upsert({
@@ -529,9 +530,10 @@ export class OfflineDownloadService {
     try {
       const pageConcurrency = this.requestContext === undefined ?
         DEFAULT_DOWNLOAD_PAGE_CONCURRENCY : await loadDownloadPageConcurrency(this.requestContext)
-      const sourceId = JSON.stringify([manifest.sourceKind, manifest.sourceId])
+      const sourceId = OfflineDownloadRuntime.sourceKey(manifest.sourceKind, manifest.sourceId)
       const transfers = new Map<number, Promise<OfflineDownloadPageCompletion>>()
       let nextPage = 0
+      let admittedPages = 0
       let deferred: OfflineDownloadWaitReason | undefined
       let transferFailure: Error | undefined
       const canStartPage = (): boolean => {
@@ -546,7 +548,11 @@ export class OfflineDownloadService {
           const pending = OfflineDownloadRuntime.runSourcePage<OfflineDownloadPageTransfer | undefined>(
             this.store.runtimeKey(), sourceId, pageConcurrency, async () => {
               // The chapter may have paused while waiting for a shared source slot.
-              return canStartPage() ? transferPage(index) : undefined
+              if (!canStartPage()) return undefined
+              admittedPages += 1
+              // After the last page has a slot, the next chapter can use any slots that free up.
+              if (admittedPages === config.totalPages) pagesStarted?.()
+              return transferPage(index)
             }).then((transfer): OfflineDownloadPageCompletion => ({ index, transfer }),
               (error: Error): OfflineDownloadPageCompletion => ({ index, error }))
           transfers.set(index, pending)

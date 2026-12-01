@@ -10,7 +10,7 @@ import { preferences } from '@kit.ArkData'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME, DOWNLOAD_SAVE_AS_CBZ_KEY,
-  DOWNLOAD_PAGE_CONCURRENCY_KEY, DOWNLOAD_PAGE_CONCURRENCY_OPTIONS } from './DownloadFormatPreferences'
+  DOWNLOAD_PAGE_CONCURRENCY_KEY, isDownloadPageConcurrency } from './DownloadFormatPreferences'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from './KomaContentStorage'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { restoreReaderRemoteImageCache } from './ReaderPageSourceAdapter'
@@ -83,7 +83,7 @@ export const APPLICATION_SETTINGS_BACKUP_STORES: string[] = Object.keys(PORTABLE
 
 function checkPortableValue(name: string, key: string, value: ApplicationSettingValue): void {
   if (name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME && key === DOWNLOAD_PAGE_CONCURRENCY_KEY) {
-    if (typeof value !== 'number' || !DOWNLOAD_PAGE_CONCURRENCY_OPTIONS.includes(value)) {
+    if (typeof value !== 'number' || !isDownloadPageConcurrency(value)) {
       throw new Error('backup_application_settings_invalid')
     }
   } else if (name === 'koma_source_browse_preferences_v1' || name === 'koma_continuation_preferences_v1' ||

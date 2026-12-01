@@ -26,9 +26,10 @@ export const OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION: number = 1
 const OFFLINE_DOWNLOAD_QUEUE_FILE_NAME: string = 'queue.v1.json'
 export const PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: string = 'download-queue/queue.v1.json'
 export const SANDBOX_CONTENT_QUEUE_PATH: string = 'downloads/queue.v1.json'
-export const OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS: number[] = [1, 2, 3]
+export const OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN: number = 1
+export const OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX: number = 10
 export const DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES: OfflineDownloadQueuePreferences = {
-  foregroundConcurrencyLimit: 1,
+  foregroundConcurrencyLimit: OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN,
   isPaused: false,
   wifiOnly: false,
 }
@@ -136,6 +137,7 @@ function newOfflineDownloadRequestId(): string {
 }
 
 export interface OfflineDownloadQueuePreferences {
+  /** Maximum active sources. The original field name is retained for queues and backups. */
   foregroundConcurrencyLimit: number
   isPaused: boolean
   wifiOnly: boolean
@@ -639,9 +641,9 @@ function normalizeEntry(entry: OfflineDownloadQueueEntry): OfflineDownloadQueueE
   return next
 }
 
-function normalizeForegroundConcurrencyLimit(value: number): number {
+export function normalizeDownloadSourceConcurrency(value: number): number {
   const normalized = Math.floor(value)
-  return OFFLINE_DOWNLOAD_FOREGROUND_CONCURRENCY_LIMIT_OPTIONS.indexOf(normalized) >= 0 ?
+  return normalized >= OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN && normalized <= OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX ?
     normalized :
     DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES.foregroundConcurrencyLimit
 }
@@ -655,7 +657,7 @@ function normalizePreferences(preferences?: OfflineDownloadQueuePreferences): Of
     }
   }
   return {
-    foregroundConcurrencyLimit: normalizeForegroundConcurrencyLimit(preferences.foregroundConcurrencyLimit),
+    foregroundConcurrencyLimit: normalizeDownloadSourceConcurrency(preferences.foregroundConcurrencyLimit),
     isPaused: preferences.isPaused === true,
     wifiOnly: preferences.wifiOnly === true,
   }
@@ -1213,9 +1215,9 @@ export class OfflineDownloadQueueStore {
     return normalized
   }
 
-  setForegroundConcurrencyLimit(limit: number): OfflineDownloadQueuePreferences {
+  setSourceConcurrencyLimit(limit: number): OfflineDownloadQueuePreferences {
     const preferences = this.loadPreferences()
-    preferences.foregroundConcurrencyLimit = normalizeForegroundConcurrencyLimit(limit)
+    preferences.foregroundConcurrencyLimit = normalizeDownloadSourceConcurrency(limit)
     return this.savePreferences(preferences)
   }
 

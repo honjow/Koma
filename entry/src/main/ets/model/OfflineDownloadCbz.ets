@@ -388,7 +388,7 @@ export async function migrateDownloadedChapterToFlatCbz(store: OfflineDownloadSt
     if (store.loadLegacyManifest(comicId, chapterId) !== undefined) throw new Error('download_cbz_cleanup_pending')
     converted = true
     return completed
-  }, undefined, true)
+  }, true)
   return converted
 }
 

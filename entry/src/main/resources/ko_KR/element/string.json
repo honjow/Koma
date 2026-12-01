@@ -12,8 +12,8 @@
     {"name": "downloads_convert_cbz_queued", "value": "챕터 %s개를 변환 대기열에 추가함"},
     {"name": "downloads_convert_cbz_already_queued", "value": "이미 변환 대기열에 있는 챕터입니다"},
     {"name": "downloads_convert_cbz_export_wait", "value": "다운로드 파일을 변환하고 있습니다. 완료 후 내보내거나 공유할 수 있습니다"},
-    {"name": "settings_download_page_concurrency_title", "value": "챕터당 동시 이미지 다운로드 수"},
-    {"name": "settings_download_page_concurrency_detail", "value": "한 챕터에서 동시에 다운로드할 이미지 수"},
+    {"name": "settings_download_page_concurrency_title", "value": "소스당 동시 다운로드 페이지 수"},
+    {"name": "settings_download_page_concurrency_detail", "value": "같은 소스의 모든 챕터가 이 한도를 공유합니다"},
     {"name": "downloads_convert_cbz_group", "value": "CBZ로 일괄 변환"},
     {"name": "downloads_convert_cbz_group_confirm", "value": "다운로드한 챕터 %s개를 각각 CBZ로 변환할까요? 각 파일을 검증한 후 원본 이미지를 삭제합니다."},
     {"name": "downloads_convert_cbz_group_started", "value": "챕터 %s개 변환 중"},
@@ -2096,11 +2096,11 @@
     },
     {
       "name": "settings_row_download_concurrency_title",
-      "value": "다운로드 동시 작업"
+      "value": "동시에 다운로드할 소스 수"
     },
     {
       "name": "settings_row_download_concurrency_detail",
-      "value": "동시 다운로드"
+      "value": "자리가 나면 다른 소스의 다운로드를 시작합니다"
     },
     {
       "name": "settings_row_download_retry_failed_title",

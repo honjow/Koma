@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { Chapter, Comic, Page, sameComicIdentity } from './ComicModels'
+import { Chapter, Comic, ComicSourceKind, Page, sameComicIdentity } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { resolveDownloadChapterPages, resolveSourceChapterPages, SourceChapterPageHydrationResult } from './SourceChapterPageHydrator'
@@ -61,24 +61,21 @@ async function standaloneWorkUrl(registry: SourceRuntimeRegistry, entry: Offline
   }
 }
 
-/** Page actions and automatic updates execute through the same hydrator, identity check and runtime slots. */
-async function runOfflineDownloadBatch(
-  request: OfflineDownloadBatchRequest, targets: OfflineDownloadQueueEntry[],
-): Promise<number> {
-  const storageBase = await ensureKomaContentStorageBase(request.context)
-  const runtimeKey = komaRuntimeStorageKey(request.context)
-  const queue = new OfflineDownloadQueueStore(storageBase, runtimeKey)
-  if (targets.length === 0 || !canRunOfflineDownloadQueueNow(queue.loadPreferences())) return 0
-  return executeBatch(request, targets, storageBase, runtimeKey)
+function queuedSourceKey(library: LibraryStore, entry: OfflineDownloadQueueEntry): string {
+  const comic = library.getComicSummary(entry.comicId)
+  return OfflineDownloadRuntime.sourceKey(comic?.sourceKind ??
+    (entry.sourceId === undefined ? undefined : ComicSourceKind.PRIVATE_LIBRARY),
+    comic?.sourceRuntimeId ?? comic?.remoteServerId ?? entry.sourceId)
 }
 
-async function executeBatch(request: OfflineDownloadBatchRequest, targets: OfflineDownloadQueueEntry[],
-  storageBase: string, runtimeKey: string): Promise<number> {
-  const queue = new OfflineDownloadQueueStore(storageBase, runtimeKey)
-  await OfflineDownloadService.ensureQueueInitialized(storageBase, runtimeKey)
+/** Page actions and automatic updates use the same live queue and chapter ownership checks. */
+async function executeBatch(request: OfflineDownloadBatchRequest, queue: OfflineDownloadQueueStore,
+  storageBase: string, runtimeKey: string): Promise<OfflineDownloadQueueEntry[]> {
   const service = new OfflineDownloadService(new OfflineDownloadStore(storageBase, runtimeKey), queue, request.context)
-  let completed = 0
-  await runOrderedDownloadQueueBatch(queue, targets, async (entry: OfflineDownloadQueueEntry): Promise<void> => {
+  const attempted = new Map<string, OfflineDownloadQueueEntry>()
+  await runOrderedDownloadQueueBatch(queue, async (entry: OfflineDownloadQueueEntry,
+    pagesStarted: () => void): Promise<void> => {
+      attempted.set(offlineDownloadTaskKey(entry), entry)
       const isPending = (): boolean => {
         if (OfflineDownloadRuntime.isRemovingChapter(runtimeKey, entry.comicId, entry.chapterId)) return false
         const current = queue.loadTask(entry)
@@ -140,9 +137,9 @@ async function executeBatch(request: OfflineDownloadBatchRequest, targets: Offli
             { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle }, isPending)
           return
         }
-        const result = await service.downloadChapter(current, entry.chapterId,
-          { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle }, isPending, preparedPages)
-        if (result.status === OfflineDownloadStatus.DOWNLOADED) completed += 1
+        await service.downloadChapter(current, entry.chapterId,
+          { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle },
+          isPending, preparedPages, pagesStarted)
       } catch (error) {
         if (!isPending()) return
         DiagnosticLogger.exception('downloads', 'chapter_execution_failed', error as Error)
@@ -150,8 +147,17 @@ async function executeBatch(request: OfflineDownloadBatchRequest, targets: Offli
         entry.failureReasonCode = undefined
         queue.upsert(entry)
       }
-  }, () => canRunOfflineDownloadQueueNow(queue.loadPreferences()))
-  return completed
+  }, {
+    canRun: () => canRunOfflineDownloadQueueNow(queue.loadPreferences()),
+    canSelect: (entry: OfflineDownloadQueueEntry): boolean => entry.automatic === true &&
+      entry.status !== OfflineDownloadStatus.DOWNLOADING && isOfflineDownloadTaskPending(entry) &&
+      !OfflineDownloadRuntime.isActive(runtimeKey, entry.comicId, entry.chapterId),
+    sourceKey: (entry: OfflineDownloadQueueEntry): string => queuedSourceKey(request.library, entry),
+    subscribe: (wake: () => void): (() => void) => OfflineDownloadRuntime.subscribe(runtimeKey, (signal) => {
+      if (signal === 'change') wake()
+    }),
+  })
+  return Array.from(attempted.values())
 }
 
 const automaticBatches: Map<string, Promise<void>> = new Map()
@@ -164,31 +170,23 @@ export function resumeAutomaticDownloads(request: OfflineDownloadBatchRequest): 
     const storageBase = await ensureKomaContentStorageBase(request.context)
     const runtimeKey = komaRuntimeStorageKey(request.context)
     const queue = new OfflineDownloadQueueStore(storageBase, runtimeKey)
-    let completed = 0
-    let failed = 0
     // Recover interrupted tasks before checking for runnable work. A cold queue
     // can contain only the chapter that was downloading when the app stopped.
     await OfflineDownloadService.ensureQueueInitialized(storageBase, runtimeKey)
     if (!canRunOfflineDownloadQueueNow(queue.loadPreferences())) return
-    let targets = queue.loadAutomaticPendingEntries().filter((entry: OfflineDownloadQueueEntry): boolean =>
-      entry.status !== OfflineDownloadStatus.DOWNLOADING)
-    if (targets.length === 0) return
-    await BackgroundDownloadOwner.run(request.context, async (): Promise<void> => {
-      while (targets.length > 0 && canRunOfflineDownloadQueueNow(queue.loadPreferences())) {
-        // New requests resume when eligible. Previously staged records stay staged.
-        const count = await runOfflineDownloadBatch(request, targets)
-        const requests = new Map<string, string | undefined>()
-        for (const target of targets) requests.set(offlineDownloadTaskKey(target), target.requestId)
-        queue.loadTasks(targets).forEach((entry: OfflineDownloadQueueEntry): void => {
-          const key = offlineDownloadTaskKey(entry)
-          if (!requests.has(key) || entry.requestId !== requests.get(key)) return
-          if (entry.status === OfflineDownloadStatus.DOWNLOADED) completed += 1
-          else if (!isOfflineDownloadTaskPending(entry) && !entry.pausedByUser && !entry.canceling) failed += 1
-        })
-        if (count === 0) break
-        targets = queue.loadAutomaticPendingEntries().filter((entry: OfflineDownloadQueueEntry): boolean =>
-          entry.status !== OfflineDownloadStatus.DOWNLOADING)
-      }
+    if (!queue.loadAutomaticPendingEntries().some(
+      (entry: OfflineDownloadQueueEntry): boolean => entry.status !== OfflineDownloadStatus.DOWNLOADING)) return
+    const attempted = await BackgroundDownloadOwner.run(request.context,
+      () => executeBatch(request, queue, storageBase, runtimeKey))
+    const requests = new Map<string, string | undefined>()
+    for (const target of attempted) requests.set(offlineDownloadTaskKey(target), target.requestId)
+    let completed = 0
+    let failed = 0
+    queue.loadTasks(attempted).forEach((entry: OfflineDownloadQueueEntry): void => {
+      const key = offlineDownloadTaskKey(entry)
+      if (!requests.has(key) || entry.requestId !== requests.get(key)) return
+      if (entry.status === OfflineDownloadStatus.DOWNLOADED) completed += 1
+      else if (!isOfflineDownloadTaskPending(entry) && !entry.pausedByUser && !entry.canceling) failed += 1
     })
     if ((completed > 0 || failed > 0) && queue.loadAutomaticPendingEntries(true).length === 0) {
       await publishOfflineDownloadSummary(request.context, completed, failed)

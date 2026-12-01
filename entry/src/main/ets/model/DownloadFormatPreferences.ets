@@ -5,9 +5,14 @@ import { BackupRestoreActivity } from './BackupRestoreActivity'
 export const DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME: string = 'koma_download_format_v1'
 export const DOWNLOAD_SAVE_AS_CBZ_KEY: string = 'download.saveAsCbz'
 export const DOWNLOAD_PAGE_CONCURRENCY_KEY: string = 'download.pageConcurrency'
-export const DEFAULT_DOWNLOAD_PAGE_CONCURRENCY: number = 1
-export const DOWNLOAD_PAGE_CONCURRENCY_OPTIONS: number[] = [1, 2, 3, 4, 5]
+export const DOWNLOAD_PAGE_CONCURRENCY_MIN: number = 1
+export const DOWNLOAD_PAGE_CONCURRENCY_MAX: number = 15
+export const DEFAULT_DOWNLOAD_PAGE_CONCURRENCY: number = DOWNLOAD_PAGE_CONCURRENCY_MIN
 const writes = new Map<string, Promise<void>>()
+
+export function isDownloadPageConcurrency(value: number): boolean {
+  return Number.isInteger(value) && value >= DOWNLOAD_PAGE_CONCURRENCY_MIN && value <= DOWNLOAD_PAGE_CONCURRENCY_MAX
+}
 
 export async function loadDownloadSaveAsCbz(context: common.Context): Promise<boolean> {
   await writes.get(context.filesDir)?.catch((): void => {})
@@ -24,11 +29,11 @@ export async function loadDownloadPageConcurrency(context: common.Context): Prom
   const store = await preferences.getPreferences(context, DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME)
   const limit = await store.get(DOWNLOAD_PAGE_CONCURRENCY_KEY, DEFAULT_DOWNLOAD_PAGE_CONCURRENCY)
   // Older installations retain sequential downloads until the user opts in.
-  return typeof limit === 'number' && DOWNLOAD_PAGE_CONCURRENCY_OPTIONS.includes(limit) ? limit : DEFAULT_DOWNLOAD_PAGE_CONCURRENCY
+  return typeof limit === 'number' && isDownloadPageConcurrency(limit) ? limit : DEFAULT_DOWNLOAD_PAGE_CONCURRENCY
 }
 
 export async function saveDownloadPageConcurrency(context: common.Context, limit: number): Promise<void> {
-  if (!DOWNLOAD_PAGE_CONCURRENCY_OPTIONS.includes(limit)) throw new Error('download_page_concurrency_invalid')
+  if (!isDownloadPageConcurrency(limit)) throw new Error('download_page_concurrency_invalid')
   await saveDownloadPreference(context, DOWNLOAD_PAGE_CONCURRENCY_KEY, limit, DEFAULT_DOWNLOAD_PAGE_CONCURRENCY)
 }
 

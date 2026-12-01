@@ -56,6 +56,9 @@ const queues = load('OfflineDownloadQueueStore', {
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger },
   '@kit.CoreFileKit': { fileIo: io }, './OfflineDownloadRuntime': runtime,
   './OfflineDownloadStore': downloads, './SourceLibraryComic': sourceLibraryComic,
+  './ReaderChapterSequence': load('ReaderChapterSequence', { './ChapterSortOrder': load('ChapterSortOrder') }),
+  './LocalDataRows': load('LocalDataRows'), './UserKeyedRecords': load('UserKeyedRecords'),
+  './UserDataDatabase': {}, './DownloadDirectoryIndex': directoryIndex, './OfflineDownloadManifestWorker': {},
 })
 async function main() {
   const dir = fs.mkdtempSync('/private/tmp/koma-chapter-management-')
@@ -111,10 +114,11 @@ async function main() {
     })
     const started = []; let finishCurrent
     const current = new Promise(resolve => { finishCurrent = resolve })
-    const running = execution.runOrderedDownloadQueueBatch(queue, queue.load(), async e => {
+    const runOptions = { canRun: () => true, canSelect: () => true, sourceKey: e => e.comicId }
+    const running = execution.runOrderedDownloadQueueBatch(queue, async e => {
       started.push(e.chapterId)
       if (started.length === 1) await current
-    }, () => true)
+    }, runOptions)
     await Promise.resolve()
     assert.deepEqual(started, ['3'])
     queue.move('a', '2', true)
@@ -141,8 +145,8 @@ async function main() {
     assert.deepEqual(afterResume.load().filter(item => item.pausedByUser).map(queues.offlineDownloadTaskKey),
       [a1, a2].map(queues.offlineDownloadTaskKey), 'Global resume preserves independent pauses across a new store')
     const dispatched = []
-    await execution.runOrderedDownloadQueueBatch(afterResume, afterResume.load(),
-      async item => { dispatched.push(queues.offlineDownloadTaskKey(item)) }, () => true)
+    await execution.runOrderedDownloadQueueBatch(afterResume,
+      async item => { dispatched.push(queues.offlineDownloadTaskKey(item)) }, runOptions)
     assert.deepEqual(dispatched, [queues.offlineDownloadTaskKey(b1)])
 
     scoped.setTasksPaused([a1, a2], false)

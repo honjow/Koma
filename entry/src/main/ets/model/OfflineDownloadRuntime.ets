@@ -31,7 +31,7 @@ interface OfflineDownloadSlots {
   waiting: OfflineDownloadAdmission[]
 }
 
-// App-process execution slots; BackgroundDownloadOwner keeps active transfers running after UI backgrounding.
+// App-process chapter ownership and page slots shared by requests to the same source.
 // Worker reconciliation must finish before an execution starts.
 export class OfflineDownloadRuntime {
   private static initializations: Map<string, Promise<void>> = new Map<string, Promise<void>>()
@@ -62,6 +62,10 @@ export class OfflineDownloadRuntime {
     return JSON.stringify([filesDir, comicId, chapterId])
   }
 
+  static sourceKey(kind: string | undefined, sourceId: string | undefined): string {
+    return JSON.stringify([kind, sourceId ?? kind])
+  }
+
   static isInitialized(filesDir: string): boolean {
     return OfflineDownloadRuntime.initialized.has(filesDir)
   }
@@ -79,7 +83,6 @@ export class OfflineDownloadRuntime {
     comicId: string,
     chapterId: string,
     start: () => Promise<OfflineChapterDownloadManifest>,
-    concurrencyLimit?: () => number,
     isCbzConversion: boolean = false,
   ): Promise<OfflineChapterDownloadManifest> {
     const key = OfflineDownloadRuntime.key(filesDir, comicId, chapterId)
@@ -91,18 +94,7 @@ export class OfflineDownloadRuntime {
     if (existing !== undefined) {
       return existing.promise
     }
-    const write = async (): Promise<OfflineChapterDownloadManifest> => {
-      if (concurrencyLimit !== undefined) {
-        await OfflineDownloadRuntime.acquireSlot(filesDir, (): number => Math.min(3, concurrencyLimit()))
-      } else {
-        await Promise.resolve()
-      }
-      try {
-        return await start()
-      } finally {
-        if (concurrencyLimit !== undefined) OfflineDownloadRuntime.releaseSlot(filesDir)
-      }
-    }
+    const write = (): Promise<OfflineChapterDownloadManifest> => Promise.resolve().then(start)
     const execution: OfflineDownloadExecution = {
       filesDir,
       comicId,
@@ -118,7 +110,7 @@ export class OfflineDownloadRuntime {
     }
   }
 
-  /** Separate source budgets sit alongside the existing global chapter slots. */
+  /** All page transfers for a source use its own shared budget. */
   static async runSourcePage<T>(filesDir: string, sourceId: string, limit: number, start: () => Promise<T>): Promise<T> {
     const sourceKey = JSON.stringify([filesDir, sourceId])
     await OfflineDownloadRuntime.acquireSlot(sourceKey, (): number => limit)
@@ -200,25 +192,6 @@ export class OfflineDownloadRuntime {
     if (slots.active === 0 && slots.waiting.length === 0) OfflineDownloadRuntime.slots.delete(filesDir)
   }
 
-  static async runBatch(chapterIds: string[], limit: number,
-    execute: (chapterId: string) => Promise<void>): Promise<void> {
-    let nextIndex = 0
-    const worker = async (): Promise<void> => {
-      while (nextIndex < chapterIds.length) {
-        const chapterId = chapterIds[nextIndex]
-        nextIndex += 1
-        await execute(chapterId)
-      }
-    }
-    const workers: Promise<void>[] = []
-    const count = Math.max(1, Math.min(3, Math.floor(limit)))
-    for (let index = 0; index < count && index < chapterIds.length; index += 1) workers.push(worker())
-    const results = await Promise.allSettled(workers)
-    for (const result of results) {
-      if (result.status === 'rejected') throw result.reason as Error
-    }
-  }
-
   static requestPause(filesDir: string): void {
     OfflineDownloadRuntime.executions.forEach((execution: OfflineDownloadExecution) => {
       if (execution.filesDir === filesDir) {
@@ -259,7 +232,6 @@ export class OfflineDownloadRuntime {
   }
 
   static publish(filesDir: string, comicId?: string, chapterId?: string): void {
-    OfflineDownloadRuntime.admitWaiting(filesDir)
     OfflineDownloadRuntime.listeners.get(filesDir)?.forEach(
       (listener: OfflineDownloadListener) => listener('change', undefined, comicId, chapterId))
   }

@@ -12,8 +12,8 @@
     {"name": "downloads_convert_cbz_queued", "value": "%s チャプターを変換キューに追加しました"},
     {"name": "downloads_convert_cbz_already_queued", "value": "これらのチャプターは変換待ちです"},
     {"name": "downloads_convert_cbz_export_wait", "value": "ダウンロード済みのファイルを変換中です。変換後にエクスポートまたは共有できます"},
-    {"name": "settings_download_page_concurrency_title", "value": "チャプター内の同時画像ダウンロード数"},
-    {"name": "settings_download_page_concurrency_detail", "value": "同じチャプターで同時にダウンロードする画像の数"},
+    {"name": "settings_download_page_concurrency_title", "value": "ソースごとの同時ダウンロードページ数"},
+    {"name": "settings_download_page_concurrency_detail", "value": "同じソースのすべてのチャプターでこの上限を共有します"},
     {"name": "downloads_convert_cbz_group", "value": "CBZ に一括変換"},
     {"name": "downloads_convert_cbz_group_confirm", "value": "ダウンロード済みの %s チャプターを個別の CBZ に変換しますか？各ファイルの検証後に元の画像が削除されます。"},
     {"name": "downloads_convert_cbz_group_started", "value": "%s チャプターを変換中"},
@@ -2096,11 +2096,11 @@
     },
     {
       "name": "settings_row_download_concurrency_title",
-      "value": "並列タスク"
+      "value": "同時にダウンロードするソース数"
     },
     {
       "name": "settings_row_download_concurrency_detail",
-      "value": "同じ時間にダウンロードする"
+      "value": "空きができると別のソースのダウンロードを開始します"
     },
     {
       "name": "settings_row_download_retry_failed_title",

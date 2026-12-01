@@ -216,7 +216,7 @@ function checkInventory(portable) {
 
 async function verifyRoundTrip() {
   const stores = new Map()
-  let download = { foregroundConcurrencyLimit: 2, wifiOnly: false, pause: true }
+  let download = { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: true }
   let restoring = false
   let mutations = 0
   const rdb = createRdbPort()
@@ -287,7 +287,7 @@ async function verifyRoundTrip() {
     'appearance.detailEntryMode': 'smooth',
     'download.notifications.enabled': true,
     'download.saveAsCbz': false,
-    'download.pageConcurrency': 4,
+    'download.pageConcurrency': 15,
     'download.notifications.sound': 'vibrate',
     'library.gridColumnWidth': 146,
     'library.gridSpacing': 'comfortable',
@@ -316,7 +316,7 @@ async function verifyRoundTrip() {
   const exported = JSON.parse(JSON.stringify(await backup.exportApplicationSettings({ filesDir: "/source" })))
   const destination = { filesDir: "/destination" }
   assert.deepEqual(Object.fromEntries(exported.preferences.map(group => [group.name, group.values])), valuesForStore)
-  assert.deepEqual(exported.downloadPreferences, { foregroundConcurrencyLimit: 2, wifiOnly: false })
+  assert.deepEqual(exported.downloadPreferences, { foregroundConcurrencyLimit: 10, wifiOnly: false })
   assert.equal(mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
   download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
@@ -339,7 +339,7 @@ async function verifyRoundTrip() {
     const preferenceFields = policy.rdbApplicationSettings[store] === undefined ? values : {}
     assert.deepEqual(stores.get(store), { ...preferenceFields, 'test.deviceOnly': 'destination' })
   }
-  assert.deepEqual(download, { foregroundConcurrencyLimit: 2, wifiOnly: false, pause: false })
+  assert.deepEqual(download, { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: false })
   const before = mutations
   await backup.importApplicationSettings(destination, undefined)
   await backup.importApplicationSettings(destination, { schemaVersion: 1, preferences: [] })
@@ -385,7 +385,7 @@ async function verifyRoundTrip() {
     { name: 'koma_search_history_v1', values: { 'search.results.only': true }, clearedKeys: [] },
     { name: 'koma_download_notifications_v1', values: { 'download.notifications.sound': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.saveAsCbz': 'false' }, clearedKeys: [] },
-    { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 6 }, clearedKeys: [] },
+    { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 16 }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {
