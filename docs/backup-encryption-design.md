@@ -1,17 +1,32 @@
 # Backup Encryption Design
 
-This document specifies the real encrypted backup path. Current code keeps the legacy schema v3 unencrypted JSON export/import path and adds a separate encrypted envelope v1 path for schema v4 backup payloads.
+Koma writes indexed `.komabk` files and continues to read the earlier containers and JSON schemas. The file version and the business document schema are independent.
 
 ## Current State
 
-- Current unencrypted exports are schema v3 JSON with explicit `encryption.state = "unencrypted"` and `algorithm = "none"`.
-- Current encrypted exports wrap a schema v4 backup JSON payload in envelope v1 using PBKDF2-HMAC-SHA-256 and AES-256-GCM.
-- Current import preview parses unencrypted JSON before restore and shows schema, export time, encryption state, and safe counts. Encrypted preview shows only public envelope metadata until passphrase authentication succeeds.
+- New manual and automatic backup files use container version 2. The ordinary business schema stays v3. New passphrase-encrypted snapshots use business schema v4 and authenticate their sections with PBKDF2-HMAC-SHA-256 and AES-256-GCM.
+- Reading a v2 preview opens the index and summary section. An encrypted backup can ask for a passphrase using the public header. Its private preview appears after the summary is authenticated.
 - Ordinary source settings continue to filter credential-like values. New passphrase-encrypted backups separately capture committed sensitive configuration from its owning stores.
 
-## Encrypted Envelope
+## Indexed Container v2
 
-Encrypted backups use a new outer envelope instead of overloading the current unencrypted document. The first encrypted format is a schema v4 payload wrapped by envelope version 1:
+The filename extension remains `.komabk`. The format uses three independent [RFC 1952 gzip](https://www.rfc-editor.org/rfc/rfc1952.html) sections.
+
+| Section | Contains | When read |
+| --- | --- | --- |
+| Summary | Preview counts and stable work/progress IDs for comparison with the current library | On preview, after authentication for encrypted files |
+| Data | Original Koma business document fields, plus saved credentials in new encrypted exports | After restore confirmation |
+| Attachments | Source package records, custom covers and enhanced covers | After restore confirmation |
+
+All integers in the index use network byte order. The file begins with a 164-byte index. It contains the original 16-byte `KOMA` header with byte 4 set to 2, a 32-byte salt at offset 16, an 8-byte nonce seed at offset 48 and three contiguous 36-byte entries starting at offset 56. Each entry contains a four-byte stored length followed by a 32-byte SHA-256 digest for an ordinary file. Sections follow the index in table order without gaps or trailing data. Readers bound lengths before allocation and check that their sum matches the file size. The decompressed summary is capped at 8 MiB.
+
+For an encrypted file the digest fields are zero. PBKDF2-HMAC-SHA-256 derives a single 256-bit file key using the 32-byte random salt and 600,000 iterations. Each section uses AES-256-GCM with its own nonce made from the eight-byte random seed and the four-byte section ordinal. The 164-byte index and four-byte ordinal are authenticated as associated data. The stored bytes are ciphertext followed by the 16-byte tag. This binds each section to its file and slot, as required when using [AES-GCM associated data](https://csrc.nist.gov/pubs/sp/800/38/d/final). An ordinary file verifies each section against its digest.
+
+Restore reopens the selected file and verifies the same index. Plain sections are hashed and inflated in blocks. An encrypted section is authenticated before it is inflated in blocks. The restore reader stages individual source packages and covers in the private cache. Before installing them, the recovery checkpoint records the two directories for this restore. Startup recovery rolls back live data from a prepared checkpoint and deletes only those directories. A committed checkpoint preserves the installed assets. The cache is cleaned on completion, failure, or the next launch after an interrupted restore. The authenticated selection holds the derived key until the user closes that preview or completes restore.
+
+## Legacy Encrypted Envelope
+
+The first encrypted format wrapped a schema v4 payload in envelope version 1. With container v1, envelope version 2 compressed the same payload before encryption.
 
 ```json
 {
@@ -89,15 +104,9 @@ This change adds an export domain. The restore path continues to handle its exis
 
 ## Migration Path
 
-- Keep importing v1/v2/v3 unencrypted JSON for compatibility.
-- Keep exporting v3 unencrypted JSON for compatibility. Encrypted export writes schema v4 only inside the authenticated ciphertext.
-- Encrypted export writes `kind = "koma.backup.encrypted"`, `envelopeVersion = 1`, and encrypted `contentSchemaVersion = 4`. Import detection also recognizes the legacy kind `koma.backup.encrypted.v1`.
-- Import detection order:
-  1. Parse JSON.
-  2. If the envelope has either recognized encrypted kind, use encrypted flow and require passphrase before payload preview or restore.
-  3. Otherwise, treat as legacy unencrypted backup and apply existing v1/v2/v3 validation.
-- A future migration affordance may offer "export encrypted copy" after a successful legacy import, but it must not rewrite or delete the user's original file.
-- Schema v4 should preserve v3 domain semantics first, then add any encrypted-only metadata inside the payload only when needed.
+- Read container v1 and v2, earlier `.koma-backup` envelopes and plain JSON business schemas v1/v2/v3. The file picker continues to detect and import Mihon gzip backups.
+- Older single-stream files remain readable. Preview streams their content and keeps only fields used for the summary. Current legacy encrypted containers can ask for a passphrase after reading a bounded prefix, then verify the captured prefix and authenticate the ciphertext on decrypt.
+- Existing snapshots stay in their original format. Exporting an unchanged copy preserves the original bytes. Creating a new backup uses the indexed container.
 
 ## Verification Gates
 

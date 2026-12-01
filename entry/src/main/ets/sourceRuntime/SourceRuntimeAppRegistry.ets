@@ -11,6 +11,7 @@ import { buffer, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
+import type { BackupRestoreItems } from '../model/BackupRestoreAttachments'
 import {
   importLocalSourceArchive,
   readImportBytes,
@@ -162,7 +163,6 @@ export interface SourcePackageRestoreResult {
 }
 
 interface ValidatedSourcePackageBackup {
-  sourcePackage: SourcePackageBackupEntry
   manifest: LocalSourcePackageManifest
   wasmBytes: Uint8Array
   iconBytes?: Uint8Array
@@ -175,7 +175,14 @@ interface SourcePackageBackupValidationResult {
   reasonCode?: string
 }
 
-interface StagedSourcePackageBackup extends ValidatedSourcePackageBackup {
+interface StagedSourcePackageBackup {
+  sourceId: string
+  manifest: LocalSourcePackageManifest
+  wasmHash: string
+  enabled: boolean
+  presentationDescription?: string
+  presentationIcon?: string
+  catalogOrigin?: string
   packageDir: string
   archivePath: string
   manifestPath: string
@@ -276,7 +283,9 @@ function writeBytesSync(path: string, bytes: Uint8Array): void {
   let file: fs.File | undefined = undefined
   try {
     file = fs.openSync(path, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
-    fs.writeSync(file.fd, bytesToExactArrayBuffer(bytes))
+    const data = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ?
+      bytes.buffer as ArrayBuffer : bytesToExactArrayBuffer(bytes)
+    if (fs.writeSync(file.fd, data) !== data.byteLength) throw new Error('source_package_write_incomplete')
   } finally {
     closeFileQuietly(file)
   }
@@ -599,7 +608,6 @@ function validateSourcePackageBackupPayload(
   }
   return {
     value: {
-      sourcePackage,
       manifest,
       wasmBytes,
       iconBytes,
@@ -820,46 +828,40 @@ export async function restoreSourcePackagesFromBackup(
 export async function prepareSourcePackagesFromBackup(
   context: common.UIAbilityContext,
   packages: SourcePackageBackupEntry[],
+  items?: BackupRestoreItems<SourcePackageBackupEntry>,
+  restoreDirectory?: string,
 ): Promise<SourcePackageRestorePreparation> {
   if (!Array.isArray(packages)) return { ok: false, reasonCode: 'invalid_source_package_backup' }
-  // Validate the complete backup before replacing any existing package. A
-  // later incompatibility must not leave earlier replacements unpersisted.
-  const validatedPackages: ValidatedSourcePackageBackup[] = []
-  const sourceIds: string[] = []
-  for (let index = 0; index < packages.length; index += 1) {
-    const validation = validateSourcePackageBackupPayload(packages[index])
-    if (validation.value === undefined) {
-      return { ok: false, reasonCode: validation.reasonCode ?? 'invalid_source_package_backup' }
-    }
-    const sourceId = validation.value.manifest.package.id.trim()
-    if (sourceIds.indexOf(sourceId) >= 0) {
-      return { ok: false, reasonCode: 'invalid_source_package_backup' }
-    }
-    sourceIds.push(sourceId)
-    validatedPackages.push(validation.value)
-  }
-
   ensureDirSync(appSourceRoot(context))
   ensureDirSync(appSourcePackagesRoot(context))
-  // Stage every new package, including ImageKit's decode check, before the
-  // installed registry or an existing package directory is touched.
+  // Validate and stage one item at a time. Keep live packages untouched until
+  // every replacement passes validation, while releasing each encoded payload.
   const stagedPackages: StagedSourcePackageBackup[] = []
+  const sourceIds = new Set<string>()
   const restoreRunId = Date.now()
-  for (let index = 0; index < validatedPackages.length; index += 1) {
-    const validated = validatedPackages[index]
-    const sourcePackage = validated.sourcePackage
-    const manifest = validated.manifest
-    const packageDir = joinSourceRuntimePath(appSourcePackagesRoot(context), `backup-${restoreRunId}-${index}`)
-    const archivePath = joinSourceRuntimePath(packageDir, 'backup-source-package.json')
-    const importedRoot = joinSourceRuntimePath(packageDir, 'package')
-    // Backup payloads retain the normalized host manifest, not the original
-    // source-repo manifest schema. Keep that host-owned filename on restore;
-    // the trusted runtime wasm path remains the sole layout discriminator.
-    const manifestPath = joinSourceRuntimePath(importedRoot, SOURCE_PACKAGE_MANIFEST_FILE)
-    const wasmPath = joinSourceRuntimePath(importedRoot, manifest.runtime.wasmPath)
-    const iconPath = validated.sourceRepoLayout && validated.iconBytes !== undefined ?
-      joinSourceRuntimePath(importedRoot, validated.iconFileName!) : undefined
+  const count = items?.count ?? packages.length
+  if (count > 0 && restoreDirectory !== undefined) ensureDirSync(restoreDirectory)
+  for (let index = 0; index < count; index += 1) {
+    const packageDir = restoreDirectory === undefined ?
+      joinSourceRuntimePath(appSourcePackagesRoot(context), `backup-${restoreRunId}-${index}`) :
+      joinSourceRuntimePath(restoreDirectory, String(index))
     try {
+      const sourcePackage = items === undefined ? packages[index] : await items.read(index)
+      const validation = validateSourcePackageBackupPayload(sourcePackage)
+      const validated = validation.value
+      if (validated === undefined || sourceIds.has(sourcePackage.sourceId.trim())) {
+        await removeStagedSourcePackageBackups(context, stagedPackages)
+        return { ok: false, reasonCode: validation.reasonCode ?? 'invalid_source_package_backup' }
+      }
+      sourceIds.add(sourcePackage.sourceId.trim())
+      const manifest = validated.manifest
+      const archivePath = joinSourceRuntimePath(packageDir, 'backup-source-package.json')
+      const importedRoot = joinSourceRuntimePath(packageDir, 'package')
+      // Restore the normalized host manifest alongside its verified runtime.
+      const manifestPath = joinSourceRuntimePath(importedRoot, SOURCE_PACKAGE_MANIFEST_FILE)
+      const wasmPath = joinSourceRuntimePath(importedRoot, manifest.runtime.wasmPath)
+      const iconPath = validated.sourceRepoLayout && validated.iconBytes !== undefined ?
+        joinSourceRuntimePath(importedRoot, validated.iconFileName!) : undefined
       ensureDirSync(packageDir)
       ensureDirSync(importedRoot)
       writeTextSync(archivePath, JSON.stringify({
@@ -881,11 +883,13 @@ export async function prepareSourcePackagesFromBackup(
         }
       }
       stagedPackages.push({
-        sourcePackage,
+        sourceId: sourcePackage.sourceId,
+        enabled: sourcePackage.enabled,
+        presentationDescription: sourcePackage.presentationDescription,
+        presentationIcon: sourcePackage.presentationIcon,
+        catalogOrigin: sourcePackage.catalogOrigin,
         manifest,
-        wasmBytes: validated.wasmBytes,
-        iconBytes: validated.iconBytes,
-        sourceRepoLayout: validated.sourceRepoLayout,
+        wasmHash: manifest.runtime.wasmSha256 || sha256Hex(validated.wasmBytes),
         packageDir,
         archivePath,
         manifestPath,
@@ -917,7 +921,20 @@ async function commitStagedSourcePackages(
   let restoreFailureReason: string | undefined
   for (let index = 0; index < stagedPackages.length; index += 1) {
     const staged = stagedPackages[index]
-    const sourceId = staged.sourcePackage.sourceId
+    const sourceId = staged.sourceId
+    let bytes: Uint8Array
+    try {
+      const installed = appSourceRuntimeRegistry.lookup(sourceId).entry?.wasmBytes
+      const same = installed !== undefined && installed.byteLength === staged.manifest.runtime.wasmSizeBytes &&
+        sha256Hex(installed) === staged.wasmHash
+      bytes = same ? installed! : readBytesSync(staged.wasmPath)
+      if (!same && (bytes.byteLength !== staged.manifest.runtime.wasmSizeBytes || sha256Hex(bytes) !== staged.wasmHash)) {
+        throw new Error('source_package_staging_changed')
+      }
+    } catch (_error) {
+      restoreFailureReason = 'source_package_staging_unreadable'
+      break
+    }
     const existing = appSourceRuntimeRegistry.remove(sourceId)
     if (existing !== undefined) {
       previousEntries.push(existing)
@@ -927,14 +944,14 @@ async function commitStagedSourcePackages(
       route: IMPORTED_SOURCE_ROUTE,
       importStatus: 'imported',
       manifest: staged.manifest,
-      wasmBytes: staged.wasmBytes,
+      wasmBytes: bytes,
       hashOk: true,
       network: false,
-      enabled: staged.sourcePackage.enabled,
+      enabled: staged.enabled,
       capabilities: staged.manifest.operationCapabilities,
-      presentationDescription: staged.sourcePackage.presentationDescription,
-      presentationIcon: staged.sourcePackage.presentationIcon,
-      catalogOrigin: staged.sourcePackage.catalogOrigin,
+      presentationDescription: staged.presentationDescription,
+      presentationIcon: staged.presentationIcon,
+      catalogOrigin: staged.catalogOrigin,
       manifestPath: staged.manifestPath,
       wasmPath: staged.wasmPath,
       archivePath: staged.archivePath,
@@ -988,7 +1005,8 @@ async function commitStagedSourcePackages(
   }
 
   const restoredCount = stagedPackages.length
-  if (restoredCount > 0) {
+  // A backup restore publishes source changes after its enclosing checkpoint commits.
+  if (!retainReplacedDirectories && restoredCount > 0) {
     SourceRuntimeStateBridge.notifyChanged()
   }
   return { ok: true, restoredCount }

@@ -55,13 +55,15 @@ const { BackupManagementPage } = evaluate(pageLogic, {
   BACKUP_ENVELOPE_FAILURE_CODE: 'backup_invalid_encrypted_envelope',
   komaDialogMaterial: () => undefined, DialogAlignment: { Center: 0 },
   backupUnencryptedExportWarning: () => "Unencrypted export",
-  $r: () => ({}),
+  $r: key => key,
   console: { info() {} },
 })
 const drain = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
 
 function fixture() {
-  const calls = [], page = new BackupManagementPage(), ui = {}
+  const calls = [], page = new BackupManagementPage(), dialogs = []
+  let nextDialogId = 0
+  const ui = { get dialog() { return dialogs.at(-1)?.options } }
   const service = {
     refreshLocalBackupList: async () => {},
     loadAutomaticPreferences: async () => ({ enabled: true }),
@@ -69,19 +71,24 @@ function fixture() {
     loadContentPreferences: async () => ({}),
     exportLocal: async () => { calls.push('local') },
     exportEncryptedLocal: async passphrase => { calls.push(['encrypted local', passphrase]) },
-    exportToPicker: async (_content, beforePicker) => {
+    exportToPicker: async (_content, observe) => {
       assert.equal(ui.dialog.autoCancel, false)
-      await beforePicker()
+      await observe('picker')
       assert.equal(ui.dialog, undefined)
       calls.push('new file')
       return undefined
     },
-    exportEncryptedToPicker: async (passphrase, _content, beforePicker) => {
-      await beforePicker()
+    exportEncryptedToPicker: async (passphrase, _content, observe) => {
+      await observe('picker')
       calls.push(['encrypted new file', passphrase])
       return undefined
     },
-    exportLocalCopyToPicker: async (fileName, passphrase) => { calls.push([fileName, passphrase]); return undefined },
+    exportLocalCopyToPicker: async (fileName, passphrase, observe) => {
+      await observe('picker')
+      assert.equal(ui.dialog, undefined)
+      calls.push([fileName, passphrase])
+      return undefined
+    },
     selectImportPreviewFromPicker: async () => undefined,
     selectLocalBackup: async fileName => {
       calls.push(fileName)
@@ -98,15 +105,19 @@ function fixture() {
   page.getUIContext = () => ({
     getPromptAction: () => ({
       openCustomDialog: async options => {
-        assert.equal(ui.dialog, undefined, 'the previous dialog must be dismissed before opening a new one')
-        ui.dialog = options
+        if (ui.dialog !== undefined) {
+          assert.equal(page.backupDialog, 'restore', 'only a restore preview stays behind loading')
+          assert.equal(options.autoCancel, false)
+        }
+        const id = ++nextDialogId
+        dialogs.push({ id, options })
         if (options.autoCancel !== false) options.onDidAppear?.()
-        return 1
+        return id
       },
-      closeCustomDialog: () => {
-        const dialog = ui.dialog
-        ui.dialog = undefined
-        dialog.onDidDisappear()
+      closeCustomDialog: id => {
+        const opened = dialogs.pop()
+        assert.equal(opened.id, id)
+        opened.options.onDidDisappear()
       },
     }),
     showAlertDialog: options => { ui.alert = options },
@@ -119,6 +130,12 @@ function fixture() {
 
 async function run() {
   const { page, service, calls, ui } = fixture()
+  const paint = async () => {
+    await drain()
+    assert.equal(ui.dialog.autoCancel, false)
+    ui.dialog.onDidAppear()
+    await drain()
+  }
   // The reported regression was the native switch sending the hydrated value
   // on mount. A real edit should persist once, even before the first write settles.
   assert.equal(page.automaticPreferencesState, 'loading')
@@ -192,6 +209,7 @@ async function run() {
   page.encryptBackup = true
   page.exportPassphrase = page.exportPassphraseConfirm = 'secure test value'
   page.submitBackupSave(); await drain()
+  await paint()
   assert.deepEqual(calls.splice(0), [['chosen.json', 'secure test value']])
   assert.equal(page.backupDialogShown, true, 'canceling the save picker leaves the dialog available')
   page.closeBackupDialog()
@@ -200,11 +218,16 @@ async function run() {
   page.importBackup(); await drain()
   assert.equal(page.backupDialogShown, false, 'canceling the picker never opens a blank restore view')
   page.selectLocalBackup({ fileName: 'local.koma-backup', displayName: 'Local', preview: { exportedAt: 1 } }); await drain()
+  assert.deepEqual(calls, [], 'reading starts only after the local feedback can be seen')
+  assert.equal(page.backupLoadingContent, 'app.string.backup_reading_file')
+  await paint()
   assert.equal(page.backupDialog, 'restore')
   assert.equal(page.selectedBackupName, 'Local')
   assert.equal(page.selectedBackupPayload, '', 'encrypted data cannot be restored before decryption')
   page.importPassphrase = 'secure test value'
   page.decryptSelectedBackup(); await drain()
+  assert.equal(page.backupLoadingContent, 'app.string.backup_decrypting_file')
+  await paint()
   assert.equal(page.selectedBackupPreview.decrypted, true)
   assert.deepEqual(calls.splice(0), ['local.koma-backup'])
   let finishCurrentWrite, finishRestore
@@ -221,24 +244,27 @@ async function run() {
     }
   }
   page.runRestoreSelectedBackup(); await drain()
+  await paint()
   assert.equal(page.restoreConfirmLabel(), 'backup_waiting_for_writes')
+  assert.equal(page.backupLoadingContent, 'app.string.backup_waiting_for_writes')
   finishCurrentWrite(); await pendingWrite; await drain()
   assert.equal(page.restoreConfirmLabel(), 'backup_restore_in_progress')
+  assert.equal(page.backupLoadingContent, 'app.string.backup_restore_in_progress')
   finishRestore(); await drain()
   assert.deepEqual(calls.splice(0), [['restore decrypted', 'decrypted fixture'], 'backup_dialog_imported_title'])
   assert.equal(page.backupDialogShown, false)
   assert.equal(page.selectedBackupPayload, '')
 
   page.selectLocalBackup({ fileName: 'local.koma-backup', displayName: 'Local', preview: { exportedAt: 1 } })
-  await drain()
+  await paint()
   page.importPassphrase = 'secure test value'
   page.decryptSelectedBackup()
-  await drain()
+  await paint()
   calls.splice(0)
   page.onRestoreCompleted = () => { throw Error('read library after commit') }
   page.showInfoDialog = (title, message) => calls.push([title, message])
   page.runRestoreSelectedBackup()
-  await drain()
+  await paint()
   assert.deepEqual(calls.splice(0), [['restore decrypted', 'decrypted fixture'],
     ['backup_dialog_imported_title', 'backup_imported_refresh_failed']])
   assert.equal(page.backupDialogShown, false)
@@ -250,7 +276,7 @@ async function run() {
     throw Error('backup_recovery_pending')
   }
   page.runRestoreSelectedBackup()
-  await drain()
+  await paint()
   assert.deepEqual(calls.splice(0), [['backup_restore_failed_title', 'backup_restore_recovery_needed']])
   assert.equal(page.selectedBackupPayload, 'confirmed backup')
   await page.closeBackupDialog()
@@ -260,7 +286,7 @@ async function run() {
   await drain()
   mihonImportError = Object.assign(Error('data at /data/storage/private/application token=secret'), { code: 14800021 })
   page.runMihonImport()
-  await drain()
+  await paint()
   assert.equal(page.restoreConfirmLabel(), 'backup_import_in_progress')
   finishMihonImport(); await drain()
   const [[title, message]] = calls.splice(0)
@@ -285,6 +311,7 @@ async function run() {
     ensureLocalBackupDirectory: async () => {},
     backupFileExtension: name => name.endsWith('.json') ? '.json' : '.koma-backup',
     readBackupBytes: async name => { saved.push(name); return original },
+    isIndexedBackupFile: () => false,
     readBackupFileHeader: () => undefined,
     decodeBackupFile: async bytes => bytes,
     BackupEncryptionService: class { async encryptFile(payload, password) { return { bytes: [payload, password] } } },
@@ -293,7 +320,11 @@ async function run() {
   copyService.requireLocalBackupFileName = name => name
   copyService.localBackupPath = name => name
   copyService.preview = () => ({ encrypted })
-  copyService.saveBackupToPicker = async (...args) => { saved.push(args); return 'saved' }
+  copyService.saveBackupToPicker = async (bytes, fileName, isEncrypted, observe) => {
+    assert.equal(observe, undefined)
+    saved.push([bytes, fileName, isEncrypted])
+    return 'saved'
+  }
   assert.equal(await copyService.exportLocalCopyToPicker('earlier.json', 'test secret'), 'saved')
   assert.deepEqual(saved, ['earlier.json', [['earlier snapshot', 'test secret'], 'earlier.komabk', true]])
   original = 'existing envelope'

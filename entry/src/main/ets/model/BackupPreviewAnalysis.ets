@@ -16,7 +16,7 @@ import {
   OfflineDownloadQueuePreferences,
   normalizeOfflineDownloadFailureReasonCode,
 } from './OfflineDownloadQueueStore'
-import { BackupJsonStringChunks, parseBackupDocumentJson } from './BackupDocumentJson'
+import { BackupJsonStringChunks, parseBackupPreviewObject } from './BackupDocumentJson'
 import type { BackupEncryptionMetadata, BackupImportPreview, BackupTrackerSyncPreferences, KomaBackupDocument } from './BackupService'
 
 export const BACKUP_SCHEMA_VERSION: number = 3
@@ -253,9 +253,9 @@ export async function analyzeBackupPreview(fields: Record<string, Object>,
   if (!(libraryText instanceof BackupJsonStringChunks) || !(progressText instanceof BackupJsonStringChunks)) {
     throw new Error('Invalid backup payload')
   }
-  const libraryStore = await parseBackupDocumentJson(libraryText, yieldOnUi)
+  const libraryStore = await parseBackupPreviewObject(libraryText, yieldOnUi)
   validateLibraryStoreDocument(libraryStore as Object as PersistedLibraryStoreDocument)
-  const readingProgress = await parseBackupDocumentJson(progressText, yieldOnUi)
+  const readingProgress = await parseBackupPreviewObject(progressText, yieldOnUi)
   return {
     comicIds: Array.from(stringFieldSet(libraryStore, 'comics', 'id')),
     progressComicIds: Array.from(stringFieldSet(readingProgress, 'progress', 'comicId')),

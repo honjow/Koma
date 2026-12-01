@@ -539,9 +539,10 @@ export function exportLocalLibraryMetadataBackupEntries(libraryStorePayload: str
   return entries
 }
 
-export function restoreLocalLibraryMetadataBackupEntries(libraryStorePayload: string, entries: LocalLibraryMetadataBackupEntry[] | undefined): string {
+export function restoreLocalLibraryMetadataBackupEntries(document: Record<string, Object>,
+  entries: LocalLibraryMetadataBackupEntry[] | undefined): void {
   if (entries === undefined) {
-    return libraryStorePayload
+    return
   }
   if (!Array.isArray(entries)) {
     throw new Error('Invalid local library metadata backup entries')
@@ -554,10 +555,9 @@ export function restoreLocalLibraryMetadataBackupEntries(libraryStorePayload: st
     metadataByComicId.set(entry.comicId, normalizeLocalLibraryStoredMetadata(entry.metadata as Object) ?? {})
   })
 
-  const document = JSON.parse(libraryStorePayload) as Record<string, Object>
   const comics = document['comics']
   if (!Array.isArray(comics)) {
-    return libraryStorePayload
+    return
   }
   comics.forEach((row: Object) => {
     if (row === null || Array.isArray(row) || typeof row !== 'object') {
@@ -573,7 +573,6 @@ export function restoreLocalLibraryMetadataBackupEntries(libraryStorePayload: st
       comic['localMetadata'] = metadata as Object
     }
   })
-  return JSON.stringify(document)
 }
 
 export class LocalLibraryMetadataService {

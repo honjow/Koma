@@ -1,7 +1,6 @@
-import { buffer } from '@kit.ArkTS'
 import { AnalyzedBackupPreview, analyzeBackupPreview } from './BackupPreviewAnalysis'
-import { parseBackupDocumentJson } from './BackupDocumentJson'
-import { readBackupFileText } from './BackupFileFormat'
+import { parseBackupPreviewObject } from './BackupDocumentJson'
+import { backupTextFromBytes, readBackupFileText } from './BackupFileFormat'
 import { BACKUP_ENCRYPTED_KIND, BACKUP_ENCRYPTED_KIND_V1, BACKUP_ENVELOPE_FAILURE_CODE,
   BackupEncryptedEnvelopeV1, BackupEncryptedPublicPreview, encryptedBackupPublicPreview } from './BackupEncryptionService'
 import { projectBackupPreviewJson, readLegacyBackupPreviewJson } from './LegacyBackupPreview'
@@ -14,9 +13,9 @@ export async function readLegacyBackupPreviewTask(path: string): Promise<string>
 
 @Concurrent
 export async function analyzeDecryptedBackupPreviewTask(plaintext: ArrayBuffer): Promise<AnalyzedBackupPreview> {
-  const json = buffer.from(plaintext).toString('utf-8')
-  const document = await parseBackupDocumentJson(json, false, true)
-  return await analyzeBackupPreview(document, true)
+  const projected = await projectBackupPreviewJson(backupTextFromBytes(plaintext))
+  const document = await parseBackupPreviewObject(projected.json, false, true)
+  return await analyzeBackupPreview(document, true, false, projected.sourcePackageCount)
 }
 
 export interface BackupFilePreviewDetails {
@@ -28,8 +27,12 @@ export interface BackupFilePreviewDetails {
 
 @Concurrent
 export async function analyzeBackupFilePreviewTask(path: string): Promise<BackupFilePreviewDetails> {
-  const file = await readBackupFileText(path, projectBackupPreviewJson)
-  const document = await parseBackupDocumentJson(file.payload.json, false, true)
+  const started = Date.now()
+  // Batch native I/O and inflate calls without retaining decoded attachments.
+  const scanBlockBytes = 1024 * 1024
+  const file = await readBackupFileText(path, projectBackupPreviewJson, scanBlockBytes)
+  const analyzedAt = Date.now()
+  const document = await parseBackupPreviewObject(file.payload.json, false, true)
   const details: BackupFilePreviewDetails = { fingerprint: file.fingerprint, size: file.size }
   if (document['kind'] === BACKUP_ENCRYPTED_KIND || document['kind'] === BACKUP_ENCRYPTED_KIND_V1) {
     details.encrypted = encryptedBackupPublicPreview(document as Object as BackupEncryptedEnvelopeV1)
@@ -37,5 +40,6 @@ export async function analyzeBackupFilePreviewTask(path: string): Promise<Backup
     if (file.header?.encrypted === true) throw new Error(BACKUP_ENVELOPE_FAILURE_CODE)
     details.plain = await analyzeBackupPreview(document, false, false, file.payload.sourcePackageCount)
   }
+  console.info(`[Backup] step=preview_timing scan_ms=${analyzedAt - started} summary_ms=${Date.now() - analyzedAt} projected_chars=${file.payload.json.length}`)
   return details
 }

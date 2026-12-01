@@ -381,16 +381,16 @@ export function readReaderBackupDocument(filesDir: string): ReaderSessionDocumen
   return fs.accessSync(path) ? new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(fs.readTextSync(path)) : undefined
 }
 
-export function writeLiveReaderSnapshot(filesDir: string, payload?: string): void {
+export function writeLiveReaderSnapshot(filesDir: string, payload?: string | ReaderSessionDocumentSnapshot): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage !== undefined) {
     const snapshot: ReaderSessionDocumentSnapshot = payload === undefined ? { progress: [], sourceHistory: [], chapters: [] }
-      : new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(payload)
+      : typeof payload === 'string' ? new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(payload) : payload
     storage.save(snapshot)
     return
   }
   const path = normalizeReaderSessionFilePath(filesDir)
-  if (payload !== undefined) writeAppTextFile(path, payload)
+  if (payload !== undefined) writeAppTextFile(path, typeof payload === 'string' ? payload : encodeReaderBackupSnapshot(payload))
   else if (fs.accessSync(path)) fs.unlinkSync(path)
 }
 /**
@@ -474,13 +474,20 @@ function readerSessionSnapshot(document: ReaderSessionDocument): ReaderSessionDo
 
 /** Backup replacement never reads legacy overrides from the receiving device. */
 export function normalizeReaderSessionBackupPayload(payload: string): string {
+  return encodeReaderBackupSnapshot(parseReaderBackupSnapshot(payload))
+}
+
+export function parseReaderBackupSnapshot(payload: string): ReaderSessionDocumentSnapshot {
   const document = JSON.parse(payload) as ReaderSessionDocument
   if (document.schemaVersion !== 1 && document.schemaVersion !== 2 && document.schemaVersion !== 3 &&
     document.schemaVersion !== READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION) {
     throw new Error('Unsupported reader progress backup schema')
   }
   if (!Array.isArray(document.progress)) throw new Error('Invalid reader progress backup')
-  const snapshot = readerSessionSnapshot(document)
+  return readerSessionSnapshot(document)
+}
+
+function encodeReaderBackupSnapshot(snapshot: ReaderSessionDocumentSnapshot): string {
   const normalized: ReaderSessionDocument = {
     schemaVersion: READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION,
     progress: snapshot.progress, sourceHistory: snapshot.sourceHistory, chapters: snapshot.chapters,

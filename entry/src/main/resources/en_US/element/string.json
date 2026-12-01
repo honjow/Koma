@@ -1,5 +1,9 @@
 {
   "string": [
+    { "name": "backup_saving_file", "value": "Saving backup…" },
+    { "name": "backup_decrypting_file", "value": "Decrypting backup…" },
+    { "name": "backup_renaming_file", "value": "Renaming backup…" },
+    { "name": "backup_deleting_file", "value": "Deleting backup…" },
     {"name": "downloads_cbz_migration_processing", "value": "Migrating chapter downloads"},
     {"name": "downloads_convert_cbz_processing", "value": "Converting to CBZ"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ conversion finished"},
@@ -1560,6 +1564,7 @@
     { "name": "backup_failure_diagnostics", "value": "Diagnostic details\n%s" },
     { "name": "backup_data_busy", "value": "Koma is saving other data. Wait for that operation to finish and try again." },
     { "name": "backup_restore_recovery_needed", "value": "Previous data recovery is still pending. Close and reopen Koma, then try again." },
+    {"name": "backup_restore_storage_full", "value": "There is not enough device storage to prepare this restore. Free up space and try again."},
     { "name": "backup_restore_progress_save_failed", "value": "Koma could not save the current reading progress. Restore did not start. Reopen Koma and try again." },
     { "name": "backup_file_version_unsupported", "value": "This backup was made in a format this version of Koma does not support. Update Koma or choose a compatible backup." },
     { "name": "backup_preview_local_data_unavailable", "value": "Koma could not read its local data to show a restore preview. Reopen the app and try again." },

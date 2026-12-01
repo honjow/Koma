@@ -1,5 +1,9 @@
 {
   "string": [
+    { "name": "backup_saving_file", "value": "バックアップを保存中…" },
+    { "name": "backup_decrypting_file", "value": "バックアップを復号中…" },
+    { "name": "backup_renaming_file", "value": "バックアップ名を変更中…" },
+    { "name": "backup_deleting_file", "value": "バックアップを削除中…" },
     {"name": "downloads_cbz_migration_processing", "value": "ダウンロード済みチャプターを移行中"},
     {"name": "downloads_convert_cbz_processing", "value": "CBZ に変換中"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ への変換が終了"},
@@ -6099,6 +6103,7 @@
       "name": "backup_restore_recovery_needed",
       "value": "前回のデータ復旧がまだ完了していません。Koma を閉じて開き直してからお試しください。"
     },
+    {"name": "backup_restore_storage_full", "value": "端末の空き容量が不足しているため、復元を準備できません。空き容量を確保して再試行してください。"},
     {
       "name": "backup_restore_progress_save_failed",
       "value": "現在の読書進捗を保存できなかったため、復元は開始していません。Koma を開き直してお試しください。"

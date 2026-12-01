@@ -32,6 +32,61 @@ function evaluate(file, requireModule, globals = {}) {
 const registryFile = 'sourceRuntime/SourceRuntimeAppRegistry.ets'
 const response = { ok: true, operation: 'source_info', data: { capabilities: { search: true, pages: true } } }
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b }); return {promise,resolve,reject} }
+test('a late invalid backup source discards earlier staged packages before the registry can change', async () => {
+  const written = new Map()
+  const directories = new Set()
+  const staged = functions(registryFile, ['prepareSourcePackagesFromBackup', 'removeStagedSourcePackageBackups'], {
+    appSourceRoot: () => '/files', appSourcePackagesRoot: () => '/files/packages',
+    joinSourceRuntimePath: (parent, child) => `${parent}/${child}`, ensureDirSync: dir => directories.add(dir),
+    SOURCE_PACKAGE_MANIFEST_FILE: 'manifest.json',
+    writeTextSync: (filename, content) => written.set(filename, content),
+    writeBytesSync: (filename, content) => written.set(filename, content),
+    removeAppSourcePackageDir: async (_context, dir) => {
+      for (const path of written.keys()) if (path.startsWith(dir + '/')) written.delete(path)
+      for (const path of directories) if (path === dir || path.startsWith(dir + '/')) directories.delete(path)
+    },
+    validateSourcePackageBackupPayload: entry => entry.valid ? { value: {
+      manifest: { runtime: { wasmPath: 'source.wasm', wasmSha256: 'fixture-hash' } }, wasmBytes: new Uint8Array([1, 2]),
+    } } : { reasonCode: 'source_package_byte_count_mismatch' },
+  })
+  const result = await staged.prepareSourcePackagesFromBackup({}, [], {
+    count: 2,
+    async read(index) {
+      if (index === 1) assert.equal(written.size, 3, 'the previous source has already reached disk')
+      return { sourceId: `fixture-${index}`, version: '1', enabled: true, valid: index === 0 }
+    },
+  })
+  assert.deepEqual(result, { ok: false, reasonCode: 'source_package_byte_count_mismatch' })
+  assert.equal(written.size, 0)
+  assert.deepEqual(Array.from(directories), ['/files', '/files/packages'])
+})
+test('restoring an unchanged source reuses verified WASM and a later missing file restores previous entries', async () => {
+  const original = { sourceId: 'same', wasmBytes: Uint8Array.from([1, 2]) }
+  const entries = new Map([[original.sourceId, original]])
+  const discarded = []
+  const { commitStagedSourcePackages } = functions(registryFile,
+    ['commitStagedSourcePackages', 'removeStagedSourcePackageBackups'], {
+      appSourceRuntimeRegistry: {
+        lookup: id => ({ entry: entries.get(id) }),
+        remove(id) { const entry = entries.get(id); entries.delete(id); return entry },
+        register(entry) { entries.set(entry.sourceId, entry); return { ok: true } },
+      },
+      sha256Hex: bytes => Buffer.from(bytes).toString('hex'),
+      readBytesSync: file => { assert.equal(file, '/stage/new/source.wasm'); throw Error('staged file lost') },
+      restoreRuntimeRegistryEntry: entry => entries.set(entry.sourceId, entry),
+      removeAppSourcePackageDir: async (_context, dir) => discarded.push(dir),
+      persistInstalledSources() {}, SourceRuntimeStateBridge: { notifyChanged() {} }, IMPORTED_SOURCE_ROUTE: 'imported',
+    })
+  const staged = (sourceId, wasmHash, packageDir = `/stage/${sourceId}`) => ({ sourceId, wasmHash, packageDir,
+    wasmPath: `${packageDir}/source.wasm`, manifest: { runtime: { wasmSizeBytes: 2 } } })
+  assert.equal((await commitStagedSourcePackages({}, [staged('same', '0102', '/stage/first-restore')], true)).ok, true)
+  const replacement = entries.get('same')
+  assert.equal(replacement.wasmBytes, original.wasmBytes)
+  const failed = await commitStagedSourcePackages({}, [staged('same', '0102'), staged('new', '0304')], true)
+  assert.equal(failed.reasonCode, 'source_package_staging_unreadable')
+  assert.deepEqual(Array.from(entries.values()), [replacement])
+  assert.deepEqual(discarded, ['/stage/same', '/stage/new'])
+})
 test('Browse source publication keeps unchanged row inputs while retaining metadata, order and removal updates',()=>{
   const source=fs.readFileSync(path.join(root,'viewmodel/BrowseViewModel.ets'),'utf8')
   const tree=ts.createSourceFile('browse.ts',source,ts.ScriptTarget.Latest,true)

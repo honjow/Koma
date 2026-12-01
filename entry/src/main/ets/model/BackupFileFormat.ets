@@ -9,6 +9,7 @@ export const BACKUP_FILE_EXTENSION: string = '.komabk'
 export const BACKUP_FILE_HEADER_BYTES: number = 16
 const BACKUP_FILE_MAGIC: number = 0x4b4f4d41 // KOMA
 const BACKUP_FILE_VERSION: number = 1
+export const BACKUP_INDEXED_FILE_VERSION: number = 2
 
 export interface BackupFileSummary {
   exportedAt: number
@@ -32,13 +33,18 @@ export function backupFileExtension(fileName: string): string {
 export function readBackupFileHeader(bytes: ArrayBuffer): BackupFileSummary | undefined {
   const view = new DataView(bytes)
   if (bytes.byteLength < 4 || view.getUint32(0) !== BACKUP_FILE_MAGIC) return undefined
-  if (bytes.byteLength < BACKUP_FILE_HEADER_BYTES || view.getUint8(4) !== BACKUP_FILE_VERSION ||
+  if (bytes.byteLength < BACKUP_FILE_HEADER_BYTES ||
+    (view.getUint8(4) !== BACKUP_FILE_VERSION && view.getUint8(4) !== BACKUP_INDEXED_FILE_VERSION) ||
     view.getUint8(5) > 1 || view.getUint16(6) !== 0) {
     throw new Error('backup_invalid_file_header')
   }
   const exportedAt = view.getFloat64(8)
   if (!Number.isSafeInteger(exportedAt) || exportedAt < 0) throw new Error('backup_invalid_file_header')
   return { exportedAt, encrypted: view.getUint8(5) === 1 }
+}
+
+export function isIndexedBackupFile(bytes: ArrayBuffer): boolean {
+  return readBackupFileHeader(bytes) !== undefined && new DataView(bytes).getUint8(4) === BACKUP_INDEXED_FILE_VERSION
 }
 
 function backupUtf8Bytes(text: string): ArrayBuffer {
@@ -106,11 +112,11 @@ export async function encodeBackupFile(payload: string | BackupJsonStringChunks,
   return output
 }
 
-export function allocateBackupFile(summary: BackupFileSummary, bodySize: number): ArrayBuffer {
+export function allocateBackupFile(summary: BackupFileSummary, bodySize: number, version: number = BACKUP_FILE_VERSION): ArrayBuffer {
   const output = new ArrayBuffer(BACKUP_FILE_HEADER_BYTES + bodySize)
   const view = new DataView(output)
   view.setUint32(0, BACKUP_FILE_MAGIC)
-  view.setUint8(4, BACKUP_FILE_VERSION)
+  view.setUint8(4, version)
   view.setUint8(5, summary.encrypted ? 1 : 0)
   view.setFloat64(8, summary.exportedAt)
   return output
@@ -129,16 +135,31 @@ export async function decodeBackupFile(bytes: ArrayBuffer): Promise<string> {
 /** Read the selected restore payload in chunks. Legacy encrypted JSON still
  * uses the existing envelope and is assembled only when the password is used. */
 export async function readBackupRestorePayload(path: string): Promise<BackupReadFile<BackupJsonStringChunks>> {
-  return await readBackupFileText(path, async (next: () => Promise<string | undefined>): Promise<BackupJsonStringChunks> => {
-    const parts: string[] = []
-    for (let part = await next(); part !== undefined; part = await next()) parts.push(part)
-    return new BackupJsonStringChunks(parts)
-  })
+  return await readBackupFileText(path, collectBackupText)
+}
+
+export async function collectBackupText(next: () => Promise<string | undefined>): Promise<BackupJsonStringChunks> {
+  const parts: string[] = []
+  for (let part = await next(); part !== undefined; part = await next()) parts.push(part)
+  return new BackupJsonStringChunks(parts)
+}
+
+/** Decode authenticated bytes in bounded pieces, including split UTF-8 sequences. */
+export function backupTextFromBytes(bytes: ArrayBuffer): () => Promise<string | undefined> {
+  const decoder = util.TextDecoder.create('utf-8', { ignoreBOM: true })
+  let offset = 0
+  return async (): Promise<string | undefined> => {
+    if (offset >= bytes.byteLength) return undefined
+    const length = Math.min(128 * 1024, bytes.byteLength - offset)
+    const block = new Uint8Array(bytes, offset, length)
+    offset += length
+    return decoder.decodeToString(block, { stream: offset < bytes.byteLength })
+  }
 }
 
 /** Share the file identity and decoded stream between full restore and projected preview. */
 export async function readBackupFileText<T>(path: string,
-  consume: (next: () => Promise<string | undefined>) => Promise<T>): Promise<BackupReadFile<T>> {
+  consume: (next: () => Promise<string | undefined>) => Promise<T>, blockBytes: number = 128 * 1024): Promise<BackupReadFile<T>> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
     const size = (await fs.stat(file.fd)).size
@@ -146,8 +167,10 @@ export async function readBackupFileText<T>(path: string,
     let hashedThrough = 0
     const read = async (offset: number, length: number): Promise<ArrayBuffer> => {
       fs.lseek(file.fd, offset, fs.WhenceType.SEEK_SET)
-      const result = new Uint8Array(length)
-      let done = 0
+      const bytes = new ArrayBuffer(length)
+      let done = await fs.read(file.fd, bytes)
+      if (done <= 0) throw new Error('backup_file_read_incomplete')
+      const result = new Uint8Array(bytes)
       while (done < length) {
         const chunk = new ArrayBuffer(length - done)
         const count = await fs.read(file.fd, chunk)
@@ -177,7 +200,7 @@ export async function readBackupFileText<T>(path: string,
     }
     const decoder = util.TextDecoder.create('utf-8', { ignoreBOM: true })
     const gzip = header !== undefined && !header.encrypted ? await BackupGzipReader.open(size - start,
-      (offset: number, length: number): Promise<ArrayBuffer> => readContent(start + offset, length)) : undefined
+      (offset: number, length: number): Promise<ArrayBuffer> => readContent(start + offset, length), blockBytes) : undefined
     let offset = start
     let ended = false
     const next = async (): Promise<string | undefined> => {
@@ -186,7 +209,7 @@ export async function readBackupFileText<T>(path: string,
       if (gzip !== undefined) {
         bytes = await gzip.next()
       } else if (offset < size) {
-        bytes = new Uint8Array(await readContent(offset, Math.min(128 * 1024, size - offset)))
+        bytes = new Uint8Array(await readContent(offset, Math.min(blockBytes, size - offset)))
         offset += bytes.byteLength
       }
       ended = bytes === undefined

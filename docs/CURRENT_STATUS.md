@@ -86,6 +86,70 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "DETAIL_CHAPTER_SKELETON_LAYOUT",
+      "number": 397,
+      "title": "对齐作品页的章节骨架条和胶囊占位",
+      "kind": "pending_verification",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户反馈章节骨架横条太贴卡片左侧，随后指出标签和章节筛选胶囊占位略大。",
+      "updatedAt": "2026-12-02T03:50:25+08:00",
+      "status": "197 已确认章节横条对齐，胶囊候选编译已通过",
+      "result": "197 在同作品原速对照中，章节横条左缘从屏幕 52 px 调到 78 px，与加载后的标题一致。胶囊改用真实标签文字的排版尺寸与现有筛选胶囊的布局。标签尚未返回时使用紧凑的固定占位。",
+      "remainingActions": ["用签名候选在授权测试机核对标签与章节筛选胶囊的加载交接。"],
+      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "evidence": [
+        ".hvigor/outputs/detail-skeleton-inset-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-skeleton/chapter-alignment.json",
+        ".hvigor/outputs/detail-skeleton-inset-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-skeleton/cleanup/run-metadata.json",
+        ".hvigor/outputs/detail-skeleton-inset-20261202/capsules-retry.log"
+      ]
+    },
+    {
+      "id": "ORDINARY_BACKUP_RESTORE_MEMORY",
+      "number": 396,
+      "title": "普通自动备份恢复闪退与大数据内存",
+      "kind": "open",
+      "owner": "Koma 备份",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户报告恢复普通自动备份时退出，随后反馈一份备份恢复完成，并要求确认更大备份的稳定性。",
+      "updatedAt": "2026-12-02T03:37:00+08:00",
+      "status": "已核对主机提交前中断回滚、提交后重启和附件归属，真机大库写入仍待核对",
+      "result": "旧版普通备份与新版分区备份的恢复都逐项暂存书源与封面。验完完整文件才取得写入权。书源暂存仅保留文件路径和摘要，注册时复用与现有内容相同的 WASM。书架和阅读记录解析后直接交持久层，保留原检查点与回滚。主机用 45、91、182 MiB 样本读取和读回附件，准备完成后保留的额外堆约从 117、232、467 MiB 降到各 3 MiB。同一轮 182 MiB 进程峰值 623→388 MiB。该测量不含 Ark 运行时、真实书源注册和 RDB 写入。原故障日志未命中。",
+      "remainingActions": ["用隔离设备数据核对大书架、大量阅读记录和新增书源的实际写入与中断恢复。", "记录故障设备和退出阶段后核对本次报告的确切根因。"],
+      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "LARGE_DATA_MEMORY_PATHS"],
+      "evidence": [
+        ".hvigor/outputs/backup-interruption-audit-20261202/checkpoint.log",
+        ".hvigor/outputs/backup-interruption-audit-20261202/regression.log",
+        ".hvigor/outputs/backup-wait-feedback-20261202/restore-retained-heap.jsonl",
+        ".hvigor/outputs/backup-wait-feedback-20261202/restore-memory-comparison.jsonl",
+        ".hvigor/outputs/backup-wait-feedback-20261202/backup-scale-regression.log",
+        ".hvigor/outputs/backup-wait-feedback-20261202/source-restore-failure.log"
+      ]
+    },
+    {
+      "id": "BACKUP_INDEXED_CONTAINER",
+      "number": 395,
+      "title": "备份等待提示、旧格式预览与新版分区读写",
+      "kind": "open",
+      "owner": "Koma 备份",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户要求补齐等待提示、去掉整页禁用置灰，同时落地新版规范和优化旧格式读取。",
+      "updatedAt": "2026-12-02T03:46:23+08:00",
+      "status": "237 已核对普通新旧备份预览",
+      "result": "备份页面耗时动作在原生 Loading Dialog 显示后执行。237 已核对首次点击就有读取提示，背后选项保持正常颜色。旧单流格式继续分块读取并验证至末尾。已撤回导致同一份旧备份预览失败的字符串扫描优化。最终签名包在 237 再次读出 97 部作品和 500 条进度，后台扫描和摘要约 4.83 秒及 4.38 秒。新建备份按摘要、业务和附件三个区段保存，237 从正常入口新建显示为 29 MB 的普通备份并打开恢复预览。已有文件保留原格式，临时记录已清理。",
+      "remainingActions": ["在隔离设备数据上走完实际恢复写入和加密新版解锁流程。"],
+      "relatedItems": ["ORDINARY_BACKUP_RESTORE_MEMORY", "BACKUP_WORKFLOW_REDESIGN"],
+      "evidence": [
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/legacy-compatibility-confirmed/run-metadata.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/restore-device-candidate/run-metadata.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/indexed-save/run-metadata.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/device237-final-cleanup/run-metadata.json"
+      ]
+    },
+    {
       "id": "ENCRYPTED_BACKUP_SENSITIVE_DATA",
       "number": 394,
       "title": "新建加密备份包含应用保存的凭据",
@@ -14681,6 +14745,54 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-chapter-skeleton-layout-20261202",
+      "at": "2026-12-02T03:50:25+08:00",
+      "itemId": "DETAIL_CHAPTER_SKELETON_LAYOUT",
+      "kind": "verification",
+      "title": "核对章节骨架条的左缘并调整胶囊占位",
+      "detail": "197 同作品、同转场和同视口录制改前与候选，三个章节占位横条向右移动 8 vp，真实章节标题和卡片位置不变。已恢复自动入场、原页面及电源。胶囊宽度从估字符及百分比改为对应文字和控件；共享工作区并行下载设置一度缺少导出，恢复后签名构建通过。237 保留已打开的备份预览并恢复电源。",
+      "evidence": ".hvigor/outputs/detail-skeleton-inset-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-skeleton/chapter-alignment.json"
+    },
+    {
+      "id": "backup-legacy-compatibility-final-237-20261202",
+      "at": "2026-12-02T03:46:23+08:00",
+      "itemId": "BACKUP_INDEXED_CONTAINER",
+      "kind": "verification",
+      "title": "237 最终候选重测同一份旧备份",
+      "detail": "新增的字符串扫描优化曾在真机触发预览失败，撤回后同一份旧备份重新显示 97 部作品和 500 条进度。最终签名包已保留在 237，超时 10000 ms 和休眠状态已读回，租约已释放。",
+      "evidence": [
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/legacy-scale-candidate/preview.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/legacy-compatibility-confirmed/run-metadata.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/backup-final-compat.log",
+        ".hvigor/outputs/backup-wait-feedback-20261202/backup-final-settings.log"
+      ]
+    },
+    {
+      "id": "backup-restore-memory-scaling-20261202",
+      "at": "2026-12-02T03:37:00+08:00",
+      "itemId": "ORDINARY_BACKUP_RESTORE_MEMORY",
+      "kind": "verification",
+      "title": "逐项暂存与大普通备份内存回放",
+      "detail": "使用 45、91、182 MiB 的合成旧单流普通备份对照真实读取实现。书源逐项暂存和读回，校验失败时不会发布不完整的书源计划。197 和 237 未取到与此次用户闪退对应的故障日志。237 的真实操作覆盖新旧预览，未执行用户数据覆盖。",
+      "evidence": [
+        ".hvigor/outputs/backup-wait-feedback-20261202/restore-memory-comparison.jsonl",
+        ".hvigor/outputs/backup-wait-feedback-20261202/backup-scale-regression.log",
+        ".hvigor/outputs/backup-wait-feedback-20261202/source-restore-failure.log"
+      ]
+    },
+    {
+      "id": "backup-indexed-and-loading-237-20261202",
+      "at": "2026-12-02T03:33:33+08:00",
+      "itemId": "BACKUP_INDEXED_CONTAINER",
+      "kind": "verification",
+      "title": "237 验证旧备份加载提示和新备份摘要",
+      "detail": "普通备份页面从设置搜索进入。旧记录点击后出现 Loading Dialog，底层选项保持正常状态，随后显示 97 部作品和 500 条进度。新普通备份从正常入口保存并打开预览。只删除本次临时的普通备份，原记录保留。237 已恢复休眠及 10000 ms 超时并释租。",
+      "evidence": [
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/restore-device-candidate/run-metadata.json",
+        ".hvigor/outputs/backup-wait-feedback-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-wait/device237-final-cleanup/run-metadata.json"
+      ]
+    },
     {
       "id": "encrypted-backup-sensitive-export-device237-20261202",
       "at": "2026-12-02T02:30:38+08:00",

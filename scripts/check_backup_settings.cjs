@@ -417,6 +417,9 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     save(value) { fs.mkdirSync(path.dirname(this.path), { recursive: true }); fs.writeFileSync(this.path, value) }
   }
   const activity = evaluate(read('model/BackupRestoreActivity.ets'), {})
+  let failMarkerCleanup = false
+  const files = { access: async file => fs.existsSync(file), rmdir: file => fs.promises.rm(file, { recursive: true }) }
+  const assets = evaluate(read('model/BackupRestoreAttachments.ets'), { '@kit.CoreFileKit': { fileIo: files } })
   const checkpoint = evaluate(read('model/BackupRestoreCheckpoint.ets'), {
     ...ports,
     '@kit.CoreFileKit': { fileIo: {
@@ -425,8 +428,13 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
       statSync: value => typeof value === 'number' ? fs.fstatSync(value) : fs.statSync(value),
       copyFile: fs.promises.copyFile, fsync: async fd => fs.fsyncSync(fd), renameSync: fs.renameSync,
       rmdirSync: folder => fs.rmSync(folder, { recursive: true }),
-      mkdirSync: folder => fs.mkdirSync(folder, { recursive: true }), unlinkSync: fs.unlinkSync,
+      mkdirSync: folder => fs.mkdirSync(folder, { recursive: true }), unlinkSync: file => {
+        if (failMarkerCleanup && file === checkpointPath) throw Error('marker_cleanup_interrupted')
+        fs.unlinkSync(file)
+      },
     } },
+    './BackupRestoreAttachments': assets,
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception: (_category, _event, error) => { throw error } } },
     './BackupRestoreActivity': activity,
     './ApplicationSettingsBackup': applicationSettings,
     './OfflineDownloadQueueStore': { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json',
@@ -484,16 +492,35 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     const libraryFile = path.join(directory, 'library-store.v1.json')
     const oldLibrary = JSON.stringify({ title: '原书库'.repeat(256 * 1024) })
     fs.writeFileSync(libraryFile, oldLibrary)
-    await checkpoint.prepare(context)
+    const assetRunId = '6fb4eee7-51f2-45b8-901a-09c9dded1234'
+    const otherRunId = '6fb4eee7-51f2-45b8-901a-09c9dded5678'
+    const restored = new assets.BackupRestoredAssetDirectories(directory, assetRunId)
+    const existing = new assets.BackupRestoredAssetDirectories(directory, otherRunId)
+    const prepareAssets = scope => {
+      for (const file of [path.join(scope.sources, '0', 'source.wasm'), path.join(scope.covers, 'cover.img')]) {
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, 'fixture content')
+      }
+    }
+    prepareAssets(existing)
+    await checkpoint.prepare(context, false, assetRunId)
+    prepareAssets(restored)
     fs.writeFileSync(libraryFile, '{"title":"new"}')
     await checkpoint.recoverBeforeStartup(context)
     assert.equal(fs.readFileSync(libraryFile, 'utf8'), oldLibrary)
     assert(!fs.existsSync(checkpointPath))
-    const published = await checkpoint.prepare(context)
+    assert(!fs.existsSync(restored.sources) && !fs.existsSync(restored.covers))
+    assert(fs.existsSync(existing.sources) && fs.existsSync(existing.covers))
+    const published = await checkpoint.prepare(context, false, assetRunId)
+    prepareAssets(restored)
     fs.writeFileSync(libraryFile, '{"title":"new"}')
+    failMarkerCleanup = true
     published.commit()
+    assert.equal(JSON.parse(fs.readFileSync(checkpointPath, 'utf8')).phase, 'committed')
+    failMarkerCleanup = false
     await checkpoint.recoverBeforeStartup(context)
     assert.equal(fs.readFileSync(libraryFile, 'utf8'), '{"title":"new"}')
+    assert(fs.existsSync(restored.sources) && fs.existsSync(restored.covers))
     assert(!fs.existsSync(checkpointPath))
 
     // Exact domains written by released checkpoint versions, independent of
@@ -547,6 +574,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } =
     evaluate(read('model/ReaderWebtoonSettings.ets'), {})
   let restoredReader
+  let restoredLibrarySnapshot
+  let restoredReadingSnapshot
   let restoredBanners
   let committed = false
   let sourceConstructionFailure = false
@@ -579,6 +608,10 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     ...ports,
     './BackupDocumentJson': backupDocumentJson,
+    './BackupIndexedFile': evaluate(read('model/BackupIndexedFile.ets'), {}),
+    './BackupRestoreAttachments': evaluate(read('model/BackupRestoreAttachments.ets'), {}),
+    '@kit.ArkTS': { ...ports['@kit.ArkTS'], util: { generateRandomUUID: require('node:crypto').randomUUID } },
+    './LibraryPersistence': { ...libraryPersistence, writeLiveLibrarySnapshot: (_directory, value) => { restoredLibrarySnapshot = value } },
     './BackupPreviewAnalysis': backupPreviewAnalysis,
     './ApplicationSettingsBackup': { ...applicationSettings, reloadApplicationSettingsRuntime: async () => {} },
     './BackupRestoreActivity': { BackupRestoreActivity: {
@@ -595,20 +628,19 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './AppFileTextPersistence': { writeAppTextFile() {} },
     './AutomationStateEpoch': { beginAutomationRestore() {}, finishAutomationRestore() {}, resetGeneratedAutomationWork() {} },
     '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
-    './LibraryPersistence': libraryPersistence,
     './BusinessBackupExport': { exportLibraryBackup: directory => {
       const document = libraryPersistence.readLibraryBackupDocument(directory)
       return document === undefined ? undefined : JSON.stringify(document)
     }, exportReaderBackup: () => undefined },
     './ReaderSessionStore': {
       READER_PROGRESS_PERSISTENCE_FILE_NAME: 'reader.json', appReaderSessionStore: () => ({ flush: () => true, reload() {} }),
-      normalizeReaderSessionBackupPayload: value => value,
-      readLiveReaderSnapshot: () => undefined, writeLiveReaderSnapshot() {},
+      normalizeReaderSessionBackupPayload: value => value, parseReaderBackupSnapshot: value => JSON.parse(value),
+      readLiveReaderSnapshot: () => undefined, writeLiveReaderSnapshot: (_directory, value) => { restoredReadingSnapshot = value },
     },
     './ComicPersonalization': { exportComicCovers: async () => [],
-      prepareRestoredComicCovers: async (_context, libraryStore) => ({ libraryStore }), discardPreparedComicCovers: async () => {} },
+      prepareRestoredComicCovers: async () => ({ files: [] }), discardPreparedComicCovers: async () => {} },
     './LocalLibraryMetadataService': {
-      exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries: value => value,
+      exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries() {},
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
       webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
@@ -677,6 +709,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   stores.get('koma_app_preferences_v1')['app.language'] = 'destination'
   await service.import(raw)
   assert(committed)
+  assert.deepEqual(JSON.parse(JSON.stringify(restoredLibrarySnapshot)), JSON.parse(document.libraryStore))
+  assert.deepEqual(restoredReadingSnapshot, JSON.parse(document.readingProgress))
   assert.deepEqual(await applicationSettings.exportApplicationSettings(context), document.applicationSettings)
   assert.deepEqual(restoredReader, readerSettings)
   assert.deepEqual(restoredBanners, { comic: 'banner-off' })

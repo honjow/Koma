@@ -27,6 +27,7 @@ import {
   BackupFileSelection,
   BackupLocalFilePreview,
   BackupLocalFileRecord,
+  BackupExportPhase,
   BackupManagementState,
   BackupRestoreCompletion,
   BackupRestorePayload,
@@ -108,6 +109,7 @@ export struct BackupManagementPage {
   @Local private showAutomaticOptions: boolean = false
   @Local private showPreviewDetails: boolean = false
   @Local private busy: boolean = false
+  @Local private backupLoadingContent: Resource = $r('app.string.backup_reading_file')
   @Local private restoreWritePhase: BackupRestoreWritePhase | undefined = undefined
   @Local private selectedBackupPayload: BackupRestorePayload = ''
   @Local private selectedEncryptedBackupPayload: BackupRestorePayload = ''
@@ -217,6 +219,8 @@ export struct BackupManagementPage {
       explanation = 'backup_restore_recovery_needed'
     } else if (reason === 'backup_restore_busy') {
       explanation = 'backup_data_busy'
+    } else if (reason === 'backup_restore_storage_full') {
+      explanation = 'backup_restore_storage_full'
     } else if (reason === 'reader_progress_save_failed') {
       explanation = 'backup_restore_progress_save_failed'
     } else if (reason === 'backup_version_unsupported') {
@@ -245,7 +249,10 @@ export struct BackupManagementPage {
 
   private observeRestoreWrite(request: number): BackupRestoreWriteObserver {
     return (phase: BackupRestoreWritePhase): void => {
-      if (this.sameRestorePreview(request)) this.restoreWritePhase = phase
+      if (!this.sameRestorePreview(request)) return
+      this.restoreWritePhase = phase
+      this.backupLoadingContent = phase === 'waiting' ? $r('app.string.backup_waiting_for_writes') :
+        (this.selectedMihonBackup === undefined ? $r('app.string.backup_restore_in_progress') : $r('app.string.backup_import_in_progress'))
     }
   }
 
@@ -339,17 +346,17 @@ export struct BackupManagementPage {
   }
 
   private setAutomaticBackupEnabled(enabled: boolean): void {
-    if (this.automaticPreferencesState !== 'ready' || enabled === this.autoPreferences.enabled) return
+    if (this.busy || this.automaticPreferencesState !== 'ready' || enabled === this.autoPreferences.enabled) return
     this.saveAutomaticPreferences({ enabled })
   }
 
   private setAutomaticBackupInterval(intervalHours: number): void {
-    if (intervalHours === this.autoPreferences.intervalHours) return
+    if (this.busy || intervalHours === this.autoPreferences.intervalHours) return
     this.saveAutomaticPreferences({ intervalHours })
   }
 
   private setAutomaticBackupRetention(retentionCount: number): void {
-    if (retentionCount === this.autoPreferences.retentionCount) return
+    if (this.busy || retentionCount === this.autoPreferences.retentionCount) return
     this.saveAutomaticPreferences({ retentionCount })
   }
 
@@ -359,7 +366,7 @@ export struct BackupManagementPage {
     }
     this.busy = true
     console.info('[BackupManagement] step=auto_run_now_start')
-    void this.backupService().runAutomaticLocalBackupNow()
+    void this.withBackupLoading($r('app.string.backup_creating_file'), () => this.backupService().runAutomaticLocalBackupNow())
       .then((result: BackupAutomaticRunResult) => {
         this.loadAutomaticPreferences()
         this.loadLocalBackups()
@@ -496,13 +503,15 @@ export struct BackupManagementPage {
     const dismissed = draft === undefined ? Promise.resolve() : this.closeBackupDialog()
     const service = this.backupService()
     // A named record exports its saved snapshot. Creating straight to a file does not write a local record.
-    void dismissed.then(async (): Promise<string | undefined> => {
-      if (fileName.length > 0) return service.exportLocalCopyToPicker(fileName, passphrase)
-      await this.showBackupLoading($r('app.string.backup_creating_file'))
-      const beforePicker = (): Promise<void> => this.closeBackupLoading()
-      return passphrase === undefined ? await service.exportToPicker(undefined, beforePicker) :
-        await service.exportEncryptedToPicker(passphrase, undefined, beforePicker)
-    })
+    const prepareMessage = fileName.length > 0 && passphrase === undefined ?
+      $r('app.string.backup_reading_file') : $r('app.string.backup_creating_file')
+    const observe = (phase: BackupExportPhase): Promise<void> => phase === 'picker' ? this.closeBackupLoading() :
+      this.showBackupLoading($r('app.string.backup_saving_file'))
+    void dismissed.then(() => this.withBackupLoading(prepareMessage, (): Promise<string | undefined> => {
+      if (fileName.length > 0) return service.exportLocalCopyToPicker(fileName, passphrase, observe)
+      return passphrase === undefined ? service.exportToPicker(undefined, observe) :
+        service.exportEncryptedToPicker(passphrase, undefined, observe)
+    }))
       .then((uri: string | undefined) => {
         if (uri !== undefined) {
           this.showToast(t('backup_dialog_exported_title'))
@@ -511,8 +520,7 @@ export struct BackupManagementPage {
           this.openSaveDialog(fileName, draft)
         }
       })
-      .catch(async (error: Error): Promise<void> => {
-        await this.closeBackupLoading()
+      .catch((error: Error) => {
         this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_file_failed_message', 'file_export_failed', error)
       })
       .finally(() => { this.busy = false })
@@ -530,18 +538,15 @@ export struct BackupManagementPage {
     this.busy = true
     try {
       await this.closeBackupDialog()
-      await this.showBackupLoading($r('app.string.backup_creating_file'))
       const service = this.backupService()
       // Both manual creation and the scheduler read the same saved content preferences.
-      if (passphrase === undefined) await service.exportLocal()
-      else await service.exportEncryptedLocal(passphrase)
-      await this.closeBackupLoading()
+      await this.withBackupLoading($r('app.string.backup_creating_file'), () =>
+        passphrase === undefined ? service.exportLocal() : service.exportEncryptedLocal(passphrase))
       if (this.active) {
         this.loadLocalBackups()
         this.showToast(t('backup_local_saved_toast'))
       }
     } catch (error) {
-      await this.closeBackupLoading()
       if (this.active) {
         this.busy = false
         if (draft !== undefined) this.openSaveDialog('', draft)
@@ -576,6 +581,7 @@ export struct BackupManagementPage {
 
   private async showBackupLoading(content: Resource): Promise<void> {
     if (!this.active) return
+    this.backupLoadingContent = content
     const prompt = this.getUIContext().getPromptAction()
     let didAppear: () => void = () => {}
     let didDisappear: () => void = () => {}
@@ -589,7 +595,7 @@ export struct BackupManagementPage {
         onWillDismiss: (_action: DismissDialogAction): void => {},
         onDidAppear: (): void => { didAppear() },
         onDidDisappear: (): void => { closed = true; didAppear(); didDisappear() },
-        builder: () => { this.BackupLoadingDialog(content) },
+        builder: () => { this.BackupLoadingDialog() },
       })
       this.finishBackupLoading = (): Promise<void> => {
         if (!closed) prompt.closeCustomDialog(id)
@@ -603,9 +609,20 @@ export struct BackupManagementPage {
     }
   }
 
+  /** A disabled action prevents repeat submission. The loading dialog owns
+   * feedback until the work completes or a system picker takes over. */
+  private async withBackupLoading<T>(content: Resource, operation: () => Promise<T>): Promise<T> {
+    try {
+      await this.showBackupLoading(content)
+      return await operation()
+    } finally {
+      await this.closeBackupLoading()
+    }
+  }
+
   @Builder
-  private BackupLoadingDialog(content: Resource) {
-    LoadingDialogV2({ content })
+  private BackupLoadingDialog() {
+    LoadingDialogV2({ content: this.backupLoadingContent })
   }
 
   private async closeBackupLoading(): Promise<void> {
@@ -641,7 +658,8 @@ export struct BackupManagementPage {
     const request = this.backupDialogRequest
     const isCurrent = (): boolean => this.sameRestorePreview(request)
     this.busy = true
-    void new MihonImportService(this.context(), this.libraryStore).importBackup(backup, isCurrent, this.observeRestoreWrite(request))
+    void this.withBackupLoading($r('app.string.backup_import_in_progress'), () =>
+      new MihonImportService(this.context(), this.libraryStore).importBackup(backup, isCurrent, this.observeRestoreWrite(request)))
       .then(async (result: MihonImportResult): Promise<void> => {
         let refreshFailed = result.refreshFailed === true
         try {
@@ -679,8 +697,10 @@ export struct BackupManagementPage {
   private selectLocalBackup(record: BackupLocalFileRecord): void {
     if (this.busy) return
     this.busy = true
-    void this.backupService().selectLocalBackup(record.fileName)
-      .then((selection: BackupImportSelectionPreview) => { this.openRestorePreview(selection, this.isGeneratedBackupName(record) ? '' : record.displayName) })
+    void this.withBackupLoading($r('app.string.backup_reading_file'), () => this.backupService().selectLocalBackup(record.fileName))
+      .then((selection: BackupImportSelectionPreview) => {
+        if (this.active) this.openRestorePreview(selection, this.isGeneratedBackupName(record) ? '' : record.displayName)
+      })
       .catch((error: Error) => {
         this.showBackupFailure('backup_dialog_preview_failed_title', 'backup_preview_failed_message', 'local_preview_failed', error)
       })
@@ -688,6 +708,7 @@ export struct BackupManagementPage {
   }
 
   private startRenameLocalBackup(record: BackupLocalFileRecord): void {
+    if (this.busy) return
     this.editingLocalBackupFileName = record.fileName
     this.editingLocalBackupName = this.isGeneratedBackupName(record) ? '' : record.displayName
   }
@@ -705,7 +726,7 @@ export struct BackupManagementPage {
     const fileName = this.editingLocalBackupFileName
     const displayName = this.editingLocalBackupName
     console.info('[BackupManagement] step=local_rename_start')
-    void this.backupService().renameLocalBackup(fileName, displayName)
+    void this.withBackupLoading($r('app.string.backup_renaming_file'), () => this.backupService().renameLocalBackup(fileName, displayName))
       .then((_record: BackupLocalFileRecord) => {
         this.cancelRenameLocalBackup()
         this.loadLocalBackups()
@@ -721,6 +742,7 @@ export struct BackupManagementPage {
   }
 
   private confirmDeleteLocalBackup(record: BackupLocalFileRecord): void {
+    if (this.busy) return
     this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
       title: t('backup_local_delete_title'),
       message: tf('backup_local_delete_message', this.backupRecordTitle(record)),
@@ -745,7 +767,7 @@ export struct BackupManagementPage {
     }
     this.busy = true
     console.info('[BackupManagement] step=local_delete_start')
-    void this.backupService().deleteLocalBackup(fileName)
+    void this.withBackupLoading($r('app.string.backup_deleting_file'), () => this.backupService().deleteLocalBackup(fileName))
       .then(() => {
         this.loadLocalBackups()
         this.showToast(t('backup_local_deleted_toast'))
@@ -768,16 +790,20 @@ export struct BackupManagementPage {
       return
     }
     const passphrase = this.importPassphrase
+    const payload = this.selectedEncryptedBackupPayload
+    const request = this.backupDialogRequest
     this.busy = true
     console.info('[BackupManagement] step=decrypt_preview_start')
-    void this.backupService().decryptPreview(this.selectedEncryptedBackupPayload, passphrase)
+    void this.withBackupLoading($r('app.string.backup_decrypting_file'), () => this.backupService().decryptPreview(payload, passphrase))
       .then((selection: BackupImportSelectionPreview) => {
+        if (!this.sameRestorePreview(request)) return
         this.selectedBackupPayload = selection.payload
         this.selectedBackupPreview = selection.preview
         this.selectedEncryptedBackupPayload = ''
         this.importPassphrase = ''
       })
       .catch((error: Error) => {
+        if (!this.sameRestorePreview(request)) return
         const code = error.message
         if (code === BACKUP_DECRYPT_FAILURE_CODE) {
           DiagnosticLogger.warn('backup_management_page', code, 'step=decrypt')
@@ -834,11 +860,13 @@ export struct BackupManagementPage {
     const request = this.backupDialogRequest
     const isCurrent = (): boolean => this.sameRestorePreview(request)
     const observe = this.observeRestoreWrite(request)
+    const payload = this.selectedBackupPayload
+    const decrypted = this.selectedBackupPreview?.encrypted === true && this.selectedBackupPreview?.decrypted === true
     this.busy = true
     console.info('[BackupManagement] step=import_start')
-    const importPromise = this.selectedBackupPreview?.encrypted === true && this.selectedBackupPreview?.decrypted === true ?
-      this.backupService().importDecrypted(this.selectedBackupPayload, isCurrent, observe) :
-      this.backupService().import(this.selectedBackupPayload, isCurrent, observe)
+    const importPromise = this.withBackupLoading($r('app.string.backup_restore_in_progress'), () =>
+      decrypted ? this.backupService().importDecrypted(payload, isCurrent, observe) :
+        this.backupService().import(payload, isCurrent, observe))
     void importPromise
       .then(async (result: BackupRestoreCompletion): Promise<void> => {
         let refreshFailed = result.refreshFailed
@@ -868,10 +896,10 @@ export struct BackupManagementPage {
   private BackupActions() {
     GroupedListSection() {
       ConciseListRow({ title: t('backup_task_create'), leadingIcon: $r('sys.symbol.plus'),
-        isEnabled: !this.busy && !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
+        isEnabled: !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
       ListDivider()
       ConciseListRow({ title: t('backup_restore_from_file'), leadingIcon: $r('sys.symbol.doc_plaintext'),
-        isEnabled: !this.busy, action: () => { void this.importBackup() } })
+        action: () => { void this.importBackup() } })
     }
   }
 
@@ -889,10 +917,10 @@ export struct BackupManagementPage {
     Menu() {
       MenuItem({ content: t('backup_destination_koma'),
         symbolEndIcon: !this.saveToFile ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-        .onClick(() => { select(() => { this.saveToFile = false }) })
+        .onClick(() => { select(() => { if (!this.busy) this.saveToFile = false }) })
       MenuItem({ content: t('backup_destination_file'),
         symbolEndIcon: this.saveToFile ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-        .onClick(() => { select(() => { this.saveToFile = true }) })
+        .onClick(() => { select(() => { if (!this.busy) this.saveToFile = true }) })
     }
   }
 
@@ -902,13 +930,13 @@ export struct BackupManagementPage {
       if (!this.exportFileName) {
         ConciseListRow({ title: t('backup_create_destination'),
           trailingText: t(this.saveToFile ? 'backup_destination_file' : 'backup_destination_koma'),
-          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy,
+          trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.SaveDestinationMenu(select) } })
       }
       ConciseListRow({ title: t('backup_create_encrypted_choice'), showChevron: false,
-        hasSwitch: true, checked: this.encryptBackup, isEnabled: !this.busy,
+        hasSwitch: true, checked: this.encryptBackup,
         switchAction: (enabled: boolean) => {
-          if (enabled === this.encryptBackup) return
+          if (this.busy || enabled === this.encryptBackup) return
           this.animateBackupDisclosure(() => {
             this.encryptBackup = enabled
             this.exportPassphrase = ''
@@ -919,10 +947,10 @@ export struct BackupManagementPage {
       if (this.encryptBackup) {
         Column({ space: ThemeConstants.SPACE_SM }) {
           KomaFormTextField({ label: t('backup_passphrase_label'), value: this.exportPassphrase, isPassword: true,
-            isEnabled: !this.busy, change: (value: string) => { this.exportPassphrase = value; this.passphraseError = '' } })
+            change: (value: string) => { if (!this.busy) { this.exportPassphrase = value; this.passphraseError = '' } } })
           KomaFormTextField({ label: t('backup_passphrase_confirm_label'), value: this.exportPassphraseConfirm, isPassword: true,
-            isEnabled: !this.busy, validationError: this.passphraseError || undefined,
-            change: (value: string) => { this.exportPassphraseConfirm = value; this.passphraseError = '' } })
+            validationError: this.passphraseError || undefined,
+            change: (value: string) => { if (!this.busy) { this.exportPassphraseConfirm = value; this.passphraseError = '' } } })
           Text(t('backup_passphrase_too_short') + '\n' + t('backup_passphrase_recovery_warning'))
             .width('100%').fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
         }.width('100%').transition(TransitionEffect.OPACITY)
@@ -955,10 +983,9 @@ export struct BackupManagementPage {
       .flexShrink(1)
       .edgeEffect(EdgeEffect.None)
       KomaDialogActionRow({
-        busy: this.busy,
-        confirmLabel: t(this.busy ? 'backup_processing' : this.saveToFile || this.exportFileName.length > 0 ?
+        confirmLabel: t(this.saveToFile || this.exportFileName.length > 0 ?
           (this.encryptBackup ? 'backup_create_destination_file' : 'backup_unencrypted_confirm_action') : 'common_save'),
-        cancel: () => { void this.closeBackupDialog() },
+        cancel: () => { if (!this.busy) void this.closeBackupDialog() },
         confirm: () => { this.submitBackupSave() },
       }).flexShrink(0)
     }.width('100%').height('auto')
@@ -1068,7 +1095,7 @@ export struct BackupManagementPage {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       KomaFormTextField({
         label: t('backup_decrypt_passphrase_label'), value: this.importPassphrase,
-        isPassword: true, isEnabled: !this.busy, change: (value: string) => { this.importPassphrase = value },
+        isPassword: true, change: (value: string) => { if (!this.busy) this.importPassphrase = value },
       })
     }
   }
@@ -1119,11 +1146,11 @@ export struct BackupManagementPage {
       .flexShrink(1)
       .edgeEffect(EdgeEffect.None)
       KomaDialogActionRow({
-        busy: this.busy,
         confirmEnabled: this.selectedMihonBackup !== undefined || this.selectedBackupPayload.length > 0 || this.importPassphrase.length > 0,
         confirmLabel: this.restoreConfirmLabel(),
-        cancel: () => { void this.closeBackupDialog() },
+        cancel: () => { if (!this.busy) void this.closeBackupDialog() },
         confirm: () => {
+          if (this.busy) return
           if (this.selectedMihonBackup !== undefined) this.runMihonImport()
           else if (this.selectedEncryptedBackupPayload.length > 0) this.decryptSelectedBackup()
           else this.restoreSelectedBackup()
@@ -1160,7 +1187,7 @@ export struct BackupManagementPage {
   private AutomaticDirectoryMenu(select: (action: () => void) => void) {
     Menu() {
       MenuItem({ content: t('backup_auto_directory_local') })
-        .onClick(() => { select(() => { this.saveAutomaticPreferences({ directoryUri: '' }) }) })
+        .onClick(() => { select(() => { if (!this.busy) this.saveAutomaticPreferences({ directoryUri: '' }) }) })
       MenuItem({ content: t('backup_auto_directory_choose') })
         .onClick(() => { select(() => { this.selectAutomaticDirectory() }) })
     }
@@ -1182,7 +1209,7 @@ export struct BackupManagementPage {
       ConciseListRow({
         title: t('backup_auto_enabled_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise_clock'), subtitle: t('backup_auto_enabled_detail'),
         hasSwitch: true, checked: this.autoPreferences.enabled, showChevron: false,
-        isEnabled: !this.busy && !this.automaticPreferencesSaving,
+        isEnabled: !this.automaticPreferencesSaving,
         switchAction: (value: boolean) => { this.setAutomaticBackupEnabled(value) },
       })
       if (!this.autoPreferences.enabled) {
@@ -1198,13 +1225,13 @@ export struct BackupManagementPage {
         ListDivider()
         ConciseListRow({ title: t('backup_auto_directory'), leadingIcon: $r('sys.symbol.folder'),
           trailingText: this.autoPreferences.directoryUri ? decodeURIComponent(this.autoPreferences.directoryUri.split('/').pop() ?? '') : t('backup_auto_directory_local'),
-          isEnabled: !this.busy && !this.automaticPreferencesSaving, trailingDropdown: true, dropdownMenuEnabled: true,
+          isEnabled: !this.automaticPreferencesSaving, trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticDirectoryMenu(select) } })
         ListDivider()
         ConciseListRow({ title: t('backup_auto_background'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
-          checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.busy && !this.automaticPreferencesSaving,
+          checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.automaticPreferencesSaving,
           switchAction: (enabled: boolean) => {
-            if (enabled !== (this.autoPreferences.backgroundEnabled === true)) {
+            if (!this.busy && enabled !== (this.autoPreferences.backgroundEnabled === true)) {
               this.saveAutomaticPreferences({ backgroundEnabled: enabled })
             }
           } })
@@ -1212,14 +1239,14 @@ export struct BackupManagementPage {
         ConciseListRow({
           title: t('backup_auto_interval_label'), leadingIcon: $r('sys.symbol.clock'),
           trailingText: backupAutomaticIntervalLabel(this.autoPreferences.intervalHours),
-          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.automaticPreferencesSaving,
+          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.automaticPreferencesSaving,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticIntervalMenu(select) },
         })
         ListDivider()
         ConciseListRow({
           title: t('backup_auto_retention_label'), leadingIcon: $r('sys.symbol.list_number'), subtitle: t('backup_auto_retention_detail'),
           trailingText: backupAutomaticRetentionLabel(this.autoPreferences.retentionCount),
-          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.automaticPreferencesSaving,
+          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.automaticPreferencesSaving,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticRetentionMenu(select) },
         })
         ListDivider()
@@ -1237,7 +1264,7 @@ export struct BackupManagementPage {
       }
       ListDivider()
       ConciseListRow({ title: t('backup_auto_run_now_action'), leadingIcon: $r('sys.symbol.play_circle'), subtitle: t('backup_auto_run_now_detail'), showChevron: false,
-        isEnabled: !this.busy && !this.automaticPreferencesSaving && !this.contentPreferencesSaving,
+        isEnabled: !this.automaticPreferencesSaving && !this.contentPreferencesSaving,
         action: () => { this.runAutomaticBackupNow() } })
     }
   }
@@ -1270,21 +1297,18 @@ export struct BackupManagementPage {
   private LocalBackupActionMenu(record: BackupLocalFileRecord) {
     Menu() {
       MenuItem({ content: t('backup_export_copy') })
-        .enabled(!this.busy)
         .onClick(() => {
           this.localFileActionMenuKey = ''
           if (record.preview.encrypted) this.exportBackupFile(record.fileName)
           else this.openSaveDialog(record.fileName)
         })
       MenuItem({ content: t('backup_local_rename_action') })
-        .enabled(!this.busy)
         .onClick(() => {
           this.localFileActionMenuKey = ''
           this.startRenameLocalBackup(record)
         })
       MenuItem({ content: t('backup_local_delete_action') })
         .contentFontColor(ThemeConstants.DANGER)
-        .enabled(!this.busy)
         .onClick(() => {
           this.localFileActionMenuKey = ''
           this.confirmDeleteLocalBackup(record)
@@ -1299,8 +1323,7 @@ export struct BackupManagementPage {
       controlSize: ThemeConstants.TOUCH_TARGET_SM,
       iconSize: ThemeConstants.FONT_SIZE_H3,
       accentColor: ThemeConstants.TEXT_SECONDARY,
-      isEnabled: !this.busy,
-      action: () => { this.localFileActionMenuKey = record.fileName },
+      action: () => { if (!this.busy) this.localFileActionMenuKey = record.fileName },
     })
       .accessibilityText(t('common_more_actions'))
       .bindMenu(this.localFileActionMenuKey === record.fileName, this.LocalBackupActionMenu(record), komaMenuOptions({
@@ -1322,11 +1345,11 @@ export struct BackupManagementPage {
         Row({ space: ThemeConstants.SPACE_MD }) {
           KomaActionButton({ label: t('common_confirm'), kind: 'primary', fill: true,
             controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-            isEnabled: !this.busy && this.editingLocalBackupName.trim().length > 0,
+            isEnabled: this.editingLocalBackupName.trim().length > 0,
             action: () => { this.persistRenameLocalBackup() } })
           KomaActionButton({ label: t('common_cancel'), kind: 'secondary', fill: true,
-            controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT, isEnabled: !this.busy,
-            action: () => { this.cancelRenameLocalBackup() } })
+            controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+            action: () => { if (!this.busy) this.cancelRenameLocalBackup() } })
         }
         .width('100%')
       }
@@ -1336,7 +1359,7 @@ export struct BackupManagementPage {
         title: this.backupRecordTitle(record), wrapTitle: true,
         subtitle: backupLocalFileDetailText(record, this.isGeneratedBackupName(record) ? '' :
           this.backupDate(record.preview)) + ' · ' + t(record.preview.encrypted ? 'backup_record_encrypted' : 'backup_record_plain'),
-        subtitleMaxLines: 2147483647, showChevron: false, isEnabled: !this.busy,
+        subtitleMaxLines: 2147483647, showChevron: false,
         action: () => { this.selectLocalBackup(record) },
         suffixBuilderParam: () => { this.LocalBackupMoreButton(record) },
       })

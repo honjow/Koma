@@ -49,6 +49,7 @@ import {
 import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { BackupRestoreCheckpoint } from '../model/BackupRestoreCheckpoint'
+import { BackupRestoreAttachments } from '../model/BackupRestoreAttachments'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { TRACKER_APP_CALLBACK_URI } from '../model/TrackerModels'
 import { TrackerOAuthCompletionService } from '../model/TrackerOAuthCompletionService'
@@ -120,6 +121,9 @@ export default class EntryAbility extends UIAbility {
       prepareSourceConfigurationDatabases(this.context, false),
     ])
     await BackupRestoreCheckpoint.recoverBeforeStartup(this.context)
+    await BackupRestoreAttachments.discardInterrupted(this.context.cacheDir).catch((error: Error): void => {
+      DiagnosticLogger.exception('backup', 'restore_attachment_cleanup_failed', error)
+    })
     await appDeviceSync.startup(this.context, async (): Promise<void> => {
       await prepareLiveLibraryStorage(this.context, true)
       await prepareLiveReaderStorage(this.context, true)

@@ -31,7 +31,10 @@ const fileIoBytes = {
  },
  write: async (fd, bytes) => fs.writeSync(fd, Buffer.from(bytes)),
  fsync: async fd => fs.fsyncSync(fd), close: async file => { seekPositions.delete(file.fd); fs.closeSync(file.fd) },
- rename: fs.promises.rename, unlink: fs.promises.unlink,
+ rename: fs.promises.rename, unlink: fs.promises.unlink, mkdtemp: fs.promises.mkdtemp,
+ mkdir: (p, recursive) => fs.promises.mkdir(p, { recursive }),
+ access: async p => fs.existsSync(p),
+ readText: p => fs.promises.readFile(p, 'utf8'), rmdir: p => fs.promises.rm(p, { recursive: true }),
 }
 const arkTS = { buffer: { from(value, ...args) {
  const bytes = Buffer.from(value, ...args)
@@ -39,7 +42,8 @@ const arkTS = { buffer: { from(value, ...args) {
 } }, util: { TextDecoder: { create(label, options) {
  const decoder = new TextDecoder(label, options)
  return { decodeToString: (bytes, settings) => decoder.decode(bytes, settings) }
-} }, generateRandomUUID: () => crypto.randomUUID(), Type: { BASIC_URL_SAFE: 2 }, Base64Helper: class {
+} }, TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value) } },
+ generateRandomUUID: () => crypto.randomUUID(), Type: { BASIC_URL_SAFE: 2 }, Base64Helper: class {
  encodeSync(bytes, type) {
   assert.ok(bytes.length <= 64 * 1024, 'large ciphertext must be encoded in bounded chunks')
   return Uint8Array.from(Buffer.from(Buffer.from(bytes).toString(type === 2 ? 'base64url' : 'base64')))
@@ -748,6 +752,31 @@ function backupEncryptionFixture() {
  return { encryption, service, decryptedCompressedBytes: () => decryptedBytes }
 }
 
+function indexedBackupFixture(fixture = backupEncryptionFixture(), read = fileIoBytes.read) {
+ const encryptionKit = {
+  ...fixture.encryption,
+  BackupEncryptionService: class { constructor() { return fixture.service } },
+ }
+ const analysis = evaluate('BackupPreviewAnalysis', name => ({
+  './BackupEncryptionService': encryptionKit, './BackupDocumentJson': backupDoc,
+  './ApplicationSettingsBackup': { checkedApplicationSettingsBackup: value => value, countApplicationSettings: () => 0 },
+  './LibraryPersistence': { validateLibraryStoreDocument: value => assert.ok(Array.isArray(value.comics)) },
+ })[name] ?? {})
+ return evaluate('BackupIndexedFile', name => ({
+  '@kit.ArkTS': arkTS, '@kit.CoreFileKit': { fileIo: { ...fileIoBytes, read } },
+  '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() {
+   const hash = crypto.createHash('sha256')
+   return { updateSync: ({ data }) => hash.update(data), digestSync: () => ({ data: hash.digest() }) }
+  } } },
+  './BackupDocumentJson': backupDoc, './BackupPreviewAnalysis': analysis, './BackupEncryptionService': encryptionKit,
+  './BackupFileFormat': format, './BackupGzipStream': backupGzip, './LegacyBackupPreview': backupPreviewReader(),
+ })[name])
+}
+
+const { BackupRestoreAttachments } = evaluate('BackupRestoreAttachments', name => ({
+ '@kit.CoreFileKit': { fileIo: fileIoBytes }, '@kit.ArkTS': arkTS,
+})[name])
+
 test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async t => {
  const { encryption, service, decryptedCompressedBytes } = backupEncryptionFixture()
  const payload = JSON.stringify({ readingProgress: '第18话 · 37页', libraryStore: crypto.randomBytes(96 * 1024).toString('base64') })
@@ -756,6 +785,10 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  assert.equal(format.readBackupFileHeader(wrapped.slice(0, 16)).encrypted, true)
  assert.equal(format.readBackupFileHeader(wrapped.slice(0, 16)).exportedAt, exportedAt)
  const decoded = await format.decodeBackupFile(wrapped)
+ const prefix = encryption.previewWrittenEncryptedBackupPrefix(wrapped.slice(0, 4096), exportedAt)
+ assert.equal(prefix.preview.exportedAt, exportedAt)
+ assert.ok(decoded.startsWith(prefix.envelopePrefix))
+ assert.equal(encryption.previewWrittenEncryptedBackupPrefix(wrapped.slice(0, 4096), exportedAt + 1), undefined)
  assert.equal(Buffer.from((await service.decrypt(decoded, passphrase)).plaintext).toString('utf8'), payload)
  assert.equal(gunzipSync(decryptedCompressedBytes()).toString(), payload)
  await assert.rejects(service.decrypt(decoded, 'wrong password'), /backup_decrypt_failed/)
@@ -786,8 +819,12 @@ test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelo
  }
 })
 
-test('new encrypted backups contain saved credentials and plaintext outputs never open the credential stores', async () => {
- const { service: codec, encryption } = backupEncryptionFixture()
+test('new encrypted backups contain saved credentials and plaintext outputs never open the credential stores', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-indexed-credentials-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const filename = path.join(root, 'snapshot.komabk')
+ const fixture = backupEncryptionFixture()
+ const indexed = indexedBackupFixture(fixture)
  const credentials = {
   translation: { llmSources: [{ apiKey: 'fixture-llm-key', codexTokens: 'fixture-codex-token' }],
    toriiApiKey: 'fixture-torii-key', sidecarPassword: 'fixture-sidecar-password' },
@@ -865,22 +902,26 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  const exportsByPort = {
   BACKUP_SCHEMA_VERSION: 3, BACKUP_ENCRYPTED_SCHEMA_VERSION: 4, BACKUP_PASSPHRASE_MIN_LENGTH: 8,
   BACKUP_FILE_EXTENSION: '.komabk', formatBackupExportedAt: String, ensureLocalBackupDirectory: async () => {},
-  exportBackupSensitiveData, encodeBackupDocumentChunks: backupDoc.encodeBackupDocumentChunks, encodeBackupFile: format.encodeBackupFile,
-  BackupEncryptionService: class { constructor() { return codec } }, DiagnosticLogger: { info() {} },
+  exportBackupSensitiveData, writeIndexedBackup: indexed.writeIndexedBackup, DiagnosticLogger: { info() {} },
  }
  const BackupExport = new Function(...Object.keys(exportsByPort), js + '\nreturn BackupExport')(...Object.values(exportsByPort))
  const instance = new BackupExport()
  const outputs = []
  const passphrase = 'test-only passphrase 2026'
  instance.context = { filesDir: 'fixture' }
- instance.buildBackupDocument = async schemaVersion => ({ schemaVersion, exportedAt: 100, libraryStore: '{"comics":[]}' })
+ instance.buildBackupDocument = async schemaVersion => ({ schemaVersion, exportedAt: 100,
+  libraryStore: '{"comics":[]}', readingProgress: '{"progress":[]}' })
  instance.writeLocalBackup = async (_name, bytes) => { outputs.push(bytes) }
  instance.saveBackupToPicker = async bytes => { outputs.push(bytes); return 'fixture-uri' }
  await instance.exportLocal()
  await instance.exportToPicker()
  for (const bytes of outputs.splice(0)) {
+  assert.equal(format.isIndexedBackupFile(bytes), true)
   assert.equal(format.readBackupFileHeader(bytes).encrypted, false)
-  assert.equal(JSON.parse(await format.decodeBackupFile(bytes)).sensitiveData, undefined)
+  fs.writeFileSync(filename, Buffer.from(bytes))
+  const selection = await indexed.readIndexedBackupReference(filename)
+  const payload = await indexed.readIndexedBackupDocument(selection)
+  assert.equal((await backupDoc.parseBackupDocumentJson(payload)).sensitiveData, undefined)
  }
  assert.equal(JSON.parse(await instance.exportBackgroundTemplate()).sensitiveData, undefined)
  assert.equal(JSON.parse(await instance.export()).sensitiveData, undefined)
@@ -889,12 +930,14 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  await instance.exportEncryptedLocal(passphrase)
  await instance.exportEncryptedToPicker(passphrase)
  for (const bytes of outputs.splice(0)) {
-  const outer = await format.decodeBackupFile(bytes)
+  const outer = Buffer.from(bytes).toString('utf8')
   assert.equal(format.readBackupFileHeader(bytes).encrypted, true)
   assert.doesNotMatch(outer, /sensitiveData|fixture-(?:llm|tracker|webdav|source)|test-only passphrase/)
-  assert.equal(encryption.previewEncryptedBackupEnvelope(outer).contentSchemaVersion, 4)
-  await assert.rejects(codec.decrypt(outer, 'wrong passphrase'), /backup_decrypt_failed/)
-  const decoded = JSON.parse(Buffer.from((await codec.decrypt(outer, passphrase)).plaintext).toString('utf8'))
+  fs.writeFileSync(filename, Buffer.from(bytes))
+  const reference = await indexed.readIndexedBackupReference(filename)
+  await assert.rejects(indexed.readIndexedBackupPreview(reference, 'wrong passphrase'), /backup_decrypt_failed/)
+  const opened = await indexed.readIndexedBackupPreview(reference, passphrase)
+  const decoded = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(opened.reference))
   assert.deepEqual(decoded.sensitiveData, { schemaVersion: 1, ...credentials })
  }
  sourceReadFails = true
@@ -902,12 +945,86 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  assert.equal(outputs.length, 0)
 })
 
+test('indexed preview reads only its small section and restore detects a changed attachment', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-indexed-preview-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const filename = path.join(root, 'snapshot.komabk')
+ let totalRead = 0
+ const indexed = indexedBackupFixture(backupEncryptionFixture(), async (fd, bytes) => {
+  const count = await fileIoBytes.read(fd, bytes)
+  totalRead += count
+  return count
+ })
+ const snapshot = { schemaVersion: 3, exportedAt: 100, libraryStore: '{"comics":[{"id":"作品"}]}',
+  readingProgress: '{"progress":[{"comicId":"作品"}]}',
+  sourcePackages: [{ bytes: crypto.randomBytes(4 * 1024 * 1024).toString('base64') }],
+  customCovers: [{ bytes: 'cover bytes' }] }
+ for (const passphrase of [undefined, 'temporary indexed fixture']) {
+  const bytes = Buffer.from(await indexed.writeIndexedBackup(snapshot, 100, passphrase))
+  fs.writeFileSync(filename, bytes)
+  totalRead = 0
+  const reference = await indexed.readIndexedBackupReference(filename)
+  const opened = await indexed.readIndexedBackupPreview(reference, passphrase)
+  assert.ok(bytes.length > 4 * 1024 * 1024)
+  assert.ok(totalRead < 4096, `preview read ${totalRead} bytes`)
+  assert.equal(opened.details.preview.sourcePackageCount, 1)
+  assert.equal(opened.details.preview.progressCount, 1)
+  assert.deepEqual(await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(opened.reference)), snapshot)
+  const attachments = new BackupRestoreAttachments(root)
+  const restored = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(opened.reference, attachments))
+  assert.deepEqual(restored, { ...snapshot, sourcePackages: [], customCovers: [] })
+  assert.deepEqual(await attachments.items('sourcePackages').read(0), snapshot.sourcePackages[0])
+  assert.deepEqual(await attachments.items('customCovers').read(0), snapshot.customCovers[0])
+  await attachments.discard()
+  bytes[bytes.length - 1] ^= 1
+  fs.writeFileSync(filename, bytes)
+  const changed = new BackupRestoreAttachments(root)
+  try {
+   await assert.rejects(indexed.readIndexedBackupDocument(opened.reference, changed), /backup_(content_invalid|decrypt_failed|invalid_gzip)|incorrect length/)
+  } finally {
+   await changed.discard()
+  }
+  assert.deepEqual(fs.readdirSync(path.join(root, 'backup-restore-attachments')), [])
+ }
+})
+
+test('ordinary auto-backup restore keeps large legacy source and cover records on disk one at a time', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-ordinary-auto-restore-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const filename = path.join(root, 'auto.komabk')
+ const packages = Array.from({ length: 11 }, (_, i) => ({ sourceId: `fixture-${i}`, wasmBase64: crypto.randomBytes(4 * 1024 * 1024).toString('base64') }))
+ const cover = { comicId: '作品', base64: 'fixture-cover' }
+ const snapshot = { schemaVersion: 3, sourcePackages: packages, customCovers: [cover],
+  libraryStore: '{"comics":[{"id":"作品"}]}', readingProgress: '{"progress":[]}' }
+ await fs.promises.writeFile(filename, Buffer.from(await format.encodeBackupFile(backupDoc.encodeBackupDocumentChunks(snapshot),
+  { exportedAt: 150, encrypted: false })))
+ assert.ok(fs.statSync(filename).size > 42 * 1024 * 1024)
+ const attachments = new BackupRestoreAttachments(root)
+ const scanner = backupPreviewReader()
+ const preview = await format.readBackupFileText(filename, next => scanner.projectBackupPreviewJson(next), 1024 * 1024)
+ const result = await format.readBackupFileText(filename, next => scanner.readBackupRestoreJson(next, attachments), 1024 * 1024)
+ assert.equal(result.fingerprint, preview.fingerprint)
+ assert.deepEqual(await backupDoc.parseBackupDocumentJson(result.payload), { ...snapshot, sourcePackages: [], customCovers: [] })
+ const items = attachments.items('sourcePackages')
+ assert.equal(items.count, packages.length)
+ for (let index = 0; index < items.count; index++) assert.deepEqual(await items.read(index), packages[index])
+ assert.deepEqual(await attachments.items('customCovers').read(0), cover)
+ await attachments.discard()
+ const interrupted = new BackupRestoreAttachments(root)
+ await interrupted.write('sourcePackages', [JSON.stringify(packages[0])])
+ await BackupRestoreAttachments.discardInterrupted(root)
+ assert.deepEqual(fs.readdirSync(root), ['auto.komabk'])
+})
+
 test('background app-managed backup writes to public directory after migration', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-background-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
  const priv = path.join(root, 'private'), pub = path.join(root, 'public'); fs.mkdirSync(path.join(priv, 'backups'), { recursive: true }); fs.mkdirSync(pub)
  fs.writeFileSync(path.join(priv, 'backups', 'old.json'), 'legacy')
  fs.writeFileSync(path.join(priv, 'config.json'), JSON.stringify({ backup: { enabled: true, backgroundEnabled: true, lastRunAt: 0, intervalHours: 24, directoryUri: '', retentionCount: 5 } }))
- fs.writeFileSync(path.join(priv, 'snapshot.json'), JSON.stringify({ libraryStore: '{"comics":[]}', readingProgress: 'stale-page' }))
+ fs.writeFileSync(path.join(priv, 'snapshot.json'), JSON.stringify({ schemaVersion: 3,
+  libraryStore: '{"comics":[]}', readingProgress: '{"progress":[]}' }))
+ const progress = '{"progress":[{"comicId":"work","pageIndex":3}]}'
+ const indexed = indexedBackupFixture()
  const fileIo = { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'), access: async p => fs.existsSync(p),
   readText: p => fs.promises.readFile(p, 'utf8'), mkdir: async (p, recursive) => fs.promises.mkdir(p, { recursive }), listFile: p => fs.promises.readdir(p), unlink: p => fs.promises.unlink(p) }
  const deps = {
@@ -915,8 +1032,8 @@ test('background app-managed backup writes to public directory after migration',
   '@kit.CoreFileKit': { fileIo }, './ComicPersonalization': { exportComicCovers: async () => [] },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }, './LibraryStore': { InMemoryLibraryStore: class {} },
   './LibraryPersistence': { prepareLiveLibraryStorage: async () => {} },
-  './BusinessBackupExport': { exportLibraryBackup: () => '{"comics":[]}', exportReaderBackup: () => 'page-3' },
-  './ReaderSessionStore': { prepareLiveReaderStorage: async () => {}, readLiveReaderSnapshot: () => 'page-3' },
+  './BusinessBackupExport': { exportLibraryBackup: () => '{"comics":[]}', exportReaderBackup: () => progress },
+  './ReaderSessionStore': { prepareLiveReaderStorage: async () => {}, readLiveReaderSnapshot: () => progress },
   './OfflineDownloadQueueStore': { readableOfflineDownloadQueuePath: () => path.join(priv, 'queue.json'),
     offlineDownloadQueuePath: () => path.join(priv, 'queue.json'),
     prepareOfflineQueueDatabase: async () => {}, usesOfflineQueueDatabase: () => false,
@@ -924,7 +1041,7 @@ test('background app-managed backup writes to public directory after migration',
   './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => pub, hasKomaPublicContentStorage: () => true }, './BackupLocalStorage': load(),
   '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' }, './AutomationStateEpoch': { automationEpoch: () => ({ restoring: false, generation: 1 }), currentAutomationEpoch: () => true },
   './BackupAutomaticDirectory': { writeAutomaticBackupToDirectory: async () => { throw new Error('unexpected external destination') } },
-  './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
+  './BackupFileFormat': format, './BackupIndexedFile': indexed,
   './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) }, './RemoteServerStore': { RemoteServerStore: class {} },
   '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
   './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
@@ -935,8 +1052,9 @@ test('background app-managed backup writes to public directory after migration',
  const names = fs.readdirSync(path.join(pub, 'backups'))
  assert.ok(names.includes('old.json')); const generated = names.find(name => name.startsWith('koma-backup-'))
  assert.ok(generated.endsWith('.komabk'))
- const payload = await format.decodeBackupFile(exactBytes(fs.readFileSync(path.join(pub, 'backups', generated))))
- assert.equal(JSON.parse(payload).readingProgress, 'page-3')
+ const reference = await indexed.readIndexedBackupReference(path.join(pub, 'backups', generated))
+ const payload = await indexed.readIndexedBackupDocument(reference)
+ assert.equal((await backupDoc.parseBackupDocumentJson(payload)).readingProgress, progress)
  assert.deepEqual(fs.readdirSync(path.join(priv, 'backups')), [])
 })
 test('automatic directory retains one mixed-format history and leaves other files alone', async t => {

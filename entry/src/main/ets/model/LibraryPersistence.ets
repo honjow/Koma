@@ -228,14 +228,14 @@ export function liveReadingMetadata(filesDir: string, comicId?: string, chapterI
   return storage.readReadingMetadata(comicId, chapterId)
 }
 
-export function writeLiveLibrarySnapshot(filesDir: string, payload?: string): void {
+export function writeLiveLibrarySnapshot(filesDir: string, payload?: string | PersistedLibraryStoreDocument): void {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage !== undefined) {
-    storage.save(payload === undefined ? undefined : parseValidatedLibraryStoreDocument(payload))
+    storage.save(typeof payload === 'string' ? parseValidatedLibraryStoreDocument(payload) : payload)
     return
   }
   const path = filesDir + '/' + LIBRARY_STORE_PERSISTENCE_FILE_NAME
-  if (payload !== undefined) writeAppTextFile(path, payload)
+  if (payload !== undefined) writeAppTextFile(path, typeof payload === 'string' ? payload : JSON.stringify(payload))
   else if (fs.accessSync(path)) fs.unlinkSync(path)
 }
 

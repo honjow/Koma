@@ -8,6 +8,8 @@ import { AppFilesLibraryStorePersistenceAdapter, LIBRARY_STORE_PERSISTENCE_FILE_
   usesLibraryDatabase, writeLiveLibrarySnapshot } from './LibraryPersistence'
 import { READER_PROGRESS_PERSISTENCE_FILE_NAME, usesReaderDatabase, writeLiveReaderSnapshot } from './ReaderSessionStore'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { BackupRestoredAssetDirectories } from './BackupRestoreAttachments'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { APPLICATION_SETTINGS_BACKUP_STORES } from './ApplicationSettingsBackup'
 import { overlayMigratedCheckpointPreferences, recoverMigratedCheckpointPreferences } from './MigratedPreferenceRecords'
 import { readSourceConfigurationSnapshot, restoreSourceConfigurationSnapshot,
@@ -87,6 +89,7 @@ interface RestoreCheckpointDocument {
   files: RestoreFileImage[]
   preferences: RestorePreferenceImage[]
   databaseBytes?: number
+  assetRunId?: string
 }
 
 function checkedPreferenceValues(value: Object): Record<string, RestorePreferenceValue> {
@@ -186,7 +189,8 @@ export class BackupRestoreCheckpoint {
     return checkpointFilesPath(this.context.filesDir)
   }
 
-  static async prepare(context: common.UIAbilityContext, backgroundMarker: boolean = false): Promise<BackupRestoreCheckpoint> {
+  static async prepare(context: common.UIAbilityContext, backgroundMarker: boolean = false,
+    assetRunId?: string): Promise<BackupRestoreCheckpoint> {
     const filesDir = context.filesDir
     const adapter = new AppFilesLibraryStorePersistenceAdapter(context.filesDir, CHECKPOINT_FILE)
     if (fs.accessSync(`${filesDir}/${CHECKPOINT_FILE}`)) throw new Error('backup_checkpoint_recovery_pending')
@@ -223,7 +227,7 @@ export class BackupRestoreCheckpoint {
     }
     // Publish the marker only once every rollback input is complete.
     const document: RestoreCheckpointDocument = { schemaVersion: DATABASE_CHECKPOINT_VERSION,
-      phase: 'prepared', files, preferences: images, databaseBytes }
+      phase: 'prepared', files, preferences: images, databaseBytes, assetRunId }
     const payload = JSON.stringify(document)
     if (backgroundMarker) await taskpool.execute(publishRestoreCheckpoint, `${filesDir}/${CHECKPOINT_FILE}`, payload)
     else adapter.save(payload)
@@ -257,6 +261,8 @@ export class BackupRestoreCheckpoint {
 
   async rollback(): Promise<void> {
     const filesDir = this.context.filesDir
+    const assets = this.document.assetRunId === undefined ? undefined :
+      new BackupRestoredAssetDirectories(filesDir, this.document.assetRunId)
     const copies = checkpointFilesPath(filesDir)
     const usesFileCopies = this.document.schemaVersion >= FILE_CHECKPOINT_VERSION
     if (usesFileCopies) {
@@ -328,6 +334,13 @@ export class BackupRestoreCheckpoint {
         !keys.every((key: string): boolean => restored[key] === image.values[key])) {
         throw new Error('backup_checkpoint_preferences_readback_failed')
       }
+    }
+    try {
+      await assets?.discard()
+    } catch (error) {
+      // An orphan cannot affect the restored database. Keep recovery of the
+      // live state independent of a filesystem cleanup error.
+      DiagnosticLogger.exception('backup', 'restore_asset_cleanup_failed', error as Error)
     }
     console.info('[BackupRecovery] step=original_state_restored')
   }

@@ -28,6 +28,18 @@ export interface BackupPreviewDocument {
   sourcePackageCount: number
 }
 
+export const BACKUP_ATTACHMENT_FIELDS: string[] = ['sourcePackages', 'customCovers', 'enhancedCovers']
+
+export interface BackupAttachmentSink {
+  reset(field: string): void
+  write(field: string, chunks: string[]): Promise<void>
+}
+
+export async function readBackupRestoreJson(next: () => Promise<string | undefined>,
+  attachments: BackupAttachmentSink): Promise<BackupJsonStringChunks> {
+  return (await new BackupPreviewReader(next).projectRestorePreview(attachments)).json
+}
+
 function invalidBackup(): Error {
   return new Error('backup_invalid_legacy_preview')
 }
@@ -82,7 +94,7 @@ class BackupPreviewReader {
 
   /** Retain only fields consulted by restore preview analysis. The scanner still
    * validates skipped values and scans through EOF so the selected file hash is complete. */
-  async projectRestorePreview(): Promise<BackupPreviewDocument> {
+  async projectRestorePreview(attachments?: BackupAttachmentSink): Promise<BackupPreviewDocument> {
     if (await this.nextToken() !== '{') throw invalidBackup()
     this.offset++
     const fields = new Map<string, string[]>()
@@ -95,19 +107,25 @@ class BackupPreviewReader {
         if (await this.nextToken() !== ':') throw invalidBackup()
         this.offset++
         const valueToken = await this.nextToken()
-        if (key === 'sourcePackages' && valueToken === '[') {
+        if (attachments !== undefined) {
+          if (BACKUP_ATTACHMENT_FIELDS.includes(key)) {
+            attachments.reset(key)
+            if (valueToken === '[') {
+              await this.readArray(1, attachments, key)
+              fields.set(key, ['[]'])
+            } else {
+              fields.set(key, await this.captureValue())
+            }
+          } else {
+            fields.set(key, await this.captureValue())
+          }
+        } else if (key === 'sourcePackages' && valueToken === '[') {
           sourcePackageCount = await this.readArray(1)
         } else if (key === 'payload') {
           await this.readValue(false, false, MetadataSection.Skip, 1)
           fields.set(key, [valueToken === '"' ? '""' : 'null'])
         } else if (RESTORE_PREVIEW_FIELDS.includes(key)) {
-          const parts: string[] = []
-          this.capture = parts
-          this.captureStart = this.offset
-          await this.readValue(false, false, MetadataSection.Skip, 1)
-          this.flushCapture()
-          this.capture = undefined
-          fields.set(key, parts)
+          fields.set(key, await this.captureValue())
         } else {
           if (key === 'sourcePackages') sourcePackageCount = 0
           await this.readValue(false, false, MetadataSection.Skip, 1)
@@ -129,6 +147,16 @@ class BackupPreviewReader {
     })
     parts.push('}')
     return { json: new BackupJsonStringChunks(parts), sourcePackageCount }
+  }
+
+  private async captureValue(depth: number = 1): Promise<string[]> {
+    const parts: string[] = []
+    this.capture = parts
+    this.captureStart = this.offset
+    await this.readValue(false, false, MetadataSection.Skip, depth)
+    this.flushCapture()
+    this.capture = undefined
+    return parts
   }
 
   private flushCapture(): void {
@@ -193,12 +221,13 @@ class BackupPreviewReader {
     return '{' + properties.join(',') + '}'
   }
 
-  private async readArray(depth: number): Promise<number> {
+  private async readArray(depth: number, attachments?: BackupAttachmentSink, field: string = ''): Promise<number> {
     this.offset++
     let count = 0
     if (await this.nextToken() !== ']') {
       for (;;) {
-        await this.readValue(false, false, MetadataSection.Skip, depth + 1)
+        if (attachments === undefined) await this.readValue(false, false, MetadataSection.Skip, depth + 1)
+        else await attachments.write(field, await this.captureValue(depth + 1))
         count++
         const next = await this.nextToken()
         if (next === ']') break

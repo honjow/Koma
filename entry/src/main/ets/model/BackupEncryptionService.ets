@@ -164,6 +164,28 @@ export function previewEncryptedBackupEnvelope(json: string): BackupEncryptedPub
   return encryptedBackupPublicPreview(JSON.parse(json) as BackupEncryptedEnvelopeV1)
 }
 
+export interface BackupEncryptedPrefix {
+  envelopePrefix: string
+  preview: BackupEncryptedPublicPreview
+}
+
+/** New encrypted files write the public envelope before the ciphertext. It
+ * is enough to ask for the passphrase; authentication still reads the file. */
+export function previewWrittenEncryptedBackupPrefix(bytes: ArrayBuffer, exportedAt: number): BackupEncryptedPrefix | undefined {
+  const text = buffer.from(bytes.slice(BACKUP_FILE_HEADER_BYTES)).toString('utf-8')
+  const payloadMarker = ',"payload":"'
+  const offset = text.indexOf(payloadMarker)
+  if (offset < 0) return undefined
+  try {
+    const metadata = text.substring(0, offset)
+    const preview = previewEncryptedBackupEnvelope(metadata + ',"payload":""}')
+    if (preview.envelopeVersion !== BACKUP_COMPRESSED_ENVELOPE_VERSION || preview.exportedAt !== exportedAt) return undefined
+    return { envelopePrefix: text.substring(0, offset + payloadMarker.length), preview }
+  } catch (_error) {
+    return undefined
+  }
+}
+
 export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1): BackupEncryptedPublicPreview {
   validateEnvelopeShape(envelope)
   return {
@@ -178,6 +200,32 @@ export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1
 }
 
 export class BackupEncryptionService {
+  async deriveSectionKey(passphrase: string, salt: Uint8Array): Promise<cryptoFramework.SymKey> {
+    validatePassphrase(passphrase)
+    return await this.deriveKey(passphrase, salt, BACKUP_KDF_ITERATIONS)
+  }
+
+  async sealSection(key: cryptoFramework.SymKey, nonce: Uint8Array, aad: Uint8Array,
+    compressed: ArrayBuffer): Promise<Uint8Array> {
+    return await this.encryptBytes(key, nonce, aad, new Uint8Array(compressed))
+  }
+
+  async openSection(key: cryptoFramework.SymKey, nonce: Uint8Array, aad: Uint8Array,
+    sealed: ArrayBuffer): Promise<ArrayBuffer> {
+    if (sealed.byteLength <= BACKUP_GCM_TAG_BYTES) throw new Error(BACKUP_DECRYPT_FAILURE_CODE)
+    const bytes = new Uint8Array(sealed)
+    const tagOffset = bytes.byteLength - BACKUP_GCM_TAG_BYTES
+    try {
+      return bytesToExactArrayBuffer(await this.decryptBytes(key, nonce, aad, bytes.subarray(0, tagOffset), bytes.subarray(tagOffset)))
+    } catch (_error) {
+      throw new Error(BACKUP_DECRYPT_FAILURE_CODE)
+    }
+  }
+
+  newSectionSeed(length: number): Uint8Array {
+    return this.randomBytes(length)
+  }
+
   async encryptFile(plaintextBackupJson: string | BackupJsonStringChunks, passphrase: string): Promise<EncodedEncryptedBackup> {
     validatePassphrase(passphrase)
     const salt = this.randomBytes(BACKUP_KDF_SALT_BYTES)

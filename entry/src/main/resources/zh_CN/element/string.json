@@ -1,5 +1,9 @@
 {
   "string": [
+    { "name": "backup_saving_file", "value": "正在保存备份…" },
+    { "name": "backup_decrypting_file", "value": "正在解密备份…" },
+    { "name": "backup_renaming_file", "value": "正在重命名备份…" },
+    { "name": "backup_deleting_file", "value": "正在删除备份…" },
     {"name": "downloads_cbz_migration_processing", "value": "正在迁移章节下载"},
     {"name": "downloads_convert_cbz_processing", "value": "正在转换为 CBZ"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ 转换结束"},
@@ -1562,6 +1566,7 @@
     { "name": "backup_failure_diagnostics", "value": "诊断信息\n%s" },
     { "name": "backup_data_busy", "value": "Koma 正在保存其他数据，请等当前操作结束后再试。" },
     { "name": "backup_restore_recovery_needed", "value": "上次的数据恢复还没有完成。请关闭并重新打开 Koma，再试一次。" },
+    {"name": "backup_restore_storage_full", "value": "设备存储空间不足，无法准备恢复。请释放空间后重试。"},
     { "name": "backup_restore_progress_save_failed", "value": "Koma 未能保存当前的阅读进度，恢复尚未开始。请重新打开应用后重试。" },
     { "name": "backup_file_version_unsupported", "value": "当前版本的 Koma 无法读取这种备份格式。请更新 Koma，或选择兼容的备份。" },
     { "name": "backup_preview_local_data_unavailable", "value": "Koma 暂时无法读取本机数据，无法显示恢复预览。请重新打开应用后重试。" },

@@ -5,12 +5,12 @@ import { image } from '@kit.ImageKit'
 import { taskpool, buffer, util } from '@kit.ArkTS'
 import { Comic, copyComicShell, sameComicIdentity } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
-import { LibraryStorePersistenceService, upsertComicAndPersistLibraryStore } from './LibraryPersistence'
+import { LibraryStorePersistenceService, PersistedComic, upsertComicAndPersistLibraryStore } from './LibraryPersistence'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import type { BackupRestoreItems } from './BackupRestoreAttachments'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 export interface ComicCoverBackup { comicId: string; base64: string }
-export interface PreparedComicCovers { libraryStore: string; files: string[] }
 
 export async function selectComicCover(context: common.UIAbilityContext): Promise<string | undefined> {
   const result = await new photoAccessHelper.PhotoViewPicker().select({
@@ -161,45 +161,44 @@ export async function exportComicCovers(context: common.Context, libraryJson: st
 }
 
 /** Build new immutable files before replacing any live library record. Rollback keeps the old files. */
-export async function prepareRestoredComicCovers(context: common.Context, libraryJson: string,
-  covers: ComicCoverBackup[] | undefined, enhancements?: ComicCoverBackup[]): Promise<PreparedComicCovers> {
-  const document = JSON.parse(libraryJson) as Record<string, Object>
-  const comics = document['comics'] as Comic[]
-  const files: string[] = []
-  try {
-    await restoreComicCoverFiles(context, comics, covers, files, false)
-    await restoreComicCoverFiles(context, comics, enhancements, files, true)
-    return { libraryStore: JSON.stringify(document), files }
-  } catch (error) { await discardPreparedComicCovers(files); throw error as Error }
+export async function prepareRestoredComicCovers(directory: string, comics: PersistedComic[],
+  covers: ComicCoverBackup[] | undefined, enhancements?: ComicCoverBackup[],
+  coverItems?: BackupRestoreItems<ComicCoverBackup>, enhancementItems?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {
+  await restoreComicCoverFiles(directory, comics, covers, false, coverItems)
+  await restoreComicCoverFiles(directory, comics, enhancements, true, enhancementItems)
 }
 
-async function restoreComicCoverFiles(context: common.Context, comics: Comic[],
-  covers: ComicCoverBackup[] | undefined, files: string[], enhanced: boolean): Promise<void> {
+async function restoreComicCoverFiles(directory: string, comics: PersistedComic[],
+  covers: ComicCoverBackup[] | undefined, enhanced: boolean,
+  items?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {
   if (covers !== undefined && !Array.isArray(covers)) throw new Error('backup_custom_covers_invalid')
   const seen = new Set<string>()
-  for (const cover of covers ?? []) {
-    const comic = comics.find((row: Comic): boolean => row.id === cover.comicId)
+  const count = items?.count ?? covers?.length ?? 0
+  for (let index = 0; index < count; index++) {
+    const cover = items === undefined ? covers![index] : await items.read(index)
+    const comic = comics.find((row: PersistedComic): boolean => row.id === cover.comicId)
     if (comic === undefined || (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) === undefined || typeof cover.base64 !== 'string' || seen.has(cover.comicId)) {
       throw new Error('backup_custom_covers_invalid')
     }
     seen.add(cover.comicId)
     const bytes = new util.Base64Helper().decodeSync(cover.base64)
-    const source = image.createImageSource(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+    const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+    const source = image.createImageSource(data)
     try { await source.getImageInfo() } finally { await source.release() }
-    const directory = `${context.filesDir}/comic-custom-covers`
-    if (!await fs.access(directory)) await fs.mkdir(directory)
+    if (!await fs.access(directory)) await fs.mkdir(directory, true)
     const path = `${directory}/${util.generateRandomUUID()}.img`
-    files.push(path)
     const file = await fs.open(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY)
-    try { await fs.write(file.fd, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); await fs.fsync(file.fd) }
-    finally { await fs.close(file) }
+    try {
+      if (await fs.write(file.fd, data) !== data.byteLength) throw new Error('backup_cover_write_incomplete')
+      await fs.fsync(file.fd)
+    } finally { await fs.close(file) }
     if (enhanced) comic.enhancedCoverUri = fileUri.getUriFromPath(path)
     else {
       comic.customCoverUri = fileUri.getUriFromPath(path)
       comic.coverUri = comic.customCoverUri
     }
   }
-  if (comics.some((comic: Comic): boolean => (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) !== undefined && !seen.has(comic.id))) {
+  if (comics.some((comic: PersistedComic): boolean => (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) !== undefined && !seen.has(comic.id))) {
     throw new Error('backup_custom_cover_missing')
   }
 }

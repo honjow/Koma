@@ -11,7 +11,8 @@ export class BackupGzipReader {
   readonly expectedBytes: number
   private readonly zip: zlib.Zip
   private readonly stream: zlib.ZStream = {}
-  private readonly output = new ArrayBuffer(BLOCK_BYTES)
+  private readonly output: ArrayBuffer
+  private readonly blockBytes: number
   private readonly read: (offset: number, length: number) => Promise<ArrayBuffer>
   private readonly size: number
   private input = new ArrayBuffer(0)
@@ -20,20 +21,24 @@ export class BackupGzipReader {
   private written = 0
   private ended = false
 
-  private constructor(size: number, expected: number, read: (offset: number, length: number) => Promise<ArrayBuffer>) {
+  private constructor(size: number, expected: number, read: (offset: number, length: number) => Promise<ArrayBuffer>,
+    blockBytes: number) {
     this.size = size
     this.expectedBytes = expected
     this.read = read
+    this.blockBytes = blockBytes
+    this.output = new ArrayBuffer(blockBytes)
     this.zip = zlib.createZipSync()
   }
 
-  static async open(size: number, read: (offset: number, length: number) => Promise<ArrayBuffer>): Promise<BackupGzipReader> {
+  static async open(size: number, read: (offset: number, length: number) => Promise<ArrayBuffer>,
+    blockBytes: number = BLOCK_BYTES): Promise<BackupGzipReader> {
     if (size < 18) throw new Error('backup_invalid_gzip')
     const header = new Uint8Array(await read(0, 2))
     if (header[0] !== 0x1f || header[1] !== 0x8b) throw new Error('backup_invalid_gzip')
     const expected = new DataView(await read(size - 4, 4)).getUint32(0, true)
     if (expected === 0 || expected > MAX_BACKUP_GZIP_BYTES) throw new Error('backup_invalid_content_size')
-    const reader = new BackupGzipReader(size, expected, read)
+    const reader = new BackupGzipReader(size, expected, read, blockBytes)
     if (await reader.zip.inflateInit2(reader.stream, 31) !== zlib.ReturnStatus.OK) throw new Error('backup_invalid_gzip')
     return reader
   }
@@ -41,7 +46,7 @@ export class BackupGzipReader {
   async next(): Promise<Uint8Array | undefined> {
     while (!this.ended) {
       if (this.consumed === this.input.byteLength && this.offset < this.size) {
-        this.input = await this.read(this.offset, Math.min(BLOCK_BYTES, this.size - this.offset))
+        this.input = await this.read(this.offset, Math.min(this.blockBytes, this.size - this.offset))
         this.offset += this.input.byteLength
         this.consumed = 0
       }

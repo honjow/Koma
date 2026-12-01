@@ -8,6 +8,25 @@ export async function parseBackupDocumentJson(json: string | BackupJsonStringChu
 
 const BACKUP_JSON_STRING_CHUNK: number = 64 * 1024
 const BACKUP_JSON_YIELD_INTERVAL: number = 4 * BACKUP_JSON_STRING_CHUNK
+const BACKUP_PREVIEW_NATIVE_JSON_LIMIT: number = 2 * 1024 * 1024
+
+/** Projection has already removed the large attachment fields. Use the native
+ * parser for bounded summaries and keep the incremental reader for large ones. */
+export async function parseBackupPreviewObject(json: BackupJsonStringChunks, yieldOnUi: boolean,
+  keepPreviewStringsInChunks: boolean = false): Promise<Record<string, Object>> {
+  if (json.length > BACKUP_PREVIEW_NATIVE_JSON_LIMIT) {
+    return await parseBackupDocumentJson(json, yieldOnUi, keepPreviewStringsInChunks)
+  }
+  const value = JSON.parse(json.slice(0, json.length)) as Record<string, Object>
+  if (value === null || Array.isArray(value) || typeof value !== 'object') throw new Error('backup_content_invalid')
+  if (keepPreviewStringsInChunks) {
+    const fields = ['libraryStore', 'readingProgress', 'payload']
+    for (const field of fields) {
+      if (typeof value[field] === 'string') value[field] = new BackupJsonStringChunks([value[field] as string])
+    }
+  }
+  return value
+}
 
 /** Keep the existing JSON schema, but serialize large strings and array items
  * separately so the file writer never needs a second whole-document string. */
