@@ -4569,6 +4569,17 @@ export struct MangaDetailPage {
           const title = this.manga?.title.trim() ?? ''
           if (title.length > 0) RouterHelper.openSearch({ query: title, sourceFilter: 'source' })
         },
+        onCreatorClick: (name: string): void => {
+          // Source results may match the creator even when the title does not.
+          if (name.length > 0) {
+            RouterHelper.openSearch({
+              query: name,
+              sourceFilter: 'all',
+              initialMatchMode: 'loose',
+              automaticallyOpenWebChallenge: false,
+            })
+          }
+        },
         onSourceClick: (): void => {
           if (this.missingSourceName.length > 0) {
             this.promptMissingSourceRecovery()

@@ -84,6 +84,7 @@ export struct SearchPage {
   @Param chrome: SearchRouteChromeState = new SearchRouteChromeState()
   @Param initialLibrarySource: LibrarySearchSource | undefined = undefined
   @Param initialSourceFilter?: CrossSearchSourceFilter = undefined
+  @Param initialMatchMode?: SearchMatchMode = undefined
   @Local private librarySource: LibrarySearchSource | undefined = undefined
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private queryText: string = ''
@@ -191,7 +192,12 @@ export struct SearchPage {
       this.sourceFilterLoaded = true
       this.historyLoadState = SearchHistoryLoadState.READY
     } else {
-      this.loadMatchMode()
+      if (this.initialMatchMode === undefined) {
+        this.loadMatchMode()
+      } else {
+        this.matchMode = this.initialMatchMode
+        this.matchModeLoaded = true
+      }
       if (this.initialSourceFilter !== undefined) {
         this.sourceFilter = this.initialSourceFilter
         this.sourceFilterLoaded = true

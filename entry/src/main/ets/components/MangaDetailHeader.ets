@@ -47,6 +47,7 @@ export struct MangaDetailHeader {
   @Param sourceUnavailable: boolean = false
   @Event onSourceClick: () => void = () => {}
   @Event onTitleClick?: () => void
+  @Event onCreatorClick: (name: string) => void = (_name: string) => {}
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private failedCoverUrl: string = ''
 
@@ -70,19 +71,13 @@ export struct MangaDetailHeader {
     return this.manga.title.length > 0 ? this.manga.title : s('manga_detail_title_fallback')
   }
 
-  private creatorText(): string {
-    const author = this.manga.author === undefined ? '' : this.manga.author
-    const artist = this.manga.artist === undefined ? '' : this.manga.artist
-    if (author.length > 0 && artist.length > 0 && author !== artist) {
-      return `${formatMangaCreatorList(author)} / ${formatMangaCreatorList(artist)}`
-    }
-    if (author.length > 0) {
-      return formatMangaCreatorList(author)
-    }
-    if (artist.length > 0) {
-      return formatMangaCreatorList(artist)
-    }
-    return s('manga_detail_creator_unknown')
+  private authorName(): string {
+    return this.manga.author?.trim() ?? ''
+  }
+
+  private distinctArtistName(): string {
+    const artist = this.manga.artist?.trim() ?? ''
+    return artist === this.authorName() ? '' : artist
   }
 
   @Builder
@@ -138,7 +133,23 @@ export struct MangaDetailHeader {
           .copyOption(this.manga.title.length > 0 ? CopyOptions.LocalDevice : CopyOptions.None)
           .onClick(() => { this.onTitleClick?.() })
 
-        Text(this.creatorText())
+        Text() {
+          // Keep one text flow so the existing wrapping and ellipsis apply
+          // across both fields, while each span submits only its own metadata.
+          if (this.authorName().length > 0) {
+            Span(formatMangaCreatorList(this.authorName()))
+              .onClick(() => { this.onCreatorClick(this.authorName()) })
+          }
+          if (this.distinctArtistName().length > 0) {
+            if (this.authorName().length > 0) {
+              Span(' / ')
+            }
+            Span(formatMangaCreatorList(this.distinctArtistName()))
+              .onClick(() => { this.onCreatorClick(this.distinctArtistName()) })
+          } else if (this.authorName().length === 0) {
+            Span(s('manga_detail_creator_unknown'))
+          }
+        }
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)

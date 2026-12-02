@@ -59,6 +59,8 @@ export interface SourcePackageManagerRouteParam {
 export interface SearchRouteParam {
   query?: string
   sourceFilter?: CrossSearchSourceFilter
+  initialMatchMode?: SearchMatchMode
+  automaticallyOpenWebChallenge?: boolean
   librarySource?: LibrarySearchSource
   chrome?: SearchRouteChromeState
 }

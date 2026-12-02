@@ -4500,6 +4500,8 @@ struct Index {
         chrome: RouterHelper.ensureSearchRouteChrome(param),
         initialLibrarySource: param.librarySource,
         initialSourceFilter: param.sourceFilter,
+        initialMatchMode: param.initialMatchMode,
+        automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
         onOpenLibraryResult: (comicId: string) => { this.openLibraryMangaDetail(comicId) },
         libraryStore: this.libraryStore,
         libraryRevision: this.libraryRevision,

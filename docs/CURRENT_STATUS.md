@@ -86,6 +86,31 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "DETAIL_CREATOR_SEARCH_SHORTCUTS",
+      "number": 412,
+      "title": "作品详情点作者和画师搜索",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户要求像 Mihon 一样点作者搜索，并补齐详情缺失的其他搜索入口。",
+      "updatedAt": "2026-12-02T20:26:19+08:00",
+      "status": "197 已从书架和源内详情验证作者、画师分别搜索及返回",
+      "result": "核对 Mihon 详情上的标题、作者、画师、标签和书源名五种入口。Koma 原有标题、标签和书源名，新接入作者和画师。两者同一行分别点按，人名原值自动提交全局搜索。197 先在书架《坐擁星球》搜到閱文漫畫的结果，再从咚漫的《觉醒吧，铲屎官！》分别点作者和画师，检查搜索词为孙齐皓和 ZHENA，均可返回原详情。人名入口默认宽松匹配，避免用标题匹配过滤作者结果，也保留搜索结果并避免个别书源自动弹出验证遮挡。",
+      "relatedItems": [
+        "SOURCE_DETAIL_MARKDOWN_AND_COPY"
+      ],
+      "evidence": [
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/final-author-and-browse/author-results.png",
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/final-author-and-browse/returned-detail.json",
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-detail/two-creators-detail.png",
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/left-author-search.json",
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/right-artist-search.png",
+        ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/artist-returned.json"
+      ]
+    },
+    {
       "id": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
       "number": 408,
       "title": "可安装书源的图标缺失时显示占位",
@@ -15039,6 +15064,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-creator-search-197-20261202",
+      "at": "2026-12-02T20:26:19+08:00",
+      "itemId": "DETAIL_CREATOR_SEARCH_SHORTCUTS",
+      "kind": "verification",
+      "title": "197 对照作者和画师搜索词及返回",
+      "detail": "书架点閱文漫畫自动出现结果和原作；源内同一行分点左侧孙齐皓及右侧 ZHENA，各自填入姓名。画师搜索的包子漫画结果含原作。最终候选直接显示结果，可从搜索页返回同一详情。",
+      "evidence": ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search"
+    },
     {
       "id": "source-available-icon-placeholder-197-20261202",
       "at": "2026-12-02T18:41:38+08:00",
