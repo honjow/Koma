@@ -1,5 +1,5 @@
 import { RouteName } from '../common/Constants'
-import { MangaDetailRouteParam, RouterHelper } from '../common/RouterHelper'
+import { MangaDetailRouteParam, RouterHelper, SourceBrowseRouteParam } from '../common/RouterHelper'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 import { image } from '@kit.ImageKit'
@@ -975,6 +975,28 @@ export class MangaDetailTransitionCoordinator {
     const routeToken: number = transition.routeToken
     const current: () => boolean = (): boolean => transition.owns(routeToken) &&
       transitionSerial === MangaDetailTransitionCoordinator.transitionSerial
+    const returnSearchFocus = isPop && to.name === RouteName.SOURCE_BROWSE
+      ? (from.param as MangaDetailRouteParam).returnSearchFocus : undefined
+    const returnSource = returnSearchFocus === undefined ? undefined : (to.param as SourceBrowseRouteParam | undefined)?.chrome
+    let previousReturnAvoidMode: KeyboardAvoidMode | undefined = undefined
+    const restoreReturnAvoidance = (): void => {
+      if (previousReturnAvoidMode === undefined) return
+      const mode = previousReturnAvoidMode
+      previousReturnAvoidMode = undefined
+      uiContext.setKeyboardAvoidMode(mode)
+    }
+    const restoreSearchFocus = (): void => {
+      if (returnSearchFocus === undefined || returnSearchFocus.source !== returnSource) return
+      // Keep the card landing and both app surfaces in full-window coordinates until handoff.
+      previousReturnAvoidMode = uiContext.getKeyboardAvoidMode()
+      uiContext.setKeyboardAvoidMode(KeyboardAvoidMode.NONE)
+      try {
+        uiContext.getFocusController().requestFocus(returnSearchFocus.fieldId)
+      } catch (error) {
+        restoreReturnAvoidance()
+        DiagnosticLogger.info('detail-transition', 'return_search_focus_failed', `${error}`)
+      }
+    }
     return {
       timeout: MANGA_DETAIL_TRANSITION_TIMEOUT_MS,
       transition: async (proxy: NavigationTransitionProxy): Promise<void> => {
@@ -1157,6 +1179,7 @@ export class MangaDetailTransitionCoordinator {
         const startPopAnimation: () => void = (): void => {
           if (!current()) { finishProxy(); return }
           UIUtils.applySync((): void => { transition.beginPop(screenRadius) })
+          restoreSearchFocus()
           animatePopSurface((): void => {
             finishOnFrame(false)
           })
@@ -1235,8 +1258,10 @@ export class MangaDetailTransitionCoordinator {
       onTransitionEnd: (success: boolean): void => {
         if (isPush) mangaDetailEntryPerformance.finish(routeToken, success && current())
         if (!current()) {
+          restoreReturnAvoidance()
           return
         }
+        if (!success && previousReturnAvoidMode !== undefined) uiContext.getFocusController().clearFocus()
         if (isPush) {
           UIUtils.applySync((): void => { transition.markPushSettled(success) })
         } else if (transition.independentPopSurfaceActive) {
@@ -1250,13 +1275,16 @@ export class MangaDetailTransitionCoordinator {
               if (current()) {
                 UIUtils.applySync((): void => { transition.finishRouteContext() })
               }
+              restoreReturnAvoidance()
             },
           )
           if (!handoffStarted) {
             UIUtils.applySync((): void => { transition.markPopSettled(true) })
+            restoreReturnAvoidance()
           }
         } else {
           UIUtils.applySync((): void => { transition.markPopSettled(success) })
+          restoreReturnAvoidance()
         }
       },
     }

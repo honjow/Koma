@@ -15,6 +15,7 @@ export struct KomaSearchField {
   @Param useSystemMaterial: boolean = false
   @Event change: (value: string) => void = (_value: string) => {}
   @Event submit: (value: string) => void = (_value: string) => {}
+  @Event focusChange: (fieldId: string, focused: boolean) => void = (_fieldId: string, _focused: boolean) => {}
   private fieldId: string = `komaSearchField-${komaSearchFieldSeq++}`
 
   aboutToAppear(): void {
@@ -42,6 +43,8 @@ export struct KomaSearchField {
     if (this.useSystemMaterial && deviceInfo.apiAvailable('26.0.0')) {
       Search({ value: this.fieldText, placeholder: this.placeholder })
         .id(this.fieldId)
+        .onFocus((): void => { this.focusChange(this.fieldId, true) })
+        .onBlur((): void => { this.focusChange(this.fieldId, false) })
         .width('100%')
         .height(ThemeConstants.INPUT_HEIGHT)
         .placeholderColor(ThemeConstants.TEXT_SECONDARY)
@@ -60,6 +63,8 @@ export struct KomaSearchField {
     } else {
       Search({ value: this.fieldText, placeholder: this.placeholder })
         .id(this.fieldId)
+        .onFocus((): void => { this.focusChange(this.fieldId, true) })
+        .onBlur((): void => { this.focusChange(this.fieldId, false) })
         .width('100%')
         .height(ThemeConstants.INPUT_HEIGHT)
         .placeholderColor(ThemeConstants.TEXT_SECONDARY)

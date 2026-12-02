@@ -15151,6 +15151,40 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "source-search-ime-return-focus-comparison-20261202",
+      "at": "2026-12-02T23:41:00+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "201 对照有焦点和无焦点的返场",
+      "detail": "候选 6cb7c238 的一镜到底与封面展开各录两条完整进返场。MangaDex 简体中文、Yotsuba、《恋人手中四叶草》同一张卡片。入场前和返场落定后读取原生 Search 节点的实际焦点及键盘窗口。有焦点组均恢复焦点并在动画中升起键盘，无焦点组全程未弹键盘且落定时保持失焦。四条路径都有卡片返场，查询与卡片结果文字边界 [42,1124][411,1187] 一致。",
+      "evidence": [
+        ".hvigor/outputs/source-search-keyboard-return-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/focus-seamless",
+        ".hvigor/outputs/source-search-keyboard-return-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/focus-cover"
+      ]
+    },
+    {
+      "id": "source-search-ime-return-trial-verified-20261202",
+      "at": "2026-12-02T23:30:26+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "201 验证两种自定义返场恢复搜索键盘",
+      "detail": "同一设备、MangaDex 简体中文页内搜索 Yotsuba，同一张结果卡《恋人手中四叶草》。现版 7c406898 回到结果后保持键盘收起。候选 6cb7c238 的一镜到底、封面展开都回到原搜索框并在返场中升起系统键盘，卡片平顺落回原位。系统键盘的启动状态比自定义返场回调晚 69 和 66 毫秒。进详情前主动收键盘的两条回程均没有重新弹键盘。基于实机画面保留候选代码。",
+      "evidence": [
+        ".hvigor/outputs/source-search-keyboard-return-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/source-grid/stable-roundtrip/return-full-screen-5x.gif",
+        ".hvigor/outputs/source-search-keyboard-return-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/source-grid/trial-roundtrip/return-full-screen-5x.gif",
+        ".hvigor/outputs/source-search-keyboard-return-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/cover-expand/trial-roundtrip/return-full-screen-5x.gif"
+      ]
+    },
+    {
+      "id": "source-search-ime-return-trial-built-20261202",
+      "at": "2026-12-02T23:00:41+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "返场恢复键盘试验包已构建，等待真机",
+      "detail": "进详情前开着键盘的书源页内搜索，返场以原搜索框为焦点目标。签名候选 6cb7c238 已构建。197 和 237 均有进行中的超分对照，尚未安装或评定返场观感。试验代码暂存为本地产物，工作区沿用已验收提交 7c406898。",
+      "evidence": ".hvigor/outputs/source-search-keyboard-return-20261202/build-trial-final.log"
+    },
+    {
       "id": "source-search-ime-197-same-onset-20261202",
       "at": "2026-12-02T22:21:46+08:00",
       "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",

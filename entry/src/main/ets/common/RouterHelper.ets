@@ -23,6 +23,7 @@ import { komaDialogMaterial } from '../theme/KomaPopupOptions'
 export interface MangaDetailRouteParam {
   /** 本次卡片导航的运行时身份；不属于作品信息或持久化数据。 */
   transitionToken?: number
+  returnSearchFocus?: MangaDetailSearchReturn
   mangaId: string
   sourceId?: string
   /** Persisted display name used only to explain a missing source on the detail route. */
@@ -30,6 +31,11 @@ export interface MangaDetailRouteParam {
   initialManga?: SourceManga
   mihonImportId?: string
   chrome?: MangaDetailRouteChromeState
+}
+
+export interface MangaDetailSearchReturn {
+  source: SourceBrowseRouteChromeState
+  fieldId: string
 }
 
 export interface SourceWebSessionRouteParam {

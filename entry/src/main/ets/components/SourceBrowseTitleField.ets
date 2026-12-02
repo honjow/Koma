@@ -54,6 +54,11 @@ export struct SourceBrowseTitleField {
         showSearchButton: true,
         searchButtonText: s('tab_search'),
         useSystemMaterial: true,
+        focusChange: (fieldId: string, focused: boolean): void => {
+          if (focused || this.chrome.focusedSearchFieldId === fieldId) {
+            this.chrome.focusedSearchFieldId = focused ? fieldId : ''
+          }
+        },
         change: (value: string) => {
           this.fieldText = value
           this.chrome.updateQuery(value)

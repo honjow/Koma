@@ -54,6 +54,7 @@ export class SourceBrowseRouteChromeState {
   @Trace query: string = ''
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
+  focusedSearchFieldId: string = ''
 
   constructor(sourceName: string = '', sourceId: string = '') {
     this.sourceName = sourceName

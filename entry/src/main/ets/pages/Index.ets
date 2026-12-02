@@ -161,6 +161,7 @@ import { RouteName, TabIndex, tabLabel } from '../common/Constants'
 import { MangaDetailTitleAction, MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
 import {
   MangaDetailRouteParam,
+  MangaDetailSearchReturn,
   MangaWebRouteParam,
   RouterHelper,
   SearchRouteParam,
@@ -4417,7 +4418,13 @@ struct Index {
           RouterHelper.pushSourceSearch({ source: source })
         },
         onMangaTap: (manga: SourceManga) => {
-          RouterHelper.pushMangaDetail({ mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga })
+          const fieldId = param.chrome.focusedSearchFieldId
+          const returnSearchFocus: MangaDetailSearchReturn | undefined = this.detailTransition.keyboardDismissalDeferred &&
+            this.detailTransition.pendingToken() !== undefined && fieldId.length > 0
+            ? { source: param.chrome, fieldId } : undefined
+          RouterHelper.pushMangaDetail({
+            mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga, returnSearchFocus,
+          })
         },
       })
     }
