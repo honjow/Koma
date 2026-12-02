@@ -106,7 +106,8 @@ import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../c
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
 import { buildResumeMiniBarContent, ResumeMiniBarContentParams } from '../components/LibraryResumeMiniBar'
-import { KomaModalContent, KomaModalScaffold, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
+import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
+import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { KomaMenuController, KomaMenuAction, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
@@ -344,25 +345,6 @@ interface SettingsModalDestination {
   scroller: Scroller
 }
 
-interface SettingsModalMotion {
-  from: NavPathInfo
-  to: NavPathInfo
-  pushing: boolean
-}
-
-class SettingsModalLayoutFrame extends FrameCallback {
-  private readonly onLayout: () => void
-
-  constructor(onLayout: () => void) {
-    super()
-    this.onLayout = onLayout
-  }
-
-  onIdle(): void {
-    this.onLayout()
-  }
-}
-
 class IndexFrameCallback extends FrameCallback {
   private readonly publish: () => void
   constructor(publish: () => void) {
@@ -415,10 +397,11 @@ struct Index {
   @Local private rootNavigation: RootNavigationState = new RootNavigationState()
   private lastRootBackAt: number | undefined = undefined
   @Local private settingsModalShown: boolean = false
-  private settingsModalStack: NavPathStack = new NavPathStack()
-  @Local private settingsModalTop?: NavPathInfo = undefined
-  @Local private settingsModalMotion?: SettingsModalMotion = undefined
-  @Local private settingsModalProgress: number = 1
+  @Local private settingsModalNavigation: KomaModalNavigation = new KomaModalNavigation()
+
+  private get settingsModalStack(): NavPathStack {
+    return this.settingsModalNavigation.stack
+  }
   private afterSettingsModalDismiss?: () => void
   @Local private settingsModalDestination?: SettingsModalDestination = undefined
   @Local private importMenuShown: boolean = false
@@ -3686,25 +3669,8 @@ struct Index {
     // scroll position through resizes and deeper navigation until dismissal.
     if (fromHome && usesWideSettingsHome(this.layoutSafeArea.windowWidthVp)) {
       if (this.settingsModalDestination !== undefined) return
-      const modalStack = new NavPathStack()
-      modalStack.setInterception({
-        interception: (from: NavPathInfo | NavBar, to: NavPathInfo | NavBar, _stack: NavPathStack,
-          operation: NavigationOperation, animated: boolean): void => {
-          if (from === 'navBar' || to === 'navBar' || !animated) {
-            this.settingsModalTop = to === 'navBar' ? undefined : to
-            this.settingsModalMotion = undefined
-            return
-          }
-          // Set the initial positions before the framework creates the new route.
-          this.settingsModalProgress = 0
-          this.settingsModalMotion = { from, to, pushing: operation === NavigationOperation.PUSH }
-        },
-      })
-      this.settingsModalStack = modalStack
       this.settingsModalDestination = { name, param, scroller: scroller ?? new Scroller() }
-      const home: NavPathInfo = { name: SETTINGS_MODAL_HOME, param: this.settingsModalDestination }
-      this.settingsModalTop = home
-      this.settingsModalStack.pushPath(home, false)
+      this.settingsModalNavigation.open({ name: SETTINGS_MODAL_HOME, param: this.settingsModalDestination })
       this.appPathStack.pushPath({ name: SETTINGS_MODAL_ROUTE }, false)
     } else {
       stack.pushPath({ name, param })
@@ -4934,50 +4900,7 @@ struct Index {
   }
 
   private settingsModalOffset(name: string, param?: Object): string {
-    const motion = this.settingsModalMotion
-    if (motion !== undefined) {
-      const direction: number = motion.pushing ? 1 : -1
-      if (motion.from.name === name && motion.from.param === param) {
-        return `${-direction * this.settingsModalProgress * 100}%`
-      }
-      if (motion.to.name === name && motion.to.param === param) {
-        return `${direction * (1 - this.settingsModalProgress) * 100}%`
-      }
-    }
-    // Navigation may reveal a cached parent before the pop's reactive updates are painted.
-    // Park every covered destination at the left edge even between transitions.
-    return this.settingsModalTop?.name === name && this.settingsModalTop.param === param ? '0%' : '-100%'
-  }
-
-  private settingsModalTransition(from: NavContentInfo, to: NavContentInfo): NavigationAnimatedTransition | undefined {
-    if (from.index < 0 || to.index < 0) return undefined
-    const motion = this.settingsModalMotion
-    if (motion === undefined) return undefined
-    const ui = this.getUIContext()
-    return {
-      transition: (proxy: NavigationTransitionProxy): void => {
-        // Let the incoming destination lay out at the viewport edge before
-        // animating both pages through adjacent, non-overlapping positions.
-        ui.postFrameCallback(new SettingsModalLayoutFrame((): void => {
-          if (this.settingsModalMotion !== motion) {
-            proxy.finishTransition()
-            return
-          }
-          ui.animateTo({ duration: 300, curve: Curve.FastOutSlowIn,
-            onFinish: (): void => { proxy.finishTransition() } },
-            (): void => { this.settingsModalProgress = 1 })
-        }))
-      },
-      onTransitionEnd: (): void => {
-        if (this.settingsModalMotion === motion) {
-          const paths = this.settingsModalStack.getAllPathName()
-          const top = paths.length - 1
-          this.settingsModalTop = top < 0 ? undefined :
-            { name: paths[top], param: this.settingsModalStack.getParamByIndex(top) }
-          this.settingsModalMotion = undefined
-        }
-      },
-    }
+    return this.settingsModalNavigation.offset(name, param)
   }
 
   private settingsDestinationTitleMode(inModal: boolean): HdsNavDestinationTitleMode {
@@ -5366,21 +5289,10 @@ struct Index {
 
   @Builder
   private SettingsModalContent() {
-    KomaModalScaffold({ contentOwnsNavigation: true }) {
-      Column() {
-        HdsNavigation(this.settingsModalStack) {}
-          .hideNavBar(true)
-          .navDestination(this.ModalSettingsDestination)
-          .customNavContentTransition((from: NavContentInfo, to: NavContentInfo): NavigationAnimatedTransition | undefined =>
-            this.settingsModalTransition(from, to))
-          .mode(NavigationMode.Stack)
-          .expandSafeArea([], [])
-          .width('100%')
-          .height('100%')
-      }
-      .width('100%')
-      .height('100%')
-    }
+    KomaModalNavigationScaffold({
+      navigation: this.settingsModalNavigation,
+      destination: this.ModalSettingsDestination.bind(this),
+    })
   }
 
   private backWithinSettingsModal(): void {
@@ -5415,9 +5327,7 @@ struct Index {
     return komaSheetOptions({
       onDisappear: (): void => {
         this.settingsModalDestination = undefined
-        this.settingsModalStack = new NavPathStack()
-        this.settingsModalTop = undefined
-        this.settingsModalMotion = undefined
+        this.settingsModalNavigation.reset()
         const paths = this.appPathStack.getAllPathName()
         if (paths[paths.length - 1] === SETTINGS_MODAL_ROUTE) this.appPathStack.pop(false)
         const action = this.afterSettingsModalDismiss

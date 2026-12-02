@@ -1,6 +1,11 @@
 // Ported from the current NextE release-history implementation; native Koma tokens only.
+export interface ReleaseNotesEntry {
+  tagName: string
+  body: string
+}
+
 /** A published application release that can be shown in the release-notes browser. */
-export class AppRelease {
+export class AppRelease implements ReleaseNotesEntry {
   tagName: string = ''
   body: string = ''
   htmlUrl: string = ''

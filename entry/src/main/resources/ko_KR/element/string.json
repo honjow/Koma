@@ -7033,6 +7033,18 @@
       "value": "업데이트가 필요합니다."
     },
     {
+      "name": "source_pkg_changelog",
+      "value": "업데이트 내역"
+    },
+    {
+      "name": "source_pkg_changelog_failed",
+      "value": "업데이트 내역을 불러올 수 없습니다"
+    },
+    {
+      "name": "source_pkg_changelog_empty",
+      "value": "이번 업데이트의 내역이 없습니다"
+    },
+    {
       "name": "source_pkg_installed_heading",
       "value": "설치된 소스"
     },

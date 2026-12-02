@@ -143,6 +143,50 @@
       ]
     },
     {
+      "id": "SOURCE_PACKAGE_CHANGELOG",
+      "number": 421,
+      "title": "书源更新日志按需查看",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 书源管理与书源发布",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本会话提出在查看可更新的书源时在线获取更新日志，并要求继续处理。",
+      "registeredAt": "2026-12-03T02:46:01+08:00",
+      "updatedAt": "2026-12-03T04:31:37+08:00",
+      "status": "197 已验证日志转场与原位返回，花火两条日志已上线",
+      "result": "「更新日志」在书源详情半模态内推入独立页面，沿用设置的转场和关于页的版本切换组件。197 用正式订阅验证未安装和已安装的花火漫画，连续录像确认标题和正文一起移动、系统返回及标题栏返回均原位恢复，关闭按钮退回书源列表。103 此前验证了 0.1.6 到 0.1.7 的更新流程、失败重试和缓存复用，确认了哈希任务转移原缓冲区造成的解析失败已修复。两台设备本次所装的花火测试书源均已移除。",
+      "remaining": "支持日志的 App 仍为本地候选，尚待随 App 发版交付。",
+      "evidence": [
+        ".hvigor/outputs/source-changelog-transition-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-changelog-transition/06-baseline-roundtrip/koma-source-log-06-baseline-roundtrip-1796242223596459000.mp4",
+        ".hvigor/outputs/source-changelog-transition-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-changelog-transition/16-bound-available-roundtrip/koma-source-log-16-bound-available-roundtrip-1796242695351896000.mp4",
+        ".hvigor/outputs/source-changelog-transition-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-changelog-transition/25-bound-installed-roundtrip/koma-source-log-25-bound-installed-roundtrip-1796242833548729000.mp4",
+        ".hvigor/outputs/source-changelog-transition-20261203/installed-scroll-comparison.json",
+        ".hvigor/outputs/source-changelog-transition-20261203/koma-source-log-transition-final-signed.hap",
+        ".hvigor/outputs/source-changelog-transition-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/settings-modal/04-settings-roundtrip/koma-source-log-04-settings-roundtrip-1796243426365606000.mp4",
+        ".hvigor/outputs/source-changelog-20261203/build-candidate.log",
+        ".hvigor/outputs/source-changelog-20261203/koma-source-changelog-signed.hap",
+        ".hvigor/outputs/source-changelog-20261203/build-single-entry.log",
+        ".hvigor/outputs/source-changelog-20261203/koma-source-changelog-single-entry-signed.hap",
+        ".hvigor/outputs/source-changelog-20261203/on-demand-check.log",
+        ".hvigor/outputs/source-changelog-20261203/publisher-to-app.log",
+        ".hvigor/outputs/source-changelog-20261203/build-103-about-pager.log",
+        ".hvigor/outputs/source-changelog-20261203/koma-changelog-103-about-pager-signed.hap",
+        ".hvigor/outputs/source-changelog-20261203/device103-http.log",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/13-retry-and-scroll/retry-success.png",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/33-hanabi-update-logs/update-logs.png",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/43-pager-hanabi-latest/latest.png",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/45-pager-hanabi-tab/tab-selected.png",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/46-pager-body-swipe/latest-after-swipe.png",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/56-pager-fixture-reopen/reopened.json",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/62-pager-restored-repositories/restored.json",
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/64-pager-power-restored/run-metadata.json",
+        ".hvigor/outputs/source-changelog-20261203/official-log-verification.json",
+        "[external project]",
+        "[external project]"
+      ]
+    },
+    {
       "id": "PINNED_SOURCE_SEARCH_ORDER",
       "number": 420,
       "title": "置顶书源手动排序及搜索优先",
@@ -15415,6 +15459,71 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-package-changelog-settings-regression-103-20261203",
+      "at": "2026-12-03T04:31:37+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "validation",
+      "title": "103 复测共用的宽屏设置转场",
+      "detail": "同一签名候选从设置进入外观，再进入应用图标。连续帧确认标题与正文一起横移，系统返回到外观的原位置。未改变图标和其他偏好，回到书架后已读回原休眠和超时设置并释租。",
+      "evidence": ".hvigor/outputs/source-changelog-transition-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/settings-modal/04-settings-roundtrip/koma-source-log-04-settings-roundtrip-1796243426365606000.mp4"
+    },
+    {
+      "id": "source-package-changelog-sheet-transition-197-20261203",
+      "at": "2026-12-03T04:25:35+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "validation",
+      "title": "197 对照验证书源日志独立导航与原位返回",
+      "detail": "旧包 c2eeb1f8e21c 的录像复现直接切页。签名候选 d8fb89c8650c 让详情和日志共用设置半模态的导航。正式订阅里未安装花火从日志以系统返回，入口中心仍为 (208, 2331)。装入花火 0.1.7 后滚动详情，点日志再点原生返回，源信息比初始位置上移 1050px，往返后更新日志仍在 y=2220，正文相同裁区逐像素一致。录像确认两次横移，回到同一行可再进，v0.1.6 和 v0.1.7 可切换，关闭返回已安装列表。已移除本轮安装的样本，设备回到书架，熄屏设置和休眠状态已恢复，租约已释放。",
+      "evidence": [
+        ".hvigor/outputs/source-changelog-transition-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-changelog-transition/25-bound-installed-roundtrip/koma-source-log-25-bound-installed-roundtrip-1796242833548729000.mp4",
+        ".hvigor/outputs/source-changelog-transition-20261203/installed-scroll-comparison.json",
+        ".hvigor/outputs/source-changelog-transition-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-changelog-transition/39-verify-restoration/run-metadata.json"
+      ]
+    },
+    {
+      "id": "source-package-changelog-official-readback-20261203",
+      "at": "2026-12-03T03:46:10+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "validation",
+      "title": "正式订阅已读回花火两条日志",
+      "detail": "独立源库 d038856c 的构建与发布成功，最新发行切换为 source-library-a。直接访问用户订阅地址读回 379 个条目，只有花火提供两条日志。附件 SHA-256 与索引一致，花火 0.1.7 安装包下载与校验通过，前后 379 个条目的版本、安装包名、包检验值与图标引用一致。维护规范已在独立源库 master。",
+      "evidence": ".hvigor/outputs/source-changelog-20261203/official-log-verification.json"
+    },
+    {
+      "id": "source-package-changelog-publication-20261203",
+      "at": "2026-12-03T03:35:22+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "implementation",
+      "title": "补花火两条日志并将维护规范推送到独立源库",
+      "detail": "用户从本地最新 App 编译后，正式索引 379 个条目均无日志引用。按用户后续限定，只补花火 0.1.6 和 0.1.7 两条，补充正式源库制作规范及增量发布接线。独立源库提交 d038856c 基于远端 master，原本地开发分支、暂存和其余源文件未改。当前等待 CI 发布后读回。",
+      "evidence": "[external project]"
+    },
+    {
+      "id": "source-package-changelog-about-pager-103-20261203",
+      "at": "2026-12-03T03:25:22+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "validation",
+      "title": "103 验证关于页版本切换和书源日志请求",
+      "detail": "空闲 103 实测初版已收到 HTTP 200，校验任务转移原缓冲区后仍报加载失败。让校验使用副本后，首次 503 的样本可重试成功。花火真实公开 0.1.6 和 0.1.7 已经通过同一临时订阅安装及升级。按用户反馈将正文接到关于页现有版本切换组件，最终签名候选 c2eeb1f8e21c 在已安装最新花火打开 v0.1.7，点 v0.1.6 并横滑返回。未安装样本在最终候选中再次复核首次 503、重试成功、返回和缓存命中。正式订阅恢复原启用状态，临时订阅、花火测试包及服务已清理，保留最终候选。",
+      "evidence": ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/43-pager-hanabi-latest/latest.png"
+    },
+    {
+      "id": "source-package-changelog-single-entry-20261203",
+      "at": "2026-12-03T03:03:41+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "implementation",
+      "title": "书源详情加入单独的更新日志入口",
+      "detail": "已安装、可更新和未安装的详情共用入口。仅点击后从订阅读取，按版本展示，支持原地返回。已核对未点击零请求、重复开直接读已校验缓存、并发共享、校验失败后重试，以及真实发布端输出的花火样本；签名构建通过。订阅附件尚未公开发布，普通真机界面尚未回验。"
+    },
+    {
+      "id": "source-package-changelog-candidate-20261203",
+      "at": "2026-12-03T02:46:01+08:00",
+      "itemId": "SOURCE_PACKAGE_CHANGELOG",
+      "kind": "implementation",
+      "title": "为可更新书源提供按版本的日志",
+      "detail": "新日志先上传并校验，随后写入索引。保持与可安装版本、订阅地址绑定；App 只在详情打开时读取。本地对照验证与构建通过，尚未执行公开发布、真机回验。"
+    },
     {
       "id": "modern-shelf-solid-chip-contrast-201-20261203",
       "at": "2026-12-03T02:42:50+08:00",

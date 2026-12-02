@@ -64,6 +64,28 @@ export interface SourceIndexEntry {
   icon: string
   iconUri?: string
   minAppVersion: string
+  changelog?: SourceIndexChangelog
+}
+
+export interface SourceIndexChangelog {
+  path: string
+  sha256: string
+  latestVersion: string
+}
+
+export function isSourceChangelogVersion(value: string): boolean {
+  return /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/.test(value)
+}
+
+function parseSourceIndexChangelog(raw: Object | undefined): SourceIndexChangelog | undefined {
+  if (raw === undefined || raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, Object>
+  const sha256 = safeSha256(record['sha256'])
+  const path = safeString(record['path'])
+  const latestVersion = safeString(record['latestVersion'])
+  if (sha256.length === 0 || path !== 'source-changelogs-' + sha256 + '.json' ||
+    !isSourceChangelogVersion(latestVersion)) return undefined
+  return { path, sha256, latestVersion }
 }
 
 export function normalizeSourceIndexPath(value: string): string | undefined {
@@ -326,6 +348,7 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
     sha256: safeSha256(record['sha256']),
     icon: safeString(record['icon']),
     minAppVersion,
+    changelog: parseSourceIndexChangelog(record['changelog']),
   }
 }
 
@@ -348,6 +371,7 @@ export function entryWithCachedIcon(entry: SourceIndexEntry, iconUri: string): S
     icon: entry.icon,
     iconUri,
     minAppVersion: entry.minAppVersion,
+    changelog: entry.changelog,
   }
 }
 

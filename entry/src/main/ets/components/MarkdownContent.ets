@@ -260,10 +260,23 @@ function MarkdownBlockView(block: MarkdownBlock, onLinkClick: (url: string) => v
 @ComponentV2
 export struct MarkdownContent {
   @Param markdown: string = ''
+  @Param plainTextBullets: boolean = false
   @Event onLinkClick: (url: string) => void = (_url: string) => {}
 
   private blocks(): MarkdownBlock[] {
-    return MarkdownDocument.parse(this.markdown)
+    if (!this.plainTextBullets) return MarkdownDocument.parse(this.markdown)
+    // Subscription notes use the same list layout with literal text spans.
+    return this.markdown.split('\n').map((line: string, index: number): MarkdownBlock => {
+      const span = new MarkdownInline()
+      span.key = 'text'
+      span.text = line
+      const block = new MarkdownBlock()
+      block.key = String(index)
+      block.kind = MARKDOWN_BLOCK_BULLET
+      block.prefix = '•'
+      block.segments = [span]
+      return block
+    })
   }
 
   build() {

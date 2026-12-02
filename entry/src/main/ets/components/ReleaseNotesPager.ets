@@ -1,5 +1,5 @@
 // Ported from the current NextE release-history implementation; native Koma tokens only.
-import { AppRelease } from '../model/AppRelease'
+import { ReleaseNotesEntry } from '../model/AppRelease'
 import { TabItem } from '../model/TabItem'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { MarkdownContent } from './MarkdownContent'
@@ -335,9 +335,11 @@ struct ReleaseNotesVersionTrack {
  */
 @ComponentV2
 export struct ReleaseNotesPager {
-  @Param releases: AppRelease[] = []
+  @Param releases: ReleaseNotesEntry[] = []
   @Param initialIndex: number = 0
   @Param emptyText: string = ''
+  @Param plainTextBullets: boolean = false
+  @Param contentMaxHeight: Length = RELEASE_NOTES_DIALOG_CONTENT_MAX_HEIGHT
   @Require @Param focusRailImage: Resource
   @Event onReleaseChanged: (index: number) => void = (_index: number) => {}
   @Event onLinkClick: (url: string) => void = (_url: string) => {}
@@ -379,7 +381,7 @@ export struct ReleaseNotesPager {
     return this.clampedIndex(this.releases.length - 1 - displayIndex)
   }
 
-  private releaseAtDisplayIndex(displayIndex: number): AppRelease {
+  private releaseAtDisplayIndex(displayIndex: number): ReleaseNotesEntry {
     return this.releases[this.sourceIndexForDisplayIndex(displayIndex)]
   }
 
@@ -401,7 +403,7 @@ export struct ReleaseNotesPager {
   private makeDisplayTabs(): TabItem[] {
     const tabs: TabItem[] = []
     for (let index: number = 0; index < this.releases.length; index++) {
-      const release: AppRelease = this.releaseAtDisplayIndex(index)
+      const release: ReleaseNotesEntry = this.releaseAtDisplayIndex(index)
       tabs.push(new TabItem(release.tagName, release.tagName))
     }
     return tabs
@@ -452,12 +454,13 @@ export struct ReleaseNotesPager {
   }
 
   @Builder
-  private ReleasePage(release: AppRelease) {
+  private ReleasePage(release: ReleaseNotesEntry) {
     Stack({ alignContent: Alignment.TopStart }) {
       Scroll() {
         Column() {
           MarkdownContent({
             markdown: release.body.length > 0 ? release.body : this.emptyText,
+            plainTextBullets: this.plainTextBullets && release.body.length > 0,
             onLinkClick: (url: string) => {
               this.onLinkClick(url)
             },
@@ -494,10 +497,10 @@ export struct ReleaseNotesPager {
         Swiper(this.controller) {
           ForEach(
             this.releases,
-            (_release: AppRelease, index: number) => {
+            (_release: ReleaseNotesEntry, index: number) => {
               this.ReleasePage(this.releaseAtDisplayIndex(index))
             },
-            (_release: AppRelease, index: number) => this.releaseAtDisplayIndex(index).tagName,
+            (_release: ReleaseNotesEntry, index: number) => this.releaseAtDisplayIndex(index).tagName,
           )
         }
         .index(this.activeIndex)
@@ -536,7 +539,7 @@ export struct ReleaseNotesPager {
       }
       .width('100%')
       .height('100%')
-      .constraintSize({ maxHeight: RELEASE_NOTES_DIALOG_CONTENT_MAX_HEIGHT })
+      .constraintSize({ maxHeight: this.contentMaxHeight })
     }
   }
 }

@@ -7033,6 +7033,18 @@
       "value": "更新あり"
     },
     {
+      "name": "source_pkg_changelog",
+      "value": "更新履歴"
+    },
+    {
+      "name": "source_pkg_changelog_failed",
+      "value": "更新履歴を読み込めませんでした"
+    },
+    {
+      "name": "source_pkg_changelog_empty",
+      "value": "この更新の履歴はありません"
+    },
+    {
       "name": "source_pkg_installed_heading",
       "value": "インストール済みソース"
     },
