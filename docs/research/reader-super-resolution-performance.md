@@ -1,8 +1,23 @@
 # Koma 非系统漫画超分的速度与画质
 
-2026-12-02 在 197（ALN-AL80）和 237（VDE-AL00，展开）实测。**漫画阅读优先使用 waifu2x Art + NNRT。ESPCN x2 + NNRT 继续作为内部速度参照。** 两机上 ESPCN 处理约 100 万输入像素的原生推理为 0.29–0.34 秒，Art 为 0.82–1.14 秒。截图同名的三款 Real-CUGAN 在目前的 Vulkan 路径上明显较慢。
+2026-12-02 至 12-03 在 197（ALN-AL80）和 237（VDE-AL00，展开）实测。**漫画阅读优先使用 waifu2x Art + NNRT。ESPCN x2 + NNRT 继续作为内部速度参照。** 两机上 ESPCN 处理约 100 万输入像素的原生推理为 0.29–0.34 秒，Art 为 0.82–1.14 秒。截图同名的三款 Real-CUGAN 在目前的 Vulkan 路径上明显较慢。新增 GPU 实验中，Anime4K CNN M 在相同输出尺寸下让这两台手机的增强首屏比当前 Art 分别早 642 / 906 ms 出现，仍有画质取舍。
 
-## 普通阅读时要等多久
+## 12 月 3 日补测，从点击续读到增强图显示
+
+两台手机均使用 100% 原图、2× 输出，原图缓存已就绪。197 从书架直接续读《坐擁星球》第 1 页，237 从详情续读《魔女單身300年！》第 2 页。每机每种实现各三次，每次重启进程、清空实验专用增强图目录。计时从测试驱动发出“继续阅读”点击开始，到当前页图片组件回报呈现成功、阅读器确认为增强图为止。先出现的原图单独记录。以前的 `visible_state` 是交互停稳三秒后的状态采样，只能确认最终显示内容。[24 次逐次读数、尺寸和 JPEG 指纹](reader-super-resolution-reader-wait.csv)
+
+| 测试机 | 优化前 Art | 当前 Art | 同画质少等 | Anime4K S 实验版 | Anime4K M 实验版 | M 比当前 Art 少等 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 197，970×758 → 1940×1516 | 1491 ms | 1345 ms | 146 ms（9.8%） | 682 ms | 703 ms | 642 ms（47.7%） |
+| 237，850×1200 → 1700×2400 | 2303 ms | 2092 ms | 211 ms（9.2%） | 1129 ms | 1186 ms | 906 ms（43.3%） |
+
+表中为中位数。两组 Art 复用当前宿主、同一数据库版本、原图和 JPEG 设置。基线装入 `85cf4f3f^` 的模型准备、校验、处理代码与 `640f310` 原生内核，当前组装入 `85cf4f3f` 的对应代码与 `f12fdac` 内核。两台的测量顺序相反。同一设备上，两组 Art 生成的当前页 JPEG 逐字节相同。冷页处理期间模型加载中位数由 180 / 194 ms 降至 0 ms，原生推理由 593 / 1003 ms 变为 588 / 967 ms。点击到原图可读分别由 439 / 813 ms 变为 459 / 863 ms。
+
+另按相同页面比较后续预取的整页处理，在每页各三次的中位数上，197 有三页缩短 12–63 ms、一页增加 32 ms，237 有四页缩短 40–153 ms、一页持平。这些是后台文件就绪时间。三次重复覆盖了两个入口，无法据此推算持续快速翻页或更多机型的体验。
+
+Anime4K 实验沿用同一读图、队列、编码和显示路径，测试宿主在独立缓存中用 GPU 着色器替换 Art 的计算。两机都先跑完 Art 组，再分别测试 S、M，各运行三次；三次之间重启应用，驱动编译缓存可能保留。S 第一次进入的增强图显示用时分别为 927 / 1215 ms，M 为 1163 / 1582 ms，首次着色器初始化的一部分会落在用户等待期间。每页实际生成文件，使用相同的 JPEG 质量 98。实验仍经过现有宿主的 Art 权重准备；正式模型菜单沿用原有选择。GPU 结果与 Art 图像不同。
+
+## 普通阅读时输入比例的影响
 
 在正式签名的 release 宿主中，从书架进入现有作品，开启作品级 Art 超分。通过宿主日志核对模型、后端、同一页的身份、生成文件的尺寸及读图组件完成显示的事件。表内“整页”从服务开始处理到文件就绪，未计入下载和 UI 绘制。
 
@@ -60,14 +75,29 @@
 | 黑白页 PSNR，dB | 33.81 | 未测 | 27.67 | 23.17 |
 | 彩页热推理，秒 | 1.08–1.14 | 0.69–0.73 | 0.53–0.55 | 0.50–0.55 |
 
+## 在鸿蒙真机上复测开源 Anime4K
+
+用上游 v3.2 的 2× CNN 着色器在两机的 OpenGL ES 3 工作线程处理同一批静态漫画。输入、输出、JPEG 质量与上文 Art 对照一致。卷积中间纹理用 RGBA16F。输出固定为不透明，两个样本均为不透明页。197 上读到的 GPU 为 Maleoon 910，237 为 Maleoon 920。每个模型每页连续执行三遍，各遍均上传输入、执行全部着色器并同步读回 2× 像素。同档两机导出的 JPEG 指纹一致。[上游模型源码](https://github.com/bloc97/Anime4K/tree/7684e9586f8dcc738af08a1cdceb024cc184f426/glsl/Upscale) · [两机逐次耗时、质量与输出指纹](reader-super-resolution-anime4k.csv)
+
+| 实现 | 197 热处理 | 237 热处理 | 彩页 PSNR | 黑白细线页 PSNR |
+| --- | ---: | ---: | ---: | ---: |
+| Anime4K CNN S | 18–21 ms | 17–20 ms | 33.81 dB | 32.10 dB |
+| Anime4K CNN M | 28–34 ms | 26–29 ms | 34.22 dB | 32.81 dB |
+| Anime4K CNN L | 60–77 ms | 44–54 ms | 34.07 dB | 32.66 dB |
+| waifu2x Art NNRT | 见上文实际阅读对照 | 见上文实际阅读对照 | 34.79 dB | 33.81 dB |
+
+热处理取两张图第 2、3 遍的范围，计入 GPU 读回，解码、EGL 初始化、JPEG 编码与 UI 呈现另计。首次准备 S / M / L 的实测在 197 分别为 416 / 503 / 770 ms，237 为 240 / 377 / 600 ms。同一测试进程中换到第二张图，再次创建上下文和程序要 3–8 ms。不同应用进程、驱动缓存及首次着色器编译会影响这个数字。
+
+在这两页上，M 比 S 更接近高分辨率原页，L 增加计算量后两项分数均略低于 M。与内部 ESPCN 相比，M 在彩页上更高（34.22 对 33.94 dB），在黑白细线页上更低（32.81 对 33.70 dB）。两页都以 Art 最接近参照原图。面向可选快速档优先评估 M；已有实测覆盖不透明图和两款 GPU，连续滚动时的取消、长期显存占用、功耗与其他设备回退仍需验证。
+
 ## 可借鉴的开源实现
 
 | 项目 | 已核对的实现与适用位置 |
 | --- | --- |
-| 鸿蒙 Kazumi，feat-ohos 分支 | 仓库带有 Anime4K 等着色器及预设加载逻辑，适合参考显示阶段的低延迟增强。它面向视频，移入静态漫画页还需验证图像渲染接口、中文字和网点质量。在 Koma 上的速度未测。[着色器](https://github.com/ErBWs/Kazumi/tree/feat-ohos/assets/shaders) · [加载服务](https://github.com/ErBWs/Kazumi/blob/feat-ohos/lib/services/shaders/shader_asset_service.dart) · [Anime4K 上游](https://github.com/bloc97/Anime4K) |
+| 鸿蒙 Kazumi，feat-ohos 分支 | 仓库带有 Anime4K 等着色器及预设加载逻辑，面向视频。上文在 Koma 独立适配上游静态着色器并完成测量。没有测 Kazumi 应用本身的速度。[着色器](https://github.com/ErBWs/Kazumi/tree/feat-ohos/assets/shaders) · [加载服务](https://github.com/ErBWs/Kazumi/blob/feat-ohos/lib/services/shaders/shader_asset_service.dart) · [Anime4K 上游](https://github.com/bloc97/Anime4K) |
 | 鸿蒙 Ehviewer_OHOS、轻页 | Ehviewer 公开了 Core Vision 系统超分的调用路径，轻页说明其漫画超分使用系统端侧能力，AI 引擎子模块私有。这两款可参考阅读器处理时机和系统能力接入。[Ehviewer 超分服务](https://github.com/suibianqwe/Ehviewer_OHOS/blob/main/entry/src/main/ets/services/ReaderSuperResolutionService.ets) · [轻页说明](https://github.com/wip3l/qingye-reader#readme) |
 | OpenHarmony-AI-Components / esrgan | 组织页列出 MindSpore Lite 的 ESRGAN、Real-ESRGAN、ESPCN 和 CPU/NPU 后端。本次仓库直读返回 403，尚未核验单页实现、可构建性或两机速度。[组织项目目录](https://gitcode.com/OpenHarmony-AI-Components) |
 | Android StarFlow | 和截图最接近的公开阅读器样本，能追到五组权重及 C++ 推理引擎。这里复测的是对应公开权重在 Koma 后端上的成绩。未识别闭源应用，也没有在鸿蒙上测量 StarFlow 本身。[源码](https://github.com/xujunjiex/StarFlow/tree/master/sr/src/main/cpp/engines) |
 | Android Mihon 图像增强分支 | 提供 Vulkan 和高通 NPU 路线，可参考队列与后端组织。高通 QNN 路线需要相应硬件和运行时。[项目](https://github.com/mhourousha/mihon_img_upscale) |
 
-本轮维持现有公开模型目录。ESPCN 的测速用于估算低计算量模型在这两台设备上的耗时。继续压低首屏等待时，值得单独测“解码到图像首次显示”的延迟，并在一批含小字、斜线、网点的页面上评估着色器方案。公开资料中仍缺少一个在同一台鸿蒙手机上、用同一张原图测得更快的第三方漫画实现。
+现有公开模型目录保持原有选择，ESPCN 继续作为内部参照。截图中的闭源应用缺少可比输入和计时数据，其后端和实际单页速度仍未知。另检查了跳过完全重复的 NNRT 输入块，彩页和黑白页各有 54 个包含上下文的 Art 输入块，同页均没有重复。
