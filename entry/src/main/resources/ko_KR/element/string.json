@@ -11,6 +11,7 @@
     { "name": "backup_decrypting_file", "value": "백업을 복호화하는 중…" },
     { "name": "backup_renaming_file", "value": "백업 이름을 바꾸는 중…" },
     { "name": "backup_deleting_file", "value": "백업을 삭제하는 중…" },
+    { "name": "downloads_rescan_in_progress", "value": "다운로드한 회차를 확인하는 중…" },
     {"name": "downloads_cbz_migration_processing", "value": "다운로드한 챕터를 이전하는 중"},
     {"name": "downloads_convert_cbz_processing", "value": "CBZ로 변환 중"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ 변환 종료"},

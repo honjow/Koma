@@ -2,11 +2,25 @@ import { taskpool } from '@kit.ArkTS'
 import { ComicId } from './ComicModels'
 import {
   OfflineChapterDownloadManifest,
+  OfflineDownloadManifestScan,
+  OfflineDownloadManifestScanTarget,
   OfflineDownloadManifestValidation,
   OfflineDownloadStore,
   OfflineDownloadValidationOptions,
   persistDownloadManifest,
+  scanDownloadManifestObservations,
 } from './OfflineDownloadStore'
+
+@Concurrent
+function scanDownloadManifests(filesDir: string, runtimeKey: string,
+  completed: OfflineDownloadManifestScanTarget[]): OfflineDownloadManifestScan {
+  return scanDownloadManifestObservations(filesDir, runtimeKey, completed)
+}
+
+export async function scanDownloadManifestsAsync(filesDir: string, runtimeKey: string,
+  completed: OfflineDownloadManifestScanTarget[]): Promise<OfflineDownloadManifestScan> {
+  return await taskpool.execute(scanDownloadManifests, filesDir, runtimeKey, completed) as OfflineDownloadManifestScan
+}
 
 @Concurrent
 function writeDownloadManifest(filesDir: string, chapterDir: string,

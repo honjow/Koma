@@ -11,6 +11,7 @@
     { "name": "backup_decrypting_file", "value": "バックアップを復号中…" },
     { "name": "backup_renaming_file", "value": "バックアップ名を変更中…" },
     { "name": "backup_deleting_file", "value": "バックアップを削除中…" },
+    { "name": "downloads_rescan_in_progress", "value": "ダウンロード済みの章を確認中…" },
     {"name": "downloads_cbz_migration_processing", "value": "ダウンロード済みチャプターを移行中"},
     {"name": "downloads_convert_cbz_processing", "value": "CBZ に変換中"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ への変換が終了"},

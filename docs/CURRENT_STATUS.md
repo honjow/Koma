@@ -321,6 +321,27 @@
       ]
     },
     {
+      "id": "DOWNLOAD_RECORD_RECOVERY_MEMORY",
+      "number": 390,
+      "title": "备份显示缺文件的下载，手动恢复记录可能卡死闪退",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 下载队列与备份恢复",
+      "reportedAt": null,
+      "reportedDate": "2026-12-01",
+      "reportedAtSource": "用户报告备份恢复后缺文件的章节仍显示已下载，点开才消失，又转述点「恢复记录」卡死闪退。",
+      "updatedAt": "2026-12-01T23:24:22+08:00",
+      "status": "已修复本地复现的错误状态及扫描期间的内存积累，待真机复测",
+      "result": "备份按设备上实际存在的文件恢复下载状态。缺文件的完成任务可重试，暂停任务按实际页数保留。恢复记录改为后台逐章校验，只回传目录和章节状态。补回原文件后可把原书源章节恢复为已下载。",
+      "remainingActions": ["用反馈环境或同规模真机下载目录复测，核对系统崩溃原因、重扫期间页面响应和作品详情勾选状态。"],
+      "relatedItems": ["BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS", "BACKUP_WORKFLOW_REDESIGN", "DOWNLOAD_PUBLIC_READABLE_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/download-recovery-memory-20261201/regression.log",
+        ".hvigor/outputs/download-recovery-memory-20261201/large-rescan.txt",
+        ".hvigor/outputs/download-recovery-memory-20261201/build.log"
+      ]
+    },
+    {
       "id": "BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS",
       "number": 389,
       "title": "旧下载转 CBZ 时恢复可能失败，失败提示只有通用码",
@@ -14999,6 +15020,15 @@
       "title": "237 同一份备份复现主线程冻结并验证后台预览",
       "detail": "197 正占用租约。237 从设置进入备份列表打开原有 26 MB 未加密备份，原包和两版前台候选触发系统 6 秒无响应。后台候选保留原界面，成功显示 97 部作品、500 条阅读进度，取消回到同一列表，未确认恢复。原包和后台版前八个 PSS 样本峰值分别约 913 / 676 MiB，后台版稍后读到约 864 MiB。主机的 32 MiB gzip 样本读写最大单个显式缓冲均降到 128 KiB，压缩后的还原内容一致。",
       "evidence": ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-settled"
+    },
+    {
+      "id": "download-record-recovery-memory-20261201",
+      "at": "2026-12-01T23:24:22+08:00",
+      "itemId": "DOWNLOAD_RECORD_RECOVERY_MEMORY",
+      "kind": "verification",
+      "title": "核对备份下载记录、后台重扫及其它内存高峰路径",
+      "detail": "主机夹具先复现有清单而无图片仍是已下载。修复后验证缺图、缺清单、暂停、现存文件、补回章节及详情页按书源关联。360 章 28,800 页的主机回放回传 150,738 字节的目录与章节状态，平台 TaskPool 与原生归档接口使用主机测试替身。代码排查还定位了大备份预览与恢复、备份生成、Mihon 导入、本地目录扫描、WebDAV 全量投影、图片插件、翻译图片处理、手动导入书源包八条内存高峰路径。用户设备闪退的具体原因尚无系统证据。",
+      "evidence": ".hvigor/outputs/download-recovery-memory-20261201/large-rescan.txt"
     },
     {
       "id": "settings-leading-icons-expanded-197-20261201",

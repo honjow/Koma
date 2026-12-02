@@ -11,6 +11,7 @@
     { "name": "backup_decrypting_file", "value": "Decrypting backup…" },
     { "name": "backup_renaming_file", "value": "Renaming backup…" },
     { "name": "backup_deleting_file", "value": "Deleting backup…" },
+    { "name": "downloads_rescan_in_progress", "value": "Scanning downloaded chapters…" },
     {"name": "downloads_cbz_migration_processing", "value": "Migrating chapter downloads"},
     {"name": "downloads_convert_cbz_processing", "value": "Converting to CBZ"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ conversion finished"},

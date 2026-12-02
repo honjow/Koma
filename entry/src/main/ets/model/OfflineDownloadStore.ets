@@ -17,6 +17,7 @@ import {
   DOWNLOAD_METADATA_DIR_NAME,
   downloadManifestPath,
   downloadPageFileName,
+  emptyDownloadDirectoryIndex,
   ensureDownloadDirectory,
   existingDownloadDirectory,
   flatDownloadManifestPath,
@@ -27,6 +28,7 @@ import {
   loadOrScanDownloadDirectoryIndex,
   previousDownloadManifestPath,
   saveDownloadDirectoryIndex,
+  scanDownloadDirectoryIndex,
 } from './DownloadDirectoryIndex'
 
 export const OFFLINE_DOWNLOAD_SCHEMA_VERSION: number = 1
@@ -148,15 +150,44 @@ export function isCompletedLooseDownload(manifest: OfflineChapterDownloadManifes
     manifest.pages.every((page: OfflineDownloadedPage): boolean => page.archiveEntry === undefined)
 }
 
-export interface OfflineDownloadManifestValidation {
+interface OfflineDownloadObservedManifest {
+  comicId: ComicId
+  chapterId: string
+  comicTitle?: string
+  chapterTitle?: string
+  sourceName?: string
+  status: OfflineDownloadStatus
+  pageCount: number
+  downloadedPageCount: number
+  updatedAt: number
+  failureReasonCode?: string
+}
+
+export interface OfflineDownloadManifestObservation {
   comicId: ComicId
   chapterId: string
   status: OfflineDownloadedChapterStatus
-  manifest?: OfflineChapterDownloadManifest
+  manifest?: OfflineDownloadObservedManifest
   pageCount: number
   availablePageCount: number
   missingPageCount: number
   reasonCode?: string
+}
+
+export interface OfflineDownloadManifestValidation extends OfflineDownloadManifestObservation {
+  manifest?: OfflineChapterDownloadManifest
+}
+
+export interface OfflineDownloadManifestScanTarget {
+  comicId: ComicId
+  chapterId: string
+}
+
+export interface OfflineDownloadManifestScan {
+  index: DownloadDirectoryIndexFile
+  observations: OfflineDownloadManifestObservation[]
+  scannedCount: number
+  skippedCount: number
 }
 
 export interface OfflineDownloadValidationOptions {
@@ -166,12 +197,6 @@ export interface OfflineDownloadValidationOptions {
   /** Startup reconciliation checks manifest structure only. Opening a chapter
    * and the explicit rescan keep the per-page file and hash checks. */
   skipPageFiles?: boolean
-}
-
-export interface OfflineDownloadManifestScanResult {
-  validations: OfflineDownloadManifestValidation[]
-  scannedManifestCount: number
-  skippedManifestCount: number
 }
 
 export interface DownloadCbzMigrationWork {
@@ -273,6 +298,53 @@ function isChapterPagePath(filesDir: string, chapterDir: string, staging: string
   return (isFlatDownloadPackagePath(chapterDir, page.localPath) ||
     page.localPath === chapterDir + '/' + pathBaseName(page.localPath)) &&
     /\.cbz$/i.test(page.localPath) && /^\d+\.[a-z0-9]+$/.test(page.archiveEntry)
+}
+
+/** Keep one chapter's pages in the worker at a time. The caller receives
+ * only the directory mapping, identity and file availability. */
+export function scanDownloadManifestObservations(filesDir: string, runtimeKey: string,
+  completed: OfflineDownloadManifestScanTarget[]): OfflineDownloadManifestScan {
+  const root = joinOfflineDownloadPath(filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME)
+  const index = scanDownloadDirectoryIndex(root)
+  const store = new OfflineDownloadStore(filesDir, runtimeKey, index)
+  const scan: OfflineDownloadManifestScan = { index, observations: [], scannedCount: 0, skippedCount: 0 }
+  for (const comicId of Object.keys(index.comics)) {
+    for (const chapterId of Object.keys(index.comics[comicId].chapters)) {
+      scan.scannedCount += 1
+      const observation = observeDownloadManifest(store.validateDownloadedChapter(comicId, chapterId))
+      if (observation.manifest === undefined) {
+        scan.skippedCount += 1
+        continue
+      }
+      scan.observations.push(observation)
+    }
+  }
+  if (completed.length === 0) return scan
+  const observed = new Set<string>(scan.observations.map((entry: OfflineDownloadManifestObservation): string =>
+    JSON.stringify([entry.comicId, entry.chapterId])))
+  const cached = loadDownloadDirectoryIndex(offlineDownloadIndexDirectory(filesDir, runtimeKey))
+  const known = new OfflineDownloadStore(filesDir, runtimeKey, cached ?? emptyDownloadDirectoryIndex())
+  for (const existing of completed) {
+    if (observed.has(JSON.stringify([existing.comicId, existing.chapterId]))) continue
+    scan.observations.push(observeDownloadManifest(
+      known.validateDownloadedChapter(existing.comicId, existing.chapterId, { validateContentHash: false })))
+  }
+  return scan
+}
+
+function observeDownloadManifest(validation: OfflineDownloadManifestValidation): OfflineDownloadManifestObservation {
+  const manifest = validation.manifest
+  return {
+    comicId: validation.comicId, chapterId: validation.chapterId, status: validation.status,
+    pageCount: validation.pageCount, availablePageCount: validation.availablePageCount,
+    missingPageCount: validation.missingPageCount, reasonCode: validation.reasonCode,
+    manifest: manifest === undefined ? undefined : {
+      comicId: manifest.comicId, chapterId: manifest.chapterId, comicTitle: manifest.comicTitle,
+      chapterTitle: manifest.chapterTitle, sourceName: manifest.sourceName, status: manifest.status,
+      pageCount: manifest.pageCount, downloadedPageCount: manifest.downloadedPageCount,
+      updatedAt: manifest.updatedAt, failureReasonCode: manifest.failureReasonCode,
+    },
+  }
 }
 
 export function downloadedPageReference(page: OfflineDownloadedPage): string {
@@ -441,14 +513,6 @@ function matchesDownloadedPage(page: OfflineDownloadedPage, pageId: string, page
   return page.pageIndex === pageIndex
 }
 
-function downloadManifestEntryRank(entry: string): number {
-  const name = pathBaseName(entry)
-  if (name === OFFLINE_DOWNLOAD_MANIFEST_NAME) return 0
-  if (name !== OFFLINE_DOWNLOAD_LEGACY_MANIFEST_NAME) return -1
-  const slash = entry.lastIndexOf('/')
-  return slash >= 0 && pathBaseName(entry.substring(0, slash)) === '.koma' ? 1 : 2
-}
-
 function findLegacyManifestPath(chapterDir: string): string | undefined {
   const candidates: string[] = [downloadManifestPath(chapterDir), previousDownloadManifestPath(chapterDir),
     legacyDownloadManifestPath(chapterDir)]
@@ -519,13 +583,13 @@ export class OfflineDownloadStore {
   private readonly indexDir: string
   private directoryIndex: DownloadDirectoryIndexFile
 
-  constructor(filesDir: string, runtimeKey?: string) {
+  constructor(filesDir: string, runtimeKey?: string, observedIndex?: DownloadDirectoryIndexFile) {
     this.filesDir = trimTrailingSlash(filesDir)
     this.rootDir = joinOfflineDownloadPath(this.filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME)
     this.runtimeKeyValue = trimTrailingSlash(runtimeKey ?? filesDir)
     this.indexDir = offlineDownloadIndexDirectory(this.filesDir, this.runtimeKeyValue)
-    this.ensureRoot()
-    this.directoryIndex = loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
+    if (observedIndex === undefined) this.ensureRoot()
+    this.directoryIndex = observedIndex ?? loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
   }
 
   filesRootDir(): string {
@@ -534,6 +598,11 @@ export class OfflineDownloadStore {
 
   runtimeKey(): string {
     return this.runtimeKeyValue
+  }
+
+  refreshDirectoryIndex(): void {
+    // Manually copied chapters may change only an existing work directory.
+    this.directoryIndex = loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir, true)
   }
 
   legacyCbzMigrationPlan(convertLoose: boolean): DownloadCbzMigrationWork[] {
@@ -1048,58 +1117,6 @@ export class OfflineDownloadStore {
       return ids
     } catch (_error) {
       return undefined
-    }
-  }
-
-  async scanDownloadedChapterManifests(): Promise<OfflineDownloadManifestScanResult> {
-    if (!(await pathExists(this.rootDir))) {
-      return {
-        validations: [],
-        scannedManifestCount: 0,
-        skippedManifestCount: 0,
-      }
-    }
-    const options: ListFileOptions = {
-      recursion: true,
-      listNum: 0,
-    }
-    const validations: OfflineDownloadManifestValidation[] = []
-    const seenKeys: string[] = []
-    let scannedManifestCount = 0
-    let skippedManifestCount = 0
-    const entries = (await fs.listFile(this.rootDir, options)).slice().sort((left: string, right: string): number => {
-      return downloadManifestEntryRank(left) - downloadManifestEntryRank(right)
-    })
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = normalizeDownloadPath(entries[index]).replace(/^\/+/, '').replace(/\/+$/, '')
-      if (entry.length === 0 || entry.indexOf('..') >= 0 || downloadManifestEntryRank(entry) < 0) {
-        continue
-      }
-      scannedManifestCount += 1
-      const manifestPath = joinOfflineDownloadPath(this.rootDir, entry)
-      try {
-        assertSafeOfflineDownloadRoot(this.filesDir, manifestPath)
-        const manifest = safeParseManifest(fs.readTextSync(manifestPath, { encoding: 'utf-8' }))
-        const key = `${manifest.comicId}::${manifest.chapterId}`
-        if (seenKeys.includes(key)) {
-          skippedManifestCount += 1
-          continue
-        }
-        seenKeys.push(key)
-        const validation = this.validateDownloadedChapter(manifest.comicId, manifest.chapterId)
-        if (validation.manifest === undefined) {
-          skippedManifestCount += 1
-          continue
-        }
-        validations.push(validation)
-      } catch (_err) {
-        skippedManifestCount += 1
-      }
-    }
-    return {
-      validations,
-      scannedManifestCount,
-      skippedManifestCount,
     }
   }
 

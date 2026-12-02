@@ -11,6 +11,7 @@
     { "name": "backup_decrypting_file", "value": "正在解密備份…" },
     { "name": "backup_renaming_file", "value": "正在重新命名備份…" },
     { "name": "backup_deleting_file", "value": "正在刪除備份…" },
+    { "name": "downloads_rescan_in_progress", "value": "正在掃描已下載章節…" },
     {"name": "downloads_cbz_migration_processing", "value": "正在遷移章節下載"},
     {"name": "downloads_convert_cbz_processing", "value": "正在轉換為 CBZ"},
     {"name": "downloads_convert_cbz_finished", "value": "CBZ 轉換結束"},

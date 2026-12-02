@@ -11,15 +11,19 @@ import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } fro
 import { UserKeyedRecords, writeUserRecords } from './UserKeyedRecords'
 import { booleanColumn, booleanValue, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
 import type { relationalStore } from '@kit.ArkData'
+import { rememberScannedDownloadDirectories } from './DownloadDirectoryIndex'
+import { scanDownloadManifestsAsync } from './OfflineDownloadManifestWorker'
 import {
   OFFLINE_DOWNLOAD_ROOT_DIR_NAME,
   OfflineChapterDownloadManifest,
   OfflineDownloadedChapterStatus,
+  OfflineDownloadManifestObservation,
   OfflineDownloadManifestValidation,
   OfflineDownloadStatus,
   OfflineDownloadStore,
   OfflineDownloadValidationOptions,
   assertSafeOfflineDownloadRoot,
+  offlineDownloadIndexDirectory,
 } from './OfflineDownloadStore'
 
 export const OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION: number = 1
@@ -343,6 +347,11 @@ class OfflineQueueRdbStorage {
 
   entriesForTasks(tasks: OfflineDownloadTaskId[]): OfflineDownloadQueueEntry[] {
     return this.taskRows(tasks).map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
+  }
+
+  completedEntries(): OfflineDownloadQueueEntry[] {
+    return offlineTasks.read(this.database, 'queue_id = ? AND task_occurrence = 0 AND status = ?',
+      [this.queueId, OfflineDownloadStatus.DOWNLOADED]).map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
   /** Interrupted writers after a cold start: the only status whose meaning
@@ -706,7 +715,7 @@ function shouldReconcileEntry(entry: OfflineDownloadQueueEntry): boolean {
 /** Queue status follows one manifest validation result. Shared by the startup
  * owner and the explicit rescan so both agree on interrupted downloads. */
 function reconciledEntry(entry: OfflineDownloadQueueEntry,
-  validation: OfflineDownloadManifestValidation): OfflineDownloadQueueEntry {
+  validation: OfflineDownloadManifestObservation): OfflineDownloadQueueEntry {
   const next: OfflineDownloadQueueEntry = normalizeEntry({
     automatic: entry.automatic,
     pausedByUser: entry.pausedByUser,
@@ -753,7 +762,7 @@ function isSameEntry(left: OfflineDownloadQueueEntry, right: OfflineDownloadQueu
     left.failureReasonCode === right.failureReasonCode
 }
 
-function entryFromManifestValidation(validation: OfflineDownloadManifestValidation): OfflineDownloadQueueEntry | undefined {
+function entryFromManifestValidation(validation: OfflineDownloadManifestObservation): OfflineDownloadQueueEntry | undefined {
   const manifest = validation.manifest
   if (manifest === undefined) {
     return undefined
@@ -930,15 +939,32 @@ export class OfflineDownloadQueueStore {
     this.persistDocument(parseQueueDocument(payload))
   }
 
-  /** Full-document reconciliation kept for callers that own a whole queue
-   * snapshot, such as backup import. Startup uses `reconcileInterruptedText`
-   * so an ordinary launch does not pay for the entire history. */
+  /** A portable backup contains task metadata. Verify local files before
+   * publishing offline availability, and leave the chapter files untouched. */
   reconcileSnapshotText(payload: string): string | undefined {
     const document = parseQueueDocument(payload)
-    const result = this.reconciledEntries(document, true, { validateContentHash: false, skipPageFiles: true })
-    if (!result.changed) return undefined
-    document.entries = result.entries
-    return JSON.stringify(document)
+    if (!document.entries.some((entry: OfflineDownloadQueueEntry): boolean =>
+      shouldReconcileEntry(entry) || entry.downloadedPageCount > 0)) return undefined
+    const store = new OfflineDownloadStore(this.filesDir, this.runtimeKeyValue)
+    store.refreshDirectoryIndex()
+    let changed = false
+    document.entries = document.entries.map((entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry => {
+      if (entry.canceling || (!shouldReconcileEntry(entry) && entry.downloadedPageCount === 0)) return entry
+      const validation = store.validateDownloadedChapter(entry.comicId, entry.chapterId,
+        { validateContentHash: false, includeInterrupted: true })
+      const next = reconciledEntry(entry, validation)
+      if (next.pageCount === 0) next.pageCount = entry.pageCount
+      if (next.status !== OfflineDownloadStatus.DOWNLOADED &&
+        (!shouldReconcileEntry(entry) || isOfflineDownloadTaskPending(entry))) {
+        next.status = entry.status === OfflineDownloadStatus.PARTIAL && next.downloadedPageCount === 0 ?
+          OfflineDownloadStatus.QUEUED : entry.status
+        next.failureReasonCode = entry.failureReasonCode
+      }
+      if (isSameEntry(entry, next)) return entry
+      changed = true
+      return next
+    })
+    return changed ? JSON.stringify(document) : undefined
   }
 
   /** Merge the old sandbox queue without allowing an older legacy row to replace current progress. */
@@ -1086,34 +1112,44 @@ export class OfflineDownloadQueueStore {
 
   async recoverFromManifests(): Promise<OfflineDownloadQueueRecoverySummary> {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
+    const restoreRevision = BackupRestoreActivity.revision()
     const startedAt = Date.now()
-    const store = new OfflineDownloadStore(this.filesDir, this.runtimeKeyValue)
-    const scan = await store.scanDownloadedChapterManifests()
-    if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const database = this.database()
+    const completed = database?.completedEntries() ?? this.loadDocument(false).entries.filter(
+      (entry: OfflineDownloadQueueEntry): boolean => entry.status === OfflineDownloadStatus.DOWNLOADED)
+    const completedTasks = completed.map((entry: OfflineDownloadQueueEntry): OfflineDownloadTaskId =>
+      ({ comicId: entry.comicId, chapterId: entry.chapterId }))
+    const scan = await scanDownloadManifestsAsync(this.filesDir, this.runtimeKeyValue, completedTasks)
+    if (BackupRestoreActivity.isRestoring() || BackupRestoreActivity.revision() !== restoreRevision) {
+      throw new Error('backup_restore_busy')
+    }
     const document = database === undefined ? this.loadDocument() : undefined
-    const entries = document?.entries ?? database!.entriesForTasks(scan.validations)
+    const entries = document?.entries ?? database!.entriesForTasks(scan.observations)
     const existingByKey = new Map<string, OfflineDownloadQueueEntry>()
     for (const entry of entries) existingByKey.set(offlineDownloadTaskKey(entry), entry)
     const summary: OfflineDownloadQueueRecoverySummary = {
-      scannedCount: scan.scannedManifestCount,
+      scannedCount: scan.scannedCount,
       restoredCount: 0,
       updatedCount: 0,
       downloadedCount: 0,
       partialCount: 0,
       failedCount: 0,
-      skippedCount: scan.skippedManifestCount,
+      skippedCount: scan.skippedCount,
     }
     const updated = new Map<string, OfflineDownloadQueueEntry>()
     const restored: OfflineDownloadQueueEntry[] = []
-    scan.validations.forEach((validation: OfflineDownloadManifestValidation) => {
-      if (OfflineDownloadRuntime.isActive(this.runtimeKeyValue, validation.comicId, validation.chapterId) ||
-        OfflineDownloadRuntime.isRemovingChapter(this.runtimeKeyValue, validation.comicId, validation.chapterId)) {
+    const previouslyCompleted = new Set<string>(completedTasks.map(offlineDownloadTaskKey))
+    scan.observations.forEach((observation: OfflineDownloadManifestObservation) => {
+      const key = offlineDownloadTaskKey({ comicId: observation.comicId, chapterId: observation.chapterId })
+      if (OfflineDownloadRuntime.isActive(this.runtimeKeyValue, observation.comicId, observation.chapterId) ||
+        OfflineDownloadRuntime.isRemovingChapter(this.runtimeKeyValue, observation.comicId, observation.chapterId)) {
         summary.skippedCount += 1
         return
       }
-      const recovered = entryFromManifestValidation(validation)
-      if (recovered === undefined) {
+      const existing = existingByKey.get(key)
+      const recovered = entryFromManifestValidation(observation) ??
+        (existing?.status === OfflineDownloadStatus.DOWNLOADED ? reconciledEntry(existing, observation) : undefined)
+      if (recovered === undefined || (existing === undefined && previouslyCompleted.has(key))) {
         summary.skippedCount += 1
         return
       }
@@ -1124,8 +1160,6 @@ export class OfflineDownloadQueueStore {
       } else if (recovered.status === OfflineDownloadStatus.FAILED) {
         summary.failedCount += 1
       }
-      const key = offlineDownloadTaskKey(recovered)
-      const existing = existingByKey.get(key)
       if (existing === undefined) {
         restored.push(recovered)
         summary.restoredCount += 1
@@ -1134,10 +1168,11 @@ export class OfflineDownloadQueueStore {
       // An observation of missing bytes is current even if the manifest is old.
       // A new request or another edit during the scan keeps its live state.
       const checkedFiles = existing.status === OfflineDownloadStatus.DOWNLOADED ||
-        (existing.status === OfflineDownloadStatus.PARTIAL && !isOfflineDownloadTaskPending(existing))
+        ((existing.status === OfflineDownloadStatus.PARTIAL || recovered.status === OfflineDownloadStatus.DOWNLOADED) &&
+          !isOfflineDownloadTaskPending(existing))
       if (existing.canceling || existing.updatedAt >= startedAt ||
         (!checkedFiles && existing.updatedAt > recovered.updatedAt) ||
-        (checkedFiles && validation.reasonCode === 'status_not_reader_ready')) {
+        (checkedFiles && observation.reasonCode === 'status_not_reader_ready')) {
         summary.skippedCount += 1
         return
       }
@@ -1154,7 +1189,7 @@ export class OfflineDownloadQueueStore {
         comicTitle: existing.comicTitle,
         chapterTitle: existing.chapterTitle,
         status: recovered.status,
-        pageCount: recovered.pageCount,
+        pageCount: recovered.pageCount > 0 ? recovered.pageCount : existing.pageCount,
         downloadedPageCount: recovered.downloadedPageCount,
         updatedAt: recovered.updatedAt,
         failureReasonCode: recovered.failureReasonCode,
@@ -1164,6 +1199,8 @@ export class OfflineDownloadQueueStore {
         summary.updatedCount += 1
       }
     })
+    rememberScannedDownloadDirectories(joinPath(this.filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME),
+      offlineDownloadIndexDirectory(this.filesDir, this.runtimeKeyValue), scan.index)
     if (updated.size > 0 || restored.length > 0) {
       restored.reverse()
       if (database !== undefined) {

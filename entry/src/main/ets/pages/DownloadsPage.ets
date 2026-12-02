@@ -1814,6 +1814,16 @@ export struct DownloadsPage {
           if (this.queueRefreshPending) this.scheduleQueueRefresh()
         },
       }) {
+        if (this.busyKey === 'rescan') {
+          ListItem() {
+            Row({ space: ThemeConstants.SPACE_SM }) {
+              LoadingProgress().width(20).height(20).color(ThemeConstants.BRAND_PRIMARY)
+              Text(s('downloads_rescan_in_progress'))
+                .fontSize(ThemeConstants.FONT_SIZE_META)
+                .fontColor(ThemeConstants.TEXT_SECONDARY)
+            }.width('100%').padding(ThemeConstants.SPACE_MD)
+          }
+        }
         if (this.entries.length === 0) {
           ListItem() {
             this.EmptyState()

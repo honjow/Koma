@@ -6,6 +6,7 @@ export type BackupRestoreWriteObserver = (phase: BackupRestoreWritePhase) => voi
 export class BackupRestoreActivity {
   private static writers: number = 0
   private static restoring: boolean = false
+  private static restoreRevision: number = 0
   private static blocked: boolean = false
   private static syncRollbackPending: boolean = false
   private static syncRollback?: Promise<void>
@@ -17,11 +18,16 @@ export class BackupRestoreActivity {
     return BackupRestoreActivity.restoring || BackupRestoreActivity.hasPendingRecovery()
   }
 
+  static revision(): number {
+    return BackupRestoreActivity.restoreRevision
+  }
+
   static beginRestore(): void {
     if (BackupRestoreActivity.isBusy()) {
       throw new Error('backup_restore_busy')
     }
     BackupRestoreActivity.restoring = true
+    BackupRestoreActivity.restoreRevision += 1
   }
 
   /** A confirmed restore reports waiting only when an existing writer blocks admission. */

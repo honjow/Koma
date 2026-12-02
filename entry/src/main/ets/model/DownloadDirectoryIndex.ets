@@ -324,7 +324,7 @@ function readManifestIdentity(path: string): DownloadDirectoryIdentity | undefin
 }
 
 /** Build a path index from the manifests already on disk. */
-function scanDownloadDirectoryIndex(rootDir: string): DownloadDirectoryIndexFile {
+export function scanDownloadDirectoryIndex(rootDir: string): DownloadDirectoryIndexFile {
   const index = emptyDownloadDirectoryIndex()
   if (!isDirectory(rootDir)) return index
   let comics: string[] = []
@@ -379,16 +379,17 @@ function rootNeedsDirectoryScan(rootDir: string, index: DownloadDirectoryIndexFi
   })
 }
 
-export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: string): DownloadDirectoryIndexFile {
+export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: string,
+  forceScan: boolean = false): DownloadDirectoryIndexFile {
   const legacyPath = downloadIndexPath(rootDir)
   const legacyExists = fs.accessSync(legacyPath)
   const legacyTempExists = fs.accessSync(legacyPath + '.tmp')
-  if (!legacyExists && !legacyTempExists) {
+  if (!forceScan && !legacyExists && !legacyTempExists) {
     const fastCached = readCachedDirectoryIndex(rootDir, indexDir)
     if (fastCached !== undefined) return fastCached
   }
   const cached = loadDownloadDirectoryIndex(indexDir)
-  if (cached !== undefined && !legacyExists && !legacyTempExists && !rootNeedsDirectoryScan(rootDir, cached)) {
+  if (!forceScan && cached !== undefined && !legacyExists && !legacyTempExists && !rootNeedsDirectoryScan(rootDir, cached)) {
     updateCachedDirectoryIndex(rootDir, indexDir, cached)
     return cached
   }
@@ -450,6 +451,32 @@ export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: stri
     }
   }
   return merged
+}
+
+/** Apply the worker's discoveries to the latest index, without replacing
+ * mappings that a download or conversion wrote while the worker was reading. */
+export function rememberScannedDownloadDirectories(rootDir: string, indexDir: string,
+  scanned: DownloadDirectoryIndexFile): void {
+  const current = loadDownloadDirectoryIndex(indexDir) ?? emptyDownloadDirectoryIndex()
+  let changed = false
+  Object.keys(scanned.comics).forEach((comicId: string): void => {
+    const discovered = scanned.comics[comicId]
+    const known = current.comics[comicId]
+    if (known !== undefined && known.directory !== discovered.directory) return
+    const comic = known ?? {
+      directory: discovered.directory, title: discovered.title, sourceId: discovered.sourceId,
+      sourceName: discovered.sourceName, chapters: {},
+    } as DownloadComicIndexEntry
+    const comicDir = joinPath(rootDir, comic.directory)
+    Object.keys(discovered.chapters).forEach((chapterId: string): void => {
+      const chapter = discovered.chapters[chapterId]
+      if (comic.chapters[chapterId] !== undefined || !hasIndexedDownloadChapter(joinPath(comicDir, chapter.directory))) return
+      comic.chapters[chapterId] = chapter
+      current.comics[comicId] = comic
+      changed = true
+    })
+  })
+  if (changed) saveDownloadDirectoryIndex(indexDir, current, rootDir)
 }
 
 function comicNeedsLabels(comic: DownloadComicIndexEntry, identity: DownloadDirectoryIdentity): boolean {

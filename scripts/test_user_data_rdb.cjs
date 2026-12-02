@@ -23,6 +23,7 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
       if (dependency === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (dependency === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }
       if (dependency === './SourceRequiredImageDecode') return {}
+      if (dependency === 'libkoma_archive.so') return {}
       if (dependency === '@kit.ArkData') return {
         relationalStore: rdb.relationalStore,
         preferences: { getPreferences: async (_context, name) => {
@@ -36,7 +37,8 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
       }
       if (dependency === './TrackerModels') return { TRACKER_REMOTE_PROVIDER_IDS: ['anilist'] }
       if (dependency === '@kit.CoreFileKit') return { fileIo: fs }
-      if (dependency === '@kit.ArkTS' || dependency === '@kit.CryptoArchitectureKit') return {}
+      if (dependency === '@kit.ArkTS') return { taskpool: { execute: async (worker, ...args) => worker(...args) } }
+      if (dependency === '@kit.CryptoArchitectureKit') return {}
       if (dependency === '../sourceRuntime/SourceSubscriptionStorage') return {}
       if (dependency.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(name), dependency)))
       throw new Error('Unexpected import ' + dependency)
@@ -1331,6 +1333,45 @@ test('missing bytes update only the affected download and make it eligible for a
     assert.equal(summary.updatedCount, 1)
     assert.equal(queue.loadTask(initial[1]).status, 'failed')
     assert.deepEqual(queue.loadTask(initial[2]), intactBefore)
+
+    const noManifest = { ...initial[2], chapterId: 'metadata-only' }
+    const deferred = { ...noManifest, chapterId: 'paused', status: 'partial', pausedByUser: true,
+      failureReasonCode: 'paused' }
+    const payload = JSON.stringify({ schemaVersion: 1, entries: initial.concat([noManifest, deferred]) })
+    const restoredSnapshot = queue.reconcileSnapshotText(payload) ?? payload
+    queue.restoreSnapshotText(restoredSnapshot)
+    const restored = new Map(queue.loadComicSnapshot('work').entries.map(entry => [entry.chapterId, entry]))
+    assert.equal(restored.get('intact').status, 'downloaded')
+    assert.equal(restored.get('scanned').status, 'failed', 'a manifest without image bytes cannot restore a download')
+    assert.equal(restored.get('metadata-only').status, 'failed', 'backup metadata alone cannot restore a download')
+    assert.equal(restored.get('metadata-only').downloadedPageCount, 0)
+    assert.equal(restored.get('metadata-only').pageCount, 1)
+    assert.equal(restored.get('paused').status, 'queued')
+    assert.equal(restored.get('paused').pausedByUser, true)
+    assert.equal(restored.get('paused').downloadedPageCount, 0)
+
+    fs.writeFileSync(scanned.pages[0].localPath, Buffer.from([1, 2, 3]))
+    const later = make('copied-back')
+    const copiedFiles = new Map()
+    for (const file of [store.manifestPath(later.comicId, later.chapterId), later.pages[0].localPath]) {
+      copiedFiles.set(file, fs.readFileSync(file))
+    }
+    fs.rmSync(store.chapterDir(later.comicId, later.chapterId), { recursive: true })
+    const indexPath = path.join(env.load('OfflineDownloadStore').offlineDownloadIndexDirectory(directory, directory),
+      '.koma-download-index.v1.json')
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'))
+    delete index.comics.work.chapters['copied-back']
+    fs.writeFileSync(indexPath, JSON.stringify(index))
+    for (const [file, bytes] of copiedFiles) {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, bytes)
+    }
+    queue.addNewEntries([{ ...noManifest, chapterId: 'old-ghost' }])
+    await queue.recoverFromManifests()
+    const rescanned = new Map(queue.loadComicSnapshot('work').entries.map(entry => [entry.chapterId, entry.status]))
+    assert.equal(rescanned.get('scanned'), 'downloaded', 'copied-back bytes repair a newer failed queue row')
+    assert.equal(rescanned.get('copied-back'), 'downloaded', 'an existing work can gain a chapter outside the cached index')
+    assert.equal(rescanned.get('old-ghost'), 'failed', 'rescan checks old backed-up rows even if their manifest is absent')
   } finally {
     env.close()
     fs.rmSync(directory, { recursive: true, force: true })

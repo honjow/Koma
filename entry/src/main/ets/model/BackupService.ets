@@ -90,6 +90,7 @@ import {
   previewWrittenEncryptedBackupPrefix,
 } from './BackupEncryptionService'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
+import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { automaticLocalBackupFileName, ensureLocalBackupDirectory, pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
 import { readAutomaticBackupPassphrase, saveAutomaticBackupPassphrase } from './BackupAutomaticEncryption'
@@ -137,6 +138,11 @@ export {
   BACKUP_ACCEPTED_SCHEMA_VERSIONS,
   BACKUP_ENCRYPTION_STATE,
 } from './BackupPreviewAnalysis'
+
+@Concurrent
+function reconcileRestoredDownloadQueue(filesDir: string, runtimeKey: string, payload: string): string | undefined {
+  return new OfflineDownloadQueueStore(filesDir, runtimeKey).reconcileSnapshotText(payload)
+}
 
 export const BACKUP_INCLUDED_DOMAINS: string[] = [
   'library',
@@ -1301,7 +1307,7 @@ export class BackupService {
         }
         this.importSourceFilterPreferences(document.sourceFilterPreferences)
         await this.importSourceIndexUrl(document.sourceIndexUrl)
-        this.importDownloadQueue(document.downloadQueue)
+        await this.importDownloadQueue(document.downloadQueue)
         await this.importTrackerMappings(document.trackerMappings)
         await this.importTrackerSyncPreferences(document.trackerSyncPreferences)
       }
@@ -1379,6 +1385,9 @@ export class BackupService {
       }
     }
     try {
+      if (document.downloadQueue !== undefined && document.downloadQueue.length > 0) {
+        OfflineDownloadRuntime.publish(this.context.filesDir)
+      }
       await reloadApplicationSettingsRuntime(this.context)
     } catch (error) {
       refreshFailed = true
@@ -2001,11 +2010,14 @@ export class BackupService {
     await store.flush()
   }
 
-  private importDownloadQueue(downloadQueue: string | undefined): void {
+  private async importDownloadQueue(downloadQueue: string | undefined): Promise<void> {
     if (downloadQueue === undefined || downloadQueue.length === 0) {
       return
     }
-    const payload = normalizeBackupDownloadQueuePayload(downloadQueue)
-    new OfflineDownloadQueueStore(komaContentStorageBase(this.context), this.context.filesDir).restoreSnapshotText(payload)
+    const filesDir = komaContentStorageBase(this.context)
+    const runtimeKey = this.context.filesDir
+    const task = new taskpool.Task(reconcileRestoredDownloadQueue, filesDir, runtimeKey, downloadQueue)
+    const checked = await taskpool.execute(task) as string | undefined
+    new OfflineDownloadQueueStore(filesDir, runtimeKey).restoreSnapshotText(checked ?? downloadQueue)
   }
 }

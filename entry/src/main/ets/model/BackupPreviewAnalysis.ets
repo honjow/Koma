@@ -157,6 +157,7 @@ export function normalizeBackupDownloadQueuePayload(payload: string): string {
       comicId,
       chapterId,
       status: normalizeBackupDownloadStatus(row['status']),
+      pausedByUser: row['pausedByUser'] === true ? true : undefined,
       pageCount: normalizeBackupCount(row['pageCount']),
       downloadedPageCount: normalizeBackupCount(row['downloadedPageCount']),
       updatedAt: normalizeBackupCount(row['updatedAt']),
