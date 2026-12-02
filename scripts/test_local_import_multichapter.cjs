@@ -41,6 +41,53 @@ function comic(id, root) {
     localImportOrigin:{kind:'archive',sourceUris:['file://book.zip']},chapters,createdAt:1 }
 }
 
+test('PDF parse failures release the document in inspection, rendering and bookmark reads', async () => {
+  let opened = 0
+  let released = 0
+  const service = load('import/PdfPageService', {
+    '@kit.ArkTS': { taskpool: { execute: async (worker, ...args) => worker(...args) } },
+    '@kit.PDFKit': { pdfService: { ParseResult: { PARSE_SUCCESS: 0 }, PdfDocument: class {
+      loadDocument() { opened++; return 2 }
+      releaseDocument() { released++ }
+    } } },
+    '@kit.ImageKit': {},
+  })
+
+  await assert.rejects(service.inspectPdf('/broken.pdf'), /pdf_open_failed_2/)
+  await assert.rejects(service.renderPdfPage('/broken.pdf', 0), /pdf_open_failed_2/)
+  assert.deepEqual(await service.readPdfBookmarks('/broken.pdf'), [])
+  assert.equal(opened, 3)
+  assert.equal(released, opened)
+})
+
+test('PDF rendering releases pixels, page and document even if the packer release fails', async () => {
+  const releases = []
+  let failPackerRelease = false
+  const pixels = { release: async () => { releases.push('pixels') } }
+  const service = load('import/PdfPageService', {
+    '@kit.ArkTS': { taskpool: { execute: async (worker, ...args) => worker(...args) } },
+    '@kit.PDFKit': { pdfService: { ParseResult: { PARSE_SUCCESS: 0 }, PdfMatrix: class {}, PdfDocument: class {
+      loadDocument() { return 0 }
+      getPageCount() { return 1 }
+      getPage() {
+        return { getWidth: () => 400, getHeight: () => 600, getAreaPixelMap: () => pixels,
+          release: () => { releases.push('page') } }
+      }
+      releaseDocument() { releases.push('document') }
+    } } },
+    '@kit.ImageKit': { image: { createImagePacker: () => ({ packing: async () => new ArrayBuffer(1), release: async () => {
+      releases.push('packer')
+      if (failPackerRelease) throw Error('packer release failed')
+    } }) } },
+  })
+
+  const cover = await service.renderPdfPage('/valid.pdf', 0)
+  assert.equal(cover.byteLength, 1)
+  failPackerRelease = true
+  await assert.rejects(service.renderPdfPage('/valid.pdf', 0), /packer release failed/)
+  assert.deepEqual(releases, ['packer', 'pixels', 'page', 'document', 'packer', 'pixels', 'page', 'document'])
+})
+
 test('archive batch commits each book and continues after extraction and persistence failures', async () => {
   const seen = []
   const uris = ['First.cbz', 'Locked.pdf', 'WriteFailed.cbz', 'Last.pdf']

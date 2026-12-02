@@ -24,9 +24,9 @@ export function parsePdfPageUri(uri: string): PdfPageReference | undefined {
 @Concurrent
 function inspectPdfWorker(path: string): number {
   const document = new pdfService.PdfDocument()
-  const result = document.loadDocument(path)
-  if (result !== pdfService.ParseResult.PARSE_SUCCESS) throw new Error(`pdf_open_failed_${result}`)
   try {
+    const result = document.loadDocument(path)
+    if (result !== pdfService.ParseResult.PARSE_SUCCESS) throw new Error(`pdf_open_failed_${result}`)
     const count = document.getPageCount()
     if (!Number.isSafeInteger(count) || count < 1) throw new Error('pdf_empty')
     return count
@@ -36,13 +36,14 @@ function inspectPdfWorker(path: string): number {
 @Concurrent
 async function renderPdfPageWorker(path: string, index: number): Promise<ArrayBuffer> {
   const document = new pdfService.PdfDocument()
-  const result = document.loadDocument(path)
-  if (result !== pdfService.ParseResult.PARSE_SUCCESS) throw new Error(`pdf_open_failed_${result}`)
+  let page: pdfService.PdfPage | undefined
   let pixels: image.PixelMap | undefined
   let packer: image.ImagePacker | undefined
   try {
+    const result = document.loadDocument(path)
+    if (result !== pdfService.ParseResult.PARSE_SUCCESS) throw new Error(`pdf_open_failed_${result}`)
     if (index < 0 || index >= document.getPageCount()) throw new Error('pdf_page_out_of_range')
-    const page = document.getPage(index)
+    page = document.getPage(index)
     const width = page.getWidth()
     const height = page.getHeight()
     if (!(width > 0) || !(height > 0)) throw new Error('pdf_page_invalid_size')
@@ -55,17 +56,25 @@ async function renderPdfPageWorker(path: string, index: number): Promise<ArrayBu
     packer = image.createImagePacker()
     return await packer.packing(pixels, { format: 'image/jpeg', quality: 95 })
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (pixels !== undefined) await pixels.release()
-    document.releaseDocument()
+    // Folder import can render many covers in sequence. Release each native
+    // owner even when parsing, encoding, or an earlier cleanup fails.
+    try {
+      if (packer !== undefined) await packer.release()
+    } finally {
+      try {
+        if (pixels !== undefined) await pixels.release()
+      } finally {
+        try { page?.release() } finally { document.releaseDocument() }
+      }
+    }
   }
 }
 
 @Concurrent
 function readPdfBookmarksWorker(path: string): PdfBookmark[] {
   const document = new pdfService.PdfDocument()
-  if (document.loadDocument(path) !== pdfService.ParseResult.PARSE_SUCCESS) return []
   try {
+    if (document.loadDocument(path) !== pdfService.ParseResult.PARSE_SUCCESS) return []
     const count = document.getPageCount()
     const result: PdfBookmark[] = []
     const pending = document.getRootBookmarks().reverse()

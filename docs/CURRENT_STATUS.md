@@ -86,6 +86,31 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LOCAL_PDF_NATIVE_RELEASE_FOLDERS",
+      "number": 414,
+      "title": "PDF 解析与渲染漏释放原生资源",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 本地文件导入与阅读",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "排查工作单 #413 的不同归档格式和失败恢复时发现。",
+      "updatedAt": "2026-12-02T21:34:11+08:00",
+      "status": "原生对象释放路径已修并验证正常、损坏 PDF 混合导入",
+      "result": "PDF 检查、渲染和书签读取以往遇到加载失败会跳过文档释放。渲染取出的页面没有显式释放，编码器清理报错时其余资源也会被跳过。同一套故障注入改前明确失败，改后在加载失败会调用文档释放，渲染会依次释放编码器、像素图、页面和文档。237 普通书架菜单走文件夹导入，放入一份有效的两页 PDF 和一份截断 PDF。进程保持，正常作品的详情封面及阅读器实际首图可见。不以两份 PDF 回归推断 #413 闪退原因。",
+      "remainingActions": [],
+      "relatedItems": ["LARGE_FOLDER_ARCHIVE_IMPORT_CRASH", "LOCAL_PDF_READING_20261112"],
+      "evidence": [
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/pdf-before.log",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/regressions.log",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/debug-build.log",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-release/import-and-search/run-metadata.json",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-release/open-valid-and-read/valid-pdf-detail.png",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-release/open-valid-and-read/reader-before-cleanup.png",
+        ".hvigor/outputs/folder-import-alternative-causes-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-release/remove-verified-test-cover/run-metadata.json"
+      ]
+    },
+    {
       "id": "LARGE_FOLDER_ARCHIVE_IMPORT_CRASH",
       "number": 413,
       "title": "近 900 个漫画归档的文件夹导入闪退",
@@ -102,7 +127,7 @@
       "remainingActions": [
         "结合报告者实际版本、机型、归档格式、目录结构或崩溃日志定位触发条件。目前仅有封面峰值优化的证据，原现场闪退仍待定位。"
       ],
-      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "LARGE_DATA_MEMORY_PATHS"],
+      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "LARGE_DATA_MEMORY_PATHS", "LOCAL_PDF_NATIVE_RELEASE_FOLDERS"],
       "evidence": [
         ".hvigor/outputs/folder-900-archives-20261202/host-900-cover-ab.jsonl",
         ".hvigor/outputs/folder-900-archives-20261202/host-900-sqlite.json",
@@ -15102,6 +15127,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "local-pdf-native-release-237-20261202",
+      "at": "2026-12-02T21:34:11+08:00",
+      "itemId": "LOCAL_PDF_NATIVE_RELEASE_FOLDERS",
+      "kind": "verification",
+      "title": "验证 PDF 释放顺序及普通目录混合导入",
+      "detail": "通过故障注入确认加载失败与编码器释放失败两条资源清理路径，真机复核同一目录的正常和截断 PDF 及正常 PDF 首图。237 测试作品、搜索词、目录和生成封面已清理，原书架和电源状态读回，候选包保留并释租。",
+      "evidence": ".hvigor/outputs/folder-import-alternative-causes-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/pdf-release/open-valid-and-read/reader-before-cleanup.png"
+    },
     {
       "id": "large-folder-archive-flat-ab-237-20261202",
       "at": "2026-12-02T21:16:32+08:00",
