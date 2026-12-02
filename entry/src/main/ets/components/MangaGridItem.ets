@@ -230,6 +230,9 @@ export struct MangaGridItem {
       .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
       .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
           offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
+      // The cover flies; the title and any subtitle stay on the source page.
+      .id(this.detailCardId())
+      .opacity(this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
         // Search carousels and source grids can have different lane widths.
         // Resolve the actual cover box before requesting its first still image.
@@ -265,8 +268,6 @@ export struct MangaGridItem {
     .onClick(() => {
       this.openDetail()
     })
-    .id(this.detailCardId())
-    .opacity(this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
   }
 
   build() {

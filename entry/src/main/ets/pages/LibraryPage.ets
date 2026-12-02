@@ -3141,7 +3141,9 @@ export struct LibraryPage {
   private LibraryGridCell(index: number, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
     Stack({ alignContent: Alignment.TopEnd }) {
       ComicCoverCard({
-        transitionCoverId: `${this.detailCardId('grid', readComic().id, pane)}-cover`,
+        transitionCardId: this.detailCardId('grid', readComic().id, pane),
+        hideCoverForTransition: this.viewMode === 'grid' &&
+          this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)),
         comic: this.gridCardForComic(readComic()),
         subtitle: this.chapterCountForCover(readComic().id, pane),
         titleOnCover: this.viewMode === 'cover_grid',
@@ -3184,6 +3186,7 @@ export struct LibraryPage {
             if (comicId !== undefined) this.comicActionMenuKey = `grid:${comicId}`
           },
         })
+          .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
           .bindMenu(this.comicActionMenuKey === `grid:${readComic().id}`,
             this.ComicActionMenu({ comic: this.gridCardForComic(readComic()) }), komaMenuOptions({
             placement: Placement.BottomRight,
@@ -3196,11 +3199,12 @@ export struct LibraryPage {
       }
     }
     .width('100%')
-    .id(this.detailCardId('grid', readComic().id, pane))
+    .id(this.viewMode === 'cover_grid' ? this.detailCardId('grid', readComic().id, pane) : '')
     // A moving modern grid also feeds the live title material. Cache each
     // composed cover so scrolling can reuse its image, caption and badges.
     .renderGroup(pane !== undefined)
-    .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
+    .opacity(this.viewMode === 'cover_grid' &&
+      this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
   }
 
   @Builder

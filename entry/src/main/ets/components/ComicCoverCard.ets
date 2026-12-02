@@ -22,7 +22,8 @@ const GRID_COVER_TITLE_LINE_HEIGHT: number = 18
 
 @ComponentV2
 export struct ComicCoverCard {
-  @Param transitionCoverId: string = ''
+  @Param transitionCardId: string = ''
+  @Param hideCoverForTransition: boolean = false
   @Param comic: ComicCoverInfo = {
     id: '',
     title: '',
@@ -136,7 +137,7 @@ export struct ComicCoverCard {
       sourceKind: this.comic.sourceKind,
       remoteServerId: this.comic.remoteServerId ?? '',
       sourceMangaUrl: this.comic.sourceMangaUrl ?? '',
-    }).id(this.transitionCoverId)
+    }).id(this.transitionCardId.length > 0 ? `${this.transitionCardId}-cover` : '')
   }
 
   @Builder
@@ -233,6 +234,9 @@ export struct ComicCoverCard {
           offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
       }
       .width('100%')
+      // In the regular grid, the caption belongs to the stationary shelf surface.
+      .id(this.titleOnCover ? '' : this.transitionCardId)
+      .opacity(this.hideCoverForTransition ? 0 : 1)
 
       if (!this.titleOnCover) {
         Text(this.displayTitle())

@@ -86,6 +86,28 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "DETAIL_GRID_COVER_TRANSITION_BOUNDS",
+      "number": 407,
+      "title": "普通网格详情转场只取封面范围",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 界面",
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户指出网格的起步、返场包含封面下文字，卡片边缘与封面不齐，要求以封面卡片范围为准。",
+      "status": "237 内屏逐帧验证书架及书源的两种转场",
+      "result": "普通网格的取景与临时隐藏缩到封面层。封面下的标题、辅助文字留在来源页背景，点击整项仍打开作品。候选 d8ae3dd4 在 237 内屏的书架《转生哥布林有问题吗？》上，原整卡快照 392×708px，新快照 392×576px，与封面同尺寸。书架从封面点按和从两行标题点按进入详情，分别核对封面展开和一镜到底。包子漫画《化身野蠻人在異界生存》两种模式也各完成普通进退。",
+      "remainingActions": ["这次录屏覆盖原位进退，未制造书架重排或窗口尺寸变化。"],
+      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "evidence": [
+        ".hvigor/outputs/grid-cover-transition-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/shelf-grid/baseline-roundtrip/koma-shelf-grid-baseline-roundtrip-20261202.mp4",
+        ".hvigor/outputs/grid-cover-transition-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/shelf-grid/candidate-cover-expand/koma-shelf-grid-candidate-cover-expand-20261202.mp4",
+        ".hvigor/outputs/grid-cover-transition-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/shelf-grid/candidate-seamless/koma-shelf-grid-candidate-seamless-20261202.mp4",
+        ".hvigor/outputs/grid-cover-transition-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/source-grid/candidate-seamless/koma-source-grid-candidate-seamless-20261202.mp4",
+        ".hvigor/outputs/grid-cover-transition-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/source-grid/candidate-cover-expand/koma-source-grid-candidate-cover-expand-20261202.mp4"
+      ],
+      "updatedAt": "2026-12-02T13:55:00+08:00"
+    },
+    {
       "id": "DETAIL_ROTATION_CHAPTER_POSITION",
       "number": 405,
       "title": "作品详情横竖屏重排试验和章节位置恢复",
@@ -14970,6 +14992,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "grid-cover-transition-bounds-237-20261202",
+      "at": "2026-12-02T13:55:00+08:00",
+      "itemId": "DETAIL_GRID_COVER_TRANSITION_BOUNDS",
+      "kind": "validation",
+      "title": "237 核对两种转场从实际封面起步并落回封面",
+      "detail": "同一作品、同一内屏布局和封面点按对照封面展开。旧版抓带标题的 Stack 392×708px，候选抓封面 Badge 392×576px。书架一镜到底从两行标题点按仍从同一封面起步。书源普通网格通过封面 Stack 取得同尺寸画面，两个模式分别用包子漫画同一作品录制，对照原生导航、搜索框和封面下方标题。"
+    },
     {
       "id": "detail-narrow-dual-pane-device197-20261202",
       "at": "2026-12-02T12:02:24+08:00",
