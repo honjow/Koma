@@ -14257,8 +14257,8 @@
       "reportedAt": null,
       "reportedDate": "2026-11-23",
       "reportedAtSource": "用户本会话反馈“目前的书源简介太敷衍了”，原消息精确时刻未核实。",
-      "updatedAt": "2026-11-26T05:57:13+08:00",
-      "status": "46 个源的简介已按原站内容重写并发布",
+      "updatedAt": "2026-12-01T03:37:44+08:00",
+      "status": "46 个源简介已发布，GitHub 书源目录已修订并推送",
       "result": "已保留32个已有有效介绍，并完成其余87个源的简介与简繁英资料整改；其中86个已正式发布。公开索引仍保留原119个源，更新简介与多语言资料均已回读核对。Komiic、包子及优酷公开包已下载校验并执行实际WASM；Komiic公开构建与237候选在既有语言、设置、栏目和筛选请求中结果一致。优酷新版依赖尚未正式发布的App，当前完整保留原可用旧版入口和原包，不阻塞其它简介更新。 用户再次指出简介模板化、像在介绍插件功能。复查当前 133 个公开条目，重写了 46 个有明确原站事实可核的简介，使用站点定位、主要内容、代表作品或真实阅读门槛。更新简中、繁中、英文与旧版固定简介。正式订阅与包内文案均已读回。",
       "remainingActions": [
         "正式App承接优酷新版能力后，验证并解除其发布保留；不提前覆盖当前可用旧包。",
@@ -15344,6 +15344,30 @@
       ]
     },
     {
+      "id": "source-directory-readme-published-20261201",
+      "at": "2026-12-01T03:37:44+08:00",
+      "itemId": "SOURCE_DESCRIPTION_QUALITY",
+      "kind": "delivery",
+      "title": "书源目录更新已推送",
+      "detail": "从远端 master 生成只修改 sources/README.md 的提交 a0ee72f0，经独立源仓 origin 快进推送后读回。远端目录覆盖 335 个登记源。文档提交跳过书源包构建发布流程。独立源仓原本地分支与工作区保持原状。",
+      "evidence": [
+        "[external project]",
+        ".hvigor/outputs/source-readme-audit-20261201/verification.json"
+      ]
+    },
+    {
+      "id": "source-directory-readme-audit-20261201",
+      "at": "2026-12-01T03:31:00+08:00",
+      "itemId": "SOURCE_DESCRIPTION_QUALITY",
+      "kind": "implementation",
+      "title": "核对书源目录简介和缺图标",
+      "detail": "GitHub master 的正式源登记有 335 项，目录原先列出 268 项，并有一条写真档案图标指向不存在的 ICO。巴卡一行混入 237 验收结论，部分条目还引用源码对照和图片还原细节。独立源仓本地修订覆盖全部 318 个登记源，保留 24 像素图标并按类别及名称排序。对 GitHub 基线另核对了 335 项的纯文档补丁。两份目录的全部图标均读取并解码，未改图标文件或源逻辑，未更新 GitHub。",
+      "evidence": [
+        ".hvigor/outputs/source-readme-audit-20261201/verification.json",
+        ".hvigor/outputs/source-readme-audit-20261201/github-master-readme.patch"
+      ]
+    },
+    {
       "id": "library-modern-privacy-chip-refresh-237-20261201",
       "at": "2026-12-01T03:13:00+08:00",
       "itemId": "LIBRARY_PRIVATE_CATEGORIES",
@@ -15529,6 +15553,84 @@
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/anchor-comparison.txt",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/final-reopen/restored-sliders.png",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/global-sliders/screen.png"
+      ]
+    },
+    {
+      "id": "keiyoushi-sync-nhentaito-page-filter-20261130",
+      "at": "2026-11-30T11:54:39+08:00",
+      "itemId": "NHENTAITO_SEARCH_MISSING",
+      "kind": "validation",
+      "title": "NHentai.to 同步最少／最多页数，原站搜索与续页已核",
+      "detail": "两项可独立填写，热门和关键词搜索请求携带已选参数；续页绑定同一关键词、语言、排序、排除项和页数范围。空关键词在有筛选时用站点通配查询。保留独立最新与数字作品路径。最终 WASM 的真实原站热门 5–10 页筛选前两页各返回 24 项，游标 2→3；空关键词只填最多 10 页也返回 24 项。受控样例验证倒置范围不发请求。未装机和发布。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/secondary.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json"
+      ]
+    },
+    {
+      "id": "keiyoushi-sync-3hentai-short-title-20261130",
+      "at": "2026-11-30T11:54:39+08:00",
+      "itemId": "THREE_HENTAI_SEARCH_MISSING",
+      "kind": "validation",
+      "title": "3Hentai 同步嵌套括号和空短标题回退",
+      "detail": "仅 3Hentai 的短标题设置启用新规则，默认完整标题及其他调用方保留原语义。旧包和新 WASM 用同一受控响应执行普通列表：嵌套括号样本残留字符消失，纯标记样本保留完整标题。真实原站 25 项列表和具名详情返回成功。此次同步范围为短标题，章节上传日期仍维持原合同。未装机和发布。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/secondary.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json"
+      ]
+    },
+    {
+      "id": "keiyoushi-sync-mccms-20261130",
+      "at": "2026-11-30T11:54:39+08:00",
+      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
+      "kind": "validation",
+      "title": "漫画屋和喵趣同步关键词节流，漫画屋实测修正桌面详情识别",
+      "detail": "两源沿原关键词路径编码，借现有宿主规则声明同站搜索 1500ms／次；用实际 WASM 核对只在关键词请求标记窗口，缺可选封面、作者、简介的详情仍返回作品。漫画屋真实桌面版与移动版都可有 body.p-detail，改用实际内容和章节容器辨别。原站《元尊》搜索、两个详情及标准版 1270 章成功，倒序目录末项是第 1 话，旧作品和章节 ID 不变。喵趣热门 35 项与《斗破苍穹》详情可用，原站对同一关键词新旧包都回 404，新包显示网站搜索暂不可用。搜索节流声明与请求范围已核，宿主实际间隔未在设备计时；未装机和发布。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/observations.json",
+        ".hvigor/outputs/keiyoushi-sync-20261130/manhuawu-final-detail.json"
+      ]
+    },
+    {
+      "id": "keiyoushi-20261130-nhentaito-page-filter",
+      "at": "2026-11-30T10:07:34+08:00",
+      "itemId": "NHENTAITO_SEARCH_MISSING",
+      "kind": "checkpoint",
+      "title": "上游周检：NHentai.to 新增页数范围筛选",
+      "detail": "Keiyoushi 2fbf7ae 的 NHentaiTo.kt 新增最少／最多页数，将 min_pages、max_pages 发送给原 /search；空关键词也使用当前筛选，数字 ID 等特殊入口保持原逻辑。Koma sources/nhentaito-zh/src/lib.rs 的 get_filters、search_filters 和 filtered_next 尚无这两个参数，后续需一起核对热门筛选、关键词与翻页。本机用原 0.1.10 WASM 实测只公布排除标签和排序；空词加页数参数的 search 返回 empty query，未发网络请求。没有运行修改版或测试线上结果。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
+        ".hvigor/outputs/keiyoushi-upstream-check-20261130/nhentaito-existing-wasm.json",
+        "https://github.com/keiyoushi/extensions-source/commit/2fbf7aee6b50e38783c3486bad2eb778f46ecbf3"
+      ]
+    },
+    {
+      "id": "keiyoushi-20261130-3hentai-short-title",
+      "at": "2026-11-30T10:07:34+08:00",
+      "itemId": "THREE_HENTAI_SEARCH_MISSING",
+      "kind": "checkpoint",
+      "title": "上游周检：3Hentai 简短标题保留完整名称作回退",
+      "detail": "Keiyoushi a59f496 的 Hentai3.kt 短标题处理支持一层嵌套方括号，删去标记后若为空则显示原题；章节日期改用 Instant 解析。Koma 的 3Hentai 仍使用 SDK 的旧删括号逻辑。本机已执行实际共享函数，确认标记型标题变成空串、嵌套样本残留右方括号。待按 3Hentai 的列表和详情验证分支处理，保留默认显示完整标题和其他源的既有行为。未构建修复包或真机验证；Koma 现有单章未输出上传日期，本轮没有实际日期样本。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
+        ".hvigor/outputs/keiyoushi-upstream-check-20261130/3hentai-existing-title.txt",
+        "https://github.com/keiyoushi/extensions-source/commit/a59f4963d785c517bbf8424a85414ee54acad2c1"
+      ]
+    },
+    {
+      "id": "keiyoushi-20261130-mccms-search-scope",
+      "at": "2026-11-30T10:07:34+08:00",
+      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
+      "kind": "checkpoint",
+      "title": "上游周检：漫画屋和喵趣的关键词搜索节流待核实",
+      "detail": "Keiyoushi 14e2239 中两源共用的 MCCMSWeb.kt 为同站 /search 单独设置 1.5 秒／次间隔，并把关键词作为单个路径段编码，缺封面、作者或简介时保留详情。Koma 漫画屋和喵趣已对关键词路径编码，当前源元数据均未声明相应搜索窗口；漫画屋桌面详情仍会因缺部分可选字段而失败。已核对源码，未在本机复现两站的 429 或缺字段详情。MCCMSConfig.kt 新增的加密页表须站点显式启用，这两源未启用。",
+      "evidence": [
+        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
+        "https://github.com/keiyoushi/extensions-source/commit/14e223961447ab0b21634d78ced6e49300613704"
       ]
     },
     {
