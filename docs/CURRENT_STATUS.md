@@ -86,6 +86,37 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "number": 422,
+      "title": "现代书架横滑回滚深分类时封面与页首重叠",
+      "kind": "done",
+      "status": "已修复，201 网格与列表均通过同一路径复测",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本对话用户报告日漫滚深、横滑国漫、下拉展开续读后横滑回日漫出现重叠。原始精确时刻未核实。",
+      "result": "日漫保存的滚动偏移吃掉了列表首部留白，横滑返回时内容进入已展开的共享页首。修复让已滚动分类的列表视口避开页首，随共享页首的滚动逐步归位。201 连续录屏确认网格与列表横滑回日漫时继续阅读卡和胶囊未被正文覆盖，慢推吸顶没有整片跳变且玻璃仍透出正文。横滑停稳后，仅在目标已滚过顶部留白且页首仍展开时使用原吸顶动画。滚深页边缘的封面向胶囊下缘逐步模糊、淡入背景，浅色带较短。201 网格已验证浅色与深色过渡。",
+      "remaining": "",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "LIBRARY_MODERN_LIST_TOP_CLIP"],
+      "evidence": [
+        ".hvigor/outputs/library-category-overlap-20261203/horizontal-handoff-sequence.jpg",
+        ".hvigor/outputs/library-category-overlap-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-handoff/baseline-recording/koma-197-shelf-handoff-baseline-20261203.mp4",
+        ".hvigor/outputs/library-category-overlap-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-handoff/candidate-shape-recording/koma-197-shelf-handoff-candidate-shape-20261203.mp4",
+        ".hvigor/outputs/library-category-overlap-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-handoff/list-recording/koma-197-shelf-handoff-list-20261203.mp4",
+        ".hvigor/outputs/library-category-viewport-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/boundary-replay-recording/koma-201-boundary-replay.mp4",
+        ".hvigor/outputs/library-category-separation-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/candidate-grid-recording/koma-201-candidate-grid.mp4",
+        ".hvigor/outputs/library-category-separation-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/candidate-list-verified-recording/koma-201-candidate-list-verified.mp4",
+        ".hvigor/outputs/library-category-swipe-dock-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/grid-swipe-dock-recording/koma-201-grid-swipe-dock.mp4",
+        ".hvigor/outputs/library-category-edge-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/grid-edge-fade-layered-recording/koma-201-grid-edge-fade-layered.mp4",
+        ".hvigor/outputs/library-category-theme-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/theme-light-recording/koma-201-theme-light.mp4",
+        ".hvigor/outputs/library-category-theme-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/two-pages-recording/koma-201-two-pages.mp4",
+        ".hvigor/outputs/library-category-gradient-blur-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/theme-light-recording/koma-201-theme-light.mp4",
+        ".hvigor/outputs/library-category-gradient-blur-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/theme-dark-recording/koma-201-theme-dark.mp4",
+        ".hvigor/outputs/library-category-gradient-blur-20261203/matched-swipe-frames.json"
+      ],
+      "updatedAt": "2026-12-03T05:15:28+08:00"
+    },
+    {
       "id": "MANGA_COPY_RETURN_SOURCE_COVER",
       "number": 418,
       "title": "详情复制到另一书源后返回书架原作封面消失",
@@ -15459,6 +15490,60 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-library-category-gradient-blur-201-20261203",
+      "at": "2026-12-03T05:15:28+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "201 核对封面上沿的渐变模糊和浅深色",
+      "detail": "签名候选 b77798662209。部分露出的封面上沿使用原生前景渐变模糊，并和书架背景色的透明度渐变一同降到零。浅色带上限 24vp，深色 40vp。201 录制两种颜色下的网格横滑和吸顶。同机同手势浅色样本，横滑标记覆盖的应用实际帧耗时 P95 从 1.720ms 到 5.712ms，样本内无超过 16.7ms 的应用帧。比较包含浅色宽度调整与模糊，其他机型的性能仍需实测。",
+      "evidence": ".hvigor/outputs/library-category-gradient-blur-20261203/matched-swipe-frames.json"
+    },
+    {
+      "id": "modern-library-category-fade-theme-and-retention-201-20261203",
+      "at": "2026-12-03T05:00:20+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "201 验证浅深色渐隐及分类跨页位置",
+      "detail": "渐隐两端取书架背景的同一 RGB，只改变透明度，候选 04c494ad3f16 已复核 201 浅色和深色网格。用户指出浅色仍显得遮盖范围较长，后续缩短浅色范围。隔一页的全部→日漫→全部保留滚深位置，全部→日漫→国漫再原路返回则回到第一排，远离的列表卸载后未恢复原偏移。应用外观恢复跟随系统。",
+      "evidence": ".hvigor/outputs/library-category-theme-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/two-pages-recording/koma-201-two-pages.mp4"
+    },
+    {
+      "id": "modern-library-category-chip-edge-fade-201-20261203",
+      "at": "2026-12-03T04:51:14+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "滚深分类正文渐隐延伸到胶囊下缘",
+      "detail": "201 深色网格相同横滑录屏对照。正文边缘渐隐锚定实际视口上沿，滚深页有渐隐的部分延伸至胶囊下缘，渐隐上限加至 40vp。继续阅读卡完整，浅滚和未滚动保留页首，滚深横滑停稳后沿用现有吸顶动画及玻璃。设备保留 a917490dd001，原休眠和超时已恢复。",
+      "evidence": ".hvigor/outputs/library-category-edge-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/grid-edge-fade-layered-recording/koma-201-grid-edge-fade-layered.mp4"
+    },
+    {
+      "id": "modern-library-category-swipe-dock-201-20261203",
+      "at": "2026-12-03T04:30:05+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "201 网格验证仅滚深的横滑目标自动吸顶",
+      "detail": "候选 12fe6db37a45。日漫轻滚后切到国漫，展开续读再横滑回日漫，页首保留。再横滑进入未滚动的国漫仍保留页首。日漫滚深后走同样的往返路径，横滑停稳后续读区按现有动画收起，胶囊吸顶并保留玻璃。设备保留候选，原休眠和超时恢复。上次误触列表后进入第 45 话的过程在原录屏可见，返回时续读卡仍显示旧第 37 话。此次冷启动读到第 45 话第 2 页，取代上次对续读状态已恢复的判断。",
+      "evidence": ".hvigor/outputs/library-category-swipe-dock-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/grid-swipe-dock-recording/koma-201-grid-swipe-dock.mp4"
+    },
+    {
+      "id": "modern-library-category-pane-separation-201-20261203",
+      "at": "2026-12-03T04:14:35+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "201 核对横滑遮挡、慢拖吸顶和玻璃",
+      "detail": "同一设备先复现基线封面侵入页首和未提交试版 54e0693b5871 吸顶时单帧跳变。修复保留已确认的深色胶囊颜色和共享分页布局，用已滚动分类实际列表视口回避展开的共享页首，跟随外层滚动归位。候选 9a1e6b46a82d 在网格和列表录制日漫滚深、横滑国漫、下拉展开续读、横滑回日漫及慢推吸顶，确认无原路径遮挡和整片跳变，吸顶后保持玻璃透色。列表首次输入落到续读卡的录屏不计入验证，返回后读回原续读章节及页码相同。",
+      "evidence": ".hvigor/outputs/library-category-separation-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/candidate-list-verified-recording/koma-201-candidate-list-verified.mp4"
+    },
+    {
+      "id": "modern-library-category-swipe-overlap-197-20261203",
+      "at": "2026-12-03T03:07:52+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
+      "kind": "validation",
+      "title": "197 连续录片核对横滑返回与共享页首",
+      "detail": "基线 b501864f9f69 在横滑尚未结束时已经出现日漫封面进入胶囊区，停稳仍重叠。签名候选 71b386878575 在同手势中将页面可见内容及点按限制在可见正文，两种卡片样式停稳后正文由 y=1189 起。原「全部」首封面坐标仍为 y=1189，继续阅读卡显示在原处。",
+      "evidence": ".hvigor/outputs/library-category-overlap-20261203/horizontal-handoff-sequence.jpg"
+    },
     {
       "id": "source-package-changelog-settings-regression-103-20261203",
       "at": "2026-12-03T04:31:37+08:00",

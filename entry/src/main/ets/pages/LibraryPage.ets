@@ -15,11 +15,12 @@ import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'
 import { MangaStatusBadge } from '../components/MangaStatusBadge'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { common } from '@kit.AbilityKit'
+import { common, ConfigurationConstant } from '@kit.AbilityKit'
+import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
-import { curves, FrameCallback, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
+import { ColorMetrics, curves, FrameCallback, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo } from '../components/ComicCoverCard'
@@ -159,6 +160,9 @@ interface LibraryCategoryProjection {
 }
 
 const LIBRARY_CATEGORY_PAGE_DURATION = 240
+const LIBRARY_PANE_LIGHT_EDGE_FADE = 24
+const LIBRARY_PANE_DARK_EDGE_FADE = 40
+const LIBRARY_PANE_EDGE_BLUR_PX = 12
 
 class LibraryGridFrame extends FrameCallback {
   private publish: () => void
@@ -286,7 +290,7 @@ class LibraryCategoryPane {
   @Trace waiting: boolean = false
   @Trace cardLimit: number = 0
   @Trace factsRevision: number = 0
-  offset: number = 0
+  @Trace offset: number = 0
   attached: boolean = false
   load?: Promise<void> = undefined
   epoch: number = -1
@@ -416,6 +420,7 @@ export struct LibraryPage {
   private readonly classicGridModifier = new ListModifier()
   private readonly modernGridModifier = new ListModifier()
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
+  @Local private appearanceState: AppearanceState = connectAppearanceState()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param libraryRevision: number = 0
   @Param shelfRemovalRevision: number = -1
@@ -631,6 +636,7 @@ export struct LibraryPage {
       this.modernListGap = listGap
       this.modernHeader.setHeader(hasCards, this.modernOuterOffset,
         this.layoutSafeArea.topAvoidHeight, listGap)
+      this.updateModernPaneSeparation()
     }
   }
 
@@ -645,6 +651,8 @@ export struct LibraryPage {
   private readonly modernPager = new SwiperController()
   private readonly modernOuterScroller = new Scroller()
   private modernOuterOffset: number = 0
+  @Local private modernPaneSeparation: number = 1
+  @Local private modernPagerHeight: number = 0
   private modernOuterMounted: boolean = false
   private modernPaneEpoch: number = 0
   private modernPagerMounted: boolean = false
@@ -654,6 +662,7 @@ export struct LibraryPage {
   @Local private movingToPrivatePane: boolean = false
   @Local private modernDockPage?: LibraryCategoryPane = undefined
   private modernAnimationEnd: number = -1
+  private modernSwipeOrigin?: number = undefined
   private modernSelectionIntent: number = 0
   @Local private shelfFactsRevision: number = 0
   private gridReadingFacts = new Map<ComicId, LibraryGridReadingFacts>()
@@ -702,6 +711,52 @@ export struct LibraryPage {
     }
   }
 
+  private updateModernPaneSeparation(): void {
+    const remaining = this.modernHeader.dockTarget() - this.modernOuterOffset
+    this.modernPaneSeparation = Math.max(0, Math.min(1, remaining / LIBRARY_CHIP_ROW_HEIGHT))
+  }
+
+  private modernPaneTopPadding(pane: LibraryCategoryPane): number {
+    if (this.modernPaneSeparation === 0) return 0
+    // A scrolled category has consumed some or all of its lead space. Give
+    // that part back to the viewport while the shared header is expanded.
+    // Ease it out over the existing title row so the list can flow behind
+    // the docked glass. Keep the pager and the scrollable lead space fixed.
+    const lead = this.modernPaneHeadroom()
+    // The faded part of a deep page can run under the lower edge of the
+    // chip row, while the continuation card still has its own clear space.
+    const overlap = Math.min(this.modernPaneClippedDepth(pane), this.modernBodyGap() + ThemeConstants.SPACE_SM)
+    return (Math.min(lead, Math.max(0, pane.offset)) - overlap) * this.modernPaneSeparation
+  }
+
+  private modernPaneClippedDepth(pane: LibraryCategoryPane): number {
+    return Math.max(0, pane.offset - this.modernPaneHeadroom())
+  }
+
+  private modernPaneEdgeFade(pane: LibraryCategoryPane): number {
+    if (this.modernPaneSeparation === 0) return 0
+    const mode = this.appearanceState.colorMode
+    const effectiveMode = mode === ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET ?
+      (this.getUIContext().getHostContext() as common.UIAbilityContext).config.colorMode : mode
+    const limit = effectiveMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK ?
+      LIBRARY_PANE_DARK_EDGE_FADE : LIBRARY_PANE_LIGHT_EDGE_FADE
+    return Math.min(this.modernPaneClippedDepth(pane), limit) * this.modernPaneSeparation
+  }
+
+  private modernPaneFadeEnd(): string {
+    // Preserve the shelf RGB at zero alpha to avoid a grey band in light mode.
+    const surface = ColorMetrics.resourceColor(ThemeConstants.BG_SUB)
+    return ColorMetrics.rgba(surface.red, surface.green, surface.blue, 0).color
+  }
+
+  private modernPaneBlur(pane: LibraryCategoryPane): LinearGradientBlurOptions | undefined {
+    const fade = this.modernPaneEdgeFade(pane)
+    const viewport = this.modernPagerHeight - this.modernPaneTopPadding(pane)
+    if (fade <= 0 || viewport <= fade) return undefined
+    // The strip loses blur at the same edge where the background fade ends.
+    return { direction: GradientDirection.Bottom, fractionStops: [[1, 0], [0, fade / viewport], [0, 1]] }
+  }
+
   private currentLibraryScroller(): ListScroller {
     return this.layoutMode === 'modern' ? this.activeModernPane?.scroller ?? this.libraryScroller : this.libraryScroller
   }
@@ -720,6 +775,7 @@ export struct LibraryPage {
       // An inserted or removed chip can shift a pending pager index.
       this.modernSelectionIntent++
       this.modernDockPage = undefined
+      this.modernSwipeOrigin = undefined
     }
     if (panesChanged || !this.modernPagerMounted || this.activeModernPane === undefined ||
       !this.modernPanes.includes(this.activeModernPane)) {
@@ -858,6 +914,7 @@ export struct LibraryPage {
     const index = this.modernCategoryIndex(id)
     if (index < 0 || this.movingToPrivatePane) return
     const pane = this.modernPanes[index]
+    this.modernSwipeOrigin = undefined
     const intent = ++this.modernSelectionIntent
     this.modernDockPage = pane
     if (!this.paneLocked(pane)) this.modernHeader.selectCategory(id)
@@ -882,6 +939,24 @@ export struct LibraryPage {
       this.modernDockPage !== this.activeModernPane || !this.modernOuterMounted) return
     this.modernDockPage = undefined
     this.dockModernCategory()
+  }
+
+  private onModernPageAnimationEnd(index: number): void {
+    const origin = this.modernSwipeOrigin
+    this.modernSwipeOrigin = undefined
+    this.modernPageAnimating = false
+    this.modernAnimationEnd = index
+    const pane = this.modernPanes[index]
+    // A swipe into a page that has used up its lead space brings its saved
+    // reading position back under the docked rail. Shallow pages keep the
+    // shared header where it is, and the viewport guards the swipe itself.
+    if (origin !== undefined && origin !== index && this.modernDockPage === undefined &&
+      !this.modernHeader.docked && pane !== undefined && !this.paneLocked(pane) &&
+      pane.attached && pane.offset >= this.modernPaneHeadroom()) {
+      this.modernDockPage = pane
+    }
+    this.finishModernDockIfReady()
+    this.warmModernNeighbors()
   }
 
   private dockModernCategory(): void {
@@ -3895,13 +3970,37 @@ export struct LibraryPage {
   }
 
   @Builder
+  private ModernPaneFade(pane: LibraryCategoryPane) {
+    // Match the shelf surface at the viewport's top, leaving the bottom
+    // edge and the docked system material out of the effect.
+    Column()
+      .width('100%')
+      .height(this.modernPaneEdgeFade(pane))
+      .position({ left: 0, top: this.modernPaneTopPadding(pane) })
+      .linearGradient({ direction: GradientDirection.Bottom,
+        colors: [[ThemeConstants.BG_SUB, 0], [this.modernPaneFadeEnd(), 1]] })
+      .zIndex(1)
+      .hitTestBehavior(HitTestMode.None)
+      .accessibilityLevel('no')
+  }
+
+  @Builder
   private ModernPagerContent() {
       Swiper(this.modernPager) {
         ForEach(this.modernPanes, (pane: LibraryCategoryPane, index: number) => {
-          Stack() {
+          Stack({ alignContent: Alignment.TopStart }) {
             if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 || pane === this.modernDockPage) {
-              if (this.viewMode === 'list') this.ModernListPane(pane)
-              else this.LibraryGrid(pane)
+              Stack() {
+                Stack() {
+                  if (this.viewMode === 'list') this.ModernListPane(pane)
+                  else this.LibraryGrid(pane)
+                }
+                .width('100%').height('100%')
+                .linearGradientBlur(LIBRARY_PANE_EDGE_BLUR_PX * this.modernPaneSeparation, this.modernPaneBlur(pane))
+              }
+              .width('100%').height('100%')
+              .padding({ top: this.modernPaneTopPadding(pane) })
+              if (this.modernPaneEdgeFade(pane) > 0) this.ModernPaneFade(pane)
             }
           }
           .width('100%').height('100%')
@@ -3912,6 +4011,9 @@ export struct LibraryPage {
       .id('library-modern-category-pages')
       // Keep the pager and outer scroll viewport in the same layout pass (#379).
       .width('100%').height('100%')
+      .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+        this.modernPagerHeight = Number(size.height)
+      })
       .margin({ top: -this.modernPaneHeadroom() })
       .index(this.modernPagerIndex)
       .indicator(false).loop(false)
@@ -3925,6 +4027,7 @@ export struct LibraryPage {
         this.modernDocking = false
         this.modernPageAnimating = false
         this.modernDockPage = undefined
+        this.modernSwipeOrigin = undefined
       })
       .onAnimationStart((_index: number, target: number): void => {
         this.modernPageAnimating = true
@@ -3932,18 +4035,14 @@ export struct LibraryPage {
         if (pane !== undefined && !this.paneLocked(pane)) this.modernHeader.selectCategory(pane.id)
       })
       .onChange((index: number): void => { void this.commitModernPage(index) })
-      .onGestureSwipe((): void => {
+      .onGestureSwipe((index: number): void => {
+        if (this.modernSwipeOrigin === undefined) this.modernSwipeOrigin = index
         if (this.modernDockPage !== undefined) {
           this.modernSelectionIntent++
           this.modernDockPage = undefined
         }
       })
-      .onAnimationEnd((index: number): void => {
-        this.modernPageAnimating = false
-        this.modernAnimationEnd = index
-        this.finishModernDockIfReady()
-        this.warmModernNeighbors()
-      })
+      .onAnimationEnd((index: number): void => { this.onModernPageAnimationEnd(index) })
   }
 
   @Builder
@@ -3964,9 +4063,14 @@ export struct LibraryPage {
     .enableScrollInteraction(this.scrollEnabled)
     .edgeEffect(this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, { alwaysEnabled: true })
     .onAppear((): void => { this.modernOuterMounted = true })
-    .onDisAppear((): void => { this.modernOuterMounted = false; this.modernOuterOffset = 0 })
+    .onDisAppear((): void => {
+      this.modernOuterMounted = false
+      this.modernOuterOffset = 0
+      this.updateModernPaneSeparation()
+    })
     .onDidScroll((_offset: number, state: ScrollState): void => {
       this.modernOuterOffset = this.modernOuterScroller.currentOffset().yOffset
+      this.updateModernPaneSeparation()
       this.onModernScroll(state)
     })
     .onScrollStop((): void => { this.onModernOuterScrollStop() })
