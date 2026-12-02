@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode, searchTitleMatcher } from '../model/SearchMatchMode'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
 import { runBrowseSourceRequestInWorker as runBrowseSourceOperationTask } from '../sourceRuntime/SourceRuntimeWorkerClient'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
@@ -1304,9 +1305,21 @@ export class BrowseViewModel {
     }
   }
 
+  private searchMatchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
+
+  setSearchMatchMode(mode: SearchMatchMode): void {
+    this.searchMatchMode = mode
+  }
+
+  private searchPageTitleFilter(query: string): ((manga: SourceManga) => boolean) | undefined {
+    if (this.searchMatchMode === 'loose' || query.length === 0) return undefined
+    const matchesTitle = searchTitleMatcher(this.searchMatchMode, query)
+    return (manga: SourceManga): boolean => matchesTitle(manga.title)
+  }
+
   private searchResultFingerprint(source: SourceRuntimeRegistryInstalledSourceSummary, query: string): string {
     return JSON.stringify([source.sourceId, source.version, source.wasmByteCount,
-      appSourceSettingsStore.revisionForSource(source.sourceId), query.trim(), this.searchFilterValues])
+      appSourceSettingsStore.revisionForSource(source.sourceId), query.trim(), this.searchFilterValues, this.searchMatchMode])
   }
 
   async submitSearch(source: SourceRuntimeRegistryInstalledSourceSummary, query: string): Promise<void> {
@@ -1372,12 +1385,13 @@ export class BrowseViewModel {
       if (requestId !== this.searchRequestId) {
         return
       }
-      this.searchResults = result.manga
+      const matchesTitle = this.searchPageTitleFilter(normalizedQuery)
+      this.searchResults = matchesTitle === undefined ? result.manga : result.manga.filter(matchesTitle)
       this.searchPage = 1
       this.hasMoreSearch = result.hasNextPage
       this.searchNextCursor = result.nextCursor ?? ''
       this.searchResultsIdentity = { entry, fingerprint, page: 1, cursor: this.searchNextCursor }
-      continueEmptyPage = result.manga.length === 0 && result.hasNextPage
+      continueEmptyPage = this.searchResults.length === 0 && result.hasNextPage
     } catch (error) {
       if (requestId !== this.searchRequestId) {
         return
@@ -1460,6 +1474,7 @@ export class BrowseViewModel {
       // cursors until rows arrive or the source ends. Commit each valid cursor
       // so failure/verification retries only the request that actually failed.
       const visited = new Set<string>()
+      const matchesTitle = this.searchPageTitleFilter(query)
       while (requestId === this.searchRequestId && this.hasMoreSearch) {
         const page = this.searchPage + 1
         const cursor = this.searchNextCursor
@@ -1478,7 +1493,8 @@ export class BrowseViewModel {
         if (requestId !== this.searchRequestId || !challengeCurrent()) return
         const previousCount = this.searchResults.length
         this.searchPage = page
-        this.searchResults = appendUniqueSourceManga(this.searchResults, more.manga)
+        this.searchResults = appendUniqueSourceManga(this.searchResults,
+          matchesTitle === undefined ? more.manga : more.manga.filter(matchesTitle))
         this.hasMoreSearch = more.hasNextPage
         this.searchNextCursor = more.nextCursor ?? ''
         if (this.searchResultsIdentity !== undefined) {

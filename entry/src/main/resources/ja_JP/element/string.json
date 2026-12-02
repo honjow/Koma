@@ -2587,6 +2587,22 @@
       "value": "完全一致のタイトル"
     },
     {
+      "name": "search_match_loose",
+      "value": "緩い · すべての結果"
+    },
+    {
+      "name": "search_match_strict",
+      "value": "厳密 · タイトルに全キーワード"
+    },
+    {
+      "name": "search_match_exact",
+      "value": "完全一致 · タイトルが一致"
+    },
+    {
+      "name": "search_match_no_results_hint",
+      "value": "タイトル厳密一致中です。一致条件を緩めると結果が増えます。"
+    },
+    {
       "name": "search_match_title_prefix",
       "value": "検索クエリの前半に一致するタイトル"
     },

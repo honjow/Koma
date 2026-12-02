@@ -90,3 +90,7 @@ export function latestMigrationChapter(chapters: MigrationNumberedChapter[]): nu
   })
   return latest
 }
+
+export function migrationTitleSimilarity(left: string, right: string): number {
+  return migrationSimilarity(left, right)
+}

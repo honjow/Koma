@@ -2587,6 +2587,22 @@
       "value": "정확한 제목 매칭"
     },
     {
+      "name": "search_match_loose",
+      "value": "느슨함 · 모든 결과"
+    },
+    {
+      "name": "search_match_strict",
+      "value": "엄격 · 제목에 모든 키워드"
+    },
+    {
+      "name": "search_match_exact",
+      "value": "정확 · 제목 완전 일치"
+    },
+    {
+      "name": "search_match_no_results_hint",
+      "value": "제목 엄격 일치 중입니다. 일치 조건을 느슨하게 하면 결과가 더 표시됩니다."
+    },
+    {
       "name": "search_match_title_prefix",
       "value": "검색어로 시작하는 제목"
     },

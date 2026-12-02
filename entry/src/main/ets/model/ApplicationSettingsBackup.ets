@@ -8,6 +8,7 @@ import { legacyLibraryGridPreferences } from './LibraryGridPreferences'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { SEARCH_MATCH_MODES, SearchMatchMode } from './SearchMatchMode'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME, DOWNLOAD_SAVE_AS_CBZ_KEY,
   DOWNLOAD_PAGE_CONCURRENCY_KEY, isDownloadPageConcurrency } from './DownloadFormatPreferences'
@@ -77,7 +78,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_reader_preferences_v1': ['reader.seriesModeOverrides.v1', BOOK_READER_PREFERENCES_KEY, READER_FAVORITE_SETTINGS_KEY],
   'koma_manga_migration_v1': ['migration.selectedSources', 'migration.matchOptions'],
   'koma_source_package_manager_v1': ['source_index.repositories.v1', 'source_index.url'],
-  'koma_search_history_v1': ['search.source.filter', 'search.results.only'],
+  'koma_search_history_v1': ['search.source.filter', 'search.results.only', 'search.match.mode'],
 }
 export const APPLICATION_SETTINGS_BACKUP_STORES: string[] = Object.keys(PORTABLE_FIELDS)
 
@@ -123,7 +124,9 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
       }
     }
   } else if (name === 'koma_search_history_v1') {
-    if (typeof value !== 'string' || !(key === 'search.results.only' ? ['true', 'false'] :
+    if (key === 'search.match.mode') {
+      if (!SEARCH_MATCH_MODES.includes(value as SearchMatchMode)) throw new Error('backup_application_settings_invalid')
+    } else if (typeof value !== 'string' || !(key === 'search.results.only' ? ['true', 'false'] :
       ['all', 'local', 'private', 'source', 'wasm']).includes(value)) throw new Error('backup_application_settings_invalid')
   } else if (name === 'koma_source_package_manager_v1') {
     if (typeof value !== 'string') throw new Error('backup_application_settings_invalid')

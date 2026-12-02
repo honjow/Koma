@@ -4,6 +4,7 @@ import { RouteName } from './Constants'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceManga } from '../model/SourceModels'
 import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
+import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode } from '../model/SearchMatchMode'
 import { SourceBrowseRouteChromeState, SourceSearchRouteChromeState } from '../state/SourceRouteChromeState'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { MangaMigrationRouteChromeState } from '../state/MangaMigrationRouteChromeState'
@@ -241,14 +242,15 @@ export class RouterHelper {
     RouterHelper.recordSourceUse(param.source)
   }
 
-  static pushSourceSearch(param: SourceRouteParam, initialQuery: string = '', onMangaSelected?: (manga: SourceManga) => void): void {
+  static pushSourceSearch(param: SourceRouteParam, initialQuery: string = '',
+    onMangaSelected?: (manga: SourceManga) => void, matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE): void {
     const stack = RouterHelper.appPathStack
     if (stack === undefined) {
       return
     }
     const routeParam: SourceSearchRouteParam = {
       source: param.source,
-      chrome: new SourceSearchRouteChromeState(param.source.displayName, initialQuery, param.source.sourceId),
+      chrome: new SourceSearchRouteChromeState(param.source.displayName, initialQuery, param.source.sourceId, matchMode),
       onMangaSelected,
     }
     stack.pushPath({ name: RouteName.SOURCE_SEARCH, param: routeParam })

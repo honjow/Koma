@@ -43,6 +43,13 @@ import {
   SearchHistoryStore,
 } from '../model/SearchHistoryStore'
 import { safeSearchDiagnostic, searchStateUserText } from '../model/SearchStateMapper'
+import {
+  DEFAULT_SEARCH_MATCH_MODE,
+  normalizeSearchMatchMode,
+  searchMatchModeLabelKey,
+  SEARCH_MATCH_MODES,
+  SearchMatchMode,
+} from '../model/SearchMatchMode'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectIncognitoState, IncognitoState } from '../state/IncognitoState'
@@ -103,8 +110,11 @@ export struct SearchPage {
   @Local private loading: boolean = false
   @Local private feedbackText: string = ''
   @Local private sourceFilter: CrossSearchSourceFilter = 'all'
+  @Local private matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   @Local private resultRowCount: number = 0
   private resultModeMutationEpoch: number = 0
+  private matchModeMutationEpoch: number = 0
+  private matchModeLoaded: boolean = false
   private filterMenu: KomaMenuController = new KomaMenuController()
   @Local private webChallengeShown: boolean = false
   @Local private webChallengeParams: MangaWebRouteParam = { url: '', title: '' }
@@ -127,6 +137,7 @@ export struct SearchPage {
   private sourceFilterLoaded: boolean = false
   private resultsQuery: string = ''
   private resultsSourceFilter: CrossSearchSourceFilter = 'all'
+  private resultsMatchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   private resultsLibrarySourceKey: string = ''
   private resultsReplayKey: string = ''
   private replayQuery: string = ''
@@ -160,6 +171,7 @@ export struct SearchPage {
       if (items.length === section.items.length) return section
       return { id: section.id, title: section.title, sourceKind: section.sourceKind,
         loading: section.loading, state: section.state, resultCount: items.length, diagnosticCode: section.diagnosticCode,
+        hasMore: section.hasMore,
         errorText: section.errorText, items, webChallenge: section.webChallenge, authentication: section.authentication }
     })
   }
@@ -169,6 +181,7 @@ export struct SearchPage {
     this.routeActive = true
     this.searchSerial += 1
     this.sourceFilterLoaded = false
+    this.matchModeLoaded = this.migrationSources !== undefined
     this.librarySource = copyLibrarySearchSource(this.initialLibrarySource)
     const context = getContext(this) as common.UIAbilityContext
     this.service = new CrossSearchService(context, this.libraryStore)
@@ -178,14 +191,15 @@ export struct SearchPage {
       this.sourceFilterLoaded = true
       this.historyLoadState = SearchHistoryLoadState.READY
     } else {
-      this.loadHistory()
-      this.loadResultMode()
+      this.loadMatchMode()
       if (this.initialSourceFilter !== undefined) {
         this.sourceFilter = this.initialSourceFilter
         this.sourceFilterLoaded = true
       } else {
         this.loadSourceFilter()
       }
+      this.loadResultMode()
+      this.loadHistory()
     }
     this.consumeChromeQuery()
     console.info('[Search] step=page_appear')
@@ -363,6 +377,7 @@ export struct SearchPage {
     const sourceKey = this.librarySource?.key ?? ''
     const replayKey = this.replaySources?.join(',') ?? ''
     const sameSearch = this.resultsQuery === query && this.resultsSourceFilter === sourceFilter &&
+      this.resultsMatchMode === this.matchMode &&
       this.resultsLibrarySourceKey === sourceKey && this.resultsReplayKey === replayKey
     const shelf = this.onMigrationShelfResults(query)
     const pending = service.pendingSections(sourceFilter, this.migrationSources ?? this.replaySources)
@@ -374,12 +389,13 @@ export struct SearchPage {
     }) : pending
     this.resultsQuery = query
     this.resultsSourceFilter = sourceFilter
+    this.resultsMatchMode = this.matchMode
     this.resultsLibrarySourceKey = sourceKey
     this.resultsReplayKey = replayKey
     this.loading = true
   }
 
-  private async runSearch(value: string): Promise<void> {
+  private async runSearch(value: string, recordQuery: boolean = true): Promise<void> {
     const routeEpoch = this.routeEpoch
     if (!this.ownsRoute(routeEpoch)) {
       return
@@ -400,7 +416,7 @@ export struct SearchPage {
     }
     const sourceFilter = this.effectiveSourceFilter(query)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
-    if (this.migrationSources === undefined) this.recordHistory(query)
+    if (recordQuery && this.migrationSources === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
       const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
@@ -418,7 +434,7 @@ export struct SearchPage {
         console.info(`[Search] step=ui_section_resolved serial=${serial} source=${section.id} state=${section.state}`)
       }, (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial &&
         webChallengeEpoch === this.webChallengeEpoch && this.chrome.visible,
-        this.migrationSources ?? this.replaySources, this.librarySource)
+        this.migrationSources ?? this.replaySources, this.librarySource, undefined, this.resultsMatchMode)
       if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
         console.info(`[Search] step=ui_search_stale serial=${serial}`)
         return
@@ -639,7 +655,7 @@ export struct SearchPage {
     this.chrome.submitQuery(entry.query)
   }
 
-  private runImmediateQuery(query: string): void {
+  private runImmediateQuery(query: string, recordQuery: boolean = true): void {
     if (!this.ownsRoute(this.routeEpoch)) {
       return
     }
@@ -648,7 +664,7 @@ export struct SearchPage {
       this.searchTimer = 0
     }
     this.queryText = query
-    void this.runSearch(query)
+    void this.runSearch(query, recordQuery)
   }
 
   @Monitor('chrome.queryChangeSeq')
@@ -671,7 +687,13 @@ export struct SearchPage {
         isEnabled: !this.libraryQueryActive() || kind === 'local',
         action: (): void => { if (!this.libraryQueryActive()) this.setSourceFilter(kind) },
       }))
-      return [{ id: 'scope', items }]
+      const matchItems: KomaMenuAction[] = SEARCH_MATCH_MODES.map((mode: SearchMatchMode): KomaMenuAction => ({
+        label: s(searchMatchModeLabelKey(mode)),
+        selected: this.matchMode === mode,
+        action: (): void => { this.setMatchMode(mode) },
+      }))
+      // Scope first, then how strictly a title must match the query.
+      return [{ id: 'scope', items }, { id: 'match', items: matchItems }]
     }, (): void => { DiagnosticLogger.warn('search_page', 'filter_menu_open_failed', 'native_anchor') })
   }
 
@@ -703,8 +725,39 @@ export struct SearchPage {
     })
   }
 
+  private loadMatchMode(): void {
+    const epoch = this.matchModeMutationEpoch
+    const route = this.routeEpoch
+    void this.historyStore?.loadMatchMode().then((mode: SearchMatchMode): void => {
+      if (!this.ownsRoute(route) || epoch !== this.matchModeMutationEpoch) return
+      this.matchMode = mode
+    }).catch((error: Error): void => {
+      DiagnosticLogger.exception('search_page', 'match_mode_load_failed', error)
+    }).finally(() => {
+      if (!this.ownsRoute(route)) return
+      this.matchModeLoaded = true
+      this.consumeChromeQuery()
+    })
+  }
+
+  private setMatchMode(mode: SearchMatchMode): void {
+    if (!this.ownsRoute(this.routeEpoch)) return
+    const normalized = normalizeSearchMatchMode(mode)
+    this.matchModeMutationEpoch++
+    const changed = this.matchMode !== normalized
+    this.matchMode = normalized
+    void this.historyStore?.saveMatchMode(normalized).catch((error: Error): void => {
+      DiagnosticLogger.exception('search_page', 'match_mode_save_failed', error)
+    })
+    // A mode switch refines the current search without creating another history
+    // entry. If preferences are still loading, consume the queued query once.
+    if (changed && this.matchModeLoaded && this.hasMeaningfulSearchQuery()) {
+      this.runImmediateQuery(this.queryText, false)
+    }
+  }
+
   private consumeChromeQuery(): void {
-    if (!this.routeActive || !this.sourceFilterLoaded) {
+    if (!this.routeActive || !this.sourceFilterLoaded || !this.matchModeLoaded) {
       return
     }
     if (this.chrome.queryChangeSeq > this.handledQueryChangeSeq) {
@@ -926,6 +979,16 @@ export struct SearchPage {
         .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
         .textAlign(TextAlign.Center)
+      // A strict mode can empty a section the source did return hits for, so
+      // name the reason instead of implying the query has no results at all.
+      if (this.hasMeaningfulSearchQuery() && this.matchMode !== DEFAULT_SEARCH_MATCH_MODE) {
+        Text(s('search_match_no_results_hint'))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .fontColor(ThemeConstants.BRAND_PRIMARY)
+          .textAlign(TextAlign.Center)
+          .onClick(() => { this.setMatchMode(DEFAULT_SEARCH_MATCH_MODE) })
+      }
     }
     .width('100%')
     .padding(ThemeConstants.SPACE_XL)
@@ -1147,15 +1210,14 @@ export struct SearchPage {
   }
 
   private canContinueSection(section: CrossSearchSection): boolean {
-    if (section.state !== 'ready' || section.sourceKind !== 'wasm' || !section.id.startsWith('wasm:')) return false
+    if ((section.state !== 'ready' && section.hasMore !== true) ||
+      section.sourceKind !== 'wasm' || !section.id.startsWith('wasm:')) return false
     const entry = appSourceRuntimeRegistry.lookup(section.id.substring('wasm:'.length)).entry
     return entry !== undefined && entry.enabled && entry.capabilities.includes('search')
   }
 
   private continuationSource(section: CrossSearchSection): SourceRuntimeRegistryInstalledSourceSummary | undefined {
-    if (section.state !== 'ready' || section.sourceKind !== 'wasm' || !section.id.startsWith('wasm:')) {
-      return undefined
-    }
+    if (!this.canContinueSection(section)) return undefined
     const sourceId = section.id.substring('wasm:'.length)
     return appSourceRuntimeRegistry.listInstalledSourceSummaries().find((source: SourceRuntimeRegistryInstalledSourceSummary) => {
       return source.sourceId === sourceId && source.enabled && source.capabilities.includes('search')
@@ -1166,7 +1228,8 @@ export struct SearchPage {
     const source = this.continuationSource(section)
     if (source !== undefined && this.resultsQuery.length > 0) {
       RouterHelper.pushSourceSearch({ source: source }, this.resultsQuery,
-        this.migrationSources === undefined ? undefined : (manga: SourceManga): void => { this.onMangaSelected(manga) })
+        this.migrationSources === undefined ? undefined : (manga: SourceManga): void => { this.onMangaSelected(manga) },
+        this.resultsMatchMode)
     }
   }
 
