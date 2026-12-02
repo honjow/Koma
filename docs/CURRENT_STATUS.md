@@ -1018,7 +1018,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
         ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
-      "updatedAt": "2026-12-01T16:25:22+08:00"
+      "updatedAt": "2026-12-03T02:42:50+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -15263,6 +15263,28 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-shelf-solid-chip-contrast-201-20261203",
+      "at": "2026-12-03T02:42:50+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "201 对照验证深色分类胶囊提亮",
+      "detail": "201 在跟随系统的深色书架上复现黑底、白色胶囊与深字。第一版灰色 #1B1D1C 在黑底上轮廓不清，按用户反馈将未吸顶的按钮底色独立为 #383838，文字为 #F1F3F1。同一位置取样核对新灰底，已选「全部」高亮读回一致，上滑看到吸顶玻璃透出封面，浅色为白底深字。恢复原跟随系统后回到「全部」顶部并再次读到新灰底，原休眠及 10000ms 超时已读回并释租。",
+      "evidence": [
+        ".hvigor/outputs/library-chip-dark-201-20261203/dark-chip-before-after.png",
+        ".hvigor/outputs/library-chip-dark-201-20261203/pixel-evidence.json",
+        ".hvigor/outputs/library-chip-dark-201-20261203/build-brighter.log"
+      ]
+    },
+    {
+      "id": "modern-shelf-solid-chip-dark-20261203",
+      "at": "2026-12-03T02:05:20+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "checkpoint",
+      "title": "现代书架展开态的分类胶囊适配深色模式",
+      "detail": "12 月 3 日用户发现深色书架的未吸顶胶囊仍是白底深字。展开态现使用随主题变化的卡片底色和主文字色，浅色保留白底深字，深色使用深灰底与近白字。选中高亮和吸顶玻璃反色沿用各自配色。Debug 构建通过，197 与 237 正在做系统超分对比，真机画面尚待复核。",
+      "evidence": ".hvigor/outputs/library-chip-dark-20261203/build-confirm.log"
+    },
     {
       "id": "manga-copy-return-chrome-201-20261203",
       "at": "2026-12-03T02:08:42+08:00",

@@ -211,14 +211,16 @@ export struct LibraryModernHeader {
               size: ChipSize.NORMAL,
               label: {
                 text: category.name,
-                // Chip's default text color does not opt into material inversion.
+                // The solid chip follows app colors. Only docked glass uses the system inversion resource.
                 fontColor: this.state.docked ?
-                  (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : '#181A18',
+                  (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : ThemeConstants.TEXT_PRIMARY,
               },
               prefixSymbol: category.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
               activated: this.activeCategoryId === category.id,
-              backgroundColor: this.state.docked ? (this.glassChip === undefined ? undefined : Color.Transparent) : Color.White,
+              backgroundColor: this.state.docked ?
+                (this.glassChip === undefined ? undefined : Color.Transparent) :
+                $r('app.color.koma_library_category_chip_fill'),
               activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
               backgroundSystemMaterial: this.state.docked ? this.glassChip : this.emptyMaterial,
               activatedBackgroundSystemMaterial: this.selectedChip,
