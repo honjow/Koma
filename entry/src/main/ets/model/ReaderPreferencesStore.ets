@@ -195,7 +195,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
 
 /** Preserve NextE model identities; availability is owned by the model registry. */
 export function normalizeReaderSuperResolutionModel(value: string): string {
-  const models: string[] = ['systemCoreVision', 'espcn2x', 'waifu2xPhotoNoise0_2x', 'waifu2xArtNoise0_2x',
+  const models: string[] = ['systemCoreVision', 'quickSrNetMedium2x', 'espcn2x', 'waifu2xPhotoNoise0_2x', 'waifu2xArtNoise0_2x',
     'waifu2xCunetNoise0_2x', 'realCuganSe2xConservative', 'realEsrganX2plus', 'realEsrganAnimeVideoV3_2x']
   return models.includes(value) ? value : 'none'
 }

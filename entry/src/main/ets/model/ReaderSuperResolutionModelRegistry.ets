@@ -12,6 +12,7 @@ export enum ReaderSuperResolutionInstallStrategy {
 export class ReaderSuperResolutionModelDefinition {
   id: string = ''
   directoryName: string = ''
+  bundledAssetDirectory: string = ''
   paramFileName: string = ''
   modelFileName: string = ''
   paramBytes: number = 0
@@ -88,6 +89,29 @@ const WAIFU2X_REVISION: string = '64914665c45893135c9e50c1c296170a121b9f77'
 const REAL_CUGAN_REVISION: string = '395302c5c70f1bff604c974e92e0a87e45c9f9ee'
 const MODEL_PACK_RELEASE_BASE: string =
   'https://github.com/erosTeam/NextE-Models/releases/download/model-pack-v1.0.0'
+
+function quickSrNetMediumDefinition(): ReaderSuperResolutionModelDefinition {
+  const definition = new ReaderSuperResolutionModelDefinition()
+  definition.id = ReaderSuperResolutionModel.QUICKSRNET_MEDIUM_2X
+  definition.directoryName = 'quicksrnet-medium-2x-v1'
+  definition.bundledAssetDirectory = 'quicksrnet'
+  // Seven valid convolutions and a fixed 2× sub-pixel transform use the existing
+  // RGB tile contract (156 input, 142 valid pixels, 284 output) on both backends.
+  definition.paramFileName = 'quicksrnet-medium-2x.param'
+  definition.paramBytes = 599
+  definition.paramSha256 = '1f2e841e86e690ba65861feb341a184c811929f7d9b96f3bd9ba3c9bd22e5fed'
+  definition.modelFileName = 'quicksrnet-medium-2x.bin'
+  definition.modelBytes = 101948
+  definition.modelSha256 = '3592c0429f7a86789b854c8b6d03f7d6b555aa8153dca9eedb54dc782a4c62a8'
+  definition.acceleratedModelFileName = 'quicksrnet-medium-2x.ms'
+  definition.acceleratedModelBytes = 105872
+  definition.acceleratedModelSha256 = '3d6a631bd5ca1c1c7a93a126d75e9b6fe9263276e2234618d2bbce09688ed4c5'
+  definition.pipelineVersion = 'quicksrnet-medium-2x-rgb-fp16-v1'
+  definition.usageScopeStringKey = 'settings_reader_super_resolution_scope_comics_illustrations'
+  definition.performanceStringKey = 'settings_reader_super_resolution_quicksrnet_speed'
+  definition.detailsStringKey = 'settings_reader_super_resolution_quicksrnet_details'
+  return definition
+}
 
 function espcnDefinition(): ReaderSuperResolutionModelDefinition {
   const definition: ReaderSuperResolutionModelDefinition =
@@ -401,6 +425,7 @@ const MODEL_DEFINITIONS: ReaderSuperResolutionModelDefinition[] = [
   espcnDefinition(),
   waifu2xPhotoDefinition(),
   waifu2xArtDefinition(),
+  quickSrNetMediumDefinition(),
   realEsrganAnimeDefinition(),
   waifu2xCunetDefinition(),
   realCuganDefinition(),

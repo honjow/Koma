@@ -2194,6 +2194,8 @@
     {"name": "settings_reader_super_resolution_details_realesrgan_x2plus", "value": "Traits: General enhancement for photos and complex textures. Pros: Strong detail recovery. Cons: Large and slower; regular halftones may be flattened as noise and create visible tile differences."},
     {"name": "settings_reader_super_resolution_details_system", "value": "Uses the system image super-resolution capability. No model download is required; quality and speed vary by device."},
     {"name": "settings_reader_super_resolution_model_deleted", "value": "Model deleted"},
+    {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "Fast 2× RGB upscaling"},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "Bundled model. Uses the NPU when available to enhance color textures, lettering and line art."},
     {"name": "settings_reader_super_resolution_model_downloaded", "value": "Super-resolution model downloaded"},
     {"name": "settings_reader_super_resolution_performance_around_one_second", "value": "800p: about 1 second"},
     {"name": "settings_reader_super_resolution_performance_device_dependent", "value": "800p: seconds to around 10s (device-dependent)"},

@@ -7688,6 +7688,8 @@
       "name": "settings_reader_super_resolution_model_deleted",
       "value": "モデルを削除しました"
     },
+    {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "高速 RGB 2 倍超解像"},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "アプリ同梱のためオフラインでインストールできます。対応端末では NPU を使い、色の質感や文字、線画を鮮明にします。"},
     {
       "name": "settings_reader_super_resolution_model_downloaded",
       "value": "超解像モデルをダウンロードしました"

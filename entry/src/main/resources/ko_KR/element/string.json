@@ -7688,6 +7688,8 @@
       "name": "settings_reader_super_resolution_model_deleted",
       "value": "모델이 삭제되었습니다"
     },
+    {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "고속 RGB 2배 초해상도"},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "앱에 포함되어 오프라인으로 설치할 수 있습니다. 지원 기기에서는 NPU로 색상 질감, 글자와 선화를 선명하게 합니다."},
     {
       "name": "settings_reader_super_resolution_model_downloaded",
       "value": "고해상도 모델이 다운로드되었습니다"

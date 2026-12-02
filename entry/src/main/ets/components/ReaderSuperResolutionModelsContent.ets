@@ -169,7 +169,8 @@ export struct ReaderSuperResolutionModelsContent {
         this.selectModel(state.definition.id)
       }
       this.notifyModelsChanged()
-      this.toast($r('app.string.settings_reader_super_resolution_model_downloaded'))
+      this.toast(state.definition.bundledAssetDirectory.length > 0 ? $r('app.string.comic_local_detector_install_success') :
+        $r('app.string.settings_reader_super_resolution_model_downloaded'))
     } catch (_error) {
       if (this.active && lifetime === this.lifetime) this.toast($r('app.string.settings_reader_super_resolution_model_download_failed'))
     } finally {
@@ -264,7 +265,8 @@ export struct ReaderSuperResolutionModelsContent {
       .backgroundColor(Color.Transparent)
       .accessibilityText(state.installed
         ? $r('app.string.common_delete')
-        : $r('app.string.settings_reader_super_resolution_model_download'))
+        : (state.definition.bundledAssetDirectory.length > 0 ? $r('app.string.source_pkg_install') :
+          $r('app.string.settings_reader_super_resolution_model_download')))
       .onClick(() => {
         if (state.installed) {
           this.confirmRemoveModel(state)

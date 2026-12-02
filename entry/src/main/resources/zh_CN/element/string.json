@@ -2194,6 +2194,8 @@
     {"name": "settings_reader_super_resolution_details_realesrgan_x2plus", "value": "特点：照片与复杂纹理通用增强；优点：细节恢复能力强；缺点：体积和耗时较大，规则网点可能被当作噪点抹平并产生明显块差"},
     {"name": "settings_reader_super_resolution_details_system", "value": "使用系统提供的图像超分能力，无需下载模型；效果与速度因设备而异"},
     {"name": "settings_reader_super_resolution_model_deleted", "value": "模型已删除"},
+    {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "快速 RGB 2× 超分"},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "随应用提供，可离线安装。在支持的设备上使用 NPU，增强彩色纹理、文字和线稿。"},
     {"name": "settings_reader_super_resolution_model_downloaded", "value": "超分模型已下载"},
     {"name": "settings_reader_super_resolution_performance_around_one_second", "value": "800p 约 1 秒级"},
     {"name": "settings_reader_super_resolution_performance_device_dependent", "value": "800p 数秒～十秒级（设备相关）"},
