@@ -309,6 +309,8 @@ const LIBRARY_SELECTION_CHECKBOX_HIT_INSET =
   (ThemeConstants.TOUCH_TARGET_SM - LIBRARY_SELECTION_CHECKBOX_SIZE) / 2
 // The ellipsis circle glyph draws its outline 1vp inside its nominal font box.
 const LIBRARY_COVER_MENU_ICON_OFFSET = (ThemeConstants.TOUCH_TARGET_SM - ThemeConstants.FONT_SIZE_H3) / 2 - BADGE_INSET + 1
+const LIBRARY_LIST_TEXT_END_INSET_RATIO = 0.8
+const LIBRARY_LIST_TEXT_MIN_WIDTH = ThemeConstants.FONT_SIZE_TITLE * 10
 
 /**
  * `displayedComics` is a projection that depends on both the injected library
@@ -3379,8 +3381,8 @@ export struct LibraryPage {
   }
 
   @Builder
-  private ModernGridLeadSpace() {
-    Blank().width('100%').height(this.modernGridHeadroom())
+  private ModernPaneLeadSpace() {
+    Blank().width('100%').height(this.modernPaneHeadroom())
   }
 
   @Builder
@@ -3394,7 +3396,7 @@ export struct LibraryPage {
         }
         .clip(false)
       } else {
-        ListItemGroup({ header: this.ModernGridLeadSpace(), footer: this.LibraryGridFooter(pane) }) {
+        ListItemGroup({ header: this.ModernPaneLeadSpace(), footer: this.LibraryGridFooter(pane) }) {
           this.LibraryGridItems(pane)
         }
         .clip(false)
@@ -3486,19 +3488,27 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryList(pane: LibraryCategoryPane | undefined) {
-    ListItemGroup({ space: this.libraryListSpace() }) {
-      Repeat<Comic>(pane?.projection?.comics ?? this.displayedComics)
-        .each((row: RepeatItem<Comic>) => {
-          ListItem() {
-            // Project only mounted rows. Read the live item when ArkUI reuses a node.
-            if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane)
-          }
-        })
-        .key((comic: Comic): string => `list:${comic.id}`)
-        .virtualScroll()
-    }
-    .width('100%')
+  private LibraryListRows(pane: LibraryCategoryPane | undefined) {
+    Repeat<Comic>(pane?.projection?.comics ?? this.displayedComics)
+      .each((row: RepeatItem<Comic>) => {
+        ListItem() {
+          // Project only mounted rows. Read the live item when ArkUI reuses a node.
+          if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane)
+        }
+      })
+      .key((comic: Comic): string => `list:${comic.id}`)
+      .virtualScroll()
+  }
+
+  private libraryListTextEndPadding(hasTrailingControl: boolean): number {
+    // The native card already reserves one small spacing unit at the text end.
+    const nativeInset = ThemeConstants.SPACE_SM
+    const targetInset = Math.ceil(ThemeConstants.LIST_ROW_RADIUS * LIBRARY_LIST_TEXT_END_INSET_RATIO)
+    const trailingWidth = hasTrailingControl ? ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_SM : 0
+    const viewportWidth = this.libraryViewportWidth() || gridFallbackContainerWidth()
+    const textWidth = viewportWidth - 2 * ThemeConstants.SPACE_MD - this.libraryListCoverWidth() -
+      2 * ThemeConstants.SPACE_SM - nativeInset - trailingWidth
+    return Math.max(0, Math.min(targetInset - nativeInset, textWidth - LIBRARY_LIST_TEXT_MIN_WIDTH))
   }
 
   @Builder
@@ -3604,6 +3614,7 @@ export struct LibraryPage {
       }
     }
     .width('100%')
+    .padding({ right: this.libraryListTextEndPadding(this.selectionMode || this.canRemoveComic(readCard().id)) })
     .height(this.libraryListCoverHeight())
     .constraintSize({ maxHeight: this.libraryListCoverHeight() })
     .justifyContent(FlexAlign.SpaceBetween)
@@ -3809,7 +3820,10 @@ export struct LibraryPage {
               this.LibraryUnlockWorks()
             }
           } else if (this.hasVisibleLibraryContent) {
-            this.LibraryList(undefined)
+            ListItemGroup({ space: this.libraryListSpace() }) {
+              this.LibraryListRows(undefined)
+            }
+            .width('100%')
           } else if (!this.hasCategoryContents && this.filterCategory !== 'all') {
             ListItem() {
               this.EmptyCategory()
@@ -3858,15 +3872,20 @@ export struct LibraryPage {
       listSpace: ThemeConstants.SPACE_SM,
       horizontalPadding: ThemeConstants.SPACE_MD,
       contentClipMode: ContentClipMode.BOUNDARY,
+      surfaceColor: Color.Transparent,
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
       deferPrefetch: pane !== this.activeModernPane,
     }) {
-      if (pane.projection !== undefined && !this.paneLocked(pane) && pane.projection.comics.length > 0) {
-        this.LibraryList(pane)
-      } else {
-        ListItem() { this.ModernPaneState(pane) }
+      ListItemGroup({ header: this.ModernPaneLeadSpace(), space: this.libraryListSpace() }) {
+        if (pane.projection !== undefined && !this.paneLocked(pane) && pane.projection.comics.length > 0) {
+          this.LibraryListRows(pane)
+        } else {
+          ListItem() { this.ModernPaneState(pane) }
+        }
       }
+      .width('100%')
+      .clip(false)
     }
   }
 
@@ -3887,8 +3906,8 @@ export struct LibraryPage {
       }
       .id('library-modern-category-pages')
       // Keep the pager and outer scroll viewport in the same layout pass (#379).
-      .width('100%').height(this.modernBodyHeight())
-      .margin({ top: -this.modernGridHeadroom() })
+      .width('100%').height('100%')
+      .margin({ top: -this.modernPaneHeadroom() })
       .index(this.modernPagerIndex)
       .indicator(false).loop(false)
       .duration(LIBRARY_CATEGORY_PAGE_DURATION)
@@ -3952,17 +3971,11 @@ export struct LibraryPage {
     return this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG
   }
 
-  private modernGridHeadroom(): number {
-    // Put the grid's leading space inside its scrollable viewport so covers can
-    // continue through it behind the title bar. The pager keeps the same bottom edge.
-    return this.viewMode === 'list' ? 0 : this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
+  private modernPaneHeadroom(): number {
+    // Both presentations scroll through their leading space behind the title
+    // bar. Move the viewport up by the same amount to preserve the first row.
+    return this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
       this.modernBodyGap()
-  }
-
-  private modernBodyHeight(): string {
-    if (this.viewMode !== 'list') return '100%'
-    const reservedHeight = this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT + this.modernBodyGap()
-    return `calc(100% - ${reservedHeight}vp)`
   }
 
   private refreshCurrentCategory(): Promise<void> {

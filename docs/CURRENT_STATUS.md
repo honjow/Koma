@@ -86,6 +86,34 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LIBRARY_MODERN_LIST_TOP_CLIP",
+      "number": 419,
+      "title": "现代书架列表顶部裁切与卡片右侧文字留白",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户反馈现代书架列表滚动到顶部时被裁切，并要求调整文字右边距和区分两条布局相关菜单。",
+      "updatedAt": "2026-12-03T01:23:16+08:00",
+      "status": "237 已对照顶部滚动、右边距和两处卡片样式入口",
+      "result": "原列表把标题与状态栏区域从分页滚动视口中扣除。列表及网格共用全高视口，顶部留位放进分组首部随内容滚动。237 同手势对照后，列表分页裁切上沿从 y=309 到 y=117（与外层滚动区齐平），正文进入胶囊后面的模糊区。第一张卡片起始边界一致，同一行文字右侧从 24 到 48 像素（8 到 16vp，20vp 圆角的 80%）。窄窗留白计算已本地核对。书架更多和书架设置均显示「卡片样式」，原网格已恢复并核对实际滚动。",
+      "relatedItems": [
+        "LIBRARY_MODERN_LAYOUT",
+        "LIBRARY_LIST_CARD_LAYOUT"
+      ],
+      "evidence": [
+        ".hvigor/outputs/library-modern-list-20261203/build-final.log",
+        ".hvigor/outputs/library-modern-list-20261203/library-regressions.log",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/baseline-list-scroll/scrolled.png",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-list-scroll/scrolled.png",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/baseline-list-scroll/zero.json",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-list-scroll/zero.json",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-more/more.png",
+        ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/settings-shelf-and-return/shelf-settings.png"
+      ]
+    },
+    {
       "id": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
       "number": 415,
       "title": "键盘开启时书源搜索结果展开到半屏",
@@ -15150,6 +15178,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-modern-list-top-clip-237-20261203",
+      "at": "2026-12-03T01:23:16+08:00",
+      "itemId": "LIBRARY_MODERN_LIST_TOP_CLIP",
+      "kind": "verification",
+      "title": "237 同样上滑核对现代列表顶部与文字边距",
+      "detail": "原包内容在胶囊下沿断开，修复包在同一分类滚入顶部模糊区。两次首卡在屏幕 y=1101，同一书源文字右侧 24 → 48 像素。更多中两条菜单并存，设置中读回现代模式与网格，另核网格滚动。",
+      "evidence": ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-list-scroll/scrolled.png"
+    },
     {
       "id": "source-search-ime-return-focus-comparison-20261202",
       "at": "2026-12-02T23:41:00+08:00",

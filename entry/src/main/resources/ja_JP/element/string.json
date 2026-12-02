@@ -1196,7 +1196,7 @@
     },
     {
       "name": "settings_library_view_mode_save_failed",
-      "value": "保存に失敗しました: リストアビューアビューモード"
+      "value": "カードスタイルを保存できませんでした"
     },
     {
       "name": "settings_library_chapter_count_save_failed",
@@ -2028,11 +2028,11 @@
     },
     {
       "name": "settings_row_library_view_mode_title",
-      "value": "ライブラリ表示モード"
+      "value": "カードスタイル"
     },
     {
       "name": "settings_row_library_view_mode_detail",
-      "value": "デフォルトのライブラリレイアウト"
+      "value": "グリッド、コンパクトグリッド、リスト"
     },
     {
       "name": "settings_row_library_default_sort_title",
