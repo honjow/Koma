@@ -46,20 +46,15 @@ export function imagePluginPlans(snapshot: ImageRuleSnapshot, policy: BannerFilt
 async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan[],
   expectedHash: string): Promise<ProcessedPluginBytes> {
   const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
-  let original: ArrayBuffer
-  try {
-    original = new ArrayBuffer(fs.statSync(file.fd).size)
-    if (fs.readSync(file.fd, original) !== original.byteLength) throw new Error('image_plugin_source_incomplete')
-  } finally { fs.closeSync(file) }
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new Uint8Array(original) })
-  const actual = Array.from(digest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
-  if (actual !== expectedHash) throw new Error('image_plugin_source_replaced')
-  const source = image.createImageSource(original)
+  let source: image.ImageSource | undefined = undefined
   let decoded: image.PixelMap | undefined = undefined
   let output: image.PixelMap | undefined = undefined
   let packer: image.ImagePacker | undefined = undefined
   try {
+    // Hash and decode the same descriptor so replacing the path cannot change the input.
+    if (imageFileContentHash(file.fd) !== expectedHash) throw new Error('image_plugin_source_replaced')
+    fs.lseek(file.fd, 0, fs.WhenceType.SEEK_SET)
+    source = image.createImageSource(file.fd)
     const originalInfo = await source.getImageInfo()
     if (originalInfo.size.width * originalInfo.size.height * 4 > 256 * 1024 * 1024) throw new Error('image_plugin_image_size')
     decoded = await source.createPixelMap({ editable: false, desiredPixelFormat: image.PixelMapFormat.RGBA_8888 })
@@ -70,6 +65,7 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
     await decoded.readPixelsToBuffer(pixels)
     if (info.alphaType === image.AlphaType.PREMUL) imagePluginStraightAlpha(new Uint8Array(pixels))
     await decoded.release(); decoded = undefined
+    await source.release(); source = undefined
     let changed = false
     let encoding: ImagePluginOutput = { format: 'image/png', quality: 100 }
     for (const plan of plans) {
@@ -93,10 +89,12 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
     return { bytes: await packer.packing(output, { format: encoding.format, quality: encoding.quality }),
       extension: encoding.format === 'image/jpeg' ? 'jpg' : encoding.format === 'image/webp' ? 'webp' : 'png' }
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (output !== undefined) await output.release()
-    if (decoded !== undefined) await decoded.release()
-    await source.release()
+    try {
+      if (packer !== undefined) await packer.release()
+      if (output !== undefined) await output.release()
+      if (decoded !== undefined) await decoded.release()
+      if (source !== undefined) await source.release()
+    } finally { fs.closeSync(file) }
   }
 }
 

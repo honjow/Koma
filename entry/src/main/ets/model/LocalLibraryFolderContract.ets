@@ -250,34 +250,22 @@ export function createLocalLibraryFolderRootContract(rootName: string = 'Local L
   }
 }
 
-function normalizeEntries(entries: LocalLibraryFolderEntry[], rejectedEntries: LocalLibraryFolderRejectedEntry[]): NormalizedLocalLibraryEntry[] {
-  const seenPaths = new Set<string>()
-  const normalizedEntries: NormalizedLocalLibraryEntry[] = []
-  entries.forEach((entry: LocalLibraryFolderEntry) => {
-    if (entry.exists === false) {
-      return
+function normalizeFolderEntry(entry: LocalLibraryFolderEntry, seenPaths: Set<string>,
+  rejected: LocalLibraryFolderRejectedEntry[]): NormalizedLocalLibraryEntry | undefined {
+  if (entry.exists === false) return undefined
+  try {
+    const relativePath = normalizeLocalLibraryRelativePath(entry.relativePath)
+    if (isHiddenPath(relativePath)) {
+      rejected.push({ relativePath, reason: 'hidden' })
+      return undefined
     }
-    try {
-      const relativePath = normalizeLocalLibraryRelativePath(entry.relativePath)
-      if (isHiddenPath(relativePath)) {
-        rejectedEntries.push({ relativePath, reason: 'hidden' })
-        return
-      }
-      if (seenPaths.has(relativePath)) {
-        return
-      }
-      seenPaths.add(relativePath)
-      normalizedEntries.push({
-        relativePath,
-        kind: entry.kind ?? 'file',
-        byteSize: entry.byteSize,
-        textContent: entry.textContent,
-      })
-    } catch (_err) {
-      rejectedEntries.push({ relativePath: entry.relativePath, reason: 'unsafe_path' })
-    }
-  })
-  return normalizedEntries
+    if (seenPaths.has(relativePath)) return undefined
+    seenPaths.add(relativePath)
+    return { relativePath, kind: entry.kind ?? 'file', byteSize: entry.byteSize, textContent: entry.textContent }
+  } catch (_err) {
+    rejected.push({ relativePath: entry.relativePath, reason: 'unsafe_path' })
+    return undefined
+  }
 }
 
 function folderName(path: string): string {
@@ -707,98 +695,117 @@ function addChapterCandidate(candidatesBySeriesPath: Map<string, ChapterCandidat
   candidatesBySeriesPath.set(candidate.seriesPath, candidates)
 }
 
-export function scanLocalLibraryFolderEntries(entries: LocalLibraryFolderEntry[], rootName?: string): LocalLibraryFolderScanResult {
-  const rejectedEntries: LocalLibraryFolderRejectedEntry[] = []
-  const normalizedEntries = normalizeEntries(entries, rejectedEntries)
-  const imageFolders = new Map<string, ImageFolderGroup>()
-  const archiveEntries: NormalizedLocalLibraryEntry[] = []
-  const sidecarMetadataBySeriesPath = new Map<string, LocalLibrarySidecarMetadata>()
+/** Directory discovery can reduce each entry immediately. Only the groups
+ * needed to infer series and chapter boundaries survive until finish. */
+export class LocalLibraryFolderScanner {
+  private readonly rejectedEntries: LocalLibraryFolderRejectedEntry[] = []
+  private readonly seenPaths: Set<string> = new Set()
+  private readonly imageFolders: Map<string, ImageFolderGroup> = new Map()
+  private readonly archiveEntries: NormalizedLocalLibraryEntry[] = []
+  private readonly sidecarMetadataBySeriesPath: Map<string, LocalLibrarySidecarMetadata> = new Map()
+  private sourceEntryCount: number = 0
 
-  normalizedEntries.forEach((entry: NormalizedLocalLibraryEntry) => {
+  add(raw: LocalLibraryFolderEntry): void {
+    this.sourceEntryCount += 1
+    const entry = normalizeFolderEntry(raw, this.seenPaths, this.rejectedEntries)
+    if (entry === undefined) return
     if (entry.kind !== 'file') {
       return
     }
     if (isLocalLibrarySidecarMetadataPath(entry.relativePath)) {
       const seriesPath = dirname(entry.relativePath)
       if (seriesPath.length === 0) {
-        rejectedEntries.push({ relativePath: entry.relativePath, reason: 'root_level_metadata' })
+        this.rejectedEntries.push({ relativePath: entry.relativePath, reason: 'root_level_metadata' })
         return
       }
       if (entry.textContent === undefined || entry.textContent.trim().length === 0) {
-        rejectedEntries.push({ relativePath: entry.relativePath, reason: 'metadata_missing' })
+        this.rejectedEntries.push({ relativePath: entry.relativePath, reason: 'metadata_missing' })
         return
       }
       const parsed = parseLocalLibrarySidecarMetadata(entry.textContent)
       if (parsed.status !== 'ok' || parsed.metadata === undefined) {
-        rejectedEntries.push({ relativePath: entry.relativePath, reason: 'metadata_invalid' })
+        this.rejectedEntries.push({ relativePath: entry.relativePath, reason: 'metadata_invalid' })
         return
       }
-      sidecarMetadataBySeriesPath.set(seriesPath, parsed.metadata)
+      this.sidecarMetadataBySeriesPath.set(seriesPath, parsed.metadata)
       return
     }
     if (isSupportedImagePath(entry.relativePath)) {
       const folderPath = dirname(entry.relativePath)
       if (folderPath.length === 0) {
-        rejectedEntries.push({ relativePath: entry.relativePath, reason: 'root_level_image' })
+        this.rejectedEntries.push({ relativePath: entry.relativePath, reason: 'root_level_image' })
         return
       }
-      const group = imageFolders.get(folderPath) ?? { folderPath, images: [] }
+      const group = this.imageFolders.get(folderPath) ?? { folderPath, images: [] }
       group.images.push(entry)
-      imageFolders.set(folderPath, group)
+      this.imageFolders.set(folderPath, group)
       return
     }
     if (isSupportedArchivePath(entry.relativePath)) {
-      archiveEntries.push(entry)
+      this.archiveEntries.push(entry)
       return
     }
-    rejectedEntries.push({ relativePath: entry.relativePath, reason: 'unsupported' })
-  })
+    this.rejectedEntries.push({ relativePath: entry.relativePath, reason: 'unsupported' })
+  }
 
-  const childChapterCounts = new Map<string, number>()
-  archiveEntries.forEach((entry: NormalizedLocalLibraryEntry) => {
-    const parentPath = dirname(entry.relativePath)
-    if (parentPath.length > 0) {
-      childChapterCounts.set(parentPath, (childChapterCounts.get(parentPath) ?? 0) + 1)
-    }
-  })
-  Array.from(imageFolders.values()).forEach((group: ImageFolderGroup) => {
-    const parentPath = dirname(group.folderPath)
-    if (parentPath.length > 0) {
-      childChapterCounts.set(parentPath, (childChapterCounts.get(parentPath) ?? 0) + 1)
-    }
-  })
-
-  const candidatesBySeriesPath = new Map<string, ChapterCandidate[]>()
-  archiveEntries.forEach((entry: NormalizedLocalLibraryEntry) => {
-    const parentPath = dirname(entry.relativePath)
-    const seriesPath = parentPath.length === 0 ? stripExtension(entry.relativePath) : parentPath
-    addChapterCandidate(candidatesBySeriesPath, {
-      kind: 'archive',
-      seriesPath,
-      chapterPath: entry.relativePath,
-      archivePath: entry.relativePath,
-      pages: [],
+  finish(rootName?: string): LocalLibraryFolderScanResult {
+    const archiveEntries = this.archiveEntries
+    const imageFolders = this.imageFolders
+    const sidecarMetadataBySeriesPath = this.sidecarMetadataBySeriesPath
+    const rejectedEntries = this.rejectedEntries
+    const childChapterCounts = new Map<string, number>()
+    archiveEntries.forEach((entry: NormalizedLocalLibraryEntry) => {
+      const parentPath = dirname(entry.relativePath)
+      if (parentPath.length > 0) {
+        childChapterCounts.set(parentPath, (childChapterCounts.get(parentPath) ?? 0) + 1)
+      }
     })
-  })
-  Array.from(imageFolders.values()).forEach((group: ImageFolderGroup) => {
-    addChapterCandidate(candidatesBySeriesPath, inferImageFolderChapter(group, childChapterCounts))
-  })
-
-  const series = Array.from(candidatesBySeriesPath.keys())
-    .sort((left: string, right: string): number => compareNaturalPath(left, right))
-    .map((seriesPath: string): LocalLibraryFolderSeries => {
-      return createSeries(seriesPath, candidatesBySeriesPath.get(seriesPath) ?? [], sidecarMetadataBySeriesPath.get(seriesPath))
+    Array.from(imageFolders.values()).forEach((group: ImageFolderGroup) => {
+      const parentPath = dirname(group.folderPath)
+      if (parentPath.length > 0) {
+        childChapterCounts.set(parentPath, (childChapterCounts.get(parentPath) ?? 0) + 1)
+      }
     })
 
-  return {
-    contract: createLocalLibraryFolderRootContract(rootName),
-    series,
-    rejectedEntries: rejectedEntries.sort((left: LocalLibraryFolderRejectedEntry, right: LocalLibraryFolderRejectedEntry): number => {
-      return compareNaturalPath(left.relativePath, right.relativePath)
-    }),
-    sourceEntryCount: entries.length,
+    const candidatesBySeriesPath = new Map<string, ChapterCandidate[]>()
+    archiveEntries.forEach((entry: NormalizedLocalLibraryEntry) => {
+      const parentPath = dirname(entry.relativePath)
+      const seriesPath = parentPath.length === 0 ? stripExtension(entry.relativePath) : parentPath
+      addChapterCandidate(candidatesBySeriesPath, {
+        kind: 'archive',
+        seriesPath,
+        chapterPath: entry.relativePath,
+        archivePath: entry.relativePath,
+        pages: [],
+      })
+    })
+    Array.from(imageFolders.values()).forEach((group: ImageFolderGroup) => {
+      addChapterCandidate(candidatesBySeriesPath, inferImageFolderChapter(group, childChapterCounts))
+    })
+
+    const series = Array.from(candidatesBySeriesPath.keys())
+      .sort((left: string, right: string): number => compareNaturalPath(left, right))
+      .map((seriesPath: string): LocalLibraryFolderSeries => {
+        return createSeries(seriesPath, candidatesBySeriesPath.get(seriesPath) ?? [], sidecarMetadataBySeriesPath.get(seriesPath))
+      })
+
+    return {
+      contract: createLocalLibraryFolderRootContract(rootName),
+      series,
+      rejectedEntries: rejectedEntries.sort((left: LocalLibraryFolderRejectedEntry, right: LocalLibraryFolderRejectedEntry): number => {
+        return compareNaturalPath(left.relativePath, right.relativePath)
+      }),
+      sourceEntryCount: this.sourceEntryCount,
+    }
   }
 }
+
+export function scanLocalLibraryFolderEntries(entries: LocalLibraryFolderEntry[], rootName?: string): LocalLibraryFolderScanResult {
+  const scanner = new LocalLibraryFolderScanner()
+  for (const entry of entries) scanner.add(entry)
+  return scanner.finish(rootName)
+}
+
 
 export function reconcileLocalLibraryFolderAvailability(
   knownSeries: LocalLibraryFolderKnownSeries[],

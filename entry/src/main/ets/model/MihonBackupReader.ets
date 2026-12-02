@@ -1,5 +1,5 @@
 import { buffer } from '@kit.ArkTS'
-import { inflateBackupGzip } from './BackupFileFormat'
+import { visitBackupGzip } from './BackupGzipStream'
 import { SourceManga } from './SourceModels'
 
 export interface MihonBackupChapter {
@@ -97,21 +97,118 @@ export interface MihonBackup {
 /** Decode the portable backup models declared by Mihon in data/backup/models.
  * Keep source and chapter identities as exported until the book source supplies its mapping.
  */
-export async function readMihonBackup(bytes: ArrayBuffer): Promise<MihonBackup> {
-  const reader = new MihonProtoReader(new Uint8Array(await inflateBackupGzip(bytes)))
+export async function readMihonBackup(bytes: ArrayBuffer, visitWork?: (work: MihonBackupWork) => void): Promise<MihonBackup> {
   const backup: MihonBackup = { works: [], sources: [], categories: [] }
-  while (reader.hasNext()) {
-    switch (reader.field()) {
-      case 1: backup.works.push(readWork(reader.message())); break
-      case 2: backup.categories.push(readCategory(reader.message())); break
-      case 101: backup.sources.push(readSource(reader.message())); break
-      default: reader.skip()
-    }
-  }
-  if (backup.works.length === 0 && backup.sources.length === 0 && backup.categories.length === 0) {
+  let workCount = 0
+  const stream = new MihonRecordStream(backup, (work: MihonBackupWork): void => {
+    workCount += 1
+    if (visitWork === undefined) backup.works.push(work)
+    else visitWork(work)
+  })
+  await visitBackupGzip(bytes.byteLength, (offset: number, length: number): Promise<ArrayBuffer> =>
+    Promise.resolve(bytes.slice(offset, offset + length)),
+    (block: Uint8Array, total: number): void => stream.accept(block, total))
+  stream.finish()
+  if (workCount === 0 && backup.sources.length === 0 && backup.categories.length === 0) {
     throw new Error('mihon_backup_no_library_data')
   }
   return backup
+}
+
+enum MihonStreamField {
+  TAG,
+  LENGTH,
+  VARINT,
+  PAYLOAD,
+}
+
+/** Only one top-level protobuf record is buffered across gzip blocks. */
+class MihonRecordStream {
+  private stage: MihonStreamField = MihonStreamField.TAG
+  private field: number = 0
+  private varint: bigint = 0n
+  private varintBytes: number = 0
+  private remaining: number = 0
+  private received: number = 0
+  private record?: Uint8Array
+  private readonly backup: MihonBackup
+  private readonly visitWork: (work: MihonBackupWork) => void
+
+  constructor(backup: MihonBackup, visitWork: (work: MihonBackupWork) => void) {
+    this.backup = backup
+    this.visitWork = visitWork
+  }
+
+  accept(block: Uint8Array, total: number): void {
+    let position = 0
+    while (position < block.length) {
+      if (this.stage === MihonStreamField.PAYLOAD) {
+        const count = Math.min(this.remaining, block.length - position)
+        if (this.record !== undefined) this.record.set(block.subarray(position, position + count),
+          this.record.byteLength - this.remaining)
+        this.remaining -= count
+        position += count
+        if (this.remaining === 0) this.completeRecord()
+        continue
+      }
+      const byte = block[position++]
+      if (this.varintBytes === 9 && byte > 1) throw new Error('mihon_backup_invalid_varint')
+      this.varint |= BigInt(byte & 127) << BigInt(this.varintBytes++ * 7)
+      if (byte >= 128) continue
+      const value = this.varint
+      this.varint = 0n
+      this.varintBytes = 0
+      if (this.stage === MihonStreamField.TAG) {
+        this.startField(value)
+      } else if (this.stage === MihonStreamField.LENGTH) {
+        if (value > BigInt(total - this.received - position)) throw new Error('mihon_backup_truncated')
+        this.remaining = Number(value)
+        this.record = this.field === 1 || this.field === 2 || this.field === 101 ? new Uint8Array(this.remaining) : undefined
+        this.stage = MihonStreamField.PAYLOAD
+        if (this.remaining === 0) this.completeRecord()
+      } else {
+        this.stage = MihonStreamField.TAG
+      }
+    }
+    this.received += block.length
+  }
+
+  private startField(value: bigint): void {
+    if (value < 8n || value > 0xffffffffn) throw new Error('mihon_backup_invalid_field')
+    const tag = Number(value)
+    this.field = tag >>> 3
+    const wire = tag & 7
+    if (wire !== 2 && (this.field === 1 || this.field === 2 || this.field === 101)) {
+      throw new Error('mihon_backup_invalid_field')
+    }
+    switch (wire) {
+      case 0: this.stage = MihonStreamField.VARINT; break
+      case 2: this.stage = MihonStreamField.LENGTH; break
+      case 1:
+      case 5:
+        this.remaining = wire === 1 ? 8 : 4
+        this.stage = MihonStreamField.PAYLOAD
+        break
+      default: throw new Error('mihon_backup_invalid_field')
+    }
+  }
+
+  private completeRecord(): void {
+    if (this.record !== undefined) {
+      const reader = new MihonProtoReader(this.record)
+      switch (this.field) {
+        case 1: this.visitWork(readWork(reader)); break
+        case 2: this.backup.categories.push(readCategory(reader)); break
+        case 101: this.backup.sources.push(readSource(reader)); break
+      }
+    }
+    this.record = undefined
+    this.stage = MihonStreamField.TAG
+  }
+
+  finish(): void {
+    if (this.stage !== MihonStreamField.TAG || this.varintBytes !== 0) throw new Error('mihon_backup_truncated')
+  }
 }
 
 class MihonProtoReader {

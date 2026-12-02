@@ -436,6 +436,64 @@ function validateArchiveEntries(archiveBytes: Uint8Array): SourceArchiveValidati
   } catch (_err) {
     return 'invalid_archive'
   }
+  return validateSourceArchiveDirectory(entries)
+}
+
+async function readSourceArchiveRange(fd: number, offset: number, length: number): Promise<Uint8Array> {
+  const bytes = new Uint8Array(length)
+  fs.lseek(fd, offset, fs.WhenceType.SEEK_SET)
+  let read = 0
+  while (read < length) {
+    const chunk = new ArrayBuffer(length - read)
+    const count = await fs.read(fd, chunk)
+    if (count <= 0) throw new Error('zip_central_directory_invalid')
+    bytes.set(new Uint8Array(chunk, 0, count), read)
+    read += count
+  }
+  return bytes
+}
+
+/** A picker has already copied the package to disk. Inspect only its ZIP
+ * directory before extracting, with the same name and entry rules as downloads. */
+async function validateStagedSourceArchive(path: string): Promise<SourceArchiveValidationReason | undefined> {
+  const file = await fs.open(path, fs.OpenMode.READ_ONLY)
+  try {
+    const size = (await fs.stat(file.fd)).size
+    const tailLength = Math.min(size, ZIP_END_MIN_BYTES + ZIP_MAX_COMMENT_BYTES)
+    const tail = await readSourceArchiveRange(file.fd, size - tailLength, tailLength)
+    let end = tail.length - ZIP_END_MIN_BYTES
+    while (end >= 0 && readUInt32Le(tail, end) !== ZIP_END_SIGNATURE) end -= 1
+    if (end < 0) return 'invalid_archive'
+    const count = readUInt16Le(tail, end + ZIP_END_ENTRY_COUNT_OFFSET)
+    const offset = readUInt32Le(tail, end + ZIP_END_CENTRAL_OFFSET)
+    const directoryEnd = offset + readUInt32Le(tail, end + ZIP_END_CENTRAL_SIZE_OFFSET)
+    if (directoryEnd > size - tailLength + end) return 'invalid_archive'
+    if (count > 3) return 'unsafe_archive_entry'
+    const entries: SourceArchiveEntry[] = []
+    let position = offset
+    for (let index = 0; index < count; index += 1) {
+      const nameOffset = position + ZIP_CENTRAL_FIXED_BYTES
+      if (nameOffset > directoryEnd) return 'invalid_archive'
+      const header = await readSourceArchiveRange(file.fd, position, ZIP_CENTRAL_FIXED_BYTES)
+      if (readUInt32Le(header, 0) !== ZIP_CENTRAL_HEADER_SIGNATURE) return 'invalid_archive'
+      const length = readUInt16Le(header, ZIP_CENTRAL_NAME_LENGTH_OFFSET)
+      position = nameOffset + length + readUInt16Le(header, ZIP_CENTRAL_EXTRA_LENGTH_OFFSET) +
+        readUInt16Le(header, ZIP_CENTRAL_COMMENT_LENGTH_OFFSET)
+      if (position > directoryEnd) return 'invalid_archive'
+      const name = await readSourceArchiveRange(file.fd, nameOffset, length)
+      entries.push({ name: decodeAscii(name, 0, length),
+        uncompressedSize: readUInt32Le(header, ZIP_CENTRAL_UNCOMPRESSED_SIZE_OFFSET),
+        externalAttributes: readUInt32Le(header, ZIP_CENTRAL_EXTERNAL_ATTRIBUTES_OFFSET) })
+    }
+    return validateSourceArchiveDirectory(entries)
+  } catch (_err) {
+    return 'invalid_archive'
+  } finally {
+    await fs.close(file)
+  }
+}
+
+function validateSourceArchiveDirectory(entries: SourceArchiveEntry[]): SourceArchiveValidationReason | undefined {
   let hasInternalManifest = false
   let hasSourceRepoManifest = false
   let iconEntry: SourceArchiveEntry | undefined = undefined
@@ -942,18 +1000,19 @@ export function stageRawfileSourcePackage(
 }
 
 export async function importLocalSourceArchive(
-  archiveBytes: Uint8Array,
+  archiveBytes: Uint8Array | undefined,
   archivePath: string,
   importedRoot: string,
 ): Promise<SourceArchiveImportResult> {
-  const unsafeReason = validateArchiveEntries(archiveBytes)
+  const unsafeReason = archiveBytes === undefined
+    ? await validateStagedSourceArchive(archivePath) : validateArchiveEntries(archiveBytes)
   if (unsafeReason !== undefined) {
     return { ok: false, reasonCode: unsafeReason, attemptedWamrExecution: false }
   }
 
   await removeDirectoryIfPresent(importedRoot)
   ensureDirSync(importedRoot)
-  await writeImportBytes(archivePath, archiveBytes)
+  if (archiveBytes !== undefined) await writeImportBytes(archivePath, archiveBytes)
   await zlib.decompressFile(archivePath, importedRoot)
 
   let manifestPath = joinSourceRuntimePath(importedRoot, SOURCE_PACKAGE_MANIFEST_FILE)

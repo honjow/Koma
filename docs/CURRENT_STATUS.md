@@ -15022,6 +15022,15 @@
       "evidence": ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-settled"
     },
     {
+      "id": "large-data-memory-paths-20261201",
+      "at": "2026-12-01T23:54:10+08:00",
+      "itemId": "LARGE_DATA_MEMORY_PATHS",
+      "kind": "verification",
+      "title": "验证大备份分块、Mihon 分记录及文件处理上限",
+      "detail": "本地回放验证 gzip 与 UTF-8 跨块、旧加密格式、损坏文件、Mihon 数字身份和跨块单部记录、目录分层扫描。对 10,000,323 字节的书源包，中央目录校验仅读取 65,727 字节，并拒绝越界名称。图片插件哈希和 Torii 文件读取的块上限为 128 KiB。书源和图片规则的两个旧测试脚手架在改前与改后均有同样的失败项，受影响的安装行为与文件读路径另有通过证据。",
+      "evidence": ".hvigor/outputs/large-data-memory-20261201/file-probe.log"
+    },
+    {
       "id": "download-record-recovery-memory-20261201",
       "at": "2026-12-01T23:24:22+08:00",
       "itemId": "DOWNLOAD_RECORD_RECOVERY_MEMORY",

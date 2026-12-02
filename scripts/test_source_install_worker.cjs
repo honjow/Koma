@@ -114,19 +114,37 @@ test('Browse source publication keeps unchanged row inputs while retaining metad
 function installFixture(appVersionSupported = true, minAppVersion = '0', installed = {}, manifest = {}, archivedBytes) {
   const probe = deferred(), events = [], old = {sourceId:'one',enabled:false,archivePath:'/packages/old/source.koma', ...installed}, other = {sourceId:'other'}
   let entries=[other,old], persistFails=false, registerFails=false, notifyFails=false, next
+  const archives = new Map()
+  if (archivedBytes) archives.set(old.archivePath, archivedBytes)
+  const fileIo = {
+    accessSync: () => true, OpenMode: { READ_ONLY: 0 },
+    async stat(path) { return { size: archives.get(path).byteLength } },
+    async open(path) { return { fd: { path, offset: 0 } } },
+    async read(fd, buffer) {
+      const remaining = archives.get(fd.path).subarray(fd.offset, fd.offset + buffer.byteLength)
+      new Uint8Array(buffer).set(remaining)
+      fd.offset += remaining.byteLength
+      return remaining.byteLength
+    },
+    async close() {},
+  }
   const registry={ list:()=>entries.slice(), lookup:id=>({entry:entries.find(e=>e.sourceId===id)}),
     remove:id=>{const e=entries.find(e=>e.sourceId===id);events.push('remove:'+id);entries=entries.filter(e=>e.sourceId!==id);return e},
     register:(entry,index)=>{events.push('register');next=entry;if(registerFails)return {ok:false,reasonCode:'register_failed'};entries.splice(index,0,entry);return {ok:true}} }
   const globals={appSourceRuntimeRegistry:registry, ensureDirSync:()=>{},appSourceRoot:()=>'/files',appSourcePackagesRoot:()=>'/packages',joinSourceRuntimePath:(a,b)=>a+'/'+b,writeBytesSync:()=>{},
-    importLocalSourceArchive:async()=>({ok:true,manifest:{package:{id:'one',name:'One',minAppVersion},...manifest},wasmBytes:new Uint8Array([1,2]),hashOk:true}),
+    importLocalSourceArchive: async (bytes, archivePath) => {
+      if (bytes) archives.set(archivePath, bytes)
+      return { ok:true, manifest:{package:{id:'one',name:'One',minAppVersion},...manifest},
+        wasmBytes:new Uint8Array([1,2]), hashOk:true }
+    },
     removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageMinAppVersionSatisfied:()=>appVersionSupported,
     runSourceOperationFromValidatedBytesAsync:async(request,bytes)=>{const r=JSON.parse(request);assert.equal(r.operation,'source_info');assert.deepEqual(r.settings,{});assert.equal(r.hostHints.network,false);assert.equal(registry.lookup('one').entry,old);events.push('probe');return probe.promise},
     IMPORTED_SOURCE_ROUTE:'imported', DiagnosticLogger:{error(){},info(){},exception(){}},persistInstalledSources:()=>{events.push('persist');if(persistFails)throw Error('disk')},
     restoreRuntimeRegistryEntry:(entry,index)=>{events.push('restore');if(entry&&!entries.some(e=>e.sourceId===entry.sourceId))entries.splice(index,0,entry)},
     appSourceSettingsStore:{sourcePackageChanged(){}},
-    fs:{accessSync:()=>true},readInstalledSourcePackageManifest:()=>manifest,
+    fs:fileIo,readInstalledSourcePackageManifest:()=>manifest,
     SourceRuntimeStateBridge:{notifyChanged:()=>{ events.push('notify'); if (notifyFails) throw Error('refresh'); }},newSourceImportDirectory:()=>'/packages/new',Date,
-    readImportBytes:async()=>archivedBytes, buffer:{from:bytes=>Buffer.from(bytes)},
+    buffer:{from:bytes=>Buffer.from(bytes)},
     util:{generateRandomUUID:()=> 'fresh-storage'},
     cryptoFramework:{createMd:()=>{
       const hash=require('node:crypto').createHash('sha256')
@@ -136,14 +154,14 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
     sourceWebPackageIdentity:e=>e.archivePath,
     SourcePrivateSessionHost:{retirePackageCalls:id=>events.push('retire:'+id)} }
   const api=functions(registryFile,['sourceInfoCapabilityToken','detectSourceRuntimeCapabilities','sourceLoginScope',
-    'sourceArchiveMatches','installedSourceManifestMatches','registerSourcePackageFromBytes','installFromBytes'],
+    'sourceArchiveDigest','sourceArchiveMatches','installedSourceManifestMatches','registerSourcePackageArchive','installFromBytes'],
     {...globals,BackupRestoreActivity:{runWrite:async work=>work()}})
   return {api,probe,events,old,registry,set persistFails(v){persistFails=v},set registerFails(v){registerFails=v},set notifyFails(v){notifyFails=v},get next(){return next}}
 }
 test('a registry notification error keeps the saved source and its archive', async () => {
   const f=installFixture()
   f.notifyFails=true
-  const installing=f.api.registerSourcePackageFromBytes({},new Uint8Array([1]),'source.koma','one','/packages/new')
+  const installing=f.api.registerSourcePackageArchive({},new Uint8Array([1]),'source.koma','one','/packages/new')
   f.probe.resolve(response)
   const result=await installing
   assert.equal(result.ok,true)
@@ -162,14 +180,14 @@ test('identical local archives retain the installed entry and incompatible updat
   const local = installFixture(true, '0', installed, {
     package:{id:'one',name:'One',version:'1.0.0'}, permissions:{authentication:auth},
   }, archive)
-  assert.equal((await local.api.registerSourcePackageFromBytes({}, archive, 'renamed.zip', undefined, '/packages/new')).ok, true)
+  assert.equal((await local.api.registerSourcePackageArchive({}, archive, 'renamed.zip', undefined, '/packages/new')).ok, true)
   assert.equal(local.registry.lookup('one').entry, local.old)
   assert.deepEqual(local.events, ['delete:/packages/new'])
 
   const damaged = installFixture(true, '0', {...installed, packageManifestUnavailable:true}, {
     package:{id:'one',name:'One',version:'1.0.0'}, permissions:{authentication:auth},
   }, archive)
-  const repair = damaged.api.registerSourcePackageFromBytes({}, archive, 'renamed.zip', undefined, '/packages/new')
+  const repair = damaged.api.registerSourcePackageArchive({}, archive, 'renamed.zip', undefined, '/packages/new')
   damaged.probe.resolve(JSON.stringify(response))
   assert.equal((await repair).ok, true)
   assert.equal(damaged.next.catalogOrigin, catalog)
@@ -185,7 +203,7 @@ test('identical local archives retain the installed entry and incompatible updat
     const f = installFixture(true, '0', installed, {
       package:{id:'one',name:'One',version:'1.1.0'}, permissions:{authentication},
     })
-    const running = f.api.registerSourcePackageFromBytes({}, archive, 'new.koma', 'one', '/packages/new', catalog,
+    const running = f.api.registerSourcePackageArchive({}, archive, 'new.koma', 'one', '/packages/new', catalog,
       () => true, preserveSession)
     f.probe.resolve(JSON.stringify(response))
     assert.equal((await running).ok, true)
@@ -195,7 +213,7 @@ test('identical local archives retain the installed entry and incompatible updat
 })
 test('an incompatible archive reports its required app version before probing or replacing the installed source', async () => {
   const fixture = installFixture(false, '1.2.0')
-  const result = await fixture.api.registerSourcePackageFromBytes({}, new Uint8Array([1]), 'source.koma', 'one', '/packages/new')
+  const result = await fixture.api.registerSourcePackageArchive({}, new Uint8Array([1]), 'source.koma', 'one', '/packages/new')
   assert.deepEqual(result, { ok: false, reasonCode: 'app_version_unsupported', requiredAppVersion: '1.2.0' })
   assert.equal(fixture.registry.lookup('one').entry, fixture.old)
   assert.deepEqual(fixture.events, ['delete:/packages/new'])
@@ -267,27 +285,27 @@ test('concurrent import directories remain distinct within the same millisecond'
   assert.ok(first.startsWith('/packages/')); assert.ok(second.startsWith('/packages/'))
 })
 test('old source remains visible while probing; latest disabled state and position survive replacement',async()=>{
-  const f=installFixture(), running=f.api.registerSourcePackageFromBytes({},new Uint8Array([1]),'source.koma','one','/packages/new')
+  const f=installFixture(), running=f.api.registerSourcePackageArchive({},new Uint8Array([1]),'source.koma','one','/packages/new')
   await new Promise(setImmediate);assert.deepEqual(f.events,['probe']);assert.equal(f.registry.lookup('one').entry,f.old)
   f.old.enabled=true;f.probe.resolve(response);assert.equal((await running).ok,true)
   assert.equal(f.registry.list()[1],f.next);assert.equal(f.next.enabled,true);assert.deepEqual(f.next.capabilities,['sourceInfo','search','pages'])
   assert.ok(f.events.indexOf('persist')<f.events.indexOf('delete:/packages/old'));assert.equal(f.events.at(-1),'notify')
 })
 test('disabled stays disabled and failed capability probe preserves the prior fallback semantics',async()=>{
-  const f=installFixture(), running=f.api.registerSourcePackageFromBytes({},new Uint8Array([1]),'source.koma','one','/packages/new')
+  const f=installFixture(), running=f.api.registerSourcePackageArchive({},new Uint8Array([1]),'source.koma','one','/packages/new')
   await new Promise(setImmediate);f.probe.reject(Error('worker unavailable'));assert.equal((await running).ok,true)
   assert.equal(f.next.enabled,false);assert.equal(f.next.capabilities,undefined)
 })
 for(const failure of ['register','persist'])test(failure+' failure restores old position and never deletes old package',async()=>{
   const f=installFixture();if(failure==='register')f.registerFails=true;else f.persistFails=true
-  const running=f.api.registerSourcePackageFromBytes({},new Uint8Array([1]),'source.koma','one','/packages/new')
+  const running=f.api.registerSourcePackageArchive({},new Uint8Array([1]),'source.koma','one','/packages/new')
   await new Promise(setImmediate);f.probe.resolve(response);assert.equal((await running).ok,false)
   assert.equal(f.registry.list()[1],f.old);assert.ok(f.events.includes('delete:/packages/new'));assert.ok(!f.events.includes('delete:/packages/old'));assert.ok(!f.events.includes('notify'))
 })
 test('writer admission stays held across capability await and releases on success',async()=>{
   const f=installFixture();let writers=0
   // Execute the real install wrapper and real registration; only the activity gate is observed.
-  const api=functions(registryFile,['installFromBytes'],{BackupRestoreActivity:{runWrite:async work=>{writers++;try{return await work()}finally{writers--}}},DiagnosticLogger:{info(){}},registerSourcePackageFromBytes:f.api.registerSourcePackageFromBytes})
+  const api=functions(registryFile,['installFromBytes'],{BackupRestoreActivity:{runWrite:async work=>{writers++;try{return await work()}finally{writers--}}},DiagnosticLogger:{info(){}},registerSourcePackageArchive:f.api.registerSourcePackageArchive})
   const running=api.installFromBytes({},new Uint8Array([1]),'source.koma','one');await new Promise(setImmediate);assert.equal(writers,1)
   f.probe.resolve(response);assert.equal((await running).ok,true);assert.equal(writers,0)
 })

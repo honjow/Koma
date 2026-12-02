@@ -734,15 +734,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     }
     guard?.()
     const values: SyncLocalValue[] = []
-    for (const chunk of prepared.valueChunks) {
+    let returnChars = 0
+    for (let index = 0; index < prepared.valueChunks.length; index += 1) {
       const pause = work.pause()
       if (pause !== undefined) { await pause; guard?.() }
+      const chunk = prepared.valueChunks[index]
+      returnChars += chunk.length
       const rows = JSON.parse(chunk) as SyncLocalValue[]
+      prepared.valueChunks[index] = ''
       for (const row of rows) values.push(row)
     }
     hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotFacts', facts.length)
-    hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotReturnChars',
-      prepared.valueChunks.reduce((count: number, chunk: string): number => count + chunk.length, 0))
+    hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotReturnChars', returnChars)
     return { values, labels: {}, revision: prepared.revision, skipped: prepared.skipped,
       readingOutsideScope: prepared.skipped, readingHistoryKeys: prepared.historyKeys,
       protectedKeys: this.protectedReadingKeys(prepared.positions, prepared.actions, space) }

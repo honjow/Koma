@@ -8,8 +8,8 @@ import { InMemoryLibraryStore, LibraryContents } from './LibraryStore'
 import { ReadOnlyLibraryStorePersistenceAdapter, LibraryStorePersistenceService } from './LibraryPersistence'
 import { ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { MihonImportLabels, MihonImportSummary, importMihonWorks, mihonImportKey, linkMihonWork, mihonDeclaredWork,
-  mihonSourceMatcher, ResolvedMihonImport, summarizeMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
-import { MihonImportRecord, readMihonBackup } from './MihonBackupReader'
+  mihonSourceMatcher, ResolvedMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
+import { MihonBackupWork, MihonImportRecord, readMihonBackup } from './MihonBackupReader'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { ComicTrackerMapping } from './TrackerModels'
@@ -98,7 +98,16 @@ export function prepareMihonLinkTask(linkJson: string, record: MihonImportRecord
 
 @Concurrent
 export async function previewMihonBackupTask(bytes: ArrayBuffer): Promise<MihonImportSummary> {
-  return summarizeMihonImport(await readMihonBackup(bytes))
+  const summary: MihonImportSummary = { works: 0, favorites: 0, categories: 0, chapters: 0, history: 0, tracking: 0 }
+  const backup = await readMihonBackup(bytes, (work: MihonBackupWork): void => {
+    summary.works += 1
+    if (work.favorite) summary.favorites += 1
+    summary.chapters += work.chapters.length
+    summary.history += work.history.length
+    summary.tracking += work.tracking.length
+  })
+  summary.categories = backup.categories.length
+  return summary
 }
 
 @Concurrent

@@ -200,13 +200,20 @@ function projectReadingRows(reading: ReaderSessionDocumentSnapshot, identities: 
     }
   }
   const values: SyncLocalValue[] = []
-  let skipped = 0
-  for (const progress of reading.progress) skipped += appendReadingProgress(values, progress, identities, facts)
-  for (const chapter of reading.chapters) appendReadingChapter(values, chapter, identities, facts)
   const valueChunks: string[] = []
-  for (let start = 0; start < values.length; start += 64) {
-    valueChunks.push(JSON.stringify(values.slice(start, start + 64)))
+  const flush = (): void => {
+    if (values.length >= 64) valueChunks.push(JSON.stringify(values.splice(0, 64)))
   }
+  let skipped = 0
+  for (const progress of reading.progress) {
+    skipped += appendReadingProgress(values, progress, identities, facts)
+    flush()
+  }
+  for (const chapter of reading.chapters) {
+    appendReadingChapter(values, chapter, identities, facts)
+    flush()
+  }
+  if (values.length > 0) valueChunks.push(JSON.stringify(values))
   return { valueChunks, skipped, revision,
     historyKeys: reading.sourceHistory.map((entry: SourceReadHistoryEntry): string =>
       syncKey(['recent', entry.sourceId, entry.mangaId])),

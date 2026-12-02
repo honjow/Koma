@@ -14,7 +14,6 @@ import { AppStrings } from '../i18n/AppStrings'
 import type { BackupRestoreItems } from '../model/BackupRestoreAttachments'
 import {
   importLocalSourceArchive,
-  readImportBytes,
   readInstalledSourcePackageManifest,
   LocalSourcePackageManifest,
   normalizeSourceOperationCapabilityTokens,
@@ -1230,16 +1229,26 @@ function sourceLoginScope(authentication: SourceAuthenticationDescriptor | undef
     authentication?.webToken ?? null])
 }
 
-async function sourceArchiveMatches(path: string, bytes: Uint8Array): Promise<boolean> {
+async function sourceArchiveDigest(path: string): Promise<string> {
+  const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
-    const oldBytes = await readImportBytes(path)
-    if (oldBytes.byteLength !== bytes.byteLength) return false
-    const digest = async (data: Uint8Array): Promise<string> => {
-      const hash = cryptoFramework.createMd('SHA256')
-      await hash.update({ data })
-      return buffer.from((await hash.digest()).data).toString('hex')
+    const hash = cryptoFramework.createMd('SHA256')
+    const chunk = new ArrayBuffer(128 * 1024)
+    while (true) {
+      const count = await fs.read(file.fd, chunk)
+      if (count <= 0) break
+      await hash.update({ data: new Uint8Array(chunk, 0, count) })
     }
-    return await digest(oldBytes) === await digest(bytes)
+    return buffer.from((await hash.digest()).data).toString('hex')
+  } finally {
+    await fs.close(file)
+  }
+}
+
+async function sourceArchiveMatches(path: string, stagedPath: string): Promise<boolean> {
+  try {
+    if ((await fs.stat(path)).size !== (await fs.stat(stagedPath)).size) return false
+    return await sourceArchiveDigest(path) === await sourceArchiveDigest(stagedPath)
   } catch (_error) { return false }
 }
 
@@ -1258,9 +1267,9 @@ function installedSourceManifestMatches(entry: SourceRuntimeRegistryEntry,
     JSON.stringify(entry.comments) === JSON.stringify(imported.package.comments)
 }
 
-async function registerSourcePackageFromBytes(
+async function registerSourcePackageArchive(
   context: common.UIAbilityContext,
-  archiveBytes: Uint8Array,
+  archiveBytes: Uint8Array | undefined,
   archiveFileName: string,
   expectedSourceId?: string,
   stagedPackageDir?: string,
@@ -1305,7 +1314,7 @@ async function registerSourcePackageFromBytes(
     const previous = appSourceRuntimeRegistry.lookup(sourceId).entry
     const sameLocalArchive = catalogOrigin === undefined && previous?.archivePath !== undefined &&
       previous.manifestVersion === imported.manifest.package.version && previous.hashOk &&
-      await sourceArchiveMatches(previous.archivePath, archiveBytes) && appSourceRuntimeRegistry.lookup(sourceId).entry === previous
+      await sourceArchiveMatches(previous.archivePath, archivePath) && appSourceRuntimeRegistry.lookup(sourceId).entry === previous
     if (sameLocalArchive && previous !== undefined && installedSourceManifestMatches(previous, imported.manifest)) {
       await removeAppSourcePackageDir(context, packageDir)
       return { ok: true, id: sourceId, name: imported.manifest.package.name }
@@ -1422,10 +1431,7 @@ export async function installFromArchive(context: common.UIAbilityContext, uri: 
     try {
       ensureDirSync(packageDir)
       await copyPickedArchiveUriToSandbox(uri, archivePath)
-      // The picker has already copied the package into our sandbox. Reading
-      // the full archive must not block the source-management UI.
-      const archiveBytes = await readImportBytes(archivePath)
-      return await registerSourcePackageFromBytes(context, archiveBytes, archiveFileName, expectedSourceId, packageDir,
+      return await registerSourcePackageArchive(context, undefined, archiveFileName, expectedSourceId, packageDir,
         undefined, isCurrent)
     } catch (_error) {
       try {
@@ -1452,7 +1458,7 @@ export async function installFromBytes(
     const sanitized = pkgFileName.replace(/[\\/]/g, '_').replace(/^_+|_+$/g, '') || 'source-package.koma'
     const archiveFileName = sanitized.endsWith('.koma') || sanitized.endsWith('.koma-source') ||
       sanitized.endsWith('.koma-source.zip') || sanitized.endsWith('.zip') ? sanitized : sanitized + '.koma'
-    return await registerSourcePackageFromBytes(context, archiveBytes, archiveFileName, expectedSourceId, undefined, catalogOrigin,
+    return await registerSourcePackageArchive(context, archiveBytes, archiveFileName, expectedSourceId, undefined, catalogOrigin,
       isCurrent, preserveSessionOnUpdate)
   })
 }

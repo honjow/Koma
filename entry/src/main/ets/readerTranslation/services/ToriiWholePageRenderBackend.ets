@@ -67,6 +67,7 @@ class ToriiPngDimensions {
 class ToriiDecodedImage {
   mimeType: string = ''
   bytes: Uint8Array = new Uint8Array(0)
+  context: string | null = null
 }
 
 export class ToriiWholePageConfig {
@@ -129,10 +130,9 @@ export class DefaultToriiWholePageTransport implements ToriiWholePageTransport {
 
   async post(request: ToriiWholePageTransportRequest): Promise<ToriiWholePageTransportResponse> {
     KomaTranslationSettings.assertRevision(this.configurationRevision)
-    const body: ArrayBuffer = request.body.buffer.slice(
-      request.body.byteOffset,
-      request.body.byteOffset + request.body.byteLength,
-    )
+    const bytes = request.body
+    const body: ArrayBuffer = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ?
+      bytes.buffer as ArrayBuffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
     const response: AxiosBinaryResponse = await AxiosHttpClient.requestBinaryWithBody(
       request.url,
       'POST',
@@ -236,6 +236,53 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       request.identity.renderTargetMimeType !== 'image/png') {
       throw new Error('Torii whole-page render identity is invalid')
     }
+    const decoded = await this.requestRenderedImage(request)
+    const bytes: Uint8Array = await ToriiWholePageRenderBackend.normalizeRenderedPng(
+      this.context,
+      decoded,
+      request.source.imageWidth,
+      request.source.imageHeight,
+    )
+    const dimensions: ToriiPngDimensions = await ToriiWholePageRenderBackend.validatePng(
+      bytes,
+      request.source.imageWidth,
+      request.source.imageHeight,
+    )
+    const artifactHash: string = ToriiWholePageRenderBackend.sha256(bytes)
+    const path: string = ToriiWholePageRenderBackend.persistRenderedPage(
+      this.context,
+      request.identity.cacheKey(),
+      artifactHash,
+      bytes,
+    )
+    const now: number = Date.now()
+    const page: ComicRenderedPage = new ComicRenderedPage()
+    page.identity = request.identity.copy()
+    page.artifactHash = artifactHash
+    page.mimeType = 'image/png'
+    page.width = dimensions.width
+    page.height = dimensions.height
+    page.byteLength = bytes.length
+    page.localFilePath = path
+    page.createdAt = now
+    page.lastAccessAt = now
+    ComicVisualTranslationContract.validateRenderedPage(request.identity, page)
+    const returnedContext = decoded.context
+    if (returnedContext !== null && returnedContext.trim().length > 0) {
+      await this.contextStore.save(
+        this.contextScope(
+          request.source.projectId,
+          request.source.pageIndex,
+          request.context.targetLanguage,
+        ),
+        returnedContext,
+      )
+    }
+    return page
+  }
+
+  // Release the multipart upload and JSON response before decoding the output pixels.
+  private async requestRenderedImage(request: ComicWholePageRenderRequest): Promise<ToriiDecodedImage> {
     const source: ToriiSourceImage = ToriiWholePageRenderBackend.readSourceImage(request.source)
     const boundary: string = 'NextE' + util.generateRandomUUID(true).replace(/-/g, '')
     const parts: ToriiMultipartPart[] = this.parts(request, source)
@@ -304,51 +351,12 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       )
     }
     const decoded: ToriiDecodedImage = ToriiWholePageRenderBackend.decodeImageDataUrl(dataUrl)
-    const bytes: Uint8Array = await ToriiWholePageRenderBackend.normalizeRenderedPng(
-      this.context,
-      decoded,
-      request.source.imageWidth,
-      request.source.imageHeight,
-    )
-    const dimensions: ToriiPngDimensions = await ToriiWholePageRenderBackend.validatePng(
-      bytes,
-      request.source.imageWidth,
-      request.source.imageHeight,
-    )
-    const artifactHash: string = ToriiWholePageRenderBackend.sha256(bytes)
-    const path: string = ToriiWholePageRenderBackend.persistRenderedPage(
-      this.context,
-      request.identity.cacheKey(),
-      artifactHash,
-      bytes,
-    )
-    const now: number = Date.now()
-    const page: ComicRenderedPage = new ComicRenderedPage()
-    page.identity = request.identity.copy()
-    page.artifactHash = artifactHash
-    page.mimeType = 'image/png'
-    page.width = dimensions.width
-    page.height = dimensions.height
-    page.byteLength = bytes.length
-    page.localFilePath = path
-    page.createdAt = now
-    page.lastAccessAt = now
-    ComicVisualTranslationContract.validateRenderedPage(request.identity, page)
     const returnedContext: string | null = ToriiWholePageRenderBackend.jsonStringField(
       responseText,
       'context',
     )
-    if (returnedContext !== null && returnedContext.trim().length > 0) {
-      await this.contextStore.save(
-        this.contextScope(
-          request.source.projectId,
-          request.source.pageIndex,
-          request.context.targetLanguage,
-        ),
-        returnedContext,
-      )
-    }
-    return page
+    decoded.context = returnedContext
+    return decoded
   }
 
   private parts(
@@ -688,11 +696,12 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     let packer: image.ImagePacker | undefined = undefined
     let outputFile: fileIo.File | null = null
     try {
-      const buffer: ArrayBuffer = decoded.bytes.buffer.slice(
-        decoded.bytes.byteOffset,
-        decoded.bytes.byteOffset + decoded.bytes.byteLength,
-      )
-      source = image.createImageSource(buffer)
+      const encoded = decoded.bytes
+      source = image.createImageSource(ToriiWholePageRenderBackend.exactBuffer(encoded))
+      const metadata = await source.getImageInfo()
+      if (metadata.size.width * metadata.size.height > MAX_TORII_NORMALIZE_PIXELS) {
+        throw new Error('Torii whole-page image is too large to normalize on this device')
+      }
       pixelMap = await source.createPixelMap({
         editable: false,
         desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
@@ -709,6 +718,10 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       await packer.packToFile(pixelMap, outputFile.fd, { format: 'image/png', quality: 100 })
       fileIo.closeSync(outputFile)
       outputFile = null
+      await pixelMap.release()
+      pixelMap = undefined
+      await source.release()
+      source = undefined
       const stat: fileIo.Stat = fileIo.statSync(temporaryPath)
       if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_COMIC_RENDERED_PAGE_BYTES) {
         throw new Error('Torii normalized PNG size is invalid')
@@ -717,7 +730,8 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     } catch (error) {
       const message: string = (error as Error).message
       if (message === 'Torii whole-page result dimensions do not match the source' ||
-        message === 'Torii normalized PNG size is invalid') {
+        message === 'Torii normalized PNG size is invalid' ||
+        message === 'Torii whole-page image is too large to normalize on this device') {
         throw error as Error
       }
       throw new Error('Torii whole-page image cannot be normalized to PNG')
@@ -820,11 +834,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     let source: image.ImageSource | undefined = undefined
     let pixelMap: image.PixelMap | undefined = undefined
     try {
-      const buffer: ArrayBuffer = bytes.buffer.slice(
-        bytes.byteOffset,
-        bytes.byteOffset + bytes.byteLength,
-      )
-      source = image.createImageSource(buffer)
+      source = image.createImageSource(ToriiWholePageRenderBackend.exactBuffer(bytes))
       pixelMap = await source.createPixelMap({
         editable: false,
         desiredSize: { width: 1, height: 1 },
@@ -875,15 +885,20 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     }
   }
 
+  private static exactBuffer(bytes: Uint8Array): ArrayBuffer {
+    return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ?
+      bytes.buffer as ArrayBuffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  }
+
   private static readExact(path: string, length: number): Uint8Array {
     const output: Uint8Array = new Uint8Array(length)
     let file: fileIo.File | null = null
     let offset: number = 0
     try {
       file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
+      const buffer = new ArrayBuffer(Math.min(128 * 1024, length))
       while (offset < length) {
-        const buffer: ArrayBuffer = new ArrayBuffer(length - offset)
-        const read: number = fileIo.readSync(file.fd, buffer, { length: buffer.byteLength })
+        const read: number = fileIo.readSync(file.fd, buffer, { length: Math.min(buffer.byteLength, length - offset) })
         if (read <= 0) {
           throw new Error('Torii source image read is incomplete')
         }
@@ -909,7 +924,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       while (offset < bytes.length) {
         const buffer: ArrayBuffer = bytes.buffer.slice(
           bytes.byteOffset + offset,
-          bytes.byteOffset + bytes.byteLength,
+          bytes.byteOffset + Math.min(bytes.byteLength, offset + 128 * 1024),
         )
         const written: number = fileIo.writeSync(file.fd, buffer, { length: buffer.byteLength })
         if (written <= 0) {

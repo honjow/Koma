@@ -357,7 +357,7 @@ test('file preview counts large assets without retaining them and validates the 
  await assert.rejects(format.readBackupFileText(file, projectBackupPreviewJson))
 })
 const mihon = evaluate('MihonBackupReader', name => ({
- '@kit.ArkTS': arkTS, './BackupFileFormat': format,
+ '@kit.ArkTS': arkTS, './BackupGzipStream': backupGzip,
 })[name])
 
 test('Mihon backup retains history-only works and exact chapter and source identities', async () => {
@@ -394,6 +394,14 @@ test('Mihon backup retains history-only works and exact chapter and source ident
  assert.equal(backup.works[0].chapters[0].pageIndex, 8)
  assert.equal(backup.works[0].chapters[0].bookmarked, true)
  assert.deepEqual(backup.works[0].history[0], { chapterUrl: url, readAt: time, readDuration: 0 })
+ const longNotes = '跨块🧭'.repeat(70_000)
+ const largeWork = message(1, field(1, sourceId), message(2, '/second'), message(110, longNotes))
+ const seen = []
+ const preview = await mihon.readMihonBackup(exactBytes(gzipSync(Buffer.concat([work, largeWork, source, category]))),
+  item => seen.push([item.url, item.notes.length]))
+ assert.deepEqual(seen, [['/work', '讀者筆記'.length], ['/second', longNotes.length]])
+ assert.equal(preview.works.length, 0)
+ assert.deepEqual(preview.categories, backup.categories)
  await assert.rejects(mihon.readMihonBackup(exactBytes(gzipSync(work.subarray(0, -1)))), /mihon_backup_truncated/)
 })
 

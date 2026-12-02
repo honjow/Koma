@@ -25,10 +25,9 @@ import {
   buildComicFromLocalImages,
 } from './LocalImageImportService'
 import {
-  LocalLibraryFolderEntry,
   LocalLibraryFolderScanResult,
   folderArchiveCoverChapter,
-  scanLocalLibraryFolderEntries,
+  LocalLibraryFolderScanner,
 } from '../model/LocalLibraryFolderContract'
 import {
   canImportLocalLibraryFolder,
@@ -337,34 +336,38 @@ function readPickedFolderTextIfNeeded(entryUri: string, relativePath: string, by
 
 export async function scanPickedFolderUri(rootUri: string, context?: common.UIAbilityContext): Promise<LocalLibraryFolderScanResult> {
   const listFileOptions: ListFileOptions = {
-    recursion: true,
+    recursion: false,
     listNum: 0,
   }
   // listFile accepts a sandbox path; retain the picker URI as the library identity.
   const scanPath = new fileUri.FileUri(rootUri).path
-  const listedEntries = await fs.listFile(scanPath, listFileOptions)
-  const entries: LocalLibraryFolderEntry[] = []
-  for (const listedEntry of listedEntries) {
-    const relativePath = normalizePickedFolderRelativePath(rootUri, listedEntry)
-    if (relativePath.length === 0) {
-      continue
+  const scanner = new LocalLibraryFolderScanner()
+  const pending: string[] = ['']
+  try {
+    while (pending.length > 0) {
+      const parent = pending.pop()!
+      const parentUri = parent.length === 0 ? rootUri : joinPickedFolderUri(rootUri, parent)
+      const directory = parent.length === 0 ? scanPath : new fileUri.FileUri(parentUri).path
+      for (const listedEntry of await fs.listFile(directory, listFileOptions)) {
+        const name = normalizePickedFolderRelativePath(parentUri, listedEntry).replace(/\/+$/, '')
+        if (name.length === 0) continue
+        const relativePath = parent.length === 0 ? name : parent + '/' + name
+        const entryUri = listedEntry.includes('://') ? listedEntry : joinPickedFolderUri(rootUri, relativePath)
+        const stat = await fs.stat(entryUri)
+        if (stat.isDirectory()) {
+          scanner.add({ relativePath, kind: 'directory' })
+          if (!(await fs.lstat(entryUri)).isSymbolicLink()) pending.push(relativePath)
+          continue
+        }
+        scanner.add({ relativePath, kind: 'file', byteSize: stat.size,
+          textContent: readPickedFolderTextIfNeeded(entryUri, relativePath, stat.size) })
+      }
     }
-    const entryUri = listedEntry.includes('://') ? listedEntry : joinPickedFolderUri(rootUri, relativePath)
-    try {
-      const stat = await fs.stat(entryUri)
-      entries.push({
-        relativePath,
-        kind: stat.isDirectory() ? 'directory' : 'file',
-        byteSize: stat.isDirectory() ? undefined : stat.size,
-        textContent: stat.isDirectory() ? undefined : readPickedFolderTextIfNeeded(entryUri, relativePath, stat.size),
-      })
-    } catch (_err) {
-      // An unreadable entry is not evidence of deletion. Keep the previous
-      // library snapshot intact instead of persisting a partial page list.
-      throw new Error(LOCAL_IMPORT_ERROR_FOLDER_SCAN_FAILED)
-    }
+  } catch (_err) {
+    // An unreadable entry is not evidence of deletion. Keep the previous snapshot.
+    throw new Error(LOCAL_IMPORT_ERROR_FOLDER_SCAN_FAILED)
   }
-  const scan = scanLocalLibraryFolderEntries(entries, createPickedFolderRootName(rootUri))
+  const scan = scanner.finish(createPickedFolderRootName(rootUri))
   if (context !== undefined) {
     for (const series of scan.series) {
       const chapter = folderArchiveCoverChapter(series)
