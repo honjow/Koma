@@ -40,6 +40,10 @@ export function readComicZipImage(archive: string | number, entry: string): Prom
   return nativeComicArchive.readZipEntry(archive, entry, COMIC_ZIP_PAGE_LIMIT)
 }
 
+export function copyComicZipImage(archive: string | number, entry: string, destination: string): Promise<void> {
+  return nativeComicArchive.copyZipEntry(archive, entry, COMIC_ZIP_PAGE_LIMIT, destination)
+}
+
 export async function readComicZipInfo(archive: string): Promise<string> {
   const bytes = await nativeComicArchive.readZipEntry(archive, 'ComicInfo.xml', 4 * 1024 * 1024)
   return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(bytes))

@@ -12,7 +12,7 @@ interface NativeComicArchive {
   listZipSync(source: string, hash: boolean): ComicZipEntry[]
   readZipEntry(source: string | number, path: string, limit: number): Promise<ArrayBuffer>
   readZipPrefix(source: string, path: string, limit: number): Promise<ArrayBuffer>
-  copyZipEntry(source: string, path: string, limit: number, destination: string): Promise<void>
+  copyZipEntry(source: string | number, path: string, limit: number, destination: string): Promise<void>
   writeZip(destination: string, files: string[], metadata: string): Promise<void>
 }
 

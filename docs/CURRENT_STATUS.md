@@ -86,6 +86,44 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LARGE_FOLDER_ARCHIVE_IMPORT_CRASH",
+      "number": 413,
+      "title": "近 900 个漫画归档的文件夹导入闪退",
+      "kind": "open",
+      "progressPhase": "needs_work",
+      "priority": "用户反馈",
+      "owner": "Koma 本地文件夹导入",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户转述包含近 900 个压缩包的文件夹导入时直接闪退，原始日志和目录结构未取得。",
+      "updatedAt": "2026-12-02T21:16:32+08:00",
+      "status": "237 旧包和改后包均导入两组平铺 900 部，未复现原反馈闪退",
+      "result": "原实现串行生成封面，但每张首图经原生缓冲区再复制到 ArkTS。修后按原首图顺序分块写临时文件，归档描述符读完关闭，按原 SHA-256 命名，去重或失败清除临时文件。主机用同一批平铺的 900 个 ZIP／CBZ 实文件两轮对比，进程峰值各降低约 23–36 MiB，900 张封面内容地址一致，重扫同一文件不重复落盘，CRC 失败也没有留下临时文件。另用 SQLite 回放 900 部作品的原事务，模拟提交失败无残留，重试恢复 900 部和 900 个按需读页的章节。237 走书架菜单的文件夹入口导入 901 个归档，导入前后 PID 相同，冷启动后仍有一部 900 章的作品和一部单章作品，两部详情显示正确封面。",
+      "remainingActions": [
+        "结合报告者实际版本、机型、归档格式、目录结构或崩溃日志定位触发条件。目前仅有封面峰值优化的证据，原现场闪退仍待定位。"
+      ],
+      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "LARGE_DATA_MEMORY_PATHS"],
+      "evidence": [
+        ".hvigor/outputs/folder-900-archives-20261202/host-900-cover-ab.jsonl",
+        ".hvigor/outputs/folder-900-archives-20261202/host-900-sqlite.json",
+        ".hvigor/outputs/folder-900-archives-20261202/regressions.log",
+        ".hvigor/outputs/folder-900-archives-20261202/debug-build.log",
+        ".hvigor/outputs/folder-900-archives-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/import/import-verified-files/run-metadata.json",
+        ".hvigor/outputs/folder-900-archives-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/import/verify-chapter-work/chapters-detail.png",
+        ".hvigor/outputs/folder-900-archives-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/import/verify-standalone-detail/standalone-detail.png",
+        ".hvigor/outputs/folder-900-archives-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/import/finish/run-metadata.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/fixture.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/flat-import/baseline-import-flat/run-metadata.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/flat-import/baseline-count-works/verified-count.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/flat-import/candidate-import-flat/run-metadata.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/flat-import/candidate-count-and-prepare/verified-count.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/dense-fixture.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/dense-fixture-integrity.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/verified-ab.json",
+        ".hvigor/outputs/folder-900-flat-ab-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/flat-import/finish-and-restore/run-metadata.json"
+      ]
+    },
+    {
       "id": "DETAIL_CREATOR_SEARCH_SHORTCUTS",
       "number": 412,
       "title": "作品详情点作者和画师搜索",
@@ -15064,6 +15102,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "large-folder-archive-flat-ab-237-20261202",
+      "at": "2026-12-02T21:16:32+08:00",
+      "itemId": "LARGE_FOLDER_ARCHIVE_IMPORT_CRASH",
+      "kind": "verification",
+      "title": "237 旧包及改后包分别导入两组平铺 900 部样本",
+      "detail": "同一设备、同一入口、每组使用同一目录，分别导入每包两图和每包 120 图的合成 ZIP／CBZ。第二组合计 108000 条图像条目，所有归档 CRC 验证通过，总大小 1936988973 字节。四轮均核对导入前后进程相同且书架显示 900 部。旧包用同一版本源码仅去掉本轮封面优化，报告者实际版本与归档样本未取得。已移出全部测试作品，清理样本目录与已知生成封面，恢复全部来源筛选，读回原续读页位及休眠和 10000ms 超时，释租并保留改后调试包。",
+      "evidence": ".hvigor/outputs/folder-900-flat-ab-20261202/verified-ab.json"
+    },
+    {
+      "id": "large-folder-archive-import-237-20261202",
+      "at": "2026-12-02T20:39:00+08:00",
+      "itemId": "LARGE_FOLDER_ARCHIVE_IMPORT_CRASH",
+      "kind": "verification",
+      "title": "237 导入 901 个漫画归档并复核冷启动",
+      "detail": "两部作品冷启动后均在书架，章节数为 900 和 1，详情封面可见。主机另用平铺 900 部验证封面一致和入库事务。237 的两部临时作品、样本目录、生成封面和本次搜索词已清理，回到原书架并读回休眠及 10000ms 超时，已释租并保留候选调试包。",
+      "evidence": ".hvigor/outputs/folder-900-archives-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/import"
+    },
     {
       "id": "detail-creator-search-197-20261202",
       "at": "2026-12-02T20:26:19+08:00",

@@ -60,7 +60,8 @@ void ParseArguments(napi_env env, napi_callback_info info, ArchiveWork &request)
     if (count == 0) throw std::runtime_error("Archive path is required");
     napi_valuetype sourceType;
     napi_typeof(env, args[0], &sourceType);
-    if ((request.action == Action::Read || request.action == Action::List) && sourceType == napi_number) {
+    if ((request.action == Action::Read || request.action == Action::List || request.action == Action::Copy) &&
+        sourceType == napi_number) {
         if (napi_get_value_int32(env, args[0], &request.sourceFd) != napi_ok || request.sourceFd < 0)
             throw std::runtime_error("Invalid ZIP descriptor");
     } else {
