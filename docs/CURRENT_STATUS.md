@@ -199,6 +199,74 @@
       ]
     },
     {
+      "id": "SOURCE_HANABIMANGA_CATALOG_LOAD",
+      "number": 417,
+      "title": "花火漫画章节目录加载失败复报",
+      "kind": "bug",
+      "progressPhase": "verification",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户反馈没有返回有效章节目录，并确认仍是《那个反派贵族太喜欢妈妈角色了》。",
+      "registeredAt": "2026-12-03T00:49:48+08:00",
+      "updatedAt": "2026-12-03T01:18:00+08:00",
+      "status": "用户报告的第 7 话在 201 已实读到第 2 页",
+      "result": "201 的正式 0.1.6 与 0.1.7 候选均在线显示 70/70 章，未复现用户的目录错误。0.1.6 首次打开《古见同学有交流障碍症》时资料接口 HTTP 500，手动重试恢复完整 494 章。0.1.7 在同一公共 GET 对明确 5xx 重试一次；真机样本的真实目录响应回放验证可从 500 恢复且保留登录、限流和取消状态。同一部作品第 07 话的 201 原生图片请求与作品网页均在收到 HTTP 响应之前断开，未取得额度响应。 公开订阅的 0.1.7 下载包已核对校验和。正式包在目录 500 后收到有效响应时恢复 494 章，额度提示回放通过。 用户调整代理后，201 在线打开之前同一作品第 07 话，HTTP 200 返回 15 页，实际显示第 1、2 页。其余两部在本机正式 WASM 可取 12、14 页，真机样本则分别触发真实额度；《古见同学》第 501 话首次仍超时。",
+      "remainingActions": [
+        "用户最初所见目录提示在 201 未复现；记录同作 70 章目录与第 07 话原生阅读已验证的范围。"
+      ],
+      "relatedItems": [
+        "SOURCE_HANABIMANGA_READING_QUOTA",
+        "SOURCE_HANABIMANGA_READER_UNAVAILABLE"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/exact-work-directory/layout.json",
+        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/official-read-seven/hilog.txt",
+        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/long-catalog-retry/hilog.txt",
+        ".hvigor/outputs/source-hanabi-directory-20261203/0.1.6-catalog-retry.json",
+        ".hvigor/outputs/source-hanabi-directory-20261203/0.1.7-catalog-retry.json",
+        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/candidate-exact-directory/layout.json",
+        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/official-webview/hilog.txt",
+        "[external project]",
+        "[external project]",
+        ".hvigor/outputs/source-hanabi-directory-20261203/public-a679c10f/verification.json",
+        "[external project]",
+        ".hvigor/outputs/source-hanabi-live-reading-20261203/verification.json"
+      ]
+    },
+    {
+      "id": "SOURCE_HANABIMANGA_READING_QUOTA",
+      "number": 416,
+      "title": "花火漫画额度耗尽时显示明确提示",
+      "kind": "bug",
+      "progressPhase": "completed",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户提供官网第 07 话「今日免费阅读额度已用完」截图，反馈 Koma 持续报错。",
+      "registeredAt": "2026-12-03T00:08:06+08:00",
+      "updatedAt": "2026-12-03T01:18:00+08:00",
+      "status": "103 与 201 均收到线上额度响应并显示耗尽提示",
+      "result": "书源把原站明确返回的游客和免费额度耗尽码交给 Koma 的日额度提示。真实 401 和未标识额度的 429 保留原处理。0.1.5 与 0.1.6 对照回放覆盖首批页表和延迟取图，并复核短章、长章与超分票据。201 在线第 07 话未收到响应头，显示网络连接错误。 201 通过本地源样本进详情第 07 话，显示「今日图片阅读额度已用完」「未登录可先登录，或等待额度重置」。等待约 10 秒只请求一次，手动重试只新增一次请求并保留额度提示。 正式订阅已下载并通过 SHA-256 校验，正式 WASM 复验了两类额度、普通限速、登录错误及短章、长章读图。 12 月 3 日调整代理后，103 正式 0.1.7 打开《孤独摇滚！》真实收到 HTTP 429，201 的《古见同学有交流障碍症》第 501 话重试也收到 429。两台阅读器均显示今日图片阅读额度已用完及登录或等待重置指引。此次是线上回包。",
+      "remainingActions": [],
+      "relatedItems": [
+        "SOURCE_HANABIMANGA_READER_UNAVAILABLE"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-hanabi-quota-20261202/official-0.1.5-replay.jsonl",
+        ".hvigor/outputs/source-hanabi-quota-20261202/candidate-0.1.6-replay.jsonl",
+        ".hvigor/outputs/source-hanabi-quota-20261202/actual-host-quota-presentation.json",
+        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/official-one-retry/layout.json",
+        "[external project]",
+        "[external project]",
+        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/quota-native-confirmed/layout.json",
+        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/quota-native-manual-retry/hilog.txt",
+        ".hvigor/outputs/source-hanabi-quota-20261202/public-00697e13/verification.json",
+        "[external project]",
+        ".hvigor/outputs/source-hanabi-live-reading-20261203/verification.json"
+      ]
+    },
+    {
       "id": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
       "number": 415,
       "title": "键盘开启时书源搜索结果展开到半屏",
@@ -307,6 +375,90 @@
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/left-author-search.json",
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/right-artist-search.png",
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/artist-returned.json"
+      ]
+    },
+    {
+      "id": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
+      "number": 411,
+      "title": "书源发布保留过多旧附件",
+      "kind": "bug",
+      "progressPhase": "completed",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户反馈书源 Release 达到 GitHub 附件上限，询问旧版本检查和删除。",
+      "registeredAt": "2026-12-02T20:08:00+08:00",
+      "updatedAt": "2026-12-02T20:23:37+08:00",
+      "status": "已上线清理，正式安装 Release 附件从 1000 降到 760",
+      "result": "两份公开索引核对发现，source-library-b 当时另有 242 个两份索引均不引用的附件。旧流程只在需要腾位置时删除过期文件。5c2ef0a8 在新索引校验并切换 latest 后删除剩余旧附件。正式 CI 46877993618 成功，当前 source-library-b 共有 760 个上传附件，现行索引引用的 758 个附件全部存在，额外只有上一版哔哩 0.1.18、花火 0.1.4 两个包。交付包由已有的独立归档分卷处理。",
+      "remainingActions": [],
+      "relatedItems": [
+        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
+      ],
+      "evidence": [
+        "[external project]",
+        "[external project]",
+        ".hvigor/outputs/source-bilimanga-order-20261202/public-5c2ef0a8/verification.json"
+      ]
+    },
+    {
+      "id": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "number": 410,
+      "title": "哔哩漫画正文页序错乱",
+      "kind": "bug",
+      "progressPhase": "completed",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户报告网页正常、Mihon 与 Koma 同样错序，指定《平行天堂》第 1 话。",
+      "registeredAt": "2026-12-02T19:37:00+08:00",
+      "updatedAt": "2026-12-02T23:38:33+08:00",
+      "status": "0.1.20 已发布，201 真机与官网页序对照通过",
+      "result": "重新取《平行天堂》第 1、2 话的官网原始响应，按浏览器脚本执行后的可见排列逐页对照。正式 0.1.19 WASM 使用上游旧种子，只命中 8/42 和 6/25；改用当前官网 chapterlog.js 种子后，0.1.20 WASM 分别命中 42/42、25/25。201 的正式 0.1.19 也已看到在线 get_pages 重新执行，旧计算得到的结果会在新请求里重现。详情刷新只更新作品和目录，阅读器重载重取单图，已下载副本保留自己的页序。 201 原生阅读器中，0.1.19 第 32 页和 0.1.20 第 6 页的正文图像像素相同，和官网的位置一致。 公开订阅已提供 0.1.20，下载包校验和一致，正式 WASM 再次命中两话的完整网页顺序。",
+      "remainingActions": [],
+      "relatedItems": [],
+      "evidence": [
+        "https://github.com/keiyoushi/extensions-source/pull/21600/files",
+        ".hvigor/outputs/source-bilimanga-order-followup-20261202/official-browser-order.json",
+        ".hvigor/outputs/source-bilimanga-order-followup-20261202/published-wasm-page-order.json",
+        ".hvigor/outputs/source-bilimanga-order-followup-20261202/candidate-wasm-page-order.json",
+        ".hvigor/outputs/source-bilimanga-order-20261202/page-order-replay.json",
+        ".hvigor/outputs/source-bilimanga-order-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/bili-page-order/page-order-visual-comparison.json",
+        ".hvigor/outputs/source-bilimanga-order-followup-20261202/device201-native-image-order.json",
+        "[external project]",
+        "[external project]",
+        ".hvigor/outputs/source-bilimanga-order-followup-20261202/public-d5081c2a/verification.json",
+        "[external project]"
+      ]
+    },
+    {
+      "id": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
+      "number": 409,
+      "title": "花火漫画正文大图打不开",
+      "kind": "external",
+      "progressPhase": "completed",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "本会话用户先反馈详情无法查看，随即明确正文大图不能看。",
+      "registeredAt": "2026-12-02T18:50:19+08:00",
+      "updatedAt": "2026-12-02T20:23:37+08:00",
+      "status": "197 实测原长卷读通，0.1.5 已上线",
+      "result": "197 正式源 0.1.3 登录后《孤独摇滚！》02 卷彩页实际翻至 2/12，同一会话打开《薰香花朵凛然绽放》第 20 卷失败。0.1.5 按原站 30 页对齐的页表窗口取图，随阅读器取图请求分批解析大图，同一长卷已实际显示第 1、44、196 页。237 和本机此前的 TLS 失败未作为站点全局结论。",
+      "remainingActions": [],
+      "relatedItems": [
+        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-turn-forward/layout.json",
+        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-long-baseline-settled/layout.json",
+        ".hvigor/outputs/source-hanabi-20261202/page-window-aligned-replay.json",
+        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-aligned-last-page/layout.json",
+        ".hvigor/outputs/source-hanabi-20261202/live-source-summary.json",
+        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/source-detail/layout.json",
+        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/baseline-reader/hilog.txt",
+        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/browser-done/screen.png",
+        "https://github.com/keiyoushi/extensions-source/pull/21505"
       ]
     },
     {
@@ -15310,6 +15462,14 @@
       "detail": "副本详情使用普通入场，独立持有返场；原作恢复并释放旧快照。宿主回归使用已保存的新页位重排到第一并绑定副本封面。真机路径尚未执行。"
     },
     {
+      "id": "hanabimanga-proxy-live-read-and-quota-20261203",
+      "at": "2026-12-03T01:18:00+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
+      "kind": "verification",
+      "title": "代理调整后线上实读及真实额度提示通过",
+      "detail": "201 的原报告第 07 话从 HTTPS 无回包恢复为 200，读过第 1 和第 2 页。103 线上《孤独摇滚！》与 201 线上《古见同学》第 501 话均返回 HTTP 429，由原生阅读器显示额度已用完。两台覆盖正常与耗尽条件，没有把桌面页表 200 算作真机正文呈现。"
+    },
+    {
       "id": "manga-copy-return-source-cover-237-20261203",
       "at": "2026-12-03T01:16:56+08:00",
       "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
@@ -15342,6 +15502,78 @@
       "title": "237 同样上滑核对现代列表顶部与文字边距",
       "detail": "原包内容在胶囊下沿断开，修复包在同一分类滚入顶部模糊区。两次首卡在屏幕 y=1101，同一书源文字右侧 24 → 48 像素。更多中两条菜单并存，设置中读回现代模式与网格，另核网格滚动。",
       "evidence": ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-list-scroll/scrolled.png"
+    },
+    {
+      "id": "hanabimanga-017-public-catalog-retry-20261203",
+      "at": "2026-12-03T00:59:17+08:00",
+      "itemId": "SOURCE_HANABIMANGA_CATALOG_LOAD",
+      "kind": "release",
+      "title": "0.1.7 公开包核对目录 500 恢复",
+      "detail": "已从正式订阅下载公开包，校验并执行目录响应回放。服务端 500 只有一次自动重试。目录复报尚无同条件反例，201 正文连接未进入额度分支，未扩大为完整修复。"
+    },
+    {
+      "id": "hanabimanga-catalog-retry-and-repro-split-20261203",
+      "at": "2026-12-03T00:49:48+08:00",
+      "itemId": "SOURCE_HANABIMANGA_CATALOG_LOAD",
+      "kind": "verification",
+      "title": "201 区分目录返回、500 恢复和图片接口连接错误",
+      "detail": "同一作品原站返回完整目录。另一样本首次详情 500 可重试恢复，经正式旧包、候选和真实目录数据回放核对后，仅增加资料与目录的安全 GET 一次重试。图片 API 与网页的连接失败独立记录。"
+    },
+    {
+      "id": "hanabimanga-quota-public-016-20261203",
+      "at": "2026-12-03T00:15:45+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
+      "kind": "release",
+      "title": "公开订阅已提供花火漫画 0.1.6",
+      "detail": "独立书源库 00697e13 发布成功，从公开订阅下载实际安装包并校验，正式包回放保持已验证的额度识别。201 本地验证源已卸载，临时文件已清理并恢复原休眠设置。"
+    },
+    {
+      "id": "hanabimanga-quota-device-notice-20261203",
+      "at": "2026-12-03T00:09:56+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
+      "kind": "verification",
+      "title": "201 原生阅读器确认额度提示和手动重试",
+      "detail": "仅使用本地样本送入同一个额度结果。真实第 07 话在 201 未收到 HTTP 响应头，单独记录网络错误，不将本地样本写成线上复现。"
+    },
+    {
+      "id": "hanabimanga-quota-provider-outcome-20261202",
+      "at": "2026-12-03T00:08:06+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
+      "kind": "implementation",
+      "title": "把原站额度结果交给现有阅读器提示",
+      "detail": "0.1.5 把 ANON_QUOTA_EXCEEDED 当登录要求，把 FREE_QUOTA_EXCEEDED 当限速。0.1.6 只对明确额度码返回 image_quota_exhausted。最低 App 版本仍为 1.5.5。"
+    },
+    {
+      "id": "bilimanga-page-order-0120-public-20261202",
+      "at": "2026-12-02T23:38:33+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "release",
+      "title": "公开订阅已更新至哔哩漫画 0.1.20",
+      "detail": "独立源库 d5081c2a 的构建和发布运行 46913412038 已通过。通过 Koma 的公开订阅索引下载正式包，核对索引校验和、包版本和最低宿主 1.4.1。执行正式包页序逻辑后，仍与官网两话的 42/42 和 25/25 一致。"
+    },
+    {
+      "id": "bilimanga-page-order-201-site-parity-20261202",
+      "at": "2026-12-02T23:22:57+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "verification",
+      "title": "201 原生阅读对照确认官网第 6 页恢复",
+      "detail": "同一章节在线打开 0.1.19 和 0.1.20，各自实际调用书源获取 42 页。旧版第 32 页与新版第 6 页正文像素一致；旧位与官网当前第 6 页的对应关系已用实际可见页序校验。新版本已推送独立源库主分支，等待公开包。"
+    },
+    {
+      "id": "bilimanga-verify-real-site-seed-20261202",
+      "at": "2026-12-02T23:15:04+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "implementation",
+      "title": "以两话真实网页顺序校验当前还原参数",
+      "detail": "官网该两话加载同版本 chapterlog.js，现行种子从旧实现的 chapterId × 533 + 373 改为官网实际的 chapterId × 689 + 149，前五页和洗牌反转结构相同。去掉渲染后高度为零的网页节点后，正向比较真实原网页顺序；候选 WASM 全对而正式旧版复现错位。"
+    },
+    {
+      "id": "bilimanga-page-order-reopened-after-public-update-20261202",
+      "at": "2026-12-02T23:01:00+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "investigation",
+      "title": "用户安装新版后仍见错序，重新核验",
+      "detail": "用户确认书源已更新，刷新页面也未解决。此前 237 验证只比较两组原生图片移动，未得到完整网页顺序，不能作为本次复报的结论。检查已确认作品刷新不会主动重取页表，在线页表检查源版本，已下载章节有独立的清单。"
     },
     {
       "id": "source-search-ime-return-focus-comparison-20261202",
@@ -15433,6 +15665,74 @@
       "title": "197 对照作者和画师搜索词及返回",
       "detail": "书架点閱文漫畫自动出现结果和原作；源内同一行分点左侧孙齐皓及右侧 ZHENA，各自填入姓名。画师搜索的包子漫画结果含原作。最终候选直接显示结果，可从搜索页返回同一详情。",
       "evidence": ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search"
+    },
+    {
+      "id": "source-release-prune-public-verification-20261202",
+      "at": "2026-12-02T20:23:37+08:00",
+      "itemId": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
+      "kind": "delivery",
+      "title": "正式订阅回验两个新版书源和 760 个附件",
+      "detail": "latest 指向 5c2ef0a8 的 source-library-b。发布日志确认清理 619 个过期附件，核对 376 个可安装源的包与图标引用，安装 Release 最终有 760 个上传附件。哔哩 0.1.19 和花火 0.1.5 的公开 .koma 均下载成功，索引 SHA-256 与 GitHub 摘要及包内版本一致。197 和 237 已删除本轮临时文件与新增测试历史，恢复原页面、休眠及 10 秒超时后释租。",
+      "evidence": [
+        "[external project]",
+        ".hvigor/outputs/source-bilimanga-order-20261202/public-5c2ef0a8/verification.json"
+      ]
+    },
+    {
+      "id": "source-release-prune-and-tested-source-push-20261202",
+      "at": "2026-12-02T20:08:00+08:00",
+      "itemId": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
+      "kind": "delivery",
+      "title": "新索引切换后清理旧资产",
+      "detail": "旧脚本只删超额附件，导致有余量时旧版本也留到上限停满。新发布步骤先完成原有校验与切换，再清理本轮不保留的旧资产。两项真机验证通过的书源更新在 180596ee，清理脚本在 5c2ef0a8，已按独立仓配置快进主分支。"
+    },
+    {
+      "id": "source-hanabi-bili-197-237-acceptance-20261202",
+      "at": "2026-12-02T19:57:00+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
+      "kind": "verification",
+      "title": "197 通过原来失败的 196 页长卷",
+      "detail": "首次候选将后续请求设成 limit=1，在页表 200 后仍出现 parse_error。0.1.5 改为站点网页的 30 页对齐窗口，同一账号会话下实读 1/196、44/196 与 196/196，正文各有实际画面。"
+    },
+    {
+      "id": "bilimanga-page-order-237-visual-parity-20261202",
+      "at": "2026-12-02T19:57:00+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "verification",
+      "title": "237 正文对照确认错放图片已恢复位置",
+      "detail": "同一章 42 页。旧版第 6 页与候选新版第 9 页的正文像素一致，和上游排列规则对该章节的预测相符。候选第 6 页观察到单独的 CDN 加载等待，不将该页记成已显示。"
+    },
+    {
+      "id": "bilimanga-page-order-port-20261202",
+      "at": "2026-12-02T19:37:00+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "implementation",
+      "title": "同步上游正文页序还原",
+      "detail": "保留前五页，按网页 ReadParams.chapterid 反转站点对其余页面的洗牌，随后生成页 ID 和索引。候选只改书源，源码指向 Keiyoushi #21600。WASM 回放与实装是独立的验证范围。"
+    },
+    {
+      "id": "hanabimanga-197-login-while-long-volume-fails-20261202",
+      "at": "2026-12-02T19:37:00+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
+      "kind": "investigation",
+      "title": "197 登录后复测短章与 196 页长卷",
+      "detail": "网页登录后首页出现个人中心，完成后《孤独摇滚！》02 卷彩页实际翻到 2/12，正文 CDN 返回图片。同会话打开《薰香花朵凛然绽放》第 20 卷显示无法加载页面。"
+    },
+    {
+      "id": "hanabimanga-web-reference-parity-20261202",
+      "at": "2026-12-02T19:00:09+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
+      "kind": "investigation",
+      "title": "核对用户提供的网页正文请求参考",
+      "detail": "参考使用同一网页域名和章节接口，增加 from/limit 分批参数和 Referer 的 chapterId。当前源单次请求并要求返回全部页。《孤独摇滚！》第 01 话使用原请求和参考请求对照，TCP 均连通但 TLS 均超时，无 HTTP 响应。分批返回仍待真实长章核实。本次使用公开网页请求验证。"
+    },
+    {
+      "id": "hanabimanga-reader-and-upstream-20261202",
+      "at": "2026-12-02T18:50:19+08:00",
+      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
+      "kind": "investigation",
+      "title": "237 复现正文连接失败，核对正式包与 Mihon 上游",
+      "detail": "页表请求未收到 HTTP 响应头，尚未进入图片下载或图块还原；同一作品 WebView 空白。本机 0.1.3 同章复现。试用上游的网页兼容分支得到 403 WEB_SIGNATURE_REQUIRED，无图片地址。保留现有书源版本及代码。237 已回到原书源管理查询、原 10 秒超时和休眠，并释放租约。没有候选发布。"
     },
     {
       "id": "source-available-icon-placeholder-197-20261202",
