@@ -22,6 +22,7 @@ export struct SourceListItem {
   }
   @Param title: ResourceStr = ''
   @Param subtitle: ResourceStr = ''
+  @Param description: string = ''
   @Param badge: ResourceStr = ''
   @Param accentColor: ResourceColor = ThemeConstants.BRAND_PRIMARY
   @Param showSearchButton: boolean = true
@@ -93,6 +94,7 @@ export struct SourceListItem {
     ConciseListRow({
       title: this.displayTitle(),
       subtitle: this.displaySubtitle(),
+      description: this.description,
       subtitleMaxLines: 1,
       subtitleContentRating: this.source.nsfw,
       hasSourceIdentityPrefix: true,

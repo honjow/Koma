@@ -1297,6 +1297,42 @@ test('language group disclosure persists independently of filters and search tem
   assert.equal(reopened.languageGroupExpanded('ja', ''), false)
 })
 
+test('shared source list style survives reload and its failed write leaves catalog filters intact', async () => {
+  const rows = new Map([['rating', '"all"']])
+  let failStyle = false
+  const catalogFilterRecords = {
+    readBackupValue: async () => JSON.stringify(Object.fromEntries(
+      Array.from(rows, ([key, value]) => [key, JSON.parse(value)]))),
+    updateEntries: async (_context, updates, deleted) => {
+      if (failStyle && updates.has('listStyle')) throw Error('style write failed')
+      for (const key of deleted) rows.delete(key)
+      for (const [key, value] of updates) rows.set(key, value)
+    },
+  }
+  const store = { get: async (_key, fallback) => fallback }
+  const bindings = { preferences: { getPreferences: async () => store }, catalogFilterRecords, ...presentation,
+    ...productionModule('model/BackupRestoreActivity.ets') }
+  const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', bindings)
+  const state = new SourceCatalogFilterState()
+  assert.equal(state.listStyle, 'detailed')
+  await state.prepare({})
+  assert.equal(state.listStyle, 'detailed')
+  await Promise.all([state.setListStyle('compact'), state.save({ languages: ['ja'], rating: 'safe' })])
+  const reopened = new SourceCatalogFilterState()
+  await reopened.prepare({})
+  assert.equal(reopened.listStyle, 'compact')
+  assert.equal(reopened.rating, 'safe')
+  assert.deepEqual(Array.from(reopened.languages), ['ja'])
+  failStyle = true
+  await assert.rejects(reopened.setListStyle('detailed'), /style write failed/)
+  assert.equal(reopened.listStyle, 'compact')
+  assert.equal(rows.get('rating'), '"safe"')
+  rows.set('listStyle', '"invalid"')
+  reopened.invalidate()
+  await reopened.prepare({})
+  assert.equal(reopened.listStyle, 'detailed')
+})
+
 // Regression from the device: model-driven All=false must not clear the selection.
 test('language toggle echoes do not clear unrelated selections', async () => {
  let saved='{}';const store={get:async()=>saved,put:async(_k,v)=>{saved=v},flush:async()=>{}}

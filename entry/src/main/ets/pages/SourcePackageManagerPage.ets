@@ -159,6 +159,7 @@ interface SourceDetailsContentParams {
 
 interface CatalogSourceInfoParams {
   entry: SourceIndexEntry
+  showDescription?: boolean
 }
 
 interface SourceDiagnosticsSettingCounts {
@@ -183,6 +184,11 @@ export struct SourcePackageManagerPage {
   @Local private batch: SourcePackageBatchState = connectSourcePackageBatch()
   @Local private batchResultShown: boolean = false
   private retryBatchAfterDismiss: boolean = false
+
+  @Monitor('catalogFilters.listStyle')
+  private onSourceListStyleChanged(): void {
+    this.languageMotion.invalidateRowHeights()
+  }
 
   @Computed
   private get usesWideSourceRows(): boolean {
@@ -2607,6 +2613,7 @@ export struct SourcePackageManagerPage {
   private RemoteIndexCard(params: CatalogSourceInfoParams) {
     ConciseListRow({
       title: this.indexDisplayName(params.entry),
+      description: params.showDescription ? this.packagePresentationText(params.entry, 'description', params.entry.description).trim() : '',
       subtitle: this.indexVersionText(params.entry) + (sourceLanguageName(params.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.entry.lang) : ''),
       subtitleMaxLines: 1,
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.entry.id) : undefined,
@@ -2776,6 +2783,8 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
+      description: this.catalogFilters.listStyle === 'detailed' ?
+        this.packagePresentationText(params.card.installed!, 'description', params.card.installed!.description).trim() : '',
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.card.id) : undefined,
       subtitle: params.card.update === undefined ? this.packageListMetaText(params.card.installed!)
         : this.indexVersionText(params.card.update.entry) + (sourceLanguageName(params.card.update.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.card.update.entry.lang) : ''),
@@ -3120,7 +3129,7 @@ export struct SourcePackageManagerPage {
   private ManagerCard(params: SourceManagerCardParams) {
     Column() {
       if (params.card.offer !== undefined) {
-        this.RemoteIndexCard({ entry: params.card.offer! })
+        this.RemoteIndexCard({ entry: params.card.offer!, showDescription: this.catalogFilters.listStyle === 'detailed' })
       } else {
         this.PackageCard({ card: params.card })
       }
@@ -3138,6 +3147,7 @@ export struct SourcePackageManagerPage {
         surfaceColor: this.inModal || this.modalGroupedCards ? komaModalCardSurface() : ThemeConstants.CARD }) {
         if (this.usesWideSourceRows) {
           WidePairRow({
+            topAligned: this.catalogFilters.listStyle === 'detailed',
             first: () => { this.ManagerCard({ card: row.item.cards[0] }) },
             second: () => {
               if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1] })

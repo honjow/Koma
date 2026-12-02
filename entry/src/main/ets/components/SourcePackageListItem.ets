@@ -9,6 +9,7 @@ import { AppStrings } from '../i18n/AppStrings'
 export struct SourcePackageListItem {
   @Require @Param source: InstalledSourcePackage
   @Param subtitle: string = ''
+  @Param description: string = ''
   @Param updateAvailable: boolean = false
   @Param updateLabel: string = ''
   @Param updateEnabled: boolean = true
@@ -22,6 +23,7 @@ export struct SourcePackageListItem {
     ConciseListRow({
       title: sourceDisplayName(this.source.id, this.source.name),
       subtitle: this.subtitle,
+      description: this.description,
       selectionChecked: this.selectionChecked,
       showChevron: !this.updateAvailable,
       trailingText: this.updateAvailable ? '' : AppStrings.get(this.source.enabled ? 'source_pkg_enabled' : 'source_pkg_disabled'),

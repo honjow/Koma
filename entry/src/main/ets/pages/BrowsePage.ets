@@ -7,7 +7,7 @@ import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedNames'
-import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SourceListItem } from '../components/SourceListItem'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
@@ -65,6 +65,11 @@ export struct BrowsePage {
   @Local private languageMotion: ListDisclosureMotion = new ListDisclosureMotion()
   @Local private filtersShown: boolean = false
   @Local private browseSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
+
+  @Monitor('catalogFilters.listStyle')
+  private onSourceListStyleChanged(): void {
+    this.languageMotion.invalidateRowHeights()
+  }
 
   @Computed
   private get usesWideSourceRows(): boolean {
@@ -375,6 +380,8 @@ export struct BrowsePage {
   @Builder
   private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary, disclosureLanguage?: string) {
     SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
+      description: this.catalogFilters.listStyle === 'detailed' ?
+        sourceDisplayDescription(source.sourceId, source.description ?? '').trim() : '',
       accentColor: ThemeConstants.SOURCE_WASM_COLOR, showSearchButton: false, showPinButton: this.catalogFilters.loaded,
       pinned: this.catalogFilters.pinnedSourceIds.includes(source.sourceId),
       // Warm icons can still miss ArkUI's decoded cache when virtual rows are
@@ -436,6 +443,7 @@ export struct BrowsePage {
     if (this.usesWideSourceRows) {
       ForEach(this.pinnedRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
         WidePairRow({
+          topAligned: this.catalogFilters.listStyle === 'detailed',
           first: () => { this.RuntimeSourceRow(row[0]) },
           second: () => {
             if (row.length > 1) this.RuntimeSourceRow(row[1])
@@ -459,6 +467,7 @@ export struct BrowsePage {
     if (this.usesWideSourceRows) {
       ForEach(this.recentRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
         WidePairRow({
+          topAligned: this.catalogFilters.listStyle === 'detailed',
           first: () => { this.RuntimeSourceRow(row[0]) },
           second: () => {
             if (row.length > 1) this.RuntimeSourceRow(row[1])
@@ -534,6 +543,7 @@ export struct BrowsePage {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last }) {
         if (this.usesWideSourceRows) {
           WidePairRow({
+            topAligned: this.catalogFilters.listStyle === 'detailed',
             first: () => { this.RuntimeSourceRow(row.item.sources[0], row.item.language) },
             second: () => {
               if (row.item.sources.length > 1) this.RuntimeSourceRow(row.item.sources[1], row.item.language)

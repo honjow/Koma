@@ -2,7 +2,7 @@ import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { SourceCatalogRating } from '../model/SourceCatalogPresentation'
-import { SourceCatalogFilterState, appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
+import { SourceCatalogFilterState, SourceCatalogListStyle, appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
@@ -14,6 +14,10 @@ export function sourceCatalogRatingLabel(rating: SourceCatalogRating): string {
   if (rating === 'suggestive') return AppStrings.get('source_pkg_rating_suggestive')
   if (rating === 'adult') return '18+'
   return AppStrings.get('source_pkg_rating_unknown')
+}
+
+function sourceCatalogListStyleLabel(style: SourceCatalogListStyle): string {
+  return AppStrings.get(style === 'detailed' ? 'source_catalog_list_detailed' : 'source_catalog_list_compact')
 }
 
 @ComponentV2
@@ -35,6 +39,24 @@ export struct SourceCatalogFiltersContent {
   }
 
   @Builder
+  private ListStyleMenu(select: (action: () => void) => void) {
+    Menu() {
+      ForEach(['compact', 'detailed'] as SourceCatalogListStyle[], (style: SourceCatalogListStyle) => {
+        MenuItem({ content: sourceCatalogListStyleLabel(style) })
+          .selected(this.filters.listStyle === style)
+          .onClick(() => {
+            select(() => {
+              void this.filters.setListStyle(style).catch((): void => {
+                this.getUIContext().getPromptAction().showToast(
+                  komaToastOptions({ message: AppStrings.get('source_catalog_list_style_save_failed') }))
+              })
+            })
+          })
+      }, (style: SourceCatalogListStyle): string => style)
+    }
+  }
+
+  @Builder
   private RatingMenu(select: (action: () => void) => void) {
     Menu() {
       ForEach(['all', 'safe', 'suggestive', 'adult', 'unknown'] as SourceCatalogRating[], (rating: SourceCatalogRating) => {
@@ -50,6 +72,11 @@ export struct SourceCatalogFiltersContent {
       contentHorizontalPadding: ThemeConstants.SPACE_MD }) {
       Column({ space: ThemeConstants.SPACE_MD }) {
         GroupedListSection({ inModal: true }) {
+          ConciseListRow({ title: AppStrings.get('source_catalog_list_style'),
+            trailingText: sourceCatalogListStyleLabel(this.filters.listStyle), trailingDropdown: true,
+            dropdownMenuEnabled: true, isEnabled: this.filters.loaded,
+            dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ListStyleMenu(select) } })
+          ListDivider()
           ConciseListRow({ title: AppStrings.get('source_pkg_content_rating'),
             trailingText: sourceCatalogRatingLabel(this.filters.rating), trailingDropdown: true, dropdownMenuEnabled: true,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RatingMenu(select) } })

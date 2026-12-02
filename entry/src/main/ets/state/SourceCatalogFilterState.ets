@@ -7,12 +7,17 @@ import { SourceCatalogFilters, SourceCatalogRating, sourceCatalogLanguage } from
 const STORE: string = 'koma_source_catalog_filters_v1'
 const RECENT_SOURCE_IDS_KEY: string = 'browse.recentSourceIds'
 const COLLAPSED_LANGUAGES_KEY: string = 'catalog.collapsedLanguages'
+const LIST_STYLE_FIELD: string = 'listStyle'
 const AVAILABLE_LANGUAGE_PREFIX: string = 'available/'
 const RECENT_SOURCE_LIMIT: number = 2
 
 interface SourceCatalogPresentationPreferences extends SourceCatalogFilters {
   pinnedSourceIds?: string[]
+  listStyle?: SourceCatalogListStyle
 }
+
+export type SourceCatalogListStyle = 'compact' | 'detailed'
+const DEFAULT_LIST_STYLE: SourceCatalogListStyle = 'detailed'
 
 function normalizedFilters(value: SourceCatalogPresentationPreferences): SourceCatalogPresentationPreferences {
   const languages = value.languages === undefined ? undefined :
@@ -22,7 +27,8 @@ function normalizedFilters(value: SourceCatalogPresentationPreferences): SourceC
   const pinnedSourceIds = Array.isArray(value.pinnedSourceIds)
     ? Array.from(new Set(value.pinnedSourceIds.filter((id: string): boolean => typeof id === 'string' && id.length > 0)))
     : []
-  return { languages, rating, pinnedSourceIds }
+  const listStyle = value.listStyle === 'compact' || value.listStyle === 'detailed' ? value.listStyle : DEFAULT_LIST_STYLE
+  return { languages, rating, pinnedSourceIds, listStyle }
 }
 
 function readRecentSourceIds(payload: string): string[] {
@@ -63,6 +69,7 @@ function languageGroupKey(language: string, available: boolean): string {
 export class SourceCatalogFilterState {
   @Trace languages: string[] | undefined = undefined
   @Trace rating: SourceCatalogRating = 'all'
+  @Trace listStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   @Trace pinnedSourceIds: string[] = []
   @Trace recentSourceIds: string[] = []
   @Trace collapsedLanguages: string[] = []
@@ -73,6 +80,8 @@ export class SourceCatalogFilterState {
   private generation: number = 0
   private edit: number = 0
   private collapseEdit: number = 0
+  private styleEdit: number = 0
+  private persistedListStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   private persistedCollapsedLanguages: string[] = []
   private persisted: SourceCatalogPresentationPreferences = { rating: 'all' }
   private pinOrders: Map<string, number> = new Map<string, number>()
@@ -82,6 +91,7 @@ export class SourceCatalogFilterState {
     if (this.ready === undefined) {
       const generation = this.generation
       const edit = this.edit
+      const styleEdit = this.styleEdit
       const loading = preferences.getPreferences(context, STORE).then(async (store: preferences.Preferences): Promise<void> => {
         const value = normalizedFilters(JSON.parse(await catalogFilterRecords.readBackupValue(context) ?? '{}') as SourceCatalogPresentationPreferences)
         const recent = readRecentSourceIds(await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string)
@@ -91,6 +101,8 @@ export class SourceCatalogFilterState {
           this.pinOrders.clear()
           ;(value.pinnedSourceIds ?? []).forEach((id: string, index: number): void => { this.pinOrders.set(id, index) })
           if (edit === this.edit) this.publish(value)
+          this.persistedListStyle = value.listStyle ?? DEFAULT_LIST_STYLE
+          if (styleEdit === this.styleEdit) this.listStyle = this.persistedListStyle
           this.recentSourceIds = recent
           this.persistedCollapsedLanguages = collapsed
           this.collapsedLanguages = collapsed
@@ -114,6 +126,29 @@ export class SourceCatalogFilterState {
   }
 
   get active(): boolean { return this.languages !== undefined || this.rating !== 'all' }
+
+  setListStyle(style: SourceCatalogListStyle): Promise<void> {
+    const context = this.context
+    if (context === undefined) return Promise.reject(new Error('source_filter_not_ready'))
+    if (!this.loaded) return this.prepare(context).then(() => this.setListStyle(style))
+    if (style === this.listStyle) return Promise.resolve()
+    const generation = this.generation
+    const edit = ++this.styleEdit
+    this.listStyle = style
+    // Write only the display field. Concurrent pin and filter edits keep their own rows.
+    const run = this.writes.then(() => BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      if (generation !== this.generation) return
+      const updates = new Map<string, string>()
+      updates.set(LIST_STYLE_FIELD, JSON.stringify(style))
+      await catalogFilterRecords.updateEntries(context, updates, [])
+      if (generation === this.generation) this.persistedListStyle = style
+    })).catch((error: Error): void => {
+      if (generation === this.generation && edit === this.styleEdit) this.listStyle = this.persistedListStyle
+      throw error
+    })
+    this.writes = run.catch((): void => {})
+    return run
+  }
 
   // Search temporarily shows matching rows in collapsed groups. The saved
   // disclosure state is device-local and does not change the catalog filter.
@@ -252,7 +287,10 @@ export class SourceCatalogFilterState {
           }
           await catalogFilterRecords.updateEntries(context, updates, deleted)
         } else {
-          await catalogFilterRecords.restoreBackupValue(context, JSON.stringify(next))
+          await catalogFilterRecords.restoreBackupValue(context, JSON.stringify({
+            languages: next.languages, rating: next.rating, pinnedSourceIds: next.pinnedSourceIds,
+            listStyle: this.persistedListStyle,
+          }))
         }
         if (generation === this.generation) this.persisted = next
       })

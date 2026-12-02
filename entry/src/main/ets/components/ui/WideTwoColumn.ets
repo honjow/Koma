@@ -19,6 +19,7 @@ export function usesWideTwoColumnLayout(windowWidthVp: number): boolean {
 // replacement while the containing list animates its layout.
 @ComponentV2
 export struct WidePairRow {
+  @Param topAligned: boolean = false
   @BuilderParam first: () => void
   @BuilderParam second: () => void
 
@@ -35,7 +36,7 @@ export struct WidePairRow {
       .layoutWeight(1)
     }
     .width('100%')
-    .alignItems(VerticalAlign.Center)
+    .alignItems(this.topAligned ? VerticalAlign.Top : VerticalAlign.Center)
     .transition(TransitionEffect.IDENTITY)
   }
 }

@@ -34,12 +34,14 @@ export class ListDisclosureMotion {
   private rowHeights: Map<string, number[]> = new Map()
   private visibleRows: number = 0
 
+  invalidateRowHeights(): void { this.rowHeights.clear() }
+
   setViewport(area: Area): void {
     this.viewportHeight = Number(area.height)
     this.viewportBottom = Number(area.globalPosition.y) + this.viewportHeight
     if (Number(area.width) !== this.viewportWidth) {
       this.viewportWidth = Number(area.width)
-      this.rowHeights.clear()
+      this.invalidateRowHeights()
     }
   }
 

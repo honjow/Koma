@@ -8744,6 +8744,10 @@
       "name": "source_catalog_no_matches_hint",
       "value": "언어와 콘텐츠 레이팅 필터를 조정하세요."
     },
+    {"name": "source_catalog_list_style", "value": "목록 스타일"},
+    {"name": "source_catalog_list_compact", "value": "간단히"},
+    {"name": "source_catalog_list_detailed", "value": "자세히"},
+    {"name": "source_catalog_list_style_save_failed", "value": "목록 스타일을 저장하지 못했습니다"},
     {
       "name": "source_catalog_filter_save_failed",
       "value": "필터가 저장되지 않았습니다"

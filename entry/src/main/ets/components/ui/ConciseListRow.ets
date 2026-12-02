@@ -55,6 +55,7 @@ export struct ConciseListRow {
   @Param wrapTitleByWord: boolean = false
   @Param subtitle: ResourceStr = ''
   @Param subtitleMaxLines: number = 2
+  @Param description: string = ''
   @Param subtitleContentRating: boolean = false
   @Param trailingText: ResourceStr = ''
   @Param trailingIcon: Resource | undefined = undefined
@@ -198,7 +199,7 @@ export struct ConciseListRow {
   }
 
   @Builder
-  private ContentRatedText() {
+  private ExtendedRowText() {
     // Native HDS B-area extension; retain the measured 2vp title/subtitle gap.
     Column({ space: 2 }) {
       Text(this.title)
@@ -206,14 +207,26 @@ export struct ConciseListRow {
         .fontSize($r('sys.float.Body_L'))
         .fontWeight(FontWeight.Medium)
         .width('100%')
-      Text() {
-        Span(this.subtitle)
-        Span(' · ')
-        Span('18+').fontColor(ThemeConstants.DANGER)
+      if (this.subtitle || this.subtitleContentRating) {
+        Text() {
+          Span(this.subtitle)
+          if (this.subtitleContentRating) {
+            Span(' · ')
+            Span('18+').fontColor(ThemeConstants.DANGER)
+          }
+        }
+        .attributeModifier(this.secondaryTextModifier())
+        .fontSize($r('sys.float.Body_M'))
+        .width('100%')
       }
-      .attributeModifier(this.secondaryTextModifier())
-      .fontSize($r('sys.float.Body_M'))
-      .width('100%')
+      if (this.description.length > 0) {
+        Text(this.description)
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(this.secondaryColor ?? ThemeConstants.TEXT_SECONDARY)
+          .maxLines(3)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+      }
     }
     .alignItems(HorizontalAlign.Start)
     // Preserve the native 64vp two-line source row: HDS adds its own 8vp
@@ -673,7 +686,7 @@ export struct ConciseListRow {
     HdsListItemCard(conciseCardOptions({
       textItem: {
         customBuilder: this.textBuilderParam || this.titlePreviewBuilder ? () => { this.WrappedTextBuilder() }
-          : (this.subtitleContentRating ? () => { this.ContentRatedText() } : undefined),
+          : (this.subtitleContentRating || this.description.length > 0 ? () => { this.ExtendedRowText() } : undefined),
         primaryText: this.textBuilderParam ? undefined : {
           text: this.title,
           modifier: this.primaryTextModifier(),
