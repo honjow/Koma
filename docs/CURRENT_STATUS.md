@@ -2,7 +2,7 @@
 
 本文件是唯一任务队列。当前有效任务、已接受范围、权限、未验边界及证据以以下 snapshot 为准；不另建重复队列。
 
-当前结果：237 已复核 Koma、NextE、NextN 公共半模态的滚动透底。覆盖源详情和普通自定义主题色，漫画源设置沿用相同标题栏。详情章节操作已改为标题栏多选与底部 HDS 操作栏。197 单栏和 103 双栏已验收多选及批量确认路径。操作栏背板边界已在 103 复验，197 和 103 已核对全选、取消全选和退出后恢复原生返回键。图像设置搜索已验收。备份与恢复使用同页记录与居中 Dialog，197 已核对普通与加密文件的直接导出和恢复预览，103 已核对口令字段展开和收起。197 已确认备份页重进直接显示现有记录。Bangumi 话数保存及第 33 话章末即时同步已实机核对。追踪重连、首次授权和 MyAnimeList 手动上传仍待核对。条漫模式进入阅读器时顶部闪烁的修复已验证并发布。正式版已发布，公开下载包已核对。92漫画章节修复已发布并在 237 核对，双端拒绝的样本继续等待站点响应。1.2.3 已发布，公开下载包已核对。197 已复核图片插件开关动画和空心收藏图标。197 已对照复测迁移选源，确认点选不再重建后续书源行。237 已复现部分 92 漫画正文被站点拒绝，问题仍开放。WebDAV 已在 197 和 103 的原连接复测旧进度保护、续读选择和立即同步计数。详情页书源不可用状态已收敛：有可读缓存时只在书源名后显示实心红色警告，无缓存时失败区提供查找书源；197 已实测。公开下载目录迁移和单源可读路径已通过，但两个真实书源同名作品下载仍未验收：漫画柜留下空目录，MangaBz 未完成“加入书架并下载”确认。
+当前结果：237 已复核 Koma、NextE、NextN 公共半模态的滚动透底。覆盖源详情和普通自定义主题色，漫画源设置沿用相同标题栏。详情章节操作已改为标题栏多选与底部 HDS 操作栏。197 单栏和 103 双栏已验收多选及批量确认路径。操作栏背板边界已在 103 复验，197 和 103 已核对全选、取消全选和退出后恢复原生返回键。图像设置搜索已验收。备份与恢复使用同页记录与居中 Dialog，197 已核对普通与加密文件的直接导出和恢复预览，103 已核对口令字段展开和收起。197 已确认备份页重进直接显示现有记录。Bangumi 话数保存及第 33 话章末即时同步已实机核对。199 已验证 Bangumi 网页授权回跳。其他追踪首次授权、追踪重连和 MyAnimeList 手动上传仍待核对。条漫模式进入阅读器时顶部闪烁的修复已验证并发布。正式版已发布，公开下载包已核对。92漫画章节修复已发布并在 237 核对，双端拒绝的样本继续等待站点响应。1.2.3 已发布，公开下载包已核对。197 已复核图片插件开关动画和空心收藏图标。197 已对照复测迁移选源，确认点选不再重建后续书源行。237 已复现部分 92 漫画正文被站点拒绝，问题仍开放。WebDAV 已在 197 和 103 的原连接复测旧进度保护、续读选择和立即同步计数。详情页书源不可用状态已收敛：有可读缓存时只在书源名后显示实心红色警告，无缓存时失败区提供查找书源；197 已实测。公开下载目录迁移和单源可读路径已通过，但两个真实书源同名作品下载仍未验收：漫画柜留下空目录，MangaBz 未完成“加入书架并下载”确认。
 
 设备：197与103已完成本次同步验证，原设置、电源及租约均已恢复，两机保留无测试CA的正常包。临时WebDAV已关闭，私钥和随机凭据已清理。此前的备份验证临时记录已清理。237 本次完成龙禁漫 P2 验证后已删除临时包、恢复 10 秒超时并释租，保留 1.4.2 code15 同签包和已安装的龙禁漫 0.1.2。 237 本轮复现并验证哔哩漫画书架续读，已删除临时包、恢复 10 秒超时并释租，保留 1.4.2 code15 与哔哩漫画 0.1.5。237 本轮阅读失败态复验未触发失败瞬间：临时 WLAN 代理只影响系统检查、应用图片请求未经过它，代理已恢复为“无”，临时截图/布局已删除，超时恢复 10000ms 读回后休眠并释租。200 本轮两项问题已复测，原超时已恢复并释租。197 本轮详情缺源提示验证后已恢复电源并释租；测试临时停用的动漫屋仍保持停用，由用户自行启用。四私库搁置。
 
@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T04:09:20+08:00",
+  "updatedAt": "2026-12-02T04:20:02+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -6313,20 +6313,22 @@
       "title": "追踪首次授权失败、第二次才成功",
       "priority": "P1（用户直接反馈）",
       "kind": "pending_verification",
-      "status": "Bangumi 授权入口已补回登录跳转参数",
+      "status": "199 原包已确认 Bangumi 网页授权恢复",
       "owner": "Root：漫画追踪",
       "dependencies": [],
       "relatedItems": [
         "SETTINGS_GROUPING_ADVANCED"
       ],
-      "result": "无 Cookie 请求 Bangumi 官方授权端点时，原请求包含 redirect_uri，服务端 302 到登录页后，chii_referer 内只剩 client_id、response_type、state。此前 103 的错误为 invalid_uri，地址也缺 redirect_uri。失败发生在授权确认前。直接从登录页进入会把已有会话送到首页，103 实测后淘汰。最终保留原授权端点，只为固定 Koma 回调兼容 Bangumi 的参数重建。匿名实测 302 与登录表单的 referer、dreferer 均逐值保留回调和原随机状态。103 已登录浏览器打开同格式链接后进入真实 Koma 授权确认页。回调校验仅允许精确匹配两种返回形态。",
-      "remaining": "未提交真实 Bangumi 登录表单，首次登录后的授权和回调仍待端到端验证。AniList 和 MyAnimeList 的未登录首次授权仍未验。",
+      "result": "199 原 1.7.1 在浏览器已登录状态下从追踪页打开 Bangumi，复现 invalid_uri，服务端说明该应用未登记回调地址。官方后台的 Koma 应用与客户端 ID 一致，回调栏原为空。登记原客户端使用的 koma://tracker/callback 并保存后，同一个安装包打开授权页，确认后回到追踪列表，Bangumi 已连接，手动刷新提示账号已刷新。当前匿名授权 302 和登录表单也均保留标准 redirect_uri。 11 月的旧记录：无 Cookie 请求 Bangumi 官方授权端点时，原请求包含 redirect_uri，服务端 302 到登录页后，chii_referer 内只剩 client_id、response_type、state。此前 103 的错误为 invalid_uri，地址也缺 redirect_uri。失败发生在授权确认前。直接从登录页进入会把已有会话送到首页，103 实测后淘汰。最终保留原授权端点，只为固定 Koma 回调兼容 Bangumi 的参数重建。匿名实测 302 与登录表单的 referer、dreferer 均逐值保留回调和原随机状态。103 已登录浏览器打开同格式链接后进入真实 Koma 授权确认页。回调校验仅允许精确匹配两种返回形态。",
+      "remaining": "199 复测沿用浏览器已有登录会话。退出 Bangumi 后重新输入密码的全程以及 AniList、MyAnimeList 的未登录首次授权仍待实机覆盖。",
       "remainingActions": [
-        "未提交真实 Bangumi 登录表单，首次登录后的授权和回调仍待端到端验证。AniList 和 MyAnimeList 的未登录首次授权仍未验。"
+        "Bangumi 从网页退出状态重新输入密码后走完授权。",
+        "核对 AniList 和 MyAnimeList 的未登录首次授权。"
       ],
       "reportedAt": "2026-11-04T03:40:12+08:00",
       "reportedAtSource": "本轮登记时间，首次反馈具体时间未核实。",
-      "closedAt": null
+      "closedAt": null,
+      "updatedAt": "2026-12-02T04:20:02+08:00"
     },
     {
       "id": "TRACKER_EDIT_IMMEDIATE_FEEDBACK",
@@ -14879,6 +14881,22 @@
         ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/05-rescan-chapters/failed-chapters.json",
         ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/10-read-existing-download/downloaded-reader.png",
         ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/32-rescanned-work-detail/work.json"
+      ]
+    },
+    {
+      "id": "tracker-bangumi-registered-callback-199-20261202",
+      "at": "2026-12-02T04:20:02+08:00",
+      "itemId": "TRACKER_BROWSER_FIRST_ATTEMPT",
+      "kind": "verification",
+      "title": "199 同包验证 Bangumi 登记回调后恢复连接",
+      "detail": "199 原 1.7.1 在浏览器已登录状态下从追踪页打开 Bangumi，复现 invalid_uri，服务端说明该应用未登记回调地址。官方后台的 Koma 应用与客户端 ID 一致，回调栏原为空。登记原客户端使用的 koma://tracker/callback 并保存后，同一个安装包打开授权页，确认后回到追踪列表，Bangumi 已连接，手动刷新提示账号已刷新。当前匿名授权 302 和登录表单也均保留标准 redirect_uri。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/baseline-browser/browser.jpeg",
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/registry-save/save-result.json",
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/retest-open/authorize.json",
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/retest-app-readback/after-return.json",
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/retest-refresh/linked-account.jpeg",
+        ".hvigor/outputs/user-flow-audit/device199__ACO-AL00/not-applicable/portrait-1320x2232/bangumi-first-oauth-20261202/final-power-readback/run-metadata.json"
       ]
     },
     {
