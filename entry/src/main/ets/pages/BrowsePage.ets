@@ -11,9 +11,9 @@ import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/So
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SourceListItem } from '../components/SourceListItem'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
-import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
+import { GroupedListRowSurface, GroupedListSection, SectionHeader } from '../components/ui/GroupedListSection'
 import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
-import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
+import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
@@ -73,8 +73,7 @@ export struct BrowsePage {
 
   @Computed
   private get usesWideSourceRows(): boolean {
-    // The page fills the main window. Share the settings home's width gate so
-    // a wide window merges source rows and a narrow window keeps one per row.
+    // The page fills the main window and shares the settings home's width gate.
     return usesWideTwoColumnLayout(this.browseSafeArea.windowWidthVp)
   }
 
@@ -160,14 +159,13 @@ export struct BrowsePage {
   @Computed
   private get languageRows(): BrowseLanguageRow[] {
     const rows: BrowseLanguageRow[] = []
-    const step = this.usesWideSourceRows ? 2 : 1
     const hasLeadingSection = this.recentRuntimeSources.length > 0 || this.pinnedRuntimeSources.length > 0 ||
       this.configuredPrivateSourceEntries.length > 0
     Object.keys(this.sourcesByLanguage).forEach((language: string): void => {
       const sources = this.sourcesByLanguage[language]
       const visibleCount = this.languageMotion.rowLimit(language,
         this.catalogFilters.languageGroupExpanded(language, this.chrome.search.query) !== false,
-        Math.ceil(sources.length / step))
+        Math.ceil(sources.length / WIDE_PAIR_SIZE))
       const disclosureRows: BrowseLanguageRow[] | undefined = this.languageMotion.section === language ? [] : undefined
       rows.push({ key: 'language:' + language, language, count: sources.length, sources: [],
         index: 0, first: false, last: false,
@@ -175,12 +173,12 @@ export struct BrowsePage {
         disclosureRows })
       const cardRows = disclosureRows ?? rows
       for (let index = 0; index < visibleCount; index++) {
-        const start = index * step
-        const pair = sources.slice(start, start + step)
+        const start = index * WIDE_PAIR_SIZE
+        const pair = sources.slice(start, start + WIDE_PAIR_SIZE)
         cardRows.push({ key: language + ':' + this.pairRowKey(pair,
           (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)),
           language, count: sources.length, sources: pair, index,
-          first: index === 0, last: start + step >= sources.length,
+          first: index === 0, last: start + WIDE_PAIR_SIZE >= sources.length,
           leadingSpace: index === 0 ? ThemeConstants.SPACE_XS : 0 })
       }
     })
@@ -191,7 +189,7 @@ export struct BrowsePage {
     const expanded = this.catalogFilters.languageGroupExpanded(language, this.chrome.search.query)
     if (expanded === undefined) return
     this.languageMotion.run(this.getUIContext(), language, expanded,
-      Math.ceil(count / (this.usesWideSourceRows ? 2 : 1)), headerBottom)
+      Math.ceil(count / WIDE_PAIR_SIZE), headerBottom, this.usesWideSourceRows ? 1 : WIDE_PAIR_SIZE)
     void this.catalogFilters.toggleLanguageGroup(language).catch((): void => {
       DiagnosticLogger.warn('browse', 'save_language_disclosure', 'Could not save language group state')
     })
@@ -392,25 +390,6 @@ export struct BrowsePage {
       onPinToggle: (id: string): void => { this.toggleSourcePin(id) } })
   }
 
-  // Replace rows whose positions change without keeping their old paint alive.
-  // The group still animates its height when a source moves across sections.
-  private singleSourceRowKey(source: SourceRuntimeRegistryInstalledSourceSummary, index: number, count: number): string {
-    return JSON.stringify([index, index + 1 < count, ...this.runtimeSourceSignature(source)])
-  }
-
-  @Builder
-  private SingleRuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary, showDivider: boolean,
-    disclosureLanguage?: string) {
-    Column() {
-      this.RuntimeSourceRow(source, disclosureLanguage)
-      if (showDivider) {
-        ListDivider({ leftMargin: ThemeConstants.SPACE_XL })
-      }
-    }
-    .width('100%')
-    .transition(TransitionEffect.IDENTITY)
-  }
-
   // Row source for each merged group. The builders below take no data
   // argument on purpose: @Builder parameters pass by value, so a computed array
   // handed in as an argument keeps rendering its first-frame rows and pins,
@@ -432,83 +411,67 @@ export struct BrowsePage {
 
   private pairRows<T>(items: T[]): T[][] {
     const rows: T[][] = []
-    for (let index = 0; index < items.length; index += 2) {
-      rows.push(items.slice(index, index + 2))
+    for (let index = 0; index < items.length; index += WIDE_PAIR_SIZE) {
+      rows.push(items.slice(index, index + WIDE_PAIR_SIZE))
     }
     return rows
   }
 
   @Builder
+  private RuntimeSourcePair(row: SourceRuntimeRegistryInstalledSourceSummary[], language?: string) {
+    WidePairRow({
+      twoColumns: this.usesWideSourceRows,
+      topAligned: this.catalogFilters.listStyle === 'detailed',
+      singleDivider: row.length > 1,
+      dividerLeftMargin: ThemeConstants.SPACE_XL,
+      trailingCellSurface: ThemeConstants.CARD,
+      first: () => { this.RuntimeSourceRow(row[0], language) },
+      second: () => {
+        if (row.length > 1) this.RuntimeSourceRow(row[1], language)
+      },
+    })
+  }
+
+  @Builder
   private PinnedSourceRows() {
-    if (this.usesWideSourceRows) {
-      ForEach(this.pinnedRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
-        WidePairRow({
-          topAligned: this.catalogFilters.listStyle === 'detailed',
-          first: () => { this.RuntimeSourceRow(row[0]) },
-          second: () => {
-            if (row.length > 1) this.RuntimeSourceRow(row[1])
-          },
-        })
-        if (index + 1 < this.pinnedRowGroups.length) {
-          WidePairDivider({ leftMargin: ThemeConstants.SPACE_XL })
-        }
-      }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
-        row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
-    } else {
-      ForEach(this.pinnedRuntimeSources, (source: SourceRuntimeRegistryInstalledSourceSummary, index: number) => {
-        this.SingleRuntimeSourceRow(source, index + 1 < this.pinnedRuntimeSources.length)
-      }, (source: SourceRuntimeRegistryInstalledSourceSummary, index: number) =>
-        this.singleSourceRowKey(source, index, this.pinnedRuntimeSources.length))
-    }
+    ForEach(this.pinnedRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
+      this.RuntimeSourcePair(row)
+      if (index + 1 < this.pinnedRowGroups.length) {
+        WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
+      }
+    }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
+      row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
   }
 
   @Builder
   private RecentSourceRows() {
-    if (this.usesWideSourceRows) {
-      ForEach(this.recentRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
-        WidePairRow({
-          topAligned: this.catalogFilters.listStyle === 'detailed',
-          first: () => { this.RuntimeSourceRow(row[0]) },
-          second: () => {
-            if (row.length > 1) this.RuntimeSourceRow(row[1])
-          },
-        })
-        if (index + 1 < this.recentRowGroups.length) {
-          WidePairDivider({ leftMargin: ThemeConstants.SPACE_XL })
-        }
-      }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
-        row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
-    } else {
-      ForEach(this.recentRuntimeSources, (source: SourceRuntimeRegistryInstalledSourceSummary, index: number) => {
-        this.SingleRuntimeSourceRow(source, index + 1 < this.recentRuntimeSources.length)
-      }, (source: SourceRuntimeRegistryInstalledSourceSummary, index: number) =>
-        this.singleSourceRowKey(source, index, this.recentRuntimeSources.length))
-    }
+    ForEach(this.recentRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
+      this.RuntimeSourcePair(row)
+      if (index + 1 < this.recentRowGroups.length) {
+        WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
+      }
+    }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
+      row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
   }
 
   @Builder
   private PrivateSourceRows() {
-    if (this.usesWideSourceRows) {
-      ForEach(this.privateRowGroups, (row: PrivateBrowseSourceEntry[], index: number) => {
-        WidePairRow({
-          first: () => { this.PrivateSourceRow(row[0]) },
-          second: () => {
-            if (row.length > 1) this.PrivateSourceRow(row[1])
-          },
-        })
-        if (index + 1 < this.privateRowGroups.length) {
-          WidePairDivider({ leftMargin: ThemeConstants.SPACE_XL })
-        }
-      }, (row: PrivateBrowseSourceEntry[]) => this.pairRowKey(
-        row, (entry: PrivateBrowseSourceEntry): string[] => this.privateSourceSignature(entry)))
-    } else {
-      ForEach(this.configuredPrivateSourceEntries, (entry: PrivateBrowseSourceEntry, index: number) => {
-        this.PrivateSourceRow(entry)
-        if (index + 1 < this.configuredPrivateSourceEntries.length) {
-          ListDivider({ leftMargin: ThemeConstants.SPACE_XL })
-        }
-      }, (entry: PrivateBrowseSourceEntry) => JSON.stringify(this.privateSourceSignature(entry)))
-    }
+    ForEach(this.privateRowGroups, (row: PrivateBrowseSourceEntry[], index: number) => {
+      WidePairRow({
+        twoColumns: this.usesWideSourceRows,
+        singleDivider: row.length > 1,
+        dividerLeftMargin: ThemeConstants.SPACE_XL,
+        trailingCellSurface: ThemeConstants.CARD,
+        first: () => { this.PrivateSourceRow(row[0]) },
+        second: () => {
+          if (row.length > 1) this.PrivateSourceRow(row[1])
+        },
+      })
+      if (index + 1 < this.privateRowGroups.length) {
+        WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
+      }
+    }, (row: PrivateBrowseSourceEntry[]) => this.pairRowKey(
+      row, (entry: PrivateBrowseSourceEntry): string[] => this.privateSourceSignature(entry)))
   }
 
   // One key per merged row covering both members, so a change in either cell
@@ -541,17 +504,9 @@ export struct BrowsePage {
   private LanguageCardRow(row: RepeatItem<BrowseLanguageRow>) {
     Column() {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last }) {
-        if (this.usesWideSourceRows) {
-          WidePairRow({
-            topAligned: this.catalogFilters.listStyle === 'detailed',
-            first: () => { this.RuntimeSourceRow(row.item.sources[0], row.item.language) },
-            second: () => {
-              if (row.item.sources.length > 1) this.RuntimeSourceRow(row.item.sources[1], row.item.language)
-            },
-          })
-          if (!row.item.last) WidePairDivider({ leftMargin: ThemeConstants.SPACE_XL })
-        } else {
-          this.SingleRuntimeSourceRow(row.item.sources[0], !row.item.last, row.item.language)
+        this.RuntimeSourcePair(row.item.sources, row.item.language)
+        if (!row.item.last) {
+          WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
         }
       }
     }

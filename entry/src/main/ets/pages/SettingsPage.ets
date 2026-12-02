@@ -43,7 +43,7 @@ import { supportsReaderSmartKeyNavigation } from '../model/ReaderSmartKeyNavigat
 import { DiagnosticsSettingsContent } from './DiagnosticsSettingsContent'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { bundleManager, common } from '@kit.AbilityKit'
-import { SymbolGlyphModifier } from '@kit.ArkUI'
+import { ColorMetrics, SymbolGlyphModifier } from '@kit.ArkUI'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaSearchField } from '../components/KomaSearchField'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
@@ -3272,6 +3272,9 @@ export struct SettingsPage {
   @Builder
   private RootItemPair(first: SettingsPaneItem, second: SettingsPaneItem | undefined) {
     WidePairRow({
+      twoColumns: this.rootSettingsUsesTwoColumns,
+      singleDivider: second !== undefined,
+      trailingCellSurface: ThemeConstants.CARD,
       first: () => { this.RootPaneRow(first) },
       second: () => {
         if (second !== undefined) {
@@ -3291,12 +3294,13 @@ export struct SettingsPage {
   @Builder
   private RootSection(section: SettingsPaneSection) {
     GroupedListSection() {
-      if (section.items.length > 1 && this.rootSettingsUsesTwoColumns) {
+      if (section.items.length > 1) {
         ForEach(section.items.filter((_item: SettingsPaneItem, index: number) => index % 2 === 0),
           (item: SettingsPaneItem, row: number) => {
             this.RootItemPair(item, section.items[row * 2 + 1])
             if (row * 2 + 2 < section.items.length) {
-              WidePairDivider({ leftMargin: ThemeConstants.SPACE_LG, rightMargin: ThemeConstants.SPACE_LG })
+              WidePairDivider({ twoColumns: this.rootSettingsUsesTwoColumns,
+                rightMargin: this.rootSettingsUsesTwoColumns ? ThemeConstants.SPACE_LG : 0 })
             }
           }, (item: SettingsPaneItem) => item.key)
       } else {
@@ -3310,18 +3314,39 @@ export struct SettingsPage {
     }
   }
 
+  private quickActionSurfaceColor(visible: boolean): ResourceColor {
+    if (visible) return ThemeConstants.CARD
+    // The window also interpolates background colors during rotation. Fade
+    // to the same RGB so a joining light card does not pass through grey.
+    const card = ColorMetrics.resourceColor(ThemeConstants.CARD)
+    return ColorMetrics.rgba(card.red, card.green, card.blue, 0).color
+  }
+
+  @Builder
+  private RootQuickAction(item: SettingsPaneItem) {
+    GroupedListSection({ inset: this.rootSettingsUsesTwoColumns ? 0 : ThemeConstants.LIST_SECTION_INSET,
+      radius: this.rootSettingsUsesTwoColumns ? ThemeConstants.GROUPED_LIST_INNER_RADIUS : ThemeConstants.RADIUS_CARD,
+      surfaceColor: this.quickActionSurfaceColor(!this.rootSettingsUsesTwoColumns) }) {
+      this.RootPaneRow(item)
+    }
+  }
+
+  @Builder
+  private RootQuickActions(first: SettingsPaneItem, second: SettingsPaneItem) {
+    // The backplate joins on wide windows while the switch and download row
+    // keep their own node and input state through the window's rotation.
+    GroupedListSection({ inset: this.rootSettingsUsesTwoColumns ? ThemeConstants.LIST_SECTION_INSET : 0,
+      radius: this.rootSettingsUsesTwoColumns ? ThemeConstants.RADIUS_CARD : 0,
+      surfaceColor: this.quickActionSurfaceColor(this.rootSettingsUsesTwoColumns) }) {
+      WidePairRow({ twoColumns: this.rootSettingsUsesTwoColumns, singleGap: ThemeConstants.SPACE_LG,
+        first: () => { this.RootQuickAction(first) }, second: () => { this.RootQuickAction(second) } })
+    }
+  }
+
   @Builder
   private RootSettings(sections: SettingsPaneSection[]) {
     Column({ space: ThemeConstants.SPACE_LG }) {
-      // The first two groups share a surface only when both original HDS rows fit.
-      if (this.rootSettingsUsesTwoColumns) {
-        GroupedListSection() {
-          this.RootItemPair(sections[0].items[0], sections[1].items[0])
-        }
-      } else {
-        this.RootSection(sections[0])
-        this.RootSection(sections[1])
-      }
+      this.RootQuickActions(sections[0].items[0], sections[1].items[0])
       ForEach(sections.slice(2), (section: SettingsPaneSection) => {
         this.RootSection(section)
       }, (section: SettingsPaneSection) => section.key)

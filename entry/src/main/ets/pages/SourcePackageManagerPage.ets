@@ -32,7 +32,7 @@ import { SourcePackageListItem } from '../components/SourcePackageListItem'
 import { ConciseListRow, SourceIdentityIconState } from '../components/ui/ConciseListRow'
 import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
-import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
+import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
@@ -987,7 +987,7 @@ export struct SourcePackageManagerPage {
     const expanded = this.managerLanguageExpanded(language, available)
     if (expanded === undefined) return
     this.languageMotion.run(this.getUIContext(), section, expanded,
-      Math.ceil(count / (this.usesWideSourceRows ? 2 : 1)), headerBottom)
+      Math.ceil(count / WIDE_PAIR_SIZE), headerBottom, this.usesWideSourceRows ? 1 : WIDE_PAIR_SIZE)
     void this.catalogFilters.toggleLanguageGroup(language, available).catch((): void => {
       DiagnosticLogger.warn('source_package_manager_page', 'save_language_disclosure', 'Could not save language group state')
     })
@@ -1002,12 +1002,11 @@ export struct SourcePackageManagerPage {
       count: cards.length, index: 0, cards: [], leadingSpace: sectionSpace, first: false, last: false, disclosureRows,
       sourceIds: language === undefined ? undefined : cards.map((card: SourceManagerCard): string => card.id) })
     const cardRows = disclosureRows ?? rows
-    const step = this.usesWideSourceRows ? 2 : 1
-    const count = Math.ceil(cards.length / step)
+    const count = Math.ceil(cards.length / WIDE_PAIR_SIZE)
     const visibleCount = language === undefined ? count : this.languageMotion.rowLimit(section,
       this.managerLanguageExpanded(language, available) !== false, count)
     for (let index = 0; index < visibleCount; index++) {
-      const pair = cards.slice(index * step, (index + 1) * step)
+      const pair = cards.slice(index * WIDE_PAIR_SIZE, (index + 1) * WIDE_PAIR_SIZE)
       const first = index === 0
       cardRows.push({ key: section + ':' + pair.map((card: SourceManagerCard): string => card.id).join('|'),
         section, language, count: cards.length, index,
@@ -3145,19 +3144,17 @@ export struct SourcePackageManagerPage {
     Column() {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last,
         surfaceColor: this.inModal || this.modalGroupedCards ? komaModalCardSurface() : ThemeConstants.CARD }) {
-        if (this.usesWideSourceRows) {
-          WidePairRow({
-            topAligned: this.catalogFilters.listStyle === 'detailed',
-            first: () => { this.ManagerCard({ card: row.item.cards[0] }) },
-            second: () => {
-              if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1] })
-            },
-          })
-          if (!row.item.last) { WidePairDivider() }
-        } else {
-          this.ManagerCard({ card: row.item.cards[0] })
-          if (!row.item.last) { ListDivider() }
-        }
+        WidePairRow({
+          twoColumns: this.usesWideSourceRows,
+          topAligned: this.catalogFilters.listStyle === 'detailed',
+          singleDivider: row.item.cards.length > 1,
+          trailingCellSurface: this.inModal || this.modalGroupedCards ? Color.Transparent : ThemeConstants.CARD,
+          first: () => { this.ManagerCard({ card: row.item.cards[0] }) },
+          second: () => {
+            if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1] })
+          },
+        })
+        if (!row.item.last) { WidePairDivider({ twoColumns: this.usesWideSourceRows }) }
       }
     }
     .width('100%')

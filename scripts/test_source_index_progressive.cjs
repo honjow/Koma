@@ -264,7 +264,7 @@ function packageManager(packages, indexEntries, packageUpdateStatuses = []) {
   ], { ...globals, compareSourceNames: (left, _id, right) => left.localeCompare(right),
     resolveSourceLocalizedName: name => name, t: key => key,
     sourceLanguageName: language => language, ThemeConstants: { SPACE_MD: 12, SPACE_XS: 4 },
-    usesWideTwoColumnLayout: width => width >= 584,
+    WIDE_PAIR_SIZE: 2,
     tf: (_key, local, remote) => `local ${local} / remote ${remote}` })
   Object.assign(manager, { packages, indexEntries: indexEntries.map(item => ({ lang: 'zh', ...item })), packageUpdateStatuses,
     chrome: new SourceCatalogPageChrome(), managerSafeArea: { windowWidthVp: 400 },
@@ -449,7 +449,7 @@ test('source groups contain each installed identity once; updates precede missin
   assert.equal(packages.map(e => e.id).join(','), 'A,B,C,E')
   const windows = () => manager.installedManagerRows.filter(row => row.cards.length)
     .map(row => row.cards.map(card => card.id).join(',')).join(';')
-  assert.equal(windows(), 'A;E;B;C')
+  assert.equal(windows(), 'A;E;B,C')
   assert.deepEqual(Array.from(manager.installedManagerRows.filter(row => row.title), row => row.title),
     ['source_pkg_update_available','en','zh'])
   manager.managerSafeArea.windowWidthVp = 700
@@ -468,7 +468,7 @@ test('long language groups reveal only the space below the clicked header', () =
   const animator = { play() {}, cancel() {} }
   motion.setViewport({ width: 390, height: 720, globalPosition: { y: 40 } })
   motion.rememberHeight('zh', 0, 70)
-  motion.run({ createAnimator: () => animator }, 'zh', true, 177, 580)
+  motion.run({ createAnimator: () => animator }, 'zh', true, 177, 580, 1)
   assert.equal(motion.rowLimit('zh', false, 177), 3)
   assert.equal(motion.rowLimit('en', true, 177), 177)
   assert.equal(motion.heightBudget, 180)
@@ -483,7 +483,8 @@ test('long language groups reveal only the space below the clicked header', () =
   let started = false
   animator.play = () => { started = true }
   motion.run({ createAnimator: () => animator, postFrameCallback: (callback) => callbacks.push(callback) },
-    'zh', false, 177, 580)
+    'zh', false, 177, 580, 2)
+  assert.equal(motion.rowLimit('zh', true, 177), 2)
   assert.equal(motion.progress, 0)
   callbacks.shift().onFrame()
   assert.equal(started, false)

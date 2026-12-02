@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T10:10:06+08:00",
+  "updatedAt": "2026-12-02T11:02:30+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,28 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "SETTINGS_SOURCE_ROTATION_REFLOW",
+      "number": 402,
+      "title": "设置首页和书源列表随旋转平滑换列",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 设置与书源目录",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户询问横竖屏切换时怎样避免列数跳变，并确认设置首页一并修改。",
+      "updatedAt": "2026-12-02T11:02:30+08:00",
+      "status": "197 已录屏核对横竖屏双向重排",
+      "result": "设置、浏览和书源管理保留原宽度门槛，原生栅格移动同一批设置项和书源卡片。设置顶部无痕模式与下载管理在宽窗合为一张卡，变窄后恢复两张，下载管理可打开和返回。197 从书源列表中段旋转，原可见书源仍在附近，已核对简洁和详细样式、分组收展及横屏多选后旋回竖屏的选中项。最终录屏核对了卡片合并时底色和详细模式长简介的裁切。",
+      "relatedItems": ["SETTINGS_ROOT_ADAPTIVE_PAIR", "SOURCE_CATALOG_LIST_STYLE", "BROWSE_SOURCE_PIN"],
+      "evidence": [
+        ".hvigor/outputs/settings-source-rotation-20261202/build-verified.log",
+        ".hvigor/outputs/settings-source-rotation-20261202/tests-verified.log",
+        ".hvigor/outputs/settings-source-rotation-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/restore-user-ui/KomaRotorVerifiedSettings20261202.mp4",
+        ".hvigor/outputs/settings-source-rotation-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260_to_portrait-1260x2720/verified-manager/KomaRotorVerifiedBrowse20261202.mp4",
+        ".hvigor/outputs/settings-source-rotation-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260_to_portrait-1260x2720/verified-settings/KomaRotorVerifiedManager20261202.mp4"
+      ]
+    },
     {
       "id": "SOURCE_CATALOG_LIST_STYLE",
       "number": 401,
@@ -14887,6 +14909,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "settings-source-rotation-197-20261202",
+      "at": "2026-12-02T11:02:30+08:00",
+      "itemId": "SETTINGS_SOURCE_ROTATION_REFLOW",
+      "kind": "verification",
+      "title": "197 对照原包和候选的单双列旋转",
+      "detail": "原包浏览页旋转起步时部分书源和图标从原位消失。候选保持已挂载项，在系统旋转中连续换位。详细样式实测叠字后补上同色底和文字裁切，设置顶部背景保持同色透明过渡。最终三页录屏亲审签名 HAP 215e50360ed5fb69。"
+    },
     {
       "id": "source-catalog-list-style-default-detailed-20261202",
       "at": "2026-12-02T10:10:06+08:00",

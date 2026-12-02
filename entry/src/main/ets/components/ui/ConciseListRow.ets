@@ -234,6 +234,9 @@ export struct ConciseListRow {
     .constraintSize({ minHeight: 48 })
     .justifyContent(FlexAlign.Center)
     .width('100%')
+    // When the native layout animates this slot's width, keep the outgoing
+    // description inside it so the text stays clear of the suffix controls.
+    .clip(this.description.length > 0)
   }
 
   private trailingTextModifier(): TextModifier {

@@ -7,36 +7,49 @@ import { ListDivider } from './GroupedListSection'
 // merges rows in the same places. Narrow windows keep the original one-row-per
 // item layout; change the threshold only together with the settings home.
 export const WIDE_TWO_COLUMN_MIN_WIDTH: number = 560
+export const WIDE_PAIR_SIZE: number = 2
 
 export function usesWideTwoColumnLayout(windowWidthVp: number): boolean {
   return windowWidthVp - 2 * ThemeConstants.SPACE_MD >= WIDE_TWO_COLUMN_MIN_WIDTH
 }
 
-// One merged row: each item owns a half-width column and a center gutter stays
-// empty. A missing second item leaves the column blank instead of collapsing.
-// Pair changes replace the row as a whole. Suppress the default opacity
-// transition on that root so the outgoing pair cannot paint over its
-// replacement while the containing list animates its layout.
+// Keep both cells under the same layout node when the window crosses the
+// width threshold. GridRow can then move the existing cells during rotation.
+// A source move between groups can still replace the pair. Suppress opacity
+// on that root so an outgoing pair does not paint over its replacement.
 @ComponentV2
 export struct WidePairRow {
+  @Param twoColumns: boolean = true
   @Param topAligned: boolean = false
+  @Param singleGap: number = 0
+  @Param singleDivider: boolean = false
+  @Param dividerLeftMargin: number = ThemeConstants.SPACE_LG
+  @Param dividerRightMargin: number = 0
+  @Param trailingCellSurface: ResourceColor = Color.Transparent
   @BuilderParam first: () => void
   @BuilderParam second: () => void
 
   build() {
-    Row({ space: ThemeConstants.SPACE_SM }) {
-      Column() {
-        this.first()
+    GridRow({ columns: WIDE_PAIR_SIZE, gutter: { x: ThemeConstants.SPACE_SM, y: this.twoColumns ? 0 : this.singleGap } }) {
+      GridCol({ span: this.twoColumns ? 1 : WIDE_PAIR_SIZE }) {
+        Column() {
+          this.first()
+          if (!this.twoColumns && this.singleDivider) {
+            ListDivider({ leftMargin: this.dividerLeftMargin, rightMargin: this.dividerRightMargin })
+          }
+        }
+        .width('100%')
       }
-      .layoutWeight(1)
 
-      Column() {
-        this.second()
+      GridCol({ span: this.twoColumns ? 1 : WIDE_PAIR_SIZE }) {
+        Column() { this.second() }.width('100%')
       }
-      .layoutWeight(1)
+      // The moving cell passes over the first cell before reaching its other
+      // column. Reuse the opaque card color so text cannot draw through it.
+      .backgroundColor(this.trailingCellSurface)
     }
     .width('100%')
-    .alignItems(this.topAligned ? VerticalAlign.Top : VerticalAlign.Center)
+    .alignItems(this.topAligned ? ItemAlign.Start : ItemAlign.Center)
     .transition(TransitionEffect.IDENTITY)
   }
 }
@@ -45,22 +58,27 @@ export struct WidePairRow {
 // center gutter untouched.
 @ComponentV2
 export struct WidePairDivider {
+  @Param twoColumns: boolean = true
   @Param leftMargin: number = ThemeConstants.SPACE_LG
   @Param rightMargin: number = 0
 
   build() {
-    Row({ space: ThemeConstants.SPACE_SM }) {
-      Column() {
-        ListDivider({ leftMargin: this.leftMargin, rightMargin: this.rightMargin })
-      }
-      .layoutWeight(1)
+    if (this.twoColumns) {
+      Row({ space: ThemeConstants.SPACE_SM }) {
+        Column() {
+          ListDivider({ leftMargin: this.leftMargin, rightMargin: this.rightMargin })
+        }
+        .layoutWeight(1)
 
-      Column() {
-        ListDivider({ leftMargin: this.leftMargin, rightMargin: this.rightMargin })
+        Column() {
+          ListDivider({ leftMargin: this.leftMargin, rightMargin: this.rightMargin })
+        }
+        .layoutWeight(1)
       }
-      .layoutWeight(1)
+      .width('100%')
+      .transition(TransitionEffect.IDENTITY)
+    } else {
+      ListDivider({ leftMargin: this.leftMargin, rightMargin: this.rightMargin })
     }
-    .width('100%')
-    .transition(TransitionEffect.IDENTITY)
   }
 }

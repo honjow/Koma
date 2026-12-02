@@ -62,7 +62,8 @@ export class ListDisclosureMotion {
     return expanded ? rows : 0
   }
 
-  run(uiContext: UIContext, section: string, wasExpanded: boolean, rowCount: number, headerBottom?: number): void {
+  run(uiContext: UIContext, section: string, wasExpanded: boolean, rowCount: number, headerBottom: number | undefined,
+    cardsPerUnmeasuredRow: number): void {
     const reversing = this.section === section
     if (!reversing) {
       this.heightBudget = headerBottom === undefined ? this.viewportHeight : this.viewportBottom - headerBottom
@@ -70,7 +71,8 @@ export class ListDisclosureMotion {
       let height = 0
       this.visibleRows = 0
       while (this.visibleRows < rowCount && height < this.heightBudget) {
-        height += heights?.[this.visibleRows] ?? SOURCE_ROW_HEIGHT
+        // A stable source pair occupies two card heights in the narrow layout.
+        height += heights?.[this.visibleRows] ?? SOURCE_ROW_HEIGHT * cardsPerUnmeasuredRow
         this.visibleRows++
       }
     }
