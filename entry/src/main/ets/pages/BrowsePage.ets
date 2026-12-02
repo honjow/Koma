@@ -1,5 +1,7 @@
 import { komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { SourceCatalogFiltersContent } from '../components/SourceCatalogFiltersContent'
+import { komaModalSheetOptions } from '../components/KomaModalScaffold'
+import { PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { groupSourcesByLanguage, SourceCatalogFilters, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
@@ -64,6 +66,7 @@ export struct BrowsePage {
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private languageMotion: ListDisclosureMotion = new ListDisclosureMotion()
   @Local private filtersShown: boolean = false
+  @Local private pinnedOrderShown: boolean = false
   @Local private browseSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
 
   @Monitor('catalogFilters.listStyle')
@@ -492,12 +495,26 @@ export struct BrowsePage {
   @Builder
   private PinnedSourceListItems() {
     ListItem() {
-      GroupedListSection({ title: s('browse_pinned_sources_heading') }) {
+      GroupedListSection({ title: s('browse_pinned_sources_heading'),
+        actionLabel: this.pinnedRuntimeSources.length > 1 && this.catalogFilters.loaded ? s('library_layout_sort') : undefined,
+        action: (): void => { this.pinnedOrderShown = true } }) {
         this.PinnedSourceRows()
       }
     }
     .padding({ top: this.recentRuntimeSources.length > 0 ? ThemeConstants.SPACE_SM : 0 })
     .transition(TransitionEffect.IDENTITY)
+    .bindSheet($$this.pinnedOrderShown, this.PinnedOrderSheet, komaModalSheetOptions({
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+    }))
+  }
+
+  @Builder
+  private PinnedOrderSheet() {
+    PinnedSourceOrderSheet({
+      sources: this.pinnedRuntimeSources,
+      onSave: (order: string[]): Promise<void> => this.catalogFilters.reorderPinnedSources(order),
+      onClose: (): void => { this.pinnedOrderShown = false },
+    })
   }
 
   @Builder

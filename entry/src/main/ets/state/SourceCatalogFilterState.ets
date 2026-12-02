@@ -64,7 +64,7 @@ function languageGroupKey(language: string, available: boolean): string {
 }
 
 // One portable display preference owner for Browse and the package catalog.
-// It does not enable/disable source packages or change global search scope.
+// Browse and cross-source search share the saved pin order. Search chooses its own scope.
 @ObservedV2
 export class SourceCatalogFilterState {
   @Trace languages: string[] | undefined = undefined
@@ -84,7 +84,6 @@ export class SourceCatalogFilterState {
   private persistedListStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   private persistedCollapsedLanguages: string[] = []
   private persisted: SourceCatalogPresentationPreferences = { rating: 'all' }
-  private pinOrders: Map<string, number> = new Map<string, number>()
 
   prepare(context: common.Context): Promise<void> {
     this.context = context
@@ -98,8 +97,6 @@ export class SourceCatalogFilterState {
         const collapsed = readCollapsedLanguages(await store.get(COLLAPSED_LANGUAGES_KEY, '[]') as string)
         if (generation === this.generation) {
           this.persisted = value
-          this.pinOrders.clear()
-          ;(value.pinnedSourceIds ?? []).forEach((id: string, index: number): void => { this.pinOrders.set(id, index) })
           if (edit === this.edit) this.publish(value)
           this.persistedListStyle = value.listStyle ?? DEFAULT_LIST_STYLE
           if (styleEdit === this.styleEdit) this.listStyle = this.persistedListStyle
@@ -224,6 +221,38 @@ export class SourceCatalogFilterState {
     return this.savePresentation({ languages: this.languages, rating: this.rating, pinnedSourceIds: next }, id, pinned)
   }
 
+  reorderPinnedSources(order: string[]): Promise<void> {
+    const context = this.context
+    if (context === undefined) return Promise.reject(new Error('source_filter_not_ready'))
+    const generation = this.generation
+    const selected = new Set<string>(order)
+    const preparation = this.prepare(context)
+    const run = this.writes.then(async (): Promise<void> => {
+      await preparation
+      await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+        const before = this.persisted.pinnedSourceIds ?? []
+        if (generation !== this.generation || selected.size !== order.length ||
+          order.some((id: string): boolean => !before.includes(id))) throw new Error('source_pins_changed')
+        let index = 0
+        // A filtered Browse list can hide pins. Reorder only the displayed slots.
+        const next = before.map((id: string): string => selected.has(id) ? order[index++] : id)
+        if (next.every((id: string, position: number): boolean => id === before[position])) return
+        const updates = new Map<string, string>()
+        next.forEach((id: string, position: number): void => { updates.set('pin/' + id, String(position)) })
+        await catalogFilterRecords.updateEntries(context, updates)
+        if (generation === this.generation) {
+          this.persisted.pinnedSourceIds = next
+          const visibleOrder = order.filter((id: string): boolean => this.pinnedSourceIds.includes(id))
+          let visibleIndex = 0
+          this.pinnedSourceIds = this.pinnedSourceIds.map((id: string): string =>
+            selected.has(id) ? visibleOrder[visibleIndex++] : id)
+        }
+      })
+    })
+    this.writes = run.catch((): void => {})
+    return run
+  }
+
   // Shortcut order lives on this device, separately from portable pins and filters.
   recordSourceUse(id: string): Promise<void> {
     const context = this.context
@@ -266,18 +295,20 @@ export class SourceCatalogFilterState {
       await preparation
       if (generation !== this.generation) return
       return BackupRestoreActivity.runWrite(async (): Promise<void> => {
+        if (generation !== this.generation) return
         if (typeof catalogFilterRecords.updateEntries === 'function') {
           const updates = new Map<string, string>()
           const deleted: string[] = []
           if (changedPinId !== undefined) {
             if (changedPinState === true) {
               let minOrder = 0
-              this.pinOrders.forEach((order: number): void => { if (order <= minOrder) minOrder = order - 1 })
-              this.pinOrders.set(changedPinId, minOrder)
-              updates.set('pin/' + changedPinId, String(minOrder))
+              const rows = (await catalogFilterRecords.prepare(context)).entries()
+              rows?.forEach((order: string, key: string): void => {
+                if (key.startsWith('pin/') && Number.isFinite(Number(order))) minOrder = Math.min(minOrder, Number(order))
+              })
+              updates.set('pin/' + changedPinId, String(minOrder - 1))
               updates.set('pinnedSourceIds', '[]')
             } else {
-              this.pinOrders.delete(changedPinId)
               deleted.push('pin/' + changedPinId)
             }
           } else {
@@ -292,7 +323,16 @@ export class SourceCatalogFilterState {
             listStyle: this.persistedListStyle,
           }))
         }
-        if (generation === this.generation) this.persisted = next
+        if (generation !== this.generation) return
+        if (changedPinId !== undefined) {
+          const pins = (this.persisted.pinnedSourceIds ?? []).filter((id: string): boolean => id !== changedPinId)
+          if (changedPinState === true) pins.unshift(changedPinId)
+          this.persisted.pinnedSourceIds = pins
+        } else {
+          this.persisted.languages = next.languages
+          this.persisted.rating = next.rating
+        }
+        if (edit === this.edit) this.publish(this.persisted)
       })
     }).catch((error: Error): void => {
       if (generation === this.generation && edit === this.edit) this.publish(this.persisted)

@@ -83,7 +83,7 @@ export function normalizeSearchSourceFilter(value: string | undefined): CrossSea
   if (value === 'wasm') {
     return 'source'
   }
-  if (value === 'local' || value === 'private' || value === 'source') {
+  if (value === 'local' || value === 'private' || value === 'source' || value === 'pinned') {
     return value
   }
   return 'all'

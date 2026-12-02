@@ -2491,6 +2491,10 @@
       "value": "異なるキーワードで検索してみてください。"
     },
     {
+      "name": "search_empty_pinned_message",
+      "value": "ここで検索するには、閲覧画面でソースをピン留めしてください。"
+    },
+    {
       "name": "search_recent_title",
       "value": "最近の検索"
     },

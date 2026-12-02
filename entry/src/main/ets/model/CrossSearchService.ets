@@ -61,7 +61,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { compareNaturalPath } from '../import/ImageSortUtils'
 
 export type CrossSearchSourceKind = 'local' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'wasm'
-export type CrossSearchSourceFilter = 'all' | 'local' | 'private' | 'source'
+export type CrossSearchSourceFilter = 'all' | 'local' | 'private' | 'source' | 'pinned'
 export type CrossSearchMatchQuality = 'title_exact' | 'title_prefix' | 'title_contains' | 'metadata_prefix' | 'metadata_contains' | 'weak'
 
 export interface CrossSearchResultItem {
@@ -159,6 +159,7 @@ export class CrossSearchService {
     librarySource: LibrarySearchSource | undefined = undefined,
     onSourcePlan?: (sourceIds: string[]) => void,
     matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE,
+    pinnedIds: string[] = [],
   ): Promise<CrossSearchSection[]> {
     this.cancelPendingSearch()
     const normalizedQuery = query.trim()
@@ -215,7 +216,8 @@ export class CrossSearchService {
 
     const sourceRun: PagedSearchRun = { cancelled: false, webChallengeCurrent, matchMode }
     this.pagedSearchRuns.push(sourceRun)
-    const sourcePlan = this.sourceMatchesFilter('wasm', sourceFilter) ? this.selectedSourceSummaries(sourceIds) : []
+    const sourcePlan = this.sourceMatchesFilter('wasm', sourceFilter) ?
+      this.selectedSourceSummaries(sourceIds, pinnedIds, sourceFilter === 'pinned') : []
     onSourcePlan?.(sourcePlan.map((source: SourceRuntimeRegistryInstalledSourceSummary): string => source.sourceId))
     const sourceTasks: Promise<SourceSearchOutcome>[] =
       sourcePlan.map((source: SourceRuntimeRegistryInstalledSourceSummary) => {
@@ -302,15 +304,28 @@ export class CrossSearchService {
     if (run.cancelled) throw new Error('search_cancelled')
   }
 
-  private selectedSourceSummaries(sourceIds?: string[]): SourceRuntimeRegistryInstalledSourceSummary[] {
+  private selectedSourceSummaries(sourceIds: string[] | undefined, pinnedIds: string[],
+    pinnedOnly: boolean): SourceRuntimeRegistryInstalledSourceSummary[] {
     const installed = appSourceRuntimeRegistry.listInstalledSourceSummaries()
-    if (sourceIds === undefined) return installed
-    return sourceIds.map((id: string): SourceRuntimeRegistryInstalledSourceSummary | undefined =>
-      installed.find((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.sourceId === id))
-      .filter((source: SourceRuntimeRegistryInstalledSourceSummary | undefined): boolean => source !== undefined) as SourceRuntimeRegistryInstalledSourceSummary[]
+    const priority = sourceIds ?? pinnedIds
+    if (sourceIds === undefined && priority.length === 0 && !pinnedOnly) return installed
+    const byId = new Map<string, SourceRuntimeRegistryInstalledSourceSummary>()
+    installed.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => { byId.set(source.sourceId, source) })
+    const ordered: SourceRuntimeRegistryInstalledSourceSummary[] = []
+    for (const id of priority) {
+      const source = byId.get(id)
+      if (source !== undefined) {
+        ordered.push(source)
+        byId.delete(id)
+      }
+    }
+    // Explicit IDs belong to migration or replay. Normal search promotes pins
+    // in the same plan used by pending rows and final results.
+    return sourceIds === undefined && !pinnedOnly ? ordered.concat(Array.from(byId.values())) : ordered
   }
 
-  pendingSections(sourceFilter: CrossSearchSourceFilter = 'all', sourceIds?: string[]): CrossSearchSection[] {
+  pendingSections(sourceFilter: CrossSearchSourceFilter = 'all', sourceIds?: string[],
+    pinnedIds: string[] = []): CrossSearchSection[] {
     const sections: CrossSearchSection[] = []
     if (this.sourceMatchesFilter('local', sourceFilter)) {
       sections.push(this.stateSection('local', AppStrings.get('tab_library'), 'local', 'running'))
@@ -328,11 +343,12 @@ export class CrossSearchService {
       sections.push(this.stateSection('webdav', AppStrings.get('route_webdav_title'), 'webdav', 'running', 'configuration_loading'))
     }
     if (this.sourceMatchesFilter('wasm', sourceFilter)) {
-      this.selectedSourceSummaries(sourceIds).forEach((source: SourceRuntimeRegistryInstalledSourceSummary) => {
-        sections.push(this.sourceSupportsSearch(source) ?
-          this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'running') :
-          this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'unsupported', 'search_not_supported'))
-      })
+      this.selectedSourceSummaries(sourceIds, pinnedIds, sourceFilter === 'pinned')
+        .forEach((source: SourceRuntimeRegistryInstalledSourceSummary) => {
+          sections.push(this.sourceSupportsSearch(source) ?
+            this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'running') :
+            this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'unsupported', 'search_not_supported'))
+        })
     }
     return sections
   }
@@ -344,7 +360,7 @@ export class CrossSearchService {
     if (sourceFilter === 'local') {
       return sourceKind === 'local'
     }
-    if (sourceFilter === 'source') {
+    if (sourceFilter === 'source' || sourceFilter === 'pinned') {
       return sourceKind === 'wasm'
     }
     return sourceKind === 'komga' || sourceKind === 'kavita' || sourceKind === 'opds' || sourceKind === 'webdav'

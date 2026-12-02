@@ -150,6 +150,8 @@ async function historyScope() {
     assert.deepEqual(terms, [['alpha', 'alpha'], ['legacy', 'legacy']])
   } finally { shared.close() }
   assert.equal(await fresh.loadSourceFilter(), 'private')
+  await fresh.saveSourceFilter('pinned')
+  assert.equal(await new SearchHistoryStore(context).loadSourceFilter(), 'pinned')
   const removed = entries.find(e => e.librarySource?.key === 'source:b')
   await fresh.remove(removed.query, removed)
   assert.equal((await fresh.load()).filter(e => e.query === 'alpha').length, 1)
@@ -177,19 +179,50 @@ async function historyScope() {
   } finally { afterRemove.close() }
   console.log('PASS: RDB history migration and retry, source scopes, rollback, and clear without legacy replay')
 
+  const { SourceCatalogFilterState } = load('../state/SourceCatalogFilterState')
+  const { catalogFilterRecords } = load('MigratedPreferenceRecords')
+  await catalogFilterRecords.restoreBackupValue(context, JSON.stringify({
+    languages: ['en'], rating: 'safe', pinnedSourceIds: ['first-pin', 'hidden-pin', 'second-pin'],
+  }))
+  const filters = new SourceCatalogFilterState()
+  await filters.prepare(context)
+  await filters.reorderPinnedSources(['second-pin', 'first-pin'])
+  const persistedOrder = ['second-pin', 'hidden-pin', 'first-pin']
+  const reloadedFilters = new SourceCatalogFilterState()
+  await reloadedFilters.prepare(context)
+  assert.deepEqual(plain(reloadedFilters.pinnedSourceIds), persistedOrder)
+  assert.deepEqual(plain(reloadedFilters.languages), ['en'])
+  assert.equal(reloadedFilters.rating, 'safe')
+  historyRdb.failNextCommit('pin write failed')
+  await assert.rejects(reloadedFilters.reorderPinnedSources(['first-pin', 'second-pin']), /pin write failed/)
+  assert.deepEqual(plain(reloadedFilters.pinnedSourceIds), persistedOrder)
+  await reloadedFilters.setSourcePinned('new-pin', true)
+  const reopenedPins = new SourceCatalogFilterState()
+  await reopenedPins.prepare(context)
+  assert.deepEqual(plain(reopenedPins.pinnedSourceIds), ['new-pin', ...persistedOrder])
+  await reopenedPins.setSourcePinned('newer-pin', true)
+  reopenedPins.invalidate()
+  await reopenedPins.prepare(context)
+  assert.deepEqual(plain(reopenedPins.pinnedSourceIds), ['newer-pin', 'new-pin', ...persistedOrder])
+  console.log('PASS: pin reordering persists, preserves filtered slots and rolls back a failed save')
+
   // Execute the production dispatcher. Provider stubs record every call, so a
   // local predicate leaking to the network fails independently of the matcher.
   const serviceSource = fs.readFileSync(path.join(root, 'CrossSearchService.ets'), 'utf8')
   const tree = ts.createSourceFile('CrossSearchService', serviceSource, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'CrossSearchService')
   const dispatchMethods = new Set(['search', 'searchWebDav', 'webDavSearchSection', 'collectWebDavSearchResources',
-    'ensureWebDavSearchActive', 'section', 'stateSection', 'errorSection'])
+    'ensureWebDavSearchActive', 'section', 'stateSection', 'errorSection',
+    'selectedSourceSummaries', 'sourceMatchesFilter', 'pendingSections'])
   const methods = owner.members.filter(n => dispatchMethods.has(n.name?.getText(tree))).map(n => n.getText(tree))
   const subjectExports = {}
   const code = ts.transpileModule('export class Subject {' + methods.join('\n') + '}', { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
   } }).outputText
+  const installedIds = ['ordinary', 'first-pin', 'empty-pin', 'second-pin']
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
+    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () =>
+      installedIds.map(sourceId => ({ sourceId, displayName: sourceId })) },
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,
     DiagnosticLogger: { info() {}, error() {}, begin: () => ({ finish() {}, fail() {} }) },
     safeSearchDiagnostic: error => ({ code: 'timeout', userText: error.message }),
@@ -222,6 +255,42 @@ async function historyScope() {
   assert.equal(received[0].items[0].title, 'imported')
   assert.equal(sections[0].resultCount, 1)
   console.log('PASS: library predicates never reach providers; migration keeps provider-only routing')
+
+  delete subject.sourceMatchesFilter
+  delete subject.selectedSourceSummaries
+  subject.sourceSupportsSearch = () => true
+  const pins = ['empty-pin', 'second-pin', 'removed-pin', 'first-pin']
+  const sorted = ['empty-pin', 'second-pin', 'first-pin', 'ordinary']
+  const sourceOrder = sections => plain(sections.map(value => value.id.replace('wasm:', '')))
+  assert.deepEqual(sourceOrder(subject.pendingSections('source', undefined, pins)), sorted)
+  assert.deepEqual(sourceOrder(subject.pendingSections('all', undefined, pins).filter(value => value.sourceKind === 'wasm')), sorted)
+  assert.deepEqual(sourceOrder(subject.pendingSections('pinned', undefined, [])), [])
+  const replies = new Map()
+  subject.searchWasmSource = selected => new Promise(resolve => { replies.set(selected.sourceId, resolve) })
+  const parallel = subject.search('alpha', 'source', undefined, undefined, undefined, undefined, undefined,
+    DEFAULT_SEARCH_MATCH_MODE, pins)
+  assert.deepEqual(Array.from(replies.keys()), sorted)
+  for (const id of sorted.slice().reverse()) {
+    const items = id === 'empty-pin' ? [] : [{ id }]
+    replies.get(id)({ section: { ...section(id, items.length ? 'ready' : 'empty', items), resultCount: items.length } })
+  }
+  const sortedResults = await parallel
+  assert.deepEqual(sourceOrder(sortedResults), sorted)
+  source.update(sortedResults, true)
+  assert.deepEqual(visible, ['second-pin:header', 'second-pin:results', 'first-pin:header', 'first-pin:results',
+    'ordinary:header', 'ordinary:results'])
+  subject.searchWasmSource = async selected => {
+    calls.push(selected.sourceId)
+    return { section: { id: selected.sourceId, resultCount: 1 } }
+  }
+  calls.length = 0
+  await subject.search('alpha', 'pinned', undefined, undefined, undefined, undefined, undefined, DEFAULT_SEARCH_MATCH_MODE, pins)
+  assert.deepEqual(calls, sorted.slice(0, 3))
+  calls.length = 0
+  await subject.search('alpha', 'source', undefined, undefined, ['ordinary', 'first-pin'], undefined, undefined,
+    DEFAULT_SEARCH_MATCH_MODE, pins)
+  assert.deepEqual(calls, ['ordinary', 'first-pin'])
+  console.log('PASS: prioritized parallel results, results-only display, pinned scope and explicit migration order')
 
   const folder = name => ({ href: '/' + name, isCollection: true })
   const requests = []

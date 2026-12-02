@@ -86,6 +86,34 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "PINNED_SOURCE_SEARCH_ORDER",
+      "number": 420,
+      "title": "置顶书源手动排序及搜索优先",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书源浏览与搜索",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本会话要求置顶卡片可手动排序，并确认普通搜索及仅有结果视图均置顶优先，另加已置顶搜索范围。",
+      "registeredAt": "2026-12-03T01:44:05+08:00",
+      "updatedAt": "2026-12-03T02:13:14+08:00",
+      "status": "103 已验证拖动、重启保留和两种搜索范围",
+      "result": "103 初包打开排序时，拖动图标的内联构建函数抛 TypeError。改用显式 ArkUI Builder 后同路径打开正常。把 Komiic 从第四拖到第一，保存和冷启动后顺序一致，关闭未保存草稿后仍为第一。跨源搜索「火影忍者」在已置顶范围完成五个源的查询；仅有结果保持置顶命中顺序。切到全部来源并保持仅有结果，实际看到漫画1234 分组在包子漫画和瓜子漫画前。已恢复原置顶顺序、搜索范围、结果显示方式、10 秒超时和休眠，保留修复候选包后释放租约。",
+      "remaining": "",
+      "evidence": [
+        ".hvigor/outputs/pinned-source-search-20261203/build-103-fix.log",
+        ".hvigor/outputs/pinned-source-search-20261203/koma-pinned-source-search-103-fix-signed.hap",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/07-crash-live/hilog.txt",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/11-cold-browse/layout.json",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/14-pinned-search/layout.json",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/24-scroll-all/screen.png",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/29-cancel-proof/layout.json",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/30-restore-original-pins/layout.json",
+        ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/31-power-restore/run-metadata.json",
+        "scripts/test_search_runtime.cjs"
+      ]
+    },
+    {
       "id": "LIBRARY_MODERN_LIST_TOP_CLIP",
       "number": 419,
       "title": "现代书架列表顶部裁切与卡片右侧文字留白",
@@ -15178,6 +15206,23 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "pinned-source-search-order-103-20261203",
+      "at": "2026-12-03T02:13:14+08:00",
+      "itemId": "PINNED_SOURCE_SEARCH_ORDER",
+      "kind": "verification",
+      "title": "103 修复排序闪退并验证两种搜索范围",
+      "detail": "修复排序面板第一次渲染的 Builder 错误。真机覆盖拖动、保存、重启保留和取消草稿。已置顶范围查询五源，全部来源和仅有结果组合中实见置顶分组排在其他命中前。原配置和电源恢复，保留同签候选。",
+      "evidence": ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/24-scroll-all/screen.png"
+    },
+    {
+      "id": "pinned-source-search-order-candidate-20261203",
+      "at": "2026-12-03T01:44:05+08:00",
+      "itemId": "PINNED_SOURCE_SEARCH_ORDER",
+      "kind": "implementation",
+      "title": "置顶排序与跨源搜索共用已有顺序",
+      "detail": "增加拖动排序及搜索范围「已置顶」。全部来源和书源范围优先展示置顶源，仅有结果保留优先顺序。构建及本地持久化和查询验证通过，真机路径待验。"
+    },
     {
       "id": "library-modern-list-top-clip-237-20261203",
       "at": "2026-12-03T01:23:16+08:00",

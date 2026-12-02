@@ -1,4 +1,5 @@
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
+import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
@@ -366,7 +367,8 @@ export struct SearchPage {
     this.searchTimer = timer
   }
 
-  private prepareSearchResults(query: string): void {
+  private prepareSearchResults(query: string,
+    pinnedIds: string[] = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds : []): void {
     this.feedbackText = ''
     if (!this.hasMeaningfulSearchQuery(query)) {
       this.resultsQuery = ''
@@ -386,7 +388,7 @@ export struct SearchPage {
       this.resultsMatchMode === this.matchMode &&
       this.resultsLibrarySourceKey === sourceKey && this.resultsReplayKey === replayKey
     const shelf = this.onMigrationShelfResults(query)
-    const pending = service.pendingSections(sourceFilter, this.migrationSources ?? this.replaySources)
+    const pending = service.pendingSections(sourceFilter, this.migrationSources ?? this.replaySources, pinnedIds)
     if (shelf !== undefined) pending.unshift(shelf)
     // A refresh keeps results owned by this same query/filter until replacement
     // data arrives. A changed query/filter starts with its existing pending UI.
@@ -411,8 +413,8 @@ export struct SearchPage {
     const query = value.trim()
     this.searchSerial += 1
     const serial = this.searchSerial
-    this.prepareSearchResults(query)
     if (!this.hasMeaningfulSearchQuery(query)) {
+      this.prepareSearchResults(query)
       console.info(query.length === 0 ? '[Search] step=query_cleared' : '[Search] step=query_ignored reason=not_meaningful')
       return
     }
@@ -421,6 +423,26 @@ export struct SearchPage {
       return
     }
     const sourceFilter = this.effectiveSourceFilter(query)
+    const sourceIds = this.migrationSources ?? this.replaySources
+    if (sourceIds === undefined && ['all', 'source', 'pinned'].includes(sourceFilter) && !appSourceCatalogFilters.loaded) {
+      try {
+        await appSourceCatalogFilters.prepare(this.getUIContext().getHostContext() as common.UIAbilityContext)
+      } catch (error) {
+        if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) return
+        const diagnostic = safeSearchDiagnostic(error as Error)
+        DiagnosticLogger.error('search_page', 'pinned_sources_load_failed', diagnostic.code)
+        if (sourceFilter === 'pinned') {
+          this.sections = []
+          this.loading = false
+          this.feedbackText = diagnostic.userText
+          return
+        }
+      }
+      if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) return
+    }
+    // Both stages use one snapshot, even if pins change while requests are running.
+    const pinnedIds = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds.slice() : []
+    this.prepareSearchResults(query, pinnedIds)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
     if (recordQuery && this.migrationSources === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
@@ -440,7 +462,7 @@ export struct SearchPage {
         console.info(`[Search] step=ui_section_resolved serial=${serial} source=${section.id} state=${section.state}`)
       }, (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial &&
         webChallengeEpoch === this.webChallengeEpoch && this.chrome.visible,
-        this.migrationSources ?? this.replaySources, this.librarySource, undefined, this.resultsMatchMode)
+        sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds)
       if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
         console.info(`[Search] step=ui_search_stale serial=${serial}`)
         return
@@ -686,10 +708,10 @@ export struct SearchPage {
   @Monitor('chrome.filterRequestSeq')
   private onChromeFilterRequest(): void {
     this.filterMenu.open(this.getUIContext(), this.chrome.filterAnchorId, (): KomaMenuGroup[] => {
-      const kinds: CrossSearchSourceFilter[] = ['all', 'local', 'private', 'source']
-      const labels = ['search_filter_all', 'search_filter_local', 'search_filter_private', 'search_filter_source']
-      const items: KomaMenuAction[] = kinds.map((kind: CrossSearchSourceFilter, index: number): KomaMenuAction => ({
-        label: s(labels[index]), selected: this.effectiveSourceFilter() === kind,
+      const kinds: CrossSearchSourceFilter[] = ['all', 'local', 'private', 'source', 'pinned']
+      const items: KomaMenuAction[] = kinds.map((kind: CrossSearchSourceFilter): KomaMenuAction => ({
+        label: s(kind === 'pinned' ? 'browse_pinned_sources_heading' : 'search_filter_' + kind),
+        selected: this.effectiveSourceFilter() === kind,
         isEnabled: !this.libraryQueryActive() || kind === 'local',
         action: (): void => { if (!this.libraryQueryActive()) this.setSourceFilter(kind) },
       }))
@@ -952,6 +974,9 @@ export struct SearchPage {
     if (sourceFilter === 'source') {
       return s('search_filter_source')
     }
+    if (sourceFilter === 'pinned') {
+      return s('browse_pinned_sources_heading')
+    }
     return s('search_filter_all')
   }
 
@@ -980,7 +1005,9 @@ export struct SearchPage {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
-      Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') : s('search_empty_results_message'))
+      Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') :
+        s(this.effectiveSourceFilter() === 'pinned' && this.sections.length === 0
+          ? 'search_empty_pinned_message' : 'search_empty_results_message'))
         .fontSize(ThemeConstants.FONT_SIZE_META)
         .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
         .fontColor(ThemeConstants.TEXT_SECONDARY)

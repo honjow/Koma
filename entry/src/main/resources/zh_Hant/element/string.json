@@ -657,6 +657,7 @@
     { "name": "search_empty_idle_message", "value": "會同時搜索書架、私有庫和已安裝源。" },
     { "name": "search_empty_results_title", "value": "沒有匹配結果" },
     { "name": "search_empty_results_message", "value": "換個關鍵詞再試。" },
+    { "name": "search_empty_pinned_message", "value": "在瀏覽頁置頂書源後，就能在這裡搜尋。" },
     { "name": "search_recent_title", "value": "最近搜索" },
     { "name": "search_history_empty", "value": "暫無搜索歷史" },
     { "name": "search_history_clear_title", "value": "清除搜索歷史？" },

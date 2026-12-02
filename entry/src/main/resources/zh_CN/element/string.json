@@ -657,6 +657,7 @@
     { "name": "search_empty_idle_message", "value": "会同时搜索书架、私有库和已安装源。" },
     { "name": "search_empty_results_title", "value": "没有匹配结果" },
     { "name": "search_empty_results_message", "value": "换个关键词再试。" },
+    { "name": "search_empty_pinned_message", "value": "在浏览页置顶书源后，就能在这里搜索。" },
     { "name": "search_recent_title", "value": "最近搜索" },
     { "name": "search_history_empty", "value": "暂无搜索历史" },
     { "name": "search_history_clear_title", "value": "清除搜索历史？" },

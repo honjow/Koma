@@ -659,6 +659,7 @@
     { "name": "search_empty_idle_message", "value": "Searches library, private libraries, and installed sources together." },
     { "name": "search_empty_results_title", "value": "No matches found" },
     { "name": "search_empty_results_message", "value": "Try a different keyword." },
+    { "name": "search_empty_pinned_message", "value": "Pin a source in Browse to search it here." },
     { "name": "search_recent_title", "value": "Recent searches" },
     { "name": "search_history_empty", "value": "No search history yet" },
     { "name": "search_history_clear_title", "value": "Clear search history?" },
