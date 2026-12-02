@@ -313,6 +313,8 @@ const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
 const DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH: number = 820
 const DETAIL_WIDE_PANES_MIN_CONTENT_WIDTH: number = 1000
 const DETAIL_WIDE_INFORMATION_WIDTH: number = 360
+const DETAIL_POSITION_SETTLE_FRAMES: number = 4
+const DETAIL_POSITION_TOLERANCE: number = 0.5
 const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
 const DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP: number = 4
 const DETAIL_COVER_BACKDROP_HEIGHT: string = '60%'
@@ -320,6 +322,12 @@ const DETAIL_SHEET_VIEWPORT_FALLBACK: number = 640
 const DETAIL_PREVIEW_HEIGHT_RATIO: number = 0.8
 const DETAIL_PREVIEW_HEIGHT_FALLBACK: number = 520
 const DETAIL_PREVIEW_LANDSCAPE_VIEWPORT_RATIO: number = 0.9
+
+interface DetailChapterPosition {
+  chapterId: string
+  y: number
+  height: number
+}
 
 // The destination must choose single or split layout before its first frame.
 // Prefer the window width published by EntryAbility; the display query is only
@@ -482,8 +490,12 @@ export struct MangaDetailPage {
     return this.chrome.chapterPresentation
   }
   @Local private detailContentWidth: number = initialDetailContentWidth(this.detailSafeArea.windowWidthVp)
-  private visibleChapterId: string = ''
-  private chapterToRestore: string = ''
+  private visibleChapterIndex: number = -1
+  private chapterScrolling: boolean = false
+  private chapterPosition?: DetailChapterPosition = undefined
+  private chapterToRestore?: DetailChapterPosition = undefined
+  private chapterRestoreStarted: boolean = false
+  private detailReflowGeneration: number = 0
 
   // Reserve both panes' usable widths before splitting. Window or device
   // orientation alone does not describe the space inside a destination.
@@ -869,6 +881,7 @@ export struct MangaDetailPage {
     if (token !== undefined) mangaDetailEntryPerformance.cancel(token)
     this.commentsShown = false
     this.detailMountGeneration++
+    this.detailReflowGeneration++
     this.downloadMenu.close()
     this.unsubscribeDownloads?.()
     this.unsubscribeDownloads = undefined
@@ -4686,23 +4699,97 @@ export struct MangaDetailPage {
     }
   }
 
-  private onChapterViewport(start: VisibleListContentInfo, inChapterPane: boolean): void {
-    if (this.detailEntryStage !== DetailEntryStage.READY ||
-      inChapterPane !== this.usesDetailPanes || !this.shouldRenderChapterList()) return
-    const groupIndex = inChapterPane ? 1 : 2 // The portrait list also has one work-information row.
-    if (this.chapterToRestore.length > 0 && this.chrome.hasDisplayedChapters) {
-      const target = this.chrome.displayedChapters.findIndex((chapter: MangaChapterItem): boolean =>
-        chapter.id === this.chapterToRestore)
-      this.chapterToRestore = ''
-      if (target >= 0) {
-        const scroller = inChapterPane ? this.chapterScroller : this.detailScroller
-        scroller.scrollToItemInGroup(groupIndex, target, false, ScrollAlign.START)
-        return
+  private chapterGroupIndex(inChapterPane: boolean): number {
+    return inChapterPane ? 1 : 2 // The portrait list also has one work-information row.
+  }
+
+  private onChapterViewport(start: VisibleListContentInfo, end: VisibleListContentInfo, inChapterPane: boolean): void {
+    if (this.detailEntryStage !== DetailEntryStage.READY || inChapterPane !== this.usesDetailPanes ||
+      !this.shouldRenderChapterList()) return
+    const groupIndex = this.chapterGroupIndex(inChapterPane)
+    this.visibleChapterIndex = start.index <= groupIndex && end.index >= groupIndex
+      ? (start.index === groupIndex ? start.itemIndexInGroup : undefined) ?? 0 : -1
+    // Only the incoming list can report its visible rows. During a pane
+    // switch the size callback can run before that list has a controller.
+    if (this.chapterToRestore !== undefined && !this.chapterRestoreStarted) {
+      this.chapterRestoreStarted = true
+      this.restoreChapterPosition()
+      return
+    }
+    this.onChapterScroll(inChapterPane)
+  }
+
+  private onChapterScrollStart(inChapterPane: boolean): void {
+    if (inChapterPane === this.usesDetailPanes) this.chapterScrolling = true
+  }
+
+  private onChapterScrollStop(inChapterPane: boolean): void {
+    if (inChapterPane !== this.usesDetailPanes) return
+    this.onChapterScroll(inChapterPane)
+    this.chapterScrolling = false
+  }
+
+  private onChapterScroll(inChapterPane: boolean): void {
+    if (inChapterPane !== this.usesDetailPanes || !this.chapterScrolling || this.chapterToRestore !== undefined) return
+    const index = this.visibleChapterIndex
+    const chapter = this.chrome.displayedChapters[index]
+    const scroller = inChapterPane ? this.chapterScroller : this.detailScroller
+    if (chapter === undefined || scroller.currentOffset().yOffset <= 0) {
+      this.chapterPosition = undefined
+      return
+    }
+    const rect = scroller.getItemRectInGroup(this.chapterGroupIndex(inChapterPane), index)
+    this.chapterPosition = rect.height > 0 ? { chapterId: chapter.id, y: rect.y, height: rect.height } : undefined
+  }
+
+  private restoreChapterPosition(): void {
+    const position = this.chapterToRestore
+    if (position === undefined) return
+    const index = this.chrome.displayedChapters.findIndex((chapter: MangaChapterItem): boolean =>
+      chapter.id === position.chapterId)
+    if (index < 0) {
+      this.chapterToRestore = undefined
+      return
+    }
+    const group = this.chapterGroupIndex(this.usesDetailPanes)
+    const scroller = this.usesDetailPanes ? this.chapterScroller : this.detailScroller
+    const generation = this.detailReflowGeneration
+    const align = (frame: number): void => {
+      if (generation !== this.detailReflowGeneration) return
+      const y = Math.min(position.y, Math.max(0, this.detailViewportHeight - position.height))
+      const rect = scroller.getItemRectInGroup(group, index)
+      if (rect.height > 0) {
+        if (Math.abs(rect.y - y) >= DETAIL_POSITION_TOLERANCE) scroller.scrollBy(0, rect.y - y)
+      } else if (frame === 1) {
+        scroller.scrollToItemInGroup(group, index, false, ScrollAlign.START)
+      }
+      // A new leading information row and the new title-bar inset can move
+      // the chapter again while the first native layout is being applied.
+      if (frame < DETAIL_POSITION_SETTLE_FRAMES) {
+        this.getUIContext().postFrameCallback(new DetailBodyAfterFrame((): void => { align(frame + 1) }))
+      } else {
+        this.chapterToRestore = undefined
+        this.chapterPosition = rect.height > 0 ? { chapterId: position.chapterId, y, height: rect.height } : position
       }
     }
-    const row = start.itemIndexInGroup
-    this.visibleChapterId = start.index === groupIndex && row !== undefined
-      ? this.chrome.displayedChapters[row]?.id ?? '' : ''
+    align(1)
+  }
+
+  private updateDetailWidth(availableWidth: number): void {
+    if (availableWidth === this.detailContentWidth) return
+    const switchingPanes = (availableWidth >= DETAIL_PANES_MIN_CONTENT_WIDTH) !== this.usesDetailPanes
+    if (!switchingPanes) {
+      this.detailContentWidth = availableWidth
+      return
+    }
+    // Native rotation can wrap the outgoing chapter heading before this size
+    // callback. Restore the last user scroll position across the two lists.
+    this.chapterToRestore = this.chapterPosition
+    this.chapterRestoreStarted = false
+    this.chapterScrolling = false
+    this.visibleChapterIndex = -1
+    this.detailReflowGeneration++
+    this.detailContentWidth = availableWidth
   }
 
   private onInformationScroll(offset: number): void {
@@ -4804,9 +4891,14 @@ export struct MangaDetailPage {
       horizontalPadding: ThemeConstants.SPACE_MD,
       bottomPadding: this.usesDetailPanes ? ThemeConstants.SPACE_XL : this.chapterListBottomPadding(),
       listSpace: ThemeConstants.SPACE_LG,
-      onDidScroll: (offset: number) => { this.onInformationScroll(offset) },
-      onVisibleContentChange: (start: VisibleListContentInfo) => {
-        if (!this.usesDetailPanes) this.onChapterViewport(start, false)
+      onScrollStart: () => { this.onChapterScrollStart(false) },
+      onScrollStop: () => { this.onChapterScrollStop(false) },
+      onDidScroll: (offset: number) => {
+        this.onInformationScroll(offset)
+        this.onChapterScroll(false)
+      },
+      onVisibleContentChange: (start: VisibleListContentInfo, end: VisibleListContentInfo) => {
+        this.onChapterViewport(start, end, false)
       },
     }) {
       // One information row lays out the visible header, actions and text.
@@ -4837,7 +4929,12 @@ export struct MangaDetailPage {
       horizontalPadding: ThemeConstants.SPACE_MD,
       bottomPadding: this.chapterListBottomPadding(),
       listSpace: ThemeConstants.SPACE_LG,
-      onVisibleContentChange: (start: VisibleListContentInfo) => { this.onChapterViewport(start, true) },
+      onScrollStart: () => { this.onChapterScrollStart(true) },
+      onScrollStop: () => { this.onChapterScrollStop(true) },
+      onDidScroll: () => { this.onChapterScroll(true) },
+      onVisibleContentChange: (start: VisibleListContentInfo, end: VisibleListContentInfo) => {
+        this.onChapterViewport(start, end, true)
+      },
     }) {
       this.DetailChapterItems()
     }
@@ -4981,10 +5078,7 @@ export struct MangaDetailPage {
         if (height > 0 && height !== this.detailViewportHeight) this.detailViewportHeight = height
         if (Number.isFinite(width) && width > 0) {
           const availableWidth = Math.max(0, width - 2 * ThemeConstants.SPACE_MD)
-          if ((availableWidth >= DETAIL_PANES_MIN_CONTENT_WIDTH) !== this.usesDetailPanes) {
-            this.chapterToRestore = this.visibleChapterId
-          }
-          this.detailContentWidth = availableWidth
+          this.updateDetailWidth(availableWidth)
         }
       })
     }

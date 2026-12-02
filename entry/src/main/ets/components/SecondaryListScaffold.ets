@@ -31,7 +31,7 @@ export struct SecondaryListScaffold {
   @Param scrollEnabled: boolean = true
   @Param deferPrefetch: boolean = false
   @Param surfaceColor: ResourceColor = ThemeConstants.BG_SUB
-  @Event onVisibleContentChange?: (start: VisibleListContentInfo) => void
+  @Event onVisibleContentChange?: (start: VisibleListContentInfo, end: VisibleListContentInfo) => void
   @Event onListAttach?: () => void
   @Event onReachEnd?: () => void
   @Event onScrollStart?: () => void
@@ -101,8 +101,8 @@ export struct SecondaryListScaffold {
             this.onDidScroll(this.scroller.currentOffset().yOffset, ScrollState.Scroll)
           }
         })
-        .onScrollVisibleContentChange((start: VisibleListContentInfo) => {
-          this.onVisibleContentChange?.(start)
+        .onScrollVisibleContentChange((start: VisibleListContentInfo, end: VisibleListContentInfo) => {
+          this.onVisibleContentChange?.(start, end)
         })
         .onReachEnd(() => {
           if (this.onReachEnd) {

@@ -86,6 +86,26 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "DETAIL_ROTATION_CHAPTER_POSITION",
+      "number": 405,
+      "title": "作品详情横竖屏重排试验和章节位置恢复",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户要求实机验证详情能否像设置菜单重排，并指出栏宽过渡和逐项移动是两件事。",
+      "updatedAt": "2026-12-02T12:59:09+08:00",
+      "status": "197 已核对章节位置，原生逐项重排试验未通过",
+      "result": "原版在第 1 话可见时旋回竖屏，回到作品封面。原生共享位置及保持章节列表挂载的动效原型仍录到旋转中章节区空白，撤回试验。保留系统旋转和原有的独立滚动，只修正位置恢复：按上次滚动保存章节 ID 和位置，等新栏列表报告可见内容后定位。197 同一作品的页首往返正常，第 1 话和第 7 话的纵坐标在各自两次换栏中完全一致。最终签名候选 6df5581074bb。先前从尺寸回调定位的候选退出详情，最终候选沿相同路径再次完成横竖屏切换。",
+      "relatedItems": ["DETAIL_NARROW_DUAL_PANE_WIDTH", "SETTINGS_SOURCE_ROTATION_REFLOW"],
+      "evidence": [
+        ".hvigor/outputs/detail-reflow-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline-export/koma-detail-reflow-baseline-20261202.mp4",
+        ".hvigor/outputs/detail-reflow-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260_to_portrait-1260x2720/live-export/rotation-contact.jpg",
+        ".hvigor/outputs/detail-reflow-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260_to_portrait-1260x2720/checked-export/koma-detail-reflow-checked-20261202.mp4"
+      ]
+    },
+    {
       "id": "DETAIL_NARROW_DUAL_PANE_WIDTH",
       "number": 404,
       "title": "作品详情窄双栏左右等宽",
