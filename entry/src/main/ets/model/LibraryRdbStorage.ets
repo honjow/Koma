@@ -3,6 +3,7 @@ import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
 import type { LibraryShelfSourceFacet } from './LibraryStore'
 import type { ComicSourceKind } from './ComicModels'
+import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import type { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
@@ -53,7 +54,7 @@ interface ShelfWorkQuery {
 
 function workCategoryQuery(category: string): ShelfWorkQuery | undefined {
   if (category === 'all') return undefined
-  if (category === 'uncategorized') {
+  if (category === LIBRARY_UNCATEGORIZED_ID) {
     return { where: 'comic_id NOT IN (SELECT comic_id FROM shelf_memberships_all)', args: [] }
   }
   return { where: 'comic_id IN (SELECT comic_id FROM shelf_memberships_all WHERE category_id = ?)', args: [category] }
@@ -371,7 +372,7 @@ export class LibraryRdbStorage {
   }
 
   launchShelfCategory(savedCategory: string): string {
-    if (savedCategory === 'all') return 'all'
+    if (savedCategory === 'all' || savedCategory === LIBRARY_UNCATEGORIZED_ID) return savedCategory
     const category = shelfCategories.read(this.store, 'category_id = ?', [savedCategory])[0]?.entry
     // A deleted, smart or locked category follows its existing UI projection.
     return category !== undefined && category.isPrivate !== true ? category.id : 'all'

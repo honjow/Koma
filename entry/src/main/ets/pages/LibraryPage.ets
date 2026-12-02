@@ -56,6 +56,7 @@ import {
   ComicSourceKind,
   CustomLibraryCategory,
   LibraryItem,
+  LIBRARY_UNCATEGORIZED_ID,
   ReadingProgress,
   normalizeCategoryIds,
 } from '../model/ComicModels'
@@ -457,6 +458,7 @@ export struct LibraryPage {
   @Local private listDensity: LibraryListDensity = 'standard'
   @Local private gridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
+  @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private showLibraryChapterCount: boolean = false
   @Local private showContinueReadingCard: boolean = true
   @Local private layoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
@@ -594,7 +596,7 @@ export struct LibraryPage {
   }
 
   @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',
-    'languageState.effectiveLocale', 'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
+    'showLibraryUncategorized', 'languageState.effectiveLocale', 'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
   private syncModernHeader(): void {
     this.modernHeader.continueReadingEnabled = this.showContinueReadingCard
     this.modernHeader.enabled = this.layoutMode === 'modern'
@@ -604,6 +606,9 @@ export struct LibraryPage {
       this.modernHeader.moveFeed = (delta: number): void => { this.moveModernFeed(delta) }
     }
     const categories: LibraryModernCategory[] = [{ id: 'all', name: s('common_all'), locked: false }]
+    if (this.showLibraryUncategorized) {
+      categories.push({ id: LIBRARY_UNCATEGORIZED_ID, name: s('library_category_uncategorized'), locked: false })
+    }
     for (const category of this.libraryStore.listCustomCategories()) {
       categories.push({ id: category.id, name: category.name, locked: category.isPrivate === true })
     }
@@ -704,13 +709,18 @@ export struct LibraryPage {
   }
 
   private syncModernPanes(categories: LibraryModernCategory[]): void {
-    if (this.modernPanes.length !== categories.length ||
-      categories.some((category: LibraryModernCategory, index: number): boolean => this.modernPanes[index].id !== category.id)) {
+    const panesChanged = this.modernPanes.length !== categories.length ||
+      categories.some((category: LibraryModernCategory, index: number): boolean => this.modernPanes[index].id !== category.id)
+    if (panesChanged) {
       const previous = this.modernPanes
       this.modernPanes = categories.map((category: LibraryModernCategory): LibraryCategoryPane =>
         previous.find((pane: LibraryCategoryPane): boolean => pane.id === category.id) ?? new LibraryCategoryPane(category.id))
+      // An inserted or removed chip can shift a pending pager index.
+      this.modernSelectionIntent++
+      this.modernDockPage = undefined
     }
-    if (!this.modernPagerMounted || this.activeModernPane === undefined || !this.modernPanes.includes(this.activeModernPane)) {
+    if (panesChanged || !this.modernPagerMounted || this.activeModernPane === undefined ||
+      !this.modernPanes.includes(this.activeModernPane)) {
       this.modernPagerIndex = Math.max(0, this.modernCategoryIndex(this.filterCategory))
       this.modernWarmIndex = this.modernPagerIndex
       this.activeModernPane = this.modernPanes[this.modernPagerIndex]
@@ -1260,7 +1270,9 @@ export struct LibraryPage {
     const all = this.orderedShelfComics('all', positions)
     const categories = new Map<string, Comic[]>()
     all.forEach((comic: Comic): void => {
-      normalizeCategoryIds(comic.categoryIds).forEach((id: string): void => {
+      const memberships = normalizeCategoryIds(comic.categoryIds)
+      const views = memberships.length === 0 ? [LIBRARY_UNCATEGORIZED_ID] : memberships
+      views.forEach((id: string): void => {
         const members = categories.get(id)
         if (members === undefined) categories.set(id, [comic])
         else members.push(comic)
@@ -1430,6 +1442,7 @@ export struct LibraryPage {
   private validCategoryFilter(): LibraryCategoryFilter {
     if (this.selectedSmartCategory() !== undefined) return 'all'
     if (this.filterCategory === 'all') return 'all'
+    if (this.filterCategory === LIBRARY_UNCATEGORIZED_ID && this.showLibraryUncategorized) return LIBRARY_UNCATEGORIZED_ID
     if (this.privateCategoryIds.has(this.filterCategory) && this.privacy.categoryId !== this.filterCategory) {
       this.filterCategory = 'all'
       return 'all'
@@ -1615,6 +1628,7 @@ export struct LibraryPage {
   }
 
   private async setCategoryFilter(category: LibraryCategoryFilter): Promise<void> {
+    if (category === LIBRARY_UNCATEGORIZED_ID && !this.showLibraryUncategorized) return
     const request = ++this.categoryRequest
     const isPrivate = this.privateCategoryIds.has(category)
     if (isPrivate) {
@@ -1815,6 +1829,7 @@ export struct LibraryPage {
   private categoryLabel(): string {
     // Category names can change while this shelf stays mounted.
     void this.displayedRevision
+    if (this.filterCategory === LIBRARY_UNCATEGORIZED_ID) return s('library_category_uncategorized')
     const smart = this.selectedSmartCategory()
     if (smart !== undefined) return smart.name
     const customCategory = this.libraryStore.listCustomCategories().find((category: CustomLibraryCategory): boolean => {
@@ -2845,6 +2860,7 @@ export struct LibraryPage {
     Menu() {
       MenuItemGroup() {
         this.CategoryMenuItem('all', s('common_all'))
+        if (this.showLibraryUncategorized) this.CategoryMenuItem(LIBRARY_UNCATEGORIZED_ID, s('library_category_uncategorized'))
         ForEach(this.libraryStore.listCustomCategories(), (category: CustomLibraryCategory) => {
           this.CategoryMenuItem(category.id, category.name, category.isPrivate === true)
         }, (category: CustomLibraryCategory) => category.id + ':' + category.name + ':' +
@@ -3679,6 +3695,7 @@ export struct LibraryPage {
     this.gridSpacing = preferencesValue.gridSpacing
     this.showLibraryBadges = preferencesValue.showBadges
     this.showLibraryChapterCount = preferencesValue.showChapterCount
+    this.showLibraryUncategorized = preferencesValue.showUncategorized
     this.showContinueReadingCard = preferencesValue.showContinueReadingCard
     this.filterSource = preferencesValue.source
     this.filterReadState = preferencesValue.readState

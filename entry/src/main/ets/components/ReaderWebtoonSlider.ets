@@ -15,7 +15,7 @@ export struct ReaderWebtoonSlider {
     Column({ space: ThemeConstants.SPACE_XS }) {
       Row() {
         Text(AppStrings.get(this.titleKey))
-          .fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontSize($r('sys.float.Body_L'))
           .fontColor(ThemeConstants.TEXT_PRIMARY)
           .layoutWeight(1)
         Text(`${this.preview ?? this.value}%`)

@@ -35,6 +35,17 @@ export type ReaderColumnMode = 'odd_left' | 'even_left'
 // Retain the serialized field solely to read backups made before the old reader was removed.
 export type ReaderImplementation = 'shared'
 
+// Menu order is shared by global defaults and per-work settings.
+export const READER_PAGE_MODE_OPTIONS: ReaderPageMode[] = ['single_page', 'double_page', 'auto_page']
+export const READER_SCREEN_ORIENTATION_OPTIONS: ReaderScreenOrientation[] = ['system', 'portrait', 'landscape']
+export const READER_SPREAD_LAYOUT_OPTIONS: ReaderSpreadLayoutMode[] = ['joined', 'split']
+export const READER_BACKGROUND_OPTIONS: ReaderBackgroundMode[] = ['black', 'gray', 'white', 'auto']
+export const READER_IMAGE_SCALING_OPTIONS: ReaderImageScalingQuality[] = ['low', 'medium', 'high']
+export const READER_TAP_ZONE_PRESET_OPTIONS: ReaderTapZonePreset[] = ['right_left', 'l_shaped', 'kindle', 'edge', 'menu_only']
+export const READER_TAP_ZONE_INVERT_OPTIONS: ReaderTapZoneInvert[] = ['none', 'horizontal', 'vertical', 'both']
+export const READER_PAGE_GAP_OPTIONS: ReaderPageGapMode[] = ['compact', 'normal', 'wide']
+export const READER_WIDE_IMAGE_OPTIONS: ReaderWideImageMode[] = ['keep_single', 'split_wide_pages', 'rotate_wide_pages']
+
 export interface ReaderPreferences {
   bannerFilter?: BannerFilterMode
   /** Runtime-only book choice; global preferences never persist this field. */
@@ -725,12 +736,14 @@ export function getReaderPageGapModeLabel(mode: ReaderPageGapMode): string {
   return AppStrings.get('common_standard')
 }
 
+/** Older saved wide-edge presets use the same geometry and selection as Edge. */
+export function readerTapZoneDisplayPreset(mode: ReaderTapZonePreset): ReaderTapZonePreset {
+  return mode === 'wide_edges' ? 'edge' : mode
+}
+
 export function getReaderTapZonePresetLabel(mode: ReaderTapZonePreset): string {
   if (mode === 'menu_only') {
     return AppStrings.get('reader_tap_zone_menu_only')
-  }
-  if (mode === 'wide_edges') {
-    return AppStrings.get('reader_tap_zone_wide')
   }
   if (mode === 'right_left') {
     return AppStrings.get('reader_tap_zone_right_left')

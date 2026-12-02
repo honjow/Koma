@@ -1,4 +1,5 @@
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
 import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
 import { clampLibraryGridColumnWidth } from '../utils/LibraryCoverLayout'
 import { LibraryGridPreferences, LibraryGridSpacing, legacyLibraryGridPreferences,
@@ -55,6 +56,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
   gridSpacing: LibraryGridSpacing
   showBadges: boolean
   showChapterCount: boolean
+  showUncategorized: boolean
   showContinueReadingCard: boolean
   source: LibrarySourceFilter
   readState: LibraryReadStateFilter
@@ -73,6 +75,7 @@ export interface LibraryFilterPreferenceChanges {
   gridColumnWidth?: number
   showBadges?: boolean
   showChapterCount?: boolean
+  showUncategorized?: boolean
   showContinueReadingCard?: boolean
   source?: LibrarySourceFilter
   readState?: LibraryReadStateFilter
@@ -104,6 +107,7 @@ const LIBRARY_GRID_SPACING_KEY: string = 'library.gridSpacing'
 const LIBRARY_GRID_COLUMN_WIDTH_KEY: string = 'library.gridColumnWidth'
 const LIBRARY_SHOW_BADGES_KEY: string = 'library.showBadges'
 const LIBRARY_SHOW_CHAPTER_COUNT_KEY: string = 'library.showChapterCount'
+const LIBRARY_SHOW_UNCATEGORIZED_KEY: string = 'library.showUncategorized'
 const LIBRARY_SHOW_CONTINUE_READING_CARD_KEY: string = 'library.showContinueReadingCard'
 const LIBRARY_FILTER_SOURCE_KEY: string = 'library.filter.source'
 const LIBRARY_FILTER_READ_STATE_KEY: string = 'library.filter.readState'
@@ -122,6 +126,7 @@ export const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   gridSpacing: 'standard',
   showBadges: false,
   showChapterCount: false,
+  showUncategorized: true,
   showContinueReadingCard: true,
   source: 'all',
   readState: 'all',
@@ -220,14 +225,14 @@ function normalizeReadState(value: string): LibraryReadStateFilter {
   return 'all'
 }
 
-function normalizeCategory(value: string): LibraryCategoryFilter {
-  if (value === 'uncategorized' || value === 'favorite' || value === 'read_later') {
-    return value
-  }
-  if (value.trim().length > 0) {
-    return value.trim()
-  }
-  return 'all'
+function normalizeCategory(value: string, showUncategorized: boolean): LibraryCategoryFilter {
+  const category = value.trim()
+  if (category.length === 0 || (!showUncategorized && category === LIBRARY_UNCATEGORIZED_ID)) return 'all'
+  return category
+}
+
+function readShowUncategorized(store: preferences.Preferences): boolean {
+  return store.getSync(LIBRARY_SHOW_UNCATEGORIZED_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized) !== false
 }
 
 function normalizeAvailability(value: string): LibraryAvailabilityFilter {
@@ -297,6 +302,7 @@ export class LibraryFilterStore {
     const source = store.getSync(LIBRARY_FILTER_SOURCE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.source) as string
     const readState = store.getSync(LIBRARY_FILTER_READ_STATE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.readState) as string
     const category = store.getSync(LIBRARY_FILTER_CATEGORY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.category) as string
+    const showUncategorized = readShowUncategorized(store)
     const availability = store.getSync(LIBRARY_FILTER_AVAILABILITY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.availability) as string
     const metadataStatus = store.getSync(LIBRARY_FILTER_METADATA_STATUS_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.metadataStatus) as string
     const density = normalizeListDensity(listDensity)
@@ -317,11 +323,12 @@ export class LibraryFilterStore {
       gridSpacing: grid.gridSpacing,
       showBadges: normalizeShowBadges(showBadges),
       showChapterCount: store.getSync(LIBRARY_SHOW_CHAPTER_COUNT_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showChapterCount) === true,
+      showUncategorized,
       showContinueReadingCard: store.getSync(LIBRARY_SHOW_CONTINUE_READING_CARD_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.showContinueReadingCard) !== false,
       source: normalizeSource(source),
       readState: normalizeReadState(readState),
-      category: normalizeCategory(category),
+      category: normalizeCategory(category, showUncategorized),
       availability: normalizeAvailability(availability),
       metadataStatus: normalizeMetadataStatus(metadataStatus),
     }
@@ -344,16 +351,24 @@ export class LibraryFilterStore {
     if (changes.showChapterCount !== undefined) {
       writes.push({ key: LIBRARY_SHOW_CHAPTER_COUNT_KEY, value: changes.showChapterCount })
     }
+    const showUncategorized = changes.showUncategorized
+    const requestedCategory = changes.category
+    if (showUncategorized !== undefined) writes.push({ key: LIBRARY_SHOW_UNCATEGORIZED_KEY, value: showUncategorized })
     if (changes.showContinueReadingCard !== undefined) {
       writes.push({ key: LIBRARY_SHOW_CONTINUE_READING_CARD_KEY, value: changes.showContinueReadingCard })
     }
     if (changes.source !== undefined) writes.push({ key: LIBRARY_FILTER_SOURCE_KEY, value: normalizeSource(changes.source) })
     if (changes.readState !== undefined) writes.push({ key: LIBRARY_FILTER_READ_STATE_KEY, value: normalizeReadState(changes.readState) })
-    if (changes.category !== undefined) writes.push({ key: LIBRARY_FILTER_CATEGORY_KEY, value: normalizeCategory(changes.category) })
     if (changes.availability !== undefined) writes.push({ key: LIBRARY_FILTER_AVAILABILITY_KEY, value: normalizeAvailability(changes.availability) })
     if (changes.metadataStatus !== undefined) writes.push({ key: LIBRARY_FILTER_METADATA_STATUS_KEY, value: normalizeMetadataStatus(changes.metadataStatus) })
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<LibraryFilterPreferences> => {
       const store = await this.preferences()
+      const savedCategory = store.getSync(LIBRARY_FILTER_CATEGORY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.category) as string
+      if (requestedCategory !== undefined || (showUncategorized === false && savedCategory === LIBRARY_UNCATEGORIZED_ID)) {
+        // Hide and leave the fixed view in the same preferences write.
+        const category = normalizeCategory(requestedCategory ?? savedCategory, showUncategorized ?? readShowUncategorized(store))
+        writes.push({ key: LIBRARY_FILTER_CATEGORY_KEY, value: category })
+      }
       // Seed from the persisted OLD list value even when update precedes load.
       // Caller intent wins after migration; unrelated preferences stay untouched.
       await this.commitWrites(store, this.gridMigrationWrites(store).concat(writes))

@@ -108,6 +108,25 @@
       "updatedAt": "2026-12-02T13:55:00+08:00"
     },
     {
+      "id": "LIBRARY_UNCATEGORIZED_VIEW",
+      "number": 406,
+      "title": "书架固定未分类入口",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户要求新增固定的未分类入口，在书架设置提供默认开启的显示开关。",
+      "status": "197 已核对两种布局、隐藏和重启保留",
+      "result": "在「全部」后显示「未分类」，按实际手动分类归属显示，无需改写作品数据。「设置 → 书架 → 显示未分类」默认开启。197 实测现代模式可点按或横滑进入，简洁模式可通过原生分类菜单进入。当前停在「未分类」时关闭会回到「全部」，重启后仍隐藏。已选「国漫」时重新开启，标题、选中胶囊和正文仍对应原分类。197 样本没有未归类作品，实际页面验证了空态；有、无分类以及隐私分类的混合数据由真实 RDB 测试覆盖，包括冷启动按未分类读取和全部排序缓存的切换。",
+      "evidence": [
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/modern-entry/modern.png",
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/simple-category-menu/simple-menu.png",
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hidden-restart/run-metadata.json"
+      ],
+      "updatedAt": "2026-12-02T13:40:11+08:00"
+    },
+    {
       "id": "DETAIL_ROTATION_CHAPTER_POSITION",
       "number": 405,
       "title": "作品详情横竖屏重排试验和章节位置恢复",
@@ -372,11 +391,14 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户要求检查智控键之外阅读器内还有哪些缺少和应补的选项。",
-      "updatedAt": "2026-12-02T01:14:51+08:00",
-      "status": "237 已验收选项、重进读回和恢复全局",
-      "result": "导航组补上仅 Wi-Fi 预载，自动翻页间隔复用全局档位。237 勾选开关、加入常用并选择 15 秒，退出重进后读回，恢复全局后确认 3 秒及预载关闭、收藏仍在。原有宽边缘和边缘的点击区域相同，最终菜单只显示一个边缘，237 已确认兼容值正确勾选。移动网络策略通过主机回放，237 验证时保持原网络。原作品页码、收藏、超时和休眠状态均已恢复。",
+      "updatedAt": "2026-12-02T14:20:45+08:00",
+      "status": "197 验证全局和作品的预设菜单顺序一致",
+      "result": "导航组补上仅 Wi-Fi 预载，自动翻页间隔复用全局档位。237 勾选开关、加入常用并选择 15 秒，退出重进后读回，恢复全局后确认 3 秒及预载关闭、收藏仍在。原有宽边缘和边缘的点击区域相同，最终菜单只显示一个边缘，237 已确认兼容值正确勾选。移动网络策略通过主机回放，237 验证时保持原网络。原作品页码、收藏、超时和休眠状态均已恢复。 逐项对比两个入口的下拉菜单，有 9 组原先分别定义，其中点击区域预设的列表不同。已改为共用同一份选项值与顺序，旧宽边缘统一显示为边缘。197 从全局设置和作品阅读分别打开菜单，均显示左右分区、L 形、Kindle、边缘、仅菜单。作品仍使用全局默认，恢复到原第 67 话第 1 页。",
       "relatedItems": ["READER_SMART_KEY_SETTINGS_VISIBILITY", "READER_BOOK_SETTINGS_AND_FAVORITES"],
       "evidence": [
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/menu-global-options/global-menu.png",
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/menu-reader-options/reader-menu.png",
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/menu-reader-options/menu-comparison.json",
         ".hvigor/outputs/reader-settings-parity-20261202/build.log",
         ".hvigor/outputs/reader-settings-parity-20261202/menu-replay.log",
         ".hvigor/outputs/reader-settings-parity-20261202/preference-replay.log",
@@ -693,13 +715,15 @@
       "relatedItems": [
         "READER_BOOK_SETTINGS_AND_FAVORITES"
       ],
-      "result": "条漫宽度 20%～100%，默认 100%。翻页距离 30%～100%，默认 75%。应用设置提供默认值，阅读器按作品覆盖。237 展开内屏实录里滑杆从 100% 经过各档到 60%，拖动中正文保持 1320 像素，松手缩到 792 像素。前后同一长图顶端测得约 721 原图像素。留白区点按在 75% 与 50% 时分别前进约 1590、1060 屏幕像素，50% 反向回到原处。 最终签名包重新进入时保留作品的 60% 和 50%，应用设置实机显示 100% 和 75%。60% 调到 80% 后，长图顶端测量差约 0.5 个原图像素。测试归档、作品和临时搜索记录已清理，恢复原超时和休眠。",
+      "result": "条漫宽度 20%～100%，默认 100%。翻页距离 30%～100%，默认 75%。应用设置提供默认值，阅读器按作品覆盖。237 展开内屏实录里滑杆从 100% 经过各档到 60%，拖动中正文保持 1320 像素，松手缩到 792 像素。前后同一长图顶端测得约 721 原图像素。留白区点按在 75% 与 50% 时分别前进约 1590、1060 屏幕像素，50% 反向回到原处。 最终签名包重新进入时保留作品的 60% 和 50%，应用设置实机显示 100% 和 75%。60% 调到 80% 后，长图顶端测量差约 0.5 个原图像素。测试归档、作品和临时搜索记录已清理，恢复原超时和休眠。 197 核对全局设置和作品阅读设置，条漫显示宽度、条漫翻页距离的标题统一使用普通设置项的系统字号，三种标题在设备上的布局行高均为 61 像素，两个滑杆仍显示 100% 与 75%。",
       "remaining": "系统滑杆触感已启用，实机录屏未测马达触感。现有本地续读按原图页码保存，退出后重进恢复到该页开头。",
       "boundaries": [
         "仅纵向连续阅读消费新参数，完整视口仍用于点按和滚动。现有定时翻页与横向连续模式保留原步长。",
         "连续列表保留原图锚点，不重建章节和阅读会话。宽度拖动仅预览滑杆，结束后持久化并应用一次。"
       ],
       "evidence": [
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-font-global/global-reader.png",
+        ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-webtoon-font/reader-font.png",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/drag-recording/koma_webtoon_width_20261130_237.mp4",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/long-image-mid/screen.png",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/width-after/screen.png",
@@ -713,7 +737,7 @@
         ".hvigor/outputs/webtoon-dependency-delivery-20261130/assembleHap.log",
         "https://github.com/erosTeam/reader-kit/commit/fec3d0c7eb291999a7d4b2d3630d728b8ded86d4"
       ],
-      "updatedAt": "2026-11-30T20:54:01+08:00",
+      "updatedAt": "2026-12-02T14:20:45+08:00",
       "sharedCommit": "fec3d0c7eb291999a7d4b2d3630d728b8ded86d4"
     },
     {

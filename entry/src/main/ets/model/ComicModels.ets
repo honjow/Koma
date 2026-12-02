@@ -329,6 +329,9 @@ export const LEGACY_LIBRARY_CATEGORIES: LegacyLibraryCategory[] = [
   { id: LIBRARY_CATEGORY_READ_LATER_ID, nameKey: 'library_category_read_later' },
 ]
 
+// A fixed shelf view for works without any category membership.
+export const LIBRARY_UNCATEGORIZED_ID: string = 'uncategorized'
+
 export interface CustomLibraryCategory {
   id: string
   name: string

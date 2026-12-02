@@ -148,6 +148,16 @@ import {
 import {
   DEFAULT_READER_PREFERENCES,
   READER_AUTO_PAGE_SECONDS_OPTIONS,
+  READER_PAGE_MODE_OPTIONS,
+  READER_SCREEN_ORIENTATION_OPTIONS,
+  READER_SPREAD_LAYOUT_OPTIONS,
+  READER_BACKGROUND_OPTIONS,
+  READER_IMAGE_SCALING_OPTIONS,
+  READER_TAP_ZONE_PRESET_OPTIONS,
+  READER_TAP_ZONE_INVERT_OPTIONS,
+  READER_PAGE_GAP_OPTIONS,
+  READER_WIDE_IMAGE_OPTIONS,
+  readerTapZoneDisplayPreset,
   READER_PRELOAD_PAGE_OPTIONS,
   READER_DOUBLE_TAP_INTERVALS,
   clampReaderAutoPageSeconds,
@@ -431,6 +441,9 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'library-chapter-count', titleKey: 'settings_row_library_chapter_count_title',
           detailKey: 'settings_row_library_chapter_count_detail',
           leadingIcon: $r('sys.symbol.list_number') },
+        { key: 'library-uncategorized', titleKey: 'settings_row_library_uncategorized_title',
+          detailKey: 'settings_row_library_uncategorized_detail',
+          leadingIcon: $r('sys.symbol.folder') },
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
           detailKey: 'settings_row_library_continue_reading_card_detail',
           leadingIcon: $r('sys.symbol.bookmark') },
@@ -831,6 +844,7 @@ export struct SettingsPage {
   @Local private libraryGridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
   @Local private showLibraryChapterCount: boolean = false
+  @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private showLibraryContinueReadingCard: boolean = true
   @Local private trackerAutoSyncEnabled: boolean = DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
@@ -1088,6 +1102,7 @@ export struct SettingsPage {
             'grid-column-width',
             'library-badges',
             'library-chapter-count',
+            'library-uncategorized',
             'library-continue-reading-card',
           ]),
         },
@@ -1969,6 +1984,7 @@ export struct SettingsPage {
   }
 
   private saveReaderTapZonePreset(tapZonePreset: ReaderTapZonePreset): void {
+    if (readerTapZoneDisplayPreset(this.readerTapZonePreset) === tapZonePreset) return
     this.readerTapZonePreset = tapZonePreset
     void this.preferencesStore().saveTapZonePreset(tapZonePreset)
       .then(() => {
@@ -2606,7 +2622,8 @@ export struct SettingsPage {
     return row.key === 'source-hide-in-library' || row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' || row.key === 'double-back-to-exit' ||
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
-      row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-continue-reading-card' ||
+      row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
+      row.key === 'library-continue-reading-card' ||
       row.key === 'cache-auto-clean' ||
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
@@ -2638,6 +2655,7 @@ export struct SettingsPage {
       return this.showLibraryBadges
     }
     if (row.key === 'library-chapter-count') return this.showLibraryChapterCount
+    if (row.key === 'library-uncategorized') return this.showLibraryUncategorized
     if (row.key === 'library-continue-reading-card') return this.showLibraryContinueReadingCard
     if (row.key === 'cache-auto-clean') {
       return this.imageCacheAutoCleanEnabled
@@ -2732,6 +2750,9 @@ export struct SettingsPage {
     } else if (row.key === 'library-chapter-count') {
       this.showLibraryChapterCount = value
       this.saveLibraryFilterChanges({ showChapterCount: value }, s('settings_library_chapter_count_save_failed'))
+    } else if (row.key === 'library-uncategorized') {
+      this.showLibraryUncategorized = value
+      this.saveLibraryFilterChanges({ showUncategorized: value }, s('settings_library_uncategorized_save_failed'))
     } else if (row.key === 'library-continue-reading-card') {
       this.showLibraryContinueReadingCard = value
       this.saveLibraryFilterChanges({ showContinueReadingCard: value }, s('settings_library_continue_reading_card_save_failed'))
@@ -2875,12 +2896,12 @@ export struct SettingsPage {
             (): void => { void this.saveDetailEntryMode(mode) })
         }, (mode: string): string => mode)
       } else if (row.key === 'page-mode') {
-        ForEach(['single_page', 'double_page', 'auto_page'] as ReaderPageMode[], (mode: ReaderPageMode) => {
+        ForEach(READER_PAGE_MODE_OPTIONS, (mode: ReaderPageMode) => {
           this.SelectionMenuItem(select, getReaderPageModeLabel(mode), this.horizontalPageMode() === mode,
             (): void => { this.savePageMode(mode) })
         }, (mode: ReaderPageMode): string => mode)
       } else if (row.key === 'reader-screen-orientation') {
-        ForEach(['system', 'portrait', 'landscape'] as ReaderScreenOrientation[], (orientation: ReaderScreenOrientation) => {
+        ForEach(READER_SCREEN_ORIENTATION_OPTIONS, (orientation: ReaderScreenOrientation) => {
           this.SelectionMenuItem(select, getReaderScreenOrientationLabel(orientation),
             this.readerPreferences.screenOrientation === orientation, (): void => {
               void this.preferencesStore().saveScreenOrientation(orientation)
@@ -2894,8 +2915,10 @@ export struct SettingsPage {
         ReaderDirectionMenuItems(readerControlDirection({ pageMode: this.pageMode, readingDirection: this.readingDirection }),
           (direction: ReaderDirectionChoice): void => { select(() => { this.saveReadingMethod(direction) }) })
       } else if (row.key === 'reader-spread-layout') {
-        this.SelectionMenuItem(select, s('reader_spread_layout_joined'), this.readerSpreadLayoutMode === 'joined', () => { this.saveReaderSpreadLayoutMode('joined') })
-        this.SelectionMenuItem(select, s('reader_spread_layout_split'), this.readerSpreadLayoutMode === 'split', () => { this.saveReaderSpreadLayoutMode('split') })
+        ForEach(READER_SPREAD_LAYOUT_OPTIONS, (mode: ReaderSpreadLayoutMode) => {
+          this.SelectionMenuItem(select, s('reader_spread_layout_' + mode), this.readerSpreadLayoutMode === mode,
+            (): void => { this.saveReaderSpreadLayoutMode(mode) })
+        }, (mode: ReaderSpreadLayoutMode): string => mode)
       } else if (row.key === 'theme') {
         this.SelectionMenuItem(select, s('theme_system'), this.themeMode === 'system', () => { this.saveThemeMode('system') })
         this.SelectionMenuItem(select, s('theme_light'), this.themeMode === 'light', () => { this.saveThemeMode('light') })
@@ -2908,14 +2931,15 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, LanguageSettings.label(LanguageSettings.MODE_JA_JP), this.language.mode === LanguageSettings.MODE_JA_JP, () => { this.saveLanguageMode(LanguageSettings.MODE_JA_JP) })
         this.SelectionMenuItem(select, LanguageSettings.label(LanguageSettings.MODE_KO_KR), this.language.mode === LanguageSettings.MODE_KO_KR, () => { this.saveLanguageMode(LanguageSettings.MODE_KO_KR) })
       } else if (row.key === 'reader-background') {
-        this.SelectionMenuItem(select, s('reader_background_black'), this.readerBackgroundMode === 'black', () => { this.saveReaderBackgroundMode('black') })
-        this.SelectionMenuItem(select, s('reader_background_gray'), this.readerBackgroundMode === 'gray', () => { this.saveReaderBackgroundMode('gray') })
-        this.SelectionMenuItem(select, s('reader_background_white'), this.readerBackgroundMode === 'white', () => { this.saveReaderBackgroundMode('white') })
-        this.SelectionMenuItem(select, s('reader_background_auto'), this.readerBackgroundMode === 'auto', () => { this.saveReaderBackgroundMode('auto') })
+        ForEach(READER_BACKGROUND_OPTIONS, (mode: ReaderBackgroundMode) => {
+          this.SelectionMenuItem(select, getReaderBackgroundModeLabel(mode), this.readerBackgroundMode === mode,
+            (): void => { this.saveReaderBackgroundMode(mode) })
+        }, (mode: ReaderBackgroundMode): string => mode)
       } else if (row.key === 'reader-image-scaling') {
-        this.SelectionMenuItem(select, s('reader_image_scaling_quality_low'), this.readerImageScalingQuality === 'low', () => { this.saveReaderImageScalingQuality('low') })
-        this.SelectionMenuItem(select, s('reader_image_scaling_quality_medium'), this.readerImageScalingQuality === 'medium', () => { this.saveReaderImageScalingQuality('medium') })
-        this.SelectionMenuItem(select, s('reader_image_scaling_quality_high'), this.readerImageScalingQuality === 'high', () => { this.saveReaderImageScalingQuality('high') })
+        ForEach(READER_IMAGE_SCALING_OPTIONS, (mode: ReaderImageScalingQuality) => {
+          this.SelectionMenuItem(select, s('reader_image_scaling_quality_' + mode), this.readerImageScalingQuality === mode,
+            (): void => { this.saveReaderImageScalingQuality(mode) })
+        }, (mode: ReaderImageScalingQuality): string => mode)
       } else if (row.key === 'reader-auto-page') {
         ForEach(READER_AUTO_PAGE_SECONDS_OPTIONS, (seconds: number) => {
           this.SelectionMenuItem(select, `${seconds}s`, this.readerAutoPageSeconds === seconds, () => { this.saveReaderAutoPageSeconds(seconds) })
@@ -2929,25 +2953,25 @@ export struct SettingsPage {
           this.SelectionMenuItem(select, `${interval} ms`, this.readerDoubleTapIntervalMs === interval, () => { this.saveReaderDoubleTapIntervalMs(interval) })
         }, (interval: number) => `${interval}`)
       } else if (row.key === 'reader-tap-zone-preset') {
-        this.SelectionMenuItem(select, s('reader_tap_zone_edge'), this.readerTapZonePreset === 'edge', () => { this.saveReaderTapZonePreset('edge') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_wide'), this.readerTapZonePreset === 'wide_edges', () => { this.saveReaderTapZonePreset('wide_edges') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_right_left'), this.readerTapZonePreset === 'right_left', () => { this.saveReaderTapZonePreset('right_left') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_l_shaped'), this.readerTapZonePreset === 'l_shaped', () => { this.saveReaderTapZonePreset('l_shaped') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_kindle'), this.readerTapZonePreset === 'kindle', () => { this.saveReaderTapZonePreset('kindle') })
-        this.SelectionMenuItem(select, getReaderTapZonePresetLabel('menu_only'), this.readerTapZonePreset === 'menu_only', () => { this.saveReaderTapZonePreset('menu_only') })
+        ForEach(READER_TAP_ZONE_PRESET_OPTIONS, (mode: ReaderTapZonePreset) => {
+          this.SelectionMenuItem(select, getReaderTapZonePresetLabel(mode), readerTapZoneDisplayPreset(this.readerTapZonePreset) === mode,
+            (): void => { this.saveReaderTapZonePreset(mode) })
+        }, (mode: ReaderTapZonePreset): string => mode)
       } else if (row.key === 'reader-tap-zone-invert') {
-        this.SelectionMenuItem(select, s('reader_tap_zone_invert_none'), this.readerTapZoneInvert === 'none', () => { this.saveReaderTapZoneInvert('none') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_invert_horizontal'), this.readerTapZoneInvert === 'horizontal', () => { this.saveReaderTapZoneInvert('horizontal') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_invert_vertical'), this.readerTapZoneInvert === 'vertical', () => { this.saveReaderTapZoneInvert('vertical') })
-        this.SelectionMenuItem(select, s('reader_tap_zone_invert_both'), this.readerTapZoneInvert === 'both', () => { this.saveReaderTapZoneInvert('both') })
+        ForEach(READER_TAP_ZONE_INVERT_OPTIONS, (mode: ReaderTapZoneInvert) => {
+          this.SelectionMenuItem(select, getReaderTapZoneInvertLabel(mode), this.readerTapZoneInvert === mode,
+            (): void => { this.saveReaderTapZoneInvert(mode) })
+        }, (mode: ReaderTapZoneInvert): string => mode)
       } else if (row.key === 'reader-page-gap') {
-        this.SelectionMenuItem(select, s('reader_page_gap_compact'), this.readerPageGapMode === 'compact', () => { this.saveReaderPageGapMode('compact') })
-        this.SelectionMenuItem(select, s('common_standard'), this.readerPageGapMode === 'normal', () => { this.saveReaderPageGapMode('normal') })
-        this.SelectionMenuItem(select, s('reader_page_gap_wide'), this.readerPageGapMode === 'wide', () => { this.saveReaderPageGapMode('wide') })
+        ForEach(READER_PAGE_GAP_OPTIONS, (mode: ReaderPageGapMode) => {
+          this.SelectionMenuItem(select, getReaderPageGapModeLabel(mode), this.readerPageGapMode === mode,
+            (): void => { this.saveReaderPageGapMode(mode) })
+        }, (mode: ReaderPageGapMode): string => mode)
       } else if (row.key === 'reader-wide-image-mode') {
-        this.SelectionMenuItem(select, s('reader_wide_mode_keep_single'), this.readerWideImageMode === 'keep_single', () => { this.saveReaderWideImageMode('keep_single') })
-        this.SelectionMenuItem(select, s('reader_wide_mode_split'), this.readerWideImageMode === 'split_wide_pages', () => { this.saveReaderWideImageMode('split_wide_pages') })
-        this.SelectionMenuItem(select, s('reader_wide_mode_rotate'), this.readerWideImageMode === 'rotate_wide_pages', () => { this.saveReaderWideImageMode('rotate_wide_pages') })
+        ForEach(READER_WIDE_IMAGE_OPTIONS, (mode: ReaderWideImageMode) => {
+          this.SelectionMenuItem(select, getReaderWideImageModeLabel(mode), this.readerWideImageMode === mode,
+            (): void => { this.saveReaderWideImageMode(mode) })
+        }, (mode: ReaderWideImageMode): string => mode)
       } else if (row.key === 'cache-limit') {
         ForEach(READER_REMOTE_IMAGE_CACHE_MAX_BYTES_OPTIONS, (maxBytes: number) => {
           this.SelectionMenuItem(select, formatReaderRemoteImageCacheSize(maxBytes), this.imageCacheMaxBytes === maxBytes, () => {
@@ -3105,7 +3129,8 @@ export struct SettingsPage {
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
           row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
-          row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ? this.rowBaseDetail(row) :
+          row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
+          row.key === 'library-uncategorized' ? this.rowBaseDetail(row) :
           row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',
         showChevron: false,
@@ -3534,6 +3559,7 @@ export struct SettingsPage {
     this.libraryGridSpacing = preferences.gridSpacing
     this.showLibraryBadges = preferences.showBadges
     this.showLibraryChapterCount = preferences.showChapterCount
+    this.showLibraryUncategorized = preferences.showUncategorized
     this.showLibraryContinueReadingCard = preferences.showContinueReadingCard
   }
 

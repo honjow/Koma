@@ -51,6 +51,7 @@ function shelfSubject(names, globals = {}) {
  return vm.runInNewContext(code, {
   Monitor: () => () => {},
   hiTraceMeter: { startTrace() {}, finishTrace() {} },
+  LIBRARY_UNCATEGORIZED_ID: models.LIBRARY_UNCATEGORIZED_ID,
   ...globals,
  })
 }
@@ -118,6 +119,9 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  assert.deepEqual(ids(), ['b', 'c', 'a'])
  shelf.setSortBy('lastRead', 'asc')
  assert.deepEqual(ids(), ['a', 'c', 'b'])
+ shelf.filterCategory = models.LIBRARY_UNCATEGORIZED_ID
+ shelf.refreshDisplayedSnapshotFromStore()
+ assert.deepEqual(ids(), ['c'])
  shelf.filterCategory = category.id
  shelf.refreshDisplayedSnapshotFromStore()
  assert.deepEqual(ids(), ['a', 'b'])
@@ -472,6 +476,35 @@ test('an incoming same-name category uses one ID without losing books, privacy o
  assert.deepEqual(clone(restored.getComic(late.id).categoryIds), [canonical])
  assert.equal(storage.read().customCategories.length, 1)
 })
+test('cold start in Uncategorized reads only books with no membership and retains other classifications', async () => {
+ const { openUserDataDatabase } = load('model/UserDataDatabase')
+ const { LibraryRdbStorage } = load('model/LibraryRdbStorage')
+ const owner = new InMemoryLibraryStore()
+ const manual = owner.createCustomCategory('Manual')
+ const privateCategory = owner.createCustomCategory('Private')
+ owner.setCustomCategoryPrivacy(privateCategory.id, true)
+ const unclassified = book('unclassified')
+ const categorized = book('categorized')
+ const locked = book('locked')
+ categorized.categoryIds = [manual.id]
+ locked.categoryIds = [privateCategory.id]
+ for (const comic of [unclassified, categorized, locked]) owner.addComic(comic)
+
+ const db = await openUserDataDatabase({ filesDir: '/uncategorized-launch' })
+ const storage = new LibraryRdbStorage(db)
+ await storage.migrate(backupExport.createLibraryStoreBackupDocument(owner))
+ const library = new InMemoryLibraryStore()
+ const service = new persistence.LibraryStorePersistenceService(library, { databaseForEdits: () => storage })
+ service.restoreForLaunch(models.LIBRARY_UNCATEGORIZED_ID)
+ const visible = Array.from(library.listShelfSummaries(models.LIBRARY_UNCATEGORIZED_ID), comic => comic.id)
+ assert.deepEqual(visible, [unclassified.id])
+ assert.deepEqual(Array.from(library.listCustomCategories(), category => category.id), [manual.id, privateCategory.id])
+ const launchCategory = storage.launchShelfCategory(models.LIBRARY_UNCATEGORIZED_ID)
+ assert.deepEqual(Array.from(storage.readForLaunch(launchCategory).comics, comic => comic.id), visible)
+ assert.deepEqual(Array.from(library.listShelfSummaries(manual.id), comic => comic.id), [categorized.id])
+ assert.deepEqual(Array.from(library.listShelfSummaries(models.LIBRARY_UNCATEGORIZED_ID), comic => comic.id), visible)
+})
+
 test('cold shelf reads the saved category and can edit or open a work without replacing its catalog', async () => {
  const { openUserDataDatabase } = load('model/UserDataDatabase')
  const { LibraryRdbStorage } = load('model/LibraryRdbStorage')

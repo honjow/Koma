@@ -15,6 +15,7 @@ import {
   comicToLibraryItem,
   currentComicReadingProgress,
   normalizeCategoryIds,
+  LIBRARY_UNCATEGORIZED_ID,
   withComicCategoryIds,
 } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
@@ -361,7 +362,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.loadShelfWorks(category)
     const rows = this.listKnownComicSummaries()
     if (category === 'all') return rows
-    return rows.filter((comic: Comic): boolean => category === 'uncategorized' ?
+    return rows.filter((comic: Comic): boolean => category === LIBRARY_UNCATEGORIZED_ID ?
       normalizeCategoryIds(comic.categoryIds).length === 0 : normalizeCategoryIds(comic.categoryIds).includes(category))
   }
 
@@ -570,7 +571,7 @@ export class InMemoryLibraryStore implements LibraryStore {
           return true
         }
         const categoryIds = normalizeCategoryIds(comic.categoryIds)
-        if (categoryFilter === 'uncategorized') {
+        if (categoryFilter === LIBRARY_UNCATEGORIZED_ID) {
           return categoryIds.length === 0
         }
         return categoryIds.includes(categoryFilter)
