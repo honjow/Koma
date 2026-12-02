@@ -2516,6 +2516,10 @@ export struct SourcePackageManagerPage {
     return resolveSourcePresentationText(literal, source.presentation, role, this.languageState.effectiveLocale)
   }
 
+  private packageListDescription(source: InstalledSourcePackage | SourceIndexEntry): string {
+    return this.packagePresentationText(source, 'description', source.description).trim()
+  }
+
   private sourceSettingsText(source: InstalledSourcePackage): string {
     return this.settingsAvailability[source.id] ?? t('source_pkg_settings_unchecked')
   }
@@ -2612,13 +2616,14 @@ export struct SourcePackageManagerPage {
   private RemoteIndexCard(params: CatalogSourceInfoParams) {
     ConciseListRow({
       title: this.indexDisplayName(params.entry),
-      description: params.showDescription ? this.packagePresentationText(params.entry, 'description', params.entry.description).trim() : '',
+      description: params.showDescription ? this.packageListDescription(params.entry) : '',
       subtitle: this.indexVersionText(params.entry) + (sourceLanguageName(params.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.entry.lang) : ''),
       subtitleMaxLines: 1,
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.entry.id) : undefined,
       subtitleContentRating: params.entry.nsfw,
       hasSourceIdentityPrefix: true,
       sourceIdentityIconState: this.indexIconStates[params.entry.id],
+      showSourceIdentityPlaceholderWhileLoading: true,
       sourceIdentityFallbackColor: ThemeConstants.SOURCE_WASM_COLOR,
       prefixPaddingLeft: ThemeConstants.SPACE_MD,
       prefixPaddingRight: ThemeConstants.SPACE_SM,
@@ -2782,8 +2787,9 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
+      // An update row describes the same offer as its version and update action.
       description: this.catalogFilters.listStyle === 'detailed' ?
-        this.packagePresentationText(params.card.installed!, 'description', params.card.installed!.description).trim() : '',
+        this.packageListDescription(params.card.update?.entry ?? params.card.installed!) : '',
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.card.id) : undefined,
       subtitle: params.card.update === undefined ? this.packageListMetaText(params.card.installed!)
         : this.indexVersionText(params.card.update.entry) + (sourceLanguageName(params.card.update.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.card.update.entry.lang) : ''),

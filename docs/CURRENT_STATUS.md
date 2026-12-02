@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
+      "number": 408,
+      "title": "可安装书源的图标缺失时显示占位",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书源目录",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户反馈可安装分段有时加载不出图标且只见空白。",
+      "updatedAt": "2026-12-02T18:41:38+08:00",
+      "status": "197 原包复现，修复包在同一书源显示占位",
+      "result": "旧包有缓存路径立即撤掉占位，图片没有成功解码就只剩空白。现有指南针保留到当前图标解码成功，失败继续显示占位。197 上旧包的 4KHD 图标全白，修复包同一位置稳定显示指南针；相邻正常图标与旧包的实际像素一致。",
+      "relatedItems": [
+        "SOURCE_CATALOG_LIST_STYLE"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/baseline-available/available.png",
+        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-available/settled.png"
+      ]
+    },
+    {
       "id": "DETAIL_GRID_COVER_TRANSITION_BOUNDS",
       "number": 407,
       "title": "普通网格详情转场只取封面范围",
@@ -219,11 +240,13 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户提出浏览列表和书源管理增加最多三行简介的详细样式，随后确认从两处筛选面板切换。",
-      "updatedAt": "2026-12-02T10:10:06+08:00",
+      "updatedAt": "2026-12-02T18:41:38+08:00",
       "status": "默认详细，两页切换及双栏布局已在 197 验证",
-      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。",
+      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。 197 对照订阅更新列表，爱看漫同为 0.1.5 → 0.1.6，更新卡片从旧的安装版简介切换为订阅中的 0.1.6 简介。",
       "relatedItems": ["SOURCE_CATALOG_NAME_SEARCH", "BROWSE_SOURCE_PIN"],
       "evidence": [
+        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/baseline-live-check/checked.png",
+        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-manager-checked/checked.png",
         ".hvigor/outputs/source-catalog-list-style-20261202/source-catalog-tests.log",
         ".hvigor/outputs/source-catalog-list-style-20261202/build-resources-fixed.log",
         ".hvigor/outputs/source-catalog-list-style-20261202/default-detailed-tests.log",
@@ -15016,6 +15039,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-available-icon-placeholder-197-20261202",
+      "at": "2026-12-02T18:41:38+08:00",
+      "itemId": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
+      "kind": "verification",
+      "title": "197 同项验证空白图标回退到指南针",
+      "detail": "197 简洁样式的可安装分段，4KHD 图标中心区域前版像素全白，修复包显示指南针。相邻互联网档案馆和 BaoBua 图片像素一致。加载失败与替换后迟到回调由真实前缀逻辑回放。",
+      "evidence": ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-available/settled.png"
+    },
+    {
+      "id": "source-update-description-197-20261202",
+      "at": "2026-12-02T18:41:38+08:00",
+      "itemId": "SOURCE_CATALOG_LIST_STYLE",
+      "kind": "verification",
+      "title": "197 同一新版书源卡片从旧简介切到新简介",
+      "detail": "通过书源管理的已安装分段下拉检查更新，爱看漫两次都显示 0.1.5 → 0.1.6，修复后的文案与 0.1.6 书源元数据一致。书源包仍是原版本，归还原简洁样式。",
+      "evidence": ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-manager-checked/checked.png"
+    },
     {
       "id": "grid-cover-transition-bounds-237-20261202",
       "at": "2026-12-02T13:55:00+08:00",

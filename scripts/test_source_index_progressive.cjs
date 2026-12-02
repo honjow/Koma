@@ -64,10 +64,50 @@ const globals = {
   DiagnosticLogger: { info() {}, error() {}, warn() {} },
 }
 
+test('update cards use the offered version for the detailed description', () => {
+  let rendered
+  const page = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage',
+    ['PackageCard', 'packagePresentationText', 'packageListDescription'], {
+      ...staticPresentationBindings,
+      Builder() {},
+      SourcePackageListItem: item => { rendered = item },
+      sourceLanguageName: () => 'English',
+    })
+  Object.assign(page, {
+    languageState: { effectiveLocale: 'zh-CN' },
+    packageInstallTasks: { stateFor: () => ({ downloadProgress: 0 }) },
+    packageInstallAdmissionBlocked: () => false,
+    packageInstallPending: () => false,
+    packageListMetaText: source => source.version,
+    indexVersionText: source => source.version,
+    updateActionLabel: () => 'Update',
+  })
+  const localized = text => ({ version: 1, texts: { description: { 'zh-cn': text } } })
+  const installed = { id: 'test-source', version: '1', description: 'Installed',
+    presentation: localized('已安装版简介') }
+  const entry = { id: installed.id, version: '2', lang: 'en', description: 'New version',
+    presentation: localized('新版简介') }
+  const update = { entry, indexUrl: 'https://example.test/index.json' }
+  const card = { id: installed.id, installed, update }
+  page.catalogFilters.listStyle = 'detailed'
+  page.PackageCard({ card })
+  assert.equal(rendered.description, '新版简介')
+  assert.equal(rendered.source, installed)
+  assert.equal(rendered.updateAvailable, true)
+  page.PackageCard({ card: { ...card, update: { ...update, entry: { ...entry, description: '', presentation: undefined } } } })
+  assert.equal(rendered.description, '')
+  page.PackageCard({ card: { id: installed.id, installed } })
+  assert.equal(rendered.description, '已安装版简介')
+  page.catalogFilters.listStyle = 'compact'
+  page.PackageCard({ card })
+  assert.equal(rendered.description, '')
+})
+
 test('remounted identity images reuse recent local decodes while unseen and replaced URIs stay async', () => {
   const rendered = []
   const newRow = uri => Object.assign(subject('components/ui/ConciseListRow.ets', 'ConciseListRow',
-    ['sourceIdentityUri', 'sourceIdentityCanSyncLoad', 'sourceIdentityDecoded', 'sourceIdentityDecodeFailed', 'SourceIdentityImage'], {
+    ['sourceIdentityUri', 'sourceIdentityNeedsPlaceholder', 'sourceIdentityCanSyncLoad', 'sourceIdentityDecoded',
+      'sourceIdentityDecodeFailed', 'SourceIdentityImage'], {
       decodedSourceIdentityUris, SOURCE_IDENTITY_DECODE_HISTORY_LIMIT: 2,
       Builder() {}, ImageFit: { Contain: 0 }, ImageInterpolation: { Medium: 0 },
       Image(uri) {
@@ -98,11 +138,18 @@ test('remounted identity images reuse recent local decodes while unseen and repl
   scrollingRow.allowSynchronousSourceIconReload = true
   assert.equal(image('file://A', scrollingRow).sync, true)
   row.sourceIdentityIconUri = 'file://B'
+  row.showSourceIdentityPlaceholderWhileLoading = true
   const b = image('file://B'); assert.equal(b.sync, false)
+  assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), true)
   a.complete({ loadingStatus: 1 }); assert.equal(image('file://B').sync, false)
+  assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), true)
+  b.error(); assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), true)
   b.complete({ loadingStatus: 1 }); assert.equal(image('file://B').sync, true)
+  assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), false)
   a.error(); assert.equal(image('file://B').sync, true)
+  assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), false)
   b.error(); assert.equal(image('file://B').sync, false)
+  assert.equal(row.sourceIdentityNeedsPlaceholder('file://B'), true)
   assert.equal(image('file://B', newRow('file://B')).sync, false)
   image('file://C', newRow('file://C')).complete({ loadingStatus: 1 })
   image('file://D', newRow('file://D')).complete({ loadingStatus: 1 })

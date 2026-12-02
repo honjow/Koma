@@ -82,6 +82,7 @@ export struct ConciseListRow {
   @Param sourceIdentityIconUri: string = ''
   @Param sourceIdentityIconState: SourceIdentityIconState | undefined = undefined
   @Param allowSynchronousSourceIconReload: boolean = true
+  @Param showSourceIdentityPlaceholderWhileLoading: boolean = false
   @Param sourceIdentityFallbackIcon: Resource = $r('sys.symbol.compass')
   @Param sourceIdentityFallbackColor: ResourceColor = ThemeConstants.SOURCE_WASM_COLOR
   private sourceIdentityPrefixItem: PrefixCustomBuilder | undefined = undefined
@@ -576,6 +577,11 @@ export struct ConciseListRow {
     return this.sourceIdentityIconState?.uri ?? this.sourceIdentityIconUri
   }
 
+  private sourceIdentityNeedsPlaceholder(uri: string): boolean {
+    return uri.trim().length === 0 ||
+      (this.showSourceIdentityPlaceholderWhileLoading && this.decodedSourceIdentityUri !== uri)
+  }
+
   private sourceIdentityCanSyncLoad(uri: string): boolean {
     return this.allowSynchronousSourceIconReload && uri.startsWith('file://') &&
       (this.decodedSourceIdentityUri === uri || decodedSourceIdentityUris.has(uri))
@@ -615,11 +621,7 @@ export struct ConciseListRow {
   @Builder
   private SourceIdentityPrefix() {
     Stack({ alignContent: Alignment.Center }) {
-      if (this.sourceIdentityUri().trim().length > 0) {
-        // Keep the render's URI snapshot in callbacks; an old asset completing
-        // after a package/icon replacement must never mark the new URI ready.
-        this.SourceIdentityImage(this.sourceIdentityUri())
-      } else {
+      if (this.sourceIdentityNeedsPlaceholder(this.sourceIdentityUri())) {
         Stack() {
           SymbolGlyph(this.sourceIdentityFallbackIcon)
             .fontSize(18)
@@ -629,6 +631,11 @@ export struct ConciseListRow {
         .height('100%')
         .borderRadius(ThemeConstants.SOURCE_LIST_ICON_RADIUS)
         .backgroundColor(this.sourceIdentityFallbackColor)
+      }
+      if (this.sourceIdentityUri().trim().length > 0) {
+        // Keep the placeholder until this row decodes the cached image.
+        // Callbacks from replaced images must not change the current slot.
+        this.SourceIdentityImage(this.sourceIdentityUri())
       }
     }
     .width(ThemeConstants.SOURCE_LIST_ICON_SIZE)
