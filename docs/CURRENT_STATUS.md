@@ -290,10 +290,14 @@
       "reportedAt": null,
       "reportedDate": "2026-12-01",
       "reportedAtSource": "用户要求全面检查大数据驻留问题，随后明确要求处理已经列出的风险。",
-      "updatedAt": "2026-12-02T01:45:31+08:00",
-      "status": "237 同一份 26 MB 备份已复测，采样峰值下降，取消后仍高于起点",
-      "result": "备份预览边解压边取摘要，书源包只计数，封面和加密正文仅验证 JSON 格式；恢复时再校验完整文件摘要。合成备份主机峰值内存增量中位数约 164 → 80 MiB。237 实际 26 MB 样本显示 97 部作品和 500 条进度。前一版在 541 MiB 上升到至少 864 MiB；修正版从 466 MiB 上升到本轮采样最高 752 MiB。取消后约 17 秒为 712 MiB，约 86 秒回落到 586 MiB。两轮启动基线不同，修正版相对基线的峰值增量约 286 MiB。本次备份部分覆盖分块生成、后台预览及同一文件复核。其他内存路径继续独立核验。",
-      "remainingActions": ["继续定位取消后仍高于基线的内存和预览末段的增长。", "在隔离数据上验证超大 Koma 备份实际恢复和按新入口解密；预览验证未覆盖写入。", "对其它大数据入口使用真机样本测量端到端内存和界面响应。"],
+      "updatedAt": "2026-12-02T09:22:26+08:00",
+      "status": "237 已复测大 Koma 备份预览，197 修复并复测大 Mihon 备份预览",
+      "result": "备份预览边解压边取摘要，书源包只计数，封面和加密正文仅验证 JSON 格式；恢复时再校验完整文件摘要。合成备份主机峰值内存增量中位数约 164 → 80 MiB。237 实际 26 MB 样本显示 97 部作品和 500 条进度。前一版在 541 MiB 上升到至少 864 MiB；修正版从 466 MiB 上升到本轮采样最高 752 MiB。取消后约 17 秒为 712 MiB，约 86 秒回落到 586 MiB。两轮启动基线不同，修正版相对基线的峰值增量约 286 MiB。本次备份部分覆盖分块生成、后台预览及同一文件复核。其他内存路径继续独立核验。197 从系统文件选择器打开同一份 21.31 MB 合成 Mihon 备份，改前 TaskPool 克隆报 10200006，改后预览显示 240 部作品、240 条章节记录。取消返回备份页，应用进程不变。导入任务同步改用转移缓冲区，保留原选中快照供失败重试，真机本轮未确认写入。",
+      "remainingActions": [
+        "继续定位取消后仍高于基线的内存和预览末段的增长。",
+        "在隔离数据上验证超大 Koma 备份实际恢复和按新入口解密；预览验证未覆盖写入。",
+        "在隔离数据上确认大 Mihon 备份导入写入及重试，测量其它大数据入口的端到端内存和界面响应。"
+      ],
       "relatedItems": ["DOWNLOAD_RECORD_RECOVERY_MEMORY", "BACKUP_WORKFLOW_REDESIGN", "MIHON_BACKUP_IMPORT"],
       "evidence": [
         ".hvigor/outputs/large-data-memory-20261201/final-tests.log",
@@ -317,7 +321,11 @@
         ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-26mb-preview/run-metadata.json",
         ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-settled/run-metadata.json",
         ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-preview-cancel/ui.json",
-        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-restore-device/run-metadata.json"
+        ".hvigor/outputs/large-data-memory-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/backup-memory/worker-fix-restore-device/run-metadata.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/18-read-mihon-preview/mihon-preview.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/25-transfer-preview/run-metadata.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/25-transfer-preview/preview.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/26-transfer-cancel/backup-after-cancel.json"
       ]
     },
     {
@@ -330,15 +338,22 @@
       "reportedAt": null,
       "reportedDate": "2026-12-01",
       "reportedAtSource": "用户报告备份恢复后缺文件的章节仍显示已下载，点开才消失，又转述点「恢复记录」卡死闪退。",
-      "updatedAt": "2026-12-01T23:24:22+08:00",
-      "status": "已修复本地复现的错误状态及扫描期间的内存积累，待真机复测",
-      "result": "备份按设备上实际存在的文件恢复下载状态。缺文件的完成任务可重试，暂停任务按实际页数保留。恢复记录改为后台逐章校验，只回传目录和章节状态。补回原文件后可把原书源章节恢复为已下载。",
-      "remainingActions": ["用反馈环境或同规模真机下载目录复测，核对系统崩溃原因、重扫期间页面响应和作品详情勾选状态。"],
+      "updatedAt": "2026-12-02T09:22:26+08:00",
+      "status": "197 从下载管理恢复记录后未闪退，旧文件仍可阅读",
+      "result": "备份按设备上实际存在的文件恢复下载状态。缺文件的完成任务可重试，暂停任务按实际页数保留。恢复记录改为后台逐章校验，只回传目录和章节状态。补回原文件后可把原书源章节恢复为已下载。197 点「恢复记录」后同一应用进程保留，9 个 0 页的旧章节进入待处理。原有漫画柜短篇保持 23/23 页，从下载管理打开阅读器看到第 1 页。《坐擁星球》可从「查看作品」回到包子漫画详情并显示原目录。本轮未写入备份或补回缺失章节文件。",
+      "remainingActions": [
+        "用反馈环境或同规模真机目录复测重扫期间的连续响应及原闪退原因。",
+        "使用含有效书源标识的真机样本，验证补回原文件后作品详情的已下载勾选与 Koma 备份实际恢复后的对账。"
+      ],
       "relatedItems": ["BACKUP_RESTORE_CBZ_CONFLICT_AND_DIAGNOSTICS", "BACKUP_WORKFLOW_REDESIGN", "DOWNLOAD_PUBLIC_READABLE_LAYOUT"],
       "evidence": [
         ".hvigor/outputs/download-recovery-memory-20261201/regression.log",
         ".hvigor/outputs/download-recovery-memory-20261201/large-rescan.txt",
-        ".hvigor/outputs/download-recovery-memory-20261201/build.log"
+        ".hvigor/outputs/download-recovery-memory-20261201/build.log",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/04-rescan-result/rescan-result.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/05-rescan-chapters/failed-chapters.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/10-read-existing-download/downloaded-reader.png",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/32-rescanned-work-detail/work.json"
       ]
     },
     {
@@ -14838,6 +14853,34 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "mihon-taskpool-transfer-197-20261202",
+      "at": "2026-12-02T09:22:26+08:00",
+      "itemId": "LARGE_DATA_MEMORY_PATHS",
+      "kind": "verification",
+      "title": "197 同一份 21.31 MB Mihon 备份对照预览错误修复",
+      "detail": "签名 Release 1.7.1 / 32。改前在正式入口确认选取时 TaskPool 序列化报 10200006。改后预览显示作品、书架项目和章节记录均为 240，前后进程 3940，取消返回备份页。没有导入合成书架内容。",
+      "evidence": [
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/18-read-mihon-preview/mihon-preview.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/25-transfer-preview/run-metadata.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/25-transfer-preview/preview.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/26-transfer-cancel/backup-after-cancel.json"
+      ]
+    },
+    {
+      "id": "download-recovery-rescan-197-20261202",
+      "at": "2026-12-02T09:22:26+08:00",
+      "itemId": "DOWNLOAD_RECORD_RECOVERY_MEMORY",
+      "kind": "verification",
+      "title": "197 从下载管理恢复记录并打开原有 23 页章节",
+      "detail": "从设置进入下载管理，经更多菜单选择「恢复记录」。扫完同一应用进程，界面列出 9 个待处理章节；原有漫画柜短篇仍为 23/23 页，可以打开离线正文。《坐擁星球》可从待处理组进入包子漫画详情，共显示 100 章。未放回缺失章节文件。",
+      "evidence": [
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/04-rescan-result/rescan-result.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/05-rescan-chapters/failed-chapters.json",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/10-read-existing-download/downloaded-reader.png",
+        ".hvigor/outputs/recovery-device-retest-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/32-rescanned-work-detail/work.json"
+      ]
+    },
     {
       "id": "backup-automatic-encryption-and-storage-disclosure-237-20261202",
       "at": "2026-12-02T04:16:12+08:00",

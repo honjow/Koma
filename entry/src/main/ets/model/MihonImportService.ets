@@ -56,8 +56,11 @@ export class MihonImportService {
   }
 
   static async preview(bytes: ArrayBuffer): Promise<MihonImportSelection> {
-    const task = new taskpool.Task(previewMihonBackupTask, bytes)
-    task.setCloneList([bytes])
+    // TaskPool cannot clone large backups. Keep the selected snapshot for Restore
+    // and transfer ownership of a separate buffer to the preview worker.
+    const previewBytes = bytes.slice(0)
+    const task = new taskpool.Task(previewMihonBackupTask, previewBytes)
+    task.setTransferList([previewBytes])
     return { bytes, summary: await taskpool.execute(task) as MihonImportSummary }
   }
 
@@ -374,8 +377,10 @@ export class MihonImportService {
   }
 
   private async prepareTransaction(staged: string, request: MihonTransactionRequest): Promise<MihonPreparedTransaction> {
+    // Keep the selected snapshot intact so a failed import can be retried.
+    if (request.bytes !== undefined) request.bytes = request.bytes.slice(0)
     const task = new taskpool.Task(prepareMihonTransactionTask, this.context, request)
-    if (request.bytes !== undefined) task.setCloneList([request.bytes])
+    if (request.bytes !== undefined) task.setTransferList([request.bytes])
     const comics: Comic[] = []
     const imports: MihonImportRecord[] = []
     const chapters: ChapterReadingState[] = []
