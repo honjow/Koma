@@ -1,5 +1,12 @@
 {
   "string": [
+    {"name": "backup_auto_encrypted_note", "value": "自動備份將使用已儲存的口令加密。"},
+    {"name": "backup_auto_encryption", "value": "自動備份加密"},
+    {"name": "backup_auto_passphrase_help", "value": "口令會安全儲存在此裝置，供自動備份使用。請保留每份現有備份對應的口令。"},
+    {"name": "backup_auto_passphrase_unavailable", "value": "無法讀取自動備份口令。請解鎖裝置或重新設定口令。"},
+    {"name": "backup_auto_passphrase_changed", "value": "自動備份口令已變更，請重新執行備份。"},
+    {"name": "backup_auto_passphrase_save_failed", "value": "無法儲存自動備份口令，請再試一次。"},
+    {"name": "backup_auto_passphrase_too_long", "value": "自動備份口令過長。"},
     { "name": "backup_saving_file", "value": "正在儲存備份…" },
     { "name": "backup_decrypting_file", "value": "正在解密備份…" },
     { "name": "backup_renaming_file", "value": "正在重新命名備份…" },
@@ -113,7 +120,7 @@
     { "name": "backup_restore_preview", "value": "恢復預覽" },
     { "name": "backup_creating_file", "value": "正在建立備份…" },
     { "name": "backup_reading_file", "value": "正在讀取備份…" },
-    { "name": "backup_auto_retention_detail", "value": "本機清理只計入使用預設檔名的未加密備份。已加密或重新命名的備份會保留。" },
+    { "name": "backup_auto_retention_detail", "value": "本機保留份數包含預設命名的一般備份和自動加密備份。手動加密和已重新命名的備份會保留。" },
     { "name": "backup_record_plain", "value": "未加密" },
     { "name": "backup_record_encrypted", "value": "已加密" },
     { "name": "backup_local_records_note", "value": "點開一份備份可預覽並恢復，也可以從更多菜單導出副本。" },

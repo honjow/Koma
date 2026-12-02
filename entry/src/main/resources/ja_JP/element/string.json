@@ -1,5 +1,12 @@
 {
   "string": [
+    {"name": "backup_auto_encrypted_note", "value": "自動バックアップは保存済みのパスフレーズで暗号化されます。"},
+    {"name": "backup_auto_encryption", "value": "自動バックアップの暗号化"},
+    {"name": "backup_auto_passphrase_help", "value": "パスフレーズは自動バックアップのため端末に安全に保存されます。既存のバックアップに使ったパスフレーズは保管してください。"},
+    {"name": "backup_auto_passphrase_unavailable", "value": "自動バックアップのパスフレーズを読み取れません。端末をロック解除するか、パスフレーズを再設定してください。"},
+    {"name": "backup_auto_passphrase_changed", "value": "自動バックアップのパスフレーズが変更されました。バックアップをやり直してください。"},
+    {"name": "backup_auto_passphrase_save_failed", "value": "自動バックアップのパスフレーズを保存できません。もう一度お試しください。"},
+    {"name": "backup_auto_passphrase_too_long", "value": "自動バックアップのパスフレーズが長すぎます。"},
     { "name": "backup_saving_file", "value": "バックアップを保存中…" },
     { "name": "backup_decrypting_file", "value": "バックアップを復号中…" },
     { "name": "backup_renaming_file", "value": "バックアップ名を変更中…" },
@@ -340,7 +347,7 @@
     },
     {
       "name": "backup_auto_retention_detail",
-      "value": "ローカルの自動整理では、既定の名前の暗号化されていないバックアップのみが対象です。暗号化済み、または名前を変更したバックアップは保持されます。"
+      "value": "自動整理の対象には既定の名前の通常バックアップと暗号化された自動バックアップが含まれます。手動で暗号化したバックアップと名前を変更したものは保持されます。"
     },
     {
       "name": "backup_record_plain",

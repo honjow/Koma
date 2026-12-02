@@ -1,5 +1,12 @@
 {
   "string": [
+    {"name": "backup_auto_encrypted_note", "value": "自动备份将使用已保存的口令加密。"},
+    {"name": "backup_auto_encryption", "value": "自动备份加密"},
+    {"name": "backup_auto_passphrase_help", "value": "口令会安全保存在此设备，用于自动备份。请保留每份已有备份对应的口令。"},
+    {"name": "backup_auto_passphrase_unavailable", "value": "无法读取自动备份口令。请解锁设备或重新设置口令。"},
+    {"name": "backup_auto_passphrase_changed", "value": "自动备份口令已更改，请重新运行备份。"},
+    {"name": "backup_auto_passphrase_save_failed", "value": "无法保存自动备份口令，请重试。"},
+    {"name": "backup_auto_passphrase_too_long", "value": "自动备份口令过长。"},
     { "name": "backup_saving_file", "value": "正在保存备份…" },
     { "name": "backup_decrypting_file", "value": "正在解密备份…" },
     { "name": "backup_renaming_file", "value": "正在重命名备份…" },
@@ -113,7 +120,7 @@
     { "name": "backup_restore_preview", "value": "恢复预览" },
     { "name": "backup_creating_file", "value": "正在创建备份…" },
     { "name": "backup_reading_file", "value": "正在读取备份…" },
-    { "name": "backup_auto_retention_detail", "value": "本地清理只计算使用默认文件名的未加密备份。加密备份和已改名的备份会保留。" },
+    { "name": "backup_auto_retention_detail", "value": "本地保留份数计算默认命名的普通备份和自动加密备份。手动加密和已重命名的备份会保留。" },
     { "name": "backup_record_plain", "value": "未加密" },
     { "name": "backup_record_encrypted", "value": "已加密" },
     { "name": "backup_local_records_note", "value": "点开一份备份可预览并恢复，也可以从更多菜单导出副本。" },

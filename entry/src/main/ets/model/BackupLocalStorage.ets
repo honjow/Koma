@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { fileIo as fs, hash } from '@kit.CoreFileKit'
 import { ensureKomaContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
-import { BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
+import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
 import { readLegacyBackupPreviewTask } from './BackupPreviewWorker'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
@@ -20,18 +20,24 @@ interface LocalBackupRetentionCandidate {
   createdAt: number
 }
 
-/** Both automatic writers rotate the ordinary, generated names. Encrypted,
- * explicitly named or unreadable backups stay outside automatic deletion. */
-export async function pruneLocalPlainBackups(directory: string, keepCount: number): Promise<number> {
+export function automaticLocalBackupFileName(encrypted: boolean, timestamp: number): string {
+  return encrypted ? `koma-auto-${timestamp}-${Date.now()}${BACKUP_FILE_EXTENSION}` :
+    `koma-backup-${timestamp}${BACKUP_FILE_EXTENSION}`
+}
+
+/** The dedicated automatic name admits encrypted automatic snapshots to the
+ * same retention count. Manually encrypted, renamed and unreadable files stay protected. */
+export async function pruneLocalBackupHistory(directory: string, keepCount: number): Promise<number> {
   const candidates: LocalBackupRetentionCandidate[] = []
   for (const name of await fs.listFile(directory)) {
-    const match = /^koma-backup-(\d+)\.(json|komabk)$/.exec(name)
+    const automatic = /^koma-auto-(\d+)-\d+\.(komabk)$/.exec(name)
+    const match = automatic ?? /^koma-backup-(\d+)\.(json|komabk)$/.exec(name)
     if (match === null) continue
     const path = directory + '/' + name
     try {
       const header = readBackupFileHeader(await readBackupBytes(path, BACKUP_FILE_HEADER_BYTES))
       if (header !== undefined) {
-        if (header.encrypted) continue
+        if (header.encrypted && automatic === null) continue
       } else {
         if (match[2] !== 'json') continue
         const task = new taskpool.Task(readLegacyBackupPreviewTask, path)

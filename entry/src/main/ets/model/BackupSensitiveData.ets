@@ -26,7 +26,7 @@ export interface BackupSensitiveData {
 
 /** Only called while creating a new passphrase-encrypted backup. Keep the
  * snapshot in memory until encryption, outside the ordinary backup builder. */
-export async function exportBackupSensitiveData(context: common.UIAbilityContext): Promise<BackupSensitiveData> {
+export async function exportBackupSensitiveData(context: common.Context): Promise<BackupSensitiveData> {
   try {
     const sourceCredentials: BackupSourceCredential[] = []
     for (const entry of appSourceRuntimeRegistry.list()) {

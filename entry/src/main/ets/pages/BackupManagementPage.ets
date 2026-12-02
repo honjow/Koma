@@ -99,7 +99,8 @@ export struct BackupManagementPage {
   private backupDialogRequest: number = 0
   private finishBackupDialogClose?: () => void = undefined
   private finishBackupLoading?: () => Promise<void> = undefined
-  @Local private backupDialog: 'save' | 'restore' = 'save'
+  @Local private backupDialog: 'save' | 'restore' | 'automaticEncryption' = 'save'
+  @Local private automaticEncryptionConfigured: boolean | undefined = undefined
   @Local private exportFileName: string = ''
   @Local private saveToFile: boolean = false
   @Local private encryptBackup: boolean = false
@@ -159,6 +160,11 @@ export struct BackupManagementPage {
   private loadAutomaticPreferences(): void {
     if (this.automaticPreferencesState === 'failed') this.automaticPreferencesState = 'loading'
     const epoch = ++this.automaticPreferencesEpoch
+    void this.backupService().automaticEncryptionConfigured().then((configured: boolean): void => {
+      if (epoch === this.automaticPreferencesEpoch) this.automaticEncryptionConfigured = configured
+    }).catch((): void => {
+      if (epoch === this.automaticPreferencesEpoch) this.automaticEncryptionConfigured = undefined
+    })
     void this.backupService().loadAutomaticPreferences()
       .then((preferencesValue: BackupAutomaticPreferences) => {
         if (epoch !== this.automaticPreferencesEpoch) return
@@ -379,7 +385,7 @@ export struct BackupManagementPage {
             this.showToast(t('backup_local_saved_toast'))
           }
         } else if (result.failureCode !== undefined) {
-          this.showInfoDialog(t('backup_auto_run_failed_title'), t('backup_auto_run_failed_message'))
+          this.showInfoDialog(t('backup_auto_run_failed_title'), backupAutomaticLastFailureText(result.preferences))
         } else {
           this.showToast(t('backup_auto_skipped_toast'))
         }
@@ -405,7 +411,34 @@ export struct BackupManagementPage {
     this.openBackupDialog('save')
   }
 
-  private openBackupDialog(kind: 'save' | 'restore'): void {
+  private openAutomaticEncryptionDialog(): void {
+    if (this.busy || this.backupDialogShown || this.automaticPreferencesSaving) return
+    this.clearSaveDialog()
+    this.encryptBackup = true
+    this.openBackupDialog('automaticEncryption')
+  }
+
+  private async saveAutomaticEncryption(passphrase?: string): Promise<void> {
+    this.busy = true
+    const epoch = ++this.automaticPreferencesEpoch
+    try {
+      await this.backupService().saveAutomaticEncryption(passphrase)
+      if (!this.active) return
+      this.automaticEncryptionConfigured = passphrase !== undefined
+      await this.closeBackupDialog()
+      this.showToast(t('backup_auto_saved_toast'))
+    } catch (error) {
+      if (this.active && epoch === this.automaticPreferencesEpoch) {
+        this.passphraseError = t((error as Error).message === 'backup_auto_passphrase_too_long' ?
+          'backup_auto_passphrase_too_long' : 'backup_auto_passphrase_save_failed')
+        if (passphrase === undefined) this.showToast(this.passphraseError)
+      }
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private openBackupDialog(kind: 'save' | 'restore' | 'automaticEncryption'): void {
     const request = ++this.backupDialogRequest
     this.backupDialog = kind
     this.backupDialogShown = true
@@ -486,6 +519,10 @@ export struct BackupManagementPage {
         return
       }
       passphrase = this.exportPassphrase
+    }
+    if (this.backupDialog === 'automaticEncryption') {
+      void this.saveAutomaticEncryption(passphrase)
+      return
     }
     const fileName = this.exportFileName
     if (this.saveToFile || fileName.length > 0) {
@@ -680,7 +717,7 @@ export struct BackupManagementPage {
   }
 
   private isGeneratedBackupName(record: BackupLocalFileRecord): boolean {
-    return record.preview.exportedAt > 0 && /^koma-backup-\d{13}(?:-\d+)?$/.test(record.displayName)
+    return record.preview.exportedAt > 0 && /^koma-(?:backup-\d{13}(?:-\d+)?|auto-\d{13}-\d+)$/.test(record.displayName)
   }
 
   private backupDate(preview: BackupLocalFilePreview): string {
@@ -927,7 +964,7 @@ export struct BackupManagementPage {
   @Builder
   private BackupSaveOptions() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      if (!this.exportFileName) {
+      if (this.backupDialog === 'save' && !this.exportFileName) {
         ConciseListRow({ title: t('backup_create_destination'),
           trailingText: t(this.saveToFile ? 'backup_destination_file' : 'backup_destination_koma'),
           trailingDropdown: true, dropdownMenuEnabled: true,
@@ -951,7 +988,8 @@ export struct BackupManagementPage {
           KomaFormTextField({ label: t('backup_passphrase_confirm_label'), value: this.exportPassphraseConfirm, isPassword: true,
             validationError: this.passphraseError || undefined,
             change: (value: string) => { if (!this.busy) { this.exportPassphraseConfirm = value; this.passphraseError = '' } } })
-          Text(t('backup_passphrase_too_short') + '\n' + t('backup_passphrase_recovery_warning'))
+          Text(t('backup_passphrase_too_short') + '\n' + t(this.backupDialog === 'automaticEncryption' ?
+            'backup_auto_passphrase_help' : 'backup_passphrase_recovery_warning'))
             .width('100%').fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
         }.width('100%').transition(TransitionEffect.OPACITY)
       } else if (this.saveToFile || this.exportFileName.length > 0) {
@@ -965,7 +1003,8 @@ export struct BackupManagementPage {
   @Builder
   private BackupSaveDialog() {
     CustomContentDialogV2({
-      primaryTitle: t(this.exportFileName ? 'backup_export_copy' : 'backup_task_create'),
+      primaryTitle: t(this.backupDialog === 'automaticEncryption' ? 'backup_auto_encryption' :
+        (this.exportFileName ? 'backup_export_copy' : 'backup_task_create')),
       contentBuilder: () => { this.BackupSaveDialogContent() },
     })
   }
@@ -996,10 +1035,19 @@ export struct BackupManagementPage {
     Column({ space: ThemeConstants.SPACE_MD }) {
       ConciseListRow({ title: t('backup_technical_details'), showChevron: false,
         trailingText: t(this.showTechnicalDetails ? 'common_collapse' : 'common_expand'),
-        action: () => { this.showTechnicalDetails = !this.showTechnicalDetails } })
+        action: () => {
+          setTimeout((): void => {
+            if (!this.active || this.busy) return
+            this.getUIContext().animateTo({ duration: BACKUP_DISCLOSURE_DURATION_MS, curve: Curve.FastOutSlowIn }, () => {
+              this.showTechnicalDetails = !this.showTechnicalDetails
+            })
+          }, 0)
+        } })
       if (this.showTechnicalDetails) {
-        this.StatusCard()
-        this.StorageNoteCard()
+        Column({ space: ThemeConstants.SPACE_MD }) {
+          this.StatusCard()
+          this.StorageNoteCard()
+        }.width('100%').transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%')
@@ -1263,6 +1311,11 @@ export struct BackupManagementPage {
         }
       }
       ListDivider()
+      ConciseListRow({ title: t('backup_auto_encryption'), leadingIcon: $r('sys.symbol.lock'),
+        trailingText: this.automaticEncryptionConfigured === undefined ? '' :
+          t(this.automaticEncryptionConfigured ? 'common_on' : 'common_off'),
+        action: () => { this.openAutomaticEncryptionDialog() } })
+      ListDivider()
       ConciseListRow({ title: t('backup_auto_run_now_action'), leadingIcon: $r('sys.symbol.play_circle'), subtitle: t('backup_auto_run_now_detail'), showChevron: false,
         isEnabled: !this.automaticPreferencesSaving && !this.contentPreferencesSaving,
         action: () => { this.runAutomaticBackupNow() } })
@@ -1273,13 +1326,15 @@ export struct BackupManagementPage {
   private AutomaticBackupCard() {
     Column({ space: ThemeConstants.SPACE_MD }) {
       SectionHeader({ title: t('backup_auto_heading') })
-      Column({ space: ThemeConstants.SPACE_SM }) {
-        Text(t('backup_auto_plaintext_note'))
-          .width('100%').fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY).lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+      if (this.automaticEncryptionConfigured !== undefined) {
+        Column({ space: ThemeConstants.SPACE_SM }) {
+          Text(t(this.automaticEncryptionConfigured ? 'backup_auto_encrypted_note' : 'backup_auto_plaintext_note'))
+            .width('100%').fontSize(ThemeConstants.FONT_SIZE_META)
+            .fontColor(ThemeConstants.TEXT_SECONDARY).lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+        }
+        .width('100%')
+        .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
       }
-      .width('100%')
-      .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
       // The native switch may report its mounted value through onChange.
       // Mount it with the saved value so neither a false frame nor a save can result from hydration.
       if (this.automaticPreferencesState === 'ready') {

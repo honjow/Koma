@@ -1020,10 +1020,10 @@ const trackerMappingListeners: Map<string, Set<() => void>> = new Map()
 const trackerMappingSnapshots: Map<string, ComicTrackerMapping[]> = new Map()
 
 export class TrackerPreferencesStore {
-  private context: common.UIAbilityContext
+  private context: common.Context
   private secretStore: TrackerCredentialSecretStore
 
-  constructor(context: common.UIAbilityContext, secretStore: TrackerCredentialSecretStore = new UnavailableTrackerCredentialSecretStore()) {
+  constructor(context: common.Context, secretStore: TrackerCredentialSecretStore = new UnavailableTrackerCredentialSecretStore()) {
     this.context = context
     this.secretStore = secretStore
   }

@@ -67,6 +67,8 @@ function fixture() {
   const service = {
     refreshLocalBackupList: async () => {},
     loadAutomaticPreferences: async () => ({ enabled: true }),
+    automaticEncryptionConfigured: async () => false,
+    saveAutomaticEncryption: async passphrase => { calls.push(['automatic encryption', passphrase]) },
     saveAutomaticPreferences: async patch => { calls.push(patch); return patch },
     loadContentPreferences: async () => ({}),
     exportLocal: async () => { calls.push('local') },

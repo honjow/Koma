@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE",
+      "number": 398,
+      "title": "自动备份口令入口与存储说明动画",
+      "kind": "open",
+      "owner": "Koma 备份",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户找不到自动备份加密口令的设置入口，并报告格式与存储说明直接跳显隐。",
+      "updatedAt": "2026-12-02T04:16:12+08:00",
+      "status": "237 已核对口令设置持久化、关闭和说明显隐动画，后台写入已在主机验证",
+      "result": "自动备份分组提供独立的加密设置，口令保存至本机 Asset Store。237 核对键盘打开时两个输入框和保存按钮同屏，保存后重新打开页面仍为开启，清除临时口令后显示关闭。真机连续录像可见说明内容展开淡入和收起淡出的中间帧。主机验证后台产出的加密文件可用测试口令解开，口令不可访问时终止写入。237 已恢复 10000 ms 超时和休眠并释租，保留同签验证包。",
+      "remainingActions": ["在隔离数据上验证由系统在真机触发的加密自动备份。"],
+      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "ENCRYPTED_BACKUP_SENSITIVE_DATA"],
+      "evidence": [
+        ".hvigor/outputs/backup-auto-encryption-20261202/final-regression.log",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reopen-automatic-encryption/run-metadata.json",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/storage-disclosure/recording-manifest.json",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-device/run-metadata.json"
+      ]
+    },
+    {
       "id": "LOCAL_ARCHIVE_MULTISELECT_20261202",
       "number": 399,
       "title": "漫画归档支持一次导入多部",
@@ -14796,6 +14817,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "backup-automatic-encryption-and-storage-disclosure-237-20261202",
+      "at": "2026-12-02T04:16:12+08:00",
+      "itemId": "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE",
+      "kind": "verification",
+      "title": "237 验证自动备份口令设置与存储说明动画",
+      "detail": "从设置进入备份与恢复，自动备份加密默认关闭。键盘打开时可以完成两次输入并保存。重新打开设置页读回开启状态与加密说明，关闭并保存后读回关闭。连续录像观察到存储说明淡入和淡出的中间帧。设备原超时与休眠已恢复，租约已释放。主机已用真实加密文件验证后台写入和解锁，尚未在真机等待系统计划触发。",
+      "evidence": ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/storage-disclosure/recording-manifest.json"
+    },
     {
       "id": "local-archive-multiselect-device-237-20261202",
       "at": "2026-12-02T04:53:05+08:00",

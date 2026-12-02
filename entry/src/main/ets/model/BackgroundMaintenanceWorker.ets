@@ -17,11 +17,14 @@ import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
 import { LibraryUpdateService, summarizeResults } from './LibraryUpdateService'
 import { publishLibraryUpdateNotification } from './LibraryUpdateResultStore'
 import { writeAutomaticBackupToDirectory } from './BackupAutomaticDirectory'
-import { BACKUP_FILE_EXTENSION, publishBackupFile } from './BackupFileFormat'
+import { publishBackupFile } from './BackupFileFormat'
+import { readAutomaticBackupPassphrase } from './BackupAutomaticEncryption'
+import { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION } from './BackupEncryptionService'
+import { exportBackupSensitiveData } from './BackupSensitiveData'
 import { writeIndexedBackup } from './BackupIndexedFile'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
-import { migrateLocalBackups, pruneLocalPlainBackups } from './BackupLocalStorage'
+import { automaticLocalBackupFileName, migrateLocalBackups, pruneLocalBackupHistory } from './BackupLocalStorage'
 import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsServerRecord } from './RemoteServerStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -107,8 +110,14 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (stopped()) return
     // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
     try {
-      const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt)
+      const passphrase = await readAutomaticBackupPassphrase()
+      if (passphrase !== undefined) {
+        document.schemaVersion = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
+        document.sensitiveData = await exportBackupSensitiveData(context)
+      }
+      const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt, passphrase)
       if (stopped() || await foregroundKomaIsRunning()) return
+      if (await readAutomaticBackupPassphrase() !== passphrase) throw new Error('backup_auto_passphrase_changed')
       if (config.backup.directoryUri) {
         await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)
       } else {
@@ -117,9 +126,9 @@ export async function executeBackgroundMaintenance(context: common.Context, work
         }
         const directory = await migrateLocalBackups(context.filesDir, contentBase)
         if (!await fs.access(directory)) await fs.mkdir(directory)
-        await publishBackupFile(`${directory}/koma-backup-${exportedAt}${BACKUP_FILE_EXTENSION}`, payload)
+        await publishBackupFile(`${directory}/${automaticLocalBackupFileName(passphrase !== undefined, exportedAt)}`, payload)
         try {
-          await pruneLocalPlainBackups(directory, config.backup.retentionCount)
+          await pruneLocalBackupHistory(directory, config.backup.retentionCount)
         } catch (error) {
           DiagnosticLogger.exception('maintenance', 'background_backup_retention_failed', error as Error)
         }
@@ -127,7 +136,10 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const result: BackgroundBackupResult = { at: Date.now(), lastRunAt: Date.now(), failureCode: '' }
       writeAppTextFile(resultPath, JSON.stringify(result))
     } catch (error) {
-      const failed: BackgroundBackupResult = { at: Date.now(), lastRunAt: previous.lastRunAt, failureCode: 'backup_auto_export_failed' }
+      const reason = (error as Error).message
+      const failureCode = reason === 'backup_auto_passphrase_unavailable' || reason === 'backup_auto_passphrase_changed' ?
+        reason : 'backup_auto_export_failed'
+      const failed: BackgroundBackupResult = { at: Date.now(), lastRunAt: previous.lastRunAt, failureCode }
       writeAppTextFile(resultPath, JSON.stringify(failed))
       throw error as Error
     }

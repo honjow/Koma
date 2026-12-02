@@ -119,7 +119,7 @@ class DeviceSyncRuntime {
 
   /** Capture saved connection drafts without reading any remote data or
    * bringing device identity, cursors, or uncommitted edits into a backup. */
-  async exportBackupCredentials(context: common.UIAbilityContext): Promise<WebDavBackupCredentials> {
+  async exportBackupCredentials(context: common.Context): Promise<WebDavBackupCredentials> {
     const storage = this.context?.filesDir === context.filesDir && this.storage !== undefined ?
       this.storage : new DeviceSyncStorage(context.filesDir)
     const state = storage.load()

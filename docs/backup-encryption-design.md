@@ -70,9 +70,17 @@ Rules:
 - The app must explain that Koma cannot recover a lost passphrase. There is no escrow, reset, or cloud recovery.
 - Passphrases must contain at least 8 characters.
 - Passphrases are never saved in preferences, RDB, backup files, artifacts, logs, crash reports, or analytics.
-- The passphrase value should remain only in memory long enough to derive the key and run encryption/decryption. Clear mutable buffers where the platform API allows it.
+- The one-time manual passphrase stays in memory for encryption or decryption. Clear mutable buffers where the platform API allows it.
 - Import asks for the passphrase only after detecting an encrypted envelope. Wrong passphrase, wrong file, and tampering should share a neutral user-facing failure category so the app does not reveal which part failed.
 - The restore confirmation stays separate from decryption. Successful decryption may show a preview, but the user must still explicitly confirm restore before data is written.
+
+## Automatic Backup Passphrase
+
+The automatic-backup section includes a separate passphrase dialog. Enabling encryption or changing the passphrase requires matching entries. The app stores one local Asset Store record accessible after the device's first unlock. The record's presence enables encryption. Removing it turns encryption off for future automatic backups. Existing backups keep their original passphrases.
+
+Foreground and scheduled jobs read this record at execution and recheck it before publication. An unreadable passphrase or a change during encoding cancels publication. The background template remains an ordinary settings snapshot and never includes this passphrase or the sensitive export section. Credential owners are read directly when the scheduled worker creates the encrypted file, and the sensitive section is kept in memory for encryption.
+
+Dedicated automatic names count toward automatic retention. Manually encrypted and renamed local backups remain protected.
 
 ## Import Preview Boundary
 
@@ -91,7 +99,7 @@ Encrypted envelope v1:
 
 ## Sensitive Configuration in Encrypted Exports
 
-Creating a new passphrase-encrypted backup in Koma or directly to a file adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
+Creating a new passphrase-encrypted backup, manually or through automatic backup, adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
 
 - Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii credentials and sidecar credentials.
 - Configured Komga, Kavita, WebDAV and OPDS connections include their associated saved credentials. Saved WebDAV sync connection drafts include their address, username and password.

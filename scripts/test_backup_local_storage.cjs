@@ -240,7 +240,7 @@ function load(overrides = {}) {
    hasKomaPublicContentStorage: context => context.publicExpected === true } : {}
  return evaluate('BackupLocalStorage', requireMock)
 }
-test('shared automatic retention keeps encrypted, custom-named, and unreadable backups', async t => {
+test('shared automatic retention rotates scheduled encrypted backups and protects manual and unreadable backups', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-rotation-'))
  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
  const write = async (name, at, encrypted) => fs.writeFileSync(path.join(root, name),
@@ -248,13 +248,14 @@ test('shared automatic retention keeps encrypted, custom-named, and unreadable b
  await write('koma-backup-1000.komabk', 1000, false)
  await write('koma-backup-2000.komabk', 2000, false)
  await write('koma-backup-100.komabk', 100, true)
+ await write('koma-auto-2100-2101.komabk', 2100, true)
  await write('keep-manually.komabk', 200, false)
  fs.writeFileSync(path.join(root, 'koma-backup-400.json'),
   JSON.stringify({ schemaVersion: 3, libraryStore: '{}', readingProgress: '{}' }))
  fs.writeFileSync(path.join(root, 'koma-backup-300.json'), '{"libraryStore":')
- assert.equal(await load().pruneLocalPlainBackups(root, 1), 2)
+ assert.equal(await load().pruneLocalBackupHistory(root, 1), 3)
  assert.deepEqual(fs.readdirSync(root).sort(),
-  ['keep-manually.komabk', 'koma-backup-100.komabk', 'koma-backup-2000.komabk', 'koma-backup-300.json'])
+  ['keep-manually.komabk', 'koma-auto-2100-2101.komabk', 'koma-backup-100.komabk', 'koma-backup-300.json'])
 })
 test('migrate preserves old backups, resolves conflicting names, and does not repeat deleted records', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-test-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -606,7 +607,7 @@ test('a confirmed restore runs between CBZ chapter writes without failing the ne
   await new Promise(resolve => { finishChapter = resolve })
   order.push('old chapter committed')
   return {}
- }, undefined, true)
+ }, true)
  await Promise.resolve()
  assert.deepEqual(order, ['old chapter started'])
  assert.throws(() => BackupRestoreActivity.beginRestore(), /backup_restore_busy/)
@@ -618,7 +619,7 @@ test('a confirmed restore runs between CBZ chapter writes without failing the ne
  const chapterTwo = OfflineDownloadRuntime.run('/downloads', 'old-work', 'two', async () => {
   order.push('next chapter committed')
   return {}
- }, undefined, true)
+ }, true)
  await Promise.resolve()
  assert.deepEqual(order, ['old chapter started', 'old chapter committed'])
  order.push('backup committed')
@@ -1018,7 +1019,7 @@ test('ordinary auto-backup restore keeps large legacy source and cover records o
  assert.deepEqual(fs.readdirSync(root), ['auto.komabk'])
 })
 
-test('background app-managed backup writes to public directory after migration', async t => {
+test('background app-managed backup writes an encrypted file and fails closed when the passphrase cannot be read', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-background-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
  const priv = path.join(root, 'private'), pub = path.join(root, 'public'); fs.mkdirSync(path.join(priv, 'backups'), { recursive: true }); fs.mkdirSync(pub)
  fs.writeFileSync(path.join(priv, 'backups', 'old.json'), 'legacy')
@@ -1027,6 +1028,9 @@ test('background app-managed backup writes to public directory after migration',
   libraryStore: '{"comics":[]}', readingProgress: '{"progress":[]}' }))
  const progress = '{"progress":[{"comicId":"work","pageIndex":3}]}'
  const indexed = indexedBackupFixture()
+ const passphrase = 'backup fixture passphrase'
+ let configuredPassphrase
+ let secureStoreUnavailable = false
  const fileIo = { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'), access: async p => fs.existsSync(p),
   readText: p => fs.promises.readFile(p, 'utf8'), mkdir: async (p, recursive) => fs.promises.mkdir(p, { recursive }), listFile: p => fs.promises.readdir(p), unlink: p => fs.promises.unlink(p) }
  const deps = {
@@ -1044,6 +1048,12 @@ test('background app-managed backup writes to public directory after migration',
   '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' }, './AutomationStateEpoch': { automationEpoch: () => ({ restoring: false, generation: 1 }), currentAutomationEpoch: () => true },
   './BackupAutomaticDirectory': { writeAutomaticBackupToDirectory: async () => { throw new Error('unexpected external destination') } },
   './BackupFileFormat': format, './BackupIndexedFile': indexed,
+  './BackupAutomaticEncryption': { async readAutomaticBackupPassphrase() {
+   if (secureStoreUnavailable) throw new Error('backup_auto_passphrase_unavailable')
+   return configuredPassphrase
+  } },
+  './BackupEncryptionService': { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION: 4 },
+  './BackupSensitiveData': { exportBackupSensitiveData: async () => ({ testToken: 'encrypted-fixture-token' }) },
   './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) }, './RemoteServerStore': { RemoteServerStore: class {} },
   '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
   './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
@@ -1051,13 +1061,57 @@ test('background app-managed backup writes to public directory after migration',
  }
  const exports = evaluate('BackgroundMaintenanceWorker', name => deps[name] || {})
  await exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false)
+ const defaultName = fs.readdirSync(path.join(pub, 'backups')).find(name => name.startsWith('koma-backup-'))
+ assert.equal((await indexed.readIndexedBackupReference(path.join(pub, 'backups', defaultName))).header.encrypted, false)
+ fs.unlinkSync(path.join(priv, 'result.json'))
+ configuredPassphrase = passphrase
+ await exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false)
  const names = fs.readdirSync(path.join(pub, 'backups'))
- assert.ok(names.includes('old.json')); const generated = names.find(name => name.startsWith('koma-backup-'))
+ assert.ok(names.includes('old.json')); const generated = names.find(name => name.startsWith('koma-auto-'))
  assert.ok(generated.endsWith('.komabk'))
  const reference = await indexed.readIndexedBackupReference(path.join(pub, 'backups', generated))
- const payload = await indexed.readIndexedBackupDocument(reference)
- assert.equal((await backupDoc.parseBackupDocumentJson(payload)).readingProgress, progress)
+ assert.equal(reference.header.encrypted, true)
+ const { reference: opened } = await indexed.readIndexedBackupPreview(reference, passphrase)
+ const payload = await indexed.readIndexedBackupDocument(opened)
+ const restored = await backupDoc.parseBackupDocumentJson(payload)
+ assert.equal(restored.readingProgress, progress)
+ assert.equal(restored.sensitiveData.testToken, 'encrypted-fixture-token')
+ assert(!fs.readFileSync(path.join(priv, 'snapshot.json'), 'utf8').includes('encrypted-fixture-token'))
  assert.deepEqual(fs.readdirSync(path.join(priv, 'backups')), [])
+ fs.unlinkSync(path.join(priv, 'result.json'))
+ secureStoreUnavailable = true
+ await assert.rejects(exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false), /backup_auto_passphrase_unavailable/)
+ assert.deepEqual(fs.readdirSync(path.join(pub, 'backups')), names)
+})
+
+test('automatic encryption configuration rotates one local Asset and distinguishes missing data from access failure', async () => {
+ const Tags = { ALIAS: 1, SECRET: 2, RETURN_TYPE: 3, ACCESSIBILITY: 4, CONFLICT_RESOLUTION: 5 }
+ let stored
+ let failure
+ const api = { Tag: Tags, ReturnType: { ALL: 1 }, Accessibility: { DEVICE_FIRST_UNLOCKED: 2 },
+  ConflictResolution: { OVERWRITE: 1 },
+  async query() {
+   if (failure) throw Object.assign(Error('fixture'), { code: failure })
+   if (!stored) throw Object.assign(Error('fixture'), { code: 24000002 })
+   return [stored]
+  },
+  async add(values) { assert.equal(values.get(Tags.ACCESSIBILITY), 2); stored = new Map(values) },
+  async remove() { stored = undefined },
+ }
+ const { readAutomaticBackupPassphrase, saveAutomaticBackupPassphrase } = evaluate('BackupAutomaticEncryption', name => ({
+  '@kit.AssetStoreKit': { asset: api }, '@kit.ArkTS': arkTS,
+  './BackupEncryptionService': { BACKUP_PASSPHRASE_MIN_LENGTH: 8 },
+ })[name])
+ assert.equal(await readAutomaticBackupPassphrase(), undefined)
+ await saveAutomaticBackupPassphrase('第一次設定測試口令 😺')
+ assert.equal(await readAutomaticBackupPassphrase(), '第一次設定測試口令 😺')
+ await saveAutomaticBackupPassphrase('新口令 fixture')
+ failure = 24000001
+ await assert.rejects(readAutomaticBackupPassphrase(), /backup_auto_passphrase_unavailable/)
+ failure = undefined
+ assert.equal(await readAutomaticBackupPassphrase(), '新口令 fixture')
+ await saveAutomaticBackupPassphrase()
+ assert.equal(await readAutomaticBackupPassphrase(), undefined)
 })
 test('automatic directory retains one mixed-format history and leaves other files alone', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-external-'))

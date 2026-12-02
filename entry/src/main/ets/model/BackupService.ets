@@ -91,7 +91,8 @@ import {
 } from './BackupEncryptionService'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
-import { ensureLocalBackupDirectory, pruneLocalPlainBackups, resolvedLocalBackupDirectory } from './BackupLocalStorage'
+import { automaticLocalBackupFileName, ensureLocalBackupDirectory, pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
+import { readAutomaticBackupPassphrase, saveAutomaticBackupPassphrase } from './BackupAutomaticEncryption'
 import { analyzeBackupFilePreviewTask, analyzeDecryptedBackupPreviewTask, BackupFilePreviewDetails,
   readLegacyBackupPreviewTask } from './BackupPreviewWorker'
 import {
@@ -508,6 +509,10 @@ export function backupAutomaticLastFailureText(preferencesValue: BackupAutomatic
   if (preferencesValue.lastFailureCode === 'backup_auto_followup_failed') {
     return AppStrings.get('backup_auto_local_saved_followup_failed')
   }
+  if (preferencesValue.lastFailureCode === 'backup_auto_passphrase_unavailable' ||
+    preferencesValue.lastFailureCode === 'backup_auto_passphrase_changed') {
+    return AppStrings.get(preferencesValue.lastFailureCode)
+  }
   return AppStrings.get('backup_auto_run_failed_message')
 }
 
@@ -818,6 +823,14 @@ export class BackupService {
     })
   }
 
+  async automaticEncryptionConfigured(): Promise<boolean> {
+    return await readAutomaticBackupPassphrase() !== undefined
+  }
+
+  async saveAutomaticEncryption(passphrase?: string): Promise<void> {
+    return await queueBackupPreferences(() => BackupRestoreActivity.runWrite(() => saveAutomaticBackupPassphrase(passphrase)))
+  }
+
   private async readAutomaticPreferences(): Promise<BackupAutomaticPreferences> {
     const store = await this.automaticPreferences()
     const enabled = await store.get(BACKUP_AUTOMATIC_ENABLED_KEY, DEFAULT_BACKUP_AUTOMATIC_PREFERENCES.enabled) as boolean
@@ -1031,7 +1044,7 @@ export class BackupService {
   async pruneLocalBackups(retentionCount: number): Promise<number> {
     const keepCount = normalizeBackupAutomaticRetentionCount(retentionCount)
     const directory = await ensureLocalBackupDirectory(this.context)
-    return pruneLocalPlainBackups(directory, keepCount)
+    return pruneLocalBackupHistory(directory, keepCount)
   }
 
   managementState(): BackupManagementState {
@@ -1865,15 +1878,20 @@ export class BackupService {
     let created: BackupLocalFileRecord | undefined = undefined
     let deletedCount = 0
     try {
-      created = await this.exportLocal()
+      const passphrase = await readAutomaticBackupPassphrase()
+      await ensureLocalBackupDirectory(this.context)
+      const backup = passphrase === undefined ? await this.encodePlainBackup() : await this.encodeEncryptedBackup(passphrase)
       // A settings edit during export must survive. Only the completion fields belong to this job.
       let warningCode: string | undefined = undefined
       const nextPreferences = await queueBackupPreferences(async (): Promise<BackupAutomaticPreferences> => {
         const current = await this.readAutomaticPreferences()
+        if (await readAutomaticBackupPassphrase() !== passphrase) throw new Error('backup_auto_passphrase_changed')
+        const name = automaticLocalBackupFileName(backup.preview.encrypted, now)
+        created = await this.writeLocalBackup(name, backup.bytes, backup.preview)
         if (current.directoryUri !== undefined && current.directoryUri.length > 0) {
           try {
             await writeAutomaticBackupToDirectory(current.directoryUri,
-              await readBackupBytes(this.localBackupPath(created!.fileName)), current.retentionCount, now)
+              backup.bytes, current.retentionCount, now)
           } catch (error) {
             // The local backup is already durable. An unavailable external copy is a warning,
             // not a failed export of the backup the user can see.
@@ -1921,9 +1939,12 @@ export class BackupService {
           warningCode: 'backup_auto_followup_failed',
         }
       }
+      const reason = (error as Error).message
+      const failureCode = reason === 'backup_auto_passphrase_unavailable' || reason === 'backup_auto_passphrase_changed' ?
+        reason : 'backup_auto_export_failed'
       const nextPreferences = await queueBackupPreferences(async (): Promise<BackupAutomaticPreferences> => {
         const current = await this.readAutomaticPreferences()
-        current.lastFailureCode = 'backup_auto_export_failed'
+        current.lastFailureCode = failureCode
         await this.persistAutomaticPreferences(current)
         return current
       })
@@ -1933,7 +1954,7 @@ export class BackupService {
         deletedCount: 0,
         preferences: nextPreferences,
         skippedReason: 'failed',
-        failureCode: 'backup_auto_export_failed',
+        failureCode,
       }
     }
   }

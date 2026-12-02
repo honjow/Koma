@@ -126,7 +126,7 @@ export class KomaTranslationSettings {
     return values
   }
 
-  static load(_context: common.UIAbilityContext): Promise<KomaTranslationSettingsSnapshot> {
+  static load(_context: common.Context): Promise<KomaTranslationSettingsSnapshot> {
     const task = KomaTranslationSettings.writes.then((): Promise<KomaTranslationSettingsSnapshot> =>
       KomaTranslationSettings.read())
     KomaTranslationSettings.writes = task.then((): void => {}, (): void => {})

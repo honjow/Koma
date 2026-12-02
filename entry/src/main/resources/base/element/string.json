@@ -1,5 +1,12 @@
 {
   "string": [
+    {"name": "backup_auto_encrypted_note", "value": "Scheduled backups use the saved passphrase to encrypt files."},
+    {"name": "backup_auto_encryption", "value": "Automatic backup encryption"},
+    {"name": "backup_auto_passphrase_help", "value": "Koma stores this passphrase securely on this device for scheduled backups. Keep the passphrase used for each existing backup."},
+    {"name": "backup_auto_passphrase_unavailable", "value": "Koma could not read the automatic backup passphrase. Unlock the device or set the passphrase again."},
+    {"name": "backup_auto_passphrase_changed", "value": "The automatic backup passphrase changed. Run the backup again."},
+    {"name": "backup_auto_passphrase_save_failed", "value": "Could not save the automatic backup passphrase. Try again."},
+    {"name": "backup_auto_passphrase_too_long", "value": "The automatic backup passphrase is too long."},
     { "name": "backup_saving_file", "value": "Saving backup…" },
     { "name": "backup_decrypting_file", "value": "Decrypting backup…" },
     { "name": "backup_renaming_file", "value": "Renaming backup…" },
@@ -113,7 +120,7 @@
     { "name": "backup_restore_preview", "value": "Restore preview" },
     { "name": "backup_creating_file", "value": "Creating backup…" },
     { "name": "backup_reading_file", "value": "Reading backup…" },
-    { "name": "backup_auto_retention_detail", "value": "Local cleanup counts unencrypted backups with their default file names. Encrypted and renamed backups are kept." },
+    { "name": "backup_auto_retention_detail", "value": "Local retention includes ordinary backups with default names and scheduled encrypted backups. Manual encrypted backups and renamed files are kept." },
     { "name": "backup_record_plain", "value": "Unencrypted" },
     { "name": "backup_record_encrypted", "value": "Encrypted" },
     { "name": "backup_local_records_note", "value": "Open a backup to preview and restore it, or export a copy from its menu." },
