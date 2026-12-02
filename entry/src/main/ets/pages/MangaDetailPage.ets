@@ -310,6 +310,9 @@ const DETAIL_TRACKING_RESULT_COVER_WIDTH: number = 60
 const DETAIL_TRACKING_RESULT_COVER_HEIGHT: number = 88
 
 const DETAIL_PANES_MIN_CONTENT_WIDTH: number = 700
+const DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH: number = 820
+const DETAIL_WIDE_PANES_MIN_CONTENT_WIDTH: number = 1000
+const DETAIL_WIDE_INFORMATION_WIDTH: number = 360
 const DETAIL_COVER_BACKDROP_OPACITY: number = 0.5
 const DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP: number = 4
 const DETAIL_COVER_BACKDROP_HEIGHT: string = '60%'
@@ -325,6 +328,18 @@ function initialDetailContentWidth(windowWidthVp: number): number {
   const width: number = Number.isFinite(windowWidthVp) && windowWidthVp > 0
     ? windowWidthVp : gridFallbackContainerWidth()
   return Math.max(0, width - 2 * ThemeConstants.SPACE_MD)
+}
+
+function detailInformationPaneWidth(contentWidth: number): Length {
+  if (contentWidth <= DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH) return '50%'
+  if (contentWidth >= DETAIL_WIDE_PANES_MIN_CONTENT_WIDTH) return DETAIL_WIDE_INFORMATION_WIDTH
+
+  // The split row fills the destination, including the insets excluded from
+  // contentWidth. Start at that same half width before returning to 360 vp.
+  const lastEqualWidth = DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH / 2 + ThemeConstants.SPACE_MD
+  const progress = (contentWidth - DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH) /
+    (DETAIL_WIDE_PANES_MIN_CONTENT_WIDTH - DETAIL_EQUAL_PANES_MAX_CONTENT_WIDTH)
+  return lastEqualWidth + (DETAIL_WIDE_INFORMATION_WIDTH - lastEqualWidth) * progress
 }
 
 @Builder
@@ -4863,8 +4878,7 @@ export struct MangaDetailPage {
           this.CoverBackdrop()
           this.InformationList(false)
         }
-        .width(Math.max(264, Math.min(360, this.detailContentWidth * 0.38,
-          this.detailContentWidth - 332)))
+        .width(detailInformationPaneWidth(this.detailContentWidth))
         .height('100%')
 
         Column() {

@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T11:47:38+08:00",
+  "updatedAt": "2026-12-02T12:02:24+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,26 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "DETAIL_NARROW_DUAL_PANE_WIDTH",
+      "number": 404,
+      "title": "作品详情窄双栏左右等宽",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户指出宽度较小时资料栏被压得太窄，要求能显示双栏的较窄窗口左右平分。",
+      "updatedAt": "2026-12-02T12:02:24+08:00",
+      "status": "197 已验证等宽和章节独立滚动",
+      "result": "详情窗口总宽 724 至 844 vp 时双栏平分。844 至 1024 vp 逐步回到宽窗左栏 360 vp 的规则。197 横屏同一作品的两栏由 1004／1716 px 变为各 1360 px，封面、继续阅读及章节操作正常显示。右侧滚动时左侧标题及章数位置保持，旋回竖屏恢复单栏。更宽窗口的公式及衔接边界已在本地执行检查。",
+      "evidence": [
+        ".hvigor/outputs/detail-pane-width-20261202/build.log",
+        ".hvigor/outputs/detail-pane-width-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260_to_portrait-1260x2720/baseline/landscape.json",
+        ".hvigor/outputs/detail-pane-width-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/candidate-layout/landscape-after.png",
+        ".hvigor/outputs/detail-pane-width-20261202/device197__ALN-AL80/not-applicable/landscape-2720x1260_to_portrait-1260x2720/chapter-scroll/run-metadata.json"
+      ]
+    },
     {
       "id": "RESUME_MINIBAR_TAB_COVER",
       "number": 403,
@@ -14930,6 +14950,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-narrow-dual-pane-device197-20261202",
+      "at": "2026-12-02T12:02:24+08:00",
+      "itemId": "DETAIL_NARROW_DUAL_PANE_WIDTH",
+      "kind": "verification",
+      "title": "197 对照作品详情窗宽和两栏边界",
+      "detail": "同一《坐擁星球》在 2720 px 横屏下两栏由 1004／1716 px 改为 1360／1360 px。右侧向下滚到第八章时左侧标题坐标保持，旋回竖屏仍显示同一段章节。签名构建及宽度边界检查通过。"
+    },
     {
       "id": "resume-minibar-tab-cover-device197-20261202",
       "at": "2026-12-02T11:47:38+08:00",
