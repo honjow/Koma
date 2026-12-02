@@ -292,6 +292,10 @@ class LibraryCategoryPane {
   @Trace factsRevision: number = 0
   @Trace offset: number = 0
   attached: boolean = false
+  listMode?: boolean = undefined
+  attachment: number = 0
+  restoring: boolean = false
+  restoreQueued: boolean = false
   load?: Promise<void> = undefined
   epoch: number = -1
 
@@ -793,6 +797,7 @@ export struct LibraryPage {
         scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
         comics: this.displayedComics, positions: this.displayedReadingProgress, deferredFacts: this.shelfFactsDeferred,
       })
+      this.restoreModernPaneScroll(pane)
       this.warmModernNeighbors()
     }
   }
@@ -877,7 +882,10 @@ export struct LibraryPage {
     try {
       const positions = this.readerSessionStore.shelfPositions(comics.map((comic: Comic): ComicId => comic.id))
       const ordered = this.shelfComicsForOptions(positions, this.currentListOptions(scope, sort.sortBy, sort.sortDirection))
+      // A returning page needs its real row heights at the saved position.
+      if (pane.restoring) pane.cardLimit = -1
       pane.present(this.projectShelfWorks(scope, ordered, positions, !needsReadingFacts, group))
+      this.restoreModernPaneScroll(pane)
     } finally {
       hiTraceMeter.finishTrace('KomaModernPublishCategory', comics.length)
     }
@@ -3436,7 +3444,57 @@ export struct LibraryPage {
     return showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
   }
 
+  private attachModernPaneList(pane: LibraryCategoryPane, listMode: boolean): void {
+    if (pane.listMode !== listMode || this.paneLocked(pane)) {
+      pane.offset = 0
+      pane.restoring = false
+    }
+    pane.listMode = listMode
+    pane.attachment++
+    pane.restoreQueued = false
+    pane.attached = true
+    this.restoreModernPaneScroll(pane)
+  }
+
+  private detachModernPaneList(pane: LibraryCategoryPane, listMode: boolean): void {
+    if (pane.listMode !== listMode) return
+    pane.attached = false
+    pane.restoreQueued = false
+    // The pager can discard a distant native List and its projection. Keep
+    // only the last body offset on the category until its next attachment.
+    pane.restoring = pane.offset > 0 && !this.paneLocked(pane)
+  }
+
+  private restoreModernPaneScroll(pane: LibraryCategoryPane): void {
+    if (!pane.attached || !pane.restoring || pane.restoreQueued || pane.projection === undefined) return
+    pane.restoreQueued = true
+    const attachment = pane.attachment
+    const isAttached = (): boolean => pane.attached && pane.attachment === attachment
+    const ui = this.getUIContext()
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      if (!isAttached()) return
+      const projection = pane.projection
+      if (projection === undefined) {
+        pane.restoreQueued = false
+        return
+      }
+      if (projection.comics.length > 0 && !this.paneLocked(pane)) {
+        pane.scroller.scrollTo({ xOffset: 0, yOffset: pane.offset, animation: false })
+      }
+      ui.postFrameCallback(new LibraryGridFrame((): void => {
+        if (!isAttached()) return
+        // Read the clamped offset after layout. Ignore the new List's initial
+        // scroll callbacks and rebase the header without simulating a swipe.
+        pane.offset = Math.max(0, pane.scroller.currentOffset().yOffset)
+        pane.restoring = false
+        pane.restoreQueued = false
+        if (pane === this.activeModernPane) this.modernHeader.setBodyOffset(pane.offset)
+      }))
+    }))
+  }
+
   private paneScrolled(pane: LibraryCategoryPane, offset: number, state: ScrollState): void {
+    if (!pane.attached || pane.restoring) return
     pane.offset = offset
     if (pane === this.activeModernPane) this.onModernScroll(state)
   }
@@ -3502,12 +3560,14 @@ export struct LibraryPage {
       .onActionUpdate((event: GestureEvent): void => { this.gridAdjustment.updatePinch(event.scale, this.getUIContext()) })
       .onActionEnd((): void => { this.gridAdjustment.endPinch(this.getUIContext()) })
       .onActionCancel((): void => { this.gridAdjustment.cancelPinch() }))
-    .onAttach((): void => { if (pane !== undefined) pane.attached = true })
-    .onDetach((): void => { if (pane !== undefined) pane.attached = false })
+    .onAttach((): void => { if (pane !== undefined) this.attachModernPaneList(pane, false) })
+    .onDetach((): void => { if (pane !== undefined) this.detachModernPaneList(pane, false) })
     .onScrollStart(() => { if (pane === undefined) this.coverGridScrolling = true })
     .onScrollStop(() => {
       if (pane === undefined) this.coverGridScrolling = false
-      else if (pane === this.activeModernPane) this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+      else if (pane === this.activeModernPane && !pane.restoring) {
+        this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+      }
     })
     .onDidScroll((_offset: number, state: ScrollState) => {
       if (pane !== undefined) this.paneScrolled(pane, pane.scroller.currentOffset().yOffset, state)
@@ -3941,9 +4001,14 @@ export struct LibraryPage {
   private ModernListPane(pane: LibraryCategoryPane) {
     SecondaryListScaffold({
       scroller: pane.scroller,
-      onListAttach: (): void => { pane.attached = true },
+      onListAttach: (): void => { this.attachModernPaneList(pane, true) },
+      onListDetach: (): void => { this.detachModernPaneList(pane, true) },
       onDidScroll: (offset: number, state: ScrollState): void => { this.paneScrolled(pane, offset, state) },
-      onScrollStop: (): void => { if (pane === this.activeModernPane) this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight) },
+      onScrollStop: (): void => {
+        if (pane === this.activeModernPane && !pane.restoring) {
+          this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+        }
+      },
       scrollEnabled: this.scrollEnabled,
       alwaysEnableEdgeSpring: false,
       reserveTitleBar: false,
@@ -4005,7 +4070,6 @@ export struct LibraryPage {
           }
           .width('100%').height('100%')
           .accessibilityLevel(pane === this.activeModernPane ? 'auto' : 'no-hide-descendants')
-          .onDisAppear((): void => { pane.attached = false })
         }, (pane: LibraryCategoryPane): string => pane.id)
       }
       .id('library-modern-category-pages')

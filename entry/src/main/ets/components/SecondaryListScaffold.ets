@@ -33,6 +33,7 @@ export struct SecondaryListScaffold {
   @Param surfaceColor: ResourceColor = ThemeConstants.BG_SUB
   @Event onVisibleContentChange?: (start: VisibleListContentInfo, end: VisibleListContentInfo) => void
   @Event onListAttach?: () => void
+  @Event onListDetach?: () => void
   @Event onReachEnd?: () => void
   @Event onScrollStart?: () => void
   @Event onScrollStop?: () => void
@@ -78,6 +79,7 @@ export struct SecondaryListScaffold {
         }
         .attributeModifier(this.deferPrefetch ? this.visibleRowsOnly : this.defaultList)
         .onAttach(() => { this.onListAttach?.() })
+        .onDetach(() => { this.onListDetach?.() })
         .scrollBar(BarState.Off)
         .width('100%')
         .height('100%')

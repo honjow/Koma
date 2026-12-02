@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T12:02:24+08:00",
+  "updatedAt": "2026-12-03T05:58:42+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -86,6 +86,33 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "MODERN_LIBRARY_CATEGORY_SCROLL_RESTORE",
+      "number": 424,
+      "title": "现代书架跨两个分类返回时丢失滚动位置",
+      "kind": "done",
+      "status": "已修复，201 网格与列表恢复到同一位置",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本对话用户询问跨过两页后滚动记录是否丢失，并要求优化。原始精确时刻未核实。",
+      "result": "跨两页后原生列表和作品投影会被释放。按分类 ID 保留本次会话的正文偏移，在列表重新挂载且投影可用后无动画恢复。201 从滚深的全部分类横滑到日漫、国漫，再原路返回或点击全部，网格和列表的前三张可见卡片均回到相同屏幕坐标。相邻分类往返也一致。",
+      "remaining": "",
+      "relatedItems": [
+        "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP"
+      ],
+      "evidence": [
+        ".hvigor/outputs/library-category-theme-fade-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-handoff/two-pages-recording/koma-201-two-pages.mp4",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/offset-comparison.json",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/grid-offset-checkpoints.jpg",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/list-offset-checkpoints.jpg",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-offset-recheck/grid-two-away-recording/koma-201-grid-two-away.mp4",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-offset-recheck/grid-tap-recording/koma-201-grid-tap.mp4",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-offset-recheck/list-two-away-recording/koma-201-list-two-away.mp4",
+        ".hvigor/outputs/library-category-scroll-restore-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-offset-recheck/list-tap-recording/koma-201-list-tap.mp4"
+      ],
+      "updatedAt": "2026-12-03T05:58:42+08:00"
+    },
+    {
       "id": "MODERN_LIBRARY_CATEGORY_SWIPE_OVERLAP",
       "number": 422,
       "title": "现代书架横滑回滚深分类时封面与页首重叠",
@@ -97,7 +124,7 @@
       "reportedAtSource": "本对话用户报告日漫滚深、横滑国漫、下拉展开续读后横滑回日漫出现重叠。原始精确时刻未核实。",
       "result": "日漫保存的滚动偏移吃掉了列表首部留白，横滑返回时内容进入已展开的共享页首。修复让已滚动分类的列表视口避开页首，随共享页首的滚动逐步归位。201 连续录屏确认网格与列表横滑回日漫时继续阅读卡和胶囊未被正文覆盖，慢推吸顶没有整片跳变且玻璃仍透出正文。横滑停稳后，仅在目标已滚过顶部留白且页首仍展开时使用原吸顶动画。滚深页边缘的封面向胶囊下缘逐步模糊、淡入背景，浅色带较短。201 网格已验证浅色与深色过渡。",
       "remaining": "",
-      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "LIBRARY_MODERN_LIST_TOP_CLIP"],
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT", "LIBRARY_MODERN_LIST_TOP_CLIP", "MODERN_LIBRARY_CATEGORY_SCROLL_RESTORE"],
       "evidence": [
         ".hvigor/outputs/library-category-overlap-20261203/horizontal-handoff-sequence.jpg",
         ".hvigor/outputs/library-category-overlap-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-handoff/baseline-recording/koma-197-shelf-handoff-baseline-20261203.mp4",
@@ -15490,6 +15517,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-library-category-scroll-restore-201-20261203",
+      "at": "2026-12-03T05:58:42+08:00",
+      "itemId": "MODERN_LIBRARY_CATEGORY_SCROLL_RESTORE",
+      "kind": "validation",
+      "title": "201 核对隔两页后网格和列表回到原位",
+      "detail": "签名包 fc757460ed29。相邻往返、隔两个分类横滑返回和点击胶囊直返，三张可见卡片的最大偏差均为 0 像素。首次录制的下拉动作触发刷新，刷新指示为整页增加 56vp 位移，正文在视口内的位置相同。按原横滑路径复测，录屏确认返回时接回原位置。设备原网格、日漫分类、10000ms 超时及休眠已恢复，保留候选包。",
+      "evidence": ".hvigor/outputs/library-category-scroll-restore-20261203/offset-comparison.json"
+    },
     {
       "id": "modern-library-category-gradient-blur-201-20261203",
       "at": "2026-12-03T05:15:28+08:00",
