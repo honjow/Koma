@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-02T11:02:30+08:00",
+  "updatedAt": "2026-12-02T11:47:38+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,27 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "RESUME_MINIBAR_TAB_COVER",
+      "number": 403,
+      "title": "切换主页标签时续读迷你栏封面闪回占位图",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 主页底栏",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户反馈切换底栏标签时迷你栏封面重载。",
+      "updatedAt": "2026-12-02T11:47:38+08:00",
+      "status": "197 已复现并对照验证",
+      "result": "根页面持有同一个 HdsTabs 迷你栏 ComponentContent。标签切换时继续使用已挂载的封面节点，续读作品和展开状态变化时更新内容。197 同一作品在书架、浏览、历史和设置之间切换六次，原包录到三次书本占位，复用节点后录到零次。正常展开、收起以及书架进入多选隐藏、退出后恢复均实机通过。",
+      "relatedItems": ["RESUME_MINIBAR_SETTING"],
+      "evidence": [
+        ".hvigor/outputs/minibar-tab-cover-20261202/build-reused-node.log",
+        ".hvigor/outputs/minibar-tab-cover-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline-export/KomaMiniBarBase20261202-cover-0.jpg",
+        ".hvigor/outputs/minibar-tab-cover-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/reused-node-expanded/KomaMiniBarReusedNode20261202.mp4",
+        ".hvigor/outputs/minibar-tab-cover-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/reused-node-interactions/run-metadata.json"
+      ]
+    },
     {
       "id": "SETTINGS_SOURCE_ROTATION_REFLOW",
       "number": 402,
@@ -14909,6 +14930,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "resume-minibar-tab-cover-device197-20261202",
+      "at": "2026-12-02T11:47:38+08:00",
+      "itemId": "RESUME_MINIBAR_TAB_COVER",
+      "kind": "verification",
+      "title": "197 对照切换主页标签时迷你栏封面",
+      "detail": "《坐擁星球》同样六次切页。原包 490 帧中三帧显示书本占位，稳定配置的试版仍有一帧。复用原生迷你栏内容节点的签名包 42297045ddecacb6 连续 501 帧未出现占位。展开、收起、进入书架多选和退出后恢复均已读回。"
+    },
     {
       "id": "settings-source-rotation-197-20261202",
       "at": "2026-12-02T11:02:30+08:00",

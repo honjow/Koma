@@ -9,6 +9,20 @@ const COVER_SIZE = 44
 // Match the space above and below the cover in the native MiniBar.
 const EXPANDED_COVER_LEFT_INSET = 6
 
+export interface ResumeMiniBarContentParams {
+  info?: ContinueReadingCardViewModel
+  expanded: boolean
+  onContinueReading: (comicId: ComicId) => void
+}
+
+@Builder
+export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
+  if (params.info !== undefined) {
+    LibraryResumeMiniBar({ info: params.info, expanded: params.expanded,
+      onContinueReading: params.onContinueReading })
+  }
+}
+
 @ComponentV2
 export struct LibraryResumeMiniBar {
   @Param @Require info: ContinueReadingCardViewModel

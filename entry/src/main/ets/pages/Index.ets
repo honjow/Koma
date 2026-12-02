@@ -87,7 +87,6 @@ import {
   HdsTabs,
   HdsTabsController,
   HdsTabsFloatingStyle,
-  HdsTabsMiniBar,
   HideMode,
   BottomBuilderShowType,
   ScrollEffectType,
@@ -105,7 +104,7 @@ import { SearchPage } from './SearchPage'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
-import { LibraryResumeMiniBar } from '../components/LibraryResumeMiniBar'
+import { buildResumeMiniBarContent, ResumeMiniBarContentParams } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, KomaModalScaffold, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
@@ -728,6 +727,7 @@ struct Index {
 
   private tabController: HdsTabsController = new HdsTabsController()
   @Local private resumeMiniBarExpanded: boolean = false
+  @Local private resumeMiniBarContent?: ComponentContent<ResumeMiniBarContentParams>
   private libraryScroller: ListScroller = new ListScroller()
   private rootTabScrollers: Scroller[] = [this.libraryScroller, new Scroller(), new Scroller(), new Scroller()]
   @Local private appearanceState: AppearanceState = connectAppearanceState()
@@ -1081,25 +1081,41 @@ struct Index {
       (this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
   }
 
-  private resumeMiniBarOptions(): HdsTabsMiniBar | undefined {
-    if (!this.canShowResumeMiniBar()) {
-      return undefined
-    }
-    // Let HdsTabs size the expanded slot for the current window.
+  @Computed
+  private get resumeMiniBarVisible(): boolean {
+    return this.displayedResumeMiniBarCard !== undefined
+  }
+
+  @Computed
+  private get displayedResumeMiniBarCard(): ContinueReadingCardViewModel | undefined {
+    return this.canShowResumeMiniBar() ? this.resumeMiniBarCard() : undefined
+  }
+
+  @Computed
+  private get rootTabsFloatingStyle(): HdsTabsFloatingStyle {
+    const content = this.resumeMiniBarContent
     return {
-      miniBarBuilder: (): void => { this.ResumeMiniBarContent() },
-      // Only style changes own the content state. An interrupted animation can
-      // report its old style after the user has switched the bar again.
-      onBarStyleChange: (style: HdsBarStyle): void => {
-        this.resumeMiniBarExpanded = style === HdsBarStyle.EXPAND
+      barBottomMargin: ThemeConstants.SPACE_XL,
+      adaptToHandedness: true,
+      // Pass the same mounted content through native tab transitions. A builder
+      // callback can recreate the Image when HDS attaches the slot again.
+      miniBar: content === undefined || !this.resumeMiniBarVisible ? undefined : {
+        miniBarBuilder: content,
+        // An interrupted animation can report its old style on completion.
+        onBarStyleChange: (style: HdsBarStyle): void => {
+          this.resumeMiniBarExpanded = style === HdsBarStyle.EXPAND
+        },
+      },
+      systemMaterialEffect: {
+        materialType: hdsMaterial.MaterialType.ADAPTIVE,
+        materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
       },
     }
   }
 
-  @Builder
-  private ResumeMiniBarContent() {
-    LibraryResumeMiniBar({
-      info: this.resumeMiniBarCard(),
+  private resumeMiniBarParams(): ResumeMiniBarContentParams {
+    return {
+      info: this.displayedResumeMiniBarCard,
       expanded: this.resumeMiniBarExpanded,
       onContinueReading: (comicId: ComicId): void => {
         if (this.resumeMiniBarExpanded && this.canShowResumeMiniBar() &&
@@ -1108,7 +1124,12 @@ struct Index {
           this.openLibraryContinueReading(comicId)
         }
       },
-    })
+    }
+  }
+
+  @Monitor('displayedResumeMiniBarCard', 'resumeMiniBarExpanded')
+  private updateResumeMiniBarContent(): void {
+    this.resumeMiniBarContent?.update(this.resumeMiniBarParams())
   }
 
   private queueReadingPresentation(comicIds?: string[]): void {
@@ -2593,6 +2614,8 @@ struct Index {
     // the explicit flush here as the boundary before publishing the snapshot
     // to the shelf, including future Reader close implementations.
     this.readingStatisticsRecorder.close()
+    this.resumeMiniBarContent?.dispose()
+    this.resumeMiniBarContent = undefined
     const committed = this.readerSessionPersistenceReady && this.readerSessionStore.flush()
     const sourceIncognito = this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) ||
       this.privateContinuationSession(this.readerSessionConfig.comicId)
@@ -4171,6 +4194,8 @@ struct Index {
   }
 
   aboutToAppear(): void {
+    this.resumeMiniBarContent = new ComponentContent<ResumeMiniBarContentParams>(this.getUIContext(),
+      wrapBuilder<[ResumeMiniBarContentParams]>(buildResumeMiniBarContent), this.resumeMiniBarParams())
     this.handleReaderLabLaunch()
     appReaderContinuation.attachSourceHandlers((): void => { this.handleSourceContinuedAway() })
     RouterHelper.setAppPathStack(this.appPathStack)
@@ -5921,15 +5946,7 @@ struct Index {
           .barMode(BarMode.Fixed)
           .scrollable(false)
           .animationDuration(0)
-          .barFloatingStyle({
-            barBottomMargin: ThemeConstants.SPACE_XL,
-            adaptToHandedness: true,
-            miniBar: this.resumeMiniBarOptions(),
-            systemMaterialEffect: {
-              materialType: hdsMaterial.MaterialType.ADAPTIVE,
-              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-            },
-          } as HdsTabsFloatingStyle)
+          .barFloatingStyle(this.rootTabsFloatingStyle)
           .onAppear(() => { this.applyBottomBarAutoHide() })
           .onTabBarClick((index: number) => {
             if (index < 0 || index >= this.tabIconBounceTriggers.length) return
