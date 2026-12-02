@@ -86,6 +86,29 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "number": 415,
+      "title": "键盘开启时书源搜索结果展开到半屏",
+      "kind": "bug",
+      "progressPhase": "completed",
+      "owner": "Koma 搜索与详情转场",
+      "reportedAt": null,
+      "reportedDate": "2026-12-02",
+      "reportedAtSource": "用户报告键盘开启时点书源搜索结果会展开到内容区，要求收键盘与卡片展开同步，并让预填搜索直接显示结果时保持失焦。",
+      "updatedAt": "2026-12-02T22:21:46+08:00",
+      "status": "197 逐帧核对两种转场同步起步、全屏进场及返场",
+      "result": "197 从 MangaDex 页内搜索 Yotsuba 并在键盘开启时点击结果。旧版按键盘避让后的 1661 像素高画面展开，最后跳到 2720 像素。最终候选先取得完整的 1260 × 2720 像素画面，详情在准备时暂缓获取焦点，卡片展开时发起系统收键盘。两种模式录到起步约一帧内，均连续到达窗口底边并返回同一结果。一镜到底在键盘关闭时进返场也已复测。作品作者入口直接显示预填搜索结果且失焦，手动打开空搜索仍出现键盘。候选包留在 197，改动在本地。",
+      "remainingActions": [],
+      "relatedItems": ["DETAIL_CREATOR_SEARCH_SHORTCUTS"],
+      "evidence": [
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-grid/baseline-ime-roundtrip",
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-grid/focused-destination-roundtrip",
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-expand/focused-destination-roundtrip",
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/prefilled-search/final-author/layout.json",
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/prefilled-search/final-manual-empty/layout.json"
+      ]
+    },
+    {
       "id": "LOCAL_PDF_NATIVE_RELEASE_FOLDERS",
       "number": 414,
       "title": "PDF 解析与渲染漏释放原生资源",
@@ -15127,6 +15150,27 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-search-ime-197-same-onset-20261202",
+      "at": "2026-12-02T22:21:46+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "197 复测卡片展开与系统收键盘一起起步",
+      "detail": "最终签名包 c1ad3f73 在 197 录到一镜到底和封面展开于相邻帧开始运动，封面展开首个可见卡片动作在录屏 0.520 秒，键盘在 0.537 秒开始下滑。两种均展开到全屏并返回 MangaDex 的原查询结果。已实测预填作者搜索失焦和手动空搜索弹键盘。",
+      "evidence": [
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-grid/focused-destination-roundtrip/onset-crops.jpg",
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-expand/focused-destination-roundtrip/onset-crops.jpg"
+      ]
+    },
+    {
+      "id": "source-search-ime-197-baseline-and-overlap-20261202",
+      "at": "2026-12-02T22:09:32+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "197 复现并消除详情半屏跳变，录到键盘先动",
+      "detail": "MangaDex 的 Yotsuba 同一结果，旧包使用 1661 像素高的被避让画面。中间候选在键盘背后量得完整 2720 像素，一镜到底和封面展开均连续转到窗口底边并返回同一结果。逐帧可见第一段键盘运动早于详情展开，继续对齐实际开始时间。",
+      "evidence": ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-grid/overlap-roundtrip/keyboard-and-card.jpg"
+    },
     {
       "id": "local-pdf-native-release-237-20261202",
       "at": "2026-12-02T21:34:11+08:00",

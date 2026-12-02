@@ -279,9 +279,10 @@ export class RouterHelper {
     if (existing !== undefined) {
       return existing
     }
-    const chrome = new SearchRouteChromeState()
     const query = param.query?.trim() ?? ''
-    if (query.length > 0 || param.librarySource !== undefined) {
+    const startsWithResults = query.length > 0 || param.librarySource !== undefined
+    const chrome = new SearchRouteChromeState(!startsWithResults)
+    if (startsWithResults) {
       chrome.updateQuery(query)
       chrome.submitQuery(query)
     }

@@ -105,6 +105,7 @@ export class MangaDetailTransitionState {
 
   @Trace eligible: boolean = false
   @Trace animationStarted: boolean = false
+  @Trace keyboardDismissalDeferred: boolean = false
   @Trace private shelfSnapshotPreparedForReturn: boolean = false
   @Trace phase: MangaDetailTransitionPhase = MangaDetailTransitionPhase.IDLE
   @Trace mode: string = MangaDetailTransitionMode.SEAMLESS
@@ -1073,6 +1074,7 @@ export class MangaDetailTransitionState {
     this.preparationToken = 0
     this.eligible = false
     this.animationStarted = false
+    this.keyboardDismissalDeferred = false
     this.sourceSurfaceScale = 1
     this.sourceSurfaceBrightness = 1
     this.phase = MangaDetailTransitionPhase.IDLE

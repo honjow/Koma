@@ -4713,6 +4713,8 @@ struct Index {
         }.width('100%').height('100%')
       }
       .titleBar(this.mangaDetailTitleBarOpts(param as MangaDetailRouteParam))
+      // A focusable destination makes Navigation close the keyboard before the custom animation.
+      .focusable(!this.ownsDetailTransition(param as MangaDetailRouteParam) || !this.detailTransition.keyboardDismissalDeferred)
       .hideTitleBar(this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.chromeVisible, false)
       .backgroundColor(this.ownsDetailTransition(param as MangaDetailRouteParam) ? Color.Transparent : ThemeConstants.BG_SUB)
       .scale({ x: this.ownsDetailTransition(param as MangaDetailRouteParam) && !this.detailTransition.isCoverExpand() ? this.detailTransition.scaleX : 1,

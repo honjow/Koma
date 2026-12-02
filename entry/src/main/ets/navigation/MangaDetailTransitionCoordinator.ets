@@ -1,8 +1,9 @@
 import { RouteName } from '../common/Constants'
 import { MangaDetailRouteParam, RouterHelper } from '../common/RouterHelper'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
+import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 import { image } from '@kit.ImageKit'
-import { FrameCallback, UIUtils, curves, display, window } from '@kit.ArkUI'
+import { FrameCallback, KeyboardAvoidMode, UIUtils, curves, display, window } from '@kit.ArkUI'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import {
@@ -144,6 +145,13 @@ export class MangaDetailTransitionCoordinator {
   private static opening: boolean = false
   private static openingPreparation: number = 0
   private static popPreparationToken: number = 0
+
+  private static dismissKeyboardForRoute(uiContext: UIContext, routeToken: number): void {
+    const transition = connectMangaDetailTransition()
+    if (!transition.owns(routeToken) || !transition.keyboardDismissalDeferred) return
+    UIUtils.applySync((): void => { transition.keyboardDismissalDeferred = false })
+    uiContext.getFocusController().clearFocus()
+  }
 
   private static screenCornerRadii(uiContext: UIContext): number | BorderRadiuses {
     try {
@@ -681,9 +689,17 @@ export class MangaDetailTransitionCoordinator {
       (stack?.getAllPathName().join('|') ?? '') === names &&
       (depth === 0 || stack?.getParamByIndex(depth - 1) === top)
     const current = (): boolean => owned() && sourceContextCurrent()
+    let previousKeyboardAvoidMode: KeyboardAvoidMode | undefined = undefined
+    const restoreKeyboardAvoidMode = (): void => {
+      if (previousKeyboardAvoidMode === undefined) return
+      const previousMode = previousKeyboardAvoidMode
+      previousKeyboardAvoidMode = undefined
+      uiContext.setKeyboardAvoidMode(previousMode)
+    }
     const abort = (): void => {
       if (owned()) transition.finishRouteContext()
       if (MangaDetailTransitionCoordinator.openingPreparation === preparation) MangaDetailTransitionCoordinator.opening = false
+      restoreKeyboardAvoidMode()
     }
     const frame = (): Promise<void> => new Promise<void>((resolve): void => {
       uiContext.postFrameCallback(new MangaDetailCaptureFrameCallback(resolve))
@@ -695,9 +711,14 @@ export class MangaDetailTransitionCoordinator {
     MangaDetailTransitionCoordinator.opening = true
     MangaDetailTransitionCoordinator.openingPreparation = preparation
     const captureTimeout = setTimeout((): void => {
+      if (dispatched) {
+        MangaDetailTransitionCoordinator.dismissKeyboardForRoute(uiContext, Number(galleryId))
+        restoreKeyboardAvoidMode()
+        return
+      }
       // A slow snapshot must not consume the user's valid tap. Return the card first, then
       // use ordinary navigation only while the same source and stack still own that tap.
-      const shouldNavigate: boolean = !dispatched && current()
+      const shouldNavigate: boolean = current()
       abort()
       if (shouldNavigate && sourceContextCurrent()) {
         dispatched = true
@@ -705,6 +726,18 @@ export class MangaDetailTransitionCoordinator {
       }
     }, 4500)
     try {
+      const safeArea = connectLayoutSafeArea()
+      if (safeArea.keyboardHeight > 0) {
+        // Lay out the full transition surface behind the still-visible keyboard.
+        // Its system animation can then run together with the card expansion.
+        previousKeyboardAvoidMode = uiContext.getKeyboardAvoidMode()
+        uiContext.setKeyboardAvoidMode(KeyboardAvoidMode.NONE)
+        do {
+          await frame()
+          if (!current()) { abort(); return }
+        } while (uiContext.px2vp(uiContext.getComponentUtils()
+          .getRectangleById(MANGA_DETAIL_ROOT_ID).size.height) + 0.5 < (safeArea.cutoutLayout?.window.height ?? 0))
+      }
       const rect = uiContext.getComponentUtils().getRectangleById(componentId)
       const root = uiContext.getComponentUtils().getRectangleById(MANGA_DETAIL_ROOT_ID)
       const rw = uiContext.px2vp(root.size.width), rh = uiContext.px2vp(root.size.height)
@@ -768,21 +801,35 @@ export class MangaDetailTransitionCoordinator {
       }
       hiTraceMeter.startTrace('KomaDetailRootSnapshot', preparation)
       try {
-        source = await uiContext.getComponentSnapshot().get(MANGA_DETAIL_ROOT_ID, { waitUntilRenderFinished: true })
+        const snapshot = uiContext.getComponentSnapshot()
+        do {
+          source = await snapshot.get(MANGA_DETAIL_ROOT_ID, { waitUntilRenderFinished: true })
+          // The first compositor snapshot can still contain the previously clipped surface.
+          if (previousKeyboardAvoidMode === undefined || !current() ||
+            Math.abs(source.getImageInfoSync().size.height - root.size.height) <= 1) break
+          source.release().catch(() => {})
+          source = undefined
+          await frame()
+        } while (current())
       } finally {
         hiTraceMeter.finishTrace('KomaDetailRootSnapshot', preparation)
       }
-      if (!current()) { abort(); return }
+      if (!current() || source === undefined) { abort(); return }
+      const deferKeyboardDismissal = previousKeyboardAvoidMode !== undefined && safeArea.keyboardHeight > 0
       // ArkUI V2 marks dirty in a microtask. Commit the actual collapsed surface before routing,
       // then commit each animation target inside its animateTo scope (official API22 applySync).
       UIUtils.applySync((): void => {
         transition.prepare(galleryId, Math.max(0.08, Math.min(1, w / rw)), Math.max(0.08, Math.min(1, h / rh)),
           x + w / 2 - rw / 2, y + h / 2 - rh / 2, rw, rh, source!)
+        transition.keyboardDismissalDeferred = deferKeyboardDismissal
       })
       source = undefined
-      clearTimeout(captureTimeout)
       if (!current()) { abort(); return }
-      MangaDetailTransitionCoordinator.opening = false
+      const token = transition.routeToken
+      if (!deferKeyboardDismissal) {
+        clearTimeout(captureTimeout)
+        MangaDetailTransitionCoordinator.opening = false
+      }
       dispatched = true
       hiTraceMeter.startTrace('KomaDetailDispatchOpen', preparation)
       try {
@@ -790,10 +837,14 @@ export class MangaDetailTransitionCoordinator {
       } finally {
         hiTraceMeter.finishTrace('KomaDetailDispatchOpen', preparation)
       }
-      const token = transition.routeToken
       setTimeout((): void => {
         if (transition.routeToken === token && transition.pendingToken() !== undefined) transition.finishRouteContext()
       }, 4500)
+      // Keep the transition viewport full-sized until the system releases the logical inset.
+      while (previousKeyboardAvoidMode !== undefined && transition.owns(token) &&
+        (transition.keyboardDismissalDeferred || safeArea.keyboardHeight > 0)) {
+        await frame()
+      }
     } catch (error) {
       const shouldNavigate = current()
       abort()
@@ -804,6 +855,7 @@ export class MangaDetailTransitionCoordinator {
       }
     } finally {
       clearTimeout(captureTimeout)
+      restoreKeyboardAvoidMode()
       card?.release().catch(() => {})
       cover?.release().catch(() => {})
       source?.release().catch(() => {})
@@ -954,7 +1006,10 @@ export class MangaDetailTransitionCoordinator {
           }
           if (!layoutReady) {
             mangaDetailEntryPerformance.cancel(routeToken)
-            if (current()) transition.finishRouteContext()
+            if (current()) {
+              MangaDetailTransitionCoordinator.dismissKeyboardForRoute(uiContext, routeToken)
+              transition.finishRouteContext()
+            }
             finishProxy()
             return
           }
@@ -976,6 +1031,7 @@ export class MangaDetailTransitionCoordinator {
           // Otherwise ArkUI gives the removed If node an implicit exit across the whole flight.
           UIUtils.applySync((): void => { transition.animationStarted = true })
           mangaDetailEntryPerformance.animationStarted(routeToken, transition.mode)
+          MangaDetailTransitionCoordinator.dismissKeyboardForRoute(uiContext, routeToken)
           uiContext.animateTo({
             duration: MANGA_DETAIL_OPEN_DURATION_MS,
             curve: MANGA_DETAIL_OPEN_CURVE,
