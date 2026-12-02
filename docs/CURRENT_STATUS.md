@@ -86,24 +86,25 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
-      "id": "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE",
-      "number": 398,
-      "title": "自动备份口令入口与存储说明动画",
+      "id": "BACKUP_EXPORT_UI_RESPONSIVENESS",
+      "number": 400,
+      "title": "创建备份卡住加载动画与阅读期间的自动备份",
       "kind": "open",
       "owner": "Koma 备份",
       "reportedAt": null,
       "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户找不到自动备份加密口令的设置入口，并报告格式与存储说明直接跳显隐。",
-      "updatedAt": "2026-12-02T04:16:12+08:00",
-      "status": "237 已核对口令设置持久化、关闭和说明显隐动画，后台写入已在主机验证",
-      "result": "自动备份分组提供独立的加密设置，口令保存至本机 Asset Store。237 核对键盘打开时两个输入框和保存按钮同屏，保存后重新打开页面仍为开启，清除临时口令后显示关闭。真机连续录像可见说明内容展开淡入和收起淡出的中间帧。主机验证后台产出的加密文件可用测试口令解开，口令不可访问时终止写入。237 已恢复 10000 ms 超时和休眠并释租，保留同签验证包。",
-      "remainingActions": ["在隔离数据上验证由系统在真机触发的加密自动备份。"],
-      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "ENCRYPTED_BACKUP_SENSITIVE_DATA"],
+      "reportedAtSource": "用户询问新版能否在旧应用恢复，并报告创建备份的加载动画反复停住，担心到期自动备份打断阅读。",
+      "updatedAt": "2026-12-02T04:44:03+08:00",
+      "status": "237 已对照同一书库创建普通备份，读取旧客户端兼容边界已核对",
+      "result": "普通数据仍是 v3，分区文件头为 v2。用 1.7.0 的实际读取函数验证其拒绝普通和加密的 v2 文件头。整库、进度、下载队列和书源列表由低优先级工作线程在只读 RDB 快照中读取，之后在同一线程处理附件、压缩和加密。前台补做避开阅读和进出阅读器，退出后复查；系统调度进入前台时跳过。237 两次新建均显示为 29 MB。同一段录屏内，加载指示最长更新间隔约 1608 ms 降至 51 ms。候选恢复预览读出 107 个书架项目和 514 条阅读进度。仅删除本轮两份手动测试记录，保留原计划生成的备份。原 10000 ms 超时和休眠已读回，设备已释租。",
+      "remainingActions": ["在隔离设备数据上复测计划到期时从阅读器退回后的前台补做，以及系统后台实际触发。"],
+      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE"],
       "evidence": [
-        ".hvigor/outputs/backup-auto-encryption-20261202/final-regression.log",
-        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reopen-automatic-encryption/run-metadata.json",
-        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/storage-disclosure/recording-manifest.json",
-        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-device/run-metadata.json"
+        ".hvigor/outputs/backup-export-thread-20261202/compatibility.log",
+        ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json",
+        ".hvigor/outputs/backup-export-thread-20261202/final-regression.log",
+        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/final-create-preview/run-metadata.json",
+        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/cleanup-and-restore/run-metadata.json"
       ]
     },
     {
@@ -124,25 +125,24 @@
       "evidence": ["scripts/test_local_import_multichapter.cjs", ".hvigor/outputs/archive-multiselect-20261202/local-tests.log", ".hvigor/outputs/archive-multiselect-20261202/build-final.log", ".hvigor/outputs/archive-multiselect-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/summary.json"]
     },
     {
-      "id": "BACKUP_EXPORT_UI_RESPONSIVENESS",
-      "number": 400,
-      "title": "创建备份卡住加载动画与阅读期间的自动备份",
+      "id": "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE",
+      "number": 398,
+      "title": "自动备份口令入口与存储说明动画",
       "kind": "open",
       "owner": "Koma 备份",
       "reportedAt": null,
       "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户询问新版能否在旧应用恢复，并报告创建备份的加载动画反复停住，担心到期自动备份打断阅读。",
-      "updatedAt": "2026-12-02T04:44:03+08:00",
-      "status": "237 已对照同一书库创建普通备份，读取旧客户端兼容边界已核对",
-      "result": "普通数据仍是 v3，分区文件头为 v2。用 1.7.0 的实际读取函数验证其拒绝普通和加密的 v2 文件头。整库、进度、下载队列和书源列表由低优先级工作线程在只读 RDB 快照中读取，之后在同一线程处理附件、压缩和加密。前台补做避开阅读和进出阅读器，退出后复查；系统调度进入前台时跳过。237 两次新建均显示为 29 MB。同一段录屏内，加载指示最长更新间隔约 1608 ms 降至 51 ms。候选恢复预览读出 107 个书架项目和 514 条阅读进度。仅删除本轮两份手动测试记录，保留原计划生成的备份。原 10000 ms 超时和休眠已读回，设备已释租。",
-      "remainingActions": ["在隔离设备数据上复测计划到期时从阅读器退回后的前台补做，以及系统后台实际触发。"],
-      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "BACKUP_AUTOMATIC_ENCRYPTION_AND_STORAGE_DISCLOSURE"],
+      "reportedAtSource": "用户找不到自动备份加密口令的设置入口，并报告格式与存储说明直接跳显隐。",
+      "updatedAt": "2026-12-02T04:16:12+08:00",
+      "status": "237 已核对口令设置持久化、关闭和说明显隐动画，后台写入已在主机验证",
+      "result": "自动备份分组提供独立的加密设置，口令保存至本机 Asset Store。237 核对键盘打开时两个输入框和保存按钮同屏，保存后重新打开页面仍为开启，清除临时口令后显示关闭。真机连续录像可见说明内容展开淡入和收起淡出的中间帧。主机验证后台产出的加密文件可用测试口令解开，口令不可访问时终止写入。237 已恢复 10000 ms 超时和休眠并释租，保留同签验证包。",
+      "remainingActions": ["在隔离数据上验证由系统在真机触发的加密自动备份。"],
+      "relatedItems": ["BACKUP_INDEXED_CONTAINER", "ENCRYPTED_BACKUP_SENSITIVE_DATA"],
       "evidence": [
-        ".hvigor/outputs/backup-export-thread-20261202/compatibility.log",
-        ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json",
-        ".hvigor/outputs/backup-export-thread-20261202/final-regression.log",
-        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/final-create-preview/run-metadata.json",
-        ".hvigor/outputs/backup-export-thread-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/cleanup-and-restore/run-metadata.json"
+        ".hvigor/outputs/backup-auto-encryption-20261202/final-regression.log",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/reopen-automatic-encryption/run-metadata.json",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/storage-disclosure/recording-manifest.json",
+        ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-device/run-metadata.json"
       ]
     },
     {
@@ -615,7 +615,8 @@
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-cover-reorder/return-frames.jpg",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-final-multi-select-selection.png",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-expanded-wide.json",
-        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json"
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
+        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
       "updatedAt": "2026-12-01T16:25:22+08:00"
     },
@@ -666,11 +667,11 @@
       "title": "现代书架网格惯性滚动掉帧",
       "priority": "用户正在复测",
       "kind": "active",
-      "status": "197 单层对照已确认胶囊模糊材质参与掉帧，继续定位",
+      "status": "197 已分离阴影和卡片缓存开销，共享模糊待确认",
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户反馈现代模式网格滚动比简洁模式卡很多，要求按国漫、日漫分别连续向上甩动。",
       "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。",
-      "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。再用同源码同签名诊断包走国漫、日漫各五次上甩，对照为 213/1335，只关胶囊模糊材质为 71/1468，只关标题渐变模糊为 227/1314。逐层快照和连续画面确认两臂独立生效。胶囊整层的影响已证实，只关标题未见改善，仍需查找保留现有材质、颜色、阴影与渐隐的办法。两臂均已撤回，197 已恢复原包、现代全部顶部和原电源设置。分类切换和内屏旋转另记。",
+      "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。第一轮只关胶囊模糊材质或只关标题渐变模糊，跨周期的提交间隔是 213/1335、71/1468、227/1314。第二轮四组候选同用国漫和日漫各五次上甩，取全组共同持续时间内的真实送显。原效果 241 次跨周期，仅关胶囊原生阴影 205 次，淡入期间暂停整卡缓存 231 次，仅缓存标题渐变 474 次，空闲时预缓存三行 277 次。淡入候选减少了整卡重填，但整体改善有限，三种缓存改法均已撤回。197 已回到原包、现代全部顶部和原超时。共享实时模糊可进一步减少逐枚绘制，高光、阴影和反色可能受影响，待用户允许后用临时包对照。分类切换和内屏旋转另记。",
       "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
       "evidence": [
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-trace-ab-summary.json",
@@ -684,9 +685,16 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-ab-comparison.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-ab-headers.jpg",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-material-layer-breakdown.txt",
-        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-restored-original/run-metadata.json"
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-restored-original/run-metadata.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-197-ab.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-control-video/koma-197-shelf-shadow-control-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-off-video/koma-197-shelf-shadow-off-video.mp4",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-197-shadow-and-cache-compared.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-grid-cache-motion-compare.jpg",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-grid-cache-completion-alignment.txt",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-restored-original/run-metadata.json"
       ],
-      "updatedAt": "2026-11-30T06:13:32+08:00"
+      "updatedAt": "2026-11-30T06:58:31+08:00"
     },
     {
       "id": "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH",
@@ -14884,6 +14892,24 @@
       ]
     },
     {
+      "id": "local-archive-multiselect-device-237-20261202",
+      "at": "2026-12-02T04:53:05+08:00",
+      "itemId": "LOCAL_ARCHIVE_MULTISELECT_20261202",
+      "kind": "validation",
+      "title": "237 验证一批混选 PDF、损坏文件和 CBZ",
+      "detail": "书架更多→导入→漫画归档→系统下载列表显示选中 3/100。一次确认后成功入库两本，损坏的 PDF 计一次失败。冷启动两本仍在，CBZ 详情封面及正文实显。书架搜索卡片使用既有原生图片入口，CBZ 的内部归档页 URI 仍显示占位。导入页的独立路由未发现可达普通入口，仅核对调用与编译。清理测试书、三份输入文件及本轮阅读历史和搜索记录，恢复原备份页面、休眠和超时，已释租。保留同工作区开发签名候选，包内含并行备份改动。",
+      "evidence": ".hvigor/outputs/archive-multiselect-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/summary.json"
+    },
+    {
+      "id": "backup-export-ui-responsiveness-237-20261202",
+      "at": "2026-12-02T04:44:03+08:00",
+      "itemId": "BACKUP_EXPORT_UI_RESPONSIVENESS",
+      "kind": "verification",
+      "title": "237 对照创建普通备份时的加载动画",
+      "detail": "两次均从备份与恢复的创建入口保存至 Koma 内，产物均为 29 MB。比较录屏中加载指示已显示的 0.5 至 8 秒，最长更新间隔 1608 ms 降至 51 ms。最终候选完成写入且可打开预览，书架和进度数量与当前库一致。主机回放确认到期检查时已进入阅读会延后，退出后能重新通过检查。系统计划未在候选上真机触发。",
+      "evidence": ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json"
+    },
+    {
       "id": "tracker-bangumi-registered-callback-199-20261202",
       "at": "2026-12-02T04:20:02+08:00",
       "itemId": "TRACKER_BROWSER_FIRST_ATTEMPT",
@@ -14907,24 +14933,6 @@
       "title": "237 验证自动备份口令设置与存储说明动画",
       "detail": "从设置进入备份与恢复，自动备份加密默认关闭。键盘打开时可以完成两次输入并保存。重新打开设置页读回开启状态与加密说明，关闭并保存后读回关闭。连续录像观察到存储说明淡入和淡出的中间帧。设备原超时与休眠已恢复，租约已释放。主机已用真实加密文件验证后台写入和解锁，尚未在真机等待系统计划触发。",
       "evidence": ".hvigor/outputs/backup-auto-encryption-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/storage-disclosure/recording-manifest.json"
-    },
-    {
-      "id": "local-archive-multiselect-device-237-20261202",
-      "at": "2026-12-02T04:53:05+08:00",
-      "itemId": "LOCAL_ARCHIVE_MULTISELECT_20261202",
-      "kind": "validation",
-      "title": "237 验证一批混选 PDF、损坏文件和 CBZ",
-      "detail": "书架更多→导入→漫画归档→系统下载列表显示选中 3/100。一次确认后成功入库两本，损坏的 PDF 计一次失败。冷启动两本仍在，CBZ 详情封面及正文实显。书架搜索卡片使用既有原生图片入口，CBZ 的内部归档页 URI 仍显示占位。导入页的独立路由未发现可达普通入口，仅核对调用与编译。清理测试书、三份输入文件及本轮阅读历史和搜索记录，恢复原备份页面、休眠和超时，已释租。保留同工作区开发签名候选，包内含并行备份改动。",
-      "evidence": ".hvigor/outputs/archive-multiselect-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/summary.json"
-    },
-    {
-      "id": "backup-export-ui-responsiveness-237-20261202",
-      "at": "2026-12-02T04:44:03+08:00",
-      "itemId": "BACKUP_EXPORT_UI_RESPONSIVENESS",
-      "kind": "verification",
-      "title": "237 对照创建普通备份时的加载动画",
-      "detail": "两次均从备份与恢复的创建入口保存至 Koma 内，产物均为 29 MB。比较录屏中加载指示已显示的 0.5 至 8 秒，最长更新间隔 1608 ms 降至 51 ms。最终候选完成写入且可打开预览，书架和进度数量与当前库一致。主机回放确认到期检查时已进入阅读会延后，退出后能重新通过检查。系统计划未在候选上真机触发。",
-      "evidence": ".hvigor/outputs/backup-export-thread-20261202/spinner-comparison.json"
     },
     {
       "id": "detail-chapter-skeleton-layout-201-20261202",
@@ -15634,6 +15642,19 @@
       ]
     },
     {
+      "id": "modern-library-197-shadow-and-cover-cache",
+      "at": "2026-11-30T06:58:31+08:00",
+      "itemId": "LIBRARY_MODERN_SCROLL_JANK",
+      "kind": "diagnosis",
+      "title": "197 实测阴影单项和三种封面缓存策略",
+      "detail": "按相同国漫、日漫各五次上甩取各次等长运动窗口。原效果 241 次送显跨周期，仅关原生阴影 205 次，淡入期间暂停整卡缓存 231 次，仅缓存标题渐变 474 次，预缓存从一行最多扩到三行 277 次。日漫末次的同一 500ms 中，暂停淡入整卡缓存的重填从 219 次降到 14 次，末段仍掉帧。取证后源码撤回临时配置，197 回装 b8ac55d45544，读回原模糊、全部顶部及原超时，租约释放。下一步的共享模糊会影响材质细节，需确认。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-197-shadow-and-cache-compared.json",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-grid-cache-motion-compare.jpg",
+        ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-restored-original/run-metadata.json"
+      ]
+    },
+    {
       "id": "modern-library-card-initial-alignment-reported",
       "at": "2026-11-30T06:15:20+08:00",
       "itemId": "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT",
@@ -15741,6 +15762,18 @@
       ]
     },
     {
+      "id": "library-modern-and-category-badge-defaults-20261130",
+      "at": "2026-11-30T12:10:39.953046+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "validation",
+      "title": "197 核对现代模式及书架分类徽标",
+      "detail": "用户改定默认现代模式并关闭书架分类徽标。生产偏好读取路径核对缺省值及已保存的简洁模式、开启徽标和紧凑网格。197 签名候选普通书架显示现代布局，设置中的「书架分类徽标」可见且为关闭。保留此前分类切换、滚动及旋转各项验收边界。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png",
+        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/run-metadata.json"
+      ]
+    },
+    {
       "id": "library-performance-and-native-tablet-menu-restoration",
       "at": "2026-11-30T04:57:00+08:00",
       "itemId": "LIBRARY_MODERN_LAYOUT",
@@ -15837,18 +15870,6 @@
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-far.json",
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-search.json",
         ".hvigor/outputs/user-flow-audit/appgallery-games-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/native-fade-aligned-exit.json"
-      ]
-    },
-    {
-      "id": "library-modern-and-category-badge-defaults-20261130",
-      "at": "2026-11-30T12:10:39.953046+08:00",
-      "itemId": "LIBRARY_MODERN_LAYOUT",
-      "kind": "validation",
-      "title": "197 核对现代模式及书架分类徽标",
-      "detail": "用户改定默认现代模式并关闭书架分类徽标。生产偏好读取路径核对缺省值及已保存的简洁模式、开启徽标和紧凑网格。197 签名候选普通书架显示现代布局，设置中的「书架分类徽标」可见且为关闭。保留此前分类切换、滚动及旋转各项验收边界。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png",
-        ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/run-metadata.json"
       ]
     },
     {
