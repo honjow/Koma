@@ -1,5 +1,6 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
-import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID } from '../navigation/MangaDetailTransitionCoordinator'
+import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID,
+  MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
@@ -2615,8 +2616,6 @@ struct Index {
     // the explicit flush here as the boundary before publishing the snapshot
     // to the shelf, including future Reader close implementations.
     this.readingStatisticsRecorder.close()
-    this.resumeMiniBarContent?.dispose()
-    this.resumeMiniBarContent = undefined
     const committed = this.readerSessionPersistenceReady && this.readerSessionStore.flush()
     const sourceIncognito = this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) ||
       this.privateContinuationSession(this.readerSessionConfig.comicId)
@@ -3266,7 +3265,7 @@ struct Index {
       .then((): void => { this.refreshLibraryUpdateBadge(context) }).catch((): void => {})
   }
 
-  private openLibraryMangaDetail(comicId: ComicId, newInstance: boolean = false): void {
+  private openLibraryMangaDetail(comicId: ComicId, newInstance: boolean = false, transitionToken?: number): void {
     if (!this.canOpenLibraryComic(comicId)) return
     // Existing search rows can still refer to the imported ID after a
     // successful link has replaced the corresponding shelf entry.
@@ -3294,6 +3293,7 @@ struct Index {
         },
       }
       : { mangaId: comic.id }
+    params.transitionToken = transitionToken
     RouterHelper.pushMangaDetail(params, newInstance)
   }
 
@@ -3632,6 +3632,20 @@ struct Index {
     } catch (_) {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('migration_preferences_load_failed') }))
     } finally { this.migrationOpening = false }
+  }
+
+  private removeMigratedDetail(replacementId?: ComicId): number | undefined {
+    const removed = this.appPathStack.pop(false)
+    if (removed?.name !== RouteName.MANGA_DETAIL) return undefined
+    const token = (removed.param as MangaDetailRouteParam).transitionToken
+    if (token !== undefined && replacementId !== undefined && this.selectedTab === TabIndex.LIBRARY &&
+      this.appPathStack.size() === 0 && this.canOpenLibraryComic(replacementId) &&
+      this.libraryStore.getComicSummary(replacementId) !== undefined) {
+      const returnToken = MangaDetailTransitionCoordinator.prepareShelfReplacementReturn(token, replacementId)
+      if (returnToken !== undefined) return returnToken
+    }
+    this.detailTransition.discardRouteContext(token)
+    return undefined
   }
 
   private openSettingsPane(pane: SettingsPaneKey, rowKey?: string, fromHome: boolean = false, stack: NavPathStack = this.appPathStack): void {
@@ -4180,6 +4194,9 @@ struct Index {
     this.readingConflictHold?.()
     this.readingConflictHold = undefined
     this.readingStatisticsRecorder.close()
+    // HdsTabs owns the MiniBar through reader and detail navigation.
+    this.resumeMiniBarContent?.dispose()
+    this.resumeMiniBarContent = undefined
     if (this.catalogHeaderActions !== undefined && !this.catalogHeaderActions.isDisposed()) this.catalogHeaderActions.dispose()
     this.catalogHeaderActions = undefined
     this.catalogSearchContents.forEach((content: ComponentContent<SourceCatalogPageChrome>): void => {
@@ -4776,16 +4793,16 @@ struct Index {
               const resumeFromRoot = !fromDetail && this.appPathStack.getAllPathName().length === 1
               if (resumeFromRoot) this.pendingMihonResume = route.comicIds[0]
               this.appPathStack.pop(false)
-              if (fromDetail) this.appPathStack.pop(false)
+              if (fromDetail) this.removeMigratedDetail()
               if (!resumeFromRoot) void this.openMihonImportedWork(route.comicIds[0], false)
               return
             }
             this.appPathStack.pop(false)
             if (fromDetail && ids.length === 1) {
-              this.appPathStack.pop(false)
+              const returnToken = this.removeMigratedDetail(ids[0])
               // NavPathStack otherwise reuses the just-popped same-name detail,
               // retaining the old source's component state after the migration.
-              this.openLibraryMangaDetail(ids[0], true)
+              this.openLibraryMangaDetail(ids[0], true, returnToken)
             }
           },
         })
@@ -5951,6 +5968,7 @@ struct Index {
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.SETTINGS), TabIndex.SETTINGS))
           }
+          .id(MANGA_DETAIL_ROOT_TABS_ID)
           .visibility(this.reuseShelfSnapshotDuringDetailReturn() ? Visibility.Hidden : Visibility.Visible)
           .barOverlap(true)
           .barPosition(BarPosition.End)

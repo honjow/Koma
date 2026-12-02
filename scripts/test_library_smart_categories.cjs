@@ -131,10 +131,14 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  assert.deepEqual(ids(), ['b', 'a'])
 })
 
-test('a modern shelf return reorders by the saved position before refreshing chapter statistics', () => {
+test('a modern shelf return reorders by the saved position and finds the replacement before refreshing chapter statistics', () => {
  const { compareShelfTime } = load('model/LibraryStore')
- const Shelf = shelfSubject(['applyWorkReadingChange'], { compareShelfTime })
+ const { MangaDetailTransitionState, MangaDetailTransitionPhase, MangaDetailReturnLayout } =
+  load('state/MangaDetailTransitionState')
+ const Shelf = shelfSubject(['applyWorkReadingChange', 'prepareDetailReturnLayout'],
+  { compareShelfTime, MangaDetailReturnLayout })
  const shelf = new Shelf(), first = book('first'), returning = book('returning')
+ const transition = new MangaDetailTransitionState()
  const latest = { comicId: returning.id, updatedAt: 30 }
  const queued = []
  Object.assign(shelf, {
@@ -145,14 +149,26 @@ test('a modern shelf return reorders by the saved position before refreshing cha
   displayedComics: [first, returning], displayedRevision: 4,
   displayedReadingProgress: new Map([[first.id, { updatedAt: 20 }], [returning.id, { updatedAt: 10 }]]),
   shelfFactsDeferred: true, shelfFactsSeen: new Set([returning.id]),
+  active: true, viewMode: 'grid', layoutMode: 'modern', detailTransition: transition,
+  currentLibraryScroller: () => ({ getItemRectInGroup: () => ({ height: 120 }) }),
+  detailCardId: (mode, id) => `${mode}-${id}`,
+  syncDisplayedSnapshot(deferReturnFacts) { assert.equal(this.applyWorkReadingChange(deferReturnFacts), true) },
   prepareShelfReadingFacts() { assert.fail('chapter statistics must not block return') },
   queueShelfReadingFacts(works) { queued.push(...works.map(work => work.id)) },
  })
- assert.equal(shelf.applyWorkReadingChange(true), true)
+ transition.eligible = true
+ transition.phase = MangaDetailTransitionPhase.OPEN
+ transition.galleryId = '1'
+ transition.sourceComponentId = 'grid-first'
+ transition.refreshSourceLayout = replacementId => shelf.prepareDetailReturnLayout(first.id, 'grid', 4, replacementId)
+ assert.equal(transition.prepareReplacementReturn(1, '2', returning.id), true)
+ assert.equal(transition.refreshSourceLayout(), MangaDetailReturnLayout.CHANGED)
  assert.deepEqual(Array.from(shelf.displayedComics, work => work.id), [returning.id, first.id])
  assert.equal(shelf.displayedReadingProgress.get(returning.id), latest)
  assert.equal(shelf.shelfFactsSeen.has(returning.id), false)
  assert.deepEqual(queued, [returning.id])
+ assert.equal(transition.sourceCoverComponentId, 'grid-returning-cover')
+ assert.equal(transition.hidesSource('grid-first'), false)
 })
 
 test('privacy survives a rename and backup restore without removing any memberships', () => {

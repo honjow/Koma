@@ -20,7 +20,8 @@ function fixture() {
     }, exports, () => {}, () => {})
     return exports
   }
-  const { MangaDetailTransitionState, MangaDetailTransitionPhase: Phase, MANGA_DETAIL_SOURCE_SURFACE_SCALE } =
+  const { MangaDetailTransitionState, MangaDetailTransitionPhase: Phase,
+    MangaDetailReturnLayout: ReturnLayout, MANGA_DETAIL_SOURCE_SURFACE_SCALE } =
     load('state/MangaDetailTransitionState')
   const state = new MangaDetailTransitionState()
   function prepare(token, mode, surfaceRadius = 12) {
@@ -35,7 +36,7 @@ function fixture() {
     state.bindRouteDestination(`destination-${token}`)
     return resources
   }
-  return { state, Phase, prepare, sourceScale: MANGA_DETAIL_SOURCE_SURFACE_SCALE }
+  return { state, Phase, ReturnLayout, prepare, sourceScale: MANGA_DETAIL_SOURCE_SURFACE_SCALE }
 }
 
 test('both modes match source and display corners in window coordinates in both directions', () => {
@@ -158,12 +159,57 @@ test('failed child push restores its parent mode and pixel ownership without con
   assert.equal(state.sourceSnapshot, parent[0])
   assert.deepEqual(child.map(item => item.releases), [1, 1, 1])
   assert.deepEqual(parent.map(item => item.releases), [0, 0, 0])
-  state.discardRouteContext('1', 'destination-2')
+  state.discardRouteContext(2)
   assert.equal(state.hidesSource('card-1'), true)
-  state.discardRouteContext('1', 'destination-1')
+  state.discardRouteContext(1)
   state.reset()
   assert.equal(state.phase, Phase.IDLE)
   assert.deepEqual(parent.map(item => item.releases), [1, 1, 1])
+})
+
+test('replacing a detail without POP restores its source cover in both modes', () => {
+  for (const mode of ['seamless', 'coverExpand']) {
+    const { state, Phase, prepare } = fixture()
+    const resources = prepare(1, mode)
+    state.markPushSettled(true)
+    assert.equal(state.hidesSource('card-1'), true)
+    state.discardRouteContext(undefined)
+    assert.equal(state.hidesSource('card-1'), true)
+    state.discardRouteContext(1)
+    assert.equal(state.hidesSource('card-1'), false)
+    assert.equal(state.phase, Phase.IDLE)
+    assert.deepEqual(resources.map(item => item.releases), [1, 1, 1])
+  }
+})
+
+test('a replacement detail starts a separate return and resolves its own shelf item', () => {
+  for (const mode of ['seamless', 'coverExpand']) {
+    const { state, Phase, ReturnLayout, prepare } = fixture()
+    const original = prepare(1, mode)
+    state.markPushSettled(true)
+    state.refreshSourceLayout = (comicId) => {
+      assert.equal(comicId, 'copy-B')
+      assert.equal(state.retargetSourceCardForReturn('', 'card-B'), true)
+      return ReturnLayout.CHANGED
+    }
+
+    assert.equal(state.prepareReplacementReturn(1, '2', 'copy-B'), true)
+    state.discardRouteContext(1)
+    assert.equal(state.owns(1), false)
+    assert.equal(state.owns(2), true)
+    assert.equal(state.mode, mode)
+    assert.equal(state.phase, Phase.OPEN)
+    assert.equal(state.hidesSource('card-1'), false)
+    assert.equal(state.hidesSource('card-B'), false)
+    assert.equal(state.coverSnapshot, undefined)
+    assert.deepEqual(original.map(item => item.releases), [1, 1, 1])
+
+    assert.equal(state.refreshSourceLayout(), ReturnLayout.CHANGED)
+    assert.equal(state.sourceCoverComponentId, 'card-B-cover')
+    assert.equal(state.hidesSource('card-B'), true)
+    state.finishRouteContext()
+    assert.equal(state.hidesSource('card-B'), false)
+  }
 })
 
 // Cancelling cover-expand POP must reveal the settled detail, including when target cover is absent.

@@ -785,7 +785,7 @@ export struct MangaDetailPage {
     this.detailEntryFramePending = false
     this.detailEntryStage = DetailEntryStage.READY
     this.syncTransitionCoverSource()
-    if (transition.owns(this.params.transitionToken)) {
+    if (transition.owns(this.params.transitionToken) && transition.phase === MangaDetailTransitionPhase.OPENING) {
       this.detailBodyReady = false
       this.detailChaptersReady = false
       const token = transition.routeToken

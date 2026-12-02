@@ -31,7 +31,7 @@ const MANGA_DETAIL_MIN_COLLAPSED_SCALE: number = 0.08
 class SuspendedMangaDetailTransitionContext {
   coverSource?: MangaDetailTransitionCoverSource = undefined
   detailCoverSource?: MangaDetailTransitionCoverSource = undefined
-  refreshSourceLayout?: () => MangaDetailReturnLayout = undefined
+  refreshSourceLayout?: (replacementId?: string) => MangaDetailReturnLayout = undefined
   sourceArtworkChanged: boolean = false
   mode: string = MangaDetailTransitionMode.SEAMLESS
   galleryId: string = ''
@@ -81,7 +81,7 @@ class SuspendedMangaDetailTransitionContext {
 export class MangaDetailTransitionState {
   coverSource?: MangaDetailTransitionCoverSource = undefined
   detailCoverSource?: MangaDetailTransitionCoverSource = undefined
-  refreshSourceLayout?: () => MangaDetailReturnLayout = undefined
+  refreshSourceLayout?: (replacementId?: string) => MangaDetailReturnLayout = undefined
   sourceArtworkChanged: boolean = false
   detailLayoutReady: boolean = false
   preparationToken: number = 0
@@ -276,22 +276,46 @@ export class MangaDetailTransitionState {
       !(isSplitMode && this.phase === MangaDetailTransitionPhase.OPEN)
   }
 
-  /** Discard only the removed destination; a same-gallery parent is a different route. */
-  discardRouteContext(galleryId: string, navDestinationId: string): void {
-    if (galleryId.length === 0 || navDestinationId.length === 0) {
+  /** A route removed without animation must return its source cover without a POP callback. */
+  discardRouteContext(token: number | undefined): void {
+    if (token === undefined) {
       return
     }
+    const galleryId = String(token)
     // Remove matching suspended slots first so finishRouteContext cannot restore a removed route.
     for (let i: number = this.suspendedContexts.length - 1; i >= 0; i--) {
       const context: SuspendedMangaDetailTransitionContext = this.suspendedContexts[i]
-      if (context.galleryId === galleryId && context.routeDestinationId === navDestinationId) {
+      if (context.galleryId === galleryId) {
         this.suspendedContexts.splice(i, 1)
         this.releaseSuspendedContext(context)
       }
     }
-    if (this.galleryId === galleryId && this.routeDestinationId === navDestinationId) {
+    if (this.owns(token)) {
       this.finishRouteContext()
     }
+  }
+
+  /** A replacement detail returns to its own shelf slot, measured only after the saved progress is applied. */
+  prepareReplacementReturn(token: number, galleryId: string, comicId: string): boolean {
+    const refresh = this.refreshSourceLayout
+    if (!this.owns(token) || this.phase !== MangaDetailTransitionPhase.OPEN || refresh === undefined ||
+      this.suspendedContexts.length !== 0) return false
+    const mode = this.mode
+    const surface = this.sourceSurfaceComponentId
+    const radius = this.sourceSurfaceRadius
+    const background = this.sourceSurfaceBackground
+    // Release every snapshot and the hide key from the removed work before arming the new route.
+    this.finishRouteContext()
+    this.galleryId = galleryId
+    this.mode = mode
+    this.sourceSurfaceComponentId = surface
+    this.sourceSurfaceRadius = radius
+    this.sourceSurfaceBackground = background
+    this.targetCoverComponentId = `${surface}-replacement-${galleryId}-detail-cover`
+    this.refreshSourceLayout = (nextReplacementId?: string): MangaDetailReturnLayout => refresh(nextReplacementId ?? comicId)
+    this.phase = MangaDetailTransitionPhase.OPEN
+    this.eligible = true
+    return true
   }
 
   suspendedDepth(): number {

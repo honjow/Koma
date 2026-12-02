@@ -2338,13 +2338,18 @@ export struct LibraryPage {
           this.viewMode === viewMode && this.filterPreferencesMutationRevision === filterRevision &&
           this.displayedRevision === displayedRevision &&
           UIUtils.getTarget(this.displayedComics).some((comic: Comic): boolean => comic.id === comicId),
-        (): MangaDetailReturnLayout => this.prepareDetailReturnLayout(comicId, viewMode, displayedRevision),
+        (replacementId?: string): MangaDetailReturnLayout =>
+          this.prepareDetailReturnLayout(comicId, viewMode, displayedRevision, replacementId),
         viewMode === 'list' ? { radius: ThemeConstants.LIST_ROW_RADIUS, background: ThemeConstants.CARD } : undefined,
         (): void => { this.libraryStore.warmComicChapterSummaries(comicId) })
     }
   }
 
-  private prepareDetailReturnLayout(comicId: ComicId, viewMode: string, openedRevision: number): MangaDetailReturnLayout {
+  private prepareDetailReturnLayout(comicId: ComicId, viewMode: string, openedRevision: number,
+    replacementId?: string): MangaDetailReturnLayout {
+    if (replacementId !== undefined && (!this.active || this.viewMode !== viewMode || this.selectionMode)) {
+      return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
+    }
     const before = this.displayedComics
     // Grid controls are the group's header. In list mode the safe-area spacer,
     // optional continue-reading card and controls precede the group.
@@ -2354,10 +2359,10 @@ export struct LibraryPage {
       this.displayedProgressRevision !== this.readerProgressRevision)) {
       this.syncDisplayedSnapshot(this.layoutMode === 'modern')
     }
-    if (this.displayedRevision === openedRevision) return MangaDetailReturnLayout.UNCHANGED
-    let destinationId = comicId
+    if (replacementId === undefined && this.displayedRevision === openedRevision) return MangaDetailReturnLayout.UNCHANGED
+    let destinationId = replacementId ?? comicId
     let destinationIndex = this.displayedComics.findIndex((comic: Comic): boolean => comic.id === destinationId)
-    if (destinationIndex < 0 && comicId.startsWith('mihon:') && this.viewMode === viewMode) {
+    if (destinationIndex < 0 && replacementId === undefined && comicId.startsWith('mihon:') && this.viewMode === viewMode) {
       // Opening an imported placeholder can commit its online replacement
       // while the shelf is covered. Only use that saved link as a successor.
       const linkedId = this.libraryStore.getMihonImportWork(comicId)?.targetComicId
@@ -2367,7 +2372,7 @@ export struct LibraryPage {
       }
     }
     if (destinationIndex < 0) return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
-    if (before !== this.displayedComics && this.viewMode === viewMode) {
+    if ((replacementId !== undefined || before !== this.displayedComics) && this.viewMode === viewMode) {
       const sourceIndex = before.findIndex((comic: Comic): boolean => comic.id === comicId)
       // The covered shelf still has the old layout. Its native scroller can tell
       // whether the new slot is in the current viewport without changing the offset.
@@ -2381,9 +2386,9 @@ export struct LibraryPage {
         }
       }
     }
-    if (destinationId !== comicId) {
+    if (replacementId !== undefined || destinationId !== comicId) {
       const layout = viewMode === 'list' ? 'list' : 'grid'
-      const from = this.detailCardId(layout, comicId)
+      const from = replacementId === undefined ? this.detailCardId(layout, comicId) : ''
       const to = this.detailCardId(layout, destinationId)
       if (this.detailTransition.sourceComponentId !== to &&
         !this.detailTransition.retargetSourceCardForReturn(from, to)) return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE

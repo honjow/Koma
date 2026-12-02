@@ -86,6 +86,63 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "MANGA_COPY_RETURN_SOURCE_COVER",
+      "number": 418,
+      "title": "详情复制到另一书源后返回书架原作封面消失",
+      "kind": "bug",
+      "progressPhase": "completed",
+      "owner": "Koma 详情转场",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户报告从书架进入原作详情，经迁移选复制进入目标详情，再直接返回书架后原作封面消失。",
+      "registeredAt": "2026-12-03T01:02:46+08:00",
+      "updatedAt": "2026-12-03T02:08:42+08:00",
+      "status": "201 实读返场的落点、底栏和迷你栏已验",
+      "result": "原包从现代书架动漫屋《转生哥布林有问题吗？》详情进入迁移，复制到瓜子漫画 38231 后从副本直接返回，原卡位和标题仍在，封面区域整片空白。43246fd0 引入的无动画双路由退出绕过旧详情的转场清理。现按被移除详情的转场 token 清理其状态和快照。237 原包与候选包用同一作品、同一来源、同样一次返回录屏。候选书架原封面的同位置截图与入场前像素一致，补验普通详情返场仍正常。真机为封面展开，两种模式的转场状态回归及迁移匹配共 12 项通过，开发签名构建通过。额外的旧迁移 Node 脚本因缺 libkoma_archive.so 桩未启动。两次临时瓜子副本均移除，原全部分类、续读和浏览页、SLEEP/10000ms 已恢复；复用了已有搜索词，未新增搜索词。保留候选包。 用户补充需要读几页后按最近阅读排序，让副本升到前排并作为返场目标。现为替换后的详情建立独立返场身份，并复用书架重排的实际封面测量。 构建通过，16 项转场生命周期、路由和迁移匹配回归通过；另有 1 项生产书架投影回归验证使用 B 的新进度把 B 排到第一，再选择 B 封面 ID。全量书架套件的下载筛选用例因 Scroller 模拟缺失失败，目标用例独立通过。 用户指定 201，同签候选普通路径验收。瓜子漫画 38231 连续两次无法加载页表，未计实读。改用《愚者之夜》，从哔哩漫画 1766 复制为 Komiic 1441，未继承原作进度或分类。201 书架原为最近阅读、最新优先。在真实正文从 1/40 翻到 4/40，退出阅读器后的 Komiic 详情确认保存第 4 页。按一次返回直接到书架，一镜到底连续录屏与回场测量日志确认落点是 Komiic 第一格的封面（42,1281 至 411,1824 px），哔哩原作仍正常绘制在重排后的格位。两个临时收藏和 Komiic 单条历史已清理，测试章节页位回到第 1 页，原历史条目、日漫分类和书源管理页均已读回，SLEEP 与原 10000 ms 超时已恢复，保留候选包。封面展开的复制实读全路径未另做真机验收。 用户指出上一版录像的底部导航跳变且续读迷你栏缺失。逐帧确认重排返场只重拍现代书架正文，实时交接时原生底栏突然出现。另外 2ee67a54 把首页持有的迷你栏释放放进阅读器关闭，导致后续底栏无迷你栏并改用居中布局。修复将底部原生导航和迷你栏随根 HdsTabs 一起重拍，迷你栏在根页面卸载时释放。201 用相同哔哩原作与 Komiic 副本实读到第 4/40 页，原片中书架露出时两栏同时可见，缩放收尾至实时交接连续。迷你栏显示副本封面，副本仍落到第一格，原作仍显示。签名构建、16 项针对性测试通过。临时历史和收藏已清理，恢复测试前全部书架、原续读与迷你栏、SLEEP/10000ms，已释租并保留候选包。",
+      "remainingActions": [],
+      "relatedItems": [
+        "LIBRARY_CROSS_SOURCE_MIGRATION",
+        "NEXTE_MANGA_DETAIL_TRANSITION"
+      ],
+      "evidence": [
+        ".hvigor/outputs/manga-copy-return-20261203/build.log",
+        ".hvigor/outputs/manga-copy-return-20261203/targeted-tests.log",
+        ".hvigor/outputs/manga-copy-return-20261203/legacy-migration-test.log",
+        ".hvigor/outputs/manga-copy-return-20261203/return-comparison-5x.gif",
+        ".hvigor/outputs/manga-copy-return-20261203/return-comparison.json",
+        ".hvigor/outputs/manga-copy-return-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/baseline/return-recording/summary.json",
+        ".hvigor/outputs/manga-copy-return-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/candidate/return-recording/summary.json",
+        ".hvigor/outputs/manga-copy-return-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/candidate/remove-copy/layout.json",
+        ".hvigor/outputs/manga-copy-return-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/candidate/restore-original-power/run-metadata.json",
+        ".hvigor/outputs/manga-copy-return-20261203/lease-final.txt",
+        ".hvigor/outputs/manga-copy-read-return-20261203/build-final.log",
+        ".hvigor/outputs/manga-copy-read-return-20261203/targeted-tests.log",
+        ".hvigor/outputs/manga-copy-read-return-20261203/replacement-shelf-test.log",
+        ".hvigor/outputs/manga-copy-read-return-20261203/candidate.sha256",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/sort-menu/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/komiic-reader-pages/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/komiic-detail-saved-page-four/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/verified-B-first-slot/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/real-B-return/verified-landing.log",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/real-B-return/return-full-screen-5x.gif",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-history-removed/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-final-test-copy-removed/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-manager-restored/layout.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-power-restored/run-metadata.json",
+        ".hvigor/outputs/manga-copy-read-return-20261203/lease-final-201.txt",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/build.log",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/candidate.sha256",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/B-after-reading/layout.json",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/B-return-chrome/verified-landing.log",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/B-return-chrome/return-full-screen-5x.gif",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/B-shelf-and-chrome/layout.json",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-only-B-history-removed/layout.json",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-shelf/layout.json",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-power/run-metadata.json",
+        ".hvigor/outputs/manga-copy-return-chrome-20261203/lease-final-201.txt"
+      ]
+    },
+    {
       "id": "PINNED_SOURCE_SEARCH_ORDER",
       "number": 420,
       "title": "置顶书源手动排序及搜索优先",
@@ -15206,6 +15263,38 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "manga-copy-return-chrome-201-20261203",
+      "at": "2026-12-03T02:08:42+08:00",
+      "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
+      "kind": "verification",
+      "title": "201 复验副本返场的底部导航和续读迷你栏",
+      "detail": "同样读至第 4/40 页后返场，书架、底部导航栏和显示 Komiic 副本封面的迷你栏同帧出现。实际封面落点仍为第一格，原作保留。测试记录清理，恢复原书架和电源。"
+    },
+    {
+      "id": "manga-copy-real-reading-return-201-20261203",
+      "at": "2026-12-03T01:52:23+08:00",
+      "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
+      "kind": "verification",
+      "title": "201 实读副本后返场准确落到第一格",
+      "detail": "《愚者之夜》从哔哩原作复制到 Komiic，正文实读至 4/40，退出阅读器后详情读回同一页。从副本直接返回的原片连续抽帧及测量日志确认第一格 Komiic 封面，哔哩原作仍显示。测试收藏和单条历史已清理，原页、分类与电源已恢复。"
+    },
+    {
+      "id": "manga-copy-read-return-candidate-20261203",
+      "at": "2026-12-03T01:30:02+08:00",
+      "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
+      "kind": "implementation",
+      "title": "替换详情以副本的重排后封面为返场目标",
+      "detail": "副本详情使用普通入场，独立持有返场；原作恢复并释放旧快照。宿主回归使用已保存的新页位重排到第一并绑定副本封面。真机路径尚未执行。"
+    },
+    {
+      "id": "manga-copy-return-source-cover-237-20261203",
+      "at": "2026-12-03T01:16:56+08:00",
+      "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
+      "kind": "verification",
+      "title": "237 对照验证复制后返场归还原封面",
+      "detail": "旧包复现卡位仍在、封面始终空白；候选包用同一原作和目标重跑，副本直接返回书架后原封面像素与入场前一致，普通返场也复验通过。两次测试副本已清理，浏览页和原电源状态已恢复。"
+    },
     {
       "id": "pinned-source-search-order-103-20261203",
       "at": "2026-12-03T02:13:14+08:00",

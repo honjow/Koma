@@ -106,6 +106,7 @@ const MANGA_DETAIL_CLOSE_CARD_ENTRY_END_TIME: number = mangaDetailTimeAtProgress
 
 export const MANGA_DETAIL_ROOT_ID = 'koma-root-navigation'
 export const MANGA_DETAIL_MODERN_SHELF_SURFACE_ID = 'koma-modern-shelf-transition-surface'
+export const MANGA_DETAIL_ROOT_TABS_ID = 'koma-root-tabs-transition-surface'
 
 interface MangaDetailSourceSurfaceStyle {
   radius: number
@@ -289,8 +290,11 @@ export class MangaDetailTransitionCoordinator {
     }
     const seamless = !transition.isCoverExpand()
     const modernShelf = transition.sourceSurfaceComponentId === MANGA_DETAIL_MODERN_SHELF_SURFACE_ID
-    const captureTogether = modernShelf && !transition.preserveSourceCoverBackground
-    const fastLiveReturn = captureTogether && useLiveSourceSurface
+    // The native tab bar and MiniBar are siblings of the modern shelf body.
+    // Capture them with the body so they share its scale until the live handoff.
+    const snapshotSurfaceId = seamless && modernShelf ? MANGA_DETAIL_ROOT_TABS_ID : transition.sourceSurfaceComponentId
+    const needsInitialGeometry = transition.handoffWidth === 0
+    let captureTogether = modernShelf && !transition.preserveSourceCoverBackground
 
     let rootWidth: number = 0
     let rootHeight: number = 0
@@ -342,7 +346,7 @@ export class MangaDetailTransitionCoordinator {
       if (!current()) return
       if (
         useLiveSourceSurface ||
-        transition.sourceSurfaceComponentId.length === 0 ||
+        snapshotSurfaceId.length === 0 ||
         currentSourceSnapshot !== undefined
       ) {
         return
@@ -350,7 +354,7 @@ export class MangaDetailTransitionCoordinator {
       try {
         const rootRect = uiContext.getComponentUtils().getRectangleById(MANGA_DETAIL_ROOT_ID)
         const sourceSurfaceRect = uiContext.getComponentUtils()
-          .getRectangleById(transition.sourceSurfaceComponentId)
+          .getRectangleById(snapshotSurfaceId)
         sourceSurfaceWidth = uiContext.px2vp(sourceSurfaceRect.size.width)
         sourceSurfaceHeight = uiContext.px2vp(sourceSurfaceRect.size.height)
         sourceSurfaceX = uiContext.px2vp(
@@ -363,7 +367,7 @@ export class MangaDetailTransitionCoordinator {
           hiTraceMeter.startTrace('KomaDetailReturnSurfaceSnapshot', token)
           try {
             currentSourceSnapshot = await uiContext.getComponentSnapshot()
-              .get(transition.sourceSurfaceComponentId, { waitUntilRenderFinished: true })
+              .get(snapshotSurfaceId, { waitUntilRenderFinished: true })
           } finally {
             hiTraceMeter.finishTrace('KomaDetailReturnSurfaceSnapshot', token)
           }
@@ -376,7 +380,7 @@ export class MangaDetailTransitionCoordinator {
         DiagnosticLogger.info(
           'gallery-detail-transition',
           'source_surface_snapshot_failed',
-          `gid=${transition.galleryId} source=${transition.sourceSurfaceComponentId} ` +
+          `gid=${transition.galleryId} source=${snapshotSurfaceId} ` +
             `error=${surfaceError}`,
         )
       }
@@ -445,7 +449,7 @@ export class MangaDetailTransitionCoordinator {
         )
         // The seamless snapshots already include the hidden slot. Independent modern POP
         // also has its own paint barrier before exposing the live shelf under the detail.
-        if (seamless || fastLiveReturn) onComplete(true)
+        if (seamless || (captureTogether && useLiveSourceSurface)) onComplete(true)
         else finishAfterHiddenFrame(true)
       } catch (error) {
         fail(`${error}`)
@@ -534,6 +538,14 @@ export class MangaDetailTransitionCoordinator {
           }
           const coverRect = uiContext.getComponentUtils()
             .getRectangleById(transition.sourceCoverComponentId)
+          if (needsInitialGeometry) {
+            try {
+              const background = uiContext.getComponentUtils()
+                .getRectangleById(`${transition.sourceCoverComponentId}-background`)
+              transition.preserveSourceCoverBackground = background.size.width > 0 && background.size.height > 0
+            } catch (_error) { transition.preserveSourceCoverBackground = false }
+            captureTogether = modernShelf && !transition.preserveSourceCoverBackground
+          }
           coverWidth = uiContext.px2vp(coverRect.size.width)
           coverHeight = uiContext.px2vp(coverRect.size.height)
           coverX = uiContext.px2vp(coverRect.windowOffset.x - rootRect.windowOffset.x)
@@ -658,7 +670,7 @@ export class MangaDetailTransitionCoordinator {
     sourceCoverComponentId: string = '',
     coverSource: MangaDetailTransitionCoverSource | undefined = undefined,
     sourceIsCurrent: () => boolean = (): boolean => true,
-    refreshSourceLayout?: () => MangaDetailReturnLayout,
+    refreshSourceLayout?: (replacementId?: string) => MangaDetailReturnLayout,
     sourceSurfaceStyle?: MangaDetailSourceSurfaceStyle,
     warmDetail?: () => void,
   ): Promise<void> {
@@ -949,6 +961,12 @@ export class MangaDetailTransitionCoordinator {
     void prepare()
     return true
   }
+
+  static prepareShelfReplacementReturn(token: number, comicId: string): number | undefined {
+    const transition = connectMangaDetailTransition()
+    const galleryId = `${++MangaDetailTransitionCoordinator.routeSeed}`
+    return transition.prepareReplacementReturn(token, galleryId, comicId) ? transition.routeToken : undefined
+  }
   static transition(
     uiContext: UIContext,
     from: NavContentInfo,
@@ -960,7 +978,7 @@ export class MangaDetailTransitionCoordinator {
     // The captured list card belongs only to the GalleryDetail route opened from that card. A detail
     // may push a parent/newer version onto the same stack; those detail-to-detail operations must use
     // the ordinary navigation transition while the original route retains its later list return.
-    const isPush: boolean = operation === NavigationOperation.PUSH &&
+    const isPush: boolean = operation === NavigationOperation.PUSH && transition.phase === MangaDetailTransitionPhase.OPENING &&
       MangaDetailTransitionCoordinator.owns(to)
     const isPop: boolean = operation === NavigationOperation.POP &&
       MangaDetailTransitionCoordinator.owns(from)

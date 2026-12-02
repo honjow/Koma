@@ -5,6 +5,7 @@ const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor
 
 function fixture() {
   const modules = new Map(), states = new Map(), timers = new Map()
+  const operations = { PUSH: 1, POP: 2 }
   let timerId = 0, sourceCurrent = true, navigations = 0, resolveCapture
   const capture = new Promise(resolve => { resolveCapture = resolve })
   const stack = { size: () => 0, getAllPathName: () => [] }
@@ -15,7 +16,8 @@ function fixture() {
     const js = ts.transpileModule(source, { compilerOptions: {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
     } }).outputText
-    new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'setTimeout', 'clearTimeout', js)(name => {
+    new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'NavigationOperation',
+      'setTimeout', 'clearTimeout', js)(name => {
       if (name === '@kit.ArkUI') return {
         FrameCallback: class {}, UIUtils: { applySync: action => action() },
         // Capture recovery does not run native animation; provide the SDK's
@@ -32,15 +34,18 @@ function fixture() {
       if (name === '../theme/ThemeConstants') return { ThemeConstants: { RADIUS_COVER: 12, RADIUS_CARD: 16 } }
       if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, exception() {} } }
       if (name === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
+      if (name === './MangaDetailEntryPerformance') return { mangaDetailEntryPerformance: {} }
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
       throw Error('Unexpected import ' + name)
-    }, exports, () => {}, () => {}, { Linear: 0 }, (action, delay) => {
+    }, exports, () => {}, () => {}, { Linear: 0 }, operations, (action, delay) => {
       const id = ++timerId; timers.set(id, { action, delay }); return id
     }, id => timers.delete(id))
     return exports
   }
   const Coordinator = load('navigation/MangaDetailTransitionCoordinator').MangaDetailTransitionCoordinator
-  const state = load('state/MangaDetailTransitionState').connectMangaDetailTransition()
+  const { connectMangaDetailTransition, MangaDetailTransitionPhase: Phase, MangaDetailReturnLayout } =
+    load('state/MangaDetailTransitionState')
+  const state = connectMangaDetailTransition()
   const ui = {
     px2vp: value => value,
     getComponentUtils: () => ({ getRectangleById: id => ({
@@ -51,6 +56,14 @@ function fixture() {
   }
   return {
     state, get navigations() { return navigations },
+    stageReplacement: () => {
+      state.eligible = true
+      state.phase = Phase.OPEN
+      state.galleryId = '9'
+      state.refreshSourceLayout = () => MangaDetailReturnLayout.CHANGED
+      return Coordinator.prepareShelfReplacementReturn(9, 'work-B')
+    },
+    transition: (from, to, op) => Coordinator.transition(ui, from, to, operations[op]),
     start: () => Coordinator.open(ui, 'source-card', () => { navigations++ }, '', '', undefined,
       () => sourceCurrent),
     leaveSource: () => { sourceCurrent = false },
@@ -85,4 +98,17 @@ test('leaving the source before the capture deadline cancels navigation and rele
   assert.equal(f.navigations, 0)
   assert.equal(f.state.eligible, false)
   assert.equal(releases, 1)
+})
+
+test('a replacement detail uses ordinary push and owns only its own custom return', () => {
+  const f = fixture()
+  const shelf = { name: '' }
+  const original = { name: 'MangaDetailPage', param: { transitionToken: 9 } }
+  const token = f.stageReplacement()
+  assert.ok(token)
+  const replacement = { name: 'MangaDetailPage', param: { transitionToken: token } }
+
+  assert.equal(f.transition(shelf, replacement, 'PUSH'), undefined)
+  assert.equal(f.transition(original, shelf, 'POP'), undefined)
+  assert.equal(typeof f.transition(replacement, shelf, 'POP')?.transition, 'function')
 })

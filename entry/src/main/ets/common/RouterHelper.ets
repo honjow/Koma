@@ -219,7 +219,7 @@ export class RouterHelper {
       return
     }
     RouterHelper.ensureMangaDetailRouteChrome(param)
-    param.transitionToken = connectMangaDetailTransition().pendingToken()
+    param.transitionToken = param.transitionToken ?? connectMangaDetailTransition().pendingToken()
     if (newInstance) {
       stack.pushPath({ name: RouteName.MANGA_DETAIL, param: param }, { launchMode: LaunchMode.NEW_INSTANCE })
     } else {
