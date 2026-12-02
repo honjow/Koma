@@ -1,3 +1,4 @@
+import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
@@ -67,6 +68,14 @@ export struct ReaderImageSettingsContent {
     })
   }
 
+  private displayedModel(): string {
+    const model = this.preferences.superResolutionModel
+    if (this.trackModelChangesOnlyOnUserAction && !this.installedModels.includes(model)) {
+      return this.installedModels[0] ?? ReaderSuperResolutionModel.NONE
+    }
+    return model
+  }
+
   private selectModel(model: string): void {
     const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)
     next.superResolutionModel = model
@@ -133,6 +142,25 @@ export struct ReaderImageSettingsContent {
     }
   }
 
+  private inputScaleLabel(percent: number): string {
+    return percent === READER_SUPER_RESOLUTION_AUTO_INPUT ? t('settings_reader_super_resolution_input_auto') : `${percent}%`
+  }
+
+  @Builder
+  private InputPercentMenu(select: (action: () => void) => void) {
+    Menu() {
+      ForEach([READER_SUPER_RESOLUTION_AUTO_INPUT, 100, 90, 80, 70], (percent: number) => {
+        MenuItem({ content: this.inputScaleLabel(percent), symbolEndIcon:
+          this.preferences.superResolutionInputPercent === percent ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          .onClick(() => { select(() => {
+            const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)
+            next.superResolutionInputPercent = percent
+            this.onPreferencesChange(next)
+          }) })
+      })
+    }
+  }
+
   private reportSearchArea(key: string, area: Area): void {
     if (this.searchTarget === key) this.onSearchTargetArea(area)
   }
@@ -171,9 +199,7 @@ export struct ReaderImageSettingsContent {
     } else if (key === 'settings_reader_super_resolution_model') {
       ConciseListRow({ title: t('settings_reader_super_resolution_model'),
         trailingText: this.installedModels.length === 0 ? t('settings_reader_super_resolution_models_none_installed') :
-          readerSuperResolutionModelLabel(this.trackModelChangesOnlyOnUserAction &&
-            !this.installedModels.includes(this.preferences.superResolutionModel) ? this.installedModels[0] :
-            this.preferences.superResolutionModel),
+          readerSuperResolutionModelLabel(this.displayedModel()),
         trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.installedModels.length > 0,
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ModelMenu(select) } }).id('reader-image-model')
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-super-resolution-model', area) })
@@ -186,6 +212,14 @@ export struct ReaderImageSettingsContent {
         isEnabled: this.preferences.superResolutionEnabled && this.preferences.superResolutionModel !== 'none',
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.MaxHeightMenu(select) } }).id('reader-image-max-height')
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-super-resolution-max-height', area) })
+    } else if (key === 'settings_reader_super_resolution_input_percent') {
+      ConciseListRow({ title: t('settings_reader_super_resolution_input_percent'),
+        subtitle: t('settings_reader_super_resolution_input_percent_hint'), subtitleMaxLines: 3,
+        trailingText: this.inputScaleLabel(this.preferences.superResolutionInputPercent), trailingDropdown: true, dropdownMenuEnabled: true,
+        isEnabled: this.preferences.superResolutionEnabled && this.installedModels.includes(this.displayedModel()) &&
+          this.displayedModel() !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION,
+        dropdownMenuBuilder: (select: (action: () => void) => void) => { this.InputPercentMenu(select) } }).id('reader-image-input-percent')
+        .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-super-resolution-input-percent', area) })
     }
   }
 
@@ -214,7 +248,7 @@ export struct ReaderImageSettingsContent {
         this.ImageSection(t('settings_reader_group_crop'), ['settings_row_reader_trim_page_margins_title', 'reader_crop_strength_title'])
       }
       if (this.enhancementControlsAvailable) {
-        this.ImageSection(t('settings_reader_group_image_enhancement'), ['settings_reader_super_resolution', 'settings_reader_super_resolution_model', 'settings_reader_super_resolution_models', 'settings_reader_super_resolution_max_height'])
+        this.ImageSection(t('settings_reader_group_image_enhancement'), ['settings_reader_super_resolution', 'settings_reader_super_resolution_model', 'settings_reader_super_resolution_models', 'settings_reader_super_resolution_max_height', 'settings_reader_super_resolution_input_percent'])
       }
     }.width('100%')
   }

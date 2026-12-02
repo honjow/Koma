@@ -157,10 +157,12 @@ export class ReaderSuperResolutionModelService {
       paths.paramPath,
       definition.paramBytes,
       definition.paramSha256,
+      true,
     ) && await validateReaderModelAsset(
       paths.modelPath,
       definition.modelBytes,
       definition.modelSha256,
+      true,
     )
     let bytes: number = 0
     if (!runtimeInstalled) {
@@ -188,10 +190,12 @@ export class ReaderSuperResolutionModelService {
       paths.paramPath,
       definition.paramBytes,
       definition.paramSha256,
+      true,
     ) && await validateReaderModelAsset(
       paths.modelPath,
       definition.modelBytes,
       definition.modelSha256,
+      true,
     )
     return runtimeInstalled && await ReaderSuperResolutionModelService.acceleratedAssetInstalled(
       paths,
@@ -349,27 +353,13 @@ export class ReaderSuperResolutionModelService {
     if (definition === null) {
       return null
     }
-    let paths: ReaderSuperResolutionModelPaths =
-      ReaderSuperResolutionModelService.realEsrganPaths(context)
-    if (!await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition) &&
-      await ReaderSuperResolutionModelService.hasRealEsrganSourceAssets(context)) {
-      DiagnosticLogger.info(
-        'reader-super-resolution',
-        'model_migration_start',
-        'model=realesrgan_x2plus',
-      )
-      await ReaderSuperResolutionModelService.installRealEsrganRuntime(context, definition, paths)
-      DiagnosticLogger.info(
-        'reader-super-resolution',
-        'model_migration_success',
-        'model=realesrgan_x2plus',
-      )
-      paths = ReaderSuperResolutionModelService.realEsrganPaths(context)
-    }
-    if (!await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)) {
-      return null
-    }
-    return paths
+    const paths = ReaderSuperResolutionModelService.realEsrganPaths(context)
+    if (await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)) return paths
+    if (!await ReaderSuperResolutionModelService.hasRealEsrganSourceAssets(context)) return null
+    DiagnosticLogger.info('reader-super-resolution', 'model_migration_start', 'model=realesrgan_x2plus')
+    await ReaderSuperResolutionModelService.installRealEsrganRuntime(context, definition, paths)
+    DiagnosticLogger.info('reader-super-resolution', 'model_migration_success', 'model=realesrgan_x2plus')
+    return await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition) ? paths : null
   }
 
   static async realEsrganNnrtPathIfReady(context: common.UIAbilityContext): Promise<string | null> {
@@ -399,6 +389,7 @@ export class ReaderSuperResolutionModelService {
       path,
       definition.acceleratedModelBytes,
       definition.acceleratedModelSha256,
+      true,
     ) ? path : null
   }
 
@@ -1183,10 +1174,12 @@ export class ReaderSuperResolutionModelService {
       paths.paramPath,
       definition.paramBytes,
       definition.paramSha256,
+      true,
     ) && await validateReaderModelAsset(
       paths.modelPath,
       definition.modelBytes,
       definition.modelSha256,
+      true,
     )
   }
 
@@ -1201,6 +1194,7 @@ export class ReaderSuperResolutionModelService {
       paths.acceleratedModelPath,
       definition.acceleratedModelBytes,
       definition.acceleratedModelSha256,
+      true,
     )
   }
 

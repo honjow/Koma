@@ -7749,6 +7749,18 @@
       "value": "이 높이 이하의 이미지만 확대됩니다."
     },
     {
+      "name": "settings_reader_super_resolution_input_percent",
+      "value": "모델 입력 크기"
+    },
+    {
+      "name": "settings_reader_super_resolution_input_percent_hint",
+      "value": "100%는 원본 크기이고 자동은 읽기 영역에 맞춥니다. 입력을 줄이면 빨라지지만 세부 묘사가 흐려질 수 있습니다."
+    },
+    {
+      "name": "settings_reader_super_resolution_input_auto",
+      "value": "자동(화면에 맞춤)"
+    },
+    {
       "name": "settings_reader_super_resolution_model_delete_confirm",
       "value": "이 장치에서 %s을(를) 삭제하시겠습니까?"
     },

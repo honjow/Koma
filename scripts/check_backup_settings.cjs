@@ -607,6 +607,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './ApplicationSettingsBackup': applicationSettings,
     './LibraryPersistence': libraryPersistence,
   })
+  for (const version of [1, 2, 3]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), true)
+  for (const version of [0, 4, 5]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), false)
   const snapshotWorker = evaluate(read('model/BackupExportWorker.ets'), {
     '@kit.ArkData': { relationalStore: { TransactionType: { DEFERRED: 0 } } },
     './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({

@@ -228,6 +228,7 @@
       "reader.superResolutionModel",
       "reader.superResolutionBackend",
       "reader.superResolutionMaxHeight",
+      "reader.superResolutionInputPercent",
       "reader.readerImplementation",
       "reader.wideImageMode",
       "reader.volumeKeyNavigationEnabled",

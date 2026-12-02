@@ -30,6 +30,45 @@ test('adopted strengths preserve uncertain/blank pages and distinguish a real gr
   assert.equal(detector.normalizeStrength('invalid'), 'standard')
 })
 
+test('automatic model input follows the actual page area when layouts change', () => {
+  const load = require('../third_party/reader-kit/tests/load-core.cjs')
+  const { ReaderPage, ReaderUnitKey } = load('ReaderContent')
+  const display = load('ReaderDisplayMap')
+  const paged = load('ReaderPagedSession')
+  const { ReaderSnapshot } = load('ReaderSession')
+  const code = fs.readFileSync(path.join(root, 'readerLab/KomaReaderSuperResolutionViewport.ets'), 'utf8')
+  const subject = {}
+  new Function('exports', 'require', ts.transpileModule(code, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText)(subject, () => ({ ...display, ...paged }))
+  const unit = new ReaderUnitKey('test', 'book', 'chapter')
+  const frame = (index, width, height, fragment = 'whole') => {
+    const page = new ReaderPage(unit, String(index), index)
+    Object.assign(page, { width, height })
+    const snapshot = new ReaderSnapshot()
+    snapshot.page = page
+    return new paged.ReaderPagedFrame(index, new display.ReaderDisplayPart(unit, page.key, index, fragment), snapshot)
+  }
+  const narrow = frame(0, 600, 1200), wide = frame(1, 900, 1200)
+  const policy = new display.ReaderDisplayPolicy()
+  const width = (w, h, frames, part = narrow) =>
+    new subject.KomaReaderSuperResolutionViewport(w, h, policy, 0.8, 20).targetWidth(part.asset.page, frames)
+  assert.equal(width(1260, 2720, [narrow]), 1260)
+  assert.equal(width(1260, 1200, [narrow]), 600)
+  policy.layout = 'spread'
+  assert.equal(width(1500, 1600, [narrow, wide]), 600)
+  assert.equal(width(1500, 1600, [narrow, wide], wide), 900)
+  policy.spreadLayout = 'split'
+  assert.equal(width(1500, 1600, [narrow, wide]), 740)
+  assert.equal(width(1500, 1600, [narrow]), 800)
+  policy.layout = 'single'
+  const half = frame(2, 1600, 1200, 'left')
+  assert.equal(width(800, 1400, [half], half), 1600)
+  policy.layout = 'continuous'
+  assert.equal(width(1260, 2720, [], narrow), 1008)
+  assert.equal(width(0, 2720, [], narrow), 0)
+})
+
 // Huawei PixelMap.readPixelsToBuffer exports no allocation padding. This runs
 // the real production processing method with an aligned native PixelMap and a
 // packed exported buffer: the 197 short_rgba_buffer counterexample.

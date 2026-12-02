@@ -1836,6 +1836,7 @@ export class BackupService {
       superResolutionModel: settings.superResolutionModel ?? DEFAULT_READER_PREFERENCES.superResolutionModel,
       superResolutionBackend: settings.superResolutionBackend ?? DEFAULT_READER_PREFERENCES.superResolutionBackend,
       superResolutionMaxHeight: settings.superResolutionMaxHeight ?? DEFAULT_READER_PREFERENCES.superResolutionMaxHeight,
+      superResolutionInputPercent: settings.superResolutionInputPercent ?? DEFAULT_READER_PREFERENCES.superResolutionInputPercent,
       wideImageMode: settings.wideImageMode ?? DEFAULT_READER_PREFERENCES.wideImageMode,
       volumeKeyNavigationEnabled: settings.volumeKeyNavigationEnabled ?? DEFAULT_READER_PREFERENCES.volumeKeyNavigationEnabled,
       eyeGazePageTurnEnabled: settings.eyeGazePageTurnEnabled ?? DEFAULT_READER_PREFERENCES.eyeGazePageTurnEnabled,

@@ -29,7 +29,7 @@ import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPre
 import { common } from '@kit.AbilityKit'
 import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
-  ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame,
+  ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
 import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
@@ -46,7 +46,7 @@ import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/Reade
 import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
 import { KomaReaderInitialPolicy } from './KomaReaderInitialPolicy'
 import { KomaReaderPreferenceBridge } from './KomaReaderPreferenceBridge'
-import { connectReaderModeState, ReaderModeState } from '../state/ReaderModeState'
+import { connectReaderModeState, ReaderModeState, READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { ReaderMode } from '../model/ReaderSessionStore'
 import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
@@ -55,8 +55,9 @@ import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModa
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 import { KomaReaderCatalogHost } from './KomaReaderCatalogHost'
+import { KomaReaderSuperResolutionViewport } from './KomaReaderSuperResolutionViewport'
 import { KomaReaderSuperResolutionConfiguration, KomaReaderSuperResolutionProvider } from './KomaReaderSuperResolutionProvider'
-import { readerSuperResolutionSetInteractionPaused } from '../model/ReaderSuperResolutionService'
+import { ReaderSuperResolutionService, readerSuperResolutionSetInteractionPaused } from '../model/ReaderSuperResolutionService'
 import { ReaderPreloadNetworkMonitor, readerRemotePreloadAllowed } from '../model/ReaderPreloadNetwork'
 import { setReaderImageCacheEvictionPaused } from '../model/ReaderPageSourceAdapter'
 import { setDeviceSyncReaderMoving } from '../deviceSync/DeviceSyncMetrics'
@@ -294,6 +295,8 @@ export struct KomaReaderLabPage {
   private imageSave: ReaderImageSaveHost | null = null
   private imageShare: ReaderImageShareHost | null = null
   private adapter: KomaReaderLabAdapter | null = null
+  @Local private enhancementWidthPx: number = 0
+  @Local private enhancementHeightPx: number = 0
   private measuredPageSizes: Map<string, ReaderImagePixelSize> = new Map()
   private autoFormatApplied: boolean = false
   private chapterRequest: ReaderCancellation | null = null
@@ -493,7 +496,8 @@ export struct KomaReaderLabPage {
         (): KomaReaderSuperResolutionConfiguration => this.superResolutionConfiguration(),
         (): string => this.hostPreferences?.cropStrength ?? 'standard',
         undefined, (page: ReaderPage, cancellation: ReaderCancellation): Promise<ReaderAsset> =>
-          adapter.load(page, 'original', cancellation, false))
+          adapter.load(page, 'original', cancellation, false),
+        (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport): number => this.autoEnhancementWidth(page, viewport))
       const translation = new KomaReaderTranslationProvider(context, enhancement,
         (page: ReaderPage): KomaReaderTranslationConfiguration => this.translationConfiguration(page),
         (): string => this.hostPreferences?.cropStrength ?? 'standard', undefined,
@@ -1261,6 +1265,7 @@ export struct KomaReaderLabPage {
 
   private enhancementPreference(): ReaderVariantPreference {
     const enhancement = this.superResolutionConfiguration()
+    if (enhancement.inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT && enhancement.viewport === null) return new ReaderVariantPreference()
     return enhancement.enabled && enhancement.model !== 'none'
       ? new ReaderVariantPreference('enhanced', enhancement.identity()) : new ReaderVariantPreference()
   }
@@ -1450,6 +1455,12 @@ export struct KomaReaderLabPage {
       if (this.readerClosed || request !== this.enhancementModelCheck) return
       this.checkedEnhancementModel = preferred
       this.usableEnhancementModel = model
+      const configuration = this.superResolutionConfiguration()
+      if (configuration.enabled) {
+        void ReaderSuperResolutionService.prepareSelectedModel(context, model, configuration.backend, (): boolean =>
+          !this.readerClosed && request === this.enhancementModelCheck && this.superResolutionConfiguration().enabled &&
+          this.superResolutionConfiguration().identity() === configuration.identity())
+      }
     }).catch((): void => {})
   }
 
@@ -1468,10 +1479,29 @@ export struct KomaReaderLabPage {
     const preferred = this.preferredEnhancementModel
     const model = this.checkedEnhancementModel === preferred ? this.usableEnhancementModel : preferred
     const enabled = this.sessionEnhancement ?? this.savedEnhancementEnabled()
+    const percent = prefs?.superResolutionInputPercent ?? this.readerMode.superResolutionInputPercent
+    let viewport: KomaReaderSuperResolutionViewport | null = null
+    if (percent === READER_SUPER_RESOLUTION_AUTO_INPUT && model !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION &&
+      this.enhancementWidthPx > 0 && this.enhancementHeightPx > 0) {
+      const policy = this.session?.displayPolicyForUnit(this.observedCatalogUnit ?? this.unitKey) ??
+        this.session?.snapshot().policy
+      if (policy !== undefined) viewport = new KomaReaderSuperResolutionViewport(this.enhancementWidthPx,
+        this.enhancementHeightPx, policy, (prefs?.webtoonWidth ?? this.readerMode.webtoonWidth) / 100,
+        Math.round(this.getUIContext().vp2px(this.readerPageGap())))
+    }
     return new KomaReaderSuperResolutionConfiguration(enabled, model,
       prefs?.superResolutionBackend ?? this.readerMode.superResolutionBackend,
       prefs?.superResolutionMaxHeight ?? this.readerMode.superResolutionMaxHeight,
-      `${effectiveBannerFilter(prefs?.bannerFilter, prefs?.bannerFilterOverride)}:${this.imageRules.userRevision}`)
+      `${effectiveBannerFilter(prefs?.bannerFilter, prefs?.bannerFilterOverride)}:${this.imageRules.userRevision}`,
+      percent, viewport)
+  }
+
+  private autoEnhancementWidth(page: ReaderPage, viewport: KomaReaderSuperResolutionViewport): number {
+    if (viewport.policy.layout === 'continuous') return viewport.targetWidth(page, [])
+    const snapshot = this.session?.snapshot()
+    const item = snapshot?.window.find((item: ReaderPagedItemSnapshot): boolean => item.frames.some(
+      (frame: ReaderPagedFrame): boolean => frame.part.sourceIndex === page.sourceIndex && frame.part.unit.equals(page.unit)))
+    return viewport.targetWidth(page, item?.frames ?? snapshot?.frames ?? [])
   }
 
   private canToggleSessionEnhancement(): boolean {
@@ -1899,6 +1929,10 @@ export struct KomaReaderLabPage {
               windowCanvasDark: true,
               topInset: this.safeArea.topAvoidHeight, bottomInset: this.safeArea.bottomAvoidHeight,
               accent: ThemeConstants.BRAND_PRIMARY, onClose: (): void => { this.closeReader() } })
+              .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+                this.enhancementWidthPx = Math.round(this.getUIContext().vp2px(Number(size.width)))
+                this.enhancementHeightPx = Math.round(this.getUIContext().vp2px(Number(size.height)))
+              })
             Row().width(1).height(1).position({ x: 0, y: 0 }).hitTestBehavior(HitTestMode.None)
               .bindSheet($$this.chapterPickerShown, this.ReaderHostChapterPickerSheet, komaSheetOptions({
                 detents: [SheetSize.MEDIUM, SheetSize.LARGE],

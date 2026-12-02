@@ -38,6 +38,7 @@ export class KomaReaderPreferenceBridge {
       superResolutionModel: current.superResolutionModel,
       superResolutionBackend: current.superResolutionBackend,
       superResolutionMaxHeight: current.superResolutionMaxHeight,
+      superResolutionInputPercent: current.superResolutionInputPercent,
       wideImageMode: current.wideImageMode,
       volumeKeyNavigationEnabled: current.volumeKeyNavigationEnabled,
       eyeGazePageTurnEnabled: current.eyeGazePageTurnEnabled,
@@ -78,6 +79,7 @@ export class KomaReaderPreferenceBridge {
       left.superResolutionModel === right.superResolutionModel &&
       left.superResolutionBackend === right.superResolutionBackend &&
       left.superResolutionMaxHeight === right.superResolutionMaxHeight &&
+      left.superResolutionInputPercent === right.superResolutionInputPercent &&
       left.wideImageMode === right.wideImageMode &&
       left.volumeKeyNavigationEnabled === right.volumeKeyNavigationEnabled &&
       left.eyeGazePageTurnEnabled === right.eyeGazePageTurnEnabled &&

@@ -227,6 +227,7 @@ export struct ReaderSettingsContent {
       superResolutionModel: p.superResolutionModel,
       superResolutionBackend: p.superResolutionBackend,
       superResolutionMaxHeight: p.superResolutionMaxHeight,
+      superResolutionInputPercent: p.superResolutionInputPercent,
       wideImageMode: p.wideImageMode,
       volumeKeyNavigationEnabled: p.volumeKeyNavigationEnabled,
       eyeGazePageTurnEnabled: p.eyeGazePageTurnEnabled,

@@ -43,6 +43,7 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.superResolutionModel', column: 'super_resolution_model', type: 'string' },
   { key: 'reader.superResolutionBackend', column: 'super_resolution_backend', type: 'string' },
   { key: 'reader.superResolutionMaxHeight', column: 'super_resolution_max_height', type: 'number' },
+  { key: 'reader.superResolutionInputPercent', column: 'super_resolution_input_percent', type: 'number' },
   { key: 'reader.readerImplementation', column: 'reader_implementation', type: 'string' },
   { key: 'reader.wideImageMode', column: 'wide_image_mode', type: 'string' },
   { key: 'reader.volumeKeyNavigationEnabled', column: 'volume_key_navigation_enabled', type: 'boolean' },
@@ -88,9 +89,10 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
   'comic_id TEXT PRIMARY KEY NOT NULL, ' + BOOK_READER_FIELDS.map((field: ReaderPreferenceField): string =>
     field.column + ' ' + sqlType(field.type)).join(', ') + ')'
 
-export async function addWebtoonPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
-  const webtoonFields = fields.filter((field: ReaderPreferenceField): boolean =>
-    field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance')
+export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
+  const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
+    field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
+    field.key === 'reader.superResolutionInputPercent')
   for (const table of ['reader_preferences', 'book_reader_preferences']) {
     const existing = new Set<string>()
     const columns = await transaction.querySql('PRAGMA table_info(' + table + ')')
@@ -100,7 +102,7 @@ export async function addWebtoonPreferenceColumns(transaction: relationalStore.T
       columns.close()
     }
     // NULL leaves the previous defaults and per-field work inheritance intact.
-    for (const field of webtoonFields) {
+    for (const field of addedFields) {
       if (!existing.has(field.column)) {
         await transaction.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + field.column + ' ' + sqlType(field.type))
       }

@@ -63,22 +63,30 @@ test('model verification reads real files on a worker and still rejects missing,
   const imageCompiled = ts.transpileModule(fs.readFileSync(path.join(base, 'model/ReaderImageFileIdentity.ets'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
+  let workerReads = 0
   const runOnWorker = (fn, ...args) => new Promise((resolve, reject) => {
     const worker = new Worker(`
       const { parentPort, workerData, threadId } = require('node:worker_threads')
       const fs = require('node:fs'), crypto = require('node:crypto'), output = {}
+      let reads = 0
       const io = { OpenMode: { READ_ONLY: 0 }, openSync: p => ({ fd: fs.openSync(p, 'r') }),
-        statSync: fd => fs.fstatSync(fd), closeSync: file => fs.closeSync(file.fd),
-        readSync: (fd, bytes, options) => fs.readSync(fd, new Uint8Array(bytes), 0, options.length, null) }
+        statSync: fd => {
+          const stat = fs.fstatSync(fd), precise = fs.fstatSync(fd, { bigint: true })
+          return Object.assign(stat, { mtimeNs: precise.mtimeNs, ctimeNs: precise.ctimeNs })
+        }, closeSync: file => fs.closeSync(file.fd),
+        readSync: (fd, bytes, options) => {
+          reads++
+          return fs.readSync(fd, new Uint8Array(bytes), 0, options.length, null)
+        } }
       const nativeCrypto = { createMd() { const md = crypto.createHash('sha256'); return {
         updateSync({ data }) { md.update(data) }, digestSync() { return { data: new Uint8Array(md.digest()) } } } } }
       new Function('exports', 'require', workerData.compiled)(output, name =>
         name === '@kit.CoreFileKit' ? { fileIo: io } : name === '@kit.CryptoArchitectureKit'
           ? { cryptoFramework: nativeCrypto } : {})
-      parentPort.postMessage({ threadId, valid: output[workerData.method](...workerData.args) })
+      parentPort.postMessage({ threadId, valid: output[workerData.method](...workerData.args), reads })
     `, { eval: true, workerData: { compiled: fn.name === 'readerImageFileSha256Worker' ? imageCompiled : compiled, method: fn.name, args } })
     worker.once('error', reject)
-    worker.once('message', result => { assert.notEqual(result.threadId, 0); resolve(result.valid) })
+    worker.once('message', result => { assert.notEqual(result.threadId, 0); workerReads += result.reads; resolve(result.valid) })
   })
   const validation = moduleFrom('model/ReaderModelAssetValidation.ets', {
     '@kit.ArkTS': { taskpool: { execute: runOnWorker } },
@@ -90,6 +98,15 @@ test('model verification reads real files on a worker and still rejects missing,
     assert.equal(await validation.validateReaderModelAsset(filename, bytes.length - 1, digest), false)
     assert.equal(await validation.validateReaderModelAsset(filename, bytes.length, '0'.repeat(64)), false)
     assert.equal(await validation.validateReaderModelAsset(filename + '.missing', bytes.length, digest), false)
+    const installed = path.join(directory, 'installed.bin')
+    fs.writeFileSync(installed, bytes)
+    assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), true)
+    const firstReadCount = workerReads
+    assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), true)
+    assert.equal(workerReads, firstReadCount)
+    fs.writeFileSync(installed, Buffer.alloc(bytes.length))
+    assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), false)
+    assert.ok(workerReads > firstReadCount)
     const originalIdentity = moduleFrom('model/ReaderImageFileIdentity.ets', {
       '@kit.ArkTS': { taskpool: { execute: runOnWorker } },
       '@kit.CoreFileKit': { fileIo: new Proxy({}, { get() { throw new Error('UI-thread original-file read') } }) },

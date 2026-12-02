@@ -376,6 +376,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.archivebox') },
         { key: 'reader-super-resolution-max-height', titleKey: 'settings_reader_super_resolution_max_height', detailKey: 'settings_reader_super_resolution_max_height_hint',
           leadingIcon: $r('sys.symbol.arrow_up_and_down_square_portrait') },
+        { key: 'reader-super-resolution-input-percent', titleKey: 'settings_reader_super_resolution_input_percent', detailKey: 'settings_reader_super_resolution_input_percent_hint',
+          leadingIcon: $r('sys.symbol.arrow_up_and_down_square_portrait') },
         { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', detailKey: 'settings_row_reader_trim_page_margins_title',
           leadingIcon: $r('sys.symbol.picture') },
         { key: 'enhancement-models', titleKey: 'settings_reader_super_resolution_models', detailKey: 'settings_reader_super_resolution_model',
@@ -1136,7 +1138,7 @@ export struct SettingsPage {
           'reader-webtoon-width', 'reader-webtoon-turn-distance']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
           'reader-display-effects', 'reader-background', 'reader-image-scaling', 'reader-show-page-number', 'reader-screen-orientation', 'reader-fullscreen', 'reader-keep-screen-awake']) },
-        { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', rows: this.rowsByKeys(['image-plugins', 'reader-trim-margins', 'reader-crop-strength', 'reader-images', 'reader-super-resolution', 'reader-super-resolution-model', 'reader-super-resolution-max-height', 'enhancement-models']) },
+        { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', rows: this.rowsByKeys(['image-plugins', 'reader-trim-margins', 'reader-crop-strength', 'reader-images', 'reader-super-resolution', 'reader-super-resolution-model', 'reader-super-resolution-max-height', 'reader-super-resolution-input-percent', 'enhancement-models']) },
         { key: 'reader-operation', titleKey: 'settings_reader_group_navigation', rows: this.rowsByKeys([
           'reader-tap-zone-preset', 'reader-tap-zone-invert', 'reader-double-tap-zoom', 'reader-double-tap-interval', 'reader-auto-page', 'reader-eye-gaze-page-turn', 'reader-volume-key-navigation', 'reader-volume-key-behavior', 'reader-smart-key']) },
         { key: 'reader-loading', titleKey: 'settings_reader_group_loading', rows: this.rowsByKeys(['reader-preload-pages', 'reader-preload-wifi-only']) },

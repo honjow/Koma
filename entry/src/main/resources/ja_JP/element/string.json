@@ -7749,6 +7749,18 @@
       "value": "この高さ以下の画像のみ拡大します。"
     },
     {
+      "name": "settings_reader_super_resolution_input_percent",
+      "value": "モデル入力の縮小率"
+    },
+    {
+      "name": "settings_reader_super_resolution_input_percent_hint",
+      "value": "100% は原寸、自動は閲覧領域に合わせます。縮小すると速くなりますが、細線や網点がぼやける場合があります。"
+    },
+    {
+      "name": "settings_reader_super_resolution_input_auto",
+      "value": "自動（画面に合わせる）"
+    },
+    {
       "name": "settings_reader_super_resolution_model_delete_confirm",
       "value": "%s を端末から削除しますか？"
     },

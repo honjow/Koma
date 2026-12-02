@@ -21,6 +21,7 @@ export enum ReaderSuperResolutionBackend {
   CPU = 'cpu',
 }
 
+export const READER_SUPER_RESOLUTION_AUTO_INPUT: number = -1
 export const READER_SUPER_RESOLUTION_MAX_SOURCE_HEIGHT: number = 2000
 
 /**
@@ -63,6 +64,7 @@ export class ReaderModeSnapshot {
   superResolutionModel: string
   superResolutionBackend: string
   superResolutionMaxHeight: number
+  superResolutionInputPercent: number
   wideImageMode: string
   volumeKeyNavigationEnabled: boolean
   eyeGazePageTurnEnabled: boolean
@@ -107,6 +109,7 @@ export class ReaderModeSnapshot {
     screenOrientation: string = 'system',
     webtoonWidth: number = DEFAULT_WEBTOON_WIDTH,
     webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE,
+    superResolutionInputPercent: number = 100,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -138,6 +141,7 @@ export class ReaderModeSnapshot {
     this.superResolutionModel = superResolutionModel
     this.superResolutionBackend = superResolutionBackend
     this.superResolutionMaxHeight = superResolutionMaxHeight
+    this.superResolutionInputPercent = superResolutionInputPercent
     this.wideImageMode = wideImageMode
     this.volumeKeyNavigationEnabled = volumeKeyNavigationEnabled
     this.eyeGazePageTurnEnabled = eyeGazePageTurnEnabled
@@ -181,6 +185,7 @@ export class ReaderModeState {
   @Trace superResolutionModel: string = 'none'
   @Trace superResolutionBackend: string = 'auto'
   @Trace superResolutionMaxHeight: number = 2000
+  @Trace superResolutionInputPercent: number = 100
   @Trace wideImageMode: string = 'keep_single'
   @Trace volumeKeyNavigationEnabled: boolean = false
   @Trace eyeGazePageTurnEnabled: boolean = false
@@ -235,6 +240,7 @@ export class ReaderModeStateBridge {
       state.superResolutionModel !== next.superResolutionModel ||
       state.superResolutionBackend !== next.superResolutionBackend ||
       state.superResolutionMaxHeight !== next.superResolutionMaxHeight ||
+      state.superResolutionInputPercent !== next.superResolutionInputPercent ||
       state.wideImageMode !== next.wideImageMode ||
       state.volumeKeyNavigationEnabled !== next.volumeKeyNavigationEnabled ||
       state.eyeGazePageTurnEnabled !== next.eyeGazePageTurnEnabled ||
@@ -271,6 +277,7 @@ export class ReaderModeStateBridge {
     state.superResolutionModel = next.superResolutionModel
     state.superResolutionBackend = next.superResolutionBackend
     state.superResolutionMaxHeight = next.superResolutionMaxHeight
+    state.superResolutionInputPercent = next.superResolutionInputPercent
     state.wideImageMode = next.wideImageMode
     state.volumeKeyNavigationEnabled = next.volumeKeyNavigationEnabled
     state.eyeGazePageTurnEnabled = next.eyeGazePageTurnEnabled
@@ -321,6 +328,7 @@ export class ReaderModeStateBridge {
       state.screenOrientation,
       state.webtoonWidth,
       state.webtoonTurnDistance,
+      state.superResolutionInputPercent,
     )
   }
 }

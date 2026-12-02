@@ -8,7 +8,7 @@ import { openUserDataDatabase } from './UserDataDatabase'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { AppStrings } from '../i18n/AppStrings'
 import { ReaderSeriesFormat, ReadingDirection } from './ComicModels'
-import { ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
+import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode } from './ReaderPreferenceColumns'
 
@@ -81,6 +81,7 @@ export interface ReaderPreferences {
   superResolutionModel: string
   superResolutionBackend: string
   superResolutionMaxHeight: number
+  superResolutionInputPercent: number
   wideImageMode: ReaderWideImageMode
   volumeKeyNavigationEnabled: boolean
   eyeGazePageTurnEnabled: boolean
@@ -183,6 +184,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   superResolutionModel: 'none',
   superResolutionBackend: 'auto',
   superResolutionMaxHeight: 2000,
+  superResolutionInputPercent: 100,
   wideImageMode: 'keep_single',
   volumeKeyNavigationEnabled: false,
   eyeGazePageTurnEnabled: false,
@@ -196,6 +198,10 @@ export function normalizeReaderSuperResolutionModel(value: string): string {
   const models: string[] = ['systemCoreVision', 'espcn2x', 'waifu2xPhotoNoise0_2x', 'waifu2xArtNoise0_2x',
     'waifu2xCunetNoise0_2x', 'realCuganSe2xConservative', 'realEsrganX2plus', 'realEsrganAnimeVideoV3_2x']
   return models.includes(value) ? value : 'none'
+}
+
+export function normalizeReaderSuperResolutionInputPercent(value: number): number {
+  return value === READER_SUPER_RESOLUTION_AUTO_INPUT || value === 70 || value === 80 || value === 90 ? value : 100
 }
 
 export function normalizeReaderSuperResolutionMaxHeight(value: number): number {
@@ -371,6 +377,7 @@ export function normalizeReaderPreferences(value: ReaderPreferences): ReaderPref
     superResolutionModel: normalizeReaderSuperResolutionModel(value.superResolutionModel),
     superResolutionBackend: (value.superResolutionBackend === 'cpu' || value.superResolutionBackend === 'vulkan') ? value.superResolutionBackend : 'auto',
     superResolutionMaxHeight: normalizeReaderSuperResolutionMaxHeight(value.superResolutionMaxHeight),
+    superResolutionInputPercent: normalizeReaderSuperResolutionInputPercent(value.superResolutionInputPercent),
     readerImplementation: 'shared',
     wideImageMode: normalizeReaderWideImageMode(value.wideImageMode),
     volumeKeyNavigationEnabled: value.volumeKeyNavigationEnabled === true,
@@ -420,6 +427,7 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
     superResolutionModel: normalizeReaderSuperResolutionModel(runtime.superResolutionModel),
     superResolutionBackend: (runtime.superResolutionBackend === 'cpu' || runtime.superResolutionBackend === 'vulkan') ? runtime.superResolutionBackend : 'auto',
     superResolutionMaxHeight: normalizeReaderSuperResolutionMaxHeight(runtime.superResolutionMaxHeight),
+    superResolutionInputPercent: normalizeReaderSuperResolutionInputPercent(runtime.superResolutionInputPercent),
     readerImplementation: 'shared',
     wideImageMode: normalizeReaderWideImageMode(runtime.wideImageMode),
     volumeKeyNavigationEnabled: runtime.volumeKeyNavigationEnabled,
@@ -468,6 +476,7 @@ function publishReaderModeState(preferences: ReaderPreferences): void {
     preferences.screenOrientation,
     preferences.webtoonWidth,
     preferences.webtoonTurnDistance,
+    preferences.superResolutionInputPercent,
   ))
 }
 
@@ -529,6 +538,7 @@ function preferencesFromRecord(record: Record<string, Object>, fallback: ReaderP
     superResolutionModel: normalizeReaderSuperResolutionModel(stringField(record, 'superResolutionModel', fallback.superResolutionModel)),
     superResolutionBackend: (stringField(record, 'superResolutionBackend', fallback.superResolutionBackend) === 'cpu' || stringField(record, 'superResolutionBackend', fallback.superResolutionBackend) === 'vulkan') ? stringField(record, 'superResolutionBackend', fallback.superResolutionBackend) : 'auto',
     superResolutionMaxHeight: normalizeReaderSuperResolutionMaxHeight(Number(record['superResolutionMaxHeight'] ?? fallback.superResolutionMaxHeight)),
+    superResolutionInputPercent: normalizeReaderSuperResolutionInputPercent(Number(record['superResolutionInputPercent'] ?? fallback.superResolutionInputPercent)),
     readerImplementation: normalizeReaderImplementation(
       stringField(record, 'readerImplementation', fallback.readerImplementation)),
     wideImageMode: normalizeReaderWideImageMode(stringField(record, 'wideImageMode', fallback.wideImageMode)),
@@ -653,6 +663,7 @@ export function applyReaderSeriesModeOverride(
     superResolutionModel: preferences.superResolutionModel,
     superResolutionBackend: preferences.superResolutionBackend,
     superResolutionMaxHeight: preferences.superResolutionMaxHeight,
+    superResolutionInputPercent: preferences.superResolutionInputPercent,
     wideImageMode: preferences.wideImageMode,
     volumeKeyNavigationEnabled: preferences.volumeKeyNavigationEnabled,
     eyeGazePageTurnEnabled: preferences.eyeGazePageTurnEnabled,
@@ -865,6 +876,7 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
   if (previous.superResolutionModel !== next.superResolutionModel) rebased.superResolutionModel = next.superResolutionModel
   if (previous.superResolutionBackend !== next.superResolutionBackend) rebased.superResolutionBackend = next.superResolutionBackend
   if (previous.superResolutionMaxHeight !== next.superResolutionMaxHeight) rebased.superResolutionMaxHeight = next.superResolutionMaxHeight
+  if (previous.superResolutionInputPercent !== next.superResolutionInputPercent) rebased.superResolutionInputPercent = next.superResolutionInputPercent
   if (previous.wideImageMode !== next.wideImageMode) rebased.wideImageMode = next.wideImageMode
   if (previous.volumeKeyNavigationEnabled !== next.volumeKeyNavigationEnabled) rebased.volumeKeyNavigationEnabled = next.volumeKeyNavigationEnabled
   if (previous.eyeGazePageTurnEnabled !== next.eyeGazePageTurnEnabled) rebased.eyeGazePageTurnEnabled = next.eyeGazePageTurnEnabled
@@ -1014,6 +1026,7 @@ export class ReaderPreferencesStore {
     const superResolutionModel = field('reader.superResolutionModel', DEFAULT_READER_PREFERENCES.superResolutionModel) as string
     const superResolutionBackend = field('reader.superResolutionBackend', DEFAULT_READER_PREFERENCES.superResolutionBackend) as string
     const superResolutionMaxHeight = field('reader.superResolutionMaxHeight', DEFAULT_READER_PREFERENCES.superResolutionMaxHeight) as number
+    const superResolutionInputPercent = field('reader.superResolutionInputPercent', DEFAULT_READER_PREFERENCES.superResolutionInputPercent) as number
     const readerImplementation = field('reader.readerImplementation', DEFAULT_READER_PREFERENCES.readerImplementation) as string
     const wideImageMode = field('reader.wideImageMode', DEFAULT_READER_PREFERENCES.wideImageMode) as string
     const volumeKeyNavigationEnabled = field('reader.volumeKeyNavigationEnabled', DEFAULT_READER_PREFERENCES.volumeKeyNavigationEnabled) as boolean
@@ -1057,6 +1070,7 @@ export class ReaderPreferencesStore {
       superResolutionModel: normalizeReaderSuperResolutionModel(superResolutionModel),
       superResolutionBackend: (superResolutionBackend === 'cpu' || superResolutionBackend === 'vulkan') ? superResolutionBackend : 'auto',
       superResolutionMaxHeight: normalizeReaderSuperResolutionMaxHeight(superResolutionMaxHeight),
+      superResolutionInputPercent: normalizeReaderSuperResolutionInputPercent(superResolutionInputPercent),
       readerImplementation: normalizeReaderImplementation(readerImplementation),
       wideImageMode: normalizeReaderWideImageMode(wideImageMode),
       volumeKeyNavigationEnabled,
@@ -1192,6 +1206,7 @@ export class ReaderPreferencesStore {
     values.set('reader.superResolutionModel', JSON.stringify(normalized.superResolutionModel))
     values.set('reader.superResolutionBackend', JSON.stringify(normalized.superResolutionBackend))
     values.set('reader.superResolutionMaxHeight', JSON.stringify(normalized.superResolutionMaxHeight))
+    values.set('reader.superResolutionInputPercent', JSON.stringify(normalized.superResolutionInputPercent))
     values.set('reader.readerImplementation', JSON.stringify(normalized.readerImplementation))
     values.set('reader.wideImageMode', JSON.stringify(normalized.wideImageMode))
     values.set('reader.volumeKeyNavigationEnabled', JSON.stringify(normalized.volumeKeyNavigationEnabled))

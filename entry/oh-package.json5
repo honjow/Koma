@@ -5,7 +5,7 @@
   "dependencies": {
     "@reader-kit/core": "file:../third_party/reader-kit/reader-core",
     "@reader-kit/ui": "file:../third_party/reader-kit/reader-ui",
-    "reader-enhancement": "file:./libs/reader-enhancement-640f310.har",
+    "reader-enhancement": "file:./libs/reader-enhancement-f12fdac.har",
     "@ohos/axios": "2.2.12"
   }
 }

@@ -13,6 +13,7 @@ import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticati
 import { gridColumnCount, gridFallbackContainerWidth } from '../utils/GridColumns'
 import { BottomBuilderShowType } from '@kit.UIDesignKit'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
+import { ReaderSuperResolutionService } from '../model/ReaderSuperResolutionService'
 import { ReaderPreferencesStore } from '../model/ReaderPreferencesStore'
 import { comicFromSourceManga, sourceLibraryComicId } from '../model/SourceLibraryComic'
 import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
@@ -727,6 +728,25 @@ export struct MangaDetailPage {
     return this.detailEntryStage < DetailEntryStage.TAGS && this.shouldRenderDetailMetadata()
   }
 
+  private preparedDetailComic: string = ''
+
+  @Monitor('detailTransition.phase', 'chrome.visible', 'manga', 'detailChaptersReady')
+  private warmDetailReaderModel(): void {
+    if (!this.chrome.visible || !this.detailChaptersReady || this.manga === undefined ||
+      (this.detailTransition.owns(this.params.transitionToken) && this.detailTransition.phase !== MangaDetailTransitionPhase.OPEN)) return
+    const comic = this.currentComicId()
+    if (!comic || comic === this.preparedDetailComic) return
+    this.preparedDetailComic = comic
+    const mount = this.detailMountGeneration
+    const current = (): boolean => this.chrome.visible && mount === this.detailMountGeneration && this.currentComicId() === comic
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    void new ReaderPreferencesStore(context).loadForComic(comic).then(async (prefs): Promise<void> => {
+      if (prefs.superResolutionEnabled && current()) {
+        await ReaderSuperResolutionService.prepareSelectedModel(context, prefs.superResolutionModel, prefs.superResolutionBackend, current)
+      }
+    }).catch((): void => {})
+  }
+
   @Monitor('detailTransition.phase', 'chrome.visible', 'sourceDetailContentState', 'sourceDetailDataResolved', 'manga')
   private scheduleDetailEntryContent(): void {
     if (this.detailEntryStage === DetailEntryStage.READY || this.detailEntryFramePending ||
@@ -877,6 +897,7 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.preparedDetailComic = ''
     const token = this.params.transitionToken
     if (token !== undefined) mangaDetailEntryPerformance.cancel(token)
     this.commentsShown = false

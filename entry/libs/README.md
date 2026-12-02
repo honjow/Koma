@@ -1,8 +1,8 @@
 # Reader processing native dependency
 
-`reader-enhancement-640f310.har` is built from the existing independent
-[erosTeam/reader-enhancement](https://github.com/erosTeam/reader-enhancement/tree/640f310ee7addb0c4eb46e55b1f7181017a653df)
-commit `640f310ee7addb0c4eb46e55b1f7181017a653df`, the same dependency used by NextE.
+`reader-enhancement-f12fdac.har` is built from the existing independent
+[erosTeam/reader-enhancement](https://github.com/erosTeam/reader-enhancement/tree/f12fdaccc853b178ae68df03fc350ce707956327)
+commit `f12fdaccc853b178ae68df03fc350ce707956327`.
 It contains the arm64-v8a ncnn/MindSpore image-processing NAPI library and OpenMP runtime.
 Model weights are not bundled; installation is an explicit Reader model action.
 
@@ -11,9 +11,9 @@ The host detector/model/queue adapters are ported from NextE commit
 public model download transport, source-file leases and export URI. No NextE
 application settings, accounts or credentials are imported.
 
-Built from the existing clean checkout with API26 SDK and `assembleHar`,
-module `reader_enhancement@default`, product `default`, buildMode `release`.
+The native library is built with the API26 SDK, CMake Release, arm64-v8a and c++_shared.
+The public ArkTS module, OpenMP runtime and notices are retained from the 640f310 HAR.
 No NextE application modules or account state are included.
 
-HAR SHA-256: `a386bb0db94f3f6335ffd521be7a08865379ab2836b4ca150315c6826ce9458f`.
+HAR SHA-256: `1bbba332f00715c651f3685829450a39787bee2f88d9d3561b198e7fcd314e44`.
 MIT, ncnn BSD-3-Clause and OpenMP notices are retained in `reader-enhancement-licenses/`.

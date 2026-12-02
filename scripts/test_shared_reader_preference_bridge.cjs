@@ -63,7 +63,7 @@ const base = {
   showPageNumber: false, pageTurnAnimation: false, autoPageSeconds: 9, preloadPages: 4, preloadWifiOnly: true,
   spreadLayoutMode: 'joined', columnMode: 'odd_left', tapZonePreset: menuOnly, tapZoneInvert: 'both',
   pageGapMode: 'wide', trimPageMarginsEnabled: false, cropStrength: 'strong', superResolutionEnabled: true, superResolutionModel: 'waifu2xPhotoNoise0_2x',
-  superResolutionBackend: 'auto', superResolutionMaxHeight: 2000, wideImageMode: 'rotate_wide_pages',
+  superResolutionBackend: 'auto', superResolutionMaxHeight: 2000, superResolutionInputPercent: 80, wideImageMode: 'rotate_wide_pages',
   volumeKeyNavigationEnabled: true, volumeKeyBehavior: 'up_next_down_previous',
 }
 
@@ -96,7 +96,7 @@ assert.equal(continuous.readingDirection, base.readingDirection)
 for (const key of ['themeMode', 'backgroundMode', 'showProgressControls', 'keepScreenAwake', 'fullscreen',
   'imageFitMode', 'imageScalingQuality', 'showPageNumber', 'pageTurnAnimation', 'autoPageSeconds',
   'preloadPages', 'preloadWifiOnly', 'tapZonePreset', 'tapZoneInvert', 'pageGapMode', 'trimPageMarginsEnabled', 'cropStrength', 'superResolutionEnabled', 'superResolutionModel',
-  'superResolutionBackend', 'superResolutionMaxHeight',
+  'superResolutionBackend', 'superResolutionMaxHeight', 'superResolutionInputPercent',
   'volumeKeyNavigationEnabled', 'volumeKeyBehavior']) {
   assert.equal(spread[key], base[key], key)
 }

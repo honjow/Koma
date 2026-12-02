@@ -2,12 +2,12 @@ import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import type { LocalDataReader } from './LocalDataRows'
 import { CREATE_BOOK_READER_PREFERENCES, CREATE_READER_PREFERENCES, CREATE_READER_SHARED_PREFERENCES, copyReaderPreferenceColumns,
-  addWebtoonPreferenceColumns, migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
+  addLocalReaderPreferenceColumns, migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
 import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope } from './ShelfSharedRows'
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 12
+const DATABASE_VERSION = 13
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -722,7 +722,7 @@ async function initializeTables(store: relationalStore.RdbStore, previous?: rela
     await splitBookReaderModes(transaction)
     if (store.version === 8) await upgradeCloudTableConstraints(transaction)
     await addShelfCoverEnhancement(transaction)
-    await addWebtoonPreferenceColumns(transaction)
+    await addLocalReaderPreferenceColumns(transaction)
     await transaction.execute('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [RENAMED_DATABASE])
     await transaction.commit()
   } catch (error) {

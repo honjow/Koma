@@ -22,8 +22,9 @@ const keyed = evaluate(model+'UserKeyedRecords.ets',{});
 const localRows = evaluate(model+'LocalDataRows.ets',{});
 const readerColumns = evaluate(model+'ReaderPreferenceColumns.ets',{'./LocalDataRows':localRows,'./ReaderDisplaySettings':display});
 const sharedShelfRows = evaluate(model+'ShelfSharedRows.ets',{'./LocalDataRows':localRows,'../deviceSync/DeviceSyncData':{}});
-const database = evaluate(model+'UserDataDatabase.ets',{'@kit.ArkData':arkdata,'@kit.CoreFileKit':{fileIo:fs},
+const openDatabaseModule = () => evaluate(model+'UserDataDatabase.ets',{'@kit.ArkData':arkdata,'@kit.CoreFileKit':{fileIo:fs},
  './ReaderPreferenceColumns':readerColumns,'./ShelfSharedRows':sharedShelfRows});
+const database = openDatabaseModule();
 const updateReports = evaluate(model+'LibraryUpdateReportRows.ets',{'./LocalDataRows':localRows});
 const preferenceRows = evaluate(model+'PreferenceColumnRows.ets',{'./UserDataDatabase':database,'./UserKeyedRecords':keyed,
  './LocalDataRows':localRows,'./LibraryUpdateReportRows':updateReports,'./ReaderPreferenceColumns':readerColumns});
@@ -41,7 +42,7 @@ const mod = evaluate('entry/src/main/ets/model/ReaderPreferencesStore.ets',{
  './ReaderPreferenceColumns': readerColumns,
  './ReaderWebtoonSettings': evaluate(model+'ReaderWebtoonSettings.ets',{}),
  '../i18n/AppStrings':{AppStrings:{get:s=>s}},'./ComicModels':{ReadingDirection},
- '../state/ReaderModeState':{ReaderModeSnapshot:class{constructor(...a){this.args=a}},ReaderModeStateBridge:{publish:v=>published.push(v),snapshot:columnMode=>({...mod.DEFAULT_READER_PREFERENCES,columnMode})}},
+ '../state/ReaderModeState':{READER_SUPER_RESOLUTION_AUTO_INPUT:-1,ReaderModeSnapshot:class{constructor(...a){this.args=a}},ReaderModeStateBridge:{publish:v=>published.push(v),snapshot:columnMode=>({...mod.DEFAULT_READER_PREFERENCES,columnMode})}},
  '../state/AppearanceState':{connectAppearanceState:()=>appearance}
 });
 const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreferencesStore(ctx), other=new mod.ReaderPreferencesStore(ctx);
@@ -118,6 +119,32 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.equal((await store.loadForComic('manga', 'manga')).readingDirection, ReadingDirection.RIGHT_TO_LEFT);
  assert.equal((await store.loadForComic('unknown')).readingDirection, ReadingDirection.LEFT_TO_RIGHT);
  assert.equal((await store.load()).pageMode, 'single_page');
+ // An existing v12 database has rows in both tables and no input-size column.
+ const oldContext={filesDir:'/owned-memory/v12-sr'};
+ const oldStore=new mod.ReaderPreferencesStore(oldContext);
+ const full=await oldStore.load();
+ await oldStore.save({...full,superResolutionEnabled:true});
+ await oldStore.saveChangesForComic('ink',full,{...full,superResolutionMaxHeight:1000});
+ const oldDb=await database.openUserDataDatabase(oldContext);
+ for(const table of ['reader_preferences','book_reader_preferences']) {
+  await oldDb.execute('ALTER TABLE '+table+' DROP COLUMN super_resolution_input_percent');
+ }
+ oldDb.version=12;
+ // Reopen via the version check, independently from the already-open connection cache.
+ await openDatabaseModule().openUserDataDatabase(oldContext);
+ assert.equal(oldDb.version,13);
+ const inherited=await oldStore.loadForComic('ink');
+ assert.deepEqual([inherited.superResolutionInputPercent,inherited.superResolutionMaxHeight],[100,1000]);
+ await oldStore.saveChangesForComic('ink',inherited,{...inherited,superResolutionInputPercent:80});
+ assert.equal((await oldStore.loadForComic('ink')).superResolutionInputPercent,80);
+ assert.equal((await oldStore.loadForComic('other')).superResolutionInputPercent,100);
+ const scaled=await oldStore.loadForComic('ink');
+ await oldStore.saveChangesForComic('ink',scaled,{...scaled,superResolutionInputPercent:-1});
+ assert.equal((await oldStore.loadForComic('ink')).superResolutionInputPercent,-1);
+ assert.equal(mod.normalizeReaderSuperResolutionInputPercent(0),100);
+ const legacySeries=mod.normalizeReaderSeriesPreferenceOverrides('{"ink":{"superResolutionMaxHeight":1000}}');
+ assert.deepEqual([legacySeries.ink.superResolutionMaxHeight,legacySeries.ink.superResolutionInputPercent],[1000,100]);
+ assert.equal(mod.SERIES_OVERRIDES_KEY,'reader.seriesOverrides.v1');
  const webtoonDefault=await store.load();
  assert.equal(webtoonDefault.webtoonWidth,100);
  assert.equal(webtoonDefault.webtoonTurnDistance,75);

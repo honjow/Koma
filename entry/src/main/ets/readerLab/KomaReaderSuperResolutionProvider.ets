@@ -1,4 +1,6 @@
 // Ported from NextE; host source files and the existing Kit demand contract stay authoritative.
+import { KomaReaderSuperResolutionViewport } from './KomaReaderSuperResolutionViewport'
+import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { common } from '@kit.AbilityKit'
 import {
   ReaderAsset, ReaderAssetKind, ReaderAssetProvider, ReaderCancellation, ReaderProcessingCancellation, ReaderImageInformation,
@@ -35,17 +37,24 @@ export class KomaReaderSuperResolutionConfiguration {
   backend: string
   maxSourceHeight: number
   inputIdentity: string
+  inputPercent: number
+  viewport: KomaReaderSuperResolutionViewport | null
 
-  constructor(enabled: boolean, model: string, backend: string, maxSourceHeight: number, inputIdentity: string = '') {
+  constructor(enabled: boolean, model: string, backend: string, maxSourceHeight: number, inputIdentity: string = '',
+    inputPercent: number = 100, viewport: KomaReaderSuperResolutionViewport | null = null) {
+    this.viewport = viewport
     this.enabled = enabled
     this.model = model
     this.backend = backend
+    this.inputPercent = model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ? 100 : inputPercent
     this.inputIdentity = inputIdentity
     this.maxSourceHeight = maxSourceHeight
   }
 
   identity(): string {
-    return `koma-super-resolution:${this.model}:${this.backend}:${this.maxSourceHeight}:${this.inputIdentity}`
+    let suffix = this.inputPercent === 100 ? '' : `|input=${this.inputPercent}-hq-v1`
+    if (this.inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT) suffix = `|auto=${this.viewport?.identity() ?? 'pending'}-v1`
+    return `koma-super-resolution:${this.model}:${this.backend}:${this.maxSourceHeight}:${this.inputIdentity}${suffix}`
   }
 }
 
@@ -104,6 +113,7 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
   prepareOriginal?: (page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderOriginalAssetPlan>
   private provider: ReaderAssetProvider
   private context: common.UIAbilityContext
+  private autoTargetWidth: (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport) => number
   private configuration: () => KomaReaderSuperResolutionConfiguration
   private sourcePaths: Map<string, string> = new Map<string, string>()
   private informationByPage: Map<string, KomaReaderSuperResolutionInformation> =
@@ -118,7 +128,10 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
     configuration: () => KomaReaderSuperResolutionConfiguration,
     cropStrength: () => string = (): string => '',
     saveUriForPage: (page: ReaderPage) => string = (_page: ReaderPage): string => '',
-    preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null = null) {
+    preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null = null,
+    autoTargetWidth: (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport) => number =
+      (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport): number => viewport.targetWidth(page, [])) {
+    this.autoTargetWidth = autoTargetWidth
     this.context = context
     this.provider = provider
     this.configuration = configuration
@@ -176,6 +189,7 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
       }
       const sourcePath = this.sourcePaths.get(this.pageIdentity(page)) ?? ''
       if (sourcePath.length === 0) throw new Error('reader_variant_source_unavailable')
+      const targetWidth = configuration.viewport === null ? 0 : this.autoTargetWidth(page, configuration.viewport)
       const result: ReaderSuperResolutionResult = await readerSuperResolutionProcess(
         this.context, sourcePath, sourceKey, configuration.model, configuration.backend,
         configuration.maxSourceHeight, (state: string): void => {
@@ -184,7 +198,7 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
         (): boolean => {
           const current = this.configuration()
           return !cancellation.isCancelled() && current.enabled && current.identity() === identity
-        })
+        }, configuration.inputPercent, targetWidth)
       cancellation.check()
       if (result.reason === 'superseded' && cancellation instanceof ReaderProcessingCancellation) {
         cancellation.prefetchSuperseded = true
