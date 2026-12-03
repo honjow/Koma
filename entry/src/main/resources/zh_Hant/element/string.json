@@ -1717,6 +1717,7 @@
     { "name": "source_pkg_reason_network_not_allowed", "value": "書源請求了當前不允許的網絡或安裝能力" },
     { "name": "source_pkg_reason_unsafe_archive_entry", "value": "書源套件的內部結構不符合要求。請從原發布頁面重新下載 .koma 檔案，直接匯入原始檔案。" },
     {"name": "source_pkg_reason_invalid_archive", "value": "書源包不是有效的 ZIP 文件"},
+    { "name": "source_pkg_reload_icon", "value": "重新載入圖示" },
     {"name": "source_pkg_reason_missing_icon", "value": "書源缺少必需的圖標文件"},
     { "name": "source_pkg_reason_invalid_icon", "value": "書源圖標無效或無法解碼" },
     { "name": "source_pkg_reason_missing_manifest", "value": "書源缺少 manifest" },

@@ -326,6 +326,51 @@ test('remounted identity images reuse recent local decodes while unseen and repl
   assert.equal(image(row.sourceIdentityIconUri).sync, false)
 })
 
+test('a mounted source row keeps the current decoded icon through a failed or superseded reload', async () => {
+  const released = []
+  const slow = { release: async () => released.push('slow') }
+  const current = { release: async () => released.push('current') }
+  let finishSlow
+  let failDecode = false
+  let recoveryRequests = 0
+  const row = subject('components/ui/ConciseListRow.ets', 'ConciseListRow',
+    ['refreshSourceIdentityPixels', 'setSourceIdentityPixels', 'aboutToDisappear'], {
+      image: { createImageSource: uri => ({
+        getImageInfo: async () => ({ size: { width: 400, height: 200 } }),
+        createPixelMap: ({ desiredSize }) => {
+          assert.equal(desiredSize.width, 90)
+          assert.equal(desiredSize.height, 45)
+          if (failDecode) throw new Error('image decode failed')
+          return uri === '/slow' ? new Promise(resolve => { finishSlow = resolve }) : Promise.resolve(current)
+        },
+        release: async () => {},
+      }) },
+    })
+  Object.assign(row, { sourceIdentityMounted: true, sourceIdentityRequest: 0,
+    sourceIdentityIconSize: 30, getUIContext: () => ({ vp2px: size => size * 3 }),
+    onSourceIdentityIconNeeded: () => recoveryRequests++,
+    decodeSourceIdentityLocally: true, sourceIdentityIconUri: '/slow', sourceIdentityIconReloadRevision: 0 })
+  const pending = row.refreshSourceIdentityPixels()
+  await new Promise(setImmediate)
+  row.sourceIdentityIconUri = '/current'
+  await row.refreshSourceIdentityPixels()
+  finishSlow(slow)
+  await pending
+  assert.equal(row.sourceIdentityPixels, current)
+  assert.deepEqual(released, ['slow'])
+  failDecode = true
+  row.sourceIdentityIconReloadRevision++
+  await row.refreshSourceIdentityPixels()
+  assert.equal(row.sourceIdentityPixels, current)
+  assert.equal(recoveryRequests, 0)
+  row.aboutToDisappear()
+  assert.equal(row.sourceIdentityPixels, undefined)
+  assert.deepEqual(released, ['slow', 'current'])
+  row.sourceIdentityMounted = true
+  await row.refreshSourceIdentityPixels()
+  assert.equal(recoveryRequests, 1)
+})
+
 test('usable index metadata returns without waiting for any icon download', async () => {
   let iconFetches = 0, destroyed = false
   const service = subject('sourceRuntime/SourceIndexService.ets', 'SourceIndexService', ['fetchIndex'], {

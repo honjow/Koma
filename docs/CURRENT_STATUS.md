@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-03T19:29:56+08:00",
+  "updatedAt": "2026-12-03T21:58:33+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -848,22 +848,26 @@
     {
       "id": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
       "number": 408,
-      "title": "可安装书源的图标缺失时显示占位",
+      "title": "可安装书源图标加载、占位与简介重载",
       "kind": "done",
       "progressPhase": "completed",
       "owner": "Koma 书源目录",
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户反馈可安装分段有时加载不出图标且只见空白。",
-      "updatedAt": "2026-12-02T18:41:38+08:00",
-      "status": "197 原包复现，修复包在同一书源显示占位",
-      "result": "旧包有缓存路径立即撤掉占位，图片没有成功解码就只剩空白。现有指南针保留到当前图标解码成功，失败继续显示占位。197 上旧包的 4KHD 图标全白，修复包同一位置稳定显示指南针；相邻正常图标与旧包的实际像素一致。",
+      "updatedAt": "2026-12-03T21:58:33+08:00",
+      "status": "197 已复测普通列表加载和两个简介重载入口",
+      "result": "保留原指南针占位。197 上三个 Comic Fury 条目曾在普通列表只显示占位，进入选择才看到图标。跟踪确认图标地址已到，读取本地图片失败。图标槽挂载后异步解码，失败或缺图时仅从当前订阅补取该图标一次。197 同签候选在进入选择前就显示三个图标，进出选择及关闭简介后都正常。可安装和已安装简介均显示 48vp 图标，分别用互联网档案馆验证单图标网络重取、用 92漫画核对本地图标点按及前后可见。",
       "relatedItems": [
         "SOURCE_CATALOG_LIST_STYLE"
       ],
       "evidence": [
         ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/baseline-available/available.png",
-        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-available/settled.png"
+        ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/candidate-available/settled.png",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-135556-232584ce/result.json",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-135556-232584ce/available-settled/view.png",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-135556-232584ce/available-details-reloaded/view.png",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-135556-232584ce/installed-details-reloaded/view.png"
       ]
     },
     {
@@ -1002,7 +1006,7 @@
       "reportedAtSource": "用户提出浏览列表和书源管理增加最多三行简介的详细样式，随后确认从两处筛选面板切换。",
       "updatedAt": "2026-12-02T18:41:38+08:00",
       "status": "默认详细，两页切换及双栏布局已在 197 验证",
-      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。 197 对照订阅更新列表，爱看漫同为 0.1.5 → 0.1.6，更新卡片从旧的安装版简介切换为订阅中的 0.1.6 简介。",
+      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。 197 对照订阅更新列表，爱看漫同为 0.1.5 → 0.1.6，更新卡片从旧的安装版简介切换为订阅中的 0.1.6 简介。后续 e7efb89a 的全宽简介接入浏览、已安装和可更新卡片，可安装仍按 b79e273a 的标题列布局显示简介。",
       "relatedItems": ["SOURCE_CATALOG_NAME_SEARCH", "BROWSE_SOURCE_PIN"],
       "evidence": [
         ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/baseline-live-check/checked.png",
@@ -15799,6 +15803,28 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-available-icon-recovery-197-20261203",
+      "at": "2026-12-03T21:58:33+08:00",
+      "itemId": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
+      "kind": "verification",
+      "title": "197 普通模式显示图标并复测简介重载",
+      "detail": "同一组 Comic Fury 三个条目在普通列表、进入选择、退出选择和关闭简介后均显示图标。互联网档案馆和 92漫画简介打开时均显示完整图标，点按后仍显示，互联网档案馆有单图标重取完成日志。签名候选 1.7.3（34），已恢复 10 秒超时和休眠，保留候选包并释放租约。",
+      "evidence": ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-135556-232584ce/result.json"
+    },
+    {
+      "id": "source-available-icon-selection-197-20261203",
+      "at": "2026-12-03T21:34:07+08:00",
+      "itemId": "SOURCE_CATALOG_AVAILABLE_ICON_PLACEHOLDER",
+      "kind": "investigation",
+      "title": "197 复现进入多选才显示图标",
+      "detail": "普通可安装列表上的三个 Comic Fury 卡片在已有 Image 节点的情况下仍显示指南针，进入选择后立即显示全部三个图标。只更新 HDS 前缀描述的试包与按 URI 重建单行的试包都出现过此行为。后续限定日志确认，图标槽已挂载并取得图标地址，三个样本在打开本地图片、尚未读取尺寸时即报 TypeError。",
+      "evidence": [
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-133225-91f55a15/available-settled/view.png",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-133225-91f55a15/available-selection/view.png",
+        ".hvigor/outputs/source-manager-icon-observation-20261203/icon-trace-device.log"
+      ]
+    },
     {
       "id": "reader-model-catalog-order-237-20261203",
       "at": "2026-12-03T19:29:56+08:00",

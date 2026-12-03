@@ -103,6 +103,7 @@ function tf(name: string, ...args: Array<string | number>): string {
 
 const SOURCE_DETAILS_HOME = 'SourceDetailsHome'
 const CATALOG_SOURCE_INFO_HOME = 'CatalogSourceInfoHome'
+const SOURCE_DETAILS_ICON_SIZE: number = 48
 const SOURCE_CHANGELOG = 'SourceChangelog'
 const SOURCE_HEALTH = 'SourceHealth'
 
@@ -289,6 +290,7 @@ export struct SourcePackageManagerPage {
   @Local private sourceSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private sourceSheetSourceId: string = ''
   @Local private sourceSheetRetainedSource: InstalledSourcePackage | undefined = undefined
+  @Local private installedDetailsIcon: SourceIdentityIconState = new SourceIdentityIconState()
   @Local private sourceSheetUpdateOffer: SourcePackageUpdateCandidate | undefined = undefined
   @Local private catalogSourceSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private installedSourceNavigation: KomaModalNavigation = new KomaModalNavigation()
@@ -458,6 +460,7 @@ export struct SourcePackageManagerPage {
     const sheetSource = this.sourceSheetSource()
     if (sheetSource !== undefined) {
       this.sourceSheetRetainedSource = sheetSource
+      this.installedDetailsIcon.uri = sheetSource.icon ?? ''
     }
     const revision = ++this.settingsReloadRevision
     const packages = this.packages.slice()
@@ -654,6 +657,8 @@ export struct SourcePackageManagerPage {
     this.pendingSourceSheetAction = 'none'
     this.pendingSourceSheetSourceId = ''
     this.sourceSheetRetainedSource = source
+    this.installedDetailsIcon = new SourceIdentityIconState()
+    this.installedDetailsIcon.uri = source.icon ?? ''
     this.sourceSheetUpdateOffer = offer
     this.sourceSheetSourceId = source.id
     this.installedSourceNavigation.open({ name: SOURCE_DETAILS_HOME, param: new Scroller() })
@@ -2523,13 +2528,6 @@ export struct SourcePackageManagerPage {
     return parts.join(' · ')
   }
 
-  private hasSourcePackageMetadata(source: InstalledSourcePackage): boolean {
-    // Optional presentation can supply text even when the canonical field is empty.
-    return this.packagePresentationText(source, 'description', source.description).length > 0 ||
-      this.packagePresentationText(source, 'author', source.author).length > 0 ||
-      source.contentRating.length > 0 || source.minAppVersion.length > 0
-  }
-
   private packagePresentationText(source: InstalledSourcePackage | SourceIndexEntry, role: string, literal: string): string {
     return resolveSourcePresentationText(literal, source.presentation, role, this.languageState.effectiveLocale)
   }
@@ -2640,7 +2638,10 @@ export struct SourcePackageManagerPage {
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.entry.id) : undefined,
       subtitleContentRating: params.entry.nsfw,
       hasSourceIdentityPrefix: true,
-      sourceIdentityIconState: this.indexIconStates[params.entry.id],
+      sourceIdentityIconUri: this.indexIconStates[params.entry.id]?.uri ?? '',
+      decodeSourceIdentityLocally: true,
+      sourceIdentityIconReloadRevision: this.indexIconStates[params.entry.id]?.reloadRevision ?? 0,
+      onSourceIdentityIconNeeded: (): void => { void this.loadCatalogSourceIcon(params.entry, false) },
       showSourceIdentityPlaceholderWhileLoading: true,
       sourceIdentityFallbackColor: ThemeConstants.SOURCE_WASM_COLOR,
       prefixPaddingLeft: ThemeConstants.SPACE_MD,
@@ -2674,15 +2675,10 @@ export struct SourcePackageManagerPage {
   private CatalogSourceInfoFields(params: CatalogSourceInfoParams) {
     ListItem() {
       GroupedListSection({ inModal: true, title: t('source_pkg_information_section') }) {
-        if (this.packagePresentationText(params.entry, 'description', params.entry.description).trim().length > 0) {
-          ConciseListRow({
-            title: t('common_description'),
-            subtitle: this.packagePresentationText(params.entry, 'description', params.entry.description),
-            subtitleMaxLines: 2147483647,
-            showChevron: false,
-          })
-          ListDivider()
-        }
+        this.SourceDescription(this.packageListDescription(params.entry), 2147483647,
+          this.indexIconStates[params.entry.id], (): void => { void this.loadCatalogSourceIcon(params.entry, true) },
+          (): void => { void this.loadCatalogSourceIcon(params.entry, false) })
+        ListDivider()
         if (this.packagePresentationText(params.entry, 'author', params.entry.author).trim().length > 0) {
           ConciseListRow({
             title: t('source_pkg_author'),
@@ -2708,6 +2704,59 @@ export struct SourcePackageManagerPage {
           this.changelogCandidate(params.entry, this.sourceIndexUrl), true)
       }
     }
+  }
+
+  private async loadCatalogSourceIcon(entry: SourceIndexEntry, forceReload: boolean): Promise<void> {
+    const icon = this.indexIconStates[entry.id]
+    if (icon === undefined || icon.loading) return
+    const repositoryUrl = entry.repositoryUrl ?? this.displayedIndexUrl
+    const requestKey = `${repositoryUrl}\n${entry.version}\n${entry.icon}`
+    // A visible row can resolve its own cache miss without waiting for the
+    // background catalog pass. Retry failures only from the explicit control.
+    if (!forceReload && icon.automaticRequestKey === requestKey) return
+    if (!forceReload) icon.automaticRequestKey = requestKey
+    icon.loading = true
+    try {
+      const uri = await this.sourceIndexService.loadIndexIcon(repositoryUrl, entry, forceReload)
+      if (!this.settingsRouteActive || this.indexIconStates[entry.id] !== icon ||
+        !this.indexEntries.some((current: SourceIndexEntry): boolean => current.id === entry.id &&
+          current.version === entry.version && current.icon === entry.icon && current.repositoryUrl === entry.repositoryUrl)) return
+      if (uri.length === 0) {
+        if (forceReload && this.catalogSourceSheet.isOpen) this.showToast(t('common_load_failed'))
+        return
+      }
+      icon.uri = uri
+      icon.reloadRevision += 1
+      if (forceReload) DiagnosticLogger.info('source_package_manager_page', 'icon_reloaded', `source=${entry.id}`)
+    } finally {
+      icon.loading = false
+    }
+  }
+
+  private reloadInstalledSourceIcon(source: InstalledSourcePackage): void {
+    this.installedDetailsIcon.uri = (this.sourceSheetSource() ?? source).icon ?? ''
+    this.installedDetailsIcon.reloadRevision += 1
+    if (this.installedDetailsIcon.uri.length === 0) this.showToast(t('common_load_failed'))
+  }
+
+  @Builder
+  private SourceDescription(description: string, maxLines: number, icon: SourceIdentityIconState | undefined,
+    reload: () => void, request: () => void) {
+    ConciseListRow({
+      title: t('common_description'),
+      subtitle: description,
+      subtitleMaxLines: maxLines,
+      showChevron: false,
+      hasSourceIdentityPrefix: true,
+      sourceIdentityIconUri: icon?.uri ?? '',
+      decodeSourceIdentityLocally: true,
+      sourceIdentityIconReloadRevision: icon?.reloadRevision ?? 0,
+      sourceIdentityIconSize: SOURCE_DETAILS_ICON_SIZE,
+      sourceIdentityIconReloadable: true,
+      showSourceIdentityPlaceholderWhileLoading: true,
+      onSourceIdentityIconReload: reload,
+      onSourceIdentityIconNeeded: request,
+    })
   }
 
   @Builder
@@ -2973,49 +3022,41 @@ export struct SourcePackageManagerPage {
         }
       }
 
-      if (this.hasSourcePackageMetadata(params.source) || params.changelog !== undefined) {
-        GroupedListSection({ inModal: true, title: t('source_pkg_information_section') }) {
-          if (this.packagePresentationText(params.source, 'description', params.source.description).length > 0) {
-            ConciseListRow({
-              title: t('common_description'),
-              subtitle: this.packagePresentationText(params.source, 'description', params.source.description),
-              subtitleMaxLines: 3,
-              showChevron: false,
-            })
-            if (this.packagePresentationText(params.source, 'author', params.source.author).length > 0 || params.source.contentRating.length > 0 || params.source.minAppVersion.length > 0) {
-              ListDivider()
-            }
-          }
-          if (this.packagePresentationText(params.source, 'author', params.source.author).length > 0) {
-            ConciseListRow({
-              title: t('source_pkg_author'),
-              subtitle: this.packagePresentationText(params.source, 'author', params.source.author),
-              showChevron: false,
-            })
-            if (params.source.contentRating.length > 0 || params.source.minAppVersion.length > 0) {
-              ListDivider()
-            }
-          }
-          if (params.source.contentRating.length > 0) {
-            ConciseListRow({
-              title: t('source_pkg_content_rating'),
-              subtitle: this.sourceContentRatingLabel(params.source),
-              showChevron: false,
-            })
-            if (params.source.minAppVersion.length > 0) {
-              ListDivider()
-            }
-          }
-          if (params.source.minAppVersion.length > 0) {
-            ConciseListRow({
-              title: t('source_pkg_min_app_version'),
-              subtitle: params.source.minAppVersion,
-              showChevron: false,
-            })
-          }
-          this.SourceChangelogEntry(this.installedSourceNavigation, params.changelog,
-            this.hasSourcePackageMetadata(params.source))
+      GroupedListSection({ inModal: true, title: t('source_pkg_information_section') }) {
+        this.SourceDescription(this.packageListDescription(params.source), 3, this.installedDetailsIcon,
+          (): void => { this.reloadInstalledSourceIcon(params.source) }, (): void => {})
+        if (this.packagePresentationText(params.source, 'author', params.source.author).length > 0 ||
+          params.source.contentRating.length > 0 || params.source.minAppVersion.length > 0) {
+          ListDivider()
         }
+        if (this.packagePresentationText(params.source, 'author', params.source.author).length > 0) {
+          ConciseListRow({
+            title: t('source_pkg_author'),
+            subtitle: this.packagePresentationText(params.source, 'author', params.source.author),
+            showChevron: false,
+          })
+          if (params.source.contentRating.length > 0 || params.source.minAppVersion.length > 0) {
+            ListDivider()
+          }
+        }
+        if (params.source.contentRating.length > 0) {
+          ConciseListRow({
+            title: t('source_pkg_content_rating'),
+            subtitle: this.sourceContentRatingLabel(params.source),
+            showChevron: false,
+          })
+          if (params.source.minAppVersion.length > 0) {
+            ListDivider()
+          }
+        }
+        if (params.source.minAppVersion.length > 0) {
+          ConciseListRow({
+            title: t('source_pkg_min_app_version'),
+            subtitle: params.source.minAppVersion,
+            showChevron: false,
+          })
+        }
+        this.SourceChangelogEntry(this.installedSourceNavigation, params.changelog, true)
       }
 
       GroupedListSection({ inModal: true, title: t('source_pkg_management_section') }) {

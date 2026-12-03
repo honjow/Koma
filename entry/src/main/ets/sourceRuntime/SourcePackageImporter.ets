@@ -571,11 +571,15 @@ export function validateSourcePackageIconBytes(iconBytes: Uint8Array): boolean {
 // boundary asks ImageKit to decode the extracted file before it is published
 // to the source list. ImageSource calls stay sequential and are released only
 // after both metadata and pixel decoding have finished.
-export async function validateSourcePackageIconFile(iconPath: string): Promise<boolean> {
+export function validateSourcePackageIconFile(iconPath: string): Promise<boolean> {
+  return validateSourcePackageIconImage(iconPath)
+}
+
+export async function validateSourcePackageIconImage(icon: string | ArrayBuffer): Promise<boolean> {
   let imageSource: image.ImageSource | undefined = undefined
   let pixelMap: image.PixelMap | undefined = undefined
   try {
-    imageSource = image.createImageSource(iconPath)
+    imageSource = typeof icon === 'string' ? image.createImageSource(icon) : image.createImageSource(icon)
     const info = await imageSource.getImageInfo()
     const width = info.size.width
     const height = info.size.height

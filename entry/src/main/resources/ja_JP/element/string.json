@@ -6633,6 +6633,10 @@
       "value": "ソースパッケージは有効なZIPアーカイブではありません"
     },
     {
+      "name": "source_pkg_reload_icon",
+      "value": "アイコンを再読み込み"
+    },
+    {
       "name": "source_pkg_reason_missing_icon",
       "value": "ソースに必要なアイコンファイルが欠けている"
     },

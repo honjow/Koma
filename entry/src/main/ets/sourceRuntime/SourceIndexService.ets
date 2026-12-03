@@ -35,6 +35,7 @@ import {
   normalizeSourceHomepage,
   validateSourcePackageIconBytes,
   validateSourcePackageIconFile,
+  validateSourcePackageIconImage,
 } from './SourcePackageImporter'
 export { SourceIndexEntry, SourceIndexRepository } from './SourceIndexMetadata'
 
@@ -171,7 +172,8 @@ export class SourceIndexService {
     return cache
   }
 
-  private async cachedIconUriFor(indexUrl: string, entry: SourceIndexEntry, allowNetwork: boolean = true): Promise<string> {
+  private async cachedIconUriFor(indexUrl: string, entry: SourceIndexEntry, allowNetwork: boolean = true,
+    forceReload: boolean = false): Promise<string> {
     const iconUrl = safeResolveIndexAssetUrl(indexUrl, entry.icon)
     if (iconUrl.length === 0) {
       return ''
@@ -180,14 +182,16 @@ export class SourceIndexService {
     // package identity/version so an updated source cannot keep an old logo.
     const cacheKeySeed = `source-index-icon-v1\n${entry.id}\n${entry.version}\n${iconUrl}`
     const cache = this.iconCache()
-    try {
-      const cached = await cache.get(iconUrl, undefined, cacheKeySeed)
-      if (cached !== undefined && cached.length > 0) {
-        if (await validateSourcePackageIconFile(cached)) {
-          return fileUri.getUriFromPath(cached)
+    if (!forceReload) {
+      try {
+        const cached = await cache.get(iconUrl, undefined, cacheKeySeed)
+        if (cached !== undefined && cached.length > 0) {
+          if (await validateSourcePackageIconFile(cached)) {
+            return fileUri.getUriFromPath(cached)
+          }
         }
+      } catch (_err) {
       }
-    } catch (_err) {
     }
 
     if (!allowNetwork) return ''
@@ -209,25 +213,25 @@ export class SourceIndexService {
         !validateSourcePackageIconBytes(new Uint8Array(bytes))) {
         return ''
       }
+      // A damaged response must never overwrite the last decodable icon.
+      if (!await validateSourcePackageIconImage(bytes)) return ''
       const cachedPath = await cache.put(iconUrl, undefined, bytes, cacheKeySeed)
-      if (!await validateSourcePackageIconFile(cachedPath)) {
-        await cache.clear()
-        return ''
-      }
-      await cache.evictIfOver(SOURCE_INDEX_ICON_CACHE_MAX_BYTES)
-      const retainedPath = await cache.get(iconUrl, undefined, cacheKeySeed)
-      if (retainedPath === undefined || !await validateSourcePackageIconFile(retainedPath)) {
-        if (retainedPath !== undefined) {
-          await cache.clear()
-        }
-        return ''
-      }
-      return fileUri.getUriFromPath(retainedPath)
+      await cache.evictIfOver(SOURCE_INDEX_ICON_CACHE_MAX_BYTES, cachedPath)
+      return fileUri.getUriFromPath(cachedPath)
     } catch (_err) {
       return ''
     } finally {
       httpRequest.destroy()
     }
+  }
+
+  async loadIndexIcon(indexUrl: string, entry: SourceIndexEntry, forceReload: boolean): Promise<string> {
+    const normalizedUrl = resolveIndexDocumentUrl(indexUrl)
+    const key = this.metadataRequestKey(normalizedUrl)
+    if (disabledSourceSubscriptions.has(key) || BackupRestoreActivity.isRestoring()) return ''
+    const epoch = this.subscriptionEpoch(key)
+    const uri = await this.cachedIconUriFor(normalizedUrl, entry, true, forceReload)
+    return epoch === this.subscriptionEpoch(key) && !BackupRestoreActivity.isRestoring() ? uri : ''
   }
 
   private ordered<T>(operation: () => Promise<T>): Promise<T> {

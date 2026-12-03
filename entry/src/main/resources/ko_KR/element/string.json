@@ -6633,6 +6633,10 @@
       "value": "소스 패키지가 유효한 ZIP 압축 파일이 아닙니다"
     },
     {
+      "name": "source_pkg_reload_icon",
+      "value": "아이콘 다시 불러오기"
+    },
+    {
       "name": "source_pkg_reason_missing_icon",
       "value": "소스가 요구하는 아이콘 파일이 누락되었습니다"
     },

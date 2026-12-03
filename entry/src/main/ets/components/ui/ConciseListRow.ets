@@ -1,4 +1,6 @@
 import { komaMenuOptions } from '../../theme/KomaPopupOptions'
+import { fileUri } from '@kit.CoreFileKit'
+import { image } from '@kit.ImageKit'
 import {
   HdsListItemCard,
   HdsListItemCardOptions,
@@ -18,6 +20,7 @@ import { ColorMetrics, ImageModifier, LengthMetrics, ProgressButtonV2, ProgressB
 import { connectLanguageState } from '../../state/LanguageState'
 import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+import { AppStrings } from '../../i18n/AppStrings'
 import type { SourceHealthListStatus } from '../../model/SourceHealthCheck'
 
 const SOURCE_IDENTITY_DECODE_HISTORY_LIMIT: number = 128
@@ -29,6 +32,9 @@ const decodedSourceIdentityUris: Set<string> = new Set()
 @ObservedV2
 export class SourceIdentityIconState {
   @Trace uri: string = ''
+  @Trace reloadRevision: number = 0
+  loading: boolean = false
+  automaticRequestKey: string = ''
 }
 
 export function conciseCardOptions(options: HdsListItemCardOptions,
@@ -83,12 +89,21 @@ export struct ConciseListRow {
   // must not construct another component or global builder across that edge.
   @Param hasSourceIdentityPrefix: boolean = false
   @Param sourceIdentityIconUri: string = ''
-  @Param sourceIdentityIconState: SourceIdentityIconState | undefined = undefined
+  @Param decodeSourceIdentityLocally: boolean = false
+  @Param sourceIdentityIconReloadRevision: number = 0
+  @Param sourceIdentityIconSize: number = ThemeConstants.SOURCE_LIST_ICON_SIZE
+  @Param sourceIdentityIconReloadable: boolean = false
+  @Event onSourceIdentityIconReload: () => void = () => {}
+  @Event onSourceIdentityIconNeeded: () => void = () => {}
   @Param allowSynchronousSourceIconReload: boolean = true
   @Param showSourceIdentityPlaceholderWhileLoading: boolean = false
   @Param sourceIdentityFallbackIcon: Resource = $r('sys.symbol.compass')
   @Param sourceIdentityFallbackColor: ResourceColor = ThemeConstants.SOURCE_WASM_COLOR
   private sourceIdentityPrefixItem: PrefixCustomBuilder | undefined = undefined
+  @Local private sourceIdentityPixels: image.PixelMap | undefined = undefined
+  private sourceIdentityMounted: boolean = false
+  private sourceIdentityRequest: number = 0
+  private sourceIdentityPixelUri: string = ''
   private customSuffixItem: SuffixCustomBuilder | undefined = undefined
   private selectionSuffixItem: SuffixCustomBuilder | undefined = undefined
   private progressSuffixItem: SuffixCustomBuilder | undefined = undefined
@@ -141,6 +156,12 @@ export struct ConciseListRow {
 
   aboutToAppear(): void {
     this.syncSwitchSuffix()
+  }
+
+  aboutToDisappear(): void {
+    this.sourceIdentityMounted = false
+    this.sourceIdentityRequest += 1
+    this.setSourceIdentityPixels('', undefined)
   }
 
   @Monitor('hasSwitch', 'checked', 'isEnabled', 'switchAppearanceState.accentColor')
@@ -417,7 +438,19 @@ export struct ConciseListRow {
   private WrappedPrefixBuilder() {
     Row() {
       if (this.hasSourceIdentityPrefix) {
-        this.SourceIdentityPrefix()
+        if (this.sourceIdentityIconReloadable) {
+          Button({ type: ButtonType.Normal }) {
+            this.SourceIdentityPrefix()
+          }
+          .width(this.sourceIdentityIconSize).height(this.sourceIdentityIconSize)
+          .borderRadius(ThemeConstants.SOURCE_LIST_ICON_RADIUS)
+          .backgroundColor(Color.Transparent)
+          .accessibilityText(AppStrings.get('source_pkg_reload_icon'))
+          .id('source-manager-reload-icon')
+          .onClick((): void => { this.onSourceIdentityIconReload() })
+        } else {
+          this.SourceIdentityPrefix()
+        }
       } else if (this.prefixBuilderParam) {
         this.prefixBuilderParam()
       }
@@ -692,10 +725,69 @@ export struct ConciseListRow {
   }
 
   private sourceIdentityUri(): string {
-    return this.sourceIdentityIconState?.uri ?? this.sourceIdentityIconUri
+    return this.sourceIdentityIconUri
+  }
+
+  @Monitor('sourceIdentityIconUri', 'sourceIdentityIconReloadRevision', 'decodeSourceIdentityLocally')
+  private sourceIdentityIconChanged(): void {
+    void this.refreshSourceIdentityPixels()
+  }
+
+  private sourceIdentitySlotAppeared(): void {
+    if (!this.decodeSourceIdentityLocally || this.sourceIdentityMounted) return
+    // HDS mounts the native prefix builder after its parent row. Start decoding
+    // when the image slot itself is attached, so it observes the first result.
+    this.sourceIdentityMounted = true
+    void this.refreshSourceIdentityPixels()
+  }
+
+  private setSourceIdentityPixels(uri: string, pixels: image.PixelMap | undefined): void {
+    const previous = this.sourceIdentityPixels
+    this.sourceIdentityPixelUri = uri
+    this.sourceIdentityPixels = pixels
+    if (previous !== undefined) void previous.release().catch((): void => {})
+  }
+
+  private async refreshSourceIdentityPixels(): Promise<void> {
+    if (!this.sourceIdentityMounted || !this.decodeSourceIdentityLocally) return
+    const uri = this.sourceIdentityIconUri
+    const revision = this.sourceIdentityIconReloadRevision
+    const request = ++this.sourceIdentityRequest
+    if (uri !== this.sourceIdentityPixelUri) this.setSourceIdentityPixels('', undefined)
+    if (uri.length === 0) {
+      this.onSourceIdentityIconNeeded()
+      return
+    }
+    let source: image.ImageSource | undefined
+    try {
+      const size = Math.max(1, Math.ceil(this.getUIContext().vp2px(this.sourceIdentityIconSize)))
+      const path = uri.startsWith('file://') ? new fileUri.FileUri(uri).path : uri
+      source = image.createImageSource(path)
+      if (source === undefined) throw new Error('Source icon file is unavailable')
+      const dimensions = (await source.getImageInfo()).size
+      if (request !== this.sourceIdentityRequest || dimensions.width <= 0 || dimensions.height <= 0) return
+      const scale = Math.min(1, size / Math.max(dimensions.width, dimensions.height))
+      const pixels = await source.createPixelMap({ desiredSize: {
+        width: Math.max(1, Math.round(dimensions.width * scale)),
+        height: Math.max(1, Math.round(dimensions.height * scale)),
+      } })
+      if (request === this.sourceIdentityRequest && this.decodeSourceIdentityLocally &&
+        uri === this.sourceIdentityIconUri && revision === this.sourceIdentityIconReloadRevision) {
+        this.setSourceIdentityPixels(uri, pixels)
+      }
+      else await pixels.release()
+    } catch (_error) {
+      // Keep the existing artwork on a failed reload, or the compass on first load.
+      if (request === this.sourceIdentityRequest && this.sourceIdentityPixels === undefined) {
+        this.onSourceIdentityIconNeeded()
+      }
+    } finally {
+      if (source !== undefined) await source.release().catch((): void => {})
+    }
   }
 
   private sourceIdentityNeedsPlaceholder(uri: string): boolean {
+    if (this.decodeSourceIdentityLocally) return this.sourceIdentityPixels === undefined
     return uri.trim().length === 0 ||
       (this.showSourceIdentityPlaceholderWhileLoading && this.decodedSourceIdentityUri !== uri)
   }
@@ -750,22 +842,31 @@ export struct ConciseListRow {
         .borderRadius(ThemeConstants.SOURCE_LIST_ICON_RADIUS)
         .backgroundColor(this.sourceIdentityFallbackColor)
       }
-      if (this.sourceIdentityUri().trim().length > 0) {
+      if (this.decodeSourceIdentityLocally) {
+        // HDS may attach a new URI-based Image without painting it until the row
+        // is recreated. Publish decoded pixels directly in materialized rows.
+        if (this.sourceIdentityPixels !== undefined) {
+          Image(this.sourceIdentityPixels)
+            .width('100%').height('100%')
+            .objectFit(ImageFit.Contain)
+            .interpolation(ImageInterpolation.Medium)
+        }
+      } else if (this.sourceIdentityUri().trim().length > 0) {
         // Keep the placeholder until this row decodes the cached image.
         // Callbacks from replaced images must not change the current slot.
         this.SourceIdentityImage(this.sourceIdentityUri())
       }
     }
-    .width(ThemeConstants.SOURCE_LIST_ICON_SIZE)
-    .height(ThemeConstants.SOURCE_LIST_ICON_SIZE)
+    .width(this.sourceIdentityIconSize)
+    .height(this.sourceIdentityIconSize)
     .borderRadius(ThemeConstants.SOURCE_LIST_ICON_RADIUS)
     .clip(true)
+    .onAppear((): void => { this.sourceIdentitySlotAppeared() })
   }
 
   private prefixItem(): PrefixImage | PrefixCustomBuilder | undefined {
     if (this.hasSourceIdentityPrefix) {
-      // A suffix action changing state must not replace the native prefix item.
-      // The existing builder observes only the actual icon inputs and URI.
+      // Suffix updates keep the same native prefix and its asynchronous artwork.
       if (this.sourceIdentityPrefixItem === undefined) {
         this.sourceIdentityPrefixItem = new PrefixCustomBuilder(() => { this.WrappedPrefixBuilder() })
       }
