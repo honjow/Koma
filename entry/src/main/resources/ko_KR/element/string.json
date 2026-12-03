@@ -7783,14 +7783,22 @@
     },
     {
       "name": "settings_reader_super_resolution_details_system",
-      "value": "시스템 이미지 고해상도 기능을 사용합니다. 모델 다운로드가 필요하지 않습니다; 기기별로 품질과 속도가 다릅니다."
+      "value": "특징: 시스템 기본 4배 확대. 장점: 대사 글씨의 획이 또렷함. 단점: 기기에 따라 속도와 화질이 다르며 촘촘한 망점이 회색으로 뭉개질 수 있음."
     },
     {
       "name": "settings_reader_super_resolution_model_deleted",
       "value": "모델이 삭제되었습니다"
     },
     {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "고속 RGB 2배 초해상도"},
-    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "앱에 포함되어 오프라인으로 설치할 수 있습니다. 지원 기기에서는 NPU로 색상 질감, 글자와 선화를 선명하게 합니다."},
+    {"name": "settings_reader_super_resolution_comparison_2x", "value": "2배 확대"},
+    {"name": "settings_reader_super_resolution_comparison_fast", "value": "특징: 저해상도 스캔용 중간 강도 노이즈 제거. 장점: 처리가 빠르고 글자 가장자리가 선명함. 단점: 확대 후에도 미세한 망점이 거칠게 보일 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_cunet2", "value": "특징: 대사와 선화용 강한 노이즈 제거. 장점: 글자 가장자리와 선이 깔끔함. 단점: 촘촘한 망점이 흐려질 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_cugan_se", "value": "특징: 스캔 선화용 SE 노이즈 제거 없음 모델. 장점: 윤곽이 뚜렷함. 단점: 미세한 망점이 옅어질 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_cugan_pro", "value": "특징: 빗금이 있는 만화용 Pro 노이즈 제거 없음 모델. 장점: 테스트에서 Nose보다 배경 빗금을 더 많이 보존함. 단점: 미세한 망점은 사라질 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_cugan_nose", "value": "특징: 표면을 강하게 매끄럽게 하는 Nose 노이즈 제거 없음 모델. 장점: 거친 배경 무늬를 정리함. 단점: 가는 배경선이 사라지고 촘촘한 망점이 회색으로 뭉개질 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_mangajanai8", "value": "특징: 작은 화면의 흑백 일본 만화용. 자동 모드와 NPU 필요. 장점: 12블록 모델보다 빠름. 단점: 미세한 망점이 흐려지고 작은 글자가 변형되거나 컬러 페이지가 탈색될 수 있음. 원작 the-database · CC BY-NC-SA 4.0"},
+    {"name": "settings_reader_super_resolution_comparison_mangajanai12", "value": "특징: 흑백 일본 만화용. 자동 모드와 NPU 필요. 장점: 인쇄 망점을 복원함. 단점: 컬러 페이지가 탈색되거나 붓 자국과 종이 결이 망점으로 바뀔 수 있음. 원작 the-database · CC BY-NC-SA 4.0"},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "특징: 대사와 삽화 선화에 적합. 장점: 확대가 빠르고 글자 윤곽이 또렷함. 단점: 글자 가장자리가 거칠어지고 미세한 망점이 사라질 수 있음."},
     {
       "name": "settings_reader_super_resolution_model_downloaded",
       "value": "고해상도 모델이 다운로드되었습니다"
@@ -7857,7 +7865,7 @@
     },
     {
       "name": "settings_reader_super_resolution_input_percent_hint",
-      "value": "100%는 원본 크기이고 자동은 읽기 영역에 맞춥니다. 입력을 줄이면 빨라지지만 세부 묘사가 흐려질 수 있습니다."
+      "value": "100%는 원본 크기를 사용합니다. 자동은 한 페이지의 표시 너비보다 큰 이미지만 입력 전에 줄입니다. 입력을 줄이면 처리 속도는 빨라지지만 가는 선과 망점이 흐려질 수 있습니다."
     },
     {
       "name": "settings_reader_super_resolution_input_auto",

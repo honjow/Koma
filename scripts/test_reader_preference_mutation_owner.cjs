@@ -133,17 +133,22 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  // Reopen via the version check, independently from the already-open connection cache.
  await openDatabaseModule().openUserDataDatabase(oldContext);
  assert.equal(oldDb.version,13);
+ // An absent scale follows Auto. An explicit original-size choice survives a reload.
  const inherited=await oldStore.loadForComic('ink');
- assert.deepEqual([inherited.superResolutionInputPercent,inherited.superResolutionMaxHeight],[100,1000]);
+ assert.deepEqual([inherited.superResolutionInputPercent,inherited.superResolutionMaxHeight],[-1,1000]);
  await oldStore.saveChangesForComic('ink',inherited,{...inherited,superResolutionInputPercent:80});
  assert.equal((await oldStore.loadForComic('ink')).superResolutionInputPercent,80);
- assert.equal((await oldStore.loadForComic('other')).superResolutionInputPercent,100);
+ assert.equal((await oldStore.loadForComic('other')).superResolutionInputPercent,-1);
+ const globalScale=await oldStore.load();
+ await oldStore.saveChanges(globalScale,{...globalScale,superResolutionInputPercent:100});
+ assert.equal((await new mod.ReaderPreferencesStore(oldContext).loadForComic('other')).superResolutionInputPercent,100);
+ assert.equal((await oldStore.loadForComic('ink')).superResolutionInputPercent,80);
  const scaled=await oldStore.loadForComic('ink');
  await oldStore.saveChangesForComic('ink',scaled,{...scaled,superResolutionInputPercent:-1});
  assert.equal((await oldStore.loadForComic('ink')).superResolutionInputPercent,-1);
- assert.equal(mod.normalizeReaderSuperResolutionInputPercent(0),100);
+ assert.equal(mod.normalizeReaderSuperResolutionInputPercent(0),-1);
  const legacySeries=mod.normalizeReaderSeriesPreferenceOverrides('{"ink":{"superResolutionMaxHeight":1000}}');
- assert.deepEqual([legacySeries.ink.superResolutionMaxHeight,legacySeries.ink.superResolutionInputPercent],[1000,100]);
+ assert.deepEqual([legacySeries.ink.superResolutionMaxHeight,legacySeries.ink.superResolutionInputPercent],[1000,-1]);
  assert.equal(mod.SERIES_OVERRIDES_KEY,'reader.seriesOverrides.v1');
  const webtoonDefault=await store.load();
  assert.equal(webtoonDefault.webtoonWidth,100);

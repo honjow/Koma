@@ -11,6 +11,16 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 
+// Match both the legacy camel-case IDs and the newer release asset IDs.
+// This order is for file management only. Reader selection keeps its own fallback order.
+const MODEL_FAMILIES: string[] = ['system', 'waifu2x', 'quicksrnet', 'realcugan', 'realesrgan', 'mangajanai', 'espcn']
+
+function modelFamilyOrder(model: string): number {
+  const id: string = model.toLowerCase()
+  const index: number = MODEL_FAMILIES.findIndex((family: string): boolean => id.startsWith(family))
+  return index >= 0 ? index : MODEL_FAMILIES.length
+}
+
 @ObservedV2
 class ReaderSuperResolutionModelFileState {
   definition: ReaderSuperResolutionModelDefinition
@@ -35,6 +45,12 @@ export struct ReaderSuperResolutionModelsContent {
   private active: boolean = false
   private lifetime: number = 0
   @Local modelStates: ReaderSuperResolutionModelFileState[] = []
+  @Computed
+  get modelsByFamily(): ReaderSuperResolutionModelFileState[] {
+    return this.modelStates.slice().sort((left: ReaderSuperResolutionModelFileState,
+      right: ReaderSuperResolutionModelFileState): number =>
+      modelFamilyOrder(left.definition.id) - modelFamilyOrder(right.definition.id))
+  }
   private scroller: Scroller = new Scroller()
 
   aboutToAppear(): void {
@@ -143,6 +159,7 @@ export struct ReaderSuperResolutionModelsContent {
     const definition: ReaderSuperResolutionModelDefinition = state.definition
     const scope: string = AppStrings.get(definition.usageScopeStringKey)
     const performance: string = AppStrings.get(definition.performanceStringKey)
+    // 模型备注在第二行按特点、优点、缺点排列，便于逐项比较。
     const details: string = AppStrings.get(definition.detailsStringKey)
     if (definition.systemModel) {
       return `${scope} · ${performance}\n${details}`
@@ -169,8 +186,7 @@ export struct ReaderSuperResolutionModelsContent {
         this.selectModel(state.definition.id)
       }
       this.notifyModelsChanged()
-      this.toast(state.definition.bundledAssetDirectory.length > 0 ? $r('app.string.comic_local_detector_install_success') :
-        $r('app.string.settings_reader_super_resolution_model_downloaded'))
+      this.toast($r('app.string.settings_reader_super_resolution_model_downloaded'))
     } catch (_error) {
       if (this.active && lifetime === this.lifetime) this.toast($r('app.string.settings_reader_super_resolution_model_download_failed'))
     } finally {
@@ -234,10 +250,15 @@ export struct ReaderSuperResolutionModelsContent {
   @Builder
   private ModelAction(state: ReaderSuperResolutionModelFileState) {
     if (state.definition.systemModel) {
-      Text($r('app.string.settings_reader_super_resolution_system_ready'))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontColor($r('sys.color.font_secondary'))
-        .accessibilityText($r('app.string.settings_reader_super_resolution_system_ready'))
+      Row() {
+        SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontColor([ThemeConstants.STATUS_SUCCESS])
+      }
+      .width(40)
+      .justifyContent(FlexAlign.Center)
+      .accessibilityLevel('yes')
+      .accessibilityText($r('app.string.settings_reader_super_resolution_system_ready'))
     } else if (state.downloading) {
       Button({ type: ButtonType.Circle, stateEffect: false }) {
         LoadingProgress()
@@ -265,8 +286,7 @@ export struct ReaderSuperResolutionModelsContent {
       .backgroundColor(Color.Transparent)
       .accessibilityText(state.installed
         ? $r('app.string.common_delete')
-        : (state.definition.bundledAssetDirectory.length > 0 ? $r('app.string.source_pkg_install') :
-          $r('app.string.settings_reader_super_resolution_model_download')))
+        : $r('app.string.settings_reader_super_resolution_model_download'))
       .onClick(() => {
         if (state.installed) {
           this.confirmRemoveModel(state)
@@ -296,10 +316,10 @@ export struct ReaderSuperResolutionModelsContent {
       Column({ space: ThemeConstants.SPACE_SM }) {
         GroupedListSection({ inModal: this.inModal }) {
           ForEach(
-            this.modelStates,
+            this.modelsByFamily,
             (state: ReaderSuperResolutionModelFileState, index: number) => {
               this.ModelRow(state)
-              if (index < this.modelStates.length - 1) {
+              if (index < this.modelsByFamily.length - 1) {
                 ListDivider()
               }
             },

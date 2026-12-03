@@ -10,7 +10,7 @@ Koma 当前使用文件 JSON、Harmony Preferences、AssetStore 和本地备份�
 | --- | --- | --- |
 | Library | `LibraryPersistence.ets` | `LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION = 1`, `library-store.v1.json` |
 | Reader progress | `ReaderSessionStore.ets` | `READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION = 4`, `reader-sessions.v1.json`; v1/v2 progress and v3 independent chapter states remain readable; v4 may retain OPDS user search intent, never raw signed feed URLs |
-| 阅读设置 | `ReaderPreferencesStore.ets` | `Koma.db` v13 为全局和单部作品的本地设置增加可空列 `super_resolution_input_percent`。v12 及以前的数据继承原值，全局缺省 100%。旧 Preferences 分组名为 `koma_reader_preferences_v1`。 |
+| 阅读设置 | `ReaderPreferencesStore.ets` | `Koma.db` v13 为全局和单部作品的本地设置增加可空列 `super_resolution_input_percent`。v12 及以前缺少该字段时，作品继承全局，全局缺省为自动。已保存的固定比例（含 100%）继续生效。旧 Preferences 分组名为 `koma_reader_preferences_v1`。 |
 | Per-series reader overrides | `ReaderPreferencesStore.ets` | `SERIES_OVERRIDES_KEY = reader.seriesOverrides.v1` |
 | Source settings | `SourceSettingsStore.ets` | `SOURCE_SETTINGS_SCHEMA_VERSION = 1`, `source-settings.json` |
 | Source filter preferences | `SourceFilterPreferencesStore.ets` | `SOURCE_FILTER_PREFS_SCHEMA_VERSION = 1`, `source-filter-preferences.json` |

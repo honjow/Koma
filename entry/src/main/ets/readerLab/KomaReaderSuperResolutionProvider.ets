@@ -1,6 +1,6 @@
 // Ported from NextE; host source files and the existing Kit demand contract stay authoritative.
 import { KomaReaderSuperResolutionViewport } from './KomaReaderSuperResolutionViewport'
-import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
+import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { common } from '@kit.AbilityKit'
 import {
   ReaderAsset, ReaderAssetKind, ReaderAssetProvider, ReaderCancellation, ReaderProcessingCancellation, ReaderImageInformation,
@@ -41,19 +41,19 @@ export class KomaReaderSuperResolutionConfiguration {
   viewport: KomaReaderSuperResolutionViewport | null
 
   constructor(enabled: boolean, model: string, backend: string, maxSourceHeight: number, inputIdentity: string = '',
-    inputPercent: number = 100, viewport: KomaReaderSuperResolutionViewport | null = null) {
+    inputPercent: number = READER_SUPER_RESOLUTION_AUTO_INPUT, viewport: KomaReaderSuperResolutionViewport | null = null) {
     this.viewport = viewport
     this.enabled = enabled
     this.model = model
     this.backend = backend
-    this.inputPercent = model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ? 100 : inputPercent
+    this.inputPercent = inputPercent
     this.inputIdentity = inputIdentity
     this.maxSourceHeight = maxSourceHeight
   }
 
   identity(): string {
     let suffix = this.inputPercent === 100 ? '' : `|input=${this.inputPercent}-hq-v1`
-    if (this.inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT) suffix = `|auto=${this.viewport?.identity() ?? 'pending'}-v1`
+    if (this.inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT) suffix = `|auto-input-width=${this.viewport?.identity() ?? 'pending'}-v2`
     return `koma-super-resolution:${this.model}:${this.backend}:${this.maxSourceHeight}:${this.inputIdentity}${suffix}`
   }
 }

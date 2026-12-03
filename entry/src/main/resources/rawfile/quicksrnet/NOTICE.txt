@@ -1,5 +1,0 @@
-QuickSRNet Medium 2x
-Qualcomm Innovation Center, Inc.
-Source: https://github.com/quic/aimet-model-zoo/tree/develop/aimet_zoo_torch/quicksrnet
-Weights: quicksrnet_medium_2x_checkpoint_float32.pth.tar, release phase_2_january_artifacts.
-Koma converts the trained weights to FP16 and implements the RGB sub-pixel rearrangement as a fixed 2x2 transposed convolution.

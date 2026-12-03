@@ -4,6 +4,7 @@ import { ReaderNativeModelKind, ReaderNativeSuperResolutionConfig } from './Read
 
 export enum ReaderSuperResolutionInstallStrategy {
   DIRECT = 'direct',
+  NNRT_ONLY = 'nnrtOnly',
   REAL_ESRGAN_X2PLUS_COMPAT = 'realEsrganX2plusCompat',
   ESPCN_ONNX_ZIP = 'espcnOnnxZip',
 }
@@ -12,7 +13,6 @@ export enum ReaderSuperResolutionInstallStrategy {
 export class ReaderSuperResolutionModelDefinition {
   id: string = ''
   directoryName: string = ''
-  bundledAssetDirectory: string = ''
   paramFileName: string = ''
   modelFileName: string = ''
   paramBytes: number = 0
@@ -94,7 +94,7 @@ function quickSrNetMediumDefinition(): ReaderSuperResolutionModelDefinition {
   const definition = new ReaderSuperResolutionModelDefinition()
   definition.id = ReaderSuperResolutionModel.QUICKSRNET_MEDIUM_2X
   definition.directoryName = 'quicksrnet-medium-2x-v1'
-  definition.bundledAssetDirectory = 'quicksrnet'
+  const release = 'https://github.com/erosTeam/NextE-Models/releases/download/model-pack-v1.1.7'
   // Seven valid convolutions and a fixed 2× sub-pixel transform use the existing
   // RGB tile contract (156 input, 142 valid pixels, 284 output) on both backends.
   definition.paramFileName = 'quicksrnet-medium-2x.param'
@@ -106,6 +106,9 @@ function quickSrNetMediumDefinition(): ReaderSuperResolutionModelDefinition {
   definition.acceleratedModelFileName = 'quicksrnet-medium-2x.ms'
   definition.acceleratedModelBytes = 105872
   definition.acceleratedModelSha256 = '3d6a631bd5ca1c1c7a93a126d75e9b6fe9263276e2234618d2bbce09688ed4c5'
+  definition.paramUrls = [`${release}/${definition.paramFileName}`]
+  definition.modelUrls = [`${release}/${definition.modelFileName}`]
+  definition.acceleratedModelUrls = [`${release}/${definition.acceleratedModelFileName}`]
   definition.pipelineVersion = 'quicksrnet-medium-2x-rgb-fp16-v1'
   definition.usageScopeStringKey = 'settings_reader_super_resolution_scope_comics_illustrations'
   definition.performanceStringKey = 'settings_reader_super_resolution_quicksrnet_speed'
@@ -420,12 +423,92 @@ function realEsrganPhotoDefinition(): ReaderSuperResolutionModelDefinition {
   return definition
 }
 
+const READER_COMPARISON_RELEASE = 'https://github.com/erosTeam/NextE-Models/releases/download/model-pack-v1.1.9'
+
+class ReaderAssetDigest {
+  readonly bytes: number
+  readonly sha256: string
+
+  constructor(bytes: number, sha256: string) {
+    this.bytes = bytes
+    this.sha256 = sha256
+  }
+}
+
+function readerComparisonDefinition(
+  id: ReaderSuperResolutionModel, kind: ReaderNativeModelKind, details: string,
+  accelerator: ReaderAssetDigest, param?: ReaderAssetDigest, weights?: ReaderAssetDigest,
+): ReaderSuperResolutionModelDefinition {
+  const d = new ReaderSuperResolutionModelDefinition()
+  d.id = id
+  d.directoryName = id + '-v1'
+  d.pipelineVersion = id + '|' + accelerator.sha256
+  d.nativeModelKind = kind
+  d.acceleratedModelFileName = id + '.ms'
+  d.acceleratedModelBytes = accelerator.bytes
+  d.acceleratedModelSha256 = accelerator.sha256
+  d.acceleratedModelUrls = [READER_COMPARISON_RELEASE + '/' + d.acceleratedModelFileName]
+  d.usageScopeStringKey = 'settings_reader_super_resolution_scope_comics_detail'
+  d.performanceStringKey = 'settings_reader_super_resolution_comparison_2x'
+  d.detailsStringKey = 'settings_reader_super_resolution_comparison_' + details
+  if (param === undefined || weights === undefined) {
+    // Both distilled models use a 176 x 240 valid tile and the same weights across each page.
+    d.installStrategy = ReaderSuperResolutionInstallStrategy.NNRT_ONLY
+    return d
+  }
+  d.paramFileName = id + '.param'
+  d.modelFileName = id + '.bin'
+  d.paramBytes = param.bytes
+  d.paramSha256 = param.sha256
+  d.modelBytes = weights.bytes
+  d.modelSha256 = weights.sha256
+  d.paramUrls = [READER_COMPARISON_RELEASE + '/' + d.paramFileName]
+  d.modelUrls = [READER_COMPARISON_RELEASE + '/' + d.modelFileName]
+  if (kind !== ReaderNativeModelKind.WAIFU2X) d.prepadding = 18
+  if (kind === ReaderNativeModelKind.REAL_CUGAN) {
+    d.inputName = 'in0'
+    d.outputName = 'out0'
+  }
+  return d
+}
+
 const MODEL_DEFINITIONS: ReaderSuperResolutionModelDefinition[] = [
   systemDefinition(),
   espcnDefinition(),
   waifu2xPhotoDefinition(),
   waifu2xArtDefinition(),
   quickSrNetMediumDefinition(),
+  readerComparisonDefinition(ReaderSuperResolutionModel.WAIFU2X_FAST_NOISE2, ReaderNativeModelKind.WAIFU2X, 'fast',
+    new ReaderAssetDigest(1110528, '08b000825a6fd2184f7ea728651d74bb3c0ef33fed9335760a2e5ad0a32d043c'),
+    new ReaderAssetDigest(1047, '413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6'),
+    new ReaderAssetDigest(1106248, '435f9082425c4520d3586757411ac409b1d67e428ed37ec571feb06f823e245e'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.WAIFU2X_CUNET_NOISE2, ReaderNativeModelKind.WAIFU2X_CUNET_NOISE2, 'cunet2',
+    new ReaderAssetDigest(2595776, '1a65b10e6d493bc5842d36cfc2e8505d5eb0ffa7e3ff3d8de80f36fbf8c39e36'),
+    new ReaderAssetDigest(7249, 'ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a'),
+    new ReaderAssetDigest(2776400, '5c836e6ae022636cdd5590fbb66dbca2a5fc20bbf8e628884c3612ef72d51858'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_SE, ReaderNativeModelKind.REAL_CUGAN, 'cugan_se',
+    new ReaderAssetDigest(2595776, '773f1885ff59d3b17ce0fd3220136fe541dd79285731f257f6ac914f02487659'),
+    new ReaderAssetDigest(4761, '4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84'),
+    new ReaderAssetDigest(2573648, '7f135a712830b16678cb8247b9517308c5f3858fca9b10e1c3ad5ef6e261de0c'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_PRO, ReaderNativeModelKind.REAL_CUGAN, 'cugan_pro',
+    new ReaderAssetDigest(2595776, 'fe8dcdcae367237ec410831ef852eb6715c8b48a25b7dcca79090889c6134cd5'),
+    new ReaderAssetDigest(4765, '0ce323af8f840a68f7d43df195cb413184583f8ee3c43a3c1fdcb1c7b7f56821'),
+    new ReaderAssetDigest(2573648, 'd99abb3266d08b04aadd6008b8855eee06b78055f202c7b93fbf34ab8365cbc9'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_NOSE, ReaderNativeModelKind.REAL_CUGAN, 'cugan_nose',
+    new ReaderAssetDigest(2595776, '27179e6ed81767161acf14edf85ba64f055a078f240419c63be7a90b43402154'),
+    new ReaderAssetDigest(3309, 'c370b70321d45301b9c682121130ad167b3dd1bc8e122c1d77c7ac44f1943708'),
+    new ReaderAssetDigest(2551408, '2b6f4db8fdc04336ac68ba954b4cd3b280beb5e7b6b0bcd97f769accc512cf4a'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.MANGAJANAI_12, ReaderNativeModelKind.MANGAJANAI_12, 'mangajanai12',
+    new ReaderAssetDigest(17826248, '8f8f1e239e796f88096cbd03bae1aa530aeac644c29228013da6e76a30600950'),
+  ),
+  readerComparisonDefinition(ReaderSuperResolutionModel.MANGAJANAI_8, ReaderNativeModelKind.MANGAJANAI_12, 'mangajanai8',
+    new ReaderAssetDigest(33735064, '05e71dcc82a2523c6789c0c4ab5c2fca3e5b286da939b5815e6420fdfc077971'),
+  ),
   realEsrganAnimeDefinition(),
   waifu2xCunetDefinition(),
   realCuganDefinition(),

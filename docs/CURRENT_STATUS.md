@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-03T05:58:42+08:00",
+  "updatedAt": "2026-12-03T07:44:49+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,28 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "READER_AUTO_INPUT_PRESCALE",
+      "number": 425,
+      "title": "系统超分使用自动输入预缩放时细字和网点模糊",
+      "kind": "done",
+      "status": "已修复，237 同页自动档与原图档增强结果一致",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户本会话反馈系统超分自动档画质下降，指出设置描述的是输入尺寸。原始精确时刻未核实。",
+      "result": "旧版用单页显示宽度除以模型倍率，低清页被过度缩小。现用单页实际显示宽度限制模型输入，较小的原图保留原尺寸。237 从详情继续阅读同一页，自动档与 100% 档的增强图逐字节相同；另用宽于页槽的真实漫画页验证自动档等比缩小。 预缩放现默认自动，已保存的固定比例继续生效。237 的模型管理已核对绿色就绪勾选与四个下载图标居中对齐，并显示了 QuickSRNet 的画质说明。",
+      "remaining": "",
+      "evidence": [
+        "docs/research/reader-super-resolution-performance.md",
+        ".hvigor/outputs/sr-research/npu-models/VDE-AL00/unfolded/portrait-1320x2120/fit-sys-auto-receipt/receipt.json",
+        ".hvigor/outputs/sr-research/npu-models/VDE-AL00/unfolded/portrait-1320x2120/fit-sys-100-receipt/receipt.json",
+        ".hvigor/outputs/sr-research/npu-models/VDE-AL00/unfolded/portrait-1320x2120/fit-paper-narrow/measure.txt",
+        ".hvigor/outputs/sr-research/npu-models/VDE-AL00/unfolded/portrait-1320x2120/default-ready-v1-scale/layout.json",
+        ".hvigor/outputs/sr-research/npu-models/VDE-AL00/unfolded/portrait-1320x2120/default-ready-final-237/foreground.jpeg"
+      ],
+      "updatedAt": "2026-12-03T07:44:49+08:00"
+    },
     {
       "id": "MODERN_LIBRARY_CATEGORY_SCROLL_RESTORE",
       "number": 424,
@@ -15582,6 +15604,14 @@
       ]
     },
     {
+      "id": "reader-auto-default-and-models-237-20261203",
+      "at": "2026-12-03T07:44:49+08:00",
+      "itemId": "READER_AUTO_INPUT_PRESCALE",
+      "kind": "validation",
+      "title": "237 核对默认预缩放和模型管理",
+      "detail": "阅读设置显示自动档；系统模型的就绪勾选与下载箭头同列，QuickSRNet 的备注说明线稿和网点效果。"
+    },
+    {
       "id": "source-health-manager-detailed-card-103-20261203",
       "at": "2026-12-03T07:37:14+08:00",
       "itemId": "SOURCE_HEALTH_CHECK",
@@ -15628,6 +15658,14 @@
         ".hvigor/outputs/source-health-20261203/health-ordinary-review.cjs",
         ".hvigor/outputs/source-health-20261203/koma-source-health-final-wording-signed.hap"
       ]
+    },
+    {
+      "id": "reader-auto-input-width-237-20261203",
+      "at": "2026-12-03T07:21:13+08:00",
+      "itemId": "READER_AUTO_INPUT_PRESCALE",
+      "kind": "validation",
+      "title": "237 核对自动输入预缩放的两种尺寸",
+      "detail": "850 像素宽的漫画页在 1320 像素宽的页槽中保留原图，系统增强结果为 3400×4800。另向处理服务传入 500 像素页宽，680×960 的输入等比缩到 500×706，增强结果为 2000×2824。"
     },
     {
       "id": "source-health-native-browse-chevron-103-20261203",

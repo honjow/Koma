@@ -7,6 +7,13 @@ export enum ReaderSuperResolutionModel {
   NONE = 'none',
   SYSTEM_CORE_VISION = 'systemCoreVision',
   QUICKSRNET_MEDIUM_2X = 'quickSrNetMedium2x',
+  WAIFU2X_FAST_NOISE2 = 'waifu2x-fast-upconv7-noise2',
+  WAIFU2X_CUNET_NOISE2 = 'waifu2x-cunet-noise2',
+  REAL_CUGAN_SE = 'realcugan-se-no-denoise',
+  REAL_CUGAN_PRO = 'realcugan-pro-no-denoise',
+  REAL_CUGAN_NOSE = 'realcugan-nose-no-denoise',
+  MANGAJANAI_8 = 'mangajanai-8-176x240',
+  MANGAJANAI_12 = 'mangajanai-12-176x240',
   ESPCN_X2 = 'espcn2x',
   WAIFU2X_PHOTO_NOISE0_2X = 'waifu2xPhotoNoise0_2x',
   WAIFU2X_ART_NOISE0_2X = 'waifu2xArtNoise0_2x',
@@ -110,7 +117,7 @@ export class ReaderModeSnapshot {
     screenOrientation: string = 'system',
     webtoonWidth: number = DEFAULT_WEBTOON_WIDTH,
     webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE,
-    superResolutionInputPercent: number = 100,
+    superResolutionInputPercent: number = READER_SUPER_RESOLUTION_AUTO_INPUT,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -186,7 +193,7 @@ export class ReaderModeState {
   @Trace superResolutionModel: string = 'none'
   @Trace superResolutionBackend: string = 'auto'
   @Trace superResolutionMaxHeight: number = 2000
-  @Trace superResolutionInputPercent: number = 100
+  @Trace superResolutionInputPercent: number = READER_SUPER_RESOLUTION_AUTO_INPUT
   @Trace wideImageMode: string = 'keep_single'
   @Trace volumeKeyNavigationEnabled: boolean = false
   @Trace eyeGazePageTurnEnabled: boolean = false

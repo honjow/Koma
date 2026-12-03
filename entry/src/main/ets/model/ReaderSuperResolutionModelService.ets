@@ -153,17 +153,7 @@ export class ReaderSuperResolutionModelService {
     }
     const paths: ReaderSuperResolutionModelPaths =
       ReaderSuperResolutionModelService.paths(context, definition)
-    const runtimeInstalled: boolean = await validateReaderModelAsset(
-      paths.paramPath,
-      definition.paramBytes,
-      definition.paramSha256,
-      true,
-    ) && await validateReaderModelAsset(
-      paths.modelPath,
-      definition.modelBytes,
-      definition.modelSha256,
-      true,
-    )
+    const runtimeInstalled: boolean = await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)
     let bytes: number = 0
     if (!runtimeInstalled) {
       const fullDownloadBytes: number = definition.downloadBytes()
@@ -186,17 +176,7 @@ export class ReaderSuperResolutionModelService {
     }
     const paths: ReaderSuperResolutionModelPaths =
       ReaderSuperResolutionModelService.paths(context, definition)
-    const runtimeInstalled: boolean = await validateReaderModelAsset(
-      paths.paramPath,
-      definition.paramBytes,
-      definition.paramSha256,
-      true,
-    ) && await validateReaderModelAsset(
-      paths.modelPath,
-      definition.modelBytes,
-      definition.modelSha256,
-      true,
-    )
+    const runtimeInstalled: boolean = await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)
     return runtimeInstalled && await ReaderSuperResolutionModelService.acceleratedAssetInstalled(
       paths,
       definition,
@@ -224,7 +204,7 @@ export class ReaderSuperResolutionModelService {
     if (definition === null) {
       return null
     }
-    if (definition.systemModel) {
+    if (definition.systemModel || definition.installStrategy === ReaderSuperResolutionInstallStrategy.NNRT_ONLY) {
       return null
     }
     if (definition.installStrategy ===
@@ -301,6 +281,11 @@ export class ReaderSuperResolutionModelService {
     }
     const paths: ReaderSuperResolutionModelPaths =
       ReaderSuperResolutionModelService.paths(context, definition)
+    if (definition.installStrategy === ReaderSuperResolutionInstallStrategy.NNRT_ONLY) {
+      ReaderSuperResolutionModelService.removeIfExists(paths.acceleratedModelPath)
+      ReaderSuperResolutionModelService.removeIfExists(paths.acceleratedModelPath + '.part')
+      return
+    }
     ReaderSuperResolutionModelService.removeIfExists(paths.paramPath)
     ReaderSuperResolutionModelService.removeIfExists(paths.modelPath)
     ReaderSuperResolutionModelService.removeIfExists(`${paths.paramPath}.part`)
@@ -490,6 +475,14 @@ export class ReaderSuperResolutionModelService {
     ReaderSuperResolutionModelService.ensureDir(
       ReaderSuperResolutionModelService.definitionDir(context, definition),
     )
+    if (definition.installStrategy === ReaderSuperResolutionInstallStrategy.NNRT_ONLY) {
+      try {
+        await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
+      } finally {
+        ReaderSuperResolutionModelService.removeIfExists(paths.acceleratedModelPath + '.part')
+      }
+      return
+    }
     const paramPart: string = `${paths.paramPath}.part`
     const modelPart: string = `${paths.modelPath}.part`
     ReaderSuperResolutionModelService.removeIfExists(paramPart)
@@ -501,7 +494,7 @@ export class ReaderSuperResolutionModelService {
     )
     try {
       if (!await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)) {
-        await ReaderSuperResolutionModelService.installAsset(context, definition, definition.paramFileName, definition.paramUrls, paramPart)
+        await ReaderSuperResolutionModelService.downloadAsset(definition.paramUrls, paramPart)
         if (!await validateReaderModelAsset(
           paramPart,
           definition.paramBytes,
@@ -509,7 +502,7 @@ export class ReaderSuperResolutionModelService {
         )) {
           throw new Error(`${definition.id} param checksum mismatch`)
         }
-        await ReaderSuperResolutionModelService.installAsset(context, definition, definition.modelFileName, definition.modelUrls, modelPart)
+        await ReaderSuperResolutionModelService.downloadAsset(definition.modelUrls, modelPart)
         if (!await validateReaderModelAsset(
           modelPart,
           definition.modelBytes,
@@ -522,7 +515,7 @@ export class ReaderSuperResolutionModelService {
         fileIo.renameSync(paramPart, paths.paramPath)
         fileIo.renameSync(modelPart, paths.modelPath)
       }
-      await ReaderSuperResolutionModelService.installAcceleratedAsset(context, paths, definition)
+      await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
       DiagnosticLogger.info(
         'reader-super-resolution',
         'model_download_success',
@@ -563,7 +556,7 @@ export class ReaderSuperResolutionModelService {
     )
     try {
       if (await ReaderSuperResolutionModelService.runtimePairInstalled(paths, definition)) {
-        await ReaderSuperResolutionModelService.installAcceleratedAsset(context, paths, definition)
+        await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
         DiagnosticLogger.info(
           'reader-super-resolution',
           'model_download_success',
@@ -615,7 +608,7 @@ export class ReaderSuperResolutionModelService {
       ReaderSuperResolutionModelService.removeIfExists(paths.modelPath)
       fileIo.renameSync(paramPart, paths.paramPath)
       fileIo.renameSync(modelPart, paths.modelPath)
-      await ReaderSuperResolutionModelService.installAcceleratedAsset(context, paths, definition)
+      await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
       DiagnosticLogger.info(
         'reader-super-resolution',
         'model_download_success',
@@ -832,7 +825,7 @@ export class ReaderSuperResolutionModelService {
         fileIo.renameSync(paramPart, paths.paramPath)
         fileIo.renameSync(modelPart, paths.modelPath)
       }
-      await ReaderSuperResolutionModelService.installAcceleratedAsset(context, paths, definition)
+      await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
       DiagnosticLogger.info(
         'reader-super-resolution',
         'model_download_success',
@@ -875,7 +868,7 @@ export class ReaderSuperResolutionModelService {
           paths,
         )
       }
-      await ReaderSuperResolutionModelService.installAcceleratedAsset(context, paths, definition)
+      await ReaderSuperResolutionModelService.installAcceleratedAsset(paths, definition)
       DiagnosticLogger.info(
         'reader-super-resolution',
         'model_download_success',
@@ -1106,17 +1099,6 @@ export class ReaderSuperResolutionModelService {
     fileIo.renameSync(runtimePath, path)
   }
 
-  private static async installAsset(context: common.UIAbilityContext,
-    definition: ReaderSuperResolutionModelDefinition, name: string, urls: string[], path: string): Promise<void> {
-    if (definition.bundledAssetDirectory.length === 0) {
-      await ReaderSuperResolutionModelService.downloadAsset(urls, path)
-      return
-    }
-    const bytes = await context.resourceManager.getRawFileContent(definition.bundledAssetDirectory + '/' + name)
-    ReaderSuperResolutionModelService.writeFile(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
-    ReaderSuperResolutionModelService.reportDownload(path, bytes.byteLength)
-  }
-
   private static async downloadAsset(urls: string[], path: string): Promise<void> {
     let lastError: Error | null = null
     for (let i: number = 0; i < urls.length; i++) {
@@ -1149,23 +1131,18 @@ export class ReaderSuperResolutionModelService {
   }
 
   private static async installAcceleratedAsset(
-    context: common.UIAbilityContext,
     paths: ReaderSuperResolutionModelPaths,
     definition: ReaderSuperResolutionModelDefinition,
   ): Promise<void> {
     if (await ReaderSuperResolutionModelService.acceleratedAssetInstalled(paths, definition)) {
       return
     }
-    if (definition.acceleratedModelFileName.length === 0 ||
-      (definition.bundledAssetDirectory.length === 0 && definition.acceleratedModelUrls.length === 0)) {
+    if (definition.acceleratedModelFileName.length === 0 || definition.acceleratedModelUrls.length === 0) {
       throw new Error(`${definition.id} accelerated model source is missing`)
     }
     const partPath: string = `${paths.acceleratedModelPath}.part`
     ReaderSuperResolutionModelService.removeIfExists(partPath)
-    await ReaderSuperResolutionModelService.installAsset(
-      context, definition, definition.acceleratedModelFileName, definition.acceleratedModelUrls,
-      partPath,
-    )
+    await ReaderSuperResolutionModelService.downloadAsset(definition.acceleratedModelUrls, partPath)
     if (!await validateReaderModelAsset(
       partPath,
       definition.acceleratedModelBytes,
@@ -1182,6 +1159,7 @@ export class ReaderSuperResolutionModelService {
     paths: ReaderSuperResolutionModelPaths,
     definition: ReaderSuperResolutionModelDefinition,
   ): Promise<boolean> {
+    if (definition.installStrategy === ReaderSuperResolutionInstallStrategy.NNRT_ONLY) return true
     return await validateReaderModelAsset(
       paths.paramPath,
       definition.paramBytes,

@@ -439,13 +439,15 @@ export class ReaderSuperResolutionService {
       ReaderSuperResolutionService.releaseOwner(ownerKey)
       return ReaderSuperResolutionService.originalResult(sourcePath, 'cancelled')
     }
-    // Full-size recipes keep the existing on-disk identity, including every cover and system result.
-    if (inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT && model !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION) {
+    // Auto and 100% share the original-size JPEG when they send the same input to the model.
+    if (inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT) {
       let header: image.ImageSource | undefined = undefined
       try {
         header = image.createImageSource(sourcePath)
         const width = (await header.getImageInfo()).size.width
-        if (targetWidth <= 0 || (width > 0 && targetWidth >= width * OUTPUT_SCALE)) inputPercent = 100
+        if (width > 0 && ReaderSuperResolutionService.inputRatio(width, inputPercent, targetWidth) === 1) {
+          inputPercent = 100
+        }
       } catch (_error) {
         // Without reliable dimensions keep the auto cache key and let the normal decoder report any failure.
       } finally {
@@ -453,8 +455,8 @@ export class ReaderSuperResolutionService {
       }
       if (!current()) return ReaderSuperResolutionService.originalResult(sourcePath, 'cancelled')
     }
-    const resize = model !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION && inputPercent < 100
-    const inputSuffix = inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT && resize ? `|auto=${targetWidth}px-hq-v1` :
+    const resize = inputPercent < 100
+    const inputSuffix = inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT && resize ? `|auto-input-width=${targetWidth}px-hq-v2` :
       (resize ? `|input=${inputPercent}-hq-v1` : '')
     const cacheIdentity: string =
       `${ReaderSuperResolutionService.pipelineVersion(model)}|${model}|${sourceKey}|` +
@@ -562,6 +564,8 @@ export class ReaderSuperResolutionService {
           outputPath,
           maxHeight,
           inFlight,
+          inputPercent,
+          targetWidth,
         )
         : ReaderSuperResolutionService.processNow(
           context,
@@ -802,6 +806,14 @@ export class ReaderSuperResolutionService {
     }
   }
 
+  private static inputRatio(width: number, percent: number, targetWidth: number): number {
+    if (percent === READER_SUPER_RESOLUTION_AUTO_INPUT) {
+      // The displayed page width caps the model input. Dividing by the output multiplier loses source detail.
+      return width > 0 && targetWidth > 0 ? Math.min(1, targetWidth / width) : 1
+    }
+    return percent / 100
+  }
+
   private static async processNowSystem(
     context: common.UIAbilityContext,
     sourcePath: string,
@@ -809,6 +821,8 @@ export class ReaderSuperResolutionService {
     outputPath: string,
     maxHeight: number,
     inFlight: ReaderSuperResolutionInFlightTask,
+    inputPercent: number,
+    targetWidth: number,
   ): Promise<ReaderSuperResolutionResult> {
     const startedAt: number = Date.now()
     const eventLoopProbe: ReaderSuperResolutionEventLoopProbe =
@@ -852,7 +866,8 @@ export class ReaderSuperResolutionService {
       )
       processingStage = 'system_process'
       await ReaderSuperResolutionService.waitForSystemInteractionIdle(inFlight)
-      outputPixelMap = await ReaderSystemSuperResolutionService.process(sourcePath, maxHeight)
+      const inputRatio = ReaderSuperResolutionService.inputRatio(sourceWidth, inputPercent, targetWidth)
+      outputPixelMap = await ReaderSystemSuperResolutionService.process(sourcePath, maxHeight, inputRatio)
       ReaderSuperResolutionService.ensureTaskActive(inFlight)
       if (outputPixelMap === undefined) {
         throw new Error('system image super-resolution returned no output')
@@ -1088,9 +1103,7 @@ export class ReaderSuperResolutionService {
         `model=${model} source=${sourceWidth}x${sourceHeight} inputPercent=${inputPercent} targetWidth=${targetWidth} ` +
           `keyHash=${readerProcessingOwnerHash(sourceKey)}`,
       )
-      const auto = inputPercent === READER_SUPER_RESOLUTION_AUTO_INPUT
-      const ratio = auto ? (targetWidth > 0 ? Math.min(1, Math.ceil(targetWidth / OUTPUT_SCALE) / sourceWidth) : 1) :
-        inputPercent / 100
+      const ratio = ReaderSuperResolutionService.inputRatio(sourceWidth, inputPercent, targetWidth)
       const decodingOptions: image.DecodingOptions = {
         editable: ratio < 1,
         desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
@@ -1345,14 +1358,8 @@ export class ReaderSuperResolutionService {
     model: string,
     backendPreference: string,
   ): Promise<string | null> {
-    const nnrtSupported: boolean =
-      model === ReaderSuperResolutionModel.REAL_ESRGAN_X2PLUS ||
-        model === ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X ||
-        model === ReaderSuperResolutionModel.WAIFU2X_ART_NOISE0_2X ||
-        model === ReaderSuperResolutionModel.QUICKSRNET_MEDIUM_2X ||
-        model === ReaderSuperResolutionModel.WAIFU2X_CUNET_NOISE0_2X ||
-        model === ReaderSuperResolutionModel.ESPCN_X2 ||
-        model === ReaderSuperResolutionModel.REAL_CUGAN_SE_2X_CONSERVATIVE
+    const definition = ReaderSuperResolutionModelRegistry.find(model)
+    const nnrtSupported = definition !== null && definition.acceleratedModelFileName.length > 0
     if (!nnrtSupported ||
       (backendPreference !== ReaderSuperResolutionBackend.AUTO &&
         backendPreference !== NNRT_VALIDATION_BACKEND)) {

@@ -126,6 +126,43 @@ function superResolutionSubject(imports) {
   return load('ReaderSuperResolutionService').ReaderSuperResolutionService
 }
 
+test('automatic prescaling caps the source width and shares the full-size cache only when the input fits', async () => {
+  const auto = -1
+  const width = 850
+  const service = superResolutionSubject({
+    '../state/ReaderModeState': { READER_SUPER_RESOLUTION_AUTO_INPUT: auto,
+      ReaderSuperResolutionModel: { NONE: 'none', SYSTEM_CORE_VISION: 'system' } },
+    '@kit.ImageKit': { image: { createImageSource: () => ({
+      getImageInfo: async () => ({ size: { width, height: 1200 } }), release: async () => {},
+    }) } },
+    './ReaderSuperResolutionModelRegistry': { ReaderSuperResolutionModelRegistry: { find: () => ({}) } },
+    './ReaderSuperResolutionModelService': { ReaderSuperResolutionModelService: { systemSuperResolutionSupported: () => true } },
+    './ReaderImageFileIdentity': { readerImageFileSha256: async () => 'same-page' },
+    './ReaderProcessingDiagnostics': { readerProcessingOwnerHash: () => '' },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {} } },
+  })
+  Object.assign(service, {
+    fileStat: () => ({ size: 123 }), fileSize: () => 42, outputPath: (_ctx, key) => key,
+    touch() {}, displayUri: path => path, readBackendMetadata: () => '',
+  })
+  for (const pageWidth of [0, width, 1320, 660]) {
+    const ratio = service.inputRatio(width, auto, pageWidth)
+    assert.equal(Math.round(width * ratio), pageWidth === 660 ? 660 : width)
+  }
+  assert.equal(service.inputRatio(width, 70, 660), 0.7)
+  for (const model of ['system', 'photo']) {
+    const output = async (percent, pageWidth) => (await service.process({}, 'src', 'page', model, 'auto', 2000,
+      undefined, '', undefined, undefined, percent, pageWidth)).filePath
+    const full = await output(100, 1320)
+    assert.equal(await output(auto, 1320), full)
+    assert.equal(await output(auto, 850), full)
+    assert.equal(await output(auto, 0), full)
+    const narrow = await output(auto, 660)
+    assert.notEqual(narrow, full)
+    assert.notEqual(narrow, await output(auto, 600))
+  }
+})
+
 test('a work can enhance with the global switch off and invalid recipes never reach cache/native work', async () => {
   const readMode={superResolutionEnabled:false,superResolutionModel:'global',superResolutionBackend:'cpu',superResolutionMaxHeight:4000}
   let release,started,current=true,activeModel='photo',cacheReads=0

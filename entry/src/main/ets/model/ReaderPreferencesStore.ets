@@ -184,7 +184,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   superResolutionModel: 'none',
   superResolutionBackend: 'auto',
   superResolutionMaxHeight: 2000,
-  superResolutionInputPercent: 100,
+  superResolutionInputPercent: READER_SUPER_RESOLUTION_AUTO_INPUT,
   wideImageMode: 'keep_single',
   volumeKeyNavigationEnabled: false,
   eyeGazePageTurnEnabled: false,
@@ -196,12 +196,15 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
 /** Preserve NextE model identities; availability is owned by the model registry. */
 export function normalizeReaderSuperResolutionModel(value: string): string {
   const models: string[] = ['systemCoreVision', 'quickSrNetMedium2x', 'espcn2x', 'waifu2xPhotoNoise0_2x', 'waifu2xArtNoise0_2x',
-    'waifu2xCunetNoise0_2x', 'realCuganSe2xConservative', 'realEsrganX2plus', 'realEsrganAnimeVideoV3_2x']
+    'waifu2xCunetNoise0_2x', 'realCuganSe2xConservative', 'realEsrganX2plus', 'realEsrganAnimeVideoV3_2x',
+    'waifu2x-fast-upconv7-noise2', 'waifu2x-cunet-noise2', 'realcugan-se-no-denoise',
+    'realcugan-pro-no-denoise', 'realcugan-nose-no-denoise', 'mangajanai-12-176x240', 'mangajanai-8-176x240']
   return models.includes(value) ? value : 'none'
 }
 
 export function normalizeReaderSuperResolutionInputPercent(value: number): number {
-  return value === READER_SUPER_RESOLUTION_AUTO_INPUT || value === 70 || value === 80 || value === 90 ? value : 100
+  // A stored 100% is the original-size choice, including preferences saved by older versions.
+  return value === 70 || value === 80 || value === 90 || value === 100 ? value : READER_SUPER_RESOLUTION_AUTO_INPUT
 }
 
 export function normalizeReaderSuperResolutionMaxHeight(value: number): number {

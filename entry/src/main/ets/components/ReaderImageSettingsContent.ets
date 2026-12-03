@@ -216,8 +216,7 @@ export struct ReaderImageSettingsContent {
       ConciseListRow({ title: t('settings_reader_super_resolution_input_percent'),
         subtitle: t('settings_reader_super_resolution_input_percent_hint'), subtitleMaxLines: 3,
         trailingText: this.inputScaleLabel(this.preferences.superResolutionInputPercent), trailingDropdown: true, dropdownMenuEnabled: true,
-        isEnabled: this.preferences.superResolutionEnabled && this.installedModels.includes(this.displayedModel()) &&
-          this.displayedModel() !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION,
+        isEnabled: this.preferences.superResolutionEnabled && this.installedModels.includes(this.displayedModel()),
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.InputPercentMenu(select) } }).id('reader-image-input-percent')
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-super-resolution-input-percent', area) })
     }

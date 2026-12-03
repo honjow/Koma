@@ -46,7 +46,7 @@ import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/Reade
 import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
 import { KomaReaderInitialPolicy } from './KomaReaderInitialPolicy'
 import { KomaReaderPreferenceBridge } from './KomaReaderPreferenceBridge'
-import { connectReaderModeState, ReaderModeState, READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
+import { connectReaderModeState, ReaderModeState, READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { ReaderMode } from '../model/ReaderSessionStore'
 import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
@@ -1487,7 +1487,7 @@ export struct KomaReaderLabPage {
     const enabled = this.sessionEnhancement ?? this.savedEnhancementEnabled()
     const percent = prefs?.superResolutionInputPercent ?? this.readerMode.superResolutionInputPercent
     let viewport: KomaReaderSuperResolutionViewport | null = null
-    if (percent === READER_SUPER_RESOLUTION_AUTO_INPUT && model !== ReaderSuperResolutionModel.SYSTEM_CORE_VISION &&
+    if (percent === READER_SUPER_RESOLUTION_AUTO_INPUT &&
       this.enhancementWidthPx > 0 && this.enhancementHeightPx > 0) {
       const policy = this.session?.displayPolicyForUnit(this.observedCatalogUnit ?? this.unitKey) ??
         this.session?.snapshot().policy
