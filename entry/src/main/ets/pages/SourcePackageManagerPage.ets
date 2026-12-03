@@ -2993,6 +2993,7 @@ export struct SourcePackageManagerPage {
         ListDivider()
         ConciseListRow({
           title: t('source_health_title'),
+          leadingIcon: $r('sys.symbol.waveform_path_ecg_magnifyingglass'),
           action: (): void => {
             if (this.installedSourceNavigation.stack.size() === 1) {
               this.installedSourceNavigation.stack.pushPath({ name: SOURCE_HEALTH, param: new Scroller() })

@@ -86,6 +86,34 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BROWSE_MORE_UNEXPECTED_DISMISS",
+      "number": 434,
+      "title": "浏览页更多菜单打开后自行关闭",
+      "kind": "open",
+      "progressPhase": "needs_work",
+      "owner": "Koma 书源目录",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "用户在浏览页发现右上角更多自行收起，询问与健康检查及作品页反馈的关系。原始时刻未核实。",
+      "registeredAt": "2026-12-04T00:20:50+08:00",
+      "updatedAt": "2026-12-04T00:25:39+08:00",
+      "status": "197 在批量检查期间复现，空闲对照未收起",
+      "result": "197 从浏览页启动手动批量健康检查，重新打开「更多」并停止输入。菜单在约 32 至 38 秒之间自行收起，「更多」按钮的布局节点编号保持不变，重开仍显示「停止检查」。只隔离安装状态及更新角标的候选同样复现，已撤回。单源检查写单个书源的状态，作品页的菜单不订阅批量检查。 未发起批量检查的空闲对照中，197 持续打开同一菜单，55 秒后仍保留相同的菜单节点及「健康检查」选项。",
+      "remaining": "需要捕获收起瞬间标题栏是否重新提交配置，或原生菜单是否因窗口事件自行关闭。健康检查期间相关性已观察到，尚未证实单源重复测试触发。",
+      "relatedItems": [
+        "SOURCE_CATALOG_HEADER_ACTIONS",
+        "SOURCE_HEALTH_CHECK",
+        "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS"
+      ],
+      "evidence": [
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-160817-8eb38973/result.json",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-160817-8eb38973/untouched-02/view.png",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-160817-8eb38973/reopen-after-change/view.png",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-161517-9e9157c8/result.json",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-161903-24d7bfa4/idle-after-55s/view.png"
+      ]
+    },
+    {
       "id": "SOURCE_CATALOG_SCROLL_PERFORMANCE",
       "number": 433,
       "title": "书源较多时浏览和管理列表惯性滚动卡顿",
@@ -386,10 +414,12 @@
       "reportedDate": "2026-12-03",
       "reportedAtSource": "用户要求从浏览页的溢出菜单一键检查，结果显示在书源行，设置内保留分项结果。",
       "registeredAt": "2026-12-03T05:52:25+08:00",
-      "updatedAt": "2026-12-03T16:08:07+08:00",
+      "updatedAt": "2026-12-04T00:25:39+08:00",
       "status": "197 已对照验证排队期间保留结果",
-      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，当前默认开启、每小时，沿用已保存的开关和间隔，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。 自动检查开关与间隔纳入应用设置备份。旧备份省略的字段保留本机已保存值。 排队期间保留上次结果。手动检查仅在没有结果时显示排队中，自动检查只在实际开始后显示检查中。自动检查按每源结果和本次运行中的检查开始时间遵循已选间隔，执行前重查到期条件；切换网络、登录或书源设置时的待复查提示继续在分项详情显示。",
+      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，当前默认开启、每小时，沿用已保存的开关和间隔，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。 自动检查开关与间隔纳入应用设置备份。旧备份省略的字段保留本机已保存值。 排队期间保留上次结果。手动检查仅在没有结果时显示排队中，自动检查只在实际开始后显示检查中。自动检查按每源结果和本次运行中的检查开始时间遵循已选间隔，执行前重查到期条件；切换网络、登录或书源设置时的待复查提示继续在分项详情显示。 已安装书源设置半模态的「健康检查」使用与同组一致的系统前缀图标。197 搜索并打开 Komiic 资料，确认图标显示、点击进入检查页、返回与关闭正常。",
       "evidence": [
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-162213-7f1f8f3a/source-details/view.png",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-162213-7f1f8f3a/result.json",
         ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/result.json",
         ".hvigor/outputs/source-health-queue-20261203/source-regressions.log",
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/47-real-health-after-menu/menu.png",
@@ -15858,6 +15888,30 @@
         ".hvigor/outputs/download-cover-handoff-20261204/download-cover-before-after.gif",
         ".hvigor/outputs/download-cover-handoff-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-164050-71f236d1/candidate/result.json",
         ".hvigor/outputs/download-cover-handoff-20261204/cover-comparison.json"
+      ]
+    },
+    {
+      "id": "browse-more-health-idle-197-20261204",
+      "at": "2026-12-04T00:25:39+08:00",
+      "itemId": "BROWSE_MORE_UNEXPECTED_DISMISS",
+      "kind": "investigation",
+      "title": "197 对照批量检查期间和空闲时的浏览页菜单",
+      "detail": "检查期间菜单自行收起，更多按钮节点仍在，重开仍显示停止检查。单独隔离角标刷新无效，改动已撤销。空闲打开 55 秒后菜单仍在。",
+      "evidence": [
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-161903-24d7bfa4/idle-after-55s/view.png",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-160817-8eb38973/result.json"
+      ]
+    },
+    {
+      "id": "source-health-sheet-prefix-197-20261204",
+      "at": "2026-12-04T00:25:39+08:00",
+      "itemId": "SOURCE_HEALTH_CHECK",
+      "kind": "verification",
+      "title": "197 核对书源设置半模态的健康检查图标",
+      "detail": "Komiic 健康检查行显示系统前缀图标，点按进入检查页。退出后恢复原超时及休眠，已释租。",
+      "evidence": [
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-162213-7f1f8f3a/source-details/view.png",
+        ".hvigor/outputs/browse-menu-health-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-162213-7f1f8f3a/result.json"
       ]
     },
     {
