@@ -282,6 +282,17 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.getNow(cacheKeyFor(url, headers, cacheKeySeed)))
   }
 
+  getText(seed: string): Promise<string | undefined> {
+    return this.enqueue(async (): Promise<string | undefined> => {
+      const key = cacheKeyFor('', undefined, seed)
+      const entry = this.entries.get(key)
+      if (entry === undefined) return undefined
+      const availability = await readerCacheFileAvailability(entry.path, entry.path)
+      await this.finishLookup(key, entry, availability.image)
+      return availability.metadataText
+    })
+  }
+
   /** Keep existence checks authoritative after OS cache eviction. Return any
    * small processing descriptor with the body lookup to avoid a second UI callback. */
   getReaderPage(imageSeed: string, metadataSeed?: string): Promise<ReaderCachedPageFiles> {

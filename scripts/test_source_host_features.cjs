@@ -146,6 +146,68 @@ test('covers reuse the same cached original across shelf locators and detail rou
   }
 })
 
+test('a source update reuses a proven public cover and keeps required decoding package-scoped', async () => {
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-cover-update-cache-'))
+  const { cache } = fileCache(directory)
+  const uri = 'https://images.invalid/cover.jpg'
+  let entry, request, resolutions = 0, downloads = 0
+  const install = version => {
+    entry = { sourceId: 'test-source', enabled: true, manifestVersion: String(version),
+      wasmPath: `/installed/${version}/source.wasm`, requiredImageDecodes: ['wasm_image_v1'] }
+  }
+  const adapter = functions('model/ReaderPageSourceAdapter.ets', [
+    'sourceImageMangaRoute', 'sourceRemoteImageCacheKey', 'processedSourceImageCacheKey',
+    'publicSourceCoverCacheKey', 'sourceTextRequestCurrent', 'restoreSourceProcessorResponse',
+    'fetchAndCacheSourceProcessedImage', 'fetchAndCacheSourceRuntimeRemoteImage',
+    'fetchAndCacheSourceRuntimeCoverImage',
+  ], {
+    readerImageCacheStore: cache, SourceWorkerPriority: { FOREGROUND: 0, BACKGROUND: 1 },
+    SOURCE_IMAGE_PROCESSOR_KIND: 'wasm_image_v1',
+    appSourceRuntimeRegistry: { lookup: () => ({ ok: true, entry }) },
+    appSourceSettingsStore: { loadForSource: () => ({}) }, sourceSettingsFingerprint: JSON.stringify,
+    sourcePublicCoverHeaders: load('model/SourceModels.ets').sourcePublicCoverHeaders,
+    sourceImageFallbackUrl: load('sourceRuntime/SourceWebsitePolicy.ets').sourceImageFallbackUrl,
+    util: { TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value) } } },
+    DiagnosticLogger: { info() {} },
+    maintainReaderImageCacheAfterWrite: async () => {},
+    resolveSourceRuntimeImageRequest: async () => { resolutions += 1; return request },
+    downloadReaderRemoteBytes: async () => { downloads += 1; return Uint8Array.of(8, 21).buffer },
+    SourceRequiredImageDecodeService: { decodeBytes: async (_bytes, _hint, source) =>
+      ({ bytes: Uint8Array.of(Number(source.manifestVersion)).buffer }) },
+  })
+  const cover = () => adapter.fetchAndCacheSourceRuntimeCoverImage('test-source', uri, 'work-1')
+  try {
+    install(1)
+    request = { url: uri, headers: { Referer: 'https://site.invalid/' } }
+    const original = await cover()
+    assert.equal(await cover(), original)
+    assert.equal(resolutions, 1)
+
+    install(2)
+    request = { url: uri, headers: { referer: 'https://site.invalid/' } }
+    assert.equal(await cover(), original)
+    assert.equal(resolutions, 2)
+    assert.equal(downloads, 1)
+
+    install(3)
+    request = { ...request, requiredImageDecode: { kind: 'wasm_image_v1', bytes: 'transform' } }
+    const transformed = await cover()
+    assert.notEqual(transformed, original)
+    assert.deepEqual([...fs.readFileSync(transformed)], [3])
+
+    install(4)
+    assert.deepEqual([...fs.readFileSync(await cover())], [4])
+
+    install(5)
+    request = { url: uri, headers: { Authorization: 'example' } }
+    assert.notEqual(await cover(), original)
+    assert.equal(downloads, 4)
+  } finally {
+    await cache.clear()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('offline downloads reuse reader originals and canonical source output, and request missing pages', async () => {
   const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-offline-reader-cache-'))
   const { cache } = fileCache(directory)

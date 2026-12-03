@@ -154,6 +154,33 @@
       ]
     },
     {
+      "id": "SOURCE_PACKAGE_UPDATE_PUBLIC_COVER_REUSE",
+      "number": 430,
+      "title": "书源更新后普通封面重复下载",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 书源",
+      "status": "103 已验证升级后封面复用，待随 App 发布",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户反馈书源更新后封面会重新加载，原始消息精确时刻未核实。",
+      "registeredAt": "2026-12-03T16:28:03+08:00",
+      "updatedAt": "2026-12-03T16:28:03+08:00",
+      "result": "旧安装包清理未删除图片缓存。带还原模块的书源此前将普通封面也按安装版本保存。新版本重新核对每张封面的原地址与公开请求头，确认无需专用传输或图片还原即可复用。103 用花火漫画 0.1.6 热门页首次下载 20 张普通封面，从书源管理通过订阅更新到 0.1.8，冷启动后同批封面 20 次读取均命中磁盘缓存。",
+      "remaining": "随包含修复的 App 发布。旧版未区分普通封面与还原结果的缓存，首次跨书源版本时仍可能重建。",
+      "relatedItems": [
+        "COVER_IDENTITY_MIGRATION_TRANSITION_CONSISTENCY"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-cover-update-20261203/103-cover-cache-proof.json",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/05-before-cover-log/hilog.txt",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/06-update-readback/manager.png",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/09-after-cover-log/hilog.txt",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/09-after-source-browse/browse.png"
+      ]
+    },
+    {
       "id": "DOWNLOAD_CANCEL_IN_FLIGHT_IMAGE",
       "number": 429,
       "title": "下载途中确认取消后长时间停在正在取消",
@@ -15846,6 +15873,21 @@
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/result.json",
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-early/view.json",
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-settled/view.json"
+      ]
+    },
+    {
+      "id": "source-package-update-public-cover-103-20261203",
+      "at": "2026-12-03T16:28:03+08:00",
+      "itemId": "SOURCE_PACKAGE_UPDATE_PUBLIC_COVER_REUSE",
+      "kind": "validation",
+      "title": "103 验证花火漫画换版后复用封面缓存",
+      "detail": "103 用花火漫画 0.1.6 热门页首次下载 20 张普通封面，从书源管理通过订阅更新到 0.1.8，冷启动后同批封面 20 次读取均命中磁盘缓存。 本地回归覆盖新增鉴权、要求还原及还原模块换版本。103 已移除测试源和临时包，恢复书架及原电源配置并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/source-cover-update-20261203/103-cover-cache-proof.json",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/05-before-cover-log/hilog.txt",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/06-update-readback/manager.png",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/09-after-cover-log/hilog.txt",
+        ".hvigor/outputs/source-cover-update-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/cover-cache/09-after-source-browse/browse.png"
       ]
     },
     {

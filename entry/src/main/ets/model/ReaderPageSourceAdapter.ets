@@ -11,6 +11,7 @@ import { renderSourceTextPage } from './SourceTextPageRenderer'
 import { SourceTextPage, sourceTextPage, SourceTextPageRequest } from './SourceTextPageDescriptor'
 import { sourceRequestWithHostFeatures } from '../sourceRuntime/SourceHostFeatures'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
+import { sourcePublicCoverHeaders } from './SourceModels'
 import { ImageBannerService } from './ImageBannerService'
 import { ImagePluginService, imagePluginPlans } from './ImagePluginService'
 import { ImageRuleStore } from './ImageRuleStore'
@@ -1254,6 +1255,18 @@ function sourceImageProcessingBytes(descriptor: SourceImageRequestDescriptor | u
   return new util.TextEncoder().encodeInto(JSON.stringify(processing)).buffer as ArrayBuffer
 }
 
+function publicSourceCoverCacheKey(entry: SourceRuntimeRegistryEntry, uri: string, imageId: string,
+  request: SourceImageRequestDescriptor): string | undefined {
+  if (request.url !== uri || request.body !== undefined || request.requiredImageDecode !== undefined ||
+    request.imageProcessing !== undefined || request.dnsOverride !== undefined ||
+    sourceImageFallbackUrl(entry.websitePolicy, request.url) !== undefined) return undefined
+  const requestHeaders: RemoteImageCacheHeaders = request.headers ?? {}
+  const headers = sourcePublicCoverHeaders(uri, requestHeaders)
+  if (headers === undefined) return undefined
+  const headerValues = Object.keys(headers).sort().map((name: string): string[] => [name, headers[name]])
+  return sourceRemoteImageCacheKey(entry.sourceId, uri, imageId) + ':public-cover:' + JSON.stringify(headerValues)
+}
+
 /** Opted-in sources resolve and apply a descriptor to the same response before publishing a cache entry. */
 async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEntry, uri: string, sourceImageId: string,
   route: string | undefined, store: RemoteImageCacheStore, forceReload: boolean, priority: SourceWorkerPriority,
@@ -1264,12 +1277,35 @@ async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEnt
   const tokenRevision = entry.authentication?.webToken === undefined ? '' : await loadSourceWebTokenRevision(entry)
   const current = (): boolean => sourceTextRequestCurrent(entry, settings) &&
     (tokenRevision.length === 0 || sourceWebTokenRevision(entry) === tokenRevision)
-  const key = processedSourceImageCacheKey(entry, uri, sourceImageId, coverImage ? undefined : route, settings, tokenRevision)
+  const processedKey = processedSourceImageCacheKey(entry, uri, sourceImageId, coverImage ? undefined : route, settings, tokenRevision)
+  const coverReferenceKey = processedKey + ':public-cover-reference'
+  let publicCoverKey: string | undefined
+  let cachedCover: string | undefined
+  let coverRequest: SourceImageRequestDescriptor | undefined
+  if (coverImage) {
+    if (!forceReload) {
+      cachedCover = await store.get('source-processed.img', undefined, processedKey)
+      if (cachedCover === undefined) {
+        const reference = await store.getText(coverReferenceKey).catch((): undefined => undefined)
+        if (reference !== undefined) cachedCover = await store.get('', undefined, reference)
+      }
+    }
+    if (cachedCover === undefined) {
+      if (!current()) throw new Error('source_required_decode_request_stale')
+      coverRequest = await resolveSourceRuntimeImageRequest(entry.sourceId, uri, sourceImageId, route, priority)
+      if (coverRequest === undefined || !current()) throw new Error('source_required_decode_request_stale')
+      // The installed processor can change how a particular image is served.
+      // Verify this cover with the current source before reusing public bytes.
+      publicCoverKey = publicSourceCoverCacheKey(entry, uri, sourceImageId, coverRequest)
+    }
+  }
   let metadata: ArrayBuffer | undefined
-  const path = await store.getOrFetch('source-processed.img', undefined, async (report: RemoteImageDownloadProgress) => {
+  let fetched = false
+  const path = cachedCover ?? await store.getOrFetch('source-processed.img', undefined, async (report: RemoteImageDownloadProgress) => {
+    fetched = true
     onFetch?.()
     if (!current()) throw new Error('source_required_decode_request_stale')
-    const descriptor = await resolveSourceRuntimeImageRequest(entry.sourceId, uri, sourceImageId, route, priority)
+    const descriptor = coverRequest ?? await resolveSourceRuntimeImageRequest(entry.sourceId, uri, sourceImageId, route, priority)
     if (descriptor === undefined || !current()) throw new Error('source_required_decode_request_stale')
     const bytes = descriptor.body ?? await downloadReaderRemoteBytes(descriptor.url, descriptor.headers, entry.sourceId,
       descriptor.dnsOverride, !coverImage, descriptor.responseErrors, coverImage, undefined, true,
@@ -1279,10 +1315,18 @@ async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEnt
     if (!coverImage) metadata = sourceImageProcessingBytes(descriptor)
     onProcessing?.(descriptor.imageProcessing)
     return restored
-  }, key, forceReload, onProgress, coverImage ? undefined : { seed: key + ':processing',
+  }, publicCoverKey ?? processedKey, forceReload, onProgress, coverImage ? undefined : { seed: processedKey + ':processing',
     bytes: (): ArrayBuffer | undefined => metadata })
   if (!current()) throw new Error('source_required_decode_request_stale')
-  await maintainReaderImageCacheAfterWrite(path)
+  if (publicCoverKey !== undefined) {
+    DiagnosticLogger.info('source_cover', 'public_cache_revalidated',
+      `source=${entry.sourceId} version=${entry.manifestVersion} hit=${!fetched}`)
+  }
+  const referencePath = publicCoverKey === undefined ? undefined : await store.put('source-cover-reference.json', undefined,
+    new util.TextEncoder().encodeInto(publicCoverKey).buffer as ArrayBuffer, coverReferenceKey)
+    .catch((): undefined => undefined)
+  if (!current()) throw new Error('source_required_decode_request_stale')
+  await maintainReaderImageCacheAfterWrite(path, referencePath)
   if (onSize !== undefined) void probeReaderImageFileSize(path, onSize)
   return path
 }

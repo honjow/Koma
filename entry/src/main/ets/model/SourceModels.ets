@@ -70,11 +70,13 @@ const PUBLIC_COVER_HEADER_NAMES: string[] = ['accept', 'referer', 'user-agent', 
 
 /** An already resolved public cover. Invalid or stateful descriptors use the legacy resolver. */
 export function sourceStaticCoverHeaders(cover: Object | undefined, url: string | undefined): SourceCoverHeaders | undefined {
-  if (cover === undefined || cover === null || Array.isArray(cover) || typeof cover !== 'object' ||
-    url === undefined || !/^https?:\/\/[^\s/?#@]+(?:[/?#][^\s]*)?$/i.test(url)) return undefined
+  if (cover === undefined || cover === null || Array.isArray(cover) || typeof cover !== 'object' || url === undefined) return undefined
   const descriptor = cover as Record<string, Object>
-  const raw = descriptor['headers']
-  if (descriptor['kind'] !== 'url' || descriptor['url'] !== url || raw === null || raw === undefined ||
+  return descriptor['kind'] === 'url' && descriptor['url'] === url ? sourcePublicCoverHeaders(url, descriptor['headers']) : undefined
+}
+
+export function sourcePublicCoverHeaders(url: string, raw: Object | undefined): SourceCoverHeaders | undefined {
+  if (!/^https?:\/\/[^\s/?#@]+(?:[/?#][^\s]*)?$/i.test(url) || raw === null || raw === undefined ||
     typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const headers: SourceCoverHeaders = {}
   const values = raw as Record<string, Object>
