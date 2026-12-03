@@ -2535,6 +2535,10 @@
       "value": "소스"
     },
     {
+      "name": "search_filter_pinned",
+      "value": "고정한 소스"
+    },
+    {
       "name": "search_state_pending",
       "value": "검색 대기 중"
     },

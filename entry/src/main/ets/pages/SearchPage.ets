@@ -37,6 +37,7 @@ import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import {
   addSearchHistoryEntry,
+  recentSearchHistoryEntries,
   removeSearchHistoryEntry,
   SearchHistoryEntry,
   SearchHistoryScope,
@@ -107,6 +108,11 @@ export struct SearchPage {
   }
 
   @Local private history: SearchHistoryEntry[] = []
+  @Computed
+  private get recentHistory(): SearchHistoryEntry[] {
+    return recentSearchHistoryEntries(this.history, this.effectiveSourceFilter())
+  }
+
   @Local private visibleHistoryCount: number = SEARCH_HISTORY_PAGE_SIZE
   @Local private historyLoadState: SearchHistoryLoadState = SearchHistoryLoadState.LOADING
   @Local private loading: boolean = false
@@ -141,9 +147,6 @@ export struct SearchPage {
   private resultsSourceFilter: CrossSearchSourceFilter = 'all'
   private resultsMatchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   private resultsLibrarySourceKey: string = ''
-  private resultsReplayKey: string = ''
-  private replayQuery: string = ''
-  private replaySources?: string[]
   private resultRows: SearchResultRowSource = new SearchResultRowSource()
   private service?: CrossSearchService
   private historyStore?: SearchHistoryStore
@@ -383,12 +386,10 @@ export struct SearchPage {
     }
     const sourceFilter = this.effectiveSourceFilter(query)
     const sourceKey = this.librarySource?.key ?? ''
-    const replayKey = this.replaySources?.join(',') ?? ''
     const sameSearch = this.resultsQuery === query && this.resultsSourceFilter === sourceFilter &&
-      this.resultsMatchMode === this.matchMode &&
-      this.resultsLibrarySourceKey === sourceKey && this.resultsReplayKey === replayKey
+      this.resultsMatchMode === this.matchMode && this.resultsLibrarySourceKey === sourceKey
     const shelf = this.onMigrationShelfResults(query)
-    const pending = service.pendingSections(sourceFilter, this.migrationSources ?? this.replaySources, pinnedIds)
+    const pending = service.pendingSections(sourceFilter, this.migrationSources, pinnedIds)
     if (shelf !== undefined) pending.unshift(shelf)
     // A refresh keeps results owned by this same query/filter until replacement
     // data arrives. A changed query/filter starts with its existing pending UI.
@@ -399,7 +400,6 @@ export struct SearchPage {
     this.resultsSourceFilter = sourceFilter
     this.resultsMatchMode = this.matchMode
     this.resultsLibrarySourceKey = sourceKey
-    this.resultsReplayKey = replayKey
     this.loading = true
   }
 
@@ -423,7 +423,7 @@ export struct SearchPage {
       return
     }
     const sourceFilter = this.effectiveSourceFilter(query)
-    const sourceIds = this.migrationSources ?? this.replaySources
+    const sourceIds = this.migrationSources
     if (sourceIds === undefined && ['all', 'source', 'pinned'].includes(sourceFilter) && !appSourceCatalogFilters.loaded) {
       try {
         await appSourceCatalogFilters.prepare(this.getUIContext().getHostContext() as common.UIAbilityContext)
@@ -631,13 +631,14 @@ export struct SearchPage {
   }
 
   private confirmClearHistory(): void {
-    if (this.history.length === 0) {
+    const count = this.history.length
+    if (count === 0) {
       return
     }
     this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
       title: s('search_history_clear_title'),
       message: appDeviceSync.view.connected && appDeviceSync.view.selected.includes('search-history') ?
-        s('device_sync_search_clear_hint') : s('search_history_clear_message').replace('%s', `${this.history.length}`),
+        s('device_sync_search_clear_hint') : s('search_history_clear_message').replace('%s', `${count}`),
       autoCancel: true,
       primaryButton: {
         value: s('common_cancel'),
@@ -671,15 +672,10 @@ export struct SearchPage {
   }
 
   private runHistoryQuery(entry: SearchHistoryEntry): void {
-    this.replayQuery = entry.query.trim()
-    this.replaySources = undefined
+    if (!this.recentHistory.includes(entry)) return
     DiagnosticLogger.info('search', 'history_submit', 'recent_query')
-    // Replaying a query restores its own range, without overwriting the user's
-    // global preference. Invalidate a still-pending preference read as well.
-    this.sourceFilterMutationEpoch += 1
-    this.sourceFilterLoaded = true
-    if (entry.sourceFilter !== undefined && entry.librarySource === undefined) this.sourceFilter = entry.sourceFilter
-    this.librarySource = copyLibrarySearchSource(entry.librarySource)
+    // A chip without a keyword explicitly names its shelf source.
+    if (entry.query.length === 0) this.librarySource = copyLibrarySearchSource(entry.librarySource)
     this.chrome.submitQuery(entry.query)
   }
 
@@ -710,7 +706,7 @@ export struct SearchPage {
     this.filterMenu.open(this.getUIContext(), this.chrome.filterAnchorId, (): KomaMenuGroup[] => {
       const kinds: CrossSearchSourceFilter[] = ['all', 'local', 'private', 'source', 'pinned']
       const items: KomaMenuAction[] = kinds.map((kind: CrossSearchSourceFilter): KomaMenuAction => ({
-        label: s(kind === 'pinned' ? 'browse_pinned_sources_heading' : 'search_filter_' + kind),
+        label: s('search_filter_' + kind),
         selected: this.effectiveSourceFilter() === kind,
         isEnabled: !this.libraryQueryActive() || kind === 'local',
         action: (): void => { if (!this.libraryQueryActive()) this.setSourceFilter(kind) },
@@ -799,7 +795,6 @@ export struct SearchPage {
   }
 
   private handleSearchTextChange(value: string): void {
-    if (value.trim() !== this.replayQuery) this.replaySources = undefined
     this.scheduleSearch(value)
   }
 
@@ -814,7 +809,6 @@ export struct SearchPage {
     const mutationEpoch = this.sourceFilterMutationEpoch + 1
     this.sourceFilterMutationEpoch = mutationEpoch
     const changed = this.sourceFilter !== sourceFilter
-    this.replaySources = undefined
     this.sourceFilter = sourceFilter
     this.saveSourceFilter(sourceFilter, mutationEpoch)
     if (changed && this.hasMeaningfulSearchQuery()) {
@@ -968,16 +962,7 @@ export struct SearchPage {
     if (sourceFilter === 'local') {
       return s('search_filter_local') + (this.librarySource === undefined ? '' : ' · ' + this.librarySource.name)
     }
-    if (sourceFilter === 'private') {
-      return s('search_filter_private')
-    }
-    if (sourceFilter === 'source') {
-      return s('search_filter_source')
-    }
-    if (sourceFilter === 'pinned') {
-      return s('browse_pinned_sources_heading')
-    }
-    return s('search_filter_all')
+    return s('search_filter_' + sourceFilter)
   }
 
   private libraryQueryActive(value: string = this.queryText): boolean {
@@ -994,8 +979,7 @@ export struct SearchPage {
   }
 
   private historyLabel(entry: SearchHistoryEntry): string {
-    return entry.librarySource === undefined ? entry.query :
-      entry.librarySource.name + (entry.query.length > 0 ? ' · ' + entry.query : '')
+    return entry.query.length > 0 ? entry.query : entry.librarySource?.name ?? ''
   }
 
   @Builder
@@ -1056,7 +1040,7 @@ export struct SearchPage {
           .borderRadius(ThemeConstants.RADIUS_CARD)
           .backgroundColor(ThemeConstants.CARD)
           .textAlign(TextAlign.Center)
-      } else if (this.history.length === 0) {
+      } else if (this.recentHistory.length === 0) {
         Column() {
           Text(s('search_empty_idle_message'))
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
@@ -1091,7 +1075,7 @@ export struct SearchPage {
           .padding({ left: 4, right: 4, bottom: ThemeConstants.SPACE_XS })
 
           Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(this.history.slice(0, this.visibleHistoryCount), (entry: SearchHistoryEntry) => {
+            ForEach(this.recentHistory.slice(0, this.visibleHistoryCount), (entry: SearchHistoryEntry) => {
               Row({ space: ThemeConstants.SPACE_XS }) {
                 Text(this.historyLabel(entry))
                   .fontSize(ThemeConstants.FONT_SIZE_BODY)
@@ -1118,8 +1102,8 @@ export struct SearchPage {
                   })
               )
               .onVisibleAreaChange([0.01], (visible: boolean) => {
-                if (!visible || this.history.length <= this.visibleHistoryCount) return
-                const tail = this.history[this.visibleHistoryCount - 1]
+                if (!visible || this.recentHistory.length <= this.visibleHistoryCount) return
+                const tail = this.recentHistory[this.visibleHistoryCount - 1]
                 if (searchHistoryEntryKey(entry.query, entry) === searchHistoryEntryKey(tail.query, tail)) {
                   this.visibleHistoryCount += SEARCH_HISTORY_PAGE_SIZE
                 }

@@ -668,6 +668,7 @@
     { "name": "search_filter_local", "value": "书架" },
     { "name": "search_filter_private", "value": "私有库" },
     { "name": "search_filter_source", "value": "书源" },
+    { "name": "search_filter_pinned", "value": "置顶书源" },
     { "name": "search_state_pending", "value": "等待搜索" },
     { "name": "search_state_running", "value": "正在搜索" },
     { "name": "search_state_empty", "value": "没有匹配结果" },

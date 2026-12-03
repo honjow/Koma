@@ -2535,6 +2535,10 @@
       "value": "ソース"
     },
     {
+      "name": "search_filter_pinned",
+      "value": "ピン留めしたソース"
+    },
+    {
       "name": "search_state_pending",
       "value": "検索待ち"
     },

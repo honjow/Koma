@@ -373,9 +373,9 @@
       "reportedDate": "2026-12-03",
       "reportedAtSource": "本会话要求置顶卡片可手动排序，并确认普通搜索及仅有结果视图均置顶优先，另加已置顶搜索范围。",
       "registeredAt": "2026-12-03T01:44:05+08:00",
-      "updatedAt": "2026-12-03T02:13:14+08:00",
-      "status": "103 已验证拖动、重启保留和两种搜索范围",
-      "result": "103 初包打开排序时，拖动图标的内联构建函数抛 TypeError。改用显式 ArkUI Builder 后同路径打开正常。把 Komiic 从第四拖到第一，保存和冷启动后顺序一致，关闭未保存草稿后仍为第一。跨源搜索「火影忍者」在已置顶范围完成五个源的查询；仅有结果保持置顶命中顺序。切到全部来源并保持仅有结果，实际看到漫画1234 分组在包子漫画和瓜子漫画前。已恢复原置顶顺序、搜索范围、结果显示方式、10 秒超时和休眠，保留修复候选包后释放租约。",
+      "updatedAt": "2026-12-03T11:46:57+08:00",
+      "status": "103 已验证置顶排序，197 已验证最近搜索沿用当前范围",
+      "result": "103 初包打开排序时，拖动图标的内联构建函数抛 TypeError。改用显式 ArkUI Builder 后同路径打开正常。把 Komiic 从第四拖到第一，保存和冷启动后顺序一致，关闭未保存草稿后仍为第一。跨源搜索「火影忍者」在已置顶范围完成五个源的查询；仅有结果保持置顶命中顺序。切到全部来源并保持仅有结果，实际看到漫画1234 分组在包子漫画和瓜子漫画前。已恢复原置顶顺序、搜索范围、结果显示方式、10 秒超时和休眠，保留修复候选包后释放租约。 搜索筛选及当前范围改称「置顶书源」。197 旧包同一词在两个范围搜索后显示两条，覆盖签名候选后只显示一条，既有重复也合并展示。 后续按用户确认改成使用页面当前范围和匹配方式搜索。全部来源、书源和置顶书源共用关键词，书架与私有库的已知范围词各自显示。长按删当前范围的同词记录，无关键词的书架来源入口继续显示来源名。197 已核对从置顶书源历史点词仍按当前书源范围发起搜索。",
       "remaining": "",
       "evidence": [
         ".hvigor/outputs/pinned-source-search-20261203/build-103-fix.log",
@@ -387,6 +387,7 @@
         ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/29-cancel-proof/layout.json",
         ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/30-restore-original-pins/layout.json",
         ".hvigor/outputs/pinned-source-search-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/pins-search/31-power-restore/run-metadata.json",
+        ".hvigor/outputs/search-history-dedup-20261203/preflight.log",
         "scripts/test_search_runtime.cjs"
       ]
     },
@@ -15635,6 +15636,34 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "recent-search-current-range-20261203",
+      "at": "2026-12-03T11:46:57+08:00",
+      "itemId": "PINNED_SOURCE_SEARCH_ORDER",
+      "kind": "validation",
+      "title": "最近搜索沿用当前筛选",
+      "detail": "197 候选 d4acd7a41502。从置顶书源记录关键词，切到书源范围后点按，实际以当前书源范围发起搜索。同一在线词仅展示一次，书架和私有库的本机词只在各自范围出现。漫画160 弹出站点验证，书源请求已触发，未据此验收它的结果。三个测试词已长按清理，原搜索范围、浏览标签、超时及休眠均已恢复并释租。编译、搜索回归及完整前置检查均通过。",
+      "evidence": [
+        ".hvigor/outputs/recent-search-current-range-20261203/result.json",
+        ".hvigor/outputs/recent-search-current-range-20261203/preflight.log",
+        ".hvigor/outputs/recent-search-current-range-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/current-range-20261203-034248-d506aade/active-source-scope/view.json",
+        ".hvigor/outputs/recent-search-current-range-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/current-range-20261203-034248-d506aade/recent-1/view.png"
+      ]
+    },
+    {
+      "id": "pinned-scope-recent-search-dedup-20261203",
+      "at": "2026-12-03T11:31:24+08:00",
+      "itemId": "PINNED_SOURCE_SEARCH_ORDER",
+      "kind": "validation",
+      "title": "核对置顶书源文案与最近搜索去重",
+      "detail": "197 旧包跨搜索范围得到相同词的两条记录，签名候选 d7cc825df635 中合并成一条，已有重复词同样合并。筛选项和当前范围均显示置顶书源。从书架范围点该词，实际恢复到置顶书源。长按删除测试词后重新进入搜索，词条未再出现。已恢复原搜索范围、浏览页、10 秒超时及休眠，保留候选包并释租。",
+      "evidence": [
+        ".hvigor/outputs/search-history-dedup-20261203/result.json",
+        ".hvigor/outputs/search-history-dedup-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/recent-search-20261203-032731-109a66df/baseline-recent-search/view.png",
+        ".hvigor/outputs/search-history-dedup-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/recent-search-20261203-032731-109a66df/candidate-recent-search/view.png",
+        ".hvigor/outputs/search-history-dedup-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/recent-search-20261203-032731-109a66df/candidate-filter-label/view.png"
+      ]
+    },
     {
       "id": "source-health-backup-preflight-20261203",
       "at": "2026-12-03T10:59:38+08:00",

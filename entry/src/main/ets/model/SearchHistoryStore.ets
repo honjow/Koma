@@ -6,7 +6,7 @@ import { preferences, relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { CrossSearchSourceFilter } from './CrossSearchService'
 import { DEFAULT_SEARCH_MATCH_MODE, normalizeSearchMatchMode, SearchMatchMode } from './SearchMatchMode'
-import { LibrarySearchSource, copyLibrarySearchSource } from './LibrarySearchQuery'
+import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from './LibrarySearchQuery'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -70,6 +70,33 @@ function copyHistoryScope(target: SearchHistoryEntry, scope: SearchHistoryScope)
 
 function normalizeSearchQuery(value: string): string {
   return value.trim().replace(/\s+/g, ' ')
+}
+
+function searchHistoryRange(scope?: SearchHistoryScope, query: string = ''): 'all' | 'local' | 'private' {
+  if (scope?.librarySource !== undefined || scope?.sourceFilter === 'local') return 'local'
+  // Legacy history may lack a saved scope. Recognize explicit shelf syntax.
+  if (scope?.sourceFilter === undefined && query.length > 0 && parseLibrarySearchQuery(query).libraryOnly) return 'local'
+  return scope?.sourceFilter === 'private' ? 'private' : 'all'
+}
+
+function recentSearchHistoryKey(query: string, scope?: SearchHistoryScope): string {
+  const librarySourceKey = query.length === 0 ? scope?.librarySource?.key ?? '' : ''
+  return JSON.stringify([syncSearchIdentity(query), searchHistoryRange(scope, query), librarySourceKey])
+}
+
+/** Entries are already newest first. A word can be reused across online
+ * filters, while shelf and private-library words stay in their own range. */
+export function recentSearchHistoryEntries(entries: SearchHistoryEntry[],
+  sourceFilter: CrossSearchSourceFilter): SearchHistoryEntry[] {
+  const range = searchHistoryRange({ sourceFilter })
+  const seen = new Set<string>()
+  return entries.filter((entry: SearchHistoryEntry): boolean => {
+    if (searchHistoryRange(entry, entry.query) !== range) return false
+    const key = recentSearchHistoryKey(entry.query, entry)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function normalizeSearchHistoryTimestamp(value: number | undefined, fallback: number): number {
@@ -142,10 +169,11 @@ export function removeSearchHistoryEntry(entries: SearchHistoryEntry[], query: s
   if (normalizedQuery.length === 0 && scope?.librarySource === undefined) {
     return normalizeSearchHistoryEntries(entries)
   }
-  const key = scope === undefined ? '' : searchHistoryEntryKey(normalizedQuery, scope)
+  // Remove every record behind this chip within its range.
+  const key = recentSearchHistoryKey(normalizedQuery, scope)
+  const term = syncSearchIdentity(normalizedQuery)
   return normalizeSearchHistoryEntries(entries).filter((entry: SearchHistoryEntry): boolean => {
-    return scope === undefined ? entry.query.toLocaleLowerCase() !== normalizedQuery.toLocaleLowerCase() :
-      searchHistoryEntryKey(entry.query, entry) !== key
+    return scope === undefined ? syncSearchIdentity(entry.query) !== term : recentSearchHistoryKey(entry.query, entry) !== key
   })
 }
 

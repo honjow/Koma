@@ -670,6 +670,7 @@
     { "name": "search_filter_local", "value": "Library" },
     { "name": "search_filter_private", "value": "Private libraries" },
     { "name": "search_filter_source", "value": "Sources" },
+    { "name": "search_filter_pinned", "value": "Pinned sources" },
     { "name": "search_state_pending", "value": "Waiting to search" },
     { "name": "search_state_running", "value": "Searching" },
     { "name": "search_state_empty", "value": "No matches found" },
