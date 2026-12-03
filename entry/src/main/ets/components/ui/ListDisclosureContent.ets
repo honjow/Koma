@@ -33,8 +33,21 @@ export class ListDisclosureMotion {
   private viewportWidth: number = 0
   private rowHeights: Map<string, number[]> = new Map()
   private visibleRows: number = 0
+  private readonly estimatedRowHeight: number
+
+  constructor(estimatedRowHeight: number = SOURCE_ROW_HEIGHT) {
+    this.estimatedRowHeight = estimatedRowHeight
+  }
 
   invalidateRowHeights(): void { this.rowHeights.clear() }
+
+  finish(): void {
+    const animator = this.animator
+    this.animator = undefined
+    this.section = undefined
+    this.iconHandoffSection = undefined
+    animator?.cancel()
+  }
 
   setViewport(area: Area): void {
     this.viewportHeight = Number(area.height)
@@ -72,7 +85,7 @@ export class ListDisclosureMotion {
       this.visibleRows = 0
       while (this.visibleRows < rowCount && height < this.heightBudget) {
         // A stable source pair occupies two card heights in the narrow layout.
-        height += heights?.[this.visibleRows] ?? SOURCE_ROW_HEIGHT * cardsPerUnmeasuredRow
+        height += heights?.[this.visibleRows] ?? this.estimatedRowHeight * cardsPerUnmeasuredRow
         this.visibleRows++
       }
     }

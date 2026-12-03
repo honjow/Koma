@@ -10,6 +10,8 @@ import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { KomaMenuChip } from '../components/ui/KomaMenuChip'
+import { SectionHeader } from '../components/ui/GroupedListSection'
+import { LIST_DISCLOSURE_MS, ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { LibraryStore } from '../model/LibraryStore'
 import { downloadBlockedReason, OfflineDownloadService, OfflineDownloadWaitReason, publicSourceWorkUri } from '../model/OfflineDownloadService'
@@ -62,6 +64,8 @@ function s(name: string): string {
 const DOWNLOAD_LIST_TRANSITION_MS: number = 220
 const DOWNLOAD_CARD_COVER_INSET: number = ThemeConstants.SPACE_SM
 const CBZ_CONVERSION_PROGRESS_HEIGHT: number = 3
+// The shortest chapter row still has its status icon and two vertical insets.
+const DOWNLOAD_DISCLOSURE_MIN_ROW_HEIGHT: number = ThemeConstants.FONT_SIZE_H3 + 2 * ThemeConstants.SPACE_MD
 
 function filterRowTransition(): TransitionEffect {
   // A removed row must release its pixels before another row appears in the same slot.
@@ -97,6 +101,7 @@ interface DownloadListRow {
   last: boolean
   group?: DownloadComicGroup
   chapterKey?: string
+  disclosureRows?: DownloadListRow[]
 }
 
 interface DownloadMenuAction {
@@ -156,6 +161,8 @@ export struct DownloadsPage {
   @Param libraryStore?: LibraryStore = undefined
   @Param chrome: DownloadsChrome = new DownloadsChrome()
   @Local private expandedGroups: Set<string> = new Set<string>()
+  @Local private collapsedSections: Set<string> = new Set<string>()
+  @Local private disclosure: ListDisclosureMotion = new ListDisclosureMotion(DOWNLOAD_DISCLOSURE_MIN_ROW_HEIGHT)
   @Local private archiveShown: boolean = false
   @Local private archiveGroup?: DownloadComicGroup = undefined
   @Local private selection: Set<string> = new Set<string>()
@@ -447,6 +454,7 @@ export struct DownloadsPage {
   private setFilter(filter: DownloadQueueFilter): void {
     this.animateListChange((): void => {
       if (this.filter === filter) return
+      this.disclosure.finish()
       this.filter = filter
       this.syncChrome()
     })
@@ -1183,6 +1191,7 @@ export struct DownloadsPage {
 
   aboutToDisappear(): void {
     this.queueVisible = false
+    this.disclosure.finish()
     this.closeActionMenu()
     this.downloadMenuSnapshots.clear()
     this.openDownloadRequest += 1
@@ -1458,15 +1467,41 @@ export struct DownloadsPage {
     return (completed ? 'local:' : 'tasks:') + group.comicId
   }
 
-  private toggleGroup(group: DownloadComicGroup, completed: boolean, openOnly: boolean = false): void {
+  private toggleGroup(group: DownloadComicGroup, completed: boolean, openOnly: boolean = false,
+    headerBottom?: number): void {
     const key = this.groupKey(group, completed)
-    this.animateListChange((): void => {
+    // Let a native click or menu item finish dispatching before the list changes.
+    setTimeout((): void => {
+      const current = this.visibleGroupsByKey.get(key)
+      if (!this.queueVisible || current === undefined || this.collapsedSections.has(this.sectionKey(completed))) return
+      const wasExpanded = this.expandedGroups.has(key)
+      if (openOnly && wasExpanded) return
+      this.disclosure.run(this.getUIContext(), key, wasExpanded, current.entries.length, headerBottom, 1)
       const expanded = new Set<string>(this.expandedGroups)
-      if (openOnly) expanded.add(key)
-      else if (expanded.has(key)) expanded.delete(key)
+      if (wasExpanded) expanded.delete(key)
       else expanded.add(key)
       this.expandedGroups = expanded
-    })
+    }, 0)
+  }
+
+  private sectionKey(completed: boolean): string {
+    return completed ? 'local-section' : 'task-section'
+  }
+
+  private toggleSection(completed: boolean, headerBottom?: number): void {
+    const groups = completed ? this.completedDownloadGroups : this.activeDownloadGroups
+    if (!this.queueVisible || groups.length === 0) return
+    const key = this.sectionKey(completed)
+    const wasExpanded = !this.collapsedSections.has(key)
+    let count = groups.length
+    for (const group of groups) {
+      if (this.expandedGroups.has(this.groupKey(group, completed))) count += group.entries.length
+    }
+    this.disclosure.run(this.getUIContext(), key, wasExpanded, count, headerBottom, 1)
+    const collapsed = new Set<string>(this.collapsedSections)
+    if (wasExpanded) collapsed.add(key)
+    else collapsed.delete(key)
+    this.collapsedSections = collapsed
   }
 
   private groupCanPause(group: DownloadComicGroup): boolean {
@@ -1684,10 +1719,15 @@ export struct DownloadsPage {
           .fontSize(ThemeConstants.FONT_SIZE_H3)
           .fontColor([ThemeConstants.TEXT_SECONDARY])
           .rotate({ angle: this.expandedGroups.has(this.groupKey(row.item.group!, row.item.completed)) ? 180 : 0 })
+          .animation({ duration: LIST_DISCLOSURE_MS, curve: Curve.EaseInOut })
       }
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
-      .onClick(() => { this.toggleGroup(row.item.group!, row.item.completed) })
+      .onClick((event: ClickEvent) => {
+        const area = event.target.area
+        const bottom = Number(area.globalPosition.y) + Number(area.height) + DOWNLOAD_CARD_COVER_INSET
+        this.toggleGroup(row.item.group!, row.item.completed, false, bottom)
+      })
       if (!this.chrome.selecting && (row.item.completed || this.groupCanCancel(row.item.group!))) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
@@ -1717,36 +1757,54 @@ export struct DownloadsPage {
 
   private appendDownloadRows(rows: DownloadListRow[], groups: DownloadComicGroup[], completed: boolean): void {
     if (groups.length === 0) return
-    rows.push({
-      key: completed ? 'local-section' : 'task-section',
+    const key = this.sectionKey(completed)
+    const isDisclosing = this.disclosure.section === key
+    const section: DownloadListRow = {
+      key,
       kind: DownloadListRowKind.SECTION,
       completed,
       first: rows.length === 0,
       last: false,
-    })
+      disclosureRows: isDisclosing ? [] : undefined,
+    }
+    rows.push(section)
+    const limit = this.disclosure.rowLimit(key, !this.collapsedSections.has(key), Number.MAX_SAFE_INTEGER)
+    const body = section.disclosureRows ?? rows
+    const start = body.length
     for (const group of groups) {
-      const key = this.groupKey(group, completed)
-      const expanded = this.expandedGroups.has(key)
-      rows.push({
-        key,
-        kind: DownloadListRowKind.GROUP,
-        group,
+      const remaining = limit - (body.length - start)
+      if (remaining <= 0) break
+      this.appendDownloadGroupRows(body, group, completed, remaining - 1)
+    }
+  }
+
+  private appendDownloadGroupRows(rows: DownloadListRow[], group: DownloadComicGroup, completed: boolean,
+    chapterLimit: number): void {
+    const key = this.groupKey(group, completed)
+    const expanded = this.expandedGroups.has(key)
+    const isDisclosing = this.disclosure.section === key
+    const work: DownloadListRow = {
+      key,
+      kind: DownloadListRowKind.GROUP,
+      group,
+      completed,
+      first: true,
+      last: !expanded || isDisclosing,
+      disclosureRows: isDisclosing ? [] : undefined,
+    }
+    rows.push(work)
+    const body = work.disclosureRows ?? rows
+    const count = this.disclosure.rowLimit(key, expanded, Math.min(group.entries.length, chapterLimit))
+    for (let index = 0; index < count; index += 1) {
+      const chapterKey = this.rowKey(group.entries[index])
+      body.push({
+        key: key + ':' + chapterKey,
+        kind: DownloadListRowKind.CHAPTER,
         completed,
-        first: true,
-        last: !expanded,
+        chapterKey,
+        first: index === 0,
+        last: index === group.entries.length - 1,
       })
-      if (!expanded) continue
-      for (let index = 0; index < group.entries.length; index += 1) {
-        const chapterKey = this.rowKey(group.entries[index])
-        rows.push({
-          key: key + ':' + chapterKey,
-          kind: DownloadListRowKind.CHAPTER,
-          completed,
-          chapterKey,
-          first: index === 0,
-          last: index === group.entries.length - 1,
-        })
-      }
     }
   }
 
@@ -1759,16 +1817,38 @@ export struct DownloadsPage {
   }
 
   @Builder
-  private DownloadListItem(row: RepeatItem<DownloadListRow>) {
-    ListItem() {
-      if (row.item.kind === DownloadListRowKind.SECTION) {
-        Text(s(row.item.completed ? 'downloads_local_section' : 'downloads_tasks_section'))
-          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .width('100%')
-      } else if (row.item.kind === DownloadListRowKind.GROUP && row.item.group !== undefined) {
+  private DownloadChapterCard(row: RepeatItem<DownloadListRow>) {
+    Column() {
+      if (row.item.first) {
+        Divider()
+          .strokeWidth(0.5)
+          .color(ThemeConstants.DIVIDER)
+          .margin({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG })
+      }
+      this.DownloadChapterRow(row)
+    }
+    .width('100%')
+    .backgroundColor(ThemeConstants.CARD)
+    .borderRadius({
+      bottomLeft: row.item.last ? ThemeConstants.RADIUS_CARD : 0,
+      bottomRight: row.item.last ? ThemeConstants.RADIUS_CARD : 0,
+    })
+    .clip(true)
+  }
+
+  @Builder
+  private DownloadWorkOrChapter(row: RepeatItem<DownloadListRow>) {
+    if (row.item.kind === DownloadListRowKind.GROUP && row.item.group !== undefined) {
+      Column() {
         Column() {
           this.DownloadGroupHeader(row)
+          if (row.item.disclosureRows !== undefined) {
+            ListDisclosureContent({ progress: this.disclosure.progress, heightBudget: this.disclosure.heightBudget,
+              content: () => { this.DisclosingChapters(row) } })
+              .width('100%')
+              .clip(true)
+              .hitTestBehavior(HitTestMode.None)
+          }
         }
         .width('100%')
         .backgroundColor(ThemeConstants.CARD)
@@ -1778,28 +1858,57 @@ export struct DownloadsPage {
           bottomRight: row.item.last ? ThemeConstants.RADIUS_CARD : 0,
         })
         .clip(true)
-      } else if (row.item.chapterKey !== undefined) {
-        Column() {
-          if (row.item.first) {
-            Divider()
-              .strokeWidth(0.5)
-              .color(ThemeConstants.DIVIDER)
-              .margin({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG })
-          }
-          this.DownloadChapterRow(row)
-        }
+      }
+      .width('100%')
+      .padding({ top: ThemeConstants.SPACE_MD })
+    } else if (row.item.chapterKey !== undefined) {
+      this.DownloadChapterCard(row)
+    }
+  }
+
+  @Builder
+  private DisclosingChapters(row: RepeatItem<DownloadListRow>) {
+    Repeat<DownloadListRow>(row.item.disclosureRows ?? [])
+      .each((chapter: RepeatItem<DownloadListRow>) => { this.DownloadChapterCard(chapter) })
+      .key((chapter: DownloadListRow): string => chapter.key)
+  }
+
+  @Builder
+  private DisclosingSection(row: RepeatItem<DownloadListRow>) {
+    Repeat<DownloadListRow>(row.item.disclosureRows ?? [])
+      .each((item: RepeatItem<DownloadListRow>) => { this.DownloadWorkOrChapter(item) })
+      .key((item: DownloadListRow): string => item.key)
+  }
+
+  @Builder
+  private DownloadSectionHeader(row: RepeatItem<DownloadListRow>) {
+    Column() {
+      SectionHeader({ title: s(row.item.completed ? 'downloads_local_section' : 'downloads_tasks_section'),
+        expanded: !this.collapsedSections.has(row.item.key),
+        onToggle: (bottom?: number): void => { this.toggleSection(row.item.completed, bottom) } })
+      if (row.item.disclosureRows !== undefined) {
+        ListDisclosureContent({ progress: this.disclosure.progress, heightBudget: this.disclosure.heightBudget,
+          content: () => { this.DisclosingSection(row) } })
         .width('100%')
-        .backgroundColor(ThemeConstants.CARD)
-        .borderRadius({
-          bottomLeft: row.item.last ? ThemeConstants.RADIUS_CARD : 0,
-          bottomRight: row.item.last ? ThemeConstants.RADIUS_CARD : 0,
-        })
         .clip(true)
+        .hitTestBehavior(HitTestMode.None)
       }
     }
     .width('100%')
-    .padding({ top: row.item.kind === DownloadListRowKind.CHAPTER ||
-      (row.item.kind === DownloadListRowKind.SECTION && row.item.first) ? 0 : ThemeConstants.SPACE_MD })
+    .padding({ top: row.item.first ? 0 : ThemeConstants.SPACE_MD })
+  }
+
+  @Builder
+  private DownloadListItem(row: RepeatItem<DownloadListRow>) {
+    ListItem() {
+      if (row.item.kind === DownloadListRowKind.SECTION) {
+        this.DownloadSectionHeader(row)
+      } else {
+        this.DownloadWorkOrChapter(row)
+      }
+    }
+    .width('100%')
+    .transition(TransitionEffect.IDENTITY)
   }
 
   build() {
@@ -1863,6 +1972,7 @@ export struct DownloadsPage {
     .width('100%')
     .height('100%')
     .backgroundColor(ThemeConstants.BG_SUB)
+    .onAreaChange((_old: Area, area: Area): void => { this.disclosure.setViewport(area) })
     .bindSheet($$this.archiveShown, this.ArchiveSheet, komaModalSheetOptions({
       height: SheetSize.MEDIUM, detents: [SheetSize.MEDIUM, SheetSize.LARGE],
       showClose: false, enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
