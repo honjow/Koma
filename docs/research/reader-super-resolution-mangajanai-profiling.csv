@@ -1,0 +1,3 @@
+device,app_build,accelerator,tile_width,tile_height,output_matches_reference,control_run1_ms,control_run2_ms,control_run3_ms,profiling_option_code,profiling_build_code,profiling_executor,hardware_utilization_percent
+197,release,HIAI_F,196,260,True,209.758,208.578,207.676,0,0,null,
+237,debug,HIAI_F,196,260,True,465.435,475.373,458.034,0,0,null,
