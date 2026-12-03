@@ -685,6 +685,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   if (installedSource?.packageManifestUnavailable === true) {
     throw new SourceRuntimeError({ ok: false, reasonCode: 'source_manifest_unavailable' })
   }
+  const queryFallbackDeclared = chapterImage && (installedSource?.websitePolicy?.imageQueryFallbacks?.length ?? 0) > 0
   const progress = onProgress === undefined ? undefined : observeReaderImageProgress(onProgress)
   if (dnsOverride !== undefined) {
     try {
@@ -728,14 +729,19 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   let streamBytes: number = 0
   let normalDeadline: number = -1
   let challengeResponse: boolean = false
+  let challengeHeader: boolean = false
+  let retryAfterHeader: boolean = false
   try {
     httpRequest.on('headersReceive', (headers: Object) => {
-      challengeResponse = isCurrent !== undefined && hasSourceChallengeHeader(headers)
+      challengeHeader = (isCurrent !== undefined || queryFallbackDeclared) && hasSourceChallengeHeader(headers)
+      challengeResponse = isCurrent !== undefined && challengeHeader
       if (responseStarted) progress?.reset()
       responseStarted = true
       declaredBytes = -1
       streamBytes = 0
       try {
+        retryAfterHeader = queryFallbackDeclared &&
+          Object.keys(headers).some((name: string): boolean => name.toLowerCase() === 'retry-after')
         const length = readerImageResponseLength(headers)
         declaredBytes = length.declared
         streamBytes = length.stream
@@ -786,11 +792,16 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     const response = cancellation === undefined ? await bounded : await waitForCancellableImageRead(bounded, cancellation)
     cancellation?.check()
     if (response.status !== 200) {
+      // This is another representation of the same page chosen by the source.
+      // A permission/quota result or an explicit cooldown still owns the failure.
+      const allowQueryFallback = queryFallbackDeclared && !challengeHeader && !retryAfterHeader &&
+        responseErrors?.[String(response.status)] === undefined
       const fallbackUrl = allowHostFallback
-        ? sourceImageFallbackUrl(installedSource?.websitePolicy, url) : undefined
-      if (response.status === 404 && fallbackUrl !== undefined) {
-        DiagnosticLogger.info('reader_image', 'host_fallback', 'status=404 retry=alternate-host')
-        trace.finish('fallback', 'status=404 retry=alternate-host')
+        ? sourceImageFallbackUrl(installedSource?.websitePolicy, url, response.status, allowQueryFallback) : undefined
+      if (fallbackUrl !== undefined) {
+        const detail = 'status=' + response.status + ' retry=alternate-url'
+        DiagnosticLogger.info('reader_image', 'fallback', detail)
+        trace.finish('fallback', detail)
         progress?.reset()
         progress?.close()
         return await downloadReaderRemoteBytes(fallbackUrl, extraHeaders, sourceId, dnsOverride, chapterImage,

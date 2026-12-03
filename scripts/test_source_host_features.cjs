@@ -104,6 +104,70 @@ test('ordinary cached chapter images skip ticket retrieval when the source-body 
   }
 })
 
+test('a source can recover a failed page with one declared alternate URL', async () => {
+  const { validSourceWebsitePolicy, sourceImageFallbackUrl } = load('sourceRuntime/SourceWebsitePolicy.ets',
+    { '@kit.ArkTS': { url: { URL } } })
+  const rule = {
+    origin: 'https://images.invalid', pathPrefix: '/gallery/', status: 429, parameter: 'w', value: '1300',
+  }
+  const policy = { imageQueryFallbacks: [rule] }
+  assert.equal(validSourceWebsitePolicy(policy), true)
+  assert.equal(validSourceWebsitePolicy({ imageQueryFallbacks: [{ ...rule, status: 403 }] }), false)
+  const primary = 'https://images.invalid/gallery/11.jpg'
+  const alternate = primary + '?w=1300'
+  const body = Uint8Array.of(0xff, 0xd8, 0xff, 0xd9).buffer
+  const trace = { info() {}, finish() {}, warn() {} }
+
+  async function fetch(replies, expectedUrls, failure, url = primary, entryPolicy = policy, responseErrors) {
+    const pending = [...replies]
+    const requested = []
+    const adapter = functions('model/ReaderPageSourceAdapter.ets', ['downloadReaderRemoteBytes'], {
+      appSourceRuntimeRegistry: { lookup: () => ({ entry: { websitePolicy: entryPolicy } }) },
+      waitForSourceRequestSlot: async () => {},
+      DiagnosticLogger: { begin: () => trace, warn() {}, info() {}, errorSummary: () => '' },
+      http: {
+        RequestMethod: { GET: 'GET' }, HttpDataType: { ARRAY_BUFFER: 2 },
+        createHttp: () => ({
+          on(event, listener) { if (event === 'headersReceive') this.onHeaders = listener },
+          async request(target) {
+            requested.push(target)
+            const [status, headers] = pending.shift()
+            this.onHeaders?.(headers ?? {})
+            return { responseCode: status, result: body }
+          },
+          destroy() {},
+        }),
+      },
+      sourceImageFallbackUrl,
+      sourceImageResponseError: status => new Error('reader_remote_image_http_' + status),
+      httpHeadersForReaderRequest: () => ({}), hasSourceChallengeHeader: headers => headers['cf-mitigated'] === 'challenge',
+      readerImageResponseLength: () => ({ declared: -1, stream: 0 }),
+      readerImageDiagnosticTarget: () => '', readerImageHeaderNames: () => '', readerImageTicketBytes: () => 0,
+      READER_IMAGE_READ_TIMEOUT_MS: 1000, LARGE_READER_IMAGE_READ_TIMEOUT_MS: 1000,
+      COVER_IMAGE_READ_TIMEOUT_MS: 1000, COVER_IMAGE_CONNECT_TIMEOUT_MS: 1000,
+      READER_IMAGE_CONNECT_TIMEOUT_MS: 1000, READER_PAGE_IMAGE_BUFFER_BYTES: 1024, NETWORKKIT_DEFAULT_BUFFER_BYTES: 1024,
+      SourceRuntimeError: class extends Error {},
+    })
+    const download = adapter.downloadReaderRemoteBytes(url, undefined, 'fixture', undefined, true, responseErrors)
+    if (failure === undefined) assert.equal(await download, body)
+    else await assert.rejects(download, new RegExp('reader_remote_image_http_' + failure))
+    assert.deepEqual(requested, expectedUrls)
+    assert.equal(pending.length, 0)
+  }
+
+  await fetch([[200]], [primary])
+  await fetch([[429], [200]], [primary, alternate])
+  await fetch([[429], [429]], [primary, alternate], 429)
+  await fetch([[429, { 'Retry-After': '60' }]], [primary], 429)
+  await fetch([[429, { 'cf-mitigated': 'challenge' }]], [primary], 429)
+  await fetch([[429]], [primary], 429, primary, policy, { 429: 'image_quota_exhausted' })
+  await fetch([[429]], [primary], 429, primary, {})
+  const signed = primary + '?token=example'
+  await fetch([[429]], [signed], 429, signed)
+  const oldPolicy = { imageUrlFallbacks: [{ from: 'images.invalid', to: 'backup.invalid' }] }
+  await fetch([[404], [200]], [primary, primary.replace('images.invalid', 'backup.invalid')], undefined, primary, oldPolicy)
+})
+
 test('covers reuse the same cached original across shelf locators and detail routes; chapter routes stay isolated', async () => {
   const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-cover-route-cache-'))
   const { cache } = fileCache(directory)

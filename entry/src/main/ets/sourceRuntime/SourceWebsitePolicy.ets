@@ -7,6 +7,13 @@ export interface SourceHomepageChoices { setting: string; options: SourceHomepag
 export interface SourceHttpProfile { origin: string; pathPrefix?: string; profile: string }
 export interface SourceCookieOverride { origin: string; name: string; values: string[] }
 export interface SourceImageUrlFallback { from: string; to: string }
+export interface SourceImageQueryFallback {
+  origin: string
+  pathPrefix: string
+  status: number
+  parameter: string
+  value: string
+}
 export interface SourceGuestCookie { name: string; value?: string }
 export interface SourceGuestCookieCapture { path: string; name: string }
 export interface SourceGuestNumberedPath { prefix: string; suffix: string; numberSeparator?: string }
@@ -80,6 +87,7 @@ export interface SourceWebsitePolicy {
   chapterIdentity?: SourceChapterIdentityPolicy
   publicWorkUrlDomains?: string[]
   imageUrlFallbacks?: SourceImageUrlFallback[]
+  imageQueryFallbacks?: SourceImageQueryFallback[]
 }
 
 function asRecord(value: Object | undefined): Record<string, Object> | undefined {
@@ -251,6 +259,19 @@ export function validSourceWebsitePolicy(value?: Object): boolean {
         !/^[a-z0-9][a-z0-9.-]{0,250}\.[a-z]{2,63}$/.test(rule['to']) || rule['from'] === rule['to']) return false
     }
   }
+  const imageQueryFallbacks = policy['imageQueryFallbacks']
+  if (imageQueryFallbacks !== undefined) {
+    if (!Array.isArray(imageQueryFallbacks) || imageQueryFallbacks.length > 8) return false
+    for (const value of imageQueryFallbacks as Object[]) {
+      const rule = asRecord(value)
+      if (rule === undefined || !isOrigin(rule['origin']) ||
+        typeof rule['pathPrefix'] !== 'string' || !rule['pathPrefix'].startsWith('/') ||
+        !rule['pathPrefix'].endsWith('/') || /[\s\\?#]/.test(rule['pathPrefix']) ||
+        typeof rule['status'] !== 'number' || ![404, 410, 429, 502, 503, 504].includes(rule['status']) ||
+        typeof rule['parameter'] !== 'string' || !/^[a-zA-Z0-9_.-]{1,64}$/.test(rule['parameter']) ||
+        typeof rule['value'] !== 'string' || rule['value'].length === 0 || rule['value'].length > 128) return false
+    }
+  }
   const rawChoices = policy['homepageChoices']
   if (rawChoices !== undefined) {
     const choices = asRecord(rawChoices)
@@ -305,20 +326,24 @@ export function selectedPolicyHomepage(policy: SourceWebsitePolicy | undefined, 
   return choices.options.find((option: SourceHomepageChoice): boolean => option.value === saved)?.url
 }
 
-/** Rewrite only the host after a declared image host fails; path, query and cache identity stay unchanged. */
-export function sourceImageFallbackUrl(policy: SourceWebsitePolicy | undefined, fullUrl: string): string | undefined {
+/** Resolve a declared alternate for the current GET without changing its cache identity. */
+export function sourceImageFallbackUrl(policy: SourceWebsitePolicy | undefined, fullUrl: string,
+  status: number = 404, allowQuery: boolean = false): string | undefined {
   const rules = policy?.imageUrlFallbacks
-  if (rules === undefined || rules.length === 0) return undefined
-  try {
-    const parsed = new url.URL(fullUrl)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined
-    const rule = rules.find((item: SourceImageUrlFallback): boolean => item.from === parsed.hostname)
-    if (rule === undefined) return undefined
-    return `${parsed.protocol}//${rule.to}${parsed.port.length > 0 ? ':' + parsed.port : ''}` +
-      `${parsed.pathname}${parsed.search}${parsed.hash}`
-  } catch (_error) {
-    return undefined
+  const queryRules = allowQuery ? policy?.imageQueryFallbacks : undefined
+  if ((rules === undefined || rules.length === 0) && (queryRules === undefined || queryRules.length === 0)) return undefined
+  const parsed = parsedWebUrl(fullUrl)
+  if (parsed === undefined) return undefined
+  const sameOrigin = queryRules?.find((item: SourceImageQueryFallback): boolean =>
+    item.status === status && item.origin === parsed.origin && parsed.pathname.startsWith(item.pathPrefix))
+  // Keep existing signed URLs and source-selected variants byte-for-byte.
+  if (sameOrigin !== undefined && !fullUrl.includes('?') && !fullUrl.includes('#')) {
+    return `${fullUrl}?${sameOrigin.parameter}=${encodeURIComponent(sameOrigin.value)}`
   }
+  const rule = status === 404 ? rules?.find((item: SourceImageUrlFallback): boolean => item.from === parsed.hostname) : undefined
+  if (rule === undefined) return undefined
+  return `${parsed.protocol}//${rule.to}${parsed.port.length > 0 ? ':' + parsed.port : ''}` +
+    `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
 export function renderedDocumentFallbackEnabled(policy: SourceWebsitePolicy | undefined): boolean {

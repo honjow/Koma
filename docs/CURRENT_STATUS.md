@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-04T00:43:25+08:00",
+  "updatedAt": "2026-12-04T02:59:25+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,28 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
+      "number": 435,
+      "title": "4KHD 部分原图被 CDN 拒绝",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 书源维护",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "本会话用户反馈 199 书架相册第 11 页持续加载失败。",
+      "registeredAt": "2026-12-04T02:26:44+08:00",
+      "updatedAt": "2026-12-04T02:59:25+08:00",
+      "status": "199 候选已验证第 11、19 页可读，实网 429 暂未重现",
+      "result": "199 的 Koma 1.7.3 点击重试后刷新页表、绕过缓存，原图 CDN 返回 429。同一原图地址在 Mac 也返回 429，相邻页原图返回 200。该页官网内嵌图在 Mac 返回 200，尺寸为 1300×1949。199 已恢复作品详情、第 10 页进度和原熄屏设置。 200 从书架打开同一页，再用「重新加载图片来源」击穿缓存：官网页表刷新成功，原图地址返回 200，实际尺寸 1300×1949。此前看到的 5056×7580 是超分结果。Mac 对照同一原图仍为 429；200 已恢复到原书架和第 10 页。 宿主在同一图片传输里应用书源声明的同域备用参数，4KHD 仅在该原图目录返回 429 时尝试官网页内地址。成功、429 回退、备用失败、权限与等待提示、旧 404 换域行为经有界请求回放。签名候选覆盖 199 后，从书架续读第 11、19 页，并分别强制重新加载，原图均返回 200 且显示正常。",
+      "remaining": "需在站点再次返回 429 时观察同页备用请求和显示。用户设备保留候选 App 和本地导入的 4KHD 候选。候选书源由已发布的 0.1.2 包仅增补清单声明，图标和 WASM 保持原包字节。",
+      "evidence": [
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/12-retry-live-021955/app-hilog.txt",
+        ".hvigor/outputs/reader-page11-199-20261204/device200__HOP-AL10/folded/portrait-1264x1848/page11-comparison/08-200-open-and-force-reload-023745/app-hilog.txt",
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/26-199-candidate-force-page11-025640/app-hilog.txt",
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt"
+      ]
+    },
     {
       "id": "BROWSE_MORE_UNEXPECTED_DISMISS",
       "number": 434,
@@ -15877,6 +15899,40 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "fourkhd-image-query-fallback-199-2026-12-04T02:59:25+08:00",
+      "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
+      "at": "2026-12-04T02:59:25+08:00",
+      "kind": "verification",
+      "title": "199 覆盖候选后强制重取第 11、19 页成功",
+      "detail": "两个原图请求都直接返回 200，线上 429 未重现。回放验证 429 只尝试一次备用地址，备用地址与官网当前内嵌地址一致。",
+      "evidence": [
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/26-199-candidate-force-page11-025640/app-hilog.txt",
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt"
+      ]
+    },
+    {
+      "id": "fourkhd-200-forced-200-2026-12-04T02:40:50+08:00",
+      "at": "2026-12-04T02:40:50+08:00",
+      "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
+      "kind": "investigation",
+      "title": "200 强制使用同一原图地址返回 200",
+      "detail": "200 重取 4KHD 页表后，第 11 页 force=true、hit=false，读取 231624 字节，尺寸 1300×1949。读取日志中的图片缓存键与官网原图链接匹配，与页面内嵌图地址的缓存键不同。Mac 同时段对照原图返回 429。",
+      "evidence": [
+        ".hvigor/outputs/reader-page11-199-20261204/device200__HOP-AL10/folded/portrait-1264x1848/page11-comparison/08-200-open-and-force-reload-023745/app-hilog.txt"
+      ]
+    },
+    {
+      "id": "fourkhd-cdn-429-device199-2026-12-04T02:26:44+08:00",
+      "at": "2026-12-04T02:26:44+08:00",
+      "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
+      "kind": "investigation",
+      "title": "199 确认手动重试重新发出原图请求",
+      "detail": "4KHD 0.1.2 的第 11 页请求 force=true、hit=false，页表刷新成功。原图 CDN 返回 429，未进入图片解码。相同站点的页内图在 Mac 可用。",
+      "evidence": [
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/12-retry-live-021955/app-hilog.txt"
+      ]
+    },
     {
       "id": "download-cover-disclosure-237-20261204",
       "at": "2026-12-04T00:43:25+08:00",
