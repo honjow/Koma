@@ -227,6 +227,7 @@ export struct CachedCoverImage {
   @Param sourceKind: ComicSourceKind | undefined = undefined
   @Param remoteServerId: string = ''
   @Param decodeMaxEdge: number = COVER_DECODE_MAX_EDGE
+  @Param immediateAppearance: boolean = false
   @Param extractMainColor: boolean = false
   @Param unreadBackdropCount: number | undefined = undefined
   @Param backdropBlurRadius: number = 0
@@ -397,7 +398,7 @@ export struct CachedCoverImage {
 
   private onAnimatedCoverReady(cover: AnimatedCover): void {
     if (this.disposed || this.animatedCover?.generation !== cover.generation) return
-    if (this.pixelMap === undefined) {
+    if (!this.immediateAppearance && this.pixelMap === undefined) {
       this.getUIContext().animateTo({ duration: COVER_FADE_DURATION_MS, curve: Curve.EaseOut }, () => {
         this.animatedCoverVisible = true
       })
@@ -794,8 +795,11 @@ export struct CachedCoverImage {
           .height('100%')
           .objectFit(this.objectFit)
           .interpolation(ImageInterpolation.Medium)
+          .syncLoad(this.immediateAppearance)
           .onComplete(() => { this.onReady() })
-          .transition(this.fadeStaticCover
+          // A virtual row can bind its handoff state after preparing the image.
+          // Use the current value when installing the Image transition.
+          .transition(this.fadeStaticCover && !this.immediateAppearance
             ? TransitionEffect.asymmetric(TransitionEffect.OPACITY.animation({ duration: COVER_FADE_DURATION_MS, curve: Curve.EaseOut }), TransitionEffect.IDENTITY)
             : TransitionEffect.IDENTITY)
       }

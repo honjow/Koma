@@ -63,6 +63,7 @@ function s(name: string): string {
 
 const DOWNLOAD_LIST_TRANSITION_MS: number = 220
 const DOWNLOAD_CARD_COVER_INSET: number = ThemeConstants.SPACE_SM
+const DOWNLOAD_PRESENTED_COVER_LIMIT: number = 128
 const CBZ_CONVERSION_PROGRESS_HEIGHT: number = 3
 // The shortest chapter row still has its status icon and two vertical insets.
 const DOWNLOAD_DISCLOSURE_MIN_ROW_HEIGHT: number = ThemeConstants.FONT_SIZE_H3 + 2 * ThemeConstants.SPACE_MD
@@ -126,6 +127,26 @@ struct DownloadCardCover {
   @Param comicId: string = ''
   @Param comic?: Comic = undefined
   @Param completed: boolean = false
+  @Param wasPresented: (key: string) => boolean = (_key: string): boolean => false
+  @Event onPresented: (key: string) => void = (_key: string): void => {}
+
+  @Builder
+  private Cover(key: string) {
+    CachedCoverImage({
+      uri: this.comic?.coverUri ?? '',
+      coverOwnerId: this.comicId,
+      downloadedComicId: this.completed ? this.comicId : '',
+      objectFit: ImageFit.Cover,
+      sourceRuntimeId: this.comic?.sourceRuntimeId ?? '',
+      sourceImageId: this.comic?.remoteResourceId ?? this.comicId,
+      sourceKind: this.comic?.sourceKind,
+      remoteServerId: this.comic?.remoteServerId ?? '',
+      sourceMangaUrl: this.comic?.sourcePath ?? '',
+      decodeMaxEdge: 192,
+      immediateAppearance: this.wasPresented(key),
+      onReady: (): void => { this.onPresented(key) },
+    })
+  }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -133,18 +154,7 @@ struct DownloadCardCover {
         .fontSize(ThemeConstants.FONT_SIZE_H2)
         .fontColor([ThemeConstants.TEXT_TERTIARY])
       if (this.completed || (this.comic?.coverUri ?? '').length > 0) {
-        CachedCoverImage({
-          uri: this.comic?.coverUri ?? '',
-          coverOwnerId: this.comicId,
-          downloadedComicId: this.completed ? this.comicId : '',
-          objectFit: ImageFit.Cover,
-          sourceRuntimeId: this.comic?.sourceRuntimeId ?? '',
-          sourceImageId: this.comic?.remoteResourceId ?? this.comicId,
-          sourceKind: this.comic?.sourceKind,
-          remoteServerId: this.comic?.remoteServerId ?? '',
-          sourceMangaUrl: this.comic?.sourcePath ?? '',
-          decodeMaxEdge: 192,
-        })
+        this.Cover(`${this.completed}:${this.comicId}:${this.comic?.coverUri ?? ''}`)
       }
     }
     .width(ThemeConstants.LIST_COVER_WIDTH + ThemeConstants.SPACE_MD)
@@ -163,6 +173,7 @@ export struct DownloadsPage {
   @Local private expandedGroups: Set<string> = new Set<string>()
   @Local private collapsedSections: Set<string> = new Set<string>()
   @Local private disclosure: ListDisclosureMotion = new ListDisclosureMotion(DOWNLOAD_DISCLOSURE_MIN_ROW_HEIGHT)
+  private readonly presentedCovers: Set<string> = new Set<string>()
   @Local private archiveShown: boolean = false
   @Local private archiveGroup?: DownloadComicGroup = undefined
   @Local private selection: Set<string> = new Set<string>()
@@ -1691,6 +1702,15 @@ export struct DownloadsPage {
     }
   }
 
+  private rememberPresentedCover(key: string): void {
+    this.presentedCovers.delete(key)
+    this.presentedCovers.add(key)
+    if (this.presentedCovers.size > DOWNLOAD_PRESENTED_COVER_LIMIT) {
+      const oldest = this.presentedCovers.values().next()
+      if (!oldest.done) this.presentedCovers.delete(oldest.value)
+    }
+  }
+
   @Builder
   private DownloadGroupHeader(row: RepeatItem<DownloadListRow>) {
     Row({ space: ThemeConstants.SPACE_SM }) {
@@ -1699,6 +1719,10 @@ export struct DownloadsPage {
           comicId: row.item.group!.comicId,
           comic: this.libraryStore?.getComic(row.item.group!.comicId),
           completed: row.item.completed,
+          // The clipped animation and the virtual list mount separate cover nodes.
+          // Remember thumbnails they have already painted even if the handoff takes extra frames.
+          wasPresented: (key: string): boolean => this.presentedCovers.has(key),
+          onPresented: (key: string): void => { this.rememberPresentedCover(key) },
         })
         Column({ space: ThemeConstants.SPACE_XS }) {
           Text(row.item.group!.title)

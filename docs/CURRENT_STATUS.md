@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-03T23:21:18+08:00",
+  "updatedAt": "2026-12-04T00:43:25+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -14563,15 +14563,20 @@
       "reportedDate": "2026-11-11",
       "reportedAtSource": "本会话用户反馈无法按作品批量暂停或取消，任务多时只能断网后清理失败任务。原始消息时刻未核实。",
       "registeredAt": "2026-11-11T18:22:33+08:00",
-      "updatedAt": "2026-12-03T23:21:18+08:00",
-      "status": "237 已验证下载状态组与作品章节收展",
-      "result": "下载管理在设置首页无痕模式下方。标题栏露出当前主要操作，分组菜单按任务能否重试显示操作或原因。197 已核对章节菜单对齐，逐帧确认展开、收起时卡片连续移动，筛选切换无新旧文字重叠。CBZ 选章拖动后保存至系统 Download，已回导并按排序阅读两页。 197 已核对长列表末章避让和点选、隐藏滚动条、设置首页图标配色，以及继续图标居中。目录索引仅在映射变化或重建时落盘，章节进度不再读写索引。本地验证误删后重建与交错增删，197 用已有三章生成可解压的 CBZ。197 核对实际封面及占位，封面 60×80 vp，左侧和上下留白 8 vp，内外圆角 16/24 vp。197 核对中英文标题栏、主菜单、分组、单章和多选。删除按范围显示全部、本组或所选。两种语言的全量删除确认均显示 23 章，均取消。 197 首版候选点击「重试本组」后实际启动下载，逐帧看见退场时闪出重试后的菜单项。已撤销等待菜单退场再重试的方案。当前在点击时立即清除菜单打开状态并执行操作，菜单用本次打开时的选项完成退场，旧的消失回调只负责旧菜单。本地执行验证了即时下发、队列状态改变时退场选项保持，以及旧回调与新菜单隔离。正使用的修正版已装 197，从普通分组菜单可打开 CBZ 选章面板。 237 从设置进入下载管理，对照同签 1.7.3（34）的原包和候选包。点击「下载任务」「已下载」可独立收展，后续卡片随内容移动。作品章节展开时从标题下缘露出，收起时朝标题方向收回。折叠「已下载」再展开，组内作品恢复先前的展开状态。",
+      "updatedAt": "2026-12-04T00:43:25+08:00",
+      "status": "237 已验证状态组折叠及展开封面连续性",
+      "result": "下载管理在设置首页无痕模式下方。标题栏露出当前主要操作，分组菜单按任务能否重试显示操作或原因。197 已核对章节菜单对齐，逐帧确认展开、收起时卡片连续移动，筛选切换无新旧文字重叠。CBZ 选章拖动后保存至系统 Download，已回导并按排序阅读两页。 197 已核对长列表末章避让和点选、隐藏滚动条、设置首页图标配色，以及继续图标居中。目录索引仅在映射变化或重建时落盘，章节进度不再读写索引。本地验证误删后重建与交错增删，197 用已有三章生成可解压的 CBZ。197 核对实际封面及占位，封面 60×80 vp，左侧和上下留白 8 vp，内外圆角 16/24 vp。197 核对中英文标题栏、主菜单、分组、单章和多选。删除按范围显示全部、本组或所选。两种语言的全量删除确认均显示 23 章，均取消。 197 首版候选点击「重试本组」后实际启动下载，逐帧看见退场时闪出重试后的菜单项。已撤销等待菜单退场再重试的方案。当前在点击时立即清除菜单打开状态并执行操作，菜单用本次打开时的选项完成退场，旧的消失回调只负责旧菜单。本地执行验证了即时下发、队列状态改变时退场选项保持，以及旧回调与新菜单隔离。正使用的修正版已装 197，从普通分组菜单可打开 CBZ 选章面板。 237 从设置进入下载管理，对照同签 1.7.3（34）的原包和候选包。点击「下载任务」「已下载」可独立收展，后续卡片随内容移动。作品章节展开时从标题下缘露出，收起时朝标题方向收回。折叠「已下载」再展开，组内作品恢复先前的展开状态。 237 内屏原版三次展开「已下载」均复现封面已绘制后闪回占位并重新淡入。标记包确认普通列表接手的瞬间图片已有 PixelMap，同时仍启用了首次淡入。最终候选直接显示已绘制过的封面，三次展开录屏未再闪回占位。重开状态组后作品仍展开，现场恢复原组状态、10 秒超时及休眠，保留候选包并释租。",
       "remaining": "237 验证使用现有受阻任务与已下载章节，未发起新传输。全队列取消只核对确认范围，未取消原有任务；独立暂停和分组取消已跑逻辑回归。断网、后台传输、大文件导出及其他保存目录仍未全面实机验证。 首版重试后原失败任务已离开待处理队列，菜单状态修正版在 197 只有已下载分组样本。旧包录屏启动时系统先关闭了弹层，未捕获最初报告的回弹。",
       "relatedItems": [
         "DOWNLOAD_USER_FLOW",
         "DOWNLOAD_PUBLIC_READABLE_LAYOUT"
       ],
       "evidence": [
+        ".hvigor/outputs/download-cover-handoff-20261204/download-cover-before-after.gif",
+        ".hvigor/outputs/download-cover-handoff-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-164050-71f236d1/candidate/result.json",
+        ".hvigor/outputs/download-cover-handoff-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-164050-71f236d1/candidate/cover-reopen/KomaDownloads-20261203-164050-71f236d1-cover-reopen.mp4",
+        ".hvigor/outputs/download-cover-handoff-20261204/cover-comparison.json",
+        ".hvigor/outputs/download-cover-handoff-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-163824-c6de6b2d/candidate/cover-probe/KomaDownloads-20261203-163824-c6de6b2d-cover-probe.mp4",
         ".hvigor/outputs/download-section-disclosure-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-151738-aae4752b/tasks-roundtrip/KomaDownloads-20261203-151738-aae4752b-tasks-roundtrip.mp4",
         ".hvigor/outputs/download-section-disclosure-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-152000-d585359c/downloaded-and-work/KomaDownloads-20261203-152000-d585359c-downloaded-and-work.mp4",
         ".hvigor/outputs/download-section-disclosure-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-152000-d585359c/result.json",
@@ -15842,6 +15847,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-cover-disclosure-237-20261204",
+      "at": "2026-12-04T00:43:25+08:00",
+      "itemId": "DOWNLOAD_QUEUE_MANAGEMENT",
+      "kind": "verification",
+      "title": "237 复现并修复下载状态组展开时的封面闪烁",
+      "detail": "同一批作品逐帧对照，原版三次在裁剪动画交给普通虚拟列表时短暂显示占位，修复后三次未见该占位。恢复章节展开状态与原来的设备状态。",
+      "evidence": [
+        ".hvigor/outputs/download-cover-handoff-20261204/download-cover-before-after.gif",
+        ".hvigor/outputs/download-cover-handoff-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-164050-71f236d1/candidate/result.json",
+        ".hvigor/outputs/download-cover-handoff-20261204/cover-comparison.json"
+      ]
+    },
     {
       "id": "browse-adaptive-preload-197-20261203",
       "at": "2026-12-03T23:58:53+08:00",
