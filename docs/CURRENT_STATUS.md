@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-03T09:35:25+08:00",
+  "updatedAt": "2026-12-03T09:56:26+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -90,21 +90,23 @@
       "number": 426,
       "title": "浏览页标题栏按已安装书源收拢入口",
       "kind": "pending_verification",
-      "status": "197 已查看有书源时的新顶栏、筛选和管理入口",
+      "status": "197 已复测 HDS 自带的更多菜单、筛选和管理入口",
       "stage": "开发包",
       "reportedAt": null,
       "reportedDate": "2026-12-03",
       "reportedAtSource": "本对话用户确认先试搜索、加号书源管理、更多，筛选移入更多。原始精确时刻未核实。",
-      "result": "按实际安装数量切换。零源时只留书源管理文字按钮；已有源时显示搜索、加号书源管理和更多，数字角标仍归管理按钮。更多从筛选进入现有半模态。197 已核三个按钮顺序、筛选、加号进入管理和搜索开合。",
+      "result": "按实际安装数量切换。零源时只留书源管理文字按钮；已有源时显示搜索、加号书源管理和更多，数字角标仍归管理按钮。更多从筛选进入现有半模态。197 已核三个按钮顺序、筛选、加号进入管理和搜索开合。 有书源时更多由 HDS 标题栏根据菜单容量自动生成，197 读回系统按钮 hdsNavigationMoreButton，验证筛选、管理、搜索和切标签返回。",
       "remaining": "197 现有书源且无待更新计数。零源及正数角标的实际画面未在本轮设备中出现。",
       "relatedItems": [
         "SOURCE_CATALOG_NAME_SEARCH"
       ],
       "evidence": [
         ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json",
-        ".hvigor/outputs/source-catalog-toolbar-20261203/browse-toolbar-197.jpg"
+        ".hvigor/outputs/source-catalog-toolbar-20261203/browse-toolbar-197.jpg",
+        ".hvigor/outputs/source-catalog-native-overflow-20261203/native-overflow-result.json",
+        ".hvigor/outputs/source-catalog-native-overflow-20261203/native-overflow-197.jpg"
       ],
-      "updatedAt": "2026-12-03T09:35:25+08:00"
+      "updatedAt": "2026-12-03T09:56:26+08:00"
     },
     {
       "id": "SOURCE_HEALTH_UNREADABLE_TITLE_SAMPLE",
@@ -15633,6 +15635,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-native-overflow-197-20261203",
+      "at": "2026-12-03T09:56:26+08:00",
+      "itemId": "SOURCE_CATALOG_HEADER_ACTIONS",
+      "kind": "validation",
+      "title": "197 核对 HDS 自带的更多菜单",
+      "detail": "签名包 ac832731d617。三个顶栏按钮位置与上个候选一致，第三个是系统生成的 hdsNavigationMoreButton。菜单先筛选再健康检查，筛选半模态、加号打开管理、打开和关闭搜索、切历史再返回均从普通入口核对。设备原超时和休眠已恢复。",
+      "evidence": ".hvigor/outputs/source-catalog-native-overflow-20261203/native-overflow-result.json"
+    },
     {
       "id": "browse-header-197-20261203",
       "at": "2026-12-03T09:35:25+08:00",

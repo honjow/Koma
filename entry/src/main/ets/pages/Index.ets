@@ -119,7 +119,8 @@ import { MangaDetailPage } from './MangaDetailPage'
 import { MangaWebPage } from './MangaWebPage'
 import { SourceWebVerificationDestination } from './SourceWebVerificationDestination'
 import { resolveSourceChapterList, SourceChapterListResult } from '../model/SourceChapterListResolver'
-import { appSourceHealthBatch, beginSourceHealthObservation, catalogHealthCheckOrder, prepareSourceHealth } from '../model/SourceHealthCheck'
+import { appSourceHealthBatch, beginSourceHealthObservation, catalogHealthCheckOrder, prepareSourceHealth,
+  SourceHealthBatch } from '../model/SourceHealthCheck'
 import { SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
 import { SourceBrowseState, connectSourceBrowseState } from '../state/SourceBrowseState'
 import { SourceCatalogFilters, sourceMatchesCatalogFilters } from '../model/SourceCatalogPresentation'
@@ -476,6 +477,7 @@ struct Index {
   private downloadsMenu: KomaMenuController = new KomaMenuController()
   private sourceBrowseMenu: KomaMenuController = new KomaMenuController()
   @Local private browseCatalogChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
+  @Local private sourceHealthBatch: SourceHealthBatch = appSourceHealthBatch
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private sourceBrowseState: SourceBrowseState = connectSourceBrowseState()
   private healthSchedulerMounted: boolean = false
@@ -491,9 +493,9 @@ struct Index {
   private catalogHeaderActionsContent(): ComponentContent<SourceCatalogHeaderActionsParams> {
     const existing = this.catalogHeaderActions
     if (existing !== undefined && !existing.isDisposed()) return existing
-    const params = new SourceCatalogHeaderActionsParams(this.browseCatalogChrome,
-      (): void => { this.setCatalogSearch(this.browseCatalogChrome, !this.browseCatalogChrome.searchExpanded) },
-      (): void => { this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER) })
+    const params = new SourceCatalogHeaderActionsParams((): void => {
+      this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER)
+    })
     const content = new ComponentContent<SourceCatalogHeaderActionsParams>(this.getUIContext(),
       wrapBuilder<[SourceCatalogHeaderActionsParams]>(SourceCatalogHeaderActionsBuilder), params)
     this.catalogHeaderActions = content
@@ -4362,6 +4364,38 @@ struct Index {
     return this.sourcePackageManagerCache.updateCount + this.imageRuleState.updateCount
   }
 
+  private hasInstalledCatalogSources(): boolean {
+    void this.mihonSourceState.revision
+    return this.sourceRegistry.count() > 0
+  }
+
+  @Monitor('mihonSourceState.revision')
+  private closeEmptyCatalogSearch(): void {
+    if (this.browseCatalogChrome.searchExpanded && !this.hasInstalledCatalogSources()) {
+      this.setCatalogSearch(this.browseCatalogChrome, false)
+    }
+  }
+
+  private browseTitleActions(): HdsNavigationMenuItemOptions[] {
+    const count = this.catalogUpdateCount()
+    const manage: HdsNavigationMenuItemOptions = {
+      content: { label: AppStrings.get('route_source_package_manager_title'), icon: $r('sys.symbol.plus'),
+        componentId: 'source-catalog-manage',
+        action: (): void => { this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER) } },
+    }
+    if (count > 0) manage.badge = { count }
+    return [
+      { content: { label: AppStrings.get('source_catalog_search_placeholder'), icon: $r('sys.symbol.magnifyingglass'),
+        componentId: 'source-catalog-search',
+        action: (): void => { this.setCatalogSearch(this.browseCatalogChrome, !this.browseCatalogChrome.searchExpanded) } } },
+      manage,
+      { content: { label: AppStrings.get('common_filter'),
+        action: (): void => { this.browseCatalogChrome.request('filters') } } },
+      { content: { label: AppStrings.get(this.sourceHealthBatch.running ? 'source_health_stop' : 'source_health_action'),
+        action: (): void => { this.browseCatalogChrome.request('healthCheck') } } },
+    ]
+  }
+
   @Builder
   TabIcon(title: string, idx: number) {
     KomaTabIcon({
@@ -6256,9 +6290,15 @@ struct Index {
           'height': SEARCH_TITLE_BOTTOM_HEIGHT,
           'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
       }
-      content['stackBuilderComponent'] = this.catalogHeaderActionsContent()
-      menu['value'] = []
-      menu['maxCount'] = 0
+      if (this.hasInstalledCatalogSources()) {
+        // The title bar reserves the third visible slot for its native overflow.
+        menu['value'] = this.browseTitleActions()
+        menu['maxCount'] = 3
+      } else {
+        content['stackBuilderComponent'] = this.catalogHeaderActionsContent()
+        menu['value'] = []
+        menu['maxCount'] = 0
+      }
     } else {
       // HDS retains the preceding title menu unless the next tab explicitly
       // supplies an empty menu. Global search belongs only to the Library root.
