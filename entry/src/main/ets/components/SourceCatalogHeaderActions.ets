@@ -3,9 +3,11 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { appSourceHealthBatch } from '../model/SourceHealthCheck'
+import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { connectSourceRuntimeState, SourceRuntimeState } from '../state/SourceRuntimeState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appSourcePackageManagerCache, SourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { KomaMenuController, komaTitleMoreIcon } from './ui/KomaMenuController'
@@ -28,16 +30,32 @@ export class SourceCatalogHeaderActionsParams {
 export struct SourceCatalogHeaderActions {
   @Require @Param params: SourceCatalogHeaderActionsParams
   @Local private sourceCache: SourcePackageManagerCache = appSourcePackageManagerCache
+  @Local private sourceRuntime: SourceRuntimeState = connectSourceRuntimeState()
   @Local private imageRules: ImageRuleState = connectImageRuleState()
   @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
   private moreMenu: KomaMenuController = new KomaMenuController()
 
   aboutToDisappear(): void { this.moreMenu.close() }
 
+  private hasInstalledSources(): boolean {
+    void this.sourceRuntime.revision
+    return appSourceRuntimeRegistry.count() > 0
+  }
+
+  @Monitor('sourceRuntime.revision')
+  private onInstalledSourcesChanged(): void {
+    if (this.hasInstalledSources()) return
+    this.moreMenu.close()
+    if (this.params.chrome.searchExpanded) this.params.toggleSearch()
+  }
+
   private openMore(): void {
     this.moreMenu.open(this.getUIContext(), BROWSE_MORE_ID, () => [{
-      id: 'source-catalog-health',
+      id: 'source-catalog-actions',
       items: [{
+        label: AppStrings.get('common_filter'),
+        action: (): void => { this.params.chrome.request('filters') },
+      }, {
         label: AppStrings.get(appSourceHealthBatch.running ? 'source_health_stop' : 'source_health_action'),
         action: (): void => { this.params.chrome.request('healthCheck') },
       }],
@@ -92,23 +110,40 @@ export struct SourceCatalogHeaderActions {
     }
   }
 
+  @Builder
+  private ManagerAction(iconOnly: boolean) {
+    if (iconOnly) {
+      this.IconAction($r('sys.symbol.plus'), AppStrings.get('route_source_package_manager_title'),
+        'source-catalog-manage', this.params.openManager)
+    } else {
+      this.ManagerButton()
+    }
+  }
+
+  @Builder
+  private BadgedManager(iconOnly: boolean) {
+    if (this.count() > 0) {
+      // Keep the update count attached to the real management action in both layouts.
+      ForEach([this.count()], (count: number) => {
+        Badge({ count: count, position: BadgePosition.RightTop, style: {} }) { this.ManagerAction(iconOnly) }
+        .margin({ right: ThemeConstants.SPACE_MD })
+      }, (count: number): string => count.toString())
+    } else {
+      this.ManagerAction(iconOnly)
+    }
+  }
+
   build() {
     Row({ space: ThemeConstants.SPACE_SM }) {
-      this.IconAction($r('sys.symbol.magnifyingglass'), AppStrings.get('source_catalog_search_placeholder'),
-        'source-catalog-search', this.params.toggleSearch)
-      this.IconAction($r('sys.symbol.funnel'), AppStrings.get('common_filter'), 'source-catalog-filter',
-        (): void => { this.params.chrome.request('filters') })
-      if (this.count() > 0) {
-        // Preserve the original count-keyed badge refresh while attaching it to its real button.
-        ForEach([this.count()], (count: number) => {
-          Badge({ count: count, position: BadgePosition.RightTop, style: {} }) { this.ManagerButton() }
-          .margin({ right: ThemeConstants.SPACE_MD })
-        }, (count: number): string => count.toString())
+      if (this.hasInstalledSources()) {
+        this.IconAction($r('sys.symbol.magnifyingglass'), AppStrings.get('source_catalog_search_placeholder'),
+          'source-catalog-search', this.params.toggleSearch)
+        this.BadgedManager(true)
+        this.IconAction(komaTitleMoreIcon(), AppStrings.get('common_more_actions'), BROWSE_MORE_ID,
+          (): void => { this.openMore() })
       } else {
-        this.ManagerButton()
+        this.BadgedManager(false)
       }
-      this.IconAction(komaTitleMoreIcon(), AppStrings.get('common_more_actions'), BROWSE_MORE_ID,
-        (): void => { this.openMore() })
     }
     .width('100%').height(ThemeConstants.TITLE_BAR_HEIGHT)
     .justifyContent(FlexAlign.End).alignItems(VerticalAlign.Center)

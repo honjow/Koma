@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "SOURCE_CATALOG_HEADER_ACTIONS",
+      "number": 426,
+      "title": "浏览页标题栏按已安装书源收拢入口",
+      "kind": "pending_verification",
+      "status": "197 已查看有书源时的新顶栏、筛选和管理入口",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本对话用户确认先试搜索、加号书源管理、更多，筛选移入更多。原始精确时刻未核实。",
+      "result": "按实际安装数量切换。零源时只留书源管理文字按钮；已有源时显示搜索、加号书源管理和更多，数字角标仍归管理按钮。更多从筛选进入现有半模态。197 已核三个按钮顺序、筛选、加号进入管理和搜索开合。",
+      "remaining": "197 现有书源且无待更新计数。零源及正数角标的实际画面未在本轮设备中出现。",
+      "relatedItems": [
+        "SOURCE_CATALOG_NAME_SEARCH"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json",
+        ".hvigor/outputs/source-catalog-toolbar-20261203/browse-toolbar-197.jpg"
+      ],
+      "updatedAt": "2026-12-03T09:35:25+08:00"
+    },
+    {
       "id": "READER_AUTO_INPUT_PRESCALE",
       "number": 425,
       "title": "系统超分使用自动输入预缩放时细字和网点模糊",
@@ -15588,6 +15609,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-header-197-20261203",
+      "at": "2026-12-03T09:35:25+08:00",
+      "itemId": "SOURCE_CATALOG_HEADER_ACTIONS",
+      "kind": "validation",
+      "title": "197 核对浏览页加号和更多筛选",
+      "detail": "签名候选 3ea01cddd386。已有源的搜索、书源管理与更多的位置读回，点筛选打开现有面板，点加号进入已安装和可安装分段；搜索正常展开和收起。",
+      "evidence": ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json"
+    },
     {
       "id": "source-health-root-scheduler-managed-sheet-103-20261203",
       "at": "2026-12-03T08:00:32+08:00",
