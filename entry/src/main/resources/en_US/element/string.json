@@ -1827,7 +1827,7 @@
     { "name": "source_health_reading", "value": "Comic images" },
     { "name": "source_health_check_catalog", "value": "Check titles and chapters" },
     { "name": "source_health_check_reading", "value": "Check reading" },
-    { "name": "source_health_catalog_sample", "value": "Loads the source list, one title, and its chapter list." },
+    { "name": "source_health_catalog_sample", "value": "Loads the source list and samples title details and chapter lists." },
     { "name": "source_health_reading_sample", "value": "Loads one comic image and may use part of your reading quota." },
     { "name": "source_health_checking", "value": "Checking…" },
     { "name": "source_health_not_checked", "value": "Not checked" },

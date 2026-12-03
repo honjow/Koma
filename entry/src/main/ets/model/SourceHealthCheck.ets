@@ -35,6 +35,11 @@ type SourceHealthProbe = 'browse' | 'catalog' | 'reading'
 const RESULT_VALID_MS: number = 30 * 60 * 1000
 const OBSERVATION_REFRESH_MS: number = 5 * 60 * 1000
 const MAX_PARALLEL_SOURCE_CHECKS: number = 5
+const MAX_CATALOG_SAMPLES: number = 5
+// These outcomes belong to a single title. Preserve transport, login, and parser failures.
+const UNSAMPLEABLE_TITLE_FAILURES: string[] = [
+  'not_found', 'content_removed', 'no_chapters', 'chapter_unavailable', 'chapter_locked', 'paid_chapter',
+]
 
 export interface SourceHealthResult {
   outcome: SourceHealthOutcome
@@ -352,32 +357,48 @@ export class SourceHealthCheck {
     this.stage = 'browse'
     this.sample = undefined
     const summary = appSourceRuntimeRegistry.listInstalledSourceSummaries().find((item): boolean => item.sourceId === this.sourceId)
-    const items = summary === undefined ? undefined : await new BrowseViewModel().sampleSourceBrowse(summary, current)
+    const items = summary === undefined ? undefined :
+      await new BrowseViewModel().sampleSourceBrowse(summary, current, MAX_CATALOG_SAMPLES)
     if (!current()) return
-    const item = items?.find((candidate: SourceManga): boolean => candidate.id.trim().length > 0)
-    this.browse = this.result(items === undefined ? 'unsupported' : item === undefined ? 'no_sample' : 'available', environment)
+    this.browse = this.result(items === undefined ? 'unsupported' : items.length === 0 ? 'no_sample' : 'available', environment)
     // Keep the last real directory result if this run did not reach that stage.
-    if (item === undefined) return
+    if (items === undefined || items.length === 0) return
     this.stage = 'catalog'
+    for (const item of items) {
+      try {
+        const sample = await this.sampleTitle(entry, item, environment, current, guardId)
+        if (!current()) return
+        if (sample === undefined) continue
+        this.sample = sample
+        this.catalog = this.result('available', environment)
+        return
+      } catch (error) {
+        if (!current()) return
+        if (!UNSAMPLEABLE_TITLE_FAILURES.includes(checkFailure(error as Error).kind)) throw error as Error
+      }
+    }
+    this.catalog = this.result('no_sample', environment)
+  }
+
+  private async sampleTitle(entry: SourceRuntimeRegistryEntry, item: SourceManga, environment: string,
+    current: () => boolean, guardId: string): Promise<SourceHealthSample | undefined> {
     this.catalogStep = 'detail'
     const listedUrl = item.url?.trim()
     const detail = await fetchSourceMangaDetail(entry, item.id, listedUrl !== undefined && /^https?:\/\//i.test(listedUrl) ?
       listedUrl : undefined,
       appSourceSettingsStore.loadForSource(entry.sourceId), 'source-health', guardId)
-    if (!current()) return
+    if (!current()) return undefined
     const detailUrl = detail.detail.url?.trim()
     const mangaUrl = detailUrl !== undefined && /^https?:\/\//i.test(detailUrl) ? detailUrl :
       listedUrl !== undefined && /^https?:\/\//i.test(listedUrl) ? listedUrl : undefined
     this.catalogStep = 'chapters'
     recordSourceRuntimeChallenge(guardId)
     const chapters = await sampleSourceChapterList(entry, item.id, mangaUrl, current, detail.chapterContext, guardId)
-    if (!current()) return
+    if (!current()) return undefined
     const validChapters = chapters.filter((row): boolean => row.id.trim().length > 0)
-    this.catalog = this.result(validChapters.length === 0 ? 'no_sample' : 'available', environment)
     const chapter = validChapters.find((row): boolean => row.continuationEligible !== false) ?? validChapters[0]
-    if (chapter !== undefined) {
-      this.sample = { mangaId: item.id, mangaUrl, chapterId: chapter.id, environment, checkedAt: this.catalog.checkedAt }
-    }
+    return chapter === undefined ? undefined :
+      { mangaId: item.id, mangaUrl, chapterId: chapter.id, environment, checkedAt: Date.now() }
   }
 
   private async checkReading(entry: SourceRuntimeRegistryEntry, environment: string, current: () => boolean,

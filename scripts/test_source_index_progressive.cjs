@@ -41,6 +41,87 @@ const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureC
   ['LIST_DISCLOSURE_MS', 'SOURCE_ROW_HEIGHT', 'DisclosureLayoutFrame', 'ListDisclosureMotion'])
 const { SourceCatalogPageChrome } = productionModule('state/SourceCatalogPageChrome.ets',
   { ...productionModule('state/SearchRouteChromeState.ets'), Scroller: class {} })
+
+test('source health defaults to hourly while preserving a saved opt-out and interval', async () => {
+  const values = new Map()
+  const store = {
+    get: async (key, fallback) => values.get(key) ?? fallback,
+    has: async key => values.has(key),
+    put: async (key, value) => values.set(key, value),
+    flush: async () => {},
+  }
+  const appStorage = new Map()
+  const stateModule = productionModule('state/SourceBrowseState.ets', {
+    AppStorageV2: { connect(_type, key, create) {
+      if (!appStorage.has(key)) appStorage.set(key, create())
+      return appStorage.get(key)
+    } },
+  })
+  const { SourceBrowsePreferencesStore } = productionModule('model/SourceBrowsePreferencesStore.ets', {
+    ...stateModule,
+    ...productionModule('model/BackupRestoreActivity.ets'),
+    preferences: { getPreferences: async () => store },
+  })
+  const preferences = new SourceBrowsePreferencesStore({ filesDir: '/source-health-defaults' })
+  await preferences.load()
+  assert.equal(stateModule.connectSourceBrowseState().autoHealthEnabled, true)
+  assert.equal(stateModule.connectSourceBrowseState().autoHealthIntervalMinutes, 60)
+
+  await preferences.saveAutoHealthEnabled(false)
+  await preferences.saveAutoHealthInterval(15)
+  appStorage.clear()
+  await preferences.load()
+  assert.equal(stateModule.connectSourceBrowseState().autoHealthEnabled, false)
+  assert.equal(stateModule.connectSourceBrowseState().autoHealthIntervalMinutes, 15)
+})
+
+test('source health samples across home sections and skips title-level unavailability only', async () => {
+  const select = subject('viewmodel/BrowseViewModel.ets', 'BrowseViewModel', ['collectBrowseSamples'], {})
+  const first = { id: 'removed' }
+  const second = { id: 'empty' }
+  const third = { id: 'removed-again' }
+  const fourth = { id: 'readable' }
+  const items = select.collectBrowseSamples([[first, second, fourth], [first, third, { id: 'unused' }]], 5)
+  assert.equal(Array.from(items, item => item.id).join(','), 'removed,empty,removed-again,readable,unused')
+  const AppStrings = { get: key => key, format: key => key }
+  const errors = productionModule('model/SourceRuntimeError.ets', { AppStrings })
+  const detailCalls = []
+  let samples = items
+  const source = { sourceId: 'sample-source' }
+  const { SourceHealthCheck } = productionModule('model/SourceHealthCheck.ets', {
+    ...errors,
+    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => [source] },
+    BrowseViewModel: class { async sampleSourceBrowse() { return samples } },
+    appSourceSettingsStore: { loadForSource: () => ({}) },
+    fetchSourceMangaDetail: async (_source, id) => {
+      detailCalls.push(id)
+      if (id.startsWith('removed')) throw new errors.SourceRuntimeError({ ok: false, reasonCode: 'content_removed' })
+      if (id === 'blocked') throw new errors.SourceRuntimeError({ ok: false, reasonCode: 'challenge_required' })
+      return { detail: {} }
+    },
+    sampleSourceChapterList: async (_source, id) => id === 'empty' ? [] : [{ id: 'ch-1' }],
+    recordSourceRuntimeChallenge: () => {},
+  })
+  const probe = new SourceHealthCheck(source.sourceId)
+  await probe.checkCatalog(source, 'test', () => true, 'guard')
+  assert.deepEqual(detailCalls, ['removed', 'empty', 'removed-again', 'readable'])
+  assert.equal(probe.browse.outcome, 'available')
+  assert.equal(probe.catalog.outcome, 'available')
+  assert.equal(probe.sample.chapterId, 'ch-1')
+
+  samples = [first, second, third, { id: 'removed-fourth' }, { id: 'removed-fifth' }]
+  await probe.checkCatalog(source, 'test', () => true, 'guard')
+  assert.equal(probe.browse.outcome, 'available')
+  assert.equal(probe.catalog.outcome, 'no_sample')
+  assert.equal(probe.sample, undefined)
+
+  samples = [{ id: 'blocked' }, fourth]
+  detailCalls.length = 0
+  await assert.rejects(probe.checkCatalog(source, 'test', () => true, 'guard'),
+    failure => failure.diagnostic.kind === 'challenge')
+  assert.deepEqual(detailCalls, ['blocked'])
+})
+
 const { createKomaSheetPresentation } = productionModule('components/KomaManagedSheet.ets', {},
   ['SheetPhase', 'KomaSheetPresentation', 'KomaSheetSession', 'createKomaSheetPresentation'])
 const localeBindings = productionModule('sourceRuntime/SourceLocale.ets')

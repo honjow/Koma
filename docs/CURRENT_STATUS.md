@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-03T07:44:49+08:00",
+  "updatedAt": "2026-12-03T09:35:25+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -107,6 +107,30 @@
       "updatedAt": "2026-12-03T09:35:25+08:00"
     },
     {
+      "id": "SOURCE_HEALTH_UNREADABLE_TITLE_SAMPLE",
+      "number": 427,
+      "title": "首页首部作品无可读章节时书源健康检查抽样失败",
+      "kind": "done",
+      "status": "已修复，197 的 MangaDex 列表与章节检查均可用",
+      "stage": "开发包",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本对话用户报告首页含不可读作品误判，并点名 MangaDex。原始精确时刻未核实。",
+      "result": "原先只抽首页第一个有效 ID。公开 MangaDex 样本热门首部的 24 条英文目录均为外链，其他首页分区有站内目录。候选按分区交错取样，明确下架或无可读目录时最多抽五部，成功即停。都缺样本时仍保留列表成功，目录记为没有可抽查内容；网络、登录、站点验证和解析故障仍按实际阶段显示。197 的 MangaDex 0.1.34 实际调用两次作品详情和目录后，列表及章节均显示可用。",
+      "remaining": "",
+      "relatedItems": [
+        "SOURCE_HEALTH_CHECK"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-catalog-toolbar-20261203/mangadex-public-sampling.json",
+        ".hvigor/outputs/source-catalog-toolbar-20261203/mangadex-first-english-feed.json",
+        ".hvigor/outputs/source-catalog-toolbar-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/mangadex-health-20261203-013239-624d2469/mangadex-settled-0/view.json",
+        ".hvigor/outputs/source-catalog-toolbar-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/mangadex-health-20261203-013239-624d2469/mangadex-log/run-metadata.json",
+        ".hvigor/outputs/source-catalog-toolbar-20261203/source-tests.log"
+      ],
+      "updatedAt": "2026-12-03T09:35:25+08:00"
+    },
+    {
       "id": "READER_AUTO_INPUT_PRESCALE",
       "number": 425,
       "title": "系统超分使用自动输入预缩放时细字和网点模糊",
@@ -168,7 +192,7 @@
       "registeredAt": "2026-12-03T05:52:25+08:00",
       "updatedAt": "2026-12-03T08:00:32+08:00",
       "status": "103 已验证全局定时检查与书源管理半模态",
-      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，默认关闭，默认一小时，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。",
+      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，当前默认开启、每小时，沿用已保存的开关和间隔，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。",
       "evidence": [
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/47-real-health-after-menu/menu.png",
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/47-real-health-after-checked/sample.png",
@@ -15617,6 +15641,24 @@
       "title": "197 核对浏览页加号和更多筛选",
       "detail": "签名候选 3ea01cddd386。已有源的搜索、书源管理与更多的位置读回，点筛选打开现有面板，点加号进入已安装和可安装分段；搜索正常展开和收起。",
       "evidence": ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json"
+    },
+    {
+      "id": "source-health-hourly-default-197-20261203",
+      "at": "2026-12-03T09:35:25+08:00",
+      "itemId": "SOURCE_HEALTH_CHECK",
+      "kind": "validation",
+      "title": "自动健康检查默认开启，每小时",
+      "detail": "197 服务设置显示自动检查开启、间隔一小时。回归从空偏好读取开启和 60 分钟，并核对用户保存关闭与 15 分钟后重新载入不会还原默认档。",
+      "evidence": ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json"
+    },
+    {
+      "id": "mangadex-health-resampling-197-20261203",
+      "at": "2026-12-03T09:35:25+08:00",
+      "itemId": "SOURCE_HEALTH_UNREADABLE_TITLE_SAMPLE",
+      "kind": "validation",
+      "title": "MangaDex 换抽下一部有效作品",
+      "detail": "公开热门首部为 24 条外链英文记录，没有站内章节。197 真实新版执行一次健康检查，两部作品详情和目录完成，站内列表与目录均可用。回归覆盖前三部不可用后找到第四部、五部均无样本，以及站点验证故障保持原结果。",
+      "evidence": ".hvigor/outputs/source-catalog-toolbar-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/mangadex-health-20261203-013239-624d2469/mangadex-settled-0/view.json"
     },
     {
       "id": "source-health-root-scheduler-managed-sheet-103-20261203",

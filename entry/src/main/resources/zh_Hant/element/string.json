@@ -1829,7 +1829,7 @@
     { "name": "source_health_reading", "value": "漫畫圖片" },
     { "name": "source_health_check_catalog", "value": "檢查作品和章節" },
     { "name": "source_health_check_reading", "value": "檢查閱讀" },
-    { "name": "source_health_catalog_sample", "value": "載入書源列表，檢查一部作品的詳情和章節列表。" },
+    { "name": "source_health_catalog_sample", "value": "載入書源列表，並抽查作品詳情和章節列表。" },
     { "name": "source_health_reading_sample", "value": "載入一張漫畫圖片，可能消耗站點閱讀額度。" },
     { "name": "source_health_checking", "value": "正在檢查…" },
     { "name": "source_health_not_checked", "value": "尚未檢查" },

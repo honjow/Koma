@@ -7067,7 +7067,7 @@
     },
     {
       "name": "source_health_catalog_sample",
-      "value": "ソース一覧から作品を1件選び、詳細とチャプター一覧を読み込みます。"
+      "value": "ソース一覧を読み込み、作品の詳細とチャプター一覧を抽出して確認します。"
     },
     {
       "name": "source_health_reading_sample",

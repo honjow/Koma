@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
-import { connectSourceBrowseState } from '../state/SourceBrowseState'
+import { connectSourceBrowseState, DEFAULT_SOURCE_AUTO_HEALTH_ENABLED,
+  DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES } from '../state/SourceBrowseState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 
 export const SOURCE_BROWSE_PREFERENCES = 'koma_source_browse_preferences_v1'
@@ -27,9 +28,10 @@ export class SourceBrowsePreferencesStore {
       const store = await preferences.getPreferences(this.context, SOURCE_BROWSE_PREFERENCES)
       const state = connectSourceBrowseState()
       state.hideInLibrary = await store.get(SOURCE_BROWSE_HIDE_IN_LIBRARY, false) === true
-      state.autoHealthEnabled = await store.get(SOURCE_AUTO_HEALTH_ENABLED, false) === true
-      const minutes = await store.get(SOURCE_AUTO_HEALTH_INTERVAL, 60)
-      state.autoHealthIntervalMinutes = typeof minutes === 'number' && SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(minutes) ? minutes : 60
+      state.autoHealthEnabled = await store.get(SOURCE_AUTO_HEALTH_ENABLED, DEFAULT_SOURCE_AUTO_HEALTH_ENABLED) === true
+      const minutes = await store.get(SOURCE_AUTO_HEALTH_INTERVAL, DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES)
+      state.autoHealthIntervalMinutes = typeof minutes === 'number' && SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(minutes) ?
+        minutes : DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES
     })
   }
 

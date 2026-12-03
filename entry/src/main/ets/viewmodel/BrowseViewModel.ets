@@ -1566,7 +1566,7 @@ export class BrowseViewModel {
   }
 
   /** Read one live browse destination without changing browse UI, preferences, or verification state. */
-  async sampleSourceBrowse(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean):
+  async sampleSourceBrowse(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean, limit: number):
     Promise<SourceManga[] | undefined> {
     if (!this.sourceCanBrowse(source)) return undefined
     // Browse installs and releases the guard around each call. Keep it
@@ -1574,7 +1574,7 @@ export class BrowseViewModel {
     const guardId = newSourceRuntimeOperationGuardId()
     const releaseChallenge = trackSourceRuntimeChallenge(guardId)
     try {
-      return await this.sampleSourceBrowsePage(source, current, guardId)
+      return await this.sampleSourceBrowsePage(source, current, guardId, limit)
     } finally {
       clearSourceRejectedRequest(source.sourceId, guardId)
       releaseChallenge()
@@ -1582,7 +1582,7 @@ export class BrowseViewModel {
   }
 
   private async sampleSourceBrowsePage(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean,
-    guardId: string): Promise<SourceManga[] | undefined> {
+    guardId: string, limit: number): Promise<SourceManga[] | undefined> {
     const listings = await this.loadSourceListings(source, true, current, guardId)
     const schema = await this.loadSourceFilters(source, true, current, guardId)
     const remembered = appSourceBrowseDestinationPreferences.load(source.sourceId)
@@ -1590,8 +1590,10 @@ export class BrowseViewModel {
     if (listing === undefined && this.sourceSupportsOperation(source, 'home')) {
       try {
         const sections = await this.loadSourceHomeSections(source, listings, current, guardId)
-        const content = sections.find((section: SourceHomeSectionState): boolean => section.manga.length > 0)
-        if (content !== undefined) return content.manga
+        if (sections.some((section: SourceHomeSectionState): boolean => section.manga.length > 0)) {
+          // A whole home section can contain announcements or titles without chapters.
+          return this.collectBrowseSamples(sections.map((section: SourceHomeSectionState): SourceManga[] => section.manga), limit)
+        }
         const link = sections.find((section: SourceHomeSectionState): boolean => section.kind === 'listingLink')
         listing = listings.find((item: SourceListingDescriptor): boolean => item.id === link?.listingId)
         if (listing === undefined && source.capabilities.includes('home')) return []
@@ -1603,8 +1605,25 @@ export class BrowseViewModel {
     if (listing === undefined) return undefined
     const filters: SourceMangaListFilters = schema.useSearchForFilters === true ? {} : this.mergeSavedSourceFilterValues(
       source.sourceId, 'browse', this.defaultSourceFilterValues(schema.filters, ''), schema.filters)
-    return (await this.loadMangaListing(source, listing.id, 1, '', filters, schema.filters, current, guardId,
-      listing.supportsFilters !== false)).manga
+    const result = await this.loadMangaListing(source, listing.id, 1, '', filters, schema.filters, current, guardId,
+      listing.supportsFilters !== false)
+    return this.collectBrowseSamples([result.manga], limit)
+  }
+
+  private collectBrowseSamples(sections: SourceManga[][], limit: number): SourceManga[] {
+    const samples: SourceManga[] = []
+    const seen = new Set<string>()
+    for (let index = 0; sections.some((section: SourceManga[]): boolean => index < section.length); index++) {
+      for (const section of sections) {
+        const item = section[index]
+        const id = item?.id.trim() ?? ''
+        if (item === undefined || id.length === 0 || seen.has(id)) continue
+        samples.push(item)
+        if (samples.length === limit) return samples
+        seen.add(id)
+      }
+    }
+    return samples
   }
 
   browseListingAllowsFilters(listingId: string = this.selectedListingId): boolean {

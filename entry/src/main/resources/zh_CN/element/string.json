@@ -1829,7 +1829,7 @@
     { "name": "source_health_reading", "value": "漫画图片" },
     { "name": "source_health_check_catalog", "value": "检查作品和章节" },
     { "name": "source_health_check_reading", "value": "检查阅读" },
-    { "name": "source_health_catalog_sample", "value": "加载书源列表，检查一部作品的详情和章节列表。" },
+    { "name": "source_health_catalog_sample", "value": "加载书源列表，并抽查作品详情和章节列表。" },
     { "name": "source_health_reading_sample", "value": "加载一张漫画图片，可能消耗站点阅读额度。" },
     { "name": "source_health_checking", "value": "正在检查…" },
     { "name": "source_health_not_checked", "value": "尚未检查" },

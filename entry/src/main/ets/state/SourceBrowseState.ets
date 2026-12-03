@@ -1,10 +1,13 @@
 import { AppStorageV2 } from '@kit.ArkUI'
 
+export const DEFAULT_SOURCE_AUTO_HEALTH_ENABLED: boolean = true
+export const DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES: number = 60
+
 @ObservedV2
 export class SourceBrowseState {
   @Trace hideInLibrary: boolean = false
-  @Trace autoHealthEnabled: boolean = false
-  @Trace autoHealthIntervalMinutes: number = 60
+  @Trace autoHealthEnabled: boolean = DEFAULT_SOURCE_AUTO_HEALTH_ENABLED
+  @Trace autoHealthIntervalMinutes: number = DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES
 }
 
 export function connectSourceBrowseState(): SourceBrowseState {
