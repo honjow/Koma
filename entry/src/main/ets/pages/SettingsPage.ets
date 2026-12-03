@@ -200,7 +200,7 @@ import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryU
 import { mutateLibraryUpdatePreferences, requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
 import { LibraryGridWidthSettings } from '../components/LibraryGridWidthSettings'
 
-import { SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
+import { SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS, SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
 import { connectSourceBrowseState, SourceBrowseState } from '../state/SourceBrowseState'
 
 interface SettingsRow {
@@ -453,6 +453,10 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.folder') },
         { key: 'source-hide-in-library', titleKey: 'source_hide_in_library', detailKey: 'source_hide_in_library_hint',
           leadingIcon: $r('sys.symbol.eye_slash') },
+        { key: 'source-auto-health', titleKey: 'source_health_auto', detailKey: 'source_health_auto_hint',
+          leadingIcon: $r('sys.symbol.arrow_clockwise') },
+        { key: 'source-health-interval', titleKey: 'source_health_auto_interval', detailKey: 'source_health_auto_interval',
+          leadingIcon: $r('sys.symbol.clock') },
         { key: 'sources', titleKey: 'route_source_package_manager_title', detailKey: 'settings_row_sources_detail',
           leadingIcon: $r('sys.symbol.compass') },
         { key: 'download-notifications', titleKey: 'settings_row_download_notifications_title', detailKey: 'settings_row_download_notifications_detail',
@@ -1035,6 +1039,7 @@ export struct SettingsPage {
     if (row.key === 'library-update-interval') {
       return getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
     }
+    if (row.key === 'source-health-interval') return this.sourceHealthIntervalLabel(this.sourceBrowseState.autoHealthIntervalMinutes)
     if (row.key === 'library-update-notifications') {
       return getLibraryUpdateNotificationStatusLabel(this.libraryUpdateNotificationStatus)
     }
@@ -1173,7 +1178,7 @@ export struct SettingsPage {
         {
           key: 'sources',
           titleKey: 'settings_section_sources',
-          rows: this.rowsByKeys(['source-hide-in-library', 'sources']),
+          rows: this.rowsByKeys(['source-hide-in-library', 'source-auto-health', 'source-health-interval', 'sources']),
         },
         {
           key: 'translation',
@@ -2616,12 +2621,12 @@ export struct SettingsPage {
       row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
       row.key === 'list-density' ||
       row.key === 'grid-spacing' ||
-      row.key === 'library-update-interval' ||
+      row.key === 'library-update-interval' || row.key === 'source-health-interval' ||
       row.key === 'tracker-update-strategy'
   }
 
   private isSwitchRow(row: SettingsRow): boolean {
-    return row.key === 'source-hide-in-library' || row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' || row.key === 'double-back-to-exit' ||
+    return row.key === 'source-hide-in-library' || row.key === 'source-auto-health' || row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' || row.key === 'double-back-to-exit' ||
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
       row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
@@ -2644,6 +2649,7 @@ export struct SettingsPage {
 
   private switchRowValue(row: SettingsRow): boolean {
     if (row.key === 'source-hide-in-library') return this.sourceBrowseState.hideInLibrary
+    if (row.key === 'source-auto-health') return this.sourceBrowseState.autoHealthEnabled
     if (row.key === 'continuation-enabled') return this.continuationState.enabled
     if (row.key === 'continuation-auto-install-source') return this.continuationState.autoInstallMissingSource
     if (row.key === 'auto-hide-bottom-bar') return this.appearanceState.autoHideBottomBar
@@ -2699,6 +2705,12 @@ export struct SettingsPage {
   }
 
   private setSwitchRowValue(row: SettingsRow, value: boolean): void {
+    if (row.key === 'source-auto-health') {
+      void new SourceBrowsePreferencesStore(this.context()).saveAutoHealthEnabled(value).catch((): void => {
+        this.showToast(s('source_hide_in_library_save_failed'))
+      })
+      return
+    }
     if (row.key === 'source-hide-in-library') {
       void new SourceBrowsePreferencesStore(this.context()).saveHideInLibrary(value).catch((error: Error): void => {
         DiagnosticLogger.exception('settings_page', 'save_source_hide_in_library_failed', error)
@@ -2795,6 +2807,10 @@ export struct SettingsPage {
 
   private canOpenSelectionMenu(row: SettingsRow): boolean {
     return row.key !== 'library-update-interval' || this.libraryUpdatePreferences.autoCheckEnabled
+  }
+
+  private sourceHealthIntervalLabel(minutes: number): string {
+    return minutes === 60 ? s('source_health_auto_one_hour') : AppStrings.format('source_health_auto_minutes', minutes)
   }
 
   @Builder
@@ -3002,6 +3018,15 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('library_update_interval_12h'), this.libraryUpdatePreferences.intervalHours === 12, () => { this.saveLibraryUpdateInterval(12) })
         this.SelectionMenuItem(select, s('library_update_interval_24h'), this.libraryUpdatePreferences.intervalHours === 24, () => { this.saveLibraryUpdateInterval(24) })
         this.SelectionMenuItem(select, s('library_update_interval_48h'), this.libraryUpdatePreferences.intervalHours === 48, () => { this.saveLibraryUpdateInterval(48) })
+      } else if (row.key === 'source-health-interval') {
+        ForEach(SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS, (minutes: number) => {
+          this.SelectionMenuItem(select, this.sourceHealthIntervalLabel(minutes), this.sourceBrowseState.autoHealthIntervalMinutes === minutes,
+            (): void => {
+              void new SourceBrowsePreferencesStore(this.context()).saveAutoHealthInterval(minutes).catch((): void => {
+                this.showToast(s('source_hide_in_library_save_failed'))
+              })
+            })
+        }, (minutes: number): string => String(minutes))
       } else if (row.key === 'tracker-update-strategy') {
         this.SelectionMenuItem(select, s('tracker_update_strategy_chapter_complete'), this.trackerUpdateStrategy === 'on_chapter_complete', () => { this.saveTrackerUpdateStrategy('on_chapter_complete') })
         this.SelectionMenuItem(select, s('tracker_update_strategy_reader_close'), this.trackerUpdateStrategy === 'on_reader_close', () => { this.saveTrackerUpdateStrategy('on_reader_close') })
@@ -3129,7 +3154,7 @@ export struct SettingsPage {
         subtitle: row.key === 'download-notifications' && this.downloadNotificationsEnabled && this.downloadNotificationStatus === 'disabled'
           ? s('settings_download_notification_system_hint') :
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
-          row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' ||
+          row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' || row.key === 'source-auto-health' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' ? this.rowBaseDetail(row) :

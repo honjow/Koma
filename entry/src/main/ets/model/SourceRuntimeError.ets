@@ -1,5 +1,6 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { SourceRuntimeCallResponse } from '../sourceRuntime/NativeSourceRuntime'
+import { sourceRuntimeChallengeStatus } from '../sourceRuntime/SourceRuntimeOperationGuard'
 
 export interface SourceFailureDetails {
   reason: string
@@ -26,7 +27,7 @@ function knownCode(raw: Object | string | number | boolean | null | undefined): 
   return SOURCE_FAILURE_CODES.includes(code) ? code : 'unknown'
 }
 
-export function sourceFailureDetails(response: SourceRuntimeCallResponse): SourceFailureDetails {
+export function sourceFailureDetails(response: SourceRuntimeCallResponse, operationGuardId?: string): SourceFailureDetails {
   const reason = knownCode(response.reasonCode)
   const code = knownCode(response.error?.['code'])
   const candidates = [code, reason]
@@ -79,6 +80,11 @@ export function sourceFailureDetails(response: SourceRuntimeCallResponse): Sourc
   else if (candidates.some((item: string): boolean =>
     ['wasm_instantiate_failed', 'wasm_environment_failed', 'source_init_failed'].includes(item))) kind = 'init'
   else if (candidates.includes('wasm_call_failed')) kind = 'execute'
+  const confirmedChallenge = operationGuardId === undefined ? 0 : sourceRuntimeChallengeStatus(operationGuardId)
+  if (confirmedChallenge >= 400 && (status === 0 || status === confirmedChallenge) &&
+    ['runtime', 'parse', 'access', 'auth', 'server'].includes(kind)) {
+    return { reason, code: 'challenge_required', status: confirmedChallenge, kind: 'challenge' }
+  }
   return { reason, code, status, kind }
 }
 
@@ -96,8 +102,8 @@ export class SourceRuntimeError extends Error {
   readonly challengeRequestId: string | undefined
   readonly interactionState: string | undefined
 
-  constructor(response: SourceRuntimeCallResponse) {
-    const diagnostic = sourceFailureDetails(response)
+  constructor(response: SourceRuntimeCallResponse, operationGuardId?: string) {
+    const diagnostic = sourceFailureDetails(response, operationGuardId)
     const userText = sourceFailureText(diagnostic)
     super(userText)
     this.name = 'SourceRuntimeError'

@@ -66,6 +66,11 @@ export async function resolveSourceChapterList(
   return fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, operationGuardId)
 }
 
+export async function sampleSourceChapterList(entry: SourceRuntimeRegistryEntry, mangaId: string, mangaUrl: string | undefined,
+  isCurrent: () => boolean, chapterContext: Record<string, Object> | undefined, guardId: string): Promise<MangaChapterItem[]> {
+  return (await fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, guardId, true)).chapters
+}
+
 /** Exact-ID recovery never exposes its partial response as a full catalog. */
 export async function resolveSourceChapterForResume(
   entry: SourceRuntimeRegistryEntry,
@@ -87,6 +92,7 @@ async function fetchSourceChapterList(
   isCurrent?: () => boolean,
   chapterContext?: Record<string, Object>,
   operationGuardId?: string,
+  sampleFirstPage: boolean = false,
 ): Promise<SourceChapterListResult> {
   const chapters: MangaChapterItem[] = []
   const excludedChapterIds: Set<string> = new Set<string>()
@@ -137,7 +143,7 @@ async function fetchSourceChapterList(
       const sourceReason = response.error?.['code']
       const reason = typeof nativeReason === 'string' && nativeReason.trim().length > 0 ? nativeReason :
         (typeof sourceReason === 'string' && sourceReason.trim().length > 0 ? sourceReason : 'get_chapters_failed')
-      const failure = new SourceRuntimeError(response as SourceRuntimeCallResponse)
+      const failure = new SourceRuntimeError(response as SourceRuntimeCallResponse, operationGuardId)
       if (operationGuardId !== undefined && failure.diagnostic.kind === 'challenge') {
         selectSourceRejectedRequest(entry.sourceId, operationGuardId, failure.challengeRequestId)
       }
@@ -169,6 +175,9 @@ async function fetchSourceChapterList(
       error['code'] = 'invalid_response'
       const invalid: SourceRuntimeCallResponse = { ok: false, error }
       throw new SourceRuntimeError(invalid)
+    }
+    if (sampleFirstPage) {
+      return { chapters: sourceCatalogChronology(chapters, entry.chapterOrder), resolved: false }
     }
     if (response.data?.settingObservations !== undefined) {
       // Optional metadata must not delay/fail a readable catalog or rebuild any

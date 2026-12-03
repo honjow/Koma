@@ -60,6 +60,7 @@ import { KomaReaderSuperResolutionConfiguration, KomaReaderSuperResolutionProvid
 import { ReaderSuperResolutionService, readerSuperResolutionSetInteractionPaused } from '../model/ReaderSuperResolutionService'
 import { ReaderPreloadNetworkMonitor, readerRemotePreloadAllowed } from '../model/ReaderPreloadNetwork'
 import { setReaderImageCacheEvictionPaused } from '../model/ReaderPageSourceAdapter'
+import { beginSourceHealthObservation } from '../model/SourceHealthCheck'
 import { setDeviceSyncReaderMoving } from '../deviceSync/DeviceSyncMetrics'
 import { GazePageTurnController, GazeTurnUiState } from '../readerGaze/GazePageTurnController'
 import { GazePageTurnIndicator } from '../readerGaze/GazePageTurnIndicator'
@@ -483,6 +484,10 @@ export struct KomaReaderLabPage {
         (): boolean => readerRemotePreloadAllowed(this.hostPreferences?.preloadWifiOnly === true),
         () => effectiveBannerFilter(this.hostPreferences?.bannerFilter, this.hostPreferences?.bannerFilterOverride))
       this.adapter = adapter
+      if (this.productionEntry) {
+        adapter.beginImageHealthObservation = (sourceId: string): (() => void) | undefined =>
+          beginSourceHealthObservation(sourceId, 'reading')
+      }
       adapter.onPageSize = (unitId: string, index: number, width: number, height: number): void => {
         this.onMeasuredPageSize(unitId, index, width, height)
       }
@@ -1018,6 +1023,7 @@ export struct KomaReaderLabPage {
     const session = this.session
     if (session === null || this.readerClosed || !this.routeActive ||
       !this.labVisibility.foreground) return
+    this.adapter?.confirmDisplayedSourceImages(position.anchor.unit, position.displayedSourceIndexes)
     // Observe fractional movement before the per-page persistence deduplication.
     this.updateStatusBarContrast()
     // Fractional scroll observations only need the current chapter and policy.

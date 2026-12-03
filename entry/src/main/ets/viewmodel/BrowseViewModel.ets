@@ -6,7 +6,8 @@ import { SourceInteractionResume, SourceWebChallengeGate, SourceWebChallengeRece
 import { appSourceWebSessionStore, sourceHttpIdentityJson, sourceWebPackageIdentity } from '../sourceRuntime/SourceWebSessionStore'
 import { SourcePrivateSessionHost } from '../sourceRuntime/SourcePrivateSessionHost'
 import { clearSourceRejectedRequest, selectSourceRejectedRequest } from '../sourceRuntime/SourceRuntimeHttpTransport'
-import { newSourceRuntimeOperationGuardId, registerSourceRuntimeOperationGuard } from '../sourceRuntime/SourceRuntimeOperationGuard'
+import { newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
+  trackSourceRuntimeChallenge } from '../sourceRuntime/SourceRuntimeOperationGuard'
 import { diagnoseSourceOperation } from '../sourceRuntime/SourceRuntimeRunner'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
@@ -642,6 +643,7 @@ export class BrowseViewModel {
   private persistSearchFilters: boolean = true
   private failedBrowseListing?: SourceListingDescriptor
   private failedBrowseHome: boolean = false
+  beginBrowseHealthObservation?: (sourceId: string) => (() => void) | undefined
 
   constructor(registry?: SourceRuntimeRegistry) {
     this.registry = registry ?? appSourceRuntimeRegistry
@@ -915,11 +917,13 @@ export class BrowseViewModel {
         (source.capabilities.indexOf('sourceInfo') < 0 && previousHomeAvailable)
       let homeSections: SourceHomeSectionState[] = []
       let cacheKey: string = ''
+      let confirmHealth: (() => void) | undefined
       if (listing === undefined) {
         if (this.sourceSupportsOperation(source, 'home')) {
           try {
             challengeCurrent = this.webChallengeGuard('browse')
             cacheKey = this.browseDestinationCacheKey(source)
+            confirmHealth = this.beginBrowseHealthObservation?.(source.sourceId)
             homeSections = await this.loadSourceHomeSections(source, listings, challengeCurrent, operationGuardId)
             homeAvailable = source.capabilities.indexOf('home') >= 0 || homeSections.length > 0
           } catch (error) {
@@ -938,6 +942,7 @@ export class BrowseViewModel {
       if (listing !== undefined) {
         challengeCurrent = this.webChallengeGuard('browse')
         cacheKey = this.browseDestinationCacheKey(source, listing, browseFilterValues, filters)
+        confirmHealth = this.beginBrowseHealthObservation?.(source.sourceId)
         listingResult = await this.loadMangaListing(source, listing.id, 1, '', browseFilterValues, filters,
           challengeCurrent, operationGuardId, listing.supportsFilters !== false)
         if (requestId !== this.browseRequestId) {
@@ -947,6 +952,8 @@ export class BrowseViewModel {
       if ((listingResult !== undefined || homeAvailable) && challengeCurrent() &&
         cacheKey === this.browseDestinationCacheKey(source, listing, browseFilterValues, filters)) {
         this.rememberBrowseDestination(cacheKey, listingResult !== undefined ? { listingResult } : { homeSections })
+        const covers = listingResult?.manga ?? homeSections.flatMap((section): SourceManga[] => section.manga)
+        if (covers.some((item): boolean => item.id.trim().length > 0)) confirmHealth?.()
       }
       if (localeRevision === sourceRuntimeLocaleRevision()) this.listings = loadedListings
       this.homeAvailable = homeAvailable
@@ -1018,6 +1025,7 @@ export class BrowseViewModel {
     if (cached !== undefined && !this.hasBrowseContent()) this.browseContentState = BrowseContentState.EMPTY
     const challengeCurrent = this.webChallengeGuard('browse')
     try {
+      const confirmHealth = this.beginBrowseHealthObservation?.(source.sourceId)
       if (listing === undefined) {
         const sections = await this.loadSourceHomeSections(source, this.listings, challengeCurrent, operationGuardId)
         if (requestId !== this.browseRequestId) return
@@ -1025,12 +1033,14 @@ export class BrowseViewModel {
           this.rememberBrowseDestination(cacheKey, { homeSections: sections })
         }
         this.homeSections = sections
+        if (challengeCurrent() && sections.some((section): boolean => section.manga.some((item): boolean => item.id.trim().length > 0))) confirmHealth?.()
       } else {
         const result = await this.loadMangaListing(source, listing.id, 1, '', this.browseFilterValues, this.filters,
           challengeCurrent, operationGuardId)
         if (requestId !== this.browseRequestId) return
         if (challengeCurrent() && cacheKey === this.browseDestinationCacheKey(source, listing)) {
           this.rememberBrowseDestination(cacheKey, { listingResult: result })
+          if (result.manga.some((item): boolean => item.id.trim().length > 0)) confirmHealth?.()
         }
         this.applyBrowseListing(listing, result, 1)
       }
@@ -1281,10 +1291,12 @@ export class BrowseViewModel {
     this.beginBrowseLoad(BrowseLoadIntent.PAGINATION, true, operationGuardId !== undefined)
     const challengeCurrent = this.webChallengeGuard('browse')
     try {
+      const confirmHealth = this.beginBrowseHealthObservation?.(source.sourceId)
       const more = await this.loadMangaListing(source, listing.id, page, cursor, this.browseFilterValues, this.filters, challengeCurrent, operationGuardId)
       if (requestId !== this.browseRequestId) {
         return
       }
+      if (challengeCurrent() && more.manga.some((item): boolean => item.id.trim().length > 0)) confirmHealth?.()
       this.browsePage = page
       this.mergeBrowseListingPage(listing, more, page)
       this.hasMoreBrowse = more.hasNextPage
@@ -1553,6 +1565,48 @@ export class BrowseViewModel {
     return this.loadMangaListing(source, section === 'latest' ? 'listing:latest' : 'listing:popular', page)
   }
 
+  /** Read one live browse destination without changing browse UI, preferences, or verification state. */
+  async sampleSourceBrowse(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean):
+    Promise<SourceManga[] | undefined> {
+    if (!this.sourceCanBrowse(source)) return undefined
+    // Browse installs and releases the guard around each call. Keep it
+    // separate from the caller's longer-lived detail and reading guard.
+    const guardId = newSourceRuntimeOperationGuardId()
+    const releaseChallenge = trackSourceRuntimeChallenge(guardId)
+    try {
+      return await this.sampleSourceBrowsePage(source, current, guardId)
+    } finally {
+      clearSourceRejectedRequest(source.sourceId, guardId)
+      releaseChallenge()
+    }
+  }
+
+  private async sampleSourceBrowsePage(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean,
+    guardId: string): Promise<SourceManga[] | undefined> {
+    const listings = await this.loadSourceListings(source, true, current, guardId)
+    const schema = await this.loadSourceFilters(source, true, current, guardId)
+    const remembered = appSourceBrowseDestinationPreferences.load(source.sourceId)
+    let listing = listings.find((item: SourceListingDescriptor): boolean => item.id === remembered)
+    if (listing === undefined && this.sourceSupportsOperation(source, 'home')) {
+      try {
+        const sections = await this.loadSourceHomeSections(source, listings, current, guardId)
+        const content = sections.find((section: SourceHomeSectionState): boolean => section.manga.length > 0)
+        if (content !== undefined) return content.manga
+        const link = sections.find((section: SourceHomeSectionState): boolean => section.kind === 'listingLink')
+        listing = listings.find((item: SourceListingDescriptor): boolean => item.id === link?.listingId)
+        if (listing === undefined && source.capabilities.includes('home')) return []
+      } catch (error) {
+        if (source.capabilities.includes('home') || !current()) throw error as Error
+      }
+    }
+    listing = listing ?? this.defaultListingForBrowse(listings)
+    if (listing === undefined) return undefined
+    const filters: SourceMangaListFilters = schema.useSearchForFilters === true ? {} : this.mergeSavedSourceFilterValues(
+      source.sourceId, 'browse', this.defaultSourceFilterValues(schema.filters, ''), schema.filters)
+    return (await this.loadMangaListing(source, listing.id, 1, '', filters, schema.filters, current, guardId,
+      listing.supportsFilters !== false)).manga
+  }
+
   browseListingAllowsFilters(listingId: string = this.selectedListingId): boolean {
     return this.listings.find((listing: SourceListingDescriptor): boolean => listing.id === listingId)
       ?.supportsFilters !== false
@@ -1684,13 +1738,14 @@ export class BrowseViewModel {
     }
   }
 
-  private async loadSourceFilters(source: SourceRuntimeRegistryInstalledSourceSummary, network: boolean = true): Promise<SourceFilterSchema> {
+  private async loadSourceFilters(source: SourceRuntimeRegistryInstalledSourceSummary, network: boolean = true,
+    current?: () => boolean, guardId?: string): Promise<SourceFilterSchema> {
     if (!this.sourceSupportsOperation(source, 'filters')) {
       return { filters: [], supportsFilterFetching: false }
     }
     try {
       const args: SourceListingsArgs = {}
-      const response = await this.runSourceOperationResponse(source.sourceId, 'get_filters', args, 1, undefined, undefined, network)
+      const response = await this.runSourceOperationResponse(source.sourceId, 'get_filters', args, 1, current, guardId, network)
       return parseSourceFilterSchemaJson(JSON.stringify(response.data ?? {}))
     } catch (error) {
       if (source.capabilities.indexOf('filters') >= 0) {
@@ -1700,7 +1755,8 @@ export class BrowseViewModel {
     }
   }
 
-  private async loadSourceListings(source: SourceRuntimeRegistryInstalledSourceSummary, network: boolean = true): Promise<SourceListingDescriptor[]> {
+  private async loadSourceListings(source: SourceRuntimeRegistryInstalledSourceSummary, network: boolean = true,
+    current?: () => boolean, guardId?: string): Promise<SourceListingDescriptor[]> {
     if (!this.sourceSupportsOperation(source, 'mangaList')) {
       return []
     }
@@ -1709,7 +1765,7 @@ export class BrowseViewModel {
     }
     try {
       const args: SourceListingsArgs = {}
-      const response = await this.runSourceOperationResponse(source.sourceId, 'get_listings', args, 1, undefined, undefined, network)
+      const response = await this.runSourceOperationResponse(source.sourceId, 'get_listings', args, 1, current, guardId, network)
       const listings = parseSourceListingsFromResponse(response)
       return listings.length > 0 || source.capabilities.indexOf('listings') >= 0 ? listings : this.defaultListings()
     } catch (error) {
@@ -1953,11 +2009,12 @@ export class BrowseViewModel {
       registerSourceRuntimeOperationGuard(guardId, isActive)
     let keepRejected = false
     try {
+      recordSourceRuntimeChallenge(guardId)
       const responseJson = await enqueueSourceOperation(requestJson, lookup.entry.wasmBytes,
         sourceHttpIdentityJson(lookup.entry, guardId, false, operation), sourceId, isActive)
       const response = JSON.parse(responseJson) as SourceRuntimeCallResponse
       if (response.ok !== true) {
-        throw this.runtimeError(response, operation)
+        throw this.runtimeError(response, operation, guardId)
       }
       return parseSourceMangaListFromResponse(sourceId, response)
     } catch (error) {
@@ -1999,10 +2056,11 @@ export class BrowseViewModel {
       registerSourceRuntimeOperationGuard(guardId, isActive)
     let keepRejected = false
     try {
+      recordSourceRuntimeChallenge(guardId)
       const responseJson = await enqueueSourceOperation(requestJson, lookup.entry.wasmBytes,
         sourceHttpIdentityJson(lookup.entry, guardId, false, operation), sourceId, isActive)
       const response = JSON.parse(responseJson) as SourceRuntimeCallResponse
-      if (response.ok !== true) throw this.runtimeError(response, operation)
+      if (response.ok !== true) throw this.runtimeError(response, operation, guardId)
       return response
     } catch (error) {
       const e = error as Error
@@ -2050,8 +2108,8 @@ export class BrowseViewModel {
   }
 
 
-  private runtimeError(response: SourceRuntimeCallResponse, operation: string): SourceRuntimeError {
-    const error = new SourceRuntimeError(response)
+  private runtimeError(response: SourceRuntimeCallResponse, operation: string, guardId?: string): SourceRuntimeError {
+    const error = new SourceRuntimeError(response, guardId)
     const details = error.diagnostic
     DiagnosticLogger.warn('browse_view_model', 'source_operation_failed',
       'operation=' + safeDiagnosticCode(operation) + ' reason=' + details.reason +

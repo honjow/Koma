@@ -1,6 +1,8 @@
 import { sourceSettingsDescriptorsCurrent } from '../sourceRuntime/SourceSettingsStore'
 import { SourceCatalogFiltersContent } from '../components/SourceCatalogFiltersContent'
 import { SourcePackageChangelog } from '../components/SourcePackageChangelog'
+import { SourceHealthCheckContent } from '../components/SourceHealthCheckContent'
+import { appSourceHealthBatch, prepareSourceHealth, SourceHealthBatch, sourceHealthCheck } from '../model/SourceHealthCheck'
 import { hasSourceReleaseNotes } from '../sourceRuntime/SourceReleaseChangelog'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
@@ -32,6 +34,7 @@ import { canShareInstalledSourcePackage, prepareInstalledSourcePackageShare } fr
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
 import { KomaModalContent, KomaModalScaffold, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
+import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SourcePackageListItem } from '../components/SourcePackageListItem'
 import { ConciseListRow, SourceIdentityIconState } from '../components/ui/ConciseListRow'
 import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
@@ -101,6 +104,7 @@ function tf(name: string, ...args: Array<string | number>): string {
 const SOURCE_DETAILS_HOME = 'SourceDetailsHome'
 const CATALOG_SOURCE_INFO_HOME = 'CatalogSourceInfoHome'
 const SOURCE_CHANGELOG = 'SourceChangelog'
+const SOURCE_HEALTH = 'SourceHealth'
 
 type SourceSettingsValidationState = 'unknown' | 'running' | 'pass' | 'fail'
 type SourceManagerPendingAction = 'none' | 'open_browse' | 'open_search' | 'open_web' | 'share_package' | 'confirm_remove'
@@ -197,6 +201,7 @@ export struct SourcePackageManagerPage {
   @Local private managerSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private batch: SourcePackageBatchState = connectSourcePackageBatch()
   @Local private batchResultShown: boolean = false
+  @Local private healthBatch: SourceHealthBatch = appSourceHealthBatch
   private retryBatchAfterDismiss: boolean = false
 
   @Monitor('catalogFilters.listStyle')
@@ -281,14 +286,14 @@ export struct SourcePackageManagerPage {
   @Local private settingsValidationSourceId: string = ''
   @Local private savedSettingCounts: Record<string, number> = {}
   @Local private savedSettingsReadFailed: boolean = false
-  @Local private sourceSheetShown: boolean = false
+  @Local private sourceSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private sourceSheetSourceId: string = ''
   @Local private sourceSheetRetainedSource: InstalledSourcePackage | undefined = undefined
   @Local private sourceSheetUpdateOffer: SourcePackageUpdateCandidate | undefined = undefined
-  @Local private catalogSourceInfoShown: boolean = false
+  @Local private catalogSourceSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private installedSourceNavigation: KomaModalNavigation = new KomaModalNavigation()
   @Local private catalogSourceNavigation: KomaModalNavigation = new KomaModalNavigation()
-  @Local private sourceSettingsSheetShown: boolean = false
+  @Local private sourceSettingsSheet: KomaSheetPresentation = createKomaSheetPresentation()
   private settingsAuthenticationChanged: boolean = false
   @Local private settingsDescriptorSnapshot: Record<string, SourceSettingDescriptor[]> = {}
   private settingsReloadRevision: number = 0
@@ -306,6 +311,7 @@ export struct SourcePackageManagerPage {
 
   aboutToAppear(): void {
     configureSourceSettingsStore(this.context())
+    void prepareSourceHealth(this.context())
     if (this.initialSettingsSourceId.length > 0) this.reload()
     else {
       this.sourceIndexUrlEdited = false
@@ -326,7 +332,7 @@ export struct SourcePackageManagerPage {
       if (result.descriptors.length === 0 && !sourceHasAuthentication(source.id)) return
       schemaReady = true
       this.openSettings(source, result.descriptors)
-      this.sourceSettingsSheetShown = true
+      this.sourceSettingsSheet.open()
     } catch (_error) {
       if (schemaReady) {
         this.savedSettingsReadFailed = true
@@ -642,6 +648,7 @@ export struct SourcePackageManagerPage {
   }
 
   private openSourceSheet(source: InstalledSourcePackage, offer?: SourcePackageUpdateCandidate): void {
+    if (!this.sourceSheet.canOpen) return
     // A details sheet needs only the selected source's saved settings.
     this.refreshSavedSettingsCounts(source.id)
     this.pendingSourceSheetAction = 'none'
@@ -650,7 +657,7 @@ export struct SourcePackageManagerPage {
     this.sourceSheetUpdateOffer = offer
     this.sourceSheetSourceId = source.id
     this.installedSourceNavigation.open({ name: SOURCE_DETAILS_HOME, param: new Scroller() })
-    this.sourceSheetShown = true
+    this.sourceSheet.open()
     const revision = (this.settingsSourceReloads[source.id] ?? 0) + 1
     this.settingsSourceReloads[source.id] = revision
     void this.reloadInstalledPackageSettings(source, this.settingsReloadRevision, revision)
@@ -661,15 +668,15 @@ export struct SourcePackageManagerPage {
   }
 
   private requestSourceSheetDismiss(action: SourceManagerPendingAction = 'none', source?: InstalledSourcePackage): void {
+    if (!this.sourceSheet.isOpen) return
     this.pendingSourceSheetAction = action
     this.pendingSourceSheetSourceId = source?.id ?? ''
-    this.sourceSheetShown = false
+    this.sourceSheet.requestClose()
   }
 
   private finishSourceSheetDismissal(): void {
     const action = this.pendingSourceSheetAction
     const sourceId = this.pendingSourceSheetSourceId
-    this.sourceSheetShown = false
     this.pendingSourceSheetAction = 'none'
     this.pendingSourceSheetSourceId = ''
     this.sourceSheetSourceId = ''
@@ -735,10 +742,12 @@ export struct SourcePackageManagerPage {
   }
 
   private async openSourceSettingsFromSheet(source: InstalledSourcePackage): Promise<void> {
+    if (!this.sourceSettingsSheet.canOpen) return
     let schemaReady = false
     try {
       const result = await loadSourceSettingsDescriptorsAsync(appSourceRuntimeRegistry, source.id)
-      if (!this.sourceSheetShown || this.sourceSheetSourceId !== source.id || !sourceSettingsDescriptorsCurrent(result)) return
+      if (!this.sourceSheet.isOpen || !this.sourceSettingsSheet.canOpen || this.sourceSheetSourceId !== source.id ||
+        !sourceSettingsDescriptorsCurrent(result)) return
       if (!result.ready) throw new Error('source_settings_unavailable')
       if (result.descriptors.length === 0 && !sourceHasAuthentication(source.id)) {
         const snapshot: Record<string, SourceSettingDescriptor[]> = {}
@@ -753,7 +762,7 @@ export struct SourcePackageManagerPage {
       this.openSettings(source, result.descriptors)
       this.pendingSourceSheetAction = 'none'
       this.pendingSourceSheetSourceId = ''
-      this.sourceSettingsSheetShown = true
+      this.sourceSettingsSheet.open()
     } catch (_error) {
       // A schema failure belongs to this source, never the shared saved file.
       if (schemaReady) {
@@ -765,12 +774,7 @@ export struct SourcePackageManagerPage {
     }
   }
 
-  private closeSourceSettingsSheet(): void {
-    this.sourceSettingsSheetShown = false
-  }
-
   private finishSourceSettingsSheetDismissal(): void {
-    this.sourceSettingsSheetShown = false
     this.closeSettings()
     if (this.settingsRouteActive && this.settingsAuthenticationChanged) this.onSettingsSaved()
     this.settingsAuthenticationChanged = false
@@ -780,40 +784,6 @@ export struct SourcePackageManagerPage {
   private finishSourceIndexSheetDismissal(): void {
   }
 
-  private shouldDismissSourceInfoSheet(reason: DismissReason, navigation: KomaModalNavigation): boolean {
-    if (reason === DismissReason.PRESS_BACK && navigation.stack.size() > 1) {
-      navigation.stack.pop()
-      return false
-    }
-    return true
-  }
-
-  private sourceDetailsSheetOptions(): KomaSheetOptions {
-    return {
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      showClose: false,
-      enableOutsideInteractive: false,
-      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      enableFloatingDragBar: true,
-      onDisappear: () => {
-        this.finishSourceSheetDismissal()
-      },
-    }
-  }
-
-  private sourceSettingsSheetOptions(): KomaSheetOptions {
-    return {
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      showClose: false,
-      enableOutsideInteractive: false,
-      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      enableFloatingDragBar: true,
-      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
-      onDisappear: () => {
-        this.finishSourceSettingsSheetDismissal()
-      },
-    }
-  }
 
   private sourceIndexSheetOptions(): KomaSheetOptions {
     return {
@@ -2683,10 +2653,11 @@ export struct SourcePackageManagerPage {
         }
         // Read the selected catalog record directly. Opening the sheet does
         // not download or load the source package.
+        if (!this.catalogSourceSheet.canOpen) return
         this.getUIContext().getFocusController().clearFocus()
         const destination: CatalogSourceInfoDestination = { entry: params.entry, scroller: new Scroller() }
         this.catalogSourceNavigation.open({ name: CATALOG_SOURCE_INFO_HOME, param: destination })
-        this.catalogSourceInfoShown = true
+        this.catalogSourceSheet.open()
       },
       actionButtonText: this.hasUpdate(params.entry) || !this.isSourceInstalled(params.entry.id)
         ? this.packageActionLabel(params.entry.id, this.hasUpdate(params.entry)) : '',
@@ -2745,7 +2716,7 @@ export struct SourcePackageManagerPage {
       this.CatalogSourceHome(param as CatalogSourceInfoDestination)
     } else if (name === SOURCE_CHANGELOG) {
       this.SourceChangelogDestination(this.catalogSourceNavigation, param as SourcePackageUpdateCandidate,
-        (): void => { this.catalogSourceInfoShown = false })
+        (): void => { this.catalogSourceSheet.requestClose() })
     }
   }
 
@@ -2755,7 +2726,7 @@ export struct SourcePackageManagerPage {
       this.SourceInfoList(destination.scroller, destination.entry)
     }
     .titleBar(komaModalTitleBarOptions(this.indexDisplayName(destination.entry),
-      [komaModalCloseAction((): void => { this.catalogSourceInfoShown = false })],
+      [komaModalCloseAction((): void => { this.catalogSourceSheet.requestClose() })],
       this.indexVersionText(destination.entry) + ' · ' +
         (sourceLanguageName(destination.entry.lang) || t('source_catalog_language_unknown'))))
     .titleMode(HdsNavDestinationTitleMode.MODAL)
@@ -2856,6 +2827,7 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
+      detailed: this.catalogFilters.listStyle === 'detailed',
       // An update row describes the same offer as its version and update action.
       description: this.catalogFilters.listStyle === 'detailed' ?
         this.packageListDescription(params.card.update?.entry ?? params.card.installed!) : '',
@@ -2951,6 +2923,15 @@ export struct SourcePackageManagerPage {
           isEnabled: params.source.enabled && this.sourceSupportsSearch(params.source),
           action: () => {
             this.openSourceSearchFromSheet(params.source)
+          },
+        })
+        ListDivider()
+        ConciseListRow({
+          title: t('source_health_title'),
+          action: (): void => {
+            if (this.installedSourceNavigation.stack.size() === 1) {
+              this.installedSourceNavigation.stack.pushPath({ name: SOURCE_HEALTH, param: new Scroller() })
+            }
           },
         })
         if ((this.settingsDescriptorSnapshot[params.source.id]?.length ?? 0) > 0 || sourceHasAuthentication(params.source.id)) {
@@ -3135,7 +3116,24 @@ export struct SourcePackageManagerPage {
     } else if (name === SOURCE_CHANGELOG) {
       this.SourceChangelogDestination(this.installedSourceNavigation, param as SourcePackageUpdateCandidate,
         (): void => { this.requestSourceSheetDismiss() })
+    } else if (name === SOURCE_HEALTH) {
+      this.SourceHealthDestination(param as Scroller)
     }
+  }
+
+  @Builder
+  private SourceHealthDestination(scroller: Scroller) {
+    HdsNavDestination() {
+      SourceHealthCheckContent({ check: sourceHealthCheck(this.sourceSheetRetainedSource!.id), scroller,
+        sourceEnabled: this.sourceSheetSource()?.enabled ?? false })
+    }
+    .titleBar(komaModalTitleBarOptions(t('source_health_title'),
+      [komaModalCloseAction((): void => { this.requestSourceSheetDismiss() })],
+      sourceDisplayName(this.sourceSheetRetainedSource!.id, this.sourceSheetRetainedSource!.name)))
+    .titleMode(HdsNavDestinationTitleMode.MODAL)
+    .bindToScrollable([scroller])
+    .backgroundColor(Color.Transparent)
+    .translate({ x: this.installedSourceNavigation.offset(SOURCE_HEALTH, scroller) })
   }
 
   @Builder
@@ -3154,10 +3152,10 @@ export struct SourcePackageManagerPage {
       settingDescriptors: this.settingDescriptors,
       initialDraft: this.settingDraft,
       authenticationAvailable: sourceHasAuthentication(this.settingsSourceId),
-      active: this.sourceSettingsSheetShown,
+      active: this.sourceSettingsSheet.isOpen,
       onSaved: (cleared: boolean) => { this.sourceSettingsSaved(cleared) },
       onAuthenticationChanged: () => { this.settingsAuthenticationChanged = true },
-      onClose: () => { this.closeSourceSettingsSheet() },
+      onClose: (): void => { this.sourceSettingsSheet.requestClose() },
     })
   }
 
@@ -3495,11 +3493,27 @@ export struct SourcePackageManagerPage {
       onClick: (): void => { this.requestSelectedBatch(action) } }
   }
 
+  private selectedHealthSources(): SourceManagerCard[] {
+    return this.selectableSourceCards.filter((card: SourceManagerCard): boolean =>
+      this.chrome.selectedSourceIds.has(card.id) && card.installed?.enabled === true && !this.packageInstallPending(card.id))
+  }
+
+  private healthToolbarAction(): KomaSelectionToolbarAction {
+    const count = this.chrome.selecting ? this.selectedHealthSources().length : 0
+    const running = this.healthBatch.running
+    const label = t(running ? 'source_health_stop' : 'source_health_action')
+    return { id: 'source-manager-batch-health', icon: running ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+      label, accessibilityText: running ? label : tf('source_pkg_batch_action_count', t('source_health_title'), count),
+      enabled: running || (count > 0 && !this.busy && !this.localImport.busy && this.batch.action === undefined),
+      onClick: (): void => { this.healthBatch.toggle(this.selectedHealthSources().map((card): string => card.id)) } }
+  }
+
   @Computed
   private get batchToolbarActions(): KomaSelectionToolbarAction[] {
     return this.chrome.section === 'available'
       ? [this.batchToolbarAction('install', $r('sys.symbol.arrow_down_to_line'))]
       : [
+        this.healthToolbarAction(),
         this.batchToolbarAction('update', $r('sys.symbol.arrow_clockwise')),
         this.batchToolbarAction('enable', $r('sys.symbol.checkmark_circle')),
         this.batchToolbarAction('disable', $r('sys.symbol.nosign')),
@@ -3587,30 +3601,19 @@ export struct SourcePackageManagerPage {
         .hitTestBehavior(HitTestMode.None)
         Column() {}.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
         .bindSheet($$this.catalogFiltersShown, this.CatalogFiltersContent, komaSheetOptions(this.sourceIndexSheetOptions()))
-        Column() {
+        KomaManagedSheet({ presentation: this.sourceSheet, navigation: this.installedSourceNavigation,
+          onClosed: (): void => { this.finishSourceSheetDismissal() } }) {
+          this.SourceDetailsSheetContent()
         }
-        .width('100%')
-        .height('100%')
-        .hitTestBehavior(HitTestMode.None)
-        .bindSheet($$this.sourceSheetShown, this.SourceDetailsSheetContent, komaSheetOptions(this.sourceDetailsSheetOptions(),
-          (reason: DismissReason): boolean => this.shouldDismissSourceInfoSheet(reason, this.installedSourceNavigation)))
-        Column() {}
-          .width('100%')
-          .height('100%')
-          .hitTestBehavior(HitTestMode.None)
-          .bindSheet($$this.catalogSourceInfoShown, this.CatalogSourceInfoSheet, komaSheetOptions({
-            detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-            enableOutsideInteractive: false,
-            scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            enableFloatingDragBar: true,
-            onDisappear: (): void => { this.catalogSourceNavigation.reset() },
-          }, (reason: DismissReason): boolean => this.shouldDismissSourceInfoSheet(reason, this.catalogSourceNavigation)))
-        Column() {
+        KomaManagedSheet({ presentation: this.catalogSourceSheet, navigation: this.catalogSourceNavigation,
+          onClosed: (): void => { this.catalogSourceNavigation.reset() } }) {
+          this.CatalogSourceInfoSheet()
         }
-        .width('100%')
-        .height('100%')
-        .hitTestBehavior(HitTestMode.None)
-        .bindSheet($$this.sourceSettingsSheetShown, this.SourceSettingsSheetContent, komaSheetOptions(this.sourceSettingsSheetOptions()))
+        KomaManagedSheet({ presentation: this.sourceSettingsSheet,
+          keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
+          onClosed: (): void => { this.finishSourceSettingsSheetDismissal() } }) {
+          this.SourceSettingsSheetContent()
+        }
       }
       .width('100%')
       .height('100%')

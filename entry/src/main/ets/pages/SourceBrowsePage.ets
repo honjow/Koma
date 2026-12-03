@@ -28,6 +28,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { openSourceWebSession, prepareSourceWebSession } from '../sourceRuntime/SourceWebSessionNavigation'
 import { SourceFilter, SourceManga, sourceFiltersForQuery } from '../model/SourceModels'
 import { SourceBrowseLayoutPreferences } from '../model/SourceBrowseLayoutPreferences'
+import { beginSourceHealthObservation } from '../model/SourceHealthCheck'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { connectSourceRuntimeState, SourceRuntimeState } from '../state/SourceRuntimeState'
@@ -887,6 +888,8 @@ export struct SourceBrowsePage {
 
   aboutToAppear(): void {
     const context = getContext(this) as common.UIAbilityContext
+    this.viewModel.beginBrowseHealthObservation = (sourceId: string): (() => void) | undefined =>
+      beginSourceHealthObservation(sourceId, 'browse')
     try {
       this.chrome.layout = new SourceBrowseLayoutPreferences(context).load(this.source.sourceId)
     } catch (_error) {

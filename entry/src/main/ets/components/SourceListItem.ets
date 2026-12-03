@@ -3,6 +3,7 @@ import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/So
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
+import { sourceHealthCheck } from '../model/SourceHealthCheck'
 
 @ComponentV2
 export struct SourceListItem {
@@ -23,6 +24,7 @@ export struct SourceListItem {
   @Param title: ResourceStr = ''
   @Param subtitle: ResourceStr = ''
   @Param description: string = ''
+  @Param detailed: boolean = false
   @Param badge: ResourceStr = ''
   @Param accentColor: ResourceColor = ThemeConstants.BRAND_PRIMARY
   @Param showSearchButton: boolean = true
@@ -94,7 +96,9 @@ export struct SourceListItem {
     ConciseListRow({
       title: this.displayTitle(),
       subtitle: this.displaySubtitle(),
+      healthStatus: this.sourceBacked() ? sourceHealthCheck(this.source.sourceId).listStatus() : undefined,
       description: this.description,
+      fullWidthSourceSummary: this.sourceBacked() && this.detailed,
       subtitleMaxLines: 1,
       subtitleContentRating: this.source.nsfw,
       hasSourceIdentityPrefix: true,

@@ -119,6 +119,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   onSequenceReady: () => void = (): void => {}
   private preparationCancellation: ReaderCancellation = new ReaderCancellation()
   private sourceRequests: Map<string, RemoteImageFileRequest> = new Map()
+  private fetchedSourceImages: WeakMap<ReaderPageRenderSource, () => void> = new WeakMap()
+  beginImageHealthObservation?: (sourceId: string) => (() => void) | undefined
   private preloadedSizes: Map<string, KomaReaderPreloadedSize> = new Map()
   /** First-open format evidence: dimensions read from the page's own download. */
   onPageSize: ((unitId: string, index: number, width: number, height: number) => void) | undefined = undefined
@@ -659,6 +661,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     if (source === undefined) return Promise.reject(new Error('missing_koma_page_source'))
     const id = JSON.stringify([this.unitId(key), index])
     if (forceReload) {
+      this.fetchedSourceImages.delete(source)
       this.preloadedSizes.delete(id)
       this.preloadedSizeVersions.set(id, (this.preloadedSizeVersions.get(id) ?? 0) + 1)
     }
@@ -672,6 +675,11 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       try {
         const snapshot = await this.ruleSnapshot
         trace.info('rules_ready', '')
+        const sourceId = source.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE ? source.sourceRuntimeId : undefined
+        let confirmImageHealth: (() => void) | undefined
+        const onFetch = sourceId === undefined || this.beginImageHealthObservation === undefined ? undefined : (): void => {
+          confirmImageHealth = this.beginImageHealthObservation?.(sourceId)
+        }
         const path = await fetchAndCacheReaderRemoteSource(source, this.requestContext, forceReload, { snapshot, policy },
           (width: number, height: number): void => {
             if (!this.closed && revision === this.presentationRevision &&
@@ -680,8 +688,9 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
               this.onPageSize?.(this.unitId(key), index, width, height)
               if (this.automaticPaging()) this.publishPreparedSize(key, index, source, width, height)
             }
-          }, report)
+          }, report, onFetch)
         if (revision !== this.presentationRevision || policy !== this.bannerPolicy()) throw new Error('reader_source_page_processing_stale')
+        if (confirmImageHealth !== undefined) this.fetchedSourceImages.set(source, confirmImageHealth)
         trace.finish('completed')
         return path
       } catch (error) {
@@ -695,6 +704,20 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
     void request.file.then(retire, retire)
     return request.wait(onProgress)
+  }
+
+  confirmDisplayedSourceImages(key: ReaderUnitKey, indexes: number[]): void {
+    if (this.beginImageHealthObservation === undefined) return
+    const sources = this.sources.get(this.unitId(key))
+    if (sources === undefined) return
+    indexes.forEach((index: number): void => {
+      const source = sources[index]
+      if (source === undefined) return
+      const confirm = this.fetchedSourceImages.get(source)
+      if (confirm === undefined) return
+      this.fetchedSourceImages.delete(source)
+      confirm()
+    })
   }
 
   private publishPreparedSize(key: ReaderUnitKey, index: number, source: ReaderPageRenderSource,

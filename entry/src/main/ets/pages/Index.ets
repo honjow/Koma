@@ -119,6 +119,11 @@ import { MangaDetailPage } from './MangaDetailPage'
 import { MangaWebPage } from './MangaWebPage'
 import { SourceWebVerificationDestination } from './SourceWebVerificationDestination'
 import { resolveSourceChapterList, SourceChapterListResult } from '../model/SourceChapterListResolver'
+import { appSourceHealthBatch, beginSourceHealthObservation, catalogHealthCheckOrder, prepareSourceHealth } from '../model/SourceHealthCheck'
+import { SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
+import { SourceBrowseState, connectSourceBrowseState } from '../state/SourceBrowseState'
+import { SourceCatalogFilters, sourceMatchesCatalogFilters } from '../model/SourceCatalogPresentation'
+import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import {
   ReaderChapterDescriptor,
   ReaderChapterOpenIntent,
@@ -472,6 +477,10 @@ struct Index {
   private sourceBrowseMenu: KomaMenuController = new KomaMenuController()
   @Local private browseCatalogChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
+  @Local private sourceBrowseState: SourceBrowseState = connectSourceBrowseState()
+  private healthSchedulerMounted: boolean = false
+  private healthSchedulerReady: boolean = false
+  private automaticHealthTimer: number = -1
   @Local private localSourceImport: SourcePackageLocalImport = appSourcePackageLocalImport
   private defaultSourceManagerChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
   @Local private sourcePackageBatch: SourcePackageBatchState = connectSourcePackageBatch()
@@ -1199,6 +1208,42 @@ struct Index {
     this.automaticDownloads.wake()
   }
 
+  private automaticSourceHealthActive(): boolean {
+    return this.healthSchedulerMounted && this.healthSchedulerReady && this.catalogFilters.loaded &&
+      this.sourceBrowseState.autoHealthEnabled && this.appForegroundState.active &&
+      !shouldSuppressKomaDeviceVerificationBackgroundSideEffects()
+  }
+
+  @Monitor('appForegroundState.active', 'catalogFilters.loaded', 'sourceBrowseState.autoHealthEnabled',
+    'sourceBrowseState.autoHealthIntervalMinutes')
+  private scheduleAutomaticSourceHealth(): void {
+    if (this.automaticHealthTimer >= 0) clearTimeout(this.automaticHealthTimer)
+    this.automaticHealthTimer = -1
+    if (this.automaticSourceHealthActive()) {
+      this.automaticHealthTimer = setTimeout((): void => { this.runAutomaticSourceHealth() }, 500)
+    }
+  }
+
+  private runAutomaticSourceHealth(): void {
+    this.automaticHealthTimer = -1
+    if (!this.automaticSourceHealthActive()) return
+    if (!appSourceHealthBatch.running) {
+      // A transient search in Browse cannot narrow an application-wide scheduled check.
+      const filters: SourceCatalogFilters = { languages: this.catalogFilters.languages, rating: this.catalogFilters.rating }
+      const sources = this.sourceRegistry.listInstalledSourceSummaries().filter((source): boolean => source.enabled &&
+        sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
+      const names = new Map<string, string>()
+      sources.forEach((source): void => { names.set(source.sourceId, sourceDisplayName(source.sourceId, source.displayName)) })
+      sources.sort((left, right): number => compareSourceNames(names.get(left.sourceId) ?? left.displayName, left.sourceId,
+        names.get(right.sourceId) ?? right.displayName, right.sourceId))
+      const ids = catalogHealthCheckOrder(sources, this.catalogFilters.pinnedSourceIds,
+        (language: string): boolean => this.catalogFilters.languageGroupExpanded(language, '') === false)
+      appSourceHealthBatch.startAutomatic(ids, this.sourceBrowseState.autoHealthIntervalMinutes * 60000,
+        (): boolean => this.automaticSourceHealthActive())
+    }
+    this.automaticHealthTimer = setTimeout((): void => { this.runAutomaticSourceHealth() }, 60000)
+  }
+
   @Monitor('appForegroundState.revision')
   private runForegroundLibraryUpdate(): void {
     if (!this.libraryUpdateReady || !this.appForegroundState.active ||
@@ -1859,8 +1904,13 @@ struct Index {
       const settingsRevision = appSourceSettingsStore.revisionForSource(source.sourceId)
       const sourceCurrent = (): boolean => isCurrent() && this.sourceRegistry.lookup(source.sourceId).entry === lookup.entry
       const catalog = await this.readReaderPagesWithVerification<SourceChapterListResult>(source.sourceId,
-        (guard?: string): Promise<SourceChapterListResult> => resolveSourceChapterList(lookup.entry!, source.mangaId,
-          source.mangaUrl, sourceCurrent, undefined, guard), sourceCurrent)
+        async (guard?: string): Promise<SourceChapterListResult> => {
+          const confirmCatalogHealth = beginSourceHealthObservation(source.sourceId, 'catalog')
+          const result = await resolveSourceChapterList(lookup.entry!, source.mangaId,
+            source.mangaUrl, sourceCurrent, undefined, guard)
+          if (result.resolved && result.chapters.length > 0 && sourceCurrent()) confirmCatalogHealth?.()
+          return result
+        }, sourceCurrent)
       cancellation.check()
       if (!catalog.resolved || !sourceCurrent() ||
         !catalog.chapters.some((chapter: ReaderChapterDescriptor): boolean => chapter.id === target.unit)) return undefined
@@ -1886,10 +1936,11 @@ struct Index {
         chapterTitles: picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
       }
     }
-    const continuation = await this.readReaderPagesWithVerification<string[] | undefined>(
-      this.readerComicForOpen(target.work)?.sourceRuntimeId,
+    const sourceId = this.readerComicForOpen(target.work)?.sourceRuntimeId
+    const continuation = await this.readReaderPagesWithVerification<string[] | undefined>(sourceId,
       (guard?: string): Promise<string[] | undefined> => new SourceChapterPageHydrator(this.libraryStore, this.sourceRegistry,
-        this.ensureLibraryPersistenceService()).resolveChapterSequence(target.work, target.unit, isCurrent, guard), isCurrent)
+        this.ensureLibraryPersistenceService()).resolveChapterSequence(target.work, target.unit, isCurrent, guard,
+        sourceId === undefined ? undefined : beginSourceHealthObservation(sourceId, 'catalog')), isCurrent)
     if (continuation === undefined) return undefined
     const comic = this.readerComicForOpen(target.work)
     if (comic === undefined) return { continuation }
@@ -4150,6 +4201,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.healthSchedulerMounted = false
+    this.scheduleAutomaticSourceHealth()
     this.continuationReadyForRestore = false
     appReaderContinuation.attachSourceHandlers()
     this.detailTransition.reset()
@@ -4178,6 +4231,7 @@ struct Index {
   }
 
   aboutToAppear(): void {
+    this.healthSchedulerMounted = true
     this.resumeMiniBarContent = new ComponentContent<ResumeMiniBarContentParams>(this.getUIContext(),
       wrapBuilder<[ResumeMiniBarContentParams]>(buildResumeMiniBarContent), this.resumeMiniBarParams())
     this.handleReaderLabLaunch()
@@ -4261,6 +4315,12 @@ struct Index {
       void sourcePackagesReady.then((ready: boolean): void => {
         if (ready) appSourcePackageManagerCache.revalidateInBackground(context)
       })
+      void Promise.all([prepareSourceHealth(context), new SourceBrowsePreferencesStore(context).load()])
+        .catch((error: Error): void => { DiagnosticLogger.exception('source_health', 'startup_failed', error) })
+        .then((): void => {
+          this.healthSchedulerReady = true
+          this.scheduleAutomaticSourceHealth()
+        })
       ImageRuleStore.forContext(context).revalidateInBackground()
       if (!shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) this.triggerPendingTrackerProgressSync(context)
     })
@@ -4975,7 +5035,7 @@ struct Index {
             onOpenSubscriptions: (): void => {
               stack.pushPath({ name: RouteName.SOURCE_SUBSCRIPTIONS, param: new SourceCatalogPageChrome() })
             },
-            onCloseSettingsRoute: (): void => { stack.pop() },
+            onCloseSettingsRoute: (): void => { stack.pop(false) },
             onOpenSourceCatalog: (action: () => void): void => { this.leaveSettingsModalFor(action, inModal) },
             chrome: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined),
             initialSettingsSourceId: (param as SourcePackageManagerRouteParam | undefined)?.settingsSourceId ?? '',

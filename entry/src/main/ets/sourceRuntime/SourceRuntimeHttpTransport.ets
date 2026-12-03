@@ -9,7 +9,7 @@ import { sourceRuntimeEntryEnabled } from './SourceRuntimeRegistry'
 import { SourcePrivateSessionHost, SourcePrivateSessionScope, SourceWebTokenHttpIdentity } from './SourcePrivateSessionHost'
 import { sourceAuthenticationOrigin } from './SourceAuthenticationDescriptor'
 import { sourceClearanceCookieState } from './SourceWebChallengeGate'
-import { sourceRuntimeOperationIsCurrent } from './SourceRuntimeOperationGuard'
+import { hasSourceChallengeHeader, recordSourceRuntimeChallenge, sourceRuntimeOperationIsCurrent } from './SourceRuntimeOperationGuard'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
@@ -274,13 +274,9 @@ class SourceHttpBatchSuccessEnvelope {
 }
 
 function sourceResponseAccessSignal(value: Object | undefined): string | undefined {
-  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const headers = value as Record<string, Object | string | number | boolean | null>
-  const name = Object.keys(headers).find((key: string): boolean => key.toLowerCase() === 'cf-mitigated')
-  const raw = name === undefined ? undefined : headers[name]
   // Cloudflare's documented Challenge Page marker. A 403, server name, body
   // keyword or a different mitigation value does not establish a challenge.
-  return typeof raw === 'string' && raw.trim() === 'challenge' ? 'challenge_required' : undefined
+  return hasSourceChallengeHeader(value) ? 'challenge_required' : undefined
 }
 
 function sourcePublicResponseHeaders(value: Object): Record<string, string[]> {
@@ -787,6 +783,7 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
     if (typeof parsed.sourceId === 'string' && typeof parsed.sourceVersion === 'string' && typeof parsed.packageIdentity === 'string' &&
       Array.isArray(parsed.webSessionOrigins) && parsed.webSessionOrigins.every((item: string): boolean => typeof item === 'string')) identity = parsed
   } catch (_error) {}
+  recordSourceRuntimeChallenge(identity?.operationGuardId)
   const headerRecord = envelope.headers !== null && typeof envelope.headers === 'object' && !Array.isArray(envelope.headers)
     ? envelope.headers as Record<string, Object> : undefined
   const requestHeaderNames = headerRecord === undefined ? '' : Object.keys(headerRecord)
@@ -991,6 +988,7 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
   // classify it as a challenge. Only the explicit Host signal does that.
   const observeRejectedResponse = (status: number, target: string, signal?: string): string | undefined => {
     let challengeRequestId: string | undefined = undefined
+    recordSourceRuntimeChallenge(identity?.operationGuardId, signal === 'challenge_required' ? status : 0)
     const trackedOperation = identity?.operationGuardId !== undefined
     // The source identifies its own verification document. Transport only
     // supplies an operation-scoped reference to a permitted GET it made.

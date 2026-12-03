@@ -20,6 +20,7 @@ import { ImageProcessingHint, ImageRuleSnapshot, BannerFilterMode, imageBannerPl
 import { url, util } from '@kit.ArkTS'
 import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceRuntimeCallResponse } from '../sourceRuntime/NativeSourceRuntime'
+import { hasSourceChallengeHeader } from '../sourceRuntime/SourceRuntimeOperationGuard'
 import { SourceRuntimeError } from './SourceRuntimeError'
 import { loadSourceWebTokenRevision, sourceHttpIdentityJson, sourceWebTokenRevision } from '../sourceRuntime/SourceWebSessionStore'
 import { sourceDnsOverride, sourceDnsBootstrapIp, requestSourceDnsHop, SourceDnsOverride,
@@ -34,6 +35,7 @@ import { preferences } from '@kit.ArkData'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { ComicId, ComicSourceKind } from './ComicModels'
+import type { Page } from './ComicModels'
 import { ReaderSessionConfig } from './ReaderSessionStore'
 import { ReaderImageHeaderProbe, ReaderImagePixelSize, readerImagePixelSize } from '@reader-kit/core'
 import {
@@ -406,14 +408,14 @@ function readerImageTicketBytes(headers?: RemoteImageCacheHeaders): number {
 
 async function downloadDnsOverrideImage(fullUrl: string, extraHeaders: RemoteImageCacheHeaders | undefined,
   sourceId: string, hint: SourceDnsOverride, responseErrors?: SourceImageResponseErrors,
-  progress?: ReaderImageProgressObserver): Promise<ArrayBuffer> {
+  progress?: ReaderImageProgressObserver, isCurrent?: () => boolean): Promise<ArrayBuffer> {
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   const policy = entry?.websitePolicy?.dnsBootstrap
   if (entry === undefined || policy === undefined || !entry.enabled) throw new Error('reader_source_image_request_rejected')
   const identity = JSON.parse(sourceHttpIdentityJson(entry)) as Record<string, string>
   const revision = appSourceSettingsStore.revisionForSource(sourceId)
   const scope: SourceDnsBootstrapScope = { policy, packageIdentity: identity['packageIdentity'], current: (): boolean =>
-    appSourceRuntimeRegistry.lookup(sourceId).entry === entry && entry.enabled &&
+    (isCurrent?.() ?? true) && appSourceRuntimeRegistry.lookup(sourceId).entry === entry && entry.enabled &&
     appSourceSettingsStore.revisionForSource(sourceId) === revision }
   let target = fullUrl
   const started = Date.now()
@@ -445,7 +447,10 @@ async function downloadDnsOverrideImage(fullUrl: string, extraHeaders: RemoteIma
       target = new url.URL(location, target).toString()
       continue
     }
-    if (response.status !== 200) throw sourceImageResponseError(response.status, responseErrors)
+    if (response.status !== 200) {
+      throw sourceImageResponseError(response.status, responseErrors,
+        isCurrent !== undefined && hasSourceChallengeHeader(response.headers))
+    }
     return response.bytes
   }
 }
@@ -608,8 +613,8 @@ function parseSourceImageResponseErrors(value: Object | undefined): SourceImageR
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-function sourceImageResponseError(status: number, rules?: SourceImageResponseErrors): Error {
-  const code = rules?.[String(status)]
+function sourceImageResponseError(status: number, rules?: SourceImageResponseErrors, challenge: boolean = false): Error {
+  const code = challenge ? 'challenge_required' : rules?.[String(status)]
   if (code !== undefined) {
     const details: Record<string, Object | string | number | boolean | null> = {}
     details['code'] = code
@@ -652,7 +657,8 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   dnsOverride?: SourceDnsOverride, chapterImage: boolean = false, responseErrors?: SourceImageResponseErrors,
   coverImage: boolean = false, onSize?: (width: number, height: number) => void,
   allowHostFallback: boolean = true, onProgress?: RemoteImageDownloadProgress,
-  onHeaderMeasured?: () => void): Promise<ArrayBuffer> {
+  onHeaderMeasured?: () => void, isCurrent?: () => boolean): Promise<ArrayBuffer> {
+  if (isCurrent?.() === false) throw new Error('source_request_cancelled')
   const installedSource = appSourceRuntimeRegistry.lookup(sourceId).entry
   if (installedSource?.packageManifestUnavailable === true) {
     throw new SourceRuntimeError({ ok: false, reasonCode: 'source_manifest_unavailable' })
@@ -661,14 +667,15 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   if (dnsOverride !== undefined) {
     try {
       const bytes = await downloadDnsOverrideImage(url, extraHeaders, sourceId, dnsOverride,
-        chapterImage ? responseErrors : undefined, progress)
+        chapterImage ? responseErrors : undefined, progress, isCurrent)
       progress?.complete()
       return bytes
     } finally {
       progress?.close()
     }
   }
-  await waitForSourceRequestSlot(installedSource?.requestLimits, url, undefined, extraHeaders)
+  await waitForSourceRequestSlot(installedSource?.requestLimits, url, isCurrent, extraHeaders)
+  if (isCurrent?.() === false) throw new Error('source_request_cancelled')
   const readTimeout = chapterImage ? LARGE_READER_IMAGE_READ_TIMEOUT_MS :
     (coverImage ? COVER_IMAGE_READ_TIMEOUT_MS : READER_IMAGE_READ_TIMEOUT_MS)
   const connectTimeout = coverImage ? COVER_IMAGE_CONNECT_TIMEOUT_MS : READER_IMAGE_CONNECT_TIMEOUT_MS
@@ -695,8 +702,10 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   let declaredBytes: number = -1
   let streamBytes: number = 0
   let normalDeadline: number = -1
+  let challengeResponse: boolean = false
   try {
     httpRequest.on('headersReceive', (headers: Object) => {
+      challengeResponse = isCurrent !== undefined && hasSourceChallengeHeader(headers)
       if (responseStarted) progress?.reset()
       responseStarted = true
       declaredBytes = -1
@@ -756,7 +765,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
         progress?.reset()
         progress?.close()
         return await downloadReaderRemoteBytes(fallbackUrl, extraHeaders, sourceId, dnsOverride, chapterImage,
-          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured)
+          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured, isCurrent)
       }
       DiagnosticLogger.warn('reader_page_source_adapter', 'http_status_failed', `[ReaderImage] step=http_status_failed status=${response.status}`)
       trace.finish('failed', 'status=' + response.status + ' ' + diagnosticTarget + ' elapsedMs=' + (Date.now() - diagnosticStartedAt) +
@@ -764,7 +773,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
         ' declaredBytes=' + declaredBytes + ' receivedBytes=' + response.bytes.byteLength)
       // The source defines the meaning of its endpoint's response. Apply the
       // declaration only to the actual GET, without fetching the image twice.
-      throw sourceImageResponseError(response.status, chapterImage ? responseErrors : undefined)
+      throw sourceImageResponseError(response.status, chapterImage ? responseErrors : undefined, challengeResponse)
     }
     trace.finish('completed', 'status=' + response.status + ' ' + diagnosticTarget + ' elapsedMs=' + (Date.now() - diagnosticStartedAt) +
       ' bytes=' + response.bytes.byteLength +
@@ -801,11 +810,14 @@ async function fetchReaderRemoteFile(
   onSize?: (width: number, height: number) => void,
   onProgress?: RemoteImageDownloadProgress,
   sidecar?: ReaderImageCacheSidecar,
+  onFetch?: () => void,
 ): Promise<string> {
   let sizeMeasured = false
   const headerMeasured = (): void => { sizeMeasured = true }
-  const path = await store.getOrFetch(url, headers, (progress: RemoteImageDownloadProgress): Promise<ArrayBuffer> =>
-    fetch(progress, headerMeasured), cacheKeySeed, forceReload, onProgress, sidecar)
+  const path = await store.getOrFetch(url, headers, (progress: RemoteImageDownloadProgress): Promise<ArrayBuffer> => {
+    onFetch?.()
+    return fetch(progress, headerMeasured)
+  }, cacheKeySeed, forceReload, onProgress, sidecar)
   await maintainReaderImageCacheAfterWrite(path)
   // The owning download may already have measured these exact bytes. A cache
   // hit, a joined request or an unrecognized header still needs the file probe.
@@ -822,6 +834,7 @@ export async function fetchAndCacheReaderRemoteImage(
   coverImage: boolean = false,
   onSize?: (width: number, height: number) => void,
   onProgress?: RemoteImageDownloadProgress,
+  onFetch?: () => void,
 ): Promise<string> {
   if (readerImageCacheStore === null) throw new Error('reader_remote_image_cache_unconfigured')
   const request = await resolveReaderRemoteRequest(uri, identity, context)
@@ -829,7 +842,7 @@ export async function fetchAndCacheReaderRemoteImage(
     (report, headerMeasured) => downloadReaderRemoteBytes(request.requestUrl, request.headers,
       identity?.sourceRuntimeId ?? '', undefined, chapterImage, undefined, coverImage, onSize, true,
       onProgress === undefined ? undefined : report, headerMeasured),
-    undefined, forceReload, onSize, onProgress)
+    undefined, forceReload, onSize, onProgress, undefined, onFetch)
 }
 
 export async function cacheSourceTextPageImage(spec: SourceTextPage, forceReload: boolean = false): Promise<string> {
@@ -1035,11 +1048,11 @@ function unavailableSourceImageDescriptor(sourceId: string): undefined {
 }
 
 async function runReaderSourceImageOperation(entry: SourceRuntimeRegistryEntry, requestJson: string,
-  priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND): Promise<string> {
+  priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND, operationGuardId?: string): Promise<string> {
   const wasmBytes = priority === SourceWorkerPriority.BACKGROUND ? entry.wasmBytes : new Uint8Array(entry.wasmBytes)
-  const httpContextJson = sourceHttpIdentityJson(entry, undefined, false, 'get_image_request')
+  const httpContextJson = sourceHttpIdentityJson(entry, operationGuardId, false, 'get_image_request')
   // Keep normal images and deferred text on the same worker/host HTTP bridge.
-  const hostRequest = sourceRequestWithHostFeatures(requestJson)
+  const hostRequest = sourceRequestWithHostFeatures(requestJson, operationGuardId !== undefined)
   return diagnoseSourceOperation(hostRequest, (): Promise<string> => priority === SourceWorkerPriority.BACKGROUND
     ? executeSourceCoverRequestInWorker(hostRequest, wasmBytes, httpContextJson)
     : executeReaderSourceImageRequestOperation(hostRequest, wasmBytes, httpContextJson, priority))
@@ -1051,6 +1064,7 @@ async function resolveSourceRuntimeImageRequest(
   sourceImageId: string,
   mangaUrl?: string,
   priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND,
+  operationGuardId?: string,
 ): Promise<SourceImageRequestDescriptor | undefined> {
   const sourceId = sourceRuntimeId.trim()
   if (sourceId.length === 0) {
@@ -1072,7 +1086,7 @@ async function resolveSourceRuntimeImageRequest(
     // while the configured host HTTP bridge dispatches NetworkKit on the UI
     // runtime. Loading the NAPI module dynamically inside the worker bypassed
     // that established execution path and crashed on a ticketed image request.
-    responseJson = await runReaderSourceImageOperation(lookup.entry, requestJson, priority)
+    responseJson = await runReaderSourceImageOperation(lookup.entry, requestJson, priority, operationGuardId)
   } catch (_error) {
     if (descriptorRequired) throw new Error('reader_source_image_request_failed')
     return unavailableSourceImageDescriptor(sourceId)
@@ -1095,7 +1109,7 @@ async function resolveSourceRuntimeImageRequest(
       ' sourceVersion=' + lookup.entry.manifestVersion +
       ' reason=' + (response.reasonCode ?? response.error?.['code'] ?? 'unknown') +
       ' sourceError=' + (sourceMessage.length > 0 ? sourceMessage : 'none'))
-    if (descriptorRequired) throw new SourceRuntimeError(response)
+    if (descriptorRequired) throw new SourceRuntimeError(response, operationGuardId)
     return unavailableSourceImageDescriptor(sourceId)
   }
   const data = response.data as Record<string, Object> | undefined
@@ -1210,7 +1224,8 @@ function sourceImageProcessingBytes(descriptor: SourceImageRequestDescriptor | u
 async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEntry, uri: string, sourceImageId: string,
   route: string | undefined, store: RemoteImageCacheStore, forceReload: boolean, priority: SourceWorkerPriority,
   coverImage: boolean, onProcessing?: (hint: ImageProcessingHint | undefined) => void,
-  onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress): Promise<string> {
+  onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress,
+  onFetch?: () => void): Promise<string> {
   const settings = sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(entry.sourceId))
   const tokenRevision = entry.authentication?.webToken === undefined ? '' : await loadSourceWebTokenRevision(entry)
   const current = (): boolean => sourceTextRequestCurrent(entry, settings) &&
@@ -1218,6 +1233,7 @@ async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEnt
   const key = processedSourceImageCacheKey(entry, uri, sourceImageId, coverImage ? undefined : route, settings, tokenRevision)
   let metadata: ArrayBuffer | undefined
   const path = await store.getOrFetch('source-processed.img', undefined, async (report: RemoteImageDownloadProgress) => {
+    onFetch?.()
     if (!current()) throw new Error('source_required_decode_request_stale')
     const descriptor = await resolveSourceRuntimeImageRequest(entry.sourceId, uri, sourceImageId, route, priority)
     if (descriptor === undefined || !current()) throw new Error('source_required_decode_request_stale')
@@ -1245,6 +1261,35 @@ async function restoreSourceProcessorResponse(bytes: ArrayBuffer, descriptor: So
   return (await SourceRequiredImageDecodeService.decodeBytes(bytes, hint, entry)).bytes
 }
 
+/** A deliberate health sample must use the live reader request, even when this page is cached. */
+export async function checkSourceReaderImage(entry: SourceRuntimeRegistryEntry, page: Page,
+  mangaUrl: string | undefined, current: () => boolean, guardId: string): Promise<void> {
+  const descriptor = await resolveSourceRuntimeImageRequest(entry.sourceId, page.uri, page.id,
+    sourceImageMangaRoute(mangaUrl), SourceWorkerPriority.FOREGROUND, guardId)
+  if (!current()) return
+  const url = descriptor?.url ?? page.uri
+  const bytes = descriptor?.body ?? await downloadReaderRemoteBytes(url, descriptor?.headers, entry.sourceId,
+    descriptor?.dnsOverride, true, descriptor?.responseErrors, false, undefined, true, undefined, undefined, current)
+  if (!current()) return
+  const required = descriptor?.requiredImageDecode ?? page.requiredImageDecode
+  if (required !== undefined) {
+    await SourceRequiredImageDecodeService.decodeBytes(bytes, required, entry)
+    return
+  }
+  const imageSource = image.createImageSource(bytes)
+  try {
+    const size = (await imageSource.getImageInfo()).size
+    if (size.width <= 0 || size.height <= 0) throw new Error('source_health_image_invalid')
+    const scale = Math.min(1, 512 / Math.max(size.width, size.height))
+    const pixels = await imageSource.createPixelMap({ desiredSize: {
+      width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)),
+    } })
+    await pixels.release()
+  } finally {
+    await imageSource.release()
+  }
+}
+
 export async function fetchAndCacheSourceRuntimeRemoteImage(
   sourceRuntimeId: string,
   uri: string,
@@ -1259,6 +1304,7 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
   coverImage: boolean = false,
   onSize?: (width: number, height: number) => void,
   onProgress?: RemoteImageDownloadProgress,
+  onFetch?: () => void,
 ): Promise<string> {
   if (readerImageCacheStore === null) {
     throw new Error('reader_remote_image_cache_unconfigured')
@@ -1273,7 +1319,7 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   if (entry?.requiredImageDecodes?.includes(SOURCE_IMAGE_PROCESSOR_KIND)) {
     return fetchAndCacheSourceProcessedImage(entry, uri, sourceImageId, route, readerImageCacheStore, forceReload,
-      priority, coverImage, onProcessing, onSize, onProgress)
+      priority, coverImage, onProcessing, onSize, onProgress, onFetch)
   }
   // #362: a cover already has a source/work ID and original URI. The shelf's
   // stored locator and the detail's canonical URL must read the same cached
@@ -1330,7 +1376,7 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
   if (cachedFast !== undefined && cachedFast.length > 0) return cachedFast
   if (imageRequest === undefined) {
     return fetchAndCacheReaderRemoteImage(uri, { sourceRuntimeId: sourceId }, undefined, forceReload, chapterImage,
-      coverImage, onSize, onProgress)
+      coverImage, onSize, onProgress, onFetch)
   }
   const resolvedRequest = imageRequest
   const cacheHeaders = resolvedRequest.headers
@@ -1340,7 +1386,7 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
       true, onProgress === undefined ? undefined : report, headerMeasured),
     resolvedRequest.body === undefined ? cacheKeySeed : bodyCacheKey, forceReload, onSize, onProgress,
     needsHints && resolvedRequest.body === undefined ? { seed: hintKey,
-      bytes: (): ArrayBuffer => sourceImageProcessingBytes(resolvedRequest) } : undefined)
+      bytes: (): ArrayBuffer => sourceImageProcessingBytes(resolvedRequest) } : undefined, onFetch)
 }
 
 /** Complete public cover requests can start without a separate WASM call for each card. */
@@ -1731,7 +1777,8 @@ async function prepareSourcePagePresentation(source: ReaderPageRenderSource, ori
 
 export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
   forceReload: boolean = false, presentation?: ReaderBannerPresentation,
-  onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress): Promise<string> {
+  onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress,
+  onFetch?: () => void): Promise<string> {
   if (source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST) {
     return fetchAndCacheSourceRuntimeTextPage(source, forceReload)
   }
@@ -1774,7 +1821,7 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
         }, discoverCachedProcessing, (hint: SourceRequiredImageDecode | undefined): void => { retainRequiredDecode(source, hint) },
         source.requiredImageDecode !== undefined ||
           (appSourceRuntimeRegistry.lookup(source.sourceRuntimeId).entry?.requiredImageDecodes ?? []).includes('jm_stripes_v1'),
-        false, onSize, onProgress)
+        false, onSize, onProgress, onFetch)
       return prepareSourcePagePresentation(source, original, context, presentation)
     }
     return prepareSourcePagePresentation(source,

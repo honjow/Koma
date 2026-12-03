@@ -2,14 +2,15 @@ import { ConciseListRow } from './ui/ConciseListRow'
 import { InstalledSourcePackage, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
+import { sourceHealthCheck } from '../model/SourceHealthCheck'
 
 // The row observes its own package inputs, rather than the manager's full array.
-// Keep the existing HDS-backed row and prefix geometry unchanged.
 @ComponentV2
 export struct SourcePackageListItem {
   @Require @Param source: InstalledSourcePackage
   @Param subtitle: string = ''
   @Param description: string = ''
+  @Param detailed: boolean = false
   @Param updateAvailable: boolean = false
   @Param updateLabel: string = ''
   @Param updateEnabled: boolean = true
@@ -24,6 +25,8 @@ export struct SourcePackageListItem {
       title: sourceDisplayName(this.source.id, this.source.name),
       subtitle: this.subtitle,
       description: this.description,
+      healthStatus: this.source.enabled ? sourceHealthCheck(this.source.id).listStatus() : undefined,
+      fullWidthSourceSummary: this.detailed,
       selectionChecked: this.selectionChecked,
       showChevron: !this.updateAvailable,
       trailingText: this.updateAvailable ? '' : AppStrings.get(this.source.enabled ? 'source_pkg_enabled' : 'source_pkg_disabled'),

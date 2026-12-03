@@ -7032,6 +7032,91 @@
       "name": "source_pkg_update_available",
       "value": "更新あり"
     },
+    { "name": "source_health_auto", "value": "ソースの自動チェック" },
+    { "name": "source_health_auto_hint", "value": "Koma の使用中にソースを定期的にチェックします" },
+    { "name": "source_health_auto_interval", "value": "チェック間隔" },
+    { "name": "source_health_auto_minutes", "value": "%s 分" },
+    { "name": "source_health_auto_one_hour", "value": "1 時間" },
+    {
+      "name": "source_health_action",
+      "value": "動作確認"
+    },
+    {
+      "name": "source_health_stop",
+      "value": "確認を停止"
+    },
+    {
+      "name": "source_health_title",
+      "value": "ソースの動作確認"
+    },
+    {
+      "name": "source_health_catalog",
+      "value": "作品詳細とチャプター一覧"
+    },
+    {
+      "name": "source_health_reading",
+      "value": "マンガ画像"
+    },
+    {
+      "name": "source_health_check_catalog",
+      "value": "作品とチャプターを確認"
+    },
+    {
+      "name": "source_health_check_reading",
+      "value": "閲覧を確認"
+    },
+    {
+      "name": "source_health_catalog_sample",
+      "value": "ソース一覧から作品を1件選び、詳細とチャプター一覧を読み込みます。"
+    },
+    {
+      "name": "source_health_reading_sample",
+      "value": "マンガ画像を1枚読み込みます。サイトの閲覧枠を消費する場合があります。"
+    },
+    {
+      "name": "source_health_checking",
+      "value": "確認中…"
+    },
+    {
+      "name": "source_health_not_checked",
+      "value": "未確認"
+    },
+    { "name": "source_health_expired", "value": "再確認が必要" },
+    { "name": "source_health_queued", "value": "順番待ち" },
+    { "name": "source_health_row_checking", "value": "確認中" },
+    { "name": "source_health_row_stopping", "value": "停止中" },
+    { "name": "source_health_row_rate_limit", "value": "リクエスト制限中" },
+    { "name": "source_health_row_access", "value": "アクセス制限" },
+    { "name": "source_health_row_browse_ok", "value": "ソース一覧を利用可能" },
+    { "name": "source_health_row_catalog_ok", "value": "チャプター一覧を利用可能" },
+    { "name": "source_health_row_reading_ok", "value": "画像を表示可能" },
+    { "name": "source_health_row_browse_failed", "value": "ソース一覧エラー" },
+    { "name": "source_health_row_catalog_failed", "value": "作品詳細またはチャプター一覧エラー" },
+    { "name": "source_health_row_detail_failed", "value": "作品詳細エラー" },
+    { "name": "source_health_row_chapters_failed", "value": "チャプター一覧エラー" },
+    { "name": "source_health_row_reading_failed", "value": "画像読み込みエラー" },
+    { "name": "source_health_row_no_sample", "value": "確認できる内容がありません" },
+    { "name": "source_health_row_unsupported", "value": "動作確認に非対応" },
+    { "name": "source_health_row_connection", "value": "接続失敗" },
+    { "name": "source_health_row_quota", "value": "閲覧枠を消費済み" },
+    { "name": "source_health_login_needed", "value": "ログインが必要" },
+    { "name": "source_health_verification_needed", "value": "ウェブ認証が必要" },
+    {
+      "name": "source_health_available",
+      "value": "利用可能"
+    },
+    {
+      "name": "source_health_no_sample",
+      "value": "確認できるコンテンツがありません"
+    },
+    {
+      "name": "source_health_unsupported",
+      "value": "このソースは非対応です"
+    },
+    {
+      "name": "source_health_failed",
+      "value": "確認エラー"
+    },
     {
       "name": "source_pkg_changelog",
       "value": "更新履歴"

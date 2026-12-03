@@ -7,6 +7,7 @@ import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { groupSourcesByLanguage, SourceCatalogFilters, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { appSourceHealthBatch, catalogHealthCheckOrder } from '../model/SourceHealthCheck'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedNames'
 import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -90,7 +91,12 @@ export struct BrowsePage {
 
   @Monitor('chrome.requestId')
   private onCatalogAction(): void {
-    if (this.active && this.rootNavigation.visible && this.chrome.action === 'filters') this.filtersShown = true
+    if (!this.active || !this.rootNavigation.visible) return
+    if (this.chrome.action === 'filters') this.filtersShown = true
+    if (this.chrome.action === 'healthCheck') {
+      appSourceHealthBatch.toggle(catalogHealthCheckOrder(this.enabledRuntimeSources, this.catalogFilters.pinnedSourceIds,
+        (language: string): boolean => this.catalogFilters.languageGroupExpanded(language, this.chrome.search.query) === false))
+    }
   }
 
   @Computed
@@ -381,6 +387,7 @@ export struct BrowsePage {
   @Builder
   private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary, disclosureLanguage?: string) {
     SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
+      detailed: this.catalogFilters.listStyle === 'detailed',
       description: this.catalogFilters.listStyle === 'detailed' ?
         sourceDisplayDescription(source.sourceId, source.description ?? '').trim() : '',
       accentColor: ThemeConstants.SOURCE_WASM_COLOR, showSearchButton: false, showPinButton: this.catalogFilters.loaded,

@@ -56,6 +56,15 @@ export class KomaModalNavigation {
     this.motion = undefined
   }
 
+  consumeNestedBack(): boolean {
+    // A queued Back during the child transition belongs to that navigation,
+    // even if the native stack already reports the root as its top.
+    if (this.motion !== undefined) return true
+    if (this.stack.size() < 2) return false
+    this.stack.pop()
+    return true
+  }
+
   offset(name: string, param?: Object): string {
     const motion = this.motion
     if (motion !== undefined) {

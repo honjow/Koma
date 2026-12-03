@@ -1,6 +1,6 @@
 import { SearchRouteChromeState } from './SearchRouteChromeState'
 
-export type SourceCatalogPageAction = 'filters' | 'addSubscription' | 'import' | 'select' | 'selectAll' | 'batchResult'
+export type SourceCatalogPageAction = 'filters' | 'addSubscription' | 'import' | 'select' | 'selectAll' | 'batchResult' | 'healthCheck'
 export type SourceCatalogSection = 'sources' | 'available' | 'plugins'
 
 @ObservedV2

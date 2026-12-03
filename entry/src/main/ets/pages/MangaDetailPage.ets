@@ -97,6 +97,7 @@ import { SourceMangaDetailSnapshot, sourceMangaDetailSnapshotCache } from '../mo
 import { sourceMangaDetailSnapshotPersistence } from '../model/SourceMangaDetailSnapshotPersistence'
 import { sourceChapterDisplayRows } from '../model/SourceChapterVisibility'
 import { resolveSourceChapterList } from '../model/SourceChapterListResolver'
+import { beginSourceHealthObservation } from '../model/SourceHealthCheck'
 import { ReaderChapterDescriptor, cloneReaderChapterDescriptor, filterChapterMetadata } from '../model/ReaderChapterSequence'
 import {
   Chapter,
@@ -1651,6 +1652,7 @@ export struct MangaDetailPage {
       const releaseChapterGuard = registerSourceRuntimeOperationGuard(detailGuardId,
         (): boolean => this.isCurrentSourceDetailRequest(requestEpoch, sourceId, mangaId))
       try {
+        const confirmCatalogHealth = beginSourceHealthObservation(sourceId, 'catalog')
         const chapterResult = await resolveSourceChapterList(lookup.entry, mangaId, detail.url,
           (): boolean => this.isCurrentSourceDetailRequest(requestEpoch, sourceId, mangaId), chapterContext, detailGuardId)
         if (!this.isCurrentSourceDetailRequest(requestEpoch, sourceId, mangaId)) {
@@ -1667,6 +1669,7 @@ export struct MangaDetailPage {
         }
         this.sourceChaptersResolved = !chaptersLoadFailed &&
           (chapterResult.chapters.length > 0 || excludedChapterIds.length > 0)
+        if (!chaptersLoadFailed && chapterResult.chapters.length > 0) confirmCatalogHealth?.()
         if (chapterResult.chapters.length > 0 || (!chaptersLoadFailed && (forceReload || excludedChapterIds.length > 0))) {
           chapters = chapterResult.chapters
         }

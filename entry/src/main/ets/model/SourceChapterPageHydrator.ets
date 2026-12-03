@@ -329,7 +329,8 @@ async function fetchSourceChapterPages(
   const rows = response.data?.pages !== undefined ? response.data.pages : (response.data?.items ?? [])
   if (response.ok !== true) {
     const reason = optionalSourceString(response.reasonCode) ?? optionalSourceString(response.error?.['code'])
-    const failure = sourceFailureDetails({ ok: false, reasonCode: response.reasonCode, error: response.error })
+    const failure = sourceFailureDetails({ ok: false, reasonCode: response.reasonCode, error: response.error },
+      request.operationGuardId)
     if (request.operationGuardId !== undefined && failure.kind === 'challenge') {
       const error = new SourceRuntimeError({ ok: false, reasonCode: response.reasonCode, error: response.error })
       selectSourceRejectedRequest(entry.sourceId, request.operationGuardId, error.challengeRequestId)
@@ -501,7 +502,7 @@ export class SourceChapterPageHydrator {
   /** Upgrade legacy sequence metadata beside the displayed chapter. No page,
    * progress, chapter deletion or visible catalog reordering is performed. */
   async resolveChapterSequence(comicId: string, chapterId: string,
-    isCurrent: () => boolean, operationGuardId?: string): Promise<string[] | undefined> {
+    isCurrent: () => boolean, operationGuardId?: string, onCatalogAvailable?: () => void): Promise<string[] | undefined> {
     const comic = this.libraryStore.getComic(comicId)
     const sourceId = comic?.sourceRuntimeId?.trim()
     if (comic === undefined || sourceId === undefined || sourceId.length === 0) return undefined
@@ -515,6 +516,7 @@ export class SourceChapterPageHydrator {
     const latest = this.libraryStore.getComic(comicId)
     if (!catalog.resolved || !sourceCurrent() || latest === undefined || !sameComicIdentity(comic, latest) ||
       latest.sourceRuntimeId !== sourceId || sourceMangaIdFromComic(latest, sourceId) !== mangaId) return undefined
+    if (catalog.chapters.length > 0) onCatalogAvailable?.()
     const resolved = reconcileSourceChapterIdentity(latest, mangaId, catalog.chapters, undefined,
       lookup.entry.websitePolicy?.chapterIdentity)
     const updated = copyComicShell(latest, 'clone_chapters')

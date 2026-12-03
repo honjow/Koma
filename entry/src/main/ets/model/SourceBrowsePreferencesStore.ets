@@ -5,6 +5,9 @@ import { BackupRestoreActivity } from './BackupRestoreActivity'
 
 export const SOURCE_BROWSE_PREFERENCES = 'koma_source_browse_preferences_v1'
 export const SOURCE_BROWSE_HIDE_IN_LIBRARY = 'sourceBrowse.hideInLibrary'
+const SOURCE_AUTO_HEALTH_ENABLED = 'sourceBrowse.autoHealthEnabled'
+const SOURCE_AUTO_HEALTH_INTERVAL = 'sourceBrowse.autoHealthIntervalMinutes'
+export const SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS: number[] = [15, 30, 60]
 const operations: Map<string, Promise<void>> = new Map()
 
 /** A global user choice, independent of each source's device-local grid/list layout. */
@@ -22,25 +25,42 @@ export class SourceBrowsePreferencesStore {
   async load(): Promise<void> {
     return this.ordered(async (): Promise<void> => {
       const store = await preferences.getPreferences(this.context, SOURCE_BROWSE_PREFERENCES)
-      connectSourceBrowseState().hideInLibrary = await store.get(SOURCE_BROWSE_HIDE_IN_LIBRARY, false) === true
+      const state = connectSourceBrowseState()
+      state.hideInLibrary = await store.get(SOURCE_BROWSE_HIDE_IN_LIBRARY, false) === true
+      state.autoHealthEnabled = await store.get(SOURCE_AUTO_HEALTH_ENABLED, false) === true
+      const minutes = await store.get(SOURCE_AUTO_HEALTH_INTERVAL, 60)
+      state.autoHealthIntervalMinutes = typeof minutes === 'number' && SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(minutes) ? minutes : 60
     })
   }
 
   async saveHideInLibrary(value: boolean): Promise<void> {
+    return this.save(SOURCE_BROWSE_HIDE_IN_LIBRARY, value, (): void => { connectSourceBrowseState().hideInLibrary = value })
+  }
+
+  async saveAutoHealthEnabled(value: boolean): Promise<void> {
+    return this.save(SOURCE_AUTO_HEALTH_ENABLED, value, (): void => { connectSourceBrowseState().autoHealthEnabled = value })
+  }
+
+  async saveAutoHealthInterval(value: number): Promise<void> {
+    if (!SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(value)) return
+    return this.save(SOURCE_AUTO_HEALTH_INTERVAL, value, (): void => { connectSourceBrowseState().autoHealthIntervalMinutes = value })
+  }
+
+  private save(key: string, value: boolean | number, publish: () => void): Promise<void> {
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
       const store = await preferences.getPreferences(this.context, SOURCE_BROWSE_PREFERENCES)
-      const existed = await store.has(SOURCE_BROWSE_HIDE_IN_LIBRARY)
-      const previous = await store.get(SOURCE_BROWSE_HIDE_IN_LIBRARY, false)
+      const existed = await store.has(key)
+      const previous = await store.get(key, value)
       try {
-        await store.put(SOURCE_BROWSE_HIDE_IN_LIBRARY, value)
+        await store.put(key, value)
         await store.flush()
       } catch (error) {
-        if (existed) await store.put(SOURCE_BROWSE_HIDE_IN_LIBRARY, previous)
-        else await store.delete(SOURCE_BROWSE_HIDE_IN_LIBRARY)
+        if (existed) await store.put(key, previous)
+        else await store.delete(key)
         await store.flush()
         throw error as Error
       }
-      connectSourceBrowseState().hideInLibrary = value
+      publish()
     }))
   }
 }

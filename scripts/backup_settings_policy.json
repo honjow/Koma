@@ -143,6 +143,9 @@
   },
   "pending": {},
   "dynamic": {
+    "model/SourceHealthCheck.ets": [
+      "storeResults: this.sourceId"
+    ],
     "model/RemoteServerStore.ets": [
       "commitStoredState: key",
       "commitStoredState: change.key",

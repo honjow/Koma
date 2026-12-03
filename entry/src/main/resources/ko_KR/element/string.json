@@ -7032,6 +7032,91 @@
       "name": "source_pkg_update_available",
       "value": "업데이트가 필요합니다."
     },
+    { "name": "source_health_auto", "value": "출처 상태 자동 확인" },
+    { "name": "source_health_auto_hint", "value": "Koma를 사용하는 동안 출처를 주기적으로 확인합니다" },
+    { "name": "source_health_auto_interval", "value": "상태 확인 간격" },
+    { "name": "source_health_auto_minutes", "value": "%s분" },
+    { "name": "source_health_auto_one_hour", "value": "1시간" },
+    {
+      "name": "source_health_action",
+      "value": "상태 확인"
+    },
+    {
+      "name": "source_health_stop",
+      "value": "확인 중지"
+    },
+    {
+      "name": "source_health_title",
+      "value": "소스 상태 확인"
+    },
+    {
+      "name": "source_health_catalog",
+      "value": "작품 상세 및 회차 목록"
+    },
+    {
+      "name": "source_health_reading",
+      "value": "만화 이미지"
+    },
+    {
+      "name": "source_health_check_catalog",
+      "value": "작품과 회차 확인"
+    },
+    {
+      "name": "source_health_check_reading",
+      "value": "읽기 확인"
+    },
+    {
+      "name": "source_health_catalog_sample",
+      "value": "소스 목록, 작품 상세 및 회차 목록을 불러옵니다."
+    },
+    {
+      "name": "source_health_reading_sample",
+      "value": "만화 이미지 한 장을 불러옵니다. 사이트의 열람 한도를 사용할 수 있습니다."
+    },
+    {
+      "name": "source_health_checking",
+      "value": "확인 중…"
+    },
+    {
+      "name": "source_health_not_checked",
+      "value": "확인 안 함"
+    },
+    { "name": "source_health_expired", "value": "재확인 필요" },
+    { "name": "source_health_queued", "value": "대기열에 있음" },
+    { "name": "source_health_row_checking", "value": "검사 중" },
+    { "name": "source_health_row_stopping", "value": "중지 중" },
+    { "name": "source_health_row_rate_limit", "value": "요청 제한" },
+    { "name": "source_health_row_access", "value": "접근 제한" },
+    { "name": "source_health_row_browse_ok", "value": "소스 목록 사용 가능" },
+    { "name": "source_health_row_catalog_ok", "value": "회차 목록 사용 가능" },
+    { "name": "source_health_row_reading_ok", "value": "이미지 로드 가능" },
+    { "name": "source_health_row_browse_failed", "value": "소스 목록 오류" },
+    { "name": "source_health_row_catalog_failed", "value": "작품 상세 또는 회차 목록 오류" },
+    { "name": "source_health_row_detail_failed", "value": "작품 상세 오류" },
+    { "name": "source_health_row_chapters_failed", "value": "회차 목록 오류" },
+    { "name": "source_health_row_reading_failed", "value": "이미지 로드 오류" },
+    { "name": "source_health_row_no_sample", "value": "확인할 콘텐츠가 없음" },
+    { "name": "source_health_row_unsupported", "value": "상태 확인 미지원" },
+    { "name": "source_health_row_connection", "value": "연결 실패" },
+    { "name": "source_health_row_quota", "value": "열람 한도 초과" },
+    { "name": "source_health_login_needed", "value": "로그인 필요" },
+    { "name": "source_health_verification_needed", "value": "웹 인증 필요" },
+    {
+      "name": "source_health_available",
+      "value": "사용 가능"
+    },
+    {
+      "name": "source_health_no_sample",
+      "value": "확인할 콘텐츠 없음"
+    },
+    {
+      "name": "source_health_unsupported",
+      "value": "이 소스에서 지원하지 않음"
+    },
+    {
+      "name": "source_health_failed",
+      "value": "검사 오류"
+    },
     {
       "name": "source_pkg_changelog",
       "value": "업데이트 내역"

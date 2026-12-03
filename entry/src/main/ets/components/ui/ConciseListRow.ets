@@ -18,6 +18,7 @@ import { ColorMetrics, ImageModifier, LengthMetrics, ProgressButtonV2, ProgressB
 import { connectLanguageState } from '../../state/LanguageState'
 import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+import type { SourceHealthListStatus } from '../../model/SourceHealthCheck'
 
 const SOURCE_IDENTITY_DECODE_HISTORY_LIMIT: number = 128
 // The normal and animated list items can create different HDS rows for the
@@ -56,6 +57,8 @@ export struct ConciseListRow {
   @Param subtitle: ResourceStr = ''
   @Param subtitleMaxLines: number = 2
   @Param description: string = ''
+  @Param healthStatus: SourceHealthListStatus | undefined = undefined
+  @Param fullWidthSourceSummary: boolean = false
   @Param subtitleContentRating: boolean = false
   @Param trailingText: ResourceStr = ''
   @Param trailingIcon: Resource | undefined = undefined
@@ -200,33 +203,48 @@ export struct ConciseListRow {
   }
 
   @Builder
+  private ExtendedRowHeading() {
+    Text(this.title)
+      .attributeModifier(this.primaryTextModifier())
+      .fontSize($r('sys.float.Body_L'))
+      .fontWeight(FontWeight.Medium)
+      .width('100%')
+    if (this.subtitle || this.subtitleContentRating) {
+      Text() {
+        Span(this.subtitle)
+        if (this.subtitleContentRating) {
+          Span(' · ')
+          Span('18+').fontColor(ThemeConstants.DANGER)
+        }
+      }
+      .attributeModifier(this.secondaryTextModifier())
+      .fontSize($r('sys.float.Body_M'))
+      .width('100%')
+    }
+  }
+
+  @Builder
+  private SourceSummaryText() {
+    if (this.healthStatus !== undefined) {
+      this.SourceHealthLabel()
+    }
+    if (this.description.length > 0) {
+      Text(this.description)
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .fontColor(this.secondaryColor ?? ThemeConstants.TEXT_SECONDARY)
+        .maxLines(3)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+    }
+  }
+
+  @Builder
   private ExtendedRowText() {
     // Native HDS B-area extension; retain the measured 2vp title/subtitle gap.
     Column({ space: 2 }) {
-      Text(this.title)
-        .attributeModifier(this.primaryTextModifier())
-        .fontSize($r('sys.float.Body_L'))
-        .fontWeight(FontWeight.Medium)
-        .width('100%')
-      if (this.subtitle || this.subtitleContentRating) {
-        Text() {
-          Span(this.subtitle)
-          if (this.subtitleContentRating) {
-            Span(' · ')
-            Span('18+').fontColor(ThemeConstants.DANGER)
-          }
-        }
-        .attributeModifier(this.secondaryTextModifier())
-        .fontSize($r('sys.float.Body_M'))
-        .width('100%')
-      }
-      if (this.description.length > 0) {
-        Text(this.description)
-          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .fontColor(this.secondaryColor ?? ThemeConstants.TEXT_SECONDARY)
-          .maxLines(3)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
+      this.ExtendedRowHeading()
+      if (!this.fullWidthSourceSummary) {
+        this.SourceSummaryText()
       }
     }
     .alignItems(HorizontalAlign.Start)
@@ -237,7 +255,104 @@ export struct ConciseListRow {
     .width('100%')
     // When the native layout animates this slot's width, keep the outgoing
     // description inside it so the text stays clear of the suffix controls.
-    .clip(this.description.length > 0)
+    .clip(!this.fullWidthSourceSummary && (this.description.length > 0 || this.healthStatus !== undefined))
+  }
+
+  @Builder
+  private FullWidthSourceSummary() {
+    Column() {
+      Row({ space: ThemeConstants.SPACE_SM }) {
+        this.SourceIdentityPrefix()
+        Column({ space: 2 }) {
+          this.ExtendedRowHeading()
+        }
+        .layoutWeight(1)
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          if (this.selectionChecked !== undefined) {
+            this.SelectionSuffix()
+          } else if (this.actionButtonProgress !== undefined && this.actionButtonText !== '') {
+            this.ActionProgressSuffix(true)
+          } else {
+            if (this.trailingText) {
+              Text(this.trailingText)
+                .attributeModifier(this.trailingTextModifier())
+            }
+            if (this.trailingIcon !== undefined) {
+              Button({ type: ButtonType.Circle, stateEffect: true }) {
+                SymbolGlyph(this.trailingIcon)
+                  .fontSize(20)
+                  .fontColor([this.trailingIconColor ?? ThemeConstants.TEXT_SECONDARY])
+              }
+              .width(40)
+              .height(40)
+              .backgroundColor(Color.Transparent)
+              .accessibilityText(typeof this.trailingIconLabel === 'string' ? this.trailingIconLabel : '')
+              .onTouch((event: TouchEvent): void => { event.stopPropagation() })
+              .onClick((): void => { if (this.isEnabled) this.trailingIconAction?.() })
+            }
+            if (this.showChevron) {
+              Stack() {
+                SymbolGlyph($r('sys.symbol.chevron_right'))
+                  .fontSize(24)
+                  .fontColor([$r('sys.color.font_primary')])
+              }
+              .width(40)
+              .height(40)
+              .hitTestBehavior(HitTestMode.None)
+              .accessibilityLevel('no')
+            }
+          }
+        }
+        // The outer HDS B slot has a trailing inset; align these glyphs to the native suffix.
+        .translate({ x: ThemeConstants.SPACE_SM })
+      }
+      .width('100%')
+      .padding({ left: ThemeConstants.SPACE_MD })
+      .constraintSize({ minHeight: 48 })
+      if (this.healthStatus !== undefined || this.description.length > 0) {
+        Column({ space: 2 }) {
+          this.SourceSummaryText()
+        }
+        .width('100%')
+        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        .alignItems(HorizontalAlign.Start)
+      }
+    }
+    .width('100%')
+  }
+
+  private healthIcon(): Resource {
+    switch (this.healthStatus?.tone) {
+      case 'success': return $r('sys.symbol.checkmark_circle_fill')
+      case 'failure': return $r('sys.symbol.xmark_circle_fill')
+      case 'warning': return $r('sys.symbol.exclamationmark_triangle_fill')
+      case 'working': return $r('sys.symbol.arrow_clockwise')
+      default: return $r('sys.symbol.circle')
+    }
+  }
+
+  private healthColor(): ResourceColor {
+    switch (this.healthStatus?.tone) {
+      case 'success': return ThemeConstants.STATUS_SUCCESS
+      case 'failure': return ThemeConstants.DANGER
+      case 'warning': return ThemeConstants.STATUS_WARNING
+      case 'working': return ThemeConstants.BRAND_PRIMARY
+      default: return ThemeConstants.TEXT_SECONDARY
+    }
+  }
+
+  @Builder
+  private SourceHealthLabel() {
+    // Keep the icon separate and wrap
+    // the result at the actual available width, including after text scaling.
+    Row({ space: ThemeConstants.SPACE_XS }) {
+      SymbolGlyph(this.healthIcon()).fontSize(ThemeConstants.FONT_SIZE_META).fontColor([this.healthColor()]).flexShrink(0)
+      Text(this.healthStatus?.text ?? '').layoutWeight(1)
+        .fontSize(ThemeConstants.FONT_SIZE_META).fontWeight(FontWeight.Medium)
+        .fontColor(ThemeConstants.TEXT_PRIMARY).wordBreak(WordBreak.BREAK_WORD)
+    }
+    .width('100%')
+    .margin({ top: ThemeConstants.SPACE_XS, bottom: this.description.length > 0 ? ThemeConstants.SPACE_XS : 0 })
   }
 
   private trailingTextModifier(): TextModifier {
@@ -311,7 +426,7 @@ export struct ConciseListRow {
   }
 
   @Builder
-  private ActionProgressSuffix() {
+  private ActionProgressSuffix(inCardHeader: boolean = false) {
     Row() {
       ProgressButtonV2({
         progress: this.actionButtonProgress ?? 0,
@@ -323,6 +438,9 @@ export struct ConciseListRow {
         onClicked: () => {
           if (this.isEnabled && this.actionButtonEnabled && this.actionButtonAction) this.actionButtonAction()
         },
+      })
+      .onTouch((event: TouchEvent): void => {
+        if (inCardHeader) event.stopPropagation()
       })
     }
     .padding({ left: ThemeConstants.SPACE_SM, right: this.suffixPaddingRight })
@@ -696,7 +814,8 @@ export struct ConciseListRow {
     HdsListItemCard(conciseCardOptions({
       textItem: {
         customBuilder: this.textBuilderParam || this.titlePreviewBuilder ? () => { this.WrappedTextBuilder() }
-          : (this.subtitleContentRating || this.description.length > 0 ? () => { this.ExtendedRowText() } : undefined),
+          : (this.subtitleContentRating || this.description.length > 0 || this.healthStatus !== undefined
+            ? () => { this.ExtendedRowText() } : undefined),
         primaryText: this.textBuilderParam ? undefined : {
           text: this.title,
           modifier: this.primaryTextModifier(),
@@ -724,7 +843,17 @@ export struct ConciseListRow {
 
   build() {
     Column() {
-      this.RowContent()
+      if (this.fullWidthSourceSummary) {
+        // One native press surface includes the title, summary and system chevron.
+        // Pins and update buttons keep their independent actions. Selection uses the entire card.
+        HdsListItemCard(conciseCardOptions({
+          textItem: { customBuilder: () => { this.FullWidthSourceSummary() } },
+          enable: this.isEnabled,
+          onClick: (): void => { this.action?.() },
+        }, this.resolvedSurfaceRadius()))
+      } else {
+        this.RowContent()
+      }
     }
     .width('100%')
     .accessibilityChecked(this.selectionChecked)

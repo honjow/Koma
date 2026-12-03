@@ -41,6 +41,8 @@ const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureC
   ['LIST_DISCLOSURE_MS', 'SOURCE_ROW_HEIGHT', 'DisclosureLayoutFrame', 'ListDisclosureMotion'])
 const { SourceCatalogPageChrome } = productionModule('state/SourceCatalogPageChrome.ets',
   { ...productionModule('state/SearchRouteChromeState.ets'), Scroller: class {} })
+const { createKomaSheetPresentation } = productionModule('components/KomaManagedSheet.ets', {},
+  ['SheetPhase', 'KomaSheetPresentation', 'KomaSheetSession', 'createKomaSheetPresentation'])
 const localeBindings = productionModule('sourceRuntime/SourceLocale.ets')
 const staticPresentationBindings = productionModule('sourceRuntime/SourcePresentation.ets', localeBindings)
 const metadataBindings = productionModule('sourceRuntime/SourceLocalizedNames.ets', staticPresentationBindings)
@@ -1207,19 +1209,45 @@ test('editing a repository retires background results and cannot retain an unsav
   cache.rememberSavedIndex(draft);cache.rememberSavedIndex(active,[{url:other}]);assert.equal(cache.sourceIndexUrl,draft)
 })
 
+test('overlapping sheet dismissals complete once and cannot dismiss a reopened sheet', () => {
+  const sheet = createKomaSheetPresentation()
+  sheet.open()
+  const first = sheet.generation
+  const opened = sheet.revision
+  assert.equal(sheet.beginClosing(), true)
+  sheet.requestClose()
+  assert.equal(sheet.revision, opened)
+  assert.equal(sheet.beginClosing(), false)
+  assert.equal(sheet.complete(first), true)
+  assert.equal(sheet.complete(first), false)
+
+  sheet.open()
+  assert.equal(sheet.complete(first), false)
+  assert.equal(sheet.isOpen, true)
+  sheet.requestClose()
+  const requested = sheet.revision
+  sheet.requestClose()
+  assert.equal(sheet.revision, requested)
+  assert.equal(sheet.complete(sheet.generation), true)
+})
+
 // A single failed source must never claim the shared saved-settings file is bad.
 test('opening an unavailable source schema leaves other saved settings healthy', async()=>{
+  const sourceSheet = createKomaSheetPresentation()
+  sourceSheet.open()
   const manager=subject('pages/SourcePackageManagerPage.ets','SourcePackageManagerPage',
     ['openSourceSettingsFromSheet'],{...globals,appSourceRuntimeRegistry:{},
       loadSourceSettingsDescriptorsAsync:async()=>{throw Error('missing export')},})
-  Object.assign(manager,{sourceSheetShown:true,sourceSheetSourceId:'A',savedSettingsReadFailed:false})
+  Object.assign(manager,{sourceSheet,sourceSettingsSheet:createKomaSheetPresentation(),
+    sourceSheetSourceId:'A',savedSettingsReadFailed:false})
   await manager.openSourceSettingsFromSheet({id:'A'})
   assert.equal(manager.savedSettingsReadFailed,false)
   const toasts=[]
   const readFailure=subject('pages/SourcePackageManagerPage.ets','SourcePackageManagerPage',
     ['openSourceSettingsFromSheet'],{...globals,appSourceRuntimeRegistry:{},t:x=>x,
       loadSourceSettingsDescriptorsAsync:async()=>({ready:true,descriptors:[{id:'region'}]})})
-  Object.assign(readFailure,{sourceSheetShown:true,sourceSheetSourceId:'A',savedSettingsReadFailed:false,
+  Object.assign(readFailure,{sourceSheet,sourceSettingsSheet:createKomaSheetPresentation(),
+    sourceSheetSourceId:'A',savedSettingsReadFailed:false,
     openSettings(){throw Error('saved file read failed')},showToast:x=>toasts.push(x)})
   await readFailure.openSourceSettingsFromSheet({id:'A'})
   assert.equal(readFailure.savedSettingsReadFailed,true)
