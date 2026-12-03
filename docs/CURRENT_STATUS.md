@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-04T02:59:25+08:00",
+  "updatedAt": "2026-12-04T03:26:21+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -96,15 +96,17 @@
       "reportedDate": "2026-12-04",
       "reportedAtSource": "本会话用户反馈 199 书架相册第 11 页持续加载失败。",
       "registeredAt": "2026-12-04T02:26:44+08:00",
-      "updatedAt": "2026-12-04T02:59:25+08:00",
-      "status": "199 候选已验证第 11、19 页可读，实网 429 暂未重现",
-      "result": "199 的 Koma 1.7.3 点击重试后刷新页表、绕过缓存，原图 CDN 返回 429。同一原图地址在 Mac 也返回 429，相邻页原图返回 200。该页官网内嵌图在 Mac 返回 200，尺寸为 1300×1949。199 已恢复作品详情、第 10 页进度和原熄屏设置。 200 从书架打开同一页，再用「重新加载图片来源」击穿缓存：官网页表刷新成功，原图地址返回 200，实际尺寸 1300×1949。此前看到的 5056×7580 是超分结果。Mac 对照同一原图仍为 429；200 已恢复到原书架和第 10 页。 宿主在同一图片传输里应用书源声明的同域备用参数，4KHD 仅在该原图目录返回 429 时尝试官网页内地址。成功、429 回退、备用失败、权限与等待提示、旧 404 换域行为经有界请求回放。签名候选覆盖 199 后，从书架续读第 11、19 页，并分别强制重新加载，原图均返回 200 且显示正常。",
-      "remaining": "需在站点再次返回 429 时观察同页备用请求和显示。用户设备保留候选 App 和本地导入的 4KHD 候选。候选书源由已发布的 0.1.2 包仅增补清单声明，图标和 WASM 保持原包字节。",
+      "updatedAt": "2026-12-04T03:26:21+08:00",
+      "status": "4KHD 0.1.3 已上线，199 实网 429 回退待复现",
+      "result": "199 的 Koma 1.7.3 点击重试后刷新页表、绕过缓存，原图 CDN 返回 429。同一原图地址在 Mac 也返回 429，相邻页原图返回 200。该页官网内嵌图在 Mac 返回 200，尺寸为 1300×1949。199 已恢复作品详情、第 10 页进度和原熄屏设置。 200 从书架打开同一页，再用「重新加载图片来源」击穿缓存：官网页表刷新成功，原图地址返回 200，实际尺寸 1300×1949。此前看到的 5056×7580 是超分结果。Mac 对照同一原图仍为 429；200 已恢复到原书架和第 10 页。 宿主在同一图片传输里应用书源声明的同域备用参数，4KHD 仅在该原图目录返回 429 时尝试官网页内地址。成功、429 回退、备用失败、权限与等待提示、旧 404 换域行为经有界请求回放。签名候选覆盖 199 后，从书架续读第 11、19 页，并分别强制重新加载，原图均返回 200 且显示正常。 4KHD 0.1.3 已在公开订阅索引核验，下载包的版本、回退规则和校验和一致。",
+      "remaining": "使用包含图片自动回退的 Koma 构建才能启用该规则。等 429 实网复现后核对阅读、下载的备用分支。",
       "evidence": [
         ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/12-retry-live-021955/app-hilog.txt",
         ".hvigor/outputs/reader-page11-199-20261204/device200__HOP-AL10/folded/portrait-1264x1848/page11-comparison/08-200-open-and-force-reload-023745/app-hilog.txt",
         ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/26-199-candidate-force-page11-025640/app-hilog.txt",
-        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt"
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt",
+        "[external project]",
+        "[external project]"
       ]
     },
     {
@@ -15899,6 +15901,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "fourkhd-online-013-2026-12-04",
+      "at": "2026-12-04T03:26:21+08:00",
+      "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
+      "kind": "release",
+      "title": "4KHD 0.1.3 已上线",
+      "detail": "公开索引识别该版本，下载文件校验和及归档中的备用地址规则已核对。",
+      "evidence": [
+        "[external project]",
+        "[external project]"
+      ]
+    },
     {
       "id": "fourkhd-image-query-fallback-199-2026-12-04T02:59:25+08:00",
       "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
