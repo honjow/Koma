@@ -1,3 +1,4 @@
+import { ListModifier } from '@kit.ArkUI'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -21,6 +22,7 @@ export struct PullRefreshListScaffold {
   @Param listSpace: number = ThemeConstants.SPACE_SM - 2
   // Flat lists can keep their outer gaps while spacing their own sections.
   @Param contentBoundarySpacing: number = 0
+  @Param rowCache?: CacheCountInfo = undefined
   @Param horizontalPadding: number = ThemeConstants.SPACE_MD
   @Param topPadding: number = 0
   // Unlike ordinary topPadding, this is the total content boundary of a
@@ -53,6 +55,12 @@ export struct PullRefreshListScaffold {
   @Event onScrollEnableChange?: (enabled: boolean) => void
   @Event onContentWidth?: (contentWidth: number) => void
   @Event onListAreaChange?: (area: Area) => void
+  private readonly listModifier = new ListModifier()
+
+  aboutToAppear(): void {
+    const cache = this.rowCache
+    if (cache !== undefined) this.listModifier.cachedCount(cache, false)
+  }
 
   build() {
     Stack() {
@@ -118,6 +126,7 @@ export struct PullRefreshListScaffold {
             this.maybeLoadOnTailAppear()
           })
         }
+        .attributeModifier(this.listModifier)
         .enableScrollInteraction(this.scrollEnabled && this.pullScrollEnabled)
         .maintainVisibleContentPosition(true)
         .backToTop(this.backToTop)

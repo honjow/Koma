@@ -8,6 +8,7 @@ import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { SourceCatalogListData, SourceCatalogListRow } from '../model/SourceCatalogListData'
 import { connectSourcePackageBatch, SourcePackageBatchAction, SourcePackageBatchFailure,
   SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
@@ -310,6 +311,18 @@ export struct SourcePackageManagerPage {
   private sourceIndexService: SourceIndexService = new SourceIndexService(this.context())
   @Local private sharingSourceId: string = ''
   private packageShareController?: systemShare.ShareController
+  private readonly installedListData = new SourceCatalogListData<SourceManagerRow>()
+  private readonly availableListData = new SourceCatalogListData<SourceManagerRow>()
+
+  @Monitor('installedManagerRows')
+  private publishInstalledRows(): void {
+    this.installedListData.replace(this.installedManagerRows)
+  }
+
+  @Monitor('availableManagerRows')
+  private publishAvailableRows(): void {
+    this.availableListData.replace(this.availableManagerRows)
+  }
 
   aboutToAppear(): void {
     configureSourceSettingsStore(this.context())
@@ -319,6 +332,8 @@ export struct SourcePackageManagerPage {
       this.sourceIndexUrlEdited = false
       this.restoreDisplayCache()
     }
+    this.publishInstalledRows()
+    this.publishAvailableRows()
     this.settingsRouteActive = true
     if (this.initialSettingsSourceId.length > 0) void this.openRequestedSourceSettings()
   }
@@ -3335,7 +3350,7 @@ export struct SourcePackageManagerPage {
   }
 
   @Builder
-  private ManagerCardSurface(row: RepeatItem<SourceManagerRow>) {
+  private ManagerCardSurface(row: RepeatItem<SourceManagerRow> | SourceCatalogListRow<SourceManagerRow>) {
     Column() {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last,
         surfaceColor: this.inModal || this.modalGroupedCards ? komaModalCardSurface() : ThemeConstants.CARD }) {
@@ -3362,14 +3377,14 @@ export struct SourcePackageManagerPage {
   }
 
   @Builder
-  private ManagerDisclosureRows(row: RepeatItem<SourceManagerRow>) {
+  private ManagerDisclosureRows(row: SourceCatalogListRow<SourceManagerRow>) {
     Repeat<SourceManagerRow>(row.item.disclosureRows ?? [])
       .each((card: RepeatItem<SourceManagerRow>) => { this.ManagerCardSurface(card) })
       .key((card: SourceManagerRow): string => card.key)
   }
 
   @Builder
-  private ManagerListRow(row: RepeatItem<SourceManagerRow>, available: boolean) {
+  private ManagerListRow(row: SourceCatalogListRow<SourceManagerRow>, available: boolean) {
     ListItem() {
       if (row.item.title !== undefined) {
         Column() {
@@ -3414,18 +3429,11 @@ export struct SourcePackageManagerPage {
 
   @Builder
   private ManagerRows(available: boolean) {
-    // One virtual range per tab keeps its original Scroller while avoiding a
-    // full HDS row tree on entry. Headers, dividers and paired cells use the
-    // original grouped-card geometry. A recycled row reads its live DTO.
-    ListItemGroup({ space: 0 }) {
-      Repeat<SourceManagerRow>(available ? this.availableManagerRows : this.installedManagerRows)
-        .each((row: RepeatItem<SourceManagerRow>) => { this.ManagerListRow(row, available) })
-        .key((row: SourceManagerRow): string => row.key)
-        // Keep lazy construction and keep each offscreen row bound to its
-        // own pair. Rebinding during disclosure can surface stale cards.
-        .virtualScroll({ reusable: false })
-    }
-    .width('100%')
+    // The outer List keeps the layout cache for each tab. A ListItemGroup here
+    // repeatedly rebuilds the same offscreen rows during predicted layout.
+    LazyForEach(available ? this.availableListData : this.installedListData,
+      (row: SourceCatalogListRow<SourceManagerRow>) => { this.ManagerListRow(row, available) },
+      (row: SourceCatalogListRow<SourceManagerRow>): string => row.key)
   }
 
   @Computed
@@ -3507,7 +3515,8 @@ export struct SourcePackageManagerPage {
         if (this.chrome.section === (available ? 'available' : 'sources')) this.languageMotion.setViewport(area)
       },
       pinnedOverlayHeight: this.initialSettingsSourceId.length === 0 ? SOURCE_MANAGER_SECTIONS_HEIGHT : 0,
-      listSpace: ThemeConstants.SPACE_MD,
+      listSpace: 0,
+      contentBoundarySpacing: ThemeConstants.SPACE_MD,
       bottomPadding: ThemeConstants.SPACE_XL + (this.showsBatchBar() ? SELECTION_TOOLBAR_CLEARANCE : 0),
       onRefresh: async (): Promise<void> => { await this.checkInstalledUpdates() },
     }) {

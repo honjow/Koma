@@ -4,6 +4,7 @@ import { komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { SourceCatalogListData, SourceCatalogListRow } from '../model/SourceCatalogListData'
 import { groupSourcesByLanguage, SourceCatalogFilters, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -41,6 +42,10 @@ function s(name: string): string {
 
 type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'webdav' | 'opds'
 
+// Each virtual row can contain two cards. Refill the wider buffer while
+// idle; during an active fling only prepare the next row on either side.
+const BROWSE_SOURCE_ROW_CACHE: CacheCountInfo = { minCount: 1, maxCount: 5 }
+
 interface PrivateBrowseSourceEntry {
   key: PrivateBrowseSourceKey
   title: string
@@ -69,6 +74,12 @@ export struct BrowsePage {
   @Local private filtersShown: boolean = false
   @Local private pinnedOrderShown: boolean = false
   @Local private browseSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
+  private readonly catalogListData = new SourceCatalogListData<BrowseLanguageRow>()
+
+  @Monitor('languageRows')
+  private publishLanguageRows(): void {
+    this.catalogListData.replace(this.languageRows)
+  }
 
   @Monitor('catalogFilters.listStyle')
   private onSourceListStyleChanged(): void {
@@ -525,7 +536,7 @@ export struct BrowsePage {
   }
 
   @Builder
-  private LanguageCardRow(row: RepeatItem<BrowseLanguageRow>) {
+  private LanguageCardRow(row: RepeatItem<BrowseLanguageRow> | SourceCatalogListRow<BrowseLanguageRow>) {
     Column() {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last }) {
         this.RuntimeSourcePair(row.item.sources, row.item.language)
@@ -542,7 +553,7 @@ export struct BrowsePage {
   }
 
   @Builder
-  private LanguageDisclosureRows(row: RepeatItem<BrowseLanguageRow>) {
+  private LanguageDisclosureRows(row: SourceCatalogListRow<BrowseLanguageRow>) {
     Repeat<BrowseLanguageRow>(row.item.disclosureRows ?? [])
       .each((card: RepeatItem<BrowseLanguageRow>) => { this.LanguageCardRow(card) })
       .key((card: BrowseLanguageRow): string => card.key)
@@ -551,33 +562,29 @@ export struct BrowsePage {
   @Builder
   private RuntimeSourceListItems() {
     // Let the outer List own row prefetch. A surrounding ListItemGroup can
-    // repeatedly create and evict the same offscreen Repeat children.
-    Repeat<BrowseLanguageRow>(this.languageRows)
-      .each((row: RepeatItem<BrowseLanguageRow>) => {
-        ListItem() {
-          if (row.item.sources.length === 0) {
-            Column() {
-              SectionHeader({ title: `${sourceLanguageName(row.item.language) || s('source_catalog_language_unknown')} (${row.item.count})`,
-                expanded: this.catalogFilters.languageGroupExpanded(row.item.language, this.chrome.search.query),
-                onToggle: (bottom?: number): void => { this.toggleLanguageGroup(row.item.language, row.item.count, bottom) } })
-              if (row.item.disclosureRows !== undefined) {
-                ListDisclosureContent({ progress: this.languageMotion.progress, heightBudget: this.languageMotion.heightBudget,
-                  content: () => { this.LanguageDisclosureRows(row) } })
+    // repeatedly create and evict the same offscreen children.
+    LazyForEach(this.catalogListData, (row: SourceCatalogListRow<BrowseLanguageRow>) => {
+      ListItem() {
+        if (row.item.sources.length === 0) {
+          Column() {
+            SectionHeader({ title: `${sourceLanguageName(row.item.language) || s('source_catalog_language_unknown')} (${row.item.count})`,
+              expanded: this.catalogFilters.languageGroupExpanded(row.item.language, this.chrome.search.query),
+              onToggle: (bottom?: number): void => { this.toggleLanguageGroup(row.item.language, row.item.count, bottom) } })
+            if (row.item.disclosureRows !== undefined) {
+              ListDisclosureContent({ progress: this.languageMotion.progress, heightBudget: this.languageMotion.heightBudget,
+                content: () => { this.LanguageDisclosureRows(row) } })
                 .width('100%')
                 .clip(true)
-              }
             }
-            .width('100%')
-            .padding({ top: row.item.leadingSpace })
-          } else {
-            this.LanguageCardRow(row)
           }
+          .width('100%')
+          .padding({ top: row.item.leadingSpace })
+        } else {
+          this.LanguageCardRow(row)
         }
-        .transition(TransitionEffect.IDENTITY)
-      })
-      .key((row: BrowseLanguageRow): string => row.key)
-      // Keep node contents tied to their source pair after a group changes.
-      .virtualScroll({ reusable: false })
+      }
+      .transition(TransitionEffect.IDENTITY)
+    }, (row: SourceCatalogListRow<BrowseLanguageRow>): string => row.key)
   }
 
   // The page owns the published row array so one state write updates the
@@ -593,6 +600,7 @@ export struct BrowsePage {
     reloadInstalledSourcePackages(getContext(this) as common.UIAbilityContext)
     this.viewModel = new BrowseViewModel(this.sourceRegistry)
     this.reloadInstalledSources()
+    this.publishLanguageRows()
     this.displayedSourceRevision = this.sourceRuntimeState.revision
     this.loadRemoteAvailability()
   }
@@ -693,6 +701,7 @@ export struct BrowsePage {
       onListAreaChange: (area: Area): void => { this.languageMotion.setViewport(area) },
       pinnedOverlayHeight: this.chrome.searchHeight,
       listSpace: 0,
+      rowCache: BROWSE_SOURCE_ROW_CACHE,
       contentBoundarySpacing: ThemeConstants.SPACE_SM,
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,

@@ -86,6 +86,39 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "SOURCE_CATALOG_SCROLL_PERFORMANCE",
+      "number": 433,
+      "title": "书源较多时浏览和管理列表惯性滚动卡顿",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书源目录",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户本会话报告更新样式后书源较多时滚动卡顿，指定 197 实测。原始时刻未核实。",
+      "updatedAt": "2026-12-03T23:58:53+08:00",
+      "closedAt": "2026-12-03T23:58:53+08:00",
+      "status": "197 已对照两页滚动，并复验浏览页剩余慢帧",
+      "result": "197 在详细样式从同一列表位置短甩四次，再以较慢速度甩回四次，单独统计松手后的应用界面帧。去除书源管理额外 ListItemGroup，两页改用按书源对稳定键缓存的 LazyForEach。三个列表快甩的主线程 P95 分别为浏览 4.50→2.70、已安装 9.33→2.53、可安装 6.49→3.34 毫秒。来回合计超过 16.67 毫秒的帧为浏览 4→0、已安装 17→0、可安装 9→0。三处首屏的卡片文字和坐标一致，英语和多语言组折叠、再展开均恢复原书源。设备保留候选并恢复原超时和休眠。 浏览页继续将近侧一行和空闲时五行的预加载分开。与第一版修复同起点快甩，超过 8.33 毫秒的帧从 23 降到 0，最慢从 16.65 降到 7.89 毫秒。甩回的 P95 2.53→1.98 毫秒，最慢 4.30→7.56 毫秒。两方向合计 1383 个主线程帧均低于 8.33 毫秒。首屏卡片文字及坐标一致，连续录屏抽查新行接续正常。",
+      "remaining": "本次追踪覆盖 197 竖屏详细样式的同起点短甩与惯性，保留该范围内的测量结论。",
+      "relatedItems": [
+        "SOURCE_CATALOG_LIST_STYLE",
+        "SOURCE_MANAGER_ENTRY_PERFORMANCE",
+        "SOURCE_MANAGER_LANGUAGE_SECTIONS"
+      ],
+      "evidence": [
+        ".hvigor/outputs/source-catalog-scroll-20261203/inertia-comparison.json",
+        ".hvigor/outputs/source-catalog-scroll-20261203/top-baseline.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/inertia-keyed.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/keyed-manager.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/build-keyed.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/source-regression-keyed.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/browse-prefetch-comparison.json",
+        ".hvigor/outputs/source-catalog-scroll-20261203/browse-adaptive.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/build-keyed-adaptive.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-adaptive-20261203-155534-7c6dfee3/inertia-visual/KomaBrowseInertia-20261203-155534-7c6dfee3.mp4"
+      ]
+    },
+    {
       "id": "READER_SUPER_RESOLUTION_MODEL_ORDER",
       "number": 432,
       "title": "超分模型在阅读设置、模型管理和封面增强中排序不一致",
@@ -15809,6 +15842,32 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-adaptive-preload-197-20261203",
+      "at": "2026-12-03T23:58:53+08:00",
+      "itemId": "SOURCE_CATALOG_SCROLL_PERFORMANCE",
+      "kind": "verification",
+      "title": "197 缩短浏览页屏外卡片布局占用的惯性帧",
+      "detail": "第一版最慢帧里单个游离列表项的测量为 11.25 毫秒。固定两行虽减少超预算帧，峰值变为 18.64 毫秒。采用 ArkUI 原生最小／最大缓存配置后，快甩最慢 7.89 毫秒，正常速度录屏抽查无卡片闪空。候选留在 197，原休眠及超时已恢复，租约释放。",
+      "evidence": [
+        ".hvigor/outputs/source-catalog-scroll-20261203/browse-prefetch-comparison.json",
+        ".hvigor/outputs/source-catalog-scroll-20261203/browse-adaptive.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/build-keyed-adaptive.log",
+        ".hvigor/outputs/source-catalog-scroll-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-adaptive-20261203-155534-7c6dfee3/inertia-visual/KomaBrowseInertia-20261203-155534-7c6dfee3.mp4"
+      ]
+    },
+    {
+      "id": "source-catalog-scroll-197-keyed-20261203",
+      "at": "2026-12-03T23:27:52+08:00",
+      "itemId": "SOURCE_CATALOG_SCROLL_PERFORMANCE",
+      "kind": "verification",
+      "title": "197 对照书源列表松手后的惯性滚动",
+      "detail": "旧行缓存重复预测布局，已安装最慢 30.45 毫秒的帧中布局占 27.86 毫秒。仅去一层分组和调预加载没有压住峰值，改用按稳定键保留行后，已安装快甩的峰值降到 14.86 毫秒，甩回峰值降到 3.91 毫秒。浏览快甩的屏外预测布局累计从 3531.12 降到 103.68 毫秒。开发包 1.7.3（34），折叠状态按原值恢复，清理设备追踪临时文件并释租。",
+      "evidence": [
+        ".hvigor/outputs/source-catalog-scroll-20261203/inertia-comparison.json",
+        ".hvigor/outputs/source-catalog-scroll-20261203/keyed-manager.log"
+      ]
+    },
     {
       "id": "downloads-section-disclosure-237-20261203",
       "at": "2026-12-03T23:21:18+08:00",
