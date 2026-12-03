@@ -1050,6 +1050,7 @@ export struct KomaReaderLabPage {
       const config = this.adapter?.sessionConfig(position.anchor.unit) ?? null
       if (config !== null) this.catalogHost?.commit(position.anchor.unit, config)
       this.observedCatalogUnit = position.anchor.unit.copy()
+      if (chapterChanged) void this.adapter?.retryChapterCatalog(position.anchor.unit)
       if (chapterChanged && !this.chapterBusy) {
         const title = this.adapter?.chapterTitle(position.anchor.unit).trim() ?? ''
         if (title.length > 0) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: title }))

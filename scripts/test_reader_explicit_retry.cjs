@@ -468,12 +468,15 @@ test('an automatic image retry keeps the current page when refreshing its chapte
     ReaderAsset: class { constructor(uri) { this.uri = uri } }, KomaReaderFileInformation: class {},
     KomaReaderCropSource: class {}, prepareReaderDisplayImage: async file => file,
   })
-  const reader = new Reader(), requests = []
+  const reader = new Reader(), requests = [], refreshes = []
   const source = { kind: kinds.REMOTE_URL_IMAGE, sourceRuntimeId: 'online-source', imageUri: 'https://images.example/page.jpg' }
   Object.assign(reader, { closed: false, sources: new Map([['unit', [source]]]),
     unitId: () => 'unit', automaticPageRetries: new Map(), automaticallyRefreshedUnits: new Set(),
     authenticationNotice: () => null, automaticPaging: () => false, delayAutomaticPageRetry: async () => {},
-    refreshPageSources: async () => { throw new SourceRuntimeError('catalog transport failed') },
+    refreshPageSources: async (_unit, _cancel, interactive) => {
+      refreshes.push(interactive)
+      if (!interactive) throw new SourceRuntimeError('catalog transport failed')
+    },
     sourceFile: async (_unit, _index, refresh) => {
       requests.push(refresh)
       if (!refresh) throw new Error('reader_remote_image_fetch_failed_2300018')
@@ -483,6 +486,9 @@ test('an automatic image retry keeps the current page when refreshing its chapte
   const page = { unit: target, sourceIndex: 0, key: 'page' }
   assert.equal((await reader.load(page, 'original', cancel, false)).uri, 'file:///cache/recovered-page.jpg')
   assert.deepEqual(requests, [false, true])
+  assert.deepEqual(refreshes, [false])
+  assert.equal((await reader.load(page, 'original', cancel, true)).uri, 'file:///cache/recovered-page.jpg')
+  assert.deepEqual(refreshes, [false, true])
 })
 
 // Load the actual descriptor resolver, with worker/network ports controlled in memory.

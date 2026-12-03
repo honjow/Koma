@@ -86,6 +86,45 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "READER_ADJACENT_PREFETCH_WEBVIEW",
+      "number": 431,
+      "title": "迷雾漫画阅读时后台请求弹出网页验证",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "status": "书源普通 403 误判已修，迷雾正文待复验",
+      "owner": "Koma 阅读器",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户反馈迷雾漫画阅读途中偶尔打开没有验证界面的 WebView，关闭后可继续阅读。原始精确时刻未核实。",
+      "registeredAt": "2026-12-03T17:29:04+08:00",
+      "updatedAt": "2026-12-03T18:33:31+08:00",
+      "stage": "书源候选及开发包",
+      "result": "迷雾的章节页表会试取图域首图。共享相邻章节窗口和 Koma 图片自动重试原来都可借开章或重取页表弹出验证。现相邻章节预载和自动重试静默处理，主动跨章、切章和手动重试保留验证。回放核对静默失败、主动操作恢复及请求取消。237 用最终签名候选在 Komiic 无痕从第 1 卷切换到第 2 卷，两处均显示真实正文。 后续另确认迷雾同站图片会把普通 403 升格为挑战信号，足以误触发网页验证。已移除这一映射，旧新版 WASM 对照确认普通 403 与真实挑战各自保留正确含义。这个修正仅需更新书源。",
+      "remaining": "201 打开迷雾 0.1.11 浏览入口后，主站实际 Cloudflare 验证一直转圈；237 在同一入口要求真人验证。两次均未到达迷雾正文，未取得用户那次空窗口的原始请求，不能据此认定来源或验收已修。书源候选已打包，公共阅读路径候选仍保存在各自原仓。",
+      "evidence": [
+        ".hvigor/outputs/miwu-reader-verification-20261203/baseline-edge-replay.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/core-tests.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/app-tests.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/reader-chapter-confirmation.jpg",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/05-miwu-current/source.png",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/16-next-chapter/reader.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/21-restore-incognito/detail.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/27-restore-power/run-metadata.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/final-reader-chapter-confirmation.jpg",
+        ".hvigor/outputs/miwu-reader-verification-20261203/auto-retry-final.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/app-baseline.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/build-final.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/16-next-chapter/reader.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/21-restore-incognito/detail.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/27-restore-power/run-metadata.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/package.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/13-miwu-final-state/source.png",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/18-restore-incognito/info.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/22-restore-power/run-metadata.json"
+      ]
+    },
+    {
       "id": "DOWNLOAD_CANCEL_IN_FLIGHT_IMAGE",
       "number": 429,
       "title": "下载途中确认取消后长时间停在正在取消",
@@ -15702,6 +15741,46 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "miwu-ordinary-image-403-classification-20261203",
+      "at": "2026-12-03T18:33:31+08:00",
+      "itemId": "READER_ADJACENT_PREFETCH_WEBVIEW",
+      "kind": "validation",
+      "title": "区分迷雾图片普通 403 与实际验证挑战",
+      "detail": "迷雾源把同站图片的 forbidden 重新映射为 challenge_required。移除该转换后，直接执行打包所用的 WASM，普通主站 403 保留 forbidden，明确挑战继续报 challenge_required，普通图域 403 保持原分类。201 装签名开发包、沿原登录会话进入源浏览，站点实际输出安全验证页且一直检查，未进入迷雾正文。已恢复无痕设置及原屏幕超时，读回 Koma 在前台并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/package.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/13-miwu-final-state/source.png",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/18-restore-incognito/info.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/22-restore-power/run-metadata.json"
+      ]
+    },
+    {
+      "id": "reader-adjacent-prefetch-webview-20261203",
+      "at": "2026-12-03T17:29:04+08:00",
+      "itemId": "READER_ADJACENT_PREFETCH_WEBVIEW",
+      "kind": "validation",
+      "title": "静默预载与主动跨章分离，237 正常切章复测",
+      "detail": "本地执行原共享代码时，预载进入可交互路径。候选覆盖预载时静默保留错误、点击切章或连续滑动越界恢复、验证取消不重放。237 对照真实迷雾验证页和 Komiic 两卷正文，197 读回候选书源列表。197 和 237 原屏幕超时与休眠均恢复并已释放，Komiic 无痕状态已读回原值。共享代码只在独立维护仓保留，临时验收补丁已从子模块移除。 另发现自动图片重试重新解析章节页表也可弹窗，最终包以同一交互参数隔离。该路径的本地运行断言通过。237 最终包重复第 1 卷和第 2 卷，正文图与章号正确，恢复无痕、书架、灭屏与租约。网页验证全量套件仍有与 HEAD 一致的 17 个既有失败，本次验证相关用例通过。",
+      "evidence": [
+        ".hvigor/outputs/miwu-reader-verification-20261203/baseline-edge-replay.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/core-tests.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/app-tests.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/reader-chapter-confirmation.jpg",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/05-miwu-current/source.png",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/16-next-chapter/reader.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/21-restore-incognito/detail.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/27-restore-power/run-metadata.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/final-reader-chapter-confirmation.jpg",
+        ".hvigor/outputs/miwu-reader-verification-20261203/auto-retry-final.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/app-baseline.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/build-final.log",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/16-next-chapter/reader.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/21-restore-incognito/detail.json",
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/27-restore-power/run-metadata.json"
+      ]
+    },
     {
       "id": "detail-more-197-first-load-20261203",
       "at": "2026-12-03T16:35:44+08:00",

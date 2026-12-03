@@ -1238,6 +1238,23 @@ test('reader catalog exceptions and page failures share exact-request verificati
   }
 })
 
+test('adjacent chapter warmup keeps an exact challenge silent until a foreground chapter request', async () => {
+  const { page, events } = readerRequestRecoveryFixture()
+  const failure = { sourceFailure: challenge().diagnostic, pages: [] }
+  const notReady = await page.readReaderPagesWithVerification('source', async () => failure, () => true, false)
+  assert.equal(notReady, failure)
+  assert.equal(page.readerWebChallenge, null)
+  assert.deepEqual(events.slice(-2), [['released', 'reader-guard'], ['cleared', 'source', 'reader-guard']])
+
+  let attempts = 0
+  const opening = page.readReaderPagesWithVerification('source', async () =>
+    ++attempts === 1 ? failure : { pages: ['image'] }, () => true)
+  await new Promise(setImmediate)
+  assert.equal(page.readerWebChallenge.params.sourceSession.requestHandle, 'reader-guard')
+  page.finishReaderWebChallenge(page.readerWebChallenge, true)
+  assert.deepEqual(await opening, { pages: ['image'] })
+})
+
 test('canceled reader catalog verification keeps the failure and cannot replay after leaving', async () => {
   const { page } = readerRequestRecoveryFixture()
   const error = challenge(); let active = true, calls = 0

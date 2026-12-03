@@ -12,7 +12,7 @@ export interface KomaReaderChapterCatalogUpdate {
 export class KomaReaderCatalogHost {
   private initialResolver: (work: string, unit: string) => ReaderSessionConfig | null
   private prepareResolver: (target: ReaderUnitKey,
-    cancellation: ReaderCancellation, forceRefresh: boolean) => Promise<ReaderSessionConfig | null>
+    cancellation: ReaderCancellation, forceRefresh: boolean, interactive: boolean) => Promise<ReaderSessionConfig | null>
   private commitResolver: (target: ReaderUnitKey, config: ReaderSessionConfig) => void
   private sequenceResolver: ((target: ReaderUnitKey, cancellation: ReaderCancellation) =>
     Promise<KomaReaderChapterCatalogUpdate | undefined>) | null
@@ -21,7 +21,7 @@ export class KomaReaderCatalogHost {
   constructor(
     initialResolver: (work: string, unit: string) => ReaderSessionConfig | null,
     prepareResolver: (target: ReaderUnitKey,
-      cancellation: ReaderCancellation, forceRefresh: boolean) => Promise<ReaderSessionConfig | null>,
+      cancellation: ReaderCancellation, forceRefresh: boolean, interactive: boolean) => Promise<ReaderSessionConfig | null>,
     commitResolver: (target: ReaderUnitKey, config: ReaderSessionConfig) => void,
     sequenceResolver: ((target: ReaderUnitKey, cancellation: ReaderCancellation) =>
       Promise<KomaReaderChapterCatalogUpdate | undefined>) | null,
@@ -41,9 +41,10 @@ export class KomaReaderCatalogHost {
     return config === null ? null : cloneReaderSessionConfig(config)
   }
 
-  async prepare(target: ReaderUnitKey, cancellation: ReaderCancellation, forceRefresh: boolean = false): Promise<ReaderSessionConfig | null> {
+  async prepare(target: ReaderUnitKey, cancellation: ReaderCancellation, forceRefresh: boolean = false,
+    interactive: boolean = true): Promise<ReaderSessionConfig | null> {
     cancellation.check()
-    const config = await this.prepareResolver(target.copy(), cancellation, forceRefresh)
+    const config = await this.prepareResolver(target.copy(), cancellation, forceRefresh, interactive)
     cancellation.check()
     return config === null ? null : cloneReaderSessionConfig(config)
   }

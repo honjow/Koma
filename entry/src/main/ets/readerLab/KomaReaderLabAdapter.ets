@@ -99,6 +99,11 @@ export interface KomaReaderChapterPosition {
   total: number
 }
 
+interface KomaReaderPendingRequest<T> {
+  completion: Promise<T>
+  interactive: boolean
+}
+
 /** D1 reads local/downloaded chapters. It never fetches chapter pages or persists the user's library. */
 export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider, ReaderPreloadHost,
   ReaderAssetFailureClassifier {
@@ -113,7 +118,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private archiveBookmarks: Map<string, ComicArchiveBookmark[]> = new Map()
   private sources: Map<string, ReaderPageRenderSource[]> = new Map()
   private preparedUnits: Map<string, ReaderUnit> = new Map()
-  private preparingUnits: Map<string, Promise<ReaderUnit>> = new Map()
+  private preparingUnits: Map<string, KomaReaderPendingRequest<ReaderUnit>> = new Map()
   private preparingSequences: Set<string> = new Set()
   private resolvedSequences: Map<string, string[]> = new Map()
   onSequenceReady: () => void = (): void => {}
@@ -127,7 +132,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   onAutomaticPageSize: ((page: ReaderPage) => void) | undefined = undefined
   automaticPaging: () => boolean = (): boolean => false
   private preloadedSizeVersions: Map<string, number> = new Map()
-  private refreshingSources: Map<string, Promise<void>> = new Map()
+  private refreshingSources: Map<string, KomaReaderPendingRequest<void>> = new Map()
   private automaticallyRefreshedUnits: Set<string> = new Set()
   private automaticPageRetries: Map<string, number> = new Map()
   private bannerPolicy: () => BannerFilterMode
@@ -226,11 +231,12 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     return new ReaderUnitKey('koma-local', work, chapter)
   }
 
-  async open(key: ReaderUnitKey, cancellation: ReaderCancellation): Promise<ReaderUnit> {
+  async open(key: ReaderUnitKey, cancellation: ReaderCancellation, interactive: boolean = true): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
     const prepared = this.preparedUnits.get(this.unitId(key))
-    return prepared !== undefined ? prepared.copy() : this.prepare(key, cancellation)
+    if (prepared !== undefined) return prepared.copy()
+    return interactive ? this.prepare(key, cancellation) : this.prepareShared(key, cancellation, false)
   }
 
   /** One reader entry shares prepared catalogs and their in-flight host request.
@@ -250,7 +256,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
   }
 
-  private async prepareShared(key: ReaderUnitKey, cancellation: ReaderCancellation): Promise<ReaderUnit> {
+  private async prepareShared(key: ReaderUnitKey, cancellation: ReaderCancellation,
+    interactive: boolean = true): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed || key.scope !== 'koma-local') throw new Error('invalid_koma_reader_scope')
     const id = this.unitId(key)
@@ -258,27 +265,39 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     if (prepared !== undefined) return prepared.copy()
     let pending = this.preparingUnits.get(id)
     if (pending === undefined) {
-      const request = this.prepareUnit(key.copy(), this.preparationCancellation)
+      const request: KomaReaderPendingRequest<ReaderUnit> = {
+        completion: this.prepareUnit(key.copy(), this.preparationCancellation, interactive), interactive,
+      }
       this.preparingUnits.set(id, request)
       const retire = (): void => {
         if (this.preparingUnits.get(id) === request) this.preparingUnits.delete(id)
       }
-      void request.then(retire, retire)
+      void request.completion.then(retire, retire)
       pending = request
     }
-    const unit = await pending
-    cancellation.check()
-    if (this.closed) throw new Error('closed_koma_reader')
-    return unit.copy()
+    try {
+      const unit = await pending.completion
+      cancellation.check()
+      if (this.closed) throw new Error('closed_koma_reader')
+      return unit.copy()
+    } catch (error) {
+      cancellation.check()
+      // A user can select a chapter while its silent prefetch is in flight.
+      // Share successes, and let that selection recover from a challenge once.
+      if (interactive && !pending.interactive && error instanceof SourceRuntimeError && error.diagnostic.kind === 'challenge') {
+        return this.prepareShared(key, cancellation)
+      }
+      throw error as Error
+    }
   }
 
-  private async prepareUnit(key: ReaderUnitKey, cancellation: ReaderCancellation): Promise<ReaderUnit> {
+  private async prepareUnit(key: ReaderUnitKey, cancellation: ReaderCancellation, interactive: boolean): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
-    const hosted = await this.catalogHost?.prepare(key, cancellation) ?? null
+    const hosted = await this.catalogHost?.prepare(key, cancellation, false, interactive) ?? null
     if (hosted !== null) {
       await this.prepareArchiveBookmarks(key, hosted, cancellation)
-      return this.installConfig(key, hosted, cancellation)
+      return this.installConfig(key, hosted, cancellation, interactive)
     }
     const comic = this.readerWork(key.work)
     if (comic === undefined || !comic.chapters.some((chapter) => chapter.id === key.unit)) {
@@ -325,7 +344,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       throw new Error('missing_koma_chapter_pages')
     }
     await this.prepareArchiveBookmarks(key, config, cancellation)
-    return this.installConfig(key, config, cancellation)
+    return this.installConfig(key, config, cancellation, interactive)
   }
 
   private async prepareArchiveBookmarks(key: ReaderUnitKey, config: ReaderSessionConfig,
@@ -347,7 +366,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   }
 
   private installConfig(key: ReaderUnitKey, config: ReaderSessionConfig,
-    cancellation: ReaderCancellation): ReaderUnit {
+    cancellation: ReaderCancellation, interactive: boolean): ReaderUnit {
     if (config.comicId !== key.work || config.chapterId !== key.unit ||
       !Number.isSafeInteger(config.totalPages) || config.totalPages < 1 ||
       config.pageUris.length !== config.totalPages) throw new Error('invalid_koma_host_catalog')
@@ -363,7 +382,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     this.configs.set(this.unitId(key), config)
     this.sources.set(this.unitId(key), sources)
     this.preparedUnits.set(this.unitId(key), unit)
-    if (config.sourceRuntimeId !== undefined && (config.continuationChapterIds === undefined ||
+    if (interactive && config.sourceRuntimeId !== undefined && (config.continuationChapterIds === undefined ||
       config.sourceChapterChronologyPending === true)) {
       void this.prepareSequence(key.copy())
     }
@@ -570,7 +589,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       if (!this.remotePreloadAllowed() && config?.sourceKind !== ComicSourceKind.LOCAL_FOLDER &&
         config?.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE) break
       const next = new ReaderUnitKey(unit.key.scope, unit.key.work, sequence[chapter])
-      const prepared = await this.prepareShared(next, cancellation)
+      const prepared = await this.prepareShared(next, cancellation, false)
       const count = Math.min(remaining, prepared.pageCount)
       const indexes: number[] = []
       for (let page = 0; page < count; page += 1) indexes.push(page)
@@ -599,14 +618,15 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     if (failure !== undefined) throw failure
   }
 
-  /** Explicit retry refreshes the host-owned page addresses without replacing the live unit.
+  /** Refresh host-owned page addresses without replacing the live unit.
    * Match stable page IDs so a reordered provider response cannot open another image. */
-  private async refreshPageSources(key: ReaderUnitKey, cancellation: ReaderCancellation): Promise<void> {
+  private async refreshPageSources(key: ReaderUnitKey, cancellation: ReaderCancellation,
+    interactive: boolean): Promise<void> {
     const id = this.unitId(key)
     let pending = this.refreshingSources.get(id)
     if (pending === undefined) {
-      const request = (async (): Promise<void> => {
-        const config = await this.catalogHost?.prepare(key, this.preparationCancellation, true) ?? null
+      const completion = (async (): Promise<void> => {
+        const config = await this.catalogHost?.prepare(key, this.preparationCancellation, true, interactive) ?? null
         this.preparationCancellation.check()
         if (this.closed) throw new Error('closed_koma_reader')
         if (config === null || config.comicId !== key.work || config.chapterId !== key.unit) {
@@ -627,14 +647,23 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
         })
         this.sources.set(id, next)
       })()
+      const request: KomaReaderPendingRequest<void> = { completion, interactive }
       this.refreshingSources.set(id, request)
       const retire = (): void => {
         if (this.refreshingSources.get(id) === request) this.refreshingSources.delete(id)
       }
-      void request.then(retire, retire)
+      void completion.then(retire, retire)
       pending = request
     }
-    await pending
+    try {
+      await pending.completion
+    } catch (error) {
+      cancellation.check()
+      if (interactive && !pending.interactive && error instanceof SourceRuntimeError && error.diagnostic.kind === 'challenge') {
+        return this.refreshPageSources(key, cancellation, true)
+      }
+      throw error as Error
+    }
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
   }
@@ -813,7 +842,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     const prior = this.sources.get(this.unitId(page.unit))?.[page.sourceIndex]
     if (forceReload && prior?.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE &&
       prior.sourceRuntimeId !== undefined && prior.sourceRuntimeId.length > 0) {
-      await this.refreshPageSources(page.unit, cancellation)
+      await this.refreshPageSources(page.unit, cancellation, true)
     }
     const source = this.sources.get(this.unitId(page.unit))?.[page.sourceIndex]
     if (source === undefined) throw new Error('unsupported_koma_lab_asset')
@@ -864,10 +893,10 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
         try {
           if (retries === 1 && !this.automaticallyRefreshedUnits.has(unitId)) {
             this.automaticallyRefreshedUnits.add(unitId)
-            await this.refreshPageSources(page.unit, cancellation)
+            await this.refreshPageSources(page.unit, cancellation, false)
           } else {
             // Neighbour failures join the same fresh plan, rather than refetching the chapter per image.
-            await this.refreshingSources.get(unitId)
+            await this.refreshingSources.get(unitId)?.completion
           }
         } catch (refreshError) {
           cancellation.check()

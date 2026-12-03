@@ -1454,7 +1454,7 @@ struct Index {
   }
 
   private async readReaderPagesWithVerification<T>(sourceId: string | undefined,
-    read: (guardId?: string) => Promise<T>, current?: () => boolean): Promise<T> {
+    read: (guardId?: string) => Promise<T>, current?: () => boolean, interactive: boolean = true): Promise<T> {
     const entry = sourceId === undefined ? undefined : this.sourceRegistry.lookup(sourceId).entry
     if (sourceId === undefined || entry === undefined || current === undefined || (entry.webSessionOrigins ?? []).length === 0) {
       return read()
@@ -1475,7 +1475,9 @@ struct Index {
         if (failure !== undefined) throw failure
         return result as T
       }
-      if (details?.kind !== 'challenge' || !current()) return finish()
+      // Speculative page plans can fail without interrupting the current chapter.
+      // Keep the same error so an actual chapter selection can recover it.
+      if (!interactive || details?.kind !== 'challenge' || !current()) return finish()
       const pending = this.readerWebChallenge
       if (pending !== null) {
         if (pending.params.sourceSession?.sourceId !== sourceId) return finish()
@@ -1508,7 +1510,7 @@ struct Index {
 
   private async ensureReaderSourceChapterPages(comic: Comic, chapterId: string | undefined,
     onSourceFailure?: (reason: string | undefined, details?: SourceFailureDetails) => void,
-    forceRefresh: boolean = false, current?: () => boolean): Promise<boolean> {
+    forceRefresh: boolean = false, current?: () => boolean, interactive: boolean = true): Promise<boolean> {
     if (!forceRefresh && !this.chapterNeedsReaderSourcePages(comic, chapterId)) {
       return true
     }
@@ -1523,7 +1525,7 @@ struct Index {
       )
       const result = await this.readReaderPagesWithVerification<SourceChapterPageHydrationResult>(comic.sourceRuntimeId,
         (guard?: string): Promise<SourceChapterPageHydrationResult> =>
-          hydrator.ensureChapterPages(comic.id, comic.sourceRuntimeId, chapterId as string, forceRefresh, guard), current)
+          hydrator.ensureChapterPages(comic.id, comic.sourceRuntimeId, chapterId as string, forceRefresh, guard), current, interactive)
       if (!result.hydrated) {
         onSourceFailure?.(result.sourceFailureReason, result.sourceFailure)
         this.logReaderSourcePagesUnavailable(result.reasonCode)
@@ -1803,11 +1805,11 @@ struct Index {
   }
 
   private async prepareReaderLabCatalog(target: ReaderUnitKey,
-    cancellation: ReaderCancellation, forceRefresh: boolean = false): Promise<ReaderSessionConfig | null> {
+    cancellation: ReaderCancellation, forceRefresh: boolean = false, interactive: boolean = true): Promise<ReaderSessionConfig | null> {
     if (target.scope !== 'koma-local') return null
     const openEpoch = this.readerOpenEpoch
-    // Adjacent preparation is part of this visible reader too. Bind recovery
-    // to its originating chapter; leaving or changing it retires the request.
+    // Bind adjacent requests to their originating chapter. Only an explicit
+    // chapter action may present recovery while the current chapter is visible.
     const originChapter = this.readerSessionConfig.chapterId
     const current = this.readerSessionConfig.comicId === target.work
       ? (): boolean => !cancellation.isCancelled() && this.readerPageRequestCurrent(openEpoch) &&
@@ -1839,7 +1841,7 @@ struct Index {
         mangaUrl: nextRequest.mangaUrl,
         chapterId: nextRequest.chapterId,
         operationGuardId: guard,
-      }), current)
+      }), current, interactive)
       cancellation.check()
       // A chapter handoff is prepared beside the still-readable shared session.
       // Do not turn a provider failure into a committed placeholder unit: reject
@@ -1868,7 +1870,7 @@ struct Index {
       await this.readReaderPagesWithVerification<boolean>(original.sourceRuntimeId,
         (guard?: string): Promise<boolean> => new SourceChapterPageHydrator(this.libraryStore, this.sourceRegistry,
           this.ensureLibraryPersistenceService()).ensureChapterDescriptor(target.work, target.unit,
-            (): boolean => !cancellation.isCancelled() && this.readerPageRequestCurrent(openEpoch), guard), current)
+            (): boolean => !cancellation.isCancelled() && this.readerPageRequestCurrent(openEpoch), guard), current, interactive)
       cancellation.check()
       original = this.readerComicForOpen(target.work) ?? original
     }
@@ -1877,7 +1879,7 @@ struct Index {
     if (validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
       const hydrated = await this.ensureReaderSourceChapterPages(original, target.unit,
         (reason: string | undefined, details?: SourceFailureDetails): void => { sourceFailureReason = reason; sourceFailure = details },
-        forceRefresh, current)
+        forceRefresh, current, interactive)
       // A failed explicit refresh must not silently reuse the same stale page plan.
       if (forceRefresh && !hydrated) throw KomaReaderFailure.sourceError(sourceFailureReason, sourceFailure)
     }
@@ -1963,8 +1965,9 @@ struct Index {
     let initialProductionPending = production
     return new KomaReaderCatalogHost(
       (work: string, unit: string): ReaderSessionConfig | null => this.readerLabInitialConfig(work, unit),
-      async (target: ReaderUnitKey, cancellation: ReaderCancellation, forceRefresh: boolean): Promise<ReaderSessionConfig | null> => {
-        if (forceRefresh) return this.prepareReaderLabCatalog(target, cancellation, true)
+      async (target: ReaderUnitKey, cancellation: ReaderCancellation, forceRefresh: boolean,
+        interactive: boolean): Promise<ReaderSessionConfig | null> => {
+        if (forceRefresh) return this.prepareReaderLabCatalog(target, cancellation, true, interactive)
         if (initialProductionPending && target.work === initialWork && target.unit === initialUnit) {
           initialProductionPending = false
           await this.readerPreparation
@@ -1982,7 +1985,7 @@ struct Index {
           target.work === initialWork && target.unit === initialUnit
         initialFailurePending = false
         if (consumeInitialFailure) throw KomaReaderFailure.sourceError(initialConfig.sourceFailureReason, initialConfig.sourceFailure)
-        return this.prepareReaderLabCatalog(target, cancellation)
+        return this.prepareReaderLabCatalog(target, cancellation, false, interactive)
       },
       (target: ReaderUnitKey, config: ReaderSessionConfig): void => this.commitReaderLabCatalog(target, config),
       (target: ReaderUnitKey, cancellation: ReaderCancellation): Promise<KomaReaderChapterCatalogUpdate | undefined> =>
