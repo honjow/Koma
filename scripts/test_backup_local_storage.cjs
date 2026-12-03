@@ -606,6 +606,7 @@ test('a confirmed restore runs between CBZ chapter writes without failing the ne
  const { BackupRestoreActivity } = activity
  const { OfflineDownloadRuntime } = evaluate('OfflineDownloadRuntime', name => {
   if (name === './BackupRestoreActivity') return activity
+  if (name === '@reader-kit/core') return require('./reader_cancellation_fixture.cjs')(ts)
   throw Error('Unexpected import ' + name)
  })
  const order = []

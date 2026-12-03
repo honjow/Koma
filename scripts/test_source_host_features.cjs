@@ -163,7 +163,8 @@ test('offline downloads reuse reader originals and canonical source output, and 
   const adapter = functions('model/ReaderPageSourceAdapter.ets', ['sourceImageMangaRoute', 'sourceRemoteImageCacheKey',
     'sourceBodyImageCacheKey', 'sourceImageProcessingBytes', 'processedSourceImageCacheKey', 'retainRequiredDecode',
     'readOfflineDownloadCache', 'offlineDownloadCachedProcessing', 'retainOfflineDownloadProcessing',
-    'fetchOfflineDownloadProcessedSource', 'fetchOfflineDownloadSource', 'fetchReaderRemoteSourceBytes'], {
+    'fetchOfflineDownloadProcessedSource', 'fetchOfflineDownloadSource', 'readOfflineDownloadSourceBytes',
+    'fetchReaderRemoteSourceBytes'], {
     ...required, readerImageCacheStore: cache, ReaderPageRenderKind: kinds, SOURCE_IMAGE_PROCESSOR_KIND: 'wasm_image_v1',
     DiagnosticLogger: { info() {} }, appSourceRuntimeRegistry: {
       lookup: id => ({ entry: id === wasm.sourceId ? wasm : entry }),
@@ -362,7 +363,7 @@ test('deferred text keeps the body available, retries only its page, and shares 
   const adapter = functions('model/ReaderPageSourceAdapter.ets', ['sourceImageMangaRoute', 'ReaderImageRuntimeArgs',
     'ReaderImageRuntimeHostHints', 'readerImageRequestForPage', 'runReaderSourceImageOperation', 'sourceTextRequestCurrent',
     'fetchAndCacheSourceRuntimeTextPage', 'readerPageIdAt', 'createReaderPageRenderSourceWithOfflinePath',
-    'fetchAndCacheReaderRemoteSource', 'fetchReaderRemoteSourceBytes'], {
+    'fetchAndCacheReaderRemoteSource', 'readOfflineDownloadSourceBytes', 'fetchReaderRemoteSourceBytes'], {
     ...descriptor, ...feature, ...error, fs: io, ReaderPageRenderKind: kinds, readerImageCacheStore: cache,
     SourceWorkerPriority: { FOREGROUND: 1 },
     appSourceRuntimeRegistry: { lookup: () => ({ ok: true, entry }) },

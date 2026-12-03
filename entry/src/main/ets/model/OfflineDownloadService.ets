@@ -10,6 +10,7 @@ import { persistDownloadCover } from './OfflineDownloadCover'
 import { saveDownloadManifestAsync, validateDownloadManifestAsync } from './OfflineDownloadManifestWorker'
 import { BackgroundDownloadOwner } from './BackgroundDownloadOwner'
 import { common } from '@kit.AbilityKit'
+import { ReaderCancellation } from '@reader-kit/core'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { taskpool, url } from '@kit.ArkTS'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
@@ -305,10 +306,11 @@ export class OfflineDownloadService {
       await OfflineDownloadService.ensureQueueInitialized(filesDir, runtimeKey)
       const key = OfflineDownloadRuntime.key(runtimeKey, comic.id, chapterId)
       const manifest = await OfflineDownloadRuntime.run(runtimeKey, comic.id, chapterId,
-        () => {
+        (cancellation: ReaderCancellation) => {
           const start = (): Promise<OfflineChapterDownloadManifest> => {
+            cancellation.check()
             if (!isRequested()) throw new Error('download_request_removed')
-            return this.runChapterDownload(comic, chapterId, key, trace, labels, preparedPages, pagesStarted)
+            return this.runChapterDownload(comic, chapterId, key, cancellation, trace, labels, preparedPages, pagesStarted)
           }
           return canRunOfflineDownloadQueueNow(this.queueStore.loadPreferences())
             ? BackgroundDownloadOwner.run(this.requestContext, start) : start()
@@ -333,7 +335,8 @@ export class OfflineDownloadService {
   }
 
   private async runChapterDownload(
-    comic: Comic, chapterId: string, executionKey: string, trace: DiagnosticOperation, labels?: OfflineDownloadLabels,
+    comic: Comic, chapterId: string, executionKey: string, cancellation: ReaderCancellation,
+    trace: DiagnosticOperation, labels?: OfflineDownloadLabels,
     preparedPages?: Page[], pagesStarted?: () => void,
   ): Promise<OfflineChapterDownloadManifest> {
     const initialPreferences = this.queueStore.loadPreferences()
@@ -353,6 +356,7 @@ export class OfflineDownloadService {
       let existingManifest = this.store.loadManifest(comic.id, chapterId)
       if (existingManifest !== undefined) {
         const validation = await validateDownloadManifestAsync(this.store, comic.id, chapterId)
+        cancellation.check()
         const complete = validation.status === OfflineDownloadedChapterStatus.DOWNLOADED
         existingManifest.status = complete ? OfflineDownloadStatus.DOWNLOADED :
           (existingManifest.downloadedPageCount > 0 ? OfflineDownloadStatus.PARTIAL : OfflineDownloadStatus.QUEUED)
@@ -386,6 +390,7 @@ export class OfflineDownloadService {
     }
 
     const existingValidation = await validateDownloadManifestAsync(this.store, comic.id, chapterId, { includeInterrupted: true })
+    cancellation.check()
     if (existingValidation.status === OfflineDownloadedChapterStatus.DOWNLOADED &&
       existingValidation.manifest !== undefined) {
       existingValidation.manifest.status = OfflineDownloadStatus.DOWNLOADED
@@ -501,10 +506,10 @@ export class OfflineDownloadService {
       let localPath = this.store.stagingPagePath(comic.id, chapterId, index, extension)
       let writtenPage: OfflineDownloadPageWriteResult
       try {
-        writtenPage = await this.writePage(source, localPath)
+        writtenPage = await this.writePage(source, localPath, cancellation)
         localPath = writtenPage.localPath ?? localPath
       } catch (error) {
-        void error
+        cancellation.check()
         pageFetchFailed = true
         trace.warn('download_page_failed', `[ReaderOffline] step=download_page_failed page=${index} reason=page_fetch_failed ${DiagnosticLogger.errorSummary(error as Error)}`)
         return undefined
@@ -553,7 +558,7 @@ export class OfflineDownloadService {
               // After the last page has a slot, the next chapter can use any slots that free up.
               if (admittedPages === config.totalPages) pagesStarted?.()
               return transferPage(index)
-            }).then((transfer): OfflineDownloadPageCompletion => ({ index, transfer }),
+            }, cancellation).then((transfer): OfflineDownloadPageCompletion => ({ index, transfer }),
               (error: Error): OfflineDownloadPageCompletion => ({ index, error }))
           transfers.set(index, pending)
         }
@@ -568,7 +573,7 @@ export class OfflineDownloadService {
         fillAvailableSlots()
         if (result.transfer !== undefined) {
           recordPage(result.transfer.page)
-          if (transferFailure === undefined) {
+          if (transferFailure === undefined && !cancellation.isCancelled()) {
             if (!result.transfer.reused) {
               BackgroundDownloadOwner.progress(labels?.chapterTitle ?? chapter.title,
                 manifest.downloadedPageCount, manifest.pageCount)
@@ -581,12 +586,14 @@ export class OfflineDownloadService {
           }
         }
       }
+      cancellation.check()
       if (transferFailure !== undefined) throw transferFailure
       const finalWait = deferred ?? waitReason()
       if (finalWait !== undefined) return await saveDeferred(finalWait)
       await checkpoint()
       const finalValidation = await validateDownloadManifestAsync(this.store, comic.id, chapterId,
         { validateContentHash: false, includeInterrupted: true }, this.store.chapterDir(comic.id, chapterId))
+      cancellation.check()
       if (finalValidation.status === OfflineDownloadedChapterStatus.CORRUPT ||
         finalValidation.pageCount <= 0 || finalValidation.availablePageCount !== finalValidation.pageCount) {
         manifest.status = finalValidation.availablePageCount > 0 ? OfflineDownloadStatus.PARTIAL : OfflineDownloadStatus.FAILED
@@ -598,6 +605,7 @@ export class OfflineDownloadService {
       }
       finalizing = true
       const asCbz = this.requestContext === undefined || await loadDownloadSaveAsCbz(this.requestContext)
+      cancellation.check()
       manifest = await finishOfflineDownload(this.store, manifest, asCbz)
       finalizing = false
       this.queueStore.upsert(this.queueStore.fromManifest(manifest, labels?.comicTitle ?? comic.title, labels?.chapterTitle ?? chapter.title))
@@ -605,6 +613,7 @@ export class OfflineDownloadService {
       trace.info('download_done', `[ReaderOffline] step=download_done pages=${manifest.downloadedPageCount}/${manifest.pageCount}`)
       return manifest
     } catch (error) {
+      cancellation.check()
       // A later queue failure must never restore a checkpoint whose pages have
       // already been replaced. The completed manifest owns recovery.
       if (manifest.status === OfflineDownloadStatus.DOWNLOADED) throw error as Error
@@ -621,11 +630,14 @@ export class OfflineDownloadService {
     }
   }
 
-  private async writePage(source: ReaderPageRenderSource, localPath: string): Promise<OfflineDownloadPageWriteResult> {
+  private async writePage(source: ReaderPageRenderSource, localPath: string,
+    cancellation: ReaderCancellation): Promise<OfflineDownloadPageWriteResult> {
+    cancellation.check()
     if (source.kind === ReaderPageRenderKind.LOCAL_FILE_IMAGE) {
       if (source.sourceText !== undefined) {
         if (source.requiredImageDecode !== undefined) throw new Error('source_required_decode_invalid')
         const path = await cacheSourceTextPageImage(source.sourceText)
+        cancellation.check()
         return copyLocalFile(path, localPath)
       }
       if (parseComicZipPage(source.uri) === undefined &&
@@ -642,9 +654,11 @@ export class OfflineDownloadService {
     if (source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST && source.requiredImageDecode !== undefined) {
       throw new Error('source_required_decode_invalid')
     }
-    const bytes = await fetchReaderRemoteSourceBytes(source, this.requestContext)
+    const bytes = await fetchReaderRemoteSourceBytes(source, this.requestContext, cancellation)
+    cancellation.check()
     if (source.requiredImageDecode !== undefined && source.requiredImageDecodeResolved !== true) {
       const decoded = await SourceRequiredImageDecodeService.decodeBytes(bytes, source.requiredImageDecode)
+      cancellation.check()
       // Canonical file extension follows actual GIF bytes, never the URL suffix.
       const canonicalPath = localPath.replace(/\.[^/.]+$/, '.' + decoded.extension)
       const result = await writeDownloadPageBytes(canonicalPath, decoded.bytes)

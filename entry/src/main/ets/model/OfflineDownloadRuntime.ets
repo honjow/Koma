@@ -1,5 +1,6 @@
 import { OfflineChapterDownloadManifest } from './OfflineDownloadStore'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { ReaderCancellation } from '@reader-kit/core'
 
 export type OfflineDownloadRuntimeSignal = 'change' | 'progress'
 export interface OfflineDownloadPageProgress {
@@ -18,6 +19,7 @@ interface OfflineDownloadExecution {
   comicId: string
   promise: Promise<OfflineChapterDownloadManifest>
   pauseRequested: boolean
+  cancellation: ReaderCancellation
   downloadedPageCount?: number
 }
 
@@ -82,7 +84,7 @@ export class OfflineDownloadRuntime {
     filesDir: string,
     comicId: string,
     chapterId: string,
-    start: () => Promise<OfflineChapterDownloadManifest>,
+    start: (cancellation: ReaderCancellation) => Promise<OfflineChapterDownloadManifest>,
     isCbzConversion: boolean = false,
   ): Promise<OfflineChapterDownloadManifest> {
     const key = OfflineDownloadRuntime.key(filesDir, comicId, chapterId)
@@ -94,12 +96,17 @@ export class OfflineDownloadRuntime {
     if (existing !== undefined) {
       return existing.promise
     }
-    const write = (): Promise<OfflineChapterDownloadManifest> => Promise.resolve().then(start)
+    const cancellation = new ReaderCancellation()
+    const write = (): Promise<OfflineChapterDownloadManifest> => Promise.resolve().then(() => {
+      cancellation.check()
+      return start(cancellation)
+    })
     const execution: OfflineDownloadExecution = {
       filesDir,
       comicId,
       promise: isCbzConversion ? BackupRestoreActivity.runConversionWrite(write) : BackupRestoreActivity.runWrite(write),
       pauseRequested: false,
+      cancellation,
     }
     OfflineDownloadRuntime.executions.set(key, execution)
     try {
@@ -111,10 +118,12 @@ export class OfflineDownloadRuntime {
   }
 
   /** All page transfers for a source use its own shared budget. */
-  static async runSourcePage<T>(filesDir: string, sourceId: string, limit: number, start: () => Promise<T>): Promise<T> {
+  static async runSourcePage<T>(filesDir: string, sourceId: string, limit: number, start: () => Promise<T>,
+    cancellation?: ReaderCancellation): Promise<T> {
     const sourceKey = JSON.stringify([filesDir, sourceId])
-    await OfflineDownloadRuntime.acquireSlot(sourceKey, (): number => limit)
+    await OfflineDownloadRuntime.acquireSlot(sourceKey, (): number => limit, cancellation)
     try {
+      cancellation?.check()
       return await start()
     } finally {
       OfflineDownloadRuntime.releaseSlot(sourceKey)
@@ -126,7 +135,7 @@ export class OfflineDownloadRuntime {
     const existing = OfflineDownloadRuntime.chapterRemovals.get(key)
     if (existing !== undefined) return existing
     const execution = OfflineDownloadRuntime.executions.get(key)
-    if (execution !== undefined) execution.pauseRequested = true
+    OfflineDownloadRuntime.requestChapterCancel(filesDir, comicId, chapterId)
     const pending = BackupRestoreActivity.runWrite(async (): Promise<void> => {
       if (execution !== undefined) await Promise.allSettled([execution.promise])
       await remove()
@@ -147,6 +156,7 @@ export class OfflineDownloadRuntime {
       OfflineDownloadRuntime.executions.forEach((execution: OfflineDownloadExecution) => {
         if (execution.filesDir === filesDir && execution.comicId === comicId) {
           execution.pauseRequested = true
+          execution.cancellation.cancel()
           executions.push(execution.promise)
         }
       })
@@ -159,14 +169,26 @@ export class OfflineDownloadRuntime {
     return pending
   }
 
-  private static acquireSlot(filesDir: string, limit: () => number): Promise<void> {
-    return new Promise<void>((resolve: () => void) => {
+  private static acquireSlot(filesDir: string, limit: () => number, cancellation?: ReaderCancellation): Promise<void> {
+    cancellation?.check()
+    return new Promise<void>((resolve, reject) => {
       let slots = OfflineDownloadRuntime.slots.get(filesDir)
       if (slots === undefined) {
         slots = { active: 0, waiting: [] }
         OfflineDownloadRuntime.slots.set(filesDir, slots)
       }
-      slots.waiting.push({ limit, resolve })
+      const waiting = slots.waiting
+      let detach: (() => void) | undefined
+      const admission: OfflineDownloadAdmission = { limit, resolve: (): void => {
+        detach?.()
+        resolve()
+      } }
+      waiting.push(admission)
+      detach = cancellation?.onCancel((): void => {
+        waiting.splice(waiting.indexOf(admission), 1)
+        reject(new Error('reader_request_cancelled'))
+        OfflineDownloadRuntime.admitWaiting(filesDir)
+      })
       OfflineDownloadRuntime.admitWaiting(filesDir)
     })
   }
@@ -203,6 +225,15 @@ export class OfflineDownloadRuntime {
   static requestChapterPause(filesDir: string, comicId: string, chapterId: string): void {
     const execution = OfflineDownloadRuntime.executions.get(OfflineDownloadRuntime.key(filesDir, comicId, chapterId))
     if (execution !== undefined) execution.pauseRequested = true
+  }
+
+  static requestChapterCancel(filesDir: string, comicId: string, chapterId: string): void {
+    const execution = OfflineDownloadRuntime.executions.get(OfflineDownloadRuntime.key(filesDir, comicId, chapterId))
+    if (execution === undefined) return
+    // Pausing keeps completed pages for resume. Cancel additionally interrupts
+    // read work, then removal still waits for all started writes to drain.
+    execution.pauseRequested = true
+    execution.cancellation.cancel()
   }
 
   static isPauseRequested(key: string): boolean {

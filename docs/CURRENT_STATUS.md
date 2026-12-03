@@ -86,6 +86,43 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "DOWNLOAD_CANCEL_IN_FLIGHT_IMAGE",
+      "number": 429,
+      "title": "下载途中确认取消后长时间停在正在取消",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "priority": "用户直接反馈",
+      "owner": "Root",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "本会话用户转述下载进行到一半点取消后一直显示正在取消，未给出书源、样本或原始故障时间。",
+      "registeredAt": "2026-12-03T16:23:25+08:00",
+      "updatedAt": "2026-12-03T16:23:51+08:00",
+      "status": "197 两入口取消成功，冷启动确认任务未复现",
+      "result": "下载取消原来只提出暂停请求，清理必须等待在途读图返回，读取期限与重试会延长等待。现在取消信号撤下待分配的页并结束当前取图，原生 HTTP 释放请求，迟到结果不得写入本章。已经开始的写盘结束后按原路径清理文件和任务。受控不返回响应，旧实现仍等待，修正版立即释放请求；验证同源待分配页退出、清理前等待写盘、删除目标部分文件并保留完成章节。197 用开发签名 1.7.3 / 34 在《坐擁星球》第 1 章真实取图，作品详情在 46/136 页确认后提示已取消下载，下载管理同一章在 112/136 页确认后提示已取消 1 项任务。测试期间有一次到确认时已完工并显示取消 0 项，已单独删除本轮生成的章节后重试，未计通过。 冷启动重进下载管理，只见原有九项失败任务，本轮测试任务没有复现。恢复休眠和 10000 ms 超时，197 释放租约，保留候选。",
+      "remainingActions": [
+        "反馈设备和书源的原始网络状况未知。长期不返回的对照由受控样本覆盖，197 在正常网络走两个实际入口。"
+      ],
+      "relatedItems": [
+        "DOWNLOAD_QUEUE_MANAGEMENT",
+        "LOCAL_READING_REAL_CBZ_20261112"
+      ],
+      "evidence": [
+        ".hvigor/outputs/download-cancel-20261203/baseline-regression.log",
+        ".hvigor/outputs/download-cancel-20261203/native-cancel.log",
+        ".hvigor/outputs/download-cancel-20261203/chapter-cancel-scoped.log",
+        ".hvigor/outputs/download-cancel-20261203/passed-focused.log",
+        ".hvigor/outputs/download-cancel-20261203/candidate.sha256",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/baseline-cancel-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-retry-cancel-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-retry-cancel-after/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-fast-manager-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-fast-manager-after/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/cold-downloads/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/device-restored/run-metadata.json"
+      ]
+    },
+    {
       "id": "SOURCE_CATALOG_HEADER_ACTIONS",
       "number": 426,
       "title": "浏览页标题栏按已安装书源收拢入口",
@@ -15636,6 +15673,28 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-cancel-in-flight-197-20261203",
+      "at": "2026-12-03T16:23:25+08:00",
+      "itemId": "DOWNLOAD_CANCEL_IN_FLIGHT_IMAGE",
+      "kind": "verification",
+      "title": "197 作品详情和下载管理均确认取消实际下载",
+      "detail": "作品详情在 46/136 页确认，提示已取消下载。下载管理在 112/136 页打开单章确认，随后明确提示已取消 1 项任务，原有失败任务未被选中。原包在普通网络下也能取消，本地让在途读图一直不返回才稳定复现等待。 应用冷启动后只有原有九项，恢复原电源状态并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/download-cancel-20261203/baseline-regression.log",
+        ".hvigor/outputs/download-cancel-20261203/native-cancel.log",
+        ".hvigor/outputs/download-cancel-20261203/chapter-cancel-scoped.log",
+        ".hvigor/outputs/download-cancel-20261203/passed-focused.log",
+        ".hvigor/outputs/download-cancel-20261203/candidate.sha256",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/baseline-cancel-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-retry-cancel-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-retry-cancel-after/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-fast-manager-confirm/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-fast-manager-after/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/cold-downloads/layout.json",
+        ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/device-restored/run-metadata.json"
+      ]
+    },
     {
       "id": "recent-search-current-range-20261203",
       "at": "2026-12-03T11:46:57+08:00",

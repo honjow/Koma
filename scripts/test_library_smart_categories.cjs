@@ -7,6 +7,7 @@ test.after(() => rdb.close())
 const preference={has:async k=>values.has(k),get:async(k,d)=>values.get(k)??d,getSync:(k,d)=>values.get(k)??d,getAll:async()=>Object.fromEntries(values),
   put:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),flush:async()=>{}}
 const ports={
+  '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
   '@kit.ArkTS':{util:{generateRandomUUID:require('node:crypto').randomUUID}},
   '@kit.ArkData':{relationalStore:rdb.relationalStore,preferences:{getPreferences:async()=>preference,getPreferencesSync:()=>preference}},
   'libkoma_source_runtime.so': {},

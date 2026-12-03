@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || 'typescript')
 const actual = { sourceTextOverlay: x => x }
+const { ReaderCancellation } = require('./reader_cancellation_fixture.cjs')(ts)
 const os = require('node:os'), path = require('node:path')
 const base = 'entry/src/main/ets/model/'
 const clean = value => value.replace(/import[\s\S]*?from '[^']+'\n/g, '')
@@ -113,10 +114,10 @@ async function verifyDownload() {
   const out={}
   new Function('exports',...Object.keys(values),js)(out,...Object.values(values))
   const worker=new out.Harness()
-  const fresh=await worker.writePage({kind:'remote',descriptorHint:true},'/pages/p1.jpg')
+  const fresh=await worker.writePage({kind:'remote',descriptorHint:true},'/pages/p1.jpg', new ReaderCancellation())
   assert.equal(fresh.localPath,'/pages/p1.gif');assert.equal(fresh.requiredImageDecodeResolved,true);assert.equal(decoded,1)
   const offline=await worker.writePage({kind:'local',imageUri:'/canonical.gif',requiredImageDecode:hint,
-    requiredImageDecodeResolved:true},'/pages/p2.gif')
+    requiredImageDecodeResolved:true},'/pages/p2.gif', new ReaderCancellation())
   assert.equal(offline.requiredImageDecodeResolved,true);assert.equal(decoded,1)
   for (const [bytes, original, expected] of [
     [[0xff,0xd8,0xff,0xe0], '/pages/001.img', '/pages/001.jpg'],
@@ -128,7 +129,7 @@ async function verifyDownload() {
     values.fetchReaderRemoteSourceBytes=async()=>Uint8Array.from(bytes).buffer
     const dynamic = {}
     new Function('exports',...Object.keys(values),js)(dynamic,...Object.values(values))
-    assert.equal((await new dynamic.Harness().writePage({kind:'remote'}, original)).localPath, expected)
+    assert.equal((await new dynamic.Harness().writePage({kind:'remote'}, original, new ReaderCancellation())).localPath, expected)
   }
   const copyNode=tree.statements.find(node=>node.name?.text==='copyDownloadPageFileWorker')
   const copySource=copyNode.getText(tree).replace(/@Concurrent\s*/g,'')
@@ -145,7 +146,7 @@ async function verifyDownload() {
     assert.equal(copied.localPath,path.join(temp,'001.jpg'))
     assert.deepEqual(fs.readFileSync(copied.localPath),fs.readFileSync(from))
   } finally { fs.rmSync(temp,{recursive:true,force:true}) }
-  await assert.rejects(worker.writePage({kind:'text',requiredImageDecode:hint},'/pages/p3.png'),/source_required_decode_invalid/)
+  await assert.rejects(worker.writePage({kind:'text',requiredImageDecode:hint},'/pages/p3.png', new ReaderCancellation()),/source_required_decode_invalid/)
   console.log('download writes canonical descriptor output and does not decode resolved local image again')
 }
 verifyDownload().catch(error=>{console.error(error);process.exitCode=1})
@@ -169,6 +170,7 @@ async function verifyDownloadResume() {
   let nativeWriteFails = true
   let preferenceReads = 0
   const { OfflineDownloadRuntime: runtime } = load(fs.readFileSync(base + 'OfflineDownloadRuntime.ets', 'utf8'), {
+    ReaderCancellation,
     BackupRestoreActivity: { runWrite: async operation => operation(), runConversionWrite: async operation => operation() },
   })
   const tasks = { execute: async (fn, ...args) => fn(...args) }
@@ -228,12 +230,12 @@ async function verifyDownloadResume() {
     const comic = { ...book, chapters: [{ ...book.chapters[0], pageCount: 4,
       pages: Array.from({ length: 4 }, (_, index) => ({ id: 'p' + index, index })) }] }
     const trace = { info() {}, warn() {} }
-    const partial = await service.runChapterDownload(comic, 'chapter', 'session', trace)
+    const partial = await service.runChapterDownload(comic, 'chapter', 'session', new ReaderCancellation(), trace)
     assert.equal(partial.status, 'partial')
     assert.deepEqual(store.loadManifest(comic.id, 'chapter').pages.map(page => page.pageIndex), [0, 1])
     paused = false
     preferenceReads = 0
-    const completed = await service.runChapterDownload(comic, 'chapter', 'session', trace)
+    const completed = await service.runChapterDownload(comic, 'chapter', 'session', new ReaderCancellation(), trace)
     assert.equal(completed.status, 'downloaded')
     assert.equal(preferenceReads, 3, 'Preferences are reused across page transfers')
     assert.deepEqual(written, [0, 1, 2, 3])
@@ -258,7 +260,7 @@ async function verifyDownloadResume() {
         if (inFlight.size === 2) notifyFirstPair()
       })
     }
-    const firstRun = service.runChapterDownload(parallel, 'chapter', 'session', trace)
+    const firstRun = service.runChapterDownload(parallel, 'chapter', 'session', new ReaderCancellation(), trace)
     let deadline
     const timedOut = new Promise((_, reject) => {
       deadline = setTimeout(() => reject(new Error('Expected two concurrent transfers')), 2000)
@@ -284,7 +286,7 @@ async function verifyDownloadResume() {
       fetched.push(page.index)
       return finishPage(page.index, target)
     }
-    assert.equal((await restarted.runChapterDownload(parallel, 'chapter', 'session', trace)).status, 'downloaded')
+    assert.equal((await restarted.runChapterDownload(parallel, 'chapter', 'session', new ReaderCancellation(), trace)).status, 'downloaded')
     assert.deepEqual(fetched, [0, 1, 2, 3])
     assert.equal(reopened.validateDownloadedChapter(parallel.id, 'chapter').availablePageCount, 4)
     console.log('Two concurrent page transfers are both retained on pause and reused after reopening storage')
@@ -308,7 +310,7 @@ async function verifyDownloadResume() {
         })
       })
     }
-    const start = id => service.runChapterDownload({ ...comic, id, sourceRuntimeId: sources.get(id) }, 'chapter', id, trace)
+    const start = id => service.runChapterDownload({ ...comic, id, sourceRuntimeId: sources.get(id) }, 'chapter', id, new ReaderCancellation(), trace)
     const waitForPage = async key => {
       const end = Date.now() + 2000
       while (!activePages.has(key) && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 1))
@@ -344,7 +346,7 @@ async function verifyDownloadResume() {
 
     saveAsCbz = true
     freeBytes = 0
-    const interrupted = await service.runChapterDownload({ ...comic, id: 'full-volume' }, 'chapter', 'full-volume', trace)
+    const interrupted = await service.runChapterDownload({ ...comic, id: 'full-volume' }, 'chapter', 'full-volume', new ReaderCancellation(), trace)
     assert.equal(interrupted.status, 'partial')
     assert.equal(interrupted.failureReasonCode, cbz.DOWNLOAD_CBZ_INSUFFICIENT_SPACE)
     const storageAfterRestart = new offline.OfflineDownloadStore(dir)
@@ -353,7 +355,7 @@ async function verifyDownloadResume() {
     nativeWriteFails = false
     const retry = new OfflineDownloadService(storageAfterRestart, queue, { filesDir: dir })
     retry.writePage = async () => assert.fail('Space recovery must reuse all completed pages')
-    const recovered = await retry.runChapterDownload({ ...comic, id: 'full-volume' }, 'chapter', 'full-volume', trace)
+    const recovered = await retry.runChapterDownload({ ...comic, id: 'full-volume' }, 'chapter', 'full-volume', new ReaderCancellation(), trace)
     assert.equal(recovered.status, 'downloaded')
     assert.equal(archiveWrites, 2)
     assert.equal(new Set(recovered.pages.map(page => page.localPath)).size, 1)

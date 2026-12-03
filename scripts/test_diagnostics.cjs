@@ -265,17 +265,18 @@ test('ordinary source operation logging preserves responses and thrown objects w
 })
 
 
-function readerImageRequestRuntime({ headers, error, responseCode = 200, observerFails = false, coverImage = false }) {
+function readerImageRequestRuntime({ headers, error, responseCode = 200, observerFails = false, coverImage = false, transfer }) {
   const r = runtime(), { DiagnosticLogger: log } = r.load('DiagnosticLogger')
   const file = path.join(__dirname, '../entry/src/main/ets/model/ReaderPageSourceAdapter.ets')
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
-  const fn = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'downloadReaderRemoteBytes')
-  assert.ok(fn)
+  const functions = source.statements.filter(node => ts.isFunctionDeclaration(node) &&
+    ['waitForCancellableImageRead', 'downloadReaderRemoteBytes', 'readerImageDiagnosticTarget', 'readerImageHeaderNames',
+      'readerImageTicketBytes', 'readerImageResponseLength'].includes(node.name?.text))
   const constants = source.statements.filter(node => ts.isVariableStatement(node) &&
-    ['READER_IMAGE_READ_TIMEOUT_MS', 'LARGE_READER_IMAGE_READ_TIMEOUT_MS', 'COVER_IMAGE_READ_TIMEOUT_MS',
+    ['READER_IMAGE_READ_TIMEOUT_MS', 'READER_IMAGE_CONNECT_TIMEOUT_MS', 'LARGE_READER_IMAGE_READ_TIMEOUT_MS', 'COVER_IMAGE_READ_TIMEOUT_MS',
       'COVER_IMAGE_CONNECT_TIMEOUT_MS', 'NETWORKKIT_DEFAULT_BUFFER_BYTES', 'READER_PAGE_IMAGE_BUFFER_BYTES']
       .some(name => node.declarationList.declarations.some(declaration => declaration.name.getText(source) === name)))
-  assert.equal(constants.length, 6)
+  assert.equal(constants.length, 7)
   let observer, destroyed = false, options
   const bytes = new ArrayBuffer(7)
   const http = {
@@ -290,6 +291,7 @@ function readerImageRequestRuntime({ headers, error, responseCode = 200, observe
         options = requestOptions
         if (headers !== undefined) observer?.(headers)
         if (error) throw error
+        if (transfer) return transfer()
         return { responseCode, result: bytes }
       },
       destroy() { destroyed = true },
@@ -297,16 +299,39 @@ function readerImageRequestRuntime({ headers, error, responseCode = 200, observe
   }
   const exports = {}
   const js = ts.transpileModule(constants.map(node => node.getText(source)).join('\n') + '\n' +
-    fn.getText(source) + '\nexports.fetch = downloadReaderRemoteBytes', {
+    functions.map(node => node.getText(source)).join('\n') + '\nexports.fetch = downloadReaderRemoteBytes', {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
   }).outputText
   vm.runInNewContext(js, { exports, http, DiagnosticLogger: log, httpHeadersForReaderRequest: value => value,
-    waitForSourceRequestSlot: async () => {}, appSourceRuntimeRegistry: { lookup: () => ({}) },
+    waitForSourceRequestSlot: async () => {}, appSourceRuntimeRegistry: { lookup: () => ({}) }, setTimeout, clearTimeout,
     SourceRuntimeError: class SourceRuntimeError extends Error {} })
-  return { run: () => exports.fetch('https://example.test/privateWork', { Authorization: 'privateToken' },
-    '', undefined, false, undefined, coverImage),
+  return { run: cancellation => exports.fetch('https://example.test/privateWork', { Authorization: 'privateToken' },
+    '', undefined, cancellation !== undefined, undefined, coverImage, undefined, true, undefined, undefined,
+    undefined, cancellation),
     bytes, log, destroyed: () => destroyed, options: () => options }
 }
+
+test('cancelling an active chapter image releases its native request before the server responds', async () => {
+  const { ReaderCancellation } = require('./reader_cancellation_fixture.cjs')(ts)
+  const cancellation = new ReaderCancellation()
+  let startTransfer, respond, timeout
+  const started = new Promise(resolve => { startTransfer = resolve })
+  const native = new Promise(resolve => { respond = resolve })
+  const reader = readerImageRequestRuntime({ transfer: () => { startTransfer(); return native } })
+  const request = reader.run(cancellation)
+  await started
+  cancellation.cancel()
+  try {
+    await assert.rejects(Promise.race([request, new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('native request still blocking cancellation')), 300)
+    })]), /reader_request_cancelled/)
+    assert.equal(reader.destroyed(), true)
+  } finally {
+    clearTimeout(timeout)
+    respond({ responseCode: 200, result: reader.bytes })
+    await Promise.allSettled([request])
+  }
+})
 
 test('reader HTTP failures retain observed response metadata without inventing received bytes', async () => {
   for (const headers of [undefined, { 'Content-Length': '28793918', 'Set-Cookie': 'privateCookie' }, { 'content-length': 'invalid' }]) {

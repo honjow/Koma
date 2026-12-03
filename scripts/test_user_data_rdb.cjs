@@ -7,6 +7,7 @@ const { createHash } = require('node:crypto')
 const { createRdbPort } = require('./user_data_rdb_fixture.cjs')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const readerCancellation = require('./reader_cancellation_fixture.cjs')(ts)
 
 function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = createRdbPort()) {
   const modules = new Map()
@@ -20,6 +21,7 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
     const exports = {}
     new Function('exports', 'require', js)(exports, dependency => {
       if (runtimeImports.has(dependency)) return runtimeImports.get(dependency)
+      if (dependency === '@reader-kit/core') return readerCancellation
       if (dependency === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (dependency === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }
       if (dependency === './SourceRequiredImageDecode') return {}

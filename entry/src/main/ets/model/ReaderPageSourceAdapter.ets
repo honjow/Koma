@@ -20,7 +20,9 @@ import { ImageProcessingHint, ImageRuleSnapshot, BannerFilterMode, imageBannerPl
 import { url, util } from '@kit.ArkTS'
 import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceRuntimeCallResponse } from '../sourceRuntime/NativeSourceRuntime'
-import { hasSourceChallengeHeader } from '../sourceRuntime/SourceRuntimeOperationGuard'
+import { hasSourceChallengeHeader, newSourceRuntimeOperationGuardId,
+  registerSourceRuntimeOperationGuard } from '../sourceRuntime/SourceRuntimeOperationGuard'
+import { clearSourceRejectedRequest } from '../sourceRuntime/SourceRuntimeHttpTransport'
 import { SourceRuntimeError } from './SourceRuntimeError'
 import { loadSourceWebTokenRevision, sourceHttpIdentityJson, sourceWebTokenRevision } from '../sourceRuntime/SourceWebSessionStore'
 import { sourceDnsOverride, sourceDnsBootstrapIp, requestSourceDnsHop, SourceDnsOverride,
@@ -37,7 +39,7 @@ import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { ComicId, ComicSourceKind } from './ComicModels'
 import type { Page } from './ComicModels'
 import { ReaderSessionConfig } from './ReaderSessionStore'
-import { ReaderImageHeaderProbe, ReaderImagePixelSize, readerImagePixelSize } from '@reader-kit/core'
+import { ReaderCancellation, ReaderImageHeaderProbe, ReaderImagePixelSize, readerImagePixelSize } from '@reader-kit/core'
 import {
   DEFAULT_REMOTE_IMAGE_CACHE_MAX_BYTES,
   RemoteImageCacheHeaders,
@@ -408,14 +410,15 @@ function readerImageTicketBytes(headers?: RemoteImageCacheHeaders): number {
 
 async function downloadDnsOverrideImage(fullUrl: string, extraHeaders: RemoteImageCacheHeaders | undefined,
   sourceId: string, hint: SourceDnsOverride, responseErrors?: SourceImageResponseErrors,
-  progress?: ReaderImageProgressObserver, isCurrent?: () => boolean): Promise<ArrayBuffer> {
+  progress?: ReaderImageProgressObserver, isCurrent?: () => boolean,
+  cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   const policy = entry?.websitePolicy?.dnsBootstrap
   if (entry === undefined || policy === undefined || !entry.enabled) throw new Error('reader_source_image_request_rejected')
   const identity = JSON.parse(sourceHttpIdentityJson(entry)) as Record<string, string>
   const revision = appSourceSettingsStore.revisionForSource(sourceId)
   const scope: SourceDnsBootstrapScope = { policy, packageIdentity: identity['packageIdentity'], current: (): boolean =>
-    (isCurrent?.() ?? true) && appSourceRuntimeRegistry.lookup(sourceId).entry === entry && entry.enabled &&
+    !cancellation?.isCancelled() && (isCurrent?.() ?? true) && appSourceRuntimeRegistry.lookup(sourceId).entry === entry && entry.enabled &&
     appSourceSettingsStore.revisionForSource(sourceId) === revision }
   let target = fullUrl
   const started = Date.now()
@@ -634,13 +637,30 @@ function recoverableDownloadImageFailure(error: Error): boolean {
       .some((status: number): boolean => error.message === `reader_remote_image_http_${status}`)
 }
 
+/** Only wrap reads. The chapter owner still waits for any file writes it started. */
+async function waitForCancellableImageRead<T>(pending: Promise<T>, cancellation?: ReaderCancellation): Promise<T> {
+  if (cancellation === undefined) return await pending
+  let detach: (() => void) | undefined
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      detach = cancellation.onCancel((): void => { reject(new Error('reader_request_cancelled')) })
+      pending.then(resolve, reject)
+    })
+  } finally {
+    detach?.()
+  }
+}
+
 async function downloadReaderRemoteBytesWithRetry(url: string, headers?: RemoteImageCacheHeaders, sourceId: string = '',
-  dnsOverride?: SourceDnsOverride, responseErrors?: SourceImageResponseErrors): Promise<ArrayBuffer> {
+  dnsOverride?: SourceDnsOverride, responseErrors?: SourceImageResponseErrors,
+  cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
   let attempt = 0
   while (true) {
     try {
-      return await downloadReaderRemoteBytes(url, headers, sourceId, dnsOverride, true, responseErrors)
+      return await downloadReaderRemoteBytes(url, headers, sourceId, dnsOverride, true, responseErrors,
+        false, undefined, true, undefined, undefined, undefined, cancellation)
     } catch (error) {
+      cancellation?.check()
       if (attempt >= DOWNLOAD_IMAGE_RETRY_DELAY_MS.length || !recoverableDownloadImageFailure(error as Error)) {
         throw error as Error
       }
@@ -657,7 +677,8 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   dnsOverride?: SourceDnsOverride, chapterImage: boolean = false, responseErrors?: SourceImageResponseErrors,
   coverImage: boolean = false, onSize?: (width: number, height: number) => void,
   allowHostFallback: boolean = true, onProgress?: RemoteImageDownloadProgress,
-  onHeaderMeasured?: () => void, isCurrent?: () => boolean): Promise<ArrayBuffer> {
+  onHeaderMeasured?: () => void, isCurrent?: () => boolean, cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
+  cancellation?.check()
   if (isCurrent?.() === false) throw new Error('source_request_cancelled')
   const installedSource = appSourceRuntimeRegistry.lookup(sourceId).entry
   if (installedSource?.packageManifestUnavailable === true) {
@@ -667,14 +688,17 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   if (dnsOverride !== undefined) {
     try {
       const bytes = await downloadDnsOverrideImage(url, extraHeaders, sourceId, dnsOverride,
-        chapterImage ? responseErrors : undefined, progress, isCurrent)
+        chapterImage ? responseErrors : undefined, progress, isCurrent, cancellation)
       progress?.complete()
       return bytes
     } finally {
       progress?.close()
     }
   }
-  await waitForSourceRequestSlot(installedSource?.requestLimits, url, isCurrent, extraHeaders)
+  const requestCurrent = cancellation === undefined ? isCurrent :
+    (): boolean => !cancellation.isCancelled() && (isCurrent?.() ?? true)
+  await waitForSourceRequestSlot(installedSource?.requestLimits, url, requestCurrent, extraHeaders)
+  cancellation?.check()
   if (isCurrent?.() === false) throw new Error('source_request_cancelled')
   const readTimeout = chapterImage ? LARGE_READER_IMAGE_READ_TIMEOUT_MS :
     (coverImage ? COVER_IMAGE_READ_TIMEOUT_MS : READER_IMAGE_READ_TIMEOUT_MS)
@@ -744,7 +768,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     // Give a site-declared large chapter image extra time on the same GET.
     // Covers, ordinary responses and missing/malformed lengths retain the
     // existing deadline. A timeout leaves no partial file in the image cache.
-    const response = chapterImage ? await new Promise<ReaderImageResponse>((resolve, reject) => {
+    const bounded = chapterImage ? new Promise<ReaderImageResponse>((resolve, reject) => {
       normalDeadline = setTimeout((): void => {
         if (declaredBytes <= NETWORKKIT_DEFAULT_BUFFER_BYTES) {
           reject(new Error('reader_remote_image_deadline'))
@@ -755,7 +779,11 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
         }
       }, READER_IMAGE_READ_TIMEOUT_MS)
       pending.then(resolve, reject)
-    }) : await pending
+    }) : pending
+    // Reject first so the request's finally releases the native handle even
+    // when no data or native completion callback arrives.
+    const response = cancellation === undefined ? await bounded : await waitForCancellableImageRead(bounded, cancellation)
+    cancellation?.check()
     if (response.status !== 200) {
       const fallbackUrl = allowHostFallback
         ? sourceImageFallbackUrl(installedSource?.websitePolicy, url) : undefined
@@ -765,7 +793,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
         progress?.reset()
         progress?.close()
         return await downloadReaderRemoteBytes(fallbackUrl, extraHeaders, sourceId, dnsOverride, chapterImage,
-          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured, isCurrent)
+          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured, isCurrent, cancellation)
       }
       DiagnosticLogger.warn('reader_page_source_adapter', 'http_status_failed', `[ReaderImage] step=http_status_failed status=${response.status}`)
       trace.finish('failed', 'status=' + response.status + ' ' + diagnosticTarget + ' elapsedMs=' + (Date.now() - diagnosticStartedAt) +
@@ -782,6 +810,10 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     if (headerProbe?.size() !== undefined) onHeaderMeasured?.()
     return response.bytes
   } catch (error) {
+    if (cancellation?.isCancelled()) {
+      trace.finish('cancelled', 'source=' + sourceId)
+      cancellation.check()
+    }
     // Keep an observed HTTP status intact instead of rewrapping it as transport "unknown".
     if (error instanceof SourceRuntimeError || /^reader_remote_image_http_\d+$/.test((error as Error).message)) {
       throw error as Error
@@ -1048,11 +1080,12 @@ function unavailableSourceImageDescriptor(sourceId: string): undefined {
 }
 
 async function runReaderSourceImageOperation(entry: SourceRuntimeRegistryEntry, requestJson: string,
-  priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND, operationGuardId?: string): Promise<string> {
+  priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND, operationGuardId?: string,
+  reportChallenge: boolean = true): Promise<string> {
   const wasmBytes = priority === SourceWorkerPriority.BACKGROUND ? entry.wasmBytes : new Uint8Array(entry.wasmBytes)
   const httpContextJson = sourceHttpIdentityJson(entry, operationGuardId, false, 'get_image_request')
   // Keep normal images and deferred text on the same worker/host HTTP bridge.
-  const hostRequest = sourceRequestWithHostFeatures(requestJson, operationGuardId !== undefined)
+  const hostRequest = sourceRequestWithHostFeatures(requestJson, operationGuardId !== undefined && reportChallenge)
   return diagnoseSourceOperation(hostRequest, (): Promise<string> => priority === SourceWorkerPriority.BACKGROUND
     ? executeSourceCoverRequestInWorker(hostRequest, wasmBytes, httpContextJson)
     : executeReaderSourceImageRequestOperation(hostRequest, wasmBytes, httpContextJson, priority))
@@ -1065,6 +1098,7 @@ async function resolveSourceRuntimeImageRequest(
   mangaUrl?: string,
   priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND,
   operationGuardId?: string,
+  reportChallenge: boolean = true,
 ): Promise<SourceImageRequestDescriptor | undefined> {
   const sourceId = sourceRuntimeId.trim()
   if (sourceId.length === 0) {
@@ -1086,7 +1120,7 @@ async function resolveSourceRuntimeImageRequest(
     // while the configured host HTTP bridge dispatches NetworkKit on the UI
     // runtime. Loading the NAPI module dynamically inside the worker bypassed
     // that established execution path and crashed on a ticketed image request.
-    responseJson = await runReaderSourceImageOperation(lookup.entry, requestJson, priority, operationGuardId)
+    responseJson = await runReaderSourceImageOperation(lookup.entry, requestJson, priority, operationGuardId, reportChallenge)
   } catch (_error) {
     if (descriptorRequired) throw new Error('reader_source_image_request_failed')
     return unavailableSourceImageDescriptor(sourceId)
@@ -1863,10 +1897,10 @@ function retainOfflineDownloadProcessing(source: ReaderPageRenderSource, hint: I
 }
 
 async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSource, entry: SourceRuntimeRegistryEntry,
-  pageId: string): Promise<ArrayBuffer> {
+  pageId: string, cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer> {
   const settings = sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(entry.sourceId))
   const tokenRevision = entry.authentication?.webToken === undefined ? '' : await loadSourceWebTokenRevision(entry)
-  const current = (): boolean => sourceTextRequestCurrent(entry, settings) &&
+  const current = (): boolean => !cancellation?.isCancelled() && sourceTextRequestCurrent(entry, settings) &&
     (tokenRevision.length === 0 || sourceWebTokenRevision(entry) === tokenRevision)
   if (!current()) throw new Error('source_required_decode_request_stale')
   const key = processedSourceImageCacheKey(entry, source.imageUri, pageId,
@@ -1880,12 +1914,14 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
     if (processing.requiredImageDecode !== null) source.requiredImageDecodeResolved = true
     return bytes
   }
-  const request = await resolveSourceRuntimeImageRequest(entry.sourceId, source.imageUri, pageId, source.sourceMangaUrl)
+  const request = await resolveSourceRuntimeImageRequest(entry.sourceId, source.imageUri, pageId, source.sourceMangaUrl,
+    undefined, guardId, false)
   if (request === undefined || !current()) throw new Error('source_required_decode_request_stale')
   let restored = bytes
   if (restored === undefined) {
     const wire = request.body ?? await downloadReaderRemoteBytesWithRetry(request.url, request.headers, entry.sourceId,
-      request.dnsOverride, request.responseErrors)
+      request.dnsOverride, request.responseErrors, cancellation)
+    cancellation?.check()
     restored = await restoreSourceProcessorResponse(wire, request, entry)
   }
   if (!current()) throw new Error('source_required_decode_request_stale')
@@ -1895,10 +1931,10 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
 }
 
 async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, sourceId: string,
-  pageId: string): Promise<ArrayBuffer | undefined> {
+  pageId: string, cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer | undefined> {
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   if (entry?.requiredImageDecodes?.includes(SOURCE_IMAGE_PROCESSOR_KIND)) {
-    return fetchOfflineDownloadProcessedSource(source, entry, pageId)
+    return fetchOfflineDownloadProcessedSource(source, entry, pageId, cancellation, guardId)
   }
   const fingerprint = sourceImageProcessingFingerprint(sourceId)
   const key = sourceRemoteImageCacheKey(sourceId, source.imageUri, pageId, sourceImageMangaRoute(source.sourceMangaUrl))
@@ -1922,7 +1958,10 @@ async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, source
   }
 
   // Older cached originals may still need the descriptor for the offline manifest.
-  const request = await resolveSourceRuntimeImageRequest(sourceId, source.imageUri, pageId, source.sourceMangaUrl)
+  cancellation?.check()
+  const request = await resolveSourceRuntimeImageRequest(sourceId, source.imageUri, pageId, source.sourceMangaUrl,
+    undefined, guardId, false)
+  cancellation?.check()
   if (request === undefined) return undefined
   retainRequiredDecode(source, request.requiredImageDecode)
   retainOfflineDownloadProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(sourceId))
@@ -1930,10 +1969,26 @@ async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, source
   const bytes = processing === undefined && fingerprint === sourceImageProcessingFingerprint(sourceId)
     ? await readOfflineDownloadCache(original?.imagePath) : undefined
   return bytes ?? downloadReaderRemoteBytesWithRetry(request.url, request.headers, sourceId,
-    request.dnsOverride, request.responseErrors)
+    request.dnsOverride, request.responseErrors, cancellation)
 }
 
-export async function fetchReaderRemoteSourceBytes(source: ReaderPageRenderSource, context?: common.UIAbilityContext): Promise<ArrayBuffer> {
+export async function fetchReaderRemoteSourceBytes(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
+  cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
+  if (cancellation === undefined) return readOfflineDownloadSourceBytes(source, context)
+  cancellation.check()
+  const guardId = newSourceRuntimeOperationGuardId()
+  const release = registerSourceRuntimeOperationGuard(guardId, (): boolean => !cancellation.isCancelled())
+  try {
+    return await waitForCancellableImageRead(readOfflineDownloadSourceBytes(source, context, cancellation, guardId), cancellation)
+  } finally {
+    release()
+    const sourceId = source.sourceRuntimeId?.trim()
+    if (sourceId !== undefined) clearSourceRejectedRequest(sourceId, guardId)
+  }
+}
+
+async function readOfflineDownloadSourceBytes(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
+  cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer> {
   if (source.kind === ReaderPageRenderKind.LOCAL_FILE_IMAGE || source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST) {
     const zipPage = parseComicZipPage(source.uri)
     if (zipPage !== undefined) return readComicZipPage(zipPage)
@@ -1956,13 +2011,15 @@ export async function fetchReaderRemoteSourceBytes(source: ReaderPageRenderSourc
   if (source.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE) {
     const sourceId = source.sourceRuntimeId?.trim() ?? ''
     if (sourceId.length > 0 && source.pageId !== undefined) {
-      const bytes = await fetchOfflineDownloadSource(source, sourceId, source.pageId)
+      const bytes = await fetchOfflineDownloadSource(source, sourceId, source.pageId, cancellation, guardId)
       if (bytes !== undefined) return bytes
     }
+    cancellation?.check()
     const request = await resolveReaderRemoteRequest(source.imageUri, source, context)
     const cached = await readerImageCacheStore?.get(request.url, request.headers)
     const bytes = await readOfflineDownloadCache(cached)
-    return bytes ?? downloadReaderRemoteBytesWithRetry(request.requestUrl, request.headers, sourceId)
+    return bytes ?? downloadReaderRemoteBytesWithRetry(request.requestUrl, request.headers, sourceId,
+      undefined, undefined, cancellation)
   }
   throw new Error('reader_page_source_unavailable')
 }

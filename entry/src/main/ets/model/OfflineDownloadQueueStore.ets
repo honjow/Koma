@@ -1664,7 +1664,7 @@ export class OfflineDownloadQueueStore {
       database.saveEntries(entries)
       OfflineDownloadRuntime.publish(this.runtimeKeyValue)
       for (const entry of entries) {
-        OfflineDownloadRuntime.requestChapterPause(this.runtimeKeyValue, entry.comicId, entry.chapterId)
+        OfflineDownloadRuntime.requestChapterCancel(this.runtimeKeyValue, entry.comicId, entry.chapterId)
       }
       return await this.finishCanceledTasks(entries)
     }
@@ -1676,7 +1676,7 @@ export class OfflineDownloadQueueStore {
     for (const entry of entries) entry.canceling = true
     this.saveDocument(document)
     for (const entry of entries) {
-      OfflineDownloadRuntime.requestChapterPause(this.runtimeKeyValue, entry.comicId, entry.chapterId)
+      OfflineDownloadRuntime.requestChapterCancel(this.runtimeKeyValue, entry.comicId, entry.chapterId)
     }
     return await this.finishCanceledTasks(entries)
   }

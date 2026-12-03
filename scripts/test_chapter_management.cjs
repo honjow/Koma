@@ -50,7 +50,8 @@ const sourceLibraryComic = load('SourceLibraryComic', {
 const downloads = load('OfflineDownloadStore', { './SourceTextOverlay': overlays, './AppFileTextPersistence': persistence,
   '@kit.CoreFileKit': { fileIo: io }, './DownloadDirectoryIndex': directoryIndex, './ComicModels': comicModels,
   '../import/ComicZipPage': {}, '../import/NativeArchiveExtraction': {} })
-const runtime = load('OfflineDownloadRuntime', { './BackupRestoreActivity': activity })
+const runtime = load('OfflineDownloadRuntime', { './BackupRestoreActivity': activity,
+  '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts) })
 const queues = load('OfflineDownloadQueueStore', {
   './BackupRestoreActivity': activity, './AppFileTextPersistence': persistence,
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger },
@@ -150,9 +151,29 @@ async function main() {
     assert.deepEqual(dispatched, [queues.offlineDownloadTaskKey(b1)])
 
     scoped.setTasksPaused([a1, a2], false)
-    let finishTransfer
+    const controlFiles = new downloads.OfflineDownloadStore(controlRoot)
+    const partialFile = controlFiles.pageFilePath('a', '1', 'page', 0, 'jpg')
+    const completedFile = controlFiles.pageFilePath('a', 'done', 'page', 0, 'jpg')
+    fs.mkdirSync(path.dirname(partialFile), { recursive: true })
+    fs.mkdirSync(path.dirname(completedFile), { recursive: true })
+    fs.writeFileSync(partialFile, 'unfinished')
+    fs.writeFileSync(completedFile, 'completed')
+    let finishTransfer, startTransfer
+    let interrupted = false
     const transfer = new Promise(resolve => { finishTransfer = resolve })
-    const runningTransfer = runtime.OfflineDownloadRuntime.run(controlRoot, a1.comicId, a1.chapterId, () => transfer)
+    const entered = new Promise(resolve => { startTransfer = resolve })
+    const runningTransfer = runtime.OfflineDownloadRuntime.run(controlRoot, a1.comicId, a1.chapterId, cancellation =>
+      runtime.OfflineDownloadRuntime.runSourcePage(controlRoot, 'source', 1, async () => {
+        const detach = cancellation.onCancel(() => { interrupted = true })
+        startTransfer()
+        try { return await transfer } finally { detach() }
+      }, cancellation))
+    await entered
+    const waitingTransfer = runtime.OfflineDownloadRuntime.run(controlRoot, a2.comicId, a2.chapterId, cancellation =>
+      runtime.OfflineDownloadRuntime.runSourcePage(controlRoot, 'source', 1,
+        () => assert.fail('Cancelled queued page must not start'), cancellation))
+    const waitingCanceled = assert.rejects(waitingTransfer, /reader_request_cancelled/)
+    await new Promise(resolve => setImmediate(resolve))
     const targets = scoped.load().filter(item => item.comicId === 'a')
     const cancel = scoped.cancelTasks(targets)
     const committed = new queues.OfflineDownloadQueueStore(controlRoot).load()
@@ -160,11 +181,17 @@ async function main() {
       [a1, a2].map(queues.offlineDownloadTaskKey), 'The complete cancel scope is committed before the first transfer stops')
     assert.equal(runtime.OfflineDownloadRuntime.isPauseRequested(
       runtime.OfflineDownloadRuntime.key(controlRoot, a1.comicId, a1.chapterId)), true)
+    assert.equal(interrupted, true, 'Cancellation reaches the active transfer before cleanup')
+    await waitingCanceled
+    assert.equal(scoped.loadTask(a1).canceling, true, 'Cleanup waits for the current chapter writer to finish')
+    assert.equal(fs.existsSync(partialFile), true)
     finishTransfer({})
     await runningTransfer
     assert.equal(await cancel, 2)
     assert.deepEqual(scoped.load().map(queues.offlineDownloadTaskKey),
       [b1, entry('a', 'done')].map(queues.offlineDownloadTaskKey), 'Cancellation preserves other works and complete files')
+    assert.equal(fs.existsSync(partialFile), false)
+    assert.equal(fs.readFileSync(completedFile, 'utf8'), 'completed')
 
     const values = new Map(); let fail = false
     const prefs = { getSync: (key, fallback) => values.get(key) ?? fallback,
