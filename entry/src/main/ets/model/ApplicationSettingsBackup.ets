@@ -1,4 +1,5 @@
-import { SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
+import { SOURCE_AUTO_HEALTH_ENABLED, SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS,
+  SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_BROWSE_PREFERENCES, SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
 import { ContinuationPreferencesStore } from './ContinuationPreferencesStore'
 import { AppearancePreferencesStore, APPEARANCE_PREFERENCES_STORE_NAME, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
   AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY } from './AppearancePreferencesStore'
@@ -46,7 +47,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_chapter_list_preferences_v1': ['chapterList.overrides.v1'],
   'koma_library_automation_v1': ['automation.policy'],
   'koma_app_preferences_v1': ['app.language'],
-  'koma_source_browse_preferences_v1': ['sourceBrowse.hideInLibrary'],
+  'koma_source_browse_preferences_v1': [SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_AUTO_HEALTH_ENABLED, SOURCE_AUTO_HEALTH_INTERVAL],
   'koma_continuation_preferences_v1': ['continuation.enabled', 'continuation.autoInstallMissingSource'],
   // Keep accepting the alert style in older backups. The system now owns sound and vibration.
   'koma_download_format_v1': [DOWNLOAD_SAVE_AS_CBZ_KEY, DOWNLOAD_PAGE_CONCURRENCY_KEY],
@@ -87,7 +88,11 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
     if (typeof value !== 'number' || !isDownloadPageConcurrency(value)) {
       throw new Error('backup_application_settings_invalid')
     }
-  } else if (name === 'koma_source_browse_preferences_v1' || name === 'koma_continuation_preferences_v1' ||
+  } else if (name === SOURCE_BROWSE_PREFERENCES && key === SOURCE_AUTO_HEALTH_INTERVAL) {
+    if (typeof value !== 'number' || !SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(value)) {
+      throw new Error('backup_application_settings_invalid')
+    }
+  } else if (name === SOURCE_BROWSE_PREFERENCES || name === 'koma_continuation_preferences_v1' ||
     name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
   } else if (migratedBackupPreference(name, key) !== undefined) {

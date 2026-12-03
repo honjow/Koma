@@ -273,6 +273,7 @@ async function verifyRoundTrip() {
   ports['../state/AppearanceState'] = evaluate(read('state/AppearanceState.ets'), ports)
   ports['./AppearancePreferencesStore'] = evaluate(read('model/AppearancePreferencesStore.ets'), ports)
   ports['./SearchMatchMode'] = evaluate(read('model/SearchMatchMode.ets'), ports)
+  ports['./SourceBrowsePreferencesStore'] = evaluate(read('model/SourceBrowsePreferencesStore.ets'), ports)
   const backup = evaluate(read(applicationSettingsModule) + '\nexport { PORTABLE_FIELDS }', ports)
   const count = checkInventory(backup.PORTABLE_FIELDS)
   const valuesForStore = {}
@@ -300,6 +301,8 @@ async function verifyRoundTrip() {
     ]),
     'source_index.url': 'https://sources.example.test/index.json',
     'sourceBrowse.hideInLibrary': true,
+    'sourceBrowse.autoHealthEnabled': false,
+    'sourceBrowse.autoHealthIntervalMinutes': 30,
     'continuation.enabled': false,
     'continuation.autoInstallMissingSource': true,
     'search.source.filter': 'wasm', 'search.results.only': 'true', 'search.match.mode': 'exact',
@@ -329,6 +332,10 @@ async function verifyRoundTrip() {
     { ...exported, preferences: [...exported.preferences, exported.preferences[0]] },
     { ...exported, preferences: [{ name: 'koma_backup_automatic_v1', values: { 'backup.automatic.directoryUri': 'file://test' } }] },
     { ...exported, preferences: [{ name: 'koma_app_preferences_v1', values: { 'app.language': [] } }] },
+    { ...exported, preferences: [{ name: 'koma_source_browse_preferences_v1',
+      values: { 'sourceBrowse.autoHealthEnabled': 'false' } }] },
+    { ...exported, preferences: [{ name: 'koma_source_browse_preferences_v1',
+      values: { 'sourceBrowse.autoHealthIntervalMinutes': 45 } }] },
   ]) {
     await assert.rejects(backup.importApplicationSettings(destination, invalid), /backup_application_settings_invalid/)
     assert.equal(mutations, 0, 'Invalid documents must fail before the first write')
@@ -345,6 +352,12 @@ async function verifyRoundTrip() {
   await backup.importApplicationSettings(destination, undefined)
   await backup.importApplicationSettings(destination, { schemaVersion: 1, preferences: [] })
   assert.equal(mutations, before, 'Legacy backups without the settings group preserve destination settings')
+  await backup.importApplicationSettings(destination, { schemaVersion: 1,
+    preferences: [{ name: 'koma_source_browse_preferences_v1', values: { 'sourceBrowse.hideInLibrary': false } }] })
+  const sourceBrowseStore = stores.get('koma_source_browse_preferences_v1')
+  assert.equal(sourceBrowseStore['sourceBrowse.hideInLibrary'], false)
+  assert.equal(sourceBrowseStore['sourceBrowse.autoHealthEnabled'], false)
+  assert.equal(sourceBrowseStore['sourceBrowse.autoHealthIntervalMinutes'], 30)
   const languageStore = stores.get('koma_app_preferences_v1')
   const languageBefore = languageStore['app.language']
   await backup.importApplicationSettings(destination, { schemaVersion: 1,
