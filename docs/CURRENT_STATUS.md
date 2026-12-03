@@ -123,6 +123,35 @@
       ]
     },
     {
+      "id": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
+      "number": 428,
+      "title": "作品详情更多菜单打开后自行关闭",
+      "kind": "open",
+      "progressPhase": "needs_work",
+      "owner": "Koma 详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-03",
+      "reportedAtSource": "用户转述有人点开作品页菜单后自行退出，用户本人未复现。原始报告精确时间未提供。",
+      "status": "197 复现加载中菜单移位，未复现自退",
+      "result": "201 的既有 Komiic 实机布局显示，同一路由的更多按钮在作品与章节加载完成前后拥有相同组件标识和位置，但节点由 2721 换成 2757，原 2721 被用作左侧网页按钮。当前代码实际计算的标题栏配置也会从仅更多切成网页、分享、更多。系统菜单在打开时使用该按钮当时的原生节点。详情路由隐藏另有显式关闭逻辑。尚未捕获菜单真正自动关闭的同一时序。 197 当前 1.7.3 从书架打开《坐擁星球》，更多菜单打开、等待期间保留九项菜单、返回只收菜单、重开与再次关闭均正常；该样本的更多按钮未换绑，未复现用户异常。恢复原 10 秒超时和休眠并释放租约。 197 用 1.7.3 从 Komiic 打开《劍姬神聖譚》，目录就绪前点更多。菜单项节点 4298 在加载完成前后都在，左缘从 623 px 移到 311 px，随旧按钮向左移动 312 px。另测《午夜心旋律》打开后菜单同样保留。实际复现菜单移位，未复现自动关闭。已恢复 10 秒超时和休眠并释租。",
+      "remaining": "确认报障时菜单消失、详情返回或进程退出三者之一，并关联到当时的标题栏变更、详情可见性或原生失败。",
+      "relatedItems": [
+        "WIDE_STACKED_SUBMENU_POSITION"
+      ],
+      "evidence": [
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/result.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-early/view.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-settled/view.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/result.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/menu-hold/view.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/restored/run-metadata.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/titlebar-anchor-201.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/titlebar-timing.json"
+      ],
+      "registeredAt": "2026-12-03T16:21:07+08:00",
+      "updatedAt": "2026-12-03T16:35:44+08:00"
+    },
+    {
       "id": "SOURCE_CATALOG_HEADER_ACTIONS",
       "number": 426,
       "title": "浏览页标题栏按已安装书源收拢入口",
@@ -15674,6 +15703,32 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "detail-more-197-first-load-20261203",
+      "at": "2026-12-03T16:35:44+08:00",
+      "itemId": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
+      "kind": "validation",
+      "title": "197 抓到在线作品就绪时菜单既开又移位",
+      "detail": "197 用 1.7.3 从 Komiic 打开《劍姬神聖譚》，目录就绪前点更多。菜单项节点 4298 在加载完成前后都在，左缘从 623 px 移到 311 px，随旧按钮向左移动 312 px。另测《午夜心旋律》打开后菜单同样保留。实际复现菜单移位，未复现自动关闭。已恢复 10 秒超时和休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/result.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-early/view.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-settled/view.json"
+      ]
+    },
+    {
+      "id": "detail-more-197-stable-20261203",
+      "at": "2026-12-03T16:25:24+08:00",
+      "itemId": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
+      "kind": "validation",
+      "title": "197 核对菜单打开、返回和重开",
+      "detail": "197 当前 1.7.3 从书架打开《坐擁星球》，更多菜单打开、等待期间保留九项菜单、返回只收菜单、重开与再次关闭均正常；该样本的更多按钮未换绑，未复现用户异常。恢复原 10 秒超时和休眠并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/result.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/menu-hold/view.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-082334-bc0a0243/restored/run-metadata.json"
+      ]
+    },
+    {
       "id": "download-cancel-in-flight-197-20261203",
       "at": "2026-12-03T16:23:25+08:00",
       "itemId": "DOWNLOAD_CANCEL_IN_FLIGHT_IMAGE",
@@ -15693,6 +15748,18 @@
         ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/fixed-fast-manager-after/layout.json",
         ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/cold-downloads/layout.json",
         ".hvigor/outputs/download-cancel-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080814-63e14be6/device-restored/run-metadata.json"
+      ]
+    },
+    {
+      "id": "detail-more-anchor-201-diagnosis-20261203",
+      "at": "2026-12-03T16:21:07+08:00",
+      "itemId": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
+      "kind": "checkpoint",
+      "title": "核对作品加载时的更多按钮换绑",
+      "detail": "同一 Komiic 详情加载中仅有更多按钮。就绪后网页和分享占前两位，原按钮节点挪到左侧。原生菜单打开时使用实际节点标识。该证据未覆盖换绑当下的菜单可见性。",
+      "evidence": [
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/titlebar-anchor-201.json",
+        ".hvigor/outputs/detail-menu-auto-dismiss-20261203/titlebar-timing.json"
       ]
     },
     {
