@@ -29,11 +29,24 @@
 
 ## Screenshots
 
+### Light mode
+
 | Library | Manga details | Reader |
 | :---: | :---: | :---: |
 | ![Library](docs/screenshots/library.png) | ![Manga details](docs/screenshots/manga-detail.png) | ![Reader](docs/screenshots/reader.png) |
 | **Browse** | **Sources** | **Settings** |
 | ![Browse](docs/screenshots/browse.png) | ![Sources](docs/screenshots/source-manager.png) | ![Settings](docs/screenshots/settings.png) |
+
+<details>
+<summary>Dark mode</summary>
+
+| Library | Manga details | Reader |
+| :---: | :---: | :---: |
+| ![Dark library](docs/screenshots/dark/library.png) | ![Dark manga details](docs/screenshots/dark/manga-detail.png) | ![Dark reader](docs/screenshots/dark/reader.png) |
+| **Browse** | **Sources** | **Settings** |
+| ![Dark browse](docs/screenshots/dark/browse.png) | ![Dark source manager](docs/screenshots/dark/source-manager.png) | ![Dark settings](docs/screenshots/dark/settings.png) |
+
+</details>
 
 ## Installation
 

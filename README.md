@@ -29,11 +29,24 @@
 
 ## 截图
 
+### 浅色模式
+
 | 书架 | 漫画详情 | 阅读器 |
 | :---: | :---: | :---: |
 | ![书架](docs/screenshots/library.png) | ![漫画详情](docs/screenshots/manga-detail.png) | ![阅读器](docs/screenshots/reader.png) |
 | **浏览** | **书源管理** | **设置** |
 | ![浏览](docs/screenshots/browse.png) | ![书源管理](docs/screenshots/source-manager.png) | ![设置](docs/screenshots/settings.png) |
+
+<details>
+<summary>深色模式</summary>
+
+| 书架 | 漫画详情 | 阅读器 |
+| :---: | :---: | :---: |
+| ![深色书架](docs/screenshots/dark/library.png) | ![深色漫画详情](docs/screenshots/dark/manga-detail.png) | ![深色阅读器](docs/screenshots/dark/reader.png) |
+| **浏览** | **书源管理** | **设置** |
+| ![深色浏览](docs/screenshots/dark/browse.png) | ![深色书源管理](docs/screenshots/dark/source-manager.png) | ![深色设置](docs/screenshots/dark/settings.png) |
+
+</details>
 
 ## 安装
 
