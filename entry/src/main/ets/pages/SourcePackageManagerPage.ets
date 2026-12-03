@@ -2633,6 +2633,7 @@ export struct SourcePackageManagerPage {
     ConciseListRow({
       title: this.indexDisplayName(params.entry),
       description: params.showDescription ? this.packageListDescription(params.entry) : '',
+      fullWidthSourceSummary: params.showDescription === true,
       subtitle: this.indexVersionText(params.entry) + (sourceLanguageName(params.entry.lang).length > 0 ? ' · ' + sourceLanguageName(params.entry.lang) : ''),
       subtitleMaxLines: 1,
       selectionChecked: this.chrome.selecting ? this.chrome.selectedSourceIds.has(params.entry.id) : undefined,

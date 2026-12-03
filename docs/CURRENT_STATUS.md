@@ -1004,9 +1004,9 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户提出浏览列表和书源管理增加最多三行简介的详细样式，随后确认从两处筛选面板切换。",
-      "updatedAt": "2026-12-02T18:41:38+08:00",
-      "status": "默认详细，两页切换及双栏布局已在 197 验证",
-      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。 197 对照订阅更新列表，爱看漫同为 0.1.5 → 0.1.6，更新卡片从旧的安装版简介切换为订阅中的 0.1.6 简介。后续 e7efb89a 的全宽简介接入浏览、已安装和可更新卡片，可安装仍按 b79e273a 的标题列布局显示简介。",
+      "updatedAt": "2026-12-03T22:42:36+08:00",
+      "status": "197 已复测可安装简介通栏及已安装状态间距",
+      "result": "两个筛选面板顶部均可切换列表样式。未保存样式时默认详细，已保存的选项继续生效。详细在原有信息下方加最多三行本地化书源简介，空简介沿用原行高。197 从浏览切到详细，已安装与可安装同步显示简介；在管理切回简洁，浏览也恢复简洁。详细样式重启仍保留。横屏已核宽窄简介的双栏标题对齐、语言组收展以及滚动到列表中段切换后当前书源仍可见。竖屏已核详细行可长按进入多选。默认值调整已通过状态回放和签名构建。 197 对照订阅更新列表，爱看漫同为 0.1.5 → 0.1.6，更新卡片从旧的安装版简介切换为订阅中的 0.1.6 简介。后续 e7efb89a 的全宽简介接入浏览、已安装和可更新卡片，当时可安装仍按 b79e273a 的标题列布局显示简介。本次可安装详细卡片也改用通栏，197 上互联网档案馆简介可用宽度从 721 增至 1026 像素，点简介仍能打开并返回。已安装的 Comic Fury（英文）状态文字到箭头的间隔从 71 缩到 32 像素，箭头位置一致，点按箭头正常进入资料。",
       "relatedItems": ["SOURCE_CATALOG_NAME_SEARCH", "BROWSE_SOURCE_PIN"],
       "evidence": [
         ".hvigor/outputs/source-update-description-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-manager/baseline-live-check/checked.png",
@@ -1017,7 +1017,9 @@
         ".hvigor/outputs/source-catalog-list-style-20261202/build-default-detailed.log",
         ".hvigor/outputs/source-catalog-list-style-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-catalog-list-style/browse-detailed/detailed.png",
         ".hvigor/outputs/source-catalog-list-style-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/source-catalog-list-style/to-wide/wide.png",
-        ".hvigor/outputs/source-catalog-list-style-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-catalog-list-style/persist-style/relaunch.json"
+        ".hvigor/outputs/source-catalog-list-style-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-catalog-list-style/persist-style/relaunch.json",
+        ".hvigor/outputs/source-manager-card-alignment-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-144041-334b434b/available/view.png",
+        ".hvigor/outputs/source-manager-card-alignment-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-144041-334b434b/installed-0/view.png"
       ]
     },
     {
@@ -15819,6 +15821,18 @@
         ".hvigor/outputs/download-section-disclosure-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-152000-d585359c/downloaded-and-work/KomaDownloads-20261203-152000-d585359c-downloaded-and-work.mp4",
         ".hvigor/outputs/download-section-disclosure-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/20261203-152000-d585359c/result.json",
         ".hvigor/outputs/download-section-disclosure-20261203/downloads-half-speed.gif"
+      ]
+    },
+    {
+      "id": "source-manager-card-layout-aligned-197-20261203",
+      "at": "2026-12-03T22:42:36+08:00",
+      "itemId": "SOURCE_CATALOG_LIST_STYLE",
+      "kind": "verification",
+      "title": "197 复测可安装简介通栏和已启用文字间距",
+      "detail": "同机 1.7.3（34）对照。互联网档案馆简介通栏，安装按钮位于标题区。Comic Fury（英文）的状态文字向右收紧，点按原箭头及可安装简介均能打开资料并返回。设备保留候选包，恢复 10 秒超时和休眠后释租。",
+      "evidence": [
+        ".hvigor/outputs/source-manager-card-alignment-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-143920-e510a497/result.json",
+        ".hvigor/outputs/source-manager-card-alignment-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-144041-334b434b/result.json"
       ]
     },
     {

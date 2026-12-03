@@ -53,6 +53,8 @@ const CONCISE_COUNTER_BUTTON_HEIGHT: number = 30
 const CONCISE_LEADING_ICON_SIZE: number = 30
 const CONCISE_LEADING_ICON_RADIUS: number = 7
 const CONCISE_WRAPPED_TITLE_MAX_LINES: number = 2147483647
+const SOURCE_SUMMARY_CHEVRON_SIZE: number = 24
+const SOURCE_SUMMARY_CHEVRON_SLOT: number = 40
 
 @ComponentV2
 export struct ConciseListRow {
@@ -280,6 +282,19 @@ export struct ConciseListRow {
   }
 
   @Builder
+  private SourceSummaryChevron(width: number) {
+    Stack() {
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(SOURCE_SUMMARY_CHEVRON_SIZE)
+        .fontColor([$r('sys.color.font_primary')])
+    }
+    .width(width)
+    .height(SOURCE_SUMMARY_CHEVRON_SLOT)
+    .hitTestBehavior(HitTestMode.None)
+    .accessibilityLevel('no')
+  }
+
+  @Builder
   private FullWidthSourceSummary() {
     Column() {
       Row({ space: ThemeConstants.SPACE_SM }) {
@@ -293,6 +308,14 @@ export struct ConciseListRow {
             this.SelectionSuffix()
           } else if (this.actionButtonProgress !== undefined && this.actionButtonText !== '') {
             this.ActionProgressSuffix(true)
+          } else if (this.trailingText && this.showChevron && this.trailingIcon === undefined) {
+            Row({ space: ThemeConstants.SPACE_XS }) {
+              Text(this.trailingText)
+                .attributeModifier(this.trailingTextModifier())
+              this.SourceSummaryChevron(SOURCE_SUMMARY_CHEVRON_SIZE)
+            }
+            // Keep the arrow centered at its old position; give the space to its left back to the label.
+            .padding({ right: (SOURCE_SUMMARY_CHEVRON_SLOT - SOURCE_SUMMARY_CHEVRON_SIZE) / 2 })
           } else {
             if (this.trailingText) {
               Text(this.trailingText)
@@ -312,15 +335,7 @@ export struct ConciseListRow {
               .onClick((): void => { if (this.isEnabled) this.trailingIconAction?.() })
             }
             if (this.showChevron) {
-              Stack() {
-                SymbolGlyph($r('sys.symbol.chevron_right'))
-                  .fontSize(24)
-                  .fontColor([$r('sys.color.font_primary')])
-              }
-              .width(40)
-              .height(40)
-              .hitTestBehavior(HitTestMode.None)
-              .accessibilityLevel('no')
+              this.SourceSummaryChevron(SOURCE_SUMMARY_CHEVRON_SLOT)
             }
           }
         }
