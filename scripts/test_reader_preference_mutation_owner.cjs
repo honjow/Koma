@@ -13,6 +13,10 @@ function evaluate(file, deps) {
 }
 const activity = evaluate('entry/src/main/ets/model/BackupRestoreActivity.ets',{}).BackupRestoreActivity;
 const display = evaluate('entry/src/main/ets/model/ReaderDisplaySettings.ets',{});
+const modeState = evaluate('entry/src/main/ets/state/ReaderModeState.ets', {
+ '../model/ReaderDisplaySettings':display, '@kit.ArkUI':{},
+ '../model/ReaderWebtoonSettings':evaluate(model+'ReaderWebtoonSettings.ets',{})
+});
 const arkdata = {preferences:{async getPreferences(context){
   let row=data.get(context.filesDir);if(!row){row=new Map();data.set(context.filesDir,row)}
   return {async has(k){return row.has(k)}, async get(k,d){return row.has(k)?row.get(k):d}, async getAll(){return Object.fromEntries(row)}};
@@ -42,11 +46,28 @@ const mod = evaluate('entry/src/main/ets/model/ReaderPreferencesStore.ets',{
  './ReaderPreferenceColumns': readerColumns,
  './ReaderWebtoonSettings': evaluate(model+'ReaderWebtoonSettings.ets',{}),
  '../i18n/AppStrings':{AppStrings:{get:s=>s}},'./ComicModels':{ReadingDirection},
- '../state/ReaderModeState':{READER_SUPER_RESOLUTION_AUTO_INPUT:-1,ReaderModeSnapshot:class{constructor(...a){this.args=a}},ReaderModeStateBridge:{publish:v=>published.push(v),snapshot:columnMode=>({...mod.DEFAULT_READER_PREFERENCES,columnMode})}},
+ '../state/ReaderModeState':{...modeState,ReaderModeSnapshot:class{constructor(...a){this.args=a}},ReaderModeStateBridge:{publish:v=>published.push(v),snapshot:columnMode=>({...mod.DEFAULT_READER_PREFERENCES,columnMode})}},
  '../state/AppearanceState':{connectAppearanceState:()=>appearance}
 });
 const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreferencesStore(ctx), other=new mod.ReaderPreferencesStore(ctx);
 (async()=>{
+ const native = evaluate(model+'ReaderNativeSuperResolution.ets', {'libreader_enhancement.so':{}});
+ const catalog = evaluate(model+'ReaderSuperResolutionModelRegistry.ets', {
+  '../state/ReaderModeState':modeState, './ReaderNativeSuperResolution':native
+ }).ReaderSuperResolutionModelRegistry;
+ const ids = catalog.all().map(def => def.id);
+ const models = modeState.ReaderSuperResolutionModel;
+ assert.deepEqual(new Set(ids), new Set(Object.values(models).filter(id => id !== models.NONE)));
+ for (const def of catalog.all()) {
+  assert.equal(mod.normalizeReaderSuperResolutionModel(def.id), def.id);
+  assert.ok(def.title || def.titleStringKey);
+ }
+ assert.equal(mod.normalizeReaderSuperResolutionModel('unknown-model'), models.NONE);
+ const mixed = [models.QUICKSRNET_MEDIUM_2X, models.WAIFU2X_FAST_NOISE2];
+ assert.deepEqual(ids.filter(id => mixed.includes(id)), mixed.slice().reverse());
+ assert.equal(catalog.preferredInstalled(mixed), models.QUICKSRNET_MEDIUM_2X);
+ assert.equal(catalog.preferredInstalled([]), models.NONE);
+ assert.equal(catalog.preferredInstalled([], models.WAIFU2X_ART_NOISE0_2X), models.WAIFU2X_ART_NOISE0_2X);
  for (const mode of [null, 'auto_page']) {
   const legacy = await rdb.relationalStore.getRdbStore({ filesDir: '/owned-memory/v6/' + mode }, {});
   await legacy.execute('CREATE TABLE reader_preferences (id INTEGER PRIMARY KEY, page_mode TEXT, reading_direction TEXT, ' +

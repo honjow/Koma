@@ -2,7 +2,7 @@ import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 // Ported from NextE ReaderSuperResolutionModelsPage: file management is separate from selection.
 import { common } from '@kit.AbilityKit'
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
-import { ReaderSuperResolutionModelDefinition } from '../model/ReaderSuperResolutionModelRegistry'
+import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { ReaderPreferences, DEFAULT_READER_PREFERENCES, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
@@ -10,16 +10,6 @@ import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
-
-// Match both the legacy camel-case IDs and the newer release asset IDs.
-// This order is for file management only. Reader selection keeps its own fallback order.
-const MODEL_FAMILIES: string[] = ['system', 'waifu2x', 'quicksrnet', 'realcugan', 'realesrgan', 'mangajanai', 'espcn']
-
-function modelFamilyOrder(model: string): number {
-  const id: string = model.toLowerCase()
-  const index: number = MODEL_FAMILIES.findIndex((family: string): boolean => id.startsWith(family))
-  return index >= 0 ? index : MODEL_FAMILIES.length
-}
 
 @ObservedV2
 class ReaderSuperResolutionModelFileState {
@@ -46,10 +36,9 @@ export struct ReaderSuperResolutionModelsContent {
   private lifetime: number = 0
   @Local modelStates: ReaderSuperResolutionModelFileState[] = []
   @Computed
-  get modelsByFamily(): ReaderSuperResolutionModelFileState[] {
-    return this.modelStates.slice().sort((left: ReaderSuperResolutionModelFileState,
-      right: ReaderSuperResolutionModelFileState): number =>
-      modelFamilyOrder(left.definition.id) - modelFamilyOrder(right.definition.id))
+  get visibleModels(): ReaderSuperResolutionModelFileState[] {
+    return this.modelStates.filter((state: ReaderSuperResolutionModelFileState): boolean =>
+      state.definition.userAvailable || state.installed)
   }
   private scroller: Scroller = new Scroller()
 
@@ -58,15 +47,16 @@ export struct ReaderSuperResolutionModelsContent {
     this.lifetime += 1
     if (this.modelStates.length === 0) {
       const definitions: ReaderSuperResolutionModelDefinition[] =
-        ReaderSuperResolutionModelService.userAvailableDefinitions()
+        ReaderSuperResolutionModelService.definitions()
       const states: ReaderSuperResolutionModelFileState[] = []
       for (let i: number = 0; i < definitions.length; i++) {
-        states.push(new ReaderSuperResolutionModelFileState(definitions[i]))
+        if (definitions[i].userAvailable || definitions[i].legacyAvailableWhenInstalled) {
+          states.push(new ReaderSuperResolutionModelFileState(definitions[i]))
+        }
       }
       this.modelStates = states
     }
     this.refreshInstallState()
-    this.appendInstalledLegacyModels()
   }
 
   aboutToDisappear(): void { this.active = false; this.lifetime += 1 }
@@ -87,6 +77,11 @@ export struct ReaderSuperResolutionModelsContent {
         this.context(),
         state.definition.id,
       )
+      if (!this.active || lifetime !== this.lifetime) return
+      if (!installed && !state.definition.userAvailable) {
+        state.installed = false
+        continue
+      }
       const remainingDownloadBytes: number =
         await ReaderSuperResolutionModelService.remainingDownloadBytes(
           this.context(),
@@ -96,47 +91,6 @@ export struct ReaderSuperResolutionModelsContent {
       state.installed = installed
       state.remainingDownloadBytes = remainingDownloadBytes
     }
-  }
-
-  private async appendInstalledLegacyModels(): Promise<void> {
-    const lifetime: number = this.lifetime
-    const definitions: ReaderSuperResolutionModelDefinition[] =
-      ReaderSuperResolutionModelService.definitions()
-    const states: ReaderSuperResolutionModelFileState[] = this.modelStates.slice()
-    let changed: boolean = false
-    for (let i: number = 0; i < definitions.length; i++) {
-      const definition: ReaderSuperResolutionModelDefinition = definitions[i]
-      if (!definition.legacyAvailableWhenInstalled ||
-        this.hasModelState(definition.id)) {
-        continue
-      }
-      const installed: boolean = await ReaderSuperResolutionModelService.isInstalled(
-        this.context(),
-        definition.id,
-      )
-      if (!this.active || lifetime !== this.lifetime) return
-      if (!installed) {
-        continue
-      }
-      const state: ReaderSuperResolutionModelFileState =
-        new ReaderSuperResolutionModelFileState(definition)
-      state.installed = true
-      state.remainingDownloadBytes = 0
-      states.push(state)
-      changed = true
-    }
-    if (changed) {
-      this.modelStates = states
-    }
-  }
-
-  private hasModelState(model: string): boolean {
-    for (let i: number = 0; i < this.modelStates.length; i++) {
-      if (this.modelStates[i].definition.id === model) {
-        return true
-      }
-    }
-    return false
   }
 
   private modelTitle(model: string): string { return readerSuperResolutionModelLabel(model) }
@@ -224,24 +178,10 @@ export struct ReaderSuperResolutionModelsContent {
     state.installed = false
     state.remainingDownloadBytes = state.definition.downloadBytes()
     if (!this.manageFilesOnly && this.preferences.superResolutionModel === state.definition.id) {
-      let replacement: string = ReaderSuperResolutionModel.NONE
-      for (let i: number = 0; i < this.modelStates.length; i++) {
-        if (this.modelStates[i].installed &&
-          this.modelStates[i].definition.userAvailable) {
-          replacement = this.modelStates[i].definition.id
-          break
-        }
-      }
-      this.selectModel(replacement)
-    }
-    if (!state.definition.userAvailable) {
-      const visibleStates: ReaderSuperResolutionModelFileState[] = []
-      for (let i: number = 0; i < this.modelStates.length; i++) {
-        if (this.modelStates[i].definition.id !== state.definition.id) {
-          visibleStates.push(this.modelStates[i])
-        }
-      }
-      this.modelStates = visibleStates
+      const installed = this.modelStates.filter((item: ReaderSuperResolutionModelFileState): boolean =>
+        item.installed && item.definition.userAvailable).map((item: ReaderSuperResolutionModelFileState): string =>
+        item.definition.id)
+      this.selectModel(ReaderSuperResolutionModelRegistry.preferredInstalled(installed))
     }
     this.notifyModelsChanged()
     this.toast($r('app.string.settings_reader_super_resolution_model_deleted'))
@@ -316,10 +256,10 @@ export struct ReaderSuperResolutionModelsContent {
       Column({ space: ThemeConstants.SPACE_SM }) {
         GroupedListSection({ inModal: this.inModal }) {
           ForEach(
-            this.modelsByFamily,
+            this.visibleModels,
             (state: ReaderSuperResolutionModelFileState, index: number) => {
               this.ModelRow(state)
-              if (index < this.modelsByFamily.length - 1) {
+              if (index < this.visibleModels.length - 1) {
                 ListDivider()
               }
             },

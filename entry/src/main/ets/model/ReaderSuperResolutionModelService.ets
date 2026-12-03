@@ -123,19 +123,6 @@ export class ReaderSuperResolutionModelService {
     return available
   }
 
-  static userAvailableDefinitions(): ReaderSuperResolutionModelDefinition[] {
-    const definitions: ReaderSuperResolutionModelDefinition[] =
-      ReaderSuperResolutionModelRegistry.userAvailable()
-    const available: ReaderSuperResolutionModelDefinition[] = []
-    for (let i: number = 0; i < definitions.length; i++) {
-      if (!definitions[i].systemModel ||
-        ReaderSuperResolutionModelService.systemSuperResolutionSupported()) {
-        available.push(definitions[i])
-      }
-    }
-    return available
-  }
-
   static modelBytes(model: string): number {
     const definition: ReaderSuperResolutionModelDefinition | null =
       ReaderSuperResolutionModelRegistry.find(model)
@@ -186,7 +173,8 @@ export class ReaderSuperResolutionModelService {
   static async installedModels(context: common.UIAbilityContext): Promise<string[]> {
     const installed: string[] = []
     const definitions: ReaderSuperResolutionModelDefinition[] =
-      ReaderSuperResolutionModelService.userAvailableDefinitions()
+      ReaderSuperResolutionModelService.definitions().filter((definition: ReaderSuperResolutionModelDefinition): boolean =>
+        definition.userAvailable)
     for (let i: number = 0; i < definitions.length; i++) {
       if (await ReaderSuperResolutionModelService.isInstalled(context, definitions[i].id)) {
         installed.push(definitions[i].id)

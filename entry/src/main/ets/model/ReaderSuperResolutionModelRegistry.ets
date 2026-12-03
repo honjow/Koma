@@ -12,6 +12,10 @@ export enum ReaderSuperResolutionInstallStrategy {
 /** Immutable runtime and download contract for one selectable local model. */
 export class ReaderSuperResolutionModelDefinition {
   id: string = ''
+  title: string = ''
+  titleStringKey: string = ''
+  // Historical choice when the saved model disappears. Independent of the catalog's display order.
+  fallbackPriority: number = Number.MAX_SAFE_INTEGER
   directoryName: string = ''
   paramFileName: string = ''
   modelFileName: string = ''
@@ -82,6 +86,8 @@ function systemDefinition(): ReaderSuperResolutionModelDefinition {
   definition.usageScopeStringKey = 'settings_reader_super_resolution_scope_system'
   definition.performanceStringKey = 'settings_reader_super_resolution_performance_system'
   definition.detailsStringKey = 'settings_reader_super_resolution_details_system'
+  definition.titleStringKey = 'settings_reader_super_resolution_system'
+  definition.fallbackPriority = 0
   return definition
 }
 
@@ -113,6 +119,8 @@ function quickSrNetMediumDefinition(): ReaderSuperResolutionModelDefinition {
   definition.usageScopeStringKey = 'settings_reader_super_resolution_scope_comics_illustrations'
   definition.performanceStringKey = 'settings_reader_super_resolution_quicksrnet_speed'
   definition.detailsStringKey = 'settings_reader_super_resolution_quicksrnet_details'
+  definition.title = 'QuickSRNet Medium 2×'
+  definition.fallbackPriority = 4
   return definition
 }
 
@@ -156,6 +164,8 @@ function espcnDefinition(): ReaderSuperResolutionModelDefinition {
   definition.performanceStringKey =
     'settings_reader_super_resolution_performance_around_one_second'
   definition.detailsStringKey = 'settings_reader_super_resolution_details_espcn'
+  definition.titleStringKey = 'settings_reader_super_resolution_espcn_2x'
+  definition.fallbackPriority = 1
   return definition
 }
 
@@ -238,6 +248,8 @@ function waifu2xPhotoDefinition(): ReaderSuperResolutionModelDefinition {
   ]
   definition.initialDownloadBytes = 2217823
   definition.pipelineVersion += '|nnrt-fp16-v1'
+  definition.titleStringKey = 'settings_reader_super_resolution_waifu2x_photo_noise0_2x'
+  definition.fallbackPriority = 2
   return definition
 }
 
@@ -265,6 +277,8 @@ function waifu2xArtDefinition(): ReaderSuperResolutionModelDefinition {
   ]
   definition.initialDownloadBytes = 2217823
   definition.pipelineVersion += '|nnrt-fp16-v1'
+  definition.titleStringKey = 'settings_reader_super_resolution_waifu2x_art_noise0_2x'
+  definition.fallbackPriority = 3
   return definition
 }
 
@@ -296,6 +310,8 @@ function waifu2xCunetDefinition(): ReaderSuperResolutionModelDefinition {
   definition.pipelineVersion += '|nnrt-fp16-self-test-v1'
   definition.userAvailable = false
   definition.legacyAvailableWhenInstalled = true
+  definition.titleStringKey = 'settings_reader_super_resolution_waifu2x_cunet_noise0_2x'
+  definition.fallbackPriority = 13
   return definition
 }
 
@@ -346,6 +362,8 @@ function realCuganDefinition(): ReaderSuperResolutionModelDefinition {
   definition.detailsStringKey = 'settings_reader_super_resolution_details_realcugan'
   definition.userAvailable = false
   definition.legacyAvailableWhenInstalled = true
+  definition.titleStringKey = 'settings_reader_super_resolution_realcugan_se_2x_conservative'
+  definition.fallbackPriority = 14
   return definition
 }
 
@@ -385,6 +403,8 @@ function realEsrganAnimeDefinition(): ReaderSuperResolutionModelDefinition {
   definition.detailsStringKey = 'settings_reader_super_resolution_details_animevideov3'
   definition.userAvailable = false
   definition.legacyAvailableWhenInstalled = true
+  definition.titleStringKey = 'settings_reader_super_resolution_realesrgan_animevideov3_2x'
+  definition.fallbackPriority = 12
   return definition
 }
 
@@ -420,6 +440,8 @@ function realEsrganPhotoDefinition(): ReaderSuperResolutionModelDefinition {
   definition.performanceStringKey =
     'settings_reader_super_resolution_performance_device_dependent'
   definition.detailsStringKey = 'settings_reader_super_resolution_details_realesrgan_x2plus'
+  definition.titleStringKey = 'settings_reader_super_resolution_realesrgan_x2plus'
+  definition.fallbackPriority = 15
   return definition
 }
 
@@ -437,10 +459,13 @@ class ReaderAssetDigest {
 
 function readerComparisonDefinition(
   id: ReaderSuperResolutionModel, kind: ReaderNativeModelKind, details: string,
+  title: string, fallbackPriority: number,
   accelerator: ReaderAssetDigest, param?: ReaderAssetDigest, weights?: ReaderAssetDigest,
 ): ReaderSuperResolutionModelDefinition {
   const d = new ReaderSuperResolutionModelDefinition()
   d.id = id
+  d.title = title
+  d.fallbackPriority = fallbackPriority
   d.directoryName = id + '-v1'
   d.pipelineVersion = id + '|' + accelerator.sha256
   d.nativeModelKind = kind
@@ -472,62 +497,70 @@ function readerComparisonDefinition(
   return d
 }
 
+// All model lists preserve this order and filter it for availability at each entry point.
 const MODEL_DEFINITIONS: ReaderSuperResolutionModelDefinition[] = [
   systemDefinition(),
-  espcnDefinition(),
   waifu2xPhotoDefinition(),
   waifu2xArtDefinition(),
-  quickSrNetMediumDefinition(),
   readerComparisonDefinition(ReaderSuperResolutionModel.WAIFU2X_FAST_NOISE2, ReaderNativeModelKind.WAIFU2X, 'fast',
+    'waifu2x Fast (upconv7) 2×', 5,
     new ReaderAssetDigest(1110528, '08b000825a6fd2184f7ea728651d74bb3c0ef33fed9335760a2e5ad0a32d043c'),
     new ReaderAssetDigest(1047, '413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6'),
     new ReaderAssetDigest(1106248, '435f9082425c4520d3586757411ac409b1d67e428ed37ec571feb06f823e245e'),
   ),
   readerComparisonDefinition(ReaderSuperResolutionModel.WAIFU2X_CUNET_NOISE2, ReaderNativeModelKind.WAIFU2X_CUNET_NOISE2, 'cunet2',
+    'waifu2x CUNet (noise2) 2×', 6,
     new ReaderAssetDigest(2595776, '1a65b10e6d493bc5842d36cfc2e8505d5eb0ffa7e3ff3d8de80f36fbf8c39e36'),
     new ReaderAssetDigest(7249, 'ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a'),
     new ReaderAssetDigest(2776400, '5c836e6ae022636cdd5590fbb66dbca2a5fc20bbf8e628884c3612ef72d51858'),
   ),
+  waifu2xCunetDefinition(),
+  quickSrNetMediumDefinition(),
   readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_SE, ReaderNativeModelKind.REAL_CUGAN, 'cugan_se',
+    'Real-CUGAN SE 2×', 7,
     new ReaderAssetDigest(2595776, '773f1885ff59d3b17ce0fd3220136fe541dd79285731f257f6ac914f02487659'),
     new ReaderAssetDigest(4761, '4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84'),
     new ReaderAssetDigest(2573648, '7f135a712830b16678cb8247b9517308c5f3858fca9b10e1c3ad5ef6e261de0c'),
   ),
   readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_PRO, ReaderNativeModelKind.REAL_CUGAN, 'cugan_pro',
+    'Real-CUGAN Pro 2×', 8,
     new ReaderAssetDigest(2595776, 'fe8dcdcae367237ec410831ef852eb6715c8b48a25b7dcca79090889c6134cd5'),
     new ReaderAssetDigest(4765, '0ce323af8f840a68f7d43df195cb413184583f8ee3c43a3c1fdcb1c7b7f56821'),
     new ReaderAssetDigest(2573648, 'd99abb3266d08b04aadd6008b8855eee06b78055f202c7b93fbf34ab8365cbc9'),
   ),
   readerComparisonDefinition(ReaderSuperResolutionModel.REAL_CUGAN_NOSE, ReaderNativeModelKind.REAL_CUGAN, 'cugan_nose',
+    'Real-CUGAN Nose 2×', 9,
     new ReaderAssetDigest(2595776, '27179e6ed81767161acf14edf85ba64f055a078f240419c63be7a90b43402154'),
     new ReaderAssetDigest(3309, 'c370b70321d45301b9c682121130ad167b3dd1bc8e122c1d77c7ac44f1943708'),
     new ReaderAssetDigest(2551408, '2b6f4db8fdc04336ac68ba954b4cd3b280beb5e7b6b0bcd97f769accc512cf4a'),
   ),
+  realCuganDefinition(),
+  realEsrganPhotoDefinition(),
+  realEsrganAnimeDefinition(),
   readerComparisonDefinition(ReaderSuperResolutionModel.MANGAJANAI_12, ReaderNativeModelKind.MANGAJANAI_12, 'mangajanai12',
+    'MangaJaNai 12 RRDB 2×', 10,
     new ReaderAssetDigest(17826248, '8f8f1e239e796f88096cbd03bae1aa530aeac644c29228013da6e76a30600950'),
   ),
   readerComparisonDefinition(ReaderSuperResolutionModel.MANGAJANAI_8, ReaderNativeModelKind.MANGAJANAI_12, 'mangajanai8',
+    'MangaJaNai 8 RRDB 2×', 11,
     new ReaderAssetDigest(33735064, '05e71dcc82a2523c6789c0c4ab5c2fca3e5b286da939b5815e6420fdfc077971'),
   ),
-  realEsrganAnimeDefinition(),
-  waifu2xCunetDefinition(),
-  realCuganDefinition(),
-  realEsrganPhotoDefinition(),
+  espcnDefinition(),
 ]
 
 export class ReaderSuperResolutionModelRegistry {
   static all(): ReaderSuperResolutionModelDefinition[] {
-    return MODEL_DEFINITIONS
+    return MODEL_DEFINITIONS.slice()
   }
 
-  static userAvailable(): ReaderSuperResolutionModelDefinition[] {
-    const definitions: ReaderSuperResolutionModelDefinition[] = []
-    for (let i: number = 0; i < MODEL_DEFINITIONS.length; i++) {
-      if (MODEL_DEFINITIONS[i].userAvailable) {
-        definitions.push(MODEL_DEFINITIONS[i])
+  static preferredInstalled(ids: string[], fallback: string = ReaderSuperResolutionModel.NONE): string {
+    let preferred: ReaderSuperResolutionModelDefinition | null = null
+    for (const definition of MODEL_DEFINITIONS) {
+      if (ids.includes(definition.id) && (preferred === null || definition.fallbackPriority < preferred.fallbackPriority)) {
+        preferred = definition
       }
     }
-    return definitions
+    return preferred?.id ?? fallback
   }
 
   static find(model: string): ReaderSuperResolutionModelDefinition | null {

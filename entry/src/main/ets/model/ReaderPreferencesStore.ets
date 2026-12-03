@@ -8,7 +8,7 @@ import { openUserDataDatabase } from './UserDataDatabase'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { AppStrings } from '../i18n/AppStrings'
 import { ReaderSeriesFormat, ReadingDirection } from './ComicModels'
-import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
+import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel, ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode } from './ReaderPreferenceColumns'
 
@@ -193,13 +193,11 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   readerImplementation: 'shared',
 }
 
-/** Preserve NextE model identities; availability is owned by the model registry. */
+const READER_MODEL_IDS: Set<string> = new Set<string>(Object.values(ReaderSuperResolutionModel))
+
+/** Accept stored IDs independently of this device’s installed models. */
 export function normalizeReaderSuperResolutionModel(value: string): string {
-  const models: string[] = ['systemCoreVision', 'quickSrNetMedium2x', 'espcn2x', 'waifu2xPhotoNoise0_2x', 'waifu2xArtNoise0_2x',
-    'waifu2xCunetNoise0_2x', 'realCuganSe2xConservative', 'realEsrganX2plus', 'realEsrganAnimeVideoV3_2x',
-    'waifu2x-fast-upconv7-noise2', 'waifu2x-cunet-noise2', 'realcugan-se-no-denoise',
-    'realcugan-pro-no-denoise', 'realcugan-nose-no-denoise', 'mangajanai-12-176x240', 'mangajanai-8-176x240']
-  return models.includes(value) ? value : 'none'
+  return READER_MODEL_IDS.has(value) ? value : ReaderSuperResolutionModel.NONE
 }
 
 export function normalizeReaderSuperResolutionInputPercent(value: number): number {

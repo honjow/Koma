@@ -24,6 +24,7 @@ import { ReaderDirectionControl } from '../components/ReaderDirectionControl'
 import { ReaderDirectionChoice, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
 import { ReaderSeriesFormat, ReadingDirection } from '../model/ComicModels'
 import { vibrator } from '@kit.SensorServiceKit'
+import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { common } from '@kit.AbilityKit'
@@ -1473,7 +1474,7 @@ export struct KomaReaderLabPage {
 
   private async resolveEnhancementModel(context: common.UIAbilityContext, preferred: string): Promise<string> {
     if (await ReaderSuperResolutionModelService.isInstalled(context, preferred)) return preferred
-    return (await ReaderSuperResolutionModelService.installedModels(context))[0] ?? 'none'
+    return ReaderSuperResolutionModelRegistry.preferredInstalled(await ReaderSuperResolutionModelService.installedModels(context))
   }
 
   private savedEnhancementEnabled(): boolean {

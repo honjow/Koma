@@ -5,7 +5,7 @@ import { util } from '@kit.ArkTS'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic } from '../model/ComicModels'
 import { discardUncommittedComicCover, prepareComicCoverEnhancementInput, stageEnhancedComicCover } from '../model/ComicPersonalization'
-import { ReaderSuperResolutionModelDefinition } from '../model/ReaderSuperResolutionModelRegistry'
+import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { COVER_ENHANCEMENT_MAX_INPUT_EDGE, ReaderSuperResolutionService, ReaderSuperResolutionTaskState } from '../model/ReaderSuperResolutionService'
@@ -119,12 +119,12 @@ export struct ComicCoverEnhancementSheet {
         if (!this.alive || !this.active) return
         if (definition.userAvailable || installed) models.push({ definition, installed })
       }
-      models.sort((a: CoverModelOption, b: CoverModelOption): number => Number(b.installed) - Number(a.installed))
       this.models = models
       const saved = models.find((option: CoverModelOption): boolean => option.definition.id === this.comic.enhancedCoverModel)
-      this.selected = saved?.definition.id ??
-        models.find((option: CoverModelOption): boolean => option.installed)?.definition.id ??
-        ReaderSuperResolutionModel.WAIFU2X_ART_NOISE0_2X
+      const installed = models.filter((option: CoverModelOption): boolean => option.installed)
+        .map((option: CoverModelOption): string => option.definition.id)
+      this.selected = saved?.definition.id ?? ReaderSuperResolutionModelRegistry.preferredInstalled(installed,
+        ReaderSuperResolutionModel.WAIFU2X_ART_NOISE0_2X)
     } catch (error) {
       if (this.alive && this.active) {
         DiagnosticLogger.exception('cover-enhancement', 'model_list_failed', error as Error)

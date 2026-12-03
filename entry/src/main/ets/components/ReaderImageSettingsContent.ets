@@ -1,4 +1,4 @@
-import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel } from '../state/ReaderModeState'
+import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
@@ -6,6 +6,7 @@ import { effectiveBannerFilter } from '../model/ImageBannerRules'
 import { common } from '@kit.AbilityKit'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { ReaderPreferences, DEFAULT_READER_PREFERENCES, normalizeReaderPreferences, getReaderCropStrengthLabel } from '../model/ReaderPreferencesStore'
+import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { AppStrings } from '../i18n/AppStrings'
@@ -61,7 +62,7 @@ export struct ReaderImageSettingsContent {
       if (!this.active || lifetime !== this.lifetime) return
       this.installedModels = installed
       if (this.trackModelChangesOnlyOnUserAction || this.preferences.superResolutionModel !== model || installed.includes(model)) return
-      const replacement: string = installed.length > 0 ? installed[0] : 'none'
+      const replacement: string = ReaderSuperResolutionModelRegistry.preferredInstalled(installed)
       if (model !== replacement || (replacement === 'none' && this.preferences.superResolutionEnabled)) {
         this.selectModel(replacement)
       }
@@ -71,7 +72,7 @@ export struct ReaderImageSettingsContent {
   private displayedModel(): string {
     const model = this.preferences.superResolutionModel
     if (this.trackModelChangesOnlyOnUserAction && !this.installedModels.includes(model)) {
-      return this.installedModels[0] ?? ReaderSuperResolutionModel.NONE
+      return ReaderSuperResolutionModelRegistry.preferredInstalled(this.installedModels)
     }
     return model
   }
@@ -88,7 +89,7 @@ export struct ReaderImageSettingsContent {
     const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)
     // Model availability and the toggle use the same installed list, as in NextE.
     if (enabled && !this.installedModels.includes(next.superResolutionModel)) {
-      next.superResolutionModel = this.installedModels[0]
+      next.superResolutionModel = ReaderSuperResolutionModelRegistry.preferredInstalled(this.installedModels)
     }
     next.superResolutionEnabled = enabled
     this.onPreferencesChange(next)
