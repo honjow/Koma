@@ -353,10 +353,12 @@
       "reportedDate": "2026-12-03",
       "reportedAtSource": "用户要求从浏览页的溢出菜单一键检查，结果显示在书源行，设置内保留分项结果。",
       "registeredAt": "2026-12-03T05:52:25+08:00",
-      "updatedAt": "2026-12-03T10:59:38+08:00",
-      "status": "103 已验证全局定时检查与书源管理半模态",
-      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，当前默认开启、每小时，沿用已保存的开关和间隔，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。 自动检查开关与间隔纳入应用设置备份。旧备份省略的字段保留本机已保存值。",
+      "updatedAt": "2026-12-03T16:08:07+08:00",
+      "status": "197 已对照验证排队期间保留结果",
+      "result": "浏览页按当前搜索和筛选范围排队，置顶后按原语言分组，展开组优先，组内沿用页面顺序，最多并行五源。批量检查到章节列表为止，单源仍可主动检查一张图片。普通使用真实加载作品、章节以及显示本次下载的正文图时，自动保存相应结果。103 读漫屋打开作品列表后显示书源列表可用，《斗罗大陆 第三部 龙王传说》目录 444 条，第一张图显示后读回图片状态。服务页增加自动健康检查，当前默认开启、每小时，沿用已保存的开关和间隔，可选十五或三十分钟。自动检查由应用统一触发。103 冷启动后直接从书架进入服务设置，没有打开浏览页，仍在管理列表看到检查中与排队中。已验证五个独立书源检查中、其余排队以及停止与设置恢复。旧结果保留原图标和颜色，待复查只在分项详情提示。已用受控响应区分 CF 挑战和普通 403。详细浏览行保留与管理页同样的系统箭头，标题、简介和箭头共用整卡按压，图钉独立响应。103 已复验简介与箭头打开、置顶与取消。漫画1234 在最终包完成正文检查后，书源管理行显示「图片加载正常」。103 已恢复原分组、置顶、服务设置、书架和 10 秒超时，移除本轮单条阅读记录后休眠并释租。App 修改保留在本地。 已安装管理详细卡片同步使用整卡按压和全宽简介。103 漫画1234 的简介从 436 像素扩至 660 像素，点右侧新增区域打开详情。更新按钮保留原尺寸和进度组件，未执行书源升级。另核对普通已安装行状态与箭头、多选勾选与退出。 已安装详情、可安装详情、源设置的关闭统一交给半模态容器。103 验证健康检查与更新日志返回各只退一层，源设置返回已安装详情，点关闭和下拉均只播放一次退出，关闭后可重开。 自动检查开关与间隔纳入应用设置备份。旧备份省略的字段保留本机已保存值。 排队期间保留上次结果。手动检查仅在没有结果时显示排队中，自动检查只在实际开始后显示检查中。自动检查按每源结果和本次运行中的检查开始时间遵循已选间隔，执行前重查到期条件；切换网络、登录或书源设置时的待复查提示继续在分项详情显示。",
       "evidence": [
+        ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/result.json",
+        ".hvigor/outputs/source-health-queue-20261203/source-regressions.log",
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/47-real-health-after-menu/menu.png",
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/47-real-health-after-checked/sample.png",
         ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/48-manga1234-read-read-sample/run-metadata.json",
@@ -15938,6 +15940,22 @@
       ]
     },
     {
+      "id": "source-health-queue-results-197-20261203",
+      "at": "2026-12-03T16:08:07+08:00",
+      "itemId": "SOURCE_HEALTH_CHECK",
+      "kind": "validation",
+      "title": "197 对照书源排队状态与停止检查",
+      "detail": "197 从浏览页更多菜单启动健康检查。旧包排队时 MANGA Plus Creators 的「章节列表可用」变成「排队中」，修复包在同一位置保留原结果，执行中的行仍显示「检查中」，可正常停止并恢复上次结果。自动检查间隔、切网及排队后结果已更新的分支由执行实际调度逻辑的回归测试验证。签名构建和发布前置检查通过，197 已恢复到 10 秒超时和休眠。",
+      "evidence": [
+        ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/result.json",
+        ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/baseline-check/view.json",
+        ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/candidate-check/view.json",
+        ".hvigor/outputs/source-health-queue-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261203-080437-d8e02490/restore-device/run-metadata.json",
+        ".hvigor/outputs/source-health-queue-20261203/source-regressions.log",
+        ".hvigor/outputs/source-health-queue-20261203/preflight.log"
+      ]
+    },
+    {
       "id": "recent-search-current-range-20261203",
       "at": "2026-12-03T11:46:57+08:00",
       "itemId": "PINNED_SOURCE_SEARCH_ORDER",
@@ -15971,10 +15989,11 @@
       "itemId": "SOURCE_HEALTH_CHECK",
       "kind": "validation",
       "title": "补齐自动健康检查的设置备份",
-      "detail": "远端 Build OHOS #552 在构建前发现自动健康检查开关和间隔未分类。把两项接入应用设置备份，校验有效间隔及开关类型。完整前置检查在本地通过，覆盖关闭与 30 分钟往返、旧备份保留已保存值及拒绝非法值。",
+      "detail": "远端 Build OHOS #552 在构建前发现自动健康检查开关和间隔未分类。把两项接入应用设置备份，校验有效间隔及开关类型。完整前置检查在本地通过，覆盖关闭与 30 分钟往返、旧备份保留已保存值及拒绝非法值。提交 73d6c42e 的远端 Build OHOS #553 已通过前置检查及 Release HAP 构建。",
       "evidence": [
         ".hvigor/outputs/release-preflight-health-settings-20261203/preflight.log",
-        "https://github.com/honjow/Koma/actions/runs/47015997910"
+        "https://github.com/honjow/Koma/actions/runs/47015997910",
+        "https://github.com/honjow/Koma/actions/runs/47024614307"
       ]
     },
     {

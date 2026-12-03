@@ -122,6 +122,90 @@ test('source health samples across home sections and skips title-level unavailab
   assert.deepEqual(detailCalls, ['blocked'])
 })
 
+test('source health keeps saved list results in the queue and starts only due automatic probes', async () => {
+  const ids = Array.from({ length: 8 }, (_, index) => `source-${index}`)
+  const entries = new Map(ids.map(sourceId => [sourceId, { sourceId, enabled: true }]))
+  const hour = 60 * 60 * 1000
+  let now = Date.now()
+  let netId = 7
+  const { sourceHealthCheck, SourceHealthBatch, beginSourceHealthObservation } =
+    productionModule('model/SourceHealthCheck.ets', {
+      Date: { now: () => now },
+      AppStrings: { get: key => key },
+      connection: { getDefaultNetSync: () => ({ netId }) },
+      appSourceRuntimeRegistry: { lookup: id => ({ entry: entries.get(id) }) },
+      appSourceSettingsStore: { revisionForSource: () => 0 },
+      sourceWebPackageIdentity: entry => entry.sourceId,
+      sourceWebTokenRevision: () => 0,
+      loadSourceWebTokenRevision: async () => {},
+      newSourceRuntimeOperationGuardId: () => 'guard',
+      registerSourceRuntimeOperationGuard: () => () => {},
+      trackSourceRuntimeChallenge: () => () => {},
+      clearSourceRejectedRequest: () => {},
+      DiagnosticLogger: { info() {} },
+    })
+  const checks = ids.map(sourceHealthCheck)
+  const [, , , , , cached, unknown, refreshed] = checks
+  cached.restore({ browse: { outcome: 'failed', checkedAt: now - 2 * hour, environment: '' } })
+  const lastResult = cached.listStatus()
+  assert.equal(lastResult.tone, 'failure')
+
+  const probes = []
+  let finishProbes
+  const batch = new SourceHealthBatch()
+  const drain = async () => {
+    for (let step = 0; batch.running && step < 20; step++) await new Promise(setImmediate)
+    assert.equal(batch.running, false)
+  }
+  const holdProbes = () => {
+    const gate = new Promise(resolve => { finishProbes = resolve })
+    for (const [index, check] of checks.entries()) {
+      check.checkCatalog = async () => {
+        check.stage = 'browse'
+        probes.push(ids[index])
+        await gate
+      }
+    }
+  }
+  holdProbes()
+  batch.toggle(ids)
+  assert.deepEqual(cached.listStatus(), lastResult)
+  assert.equal(unknown.listStatus().text, 'source_health_queued')
+  batch.toggle(ids)
+  finishProbes()
+  await drain()
+  assert.deepEqual(cached.listStatus(), lastResult)
+  assert.equal(unknown.listStatus(), undefined)
+
+  holdProbes()
+  batch.startAutomatic(ids, hour, () => true)
+  await new Promise(setImmediate)
+  assert.deepEqual(probes, ids.slice(0, 5))
+  assert.equal(checks[0].listStatus().text, 'source_health_row_checking')
+  assert.deepEqual(cached.listStatus(), lastResult)
+  assert.equal(unknown.listStatus(), undefined)
+  beginSourceHealthObservation(ids[7], 'browse')()
+  beginSourceHealthObservation(ids[7], 'catalog')()
+  netId++
+  assert.equal(refreshed.automaticCheckDue(hour), false)
+  finishProbes()
+  await drain()
+  assert.deepEqual(probes, ids.slice(0, 7))
+  assert.equal(checks[0].automaticCheckDue(hour), false)
+
+  holdProbes()
+  batch.toggle([ids[0]])
+  await new Promise(setImmediate)
+  assert.equal(probes.at(-1), ids[0])
+  assert.equal(probes.length, 8)
+  finishProbes()
+  await drain()
+
+  now += hour
+  assert.equal(checks[0].automaticCheckDue(hour), true)
+  assert.equal(refreshed.automaticCheckDue(hour), true)
+})
+
 const { createKomaSheetPresentation } = productionModule('components/KomaManagedSheet.ets', {},
   ['SheetPhase', 'KomaSheetPresentation', 'KomaSheetSession', 'createKomaSheetPresentation'])
 const localeBindings = productionModule('sourceRuntime/SourceLocale.ets')

@@ -132,6 +132,7 @@ export class SourceHealthCheck {
   private catalogStep: SourceHealthCatalogStep = 'detail'
   private ordinaryResults: SourceHealthSnapshot = {}
   private writes: Promise<void> = Promise.resolve()
+  private lastAutomaticAttemptAt: number = 0
 
   constructor(sourceId: string) {
     this.sourceId = sourceId
@@ -196,19 +197,16 @@ export class SourceHealthCheck {
   }
 
   automaticCheckDue(intervalMs: number): boolean {
-    if (this.stage !== 'idle') return false
+    const cutoff = Date.now() - intervalMs
+    if (this.stage !== 'idle' || this.lastAutomaticAttemptAt > cutoff) return false
     const entry = appSourceRuntimeRegistry.lookup(this.sourceId).entry
     if (entry === undefined || !entry.enabled || entry.packageManifestUnavailable === true) return false
-    const cutoff = Date.now() - intervalMs
     const browse = this.browse
     const catalog = this.catalog
-    if (browse === undefined || browse.checkedAt <= cutoff) return true
-    if (browse.outcome === 'available' && (catalog === undefined || catalog.checkedAt <= cutoff)) return true
-    const environment = healthEnvironment(entry)
-    // Cold-start records do not contain session data. Their timestamps still
-    // enforce the user's interval so relaunching does not repeat the batch.
-    return (browse.environment !== '' && browse.environment !== environment) ||
-      (browse.outcome === 'available' && catalog !== undefined && catalog.environment !== '' && catalog.environment !== environment)
+    // Session changes affect result freshness in the detail panel. Use the
+    // selected interval for background requests, including after a relaunch.
+    return browse === undefined || browse.checkedAt <= cutoff ||
+      (browse.outcome === 'available' && (catalog === undefined || catalog.checkedAt <= cutoff))
   }
 
   private resultText(stage: SourceHealthStage, result?: SourceHealthResult): string {
@@ -268,7 +266,6 @@ export class SourceHealthCheck {
   listStatus(): SourceHealthListStatus | undefined {
     if (this.stopping) return { text: AppStrings.get('source_health_row_stopping'), tone: 'working' }
     if (this.stage !== 'idle') return { text: AppStrings.get('source_health_row_checking'), tone: 'working' }
-    if (this.queued) return { text: AppStrings.get('source_health_queued'), tone: 'working' }
     const latestCheck = Math.max(this.browse?.checkedAt ?? 0, this.catalog?.checkedAt ?? 0)
     if (this.reading !== undefined && (this.reading.checkedAt >= latestCheck ||
       ((this.reading.outcome === 'available' || this.reading.outcome === 'failed') &&
@@ -284,10 +281,14 @@ export class SourceHealthCheck {
       }
       return this.listResult('browse', this.browse)
     }
-    return this.catalog === undefined ? undefined : this.listResult('catalog', this.catalog)
+    if (this.catalog !== undefined) return this.listResult('catalog', this.catalog)
+    // A manual queue can explain the wait for a first result. Keep any
+    // existing result visible while waiting for a worker.
+    return this.queued ? { text: AppStrings.get('source_health_queued'), tone: 'working' } : undefined
   }
 
-  async run(includeReading: boolean, requested: () => boolean = (): boolean => true): Promise<void> {
+  async run(includeReading: boolean, requested: () => boolean = (): boolean => true,
+    automatic: boolean = false): Promise<void> {
     if (this.stage !== 'idle' || !requested()) return
     const entry = appSourceRuntimeRegistry.lookup(this.sourceId).entry
     if (entry === undefined || !entry.enabled || entry.packageManifestUnavailable === true) return
@@ -312,7 +313,11 @@ export class SourceHealthCheck {
       releaseChallenge = trackSourceRuntimeChallenge(guardId)
       const fresh = this.sample !== undefined && this.sample.environment === environment &&
         Date.now() - this.sample.checkedAt < RESULT_VALID_MS
-      if (!includeReading || !fresh) await this.checkCatalog(entry, environment, current, guardId)
+      if (!includeReading || !fresh) {
+        // An interrupted probe may leave no new result to apply the interval to.
+        if (automatic) this.lastAutomaticAttemptAt = Date.now()
+        await this.checkCatalog(entry, environment, current, guardId)
+      }
       if (!includeReading || !current() || this.sample === undefined) return
       this.stage = 'reading'
       recordSourceRuntimeChallenge(guardId)
@@ -458,7 +463,7 @@ export class SourceHealthBatch {
     this.cancelled = false
     this.running = true
     this.pending = Array.from(new Set(sourceIds)).map((id: string): SourceHealthCheck => sourceHealthCheck(id))
-    this.pending.forEach((check: SourceHealthCheck): void => { check.queued = true })
+    if (this.automaticIntervalMs === 0) this.pending.forEach((check: SourceHealthCheck): void => { check.queued = true })
     const requested = (): boolean => !this.cancelled && foreground()
     try {
       // Bound distinct-site probes and leave the worker pool available for ordinary reading.
@@ -474,13 +479,16 @@ export class SourceHealthBatch {
   }
 
   private async runQueue(requested: () => boolean): Promise<void> {
+    const intervalMs = this.automaticIntervalMs
     while (requested() && this.pending.length > 0) {
       const check = this.pending.shift()
       if (check === undefined) return
       check.queued = false
+      // Ordinary use or a separate check can produce a result while waiting.
+      if (intervalMs > 0 && !check.automaticCheckDue(intervalMs)) continue
       this.active.add(check)
       try {
-        await check.run(false, requested)
+        await check.run(false, requested, intervalMs > 0)
       } finally {
         check.stopping = false
         this.active.delete(check)
