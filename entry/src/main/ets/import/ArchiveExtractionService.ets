@@ -45,6 +45,7 @@ export interface ArchiveExtractionRequest {
   /** Folder scanning already owns its chapter boundaries. */
   expandNestedArchives?: boolean
   skipEpubCover?: boolean
+  skipPdfCover?: boolean
 }
 
 export interface ArchiveExtractionResult {
@@ -189,12 +190,19 @@ export class ArchiveExtractionService {
       importResult.comic.chapters[0].pages.forEach((page: Page, index: number): void => {
         page.uri = pdfPageUri(request.sandboxZipPath, index)
       })
-      const coverPath = `${request.extractionDir}/cover.jpg`
-      const bytes = await renderPdfPage(request.sandboxZipPath, 0)
-      assertNotCancelled(request.cancelToken)
-      const cover = await fs.open(coverPath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
-      try { await fs.write(cover.fd, bytes) } finally { await fs.close(cover) }
-      importResult.comic.coverUri = `file://${coverPath}`
+      importResult.comic.coverUri = undefined
+      if (request.skipPdfCover !== true) {
+        try {
+          const coverPath = `${request.extractionDir}/cover.jpg`
+          const bytes = await renderPdfPage(request.sandboxZipPath, 0)
+          assertNotCancelled(request.cancelToken)
+          const cover = await fs.open(coverPath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
+          try { await fs.write(cover.fd, bytes) } finally { await fs.close(cover) }
+          importResult.comic.coverUri = `file://${coverPath}`
+        } catch (_error) {
+          assertNotCancelled(request.cancelToken)
+        }
+      }
       return { archivePath: request.archivePath, sandboxZipPath: request.sandboxZipPath,
         extractionDir: request.extractionDir, entries, importResult }
     }

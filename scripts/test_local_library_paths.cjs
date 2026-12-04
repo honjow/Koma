@@ -44,27 +44,25 @@ test('the normal folder scan enumerates individual directories and keeps escaped
   }
   fs.symlinkSync(directory, path.join(directory, 'A: Story/loop'))
   fs.writeFileSync(path.join(directory, 'A: Story/ComicInfo.xml'), '<ComicInfo><Writer>Alice</Writer></ComicInfo>')
-  const source = fs.readFileSync(path.join(root, 'import/LocalImportCoordinator.ets'), 'utf8')
-  const definition = ts.createSourceFile('folder.ts', source, ts.ScriptTarget.ES2020, true)
-  const names = ['normalizePickedFolderRelativePath', 'joinPickedFolderUri', 'isLocalLibraryMetadataPath',
-    'readPickedFolderTextIfNeeded', 'scanPickedFolderUri']
-  const code = ts.transpileModule(names.map(name => definition.statements.find(node =>
-    ts.isFunctionDeclaration(node) && node.name?.text === name).getText(definition).replace(/^export /, '')).join('\n'),
-    { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
   const listed = []
-  const scan = new Function('fs', 'fileUri', 'normalizeImportCachePath', 'decodePickerPathSegment', 'getBaseName',
-    'LocalLibraryFolderScanner', 'createPickedFolderRootName', code + '\nreturn scanPickedFolderUri')({
-      listFile: async (current, options) => {
-        assert.equal(options.recursion, false)
-        listed.push(path.relative(directory, current))
-        return fs.promises.readdir(current)
+  const { discoverLocalLibraryFolder } = load('import/LocalLibraryFolderDiscovery', {
+    '@kit.CoreFileKit': {
+      fileIo: {
+        listFile: async (current, options) => {
+          assert.equal(options.recursion, false)
+          listed.push(path.relative(directory, current))
+          return fs.promises.readdir(current)
+        },
+        stat: uri => fs.promises.stat(fileURLToPath(uri)),
+        lstat: uri => fs.promises.lstat(fileURLToPath(uri)),
+        readText: uri => fs.promises.readFile(fileURLToPath(uri), 'utf8'),
       },
-      stat: uri => fs.promises.stat(fileURLToPath(uri)),
-      lstat: uri => fs.promises.lstat(fileURLToPath(uri)),
-      readTextSync: uri => fs.readFileSync(fileURLToPath(uri), 'utf8'),
-    }, { FileUri: class { constructor(uri) { this.path = fileURLToPath(uri) } } }, value => value,
-    decodeURIComponent, path.basename, folder.LocalLibraryFolderScanner, () => 'Root')
-  const result = await scan(pathToFileURL(directory).href)
+      fileUri: { FileUri: class { constructor(uri) { this.path = fileURLToPath(uri) } } },
+    },
+    '../model/LocalLibraryFolderContract': folder,
+    './ImageSortUtils': sort,
+  })
+  const result = await discoverLocalLibraryFolder(pathToFileURL(directory).href, 'Root')
   assert.deepEqual(listed.sort(), ['', 'A: Story', ...dirs])
   assert.deepEqual(result.series[0].chapters.map(chapter => chapter.pages.map(page => path.basename(page.relativePath))),
     [['1.jpg', '2.jpg'], ['1.jpg', '2.jpg']])

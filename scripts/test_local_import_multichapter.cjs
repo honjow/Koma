@@ -106,6 +106,7 @@ test('archive batch commits each book and continues after extraction and persist
       },
     },
     '@kit.ArkTS': {},
+    '../diagnostics/DiagnosticLogger': {},
     '../i18n/AppStrings': {},
     '../model/KomaContentStorage': { ensureKomaContentStorageBase: async () => '/sandbox' },
     '../model/LocalLibraryFolderContract': {},
@@ -113,7 +114,7 @@ test('archive batch commits each book and continues after extraction and persist
     './ArchiveExtractionService': {},
     './ComicZipPage': zipPage,
     './ImageSortUtils': load('import/ImageSortUtils'),
-    './LocalFolderArchiveCover': {},
+    './LocalLibraryFolderDiscovery': {},
     './LocalImageImportService': {},
     './LocalImportDebugModels': load('import/LocalImportDebugModels'),
   })

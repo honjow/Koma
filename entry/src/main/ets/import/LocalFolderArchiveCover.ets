@@ -9,7 +9,7 @@ import { copyComicZipImage } from './ComicZipPage'
 import { readFolderEpubCover } from './EpubArchiveReader'
 import { getExtension, isComicZip, isPdfArchivePath, sortImageEntryPaths } from './ImageSortUtils'
 import { ComicZipEntry, nativeComicArchive } from './NativeArchiveExtraction'
-import { renderPdfPage } from './PdfPageService'
+import { parsePdfPageUri, renderPdfPage } from './PdfPageService'
 
 async function ensureCoverDirectory(directory: string): Promise<void> {
   try {
@@ -25,6 +25,31 @@ function coverPath(directory: string, hash: string, extension: string): string {
 
 function coverFileUri(path: string): string {
   return 'file://' + path.split('/').map((segment: string): string => encodeURIComponent(segment)).join('/')
+}
+
+/** The PDF catalog is already readable. A failed cover render leaves it intact. */
+export async function repairLocalPdfCover(comic: Comic): Promise<string | undefined> {
+  const firstPage = parsePdfPageUri(comic.chapters[0]?.pages[0]?.uri ?? '')
+  if (firstPage === undefined) return undefined
+  const directory = `${firstPage.path.substring(0, firstPage.path.lastIndexOf('/'))}/extract`
+  const target = `${directory}/cover.jpg`
+  const storedCover = comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri
+  if (storedCover !== undefined && (storedCover !== `file://${target}` || await fs.access(target))) return undefined
+  const bytes = await renderPdfPage(firstPage.path, firstPage.index)
+  const temporary = `${target}.${util.generateRandomUUID()}.tmp`
+  try {
+    await ensureCoverDirectory(directory)
+    const file = await fs.open(temporary, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
+    try {
+      if (await fs.write(file.fd, bytes) !== bytes.byteLength) throw new Error('Incomplete PDF cover write')
+    } finally {
+      await fs.close(file)
+    }
+    await fs.rename(temporary, target)
+    return `file://${target}`
+  } finally {
+    await fs.unlink(temporary).catch((): void => {})
+  }
 }
 
 /** Keep the original image ordering, bytes and content address. Stream the

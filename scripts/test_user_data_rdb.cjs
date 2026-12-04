@@ -241,7 +241,7 @@ test('local chapter summaries skip pages and a failed async shelf removal keeps 
           pages, pageCount: pages.length, createdAt: 1, updatedAt: 1 }] }
     }
     const library = new LibraryRdbStorage(store)
-    library.saveImportedWorks([makeWork('temporary'), makeWork('retained')])
+    await library.saveImportedWorks([makeWork('temporary'), makeWork('retained')], true)
     const summary = library.readChapterSummaries('temporary')[0]
     assert.deepEqual([summary.id, summary.pageCount, summary.pages.length], ['temporary:chapter', 500, 0])
     assert.equal(library.readCatalog('temporary')[0].pages.length, 500)
@@ -951,10 +951,10 @@ test('a first folder import remains visible on reopening, including rows saved w
       original, service, scan, 'file://picked/Library')
 
     env.failNextCommit()
-    assert.throws(add, /interrupted write/)
+    await assert.rejects(add, /interrupted write/)
     assert.equal(original.hasComics(), false)
     assert.equal(shelf.read(), undefined)
-    assert.equal(add(), 1)
+    assert.equal(await add(), 1)
     const id = original.listShelfSummaries('all')[0].id
     const reopen = () => {
       const library = new InMemoryLibraryStore()

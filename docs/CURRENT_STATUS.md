@@ -86,6 +86,41 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "MODERN_LIBRARY_DUPLICATE_COMIC_MENU",
+      "number": 438,
+      "title": "现代书架作品操作菜单重复弹出",
+      "kind": "open",
+      "progressPhase": "needs_work",
+      "owner": "Koma 书架",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "用户第二段录屏显示同一部作品的「选择／移出书架」菜单同时出现在两个锚点。",
+      "updatedAt": "2026-12-04T17:52:00+08:00",
+      "status": "197 候选包在未分类打开一层操作菜单",
+      "result": "现代书架会保留相邻分类。原触发键只依据作品和网格／列表模式，邻页已挂载的同一作品也会收到展开请求。按钮触发、可见条件和关闭回调统一使用已有的分类卡片标识。197 普通网格点测试作品右上角，显示一层「选择／移出书架」。本机原版未重现两层，列表模式仍待核。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/carousel-swipe-menu-and-sparse-probe/candidate-card-menu-screen.png"]
+    },
+    {
+      "id": "MODERN_LIBRARY_COMPACT_RESUME_INSETS",
+      "number": 437,
+      "title": "现代书架紧凑间距的续读卡左右贴边",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "用户第一段录屏显示书架顶部「继续阅读」卡片两侧贴屏。",
+      "updatedAt": "2026-12-04T17:52:00+08:00",
+      "status": "197 紧凑间距下卡片与网格对齐，仍露出相邻卡片",
+      "result": "紧凑间距起初补回了左右留白，但相邻卡被挤到屏外。按用户纠正，在正文留白内减小紧凑时的卡间距，保留原标准间距的相邻卡露出宽度。197 竖屏在紧凑设置下从首张横滑到下一张，停稳的主卡两侧均留 26px，与网格对齐。首张右侧露出 13px，第二张两侧各露出 13px。",
+      "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
+      "evidence": [
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/carousel-preview-install/verified-compact-peek-screen.png",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/carousel-swipe-menu-and-sparse-probe/adjacent-card-settled.json"
+      ]
+    },
+    {
       "id": "DETAIL_ENTRY_SKELETON_SWEEP",
       "number": 436,
       "title": "作品页骨架统一斜向高光",
@@ -819,15 +854,27 @@
       "owner": "Koma 本地文件夹导入",
       "reportedAt": null,
       "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户转述包含近 900 个压缩包的文件夹导入时直接闪退，原始日志和目录结构未取得。",
-      "updatedAt": "2026-12-02T21:16:32+08:00",
-      "status": "237 旧包和改后包均导入两组平铺 900 部，未复现原反馈闪退",
+      "reportedAtSource": "用户先反馈近 900 个压缩包的文件夹导入闪退。12 月 4 日录屏选中显示 740 项的文件夹，确认后返回书架，无导入中的提示，约 12 秒后回到桌面。用户确认均为 ZIP，总计接近 80 GB，现场没有日志。",
+      "updatedAt": "2026-12-04T18:09:00+08:00",
+      "status": "197 最终候选首导 740 项实占约 80 GB 并打开阅读；原现场退出原因待定位",
       "result": "原实现串行生成封面，但每张首图经原生缓冲区再复制到 ArkTS。修后按原首图顺序分块写临时文件，归档描述符读完关闭，按原 SHA-256 命名，去重或失败清除临时文件。主机用同一批平铺的 900 个 ZIP／CBZ 实文件两轮对比，进程峰值各降低约 23–36 MiB，900 张封面内容地址一致，重扫同一文件不重复落盘，CRC 失败也没有留下临时文件。另用 SQLite 回放 900 部作品的原事务，模拟提交失败无残留，重试恢复 900 部和 900 个按需读页的章节。237 走书架菜单的文件夹入口导入 901 个归档，导入前后 PID 相同，冷启动后仍有一部 900 章的作品和一部单章作品，两部详情显示正确封面。",
       "remainingActions": [
-        "结合报告者实际版本、机型、归档格式、目录结构或崩溃日志定位触发条件。目前仅有封面峰值优化的证据，原现场闪退仍待定位。"
+        "保留原现场退出为未定位。197 实测 900 个 120 页 ZIP 加一个截断包共 1.94 GB，原包和候选都完成入库，候选确认后可见加载提示。另用 740 个 120 页有效 ZIP，总计 80,004,157,980 字节，带普通填充条目，实占约 80 GB。最终候选在空测试分类首导，加载提示可见，前后 PID 都为 11400，应用文件目录占用相同，设备整体约增加 812 KiB。随后从书架打开其中一份 108,113,727 字节的 ZIP，正文出现，阅读器显示 1/120。两组样本仍未重现原现场退出。"
       ],
       "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "LARGE_DATA_MEMORY_PATHS", "LOCAL_PDF_NATIVE_RELEASE_FOLDERS"],
       "evidence": [
+        ".hvigor/outputs/modern-shelf-reported-20261204/bulk-fixture.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/sparse-fixture.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/final-80gb-stage-results.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-final-first-import-80gb/run-metadata.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-read-final-selection/settled-final-selection.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/read-final-large-zip-and-stage-pdfs/large-zip-reader-screen.png",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/clean-80gb-fixtures-and-settings/run-metadata.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-restore/run-metadata.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/import-regressions.log",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-baseline-run-bulk/run-metadata.json",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-candidate-run-bulk/first-frame.png",
+        ".hvigor/outputs/modern-shelf-reported-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/shelf-card/actions-candidate-run-bulk/run-metadata.json",
         ".hvigor/outputs/folder-900-archives-20261202/host-900-cover-ab.jsonl",
         ".hvigor/outputs/folder-900-archives-20261202/host-900-sqlite.json",
         ".hvigor/outputs/folder-900-archives-20261202/regressions.log",

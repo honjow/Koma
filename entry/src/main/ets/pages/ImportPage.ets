@@ -77,8 +77,8 @@ export struct ImportPage {
   @Event onArchiveImported: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
   @Event onArchiveBatchCompleted: () => void = () => {}
   @Event onLocalImageImportSucceeded: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
-  @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => LocalFolderImportPersistResult =
-    (_scanResult: LocalLibraryFolderScanResult, _rootUri: string) => ({
+  @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => Promise<LocalFolderImportPersistResult> =
+    async (_scanResult: LocalLibraryFolderScanResult, _rootUri: string): Promise<LocalFolderImportPersistResult> => ({
       importedCount: 0,
       checkedCount: 0,
       addedCount: 0,
@@ -229,10 +229,10 @@ export struct ImportPage {
       let metadataChangedCount = 0
       let rejectedEntryCount = 0
       let failedCount = 0
-      results.forEach((result) => {
+      for (const result of results) {
         if (result.status === 'succeeded') {
           try {
-            const persistResult = this.onLocalFolderImportSucceeded(result.scanResult, result.rootUri)
+            const persistResult = await this.onLocalFolderImportSucceeded(result.scanResult, result.rootUri)
             importedCount += persistResult.importedCount
             checkedCount += persistResult.checkedCount
             addedCount += persistResult.addedCount
@@ -244,10 +244,10 @@ export struct ImportPage {
             failedCount += 1
             DiagnosticLogger.error('import_page', 'folder_import_persist_failed', '[Import] step=folder_import_persist_failed code=library_persist_failed')
           }
-          return
+          continue
         }
         failedCount += 1
-      })
+      }
       if (results.length === 0) {
         this.feedbackText = t('import_feedback_no_selection')
       } else if (importedCount > 0 && failedCount === 0 &&

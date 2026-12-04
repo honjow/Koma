@@ -221,7 +221,10 @@ test('folder import and rescan leave unrelated deferred catalogs and committed r
  await storage.migrate(backupExport.createLibraryStoreBackupDocument(owner))
  const before = clone(storage.read())
  const writes = []
- const port = { ...db, executeSync(sql, args) { writes.push({ sql, args }); return db.executeSync(sql, args) } }
+ const port = { ...db, async createTransaction(options) {
+  const transaction = await db.createTransaction(options)
+  return { ...transaction, execute(sql, args) { writes.push({ sql, args }); return transaction.execute(sql, args) } }
+ } }
  const liveStorage = new LibraryRdbStorage(port)
  const live = new InMemoryLibraryStore()
  const service = new persistence.LibraryStorePersistenceService(live, {
@@ -243,13 +246,13 @@ test('folder import and rescan leave unrelated deferred catalogs and committed r
  sync.connectDeviceSyncSignals(group => signals.push(group))
  t.after(() => sync.connectDeviceSyncSignals(() => {}))
  rdb.failNextCommit('folder import failed')
- assert.throws(() => persistence.upsertLocalLibraryFolderScanAndPersistLibraryStore(live, service, scan, rootUri, 20),
+ await assert.rejects(() => persistence.upsertLocalLibraryFolderScanAndPersistLibraryStore(live, service, scan, rootUri, 20),
   /folder import failed/)
  assert.deepEqual(clone(storage.read()), before)
  assert.deepEqual(signals, [])
  assert.deepEqual(clone(live.listComicSummaries().map(work => work.id)).sort(), [prior.id, other.id].sort())
  writes.length = 0
- assert.equal(persistence.upsertLocalLibraryFolderScanAndPersistLibraryStore(live, service, scan, rootUri, 20), 2)
+ assert.equal(await persistence.upsertLocalLibraryFolderScanAndPersistLibraryStore(live, service, scan, rootUri, 20), 2)
  assert.deepEqual(signals, ['shelf'])
  assert.deepEqual(catalogReads, [])
  const imported = folder.buildKnownLocalLibraryFolderSeriesFromComics(live.listComicSummaries(), rootUri)
@@ -267,12 +270,12 @@ test('folder import and rescan leave unrelated deferred catalogs and committed r
  const beforeRescan = clone(storage.read())
  signals.length = 0
  rdb.failNextCommit('folder commit failed')
- assert.throws(() => persistence.upsertLocalLibraryFolderRescanAndPersistLibraryStore(
+ await assert.rejects(() => persistence.upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   live, service, imported, fresh, rootUri, [], 30), /folder commit failed/)
  assert.deepEqual(clone(storage.read()), beforeRescan)
  assert.strictEqual(live.getComic(importedId), oldComic)
  assert.deepEqual(signals, [])
- const result = persistence.upsertLocalLibraryFolderRescanAndPersistLibraryStore(
+ const result = await persistence.upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   live, service, imported, fresh, rootUri, [], 30)
  assert.equal(result.upsertedCount, 1)
  assert.deepEqual(signals, ['shelf'])

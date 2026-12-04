@@ -1387,11 +1387,11 @@ function materializeReaderWideSplitRawfileImage(
   return `file://${imagePath}`
 }
 
-function verifyLocalLibraryFolderReaderSmoke(
+async function verifyLocalLibraryFolderReaderSmoke(
   context: common.UIAbilityContext,
   result: SourceRuntimeSmokeResult,
   visible: boolean = false,
-): void {
+): Promise<void> {
   const entries: LocalLibraryFolderEntry[] = [
     {
       relativePath: 'Fixture Series/metadata.json',
@@ -1424,7 +1424,7 @@ function verifyLocalLibraryFolderReaderSmoke(
     libraryStore,
     new AppFilesLibraryStorePersistenceAdapter(context.filesDir, LOCAL_LIBRARY_FOLDER_SMOKE_FILE_NAME),
   )
-  const importedCount = upsertLocalLibraryFolderScanAndPersistLibraryStore(libraryStore, persistence, scanResult, rootUri)
+  const importedCount = await upsertLocalLibraryFolderScanAndPersistLibraryStore(libraryStore, persistence, scanResult, rootUri)
   const comic = libraryStore.listComics()[0]
   result.localLibraryFolderStoreFileName = LOCAL_LIBRARY_FOLDER_SMOKE_FILE_NAME
   result.localLibraryFolderPersistOk =
@@ -1466,7 +1466,7 @@ function verifyLocalLibraryFolderReaderSmoke(
     new AppFilesLibraryStorePersistenceAdapter(context.filesDir),
   )
   visiblePersistence.restore()
-  upsertLocalLibraryFolderScanAndPersistLibraryStore(visibleStore, visiblePersistence, scanResult, rootUri)
+  await upsertLocalLibraryFolderScanAndPersistLibraryStore(visibleStore, visiblePersistence, scanResult, rootUri)
   const visibleComic = visibleStore.getComic(comic.id)
   result.localLibraryFolderVisiblePersistOk =
     visibleComic !== undefined &&
@@ -3041,7 +3041,7 @@ export async function maybeRunSourceRuntimeDeviceSmoke(
         result.error = `${result.smokePhase} phase requires ability context`
       } else {
         const isVisibleLocalLibraryFolderPhase = result.smokePhase === SMOKE_PHASE_LOCAL_LIBRARY_FOLDER_VISIBLE_READER
-        verifyLocalLibraryFolderReaderSmoke(context, result, isVisibleLocalLibraryFolderPhase)
+        await verifyLocalLibraryFolderReaderSmoke(context, result, isVisibleLocalLibraryFolderPhase)
         result.ok =
           result.localLibraryFolderScanOk === true &&
             result.localLibraryFolderImageFilesOk === true &&

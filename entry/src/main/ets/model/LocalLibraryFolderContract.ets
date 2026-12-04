@@ -499,10 +499,13 @@ export function bindLocalLibraryFolderScanIdentity(
     const previousArchiveCover = previous !== undefined && coverChapter !== undefined &&
       folderArchiveCoverChapter(previous)?.relativePath === coverChapter.relativePath ? previous.archiveCoverUri : undefined
     const seriesId = previous?.id ?? `${LOCAL_LIBRARY_FOLDER_ID_PREFIX}-series-${util.generateRandomUUID()}`
+    const previousChapters = new Map<string, LocalLibraryFolderChapter>()
+    for (const chapter of previous?.chapters ?? []) {
+      const key = `${chapter.kind}:${chapter.relativePath}`
+      if (!previousChapters.has(key)) previousChapters.set(key, chapter)
+    }
     const chapters = fresh.chapters.map((chapter: LocalLibraryFolderChapter): LocalLibraryFolderChapter => {
-      const oldChapter = previous?.chapters.find((known: LocalLibraryFolderChapter): boolean => {
-        return known.kind === chapter.kind && known.relativePath === chapter.relativePath
-      })
+      const oldChapter = previousChapters.get(`${chapter.kind}:${chapter.relativePath}`)
       const chapterId = oldChapter?.id ?? `${LOCAL_LIBRARY_FOLDER_ID_PREFIX}-chapter-${util.generateRandomUUID()}`
       const oldPages = new Map<string, LocalLibraryFolderPage>()
       oldChapter?.pages.forEach((page: LocalLibraryFolderPage): void => {

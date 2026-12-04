@@ -1,9 +1,9 @@
 import { isComicZip } from './ComicZipPage'
-import { saveFolderArchiveCover } from './LocalFolderArchiveCover'
-import { util } from '@kit.ArkTS'
+import { taskpool, util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
-import { fileIo as fs, fileUri, ListFileOptions, picker } from '@kit.CoreFileKit'
+import { fileIo as fs, picker } from '@kit.CoreFileKit'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic } from '../model/ComicModels'
 import { ensureKomaContentStorageBase } from '../model/KomaContentStorage'
@@ -24,11 +24,8 @@ import {
   LocalImageImportResult,
   buildComicFromLocalImages,
 } from './LocalImageImportService'
-import {
-  LocalLibraryFolderScanResult,
-  folderArchiveCoverChapter,
-  LocalLibraryFolderScanner,
-} from '../model/LocalLibraryFolderContract'
+import { LocalLibraryFolderScanResult } from '../model/LocalLibraryFolderContract'
+import { discoverLocalLibraryFolder } from './LocalLibraryFolderDiscovery'
 import {
   canImportLocalLibraryFolder,
   activateLocalLibraryFolderAccess,
@@ -300,85 +297,16 @@ function createPickedFolderRootName(rootUri: string): string {
   return fallback.length === 0 ? AppStrings.get('import_folder_title') : fallback
 }
 
-function normalizePickedFolderRelativePath(rootUri: string, listedPath: string): string {
-  const normalizedRoot = normalizeImportCachePath(rootUri).replace(/\/+$/, '')
-  let normalizedPath = normalizeImportCachePath(listedPath)
-  if (normalizedPath.startsWith(`${normalizedRoot}/`)) {
-    normalizedPath = normalizedPath.substring(normalizedRoot.length + 1)
-  }
-  normalizedPath = normalizedPath.replace(/^\/+/, '')
-  return normalizedPath.split('/').map((segment: string): string => decodePickerPathSegment(segment)).join('/')
+/** A scan describes the selected directory. Archive decoding and cover writes
+ * belong after the resulting catalog is committed. */
+export async function scanPickedFolderUri(rootUri: string): Promise<LocalLibraryFolderScanResult> {
+  return await taskpool.execute(new taskpool.Task(scanPickedFolderOnWorker, rootUri,
+    createPickedFolderRootName(rootUri))) as LocalLibraryFolderScanResult
 }
 
-function joinPickedFolderUri(rootUri: string, relativePath: string): string {
-  return `${normalizeImportCachePath(rootUri).replace(/\/+$/, '')}/${relativePath.split('/').map((segment: string): string => encodeURIComponent(segment)).join('/')}`
-}
-
-function isLocalLibraryMetadataPath(relativePath: string): boolean {
-  const baseName = getBaseName(relativePath).toLocaleLowerCase()
-  return baseName === 'metadata.json' ||
-    baseName === 'series.json' ||
-    baseName === 'comicinfo.json' ||
-    baseName === 'comicinfo.xml' ||
-    baseName === 'koma-metadata.json'
-}
-
-function readPickedFolderTextIfNeeded(entryUri: string, relativePath: string, byteSize?: number): string | undefined {
-  if (!isLocalLibraryMetadataPath(relativePath) || (byteSize !== undefined && byteSize > 1024 * 1024)) {
-    return undefined
-  }
-  try {
-    return fs.readTextSync(entryUri, { encoding: 'utf-8' })
-  } catch (_err) {
-    return undefined
-  }
-}
-
-export async function scanPickedFolderUri(rootUri: string, context?: common.UIAbilityContext): Promise<LocalLibraryFolderScanResult> {
-  const listFileOptions: ListFileOptions = {
-    recursion: false,
-    listNum: 0,
-  }
-  // listFile accepts a sandbox path; retain the picker URI as the library identity.
-  const scanPath = new fileUri.FileUri(rootUri).path
-  const scanner = new LocalLibraryFolderScanner()
-  const pending: string[] = ['']
-  try {
-    while (pending.length > 0) {
-      const parent = pending.pop()!
-      const parentUri = parent.length === 0 ? rootUri : joinPickedFolderUri(rootUri, parent)
-      const directory = parent.length === 0 ? scanPath : new fileUri.FileUri(parentUri).path
-      for (const listedEntry of await fs.listFile(directory, listFileOptions)) {
-        const name = normalizePickedFolderRelativePath(parentUri, listedEntry).replace(/\/+$/, '')
-        if (name.length === 0) continue
-        const relativePath = parent.length === 0 ? name : parent + '/' + name
-        const entryUri = listedEntry.includes('://') ? listedEntry : joinPickedFolderUri(rootUri, relativePath)
-        const stat = await fs.stat(entryUri)
-        if (stat.isDirectory()) {
-          scanner.add({ relativePath, kind: 'directory' })
-          if (!(await fs.lstat(entryUri)).isSymbolicLink()) pending.push(relativePath)
-          continue
-        }
-        scanner.add({ relativePath, kind: 'file', byteSize: stat.size,
-          textContent: readPickedFolderTextIfNeeded(entryUri, relativePath, stat.size) })
-      }
-    }
-  } catch (_err) {
-    // An unreadable entry is not evidence of deletion. Keep the previous snapshot.
-    throw new Error(LOCAL_IMPORT_ERROR_FOLDER_SCAN_FAILED)
-  }
-  const scan = scanner.finish(createPickedFolderRootName(rootUri))
-  if (context !== undefined) {
-    for (const series of scan.series) {
-      const chapter = folderArchiveCoverChapter(series)
-      if (chapter !== undefined) {
-        series.archiveCoverUri = await saveFolderArchiveCover(joinPickedFolderUri(rootUri, chapter.relativePath),
-          context.filesDir, context.cacheDir)
-          .catch((): undefined => undefined)
-      }
-    }
-  }
-  return scan
+@Concurrent
+async function scanPickedFolderOnWorker(rootUri: string, rootName: string): Promise<LocalLibraryFolderScanResult> {
+  return await discoverLocalLibraryFolder(rootUri, rootName)
 }
 
 export async function copyPickedImageUriToSandbox(sourceUri: string, sandboxPath: string): Promise<void> {
@@ -503,6 +431,8 @@ export class LocalImportCoordinator {
           title: request.title,
           importedAt: request.importedAt,
           cleanOutputDir: false,
+          skipEpubCover: true,
+          skipPdfCover: true,
         })
         this.reportDebugEvent({
           step: LOCAL_ARCHIVE_DEBUG_STEP_EXTRACTION_SUCCEEDED,
@@ -560,11 +490,12 @@ export class LocalImportCoordinator {
   /** Commit each selected archive before preparing the next one. One failed
    * file can neither hold back other books nor count as a successful import. */
   async pickAndImportArchives(context: common.UIAbilityContext,
-    commit: (comic: Comic) => Promise<void>): Promise<LocalArchiveImportBatchResult> {
+    commit: (comic: Comic) => Promise<void>, onPicked?: () => void): Promise<LocalArchiveImportBatchResult> {
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_STARTED,
     })
     const uris = await pickArchiveUris(context)
+    if (uris.length > 0) onPicked?.()
     const storageBase = uris.some((uri: string): boolean => !isComicZip(uri)) ?
       await ensureKomaContentStorageBase(context) : context.filesDir
     this.reportDebugEvent({
@@ -700,7 +631,8 @@ export class LocalImportCoordinator {
     }
   }
 
-  async pickAndImportImages(context: common.UIAbilityContext, maxSelectNumber: number = 300): Promise<LocalImageImportItemResult[]> {
+  async pickAndImportImages(context: common.UIAbilityContext, maxSelectNumber: number = 300,
+    onPicked?: () => void): Promise<LocalImageImportItemResult[]> {
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_STARTED,
     })
@@ -713,6 +645,7 @@ export class LocalImportCoordinator {
     if (uris.length === 0) {
       return []
     }
+    onPicked?.()
     try {
       const storageBase = await ensureKomaContentStorageBase(context)
       return [await this.importPickedImages({
@@ -729,7 +662,8 @@ export class LocalImportCoordinator {
     }
   }
 
-  async pickAndScanFolders(context: common.UIAbilityContext, maxSelectNumber: number = 1): Promise<LocalFolderImportItemResult[]> {
+  async pickAndScanFolders(context: common.UIAbilityContext, maxSelectNumber: number = 1,
+    onPicked?: () => void): Promise<LocalFolderImportItemResult[]> {
     if (!canImportLocalLibraryFolder()) {
       console.info('[LocalFolderAccess] step=picker status=unsupported')
       return [{ status: 'failed', error: LOCAL_IMPORT_ERROR_FOLDER_PICKER_FAILED }]
@@ -750,6 +684,7 @@ export class LocalImportCoordinator {
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_RETURNED,
       uriCount: folderUris.length,
     })
+    if (folderUris.length > 0) onPicked?.()
     const results: LocalFolderImportItemResult[] = []
     for (const rootUri of folderUris) {
       this.reportDebugEvent({
@@ -769,7 +704,10 @@ export class LocalImportCoordinator {
           })
           continue
         }
-        const scanResult = await scanPickedFolderUri(rootUri, context)
+        const scanStartedAt = Date.now()
+        const scanResult = await scanPickedFolderUri(rootUri)
+        DiagnosticLogger.info('local_import', 'folder_scan_complete',
+          `entries=${scanResult.sourceEntryCount} works=${scanResult.series.length} elapsedMs=${Date.now() - scanStartedAt}`)
         results.push({
           status: 'succeeded',
           rootUri,
@@ -786,7 +724,7 @@ export class LocalImportCoordinator {
     return results
   }
 
-  async rescanPersistedFolder(rootUri: string, context: common.UIAbilityContext): Promise<LocalFolderRuntimeRescanResult> {
+  async rescanPersistedFolder(rootUri: string): Promise<LocalFolderRuntimeRescanResult> {
     const access = await activateLocalLibraryFolderAccess(rootUri)
     if (access.status === 'not_persisted') {
       return { status: 'reselect_required' }
@@ -800,7 +738,7 @@ export class LocalImportCoordinator {
     try {
       return {
         status: 'succeeded',
-        scanResult: await scanPickedFolderUri(rootUri, context),
+        scanResult: await scanPickedFolderUri(rootUri),
       }
     } catch (_error) {
       return {

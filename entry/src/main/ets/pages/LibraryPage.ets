@@ -517,6 +517,7 @@ export struct LibraryPage {
   @Local private categoryChoices: LibraryCategoryChoice[] = []
   private categoryEditComicIds: ComicId[] = []
   private titleMenu: KomaMenuController = new KomaMenuController()
+  // Adjacent category panes can render the same work. A menu belongs to its card instance.
   @Local private comicActionMenuKey: string = ''
   @Local private remoteProgress: RemoteProgressSyncState = connectRemoteProgressSyncState()
   private filterPreferencesRestoreEpoch: number = 0
@@ -3289,15 +3290,15 @@ export struct LibraryPage {
           iconOffset: { x: LIBRARY_COVER_MENU_ICON_OFFSET, y: -LIBRARY_COVER_MENU_ICON_OFFSET },
           action: () => {
             const comicId = this.publishedGridComicId(index, pane)
-            if (comicId !== undefined) this.comicActionMenuKey = `grid:${comicId}`
+            if (comicId !== undefined) this.comicActionMenuKey = this.detailCardId('grid', comicId, pane)
           },
         })
           .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
-          .bindMenu(this.comicActionMenuKey === `grid:${readComic().id}`,
+          .bindMenu(this.comicActionMenuKey === this.detailCardId('grid', readComic().id, pane),
             this.ComicActionMenu({ comic: this.gridCardForComic(readComic()) }), komaMenuOptions({
             placement: Placement.BottomRight,
             onDisappear: () => {
-              if (this.comicActionMenuKey === `grid:${readComic().id}`) {
+              if (this.comicActionMenuKey === this.detailCardId('grid', readComic().id, pane)) {
                 this.comicActionMenuKey = ''
               }
             },
@@ -3803,13 +3804,14 @@ export struct LibraryPage {
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
-            this.comicActionMenuKey = `list:${readCard().id}`
+            this.comicActionMenuKey = this.detailCardId('list', readCard().id, pane)
           },
         })
-          .bindMenu(this.comicActionMenuKey === `list:${readCard().id}`, this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
+          .bindMenu(this.comicActionMenuKey === this.detailCardId('list', readCard().id, pane),
+            this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
             placement: Placement.BottomRight,
             onDisappear: () => {
-              if (this.comicActionMenuKey === `list:${readCard().id}`) {
+              if (this.comicActionMenuKey === this.detailCardId('list', readCard().id, pane)) {
                 this.comicActionMenuKey = ''
               }
             },

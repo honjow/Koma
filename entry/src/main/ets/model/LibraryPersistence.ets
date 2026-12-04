@@ -1653,13 +1653,13 @@ export function localLibraryFolderComicsForRoot(libraryStore: LibraryStore, root
   return comics
 }
 
-function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
-  persistenceService: LibraryStorePersistenceService, comics: Comic[]): void {
+async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
+  persistenceService: LibraryStorePersistenceService, comics: Comic[], newWorks: boolean): Promise<void> {
   const database = persistenceService.databaseForEdits?.()
   if (database !== undefined) {
     // Commit the selected works before publishing them. A failed transaction
     // keeps both owners intact without cloning/rewriting the entire shelf.
-    database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)))
+    await database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)), newWorks)
     comics.forEach((comic: Comic): void => { libraryStore.upsertComic(comic) })
     signalDeviceSyncChange('shelf')
     return
@@ -1667,19 +1667,20 @@ function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
   throw new Error('library_database_unavailable')
 }
 
-export function upsertLocalLibraryFolderScanAndPersistLibraryStore(
+export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
   scanResult: LocalLibraryFolderScanResult,
   rootUri: string,
   now: number = Date.now()
-): number {
-  const boundScan = bindLocalLibraryFolderScanIdentity(scanResult, rootUri, localLibraryFolderComicsForRoot(libraryStore, rootUri))
+): Promise<number> {
+  const known = localLibraryFolderComicsForRoot(libraryStore, rootUri)
+  const boundScan = bindLocalLibraryFolderScanIdentity(scanResult, rootUri, known)
   const comics = buildComicsFromLocalLibraryFolderScan(boundScan, rootUri, now)
   if (comics.length === 0) {
     return 0
   }
-  persistLocalLibraryFolderComics(libraryStore, persistenceService, comics)
+  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, known.length === 0)
   return comics.length
 }
 
@@ -1756,7 +1757,7 @@ function mergeLocalLibraryRescanComic(previous: Comic | undefined, fresh: Comic)
   return merged
 }
 
-export function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
+export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
   previousKnownSeries: LocalLibraryFolderSeries[],
@@ -1764,7 +1765,7 @@ export function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   rootUri: string,
   failures: LocalLibraryRescanFailure[] = [],
   now: number = Date.now()
-): LocalLibraryFolderRescanPersistResult {
+): Promise<LocalLibraryFolderRescanPersistResult> {
   const boundScan = bindLocalLibraryFolderScanIdentity(freshScan, rootUri, localLibraryFolderComicsForRoot(libraryStore, rootUri))
   const summary = createLocalLibraryRescanSummary(previousKnownSeries, boundScan, failures)
   const changedSeriesIds = new Set<string>()
@@ -1784,7 +1785,7 @@ export function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   if (comics.length === 0) {
     return { summary, upsertedCount: 0 }
   }
-  persistLocalLibraryFolderComics(libraryStore, persistenceService, comics)
+  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false)
   return { summary, upsertedCount: comics.length }
 }
 

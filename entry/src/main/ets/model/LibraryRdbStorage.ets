@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
 import type { LibraryShelfSourceFacet } from './LibraryStore'
-import type { ComicSourceKind } from './ComicModels'
+import type { Comic, ComicSourceKind } from './ComicModels'
 import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
@@ -165,12 +165,12 @@ class ShelfWorkRows {
   private readonly lines: ShelfPageLine[] = []
   private readonly balloons: ShelfPageBalloon[] = []
 
-  constructor(works: PersistedComic[], existingOrder?: number, includeCatalog: boolean = true) {
+  constructor(works: PersistedComic[], firstOrder: number = 0, includeCatalog: boolean = true) {
     const ids = new Set<string>()
     works.forEach((work: PersistedComic, order: number): void => {
       if (ids.has(work.id)) throw new Error('library_duplicate_work')
       ids.add(work.id)
-      this.works.push({ work, order: existingOrder ?? order, hasCategories: work.categoryIds !== undefined })
+      this.works.push({ work, order: firstOrder + order, hasCategories: work.categoryIds !== undefined })
       const shared = sharedShelfWork(work)
       if (shared !== undefined) this.sharedWorks.push(shared)
       const metadata = metadataRow(work)
@@ -796,32 +796,65 @@ export class LibraryRdbStorage {
 
   /** Folder imports can add and refresh works in one atomic batch. Existing
    * order and all unrelated rows remain owned by their original records. */
-  saveImportedWorks(comics: PersistedComic[]): void {
+  async saveImportedWorks(comics: PersistedComic[], newWorks: boolean): Promise<void> {
     if (comics.length === 0) return
-    writeUserRecords(this.store, (): void => {
-      if (shelfCollections.read(this.store).length === 0) {
-        shelfCollections.put(this.store, shelfCollectionRow({ schemaVersion: 1, comics: [] }))
-      }
-      const nextOrder = this.store.querySqlSync('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
+    const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
+    try {
+      await transaction.execute('INSERT OR IGNORE INTO shelf_collections ' +
+        '(id, has_categories, has_display_strategies, has_smart_categories, has_mihon_imports, has_sync_moves) ' +
+        'VALUES (1, 0, 0, 0, 0, 0)')
+      const nextOrder = await transaction.querySql('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
       let order = 0
       try {
         if (nextOrder.goToNextRow()) order = nextOrder.getLong(0)
       } finally {
         nextOrder.close()
       }
-      for (const comic of comics) {
-        const saved = this.store.querySqlSync('SELECT list_order FROM shelf_work_details WHERE comic_id = ?', [comic.id])
-        let workOrder: number
-        try {
-          if (saved.goToNextRow()) workOrder = saved.getLong(0)
-          else { workOrder = order; order += 1 }
-        } finally {
-          saved.close()
+      if (newWorks) {
+        // Fresh folder identities have no prior rows. Use the same bounded
+        // batch insert as backup import instead of deleting each empty catalog.
+        for (let offset = 0; offset < comics.length; offset += 64) {
+          await new ShelfWorkRows(comics.slice(offset, offset + 64), order + offset).importRows(transaction)
         }
-        new ShelfWorkRows([comic], workOrder).replace(this.store, comic.id)
+      } else {
+        for (const comic of comics) {
+          const saved = await transaction.querySql('SELECT list_order FROM shelf_work_details WHERE comic_id = ?', [comic.id])
+          let workOrder: number
+          try {
+            if (saved.goToNextRow()) workOrder = saved.getLong(0)
+            else { workOrder = order; order += 1 }
+          } finally {
+            saved.close()
+          }
+          await new ShelfWorkRows([comic], workOrder).replaceWork(transaction, comic.id)
+        }
       }
-    })
-    this.writeRevision += 1
+      await transaction.commit()
+      this.writeRevision += 1
+    } catch (error) {
+      await transaction.rollback()
+      throw error as Error
+    }
+  }
+
+  /** Only the automatic cover belongs to this background operation. Keep any
+   * concurrent manual cover, catalog, or category edit on the existing row. */
+  async saveImportedCover(previous: Comic, next: Comic): Promise<boolean> {
+    const match = new relationalStore.RdbPredicates('shelf_work_details')
+      .equalTo('comic_id', previous.id).equalTo('shared_scope', 0).equalTo('source_path', previous.sourcePath)
+    const expected: relationalStore.ValuesBucket = {
+      cover_uri: previous.coverUri ?? null, source_cover_uri: previous.sourceCoverUri ?? null,
+      custom_cover_uri: previous.customCoverUri ?? null, enhanced_cover_uri: previous.enhancedCoverUri ?? null,
+    }
+    for (const column of Object.keys(expected)) {
+      const value = expected[column]
+      if (value === null) match.isNull(column)
+      else match.equalTo(column, value)
+    }
+    const changed = await this.store.update({ cover_uri: next.coverUri ?? null, source_cover_uri: next.sourceCoverUri ?? null,
+      enhanced_cover_uri: next.enhancedCoverUri ?? null, enhanced_cover_model: next.enhancedCoverModel ?? null }, match)
+    if (changed > 0) this.writeRevision += 1
+    return changed > 0
   }
 
   saveMemberships(edits: LibraryMembershipEdit[]): void {

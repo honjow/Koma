@@ -474,6 +474,16 @@ export struct LibraryModernResumeCarousel {
   @Param endInset: number = 0
   @Event resume: (comicId: string) => void = (_id: string) => {}
 
+  @Computed
+  private get itemGap(): number {
+    if (this.cards.length < 2) return 0
+    // Preserve the next-card preview from standard spacing inside the
+    // smaller gutter. Swiper adds this gap to each nonzero outer margin.
+    const standardPreview = ThemeConstants.SPACE_MD - CAROUSEL_GAP
+    const gutter = Math.min(this.startInset, this.endInset)
+    return Math.min(CAROUSEL_GAP, Math.max(0, gutter - standardPreview))
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Swiper() {
@@ -486,9 +496,9 @@ export struct LibraryModernResumeCarousel {
       .width('100%')
       .height(CARD_HEIGHT)
       .indicator(false).loop(false).displayCount(usesWideTwoColumnLayout(this.viewportWidth) ? 2 : 1)
-      .itemSpace(this.cards.length > 1 ? CAROUSEL_GAP : 0)
-      .prevMargin(Math.max(0, this.startInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))
-      .nextMargin(Math.max(0, this.endInset - (this.cards.length > 1 ? CAROUSEL_GAP : 0)))
+      .itemSpace(this.itemGap)
+      .prevMargin(Math.max(0, this.startInset - this.itemGap))
+      .nextMargin(Math.max(0, this.endInset - this.itemGap))
       .margin({ top: CARD_GAP })
       .translate({ y: this.exitOffset })
     }

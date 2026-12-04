@@ -47,6 +47,7 @@ export async function openLocalFolderArchive(cacheDir: string, sourceUri: string
       extractionDir: `${rootDir}/extract`,
       cleanOutputDir: false,
       skipEpubCover: true,
+      skipPdfCover: true,
     })
     const opened = flattenFolderArchiveChapters(result.importResult.comic.chapters)
     opened.rootDir = rootDir

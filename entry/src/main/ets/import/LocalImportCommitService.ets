@@ -168,10 +168,10 @@ export function mergeLocalImport(previous: Comic | undefined, fresh: Comic, matc
 
   const epub = fresh.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && isEpubArchivePath(fresh.localImportOrigin.sourceUris[0] ?? '')
   const oldCover = previous.customCoverUri ? previous.sourceCoverUri : previous.coverUri
+  const firstPdf = parsePdfPageUri(previous.chapters[0]?.pages[0]?.uri ?? '')
+  const pdfDir = firstPdf?.path.substring(0, firstPdf.path.lastIndexOf('/'))
+  const generatedPdfCover = pdfDir !== undefined && oldCover === `file://${pdfDir}/extract/cover.jpg`
   if (!epub && oldCover !== undefined) {
-    const firstPdf = parsePdfPageUri(previous.chapters[0]?.pages[0]?.uri ?? '')
-    const pdfDir = firstPdf?.path.substring(0, firstPdf.path.lastIndexOf('/'))
-    const generatedPdfCover = pdfDir !== undefined && oldCover === `file://${pdfDir}/extract/cover.jpg`
     const oldCoverChapter = previous.chapters.findIndex((chapter): boolean =>
       chapter.pages.some((page: Page): boolean => page.uri === oldCover))
     const oldCoverIndex = oldCoverChapter < 0 ? -1 : previous.chapters[oldCoverChapter].pages.findIndex(
@@ -187,6 +187,7 @@ export function mergeLocalImport(previous: Comic | undefined, fresh: Comic, matc
   const sourceCover = fresh.coverUri
   copyComicPersonalFields(previous, fresh)
   if (sourceCover !== undefined) assignComicSourceCover(fresh, sourceCover)
+  else if (generatedPdfCover) fresh.sourceCoverUri = undefined
   return fresh
 }
 
