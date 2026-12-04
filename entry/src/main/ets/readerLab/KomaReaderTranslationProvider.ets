@@ -1,7 +1,7 @@
 // Adapted from NextE59a7a679; no debug fixture or account state is imported.
 import { common } from '@kit.AbilityKit'
 import {
-  ReaderAsset, ReaderAssetKind, ReaderAssetProvider, ReaderCancellation, ReaderImageInformation,
+  ReaderAsset, ReaderAssetKind, ReaderAssetProvider, ReaderCancellation, ReaderImageCropSource, ReaderImageInformation,
   ReaderOriginalAssetPlan, ReaderPage,
   ReaderProcessedAssetVariant, ReaderVariantAssetPlan,
 } from '@reader-kit/core'
@@ -9,7 +9,6 @@ import { ReaderFileInformation } from '@reader-kit/ui'
 import { ComicTranslationErrorClassifier } from '../readerTranslation/services/ComicTranslationErrorClassifier'
 import { ComicTranslationReaderPageInput, ComicTranslationRuntimeService } from '../readerTranslation/services/ComicTranslationRuntimeService'
 import { ComicVisualTranslationRunResult } from '../readerTranslation/services/ComicVisualTranslationOrchestrator'
-import { KomaReaderCropSource } from './KomaReaderCropSource'
 
 export class KomaReaderTranslationConfiguration {
   enabled: boolean
@@ -48,16 +47,16 @@ class KomaReaderTranslationPlan implements ReaderVariantAssetPlan {
   identity: string
   private path: string
   private originalAvailable: boolean
-  private cropStrength: () => string
+  private crop: ReaderImageCropSource
   private saveUri: string
 
   constructor(page: ReaderPage, identity: string, path: string, originalAvailable: boolean,
-    cropStrength: () => string = (): string => '', saveUri: string = '') {
+    crop: ReaderImageCropSource, saveUri: string) {
     this.page = page.copy()
     this.identity = identity
     this.path = path
     this.originalAvailable = originalAvailable
-    this.cropStrength = cropStrength
+    this.crop = crop
     this.saveUri = saveUri
   }
 
@@ -68,7 +67,7 @@ class KomaReaderTranslationPlan implements ReaderVariantAssetPlan {
     facts.originalAvailable = this.originalAvailable
     const asset = new ReaderAsset(`file://${this.path}`, () => {}, new ReaderFileInformation(this.path, facts))
     asset.saveUri = this.saveUri
-    asset.crop = new KomaReaderCropSource(this.path, this.cropStrength)
+    asset.crop = this.crop
     asset.originalAvailable = this.originalAvailable
     return asset
   }
@@ -103,7 +102,7 @@ export class KomaReaderTranslationProvider implements ReaderAssetProvider {
   private sourcePaths: Map<string, string> = new Map<string, string>()
   private sourceRevisions: Map<string, number> = new Map<string, number>()
   private failureCodes: Map<string, string> = new Map<string, string>()
-  private cropStrength: () => string
+  private cropSource: (page: ReaderPage, path: string) => ReaderImageCropSource
   private saveUriForPage: (page: ReaderPage) => string
   private preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null
   private tasks: Map<string, KomaReaderTranslationTask> = new Map()
@@ -111,13 +110,13 @@ export class KomaReaderTranslationProvider implements ReaderAssetProvider {
 
   constructor(context: common.UIAbilityContext, provider: ReaderAssetProvider,
     configuration: (page: ReaderPage) => KomaReaderTranslationConfiguration,
-    cropStrength: () => string = (): string => '',
+    cropSource: (page: ReaderPage, path: string) => ReaderImageCropSource,
     saveUriForPage: (page: ReaderPage) => string = (_page: ReaderPage): string => '',
     preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null = null) {
     this.context = context
     this.provider = provider
     this.configuration = configuration
-    this.cropStrength = cropStrength
+    this.cropSource = cropSource
     this.saveUriForPage = saveUriForPage
     this.preloadSource = preloadSource
     this.cancellationMode = provider.cancellationMode
@@ -241,7 +240,7 @@ export class KomaReaderTranslationProvider implements ReaderAssetProvider {
     if (this.configuration(page).identity() !== identity || !configuration.resultMatches(page, result) ||
       result.renderedPage.localFilePath.length === 0) throw new Error('reader_translation_result_stale')
     return new KomaReaderTranslationPlan(page, identity, result.renderedPage.localFilePath,
-      this.provider.prepareOriginal !== undefined, this.cropStrength, saveUri)
+      this.provider.prepareOriginal !== undefined, this.cropSource(page, result.renderedPage.localFilePath), saveUri)
   }
 
   /** Last classified translation failure for one source page; empty when none is recorded. */

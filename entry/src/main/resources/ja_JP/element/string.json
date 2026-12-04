@@ -1,5 +1,16 @@
 {
   "string": [
+    { "name": "reader_manual_crop", "value": "手動トリミング" },
+    { "name": "reader_manual_crop_work", "value": "この作品に保存" },
+    { "name": "reader_manual_crop_previous", "value": "前のページ" },
+    { "name": "reader_manual_crop_next", "value": "次のページ" },
+    { "name": "reader_manual_crop_show_original", "value": "原画像" },
+    { "name": "reader_manual_crop_show_frame", "value": "枠を表示" },
+    { "name": "reader_manual_crop_stage_chapter", "value": "章全体" },
+    { "name": "reader_manual_crop_chapter_staged", "value": "章のトリミングを設定しました。保存すると適用されます。" },
+    { "name": "reader_manual_crop_discard_title", "value": "保存していないトリミングを破棄しますか？" },
+    { "name": "reader_manual_crop_discard", "value": "破棄" },
+    { "name": "reader_manual_crop_unavailable", "value": "単ページモードでページ全体を開いてからトリミングしてください" },
     {"name": "backup_auto_encrypted_note", "value": "自動バックアップは保存済みのパスフレーズで暗号化されます。"},
     {"name": "backup_auto_encryption", "value": "自動バックアップの暗号化"},
     {"name": "backup_auto_passphrase_help", "value": "パスフレーズは自動バックアップのため端末に安全に保存されます。既存のバックアップに使ったパスフレーズは保管してください。"},

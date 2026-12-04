@@ -4,14 +4,13 @@ import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { common } from '@kit.AbilityKit'
 import {
   ReaderAsset, ReaderAssetKind, ReaderAssetProvider, ReaderCancellation, ReaderProcessingCancellation, ReaderImageInformation,
-  ReaderImagePixelSize, ReaderOriginalAssetPlan, ReaderPage,
+  ReaderImageCropSource, ReaderImagePixelSize, ReaderOriginalAssetPlan, ReaderPage,
   ReaderProcessedAssetVariant, ReaderVariantAssetPlan,
 } from '@reader-kit/core'
 import { ReaderFileInformation } from '@reader-kit/ui'
 import { ReaderSuperResolutionResult, ReaderSuperResolutionTaskPriority,
   readerSuperResolutionProcess, readerSuperResolutionReleaseOwner,
   readerSuperResolutionUpdateOwnerPriority } from '../model/ReaderSuperResolutionService'
-import { KomaReaderCropSource } from './KomaReaderCropSource'
 
 export class KomaReaderSuperResolutionInformation {
   identity: string
@@ -66,19 +65,19 @@ class KomaReaderSuperResolutionPlan implements ReaderVariantAssetPlan {
   private ownerKey: string
   private originalAvailable: boolean
   private pixelSize: ReaderImagePixelSize | null
-  private cropStrength: () => string
+  private crop: ReaderImageCropSource
   private saveUri: string
 
   constructor(page: ReaderPage, identity: string, path: string, ownerKey: string, originalAvailable: boolean,
     pixelSize: ReaderImagePixelSize | null,
-    cropStrength: () => string = (): string => '', saveUri: string = '') {
+    crop: ReaderImageCropSource, saveUri: string) {
     this.page = page.copy()
     this.identity = identity
     this.path = path
     this.ownerKey = ownerKey
     this.originalAvailable = originalAvailable
     this.pixelSize = pixelSize
-    this.cropStrength = cropStrength
+    this.crop = crop
     this.saveUri = saveUri
   }
 
@@ -95,7 +94,7 @@ class KomaReaderSuperResolutionPlan implements ReaderVariantAssetPlan {
       (): void => { readerSuperResolutionReleaseOwner(this.ownerKey) },
       new ReaderFileInformation(this.path, facts))
     asset.saveUri = this.saveUri
-    asset.crop = new KomaReaderCropSource(this.path, this.cropStrength)
+    asset.crop = this.crop
     asset.originalAvailable = this.originalAvailable
     asset.pixelSize = this.pixelSize
     return asset
@@ -120,13 +119,13 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
     new Map<string, KomaReaderSuperResolutionInformation>()
   private ownerPrefix: string
   private preparationSequence: number = 0
-  private cropStrength: () => string
+  private cropSource: (page: ReaderPage, path: string) => ReaderImageCropSource
   private saveUriForPage: (page: ReaderPage) => string
   private preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null
 
   constructor(context: common.UIAbilityContext, provider: ReaderAssetProvider,
     configuration: () => KomaReaderSuperResolutionConfiguration,
-    cropStrength: () => string = (): string => '',
+    cropSource: (page: ReaderPage, path: string) => ReaderImageCropSource,
     saveUriForPage: (page: ReaderPage) => string = (_page: ReaderPage): string => '',
     preloadSource: ((page: ReaderPage, cancellation: ReaderCancellation) => Promise<ReaderAsset>) | null = null,
     autoTargetWidth: (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport) => number =
@@ -135,7 +134,7 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
     this.context = context
     this.provider = provider
     this.configuration = configuration
-    this.cropStrength = cropStrength
+    this.cropSource = cropSource
     this.saveUriForPage = saveUriForPage
     this.preloadSource = preloadSource
     this.cancellationMode = provider.cancellationMode
@@ -218,7 +217,7 @@ export class KomaReaderSuperResolutionProvider implements ReaderAssetProvider {
       retained = true
       return new KomaReaderSuperResolutionPlan(page, identity, path, ownerKey,
         this.provider.prepareOriginal !== undefined, result.outputWidth > 0 && result.outputHeight > 0
-          ? { width: result.outputWidth, height: result.outputHeight } : null, this.cropStrength, saveUri)
+          ? { width: result.outputWidth, height: result.outputHeight } : null, this.cropSource(page, path), saveUri)
     } catch (error) {
       const current = this.informationByPage.get(this.pageIdentity(page))
       if (!cancellation.isCancelled() && current !== undefined && current.identity === identity && !current.applied &&

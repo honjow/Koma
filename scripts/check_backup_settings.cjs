@@ -284,6 +284,9 @@ async function verifyRoundTrip() {
     'reader.seriesModeOverrides.v1': '{"work":{"pageMode":"double_page","readingDirection":"right_to_left"}}',
     'reader.favoriteSettings.v1': '{"reader_screen_orientation_title":true}',
     'reader.bookOverrides.v1': '{"work":{"superResolutionEnabled":false,"red":91}}',
+    // Per-work crop settings now outlive the reader session and round-trip with other reader settings.
+    'reader.manualCrop.v1': JSON.stringify({ work: JSON.stringify([{ id: 'chapter-a', pages: [{ id: 'page-a',
+      rule: { bounds: { left: 0.1, top: 0, right: 0, bottom: 0 }, pageRatio: 0.7 } }] }]) }),
     'catalog.filters': '{"rating":"all","pinnedSourceIds":["source-a","source-b"]}',
     'appearance.autoHideBottomBar': false,
     'appearance.bottomBarDisplayMode': 'adaptive',
@@ -356,6 +359,13 @@ async function verifyRoundTrip() {
   await backup.importApplicationSettings(destination, undefined)
   await backup.importApplicationSettings(destination, { schemaVersion: 1, preferences: [] })
   assert.equal(mutations, before, 'Legacy backups without the settings group preserve destination settings')
+  await backup.importApplicationSettings(destination, { schemaVersion: 2, preferences: [
+    { name: 'koma_reader_preferences_v1', values: {}, clearedKeys: [] },
+  ] })
+  const readerGroup = (await backup.exportApplicationSettings(destination)).preferences
+    .find(group => group.name === 'koma_reader_preferences_v1')
+  assert.equal(readerGroup.values['reader.manualCrop.v1'], structuredValues['reader.manualCrop.v1'],
+    'Backups made before custom crop preserve the destination work crops')
   await backup.importApplicationSettings(destination, { schemaVersion: 1,
     preferences: [{ name: 'koma_source_browse_preferences_v1', values: { 'sourceBrowse.hideInLibrary': false } }] })
   const sourceBrowseStore = stores.get('koma_source_browse_preferences_v1')
@@ -405,6 +415,7 @@ async function verifyRoundTrip() {
     { name: 'koma_download_notifications_v1', values: { 'download.notifications.sound': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.saveAsCbz': 'false' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 16 }, clearedKeys: [] },
+    { name: 'koma_reader_preferences_v1', values: { 'reader.manualCrop.v1': '{"work":{}}' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {

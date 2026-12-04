@@ -19,6 +19,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { ReaderFileInformation } from '@reader-kit/ui'
 import { KomaReaderCropSource } from './KomaReaderCropSource'
+import { KomaReaderCropPreview, KomaReaderCropRule } from '../model/ReaderManualCrop'
 import { InMemoryLibraryStore } from '../model/LibraryStore'
 import { Comic, ComicSourceKind, isDeferredFolderArchiveChapter } from '../model/ComicModels'
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
@@ -140,6 +141,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private presentationRevision: number = 0
   private chapterPreloadEnabled: boolean
   private cropStrength: () => string
+  manualCropRule: (page: ReaderPage) => KomaReaderCropRule | undefined = () => undefined
+  automaticCropEnabled: () => boolean = () => true
   private remotePreloadAllowed: () => boolean
   private closed: boolean = false
   private catalogFailureText: string = ''
@@ -219,6 +222,27 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
 
   private readerWork(work: string): Comic | undefined {
     return this.catalogHost === null ? this.library.getComic(work) : this.catalogHost.work(work)
+  }
+
+  cropSource(page: ReaderPage, path: string): KomaReaderCropSource {
+    return new KomaReaderCropSource(path, this.cropStrength,
+      () => this.manualCropRule(page), this.automaticCropEnabled)
+  }
+
+  async prepareCropPreview(key: ReaderUnitKey, index: number, cancellation: ReaderCancellation): Promise<KomaReaderCropPreview> {
+    cancellation.check()
+    const config = this.configs.get(this.unitId(key))
+    if (config === undefined || index < 0 || index >= config.totalPages) throw new Error('reader_crop_preview_unavailable')
+    const pageKey = config.pageIds?.[index] ?? `${key.unit}:${index}`
+    const path = await this.sourceFile(key, index)
+    cancellation.check()
+    const displayPath = await prepareReaderDisplayImage(path, false)
+    cancellation.check()
+    const size = (await taskpool.execute<[string], string>(readPreloadedImageSize, displayPath)).split(',')
+    cancellation.check()
+    if (this.closed || !(Number(size[0]) > 0 && Number(size[1]) > 0)) throw new Error('reader_crop_preview_unavailable')
+    return new KomaReaderCropPreview(displayPath.startsWith('/') ? `file://${displayPath}` : displayPath,
+      pageKey, Number(size[0]), Number(size[1]))
   }
 
   initialKey(work: string, unit: string): ReaderUnitKey {
@@ -924,7 +948,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     const asset = new ReaderAsset(displayPath.startsWith('/') ? `file://${displayPath}` : displayPath,
       () => {}, new KomaReaderFileInformation(filePath))
     asset.saveUri = filePath.startsWith('/') ? `file://${filePath}` : filePath
-    asset.crop = new KomaReaderCropSource(displayPath, this.cropStrength)
+    asset.crop = this.cropSource(page, displayPath)
     return asset
   }
 

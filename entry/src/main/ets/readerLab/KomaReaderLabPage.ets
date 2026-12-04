@@ -49,7 +49,7 @@ import { KomaReaderInitialPolicy } from './KomaReaderInitialPolicy'
 import { KomaReaderPreferenceBridge } from './KomaReaderPreferenceBridge'
 import { connectReaderModeState, ReaderModeState, READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { ReaderMode } from '../model/ReaderSessionStore'
-import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerReadingShape } from '@reader-kit/core'
+import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerPolicyRotatesPage, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
 import { ReaderSettingsContent } from '../components/ReaderSettingsContent'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
@@ -68,9 +68,24 @@ import { GazePageTurnIndicator } from '../readerGaze/GazePageTurnIndicator'
 import { GazePhase } from '../readerGaze/GazePageTurnEngine'
 import { ReaderTurnAssist, ReaderTurnAssistControl } from '../components/ReaderTurnAssistControl'
 import { ReaderSmartKeyNavigation } from '../model/ReaderSmartKeyNavigation'
+import { KomaReaderCropEditor } from './KomaReaderCropEditor'
+import { KomaReaderCropEdits, KomaReaderCropPreview, KomaReaderManualCrop } from '../model/ReaderManualCrop'
 
 const READER_ENHANCEMENT_HAPTIC_MS = 20
 const READER_SURFACE_SNAPSHOT_ID = 'rkit-reading-surface'
+
+class KomaReaderCropTarget {
+  readonly page: ReaderPage
+  readonly pageCount: number
+  readonly session: ReaderPagedSession
+  readonly adapter: KomaReaderLabAdapter
+  constructor(page: ReaderPage, pageCount: number, session: ReaderPagedSession, adapter: KomaReaderLabAdapter) {
+    this.page = page
+    this.pageCount = pageCount
+    this.session = session
+    this.adapter = adapter
+  }
+}
 
 // A surface keeps one non-null session for its whole component lifetime.
 // Re-entry replaces the entry, rather than updating a mounted surface to null.
@@ -191,6 +206,12 @@ export struct KomaReaderLabPage {
   @Local private chapterBusy: boolean = false
   @Local private readerMode: ReaderModeState = connectReaderModeState()
   @Local private readerSettingsSheetShown: boolean = false
+  @Local private manualCropTarget: KomaReaderCropTarget | null = null
+  @Local private manualCropSaving: boolean = false
+  @Local private manualCropRevision: number = 0
+  private manualCropDirty: boolean = false
+  private manualCrop: KomaReaderManualCrop = new KomaReaderManualCrop()
+  private pausedCropChapters: Set<string> = new Set()
   @Local private authentication: SourceAuthenticationRequest | null = null
   @Local private authenticationShown: boolean = false
   @Local private webChallengeShown: boolean = false
@@ -329,7 +350,7 @@ export struct KomaReaderLabPage {
   private chapterPickerTargetPage: number | undefined = undefined
   private chapterChoiceIdentity: string = ''
   @Local private chapterCatalogIncomplete: boolean = false
-  private observedCatalogUnit: ReaderUnitKey | null = null
+  @Local private observedCatalogUnit: ReaderUnitKey | null = null
   private observedSourceSignature: string = ''
   private chapterPickerScroller: ListScroller = new ListScroller()
   private hostActionDispatch: ReaderHostActions = new ReaderHostActions(
@@ -456,6 +477,12 @@ export struct KomaReaderLabPage {
     this.usableEnhancementModel = ''
     this.enhancementModelCheck += 1
     this.observedCatalogUnit = null
+    this.manualCropTarget = null
+    this.manualCropDirty = false
+    this.manualCropSaving = false
+    this.manualCrop = new KomaReaderManualCrop()
+    this.pausedCropChapters.clear()
+    this.manualCropRevision = 0
     this.observedSourceSignature = ''
     this.initialization?.cancel()
     this.surfaceEntries = []
@@ -485,6 +512,10 @@ export struct KomaReaderLabPage {
         (): boolean => readerRemotePreloadAllowed(this.hostPreferences?.preloadWifiOnly === true),
         () => effectiveBannerFilter(this.hostPreferences?.bannerFilter, this.hostPreferences?.bannerFilterOverride))
       this.adapter = adapter
+      adapter.manualCropRule = (page: ReaderPage) => this.manualCropMode() && !this.pausedCropChapters.has(page.unit.unit)
+        ? this.manualCrop.rule(page.unit.unit, page.key) : undefined
+      adapter.automaticCropEnabled = (): boolean => !this.manualCropMode() || this.manualCropRevision === 0 ||
+        (this.hostPreferences?.trimPageMarginsEnabled ?? this.readerMode.trimPageMarginsEnabled)
       if (this.productionEntry) {
         adapter.beginImageHealthObservation = (sourceId: string): (() => void) | undefined =>
           beginSourceHealthObservation(sourceId, 'reading')
@@ -500,13 +531,13 @@ export struct KomaReaderLabPage {
       this.initialPageIndex = this.request.pageIndex
       const enhancement = new KomaReaderSuperResolutionProvider(context, adapter,
         (): KomaReaderSuperResolutionConfiguration => this.superResolutionConfiguration(),
-        (): string => this.hostPreferences?.cropStrength ?? 'standard',
+        (page: ReaderPage, path: string) => adapter.cropSource(page, path),
         undefined, (page: ReaderPage, cancellation: ReaderCancellation): Promise<ReaderAsset> =>
           adapter.load(page, 'original', cancellation, false),
         (page: ReaderPage, viewport: KomaReaderSuperResolutionViewport): number => this.autoEnhancementWidth(page, viewport))
       const translation = new KomaReaderTranslationProvider(context, enhancement,
         (page: ReaderPage): KomaReaderTranslationConfiguration => this.translationConfiguration(page),
-        (): string => this.hostPreferences?.cropStrength ?? 'standard', undefined,
+        (page: ReaderPage, path: string) => adapter.cropSource(page, path), undefined,
         (page: ReaderPage, cancellation: ReaderCancellation): Promise<ReaderAsset> => adapter.load(page, 'original', cancellation, false))
       this.translationProvider = translation
       const session = new ReaderPagedSession(adapter, translation, adapter, adapter)
@@ -555,6 +586,14 @@ export struct KomaReaderLabPage {
         this.initialFormat = initialFormat
         this.seriesOverrideActive = await preferencesStore.hasBookOverride(this.unitKey.work)
         this.bookModeOverrideActive = await preferencesStore.hasBookModeOverride(this.unitKey.work)
+        const work = this.unitKey.work
+        const crop = await preferencesStore.loadManualCropForComic(work).catch((): KomaReaderManualCrop => {
+          DiagnosticLogger.warn('reader', 'manual_crop_load_failed', '[KomaReader] manual_crop_load_failed')
+          return new KomaReaderManualCrop()
+        })
+        if (cancellation.isCancelled() || this.readerClosed || this.unitKey.work !== work) return
+        this.manualCrop = crop
+        this.manualCropRevision = crop.hasAnyRules() ? 1 : 0
       }
       if (cancellation.isCancelled() || this.readerClosed) return
       this.preferencesStore = preferencesStore
@@ -631,6 +670,7 @@ export struct KomaReaderLabPage {
     this.authentication?.cancel()
     this.authentication = null
     this.readerSettingsSheetShown = false
+    this.manualCropTarget = null
     this.chapterPickerShown = false
     this.commentsShown = false
     this.chapterPickerTarget = null
@@ -677,14 +717,14 @@ export struct KomaReaderLabPage {
     return this.productionEntry && this.request.readingChrome && !this.readerClosed &&
       this.routeActive && this.labVisibility.foreground && this.routeTransition.ready() && this.session !== null &&
       !(this.hostPreferences?.fullscreen ?? this.readerMode.fullscreen) && !this.readerChromeVisible &&
-      !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown &&
+      !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
       !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null &&
       this.safeArea.topAvoidHeight > 0
   }
 
   @Monitor('hostPreferences', 'readerMode.fullscreen', 'routeActive', 'routeTransition.phase',
     'labVisibility.foreground', 'safeArea.topAvoidHeight', 'inputLocked', 'authenticationShown',
-    'readerSettingsSheetShown', 'chapterPickerShown', 'commentsShown', 'presentedWebChallenge')
+    'readerSettingsSheetShown', 'manualCropTarget', 'chapterPickerShown', 'commentsShown', 'presentedWebChallenge')
   private updateStatusBarContrast(): void {
     if (this.ownsReadingStatusBar() && !this.readerInteractionBusy) {
       this.statusBarContrast.request(this.sampleStatusBarContrast)
@@ -723,6 +763,7 @@ export struct KomaReaderLabPage {
     this.translationSettingsGeneration += 1
     this.readerClosed = true
     this.readerSettingsSheetShown = false
+    this.manualCropTarget = null
     this.chapterPickerShown = false
     this.commentsShown = false
     this.chapterPickerTarget = null
@@ -747,13 +788,14 @@ export struct KomaReaderLabPage {
 
   @Monitor('routeActive', 'labVisibility.foreground', 'readerMode.hydrated',
     'readerMode.volumeKeyNavigationEnabled', 'readerMode.volumeKeyBehavior', 'readerSettingsSheetShown', 'authenticationShown',
-    'chapterPickerShown', 'commentsShown', 'session', 'inputLocked')
+    'chapterPickerShown', 'commentsShown', 'session', 'inputLocked', 'manualCropTarget')
   syncVolumeKeys(): void {
     const enabled = this.request.volumeKeysOverride ??
       (this.hostPreferences?.volumeKeyNavigationEnabled ?? this.readerMode.volumeKeyNavigationEnabled)
     const active = this.volumeKeys.setActive(!this.readerClosed && !this.inputLocked && this.request.readingChrome && this.session !== null &&
       this.routeActive && this.labVisibility.foreground && this.readerMode.hydrated &&
-      !this.authenticationShown && !this.readerSettingsSheetShown && !this.chapterPickerShown && !this.commentsShown && enabled,
+      !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
+      !this.chapterPickerShown && !this.commentsShown && enabled,
       (this.hostPreferences?.volumeKeyBehavior ?? this.readerMode.volumeKeyBehavior) === 'up_next_down_previous')
     if (active) {
       this.volumeTurnVSync.prepare()
@@ -781,12 +823,14 @@ export struct KomaReaderLabPage {
   private smartKeyAdmitted(): boolean {
     return !this.readerClosed && !this.inputLocked && this.request.readingChrome && this.session !== null && this.routeActive &&
       this.labVisibility.foreground && this.readerMode.hydrated && !this.turnAssistMenuShown &&
-      !this.authenticationShown && !this.readerSettingsSheetShown && !this.chapterPickerShown && !this.commentsShown &&
+      !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
+      !this.chapterPickerShown && !this.commentsShown &&
       (this.hostPreferences?.smartKeyPageTurnEnabled ?? this.readerMode.smartKeyPageTurnEnabled)
   }
 
   @Monitor('routeActive', 'labVisibility.foreground', 'readerMode.hydrated', 'readerMode.smartKeyPageTurnEnabled',
-    'hostPreferences', 'readerSettingsSheetShown', 'authenticationShown', 'chapterPickerShown', 'commentsShown', 'session', 'inputLocked')
+    'hostPreferences', 'readerSettingsSheetShown', 'authenticationShown', 'chapterPickerShown', 'commentsShown', 'session', 'inputLocked',
+    'manualCropTarget')
   private syncSmartKey(): void {
     this.smartKey.setActive(this.smartKeyAdmitted())
   }
@@ -794,7 +838,8 @@ export struct KomaReaderLabPage {
   private gazeAdmitted(): boolean {
     return !this.readerClosed && !this.inputLocked && this.request.readingChrome && this.session !== null &&
       this.routeActive && this.labVisibility.foreground && this.readerMode.hydrated &&
-      !this.authenticationShown && !this.readerSettingsSheetShown && !this.chapterPickerShown && !this.commentsShown && this.gazeRequested()
+      !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
+      !this.chapterPickerShown && !this.commentsShown && this.gazeRequested()
   }
 
   private selectTurnAssist(mode: ReaderTurnAssist, params: ReaderAutoReadControlParams): void {
@@ -825,7 +870,7 @@ export struct KomaReaderLabPage {
 
   @Monitor('routeActive', 'labVisibility.foreground', 'readerMode.hydrated',
     'readerMode.eyeGazePageTurnEnabled', 'readerSettingsSheetShown', 'authenticationShown',
-    'chapterPickerShown', 'commentsShown', 'session', 'inputLocked')
+    'chapterPickerShown', 'commentsShown', 'session', 'inputLocked', 'manualCropTarget')
   private syncEyeGazePageTurn(): void {
     if (this.gazeAdmitted()) {
       void this.gazePageTurn.setActive(true, this.getUIContext().getHostContext() as common.UIAbilityContext)
@@ -1150,7 +1195,96 @@ export struct KomaReaderLabPage {
     const current = this.hostPreferences
     if (!this.request.preferencesReadWrite || current === null || this.readerClosed || !this.routeActive ||
       !this.labVisibility.foreground || this.session === null) return
+    const unit = this.observedCatalogUnit ?? this.unitKey
+    if (this.manualCropMode() && this.manualCrop.hasRules(unit.unit)) {
+      // The quick action temporarily hides or restores the chapter's custom display.
+      if (enabled) this.pausedCropChapters.delete(unit.unit)
+      else this.pausedCropChapters.add(unit.unit)
+      this.manualCropRevision += 1
+      if (enabled || !current.trimPageMarginsEnabled) return
+    }
     this.enqueuePreferenceWrite(KomaReaderPreferenceBridge.applyCrop(current, enabled))
+  }
+
+  private manualCropMode(): boolean {
+    const mode = this.hostPreferences?.pageMode ?? this.readerMode.pageMode
+    return this.productionEntry && (mode === 'single_page' || mode === 'vertical_page')
+  }
+
+  private currentCropPolicy(): ReaderCropPolicy {
+    const automatic = this.hostPreferences?.trimPageMarginsEnabled ?? this.readerMode.trimPageMarginsEnabled
+    const strength = this.hostPreferences?.cropStrength ?? this.readerMode.cropStrength
+    if (this.manualCropRevision === 0) return new ReaderCropPolicy(automatic, true, strength)
+    const unit = this.observedCatalogUnit ?? this.unitKey
+    const manual = this.manualCropMode() && this.manualCrop.hasRules(unit.unit)
+    const enabled = automatic || (manual && !this.pausedCropChapters.has(unit.unit))
+    return new ReaderCropPolicy(enabled, true, JSON.stringify([strength, automatic, this.manualCropMode(),
+      this.manualCropRevision]))
+  }
+
+  private openManualCrop(): void {
+    const session = this.session
+    const adapter = this.adapter
+    if (session === null || adapter === null || !this.manualCropMode() || this.readerClosed || !this.routeActive) return
+    const snapshot = session.snapshot()
+    const observed = snapshot.observedPosition()
+    const frame = snapshot.frames.find((item: ReaderPagedFrame): boolean => item.part.fragment === 'whole' &&
+      item.part.sourceIndex === observed?.anchor.sourceIndexHint && item.asset.phase === 'displayed')
+    const page = frame?.asset.page
+    if (page === null || page === undefined || snapshot.unit === null || !snapshot.unit.key.equals(page.unit) ||
+      snapshot.policy.layout !== 'single' || snapshot.policy.automaticPaging || readerPolicyRotatesPage(snapshot.policy, page)) {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('reader_manual_crop_unavailable') }))
+      return
+    }
+    this.manualCropDirty = false
+    this.manualCropTarget = new KomaReaderCropTarget(page.copy(), snapshot.unit.pageCount, session, adapter)
+    this.closeHostSettings()
+  }
+
+  private async saveManualCrop(target: KomaReaderCropTarget, edits: KomaReaderCropEdits): Promise<void> {
+    const store = this.preferencesStore
+    if (this.manualCropTarget !== target || this.manualCropSaving || store === null || !edits.changed()) return
+    const snapshot = target.session.snapshot()
+    if (this.session !== target.session || !this.routeActive || !this.labVisibility.foreground || !this.manualCropMode() ||
+      snapshot.unit?.key.equals(target.page.unit) !== true) return
+    this.manualCropSaving = true
+    try {
+      const work = target.page.unit.work
+      const chapter = target.page.unit.unit
+      const crop = await store.saveManualCropForComic(work, chapter, edits)
+      const overridden = crop.hasAnyRules() || await store.hasBookOverride(work).catch((): boolean => this.seriesOverrideActive)
+      if (this.manualCropTarget !== target || this.session !== target.session) return
+      this.manualCrop = crop
+      this.pausedCropChapters.delete(chapter)
+      this.manualCropRevision += 1
+      this.seriesOverrideActive = overridden
+      this.manualCropDirty = false
+      this.manualCropSaving = false
+      this.manualCropTarget = null
+    } catch (error) {
+      DiagnosticLogger.exception('reader', 'manual_crop_save_failed', error as Error)
+      if (this.manualCropTarget === target) {
+        this.manualCropSaving = false
+        this.preferenceWriteFailed()
+      }
+    }
+  }
+
+  private closeManualCrop(): void {
+    const target = this.manualCropTarget
+    if (target === null || this.manualCropSaving) return
+    if (!this.manualCropDirty) {
+      this.manualCropTarget = null
+      return
+    }
+    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      message: AppStrings.get('reader_manual_crop_discard_title'),
+      primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
+      secondaryButton: { value: AppStrings.get('reader_manual_crop_discard'), action: (): void => {
+        if (this.manualCropTarget !== target || this.manualCropSaving) return
+        this.manualCropDirty = false
+        this.manualCropTarget = null
+      } } })
   }
 
   private openHostSettings(): void {
@@ -1742,6 +1876,9 @@ export struct KomaReaderLabPage {
       this.seriesOverrideActive = false
       this.bookModeOverrideActive = false
       this.sessionEnhancement = null
+      this.manualCrop = new KomaReaderManualCrop()
+      this.pausedCropChapters.clear()
+      this.manualCropRevision += 1
       this.applyHostPreferences(effective)
     }).catch((): void => {
       DiagnosticLogger.warn('reader', 'preference_reset_failed', '[KomaReader] preference_reset_failed')
@@ -1763,6 +1900,8 @@ export struct KomaReaderLabPage {
         bookSettingsAvailable: this.productionEntry,
         onEnhancementModelsChanged: (): void => { this.refreshEnhancementModel() },
         cropControlsAvailable: true,
+        manualCropAvailable: this.manualCropMode(),
+        onOpenManualCrop: (): void => { this.openManualCrop() },
         enhancementControlsAvailable: true,
         onResetSeriesOverride: (): void => { this.resetSeriesOverride() },
         onPreferencesChange: (next: ReaderPreferences): void => { this.onHostPreferencesChanged(next) },
@@ -1905,9 +2044,7 @@ export struct KomaReaderLabPage {
                 this.enhancementPreference().variant === 'enhanced', null,
                 this.canToggleSessionEnhancement() ? this.superResolutionConfiguration().enabled : null,
                 this.canToggleSessionEnhancement() ? (): void => { this.toggleSessionEnhancement() } : null),
-              cropPolicy: new ReaderCropPolicy(
-                this.hostPreferences?.trimPageMarginsEnabled ?? this.readerMode.trimPageMarginsEnabled, true,
-                this.hostPreferences?.cropStrength ?? this.readerMode.cropStrength),
+              cropPolicy: this.currentCropPolicy(),
               hostSettings: this.request.preferencesReadWrite
                 ? new ReaderHostSettings((): void => { this.openHostSettings() }) : null,
               hostActions: new ReaderHostActions(this.availableHostActions(),
@@ -1915,7 +2052,8 @@ export struct KomaReaderLabPage {
                   this.handleHostAction(id, source, navigation, index)
                 }),
               hostStatus: this.translationStatus(),
-              active: this.routeActive && this.labVisibility.foreground && !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown &&
+              active: this.routeActive && this.labVisibility.foreground && !this.inputLocked && !this.authenticationShown &&
+                !this.readerSettingsSheetShown && this.manualCropTarget === null &&
                 !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null,
               centerAction: this.chapterPickerKind.length > 0
                 ? new ReaderCenterAction(this.chapterControlLabel(),
@@ -1996,9 +2134,29 @@ export struct KomaReaderLabPage {
     GazePageTurnIndicator({ state: this.gazeUiState })
   }
 
+  @Builder private ManualCropOverlay(target: KomaReaderCropTarget) {
+    KomaReaderCropEditor({
+      pageIndex: target.page.sourceIndex, pageCount: target.pageCount, chapterId: target.page.unit.unit,
+      saved: this.manualCrop, saving: this.manualCropSaving,
+      chapterTitle: target.adapter.chapterTitle(target.page.unit), canvasColor: this.readerCanvasBackground(),
+      canvasInk: this.readerLoadingInk(),
+      topInset: this.safeArea.topAvoidHeight, bottomInset: this.safeArea.bottomAvoidHeight,
+      loadPage: (index: number, cancellation: ReaderCancellation): Promise<KomaReaderCropPreview> =>
+        target.adapter.prepareCropPreview(target.page.unit, index, cancellation),
+      onSave: (edits: KomaReaderCropEdits): void => { void this.saveManualCrop(target, edits) },
+      onDraftChange: (dirty: boolean): void => { if (this.manualCropTarget === target) this.manualCropDirty = dirty },
+      onCancel: (): void => { this.closeManualCrop() },
+    })
+  }
+
   build() {
     HdsNavDestination() {
-      this.ReaderContent()
+      Stack() {
+        this.ReaderContent()
+        if (this.manualCropTarget !== null && !this.readerSettingsSheetShown) {
+          this.ManualCropOverlay(this.manualCropTarget)
+        }
+      }.width('100%').height('100%')
     }.titleBar({
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -2008,6 +2166,7 @@ export struct KomaReaderLabPage {
     .translate({ x: this.productionEntry ? this.routeTransition.offset() : '0%' })
     .onBackPressed((): boolean => {
       if (!this.request.readingChrome) return false
+      if (this.manualCropTarget !== null) { this.closeManualCrop(); return true }
       if (this.commentsShown) { this.commentsShown = false; return true }
       this.closeReader()
       return true

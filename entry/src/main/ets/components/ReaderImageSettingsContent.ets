@@ -27,6 +27,8 @@ export struct ReaderImageSettingsContent {
   @Param showPlugins: boolean = true
   @Param bookBannerOptions: boolean = false
   @Param cropControlsAvailable: boolean = true
+  @Param manualCropAvailable: boolean = false
+  @Event onOpenManualCrop: () => void = () => {}
   @Param enhancementControlsAvailable: boolean = true
   @Param trackModelChangesOnlyOnUserAction: boolean = false
   @Param favoriteKeys: string[] | undefined = undefined
@@ -185,6 +187,9 @@ export struct ReaderImageSettingsContent {
           this.onPreferencesChange(next)
         } }).id('reader-image-trim-margins')
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-trim-margins', area) })
+    } else if (key === 'reader_manual_crop') {
+      ConciseListRow({ title: t(key), subtitle: t('reader_manual_crop_work'),
+        action: (): void => { this.onOpenManualCrop() } }).id('reader-image-manual-crop')
     } else if (key === 'reader_crop_strength_title') {
       ConciseListRow({ title: t('reader_crop_strength_title'), trailingText: getReaderCropStrengthLabel(this.preferences.cropStrength),
         trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.preferences.trimPageMarginsEnabled,
@@ -231,7 +236,7 @@ export struct ReaderImageSettingsContent {
           if (index > 0) {
             ListDivider()
           }
-          ReaderSettingOption({ settingKey: key, onFavorite: this.onFavorite }) {
+          ReaderSettingOption({ settingKey: key, onFavorite: key === 'reader_manual_crop' ? undefined : this.onFavorite }) {
             this.ImageSetting(key)
           }
         }, (key: string, index: number): string => key + ':' + (index === 0 ? 'first' : 'rest'))
@@ -245,7 +250,9 @@ export struct ReaderImageSettingsContent {
         this.ImageSection(undefined, ['image_plugins_title'])
       }
       if (this.cropControlsAvailable) {
-        this.ImageSection(t('settings_reader_group_crop'), ['settings_row_reader_trim_page_margins_title', 'reader_crop_strength_title'])
+        this.ImageSection(t('settings_reader_group_crop'), this.manualCropAvailable
+          ? ['settings_row_reader_trim_page_margins_title', 'reader_crop_strength_title', 'reader_manual_crop']
+          : ['settings_row_reader_trim_page_margins_title', 'reader_crop_strength_title'])
       }
       if (this.enhancementControlsAvailable) {
         this.ImageSection(t('settings_reader_group_image_enhancement'), ['settings_reader_super_resolution', 'settings_reader_super_resolution_model', 'settings_reader_super_resolution_models', 'settings_reader_super_resolution_max_height', 'settings_reader_super_resolution_input_percent'])

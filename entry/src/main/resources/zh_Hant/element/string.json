@@ -1,5 +1,16 @@
 {
   "string": [
+    { "name": "reader_manual_crop", "value": "自訂裁邊" },
+    { "name": "reader_manual_crop_work", "value": "儲存到目前作品" },
+    { "name": "reader_manual_crop_previous", "value": "上一頁" },
+    { "name": "reader_manual_crop_next", "value": "下一頁" },
+    { "name": "reader_manual_crop_show_original", "value": "查看原圖" },
+    { "name": "reader_manual_crop_show_frame", "value": "顯示裁框" },
+    { "name": "reader_manual_crop_stage_chapter", "value": "套用本章" },
+    { "name": "reader_manual_crop_chapter_staged", "value": "已暫存本章裁框，點儲存後生效" },
+    { "name": "reader_manual_crop_discard_title", "value": "放棄未儲存的裁邊變更？" },
+    { "name": "reader_manual_crop_discard", "value": "放棄" },
+    { "name": "reader_manual_crop_unavailable", "value": "請在單頁模式開啟一張完整的頁面後再裁邊" },
     {"name": "backup_auto_encrypted_note", "value": "自動備份將使用已儲存的口令加密。"},
     {"name": "backup_auto_encryption", "value": "自動備份加密"},
     {"name": "backup_auto_passphrase_help", "value": "口令會安全儲存在此裝置，供自動備份使用。請保留每份現有備份對應的口令。"},

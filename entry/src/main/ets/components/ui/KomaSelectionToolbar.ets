@@ -23,6 +23,9 @@ export struct KomaSelectionToolbar {
   @Param actions: KomaSelectionToolbarAction[] = []
   @Param progressText: string = ''
   @Param bottomInset: number = 0
+  @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
+  @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
+  @Param fallbackSurfaceColor: ResourceColor = ThemeConstants.MODAL_CARD
   private material?: uiMaterial.ImmersiveMaterial
 
   @Computed
@@ -68,10 +71,10 @@ export struct KomaSelectionToolbar {
     Button({ type: ButtonType.Capsule, stateEffect: false }) {
       Column({ space: LABEL_GAP }) {
         SymbolGlyph(this.actions[index].icon).fontSize(ThemeConstants.FONT_SIZE_H2)
-          .fontColor([this.actions[index].enabled ? ThemeConstants.TEXT_PRIMARY : ThemeConstants.TEXT_TERTIARY])
+          .fontColor([this.actions[index].enabled ? this.contentColor : this.disabledContentColor])
         Text(this.actions[index].label)
           .fontSize(ThemeConstants.FONT_SIZE_TAG)
-          .fontColor(this.actions[index].enabled ? ThemeConstants.TEXT_PRIMARY : ThemeConstants.TEXT_TERTIARY)
+          .fontColor(this.actions[index].enabled ? this.contentColor : this.disabledContentColor)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }.justifyContent(FlexAlign.Center)
@@ -95,7 +98,7 @@ export struct KomaSelectionToolbar {
           LoadingProgress().width(ThemeConstants.FONT_SIZE_TITLE).height(ThemeConstants.FONT_SIZE_TITLE)
           Text(this.progressText)
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
+            .fontColor(this.contentColor)
         }
         .height(ThemeConstants.BUTTON_HEIGHT)
         .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
@@ -139,7 +142,7 @@ export struct KomaSelectionToolbar {
           Row() { this.Controls() }
           .borderRadius(ThemeConstants.RADIUS_ROUND)
           .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-          .backgroundColor(ThemeConstants.MODAL_CARD)
+          .backgroundColor(this.fallbackSurfaceColor)
           .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         }
         .width(this.barWidth)

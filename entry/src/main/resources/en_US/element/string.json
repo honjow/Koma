@@ -1,5 +1,16 @@
 {
   "string": [
+    { "name": "reader_manual_crop", "value": "Custom crop" },
+    { "name": "reader_manual_crop_work", "value": "Saved for this work" },
+    { "name": "reader_manual_crop_previous", "value": "Previous" },
+    { "name": "reader_manual_crop_next", "value": "Next" },
+    { "name": "reader_manual_crop_show_original", "value": "Original" },
+    { "name": "reader_manual_crop_show_frame", "value": "Show frame" },
+    { "name": "reader_manual_crop_stage_chapter", "value": "Chapter" },
+    { "name": "reader_manual_crop_chapter_staged", "value": "Chapter crop staged. Tap Save to keep it." },
+    { "name": "reader_manual_crop_discard_title", "value": "Discard unsaved crop changes?" },
+    { "name": "reader_manual_crop_discard", "value": "Discard" },
+    { "name": "reader_manual_crop_unavailable", "value": "Open a complete page in single-page mode to set a crop" },
     {"name": "backup_auto_encrypted_note", "value": "Scheduled backups use the saved passphrase to encrypt files."},
     {"name": "backup_auto_encryption", "value": "Automatic backup encryption"},
     {"name": "backup_auto_passphrase_help", "value": "Koma stores this passphrase securely on this device for scheduled backups. Keep the passphrase used for each existing backup."},

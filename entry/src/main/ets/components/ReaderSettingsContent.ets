@@ -127,6 +127,8 @@ export struct ReaderSettingsContent {
   @Param seriesOverrideActive: boolean = false
   @Param bookSettingsAvailable: boolean = false
   @Param cropControlsAvailable: boolean = false
+  @Param manualCropAvailable: boolean = false
+  @Event onOpenManualCrop: () => void = () => {}
   @Param enhancementControlsAvailable: boolean = false
   // Reader owns immediate reading controls. Provider/account configuration belongs
   // to the global translation settings route, not a form reachable only in this sheet.
@@ -692,6 +694,8 @@ export struct ReaderSettingsContent {
   private ImageSettings(category: 'crop' | 'enhancement' | 'plugins', favoritesOnly: boolean = false) {
     ReaderImageSettingsContent({ preferences: this.preferences, showPlugins: category === 'plugins',
       bookBannerOptions: category === 'plugins', cropControlsAvailable: category === 'crop' && this.cropControlsAvailable,
+      manualCropAvailable: !favoritesOnly && this.manualCropAvailable,
+      onOpenManualCrop: (): void => { this.onOpenManualCrop() },
       enhancementControlsAvailable: category === 'enhancement' && this.enhancementControlsAvailable,
       trackModelChangesOnlyOnUserAction: this.bookSettingsAvailable, modelsRevision: this.modelsRevision,
       favoriteKeys: favoritesOnly ? this.favoriteKeys : undefined,

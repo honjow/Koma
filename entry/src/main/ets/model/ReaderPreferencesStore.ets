@@ -3,7 +3,9 @@ import { BannerFilterMode, normalizeBannerFilter } from './ImageBannerRules'
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings, parseReaderDisplaySettings, rebaseReaderDisplaySettings } from './ReaderDisplaySettings'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
-import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerFavoriteRecords, readerGlobalRecords, readerModeRecords } from './MigratedPreferenceRecords'
+import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerFavoriteRecords, readerGlobalRecords,
+  readerManualCropRecords, readerModeRecords } from './MigratedPreferenceRecords'
+import { KomaReaderCropEdits, KomaReaderManualCrop } from './ReaderManualCrop'
 import { openUserDataDatabase } from './UserDataDatabase'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { AppStrings } from '../i18n/AppStrings'
@@ -1325,8 +1327,29 @@ export class ReaderPreferencesStore {
     return this.ordered(async (): Promise<boolean> => {
       return (await readerModeRecords.prepare(this.context)).get(key) !== undefined ||
         (await readerBookRecords.prepare(this.context)).get(key) !== undefined ||
-        (await readerBannerRecords.prepare(this.context)).get(key) !== undefined
+        (await readerBannerRecords.prepare(this.context)).get(key) !== undefined ||
+        (await readerManualCropRecords.prepare(this.context)).get(key) !== undefined
     })
+  }
+
+  loadManualCropForComic(comicId: string): Promise<KomaReaderManualCrop> {
+    return this.ordered(async (): Promise<KomaReaderManualCrop> => {
+      const records = await readerManualCropRecords.prepare(this.context)
+      return KomaReaderManualCrop.parse(records.get(comicId.trim()))
+    })
+  }
+
+  saveManualCropForComic(comicId: string, chapterId: string, edits: KomaReaderCropEdits): Promise<KomaReaderManualCrop> {
+    const key = comicId.trim()
+    if (key.length === 0 || chapterId.length === 0) return Promise.reject(new Error('reader_crop_identity_required'))
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<KomaReaderManualCrop> => {
+      const records = await readerManualCropRecords.prepare(this.context)
+      // Rebase just the edited page keys and chapter template on the saved work.
+      const crop = KomaReaderManualCrop.parse(records.get(key))
+      crop.apply(chapterId, edits)
+      records.put(key, crop.serializePreference())
+      return crop
+    }))
   }
 
   async hasBookModeOverride(comicId: string): Promise<boolean> {
@@ -1343,11 +1366,13 @@ export class ReaderPreferencesStore {
       const books = await readerBookRecords.prepare(this.context)
       const banners = await readerBannerRecords.prepare(this.context)
       const hadMode = modes.get(key) !== undefined
+      const crops = await readerManualCropRecords.prepare(this.context)
       const base = await this.readPreferences()
       writeUserRecords(database, (): void => {
         books.putInTransaction(key, undefined)
         modes.putInTransaction(key, undefined)
         banners.putInTransaction(key, undefined)
+        crops.putInTransaction(key, undefined)
       })
       if (hadMode) signalDeviceSyncBookMode({ comicId: key })
       return this.effectiveForComic(base, undefined, {}, undefined, format)
