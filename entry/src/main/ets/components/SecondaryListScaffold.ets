@@ -37,7 +37,9 @@ export struct SecondaryListScaffold {
   @Event onReachEnd?: () => void
   @Event onScrollStart?: () => void
   @Event onScrollStop?: () => void
+  @Event onWillScroll?: OnWillScrollCallback
   @Event onDidScroll?: (offset: number, state: ScrollState) => void
+  @Event onScrollMovement?: (delta: number, offset: number) => void
   @Local private listViewport?: CutoutRect = undefined
   private defaultList = new ListModifier()
   private visibleRowsOnly = new ListModifier()
@@ -93,9 +95,12 @@ export struct SecondaryListScaffold {
         })
         .onScrollStart(() => { this.onScrollStart?.() })
         .onScrollStop(() => { this.onScrollStop?.() })
-        .onDidScroll((_scrollOffset: number, scrollState: ScrollState) => {
-          if (this.onDidScroll) {
-            this.onDidScroll(this.scroller.currentOffset().yOffset, scrollState)
+        .onWillScroll(this.onWillScroll)
+        .onDidScroll((delta: number, scrollState: ScrollState) => {
+          if (this.onDidScroll || this.onScrollMovement) {
+            const offset = this.scroller.currentOffset().yOffset
+            this.onScrollMovement?.(delta, offset)
+            this.onDidScroll?.(offset, scrollState)
           }
         })
         .onScrollIndex((_start: number, _end: number, _center: number) => {

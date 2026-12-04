@@ -1,0 +1,491 @@
+import { AnimatorResult, ColorMetrics, RectShape, UIContext, uiMaterial } from '@kit.ArkUI'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { motion } from '@kit.MultimodalAwarenessKit'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { connectAppearanceState } from '../state/AppearanceState'
+import { ThemeConstants } from '../theme/ThemeConstants'
+
+const READ_BUTTON_HEIGHT = 54
+const READ_BUTTON_MAX_WIDTH = 326
+const READ_BUTTON_EXPANSION_HEADROOM = 12
+const READ_BUTTON_MAX_COMPRESSION = 6
+const READ_BUTTON_LABEL_OUTER_INSET = Math.ceil(READ_BUTTON_HEIGHT / 2 * 0.8)
+const READ_BUTTON_TINT_OPACITY = 0.05
+export const DETAIL_READ_BUTTON_CLEARANCE = READ_BUTTON_HEIGHT + ThemeConstants.SPACE_SM
+const SCROLL_DIRECTION_DEADBAND = 8
+const SCROLL_MORPH_DISTANCE = 58
+const DRAG_FRACTION_BEFORE_SETTLE = 0.68
+const CHANGE_HAND_MS = 340
+const GRIP_CONFIRM_MS = 450
+const HAND_CHANGE_EASING = 'cubic-bezier(0.20,0.66,0.27,1)'
+const BACK_OUT_OVERSHOOT = 1.70158
+const BACK_OUT_PEAK = 4 * Math.pow(BACK_OUT_OVERSHOOT, 3) / (27 * Math.pow(BACK_OUT_OVERSHOOT + 1, 2))
+// In the HDS reference recording the cover overshoots by 13 px opening
+// and 27 px closing on a 542 px trip. Use ratios for differently sized labels.
+const OPEN_SETTLE_MS = 560
+const CLOSE_SETTLE_MS = 600
+const OPEN_RECOIL_RATIO = 0.024
+const CLOSE_RECOIL_RATIO = 0.05
+
+function clampProgress(value: number): number {
+  return Math.max(0, Math.min(1, value))
+}
+
+interface ReadButtonPose {
+  openness: number
+  strain: number
+}
+
+interface ReadButtonFrame {
+  left: number
+  width: number
+  contentX: number
+  contentWidth: number
+  contentClipWidth: number
+  contentOpacity: number
+  iconX: number
+}
+
+// Only the floating button observes these per-frame values. The chapter list
+// remains mounted at the same size and never reads the animation progress.
+@ObservedV2
+export class MangaDetailReadMotion {
+  @Trace pose: ReadButtonPose = { openness: 1, strain: 0 }
+  @Trace edge: number = 1
+  private scrollSource: ScrollSource = ScrollSource.EDGE_EFFECT
+  private direction: number = 0
+  private directionDistance: number = 0
+  private dragStart: ReadButtonPose = { openness: 1, strain: 0 }
+  private settleAnimator?: AnimatorResult
+  private settleTarget?: number
+  private edgeAnimator?: AnimatorResult
+
+  beginScroll(): void {
+    this.direction = 0
+    this.directionDistance = 0
+  }
+
+  willScroll(source: ScrollSource): void {
+    this.scrollSource = source
+  }
+
+  followScroll(movement: number, offset: number, ui: UIContext): void {
+    const direct = this.scrollSource === ScrollSource.DRAG ||
+      this.scrollSource === ScrollSource.OTHER_USER_INPUT || this.scrollSource === ScrollSource.SCROLL_BAR
+    const inertia = this.scrollSource === ScrollSource.FLING || this.scrollSource === ScrollSource.SCROLL_BAR_FLING
+    if ((!direct && !inertia) || movement === 0) return
+
+    const direction = Math.sign(movement)
+    // Inertia can extend a user's gesture, but its rebound is not a new gesture.
+    if (inertia && this.direction !== 0 && direction !== this.direction) return
+    if (direction !== this.direction) {
+      this.direction = direction
+      this.directionDistance = 0
+    }
+    const previousDistance = Math.max(0, this.directionDistance - SCROLL_DIRECTION_DEADBAND)
+    this.directionDistance += Math.abs(movement)
+    const distance = Math.max(0, this.directionDistance - SCROLL_DIRECTION_DEADBAND)
+    const atTop = offset <= 0 && direction < 0
+    const target = atTop || direction < 0 ? 1 : 0
+    if (this.settleTarget === target ||
+      (this.pose.openness === target && this.pose.strain === 0 && this.settleAnimator === undefined)) return
+
+    if (atTop || distance >= SCROLL_MORPH_DISTANCE) {
+      // A long swipe should still have a settle tail, even while the list
+      // continues moving. Start from the current frame before reaching the bound.
+      this.settleTo(ui, target)
+      return
+    }
+    if (distance <= 0) return
+    if (previousDistance === 0) {
+      this.dragStart = this.pose
+      this.cancelSettle()
+    }
+    const travel = distance / SCROLL_MORPH_DISTANCE
+    this.pose = {
+      openness: this.dragStart.openness + (target - this.dragStart.openness) * DRAG_FRACTION_BEFORE_SETTLE * travel,
+      strain: this.dragStart.strain * (1 - travel),
+    }
+  }
+
+  settle(ui: UIContext): void {
+    // The drag keeps some distance for settling, while release still
+    // chooses its destination from the full gesture travel.
+    const openness = this.pose.openness
+    const projection = this.directionDistance > SCROLL_DIRECTION_DEADBAND && openness > 0 && openness < 1
+      ? this.dragStart.openness + (openness - this.dragStart.openness) / DRAG_FRACTION_BEFORE_SETTLE : openness
+    this.scrollSource = ScrollSource.EDGE_EFFECT
+    this.direction = 0
+    this.directionDistance = 0
+    if (this.settleAnimator !== undefined) return
+    this.settleTo(ui, projection >= 0.5 ? 1 : 0)
+  }
+
+  private settleTo(ui: UIContext, end: number): void {
+    this.cancelSettle()
+    const start = this.pose
+    if (start.openness === end && start.strain === 0) return
+    // Penner's BackOut as implemented in d3-ease (src/back.js). The one
+    // turning point lets the whole control recoil once, then come to rest.
+    const direction = Math.sign(end - start.openness)
+    const duration = end === 1 ? OPEN_SETTLE_MS : CLOSE_SETTLE_MS
+    const recoilRatio = end === 1 ? OPEN_RECOIL_RATIO : CLOSE_RECOIL_RATIO
+    const animator = this.createAnimator(ui, 0, 1, duration, 'linear')
+    this.settleTarget = end
+    this.settleAnimator = animator
+    animator.onFrame = (time: number): void => {
+      if (this.settleAnimator !== animator) return
+      const t = time - 1
+      const phase = 1 + t * t * ((t + 1) * BACK_OUT_OVERSHOOT + t)
+      const progress = clampProgress(phase)
+      this.pose = {
+        openness: start.openness + (end - start.openness) * progress,
+        strain: start.strain * (1 - progress) + direction * recoilRatio * (phase - progress) / BACK_OUT_PEAK,
+      }
+    }
+    animator.onFinish = (): void => {
+      if (this.settleAnimator !== animator) return
+      this.pose = { openness: end, strain: 0 }
+      this.settleAnimator = undefined
+      this.settleTarget = undefined
+    }
+    animator.play()
+  }
+
+  changeEdge(ui: UIContext, end: number): void {
+    if (end === this.edge && this.edgeAnimator === undefined) return
+    const previous = this.edgeAnimator
+    this.edgeAnimator = undefined
+    previous?.cancel()
+    const animator = this.createAnimator(ui, this.edge, end, CHANGE_HAND_MS, HAND_CHANGE_EASING)
+    this.edgeAnimator = animator
+    animator.onFrame = (value: number): void => {
+      if (this.edgeAnimator === animator) this.edge = value
+    }
+    animator.onFinish = (): void => {
+      if (this.edgeAnimator !== animator) return
+      this.edge = end
+      this.edgeAnimator = undefined
+    }
+    animator.play()
+  }
+
+  suspend(): void {
+    this.scrollSource = ScrollSource.EDGE_EFFECT
+    this.cancelSettle()
+    const previous = this.edgeAnimator
+    this.edgeAnimator = undefined
+    previous?.cancel()
+    this.edge = Math.round(this.edge)
+    this.pose = { openness: Math.round(this.pose.openness), strain: 0 }
+  }
+
+  private cancelSettle(): void {
+    const previous = this.settleAnimator
+    this.settleAnimator = undefined
+    this.settleTarget = undefined
+    previous?.cancel()
+  }
+
+  private createAnimator(ui: UIContext, begin: number, end: number, duration: number, easing: string): AnimatorResult {
+    return ui.createAnimator({
+      duration, easing, delay: 0, fill: 'forwards',
+      direction: 'normal', iterations: 1, begin, end,
+    })
+  }
+}
+
+function supportsReadButtonGlass(): boolean {
+  if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.isImmersiveMaterialSupported()
+  return false
+}
+
+function readButtonNeedsTintUnderlay(): boolean {
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    return uiMaterial.getGlobalMaterialLevel() === uiMaterial.MaterialLevel.SMOOTH
+  }
+  return false
+}
+
+@ComponentV2
+export struct MangaDetailReadButton {
+  @Param motionState: MangaDetailReadMotion = new MangaDetailReadMotion()
+  @Param label: string = ''
+  @Param chapter: string = ''
+  @Param page: string = ''
+  @Param loading: boolean = false
+  @Param canRead: boolean = false
+  @Param viewportWidth: number = 0
+  @Param leftInset: number = 0
+  @Param rightInset: number = 0
+  @Param bottomInset: number = 0
+  @Event onRead: () => void = () => {}
+  private readonly immersive = supportsReadButtonGlass()
+  private readonly tintUnderlay = this.immersive && readButtonNeedsTintUnderlay()
+  private subscribed: boolean = false
+  private gripTimer: number = -1
+  private targetEdge: number = 1
+  private readonly gripChanged = (status: motion.HoldingHandStatus): void => {
+    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
+      if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD && status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) return
+      const next = status === motion.HoldingHandStatus.LEFT_HAND_HELD ? 0 : 1
+      if (next === this.targetEdge) return
+      this.targetEdge = next
+      if (this.gripTimer >= 0) clearTimeout(this.gripTimer)
+      this.gripTimer = setTimeout((): void => {
+        this.gripTimer = -1
+        if (this.subscribed) this.motionState.changeEdge(this.getUIContext(), this.targetEdge)
+      }, GRIP_CONFIRM_MS)
+    }
+  }
+
+  aboutToAppear(): void {
+    this.targetEdge = Math.round(this.motionState.edge)
+    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
+      try {
+        motion.on('holdingHandChanged', this.gripChanged)
+        this.subscribed = true
+        DiagnosticLogger.info('manga_detail', 'holding_hand_subscribed', 'holding hand listener active')
+      } catch (error) {
+        DiagnosticLogger.warn('manga_detail', 'holding_hand_unavailable', `code=${error.code}`)
+      }
+    }
+  }
+
+  aboutToDisappear(): void {
+    if (this.gripTimer >= 0) clearTimeout(this.gripTimer)
+    this.gripTimer = -1
+    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
+      if (this.subscribed) {
+        this.subscribed = false
+        try {
+          motion.off('holdingHandChanged', this.gripChanged)
+        } catch (error) {
+          DiagnosticLogger.warn('manga_detail', 'holding_hand_unsubscribe_failed', `code=${error.code}`)
+        }
+      }
+    }
+    this.motionState.suspend()
+  }
+
+  @Computed
+  private get preferredExpandedWidth(): number {
+    // Like an extended FAB, size the open control from its content. Measure
+    // the two final lines once per text change, independently of the morph.
+    const ui = this.getUIContext()
+    const measure = ui.getMeasureUtils()
+    const title = measure.measureText({ textContent: this.label,
+      fontSize: `${ThemeConstants.FONT_SIZE_BODY}fp`, fontWeight: FontWeight.Medium, maxLines: 1 })
+    const chapter = this.chapter.length === 0 ? 0 : measure.measureText({ textContent: this.chapter,
+      fontSize: `${ThemeConstants.FONT_SIZE_CAPTION}fp`, maxLines: 1 })
+    const page = this.page.length === 0 ? 0 : measure.measureText({ textContent: this.page,
+      fontSize: `${ThemeConstants.FONT_SIZE_CAPTION}fp`, maxLines: 1 })
+    const lineGap = this.page.length > 0 ? ThemeConstants.SPACE_XS : 0
+    const labelWidth = Math.max(ui.px2vp(title), ui.px2vp(chapter + page) + lineGap)
+    return Math.min(READ_BUTTON_MAX_WIDTH, READ_BUTTON_HEIGHT + READ_BUTTON_LABEL_OUTER_INSET + Math.ceil(labelWidth))
+  }
+
+  @Computed
+  private get frame(): ReadButtonFrame {
+    const pose = this.motionState.pose
+    const edge = this.motionState.edge
+    const availableWidth = Math.max(READ_BUTTON_HEIGHT, this.viewportWidth - this.leftInset - this.rightInset)
+    const expandedWidth = Math.min(this.preferredExpandedWidth,
+      Math.max(READ_BUTTON_HEIGHT, availableWidth - READ_BUTTON_EXPANSION_HEADROOM))
+    const travel = expandedWidth - READ_BUTTON_HEIGHT
+    const baseWidth = READ_BUTTON_HEIGHT + travel * pose.openness
+    const recoil = travel * pose.strain
+    const width = Math.max(READ_BUTTON_HEIGHT - READ_BUTTON_MAX_COMPRESSION, Math.min(availableWidth, baseWidth + recoil))
+    const shift = (1 - 2 * edge) * recoil
+    const iconX = (width - READ_BUTTON_HEIGHT) * edge + shift
+    // At the anchored end the icon travels one recoil distance. The label
+    // follows the moving edge plus that displacement, as in the HDS sample.
+    const contentX = (edge >= 0.5 ? READ_BUTTON_LABEL_OUTER_INSET : READ_BUTTON_HEIGHT) + shift * (2 - edge)
+    const contentWidth = Math.max(0, expandedWidth - READ_BUTTON_HEIGHT - READ_BUTTON_LABEL_OUTER_INSET)
+    // Reveal the label from its leading edge at a stable line width and
+    // baseline. Its viewport stops at the icon as the capsule closes.
+    const contentEnd = edge >= 0.5 ? iconX : width - READ_BUTTON_LABEL_OUTER_INSET + Math.max(0, recoil)
+    const contentClipWidth = Math.max(0, Math.min(contentWidth, contentEnd - contentX))
+    const reveal = clampProgress((pose.openness - 0.34) / 0.57)
+    return {
+      left: this.leftInset + (availableWidth - width) * edge,
+      width,
+      contentX,
+      contentWidth,
+      contentClipWidth,
+      contentOpacity: reveal * reveal * (3 - 2 * reveal) * Math.abs(2 * edge - 1),
+      iconX,
+    }
+  }
+
+  @Computed
+  private get glassTint(): ResourceColor {
+    void connectAppearanceState().colorMode
+    const accent = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
+    return ColorMetrics.rgba(accent.red, accent.green, accent.blue, READ_BUTTON_TINT_OPACITY).color
+  }
+
+  @Computed
+  private get material(): uiMaterial.ImmersiveMaterial | undefined {
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (this.immersive) {
+        return new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THIN, interactive: true, colorInvert: true,
+          // Smooth-tier devices replace the native backdrop when given a tint.
+          materialColor: this.tintUnderlay ? undefined : this.glassTint,
+          lightEffect: { color: Color.White },
+        })
+      }
+    }
+    return undefined
+  }
+
+  private floatingStyle(): FloatingTabBarStyle {
+    const width = this.frame.width
+    return {
+      barWidth: { smallBarWidth: width, mediumBarWidth: width, largeBarWidth: width },
+      barBottomMargin: this.bottomInset + ThemeConstants.SPACE_SM,
+      maskColor: Color.Transparent,
+      systemMaterial: this.material,
+    }
+  }
+
+  private touchRegion(): Rectangle {
+    return {
+      x: `calc(50% - ${this.frame.width / 2}vp)`,
+      y: `calc(100% - ${this.bottomInset + DETAIL_READ_BUTTON_CLEARANCE}vp)`,
+      width: this.frame.width,
+      height: READ_BUTTON_HEIGHT,
+    }
+  }
+
+  @Builder
+  private ReadingLabel() {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      Text(this.label)
+        .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.loading ? $r('sys.color.font_primary') : ThemeConstants.BRAND_PRIMARY)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.chapter.length > 0 || this.page.length > 0) {
+        Row({ space: ThemeConstants.SPACE_XS }) {
+          Text(this.chapter)
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor($r('sys.color.font_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ minWidth: 0 })
+            .flexShrink(1)
+          if (this.page.length > 0) {
+            Text(this.page)
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor($r('sys.color.font_secondary'))
+              .maxLines(1)
+              .flexShrink(0)
+          }
+        }
+        .width('100%')
+      }
+    }
+    .width(this.frame.contentWidth)
+    .height('100%')
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .position({ x: this.frame.contentX, y: 0 })
+    .clipShape(new RectShape({ width: this.frame.contentClipWidth, height: READ_BUTTON_HEIGHT }))
+    .opacity(this.frame.contentOpacity)
+    .accessibilityLevel('no-hide-descendants')
+  }
+
+  @Builder
+  private ReadControl() {
+    Button({ type: ButtonType.Capsule, stateEffect: !this.immersive }) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        this.ReadingLabel()
+        Row() {
+          if (this.loading) {
+            LoadingProgress().width(ThemeConstants.FONT_SIZE_HEADING).height(ThemeConstants.FONT_SIZE_HEADING)
+              .color($r('sys.color.font_primary'))
+          } else {
+            SymbolGlyph($r('sys.symbol.play_fill'))
+              .fontSize(ThemeConstants.FONT_SIZE_H2)
+              .fontColor([ThemeConstants.BRAND_PRIMARY])
+          }
+        }
+        .width(READ_BUTTON_HEIGHT)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .position({ x: this.frame.iconX, y: 0 })
+        .accessibilityLevel('no-hide-descendants')
+      }
+      .width('100%')
+      .height('100%')
+      .clip(true)
+    }
+    .id('manga-detail-floating-read')
+    .width(this.frame.width)
+    // The floating TabBar measures its builder inside a padded slot. Its
+    // available height centers both content rows under the glass insets.
+    .height('100%')
+    .padding(0)
+    .buttonStyle(ButtonStyleMode.NORMAL)
+    .backgroundColor(Color.Transparent)
+    .borderRadius(READ_BUTTON_HEIGHT / 2)
+    .enabled(this.canRead && !this.loading)
+    .accessibilityText(this.label + (this.chapter.length > 0 ? `, ${this.chapter}` : '') +
+      (this.page.length > 0 ? `, ${this.page}` : ''))
+    .onClick((): void => { this.onRead() })
+  }
+
+  @Builder
+  private FloatingControl() {
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (this.immersive) {
+        // ArkUI enables immersive light in a bottom TabBar. As in
+        // KomaSelectionToolbar, give it room to draw the material shadow,
+        // while limiting both its input and the blocker to the visible pill.
+        Row() {}
+          .width(this.frame.width)
+          .height(READ_BUTTON_HEIGHT)
+          .borderRadius(READ_BUTTON_HEIGHT / 2)
+          .backgroundColor(this.tintUnderlay ? this.glassTint : Color.Transparent)
+          .position({ left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM })
+          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+          .onTouch((event: TouchEvent): void => { event.stopPropagation() })
+        Tabs({ barPosition: BarPosition.End }) {
+          TabContent() {}.tabBar(this.ReadControl())
+        }
+        .width(Math.max(this.viewportWidth, this.frame.width))
+        .height('100%')
+        .position({ left: this.frame.left + (this.frame.width - Math.max(this.viewportWidth, this.frame.width)) / 2,
+          bottom: 0 })
+        .scrollable(false)
+        .barHeight(READ_BUTTON_HEIGHT)
+        .barOverlap(true)
+        .barFloatingStyle(this.floatingStyle())
+        .responseRegion(this.touchRegion())
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+    }
+    if (!this.immersive) {
+      Stack() { this.ReadControl() }
+        .width(this.frame.width)
+        .height(READ_BUTTON_HEIGHT)
+        .borderRadius(READ_BUTTON_HEIGHT / 2)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+        .backgroundColor(ThemeConstants.MODAL_CARD)
+        .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+        .position({ left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM })
+        .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+        .onTouch((event: TouchEvent): void => { event.stopPropagation() })
+    }
+  }
+
+  build() {
+    Stack() { this.FloatingControl() }
+      .width('100%')
+      .height('100%')
+      .hitTestBehavior(HitTestMode.Transparent)
+  }
+}

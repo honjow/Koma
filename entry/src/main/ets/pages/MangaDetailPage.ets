@@ -46,6 +46,8 @@ import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/So
 import { trackerChapterProgress } from '../model/TrackerReadingProgress'
 import { mangaHttpUrl } from '../model/MangaWebLink'
 import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
+import { DETAIL_READ_BUTTON_CLEARANCE, MangaDetailReadButton, MangaDetailReadMotion } from '../components/MangaDetailReadButton'
+import { ContentSidePadding, viewportFromArea } from '../utils/ContentCutout'
 import { ComicCoverEnhancementSheet, coverEnhancementPreviewHeight, coverEnhancementSheetHeight } from '../components/ComicCoverEnhancementSheet'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
@@ -257,24 +259,6 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-// Keep the native button disabled without multiplying its disabled alpha into
-// the explicit disabled palette, matching KomaActionButton's contract.
-class DetailDisabledReadContent implements ContentModifier<ButtonConfiguration> {
-  label: string
-  chapter: string
-  page: string
-
-  constructor(label: string, chapter: string, page: string) {
-    this.label = label
-    this.chapter = chapter
-    this.page = page
-  }
-
-  applyContent(): WrappedBuilder<[ButtonConfiguration]> {
-    return wrapBuilder(detailDisabledReadContent)
-  }
-}
-
 class DetailBodyAfterFrame extends FrameCallback {
   private attachBody: () => void
   constructor(attachBody: () => void) {
@@ -388,45 +372,6 @@ function detailInformationPaneWidth(contentWidth: number): Length {
   return lastEqualWidth + (DETAIL_WIDE_INFORMATION_WIDTH - lastEqualWidth) * progress
 }
 
-@Builder
-function detailDisabledReadContent(configuration: ButtonConfiguration) {
-  Row({ space: ThemeConstants.SPACE_SM }) {
-    SymbolGlyph($r('sys.symbol.doc_plaintext'))
-      .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-      .fontColor([$r('sys.color.font_secondary')])
-      .flexShrink(0)
-    Text((configuration.contentModifier as DetailDisabledReadContent).label)
-      .fontSize(ThemeConstants.FONT_SIZE_BODY)
-      .fontWeight(FontWeight.Medium)
-      .fontColor($r('sys.color.font_secondary'))
-      .maxLines(1)
-      .flexShrink(0)
-    Text(`· ${(configuration.contentModifier as DetailDisabledReadContent).chapter}`)
-      .fontSize(ThemeConstants.FONT_SIZE_BODY)
-      .fontWeight(FontWeight.Medium)
-      .fontColor($r('sys.color.font_secondary'))
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .flexShrink(1)
-    if ((configuration.contentModifier as DetailDisabledReadContent).page.length > 0) {
-      Text(`· ${(configuration.contentModifier as DetailDisabledReadContent).page}`)
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('sys.color.font_secondary'))
-        .maxLines(1)
-        .flexShrink(0)
-    }
-  }
-  .width('100%')
-  .height(ThemeConstants.ACTION_CHIP_HEIGHT)
-  .justifyContent(FlexAlign.Center)
-  .alignItems(VerticalAlign.Center)
-  .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
-  .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
-  .borderRadius(ThemeConstants.ACTION_CHIP_HEIGHT / 2)
-}
-
-
 enum SourceDetailContentState {
   UNRESOLVED = 'unresolved',
   LOADING = 'loading',
@@ -534,6 +479,7 @@ export struct MangaDetailPage {
   @Local private detailContentWidth: number = initialDetailContentWidth(this.detailSafeArea.windowWidthVp)
   private visibleChapterIndex: number = -1
   private chapterScrolling: boolean = false
+  private readMotion = new MangaDetailReadMotion()
   private chapterPosition?: DetailChapterPosition = undefined
   private chapterToRestore?: DetailChapterPosition = undefined
   private chapterRestoreStarted: boolean = false
@@ -3613,6 +3559,7 @@ export struct MangaDetailPage {
   // Same-chapter turns keep the chapter ID and row state. The button reads
   // the progress revision directly so returning to this detail instance
   // refreshes its label without rebuilding the chapter list.
+  @Computed
   private get readActionPresentation(): DetailReadActionPresentation {
     void this.readerProgressRevision
     void this.chrome.visible
@@ -3649,109 +3596,6 @@ export struct MangaDetailPage {
       chapterLabel: chapterLabel,
       pageLabel: pageLabel,
     }
-  }
-
-  private primaryReadLabel(): string {
-    return this.readActionPresentation.label
-  }
-
-  @Builder
-  private ActionButtons() {
-    Column({ space: ThemeConstants.SPACE_SM }) {
-      if (this.isDetailPending() && this.detailEntryStage !== DetailEntryStage.READY) {
-        // Metadata may already be visible while the reading target is still
-        // pending. Preserve the action slot through the same handoff.
-        Row() {
-          this.DetailEntrySkeletonCapsule('100%', 'read')
-        }
-        .width('100%')
-        .hitTestBehavior(HitTestMode.None)
-        .transition(detailEntrySkeletonExit())
-      } else if (this.isDetailPending()) {
-        Row({ space: ThemeConstants.SPACE_SM }) {
-          LoadingProgress().width(DETAIL_CHAPTER_LOADING_ICON_SIZE).height(DETAIL_CHAPTER_LOADING_ICON_SIZE).color(ThemeConstants.BRAND_PRIMARY)
-          Text(s('manga_detail_loading_chapters'))
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-        }
-        .width('100%')
-        .height(ThemeConstants.ACTION_CHIP_HEIGHT)
-        .justifyContent(FlexAlign.Center)
-      } else if (this.manga !== undefined && this.progressChapterId() === undefined) {
-        KomaActionButton({
-          label: this.primaryReadLabel(),
-          kind: 'primary',
-          icon: $r('sys.symbol.doc_plaintext'),
-          fullWidth: true,
-          compact: true,
-          controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-          isEnabled: this.hasReadableChapters() || this.missingSourceName.length > 0,
-          action: () => {
-            this.handleStartReading()
-          },
-        })
-      } else if (this.manga !== undefined) {
-        this.PrimaryContinueAction()
-      }
-
-      if (this.detailEntryStage === DetailEntryStage.SKELETON) {
-        this.DetailEntrySkeletonActions()
-      } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
-        this.SecondaryActions()
-      }
-    }
-    .width('100%')
-  }
-
-  @Builder
-  private PrimaryContinueAction() {
-    Button({ type: ButtonType.Normal, stateEffect: true }) {
-      if (this.hasReadableChapters() && !this.isDetailPending()) {
-        Row({ space: ThemeConstants.SPACE_SM }) {
-          SymbolGlyph($r('sys.symbol.doc_plaintext'))
-            .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-            .fontColor([$r('app.color.koma_action_on_accent')])
-            .flexShrink(0)
-          Text(s('library_continue_reading'))
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.koma_action_on_accent'))
-            .maxLines(1)
-            .flexShrink(0)
-          Text(`· ${this.readActionPresentation.chapterLabel}`)
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.koma_action_on_accent'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .flexShrink(1)
-          if (this.readActionPresentation.pageLabel.length > 0) {
-            Text(`· ${this.readActionPresentation.pageLabel}`)
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.koma_action_on_accent'))
-              .maxLines(1)
-              .flexShrink(0)
-          }
-        }
-        .width('100%')
-        .height(ThemeConstants.ACTION_CHIP_HEIGHT)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(VerticalAlign.Center)
-        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
-      }
-    }
-      .width('100%')
-      .height(ThemeConstants.ACTION_CHIP_HEIGHT)
-      .backgroundColor(this.hasReadableChapters() && !this.isDetailPending()
-        ? ThemeConstants.BRAND_PRIMARY : undefined)
-      .borderRadius(ThemeConstants.ACTION_CHIP_HEIGHT / 2)
-      .opacity(1)
-      .enabled(this.hasReadableChapters() && !this.isDetailPending())
-      .contentModifier(this.disabledPrimaryReadContent(this.readActionPresentation))
-      .onClick(() => {
-        this.handleStartReading()
-      })
   }
 
   private sourceCommentsAvailable(scope: SourceCommentScope): boolean {
@@ -3835,13 +3679,6 @@ export struct MangaDetailPage {
       }
     }
     .width('100%')
-  }
-
-  private disabledPrimaryReadContent(presentation: DetailReadActionPresentation): DetailDisabledReadContent | undefined {
-    if (this.hasReadableChapters() && !this.isDetailPending()) {
-      return undefined
-    }
-    return new DetailDisabledReadContent(presentation.label, presentation.chapterLabel, presentation.pageLabel)
   }
 
   @Builder
@@ -4800,7 +4637,11 @@ export struct MangaDetailPage {
 
     if (this.detailEntryStage !== DetailEntryStage.READY ||
       this.shouldRenderDetailActions() || this.shouldRenderDetailMetadata()) {
-      this.ActionButtons()
+      if (this.detailEntryStage === DetailEntryStage.SKELETON) {
+        this.DetailEntrySkeletonActions()
+      } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
+        this.SecondaryActions()
+      }
     } else if (this.isDetailPending()) {
       this.DetailPendingState()
     }
@@ -4937,13 +4778,28 @@ export struct MangaDetailPage {
   }
 
   private onChapterScrollStart(inChapterPane: boolean): void {
-    if (inChapterPane === this.usesDetailPanes) this.chapterScrolling = true
+    if (inChapterPane !== this.usesDetailPanes) return
+    this.readMotion.beginScroll()
+    this.chapterScrolling = true
   }
 
   private onChapterScrollStop(inChapterPane: boolean): void {
     if (inChapterPane !== this.usesDetailPanes) return
     this.onChapterScroll(inChapterPane)
+    this.readMotion.settle(this.getUIContext())
     this.chapterScrolling = false
+  }
+
+  private onReadButtonScroll(delta: number, offset: number, inChapterPane: boolean): void {
+    if (inChapterPane !== this.usesDetailPanes) return
+    if (this.chrome.visible && this.detailEntryStage === DetailEntryStage.READY &&
+      this.chapterToRestore === undefined && !this.chapterPresentation.selectionMode && this.detailScrollEnabled) {
+      this.readMotion.followScroll(delta, offset, this.getUIContext())
+    }
+  }
+
+  private onReadButtonWillScroll(source: ScrollSource, inChapterPane: boolean): void {
+    if (inChapterPane === this.usesDetailPanes) this.readMotion.willScroll(source)
   }
 
   private onChapterScroll(inChapterPane: boolean): void {
@@ -5045,7 +4901,37 @@ export struct MangaDetailPage {
   }
 
   private chapterListBottomPadding(): number {
-    return ThemeConstants.SPACE_XL + (this.chapterPresentation.selectionMode ? SELECTION_TOOLBAR_CLEARANCE : 0)
+    // Either hand can put the button above a pane. Keep the tail constant
+    // throughout a morph so its width never changes the list's scroll extent.
+    const readClearance = this.manga === undefined ? 0 : DETAIL_READ_BUTTON_CLEARANCE
+    const selectionClearance = this.chapterPresentation.selectionMode ? SELECTION_TOOLBAR_CLEARANCE : 0
+    return ThemeConstants.SPACE_XL + Math.max(readClearance, selectionClearance)
+  }
+
+  @Builder
+  private FloatingReadAction() {
+    if (this.manga !== undefined && this.chrome.visible && this.detailEntryStage === DetailEntryStage.READY &&
+      !this.chapterPresentation.selectionMode) {
+      MangaDetailReadButton({
+        motionState: this.readMotion,
+        label: this.isDetailPending() ? s('manga_detail_loading_chapters') : this.readActionPresentation.label,
+        chapter: this.isDetailPending() ? '' : this.readActionPresentation.chapterLabel,
+        page: this.isDetailPending() ? '' : this.readActionPresentation.pageLabel,
+        loading: this.isDetailPending(),
+        canRead: this.hasReadableChapters() || (this.progressChapterId() === undefined && this.missingSourceName.length > 0),
+        viewportWidth: this.detailContentWidth + ThemeConstants.SPACE_MD * 2,
+        leftInset: this.readButtonInsets().left,
+        rightInset: this.readButtonInsets().right,
+        bottomInset: this.detailSafeArea.bottomAvoidHeight,
+        onRead: () => { void this.handleStartReading() },
+      })
+    }
+  }
+
+  private readButtonInsets(): ContentSidePadding {
+    const area = this.detailSkeletonSweep.viewport
+    return this.detailSafeArea.sidePadding(ThemeConstants.SPACE_MD, area === undefined ? undefined : viewportFromArea(area),
+      true, DETAIL_READ_BUTTON_CLEARANCE)
   }
 
   @Monitor('chrome.chapterPresentation.selectionMode', 'chrome.chapterPresentation.selectedChapterIds',
@@ -5106,10 +4992,12 @@ export struct MangaDetailPage {
       alwaysEnableEdgeSpring: !refreshable || !this.detailRefreshController.refreshOwnsEdge,
       springEffectEdge: refreshable ? this.detailRefreshSpringEdge : undefined,
       horizontalPadding: ThemeConstants.SPACE_MD,
-      bottomPadding: this.usesDetailPanes ? ThemeConstants.SPACE_XL : this.chapterListBottomPadding(),
+      bottomPadding: this.chapterListBottomPadding(),
       listSpace: ThemeConstants.SPACE_LG,
       onScrollStart: () => { this.onChapterScrollStart(false) },
       onScrollStop: () => { this.onChapterScrollStop(false) },
+      onWillScroll: (_offset: number, _state: ScrollState, source: ScrollSource) => { this.onReadButtonWillScroll(source, false) },
+      onScrollMovement: (delta: number, offset: number) => { this.onReadButtonScroll(delta, offset, false) },
       onDidScroll: (offset: number) => {
         this.onInformationScroll(offset)
         this.onChapterScroll(false)
@@ -5148,6 +5036,8 @@ export struct MangaDetailPage {
       listSpace: ThemeConstants.SPACE_LG,
       onScrollStart: () => { this.onChapterScrollStart(true) },
       onScrollStop: () => { this.onChapterScrollStop(true) },
+      onWillScroll: (_offset: number, _state: ScrollState, source: ScrollSource) => { this.onReadButtonWillScroll(source, true) },
+      onScrollMovement: (delta: number, offset: number) => { this.onReadButtonScroll(delta, offset, true) },
       onDidScroll: () => { this.onChapterScroll(true) },
       onVisibleContentChange: (start: VisibleListContentInfo, end: VisibleListContentInfo) => {
         this.onChapterViewport(start, end, true)
@@ -5275,6 +5165,7 @@ export struct MangaDetailPage {
             onDisappear: (): void => { this.coverEnhancementComic = undefined },
           }))
         this.DetailLayout()
+        this.FloatingReadAction()
         this.DetailEntrySkeletonSweepLayer()
       }
       .width('100%')
