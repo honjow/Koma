@@ -32,6 +32,7 @@ import { subscriptionIdentity } from '../sourceRuntime/SourceIndexMetadata'
 
 const IDLE_CHECK_MIN_MS: number = 60000
 const IDLE_CHECK_MAX_MS: number = 300000
+const READING_RESUME_SYNC_BUDGET_MS: number = 2000
 type SyncScheduleReason = 'activity' | 'idle' | 'retry'
 
 @ObservedV2
@@ -538,62 +539,61 @@ class DeviceSyncRuntime {
     if (this.view.selected.includes('shelf') || this.view.selected.includes('reading')) this.schedule(0)
   }
 
-  async waitForReadingSync(request?: SourceReaderSessionRequest): Promise<SyncReadingWorkConflict | undefined> {
+  async waitForReadingSync(request: SourceReaderSessionRequest, isCurrent?: () => boolean): Promise<SyncReadingWorkConflict | undefined> {
     if (!this.foreground || !this.automaticAllowed() || !this.view.selected.includes('reading')) return undefined
-    if (this.activeSync !== undefined) {
-      const waiting = this.activeSync
-      let timer = -1
-      try {
-        await Promise.race([waiting, new Promise<void>((resolve: () => void): void => {
-          timer = setTimeout(resolve, 2000)
-        })])
-      } catch (_error) {
-      } finally {
-        if (timer >= 0) clearTimeout(timer)
-      }
-      if (this.activeSync === waiting) return undefined
-    }
-    if (this.view.busy || request === undefined) return undefined
-    let timer = -1
+    const deadline = Date.now() + READING_RESUME_SYNC_BUDGET_MS
     let expired = false
+    let timer = -1
+    const guard = (): void => {
+      if (expired || Date.now() >= deadline || isCurrent?.() === false) throw new Error('sync_reading_focus_expired')
+    }
+    const timeout = new Promise<SyncReadingWorkResult | undefined>((resolve): void => {
+      timer = setTimeout((): void => { expired = true; resolve(undefined) }, READING_RESUME_SYNC_BUDGET_MS)
+    })
     try {
-      await this.recordPositions()
-      const reader = this.context === undefined ? undefined : appReaderSessionStore(this.context.filesDir)
-      const progress = reader?.getProgress(request.comicId)
-      const chapterProgress = progress === undefined ? undefined :
-        reader?.getChapterProgress(request.comicId, progress.chapterId)
-      const position = progress === undefined ? undefined :
-        syncReadingPosition(progress.pageIndex, progress.totalPages, progress.updatedAt) ??
-        (chapterProgress === undefined ? undefined :
-          syncReadingPosition(chapterProgress.pageIndex, chapterProgress.totalPages,
-            Math.max(progress.updatedAt, chapterProgress.updatedAt)))
-      let saved: SyncReadingWorkProgress | undefined
-      if (progress !== undefined) {
-        const recentDate = Math.max(progress.updatedAt, position?.date ?? 0)
-        const recent = syncReadingRecent(request.sourceId, progress.chapterId, recentDate, request.title,
-          request.sourceName ?? request.sourceId, request.chapterTitles?.[request.chapterIds.indexOf(progress.chapterId)] ?? '',
-          position?.page, request.mangaUrl)
-        saved = { recent, position, chapter: progress.chapterId, page: position?.page ?? 0,
-          total: position?.total ?? 0, date: position?.date ?? recent.date }
-      }
-      const focused = this.needed().syncReadingWork(request.sourceId, request.mangaId, saved, (): void => {
-        if (expired) throw new Error('sync_reading_focus_expired')
-      })
-      const result = await Promise.race([focused, new Promise<SyncReadingWorkResult | undefined>((resolve): void => {
-        timer = setTimeout((): void => { expired = true; resolve(undefined) }, 2000)
-      })])
-      if (result?.conflict !== undefined) {
-        // Cancel any scheduled background sync queued by recordPositions()/flushAsync()
-        // before the conflict dialog grabs holdAutomaticForReview().
+      // The active transfer, local preparation, and focused request share one budget.
+      const result = await Promise.race([this.syncReadingResumeWork(request, guard), timeout])
+      if (!expired && isCurrent?.() !== false && result?.conflict !== undefined) {
         this.cancelTimer()
         return result.conflict
       }
     } catch (error) {
-      DiagnosticLogger.exception('device-sync', 'reading-focus-failed', error as Error)
+      if ((error as Error).message !== 'sync_reading_focus_expired') {
+        DiagnosticLogger.exception('device-sync', 'reading-focus-failed', error as Error)
+      }
     } finally {
       if (timer >= 0) clearTimeout(timer)
     }
     return undefined
+  }
+
+  private async syncReadingResumeWork(request: SourceReaderSessionRequest,
+    guard: () => void): Promise<SyncReadingWorkResult | undefined> {
+    const waiting = this.activeSync
+    if (waiting !== undefined) {
+      try { await waiting } catch (_error) { /* The focused request can still succeed. */ }
+    }
+    guard()
+    if (this.view.busy) return undefined
+    await this.recordPositions(guard, { source: request.sourceId, work: request.mangaId })
+    guard()
+    const reader = this.context === undefined ? undefined : appReaderSessionStore(this.context.filesDir)
+    const progress = reader?.getProgress(request.comicId)
+    const chapterProgress = progress === undefined ? undefined : reader?.getChapterProgress(request.comicId, progress.chapterId)
+    const position = progress === undefined ? undefined :
+      syncReadingPosition(progress.pageIndex, progress.totalPages, progress.updatedAt) ??
+      (chapterProgress === undefined ? undefined : syncReadingPosition(chapterProgress.pageIndex, chapterProgress.totalPages,
+        Math.max(progress.updatedAt, chapterProgress.updatedAt)))
+    let saved: SyncReadingWorkProgress | undefined
+    if (progress !== undefined) {
+      const recentDate = Math.max(progress.updatedAt, position?.date ?? 0)
+      const recent = syncReadingRecent(request.sourceId, progress.chapterId, recentDate, request.title,
+        request.sourceName ?? request.sourceId, request.chapterTitles?.[request.chapterIds.indexOf(progress.chapterId)] ?? '',
+        position?.page, request.mangaUrl)
+      saved = { recent, position, chapter: progress.chapterId, page: position?.page ?? 0,
+        total: position?.total ?? 0, date: position?.date ?? recent.date }
+    }
+    return this.needed().syncReadingWork(request.sourceId, request.mangaId, saved, guard)
   }
 
   async resolveReadingResumeConflict(conflict: SyncReadingWorkConflict, useRemote: boolean): Promise<void> {
@@ -827,7 +827,7 @@ class DeviceSyncRuntime {
     return progress === undefined || progress.totalPages === totalPages
   }
 
-  private async recordPositions(reviewGuard?: () => void): Promise<void> {
+  private async recordPositions(reviewGuard?: () => void, focus?: SyncReadingSource): Promise<void> {
     const context = this.context
     const owners = this.owners
     const engine = this.engine
@@ -842,7 +842,9 @@ class DeviceSyncRuntime {
     }
     const reader = appReaderSessionStore(context.filesDir)
     if (!(await reader.flushAsync())) throw new Error('sync_local_reading_save_failed')
-    const actions = reader.pendingDeviceSyncActions()
+    guard()
+    const actions = reader.pendingDeviceSyncActions().filter((capture: SyncReadingActionCapture): boolean =>
+      focus === undefined || (capture.source === focus.source && capture.work === focus.work))
     await this.recordReaderActions(actions, scope, guard)
     guard()
     const pending = reader.pendingDeviceSyncPositions()
@@ -858,6 +860,7 @@ class DeviceSyncRuntime {
       return mergeSyncVectors(seen, versions)
     }
     for (const capture of pending) {
+      if (focus !== undefined && (capture.source !== focus.source || capture.work !== focus.work)) continue
       if (capture.space !== engine.active()?.space || owners.readingAcknowledged(capture)) continue
       const suffix = [capture.source, capture.work, capture.chapterId]
       const positionKey = syncKey(['position'].concat(suffix))

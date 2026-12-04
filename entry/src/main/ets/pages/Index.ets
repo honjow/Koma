@@ -2122,10 +2122,15 @@ struct Index {
     continuationPageIndex?: number,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId)) return
+    const openEpoch = ++this.readerOpenEpoch
     if (comicId.startsWith('mihon:')) {
       if (!await this.openMihonImportedWork(comicId)) this.showToast(AppStrings.get('mihon_import_resume_failed'))
       return
     }
+    const originPaths = this.appPathStack.getAllPathName().join('|')
+    const originTab = this.selectedTab
+    const isCurrent = (): boolean => openEpoch === this.readerOpenEpoch &&
+      originPaths === this.appPathStack.getAllPathName().join('|') && originTab === this.selectedTab
     this.continuationTargetPage = continuationPageIndex !== undefined && chapterId !== undefined
       ? { comicId, chapterId, pageIndex: continuationPageIndex } : undefined
     if (comicSnapshot !== undefined) this.activeReaderComicSnapshot = comicSnapshot
@@ -2143,8 +2148,9 @@ struct Index {
           mangaId: comic.remoteResourceId, mangaUrl: comic.sourcePath, sourceName: comic.sourceMetadata?.sourceName,
           title: comic.title, chapterId: syncChapter, chapterIds: [syncChapter],
           chapterTitles: [comic.chapters.find((item: Chapter): boolean => item.id === syncChapter)?.title ?? ''] }
-        const conflict = await appDeviceSync.waitForReadingSync(syncRequest)
-        if (!this.canOpenLibraryComic(comicId)) return
+        const syncCurrent = (): boolean => isCurrent() && this.appForegroundState.active && this.canOpenLibraryComic(comicId)
+        const conflict = await appDeviceSync.waitForReadingSync(syncRequest, syncCurrent)
+        if (!syncCurrent()) return
         if (conflict !== undefined) {
           this.showReadingResumeConflict(conflict, syncRequest)
           return
@@ -2153,11 +2159,6 @@ struct Index {
         targetChapterId = this.readerChapterIdForOpen(comic, chapterId)
       }
     }
-    const openEpoch = ++this.readerOpenEpoch
-    const originPaths = this.appPathStack.getAllPathName().join('|')
-    const originTab = this.selectedTab
-    const isCurrent = (): boolean => openEpoch === this.readerOpenEpoch &&
-      originPaths === this.appPathStack.getAllPathName().join('|') && originTab === this.selectedTab
     const offline = validatedDownload !== undefined ? Promise.resolve(validatedDownload)
       : this.readOfflineReaderChapter(comicId, targetChapterId)
     if (targetChapterId !== undefined && comic?.sourceRuntimeId && appDeviceSync.receivedReading(comicId, targetChapterId)) {
@@ -2374,7 +2375,7 @@ struct Index {
     const syncStartedAt = Date.now()
     let conflict: SyncReadingWorkConflict | undefined
     try {
-      conflict = await appDeviceSync.waitForReadingSync(savedRequest)
+      conflict = await appDeviceSync.waitForReadingSync(savedRequest, isCurrent)
     } finally {
       if (this.historyResumeLoadingTimer === timer) this.closeHistoryResumeLoading()
     }
@@ -2836,7 +2837,8 @@ struct Index {
             chapterIds: config.chapterIds.slice(),
             chapterTitles: config.chapterTitles?.slice(),
           }
-        const conflict = await appDeviceSync.waitForReadingSync(syncRequest)
+        const conflict = await appDeviceSync.waitForReadingSync(syncRequest,
+          (): boolean => this.readerOpenEpoch === openEpoch && this.continuationRuntime.continuedAway)
         if (conflict !== undefined) {
           const decision = continuationResumeResolution(conflict.local, conflict.remote)
           if (decision === 'ask') {

@@ -86,6 +86,58 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "number": 439,
+      "title": "拆分大书库操作中的非必要等待",
+      "kind": "active",
+      "progressPhase": "needs_work",
+      "owner": "Koma 书架、存储、启动与阅读入口",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "用户认可架构走查的五项整改并要求登记开工。起点是超大文件夹导入时进程退出和等待期间缺反馈。",
+      "updatedAt": "2026-12-04T20:48:00+08:00",
+      "status": "原候选已验证 WebDAV 续读超时和同书冲突；大批量导入与下载中恢复仍待复现",
+      "result": "封面发布改为按作品通知；查更先准备差量再短事务提交，恢复发生后丢弃旧结果。自动下载按实际写入的章节持有保护并让等待中的恢复优先，备份在快照和附件读齐后释放保护。冷启动移除了六类已有按需迁移的预准备；续读使用同一个 2 秒预算。197 对照同一份 108113727 字节、120 页的文件夹 ZIP：原版阅读期间缓存由 8 增至 105707 KiB，存在 archive.zip；候选显示同一页，翻到 2／120，阅读期间缓存只到 15 KiB，没有 archive.zip，关闭回到 8 KiB。保留原文件授权、内层归档页序和非可寻址输入的副本回退。197 另从普通书架导入一份独立文件夹 ZIP，入库后读到其内容哈希命名的后台封面，书架搜索和详情实际显示图像，阅读翻至第 2 页并从书架续读到 2／2。测试作品、搜索词、上传文件及唯一封面已移除，197 恢复原超时及休眠并释租。 续读原报告已追查到远端章页更新。上轮 201 的历史仍显示 23.2 话第 11 页，WebDAV 分片已保存另一副本约 55 秒前写入的同话第 15 页，和实际落点一致。关闭 237、201 的华为云后，原 WebDAV 用独立样本实测续读等待 2001 毫秒，201 按本机第 2 页打开；稍后常规同步写入远端第 18 页，当前阅读画面仍为第 2 页。实际翻到并保存第 3 页后，201 的续读弹窗同时显示本机 3／206 和云端 18／206；选择保留本机后实际打开 3／206，写回和上传队列均已读回。 237 在华为云仍关闭时收到 201 同一条第 3 页写回。",
+      "remainingActions": [
+        "普通导入后台封面已真机验证，仍需单独取证封面补齐对下载队列的唤醒次数，继续收敛通用书架刷新与队列资格的联动。",
+        "237 国漫分类从普通下拉查更，业务日志从启动至 completed 为 31.158 秒。237 已创建 27 MB 本地备份，恢复预览读出 114 个书架项目、568 条阅读进度。取消预览后仅清理本次备份。仍待复现下载与恢复写入并发，以及恢复期间丢弃查更结果。",
+        "继续拆分已安装书源的启动校验及剩余存储初始化，验收旧库冷启动、书架和书源入口。"
+      ],
+      "relatedItems": ["LARGE_FOLDER_ARCHIVE_IMPORT_CRASH", "LARGE_DATA_MEMORY_PATHS"],
+      "evidence": [
+        ".hvigor/outputs/operation-dependency-rework-20261204/final-build.log",
+        ".hvigor/outputs/operation-dependency-rework-20261204/host-focused.log",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/baseline-read/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/candidate-read/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/candidate-turn-and-close/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/final-device-restore/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/cover-04-open-search/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/cover-06-shelf-resume/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-zip-reader/cover-09-final-restore/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/peer-10-history/observed-webdav-status.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/peer-14-reader-identify/reader-chapter-and-page.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/peer-21-final-restore/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-07-webdav/original-status.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-12-backup-preview/new-backup-preview.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-15-backup-removed/old-backups-remaining.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-21-resume-same-work/237-reader-title-page.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-28-update-settled/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/peer-29-final-restore/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/isolated-03-cloud-off/cloud-disabled-readback.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/isolated-04-work-attribution/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-05-cloud-off/cloud-disabled-readback.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-21-late-original-package-readback/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-25-real-conflict-dialog/capture-decisive-same-work-conflict.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-26-resolve-keep-local/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-27-confirm-choice-upload/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/isolated-31-confirm-chosen-page-and-restore-auto/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/isolated-36-237-restore-cloud-and-read-history/237-huawei-switch-restored.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-35-201-restore-original-cloud-settings/201-huawei-switch-restored.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/webdav-real-account/isolated-39-237-final-restored/run-metadata.json",
+        ".hvigor/outputs/operation-dependency-rework-20261204/device201__LMR-AL00/not-applicable/portrait-1276x2848/webdav-real-account/isolated-37-201-final-restored/run-metadata.json"
+      ]
+    },
+    {
       "id": "MODERN_LIBRARY_DUPLICATE_COMIC_MENU",
       "number": 438,
       "title": "现代书架作品操作菜单重复弹出",
@@ -15972,6 +16024,38 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-operation-dependency-rework-webdav-only-20261204",
+      "at": "2026-12-04T20:48:00+08:00",
+      "itemId": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "kind": "verification",
+      "title": "237 与 201 单独验证 WebDAV 续读",
+      "detail": "两台临时关闭华为云，沿正常 WebDAV 账户和原签名候选测试。原页位差异与远端已保存的同话较新页一致。201 实测续读等待 2001 毫秒后按本机第 2 页打开，晚到的第 18 页只更新保存记录。随后在同一测试作品、同一卷复现 201 第 3 页与 237 第 18 页的冲突，选择保留本机后 201 打开第 3 页，237 收到同一写回记录。测试卷重置未读，两机测试历史已清理，WebDAV 自动同步、华为云和原超时与休眠均恢复，保留原候选。"
+    },
+    {
+      "id": "koma-operation-dependency-rework-ordinary-device-routes-20261204",
+      "at": "2026-12-04T20:12:00+08:00",
+      "itemId": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "kind": "verification",
+      "title": "三台真机实测补封面、续读、备份与查更",
+      "detail": "同一签名候选。197 从普通导入确认后台封面和第 2 页续读。237、201 的日常 WebDAV 分别取得成功回执，同一作品进入阅读器仍观察到历史与实际页位变化，双同步提供方下来源待核。237 的实际分类查更完成，备份创建与恢复预览通过，临时备份已删除。慢同步超时、冲突选择和下载中提交恢复仍待专门复现。"
+    },
+    {
+      "id": "koma-operation-dependency-rework-197-folder-zip-20261204",
+      "at": "2026-12-04T19:24:00+08:00",
+      "itemId": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "kind": "verification",
+      "title": "197 对照文件夹 ZIP 按页读取",
+      "detail": "同一份 120 页 ZIP，原版打开时生成整包副本，候选正文和翻页可用且没有整包副本，关闭后缓存恢复。候选保留在 197，测试书架条目、外部样本和搜索词已移除，读回原超时及休眠状态并释租。证据见原事项。"
+    },
+    {
+      "id": "koma-operation-dependency-rework-approved-20261204",
+      "date": "2026-12-04",
+      "itemId": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "kind": "decision",
+      "title": "用户确认五项流程整改",
+      "detail": "按封面刷新、写保护、冷启动、续读和文件夹归档直读推进，保留既定产品行为及数据恢复约束。"
+    },
     {
       "id": "keiyoushi-20261204-bilimanga-page-order-and-cdn-window",
       "at": "2026-12-04T13:19:07+08:00",

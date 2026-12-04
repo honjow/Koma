@@ -4,6 +4,45 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
+test('resume shares one deadline across an active transfer and the current work lookup', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
+  const file = path.join(__dirname, '../entry/src/main/ets/deviceSync/DeviceSyncRuntime.ets')
+  const parsed = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  const owner = parsed.statements.find(node => node.members?.some(member => member.name?.text === 'waitForReadingSync'))
+  const fence = parsed.statements.find(node => node.declarationList?.declarations.some(
+    item => item.name.getText(parsed) === 'READING_RESUME_SYNC_BUDGET_MS'))
+  const methods = owner.members.filter(member => ['waitForReadingSync', 'syncReadingResumeWork'].includes(member.name?.text))
+  const js = ts.transpileModule(`${fence.getText(parsed)}\nclass Resume {${methods.map(method => method.getText(parsed)).join('\n')}}`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const Resume = new Function('DiagnosticLogger', js + '\nreturn Resume')({ exception: assert.fail })
+  const resume = new Resume()
+  let finishTransfer, finishFocus, captureFocus
+  const lookup = []
+  const request = { sourceId: 'source', mangaId: 'work' }
+  Object.assign(resume, {
+    foreground: true, view: { busy: false, selected: ['reading'] }, automaticAllowed: () => true,
+    recordPositions: async (_guard, focus) => { captureFocus = focus },
+    cancelTimer: () => assert.fail('An expired lookup cannot interrupt background sync'),
+    activeSync: new Promise(resolve => { finishTransfer = resolve }),
+    needed: () => ({ syncReadingWork(source, work, _position, guard) {
+      lookup.push([source, work]); return new Promise(resolve => { finishFocus = () => {
+        assert.throws(guard, /sync_reading_focus_expired/)
+        resolve({ conflict: { source, work } })
+      } })
+    } }),
+  })
+  const pending = resume.waitForReadingSync(request)
+  t.mock.timers.tick(1750)
+  finishTransfer()
+  for (let index = 0; index < 5; index++) await Promise.resolve()
+  assert.deepEqual(captureFocus, { source: 'source', work: 'work' })
+  assert.deepEqual(lookup, [['source', 'work']])
+  t.mock.timers.tick(250)
+  assert.equal(await pending, undefined)
+  finishFocus()
+})
+
 function fixture() {
   const modules = new Map()
   const states = new Map()
