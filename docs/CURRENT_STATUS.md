@@ -1276,6 +1276,29 @@
       ]
     },
     {
+      "id": "RESUME_MINIBAR_COVER_AND_PLAY",
+      "number": 443,
+      "title": "续读迷你栏封面和播放入口",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 主页底栏",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "本会话用户要求点封面打开作品、点右侧播放直接续读，并对齐按钮的边距。",
+      "updatedAt": "2026-12-05T02:01:43+08:00",
+      "status": "197 已验证两个入口、实心播放图标和右侧按钮间距",
+      "result": "折叠时点击封面仍展开迷你栏。展开后，封面打开对应作品详情，右侧实心播放三角按现有进度直接进入阅读器。197 竖屏从《坐擁星球》迷你栏打开同名作品，返回书架后再次展开，点播放打开第 1／103 页，与迷你栏显示的已保存页码一致，再次返回书架。实心图标按用户意见换用系统播放符号，197 复核显示和续读，按钮上、下、右间距仍分别为 33、32、32 像素。设备恢复原超时和休眠后已释租。",
+      "remaining": "",
+      "relatedItems": ["RESUME_MINIBAR_SETTING", "RESUME_MINIBAR_TAB_COVER"],
+      "evidence": [
+        ".hvigor/outputs/minibar-actions-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-and-play-01/observations.json",
+        ".hvigor/outputs/minibar-actions-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-and-play-01/expanded-minibar.png",
+        ".hvigor/outputs/minibar-actions-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-and-play-01/run-metadata.json",
+        ".hvigor/outputs/minibar-actions-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/filled-play-02/filled-play.png",
+        ".hvigor/outputs/minibar-actions-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/filled-play-02/run-metadata.json"
+      ]
+    },
+    {
       "id": "RESUME_MINIBAR_TAB_COVER",
       "number": 403,
       "title": "切换主页标签时续读迷你栏封面闪回占位图",
@@ -16138,6 +16161,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "resume-minibar-filled-play-197-20261205",
+      "at": "2026-12-05T02:01:43+08:00",
+      "itemId": "RESUME_MINIBAR_COVER_AND_PLAY",
+      "kind": "verification",
+      "title": "197 复核实心播放图标",
+      "detail": "按用户要求将右侧播放图标换成实心。实机核对填充和原间距，点按后继续阅读第 1／103 页，退出返回书架。"
+    },
+    {
+      "id": "resume-minibar-cover-play-197-20261205",
+      "at": "2026-12-05T01:58:01+08:00",
+      "itemId": "RESUME_MINIBAR_COVER_AND_PLAY",
+      "kind": "verification",
+      "title": "197 验证迷你栏封面和播放入口",
+      "detail": "开发签名包 1.7.3 从根书架展开迷你栏，在同一作品上核对封面进详情、返回、再次展开、播放续读及退出。播放按钮在原生圆角栏内垂直居中，右侧间距与上下间距一致至像素取整。"
+    },
     {
       "id": "detail-title-adaptive-197-237-20261205",
       "at": "2026-12-05T01:12:57+08:00",

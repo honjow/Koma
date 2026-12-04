@@ -6,20 +6,24 @@ import { CachedCoverImage, coverDecodeEdgeForDisplay } from './CachedCoverImage'
 import { KomaIconButton } from './ui/KomaIconButton'
 
 const COVER_SIZE = 44
-// Match the space above and below the cover in the native MiniBar.
-const EXPANDED_COVER_LEFT_INSET = 6
+// The native floating bar is 56 vp tall. Match each outer inset to the
+// vertical gap of the circular control at that end.
+const FLOATING_BAR_HEIGHT = 56
+const EXPANDED_COVER_LEFT_INSET = (FLOATING_BAR_HEIGHT - COVER_SIZE) / 2
+const EXPANDED_PLAY_RIGHT_INSET = (FLOATING_BAR_HEIGHT - ThemeConstants.TOUCH_TARGET_SM) / 2
+
+export type ResumeMiniBarDestination = 'detail' | 'reader'
 
 export interface ResumeMiniBarContentParams {
   info?: ContinueReadingCardViewModel
   expanded: boolean
-  onContinueReading: (comicId: ComicId) => void
+  onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination) => void
 }
 
 @Builder
 export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
   if (params.info !== undefined) {
-    LibraryResumeMiniBar({ info: params.info, expanded: params.expanded,
-      onContinueReading: params.onContinueReading })
+    LibraryResumeMiniBar({ info: params.info, expanded: params.expanded, onOpen: params.onOpen })
   }
 }
 
@@ -27,7 +31,8 @@ export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
 export struct LibraryResumeMiniBar {
   @Param @Require info: ContinueReadingCardViewModel
   @Param expanded: boolean = false
-  @Event onContinueReading: (comicId: ComicId) => void = (_comicId: ComicId) => {}
+  @Event onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination) => void =
+    (_comicId: ComicId, _destination: ResumeMiniBarDestination) => {}
 
   @Builder
   private Cover() {
@@ -48,6 +53,15 @@ export struct LibraryResumeMiniBar {
           decodeMaxEdge: coverDecodeEdgeForDisplay(COVER_SIZE, 160),
         })
       }
+      // Keep the same image mounted through collapse, expand and tab changes.
+      if (this.expanded) {
+        Button({ type: ButtonType.Circle }) {}
+          .width(COVER_SIZE)
+          .height(COVER_SIZE)
+          .backgroundColor(Color.Transparent)
+          .accessibilityText(`${AppStrings.get('downloads_action_open_manga')} ${this.info.title}`)
+          .onClick((): void => { this.onOpen(this.info.comicId, 'detail') })
+      }
     }
     .width(COVER_SIZE)
     .height(COVER_SIZE)
@@ -55,9 +69,9 @@ export struct LibraryResumeMiniBar {
     .clip(true)
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
     .id('library-resume-minibar-cover')
-    .accessibilityText(this.info.title)
+    .accessibilityText(this.expanded ? '' : this.info.title)
     // HdsTabs owns the tap that expands the collapsed slot.
-    .hitTestBehavior(HitTestMode.None)
+    .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
   }
 
   build() {
@@ -81,18 +95,19 @@ export struct LibraryResumeMiniBar {
         .alignItems(HorizontalAlign.Start)
         // Let the native MiniBar provide the surface and keep the button's press feedback.
         KomaIconButton({
-          icon: $r('sys.symbol.flipping_page_fill'),
+          icon: $r('sys.symbol.play_fill'),
+          accessibilityLabel: AppStrings.get('library_continue_reading'),
           kind: 'ghost',
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
-          action: () => { this.onContinueReading(this.info.comicId) },
+          iconOffset: { x: 2, y: 0 },
+          action: () => { this.onOpen(this.info.comicId, 'reader') },
         })
         .id('library-resume-minibar-open')
-        .accessibilityText(AppStrings.get('library_continue_reading'))
       }
     }
     .width('100%')
     .height('100%')
-    .padding(this.expanded ? { left: EXPANDED_COVER_LEFT_INSET, right: ThemeConstants.SPACE_SM } : 0)
+    .padding(this.expanded ? { left: EXPANDED_COVER_LEFT_INSET, right: EXPANDED_PLAY_RIGHT_INSET } : 0)
     .justifyContent(this.expanded ? FlexAlign.Start : FlexAlign.Center)
     .id('library-resume-minibar')
   }

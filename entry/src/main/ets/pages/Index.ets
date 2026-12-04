@@ -105,7 +105,7 @@ import { SearchPage } from './SearchPage'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
-import { buildResumeMiniBarContent, ResumeMiniBarContentParams } from '../components/LibraryResumeMiniBar'
+import { buildResumeMiniBarContent, ResumeMiniBarContentParams, ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
 import { FormTitleActionState } from '../state/FormTitleActionState'
@@ -1123,11 +1123,12 @@ struct Index {
     return {
       info: this.displayedResumeMiniBarCard,
       expanded: this.resumeMiniBarExpanded,
-      onContinueReading: (comicId: ComicId): void => {
+      onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination): void => {
         if (this.resumeMiniBarExpanded && this.canShowResumeMiniBar() &&
           comicId === this.resumeMiniBarCard().comicId) {
           this.tabController.applyMiniBarStyle(HdsBarStyle.COLLAPSE)
-          this.openLibraryContinueReading(comicId)
+          if (destination === 'detail') this.openLibraryMangaDetail(comicId)
+          else this.openLibraryContinueReading(comicId)
         }
       },
     }
