@@ -270,6 +270,8 @@ async function verifyRoundTrip() {
   ports['./MigratedPreferenceRecords'] = evaluate(read('model/MigratedPreferenceRecords.ets'), ports)
   ports['./LibraryGridPreferences'] = evaluate(read('model/LibraryGridPreferences.ets'), ports)
   ports['./DownloadFormatPreferences'] = evaluate(read('model/DownloadFormatPreferences.ets'), ports)
+  ports['./BottomBarDisplayMode'] = evaluate(read('model/BottomBarDisplayMode.ets'), ports)
+  ports['./MangaDetailReadPosition'] = evaluate(read('model/MangaDetailReadPosition.ets'), ports)
   ports['../state/AppearanceState'] = evaluate(read('state/AppearanceState.ets'), ports)
   ports['./AppearancePreferencesStore'] = evaluate(read('model/AppearancePreferencesStore.ets'), ports)
   ports['./SearchMatchMode'] = evaluate(read('model/SearchMatchMode.ets'), ports)
@@ -284,6 +286,8 @@ async function verifyRoundTrip() {
     'reader.bookOverrides.v1': '{"work":{"superResolutionEnabled":false,"red":91}}',
     'catalog.filters': '{"rating":"all","pinnedSourceIds":["source-a","source-b"]}',
     'appearance.autoHideBottomBar': false,
+    'appearance.bottomBarDisplayMode': 'adaptive',
+    'appearance.detailReadPosition': 'smartGrip',
     'navigation.backGuardEnabled': false,
     'appearance.detailTransitionMode': 'coverExpand',
     'appearance.detailEntryMode': 'smooth',
