@@ -1,4 +1,5 @@
 import { util } from '@kit.ArkTS'
+import { fileIo as fs } from '@kit.CoreFileKit'
 import { getBaseName, isComicZip, isSafeArchiveEntryPath } from './ImageSortUtils'
 import { nativeComicArchive } from './NativeArchiveExtraction'
 
@@ -6,6 +7,29 @@ export { isComicZip } from './ImageSortUtils'
 
 const PAGE_PREFIX = 'koma-zip-page://'
 const COMIC_ZIP_PAGE_LIMIT = 128 * 1024 * 1024
+const FOLDER_ZIP_SESSION_PREFIX = 'folder-session:'
+
+interface FolderComicZipSession {
+  sourceUri: string
+  version: string
+}
+
+const folderZipSessions: Map<string, FolderComicZipSession> = new Map()
+
+export async function comicZipSourceVersion(fd: number): Promise<string> {
+  const stat = await fs.stat(fd)
+  return `${stat.ino}:${stat.size}:${stat.mtimeNs ?? stat.mtime}:${stat.ctimeNs ?? stat.ctime}`
+}
+
+export function registerFolderComicZip(sessionId: string, sourceUri: string, version: string): string {
+  const key = FOLDER_ZIP_SESSION_PREFIX + sessionId
+  folderZipSessions.set(key, { sourceUri, version })
+  return key
+}
+
+export function closeFolderComicZip(sessionId: string): void {
+  folderZipSessions.delete(FOLDER_ZIP_SESSION_PREFIX + sessionId)
+}
 
 export interface ComicZipPage {
   archive: string
@@ -24,16 +48,27 @@ export function parseComicZipPage(uri: string): ComicZipPage | undefined {
   try {
     const archive = decodeURIComponent(parts[0])
     const entry = decodeURIComponent(parts[1])
-    if (!archive.startsWith('/') || !isComicZip(archive) || archive.includes('\\') ||
-      archive.split('/').includes('..') || archive.includes('\u0000') || !isSafeArchiveEntryPath(entry)) return undefined
+    const folderSession = /^folder-session:[0-9a-f-]{36}$/i.test(archive)
+    if ((!folderSession && (!archive.startsWith('/') || !isComicZip(archive) || archive.includes('\\') ||
+      archive.split('/').includes('..') || archive.includes('\u0000'))) || !isSafeArchiveEntryPath(entry)) return undefined
     return { archive, entry }
   } catch (_error) {
     return undefined
   }
 }
 
-export function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
-  return readComicZipImage(page.archive, page.entry)
+export async function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
+  if (!page.archive.startsWith(FOLDER_ZIP_SESSION_PREFIX)) return readComicZipImage(page.archive, page.entry)
+  const session = folderZipSessions.get(page.archive)
+  if (session === undefined) throw new Error('Folder ZIP reader session is closed')
+  // Each in-flight page owns an independent offset and closes its descriptor.
+  const file = await fs.open(session.sourceUri, fs.OpenMode.READ_ONLY)
+  try {
+    if (await comicZipSourceVersion(file.fd) !== session.version) throw new Error('Folder ZIP changed during reading')
+    return await readComicZipImage(file.fd, page.entry)
+  } finally {
+    await fs.close(file)
+  }
 }
 
 export function readComicZipImage(archive: string | number, entry: string): Promise<ArrayBuffer> {
@@ -44,7 +79,7 @@ export function copyComicZipImage(archive: string | number, entry: string, desti
   return nativeComicArchive.copyZipEntry(archive, entry, COMIC_ZIP_PAGE_LIMIT, destination)
 }
 
-export async function readComicZipInfo(archive: string): Promise<string> {
+export async function readComicZipInfo(archive: string | number): Promise<string> {
   const bytes = await nativeComicArchive.readZipEntry(archive, 'ComicInfo.xml', 4 * 1024 * 1024)
   return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(bytes))
 }

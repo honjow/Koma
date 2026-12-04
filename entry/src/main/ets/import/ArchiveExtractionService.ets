@@ -32,6 +32,11 @@ export interface ArchiveExtractionCancelToken {
   isCancelled(): boolean
 }
 
+export interface FolderZipExtractionSource {
+  fd: number
+  pageArchive: string
+}
+
 export interface ArchiveExtractionRequest {
   archivePath: string
   sandboxZipPath: string
@@ -46,6 +51,7 @@ export interface ArchiveExtractionRequest {
   expandNestedArchives?: boolean
   skipEpubCover?: boolean
   skipPdfCover?: boolean
+  folderZip?: FolderZipExtractionSource
 }
 
 export interface ArchiveExtractionResult {
@@ -176,6 +182,8 @@ export class ArchiveExtractionService {
       await removeDirectoryIfPresent(request.extractionDir)
     }
     const indexedZip = isComicZip(request.archivePath)
+    const zipSource = request.folderZip?.fd ?? request.sandboxZipPath
+    const pageArchive = indexedZip ? request.folderZip?.pageArchive ?? request.sandboxZipPath : undefined
     if (!indexedZip) await fs.mkdir(request.extractionDir, true)
 
     assertNotCancelled(request.cancelToken)
@@ -210,7 +218,7 @@ export class ArchiveExtractionService {
     // archives need a seekable file of their own to preserve nested chapters.
     let zipFiles: ComicZipEntry[] = []
     if (indexedZip) {
-      zipFiles = (await nativeComicArchive.listZip(request.sandboxZipPath)).filter(
+      zipFiles = (await nativeComicArchive.listZip(zipSource)).filter(
         (entry: ComicZipEntry): boolean => isSafeArchiveEntryPath(entry.path))
     } else {
       await extractNativeComicArchive(request.sandboxZipPath, request.extractionDir)
@@ -235,7 +243,7 @@ export class ArchiveExtractionService {
       archivePath: request.archivePath,
       entries,
       extractionDir: request.extractionDir,
-      zipPageArchive: indexedZip ? request.sandboxZipPath : undefined,
+      zipPageArchive: pageArchive,
       comicId: request.comicId,
       title: request.title,
       importedAt: request.importedAt,
@@ -245,7 +253,7 @@ export class ArchiveExtractionService {
       importResult.comic.coverUri = await findExtractedEpubCover(request.extractionDir, epubPaths)
     }
     try {
-      const metadata = parseLocalLibrarySidecarMetadata(indexedZip ? await readComicZipInfo(request.sandboxZipPath) :
+      const metadata = parseLocalLibrarySidecarMetadata(indexedZip ? await readComicZipInfo(zipSource) :
         await fs.readText(`${request.extractionDir}/ComicInfo.xml`))
       if (metadata.status === 'ok' && (metadata.metadata?.authors?.length ?? 0) > 0) {
         importResult.comic.author = metadata.metadata?.authors?.join('、')
@@ -269,7 +277,7 @@ export class ArchiveExtractionService {
         imageGroups.forEach((group: ArchiveImageChapter): void => {
           const selected = new Set<string>(group.paths)
           const groupResult = buildComicFromArchive({ archivePath: request.archivePath, extractionDir: request.extractionDir,
-            zipPageArchive: indexedZip ? request.sandboxZipPath : undefined,
+            zipPageArchive: pageArchive,
             comicId: comic.id, title: group.title, importedAt: request.importedAt, readingDirection: request.readingDirection,
             entries: entries.filter((entry: ArchiveEntryCandidate): boolean => selected.has(entry.path)) })
           chapters.push(groupResult.comic.chapters[0])
@@ -290,7 +298,7 @@ export class ArchiveExtractionService {
         await fs.mkdir(childRoot, true)
         const copyPath = `${childRoot}/archive.zip`
         if (indexedZip) {
-          await nativeComicArchive.copyZipEntry(request.sandboxZipPath, childPath, 8 * 1024 * 1024 * 1024, copyPath)
+          await nativeComicArchive.copyZipEntry(zipSource, childPath, 8 * 1024 * 1024 * 1024, copyPath)
         } else {
           await copyNestedArchive(createExtractedPagePath(request.extractionDir, childPath), copyPath)
         }

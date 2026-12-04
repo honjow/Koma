@@ -6,6 +6,7 @@ export type BackupRestoreWriteObserver = (phase: BackupRestoreWritePhase) => voi
 export class BackupRestoreActivity {
   private static writers: number = 0
   private static restoring: boolean = false
+  private static waitingRestores: number = 0
   private static restoreRevision: number = 0
   private static blocked: boolean = false
   private static syncRollbackPending: boolean = false
@@ -22,6 +23,15 @@ export class BackupRestoreActivity {
     return BackupRestoreActivity.restoreRevision
   }
 
+  static async waitForRestoreToFinish(): Promise<void> {
+    while ((BackupRestoreActivity.restoring || BackupRestoreActivity.isRestoreWaiting()) &&
+      !BackupRestoreActivity.hasPendingRecovery()) {
+      await BackupRestoreActivity.idleSignal()
+    }
+  }
+
+  static isRestoreWaiting(): boolean { return BackupRestoreActivity.waitingRestores > 0 }
+
   static beginRestore(): void {
     if (BackupRestoreActivity.isBusy()) {
       throw new Error('backup_restore_busy')
@@ -33,26 +43,32 @@ export class BackupRestoreActivity {
   /** A confirmed restore reports waiting only when an existing writer blocks admission. */
   static async beginRestoreWhenIdle(isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<boolean> {
     let reportedWaiting = false
-    while (isCurrent === undefined || isCurrent()) {
-      if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('backup_recovery_pending')
-      if (!BackupRestoreActivity.isBusy()) {
-        BackupRestoreActivity.beginRestore()
-        try {
-          observe?.('active')
-        } catch (error) {
-          BackupRestoreActivity.finishRestore()
-          throw error as Error
+    BackupRestoreActivity.waitingRestores += 1
+    try {
+      while (isCurrent === undefined || isCurrent()) {
+        if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('backup_recovery_pending')
+        if (!BackupRestoreActivity.isBusy()) {
+          BackupRestoreActivity.beginRestore()
+          try {
+            observe?.('active')
+          } catch (error) {
+            BackupRestoreActivity.finishRestore()
+            throw error as Error
+          }
+          return true
         }
-        return true
+        const idle = BackupRestoreActivity.idleSignal()
+        if (!reportedWaiting) {
+          reportedWaiting = true
+          observe?.('waiting')
+        }
+        await idle
       }
-      const idle = BackupRestoreActivity.idleSignal()
-      if (!reportedWaiting) {
-        reportedWaiting = true
-        observe?.('waiting')
-      }
-      await idle
+      return false
+    } finally {
+      BackupRestoreActivity.waitingRestores -= 1
+      BackupRestoreActivity.notifyIdle()
     }
-    return false
   }
 
   private static isBusy(): boolean {

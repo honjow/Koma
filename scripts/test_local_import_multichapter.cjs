@@ -18,6 +18,7 @@ function load(file, ports = {}) {
 const models = load('model/ComicModels')
 const pdf = load('import/PdfPageService', { '@kit.ArkTS': {}, '@kit.PDFKit': {}, '@kit.ImageKit': {} })
 const zipPage = load('import/ComicZipPage', {
+  '@kit.CoreFileKit': {},
   '@kit.ArkTS': {}, './ImageSortUtils': load('import/ImageSortUtils'), './NativeArchiveExtraction': { nativeComicArchive: {
     readZipEntry: async (_path, entry) => Uint8Array.from(Buffer.from(entry)).buffer,
   } },
@@ -260,13 +261,36 @@ const fileUri = file => 'file://' + file.split('/').map(encodeURIComponent).join
 const zipOutput = (command, archive, entry) => execFileSync('python3', ['-c',
   'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); ' + command, archive, entry ?? ''], { stdio: ['ignore', 'pipe', 'pipe'] })
 const readEntry = (archive, entry) => Uint8Array.from(zipOutput('sys.stdout.buffer.write(z.read(sys.argv[2]))', archive, entry)).buffer
+const directZipFiles = new Map()
+const zipLocation = archive => {
+  const file = directZipFiles.get(archive)
+  if (file?.path.endsWith('nonseekable.zip')) throw new Error('Cannot seek ZIP descriptor')
+  return file?.path ?? archive
+}
 const zipNative = {
-  listZip: async archive => zipOutput('print("\\n".join(z.namelist()))', archive).toString().trim().split('\n')
+  listZip: async archive => zipOutput('print("\\n".join(z.namelist()))', zipLocation(archive)).toString().trim().split('\n')
     .map(path => ({ path, size: 1 })),
-  readZipEntry: async (archive, entry) => readEntry(archive, entry),
-  copyZipEntry: async (archive, entry, limit, target) => fs.promises.writeFile(target, new Uint8Array(readEntry(archive, entry))),
+  readZipEntry: async (archive, entry) => readEntry(zipLocation(archive), entry),
+  copyZipEntry: async (archive, entry, limit, target) => fs.promises.writeFile(target, new Uint8Array(readEntry(zipLocation(archive), entry))),
+}
+const directNodeFiles = {
+  OpenMode: { READ_ONLY: 0 },
+  mkdir: async (dir, recursive) => fs.promises.mkdir(dir, { recursive }),
+  rmdir: async dir => fs.promises.rm(dir, { recursive: true }),
+  open: async path => {
+    const handle = await fs.promises.open(path, 'r')
+    const file = { fd: handle.fd, handle, path }
+    directZipFiles.set(file.fd, file)
+    return file
+  },
+  stat: async fd => directZipFiles.get(fd).handle.stat({ bigint: true }),
+  close: async file => {
+    directZipFiles.delete(file.fd)
+    await file.handle.close()
+  },
 }
 const migrationZip = load('import/ComicZipPage', {
+  '@kit.CoreFileKit': { fileIo: directNodeFiles },
   '@kit.ArkTS': { util: { TextDecoder: { create: () => new TextDecoder() } } },
   './ImageSortUtils': load('import/ImageSortUtils'),
   './NativeArchiveExtraction': { nativeComicArchive: zipNative },
@@ -320,6 +344,42 @@ const archiveExtraction = load('import/ArchiveExtractionService', {
     '../model/ComicModels': models, './ImageSortUtils': imageSort, './ComicZipPage': migrationZip,
   }),
   './ImageSortUtils': imageSort,
+})
+
+test('folder ZIP opens without a copy, preserves nested pages, and releases the session', async t => {
+  const { context, source } = legacyFixture(t)
+  const copies = []
+  const folders = load('import/LocalFolderArchiveReader', {
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } }, '@kit.BasicServicesKit': {},
+    '@kit.CoreFileKit': { fileIo: directNodeFiles }, './ArchiveExtractionService': archiveExtraction,
+    './LocalImportCoordinator': { copyPickedArchiveUriToSandbox: async (from, to) => {
+      copies.push(from)
+      await fs.promises.copyFile(from, to)
+    } }, './ComicZipPage': migrationZip, './ImageSortUtils': imageSort,
+  })
+  const opened = await folders.openLocalFolderArchive(context.cacheDir, source)
+  assert.deepEqual(copies, [])
+  assert.equal(fs.existsSync(path.join(opened.rootDir, 'archive.zip')), false)
+  assert.equal(opened.bookmarks.length, 2)
+  const pages = opened.pages.map(page => migrationZip.parseComicZipPage(page.uri))
+  const readPages = pages => Promise.all(pages.map(async page => Buffer.from(await migrationZip.readComicZipPage(page)).toString()))
+  const directPages = await readPages(pages)
+  assert.deepEqual(directPages, ['cover', 'chapter-one', 'chapter-two'])
+  assert.equal(directZipFiles.size, 0)
+  const uncachedPage = pages.find(page => page.archive.startsWith('folder-session:'))
+  const fallback = path.join(context.cacheDir, 'nonseekable.zip')
+  await fs.promises.copyFile(source, fallback)
+  const copied = await folders.openLocalFolderArchive(context.cacheDir, fallback)
+  assert.deepEqual(copies, [fallback])
+  assert.ok(fs.existsSync(path.join(copied.rootDir, 'archive.zip')))
+  assert.deepEqual(await readPages(copied.pages.map(page => migrationZip.parseComicZipPage(page.uri))), directPages)
+  await folders.removeLocalFolderArchive(copied.rootDir)
+  await fs.promises.appendFile(source, 'change')
+  await assert.rejects(migrationZip.readComicZipPage(uncachedPage), /changed during reading/)
+  await folders.removeLocalFolderArchive(opened.rootDir)
+  await assert.rejects(migrationZip.readComicZipPage(uncachedPage), /session is closed/)
+  assert.equal(directZipFiles.size, 0)
+  assert.equal(fs.existsSync(opened.rootDir), false)
 })
 const migration = load('import/LegacyZipImportMigration', {
   '@kit.CoreFileKit': { fileIo: nodeFiles, hash: { hash: realHash }, statfs: { getFreeSize: async () => Infinity } },

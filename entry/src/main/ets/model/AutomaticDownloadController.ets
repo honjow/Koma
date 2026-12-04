@@ -32,17 +32,23 @@ export class AutomaticDownloadController {
   }
 
   wake(): void {
-    if (this.disposed || BackupRestoreActivity.isRestoring()) return
+    if (this.disposed) return
     this.dirty = true
     if (this.running !== undefined) return
     this.running = Promise.resolve().then(async (): Promise<void> => {
       while (this.dirty && !this.disposed) {
         this.dirty = false
-        await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+        await BackupRestoreActivity.waitForRestoreToFinish()
+        if (this.disposed || BackupRestoreActivity.isRestoring()) return
+        const restoreRevision = BackupRestoreActivity.revision()
+        try {
           await drainPendingAutomaticChapters(this.request.context, this.request.library,
             appReaderSessionStore(this.request.context.filesDir))
-          await resumeAutomaticDownloads(this.request)
-        })
+          if (restoreRevision === BackupRestoreActivity.revision()) await resumeAutomaticDownloads(this.request)
+        } catch (error) {
+          if (restoreRevision === BackupRestoreActivity.revision()) throw error as Error
+        }
+        if (restoreRevision !== BackupRestoreActivity.revision() || BackupRestoreActivity.isRestoreWaiting()) this.dirty = true
       }
     }).catch((error: Error): void => { DiagnosticLogger.exception('downloads', 'automatic_batch_failed', error) })
       .finally(() => { this.running = undefined })

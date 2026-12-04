@@ -17,6 +17,7 @@ import { publishOfflineDownloadSummary } from './OfflineDownloadNotificationStor
 import { runOrderedDownloadQueueBatch } from './OfflineDownloadQueueExecution'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from './KomaContentStorage'
 
 export interface OfflineDownloadBatchRequest {
@@ -73,10 +74,15 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
   storageBase: string, runtimeKey: string): Promise<OfflineDownloadQueueEntry[]> {
   const service = new OfflineDownloadService(new OfflineDownloadStore(storageBase, runtimeKey), queue, request.context)
   const attempted = new Map<string, OfflineDownloadQueueEntry>()
+  const restoreRevision = BackupRestoreActivity.revision()
+  const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() && !BackupRestoreActivity.isRestoring()
+  const canStartChapter = (): boolean => isCurrent() && !BackupRestoreActivity.isRestoreWaiting() &&
+    canRunOfflineDownloadQueueNow(queue.loadPreferences())
   await runOrderedDownloadQueueBatch(queue, async (entry: OfflineDownloadQueueEntry,
     pagesStarted: () => void): Promise<void> => {
       attempted.set(offlineDownloadTaskKey(entry), entry)
       const isPending = (): boolean => {
+        if (!isCurrent()) return false
         if (OfflineDownloadRuntime.isRemovingChapter(runtimeKey, entry.comicId, entry.chapterId)) return false
         const current = queue.loadTask(entry)
         return current !== undefined && current.requestId === entry.requestId &&
@@ -88,10 +94,13 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
         ? standaloneDownloadComic(entry) : undefined
       const comic = standalone ?? shelved
       if (comic === undefined) {
-        queue.upsert({ comicId: entry.comicId, chapterId: entry.chapterId, comicTitle: entry.comicTitle,
-          chapterTitle: entry.chapterTitle, status: OfflineDownloadStatus.BLOCKED,
-          pageCount: entry.pageCount, downloadedPageCount: entry.downloadedPageCount,
-          failureReasonCode: 'comic_missing', updatedAt: Date.now() })
+        await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+          if (!isPending() || !canStartChapter()) return
+          queue.upsert({ comicId: entry.comicId, chapterId: entry.chapterId, comicTitle: entry.comicTitle,
+            chapterTitle: entry.chapterTitle, status: OfflineDownloadStatus.BLOCKED,
+            pageCount: entry.pageCount, downloadedPageCount: entry.downloadedPageCount,
+            failureReasonCode: 'comic_missing', updatedAt: Date.now() })
+        })
         return
       }
       let preparedPages: Page[] | undefined
@@ -120,35 +129,40 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
         DiagnosticLogger.exception('downloads', 'chapter_hydration_failed', error as Error)
         hydration = { hydrated: false, pageCount: 0, reasonCode: 'source_pages_failed' }
       }
-      const current = standalone ?? request.library.getComic(entry.comicId)
-      if (!isPending() || !canRunOfflineDownloadQueueNow(queue.loadPreferences())) return
-      if (current === undefined) {
-        entry.status = OfflineDownloadStatus.BLOCKED
-        entry.failureReasonCode = 'comic_missing'
-        queue.upsert(entry)
-        return
-      }
-      if (!sameComicIdentity(comic, current)) return
-      try {
-        if (!hydration.hydrated) {
-          const reason = hydration.sourceFailure?.kind === 'auth' ? 'source_login_required' :
-            hydration.reasonCode ?? 'pages_missing'
-          await service.blockChapterDownload(current, entry.chapterId, reason,
-            { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle }, isPending)
+      if (!isPending() || !canStartChapter()) return
+      // Source lookup is read-only. The chapter owns the write protection
+      // from its first staged page through its manifest/checkpoint publication.
+      await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+        if (!isPending() || !canStartChapter()) return
+        const current = standalone ?? request.library.getComic(entry.comicId)
+        if (current === undefined) {
+          entry.status = OfflineDownloadStatus.BLOCKED
+          entry.failureReasonCode = 'comic_missing'
+          queue.upsert(entry)
           return
         }
-        await service.downloadChapter(current, entry.chapterId,
-          { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle },
-          isPending, preparedPages, pagesStarted)
-      } catch (error) {
-        if (!isPending()) return
-        DiagnosticLogger.exception('downloads', 'chapter_execution_failed', error as Error)
-        entry.status = OfflineDownloadStatus.FAILED
-        entry.failureReasonCode = undefined
-        queue.upsert(entry)
-      }
+        if (!sameComicIdentity(comic, current)) return
+        try {
+          if (!hydration.hydrated) {
+            const reason = hydration.sourceFailure?.kind === 'auth' ? 'source_login_required' :
+              hydration.reasonCode ?? 'pages_missing'
+            await service.blockChapterDownload(current, entry.chapterId, reason,
+              { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle }, isPending)
+            return
+          }
+          await service.downloadChapter(current, entry.chapterId,
+            { comicTitle: entry.comicTitle ?? current.title, chapterTitle: entry.chapterTitle },
+            isPending, preparedPages, pagesStarted)
+        } catch (error) {
+          if (!isPending()) return
+          DiagnosticLogger.exception('downloads', 'chapter_execution_failed', error as Error)
+          entry.status = OfflineDownloadStatus.FAILED
+          entry.failureReasonCode = undefined
+          queue.upsert(entry)
+        }
+      })
   }, {
-    canRun: () => canRunOfflineDownloadQueueNow(queue.loadPreferences()),
+    canRun: canStartChapter,
     canSelect: (entry: OfflineDownloadQueueEntry): boolean => entry.automatic === true &&
       entry.status !== OfflineDownloadStatus.DOWNLOADING && isOfflineDownloadTaskPending(entry) &&
       !OfflineDownloadRuntime.isActive(runtimeKey, entry.comicId, entry.chapterId),
@@ -157,7 +171,7 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
       if (signal === 'change') wake()
     }),
   })
-  return Array.from(attempted.values())
+  return isCurrent() ? Array.from(attempted.values()) : []
 }
 
 const automaticBatches: Map<string, Promise<void>> = new Map()
