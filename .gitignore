@@ -5,6 +5,7 @@ build/
 .cxx/
 **/.cxx/
 .hvigor/
+/entry/.test/
 .hermes-artifacts/
 .env.local
 /.device-local/
