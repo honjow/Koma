@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-04T11:49:36+08:00",
+  "updatedAt": "2026-12-05T01:12:57+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,61 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "DETAIL_TITLE_ADAPTIVE_LAYOUT",
+      "number": 442,
+      "title": "作品详情标题自适应完整显示",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户指出作品名两行省略后无法看完，要求按可用空间自适应并核对两台设备的横竖屏。",
+      "updatedAt": "2026-12-05T01:12:57+08:00",
+      "status": "197、237 内屏横竖屏验证通过",
+      "result": "按资料区实际宽度和封面旁余高，在 20–22 fp 内试排。能在一到两行完整展示时取最大可用字号。更长标题自然换行，在最低字号也放不下时仅按实际需要增高页头。197 窄屏两行临界样本略缩字，较长中文名完整显示三行，页头比短标题多约 4 vp。237 的同一个长标题在横竖屏都完整显示两行。两台设备横竖屏均看到了 242 个连续拉丁字母样本的尾词，作者、徽标和章节数未与标题重叠。普通候选包均从 Komiic 进入真实详情，197 点标题打开搜索并带入完整名称。额外尝试一次系统返回键时页面仍在搜索，未将返回视为已验证。两机保留普通候选包，恢复原方向、亮屏超时和休眠，并释放租约。",
+      "relatedItems": [
+        "DETAIL_CHAPTER_TITLE_WRAP"
+      ],
+      "evidence": [
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-170254-b07cb6b2/result.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/197-title-comparison.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/candidate-detail/view.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/restore-device/run-metadata.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/normal-title-search/view.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/return-from-title-search/view.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/result.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/237-title-comparison.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/candidate-detail/view.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/restore-device/run-metadata.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/build-complete-candidate.log"
+      ]
+    },
+    {
+      "id": "DETAIL_CHAPTER_TITLE_WRAP",
+      "number": 441,
+      "title": "作品详情的章节名称自然换行",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户反馈章节名称超出一行时无法阅读后半段，确认直接换行。",
+      "updatedAt": "2026-12-05T00:40:29+08:00",
+      "status": "197 已核对长章名、短章名和多选",
+      "result": "普通和多选两种章节行都让章名自然换行，副标题仍为单行。197 在 webアクション《小林さんちのメイドラゴン》确认第 192、193 话完整显示两行，相邻短章名仍为一行。第 193 话在普通和多选下的文本高度均为 100 px。原章节菜单可打开，正常退出多选并返回书源列表。原超时和休眠已恢复。作品名自适应字号只核对了 ArkUI 能力，本次范围为章节名称。",
+      "relatedItems": [
+        "DETAIL_CHAPTER_LIST_ACTIONS"
+      ],
+      "evidence": [
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/chapter-rows/view.png",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/multi-select/view.png",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/chapter-menu/view.json",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/restore/run-metadata.json",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/result.json",
+        ".hvigor/outputs/chapter-title-wrap-20261205/build-deveco-node.log"
+      ]
+    },
     {
       "id": "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE",
       "number": 440,
@@ -16084,6 +16139,27 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "detail-title-adaptive-197-237-20261205",
+      "at": "2026-12-05T01:12:57+08:00",
+      "itemId": "DETAIL_TITLE_ADAPTIVE_LAYOUT",
+      "kind": "verification",
+      "title": "实机核对作品标题随宽度排版及极端标题尾段",
+      "detail": "由相同的详情页渲染短标题、两行临界值、较长中文名、连续英文、长作者和书源徽标，再旋回竖屏。极长样本完整换行并按实际需要占高。普通候选包随后走书源详情入口，两台设备均已恢复临时状态。",
+      "evidence": [
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-170254-b07cb6b2/result.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/197-title-comparison.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/candidate-detail/view.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/restore-device/run-metadata.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/normal-title-search/view.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-title-portrait-to-landscape/20261204-171014-17688a3f/return-from-title-search/view.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/result.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/237-title-comparison.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/candidate-detail/view.png",
+        ".hvigor/outputs/adaptive-detail-title-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120_to_landscape-2120x1320/detail-title-portrait-to-landscape/20261204-170706-f031f709/restore-device/run-metadata.json",
+        ".hvigor/outputs/adaptive-detail-title-20261205/build-complete-candidate.log"
+      ]
+    },
+    {
       "id": "library-updates-selection-197-20261205",
       "at": "2026-12-05T00:46:31+08:00",
       "itemId": "LIBRARY_UPDATES_BELL_ENTRY",
@@ -16094,6 +16170,21 @@
         ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-before-after-02/observations.json",
         ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-candidate-03/observations.json",
         ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-all-exit-04/run-metadata.json"
+      ]
+    },
+    {
+      "id": "detail-chapter-title-wrap-197-2026-12-05",
+      "at": "2026-12-05T00:40:29+08:00",
+      "itemId": "DETAIL_CHAPTER_TITLE_WRAP",
+      "kind": "verification",
+      "title": "197 核对章名换行和进入、退出多选",
+      "detail": "同一个长章名在普通和多选中均折为两行并显示完整，短章名单行。正常菜单、退出多选及返回书源列表均已读回。",
+      "evidence": [
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/chapter-rows/view.png",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/multi-select/view.png",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/chapter-menu/view.json",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/restore/run-metadata.json",
+        ".hvigor/outputs/chapter-title-wrap-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-163719-b518e182/result.json"
       ]
     },
     {

@@ -778,12 +778,10 @@ export struct ChapterListSection {
             .fontColor([ThemeConstants.TEXT_SECONDARY])
         }
         Text(this.chapterTitle(ri.item))
-        .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-        .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary'))
-        .fontWeight(ri.item.isRead ? FontWeight.Regular : FontWeight.Medium)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
+          .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
+          .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary'))
+          .fontWeight(ri.item.isRead ? FontWeight.Regular : FontWeight.Medium)
+          .layoutWeight(1)
       }
       .width('100%')
       if (this.chapterSubtitle(ri.item).length > 0) {
@@ -796,8 +794,8 @@ export struct ChapterListSection {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    // HDS measures the text slot independently of a custom suffix. Preserve
-    // the original row's 36vp download-button minimum without fixing height.
+    // HDS measures the text slot independently of a custom suffix. Keep the
+    // 36vp minimum while allowing long chapter names to grow the row.
     .constraintSize({ minHeight: this.shouldShowDownloadStatus(ri.item) ? 0 : ThemeConstants.TOUCH_TARGET_SM })
     .justifyContent(FlexAlign.Center)
   }
@@ -849,8 +847,6 @@ export struct ChapterListSection {
           .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
           .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary'))
           .fontWeight(ri.item.isRead ? FontWeight.Regular : FontWeight.Medium)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.chapterSubtitle(ri.item).length > 0) {
           Text(this.chapterSubtitle(ri.item))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)

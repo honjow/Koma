@@ -16,6 +16,8 @@ const DETAIL_COVER_SHADOW_RADIUS: number = 10
 const DETAIL_COVER_SHADOW_OFFSET_Y: number = 4
 
 const DETAIL_COVER_HEIGHT = 148
+const DETAIL_TITLE_PREFERRED_LINES = 2
+const DETAIL_TITLE_MIN_FONT_SIZE = 20
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -28,6 +30,50 @@ export function MangaDetailSectionTitle(title: string) {
     .fontSize(ThemeConstants.FONT_SIZE_H3)
     .fontWeight(FontWeight.Bold)
     .fontColor(ThemeConstants.TEXT_PRIMARY)
+}
+
+@ComponentV2
+struct MangaDetailHeaderText {
+  @Param titleText: string = ''
+  @BuilderParam content: () => void
+  private measuredTitleHeight: number = 0
+
+  onMeasureSize(_self: GeometryInfo, children: Measurable[], constraint: ConstraintSizeOptions): SizeResult {
+    const metadata = children[1].measure({ maxWidth: constraint.maxWidth, maxHeight: constraint.maxHeight })
+    const remaining = DETAIL_COVER_HEIGHT - metadata.height - ThemeConstants.SPACE_SM
+    const ui = this.getUIContext()
+    const measure = ui.getMeasureUtils()
+    const titleHeightAt = (fontSize: number, maxLines?: number): number => {
+      const size = measure.measureTextSize({ textContent: this.titleText, constraintWidth: constraint.maxWidth,
+        fontSize, fontWeight: FontWeight.Bold, maxLines })
+      return ui.px2vp(Number(size.height))
+    }
+    const fullHeightAtMinimum = titleHeightAt(DETAIL_TITLE_MIN_FONT_SIZE)
+    const twoLineHeightAtMinimum = titleHeightAt(DETAIL_TITLE_MIN_FONT_SIZE, DETAIL_TITLE_PREFERRED_LINES)
+    // Prefer two lines only when the complete title can fit within the readable
+    // font range. Otherwise consider every line the cover's remaining space allows.
+    const budget = fullHeightAtMinimum <= twoLineHeightAtMinimum
+      ? Math.min(remaining, titleHeightAt(ThemeConstants.FONT_SIZE_H2, DETAIL_TITLE_PREFERRED_LINES))
+      : remaining
+    // With no room left, the full title at the font-size floor sets the smallest
+    // usable height. The page can scroll to reveal the rest of a very long title.
+    const title = children[0].measure({
+      maxWidth: constraint.maxWidth,
+      maxHeight: Math.max(budget, Math.ceil(fullHeightAtMinimum)),
+    })
+    this.measuredTitleHeight = title.height
+    return { width: Math.max(title.width, metadata.width),
+      height: title.height + ThemeConstants.SPACE_SM + metadata.height }
+  }
+
+  onPlaceChildren(_self: GeometryInfo, children: Layoutable[], _constraint: ConstraintSizeOptions): void {
+    children[0].layout({ x: 0, y: 0 })
+    children[1].layout({ x: 0, y: this.measuredTitleHeight + ThemeConstants.SPACE_SM })
+  }
+
+  build() {
+    this.content()
+  }
 }
 
 @ComponentV2
@@ -118,84 +164,96 @@ export struct MangaDetailHeader {
       this.detailTransition.targetCoverComponentId === this.transitionCoverId && this.detailTransition.coverMaskVisible() ? 0 : 1)
   }
 
+  @Builder
+  private Title() {
+    Text(this.displayTitle())
+      .minFontSize(DETAIL_TITLE_MIN_FONT_SIZE)
+      .maxFontSize(ThemeConstants.FONT_SIZE_H2)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(ThemeConstants.TEXT_PRIMARY)
+      .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
+      .copyOption(this.manga.title.length > 0 ? CopyOptions.LocalDevice : CopyOptions.None)
+      .onClick(() => { this.onTitleClick?.() })
+  }
+
+  @Builder
+  private Metadata() {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      Text() {
+        // Keep one text flow so the existing wrapping and ellipsis apply
+        // across both fields, while each span submits only its own metadata.
+        if (this.authorName().length > 0) {
+          Span(formatMangaCreatorList(this.authorName()))
+            .onClick(() => { this.onCreatorClick(this.authorName()) })
+        }
+        if (this.distinctArtistName().length > 0) {
+          if (this.authorName().length > 0) {
+            Span(' / ')
+          }
+          Span(formatMangaCreatorList(this.distinctArtistName()))
+            .onClick(() => { this.onCreatorClick(this.distinctArtistName()) })
+        } else if (this.authorName().length === 0) {
+          Span(s('manga_detail_creator_unknown'))
+        }
+      }
+        .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+        .fontColor(ThemeConstants.TEXT_SECONDARY)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+      Flex({ wrap: FlexWrap.Wrap, space: {
+        main: LengthMetrics.vp(ThemeConstants.SPACE_SM),
+        cross: LengthMetrics.vp(ThemeConstants.SPACE_SM),
+      } }) {
+        MangaStatusBadge({ status: this.manga.status ?? 'unknown' })
+
+        if (this.manga.sourceName !== undefined && this.manga.sourceName.length > 0) {
+          Row({ space: ThemeConstants.SPACE_XS }) {
+            Text(this.manga.sourceName)
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(ThemeConstants.BRAND_PRIMARY)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            if (this.sourceUnavailable) {
+              SymbolGlyph($r('sys.symbol.exclamationmark_triangle_fill'))
+                .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+                .fontColor([ThemeConstants.DANGER])
+            }
+          }
+            .constraintSize({ maxWidth: '100%' })
+            .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
+            .borderRadius(ThemeConstants.RADIUS_ROUND)
+            .backgroundColor(ThemeConstants.SOFT_TINT)
+            .onClick((): void => { if (this.manga.sourceId) this.onSourceClick() })
+        }
+      }
+      .width('100%')
+
+      if (this.showChapterCount || this.reserveChapterCountSpace) {
+        Text(s('manga_detail_chapter_count').replace('%s', `${this.manga.chapterCount}`))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          // Match the localized line's layout while the chapter count is pending.
+          .visibility(this.showChapterCount ? Visibility.Visible : Visibility.Hidden)
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private Info() {
+    this.Title()
+    this.Metadata()
+  }
+
   build() {
     Row({ space: ThemeConstants.SPACE_MD }) {
       this.Cover()
-
-      Column({ space: ThemeConstants.SPACE_SM }) {
-        Text(this.displayTitle())
-          .fontSize(ThemeConstants.FONT_SIZE_H2)
-          .lineHeight(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .copyOption(this.manga.title.length > 0 ? CopyOptions.LocalDevice : CopyOptions.None)
-          .onClick(() => { this.onTitleClick?.() })
-
-        Text() {
-          // Keep one text flow so the existing wrapping and ellipsis apply
-          // across both fields, while each span submits only its own metadata.
-          if (this.authorName().length > 0) {
-            Span(formatMangaCreatorList(this.authorName()))
-              .onClick(() => { this.onCreatorClick(this.authorName()) })
-          }
-          if (this.distinctArtistName().length > 0) {
-            if (this.authorName().length > 0) {
-              Span(' / ')
-            }
-            Span(formatMangaCreatorList(this.distinctArtistName()))
-              .onClick(() => { this.onCreatorClick(this.distinctArtistName()) })
-          } else if (this.authorName().length === 0) {
-            Span(s('manga_detail_creator_unknown'))
-          }
-        }
-          .fontSize(ThemeConstants.FONT_SIZE_BODY)
-          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-        Flex({ wrap: FlexWrap.Wrap, space: {
-          main: LengthMetrics.vp(ThemeConstants.SPACE_SM),
-          cross: LengthMetrics.vp(ThemeConstants.SPACE_SM),
-        } }) {
-          MangaStatusBadge({ status: this.manga.status ?? 'unknown' })
-
-          if (this.manga.sourceName !== undefined && this.manga.sourceName.length > 0) {
-            Row({ space: ThemeConstants.SPACE_XS }) {
-              Text(this.manga.sourceName)
-                .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(ThemeConstants.BRAND_PRIMARY)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              if (this.sourceUnavailable) {
-                SymbolGlyph($r('sys.symbol.exclamationmark_triangle_fill'))
-                  .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-                  .fontColor([ThemeConstants.DANGER])
-              }
-            }
-              .constraintSize({ maxWidth: '100%' })
-              .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
-              .borderRadius(ThemeConstants.RADIUS_ROUND)
-              .backgroundColor(ThemeConstants.SOFT_TINT)
-              .onClick((): void => { if (this.manga.sourceId) this.onSourceClick() })
-          }
-        }
-        .width('100%')
-
-        if (this.showChapterCount || this.reserveChapterCountSpace) {
-          Text(s('manga_detail_chapter_count').replace('%s', `${this.manga.chapterCount}`))
-            .fontSize(ThemeConstants.FONT_SIZE_META)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            // Match the localized line's layout while the chapter count is pending.
-            .visibility(this.showChapterCount ? Visibility.Visible : Visibility.Hidden)
-        }
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      .justifyContent(FlexAlign.Center)
+      MangaDetailHeaderText({ titleText: this.displayTitle(), content: () => { this.Info() } })
+        .layoutWeight(1)
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
