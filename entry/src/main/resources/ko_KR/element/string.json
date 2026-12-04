@@ -1569,16 +1569,28 @@
       "value": "앱 아이콘을 변경하지 못했습니다"
     },
     {
-      "name": "settings_auto_hide_bottom_bar",
-      "value": "하단 바 자동 숨김"
+      "name": "settings_bottom_bar_display",
+      "value": "하단 바 표시"
     },
     {
-      "name": "settings_auto_hide_bottom_bar_hint",
-      "value": "아래로 스크롤하면 하단 탐색 모음을 숨깁니다"
+      "name": "settings_bottom_bar_display_hint",
+      "value": "화면에 맞추면 작은 창에서 스크롤할 때 숨깁니다"
     },
     {
-      "name": "settings_auto_hide_bottom_bar_save_failed",
-      "value": "bottom bar 설정 저장 실패"
+      "name": "settings_bottom_bar_display_save_failed",
+      "value": "하단 바 설정을 저장할 수 없습니다"
+    },
+    {
+      "name": "settings_bottom_bar_always_show",
+      "value": "항상 표시"
+    },
+    {
+      "name": "settings_bottom_bar_hide_on_scroll",
+      "value": "스크롤 시 숨기기"
+    },
+    {
+      "name": "settings_bottom_bar_adaptive",
+      "value": "화면에 맞춰 숨기기"
     },
     {
       "name": "settings_show_resume_mini_bar",

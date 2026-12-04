@@ -1569,16 +1569,28 @@
       "value": "アプリアイコンの変更に失敗しました"
     },
     {
-      "name": "settings_auto_hide_bottom_bar",
-      "value": "底部バーの自動隠し"
+      "name": "settings_bottom_bar_display",
+      "value": "下部バーの表示"
     },
     {
-      "name": "settings_auto_hide_bottom_bar_hint",
-      "value": "下にスクロールすると下部ナビゲーションを非表示にします"
+      "name": "settings_bottom_bar_display_hint",
+      "value": "画面に合わせると、小さいウィンドウでスクロール時に隠れます"
     },
     {
-      "name": "settings_auto_hide_bottom_bar_save_failed",
-      "value": "底部バーの設定を保存に失敗しました"
+      "name": "settings_bottom_bar_display_save_failed",
+      "value": "下部バーの設定を保存できませんでした"
+    },
+    {
+      "name": "settings_bottom_bar_always_show",
+      "value": "常に表示"
+    },
+    {
+      "name": "settings_bottom_bar_hide_on_scroll",
+      "value": "スクロールで隠す"
+    },
+    {
+      "name": "settings_bottom_bar_adaptive",
+      "value": "画面に合わせて隠す"
     },
     {
       "name": "settings_show_resume_mini_bar",

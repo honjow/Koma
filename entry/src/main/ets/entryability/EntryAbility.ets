@@ -370,7 +370,7 @@ export default class EntryAbility extends UIAbility {
   onConfigurationUpdate(config: Configuration): void {
     AppStrings.invalidateResources()
     if (config.colorMode !== undefined) connectAppearanceState().colorMode = config.colorMode
-    this.publishLayoutWindowWidth()
+    this.publishLayoutWindowSize()
   }
 
   onDestroy(): void {
@@ -436,17 +436,18 @@ export default class EntryAbility extends UIAbility {
     this.unbindLayoutWindow()
     this.layoutWindow = win
     mangaDetailEntryPerformance.bindWindow(win)
-    this.publishLayoutWindowWidth()
+    this.publishLayoutWindowSize()
     this.layoutWindowSizeCallback = (size: window.Size): void => {
       mangaDetailEntryPerformance.cancel()
       try {
-        LayoutSafeAreaBridge.publishWindowWidth(win.getUIContext().px2vp(size.width))
+        const context = win.getUIContext()
+        LayoutSafeAreaBridge.publishWindowSize(context.px2vp(size.width), context.px2vp(size.height))
         // Folding switches the display, which changes the status-bar and
         // navigation avoid areas. Re-publish them here so the incognito strip
         // and every safe-area consumer recompute on inner/outer screen switch.
         this.publishAvoidHeights(win)
       } catch (_error) {
-        // Keep the last valid width if this window is being torn down.
+        // Keep the last valid size if this window is being torn down.
       }
     }
     try {
@@ -456,13 +457,15 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  private publishLayoutWindowWidth(): void {
+  private publishLayoutWindowSize(): void {
     const win = this.layoutWindow
     if (win === undefined) return
     try {
-      LayoutSafeAreaBridge.publishWindowWidth(win.getUIContext().px2vp(win.getWindowProperties().windowRect.width))
+      const context = win.getUIContext()
+      const rect = win.getWindowProperties().windowRect
+      LayoutSafeAreaBridge.publishWindowSize(context.px2vp(rect.width), context.px2vp(rect.height))
     } catch (_error) {
-      // Keep the last valid width; Library retains its initial measured fallback.
+      // Keep the last valid size; consumers retain their initial fallback.
     }
   }
 

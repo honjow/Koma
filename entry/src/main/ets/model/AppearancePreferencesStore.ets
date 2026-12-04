@@ -11,6 +11,7 @@ import {
 } from '../state/AppearanceState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { MangaDetailReadPosition, mangaDetailReadPlacement, normalizeMangaDetailReadPosition } from './MangaDetailReadPosition'
+import { BottomBarDisplayMode, isBottomBarDisplayMode, resolveBottomBarDisplayMode } from './BottomBarDisplayMode'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { AppStrings } from '../i18n/AppStrings'
@@ -26,6 +27,7 @@ export const DETAIL_READ_POSITION_KEY: string = 'appearance.detailReadPosition'
 export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
 export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
 export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
+export const BOTTOM_BAR_DISPLAY_MODE_KEY: string = 'appearance.bottomBarDisplayMode'
 const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
 export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
 
@@ -96,7 +98,9 @@ export class AppearancePreferencesStore {
       state.detailReadPosition = normalizeMangaDetailReadPosition(
         await store.get(DETAIL_READ_POSITION_KEY, MangaDetailReadPosition.SMART_GRIP))
       mangaDetailReadPlacement.setMode(state.detailReadPosition)
-      state.autoHideBottomBar = await store.get(AUTO_HIDE_BOTTOM_BAR_KEY, true) as boolean
+      const bottomBarMode = await store.get(BOTTOM_BAR_DISPLAY_MODE_KEY, '')
+      const legacyAutoHide = isBottomBarDisplayMode(bottomBarMode) ? '' : await store.get(AUTO_HIDE_BOTTOM_BAR_KEY, '')
+      state.bottomBarDisplayMode = resolveBottomBarDisplayMode(bottomBarMode, legacyAutoHide)
       state.showResumeMiniBar = await store.get(SHOW_RESUME_MINI_BAR_KEY, true) !== false
       state.doubleBackToExit = await store.get(DOUBLE_BACK_TO_EXIT_KEY, true) as boolean
       const favorites = await store.get(ACCENT_FAVORITES_KEY, '') as string
@@ -178,10 +182,11 @@ export class AppearancePreferencesStore {
     }))
   }
 
-  saveAutoHideBottomBar(enabled: boolean): Promise<void> {
-    return this.saveBooleanPreference(AUTO_HIDE_BOTTOM_BAR_KEY, enabled, () => {
-      connectAppearanceState().autoHideBottomBar = enabled
-    })
+  saveBottomBarDisplayMode(mode: BottomBarDisplayMode): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      await this.writePreference(await this.preferences(), BOTTOM_BAR_DISPLAY_MODE_KEY, mode)
+      connectAppearanceState().bottomBarDisplayMode = mode
+    }))
   }
 
   saveShowResumeMiniBar(enabled: boolean): Promise<void> {

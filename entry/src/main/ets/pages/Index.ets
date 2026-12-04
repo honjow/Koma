@@ -12,6 +12,7 @@ import { DeviceSyncConnectionPage, DeviceSyncHuaweiCloudPage, DeviceSyncOverview
 import { ImagePluginsPage } from './ImagePluginsPage'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
+import { shouldHideBottomBarOnScroll } from '../model/BottomBarDisplayMode'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { SourceCatalogSectionsBuilder, SourceCatalogSectionsParams, SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { connectSourcePackageBatch, SourcePackageBatchState } from '../state/SourcePackageBatchState'
@@ -734,6 +735,8 @@ struct Index {
   private libraryScroller: ListScroller = new ListScroller()
   private rootTabScrollers: Scroller[] = [this.libraryScroller, new Scroller(), new Scroller(), new Scroller()]
   @Local private appearanceState: AppearanceState = connectAppearanceState()
+  private rootTabsMounted: boolean = false
+  private bottomBarScrollHideEnabled: boolean = false
   private bottomBarVisibleByScroll: boolean = true
   private bottomBarOffsets: number[] = [0, 0, 0, 0]
   private bottomBarAnimationTimer: number = -1
@@ -914,13 +917,25 @@ struct Index {
     if (this.bottomBarVisibleByScroll) this.tabController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION)
   }
 
-  @Monitor('appearanceState.autoHideBottomBar')
-  private applyBottomBarAutoHide(): void {
+  @Monitor('appearanceState.bottomBarDisplayMode', 'layoutSafeArea.windowSizeVp')
+  private applyBottomBarDisplayMode(): void {
+    if (!this.rootTabsMounted) return
+    const size = this.layoutSafeArea.windowSizeVp
+    const enabled = shouldHideBottomBarOnScroll(this.appearanceState.bottomBarDisplayMode, size.width, size.height)
+    if (enabled === this.bottomBarScrollHideEnabled) return
+    this.bottomBarScrollHideEnabled = enabled
     this.rootTabScrollers.forEach((scroller: Scroller, index: number): void => {
-      this.tabController.unbindScroller(scroller)
-      if (this.appearanceState.autoHideBottomBar) this.tabController.bindScroller(index, scroller)
+      if (enabled) this.tabController.bindScroller(index, scroller)
+      else this.tabController.unbindScroller(scroller)
     })
-    this.restoreBottomBar()
+    if (!enabled) {
+      if (this.bottomBarAnimationTimer !== -1) clearTimeout(this.bottomBarAnimationTimer)
+      this.bottomBarAnimationTimer = -1
+      // Native scroll binding can hide the bar before the offset callback
+      // reports it. Request the visible state when leaving scroll-hide mode.
+      this.bottomBarVisibleByScroll = true
+      if (!this.tabBarHiddenForKeyboard) this.tabController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION)
+    }
   }
 
   private restoreBottomBar(): void {
@@ -932,7 +947,7 @@ struct Index {
   private onRootTabScroll(index: number, offset: number, state: ScrollState): void {
     // Accumulate small scroll updates so a slow reverse gesture also restores the bar.
     const previous = this.bottomBarOffsets[index]
-    if (index !== this.selectedTab || !this.appearanceState.autoHideBottomBar || this.tabBarHiddenForKeyboard) {
+    if (index !== this.selectedTab || !this.bottomBarScrollHideEnabled || this.tabBarHiddenForKeyboard) {
       this.bottomBarOffsets[index] = offset
       return
     }
@@ -4317,6 +4332,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.rootTabsMounted = false
+    this.bottomBarScrollHideEnabled = false
     this.closeLocalImportDialog?.()
     this.localImportedCovers.clear()
     this.healthSchedulerMounted = false
@@ -6101,7 +6118,10 @@ struct Index {
           .scrollable(false)
           .animationDuration(0)
           .barFloatingStyle(this.rootTabsFloatingStyle)
-          .onAppear(() => { this.applyBottomBarAutoHide() })
+          .onAppear(() => {
+            this.rootTabsMounted = true
+            this.applyBottomBarDisplayMode()
+          })
           .onTabBarClick((index: number) => {
             if (index < 0 || index >= this.tabIconBounceTriggers.length) return
             const triggers = this.tabIconBounceTriggers.slice()

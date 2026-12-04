@@ -1,5 +1,6 @@
 import { AppStorageV2 } from '@kit.ArkUI'
 import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
+import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
 
 export const MAX_APPEARANCE_COLOR_FAVORITES: number = 36
 export const DEFAULT_APPEARANCE_COLOR_FAVORITES: string[] = [
@@ -51,7 +52,7 @@ export class AppearanceState {
   // The theme shared by the app is published by the preferences store after a successful save.
   @Trace accentColor: string = 'emerald'
   @Trace accentColorFavorites: string[] = DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()
-  @Trace autoHideBottomBar: boolean = true
+  @Trace bottomBarDisplayMode: BottomBarDisplayMode = DEFAULT_BOTTOM_BAR_DISPLAY_MODE
   @Trace showResumeMiniBar: boolean = true
   @Trace doubleBackToExit: boolean = true
   @Trace colorMode: number = -1

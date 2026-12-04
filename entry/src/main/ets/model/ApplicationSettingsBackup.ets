@@ -2,8 +2,9 @@ import { SOURCE_AUTO_HEALTH_ENABLED, SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HE
   SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_BROWSE_PREFERENCES, SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
 import { ContinuationPreferencesStore } from './ContinuationPreferencesStore'
 import { AppearancePreferencesStore, APPEARANCE_PREFERENCES_STORE_NAME, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
-  AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+  AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
   DETAIL_READ_POSITION_KEY } from './AppearancePreferencesStore'
+import { isBottomBarDisplayMode, resolveBottomBarDisplayMode } from './BottomBarDisplayMode'
 import { isMangaDetailReadPosition } from './MangaDetailReadPosition'
 import { MangaDetailEntryMode, MangaDetailTransitionMode } from '../state/AppearanceState'
 import { LibraryFilterStore } from './LibraryFilterStore'
@@ -55,7 +56,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_download_format_v1': [DOWNLOAD_SAVE_AS_CBZ_KEY, DOWNLOAD_PAGE_CONCURRENCY_KEY],
   'koma_download_notifications_v1': ['download.notifications.enabled', 'download.notifications.sound'],
   'koma_appearance_preferences_v1': [
-    ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY,
+    ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY,
     DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY, DETAIL_READ_POSITION_KEY,
   ],
   'koma_library_filter_preferences': [
@@ -115,6 +116,8 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
       value !== MangaDetailEntryMode.SMOOTH) throw new Error('backup_application_settings_invalid')
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_READ_POSITION_KEY) {
     if (!isMangaDetailReadPosition(value)) throw new Error('backup_application_settings_invalid')
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === BOTTOM_BAR_DISPLAY_MODE_KEY) {
+    if (!isBottomBarDisplayMode(value)) throw new Error('backup_application_settings_invalid')
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME &&
     (key === AUTO_HIDE_BOTTOM_BAR_KEY || key === DOUBLE_BACK_TO_EXIT_KEY)) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
@@ -266,6 +269,13 @@ export async function importApplicationSettings(
     const values: Record<string, ApplicationSettingValue> = {}
     for (const key of Object.keys(snapshot.values)) values[key] = snapshot.values[key]
     let clearedKeys = snapshot.clearedKeys ?? []
+    if (snapshot.name === APPEARANCE_PREFERENCES_STORE_NAME && values[BOTTOM_BAR_DISPLAY_MODE_KEY] === undefined &&
+      !clearedKeys.includes(BOTTOM_BAR_DISPLAY_MODE_KEY) &&
+      (values[AUTO_HIDE_BOTTOM_BAR_KEY] !== undefined || clearedKeys.includes(AUTO_HIDE_BOTTOM_BAR_KEY))) {
+      // A backup written with the old switch still owns the setting it
+      // explicitly supplied or cleared, even if this device has since upgraded.
+      values[BOTTOM_BAR_DISPLAY_MODE_KEY] = resolveBottomBarDisplayMode('', values[AUTO_HIDE_BOTTOM_BAR_KEY] ?? '')
+    }
     if (snapshot.name === 'koma_library_filter_preferences') {
       if (clearedKeys.includes('library.gridSpacing')) {
         // Explicitly resetting the new choice means standard, not "legacy".

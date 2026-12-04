@@ -86,6 +86,35 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BOTTOM_BAR_ADAPTIVE_DISPLAY_MODE",
+      "number": 445,
+      "title": "底栏显示三档与窗口自适应",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 外观与主页",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户确认三档显示和默认自适应隐藏。",
+      "updatedAt": "2026-12-05T04:58:32+08:00",
+      "status": "197 核对三档设置与实机滚动，官方屏幕样本通过算法验证",
+      "result": "外观底栏显示改为始终显示、随滚动隐藏、自适应隐藏，默认自适应隐藏。旧开与关分别映射到随滚动隐藏和始终显示，保留已选偏好并接入设置备份。窗口宽高同时转换成 vp，按长短边分类，旋转不切换模式。有效滚动策略变化时才调整根 HdsTabs 绑定。按华为官方 vp 规格执行实际判定函数，Pura X 和 Pura X Max 外屏启用隐藏，Pura X 内屏、Pura X View、普通直板、Pura X Max 内屏及平板显示。197 同签包实测旧关闭值保留、三档可保存、书架滚动及返回、始终显示在冷启动读回，已恢复测试前选项和电源状态并释租。",
+      "remaining": "Pura X 与 Pura X Max 外屏的实际滑动收放及展开交接仍待相应真机核对。",
+      "relatedItems": [
+        "RESUME_MINIBAR_COVER_AND_PLAY"
+      ],
+      "evidence": [
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/bottom-bar-result.json",
+        ".hvigor/outputs/bottom-bar-display-20261205/policy-result.json",
+        ".hvigor/outputs/bottom-bar-display-20261205/build.log",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/always-menu/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/force-scroll-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/force-scroll-back-scroll/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/adaptive-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/always-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/restore-device/run-metadata.json"
+      ]
+    },
+    {
       "id": "DETAIL_FLOATING_CONTINUE_BUTTON",
       "number": 444,
       "title": "作品详情浮动续读按钮试版",
@@ -16237,6 +16266,25 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "bottom-bar-display-modes-197-20261205",
+      "at": "2026-12-05T04:58:32+08:00",
+      "itemId": "BOTTOM_BAR_ADAPTIVE_DISPLAY_MODE",
+      "kind": "verification",
+      "title": "197 核对底栏三档与保存",
+      "detail": "外观底栏显示改为始终显示、随滚动隐藏、自适应隐藏，默认自适应隐藏。旧开与关分别映射到随滚动隐藏和始终显示，保留已选偏好并接入设置备份。窗口宽高同时转换成 vp，按长短边分类，旋转不切换模式。有效滚动策略变化时才调整根 HdsTabs 绑定。按华为官方 vp 规格执行实际判定函数，Pura X 和 Pura X Max 外屏启用隐藏，Pura X 内屏、Pura X View、普通直板、Pura X Max 内屏及平板显示。197 同签包实测旧关闭值保留、三档可保存、书架滚动及返回、始终显示在冷启动读回，已恢复测试前选项和电源状态并释租。",
+      "evidence": [
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/bottom-bar-result.json",
+        ".hvigor/outputs/bottom-bar-display-20261205/policy-result.json",
+        ".hvigor/outputs/bottom-bar-display-20261205/build.log",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/always-menu/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/force-scroll-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/force-scroll-back-scroll/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/adaptive-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/always-away/view.png",
+        ".hvigor/outputs/bottom-bar-display-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-205324-b701f132/restore-device/run-metadata.json"
+      ]
+    },
     {
       "id": "detail-floating-position-first-edge-197-20261205",
       "at": "2026-12-05T04:33:25+08:00",

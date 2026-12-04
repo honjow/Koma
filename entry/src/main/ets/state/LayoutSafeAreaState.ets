@@ -7,15 +7,24 @@ interface TopCutout {
   bottom: number
 }
 
+interface LayoutWindowSizeVp {
+  width: number
+  height: number
+}
+
 @ObservedV2
 export class LayoutSafeAreaState {
   @Trace topAvoidHeight: number = 0
   @Trace bottomAvoidHeight: number = 0
   @Trace keyboardHeight: number = 0
-  @Trace windowWidthVp: number = 0
+  @Trace windowSizeVp: LayoutWindowSizeVp = { width: 0, height: 0 }
   // Window coordinates in vp. Publish the edges together on rotation, fold and resize.
   @Trace topCutout: TopCutout = { left: 0, right: 0, bottom: 0 }
   @Trace cutoutLayout: WindowCutoutLayout | undefined = undefined
+
+  get windowWidthVp(): number {
+    return this.windowSizeVp.width
+  }
 
   sidePadding(base: number, viewport?: CutoutRect, consumesSystemBars: boolean = true,
     bottomBarClearance: number = 0): ContentSidePadding {
@@ -42,10 +51,12 @@ export class LayoutSafeAreaBridge {
     if (JSON.stringify(state.cutoutLayout) !== JSON.stringify(value)) state.cutoutLayout = value
   }
 
-  static publishWindowWidth(windowWidthVp: number): void {
-    if (!Number.isFinite(windowWidthVp) || windowWidthVp <= 0) return
+  static publishWindowSize(widthVp: number, heightVp: number): void {
+    if (!Number.isFinite(widthVp) || !Number.isFinite(heightVp) || widthVp <= 0 || heightVp <= 0) return
     const state = connectLayoutSafeArea()
-    if (state.windowWidthVp !== windowWidthVp) state.windowWidthVp = windowWidthVp
+    const current = state.windowSizeVp
+    // Publish one snapshot so rotation never combines an old height with a new width.
+    if (current.width !== widthVp || current.height !== heightVp) state.windowSizeVp = { width: widthVp, height: heightVp }
   }
 
   static publishInsets(topAvoidHeight: number, bottomAvoidHeight: number): void {
