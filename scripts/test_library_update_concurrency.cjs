@@ -36,11 +36,11 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   const methods = serviceClass.members.filter(node => ['checkLibraryUpdates', 'skippedResult'].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => [
     'summarizeResults', 'summarizeLibraryUpdateProviders', 'providerKindForComic',
-    'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'safeLibraryUpdateFailureCode',
+    'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'safeLibraryUpdateFailureCode', 'applyPreparedLibraryUpdate',
   ].includes(node.name?.text))
   const settings = serviceFile.statements.filter(node => ts.isVariableStatement(node))
   const { ParallelCheck } = compile(`
-    const { AppStrings, BackupRestoreActivity, ComicSourceKind, sameComicIdentity,
+    const { AppStrings, BackupRestoreActivity, ComicSourceKind, sameComicIdentity, copyComicShell, assignComicSourceCover,
       newlyAddedChapterIds } = require('fixture')
     ${helpers.map(node => node.getText(serviceFile)).join('\n')}
     ${settings.map(node => node.getText(serviceFile)).join('\n')}
@@ -54,20 +54,22 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   const pending = new Map()
   const started = []
   const persisted = []
-  const rolledBack = []
   const update = new ParallelCheck()
-  update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id) }
+  update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id),
+    upsertComic: comic => live.set(comic.id, comic) }
   update.persistenceService = {
     persistExistingWorks: (works) => { persisted.push(works) },
-    restoreFailedWorkUpdates: (works) => { rolledBack.push(works) },
   }
-  update.checkComic = (comic) => {
+  update.checkComic = (comic, stage) => {
     started.push(comic.id)
-    return new Promise((resolve, reject) => { pending.set(comic.id, { resolve, reject }) })
+    return new Promise((resolve, reject) => { pending.set(comic.id, { resolve, reject, stage, comic }) })
   }
-  const finish = (id, status = 'unchanged') => {
-    pending.get(id).resolve({ comicId: id, providerKind: 'source_runtime', sourceKey: id[0],
-      status, previousChapterCount: 1, newChapterCount: live.get(id).chapters.length })
+  const finish = (id, status = 'unchanged', newChapter = 'new') => {
+    const check = pending.get(id)
+    const chapters = status === 'updated' ? [...check.comic.chapters, { id: newChapter }] : check.comic.chapters
+    if (status === 'updated') check.stage({ ...check.comic, chapters, chapterCount: chapters.length }, check.comic)
+    check.resolve({ comicId: id, providerKind: 'source_runtime', sourceKey: id[0],
+      status, previousChapterCount: 1, newChapterCount: chapters.length })
     pending.delete(id)
     return tick()
   }
@@ -78,9 +80,9 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   live.set('b2', { ...live.get('b2'), sourceRuntimeId: 'd' })
   await finish('b1', 'failed')
   assert.deepEqual(started, ['a1', 'b1', 'c1', 'd1', 'e1', 'f1'])
-  live.set('d1', { ...live.get('d1'), chapters: [{ id: 'existing' }, { id: 'new' }] })
   await finish('d1', 'updated')
-  live.set('d1', { ...live.get('d1'), customTitle: 'Edited while other sources are running' })
+  live.set('d1', { ...live.get('d1'), title: 'Edited while other sources are running' })
+  assert.deepEqual(live.get('d1').chapters.map(chapter => chapter.id), ['existing'])
   assert.equal(persisted.length, 0)
   await finish('e1')
   await finish('f1')
@@ -93,24 +95,31 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   assert.equal(summary.failedCount, 1)
   assert.equal(summary.skippedCount, 2)
   assert.deepEqual(persisted, [[live.get('d1')]])
+  assert.equal(live.get('d1').title, 'Edited while other sources are running')
   assert.deepEqual(summary.results.find(item => item.comicId === 'd1').addedChapterIds, ['new'])
 
-  // An unexpected worker error holds the write barrier until active checks finish.
+  // A failure can drain existing network requests without blocking a restore or publishing their results.
   const failedBatch = update.checkLibraryUpdates()
   const rejection = assert.rejects(failedBatch, /fixture unexpected failure/)
   pending.get('a1').reject(new Error('fixture unexpected failure'))
   await tick()
-  assert.throws(() => backup.BackupRestoreActivity.beginRestore(), /backup_restore_busy/)
-  live.set('c1', { ...live.get('c1'), chapters: [{ id: 'existing' }, { id: 'interrupted' }] })
-  await finish('c1', 'updated')
+  backup.BackupRestoreActivity.beginRestore()
+  await finish('c1', 'updated', 'interrupted')
   await finish('b1')
   await finish('d1')
   await finish('e1')
   await rejection
   assert.equal(persisted.length, 1)
-  assert.deepEqual(rolledBack, [[comics.find(comic => comic.id === 'c1')]])
+  assert.deepEqual(live.get('c1').chapters.map(chapter => chapter.id), ['existing'])
+  backup.BackupRestoreActivity.finishRestore()
+
+  const stale = update.checkLibraryUpdates(new Set(['c1']))
+  const staleResult = assert.rejects(stale, /library_update_restore_interrupted/)
   backup.BackupRestoreActivity.beginRestore()
   backup.BackupRestoreActivity.finishRestore()
+  await finish('c1', 'updated', 'pre-restore')
+  await staleResult
+  assert.deepEqual(live.get('c1').chapters.map(chapter => chapter.id), ['existing'])
 
   started.length = 0
   const scoped = update.checkLibraryUpdates(new Set(['a2', 'c1', 'removed']))

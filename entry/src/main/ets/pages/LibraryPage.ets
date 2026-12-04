@@ -2034,6 +2034,7 @@ export struct LibraryPage {
     // current record first so a redraw cannot cache old metadata for its ID.
     void this.libraryRevision
     const comic = this.libraryStore.getComicSummary(fallback.id) ?? fallback
+    void this.libraryPageUpdates.workCoverRevision(comic.id, comic.sourceKind)
     const cache = this.libraryCardCache
     const existing = cache.cards.get(comic.id)
     if (existing?.comic === comic) return existing.card

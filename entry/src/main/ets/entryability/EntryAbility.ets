@@ -31,7 +31,7 @@ import {
 import { RouterHelper } from '../common/RouterHelper'
 import { ReaderPreferencesStore, bindReaderThemeWindow, unbindReaderThemeWindow } from '../model/ReaderPreferencesStore'
 import { requestRemoteProgressBootstrapSync } from '../model/RemoteProgressBootstrapSync'
-import { bootstrapSourceRuntimeAppRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { bootstrapSourceRuntimeAppRegistryForStartup } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { maybeRunSourceRuntimeDeviceSmoke } from '../sourceRuntime/SourceRuntimeDeviceSmoke'
 import { configureSourceRuntimeHttpTransport } from '../sourceRuntime/SourceRuntimeHttpTransport'
 import { SourceBodyHost } from '../sourceRuntime/SourceBodyHost'
@@ -61,12 +61,6 @@ import { prepareLiveLibraryStorage } from '../model/LibraryPersistence'
 import { prepareLiveReaderStorage } from '../model/ReaderSessionStore'
 import { OfflineDownloadQueueStore, prepareOfflineQueueDatabase } from '../model/OfflineDownloadQueueStore'
 import { prepareImageRuleDatabase } from '../model/ImageRuleDatabase'
-import { ImageRuleStore } from '../model/ImageRuleStore'
-import { LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
-import { SearchHistoryStore } from '../model/SearchHistoryStore'
-import { TrackerPendingSyncStore } from '../model/TrackerPendingSyncStore'
-import { prepareGeneratedDownloadWork } from '../model/GeneratedDownloadWork'
-import { loadSourceSubscriptionPreferences } from '../sourceRuntime/SourceSubscriptionStorage'
 
 const TRANSPARENT_COLOR: string = '#00FFFFFF'
 const ENTRY_PAGE: string = 'pages/Index'
@@ -135,9 +129,14 @@ export default class EntryAbility extends UIAbility {
       await resetGeneratedAutomationWork(this.context)
       finishAutomationRestore(this.context)
     }
+    configureSourceSettingsStore(this.context)
+    SourceBodyHost.configure(this.context.cacheDir)
+    configureSourceRuntimeHttpTransport()
     // These owners read independent data after recovery. Keep their first
     // consumers behind preparation without serializing each preference read.
     await Promise.all([
+      bootstrapSourceRuntimeAppRegistryForStartup(this.context),
+      this.prepareEntryContentStorage(),
       this.prepareRemainingDataStorage(),
       LanguageSettings.restore(this.context).catch((_error: Error): void => {
         DiagnosticLogger.warn('app', 'startup_apply_failed', '[Language] startup_apply_failed retained_previous_runtime=true')
@@ -174,10 +173,6 @@ export default class EntryAbility extends UIAbility {
         DiagnosticLogger.warn('app', 'startup_load_failed', '[LibraryCover] startup_load_failed retained_previous_runtime=true')
       }),
     ])
-    configureSourceSettingsStore(this.context)
-    SourceBodyHost.configure(this.context.cacheDir)
-    configureSourceRuntimeHttpTransport()
-    bootstrapSourceRuntimeAppRegistry(this.context)
     this.openLaunchRouteFromWant(want)
     maybeRunSourceRuntimeDeviceSmoke(want, this.context.resourceManager, this.context)
     appReaderContinuation.syncMissionContinueState()
@@ -186,20 +181,14 @@ export default class EntryAbility extends UIAbility {
 
   private async prepareRemainingDataStorage(): Promise<void> {
     const context = this.context
-    // Finish migrating existing data before the user reaches an owning page.
-    // Each domain can retry on failure without blocking unrelated data.
+    // Keep records read synchronously by the first consumers ready. Search
+    // history, tracker retries, update reports, subscriptions, image rules and
+    // generated download jobs already await migration in their owning stores.
     const domains = [
       Promise.all([readerGlobalRecords.prepare(context), readerModeRecords.prepare(context), readerBannerRecords.prepare(context)]),
       catalogFilterRecords.prepare(context),
-      new SearchHistoryStore(context).prepareStorage(),
-      new TrackerPendingSyncStore(context).prepareStorage(),
-      new LibraryUpdateResultStore(context).prepareStorage(),
-      loadSourceSubscriptionPreferences(context),
-      ImageRuleStore.forContext(context).prepareStorage(),
-      prepareGeneratedDownloadWork(context),
     ]
-    const names = ['reader', 'source-catalog', 'search-history', 'tracker-pending', 'library-updates',
-      'source-subscriptions', 'image-rules', 'download-automation']
+    const names = ['reader', 'source-catalog']
     const results = await Promise.allSettled(domains)
     results.forEach((result, index: number): void => {
       if (result.status === 'rejected') DiagnosticLogger.exception('persistence', names[index] + '_migration_failed',
@@ -312,7 +301,6 @@ export default class EntryAbility extends UIAbility {
     }, STARTUP_WAIT_MS)
     try {
       await this.startupPromise
-      if (this.startupReady) await this.prepareEntryContentStorage()
     } finally {
       clearTimeout(timer)
     }

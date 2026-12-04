@@ -7,7 +7,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { bundleManager, common } from '@kit.AbilityKit'
-import { buffer, util } from '@kit.ArkTS'
+import { buffer, taskpool, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
@@ -42,6 +42,7 @@ import { SOURCE_FILTERS_PATH, SOURCE_SETTINGS_PATH } from './SourcePreferencePer
 import {
   SourceRuntimeRegistry,
   SourceRuntimeRegistryEntry,
+  SourceRuntimeRegistryPersistedMetadata,
   sourceRuntimePackageIconPath,
   sourceRuntimePackageIconUri,
 } from './SourceRuntimeRegistry'
@@ -1020,7 +1021,10 @@ export function reloadInstalledSourcePackages(context: common.Context): boolean 
   if (!reloaded.ok) {
     return reloaded.reasonCode === 'metadata_missing'
   }
-  const entries = reloaded.registry.list()
+  return publishInstalledSourcePackages(reloaded.registry.list())
+}
+
+function publishInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[]): boolean {
   let changed: boolean = false
   let allRegistered: boolean = true
   for (let index = 0; index < entries.length; index += 1) {
@@ -1174,6 +1178,34 @@ export function persistedInstalledSourcePackageIconUri(
 export function bootstrapSourceRuntimeAppRegistry(context: common.Context): number {
   reloadInstalledSourcePackages(context)
   return appSourceRuntimeRegistry.count()
+}
+
+@Concurrent
+function readInstalledSourcesForStartup(metadataPath: string, snapshot: string): SourceRuntimeRegistryEntry[] | undefined {
+  const metadata = JSON.parse(snapshot) as SourceRuntimeRegistryPersistedMetadata
+  const reloaded = SourceRuntimeRegistry.reloadFromMetadata(metadataPath, metadata)
+  return reloaded.ok ? reloaded.registry.list() : undefined
+}
+
+/** Snapshot the recovered registry on its owner. Read and validate installed
+ * binaries on a worker while the other startup owners prepare their data. */
+export async function bootstrapSourceRuntimeAppRegistryForStartup(context: common.Context): Promise<void> {
+  try {
+    ensureDirSync(appSourceRoot(context))
+    ensureDirSync(appSourcePackagesRoot(context))
+    const path = appSourceMetadataPath(context)
+    const metadata = SourceRuntimeRegistry.readAppLocalMetadata(path)
+    if (metadata === undefined) return
+    const started = Date.now()
+    const task = new taskpool.Task(readInstalledSourcesForStartup, path, JSON.stringify(metadata))
+    const entries = await taskpool.execute(task) as SourceRuntimeRegistryEntry[] | undefined
+    if (entries === undefined) return
+    publishInstalledSourcePackages(entries)
+    DiagnosticLogger.info('source_registry', 'startup_validated', `sources=${entries.length} elapsedMs=${Date.now() - started}`)
+  } catch (error) {
+    DiagnosticLogger.exception('source_registry', 'startup_worker_failed', error as Error)
+    reloadInstalledSourcePackages(context)
+  }
 }
 
 export function sourceDisplayName(sourceId: string, fallback: string = ''): string {

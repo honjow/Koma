@@ -75,10 +75,6 @@ export function mutateLibraryUpdatePreferences(
   return result
 }
 
-export function pendingLibraryUpdateCheck(): Promise<LibraryUpdateCheckResult> | undefined {
-  return inFlight
-}
-
 export function requestLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promise<LibraryUpdateCheckResult> {
   const active = inFlight
   const activeRequest = inFlightRequest
@@ -98,8 +94,7 @@ export function requestLibraryUpdateCheck(request: LibraryUpdateCheckRequest): P
   let ran = false
   let shelfChanged = false
   // Defer work until after the slot is reserved, including preference reads and running-state writes.
-  const operation = Promise.resolve().then(() =>
-    BackupRestoreActivity.runWrite(() => runLibraryUpdateCheck(request)))
+  const operation = Promise.resolve().then(() => runLibraryUpdateCheck(request))
     .then((result: LibraryUpdateCheckResult): LibraryUpdateCheckResult => {
       ran = result.status === 'completed' || result.status === 'failed'
       shelfChanged = result.summary?.results.some((entry): boolean => entry.status === 'updated' || entry.metadataChanged === true) === true
@@ -123,6 +118,14 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   if (request.context === undefined || request.libraryStore === undefined || request.sourceRegistry === undefined) {
     return result
   }
+  const restoreRevision = BackupRestoreActivity.revision()
+  const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() && !BackupRestoreActivity.isRestoring()
+  const guard = (): void => { if (!isCurrent()) throw new Error('library_update_restore_interrupted') }
+  const writeState = (write: () => Promise<void>): Promise<void> => BackupRestoreActivity.runWrite(() => {
+    guard()
+    return write()
+  })
+  if (!isCurrent()) return result
   const preferencesStore = new LibraryUpdatePreferencesStore(request.context)
   const resultStore = new LibraryUpdateResultStore(request.context)
   try {
@@ -154,7 +157,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
     result.persistenceFailed = true
     return result
   }
-  if (request.reason === 'due' && !automaticUpdateConditionsSatisfied(policy)) return result
+  if (!isCurrent() || (request.reason === 'due' && !automaticUpdateConditionsSatisfied(policy))) return result
 
   const scope: LibraryUpdateScope = request.category !== undefined ? 'category' :
     request.complete === true ? 'complete' : 'library'
@@ -165,7 +168,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   setLatestLibraryUpdateJobSnapshot(running)
   try {
     // Await this write so it cannot land after the completed snapshot.
-    await resultStore.saveJobSnapshot(running)
+    await writeState(() => resultStore.saveJobSnapshot(running))
   } catch (_error) {
     result.persistenceFailed = true
     DiagnosticLogger.warn('library_update_coordinator', 'running_save_failed', '[LibraryUpdateCoordinator] step=running_save_failed')
@@ -175,6 +178,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   const reader = appReaderSessionStore(request.context.filesDir)
   try {
     const storageBase = await ensureKomaContentStorageBase(request.context)
+    guard()
     const runtimeKey = komaRuntimeStorageKey(request.context)
     const service = new LibraryUpdateService(request.libraryStore, request.sourceRegistry,
       request.libraryPersistenceService, new RemoteServerStore(request.context),
@@ -186,6 +190,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
       policy.refreshWorkInfo)
     summary = await service.checkLibraryUpdates(request.category?.workIds)
   } catch (_error) {
+    if (!isCurrent()) return result
     // Only a service exception reaches this branch; persistence and notification failures are separate.
     result.status = 'failed'
     const checkedAt = Date.now()
@@ -193,25 +198,28 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
     clearLatestLibraryUpdateSummary()
     if (result.preferences !== undefined && scope !== 'category') {
       try {
-        result.preferences = await mutateLibraryUpdatePreferences(() =>
-          preferencesStore.saveFailedCheck(checkedAt, failureCode, true))
+        result.preferences = await mutateLibraryUpdatePreferences(() => {
+          guard()
+          return preferencesStore.saveFailedCheck(checkedAt, failureCode, true)
+        })
       } catch (_saveError) {
         result.persistenceFailed = true
         result.preferences = undefined
         DiagnosticLogger.warn('library_update_coordinator', 'failure_preferences_save_failed', '[LibraryUpdateCoordinator] step=failure_preferences_save_failed')
       }
     }
+    if (!isCurrent()) return { status: 'unavailable', persistenceFailed: false }
     const nextDueAt = result.preferences === undefined ? undefined : getLibraryUpdateNextDueAt(result.preferences)
     const state = nextDueAt !== undefined && nextDueAt > checkedAt ? 'backed-off' : 'failed'
     const snapshot = createLibraryUpdateJobSnapshot(state, checkedAt, undefined, failureCode, nextDueAt, startedAt)
     setLatestLibraryUpdateJobSnapshot(snapshot)
     try {
-      await resultStore.saveJobSnapshot(snapshot)
+      await writeState(() => resultStore.saveJobSnapshot(snapshot))
     } catch (_saveError) {
       result.persistenceFailed = true
       DiagnosticLogger.warn('library_update_coordinator', 'failure_result_save_failed', '[LibraryUpdateCoordinator] step=failure_result_save_failed')
     }
-    if (!connectAppForegroundState().active) {
+    if (isCurrent() && !connectAppForegroundState().active) {
       try {
         result.notification = await publishLibraryUpdateFailureNotification(checkedAt, failureCode)
       } catch (_notificationError) {
@@ -221,38 +229,42 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
     return result
   }
 
+  if (!isCurrent()) return result
   result.status = 'completed'
   result.summary = summary
   const updates = committedLibraryChapterUpdates(summary)
   try {
     // Persisted library changes come first. Queue only received new chapter IDs, never a count or list position.
-    await enqueueAutomaticallyAddedChapters(request.context, request.libraryStore, reader, updates)
+    await writeState(() => enqueueAutomaticallyAddedChapters(request.context, request.libraryStore, reader, updates))
   } catch (error) {
     DiagnosticLogger.exception('library_update', 'automatic_download_enqueue_failed', error as Error)
   }
+  if (!isCurrent()) return { status: 'unavailable', persistenceFailed: false }
   setLatestLibraryUpdateSummary(summary)
   if (result.preferences !== undefined && scope !== 'category') {
     try {
-      result.preferences = await mutateLibraryUpdatePreferences(() => preferencesStore.saveLastSummary(
-        summary.checkedAt, summary.totalCount, countLibraryUpdateNewChapters(summary),
-        summary.updatedCount, summary.skippedCount, summary.failedCount, true,
-      ))
+      result.preferences = await mutateLibraryUpdatePreferences(() => {
+        guard()
+        return preferencesStore.saveLastSummary(summary.checkedAt, summary.totalCount, countLibraryUpdateNewChapters(summary),
+          summary.updatedCount, summary.skippedCount, summary.failedCount, true)
+      })
     } catch (_error) {
       result.persistenceFailed = true
       result.preferences = undefined
       DiagnosticLogger.warn('library_update_coordinator', 'summary_preferences_save_failed', '[LibraryUpdateCoordinator] step=summary_preferences_save_failed')
     }
   }
+  if (!isCurrent()) return { status: 'unavailable', persistenceFailed: false }
   const nextDueAt = result.preferences === undefined ? undefined : getLibraryUpdateNextDueAt(result.preferences)
   const snapshot = completedLibraryUpdateJobSnapshot(summary, startedAt, nextDueAt)
   setLatestLibraryUpdateJobSnapshot(snapshot)
   try {
-    await resultStore.save(summary, snapshot, updates)
+    await writeState(() => resultStore.save(summary, snapshot, updates))
   } catch (_error) {
     result.persistenceFailed = true
     DiagnosticLogger.warn('library_update_coordinator', 'summary_result_save_failed', '[LibraryUpdateCoordinator] step=summary_result_save_failed')
   }
-  if (!connectAppForegroundState().active) {
+  if (isCurrent() && !connectAppForegroundState().active) {
     try {
       const privateIds = privateLibraryCategoryIds(request.libraryStore.listCustomCategories())
       const publicResults = privateIds.size === 0 ? summary.results : summary.results.filter(result =>

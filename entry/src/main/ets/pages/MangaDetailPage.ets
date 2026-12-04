@@ -123,6 +123,7 @@ import {
   OfflineDownloadStatus,
 } from '../model/OfflineDownloadStore'
 import { LibraryStore } from '../model/LibraryStore'
+import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
   LibraryStorePersistenceService,
   editComicCategoriesAndPersistLibraryStore,
@@ -548,6 +549,7 @@ export struct MangaDetailPage {
   private detailRefreshTask: Promise<void> | undefined = undefined
   private updatePolicyBusy: boolean = false
   @Param libraryStore?: LibraryStore = undefined
+  @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
@@ -3543,6 +3545,7 @@ export struct MangaDetailPage {
 
   private visibleCoverUrl(manga: MangaDetail): string {
     void this.libraryRevision
+    void this.workCoverRevision
     const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     // #362: a collected work has one display owner. Route previews and cached
     // source details must not override the shelf's newer base or user cover.
@@ -3559,7 +3562,14 @@ export struct MangaDetailPage {
     return manga.coverUrl ?? ''
   }
 
-  @Monitor('manga', 'libraryRevision', 'chrome.visible')
+  @Computed
+  private get workCoverRevision(): number {
+    void this.libraryRevision
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
+    return comic === undefined ? 0 : this.libraryPageUpdates.workCoverRevision(comic.id, comic.sourceKind)
+  }
+
+  @Monitor('manga', 'libraryRevision', 'workCoverRevision', 'chrome.visible')
   private syncTransitionCoverSource(): void {
     const manga = this.manga
     if (manga === undefined) return

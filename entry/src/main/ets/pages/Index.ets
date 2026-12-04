@@ -302,7 +302,7 @@ import { AppForegroundState, connectAppForegroundState } from '../state/AppForeg
 import { RootNavigationState } from '../state/RootNavigationState'
 import { shouldSuppressKomaDeviceVerificationBackgroundSideEffects } from '../state/KomaDeviceVerificationIsolation'
 import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryUpdateState'
-import { LibraryUpdateCategoryTarget, LibraryUpdateCheckResult, pendingLibraryUpdateCheck,
+import { LibraryUpdateCategoryTarget, LibraryUpdateCheckResult,
   requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
 
 const readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
@@ -471,6 +471,7 @@ struct Index {
   private pendingDetailShelfPublicationToken?: number
   private readingPresentationPending: boolean = false
   private pendingReadingComicIds?: string[]
+  private readonly pendingImportedCoverIds: Set<string> = new Set()
   @Local private imageRuleState: ImageRuleState = connectImageRuleState()
   @Local private sourcePackageManagerCache: SourcePackageManagerCache = appSourcePackageManagerCache
   private migrationOpening: boolean = false
@@ -1028,10 +1029,12 @@ struct Index {
     candidates.sort((left: Comic, right: Comic): number =>
       (positions.get(right.id)?.updatedAt ?? 0) - (positions.get(left.id)?.updatedAt ?? 0) ||
       left.sortTitle.localeCompare(right.sortTitle) || left.createdAt - right.createdAt)
-    return candidates.slice(0, limit).map((comic: Comic): ContinueReadingCardViewModel =>
-      createLibraryContinueReadingCard([comic], this.readerSessionStore, this.presentationByComicId,
+    return candidates.slice(0, limit).map((comic: Comic): ContinueReadingCardViewModel => {
+      void this.libraryPageUpdates.workCoverRevision(comic.id, comic.sourceKind)
+      return createLibraryContinueReadingCard([comic], this.readerSessionStore, this.presentationByComicId,
         positions, (id: ComicId, chapterId?: string): string | undefined =>
-          this.libraryStore.readComicChapterTitle(id, chapterId)))
+          this.libraryStore.readComicChapterTitle(id, chapterId))
+    })
   }
 
   @Computed
@@ -1151,6 +1154,10 @@ struct Index {
 
   /** The stores and sync continue live. Refresh the covered views when Reader yields the route. */
   private publishDeferredReaderBackgroundPresentation(): void {
+    if (!this.readerRouteVisible && this.pendingImportedCoverIds.size > 0) {
+      this.libraryPageUpdates.publishWorkCovers(Array.from(this.pendingImportedCoverIds))
+      this.pendingImportedCoverIds.clear()
+    }
     if (this.libraryPresentationPending) {
       this.libraryPresentationPending = false
       if (this.shelfRemovalRevision !== this.libraryRevision + 1) {
@@ -1327,9 +1334,8 @@ struct Index {
     try {
       await appDeviceSync.syncFromRefresh()
     } catch (error) {
-      const checking = pendingLibraryUpdateCheck()
-      if ((error as Error).message !== 'sync_local_busy' || checking === undefined) throw error as Error
-      await checking.catch(() => {})
+      if ((error as Error).message !== 'sync_local_busy') throw error as Error
+      await BackupRestoreActivity.waitForDeviceSyncIdle()
       await appDeviceSync.syncFromRefresh()
     }
   }
@@ -3920,7 +3926,10 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       this.localImportedCovers.enqueue(ids, this.libraryStore, persistence, context.filesDir, context.cacheDir,
-        () => this.refreshLibrarySnapshot())
+        (changed: string[]): void => {
+          if (!this.isReaderRouteVisible()) this.libraryPageUpdates.publishWorkCovers(changed)
+          else changed.forEach((id: string): void => { this.pendingImportedCoverIds.add(id) })
+        })
     } catch (error) {
       DiagnosticLogger.exception('local_import', 'schedule_imported_covers_failed', error as Error)
     }
@@ -4694,6 +4703,7 @@ struct Index {
         automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
         onOpenLibraryResult: (comicId: string) => { this.openLibraryMangaDetail(comicId) },
         libraryStore: this.libraryStore,
+        libraryPageUpdates: this.libraryPageUpdates,
         libraryRevision: this.libraryRevision,
         libraryPersistenceService: this.ensureLibraryPersistenceService(),
         onLibraryChanged: () => {
@@ -4842,6 +4852,7 @@ struct Index {
           transitionCoverId: this.ownsDetailTransition(param as MangaDetailRouteParam) && this.detailTransition.isCoverExpand()
             ? this.detailTransition.targetCoverComponentId : '',
             libraryStore: this.libraryStore,
+            libraryPageUpdates: this.libraryPageUpdates,
             libraryRevision: this.libraryRevision,
             libraryPersistenceService: this.ensureLibraryPersistenceService(),
             readerSessionStore: this.readerSessionStore,
@@ -6001,6 +6012,7 @@ struct Index {
 
             TabContent() {
               HistoryPage({
+                libraryPageUpdates: this.libraryPageUpdates,
                 scroller: this.rootTabScrollers[TabIndex.HISTORY],
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.HISTORY, offset, state) },
                 libraryStore: this.libraryStore,

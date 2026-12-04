@@ -522,6 +522,39 @@ function sourceKeyForComic(comic: Comic): string {
   return providerKindForComic(comic)
 }
 
+type StageLibraryUpdate = (updated: Comic, base: Comic) => void
+
+interface PreparedLibraryUpdate {
+  before: Comic
+  after: Comic
+}
+
+function applyPreparedLibraryUpdate(change: PreparedLibraryUpdate, live: Comic | undefined): Comic | undefined {
+  const base = change.before
+  const next = change.after
+  if (live === base) return next
+  if (live === undefined || !sameComicIdentity(base, live) || live.chapters !== base.chapters ||
+    JSON.stringify(live.sourceMetadata) !== JSON.stringify(base.sourceMetadata)) return undefined
+  // A title, category, note or custom-cover edit may have landed while another
+  // source was running. Apply the fetched catalog to the current work shell.
+  const merged = copyComicShell(live)
+  merged.chapters = next.chapters
+  merged.chapterCount = next.chapterCount
+  merged.pageCount = next.pageCount
+  merged.sourceMetadata = next.sourceMetadata
+  merged.updateSchedule = next.updateSchedule
+  if (live.author === base.author) merged.author = next.author
+  if (live.subtitle === base.subtitle) merged.subtitle = next.subtitle
+  const sourceCover = next.customCoverUri ? next.sourceCoverUri : next.coverUri
+  const baseCover = base.customCoverUri ? base.sourceCoverUri : base.coverUri
+  const liveCover = live.customCoverUri ? live.sourceCoverUri : live.coverUri
+  if (sourceCover !== undefined && sourceCover !== baseCover && liveCover === baseCover) {
+    assignComicSourceCover(merged, sourceCover)
+  }
+  merged.updatedAt = Math.max(live.updatedAt, next.updatedAt)
+  return merged
+}
+
 export class LibraryUpdateService {
   private libraryStore: LibraryStore
   private sourceRegistry: SourceRuntimeRegistry
@@ -550,147 +583,141 @@ export class LibraryUpdateService {
   }
 
   async checkLibraryUpdates(workIds?: Set<string>): Promise<LibraryUpdateSummary> {
-    return BackupRestoreActivity.runWrite(async (): Promise<LibraryUpdateSummary> => {
-      const checkedAt = Date.now()
-      const comics: Comic[] = workIds === undefined ? this.libraryStore.listComicSummaries() : []
-      if (workIds !== undefined) {
-        for (const id of workIds) {
-          const comic = this.libraryStore.getComicSummary(id)
-          if (comic !== undefined) comics.push(comic)
-        }
+    const restoreRevision = BackupRestoreActivity.revision()
+    const checkedAt = Date.now()
+    const comics: Comic[] = workIds === undefined ? this.libraryStore.listComicSummaries() : []
+    if (workIds !== undefined) {
+      for (const id of workIds) {
+        const comic = this.libraryStore.getComicSummary(id)
+        if (comic !== undefined) comics.push(comic)
       }
-      const results: LibraryUpdateComicResult[] = []
-      const modified = new Map<number, Comic>()
-      const updated = new Map<string, LibraryUpdateComicResult>()
-      console.info(`[LibraryUpdate] step=start total=${comics.length}`)
+    }
+    const results: LibraryUpdateComicResult[] = []
+    const modified = new Map<number, PreparedLibraryUpdate>()
+    console.info(`[LibraryUpdate] step=start total=${comics.length}`)
 
-      // The runtime admits one operation per source. Group whole book checks
-      // so one busy source cannot occupy the batch's other slots. Remote
-      // libraries share one configured server per provider, including legacy IDs.
-      const byProvider = new Map<string, number[]>()
-      comics.forEach((comic: Comic, index: number): void => {
-        const provider = providerKindForComic(comic)
-        const key = provider === 'source_runtime' ? `source:${comic.sourceRuntimeId}` : provider
-        const group = byProvider.get(key)
-        if (group === undefined) byProvider.set(key, [index])
-        else group.push(index)
-      })
-      const groups = Array.from(byProvider.values()).sort((left: number[], right: number[]): number =>
-        right.length - left.length)
-      let nextGroup = 0
-      let interrupted = false
-      const worker = async (): Promise<void> => {
-        try {
-          while (!interrupted && nextGroup < groups.length) {
-            const group = groups[nextGroup++]
-            for (const index of group) {
-              if (interrupted) return
-              const comic = comics[index]
-              const before = this.skipComic?.(comic) !== undefined ? comic : this.libraryStore.getComic(comic.id)
-              if (before === undefined || !sameComicIdentity(comic, before)) {
-                // A queued book may have left the shelf or moved to another source.
-                results[index] = this.skippedResult(comic, comic.chapterCount, AppStrings.get('library_update_no_new_chapters'))
-                continue
-              }
-              const result = await this.checkComic(before)
-              if (result.status === 'updated' || result.metadataChanged === true) modified.set(index, before)
-              if (result.status === 'updated') updated.set(before.id, result)
-              results[index] = result
-            }
-          }
-        } catch (error) {
-          interrupted = true
-          throw error as Error
-        }
-      }
-      const workers: Promise<void>[] = []
-      for (let index = 0; index < LIBRARY_UPDATE_PROVIDER_CONCURRENCY && index < groups.length; index += 1) {
-        workers.push(worker())
-      }
-      // Keep the restore barrier held until all admitted checks have settled.
-      const completed = await Promise.allSettled(workers)
-      const failure = completed.find(result => result.status === 'rejected')
-      if (modified.size > 0 && this.persistenceService !== undefined) {
-        // The check can take several requests. Commit only changed works
-        // using their current values, including any saved user edits.
-        const current: Comic[] = []
-        const before: Comic[] = []
-        for (let index = 0; index < comics.length; index += 1) {
-          const comic = modified.get(index)
-          if (comic === undefined) continue
-          const live = this.libraryStore.getComic(comic.id)
-          if (live !== undefined && sameComicIdentity(comic, live)) {
-            current.push(live)
-            before.push(comic)
-          }
-        }
-        try {
-          if (failure?.status === 'rejected') throw failure.reason as Error
-          if (current.length > 0) this.persistenceService.persistExistingWorks(current)
-        } catch (error) {
-          this.persistenceService.restoreFailedWorkUpdates(before)
-          throw error as Error
-        }
-        // Only successfully committed updated works need a chapter comparison.
-        for (let index = 0; index < current.length; index += 1) {
-          const work = current[index]
-          const result = updated.get(work.id)
-          if (result !== undefined && before[index].chapters !== work.chapters) {
-            result.addedChapterIds = newlyAddedChapterIds(new Set<string>(
-              before[index].chapters.map((chapter: Chapter): string => chapter.id)), work)
-          }
-        }
-      }
-      if (failure?.status === 'rejected') throw failure.reason as Error
-      const summary = summarizeResults(checkedAt, results)
-      console.info(`[LibraryUpdate] step=done total=${summary.totalCount} updated=${summary.updatedCount} unchanged=${summary.unchangedCount} skipped=${summary.skippedCount} failed=${summary.failedCount}`)
-      return summary
+    // The runtime admits one operation per source. Group whole book checks
+    // so one busy source cannot occupy the batch's other slots. Remote
+    // libraries share one configured server per provider, including legacy IDs.
+    const byProvider = new Map<string, number[]>()
+    comics.forEach((comic: Comic, index: number): void => {
+      const provider = providerKindForComic(comic)
+      const key = provider === 'source_runtime' ? `source:${comic.sourceRuntimeId}` : provider
+      const group = byProvider.get(key)
+      if (group === undefined) byProvider.set(key, [index])
+      else group.push(index)
     })
+    const groups = Array.from(byProvider.values()).sort((left: number[], right: number[]): number =>
+      right.length - left.length)
+    let nextGroup = 0
+    let interrupted = false
+    const worker = async (): Promise<void> => {
+      try {
+        while (!interrupted && nextGroup < groups.length) {
+          const group = groups[nextGroup++]
+          for (const index of group) {
+            if (interrupted || restoreRevision !== BackupRestoreActivity.revision() || BackupRestoreActivity.isRestoring()) return
+            const comic = comics[index]
+            const before = this.skipComic?.(comic) !== undefined ? comic : this.libraryStore.getComic(comic.id)
+            if (before === undefined || !sameComicIdentity(comic, before)) {
+              // A queued book may have left the shelf or moved to another source.
+              results[index] = this.skippedResult(comic, comic.chapterCount, AppStrings.get('library_update_no_new_chapters'))
+              continue
+            }
+            results[index] = await this.checkComic(before, (after: Comic, base: Comic): void => {
+              modified.set(index, { before: base, after })
+            })
+          }
+        }
+      } catch (error) {
+        interrupted = true
+        throw error as Error
+      }
+    }
+    const workers: Promise<void>[] = []
+    for (let index = 0; index < LIBRARY_UPDATE_PROVIDER_CONCURRENCY && index < groups.length; index += 1) {
+      workers.push(worker())
+    }
+    // Network workers only prepare proposals. An unexpected failure leaves
+    // the live shelf intact even if other requests have already answered.
+    const completed = await Promise.allSettled(workers)
+    const failure = completed.find(result => result.status === 'rejected')
+    if (failure?.status === 'rejected') throw failure.reason as Error
+    await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      if (restoreRevision !== BackupRestoreActivity.revision()) throw new Error('library_update_restore_interrupted')
+      const applied: Comic[] = []
+      modified.forEach((change: PreparedLibraryUpdate, index: number): void => {
+        const current = this.libraryStore.getComic(change.before.id)
+        const next = applyPreparedLibraryUpdate(change, current)
+        if (next === undefined) {
+          results[index] = this.skippedResult(change.before, change.before.chapterCount,
+            AppStrings.get('library_update_no_new_chapters'))
+          return
+        }
+        const result = results[index]
+        if (result.status === 'updated' && change.before.chapters !== change.after.chapters) {
+          const previousIds = new Set<string>(change.before.chapters.map((chapter: Chapter): string => chapter.id))
+          result.addedChapterIds = newlyAddedChapterIds(previousIds, change.after)
+        }
+        applied.push(next)
+      })
+      if (applied.length > 0) this.persistenceService?.persistExistingWorks(applied)
+      applied.forEach((comic: Comic): void => { this.libraryStore.upsertComic(comic) })
+    })
+    const summary = summarizeResults(checkedAt, results)
+    console.info(`[LibraryUpdate] step=done total=${summary.totalCount} updated=${summary.updatedCount} unchanged=${summary.unchangedCount} skipped=${summary.skippedCount} failed=${summary.failedCount}`)
+    return summary
   }
 
-  async checkComic(comic: Comic): Promise<LibraryUpdateComicResult> {
-    const result = await this.checkComicContent(comic)
+  async checkComic(comic: Comic, stage?: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
+    let proposal: PreparedLibraryUpdate | undefined
+    const prepare = (after: Comic, before: Comic): void => { proposal = { before, after } }
+    const result = await this.checkComicContent(comic, prepare)
     if ((result.status === 'updated' || result.status === 'unchanged') &&
       comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER) {
-      const current = this.libraryStore.getComic(comic.id)
-      if (current !== undefined) {
+      const current = proposal?.after ?? this.libraryStore.getComic(comic.id)
+      if (current !== undefined && sameComicIdentity(comic, current)) {
         const schedule = estimateComicUpdateSchedule(current.chapters, Date.now(), current.updateSchedule,
           result.status === 'updated')
         if (schedule.nextCheckAt !== current.updateSchedule?.nextCheckAt ||
           schedule.intervalDays !== current.updateSchedule?.intervalDays) {
           const next = copyComicShell(current)
           next.updateSchedule = schedule
-          this.libraryStore.upsertComic(next)
+          prepare(next, proposal?.before ?? current)
           result.metadataChanged = true
         }
       }
     }
+    if (proposal !== undefined) {
+      if (stage !== undefined) stage(proposal.after, proposal.before)
+      else this.libraryStore.upsertComic(proposal.after)
+    }
     return result
   }
 
-  private async checkComicContent(comic: Comic): Promise<LibraryUpdateComicResult> {
+  private async checkComicContent(comic: Comic, stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const previousChapterCount = comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount
     const skipReason = this.skipComic?.(comic)
     if (skipReason !== undefined) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get(skipReason))
     }
     if (comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0) {
-      return this.checkSourceRuntimeComic(comic, previousChapterCount)
+      return this.checkSourceRuntimeComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER) {
       return this.checkLocalLibraryComic(comic, previousChapterCount)
     }
     if (comic.sourceKind === ComicSourceKind.KOMGA_REMOTE) {
-      return this.checkKomgaComic(comic, previousChapterCount)
+      return this.checkKomgaComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
-      return this.checkKavitaComic(comic, previousChapterCount)
+      return this.checkKavitaComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.OPDS_REMOTE) {
-      return this.checkOpdsComic(comic, previousChapterCount)
+      return this.checkOpdsComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE) {
-      return this.checkWebDavComic(comic, previousChapterCount)
+      return this.checkWebDavComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_remote_library_unsupported'))
@@ -715,7 +742,8 @@ export class LibraryUpdateService {
     return this.skippedResult(comic, previousChapterCount, result.message)
   }
 
-  private async checkSourceRuntimeComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
+  private async checkSourceRuntimeComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const sourceRuntimeId = comic.sourceRuntimeId as string
     const mangaId = sourceMangaIdFromComic(comic)
     if (mangaId === undefined) {
@@ -789,7 +817,7 @@ export class LibraryUpdateService {
         const metadataChanged = enrichSourceChapterMetadata(nextComic, remoteChapters) || catalogChanged ||
           identityChanged || directoryMissing || publicationChanged
         if (metadataChanged) {
-          this.libraryStore.upsertComic(nextComic)
+          stage(nextComic, liveComic)
         }
         return {
           comicId: comic.id,
@@ -807,7 +835,7 @@ export class LibraryUpdateService {
       const updated = updatedComicWithChapters(currentComic, mergedChapters, now)
       setCompleteSourceChapterCatalog(updated, remoteIds, now)
       applySourcePublicationMetadata(updated, detail, this.refreshWorkInfo)
-      this.libraryStore.upsertComic(updated)
+      stage(updated, liveComic)
       return {
         comicId: comic.id,
         providerKind: providerKindForComic(comic),
@@ -877,7 +905,8 @@ export class LibraryUpdateService {
     return catalog.chapters
   }
 
-  private async checkKomgaComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
+  private async checkKomgaComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const remoteServerStore = this.remoteServerStore
     if (remoteServerStore === undefined) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_remote_library_unsupported'))
@@ -907,7 +936,7 @@ export class LibraryUpdateService {
       if (books.length <= previousChapterCount && !hasNewId) {
         const coverUri = await this.resolveKomgaCoverBackfillUri(comic, books, client)
         if (coverUri !== undefined) {
-          this.libraryStore.upsertComic(updatedComicWithOnlyCoverUri(comic, coverUri, Date.now()))
+          stage(updatedComicWithOnlyCoverUri(comic, coverUri, Date.now()), comic)
           return {
             comicId: comic.id,
             providerKind: providerKindForComic(comic),
@@ -950,7 +979,7 @@ export class LibraryUpdateService {
         })
         chapters.push(mapKomgaBookToChapter(record.server.id, book, comic.id, pages, index, now))
       }
-      this.libraryStore.upsertComic(updatedComicWithCoverUri(comic, chapters, now, coverUri))
+      stage(updatedComicWithCoverUri(comic, chapters, now, coverUri), comic)
       return {
         comicId: comic.id,
         providerKind: providerKindForComic(comic),
@@ -1054,7 +1083,8 @@ export class LibraryUpdateService {
     })
   }
 
-  private async checkKavitaComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
+  private async checkKavitaComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const remoteServerStore = this.remoteServerStore
     if (remoteServerStore === undefined) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_remote_library_unsupported'))
@@ -1116,7 +1146,7 @@ export class LibraryUpdateService {
         }
         chapters.push(mapKavitaChapterToChapter(record.server.id, chapterDto, comic.id, pages, undefined, now))
       }
-      this.libraryStore.upsertComic(updatedComicWithChapters(comic, chapters, now))
+      stage(updatedComicWithChapters(comic, chapters, now), comic)
       return {
         comicId: comic.id,
         providerKind: providerKindForComic(comic),
@@ -1141,7 +1171,8 @@ export class LibraryUpdateService {
     }
   }
 
-  private async checkOpdsComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
+  private async checkOpdsComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const remoteServerStore = this.remoteServerStore
     if (remoteServerStore === undefined) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_remote_library_unsupported'))
@@ -1220,7 +1251,7 @@ export class LibraryUpdateService {
           message: AppStrings.get('library_update_no_new_chapters'),
         }
       }
-      this.libraryStore.upsertComic(updatedComicWithChapters(comic, [chapter], now))
+      stage(updatedComicWithChapters(comic, [chapter], now), comic)
       return {
         comicId: comic.id,
         providerKind: providerKindForComic(comic),
@@ -1253,7 +1284,8 @@ export class LibraryUpdateService {
     })
   }
 
-  private async checkWebDavComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
+  private async checkWebDavComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const remoteServerStore = this.remoteServerStore
     if (remoteServerStore === undefined) {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_remote_library_unsupported'))
@@ -1327,7 +1359,7 @@ export class LibraryUpdateService {
           message: AppStrings.get('library_update_no_new_chapters'),
         }
       }
-      this.libraryStore.upsertComic(updatedComicWithChapters(comic, [chapter], now))
+      stage(updatedComicWithChapters(comic, [chapter], now), comic)
       return {
         comicId: comic.id,
         providerKind: providerKindForComic(comic),

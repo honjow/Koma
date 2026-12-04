@@ -810,13 +810,15 @@ export class SourceRuntimeRegistry {
 
   static reloadFromAppLocalMetadata(metadataPath: string): SourceRuntimeRegistryReloadResult {
     try {
-      let metadata: SourceRuntimeRegistryPersistedMetadata | undefined
-      if (usesSourceRegistryDatabase(metadataPath)) metadata = readSourceRegistryMetadata(metadataPath)
-      else if (fs.accessSync(metadataPath)) metadata = JSON.parse(readTextSync(metadataPath)) as SourceRuntimeRegistryPersistedMetadata
-      return SourceRuntimeRegistry.reloadFromMetadata(metadataPath, metadata)
+      return SourceRuntimeRegistry.reloadFromMetadata(metadataPath, SourceRuntimeRegistry.readAppLocalMetadata(metadataPath))
     } catch (_err) {
       return reloadFailure('metadata_invalid', metadataPath, new SourceRuntimeRegistry())
     }
+  }
+
+  static readAppLocalMetadata(metadataPath: string): SourceRuntimeRegistryPersistedMetadata | undefined {
+    if (usesSourceRegistryDatabase(metadataPath)) return readSourceRegistryMetadata(metadataPath)
+    return fs.accessSync(metadataPath) ? JSON.parse(readTextSync(metadataPath)) as SourceRuntimeRegistryPersistedMetadata : undefined
   }
 
   static reloadFromMetadata(metadataPath: string, metadata: SourceRuntimeRegistryPersistedMetadata | undefined): SourceRuntimeRegistryReloadResult {

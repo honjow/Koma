@@ -31,6 +31,7 @@ import { KomgaSeriesRouteParam } from './KomgaSeriesPage'
 import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
 import { LibraryStore } from '../model/LibraryStore'
+import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from '../model/LibrarySearchQuery'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
@@ -153,6 +154,7 @@ export struct SearchPage {
   @Local private syncView: DeviceSyncViewState = appDeviceSync.view
   @Local private incognito: IncognitoState = connectIncognitoState()
   @Param libraryStore: LibraryStore = createSeededLibraryStore()
+  @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Event onLibraryChanged: () => void = () => {}
@@ -1164,6 +1166,7 @@ export struct SearchPage {
     // A local cover can be repaired on the detail route while these results
     // stay mounted. Read the current summary without rerunning the search.
     const stored = item.localComicId === undefined ? undefined : this.libraryStore.getComicSummary(item.localComicId)
+    if (stored !== undefined) void this.libraryPageUpdates.workCoverRevision(stored.id, stored.sourceKind)
     return { id: item.id, sourceId: item.sourceId ?? '', title: item.title,
       coverUrl: stored === undefined ? item.coverUri : comicDisplayCover(stored), url: item.sourceMangaUrl }
   }

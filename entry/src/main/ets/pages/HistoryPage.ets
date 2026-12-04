@@ -14,6 +14,7 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import {
   ComicId,
   ComicSourceKind,
+  comicDisplayCover,
   comicToLibraryItem,
   LibraryItem,
   ReadingProgress,
@@ -35,6 +36,7 @@ import { RemoteReadHistoryEntry } from '../model/RemoteReaderSession'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
+import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 
 const MS_PER_MINUTE: number = 60 * 1000
@@ -98,6 +100,7 @@ export struct HistoryPage {
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
   @Param libraryStore: LibraryStore = createSeededLibraryStore()
+  @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Param libraryRevision: number = 0
   @Param active: boolean = false
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
@@ -619,11 +622,18 @@ export struct HistoryPage {
     })
   }
 
+  private historyCoverUri(item: HistoryItem): string | undefined {
+    if (item.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && item.sourceKind !== ComicSourceKind.LOCAL_FOLDER) return item.coverUri
+    void this.libraryPageUpdates.workCoverRevision(item.comicId, item.sourceKind)
+    const comic = this.libraryStore.getComicSummary(item.comicId)
+    return comic === undefined ? item.coverUri : comicDisplayCover(comic) || item.coverUri
+  }
+
   @Builder
   private Cover(row: RepeatItem<HistoryListRow>) {
     Stack({ alignContent: Alignment.Center }) {
       if (!this.shouldShowCoverUri(
-        row.item.item!.coverUri,
+        this.historyCoverUri(row.item.item!),
         row.item.item!.sourceRuntimeId,
         this.sourceImageIdForItem(row.item.item!),
         row.item.item!.sourceKind,
@@ -635,9 +645,9 @@ export struct HistoryPage {
           .fontWeight(FontWeight.Bold)
           .fontColor(ThemeConstants.TEXT_ON_BRAND)
       }
-      if ((row.item.item!.coverUri ?? '').length > 0) {
+      if ((this.historyCoverUri(row.item.item!) ?? '').length > 0) {
         CachedCoverImage({
-          uri: row.item.item!.coverUri ?? '',
+          uri: this.historyCoverUri(row.item.item!) ?? '',
           objectFit: ImageFit.Cover,
           sourceRuntimeId: row.item.item!.sourceRuntimeId ?? '',
           sourceImageId: this.sourceImageIdForItem(row.item.item!),
@@ -647,14 +657,14 @@ export struct HistoryPage {
           decodeMaxEdge: coverDecodeEdgeForDisplay(HISTORY_COVER_HEIGHT, 192),
           onReady: () => {
             const item = row.item.item!
-            const key = cachedCoverFailureKey(item.coverUri, item.sourceRuntimeId, this.sourceImageIdForItem(item),
+            const key = cachedCoverFailureKey(this.historyCoverUri(item), item.sourceRuntimeId, this.sourceImageIdForItem(item),
               item.sourceKind, item.remoteServerId, item.sourceMangaUrl)
             if (this.failedCoverUris.includes(key)) this.failedCoverUris = this.failedCoverUris.filter((value: string): boolean => value !== key)
           },
           onError: () => {
             const item = row.item.item!
             this.markCoverUriFailed(
-              item.coverUri,
+              this.historyCoverUri(item),
               item.sourceRuntimeId,
               this.sourceImageIdForItem(item),
               item.sourceKind,
