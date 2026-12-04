@@ -60,6 +60,36 @@ const { BackupManagementPage } = evaluate(pageLogic, {
 })
 const drain = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
 
+async function backupEncodingReleasesAfterCapture() {
+  const file = read('model/BackupService.ets')
+  const parsed = ts.createSourceFile('BackupService.ts', file, ts.ScriptTarget.Latest, true)
+  const cls = parsed.statements.find(node => node.name?.text === 'BackupService')
+  const members = cls.members.filter(member => ['encodeNewBackup', 'exportFromSnapshot'].includes(member.name?.text))
+  let worker, encoded
+  const { Backup } = evaluate(`export class Backup { ${members.map(member => member.getText(parsed)).join('\n')} }`, {
+    BackupRestoreActivity, BACKUP_SCHEMA_VERSION: 1, BACKUP_ENCRYPTED_SCHEMA_VERSION: 2,
+    exportBackupSensitiveData: async () => ({}), formatBackupExportedAt: String,
+    exportBackupTask: () => {}, komaContentStorageBase: () => '/fixture',
+    taskpool: { Priority: {}, Task: class {
+      onReceiveData(receive) { this.receive = receive }
+    }, execute(task) { worker = task; return new Promise(resolve => { encoded = resolve }) } },
+  })
+  const owner = new Backup()
+  owner.buildBackupMetadata = async () => ({ exportedAt: 12 })
+  const started = owner.encodeNewBackup(undefined, 'fixture')
+  await drain()
+  assert.throws(() => BackupRestoreActivity.beginRestore(), /backup_restore_busy/)
+  worker.receive('snapshot_ready')
+  await drain()
+  BackupRestoreActivity.beginRestore()
+  try {
+    encoded(new ArrayBuffer(3))
+    assert.deepEqual((await started).preview, { exportedAt: 12, exportedAtText: '12', encrypted: true })
+  } finally {
+    BackupRestoreActivity.finishRestore()
+  }
+}
+
 function fixture() {
   const calls = [], page = new BackupManagementPage(), dialogs = []
   let nextDialogId = 0
@@ -418,6 +448,6 @@ async function testLocalListSnapshot() {
   assert.equal(snapshot.failed, false)
 }
 
-run().then(testLocalListSnapshot).then(() => console.log('Backup workflow state OK')).catch(error => {
+run().then(testLocalListSnapshot).then(backupEncodingReleasesAfterCapture).then(() => console.log('Backup workflow state OK')).catch(error => {
   console.error(error); process.exitCode = 1
 })

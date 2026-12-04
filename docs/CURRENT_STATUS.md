@@ -116,15 +116,25 @@
       "reportedAt": null,
       "reportedDate": "2026-12-04",
       "reportedAtSource": "用户认可架构走查的五项整改并要求登记开工。起点是超大文件夹导入时进程退出和等待期间缺反馈。",
-      "updatedAt": "2026-12-05T00:12:00+08:00",
-      "status": "已真机验证封面与下载独立更新、恢复丢弃旧查更、旧书库冷启动",
-      "result": "封面发布改为按作品通知；查更先准备差量再短事务提交，恢复发生后丢弃旧结果。自动下载按实际写入的章节持有保护并让等待中的恢复优先，备份在快照和附件读齐后释放保护。冷启动移除了六类已有按需迁移的预准备；续读使用同一个 2 秒预算。197 对照同一份 108113727 字节、120 页的文件夹 ZIP：原版阅读期间缓存由 8 增至 105707 KiB，存在 archive.zip；候选显示同一页，翻到 2／120，阅读期间缓存只到 15 KiB，没有 archive.zip，关闭回到 8 KiB。保留原文件授权、内层归档页序和非可寻址输入的副本回退。197 另从普通书架导入一份独立文件夹 ZIP，入库后读到其内容哈希命名的后台封面，书架搜索和详情实际显示图像，阅读翻至第 2 页并从书架续读到 2／2。测试作品、搜索词、上传文件及唯一封面已移除，197 恢复原超时及休眠并释租。 续读原报告已追查到远端章页更新。上轮 201 的历史仍显示 23.2 话第 11 页，WebDAV 分片已保存另一副本约 55 秒前写入的同话第 15 页，和实际落点一致。关闭 237、201 的华为云后，原 WebDAV 用独立样本实测续读等待 2001 毫秒，201 按本机第 2 页打开；稍后常规同步写入远端第 18 页，当前阅读画面仍为第 2 页。实际翻到并保存第 3 页后，201 的续读弹窗同时显示本机 3／206 和云端 18／206；选择保留本机后实际打开 3／206，写回和上传队列均已读回。 237 在华为云仍关闭时收到 201 同一条第 3 页写回。 237 使用独立应用分身，Komiic《一拳超人》290 话下载 20 页、读到第 2 页后创建本地备份，再前进到第 3 页。第 35 卷实际下载到 2／204 时转入备份页并确认恢复，明确显示「等待写入完成」。确认后约 88 秒下载到 204／204，约 0.2 秒后在同一分身进程提交恢复。书架续读回到第 2 页。备份恢复了当时的队列，期间刚完成的第 35 卷文件仍在，使用下载管理「恢复记录」补回该卷，再从下载管理打开并翻至 2／204。 测试后删除临时分身并回装同签候选，主应用原书架、WebDAV 与华为云原开关及 10 秒息屏均读回，设备已释租。 197 同一个 740 ZIP 目录对照，输入为 740 部不同公版期刊扫描合卷，共 79,759,267,045 字节、123,945 张原扫描页。旧包约 26 秒时书架仍为空且无导入提示，约 68 秒复查时已显示并确认 740 本，进程未退出。候选显示「正在导入」，按确认后约 2.6 秒的布局已显示「已导入 740 本」，紧接着只写出 26 张封面。后来写齐 740 张，并从书架打开实际章节。107,619,016 字节、168 页的同一卷，旧包打开后阅读缓存约 105,227 KiB、有 archive.zip，候选约 15 KiB、无整包缓存，实际读到第 3 页。候选冷启动后入库和封面仍可见，197 已按原范围移除测试书架记录、阅读历史、生成的封面及源文件夹。用户原现场闪退仍未复现。197 首次导入真实 ZIP 时，实际书架入库在 23:55:00.492 唤醒下载队列一次；23:55:01.983 单独发布补好的封面，其间及发布后没有再次唤醒下载。237 隔离分身从普通入口检查实际 Komiic 作品，诊断包在真实目录请求成功后停在写入门外，并注入可识别的候选资料。恢复先于候选放行提交，恢复代次 0→1 时丢弃旧结果；同一路径不恢复的对照提交了 1 项。197 旧书库上结束原进程并冷启动无临时诊断改动的候选包，旧书架显示原作品，日志显示后台校验并发布 114 个书源，共 159 毫秒；同一启动实现已从 Komiic 普通入口搜到实际作品。这里的 159 毫秒为书源阶段耗时。",
+      "updatedAt": "2026-12-05T00:49:35+08:00",
+      "status": "237 已验收加密期间恢复先提交，随后生成的备份也可恢复",
+      "result": "封面发布改为按作品通知；查更先准备差量再短事务提交，恢复发生后丢弃旧结果。自动下载按实际写入的章节持有保护并让等待中的恢复优先，备份在快照和附件读齐后释放保护。冷启动移除了六类已有按需迁移的预准备；续读使用同一个 2 秒预算。197 对照同一份 108113727 字节、120 页的文件夹 ZIP：原版阅读期间缓存由 8 增至 105707 KiB，存在 archive.zip；候选显示同一页，翻到 2／120，阅读期间缓存只到 15 KiB，没有 archive.zip，关闭回到 8 KiB。保留原文件授权、内层归档页序和非可寻址输入的副本回退。197 另从普通书架导入一份独立文件夹 ZIP，入库后读到其内容哈希命名的后台封面，书架搜索和详情实际显示图像，阅读翻至第 2 页并从书架续读到 2／2。测试作品、搜索词、上传文件及唯一封面已移除，197 恢复原超时及休眠并释租。 续读原报告已追查到远端章页更新。上轮 201 的历史仍显示 23.2 话第 11 页，WebDAV 分片已保存另一副本约 55 秒前写入的同话第 15 页，和实际落点一致。关闭 237、201 的华为云后，原 WebDAV 用独立样本实测续读等待 2001 毫秒，201 按本机第 2 页打开；稍后常规同步写入远端第 18 页，当前阅读画面仍为第 2 页。实际翻到并保存第 3 页后，201 的续读弹窗同时显示本机 3／206 和云端 18／206；选择保留本机后实际打开 3／206，写回和上传队列均已读回。 237 在华为云仍关闭时收到 201 同一条第 3 页写回。 237 使用独立应用分身，Komiic《一拳超人》290 话下载 20 页、读到第 2 页后创建本地备份，再前进到第 3 页。第 35 卷实际下载到 2／204 时转入备份页并确认恢复，明确显示「等待写入完成」。确认后约 88 秒下载到 204／204，约 0.2 秒后在同一分身进程提交恢复。书架续读回到第 2 页。备份恢复了当时的队列，期间刚完成的第 35 卷文件仍在，使用下载管理「恢复记录」补回该卷，再从下载管理打开并翻至 2／204。 测试后删除临时分身并回装同签候选，主应用原书架、WebDAV 与华为云原开关及 10 秒息屏均读回，设备已释租。 197 同一个 740 ZIP 目录对照，输入为 740 部不同公版期刊扫描合卷，共 79,759,267,045 字节、123,945 张原扫描页。旧包约 26 秒时书架仍为空且无导入提示，约 68 秒复查时已显示并确认 740 本，进程未退出。候选显示「正在导入」，按确认后约 2.6 秒的布局已显示「已导入 740 本」，紧接着只写出 26 张封面。后来写齐 740 张，并从书架打开实际章节。107,619,016 字节、168 页的同一卷，旧包打开后阅读缓存约 105,227 KiB、有 archive.zip，候选约 15 KiB、无整包缓存，实际读到第 3 页。候选冷启动后入库和封面仍可见，197 已按原范围移除测试书架记录、阅读历史、生成的封面及源文件夹。用户原现场闪退仍未复现。197 首次导入真实 ZIP 时，实际书架入库在 23:55:00.492 唤醒下载队列一次；23:55:01.983 单独发布补好的封面，其间及发布后没有再次唤醒下载。237 隔离分身从普通入口检查实际 Komiic 作品，诊断包在真实目录请求成功后停在写入门外，并注入可识别的候选资料。恢复先于候选放行提交，恢复代次 0→1 时丢弃旧结果；同一路径不恢复的对照提交了 1 项。197 旧书库上结束原进程并冷启动无临时诊断改动的候选包，旧书架显示原作品，日志显示后台校验并发布 114 个书源，共 159 毫秒；同一启动实现已从 Komiic 普通入口搜到实际作品。这里的 159 毫秒为书源阶段耗时。237 独立分身用 120 页的实际 ZIP 漫画创建第 2 页备份，读到第 4 页后启动加密导出。首轮旧备份在有无并发时都被拒绝，取出原文件确认旧 v2 生产者写出了零解压字节的附件段，数据段和校验均完整。新文件将无附件写成空 JSON 对象，恢复兼容校验通过的旧空附件段。修复候选的最终测试让真实加密任务在完成首段后暂停余下加密。00:48:21.477 旧备份恢复已提交，早于 00:48:42.627 的加密文件落盘。已确认新文件附件段解压为 2 字节的空 JSON 对象。打开刚落盘的文件，口令认证后从普通入口确认恢复，00:49:35.552 提交，书架显示原漫画，正文实际回到导出快照的 4／120。此前同一路径也在加密任务未结束时实际打开过旧备份的 2／120。暂停只用来控制真机测试时序。",
       "remainingActions": [
-        "本次确认单独补封面不会唤醒下载；通用书架刷新中其他队列资格触发仍按各入口收敛。",
-        "备份导出快照捕获后让出写保护已通过本地并发回归；仍待真机对照压缩或加密尚未完成时的恢复写入。"
+        "本次确认单独补封面不会唤醒下载；通用书架刷新中其他队列资格触发仍按各入口收敛。"
       ],
       "relatedItems": ["LARGE_FOLDER_ARCHIVE_IMPORT_CRASH", "LARGE_DATA_MEMORY_PATHS"],
       "evidence": [
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/exercise-final-candidate-from-old-backup-selection-through-overlap/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/verify-final-written-backup-record-and-ordered-publication/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/restore-final-encrypted-output-and-verify-real-reading-position/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/restore-final-encrypted-output-and-verify-real-reading-position/final-restored-page-four.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/read-final-encrypted-output-and-run-no-overlap-restore-control/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/save-plain-bytes-into-owned-folder-and-receive-for-analysis/plain-baseline.komabk",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/restore-old-file-after-first-encrypted-section-and-prove-commit-before-end/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/read-real-page-two-after-restore-while-encryption-continues/actual-restored-page-two-during-export.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/wait-for-the-same-encrypted-job-to-publish-and-locate-its-record/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/restore-the-new-encrypted-file-through-ordinary-confirmation/run-metadata.json",
+        ".hvigor/outputs/koma439-backup-overlap-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-encrypted-backup-and-restore/reopen-real-archive-at-original-page-four-from-the-new-encrypted-file/actual-restored-page-four-from-encrypted-backup.json",
         ".hvigor/outputs/koma439-followup-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-wake-and-old-library-cold-start/first-import-real-folder-and-track-wake-chronology/run-metadata.json",
         ".hvigor/outputs/koma439-followup-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-slow-update-restore/apply-isolated-restore-before-held-real-catalog-can-write/run-metadata.json",
         ".hvigor/outputs/koma439-followup-20261204/device237__VDE-AL00/unfolded/portrait-1320x2120/isolated-slow-update-restore/positive-control-same-real-check-can-commit-without-intervening-restore/run-metadata.json",
@@ -16073,6 +16083,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-backup-encryption-overlap-restore-roundtrip-20261205",
+      "at": "2026-12-05T00:49:35+08:00",
+      "itemId": "KOMA_OPERATION_DEPENDENCY_REWORK",
+      "kind": "verification",
+      "title": "237 先提交恢复，再完成加密备份并成功恢复该文件",
+      "detail": "加密首段完成后暂缓余下分段。先恢复原来因空附件段被拒绝的 v2 备份，实际打开第 2 页。生成文件后从普通入口口令解锁、确认恢复，原作品实际打开第 4 页，符合加密导出时的快照。"
+    },
     {
       "id": "koma-operation-dependency-rework-cover-race-cold-worker-20261205",
       "at": "2026-12-05T00:12:00+08:00",

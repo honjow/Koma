@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
+import { taskpool } from '@kit.ArkTS'
 import type { KomaBackupDocument } from './BackupService'
 import { exportLibraryBackup, exportReaderBackup, serializeReaderSessionForBackup } from './BusinessBackupExport'
 import { readComicCoversForBackup } from './ComicPersonalization'
@@ -20,7 +21,7 @@ import { readSourceRegistrySnapshot, SOURCE_REGISTRY_PATH } from '../sourceRunti
  * Read committed source membership and assets here instead of transferring the live WASM buffers. */
 @Concurrent
 export async function exportBackupTask(context: common.UIAbilityContext, contentBase: string, settingsJson: string,
-  passphrase: string, plainJson: boolean): Promise<ArrayBuffer | string> {
+  passphrase: string, plainJson: boolean, reportSnapshotReady: boolean = false): Promise<ArrayBuffer | string> {
   const document = JSON.parse(settingsJson) as KomaBackupDocument
   const metadataPath = `${context.filesDir}/${SOURCE_REGISTRY_PATH}`
   let sourceMetadata: SourceRuntimeRegistryPersistedMetadata | undefined
@@ -61,6 +62,9 @@ export async function exportBackupTask(context: common.UIAbilityContext, content
   if (!sourceRegistry.ok && sourceRegistry.reasonCode !== 'metadata_missing') throw new Error('backup_source_snapshot_unavailable')
   document.sourcePackages = exportInstalledSourcePackages(sourceRegistry.registry.list())
   document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
+  // From here on the worker owns all rows and asset bytes. Restore can
+  // replace live files while this snapshot is being compressed or encrypted.
+  if (reportSnapshotReady) taskpool.Task.sendData('snapshot_ready')
   return plainJson ? JSON.stringify(document) :
     await writeIndexedBackup(document as Object as Record<string, Object>, document.exportedAt, passphrase || undefined)
 }

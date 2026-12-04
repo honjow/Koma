@@ -222,6 +222,11 @@ export interface BackupLocalFilePreview extends BackupFileSummary {
   exportedAtText: string
 }
 
+interface PendingBackupEncoding {
+  encoded: Promise<ArrayBuffer | string>
+  exportedAt: number
+}
+
 interface EncodedBackup {
   bytes: ArrayBuffer
   preview: BackupLocalFilePreview
@@ -1563,20 +1568,31 @@ export class BackupService {
   }
 
   private async encodeNewBackup(content?: BackupContentPreferences, passphrase?: string): Promise<EncodedBackup> {
-    return BackupRestoreActivity.runWrite(async (): Promise<EncodedBackup> => {
-      const encrypted = passphrase !== undefined
+    const encrypted = passphrase !== undefined
+    const snapshot = await BackupRestoreActivity.runWrite(async (): Promise<PendingBackupEncoding> => {
       const document = await this.buildBackupMetadata(encrypted ? BACKUP_ENCRYPTED_SCHEMA_VERSION : BACKUP_SCHEMA_VERSION, content)
       if (encrypted) document.sensitiveData = await exportBackupSensitiveData(this.context)
-      const bytes = await this.exportFromSnapshot(document, passphrase) as ArrayBuffer
-      return { bytes, preview: { exportedAt: document.exportedAt,
-        exportedAtText: formatBackupExportedAt(document.exportedAt), encrypted } }
+      let captured: () => void = (): void => {}
+      const snapshotReady = new Promise<void>((resolve: () => void): void => { captured = resolve })
+      const encoded = this.exportFromSnapshot(document, passphrase, false, captured)
+      // Also release on terminal errors before snapshot capture, or when the
+      // receive callback does not arrive before the task has completed.
+      void encoded.then(captured, captured)
+      await snapshotReady
+      return { encoded, exportedAt: document.exportedAt }
     })
+    const bytes = await snapshot.encoded as ArrayBuffer
+    return { bytes, preview: { exportedAt: snapshot.exportedAt,
+      exportedAtText: formatBackupExportedAt(snapshot.exportedAt), encrypted } }
   }
 
   private async exportFromSnapshot(document: KomaBackupDocument, passphrase?: string,
-    plainJson: boolean = false): Promise<ArrayBuffer | string> {
+    plainJson: boolean = false, captured?: () => void): Promise<ArrayBuffer | string> {
     const task = new taskpool.Task(exportBackupTask, this.context, komaContentStorageBase(this.context),
-      JSON.stringify(document), passphrase ?? '', plainJson)
+      JSON.stringify(document), passphrase ?? '', plainJson, captured !== undefined)
+    if (captured !== undefined) task.onReceiveData((phase: string): void => {
+      if (phase === 'snapshot_ready') captured()
+    })
     return await taskpool.execute(task, taskpool.Priority.LOW) as ArrayBuffer | string
   }
 

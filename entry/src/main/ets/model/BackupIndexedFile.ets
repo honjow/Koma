@@ -24,6 +24,10 @@ const SLOT_BYTES = 4 + SHA256_BYTES
 const INDEX_BYTES = TABLE_OFFSET + SLOT_COUNT * SLOT_BYTES
 const MAX_SUMMARY_BYTES = 8 * 1024 * 1024
 const RESTORE_CHUNK_CHARS = 64 * 1024
+// Some v2 writers emitted an empty gzip member when the attachment object had no fields.
+const LEGACY_EMPTY_ATTACHMENT = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+// Gzip for '{}'. Keep an empty attachment section independent of device compression.
+const EMPTY_ATTACHMENT_OBJECT = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255, 171, 174, 5, 0, 67, 191, 166, 163, 2, 0, 0, 0])
 
 /** The index is a snapshot of the exact directory the user previewed. It binds
  * every plain section by digest and every encrypted section by associated data. */
@@ -85,10 +89,16 @@ export async function writeIndexedBackup(document: Record<string, Object>, expor
   const encrypted = passphrase !== undefined
   const data: Record<string, Object> = {}
   const attachments: Record<string, Object> = {}
+  let hasAttachmentItems = false
   for (const name of Object.keys(document)) {
     if (!encrypted && name === 'sensitiveData') continue
-    if (BACKUP_ATTACHMENT_FIELDS.includes(name)) attachments[name] = document[name]
-    else data[name] = document[name]
+    if (BACKUP_ATTACHMENT_FIELDS.includes(name)) {
+      const value = document[name]
+      attachments[name] = value
+      if (value !== undefined && (!Array.isArray(value) || value.length > 0)) hasAttachmentItems = true
+    } else {
+      data[name] = document[name]
+    }
   }
   const previewFields: Record<string, Object> = {}
   for (const name of Object.keys(data)) previewFields[name] = data[name]
@@ -102,8 +112,10 @@ export async function writeIndexedBackup(document: Record<string, Object>, expor
   if (new DataView(summary).getUint32(summary.byteLength - 4, true) > MAX_SUMMARY_BYTES) {
     throw new Error('backup_invalid_content_size')
   }
-  const sections: ArrayBuffer[] = [summary,
-    await compressBackupJson(encodeBackupDocumentChunks(data)), await compressBackupJson(encodeBackupDocumentChunks(attachments))]
+  const compressedAttachments = hasAttachmentItems ? await compressBackupJson(encodeBackupDocumentChunks(attachments)) :
+    EMPTY_ATTACHMENT_OBJECT.buffer.slice(0)
+  const sections: ArrayBuffer[] = [summary, await compressBackupJson(encodeBackupDocumentChunks(data)),
+    compressedAttachments]
   const tagBytes = encrypted ? BACKUP_GCM_TAG_BYTES : 0
   let bodySize = INDEX_BYTES - BACKUP_FILE_HEADER_BYTES
   for (let slot = 0; slot < sections.length; slot++) {
@@ -288,7 +300,13 @@ export async function readIndexedBackupDocument(reference: IndexedBackupReferenc
   attachments?: BackupAttachmentSink): Promise<BackupJsonStringChunks> {
   return await withIndexedFile(reference, async (fd: number): Promise<BackupJsonStringChunks> => {
     const parts: string[] = ['{']
+    const index = new DataView(reference.index)
+    const tagBytes = reference.header.encrypted ? BACKUP_GCM_TAG_BYTES : 0
     for (let slot = DATA_SLOT; slot <= ATTACHMENT_SLOT; slot++) {
+      if (slot === ATTACHMENT_SLOT && index.getUint32(slotOffset(slot)) === LEGACY_EMPTY_ATTACHMENT.length + tagBytes) {
+        const compressed = await readCompressedSection(fd, reference, slot)
+        if (sameBytes(new Uint8Array(compressed), LEGACY_EMPTY_ATTACHMENT)) continue
+      }
       const section = attachments === undefined ?
         await collectBackupText(backupTextFromBytes(await inflateBackupGzip(await readCompressedSection(fd, reference, slot)))) :
         await readIndexedRestoreSection(fd, reference, slot, attachments)

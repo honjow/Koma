@@ -1000,6 +1000,33 @@ test('indexed preview reads only its small section and restore detects a changed
  }
 })
 
+test('indexed restore accepts the valid empty attachment member written by older devices', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-empty-backup-attachments-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const filename = path.join(root, 'snapshot.komabk')
+ const indexed = indexedBackupFixture(backupEncryptionFixture())
+ const snapshot = { schemaVersion: 3, exportedAt: 100, libraryStore: '{"comics":[{"id":"work"}]}',
+  readingProgress: '{"progress":[{"comicId":"work","pageIndex":1}]}' }
+ const emptyFields = { sourcePackages: [], customCovers: [], enhancedCovers: [] }
+ const bytes = Buffer.from(await indexed.writeIndexedBackup({ ...snapshot, ...emptyFields }, 100))
+ const attachmentIndex = 56 + 2 * 36
+ const attachmentStart = bytes.length - bytes.readUInt32BE(attachmentIndex)
+ assert.deepEqual(JSON.parse(gunzipSync(bytes.subarray(attachmentStart)).toString()), {})
+ const oldAttachment = Buffer.from('1f8b080000000000000303000000000000000000', 'hex')
+ const old = Buffer.concat([bytes.subarray(0, attachmentStart), oldAttachment])
+ old.writeUInt32BE(oldAttachment.length, attachmentIndex)
+ crypto.createHash('sha256').update(oldAttachment).digest().copy(old, attachmentIndex + 4)
+ fs.writeFileSync(filename, old)
+ const reference = await indexed.readIndexedBackupReference(filename)
+ const attachments = new BackupRestoreAttachments(root)
+ assert.deepEqual(await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(reference, attachments)), snapshot)
+ assert.deepEqual(await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(reference)), snapshot)
+ const damaged = Buffer.from(old)
+ damaged[damaged.length - 8] ^= 1
+ fs.writeFileSync(filename, damaged)
+ await assert.rejects(indexed.readIndexedBackupDocument(reference, attachments), /backup_content_invalid/)
+})
+
 test('ordinary auto-backup restore keeps large legacy source and cover records on disk one at a time', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-ordinary-auto-restore-'))
  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
