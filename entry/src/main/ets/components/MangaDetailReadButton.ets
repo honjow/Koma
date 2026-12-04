@@ -1,7 +1,6 @@
 import { AnimatorResult, ColorMetrics, RectShape, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
-import { motion } from '@kit.MultimodalAwarenessKit'
-import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { MangaDetailReadPlacement, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
@@ -16,7 +15,10 @@ const SCROLL_DIRECTION_DEADBAND = 8
 const SCROLL_MORPH_DISTANCE = 58
 const DRAG_FRACTION_BEFORE_SETTLE = 0.68
 const CHANGE_HAND_MS = 340
-const GRIP_CONFIRM_MS = 450
+const FOLLOW_OPERATION_GAP_MS = 260
+const FOLLOW_OPERATION_MIN_DRAG = 12
+const FOLLOW_OPERATION_VERTICAL_DOMINANCE = 1.2
+const FOLLOW_OPERATION_CENTER_RATIO = 0.28
 const HAND_CHANGE_EASING = 'cubic-bezier(0.20,0.66,0.27,1)'
 const BACK_OUT_OVERSHOOT = 1.70158
 const BACK_OUT_PEAK = 4 * Math.pow(BACK_OUT_OVERSHOOT, 3) / (27 * Math.pow(BACK_OUT_OVERSHOOT + 1, 2))
@@ -34,6 +36,11 @@ function clampProgress(value: number): number {
 interface ReadButtonPose {
   openness: number
   strain: number
+}
+
+interface ReadButtonTouchStart {
+  x: number
+  y: number
 }
 
 interface ReadButtonFrame {
@@ -59,6 +66,8 @@ export class MangaDetailReadMotion {
   private settleAnimator?: AnimatorResult
   private settleTarget?: number
   private edgeAnimator?: AnimatorResult
+  private operationStart?: ReadButtonTouchStart
+  private lastOperationEdgeChangeAt = 0
 
   beginScroll(): void {
     this.direction = 0
@@ -170,13 +179,46 @@ export class MangaDetailReadMotion {
     animator.play()
   }
 
-  suspend(): void {
-    this.scrollSource = ScrollSource.EDGE_EFFECT
-    this.cancelSettle()
+  followOperation(event: TouchEvent, width: number, ui: UIContext): void {
+    if (event.touches.length !== 1 || event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.operationStart = undefined
+      return
+    }
+    const point = event.touches[0]
+    if (event.type === TouchType.Down) {
+      this.operationStart = { x: point.windowX, y: point.windowY }
+      return
+    }
+    const start = this.operationStart
+    if (event.type !== TouchType.Move || start === undefined || width <= 0) return
+    const dy = Math.abs(point.windowY - start.y)
+    if (dy < FOLLOW_OPERATION_MIN_DRAG || dy < Math.abs(point.windowX - start.x) * FOLLOW_OPERATION_VERTICAL_DOMINANCE) return
+    // Match NextE: resolve one side from the start of a vertical drag. The
+    // centre band, taps and horizontal gestures leave the button in place.
+    this.operationStart = undefined
+    const fromCenter = start.x / width - 0.5
+    if (Math.abs(fromCenter) <= FOLLOW_OPERATION_CENTER_RATIO / 2) return
+    const edge = fromCenter < 0 ? 0 : 1
+    const now = Date.now()
+    if (now - this.lastOperationEdgeChangeAt < FOLLOW_OPERATION_GAP_MS) return
+    mangaDetailReadPlacement.rememberOperationEdge(edge)
+    if (Math.round(this.edge) === edge) return
+    this.lastOperationEdgeChangeAt = now
+    this.changeEdge(ui, edge)
+  }
+
+  snapEdge(edge: number): void {
     const previous = this.edgeAnimator
     this.edgeAnimator = undefined
     previous?.cancel()
-    this.edge = Math.round(this.edge)
+    this.operationStart = undefined
+    this.edge = edge
+  }
+
+  suspend(): void {
+    this.scrollSource = ScrollSource.EDGE_EFFECT
+    this.cancelSettle()
+    this.snapEdge(Math.round(this.edge))
     this.pose = { openness: Math.round(this.pose.openness), strain: 0 }
   }
 
@@ -210,6 +252,7 @@ function readButtonNeedsTintUnderlay(): boolean {
 @ComponentV2
 export struct MangaDetailReadButton {
   @Param motionState: MangaDetailReadMotion = new MangaDetailReadMotion()
+  @Param alignmentMode: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
   @Param label: string = ''
   @Param chapter: string = ''
   @Param page: string = ''
@@ -222,49 +265,34 @@ export struct MangaDetailReadButton {
   @Event onRead: () => void = () => {}
   private readonly immersive = supportsReadButtonGlass()
   private readonly tintUnderlay = this.immersive && readButtonNeedsTintUnderlay()
-  private subscribed: boolean = false
-  private gripTimer: number = -1
-  private targetEdge: number = 1
-  private readonly gripChanged = (status: motion.HoldingHandStatus): void => {
-    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
-      if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD && status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) return
-      const next = status === motion.HoldingHandStatus.LEFT_HAND_HELD ? 0 : 1
-      if (next === this.targetEdge) return
-      this.targetEdge = next
-      if (this.gripTimer >= 0) clearTimeout(this.gripTimer)
-      this.gripTimer = setTimeout((): void => {
-        this.gripTimer = -1
-        if (this.subscribed) this.motionState.changeEdge(this.getUIContext(), this.targetEdge)
-      }, GRIP_CONFIRM_MS)
-    }
-  }
+  @Local private readPlacement: MangaDetailReadPlacement = mangaDetailReadPlacement
+  private observedGripEdge?: number
 
   aboutToAppear(): void {
-    this.targetEdge = Math.round(this.motionState.edge)
-    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
-      try {
-        motion.on('holdingHandChanged', this.gripChanged)
-        this.subscribed = true
-        DiagnosticLogger.info('manga_detail', 'holding_hand_subscribed', 'holding hand listener active')
-      } catch (error) {
-        DiagnosticLogger.warn('manga_detail', 'holding_hand_unavailable', `code=${error.code}`)
-      }
+    this.applyReadPosition()
+  }
+
+  @Monitor('alignmentMode')
+  private applyReadPosition(): void {
+    this.observedGripEdge = this.readPlacement.gripEdge
+    this.motionState.snapEdge(this.readPlacement.initialEdge(this.alignmentMode))
+  }
+
+  @Monitor('readPlacement.gripEdge')
+  private onGripEdgeChanged(): void {
+    const next = this.readPlacement.gripEdge
+    if (this.alignmentMode !== MangaDetailReadPosition.SMART_GRIP || next === undefined || next === this.observedGripEdge) return
+    // An initial sensor value resolves placement. Only subsequent changes are
+    // hand switches, and those can animate after the detail is already open.
+    if (this.observedGripEdge === undefined) {
+      this.motionState.snapEdge(next)
+    } else {
+      this.motionState.changeEdge(this.getUIContext(), next)
     }
+    this.observedGripEdge = next
   }
 
   aboutToDisappear(): void {
-    if (this.gripTimer >= 0) clearTimeout(this.gripTimer)
-    this.gripTimer = -1
-    if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
-      if (this.subscribed) {
-        this.subscribed = false
-        try {
-          motion.off('holdingHandChanged', this.gripChanged)
-        } catch (error) {
-          DiagnosticLogger.warn('manga_detail', 'holding_hand_unsubscribe_failed', `code=${error.code}`)
-        }
-      }
-    }
     this.motionState.suspend()
   }
 

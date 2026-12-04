@@ -10,6 +10,7 @@ import {
   MAX_APPEARANCE_COLOR_FAVORITES,
 } from '../state/AppearanceState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { MangaDetailReadPosition, mangaDetailReadPlacement, normalizeMangaDetailReadPosition } from './MangaDetailReadPosition'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { AppStrings } from '../i18n/AppStrings'
@@ -21,6 +22,7 @@ export interface AppearancePreferences {
 export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
 export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
 export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
+export const DETAIL_READ_POSITION_KEY: string = 'appearance.detailReadPosition'
 export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
 export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
 export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
@@ -91,6 +93,9 @@ export class AppearancePreferencesStore {
         await store.get(DETAIL_TRANSITION_MODE_KEY, DEFAULT_DETAIL_TRANSITION_MODE) as string)
       state.detailEntryMode = normalizeAppearanceDetailEntryMode(
         await store.get(DETAIL_ENTRY_MODE_KEY, MangaDetailEntryMode.AUTO) as string)
+      state.detailReadPosition = normalizeMangaDetailReadPosition(
+        await store.get(DETAIL_READ_POSITION_KEY, MangaDetailReadPosition.SMART_GRIP))
+      mangaDetailReadPlacement.setMode(state.detailReadPosition)
       state.autoHideBottomBar = await store.get(AUTO_HIDE_BOTTOM_BAR_KEY, true) as boolean
       state.showResumeMiniBar = await store.get(SHOW_RESUME_MINI_BAR_KEY, true) !== false
       state.doubleBackToExit = await store.get(DOUBLE_BACK_TO_EXIT_KEY, true) as boolean
@@ -162,6 +167,14 @@ export class AppearancePreferencesStore {
       const normalized = normalizeAppearanceDetailEntryMode(mode)
       await this.writePreference(await this.preferences(), DETAIL_ENTRY_MODE_KEY, normalized)
       connectAppearanceState().detailEntryMode = normalized
+    }))
+  }
+
+  saveDetailReadPosition(position: MangaDetailReadPosition): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      await this.writePreference(await this.preferences(), DETAIL_READ_POSITION_KEY, position)
+      connectAppearanceState().detailReadPosition = position
+      mangaDetailReadPlacement.setMode(position)
     }))
   }
 

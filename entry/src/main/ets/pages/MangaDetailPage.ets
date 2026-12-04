@@ -47,6 +47,7 @@ import { trackerChapterProgress } from '../model/TrackerReadingProgress'
 import { mangaHttpUrl } from '../model/MangaWebLink'
 import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
 import { DETAIL_READ_BUTTON_CLEARANCE, MangaDetailReadButton, MangaDetailReadMotion } from '../components/MangaDetailReadButton'
+import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
 import { ContentSidePadding, viewportFromArea } from '../utils/ContentCutout'
 import { ComicCoverEnhancementSheet, coverEnhancementPreviewHeight, coverEnhancementSheetHeight } from '../components/ComicCoverEnhancementSheet'
 import { CachedCoverImage } from '../components/CachedCoverImage'
@@ -480,6 +481,7 @@ export struct MangaDetailPage {
   private visibleChapterIndex: number = -1
   private chapterScrolling: boolean = false
   private readMotion = new MangaDetailReadMotion()
+  private readonly appearanceState = connectAppearanceState()
   private chapterPosition?: DetailChapterPosition = undefined
   private chapterToRestore?: DetailChapterPosition = undefined
   private chapterRestoreStarted: boolean = false
@@ -4908,12 +4910,17 @@ export struct MangaDetailPage {
     return ThemeConstants.SPACE_XL + Math.max(readClearance, selectionClearance)
   }
 
+  private showsFloatingReadAction(): boolean {
+    return this.manga !== undefined && this.chrome.visible && this.detailEntryStage === DetailEntryStage.READY &&
+      !this.chapterPresentation.selectionMode
+  }
+
   @Builder
   private FloatingReadAction() {
-    if (this.manga !== undefined && this.chrome.visible && this.detailEntryStage === DetailEntryStage.READY &&
-      !this.chapterPresentation.selectionMode) {
+    if (this.showsFloatingReadAction()) {
       MangaDetailReadButton({
         motionState: this.readMotion,
+        alignmentMode: this.appearanceState.detailReadPosition,
         label: this.isDetailPending() ? s('manga_detail_loading_chapters') : this.readActionPresentation.label,
         chapter: this.isDetailPending() ? '' : this.readActionPresentation.chapterLabel,
         page: this.isDetailPending() ? '' : this.readActionPresentation.pageLabel,
@@ -5171,6 +5178,12 @@ export struct MangaDetailPage {
       .width('100%')
       .height('100%')
       .backgroundColor(ThemeConstants.BG_SUB)
+      .onTouch((event: TouchEvent): void => {
+        if (this.appearanceState.detailReadPosition === MangaDetailReadPosition.FOLLOW_OPERATION &&
+          this.showsFloatingReadAction()) {
+          this.readMotion.followOperation(event, this.detailContentWidth + ThemeConstants.SPACE_MD * 2, this.getUIContext())
+        }
+      })
       .onAreaChange((_old: Area, area: Area): void => {
         this.detailSkeletonSweep.viewport = area
         this.queueDetailSkeletonSweepPath()

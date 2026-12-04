@@ -2,7 +2,9 @@ import { SOURCE_AUTO_HEALTH_ENABLED, SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HE
   SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_BROWSE_PREFERENCES, SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
 import { ContinuationPreferencesStore } from './ContinuationPreferencesStore'
 import { AppearancePreferencesStore, APPEARANCE_PREFERENCES_STORE_NAME, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
-  AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY } from './AppearancePreferencesStore'
+  AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+  DETAIL_READ_POSITION_KEY } from './AppearancePreferencesStore'
+import { isMangaDetailReadPosition } from './MangaDetailReadPosition'
 import { MangaDetailEntryMode, MangaDetailTransitionMode } from '../state/AppearanceState'
 import { LibraryFilterStore } from './LibraryFilterStore'
 import { legacyLibraryGridPreferences } from './LibraryGridPreferences'
@@ -54,7 +56,7 @@ const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_download_notifications_v1': ['download.notifications.enabled', 'download.notifications.sound'],
   'koma_appearance_preferences_v1': [
     ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY, DOUBLE_BACK_TO_EXIT_KEY,
-    DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+    DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY, DETAIL_READ_POSITION_KEY,
   ],
   'koma_library_filter_preferences': [
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.layoutMode', 'library.listDensity',
@@ -111,6 +113,8 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_ENTRY_MODE_KEY) {
     if (value !== MangaDetailEntryMode.AUTO && value !== MangaDetailEntryMode.STANDARD &&
       value !== MangaDetailEntryMode.SMOOTH) throw new Error('backup_application_settings_invalid')
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_READ_POSITION_KEY) {
+    if (!isMangaDetailReadPosition(value)) throw new Error('backup_application_settings_invalid')
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME &&
     (key === AUTO_HIDE_BOTTOM_BAR_KEY || key === DOUBLE_BACK_TO_EXIT_KEY)) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')

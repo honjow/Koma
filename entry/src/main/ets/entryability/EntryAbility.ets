@@ -10,6 +10,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { DiagnosticsSettings } from '../diagnostics/DiagnosticsSettings'
 import { AppearancePreferencesStore } from '../model/AppearancePreferencesStore'
+import { mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { mangaDetailEntryPerformance } from '../navigation/MangaDetailEntryPerformance'
 import { IncognitoPreferencesStore } from '../model/IncognitoPreferencesStore'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
@@ -373,6 +374,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    mangaDetailReadPlacement.setForeground(false)
     this.syncForegroundGeneration++
     appReaderContinuation.dispose()
     DiagnosticLogger.info('app', 'destroy', '')
@@ -391,6 +393,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    mangaDetailReadPlacement.setForeground(true)
     DiagnosticLogger.info('app', 'foreground', '')
     updateReaderLabForeground(true, this.context.applicationInfo.debug)
     connectLibraryPrivacyState().onForeground()
@@ -413,6 +416,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    mangaDetailReadPlacement.setForeground(false)
     mangaDetailEntryPerformance.cancel()
     connectLibraryPrivacyState().onBackground()
     this.syncForegroundGeneration++

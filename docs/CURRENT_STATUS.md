@@ -95,15 +95,23 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户确认先试底部浮动续读，要求收放流畅、支持智感握姿和透明玻璃。",
-      "updatedAt": "2026-12-05T04:04:49+08:00",
-      "status": "197 与 237 核对浮动阅读按钮 5% 染色和 22 fp 图标",
-      "result": "原候选逐帧显示两次摆动，文字偏向纵向变化。按 197 原生迷你栏收放录屏校准两个方向的时序和位移，以单峰 BackOut 保留一次越位。最新包内播放图标展开、收起分别越位约 10、23 个录屏像素，展开标题越位约 22 个像素，基线固定。短文案按实际两行及播放图标定宽，外侧文字留 22 vp。《坐擁星球》展开从 1060 缩至 813 个设备像素。普通详情按钮区域无法激活 ArkUI 沉浸材质，改用原生底部 TabBar 承载，保留外阴影，录到拖动形变与随指移动的白色高光。文字接系统反色资源，实心播放图标取应用主题色。197 深浅色检查清晰，连续反向滑动、章节菜单、多选和两种形态续读已走普通路径。深色验证结束后读回原来的跟随系统主题，恢复原亮屏超时和休眠并释租，保留新包。 用户指出按钮偏下。旧版按背板高度排版，原生 TabBar 的内边距让图标向下偏 12 像素。内容改用实际插槽高度后，197 展开、收起及回滑后文字组和按钮中心对齐，播放图标距背板竖向中心约 1 像素，收放时保持同一水平线。点播放进入原第 1/103 页并正常返回。197 保留居中修正版，恢复原亮屏超时和电源状态并释租。 开始阅读和继续阅读的主文案与播放图标同用当前主题色。播放图标从 18 fp 调到 20 fp，197 两种形态稳定居中。分别从书架续读作品和 Komiic 无进度作品核对标题和图标色一致。 原生材质阴影仅有开关，留下系统外阴影，使用当前主题色轻染整个背板。按用户试看的反馈，把 10% 不透明度降至 5%，实心播放图标从 20 fp 调至 22 fp。同一作品的章节区录得 197 深浅色与 237 浅色的未染、10%、5% 对照。197 的浅色回到近中性色，深色保持轻微染色。237 的淡红仍能区分白底，玻璃背板仍透出列表。两台设备的展开和收起形态均核对图标尺寸及中心。197 恢复跟随系统主题，两机恢复原亮屏超时和电源状态并释租，保留 5% 新包。",
-      "remaining": "197 已读到智感握姿订阅，旧系统模糊回退和反复换手未在最终包专项复验。已核对深浅色前景，未单独量同一主题下背景变化触发自动反色的阈值。",
+      "updatedAt": "2026-12-05T04:33:25+08:00",
+      "status": "197 核对阅读按钮位置、重开详情时的首帧和握姿订阅",
+      "result": "原候选逐帧显示两次摆动，文字偏向纵向变化。按 197 原生迷你栏收放录屏校准两个方向的时序和位移，以单峰 BackOut 保留一次越位。最新包内播放图标展开、收起分别越位约 10、23 个录屏像素，展开标题越位约 22 个像素，基线固定。短文案按实际两行及播放图标定宽，外侧文字留 22 vp。《坐擁星球》展开从 1060 缩至 813 个设备像素。普通详情按钮区域无法激活 ArkUI 沉浸材质，改用原生底部 TabBar 承载，保留外阴影，录到拖动形变与随指移动的白色高光。文字接系统反色资源，实心播放图标取应用主题色。197 深浅色检查清晰，连续反向滑动、章节菜单、多选和两种形态续读已走普通路径。深色验证结束后读回原来的跟随系统主题，恢复原亮屏超时和休眠并释租，保留新包。 用户指出按钮偏下。旧版按背板高度排版，原生 TabBar 的内边距让图标向下偏 12 像素。内容改用实际插槽高度后，197 展开、收起及回滑后文字组和按钮中心对齐，播放图标距背板竖向中心约 1 像素，收放时保持同一水平线。点播放进入原第 1/103 页并正常返回。197 保留居中修正版，恢复原亮屏超时和电源状态并释租。 开始阅读和继续阅读的主文案与播放图标同用当前主题色。播放图标从 18 fp 调到 20 fp，197 两种形态稳定居中。分别从书架续读作品和 Komiic 无进度作品核对标题和图标色一致。 原生材质阴影仅有开关，留下系统外阴影，使用当前主题色轻染整个背板。按用户试看的反馈，把 10% 不透明度降至 5%，实心播放图标从 20 fp 调至 22 fp。同一作品的章节区录得 197 深浅色与 237 浅色的未染、10%、5% 对照。197 的浅色回到近中性色，深色保持轻微染色。237 的淡红仍能区分白底，玻璃背板仍透出列表。两台设备的展开和收起形态均核对图标尺寸及中心。197 恢复跟随系统主题，两机恢复原亮屏超时和电源状态并释租，保留 5% 新包。 外观分为主题与语言、作品详情、底栏。新增持久化的阅读按钮位置单选，提供智感握姿、跟随操作、固定左侧、固定右侧。197 已核对三张卡片、固定左右不随拖动换边、固定右侧重启恢复，以及中间纵向拖动不换边。原先每个详情先从右边开始监听，造成左手入场时横飞。握姿提前到应用前台订阅，按模式和前后台退订。自动模式确定的侧边跨详情保留，新详情首帧直接使用。最终同签包在 197 实测跟随操作移到左侧后重新打开，连续录屏里按钮可见的 24 帧均在左侧，随后右侧拖动仍可正常切换。已读到智感握姿在进入详情前完成前台订阅。恢复原位置选项和设备电源状态并释租，保留新包。",
+      "remaining": "197 已读到智感握姿订阅，旧系统模糊回退和反复换手未在最终包专项复验。已核对深浅色前景，未单独量同一主题下背景变化触发自动反色的阈值。 本轮复核了前台握姿订阅，实体设备换手未在本轮实测。",
       "relatedItems": [
         "DETAIL_TITLE_ADAPTIVE_LAYOUT",
         "DETAIL_CHAPTER_LIST_ACTIONS"
       ],
       "evidence": [
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202024-6872144c/position-result.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/position-result.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/initial-appearance/view.png",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/set-follow-menu/view.png",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/follow-reopen-recording/koma197-follow-reopen.mp4",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/first-edge-frames.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/restore-device/run-metadata.json",
+        ".hvigor/outputs/detail-read-position-20261205/build-final.log",
         ".hvigor/outputs/floating-detail-read-spring-20261205/197-237-read-button-tint-5-comparison.png",
         ".hvigor/outputs/floating-detail-read-spring-20261205/197-237-read-button-tint-5-comparison.json",
         ".hvigor/outputs/floating-detail-read-spring-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/floating-tint-5/20261204-195827-978868d8/tint-result.json",
@@ -16229,6 +16237,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-floating-position-first-edge-197-20261205",
+      "at": "2026-12-05T04:33:25+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "197 核对阅读按钮选边与重进首帧",
+      "detail": "外观分为主题与语言、作品详情、底栏。新增持久化的阅读按钮位置单选，提供智感握姿、跟随操作、固定左侧、固定右侧。197 已核对三张卡片、固定左右不随拖动换边、固定右侧重启恢复，以及中间纵向拖动不换边。原先每个详情先从右边开始监听，造成左手入场时横飞。握姿提前到应用前台订阅，按模式和前后台退订。自动模式确定的侧边跨详情保留，新详情首帧直接使用。最终同签包在 197 实测跟随操作移到左侧后重新打开，连续录屏里按钮可见的 24 帧均在左侧，随后右侧拖动仍可正常切换。已读到智感握姿在进入详情前完成前台订阅。恢复原位置选项和设备电源状态并释租，保留新包。",
+      "evidence": [
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202024-6872144c/position-result.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/position-result.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/initial-appearance/view.png",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/set-follow-menu/view.png",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/follow-reopen-recording/koma197-follow-reopen.mp4",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/first-edge-frames.json",
+        ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/restore-device/run-metadata.json",
+        ".hvigor/outputs/detail-read-position-20261205/build-final.log"
+      ]
+    },
     {
       "id": "detail-floating-glass-tint-five-20261205",
       "at": "2026-12-05T04:04:49+08:00",

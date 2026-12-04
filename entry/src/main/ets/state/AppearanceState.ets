@@ -1,4 +1,5 @@
 import { AppStorageV2 } from '@kit.ArkUI'
+import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
 
 export const MAX_APPEARANCE_COLOR_FAVORITES: number = 36
 export const DEFAULT_APPEARANCE_COLOR_FAVORITES: string[] = [
@@ -46,6 +47,7 @@ export function normalizeAppearanceDetailTransitionMode(mode: string): string {
 export class AppearanceState {
   @Trace detailTransitionMode: string = DEFAULT_DETAIL_TRANSITION_MODE
   @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
+  @Trace detailReadPosition: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
   // The theme shared by the app is published by the preferences store after a successful save.
   @Trace accentColor: string = 'emerald'
   @Trace accentColorFavorites: string[] = DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()

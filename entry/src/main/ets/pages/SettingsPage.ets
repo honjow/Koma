@@ -128,6 +128,8 @@ import {
   getAppearanceAccentColorLabel,
   getAppearanceAccentColorValue,
 } from '../model/AppearancePreferencesStore'
+import { MangaDetailReadPosition, MANGA_DETAIL_READ_POSITION_LABELS, effectiveMangaDetailReadPosition,
+  supportsMangaDetailReadGrip } from '../model/MangaDetailReadPosition'
 import {
   DEFAULT_TRACKER_PREFERENCES,
   TrackerPreferences,
@@ -291,6 +293,8 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.paintbrush') },
     { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail',
       leadingIcon: $r('sys.symbol.translate') },
+    { key: 'detail-read-position', titleKey: 'appearance_read_position', detailKey: 'appearance_read_position_hint',
+      leadingIcon: $r('sys.symbol.arrow_left_arrow_right') },
     { key: 'detail-transition', titleKey: 'appearance_detail_transition', detailKey: 'appearance_detail_transition_hint',
       leadingIcon: $r('sys.symbol.rectangle_on_rectangle') },
     { key: 'detail-entry-mode', titleKey: 'appearance_detail_entry_mode', detailKey: 'appearance_detail_entry_mode_hint',
@@ -743,6 +747,7 @@ export struct SettingsPage {
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
   @Local private appearanceState: AppearanceState = connectAppearanceState()
+  @Local private detailReadGripAvailable: boolean = false
   @Local private appIconState: AppIconState = connectAppIconState()
   @Event onLibraryPreferencesChanged: () => void = () => {}
   @Event onOpenSettingsPane: (pane: SettingsPaneKey, rowKey?: string) => void = (_pane: SettingsPaneKey, _rowKey?: string) => {}
@@ -957,6 +962,7 @@ export struct SettingsPage {
     }
     if (row.key === 'detail-transition') return this.detailTransitionModeLabel(this.appearanceState.detailTransitionMode)
     if (row.key === 'detail-entry-mode') return this.detailEntryModeLabel(this.appearanceState.detailEntryMode)
+    if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
     if (row.key === 'language') {
       return LanguageSettings.label(this.language.mode)
     }
@@ -1094,7 +1100,14 @@ export struct SettingsPage {
 
   private paneSectionsFor(pane: SettingsPaneKey): SettingsSection[] {
     if (pane === 'appearance') {
-      return this.sectionsByKeys(['appearance'])
+      return [
+        { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
+          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language']) },
+        { key: 'appearance-detail', titleKey: 'appearance_group_detail',
+          rows: this.rowsByKeys(['detail-read-position', 'detail-transition', 'detail-entry-mode']) },
+        { key: 'appearance-bottom-bar', titleKey: 'appearance_group_bottom_bar',
+          rows: this.rowsByKeys(['auto-hide-bottom-bar', 'show-resume-mini-bar']) },
+      ]
     }
     if (pane === 'library') {
       return [
@@ -2605,6 +2618,7 @@ export struct SettingsPage {
       row.key === 'reading-direction' ||
       row.key === 'theme' ||
       row.key === 'theme-color' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
+      row.key === 'detail-read-position' ||
       row.key === 'language' ||
       row.key === 'reader-screen-orientation' ||
       row.key === 'reader-spread-layout' ||
@@ -2900,6 +2914,26 @@ export struct SettingsPage {
     }
   }
 
+  private effectiveDetailReadPosition(): MangaDetailReadPosition {
+    return effectiveMangaDetailReadPosition(this.appearanceState.detailReadPosition, this.detailReadGripAvailable)
+  }
+
+  private detailReadPositionOptions(): MangaDetailReadPosition[] {
+    const positions: MangaDetailReadPosition[] = [MangaDetailReadPosition.FOLLOW_OPERATION,
+      MangaDetailReadPosition.FIXED_LEFT, MangaDetailReadPosition.FIXED_RIGHT]
+    if (this.detailReadGripAvailable) positions.unshift(MangaDetailReadPosition.SMART_GRIP)
+    return positions
+  }
+
+  private async saveDetailReadPosition(position: MangaDetailReadPosition): Promise<void> {
+    try {
+      await this.appearancePreferencesStore().saveDetailReadPosition(position)
+    } catch (error) {
+      DiagnosticLogger.warn('settings_page', 'save_detail_read_position_failed', safeSettingsErrorCode(error as Error))
+      this.showToast(s('appearance_read_position_save_failed'))
+    }
+  }
+
   @Builder
   private SettingsSelectionMenu(row: SettingsRow, select: (action: () => void) => void) {
     Menu() {
@@ -2913,6 +2947,12 @@ export struct SettingsPage {
           this.SelectionMenuItem(select, this.detailEntryModeLabel(mode), this.appearanceState.detailEntryMode === mode,
             (): void => { void this.saveDetailEntryMode(mode) })
         }, (mode: string): string => mode)
+      } else if (row.key === 'detail-read-position') {
+        ForEach(this.detailReadPositionOptions(), (position: MangaDetailReadPosition) => {
+          this.SelectionMenuItem(select, s(MANGA_DETAIL_READ_POSITION_LABELS[position]),
+            this.effectiveDetailReadPosition() === position,
+            (): void => { void this.saveDetailReadPosition(position) })
+        }, (position: MangaDetailReadPosition): string => position)
       } else if (row.key === 'page-mode') {
         ForEach(READER_PAGE_MODE_OPTIONS, (mode: ReaderPageMode) => {
           this.SelectionMenuItem(select, getReaderPageModeLabel(mode), this.horizontalPageMode() === mode,
@@ -3178,7 +3218,8 @@ export struct SettingsPage {
           leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
-            : row.key === 'detail-transition' || row.key === 'detail-entry-mode' ? this.rowBaseDetail(row) : '',
+            : row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position'
+              ? this.rowBaseDetail(row) : '',
           trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
           trailingDropdown: true,
@@ -3560,6 +3601,7 @@ export struct SettingsPage {
     if (this.pane === 'library' || this.pane === 'downloads') this.loadAutomationPolicy()
     if (this.pane === 'reader' || this.pane === 'enhancement-models' || this.pane === 'appearance') this.loadPreferences()
     if (this.pane === 'appearance') {
+      this.detailReadGripAvailable = supportsMangaDetailReadGrip()
       this.loadAppearancePreferences()
       void AppIconSettings.refresh()
     }
