@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE",
+      "number": 440,
+      "title": "重选同一文件夹后归档在书架重复出现",
+      "kind": "open",
+      "progressPhase": "verification",
+      "owner": "Koma 本地文件夹导入",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户转发录屏，两次选择「漫画／测试用」；第二次提示新增 1 本、缺失 1 本，随后出现两张同作品卡片。录屏没有完整归档文件名。",
+      "updatedAt": "2026-12-05T00:10:00+08:00",
+      "status": "197 修复前后已对照确认 ZIP 扩展名前空格造成的查重错误",
+      "result": "扫描将根目录归档的扩展名前空格保存在作品键，原先读回时裁掉空格。重扫识别出原目录，但把原作品记为缺失、以另一作品 ID 入库。197 用同一份 13,144,668 字节有实际页面的 ZIP，从普通书架两次选同一目录。修复前复现新增 1 本、缺失 1 本及两个独立 ID。修复后第二次显示没有新增或变更，书架保留唯一的作品卡，ID 前后一致。真实逻辑回归同时确认同名但文件名空格不同的两个独立 ZIP 分别保留自己的作品和章节 ID。",
+      "remaining": "反馈者的完整文件名和原文件未知。这次已确认一个能产生相同现象的故障。此前已经重复的记录含独立作品 ID，继续保留原记录及其进度、分类和笔记。",
+      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "KOMA_OPERATION_DEPENDENCY_REWORK"],
+      "evidence": [
+        ".hvigor/outputs/koma439-followup-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-wake-and-old-library-cold-start/old-package-reimport-same-real-archive-and-reproduce-video/duplicate-toast.png",
+        ".hvigor/outputs/koma439-followup-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-wake-and-old-library-cold-start/select-only-two-reproduced-test-duplicates/selected-two-test-works.json",
+        ".hvigor/outputs/koma439-followup-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-wake-and-old-library-cold-start/fixed-package-reimport-spaced-archive-and-compare-work-identity/"
+      ]
+    },
+    {
       "id": "KOMA_OPERATION_DEPENDENCY_REWORK",
       "number": 439,
       "title": "拆分大书库操作中的非必要等待",
@@ -16048,6 +16069,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "folder-archive-reimport-space-stem-baseline-and-candidate-20261205",
+      "at": "2026-12-05T00:09:00+08:00",
+      "itemId": "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE",
+      "kind": "verification",
+      "title": "197 对照同一真实归档二次导入",
+      "detail": "旧实现裁掉根目录 ZIP 扩展名前的空格，复现新增 1、缺失 1、两张卡。修复后同一目录再次导入无新增或变更，保留同一作品 ID。录屏中的归档文件名未显示，未据此认定反馈者文件的具体命名。"
+    },
     {
       "id": "koma-operation-dependency-rework-webdav-only-20261204",
       "at": "2026-12-04T20:48:00+08:00",

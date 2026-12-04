@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { randomUUID } = require('node:crypto')
 const test = require('node:test')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -18,7 +19,7 @@ const sort = load('import/ImageSortUtils')
 const metadata = load('model/LocalLibraryMetadataService', { '../import/ImageSortUtils': sort })
 const models = load('model/ComicModels')
 const folder = load('model/LocalLibraryFolderContract', {
-  '@kit.ArkTS': { util: {} }, '../import/ImageSortUtils': sort,
+  '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } }, '../import/ImageSortUtils': sort,
   './ComicModels': models, './LocalLibraryMetadataService': metadata,
 })
 const archives = load('import/ArchiveImageChapters', {
@@ -29,7 +30,7 @@ const folderBookmarks = load('import/ComicArchiveFolderBookmarks', {
 })
 const folderArchive = load('import/LocalFolderArchiveReader', {
   '@kit.ArkTS': { util: {} }, '@kit.BasicServicesKit': {}, '@kit.CoreFileKit': {},
-  './ArchiveExtractionService': {}, './LocalImportCoordinator': {},
+  './ArchiveExtractionService': {}, './LocalImportCoordinator': {}, './ComicZipPage': {}, './ImageSortUtils': sort,
 })
 test('the normal folder scan enumerates individual directories and keeps escaped paths and metadata', async t => {
   const os = require('node:os')
@@ -116,6 +117,19 @@ test('folder discovery recognizes the same archive formats the reader opens', ()
   assert.equal(scan.series[0].chapters.length, formats.length)
   const comic = folder.buildComicFromLocalLibraryFolderSeries(scan.series[0], { rootUri: 'file://picked/root' })
   assert.ok(comic.chapters.every(models.isDeferredFolderArchiveChapter))
+})
+
+test('reimport keeps distinct root archives with and without a space before the extension', () => {
+  const rootUri = 'file://picked/root'
+  const entries = ['同一作品.zip', '同一作品 .zip'].map(relativePath => ({ relativePath, kind: 'file' }))
+  const scan = () => folder.scanLocalLibraryFolderEntries(entries)
+  const first = folder.bindLocalLibraryFolderScanIdentity(scan(), rootUri, [])
+  const stored = first.series.map(series => folder.buildComicFromLocalLibraryFolderSeries(series, { rootUri }))
+  assert.equal(new Set(stored.map(comic => comic.id)).size, 2)
+  assert.deepEqual(folder.localLibraryFolderRootUrisFromComics(stored), [rootUri])
+  const repeated = folder.bindLocalLibraryFolderScanIdentity(scan(), rootUri, stored)
+  assert.deepEqual(repeated.series.map(series => [series.id, series.chapters[0].id]),
+    first.series.map(series => [series.id, series.chapters[0].id]))
 })
 
 test('folder archives keep the generated cover through an unsuccessful rescan of the same chapter', () => {

@@ -332,14 +332,18 @@ function remoteResourceSeriesRelativePath(remoteResourceId: string | undefined):
     return undefined
   }
   try {
-    return normalizeLocalLibraryRelativePath(remoteResourceId.substring(separatorIndex + 1))
+    const storedPath = remoteResourceId.substring(separatorIndex + 1)
+    const normalizedPath = normalizeLocalLibraryRelativePath(storedPath)
+    // A root-level archive stem retains any space before its extension as part of its series identity.
+    return !normalizedPath.includes('/') && storedPath.trimEnd() === normalizedPath ? storedPath : normalizedPath
   } catch (_error) {
     return undefined
   }
 }
 
 function rootUriFromLocalLibraryFolderComic(comic: Comic, seriesRelativePath: string): string | undefined {
-  const encodedSeriesPath = encodeRelativeUriPath(seriesRelativePath)
+  // The stored source URI uses the same normalization as localLibraryFolderUri.
+  const encodedSeriesPath = encodeRelativeUriPath(normalizeLocalLibraryRelativePath(seriesRelativePath))
   const suffix = `/${encodedSeriesPath}`
   if (!comic.sourcePath.endsWith(suffix)) {
     return undefined
