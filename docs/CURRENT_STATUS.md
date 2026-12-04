@@ -13265,14 +13265,14 @@
       "kind": "pending_verification",
       "priority": "P1（当前用户要求）",
       "owner": "Root",
-      "status": "用户验证更新列表和失败明细的书源名通过",
-      "updatedAt": "2026-11-23T00:17:01+08:00",
-      "stage": "书源名已验收，系统通知栏实际点击待验证",
+      "status": "更新页多选已修复，197 已核对勾选反馈和失败摘要位置",
+      "updatedAt": "2026-12-05T00:46:31+08:00",
+      "stage": "多选已真机复测，含跳过项的样本和系统通知栏实际点击待验证",
       "reportedAt": null,
       "reportedAtSource": "本会话最新用户要求，精确提出时刻未核实。",
       "firstHandledAt": "2026-11-01T06:28:00+08:00",
-      "result": "新旧通知统一打开「更新」。撤掉旧检查报表与设置入口。有失败时点开半模态查看作品和可读原因。197 实测 7 部失败的真实检查记录、新旧启动参数与返回。新章和失败作品的副标题现已加上书源名，同名作品可按来源区分。用户验证通过。",
-      "remaining": "此前 197 发起书架检查后切到后台，验证期间 1,123 部检查未结束，尚未收到系统通知，通知栏实际点击待验证。",
+      "result": "新旧通知统一打开「更新」。撤掉旧检查报表与设置入口。有失败时点开半模态查看作品和可读原因。197 实测 7 部失败的真实检查记录、新旧启动参数与返回。新章和失败作品的副标题现已加上书源名，同名作品可按来源区分。用户验证通过。12 月 5 日修复多选状态和摘要跳位。197 复现旧包勾选框缺失、首行上移 201 像素。候选长按、点行身、点勾选框和封面、全选、取消全选及退出均已回验，失败摘要和前两行的纵向位置一致。",
+      "remaining": "本轮设备记录无跳过项，跳过摘要随多选保留已接入，仍待含跳过项的样本验证。此前 197 发起书架检查后切到后台，验证期间 1,123 部检查未结束，尚未收到系统通知，通知栏实际点击待验证。",
       "boundaries": [
         "保留后台检查频率、来源范围、Wi-Fi与充电条件，不因打开页面自动全库检查。",
         "沿既有书库更新及结果持久域，不用章节列表显示顺序或数量差猜新增章节。",
@@ -16083,6 +16083,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-updates-selection-197-20261205",
+      "at": "2026-12-05T00:46:31+08:00",
+      "itemId": "LIBRARY_UPDATES_BELL_ENTRY",
+      "kind": "verification",
+      "title": "更新页多选反馈与位置修复",
+      "detail": "12 月 5 日用户报告长按后选中无变化，失败及跳过摘要消失造成跳位。197 的旧包在有失败摘要时复现。开发签名候选沿同一批更新记录实测勾选、取消、全选、取消全选和返回，摘要及章节位置保持。本轮无跳过数据，也未从系统通知栏实际点击。设备已返回书架、恢复原超时和休眠并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-before-after-02/observations.json",
+        ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-candidate-03/observations.json",
+        ".hvigor/outputs/library-update-selection-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection-all-exit-04/run-metadata.json"
+      ]
+    },
     {
       "id": "koma-backup-encryption-overlap-restore-roundtrip-20261205",
       "at": "2026-12-05T00:49:35+08:00",

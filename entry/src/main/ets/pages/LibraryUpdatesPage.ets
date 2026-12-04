@@ -276,24 +276,13 @@ export struct LibraryUpdatesPage {
   }
 
   @Builder
-  private SelectionIndicator(row: ChapterUpdateRow) {
-    Checkbox({ name: updateRowKey(row) })
-      .select(this.chrome.selectedKeys.has(updateRowKey(row)))
-      .selectedColor(ThemeConstants.BRAND_PRIMARY)
-      .width(24).height(24)
-      .accessibilityText(row.chapter.title)
-      .onChange((checked: boolean) => {
-        if (this.chrome.selecting && checked !== this.chrome.selectedKeys.has(updateRowKey(row))) this.toggleSelection(row)
-      })
-  }
-
-  @Builder
   private UpdateRow(row: ChapterUpdateRow) {
     ConciseListRow({ title: row.comic.title, subtitle: libraryUpdateRowSubtitle(row.comic, row.chapter.title),
       trailingText: !this.chrome.selecting && this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id)
         ? AppStrings.get('chapter_list_filter_read') : '', showChevron: false,
       prefixBuilderParam: () => { this.Cover(row) },
-      suffixBuilderParam: this.chrome.selecting ? (): void => { this.SelectionIndicator(row) } : undefined,
+      // Pass the live value so the existing row can update its native suffix in place.
+      selectionChecked: this.chrome.selecting ? this.chrome.selectedKeys.has(updateRowKey(row)) : undefined,
       action: (): void => {
         if (this.chrome.selecting) this.toggleSelection(row)
         else this.onOpenReader(row.comic.id, row.chapter.id)
@@ -355,8 +344,8 @@ export struct LibraryUpdatesPage {
               }.padding(ThemeConstants.SPACE_MD)
             }
           }
-          if (!this.chrome.selecting &&
-            (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined)) {
+          // Keep the reports in the list when selection changes so the pressed row stays in place.
+          if (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: this.visibleFailures.length > 0
@@ -370,7 +359,7 @@ export struct LibraryUpdatesPage {
               }
             }
           }
-          if (!this.chrome.selecting && this.visibleSkipped.length > 0) {
+          if (this.visibleSkipped.length > 0) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
