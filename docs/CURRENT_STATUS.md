@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-04T03:26:21+08:00",
+  "updatedAt": "2026-12-04T11:49:36+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,30 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "DETAIL_ENTRY_SKELETON_SWEEP",
+      "number": 436,
+      "title": "作品页骨架统一斜向高光",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-04",
+      "reportedAtSource": "用户希望长等待时显示加载动效，随后要求用整页统一的斜向柔光，避免亮带过于集中。",
+      "updatedAt": "2026-12-04T11:49:36+08:00",
+      "status": "197 已核对整页斜扫、分批交接和等待中返回",
+      "result": "进场完成仍在等数据时延迟 220 毫秒启动，原生渐变每 1.5 秒横移一轮。全页只有一束低亮度的斜向高光，按原骨架实际轮廓裁切，保留原尺寸和各区的退场交接。197 竖屏在 Komiic《騎乘之王》用临时分段延迟核对高光依次经过原横条与胶囊，简介和标签先出现，章节最后交接到 102/102。另一部作品等待中返回列表后无高光残留。装回正常包后，《劍姬神聖譚》快速重进直接交接到 149/149。原超时和休眠恢复。",
+      "relatedItems": [
+        "DETAIL_CHAPTER_SKELETON_LAYOUT"
+      ],
+      "evidence": [
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/slow-online-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/leave-while-loading-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/normal-fast-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/restore/run-metadata.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/whole-mask-build.log"
+      ]
+    },
     {
       "id": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
       "number": 435,
@@ -15901,6 +15925,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-entry-skeleton-sweep-197-2026-12-04",
+      "at": "2026-12-04T11:49:36+08:00",
+      "itemId": "DETAIL_ENTRY_SKELETON_SWEEP",
+      "kind": "verification",
+      "title": "197 验证作品详情的一束斜向高光",
+      "detail": "保留原骨架节点，以实际轮廓裁切共同的高光。临时延迟只用于长等待录屏，正式候选无延迟。复核等待中离开和装回正常包后的快速重进。",
+      "evidence": [
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/slow-online-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/leave-while-loading-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/normal-fast-recording/recording-manifest.json",
+        ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/restore/run-metadata.json"
+      ]
+    },
     {
       "id": "fourkhd-online-013-2026-12-04",
       "at": "2026-12-04T03:26:21+08:00",

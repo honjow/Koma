@@ -54,7 +54,7 @@ import { repairLocalEpubCover } from '../import/EpubArchiveReader'
 import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover } from '../import/LocalFolderArchiveCover'
 import { isEpubArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
-import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, UIUtils } from '@kit.ArkUI'
+import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, PathShape, UIUtils } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
@@ -74,6 +74,7 @@ import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { PullRefresh, PullRefreshController } from '../components/PullRefresh'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
+import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import {
   ChapterBatchDownloadMode,
   ChapterBatchScope,
@@ -299,6 +300,40 @@ const DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS: string[] = ['52%', '46%', '57%']
 const DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_MD
 const DETAIL_ENTRY_SKELETON_EXPAND_WIDTH: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_LG
 const DETAIL_ENTRY_SKELETON_HANDOFF_MS: number = 110
+const DETAIL_ENTRY_SKELETON_SWEEP_DELAY_MS: number = 220
+const DETAIL_ENTRY_SKELETON_SWEEP_MS: number = 1500
+const DETAIL_ENTRY_SKELETON_SWEEP_ANGLE: number = 20
+const DETAIL_ENTRY_SKELETON_SWEEP_SLOPE: number = Math.tan(DETAIL_ENTRY_SKELETON_SWEEP_ANGLE * Math.PI / 180)
+
+@ObservedV2
+class DetailEntrySkeletonSweep {
+  @Trace viewport?: Area
+  @Trace visible: boolean = false
+  @Trace atEnd: boolean = false
+  @Trace path: string = ''
+  blocks: Map<string, DetailEntrySkeletonBlock> = new Map()
+  pathUpdatePending: boolean = false
+
+  @Computed
+  get travel(): number {
+    // Include the horizontal protrusion of the slanted light at the ends of the viewport.
+    return Number(this.viewport?.width ?? 0) + Number(this.viewport?.height ?? 0) * DETAIL_ENTRY_SKELETON_SWEEP_SLOPE / 2
+  }
+}
+
+interface DetailEntrySkeletonBlock {
+  area: Area
+  radius: number
+}
+
+function detailSkeletonRoundedPath(left: number, top: number, width: number, height: number, radius: number): string {
+  const right = left + width
+  const bottom = top + height
+  const r = Math.min(radius, width / 2, height / 2)
+  return `M${left + r} ${top} H${right - r} A${r} ${r} 0 0 1 ${right} ${top + r} ` +
+    `V${bottom - r} A${r} ${r} 0 0 1 ${right - r} ${bottom} H${left + r} ` +
+    `A${r} ${r} 0 0 1 ${left} ${bottom - r} V${top + r} A${r} ${r} 0 0 1 ${left + r} ${top} Z`
+}
 
 function detailEntrySkeletonExit(): TransitionEffect {
   return TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
@@ -412,6 +447,10 @@ export struct MangaDetailPage {
   @Local private detailChaptersReady: boolean = false
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Local private detailEntryStage: DetailEntryStage = DetailEntryStage.READY
+  @Local private detailForeground: AppForegroundState = connectAppForegroundState()
+  @Local private detailSkeletonSweep: DetailEntrySkeletonSweep = new DetailEntrySkeletonSweep()
+  private detailSkeletonSweepTimer: number = -1
+  private detailSkeletonSweepGeneration: number = 0
   private detailEntryFramePending: boolean = false
   private detailMountGeneration: number = 0
   @Local private isInLibrary: boolean = false
@@ -729,6 +768,83 @@ export struct MangaDetailPage {
     return this.detailEntryStage < DetailEntryStage.TAGS && this.shouldRenderDetailMetadata()
   }
 
+  private canShowDetailSkeletonSweep(): boolean {
+    return this.detailEntryStage !== DetailEntryStage.READY && this.detailForeground.active && this.chrome.visible &&
+      (!this.detailTransition.owns(this.params.transitionToken) ||
+        this.detailTransition.phase === MangaDetailTransitionPhase.OPEN)
+  }
+
+  @Monitor('detailEntryStage', 'detailForeground.active', 'chrome.visible', 'detailTransition.phase', 'sourceDetailContentState')
+  private syncDetailSkeletonSweep(): void {
+    // Leave the current sweep in place until its last placeholder hands off.
+    const canShow = this.canShowDetailSkeletonSweep()
+    if (!canShow || (!this.detailSkeletonSweep.visible && !this.isDetailPending())) {
+      this.stopDetailSkeletonSweep()
+      return
+    }
+    if (this.detailSkeletonSweep.visible || this.detailSkeletonSweepTimer >= 0) return
+    const generation = ++this.detailSkeletonSweepGeneration
+    this.detailSkeletonSweepTimer = setTimeout((): void => {
+      this.detailSkeletonSweepTimer = -1
+      if (!this.canShowDetailSkeletonSweep() || !this.isDetailPending()) return
+      this.updateDetailSkeletonSweepPath()
+      this.detailSkeletonSweep.visible = true
+      const ui = this.getUIContext()
+      ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
+        if (generation !== this.detailSkeletonSweepGeneration || !this.canShowDetailSkeletonSweep()) return
+        // Only the light moves. Update the mask when its backing layout changes.
+        ui.animateTo({ duration: DETAIL_ENTRY_SKELETON_SWEEP_MS, curve: Curve.Linear, iterations: -1 }, () => {
+          this.detailSkeletonSweep.atEnd = true
+        })
+      }))
+    }, DETAIL_ENTRY_SKELETON_SWEEP_DELAY_MS)
+  }
+
+  private stopDetailSkeletonSweep(): void {
+    this.detailSkeletonSweepGeneration++
+    if (this.detailSkeletonSweepTimer >= 0) clearTimeout(this.detailSkeletonSweepTimer)
+    this.detailSkeletonSweepTimer = -1
+    this.detailSkeletonSweep.visible = false
+    this.detailSkeletonSweep.atEnd = false
+    this.detailSkeletonSweep.path = ''
+  }
+
+  private updateDetailSkeletonSweepBlock(key: string, area?: Area, radius: number = ThemeConstants.RADIUS_ROUND): void {
+    if (area === undefined) this.detailSkeletonSweep.blocks.delete(key)
+    else this.detailSkeletonSweep.blocks.set(key, { area, radius })
+    this.queueDetailSkeletonSweepPath()
+  }
+
+  private queueDetailSkeletonSweepPath(): void {
+    if (!this.detailSkeletonSweep.visible || this.detailSkeletonSweep.pathUpdatePending) return
+    this.detailSkeletonSweep.pathUpdatePending = true
+    this.getUIContext().postFrameCallback(new DetailBodyAfterFrame((): void => {
+      this.detailSkeletonSweep.pathUpdatePending = false
+      if (this.detailSkeletonSweep.visible) this.updateDetailSkeletonSweepPath()
+    }))
+  }
+
+  private updateDetailSkeletonSweepPath(): void {
+    const sweep = this.detailSkeletonSweep
+    const viewport = sweep.viewport
+    if (viewport === undefined) return
+    const ui = this.getUIContext()
+    const originX = Number(viewport.globalPosition.x)
+    const originY = Number(viewport.globalPosition.y)
+    const paths: string[] = []
+    sweep.blocks.forEach((block: DetailEntrySkeletonBlock): void => {
+      const width = Number(block.area.width)
+      const height = Number(block.area.height)
+      const left = Number(block.area.globalPosition.x) - originX
+      const top = Number(block.area.globalPosition.y) - originY
+      if (width <= 0 || height <= 0 || left + width <= 0 || top + height <= 0 ||
+        left >= Number(viewport.width) || top >= Number(viewport.height)) return
+      paths.push(detailSkeletonRoundedPath(ui.vp2px(left), ui.vp2px(top), ui.vp2px(width), ui.vp2px(height),
+        ui.vp2px(block.radius)))
+    })
+    sweep.path = paths.join(' ')
+  }
+
   private preparedDetailComic: string = ''
 
   @Monitor('detailTransition.phase', 'chrome.visible', 'manga', 'detailChaptersReady')
@@ -898,6 +1014,8 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.stopDetailSkeletonSweep()
+    this.detailSkeletonSweep.blocks.clear()
     this.preparedDetailComic = ''
     const token = this.params.transitionToken
     if (token !== undefined) mangaDetailEntryPerformance.cancel(token)
@@ -3529,7 +3647,7 @@ export struct MangaDetailPage {
         // Metadata may already be visible while the reading target is still
         // pending. Preserve the action slot through the same handoff.
         Row() {
-          this.DetailEntrySkeletonCapsule('100%')
+          this.DetailEntrySkeletonCapsule('100%', 'read')
         }
         .width('100%')
         .hitTestBehavior(HitTestMode.None)
@@ -4425,20 +4543,52 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private DetailEntrySkeletonLine(width: string) {
+  private DetailEntrySkeletonSweepLayer() {
+    if (this.detailSkeletonSweep.visible && this.detailSkeletonSweep.viewport !== undefined) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        Stack() {
+          Row()
+            .width('100%')
+            .height('100%')
+            .linearGradient({ direction: GradientDirection.Right,
+              colors: [['#00FFFFFF', 0.04], [$r('app.color.koma_detail_skeleton_highlight'), 0.44],
+                [$r('app.color.koma_detail_skeleton_highlight'), 0.56], ['#00FFFFFF', 0.96]] })
+            .rotate({ angle: DETAIL_ENTRY_SKELETON_SWEEP_ANGLE })
+        }
+        .width('100%')
+        .height(Number(this.detailSkeletonSweep.viewport.height) + Number(this.detailSkeletonSweep.viewport.width))
+        .position({ x: 0, y: -Number(this.detailSkeletonSweep.viewport.width) / 2 })
+        .translate({ x: this.detailSkeletonSweep.atEnd ? this.detailSkeletonSweep.travel : -this.detailSkeletonSweep.travel })
+      }
+      .width('100%')
+      .height('100%')
+      .position({ x: 0, y: 0 })
+      .clipShape(new PathShape({ commands: this.detailSkeletonSweep.path }))
+      .opacity(this.detailSkeletonSweep.path.length > 0 ? 1 : 0)
+      .hitTestBehavior(HitTestMode.None)
+      .accessibilityLevel('no-hide-descendants')
+    }
+  }
+
+  @Builder
+  private DetailEntrySkeletonLine(width: string, key: string) {
     Blank()
       .width(width)
       .height(ThemeConstants.SPACE_MD)
       .borderRadius(ThemeConstants.RADIUS_SM)
       .backgroundColor(ThemeConstants.DIVIDER)
+      .onAreaChange((_old: Area, area: Area): void => {
+        this.updateDetailSkeletonSweepBlock(key, area, ThemeConstants.RADIUS_SM)
+      })
+      .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(key) })
   }
 
   @Builder
-  private DetailEntrySkeletonRows(widths: string[], height: number, textInset: number = 0) {
+  private DetailEntrySkeletonRows(widths: string[], height: number, scope: string, textInset: number = 0) {
     Column() {
-      ForEach(widths, (width: string) => {
+      ForEach(widths, (width: string, index: number) => {
         Row() {
-          this.DetailEntrySkeletonLine(width)
+          this.DetailEntrySkeletonLine(width, `${scope}-${index}`)
         }
         .width('100%')
         .height(height)
@@ -4450,13 +4600,15 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private DetailEntrySkeletonCapsule(width: Length) {
+  private DetailEntrySkeletonCapsule(width: Length, key: string) {
     Blank()
       .width(width)
       .constraintSize({ maxWidth: '100%' })
       .height(ThemeConstants.ACTION_CHIP_HEIGHT)
       .borderRadius(ThemeConstants.RADIUS_ROUND)
       .backgroundColor(ThemeConstants.DIVIDER)
+      .onAreaChange((_old: Area, area: Area): void => { this.updateDetailSkeletonSweepBlock(key, area) })
+      .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(key) })
   }
 
   @Builder
@@ -4467,12 +4619,14 @@ export struct MangaDetailPage {
         .height(ThemeConstants.ACTION_CHIP_HEIGHT)
         .borderRadius(ThemeConstants.RADIUS_ROUND)
         .backgroundColor(ThemeConstants.DIVIDER)
+        .onAreaChange((_old: Area, area: Area): void => { this.updateDetailSkeletonSweepBlock('download', area) })
+        .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock('download') })
       if (this.sourceCommentsAvailable('manga')) {
-        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT, 'comments')
       }
       if (this.canAddCurrentMangaToLibrary()) {
-        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
-        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT)
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT, 'library')
+        this.DetailEntrySkeletonCapsule(ThemeConstants.ACTION_CHIP_HEIGHT, 'tracking')
       }
     }
     .width('100%')
@@ -4481,14 +4635,14 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private DetailEntrySkeletonSynopsis(title: string, showExpand: boolean) {
+  private DetailEntrySkeletonSynopsis(titleKey: string, showExpand: boolean) {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      MangaDetailSectionTitle(title)
+      MangaDetailSectionTitle(s(titleKey))
       Column({ space: ThemeConstants.SPACE_MD }) {
         this.DetailEntrySkeletonRows(showExpand ? DETAIL_ENTRY_SKELETON_SYNOPSIS_WIDTHS :
-          DETAIL_ENTRY_SKELETON_NOTES_WIDTHS, ThemeConstants.LINE_HEIGHT_TITLE)
+          DETAIL_ENTRY_SKELETON_NOTES_WIDTHS, ThemeConstants.LINE_HEIGHT_TITLE, titleKey)
         if (showExpand) {
-          this.DetailEntrySkeletonCapsule(DETAIL_ENTRY_SKELETON_EXPAND_WIDTH)
+          this.DetailEntrySkeletonCapsule(DETAIL_ENTRY_SKELETON_EXPAND_WIDTH, 'expand')
         }
       }
       .width('100%')
@@ -4511,7 +4665,7 @@ export struct MangaDetailPage {
       } else {
         Flex({ wrap: FlexWrap.Wrap }) {
           if ((this.manga?.tags?.length ?? 0) > 0) {
-            ForEach(this.manga?.tags?.slice(0, DETAIL_ENTRY_SKELETON_MAX_TAGS) ?? [], (tag: string) => {
+            ForEach(this.manga?.tags?.slice(0, DETAIL_ENTRY_SKELETON_MAX_TAGS) ?? [], (tag: string, index: number) => {
               // Keep the tag's actual text layout without exposing its label during loading.
               Text(tag)
                 .fontSize(ThemeConstants.FONT_SIZE_META)
@@ -4521,6 +4675,10 @@ export struct MangaDetailPage {
                   top: MANGA_TAG_VERTICAL_PADDING, bottom: MANGA_TAG_VERTICAL_PADDING })
                 .borderRadius(ThemeConstants.RADIUS_ROUND)
                 .backgroundColor(ThemeConstants.DIVIDER)
+                .onAreaChange((_old: Area, area: Area): void => {
+                  this.updateDetailSkeletonSweepBlock(`known-tag-${index}`, area)
+                })
+                .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(`known-tag-${index}`) })
                 .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
             }, (tag: string, index: number): string => `${index}:${tag}`)
           } else {
@@ -4530,6 +4688,10 @@ export struct MangaDetailPage {
                 .height(DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_HEIGHT)
                 .borderRadius(ThemeConstants.RADIUS_ROUND)
                 .backgroundColor(ThemeConstants.DIVIDER)
+                .onAreaChange((_old: Area, area: Area): void => {
+                  this.updateDetailSkeletonSweepBlock(`unknown-tag-${width}`, area)
+                })
+                .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(`unknown-tag-${width}`) })
                 .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
             }, (width: number): string => `${width}`)
           }
@@ -4545,18 +4707,23 @@ export struct MangaDetailPage {
   }
 
   @Builder
+  private DetailEntrySkeletonFilter(label: string, key: string) {
+    KomaMenuChip({ label, placeholder: true })
+      .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+      .onAreaChange((_old: Area, area: Area): void => { this.updateDetailSkeletonSweepBlock(key, area) })
+      .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(key) })
+  }
+
+  @Builder
   private DetailEntrySkeletonChapters() {
     Column() {
       Column({ space: ThemeConstants.SPACE_SM }) {
         MangaDetailSectionTitle(s('chapter_list_heading'))
         Flex({ wrap: FlexWrap.Wrap }) {
-          KomaMenuChip({ label: s('chapter_list_filter_all'), placeholder: true })
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          KomaMenuChip({ label: s('chapter_bookmarks'), placeholder: true })
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          KomaMenuChip({ label: `${s('chapter_list_sort_source_order')} · ${s('chapter_list_sort_forward')}`,
-            placeholder: true })
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          this.DetailEntrySkeletonFilter(s('chapter_list_filter_all'), 'filter')
+          this.DetailEntrySkeletonFilter(s('chapter_bookmarks'), 'bookmarks')
+          this.DetailEntrySkeletonFilter(`${s('chapter_list_sort_source_order')} · ${s('chapter_list_sort_forward')}`,
+            'sort')
         }
         .width('100%')
         .accessibilityLevel('no-hide-descendants')
@@ -4566,7 +4733,7 @@ export struct MangaDetailPage {
       .padding({ bottom: ThemeConstants.SPACE_MD })
       Column() {
         // The section inset also wraps live rows. Match the HDS title's inset within each row.
-        this.DetailEntrySkeletonRows(DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS, DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT,
+        this.DetailEntrySkeletonRows(DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS, DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT, 'chapter',
           ThemeConstants.LIST_ROW_TEXT_INDENT)
       }
       .width('100%')
@@ -4640,8 +4807,8 @@ export struct MangaDetailPage {
     }
 
     if (this.detailEntryStage === DetailEntryStage.SKELETON) {
-      if (this.personalNotes.trim().length > 0) this.DetailEntrySkeletonSynopsis(s('manga_notes'), false)
-      this.DetailEntrySkeletonSynopsis(s('common_description'),
+      if (this.personalNotes.trim().length > 0) this.DetailEntrySkeletonSynopsis('manga_notes', false)
+      this.DetailEntrySkeletonSynopsis('common_description',
         !this.shouldRenderDetailMetadata() || (this.manga?.description?.trim()?.length ?? 0) > 0)
     } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes)) {
       if (this.shouldRenderDetailMetadata()) {
@@ -5093,10 +5260,15 @@ export struct MangaDetailPage {
             onDisappear: (): void => { this.coverEnhancementComic = undefined },
           }))
         this.DetailLayout()
+        this.DetailEntrySkeletonSweepLayer()
       }
       .width('100%')
       .height('100%')
       .backgroundColor(ThemeConstants.BG_SUB)
+      .onAreaChange((_old: Area, area: Area): void => {
+        this.detailSkeletonSweep.viewport = area
+        this.queueDetailSkeletonSweepPath()
+      })
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
         const width = Number(size.width)
         const height = Number(size.height)
