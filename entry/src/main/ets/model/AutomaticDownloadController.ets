@@ -35,6 +35,7 @@ export class AutomaticDownloadController {
     if (this.disposed) return
     this.dirty = true
     if (this.running !== undefined) return
+    DiagnosticLogger.info('downloads', 'automatic_queue_scheduled', '')
     this.running = Promise.resolve().then(async (): Promise<void> => {
       while (this.dirty && !this.disposed) {
         this.dirty = false

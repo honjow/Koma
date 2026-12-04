@@ -974,6 +974,8 @@ struct Index {
     if (this.libraryUpdateState.shelfChanged) this.refreshLibrarySnapshot()
   }
 
+  // Publishing the shelf also serves local imports and metadata edits. Download
+  // work is signaled by its queue or by workflows that replace its inputs.
   private refreshLibrarySnapshot(removedIds?: ComicId[]): void {
     const publishNow = !this.isReaderRouteVisible()
     if (removedIds !== undefined && publishNow && !this.libraryPresentationPending) {
@@ -991,7 +993,6 @@ struct Index {
     this.libraryPageUpdates.mihonLink = undefined
     this.libraryPresentationPending = true
     if (publishNow) this.publishDeferredReaderBackgroundPresentation()
-    this.resumeAutomaticDownloadQueue()
   }
 
   @Computed
@@ -3259,12 +3260,14 @@ struct Index {
     this.applicationSettingsRestoreRevision += 1
     this.readerProgressRevision += 1
     this.refreshLibrarySnapshot()
+    this.resumeAutomaticDownloadQueue()
     this.loadLibraryChapterUpdateHistory(getContext(this) as common.UIAbilityContext)
     this.syncReaderContinuationState()
   }
 
   private refreshMihonImport(): void {
     this.refreshLibrarySnapshot()
+    this.resumeAutomaticDownloadQueue()
     this.refreshReadingPresentation()
   }
 
@@ -4386,6 +4389,7 @@ struct Index {
         if (shelfEdits === undefined) this.ensureLibraryPersistenceService()?.restoreForLaunch(this.savedShelfCategory())
         else applyLibraryShelfSyncEdits(context.filesDir, this.libraryStore, shelfEdits)
         this.refreshLibrarySnapshot()
+        this.resumeAutomaticDownloadQueue()
       }
       if (groups.includes('reading')) this.refreshReadingPresentation(readingComicIds)
     })
@@ -4481,6 +4485,7 @@ struct Index {
               DiagnosticLogger.exception('backup', 'automatic_default_directory_failed', error)
             })
           this.refreshLibrarySnapshot()
+          this.resumeAutomaticDownloadQueue()
           this.refreshReadingPresentation()
           this.runLegacyZipImportMigration()
           return
@@ -5099,8 +5104,9 @@ struct Index {
           libraryStore: this.libraryStore,
           libraryRevision: this.libraryRevision,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
-          onLibraryChanged: () => {
+          onLibraryChanged: (membershipChanged?: boolean) => {
             this.refreshLibrarySnapshot()
+            if (membershipChanged === true) this.resumeAutomaticDownloadQueue()
           }
         })
       }
@@ -5961,7 +5967,10 @@ struct Index {
                 onEditCategoriesRequested: (comicIds: ComicId[], added: string[], removed: string[]): void => {
                   const changed = editComicCategoriesAndPersistLibraryStore(this.libraryStore,
                     this.ensureLibraryPersistenceService(), comicIds, added, removed)
-                  if (changed > 0) this.refreshLibrarySnapshot()
+                  if (changed > 0) {
+                    this.refreshLibrarySnapshot()
+                    this.resumeAutomaticDownloadQueue()
+                  }
                 }
               })
               // Keep the rail inside its TabContent. HDS owns its visibility

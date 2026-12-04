@@ -44,7 +44,7 @@ export struct LibraryCategoryManagementPage {
   @Param libraryStore?: LibraryStore = undefined
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
-  @Event onLibraryChanged: () => void = () => {}
+  @Event onLibraryChanged: (membershipChanged?: boolean) => void = () => {}
   @Local private categories: CustomLibraryCategory[] = []
   @Local private smartCategories: LibrarySmartCategory[] = []
   @Local private draftName: string = ''
@@ -206,7 +206,7 @@ export struct LibraryCategoryManagementPage {
     try {
       if (deleteCustomCategoryAndPersistLibraryStore(this.libraryStore, this.libraryPersistenceService, categoryId)) {
         this.refreshCategories()
-        this.onLibraryChanged()
+        this.onLibraryChanged(true)
         this.showToast(s('library_category_deleted'))
       }
     } catch (error) {
