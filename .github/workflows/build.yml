@@ -12,9 +12,13 @@ on:
         description: Optional SHA-256 digest of the HarmonyOS image to check in this run
         required: false
         type: string
+      historical_releases:
+        description: Optional JSON array of resolved Release tags and original build identities
+        required: false
+        type: string
 
 concurrency:
-  group: build-ohos-${{ github.ref }}${{ inputs.native_image_digest && '-image-check' || '' }}
+  group: build-ohos-${{ github.ref }}${{ inputs.historical_releases && format('-historical-{0}', github.run_id) || '' }}${{ inputs.native_image_digest && '-image-check' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -23,9 +27,14 @@ permissions:
 
 jobs:
   build_hap:
-    name: Build unsigned Release HAP
+    name: ${{ matrix.release.tag && format('Rebuild unsigned HAP ({0})', matrix.release.tag) || 'Build unsigned Release HAP' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        release: ${{ fromJSON(inputs.historical_releases || '[{}]') }}
     container:
       # Only set this to a verified HarmonyOS image with the build tools preinstalled.
       image: ${{ (inputs.native_image_digest && format('ghcr.io/honjow/harmonyos-build-env@{0}', inputs.native_image_digest)) || vars.KOMA_OHOS_BUILD_IMAGE || 'ghcr.io/honjow/harmonyos-build-env:26.0-api26' }}
@@ -41,20 +50,71 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: Koma
+          ref: ${{ matrix.release.commit }}
           submodules: recursive
           persist-credentials: false
+
+      - name: Checkout historical build helpers
+        if: matrix.release.tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: KomaBuildTools
+          sparse-checkout: |
+            scripts/check_release_source_fixtures.py
+            scripts/prepare_historical_release.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout original Reader Kit sibling
+        if: matrix.release.tag && matrix.release.readerKitSibling
+        uses: actions/checkout@v4
+        with:
+          repository: erosTeam/reader-kit
+          ref: ${{ matrix.release.readerKit }}
+          path: reader-kit
+          persist-credentials: false
+          token: ${{ secrets.READER_KIT_READ_TOKEN || github.token }}
 
       - name: Configure Git workspace ownership
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE/Koma"
           git config --global --add safe.directory "$GITHUB_WORKSPACE/Koma/third_party/reader-kit"
           git config --global --add safe.directory "$GITHUB_WORKSPACE/Koma/third_party/lexbor"
+          if [ -d "$GITHUB_WORKSPACE/reader-kit" ]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE/reader-kit"
+          fi
 
       - name: Sync reader-kit from main
+        if: ${{ !matrix.release.tag }}
         run: git submodule update --remote --checkout -- third_party/reader-kit
 
       - name: Check release preflight
+        if: ${{ !matrix.release.tag }}
         run: bash scripts/check_release_preflight.sh
+
+      - name: Prepare historical Release checkout
+        if: matrix.release.tag
+        env:
+          EXPECTED_RELEASE_COMMIT: ${{ matrix.release.commit }}
+          EXPECTED_READER_KIT: ${{ matrix.release.readerKit }}
+          READER_KIT_SIBLING: ${{ matrix.release.readerKitSibling }}
+        run: |
+          [[ "$EXPECTED_RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_READER_KIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_RELEASE_COMMIT"
+          reader_kit=third_party/reader-kit
+          if [ "$READER_KIT_SIBLING" = true ]; then
+            reader_kit=../reader-kit
+          elif [ "$(git -C "$reader_kit" rev-parse HEAD)" != "$EXPECTED_READER_KIT" ]; then
+            git -C "$reader_kit" fetch --no-tags origin "$EXPECTED_READER_KIT"
+            git -C "$reader_kit" checkout --detach "$EXPECTED_READER_KIT"
+          fi
+          test "$(git -C "$reader_kit" rev-parse HEAD)" = "$EXPECTED_READER_KIT"
+          printf 'READER_KIT_PATH=%s\n' "$reader_kit" >> "$GITHUB_ENV"
+          bash scripts/check-public-build-profile.sh --head
+          python3 "$GITHUB_WORKSPACE/KomaBuildTools/scripts/prepare_historical_release.py" \
+            . "$RUNNER_TEMP/koma-historical-fixtures"
 
       - name: Install native build dependencies (legacy image)
         if: inputs.native_image_digest == '' && vars.KOMA_OHOS_BUILD_IMAGE == ''
@@ -134,8 +194,13 @@ jobs:
         run: hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
 
       - name: Inspect and collect HAP
+        env:
+          HISTORICAL_TAG: ${{ matrix.release.tag }}
+          HISTORICAL_VERSION_CODE: ${{ matrix.release.versionCode }}
         run: |
-          python3 scripts/check_release_source_fixtures.py entry/build/default/outputs/default/entry-default-unsigned.hap
+          if [ -z "$HISTORICAL_TAG" ]; then
+            python3 scripts/check_release_source_fixtures.py entry/build/default/outputs/default/entry-default-unsigned.hap
+          fi
           python3 - <<'PY'
           import json
           import os
@@ -143,8 +208,10 @@ jobs:
           import re
           import shutil
           import subprocess
+          import sys
           import zipfile
 
+          historical_tag = os.environ.get("HISTORICAL_TAG", "")
           source = Path("entry/build/default/outputs/default/entry-default-unsigned.hap")
           with zipfile.ZipFile(source) as archive:
               if archive.testzip() is not None:
@@ -155,11 +222,19 @@ jobs:
                   raise SystemExit("Unexpected HAP bundle name")
               if app.get("buildMode") != "release" or app.get("debug") is not False:
                   raise SystemExit("Expected a non-debug Release HAP")
-              if app.get("cloudStructuredDataSyncEnabled") is not True:
-                  raise SystemExit("Public HAP must retain the Huawei Cloud sync declaration")
-              permissions = {entry["name"] for entry in package["module"].get("requestPermissions", [])}
-              if "ohos.permission.DISTRIBUTED_DATASYNC" not in permissions:
-                  raise SystemExit("Public HAP is missing the distributed data sync permission")
+              if historical_tag:
+                  sys.path.insert(0, str(Path(os.environ["GITHUB_WORKSPACE"]) / "KomaBuildTools/scripts"))
+                  from check_release_source_fixtures import check_hap
+                  smoke = Path(os.environ["RUNNER_TEMP"]) / "koma-historical-fixtures/rust_source_runtime_fixture.wasm"
+                  check_hap(archive, str(source), smoke.read_bytes())
+                  if "v" + app["versionName"] != historical_tag or app["versionCode"] != int(os.environ["HISTORICAL_VERSION_CODE"]):
+                      raise SystemExit("Historical HAP version does not match the original release")
+              else:
+                  if app.get("cloudStructuredDataSyncEnabled") is not True:
+                      raise SystemExit("Public HAP must retain the Huawei Cloud sync declaration")
+                  permissions = {entry["name"] for entry in package["module"].get("requestPermissions", [])}
+                  if "ohos.permission.DISTRIBUTED_DATASYNC" not in permissions:
+                      raise SystemExit("Public HAP is missing the distributed data sync permission")
               required = {
                   "libs/arm64-v8a/libkoma_source_runtime.so",
                   "libs/arm64-v8a/libc++_shared.so",
@@ -173,9 +248,9 @@ jobs:
           output = Path(f"Koma_{version}_ohos-release-unsigned.hap")
           shutil.copyfile(source, output)
           manifest = {
-              "commit": os.environ["GITHUB_SHA"],
+              "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
               "readerKitCommit": subprocess.check_output(
-                  ["git", "-C", "third_party/reader-kit", "rev-parse", "HEAD"], text=True
+                  ["git", "-C", os.environ.get("READER_KIT_PATH", "third_party/reader-kit"), "rev-parse", "HEAD"], text=True
               ).strip(),
               "bundleName": app["bundleName"],
               "versionName": version,
@@ -194,7 +269,7 @@ jobs:
       - name: Upload unsigned HAP
         uses: actions/upload-artifact@v4
         with:
-          name: ohos-hap-unsigned
+          name: ${{ matrix.release.tag && format('ohos-hap-unsigned-{0}', matrix.release.tag) || 'ohos-hap-unsigned' }}
           path: |
             ${{ env.HAP_PATH }}
             Koma/build-manifest.json
@@ -202,7 +277,7 @@ jobs:
           retention-days: 14
 
       - name: Save native dependency cache
-        if: github.ref == 'refs/heads/master' && steps.native_cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && !matrix.release.tag && steps.native_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -214,7 +289,7 @@ jobs:
 
   publish:
     name: Publish tagged Release
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && !inputs.historical_releases
     needs: build_hap
     runs-on: ubuntu-latest
     permissions:
