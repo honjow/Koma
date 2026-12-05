@@ -328,13 +328,19 @@ test('remounted identity images reuse recent local decodes while unseen and repl
 
 test('a mounted source row keeps the current decoded icon through a failed or superseded reload', async () => {
   const released = []
-  const slow = { release: async () => released.push('slow') }
-  const current = { release: async () => released.push('current') }
+  const slow = { getPixelBytesNumber: () => 90 * 45 * 4, release: async () => released.push('slow') }
+  const current = { getPixelBytesNumber: () => 90 * 45 * 4, release: async () => released.push('current') }
   let finishSlow
   let failDecode = false
   let recoveryRequests = 0
+  const { CoverPixelMapMemoryCache } = productionModule('model/CoverPixelMapMemoryCache.ets')
+  // Evict unleased images immediately so the existing assertions exercise
+  // when the row relinquishes ownership rather than how long the LRU retains it.
+  const sourceIdentityPixelCache = new CoverPixelMapMemoryCache(0)
   const row = subject('components/ui/ConciseListRow.ets', 'ConciseListRow',
-    ['refreshSourceIdentityPixels', 'setSourceIdentityPixels', 'aboutToDisappear'], {
+    ['refreshSourceIdentityPixels', 'setSourceIdentityPixels', 'aboutToDisappear',
+      'sourceIdentityDecodeSize', 'sourceIdentityDecodeKey', 'decodeSourceIdentityPixels'], {
+      sourceIdentityPixelCache,
       image: { createImageSource: uri => ({
         getImageInfo: async () => ({ size: { width: 400, height: 200 } }),
         createPixelMap: ({ desiredSize }) => {
@@ -1109,6 +1115,7 @@ function retainedCache(service, packages = [], registry = { revision: 0 }) {
   const exports={}
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{
     exports,console,JSON,Map,Promise,Date,mergeSourceIndexCatalog,subscriptionIdentity,
+    ...presentation,
     isSourcePackageMinAppVersionSatisfied:()=>true,
     AppStrings:{get:key=>key.startsWith('source_pkg_reason_')?key.slice('source_pkg_reason_'.length):key,format:(key,...values)=>JSON.stringify([key,...values])},
     listInstalled:()=>{registry.reads=(registry.reads??0)+1;return packages},connectSourceRuntimeState:()=>registry,
@@ -1117,6 +1124,39 @@ function retainedCache(service, packages = [], registry = { revision: 0 }) {
   })
   return new exports.SourcePackageManagerCache()
 }
+test('source update badges and check summaries exclude hidden languages and adult sources', async () => {
+  const url = 'https://sources.example.test/index.json'
+  const packages = [
+    { ...installed('safe', '1'), lang: 'zh-Hans' },
+    { ...installed('adult', '1'), lang: 'zh-Hans', nsfw: true },
+    { ...installed('english', '1'), lang: 'en' },
+    { ...installed('adult-latest', '1'), lang: 'zh-Hans', nsfw: true },
+    { ...installed('safe-latest', '1'), lang: 'zh-Hans' },
+    { ...installed('missing', '1'), lang: 'ja' },
+  ]
+  const offers = packages.slice(0, 5).map((pkg, index) => ({
+    ...entry(pkg.id), lang: pkg.lang, nsfw: pkg.nsfw, version: index < 3 ? '2' : '1',
+  }))
+  const service = {
+    loadSavedUrl: async () => url,
+    loadSavedRepositories: async () => [],
+    loadCachedIndex: async () => offers,
+    loadIndexIcons: async () => {},
+    fetchIndex: async () => ({ ok: true, entries: offers }),
+  }
+  const cache = retainedCache(service, packages)
+  const context = { filesDir: 'data' }
+  await cache.prepare(context, 'zh')
+  await cache.check(context)
+  const hidden = { languages: ['zh-Hans'], rating: 'all', showAdult: false }
+  const shown = { ...hidden, showAdult: true }
+  assert.equal(cache.updateCount, 3)
+  assert.equal(cache.visibleUpdateCount(hidden), 1)
+  assert.equal(cache.visibleUpdateCount(shown), 2)
+  assert.equal(cache.visibleCheckSummary(cache.statusText, hidden), JSON.stringify(['source_pkg_check_complete', 1, 1, 0]))
+  assert.equal(cache.visibleCheckSummary(cache.statusText, shown), JSON.stringify(['source_pkg_check_complete', 2, 2, 0]))
+})
+
 test('cached repository updates survive failed checks and reconcile installed versions', async () => {
   const packages = [installed('A', '1'), installed('B', '1')]
   const active = 'https://a.test/index.json', other = 'https://b.test/index.json'

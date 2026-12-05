@@ -22,8 +22,13 @@ import { AppearanceState, connectAppearanceState } from '../../state/AppearanceS
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { AppStrings } from '../../i18n/AppStrings'
 import type { SourceHealthListStatus } from '../../model/SourceHealthCheck'
+import { CoverPixelMapLease, CoverPixelMapMemoryCache } from '../../model/CoverPixelMapMemoryCache'
 
 const SOURCE_IDENTITY_DECODE_HISTORY_LIMIT: number = 128
+const SOURCE_IDENTITY_DECODE_CACHE_BYTES: number = 8 * 1024 * 1024
+const sourceIdentityPixelCache = new CoverPixelMapMemoryCache(SOURCE_IDENTITY_DECODE_HISTORY_LIMIT,
+  SOURCE_IDENTITY_DECODE_CACHE_BYTES)
+let nextSourceIdentityDecodeScope: number = 0
 // The normal and animated list items can create different HDS rows for the
 // same icon. Keep readiness by local URI across those mounts. Image still owns
 // the decoded data, and an unseen URI always starts with asynchronous loading.
@@ -31,6 +36,7 @@ const decodedSourceIdentityUris: Set<string> = new Set()
 
 @ObservedV2
 export class SourceIdentityIconState {
+  readonly decodeScope: number = ++nextSourceIdentityDecodeScope
   @Trace uri: string = ''
   @Trace reloadRevision: number = 0
   loading: boolean = false
@@ -92,6 +98,7 @@ export struct ConciseListRow {
   @Param hasSourceIdentityPrefix: boolean = false
   @Param sourceIdentityIconUri: string = ''
   @Param decodeSourceIdentityLocally: boolean = false
+  @Param sourceIdentityIconDecodeScope: number = 0
   @Param sourceIdentityIconReloadRevision: number = 0
   @Param sourceIdentityIconSize: number = ThemeConstants.SOURCE_LIST_ICON_SIZE
   @Param sourceIdentityIconReloadable: boolean = false
@@ -103,6 +110,7 @@ export struct ConciseListRow {
   @Param sourceIdentityFallbackColor: ResourceColor = ThemeConstants.SOURCE_WASM_COLOR
   private sourceIdentityPrefixItem: PrefixCustomBuilder | undefined = undefined
   @Local private sourceIdentityPixels: image.PixelMap | undefined = undefined
+  private sourceIdentityPixelLease: CoverPixelMapLease | undefined = undefined
   private sourceIdentityMounted: boolean = false
   private sourceIdentityRequest: number = 0
   private sourceIdentityPixelUri: string = ''
@@ -158,6 +166,13 @@ export struct ConciseListRow {
 
   aboutToAppear(): void {
     this.syncSwitchSuffix()
+    const uri = this.sourceIdentityUri()
+    if (this.decodeSourceIdentityLocally && uri.length > 0) {
+      // A disclosure swaps the virtual row and the temporary animated row.
+      // Seed the next prefix before its first paint with the same decoded map.
+      const lease = sourceIdentityPixelCache.acquire(this.sourceIdentityDecodeKey(uri, this.sourceIdentityDecodeSize()))
+      if (lease !== undefined) this.setSourceIdentityPixels(uri, lease)
+    }
   }
 
   aboutToDisappear(): void {
@@ -743,7 +758,8 @@ export struct ConciseListRow {
     return this.sourceIdentityIconUri
   }
 
-  @Monitor('sourceIdentityIconUri', 'sourceIdentityIconReloadRevision', 'decodeSourceIdentityLocally')
+  @Monitor('sourceIdentityIconUri', 'sourceIdentityIconReloadRevision', 'decodeSourceIdentityLocally',
+    'sourceIdentityIconDecodeScope', 'sourceIdentityIconSize')
   private sourceIdentityIconChanged(): void {
     void this.refreshSourceIdentityPixels()
   }
@@ -756,11 +772,39 @@ export struct ConciseListRow {
     void this.refreshSourceIdentityPixels()
   }
 
-  private setSourceIdentityPixels(uri: string, pixels: image.PixelMap | undefined): void {
-    const previous = this.sourceIdentityPixels
+  private setSourceIdentityPixels(uri: string, lease: CoverPixelMapLease | undefined): void {
+    const previous = this.sourceIdentityPixelLease
     this.sourceIdentityPixelUri = uri
-    this.sourceIdentityPixels = pixels
-    if (previous !== undefined) void previous.release().catch((): void => {})
+    this.sourceIdentityPixelLease = lease
+    this.sourceIdentityPixels = lease?.pixelMap
+    void sourceIdentityPixelCache.release(previous)
+  }
+
+  private sourceIdentityDecodeSize(): number {
+    return Math.max(1, Math.ceil(this.getUIContext().vp2px(this.sourceIdentityIconSize)))
+  }
+
+  private sourceIdentityDecodeKey(uri: string, size: number): string {
+    // Manual reload can replace bytes at the same URI. A new icon state also
+    // starts a new revision sequence after a subscription or installed row changes identity.
+    return JSON.stringify([this.sourceIdentityIconDecodeScope, uri, size, this.sourceIdentityIconReloadRevision])
+  }
+
+  private async decodeSourceIdentityPixels(uri: string, size: number): Promise<image.PixelMap> {
+    const path = uri.startsWith('file://') ? new fileUri.FileUri(uri).path : uri
+    const source = image.createImageSource(path)
+    if (source === undefined) throw new Error('Source icon file is unavailable')
+    try {
+      const dimensions = (await source.getImageInfo()).size
+      if (dimensions.width <= 0 || dimensions.height <= 0) throw new Error('Invalid source icon dimensions')
+      const scale = Math.min(1, size / Math.max(dimensions.width, dimensions.height))
+      return await source.createPixelMap({ desiredSize: {
+        width: Math.max(1, Math.round(dimensions.width * scale)),
+        height: Math.max(1, Math.round(dimensions.height * scale)),
+      } })
+    } finally {
+      await source.release().catch((): void => {})
+    }
   }
 
   private async refreshSourceIdentityPixels(): Promise<void> {
@@ -773,31 +817,26 @@ export struct ConciseListRow {
       this.onSourceIdentityIconNeeded()
       return
     }
-    let source: image.ImageSource | undefined
+    const size = this.sourceIdentityDecodeSize()
+    const key = this.sourceIdentityDecodeKey(uri, size)
+    if (this.sourceIdentityPixelLease?.key === key) return
+    const cached = sourceIdentityPixelCache.acquire(key)
+    if (cached !== undefined) {
+      this.setSourceIdentityPixels(uri, cached)
+      return
+    }
     try {
-      const size = Math.max(1, Math.ceil(this.getUIContext().vp2px(this.sourceIdentityIconSize)))
-      const path = uri.startsWith('file://') ? new fileUri.FileUri(uri).path : uri
-      source = image.createImageSource(path)
-      if (source === undefined) throw new Error('Source icon file is unavailable')
-      const dimensions = (await source.getImageInfo()).size
-      if (request !== this.sourceIdentityRequest || dimensions.width <= 0 || dimensions.height <= 0) return
-      const scale = Math.min(1, size / Math.max(dimensions.width, dimensions.height))
-      const pixels = await source.createPixelMap({ desiredSize: {
-        width: Math.max(1, Math.round(dimensions.width * scale)),
-        height: Math.max(1, Math.round(dimensions.height * scale)),
-      } })
+      const lease = await sourceIdentityPixelCache.acquireOrLoad(key, () => this.decodeSourceIdentityPixels(uri, size))
       if (request === this.sourceIdentityRequest && this.decodeSourceIdentityLocally &&
-        uri === this.sourceIdentityIconUri && revision === this.sourceIdentityIconReloadRevision) {
-        this.setSourceIdentityPixels(uri, pixels)
-      }
-      else await pixels.release()
+        uri === this.sourceIdentityIconUri && revision === this.sourceIdentityIconReloadRevision &&
+        key === this.sourceIdentityDecodeKey(uri, this.sourceIdentityDecodeSize())) {
+        this.setSourceIdentityPixels(uri, lease)
+      } else await sourceIdentityPixelCache.release(lease)
     } catch (_error) {
       // Keep the existing artwork on a failed reload, or the compass on first load.
       if (request === this.sourceIdentityRequest && this.sourceIdentityPixels === undefined) {
         this.onSourceIdentityIconNeeded()
       }
-    } finally {
-      if (source !== undefined) await source.release().catch((): void => {})
     }
   }
 

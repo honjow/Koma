@@ -373,7 +373,6 @@ export struct CachedCoverImage {
     // flash blank) between detail-list cover identities.
     const previousLease = this.pixelMapLease
     this.releaseUnreadBackdrop()
-    this.releasePreparedBackdrop()
     this.pixelMapLease = lease
     // A memory hit can paint in the first frame. Keep it immediate; fade only
     // when a loaded image actually replaces a placeholder, not another cover.
@@ -648,21 +647,27 @@ export struct CachedCoverImage {
   }
 
   private releasePreparedBackdrop(): void {
-    const lease = this.preparedBackdropLease
     this.preparedBackdropKey = ''
-    this.preparedBackdropLease = undefined
-    if (!this.disposed && lease !== undefined) this.preparedBackdrop = undefined
-    void detailCoverBackdrops.release(lease)
+    this.replacePreparedBackdrop(undefined)
+  }
+
+  private replacePreparedBackdrop(lease: CoverPixelMapLease | undefined): void {
+    const previous = this.preparedBackdropLease
+    this.preparedBackdropLease = lease
+    if (!this.disposed) this.preparedBackdrop = lease?.pixelMap
+    void detailCoverBackdrops.release(previous)
   }
 
   @Monitor('backdropBlurRadius', 'backdropWidth', 'backdropHeight')
   private prepareDetailBackdrop(): void {
     const source = this.pixelMapLease
-    if (this.disposed || this.backdropBlurRadius <= 0 || source === undefined || this.animatedCover !== undefined) return
-    if (this.backdropWidth <= 0 || this.backdropHeight <= 0) {
+    if (this.disposed) return
+    if (this.backdropBlurRadius <= 0) {
       this.releasePreparedBackdrop()
       return
     }
+    if (source === undefined || this.animatedCover !== undefined ||
+      this.backdropWidth <= 0 || this.backdropHeight <= 0) return
     let size: image.Size
     try {
       size = source.pixelMap.getImageInfoSync().size
@@ -676,24 +681,23 @@ export struct CachedCoverImage {
     if (!Number.isFinite(radius) || radius <= 0) return
     const key = `${source.entryToken}:${radius}`
     if (this.preparedBackdropKey === key) return
-    this.releasePreparedBackdrop()
     this.preparedBackdropKey = key
     const cached = detailCoverBackdrops.acquire(key)
     if (cached !== undefined) {
-      this.preparedBackdropLease = cached
-      this.preparedBackdrop = cached.pixelMap
+      this.replacePreparedBackdrop(cached)
       return
     }
-    // Keep the original live blur until the CPU result is ready. The bitmap
-    // can then follow the existing transform without re-blurring each frame.
+    // Keep the rendered blur while the same work's next cover or size is
+    // prepared. Live blur is only needed before the first bitmap is ready.
     void detailCoverBackdrops.acquireOrLoad(key, () => blurDetailCover(source, radius)).then((lease: CoverPixelMapLease) => {
-      if (this.disposed || this.pixelMapLease !== source || this.preparedBackdropKey !== key) {
+      if (this.disposed || this.pixelMapLease?.entryToken !== source.entryToken || this.preparedBackdropKey !== key) {
         void detailCoverBackdrops.release(lease)
         return
       }
-      this.preparedBackdropLease = lease
-      this.preparedBackdrop = lease.pixelMap
-    }).catch((): void => { /* The original live blur remains available. */ })
+      this.replacePreparedBackdrop(lease)
+    }).catch((): void => {
+      if (this.preparedBackdropKey === key) this.preparedBackdropKey = ''
+    })
   }
 
   private releaseUnreadBackdrop(): void {
