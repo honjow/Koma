@@ -1,6 +1,7 @@
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { appSourcePackageManagerCache, SourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
@@ -20,12 +21,13 @@ struct SourceCatalogSections {
   @Param recovery: boolean = false
 
   @Local private sourceCache: SourcePackageManagerCache = appSourcePackageManagerCache
+  @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private imageRuleState: ImageRuleState = connectImageRuleState()
   @Local private appearanceState: AppearanceState = connectAppearanceState()
 
   private sourceUpdateCount(): number {
     void this.sourceCache.revision
-    return this.sourceCache.updateCount
+    return this.sourceCache.visibleUpdateCount(this.catalogFilters.filters)
   }
 
   private installedLabel(): string {
