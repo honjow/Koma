@@ -1,10 +1,17 @@
-import { ReaderDisplayPolicy } from '@reader-kit/core'
+import { READER_RUNTIME_SHAPE_POLICY, ReaderDisplayPolicy, ReaderImagePixelSize, readerReadingShape } from '@reader-kit/core'
 import { ReaderLabRequest } from '@reader-kit/ui'
 import { ReadingDirection } from '../model/ComicModels'
 import { ReaderColumnMode, ReaderPreferences } from '../model/ReaderPreferencesStore'
 
 /** Initial host mapping only; subsequent reader policy belongs to the session. */
 export class KomaReaderInitialPolicy {
+  /** A partial paged sample is conclusive only if no remaining size can make it a strip. */
+  static canStillDetectWebtoon(sizes: Array<ReaderImagePixelSize | undefined>): boolean {
+    const tallest: ReaderImagePixelSize = { width: 1, height: READER_RUNTIME_SHAPE_POLICY.strongRatio }
+    return readerReadingShape(sizes.map((size: ReaderImagePixelSize | undefined): ReaderImagePixelSize =>
+      size ?? tallest)) === 'webtoon'
+  }
+
   static resolveHost(preferences: ReaderPreferences, column: ReaderColumnMode): ReaderDisplayPolicy {
     const policy = new ReaderDisplayPolicy()
     const vertical = preferences.pageMode === 'vertical_page'

@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-05T02:20:18+08:00",
+  "updatedAt": "2026-12-05T19:32:21+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,40 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
+      "number": 449,
+      "title": "阅读方向提示等待自动判定",
+      "kind": "accepted",
+      "priority": "用户当前需求",
+      "owner": "Koma 阅读器宿主",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户报告入场先提示从右到左，翻几页后切成条漫却没有提示。",
+      "updatedAt": "2026-12-05T19:32:21+08:00",
+      "closedAt": "2026-12-05T19:32:21+08:00",
+      "status": "197 普通分页与翻页后切换条漫均已实机核对",
+      "result": "方向提示等到实际会话模式确认后再显示。197 上《坐擁星球》在采样判定后显示一次「从右到左」。测试 PDF 保留默认预加载时直接确认条漫并提示一次。关闭该测试作品预加载后从第 1 页起使用原分页，前三次翻页无误提示，第四次翻页触发自动切换，显示一次「连续滚动（条漫）」。",
+      "stage": "签名候选已构建并在 197 验证，测试作品和历史已清理并释租",
+      "remainingActions": [],
+      "boundaries": [
+        "保留自动判定阈值、图片加载和作品方向覆盖。图片尺寸证据不足时省略临时方向提示，自动切换完成后提示生效模式。"
+      ],
+      "relatedItems": [
+        "READER_HORIZONTAL_CONTINUOUS_ENTRY_20261125",
+        "READER_FIRST_OPEN_FORMAT"
+      ],
+      "evidence": [
+        ".hvigor/outputs/reader-direction-toast-20261205/runtime-result.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-first/view.png",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-turn-4/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-work-reader/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-paged-events/run-metadata.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/test-flow.cjs",
+        ".hvigor/outputs/reader-direction-toast-20261205/build.log",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/restore-device/run-metadata.json"
+      ]
+    },
     {
       "id": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
       "number": 448,
@@ -16320,6 +16354,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-entry-direction-format-197-20261205",
+      "at": "2026-12-05T19:32:21+08:00",
+      "itemId": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
+      "kind": "verification",
+      "title": "197 验证判定完成后才提示阅读方向",
+      "detail": "基线处理函数复现先提示从右到左、随后静默切到条漫。签名包真机验证普通分页、预加载自动切换和翻页触发的晚切换。日志和布局均确认每次只提示实际生效的模式。",
+      "evidence": [
+        ".hvigor/outputs/reader-direction-toast-20261205/runtime-result.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-first/view.png",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-turn-4/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-work-reader/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-paged-events/run-metadata.json"
+      ]
+    },
     {
       "id": "source-card-enrichment-and-cover-20261206",
       "at": "2026-12-06T01:07:41+08:00",

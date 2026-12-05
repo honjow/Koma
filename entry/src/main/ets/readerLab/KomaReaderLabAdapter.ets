@@ -129,7 +129,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   beginImageHealthObservation?: (sourceId: string) => (() => void) | undefined
   private preloadedSizes: Map<string, KomaReaderPreloadedSize> = new Map()
   /** First-open format evidence: dimensions read from the page's own download. */
-  onPageSize: ((unitId: string, index: number, width: number, height: number) => void) | undefined = undefined
+  onPageSize: ((unit: ReaderUnitKey, pageCount: number, index: number, width: number, height: number) => void) | undefined = undefined
   onAutomaticPageSize: ((page: ReaderPage) => void) | undefined = undefined
   automaticPaging: () => boolean = (): boolean => false
   private preloadedSizeVersions: Map<string, number> = new Map()
@@ -741,7 +741,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
             if (!this.closed && revision === this.presentationRevision &&
               (this.preloadedSizeVersions.get(id) ?? 0) === sizeVersion &&
               this.sources.get(unitId)?.[index] === source) {
-              this.onPageSize?.(unitId, index, width, height)
+              this.onPageSize?.(key, sources?.length ?? 0, index, width, height)
               if (this.automaticPaging()) this.publishPreparedSize(key, index, source, width, height)
             }
           }, report, onFetch, (): void => {

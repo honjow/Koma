@@ -199,6 +199,7 @@ export struct KomaReaderLabPage {
   @Local private routeActive: boolean = false
   @Local private preparingEntryPreferences: boolean = false
   private entryDirectionShown: boolean = false
+  @Local private entryDirectionPending: boolean = false
   @Local private preloadNetworkWifi: boolean = false
   private preloadNetworkMonitor: ReaderPreloadNetworkMonitor | null = null
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
@@ -469,6 +470,7 @@ export struct KomaReaderLabPage {
     this.seriesOverrideActive = false
     this.bookModeOverrideActive = false
     this.autoFormatApplied = false
+    this.measuredPageSizes.clear()
     this.preferenceEditRevision += 1
     this.initialFormat = undefined
     this.onWorkDisplayChange(null)
@@ -489,6 +491,7 @@ export struct KomaReaderLabPage {
     if (this.request.readingChrome) this.session = null
     this.readerClosed = false
     this.entryDirectionShown = false
+    this.entryDirectionPending = false
     this.preparingEntryPreferences = false
     // A replaced entry is a new reading session, even when this component is retained.
     this.translationAutoEnabled = false
@@ -520,8 +523,8 @@ export struct KomaReaderLabPage {
         adapter.beginImageHealthObservation = (sourceId: string): (() => void) | undefined =>
           beginSourceHealthObservation(sourceId, 'reading')
       }
-      adapter.onPageSize = (unitId: string, index: number, width: number, height: number): void => {
-        this.onMeasuredPageSize(unitId, index, width, height)
+      adapter.onPageSize = (unit: ReaderUnitKey, pageCount: number, index: number, width: number, height: number): void => {
+        this.onMeasuredPageSize(unit, pageCount, index, width, height)
       }
       adapter.onAuthenticationRequested = (sourceId: string, unit: ReaderUnitKey, current: () => boolean,
         reopen: boolean): Promise<boolean> => this.requestSourceAuthentication(sourceId, unit, current, reopen)
@@ -608,6 +611,7 @@ export struct KomaReaderLabPage {
       }
       if (cancellation.isCancelled() || this.readerClosed) return
       session.setPolicy(KomaReaderInitialPolicy.resolve(preferences, column, this.request))
+      this.entryDirectionPending = this.canAutoDetectFormat(preferences)
       this.session = session
       this.surfaceEntries = [new KomaReaderSessionEntry(++this.surfaceGeneration, session,
         this.unitKey.copy(), this.initialPageIndex)]
@@ -623,12 +627,12 @@ export struct KomaReaderLabPage {
     }
   }
 
-  /** The resolved session policy is available before images; show it once on the visible route. */
-  @Monitor('routeActive', 'routeTransition.phase', 'labVisibility.foreground', 'session')
+  /** Announce the applied policy only after the entry's direction is settled. */
+  @Monitor('routeActive', 'routeTransition.phase', 'labVisibility.foreground', 'session', 'entryDirectionPending')
   private showEntryDirection(): void {
     const session = this.session
     if (!this.productionEntry || !this.routeActive || !this.labVisibility.foreground || !this.routeTransition.ready() ||
-      this.readerClosed || this.entryDirectionShown || session === null) return
+      this.readerClosed || this.entryDirectionPending || this.entryDirectionShown || session === null) return
     this.entryDirectionShown = true
     const direction = KomaReaderPreferenceBridge.directionChoice(session.snapshot().policy)
     try {
@@ -636,6 +640,7 @@ export struct KomaReaderLabPage {
         message: AppStrings.get(readerControlDirectionLabelKey(direction)),
         duration: 1600,
       }))
+      DiagnosticLogger.info('reader_format_auto', 'direction_toast', `direction=${direction}`)
     } catch (error) {
       DiagnosticLogger.exception('reader', 'entry_direction_toast_failed', error as Error)
     }
@@ -1121,6 +1126,10 @@ export struct KomaReaderLabPage {
     this.hostPreferences = next
     if (previous?.pageMode !== next.pageMode || previous?.readingDirection !== next.readingDirection) {
       this.autoFormatApplied = true
+      if (this.entryDirectionPending) {
+        this.entryDirectionShown = true
+        this.entryDirectionPending = false
+      }
     }
     this.preferenceWrites = this.preferenceWrites.then(async (): Promise<void> => {
       if (this.productionEntry && previous !== null) {
@@ -1742,10 +1751,10 @@ export struct KomaReaderLabPage {
     return ReaderMode.SINGLE_PAGE
   }
 
-  private onMeasuredPageSize(unitId: string, index: number, width: number, height: number): void {
-    if (width <= 0 || height <= 0) return
-    this.measuredPageSizes.set(JSON.stringify([unitId, index]), { width, height })
-    this.maybeApplyMeasuredFormat(unitId)
+  private canAutoDetectFormat(preferences: ReaderPreferences): boolean {
+    return this.productionEntry && !this.autoFormatApplied && !this.bookModeOverrideActive &&
+      preferences.pageMode !== 'continuous_scroll' && preferences.pageMode !== 'horizontal_continuous_scroll' &&
+      preferences.readingDirection !== ReadingDirection.WEBTOON
   }
 
   /**
@@ -1753,32 +1762,39 @@ export struct KomaReaderLabPage {
    * legacy page, applied to the session this page actually renders. The
    * hint runs once and stays in the session until the reader chooses a layout.
    */
-  private maybeApplyMeasuredFormat(unitId: string): void {
-    if (this.autoFormatApplied || this.bookModeOverrideActive || !this.productionEntry) return
+  private onMeasuredPageSize(unit: ReaderUnitKey, pageCount: number, index: number, width: number, height: number): void {
     const current = this.hostPreferences
     const session = this.session
-    if (current === null || session === null || this.readerClosed) return
-    if (current.pageMode === 'continuous_scroll' || current.pageMode === 'horizontal_continuous_scroll' ||
-      current.readingDirection === ReadingDirection.WEBTOON) {
-      this.autoFormatApplied = true
-      return
-    }
+    if (current === null || session === null || this.readerClosed || !this.canAutoDetectFormat(current)) return
+    const sampleCount = Math.min(pageCount, READER_RUNTIME_SHAPE_POLICY.sample)
+    if (index >= sampleCount || width <= 0 || height <= 0) return
+    const unitId = JSON.stringify([unit.scope, unit.work, unit.unit])
+    this.measuredPageSizes.set(JSON.stringify([unitId, index]), { width, height })
     const sizes: Array<ReaderImagePixelSize | undefined> = []
     let known = 0
-    for (let index = 0; index < READER_RUNTIME_SHAPE_POLICY.sample; index += 1) {
-      const size = this.measuredPageSizes.get(JSON.stringify([unitId, index]))
+    for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
+      const size = this.measuredPageSizes.get(JSON.stringify([unitId, sampleIndex]))
       if (size !== undefined) known += 1
       sizes.push(size)
     }
     const shape = readerReadingShape(sizes)
     DiagnosticLogger.info('reader_format_auto', 'evaluate_shared', 'known=' + known + ' shape=' + shape)
-    if (shape !== 'webtoon') return
+    if (shape !== 'webtoon') {
+      if (this.entryDirectionPending && this.unitKey.equals(unit) && !KomaReaderInitialPolicy.canStillDetectWebtoon(sizes)) {
+        this.entryDirectionPending = false
+      }
+      return
+    }
     this.autoFormatApplied = true
     const next = normalizeReaderPreferences(current)
     next.pageMode = 'continuous_scroll'
     const policy = KomaReaderInitialPolicy.resolveHost(next, next.columnMode)
+    const previousDirection = KomaReaderPreferenceBridge.directionChoice(session.snapshot().policy)
     session.setPolicy(policy)
     this.hostPreferences = KomaReaderPreferenceBridge.applyPolicy(current, policy)
+    if (previousDirection !== KomaReaderPreferenceBridge.directionChoice(policy)) this.entryDirectionShown = false
+    this.entryDirectionPending = false
+    this.showEntryDirection()
   }
 
   private onHostPreferencesChanged(next: ReaderPreferences, fromCoveredEditor: boolean = false): void {
