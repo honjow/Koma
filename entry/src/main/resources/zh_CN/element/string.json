@@ -2945,7 +2945,7 @@
     {"name": "library_update_skipped_details", "value": "跳过的作品"},
     {"name": "membership_tab_more", "value": "更多"},
     {"name": "membership_login", "value": "华为账号登录"},
-    {"name": "membership_huawei_account", "value": "华为账号"},
+    {"name": "membership_signed_in", "value": "已登录"},
     {"name": "membership_account", "value": "账号"},
     {"name": "membership_center", "value": "会员中心"},
     {"name": "membership_loading", "value": "正在加载…"},

@@ -2945,7 +2945,7 @@
     {"name": "library_update_skipped_details", "value": "略過的作品"},
     {"name": "membership_tab_more", "value": "更多"},
     {"name": "membership_login", "value": "華為帳號登入"},
-    {"name": "membership_huawei_account", "value": "華為帳號"},
+    {"name": "membership_signed_in", "value": "已登入"},
     {"name": "membership_account", "value": "帳號"},
     {"name": "membership_center", "value": "會員中心"},
     {"name": "membership_loading", "value": "正在載入…"},

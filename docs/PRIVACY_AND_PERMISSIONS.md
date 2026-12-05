@@ -29,7 +29,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 ## Membership builds
 
-The AppGallery membership build uses a Huawei account identifier to establish a Koma session. The membership service stores the account's display fields when authorized and the minimum order and entitlement information needed to deliver, restore, and reconcile purchases. The session credential is stored in the device's secure asset store and is excluded from backups; account deletion removes profile and session records. The GitHub build keeps membership disabled and does not initiate membership sign-in or order requests.
+The AppGallery membership build uses a Huawei account identifier to establish a Koma session. Authorized nickname and avatar from Account Kit are stored with the session in the device's secure asset store and are excluded from backups. If server-side account profile access is configured, the membership service also stores authorized display fields. The service stores the order and entitlement information needed to deliver, restore, and reconcile purchases. Account deletion removes profile and session records. The GitHub build keeps membership disabled and does not initiate membership sign-in or order requests.
 
 ## Backups
 

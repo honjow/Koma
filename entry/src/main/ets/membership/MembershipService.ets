@@ -22,6 +22,12 @@ interface MembershipSession {
   account: MembershipAccount
 }
 
+interface LocalMembershipSession {
+  token: string
+  name: string
+  avatar: string
+}
+
 interface MembershipChallenge {
   nonce: string
 }
@@ -51,6 +57,7 @@ function productTypes(): iap.ProductType[] {
   return [iap.ProductType.NONCONSUMABLE, iap.ProductType.AUTORENEWABLE, iap.ProductType.NONRENEWABLE]
 }
 const SESSION_ALIAS = util.TextEncoder.create().encodeInto('koma-membership-session-v1')
+const MAX_SESSION_ASSET_BYTES = 1024
 
 @ObservedV2
 export class MembershipService {
@@ -61,6 +68,8 @@ export class MembershipService {
   @Trace accountMessage: string = ''
   @Trace purchaseMessage: string = ''
   private token: string = ''
+  private profileName: string = ''
+  private profileAvatar: string = ''
   private catalog: MembershipSku[] = []
   private started: boolean = false
   private catalogGeneration: number = 0
@@ -101,24 +110,37 @@ export class MembershipService {
     return map
   }
 
-  private async saveToken(token: string): Promise<void> {
+  private async saveSession(session: LocalMembershipSession): Promise<void> {
     const values = this.assetQuery()
-    values.set(asset.Tag.SECRET, util.TextEncoder.create().encodeInto(token))
+    const encoder = util.TextEncoder.create()
+    const encoded = encoder.encodeInto(JSON.stringify(session))
+    values.set(asset.Tag.SECRET, encoded.byteLength <= MAX_SESSION_ASSET_BYTES ? encoded :
+      encoder.encodeInto(JSON.stringify({ token: session.token, name: session.name, avatar: '' })))
     values.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
     values.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
     await asset.add(values)
   }
 
-  private async savedToken(): Promise<string> {
+  private async restoreSession(): Promise<void> {
     const query = this.assetQuery()
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
     query.set(asset.Tag.RETURN_LIMIT, 1)
     try {
       const rows = await asset.query(query)
       const raw = rows[0]?.get(asset.Tag.SECRET) as Uint8Array | undefined
-      return raw === undefined ? '' : util.TextDecoder.create('utf-8').decodeToString(raw)
+      if (raw === undefined) return
+      const saved = util.TextDecoder.create('utf-8').decodeToString(raw)
+      if (saved.startsWith('{')) {
+        const session = JSON.parse(saved) as LocalMembershipSession
+        this.token = session.token
+        this.profileName = session.name
+        this.profileAvatar = session.avatar
+      } else {
+        // Before native profile authorization the same asset contained only the session token.
+        this.token = saved
+      }
     } catch (error) {
-      if ((error as BusinessError).code === 24000002) return ''
+      if ((error as BusinessError).code === 24000002) return
       throw error as Error
     }
   }
@@ -130,6 +152,8 @@ export class MembershipService {
       if ((error as BusinessError).code !== 24000002) throw error as Error
     }
     this.token = ''
+    this.profileName = ''
+    this.profileAvatar = ''
     this.account = undefined
     this.products = []
     this.catalog = []
@@ -138,12 +162,25 @@ export class MembershipService {
     this.purchaseMessage = ''
   }
 
+  private presentAccount(account: MembershipAccount): void {
+    // Native nickname and avatar are device-local display fields; only the verified token identifies the account.
+    this.account = {
+      name: account.name || this.profileName,
+      avatar: account.avatar || this.profileAvatar,
+      active: account.active,
+      expiresAt: account.expiresAt,
+      subscription: account.subscription,
+      autoRenews: account.autoRenews,
+      benefits: account.benefits,
+    }
+  }
+
   private async refreshAccount(): Promise<void> {
     const token = this.token
     if (token === '') return
     try {
       const account = await this.api<MembershipAccount>('/account', http.RequestMethod.GET, token)
-      if (this.token === token) this.account = account
+      if (this.token === token) this.presentAccount(account)
     } catch (error) {
       if (this.token === token && (error as Error).message === 'membership_http_401') await this.clearSession()
       else throw error as Error
@@ -155,7 +192,7 @@ export class MembershipService {
     this.started = true
     this.busy = true
     try {
-      this.token = await this.savedToken()
+      await this.restoreSession()
       await this.refreshAccount()
       if (this.account !== undefined) await this.finishPending(context)
     } catch (_) {
@@ -183,20 +220,26 @@ export class MembershipService {
       stage = 'challenge'
       const challenge = await this.api<MembershipChallenge>('/auth/challenge', http.RequestMethod.POST, '', '{}')
       stage = 'native-auth'
-      const request = provider.createLoginWithHuaweiIDRequest()
+      const request = provider.createAuthorizationWithHuaweiIDRequest()
+      request.scopes = ['openid', 'profile']
+      request.permissions = ['idtoken', 'serviceauthcode']
       request.state = util.generateRandomUUID()
       request.nonce = challenge.nonce
-      request.forceLogin = true
+      request.forceAuthorization = true
       const controller = new authentication.AuthenticationController(context)
-      const result = await controller.executeRequest(request) as authentication.LoginWithHuaweiIDResponse
+      const result = await controller.executeRequest(request) as authentication.AuthorizationWithHuaweiIDResponse
       if (result.state !== request.state || !result.data?.idToken) throw new Error('authorization failed')
       stage = 'identity-exchange'
       const session = await this.api<MembershipSession>('/session', http.RequestMethod.POST, '',
         JSON.stringify({ authorizationCode: result.data.authorizationCode, idToken: result.data.idToken,
           nonce: challenge.nonce }))
-      await this.saveToken(session.token)
+      const name = result.data.nickName?.trim().slice(0, 100) ?? ''
+      const avatar = result.data.avatarUri?.startsWith('https://') ? result.data.avatarUri : ''
+      await this.saveSession({ token: session.token, name: name, avatar: avatar })
       this.token = session.token
-      this.account = session.account
+      this.profileName = name
+      this.profileAvatar = avatar
+      this.presentAccount(session.account)
       await this.finishPending(context)
     } catch (error) {
       const code = (error as BusinessError).code
@@ -274,7 +317,7 @@ export class MembershipService {
   private async deliver(context: common.UIAbilityContext, receipt: string, acknowledge: boolean): Promise<void> {
     const result = await this.api<ReceiptResult>('/receipt', http.RequestMethod.POST, this.token,
       JSON.stringify({ purchaseData: receipt, acknowledge: acknowledge }))
-    this.account = result.account
+    this.presentAccount(result.account)
     if (result.finish !== undefined) await iap.finishPurchase(context, result.finish)
   }
 

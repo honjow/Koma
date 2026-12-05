@@ -10380,7 +10380,7 @@
     {"name": "library_update_skipped_details", "value": "건너뛴 작품"},
     {"name": "membership_tab_more", "value": "더보기"},
     {"name": "membership_login", "value": "HUAWEI ID로 로그인"},
-    {"name": "membership_huawei_account", "value": "HUAWEI ID"},
+    {"name": "membership_signed_in", "value": "로그인됨"},
     {"name": "membership_account", "value": "계정"},
     {"name": "membership_center", "value": "멤버십"},
     {"name": "membership_loading", "value": "로드 중…"},

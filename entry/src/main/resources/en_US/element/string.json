@@ -2943,7 +2943,7 @@
     {"name": "library_update_skipped_details", "value": "Skipped works"},
     {"name": "membership_tab_more", "value": "More"},
     {"name": "membership_login", "value": "Sign in with HUAWEI ID"},
-    {"name": "membership_huawei_account", "value": "HUAWEI ID"},
+    {"name": "membership_signed_in", "value": "Signed in"},
     {"name": "membership_account", "value": "Account"},
     {"name": "membership_center", "value": "Membership"},
     {"name": "membership_loading", "value": "Loading…"},

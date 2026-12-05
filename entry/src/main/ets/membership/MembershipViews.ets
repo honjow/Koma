@@ -70,7 +70,7 @@ struct MembershipIdentity {
 }
 
 function accountName(account: MembershipAccount): string {
-  return account.name.length === 0 ? AppStrings.get('membership_huawei_account') : account.name
+  return account.name.length === 0 ? AppStrings.get('membership_login') : account.name
 }
 
 @ComponentV2
@@ -80,6 +80,11 @@ export struct MembershipAccountCard {
   @Event onAccount: () => void = () => {}
   @Event onMembership: () => void = () => {}
 
+  private loginStatus(): string {
+    if (this.service.busy) return AppStrings.get('membership_loading')
+    return this.service.accountMessage.length > 0 ? AppStrings.get(this.service.accountMessage) : ''
+  }
+
   build() {
     GroupedListSection() {
       if (this.service.account !== undefined) {
@@ -87,6 +92,7 @@ export struct MembershipAccountCard {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           MembershipIdentity({
             title: accountName(this.service.account),
+            subtitle: AppStrings.get('membership_signed_in'),
             avatar: this.service.account.avatar,
           })
         }
@@ -103,13 +109,13 @@ export struct MembershipAccountCard {
             .layoutWeight(1)
           Button({ type: ButtonType.Normal, stateEffect: true }) {
             Text(AppStrings.get('membership_center'))
-              .fontColor(ThemeConstants.BRAND_PRIMARY)
+              .fontColor($r('app.color.koma_membership_button_text'))
               .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
               .fontWeight(FontWeight.Medium)
               .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
                 top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
               .borderRadius(ThemeConstants.RADIUS_ROUND)
-              .backgroundColor(ThemeConstants.SOFT_TINT)
+              .backgroundColor($r('app.color.koma_membership_button_fill'))
           }
           .constraintSize({ minHeight: 48, maxWidth: '60%' })
           .padding(0)
@@ -117,12 +123,14 @@ export struct MembershipAccountCard {
           .onClick(() => { this.onMembership() })
         }
         .width('100%')
-        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        // Match the section's bottom inset with the space below the divider.
+        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+          top: ThemeConstants.LIST_SECTION_INSET })
       } else {
         Button({ type: ButtonType.Normal, stateEffect: true }) {
           MembershipIdentity({
-            title: AppStrings.get(this.service.busy ? 'membership_loading' : 'membership_login'),
-            subtitle: this.service.accountMessage.length > 0 ? AppStrings.get(this.service.accountMessage) : '',
+            title: AppStrings.get('membership_login'),
+            subtitle: this.loginStatus(),
           })
         }
         .width('100%')
