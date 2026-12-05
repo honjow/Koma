@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { constants, generateKeyPairSync, sign, X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
-import { constants, generateKeyPairSync, sign } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { createMembershipServer } from './server.mjs'
-import { huaweiIdentity } from './huawei.mjs'
+import { huaweiIdentity, huaweiVerifier } from './huawei.mjs'
 
 const APP = { environment: 'SANDBOX', applicationId: 'example-app', packageName: 'com.honjow.koma' }
 const SKU = { id: 'example-month', type: 2, groupId: 'example', benefits: ['Example benefit'] }
+const encode = (object) => Buffer.from(JSON.stringify(object)).toString('base64url')
+
+async function listen(t, server) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => { await new Promise((resolve) => server.close(resolve)) })
+  const base = 'http://127.0.0.1:' + server.address().port
+  return async (path, { token, method = 'GET', body } = {}) => {
+    const response = await fetch(base + path, {
+      method,
+      headers: { ...(token && { Authorization: 'Bearer ' + token }), ...(body && { 'Content-Type': 'application/json' }) },
+      body: body && JSON.stringify(body),
+    })
+    return { status: response.status, data: await response.json() }
+  }
+}
 
 async function fixture(t) {
   const providerStates = new Map()
@@ -31,18 +51,7 @@ async function fixture(t) {
       return providerStates.get(order.purchaseToken)
     },
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(async () => { await new Promise((resolve) => server.close(resolve)) })
-  const base = 'http://127.0.0.1:' + server.address().port
-  const ask = async (path, { token, method = 'GET', body } = {}) => {
-    const response = await fetch(base + path, {
-      method,
-      headers: { ...(token && { Authorization: 'Bearer ' + token }), ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify(body),
-    })
-    return { status: response.status, data: await response.json() }
-  }
+  const ask = await listen(t, server)
   async function login(code) {
     const handshake = await ask('/auth/challenge', { method: 'POST' })
     const response = await ask('/session', { method: 'POST', body: { idToken: 'fixture-token',
@@ -129,7 +138,6 @@ test('sessions reject challenge replay and identity tokens for a different audie
   const jwk = publicKey.export({ format: 'jwk' })
   const validate = huaweiIdentity('koma-client', async () => [{ ...jwk, kid: 'test-key' }])
   const epoch = Math.floor(Date.now() / 1000)
-  const encode = (object) => Buffer.from(JSON.stringify(object)).toString('base64url')
   const token = (aud, nonce) => {
     const prefix = encode({ alg: 'PS256', kid: 'test-key' }) + '.' + encode({
       iss: 'https://accounts.huawei.com', aud, nonce, openid: 'verified-person', iat: epoch, exp: epoch + 300,
@@ -141,4 +149,51 @@ test('sessions reject challenge replay and identity tokens for a different audie
   assert.equal((await validate(token('koma-client', 'nonce'), 'nonce')).openId, 'verified-person')
   await assert.rejects(validate(token('another-app', 'nonce'), 'nonce'), /invalid_identity_token/)
   await assert.rejects(validate(token('koma-client', 'old'), 'nonce'), /invalid_identity_token/)
+})
+
+test('verified Huawei test notifications check the callback without looking up a purchase', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'koma-iap-test-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const crypto = (...args) => execFileSync('openssl', args, { cwd: directory, stdio: 'pipe' })
+  const newKey = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes']
+  crypto('req', '-x509', ...newKey, '-days', '1', '-subj', '/CN=IAP Test Root', '-keyout', 'root.key',
+    '-out', 'root.pem', '-addext', 'basicConstraints=critical,CA:TRUE')
+  await writeFile(join(directory, 'ca.ext'), 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n')
+  await writeFile(join(directory, 'iap.ext'), 'basicConstraints=critical,CA:FALSE\n1.3.6.1.4.1.2011.2.415.1.1=ASN1:NULL\n')
+  crypto('req', '-new', ...newKey, '-subj', '/CN=IAP Test Issuer', '-keyout', 'issuer.key', '-out', 'issuer.csr')
+  crypto('x509', '-req', '-in', 'issuer.csr', '-CA', 'root.pem', '-CAkey', 'root.key', '-set_serial', '2',
+    '-days', '1', '-extfile', 'ca.ext', '-out', 'issuer.pem')
+  crypto('req', '-new', ...newKey, '-subj', '/CN=IAP Test Signer', '-keyout', 'leaf.key', '-out', 'leaf.csr')
+  crypto('x509', '-req', '-in', 'leaf.csr', '-CA', 'issuer.pem', '-CAkey', 'issuer.key', '-set_serial', '3',
+    '-days', '1', '-extfile', 'iap.ext', '-out', 'leaf.pem')
+  const [leaf, issuer, root, key] = await Promise.all(['leaf.pem', 'issuer.pem', 'root.pem', 'leaf.key']
+    .map((filename) => readFile(join(directory, filename))))
+  const x5c = [leaf, issuer, root].map((certificate) => new X509Certificate(certificate).raw.toString('base64'))
+  const header = encode({ alg: 'ES256', typ: 'JWT', x5c })
+  const event = {
+    notificationType: 'TEST', notificationVersion: 'v3', signedTime: Date.now(), notificationRequestId: 'test-request',
+    notificationMetaData: { environment: 'NORMAL', applicationId: APP.applicationId, packageName: 'testPackageName',
+      type: 0, purchaseToken: 'testPurchaseToken' + APP.applicationId, purchaseOrderId: 'testPurchaseOrderId' + APP.applicationId },
+  }
+  const signed = (message) => {
+    const input = header + '.' + encode(message)
+    const signature = sign('sha256', Buffer.from(input), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')
+    return input + '.' + signature
+  }
+  let lookups = 0
+  const ask = await listen(t, createMembershipServer({
+    appId: APP.applicationId, packageName: APP.packageName, environment: 'NORMAL',
+    identitySecret: Buffer.alloc(32, 7), dbPath: ':memory:', products: [],
+  }, { verify: huaweiVerifier(root), lookup: async () => { lookups += 1 } }))
+  const notify = (jwsNotification) =>
+    ask('/iap/notification', { method: 'POST', body: { jwsNotification } })
+  const notice = signed(event)
+  const signature = notice.split('.')[2]
+  const modified = encode({ notificationType: 'TEST' })
+  assert.deepEqual(await notify(header + '.' + modified + '.' + signature),
+    { status: 422, data: { error: 'invalid_iap_signature' } })
+  assert.deepEqual(await notify(signed({ ...event, notificationMetaData: { ...event.notificationMetaData,
+    applicationId: 'another-app' } })), { status: 422, data: { error: 'wrong_test_notification_application' } })
+  assert.equal((await notify(notice)).status, 200)
+  assert.equal(lookups, 0)
 })

@@ -275,7 +275,14 @@ export function createMembershipServer(config, providers) {
     if (method === 'POST' && path === '/iap/notification') {
       const body = await bodyJSON(request)
       const event = await providers.verify(body.jwsNotification)
-      const meta = event.notificationMetaData
+      const meta = event?.notificationMetaData
+      if (event?.notificationType === 'TEST') {
+        // Huawei's production callback probe uses a fixed package name and has no real order.
+        assert(config.environment === 'NORMAL' && event.notificationVersion === 'v3' &&
+          meta?.environment === config.environment && String(meta.applicationId) === config.appId &&
+          meta.packageName === 'testPackageName', 422, 'wrong_test_notification_application')
+        return { responseCode: '0' }
+      }
       sameApp(meta)
       assert(nonEmptyString(meta.purchaseToken), 422, 'invalid_event')
       const known = db.prepare('SELECT owner FROM order_owners WHERE purchase_token = ?').get(meta.purchaseToken)
@@ -389,7 +396,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   }
   // An account-only staging setup can verify native sign-in before the merchant is activated.
   const unavailable = async () => { throw new MembershipError(503, 'payment_not_configured') }
-  const verify = config.products.length ? huaweiVerifier(readFileSync(required('KOMA_IAP_ROOT_CA'))) : unavailable
+  const verify = config.products.length || process.env.KOMA_IAP_ROOT_CA ?
+    huaweiVerifier(readFileSync(required('KOMA_IAP_ROOT_CA'))) : unavailable
   const lookup = config.products.length ? huaweiIap({ appId: config.appId, issuer: required('KOMA_IAP_ISSUER_ID'),
     keyId: required('KOMA_IAP_KEY_ID'), privateKey: readFileSync(required('KOMA_IAP_PRIVATE_KEY')) }, verify) : unavailable
   const port = Number(process.env.PORT || '8780')
