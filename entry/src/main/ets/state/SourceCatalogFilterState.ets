@@ -133,6 +133,13 @@ export class SourceCatalogFilterState {
     return { languages: this.languages, rating: this.rating, showAdult: this.showAdult }
   }
 
+  filtersForCatalog(hasAdultSources: boolean): SourceCatalogFilters {
+    const filters = this.filters
+    // Keep a saved rating available when returning to a catalog that offers it.
+    if (!hasAdultSources && filters.rating === 'adult') filters.rating = 'all'
+    return filters
+  }
+
   setListStyle(style: SourceCatalogListStyle): Promise<void> {
     const context = this.context
     if (context === undefined) return Promise.reject(new Error('source_filter_not_ready'))

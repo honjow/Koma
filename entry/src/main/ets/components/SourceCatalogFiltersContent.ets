@@ -24,7 +24,13 @@ function sourceCatalogListStyleLabel(style: SourceCatalogListStyle): string {
 export struct SourceCatalogFiltersContent {
   @Param filters: SourceCatalogFilterState = appSourceCatalogFilters
   @Param languages: string[] = []
+  @Param hasAdultSources: boolean = false
   @Event onClose: () => void = () => {}
+
+  @Computed
+  private get displayedRating(): SourceCatalogRating {
+    return this.filters.filtersForCatalog(this.hasAdultSources).rating
+  }
 
   private save(languages: string[] | undefined, rating: SourceCatalogRating): void {
     void this.filters.save({ languages, rating }).catch((): void => {
@@ -65,10 +71,10 @@ export struct SourceCatalogFiltersContent {
   @Builder
   private RatingMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach((this.filters.showAdult ? ['all', 'safe', 'suggestive', 'adult', 'unknown'] :
+      ForEach((this.hasAdultSources && this.filters.showAdult ? ['all', 'safe', 'suggestive', 'adult', 'unknown'] :
         ['all', 'safe', 'suggestive', 'unknown']) as SourceCatalogRating[], (rating: SourceCatalogRating) => {
         MenuItem({ content: sourceCatalogRatingLabel(rating) })
-          .selected(this.filters.rating === rating)
+          .selected(this.displayedRating === rating)
           .onClick(() => { select(() => { this.save(this.filters.languages, rating) }) })
       }, (rating: SourceCatalogRating) => rating)
     }
@@ -85,11 +91,13 @@ export struct SourceCatalogFiltersContent {
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ListStyleMenu(select) } })
           ListDivider()
           ConciseListRow({ title: AppStrings.get('source_pkg_content_rating'),
-            trailingText: sourceCatalogRatingLabel(this.filters.rating), trailingDropdown: true, dropdownMenuEnabled: true,
+            trailingText: sourceCatalogRatingLabel(this.displayedRating), trailingDropdown: true, dropdownMenuEnabled: true,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RatingMenu(select) } })
-          ListDivider()
-          ConciseListRow({ title: AppStrings.get('source_catalog_show_adult'), hasSwitch: true, checked: this.filters.showAdult,
-            isEnabled: this.filters.loaded, switchAction: (enabled: boolean): void => { this.setShowAdult(enabled) } })
+          if (this.hasAdultSources) {
+            ListDivider()
+            ConciseListRow({ title: AppStrings.get('source_catalog_show_adult'), hasSwitch: true, checked: this.filters.showAdult,
+              isEnabled: this.filters.loaded, switchAction: (enabled: boolean): void => { this.setShowAdult(enabled) } })
+          }
         }
         GroupedListSection({ inModal: true, title: AppStrings.get('source_catalog_languages') }) {
           ForEach(this.languages, (language: string, index: number) => {
