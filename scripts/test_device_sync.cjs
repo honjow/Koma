@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '../entry/src/main/ets/deviceSync')
 function compile(file, ports = {}, globals = {}) {
   if (file === 'DeviceSyncStorage') {
     ports = { './DeviceSyncMetrics': metrics,
+      './DeviceSyncStateDelta': compile('DeviceSyncStateDelta'),
       '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports }
   }
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')

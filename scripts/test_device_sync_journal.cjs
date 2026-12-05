@@ -46,6 +46,8 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
     './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
   })
   const storage = new DeviceSyncStorage('/test')
+  const reopen = () => new DeviceSyncStorage('/test').load()
+  const durable = value => JSON.parse(JSON.stringify(value))
   storage.update(state => {
     state.counter = 1
     const group = { id: 'reading',
@@ -63,9 +65,10 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
   storage.update(state => { state.counter = 5 })
   resume()
   await saving
-  assert.equal(JSON.parse(files.get(path)).counter, 6)
+  assert.equal(reopen().counter, 6)
   assert.equal(storage.load().counter, 6)
-  assert.equal(files.get(path), JSON.stringify(storage.load()))
+  assert.deepEqual(durable(reopen()), durable(storage.load()))
+  assert.equal(JSON.parse(files.get(path)).counter, 5, 'a retry writes the change without replacing its checkpoint')
 
   let allowed = true
   const secondStage = pauseNext()
@@ -76,8 +79,8 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
   allowed = false
   resume()
   await assert.rejects(cancelled, /sync_connection_changed/)
-  assert.equal(JSON.parse(files.get(path)).counter, 6)
-  assert.deepEqual([...files.keys()], [path])
+  assert.equal(reopen().counter, 6)
+  assert.equal(files.has(path + '.background'), false)
 
   storage.update(state => { state.archivePending = [{ endpointIdentity: 'endpoint', space: A,
     path: 'attempt', startedAt: 1, checks: 1, awaitingListing: true }] })
@@ -95,22 +98,22 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
   resume()
   await assert.rejects(updating, /sync_local_changed/)
   assert.equal(storage.load().archivePending[0].checks, 1)
-  assert.equal(JSON.parse(files.get(path)).archivePending[0].awaitingListing, true)
+  assert.equal(reopen().archivePending[0].awaitingListing, true)
 
   const receipt = await storage.prepareReceipt(state => { state.localReceipt = 'prepared' }, () => {})
   assert.equal(storage.load().localReceipt, undefined)
-  assert.equal(JSON.parse(files.get(path)).localReceipt, undefined)
-  assert.equal(JSON.parse(files.get(path + '.receipt')).localReceipt, 'prepared')
+  assert.equal(reopen().localReceipt, undefined)
+  assert.equal(JSON.parse(files.get(path + '.receipt')).change.fields.localReceipt.value, 'prepared')
   storage.update(state => { state.counter = 8 })
   assert.throws(() => receipt.publish(), /sync_local_changed/)
   await receipt.dispose()
-  assert.deepEqual([...files.keys()], [path])
+  assert.equal(files.has(path + '.receipt'), false)
   const retry = await storage.prepareReceipt(state => { state.localReceipt = 'committed' }, () => {})
   retry.publish()
   await retry.dispose()
   assert.equal(storage.load().counter, 8)
-  assert.equal(JSON.parse(files.get(path)).localReceipt, 'committed')
-  assert.deepEqual([...files.keys()], [path])
+  assert.equal(reopen().localReceipt, 'committed')
+  assert.equal(files.has(path + '.receipt'), false)
 
   let resumePreparation
   let markPreparing
@@ -124,8 +127,16 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
   storage.update(state => { state.counter = 10 })
   resumePreparation()
   await afterPreparation
-  assert.equal(JSON.parse(files.get(path)).counter, 11)
-  assert.equal(files.get(path), JSON.stringify(storage.load()))
+  assert.equal(reopen().counter, 11)
+  assert.deepEqual(durable(reopen()), durable(storage.load()))
+
+  const generation = JSON.parse(files.get(path)).journalGeneration
+  for (let counter = 12; counter <= 80; counter++) {
+    await storage.updateInBackground(state => { state.counter = counter; return true }, () => {})
+  }
+  assert.notEqual(JSON.parse(files.get(path)).journalGeneration, generation)
+  assert.equal(reopen().counter, 80)
+  assert.deepEqual(durable(reopen()), durable(storage.load()))
 })
 
 test('reading receipt stages only its changes and rebases after a concurrent durable write', async () => {
@@ -139,7 +150,7 @@ test('reading receipt stages only its changes and rebases after a concurrent dur
   const { DeviceSyncStorage } = compile('DeviceSyncStorage', {
     '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID }, taskpool: { async execute(worker, ...args) {
-      const payload = args.at(-1)
+      const payload = JSON.parse(args.at(-1).join(''))
       transfers.push(payload)
       const result = worker(...structuredClone(args))
       if (transfers.length === 1) await new Promise(resolve => { pause = resolve; entered() })
@@ -171,11 +182,97 @@ test('reading receipt stages only its changes and rebases after a concurrent dur
   storage.update(state => { state.counter = 7; state.active.lastSuccess = 123 })
   pause()
   await saving
-  assert.deepEqual(transfers.map(delta => delta.facts.map(row => row.key)), [['page'], ['page']])
-  assert.deepEqual(JSON.parse(files.get(file)), JSON.parse(JSON.stringify(storage.load())))
+  assert.deepEqual(transfers.map(({ change }) => change.fields.active.fields.groups.rows.changed
+    .find(row => row.key === 'reading').change.fields.facts.rows.changed.map(row => row.key)), [['page'], ['page']])
+  const reopened = new DeviceSyncStorage('/reading-delta').load()
+  assert.deepEqual(JSON.parse(JSON.stringify(reopened)), JSON.parse(JSON.stringify(storage.load())))
+  assert.equal(JSON.parse(files.get(file)).counter, 7)
   assert.equal(storage.load().active.lastSuccess, 123)
   assert.equal(storage.load().readingReceipts[0].version.sequence, 8)
 })
+
+test('a legacy large book library is checkpointed once and a recoverable reading plan saves just the edited page', async () => {
+  const directory = '/legacy-large'
+  const path = directory + '/device-sync-state.v1.json'
+  const active = { credential: 'fixture', space: 'test', endpointIdentity: 'endpoint', revision: 0, manifestHash: '',
+    selected: ['reading', 'shelf'], automatic: true, reviewRequired: false, lastSuccess: 0, lastError: '',
+    groups: [{ id: 'reading', facts: [], baseline: [], pending: [] },
+      { id: 'shelf', facts: Array.from({ length: 100 }, (_, i) =>
+        edit(facts.emptySyncFact('planned-' + i), dot(A, i + 1), 'set', '复用待写入值'.repeat(600))),
+        pending: [],
+        baseline: Array.from({ length: 4000 }, (_, i) => ({ key: 'book-' + i, value: '书架数据'.repeat(800) })) }] }
+  const legacy = JSON.stringify({ schema: 1, replica: A, counter: 0, probes: [], active })
+  const files = new Map([[path, legacy]])
+  const fileIo = {
+    accessSync: name => files.has(name), readTextSync: name => files.get(name),
+    renameSync: (from, to) => { assert.ok(files.has(from)); files.set(to, files.get(from)); files.delete(from) },
+    unlink: async name => files.delete(name),
+  }
+  const { DeviceSyncStorage } = compile('DeviceSyncStorage', {
+    '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID }, taskpool: { async execute(worker, ...args) {
+      return worker(...structuredClone(args))
+    } } },
+    '../model/AppFileTextPersistence': { writeAppTextFile: (name, body) => files.set(name, body) },
+    './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
+  })
+  const storage = new DeviceSyncStorage(directory)
+  const reopen = () => new DeviceSyncStorage(directory).load()
+  assert.equal(reopen().active.groups[1].baseline.length, 4000)
+  await storage.updateInBackground(state => { state.active.lastSuccess = 1; return true }, () => {})
+  const checkpoint = files.get(path)
+  assert.ok(checkpoint.length >= legacy.length)
+  const receipt = await storage.prepareReceipt(state => {
+    const page = { key: 'chapter-page', value: '12' }
+    const reading = { ...state.active.groups[0], baseline: [page] }
+    const connection = { ...state.active, manifestHash: 'new-head', groups: [reading, state.active.groups[1]] }
+    state.intent = { connection, expected: '', sent: false, groupRevisions: [], staged: state.active.groups,
+      applies: [{ group: 'reading', changes: [page] }, { group: 'shelf', changes: connection.groups[1].facts
+        .map(row => ({ key: row.key, value: row.values[0].value })) }] }
+  }, () => {})
+  assert.equal(reopen().intent, undefined)
+  receipt.publish()
+  await receipt.dispose()
+  assert.equal(files.get(path), checkpoint)
+  assert.ok(files.get(path + '.delta-1').length < 4096)
+  const reloaded = reopen()
+  assert.equal(reloaded.intent.connection.groups[0].baseline[0].value, '12')
+  assert.deepEqual(reloaded.intent.staged[0].baseline, [])
+  assert.deepEqual(reloaded.intent.connection.groups[1], active.groups[1])
+  assert.deepEqual(JSON.parse(JSON.stringify(reloaded)), JSON.parse(JSON.stringify(storage.load())))
+
+  await storage.updateInBackground(state => {
+    const shelf = state.active.groups[1]
+    const baseline = shelf.baseline.slice()
+    baseline.splice(2000, 0, { key: 'book-added', value: 'new' })
+    state.active.groups[1] = { ...shelf, baseline }
+    return true
+  }, () => {})
+  assert.equal(files.get(path), checkpoint)
+  assert.ok(files.get(path + '.delta-2').length < 4096)
+  assert.deepEqual(reopen().active.groups[1].baseline.slice(1999, 2002).map(row => row.key),
+    ['book-1999', 'book-added', 'book-2000'])
+  assert.deepEqual(reopen().intent.connection.groups[1].baseline, active.groups[1].baseline)
+
+  await storage.updateInBackground(state => {
+    const shelf = state.active.groups[1]
+    state.active.groups[1] = { ...shelf, baseline: shelf.baseline.slice().reverse() }
+    return true
+  }, () => {})
+  assert.equal(files.get(path), checkpoint)
+  assert.ok(files.get(path + '.delta-3').length < 25_000)
+  assert.deepEqual(reopen().active.groups[1].baseline, storage.load().active.groups[1].baseline)
+
+  await storage.updateInBackground(state => {
+    const shelf = state.active.groups[1]
+    state.active.groups[1] = { ...shelf, baseline: shelf.baseline.concat({ key: 'book-100', value: 'duplicate' }) }
+    return true
+  }, () => {})
+  assert.equal(files.get(path), checkpoint)
+  assert.ok(files.get(path + '.delta-4').length < 4096)
+  assert.deepEqual(reopen().active.groups[1].baseline, storage.load().active.groups[1].baseline)
+})
+
 const noop = () => {}
 const clone = value => structuredClone(value)
 const response = (status, body = '') => ({ responseCode: status,

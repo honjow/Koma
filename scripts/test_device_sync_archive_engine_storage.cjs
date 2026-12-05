@@ -47,7 +47,7 @@ test('real Engine and Storage verify the migrated publication before retiring th
     assert.ok(beforeCleanup.slice(head + 1).some(row => row.method === 'GET' &&
       row.address.startsWith(transport.sharedRoot) && row.address.includes(old.ref.shards[0].hash)),
     'read back the migrated shard after publishing the new head and before any old data is removed')
-    const disk = JSON.parse(files.get('/archive-review/device-sync-state.v1.json'))
+    const disk = new DeviceSyncStorage('/archive-review').load()
     assert.ok(disk.active.revision > 0)
     assert.equal(device.values.get('reader-settings').get(pageNumber), 'false')
     const saved = await provider.readSharedHead(noop)

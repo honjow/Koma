@@ -95,11 +95,15 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-05T23:40:45+08:00",
-      "status": "201 最终包双同步长读 CPU 中位数下降约 40%，仍有发热",
-      "result": "WebDAV 复用本轮书架快照，减少分片构建与校验的重复编码和散列，合并已验证自动拉取的重复意图写入，保留原有协议、恢复和冲突保护。书源调用直接传递原始 JSON，同一书源复用已加载模块代码，每次仍创建独立实例。CPU 图片插件使用更快的解释器，无命中时省去最终重算图像散列，只有尚有读图需求时才开始可选处理。201 上旧包 1.7.3(34) 与最终包 1.7.4(35) 同作品、同翻页节奏，各用不同的新章节，WebDAV 和华为云均开启。有效采样 21 分 03 秒与 21 分 18 秒。Koma CPU 中位数 1.115→0.673 逻辑核，P90 1.483→1.041。整机放电功率估算中位数 5.45→3.46 W。后壳起点 36.1→41.1°C，峰值 46.6→45.3°C，电池峰值 45→44°C。累计应用总收发约 48.0→66.5 MiB。前 250 秒的接收量 10.7→11.5 MiB，对应 CPU 中位数 1.139→0.611 逻辑核。旧包只关闭 WebDAV 时为 0.452 逻辑核、3.32 W，后壳 39.3→45.6°C。",
-      "remaining": "最终包连续翻页仍升温且后壳超过 45°C。新旧长测的章节、流量和开读温度有差异，整机功耗包含调试进程（各组接近一个逻辑核）。最终包记录到 WebDAV 成功读取和华为云成功同步，较早候选有 WebDAV 写入记录。大同步状态提交仍有全量编码，另有依原图而变的解码与水印负载。独立水印算法的提速已本地像素对照，201 使用现有 v5，温度数据不含该算法改动。冷机条件下单独长时间切页、滚动和刷新尚未复测。",
+      "updatedAt": "2026-12-06T01:24:19+08:00",
+      "status": "201 翻页对照未再全量重写 WebDAV 本机状态；水印 v6 降低 CPU，未证实降低温度",
+      "result": "此前 201 已验应用优化提交 e2aa3ee3。201 对《海怪獄卒》第 30 话做相同的六次翻页动作。之前的本机 WebDAV 状态全量编码 6 次，共约 8264 万字符，最高一次约 1833 万字符。最终增量包无全量编码，17 条增量共 391793 字符，单条 113 到 62772 字符。保留待发送意图、已发送标记、所有者回执及恢复顺序。水印 v6 两次较重处理由 286、294 ms 降至 231、231 ms。此前双同步的长读对照中，旧包 1.7.3(34) 与优化包 1.7.4(35) Koma CPU 中位数 1.115→0.673 逻辑核，整机放电功耗中位数 5.45→3.46 W，后壳峰值 46.6→45.3°C，测试章节、开读温度和流量有差异。",
+      "remaining": "双同步正常阅读的前次长测后壳仍超过 45°C，整机功耗包含调试进程。水印两组用同一应用候选、同一章节路径和翻页轨迹，临时开无痕减少阅读进度写入，各采样 20 分 50 秒。v5 与 v6 开读温度相差 1.7°C，应用接收流量 39.6 与 28.5 MiB。后壳峰值 38.8 与 39.0°C，最后 5 分钟后壳中位数 38.4 与 38.6°C，电池峰值均 38°C，整机放电功率中位数均约 1.82 W。冷机条件下单独长时间切页、滚动和刷新尚未复测。",
       "evidence": [
+        ".hvigor/outputs/koma-448-delta/201-results.json",
+        ".hvigor/outputs/koma-448-delta/201-watermark-comparison.png",
+        ".hvigor/outputs/koma-448-delta/201-webdav-apply.log",
+        ".hvigor/outputs/koma-448-delta/Koma-webdav-delta-apply.hap",
         ".hvigor/outputs/koma-448-governance/201-reading-comparison.json",
         ".hvigor/outputs/koma-448-governance/201-final-reading-comparison.png",
         ".hvigor/outputs/koma-448-governance/201-final-thermal.log",
@@ -16384,6 +16388,33 @@
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/14-final-solo-search/solo.png",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png",
         "external source CI run #47537661604"
+      ]
+    },
+    {
+      "id": "koma-thermal-webdav-local-delta-201-20261206",
+      "at": "2026-12-06T01:24:19+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 翻页时 WebDAV 本机状态改为写变更，冷启动仍可续读",
+      "detail": "中间版本仍因重复业务键的阅读基线和大批待应用记录回退到 920 万至 1830 万字符的完整检查点。为基线保留每个键下的各条记录和顺序，待应用值在与恢复意图中的事实完全一致时使用该事实索引。最终包第 30 话做六次翻页动作，HiTrace 记录 17 条增量共 391793 字符，单次 113 至 62772 字符，无检查点重写。冷启动从书架恢复到相同第 6/32 页。增量准备仍含差异计算、分段让出线程和写盘，墙钟耗时最高约 2.4 秒。首次升级、日志回收和超预算时仍可做完整检查点。250 项同步回归通过。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/201-results.json",
+        ".hvigor/outputs/koma-448-delta/201-webdav-apply.log",
+        ".hvigor/outputs/koma-448-delta/full-suite-final.log",
+        ".hvigor/outputs/koma-448-delta/Koma-webdav-delta-apply.hap"
+      ]
+    },
+    {
+      "id": "koma-thermal-watermark-v6-pair-201-20261206",
+      "at": "2026-12-06T01:00:00+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 实装水印 v5 与 v6，以同一跨章路径各翻 111 次",
+      "detail": "《海怪獄卒》第 12 话第 1 页进入，预跑 6 次后采样，四个检查点均保留正文与相同页位，末点为后续章节第 3/31 页。HiTrace 确认执行 v5 与 v6；同位置的两个重处理样本由 286、294 ms 降至 231、231 ms。Koma CPU 中位数 0.200→0.124 逻辑核，累计 CPU 357→231 核秒。51 对低流量采样中的 CPU 中位数 0.177→0.098 逻辑核。后壳峰值 38.8→39.0°C，末 5 分钟中位数 38.4→38.6°C，整机功耗估算中位数均约 1.82 W。两组起温与接收流量不同，整机测量未证明水印新版可降低长读发热。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/201-results.json",
+        ".hvigor/outputs/koma-448-delta/201-watermark-comparison.png",
+        ".hvigor/outputs/koma-448-delta/201-watermark-ab.log"
       ]
     },
     {

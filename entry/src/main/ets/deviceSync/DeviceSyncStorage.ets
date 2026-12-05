@@ -9,6 +9,7 @@ import { canonicalSyncDirectory, SyncConnectionDraft } from './DeviceSyncWebDav'
 import { syncUtf8 } from './DeviceSyncWire'
 import { DeviceSyncSliceBudget, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncReadingActionCapture, SyncReadingCapture } from './DeviceSyncSignals'
+import { applySyncStateDelta, createSyncStateDelta, SyncStateDelta } from './DeviceSyncStateDelta'
 
 export interface SyncLocalValue {
   key: string
@@ -233,59 +234,115 @@ function readingDelta(before: SyncLocalDocument, after: SyncLocalDocument): Sync
 }
 
 const SYNC_STATE_BATCH_ROWS = 64
+// Replaying records is bounded independently of the size of the original library.
+const SYNC_STATE_JOURNAL_RECORDS = 64
+const SYNC_STATE_JOURNAL_CHARS = 2 * 1024 * 1024
+const SYNC_STATE_DELTA_CHARS = 256 * 1024
+
+interface SyncStateCheckpoint extends SyncLocalDocument {
+  journalGeneration?: string
+}
+
+interface SyncStateJournalRecord {
+  generation: string
+  sequence: number
+  change: SyncStateDelta
+}
+
+interface SyncStateJournalPosition {
+  generation: string
+  sequence: number
+  chars: number
+}
+
+interface SyncStateWrite {
+  base?: SyncLocalDocument
+  target?: string
+  cursor?: SyncStateJournalPosition
+}
+
+class SyncStateDeltaBudgetExceeded extends Error {}
+
 const SYNC_STATE_RECORD_FIELDS = new Set<string>(['active', 'intent', 'connection'])
 const SYNC_STATE_RECORD_LISTS = new Set<string>([
   'groups', 'archives', 'archivedIntents', 'replanIntents', 'stagedRecovery', 'staged', 'applies',
 ])
+const SYNC_DELTA_TRACE_FIELDS = new Set<string>([
+  'active', 'intent', 'connection', 'groups', 'staged', 'facts', 'baseline', 'pending',
+  'archives', 'archivedIntents', 'replanIntents', 'stagedRecovery', 'applies',
+])
+const SYNC_DELTA_TRACE_ARRAYS = new Set<string>(['changed', 'value', 'order', 'positions', 'removed'])
 
 /** Keep the ordinary JSON document and its property/row order. Split only its
  * known containers so facts and retained intents cannot block one UI turn. */
 class SyncStateJson {
   readonly parts: string[] = []
   private readonly budget: DeviceSyncSliceBudget
+  private readonly limit?: number
+  private chars: number = 0
+  limitField: string = 'metadata'
 
-  constructor(budget: DeviceSyncSliceBudget) {
+  constructor(budget: DeviceSyncSliceBudget, limit?: number) {
     this.budget = budget
+    this.limit = limit
   }
 
-  async writeRecord(record: Object): Promise<void> {
+  append(...parts: string[]): void {
+    for (const part of parts) {
+      this.chars += part.length
+      if (this.limit !== undefined && this.chars > this.limit) throw new SyncStateDeltaBudgetExceeded()
+      this.parts.push(part)
+    }
+  }
+
+  async writeRecord(record: Object, owner: string = 'metadata'): Promise<void> {
     const fields = record as Record<string, Object | undefined>
-    this.parts.push('{')
+    this.append('{')
     let separator = ''
     for (const name of Object.keys(fields)) {
       const value = fields[name]
       if (value === undefined) continue
+      this.limitField = this.limit !== undefined && SYNC_DELTA_TRACE_FIELDS.has(name) ? name : owner
+      if (this.limit !== undefined && Array.isArray(value) && SYNC_DELTA_TRACE_ARRAYS.has(name)) {
+        this.limitField += '.' + name
+      }
       const pause = this.budget.yieldIfNeeded()
       if (pause !== undefined) await pause
-      this.parts.push(separator, JSON.stringify(name), ':')
+      this.append(separator, JSON.stringify(name), ':')
       separator = ','
       if (Array.isArray(value)) {
-        await this.writeArray(value, SYNC_STATE_RECORD_LISTS.has(name))
-      } else if (value !== null && typeof value === 'object' && SYNC_STATE_RECORD_FIELDS.has(name)) {
-        await this.writeRecord(value)
+        const rows = value as Object[]
+        await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) ||
+          (this.limit !== undefined && rows[0] !== null && typeof rows[0] === 'object'), this.limitField)
+      } else if (value !== null && typeof value === 'object' && (this.limit !== undefined || SYNC_STATE_RECORD_FIELDS.has(name))) {
+        await this.writeRecord(value, this.limitField)
       } else {
-        this.parts.push(JSON.stringify(value))
+        if (this.limit !== undefined && typeof value === 'string' && value.length > this.limit) {
+          throw new SyncStateDeltaBudgetExceeded()
+        }
+        this.append(JSON.stringify(value))
       }
     }
-    this.parts.push('}')
+    this.append('}')
   }
 
-  private async writeArray(rows: Object[], nested: boolean): Promise<void> {
-    this.parts.push('[')
+  private async writeArray(rows: Object[], nested: boolean, owner: string): Promise<void> {
+    this.append('[')
     const step = nested ? 1 : SYNC_STATE_BATCH_ROWS
     for (let start = 0; start < rows.length; start += step) {
+      this.limitField = owner
       const pause = this.budget.yieldIfNeeded()
       if (pause !== undefined) await pause
-      if (start > 0) this.parts.push(',')
+      if (start > 0) this.append(',')
       const item = rows[start]
       if (nested && item !== null && typeof item === 'object' && !Array.isArray(item)) {
-        await this.writeRecord(item)
+        await this.writeRecord(item, owner)
       } else {
         const part = JSON.stringify(rows.slice(start, start + step))
-        this.parts.push(part.slice(1, -1))
+        this.append(part.slice(1, -1))
       }
     }
-    this.parts.push(']')
+    this.append(']')
   }
 }
 
@@ -339,12 +396,16 @@ function stageReadingDelta(path: string, basePath: string, delta: SyncStorageRea
 
 export class DeviceSyncStorage {
   private readonly path: string
+  private readonly incremental: boolean
   private current?: SyncLocalDocument
+  private durable?: SyncLocalDocument
+  private cursor?: SyncStateJournalPosition
   private backgroundWrite: Promise<void> = Promise.resolve()
   private receiptPreparing = false
 
   constructor(filesDir: string, cloud: boolean = false) {
     this.path = filesDir + (cloud ? '/huawei-sync-state.v1.json' : '/device-sync-state.v1.json')
+    this.incremental = !cloud
   }
 
   load(): SyncLocalDocument {
@@ -354,13 +415,53 @@ export class DeviceSyncStorage {
       this.current = created
       return created
     }
-    const loaded = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncLocalDocument
+    const started = syncMetricUptime()
+    const checkpoint = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncStateCheckpoint
+    let loaded: SyncLocalDocument = checkpoint
+    if (this.incremental && checkpoint?.journalGeneration !== undefined) {
+      loaded = this.replay(checkpoint)
+    }
     if (!loaded || loaded.schema !== 1 || !isSyncReplica(loaded.replica) ||
       !Number.isSafeInteger(loaded.counter) || loaded.counter < 0 || !Array.isArray(loaded.probes) ||
       (loaded.syncContents !== undefined && !Array.isArray(loaded.syncContents))) {
       throw new Error('sync_local_state_invalid')
     }
+    this.durable = loaded
     this.current = loaded
+    if (this.incremental) hiTraceMeter.traceByValue('KomaDeviceSyncStateLoadMs', syncMetricUptime() - started)
+    return loaded
+  }
+
+  private journalPath(sequence: number): string {
+    return this.path + '.delta-' + sequence
+  }
+
+  private replay(checkpoint: SyncStateCheckpoint): SyncLocalDocument {
+    const started = syncMetricUptime()
+    const generation = checkpoint.journalGeneration ?? ''
+    if (!isSyncReplica(generation)) throw new Error('sync_local_state_invalid')
+    checkpoint.journalGeneration = undefined
+    let loaded: SyncLocalDocument = checkpoint
+    let sequence = 0
+    let chars = 0
+    while (sequence < SYNC_STATE_JOURNAL_RECORDS) {
+      const path = this.journalPath(sequence + 1)
+      if (!fs.accessSync(path)) break
+      const raw = fs.readTextSync(path, { encoding: 'utf-8' })
+      const record = JSON.parse(raw) as SyncStateJournalRecord
+      // Checkpoint replacement commits the new generation by itself. Older
+      // slots left by a crash must never replay over it.
+      if (record.generation !== generation) break
+      chars += raw.length
+      if (record.sequence !== sequence + 1 || chars > SYNC_STATE_JOURNAL_CHARS || record.change === undefined) {
+        throw new Error('sync_local_state_invalid')
+      }
+      loaded = applySyncStateDelta(loaded, record.change)
+      sequence++
+    }
+    this.cursor = { generation, sequence, chars }
+    hiTraceMeter.traceByValue('KomaDeviceSyncStateReplayMs', syncMetricUptime() - started)
+    hiTraceMeter.traceByValue('KomaDeviceSyncStateReplayRecords', sequence)
     return loaded
   }
 
@@ -370,8 +471,8 @@ export class DeviceSyncStorage {
     this.save(state)
   }
 
-  /** Publish lightweight control/sync state updates immediately in memory while
-   * deferring full-document JSON encoding and atomic disk replacement off the UI thread. */
+  /** Make control updates visible immediately, then persist from the latest
+   * durable state so an intervening receipt includes any queued changes. */
   updateDeferred(change: (state: SyncLocalDocument) => void): void {
     const state = this.copy(this.load())
     change(state)
@@ -384,9 +485,9 @@ export class DeviceSyncStorage {
     if (this.current !== target) return
     const stagedPath = this.path + '.background'
     try {
-      if (!(await this.stageDocument(stagedPath, target, target, (): void => {}))) return
-      if (this.current !== target) return
-      fs.renameSync(stagedPath, this.path)
+      const prepared = await this.stageWrite(stagedPath, target, target, (): void => {})
+      if (prepared === undefined || this.current !== target || this.durable !== prepared.base) return
+      this.publishWrite(stagedPath, prepared, target)
     } finally {
       await this.discardStage(stagedPath)
     }
@@ -416,10 +517,11 @@ export class DeviceSyncStorage {
       const original = this.load()
       const next = this.copy(original)
       change(next)
-      if (!(await this.stageDocument(path, original, next, guard))) throw new Error('sync_local_changed')
+      const prepared = await this.stageWrite(path, original, next, guard)
+      if (prepared === undefined) throw new Error('sync_local_changed')
       const check = (): void => {
         guard()
-        if (!open || published || this.current !== original) throw new Error('sync_local_changed')
+        if (!open || published || this.current !== original || this.durable !== prepared.base) throw new Error('sync_local_changed')
       }
       hiTraceMeter.traceByValue('KomaDeviceSyncReceiptPrepareMs', syncMetricUptime() - started)
       const receipt: SyncPreparedReceipt = {
@@ -427,8 +529,7 @@ export class DeviceSyncStorage {
         publish: (): void => {
           const commitStarted = syncMetricUptime()
           check()
-          fs.renameSync(path, this.path)
-          this.current = next
+          this.publishWrite(path, prepared, next)
           published = true
           hiTraceMeter.traceByValue('KomaDeviceSyncReceiptSaveMs', syncMetricUptime() - commitStarted)
         },
@@ -440,7 +541,7 @@ export class DeviceSyncStorage {
     }
   }
 
-  /** Stage a complete file off the UI thread. Only the current state may replace the durable cursor. */
+  /** Stage a durable update. Only the same live and durable bases may publish it. */
   updateInBackground(change: (state: SyncLocalDocument) => boolean | Promise<boolean>, guard: () => void,
     readingReceipt: boolean = false): Promise<void> {
     const write = this.backgroundWrite.then((): Promise<void> => this.stageUpdate(change, guard, readingReceipt))
@@ -466,20 +567,22 @@ export class DeviceSyncStorage {
           if (this.current !== original) continue
           if (!changed) return
         }
-        const delta = readingReceipt ? readingDelta(original, next) : undefined
-        let prepared = false
+        const base = this.durable
+        const delta = !this.incremental && readingReceipt ? readingDelta(original, next) : undefined
+        let prepared: SyncStateWrite | undefined
         if (delta !== undefined) {
-          prepared = await taskpool.execute(stageReadingDelta, stagedPath, this.path, delta) === true
+          if (await taskpool.execute(stageReadingDelta, stagedPath, this.path, delta) === true) {
+            prepared = { base, target: this.path }
+          }
           guard()
-          if (this.current !== original) continue
+          if (this.current !== original || this.durable !== base) continue
         }
-        if (!prepared && !(await this.stageDocument(stagedPath, original, next, guard))) continue
+        if (prepared === undefined) prepared = await this.stageWrite(stagedPath, original, next, guard)
         guard()
-        if (this.current !== original) continue
+        if (prepared === undefined || this.current !== original || this.durable !== prepared.base) continue
         // A synchronous rename is the short commit boundary. A normal local
         // write can win while staging but cannot interleave with this switch.
-        fs.renameSync(stagedPath, this.path)
-        this.current = next
+        this.publishWrite(stagedPath, prepared, next)
         return
       }
       throw new Error('sync_local_changed')
@@ -488,11 +591,59 @@ export class DeviceSyncStorage {
     }
   }
 
+  private async stageWrite(path: string, original: SyncLocalDocument, next: SyncLocalDocument,
+    guard: () => void): Promise<SyncStateWrite | undefined> {
+    const base = this.durable
+    const cursor = this.cursor
+    if (this.incremental && base !== undefined && cursor !== undefined && cursor.sequence < SYNC_STATE_JOURNAL_RECORDS) {
+      const budget = new DeviceSyncSliceBudget(guard)
+      const change = await createSyncStateDelta(base, next, budget)
+      guard()
+      if (this.current !== original || this.durable !== base) return undefined
+      if (change === undefined) return { base, cursor }
+      const sequence = cursor.sequence + 1
+      const record: SyncStateJournalRecord = { generation: cursor.generation, sequence, change }
+      const limit = Math.min(SYNC_STATE_DELTA_CHARS, SYNC_STATE_JOURNAL_CHARS - cursor.chars)
+      const body = new SyncStateJson(budget, limit)
+      try {
+        await body.writeRecord(record)
+        guard()
+        if (this.current !== original || this.durable !== base) return undefined
+        const deltaChars = body.parts.reduce((count: number, part: string): number => count + part.length, 0)
+        await this.writeStaged(path, body.parts)
+        guard()
+        if (this.current !== original || this.durable !== base) return undefined
+        hiTraceMeter.traceByValue('KomaDeviceSyncStateDeltaChars', deltaChars)
+        hiTraceMeter.traceByValue('KomaDeviceSyncStateDeltaMs', syncMetricUptime() - budget.started)
+        return { base, target: this.journalPath(sequence), cursor: { generation: cursor.generation, sequence, chars: cursor.chars + deltaChars } }
+      } catch (error) {
+        if (!(error instanceof SyncStateDeltaBudgetExceeded)) throw error as Error
+        hiTraceMeter.traceByValue('KomaDeviceSyncStateDeltaLimit:' + body.limitField, limit)
+      }
+    }
+    const reset = this.incremental ? this.newCheckpointPosition() : undefined
+    if (reset !== undefined && cursor === undefined) hiTraceMeter.traceByValue('KomaDeviceSyncStateCheckpointInitial', 1)
+    if (!(await this.stageDocument(path, original, next, guard, reset?.generation)) || this.durable !== base) return undefined
+    return { base, target: this.path, cursor: reset }
+  }
+
+  private newCheckpointPosition(): SyncStateJournalPosition {
+    return { generation: util.generateRandomUUID(), sequence: 0, chars: 0 }
+  }
+
+  private publishWrite(path: string, prepared: SyncStateWrite, next: SyncLocalDocument): void {
+    if (prepared.target !== undefined) fs.renameSync(path, prepared.target)
+    this.cursor = prepared.cursor
+    this.durable = next
+    this.current = next
+  }
+
   private async stageDocument(path: string, original: SyncLocalDocument, next: SyncLocalDocument,
-    guard: () => void): Promise<boolean> {
+    guard: () => void, generation?: string): Promise<boolean> {
     const budget = new DeviceSyncSliceBudget(guard)
     const body = new SyncStateJson(budget)
     await body.writeRecord(next)
+    if (generation !== undefined) body.parts.splice(body.parts.length - 1, 0, ',"journalGeneration":', JSON.stringify(generation))
     guard()
     if (this.current !== original) return false
     hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeChars',
@@ -500,10 +651,14 @@ export class DeviceSyncStorage {
     hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeSliceMs', budget.peak())
     if (budget.motionYields > 0) hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeMotionYields', budget.motionYields)
     hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeMs', syncMetricUptime() - budget.started)
-    const error = await taskpool.execute(stageSyncState, path, body.parts) as string
-    if (error.length > 0) throw new Error(error)
+    await this.writeStaged(path, body.parts)
     guard()
     return this.current === original
+  }
+
+  private async writeStaged(path: string, parts: string[]): Promise<void> {
+    const error = await taskpool.execute(stageSyncState, path, parts) as string
+    if (error.length > 0) throw new Error(error)
   }
 
   private async discardStage(path: string): Promise<void> {
@@ -532,7 +687,13 @@ export class DeviceSyncStorage {
   }
 
   save(value: SyncLocalDocument): void {
-    writeAppTextFile(this.path, JSON.stringify(value))
+    const cursor = this.incremental ? this.newCheckpointPosition() : undefined
+    const body = JSON.stringify(value)
+    writeAppTextFile(this.path, cursor === undefined ? body :
+      body.slice(0, -1) + ',"journalGeneration":' + JSON.stringify(cursor.generation) + '}')
+    if (cursor !== undefined) hiTraceMeter.traceByValue('KomaDeviceSyncStateCheckpointChars', body.length)
+    this.cursor = cursor
+    this.durable = value
     this.current = value
   }
 }
