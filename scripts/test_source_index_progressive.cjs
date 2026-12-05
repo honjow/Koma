@@ -1511,7 +1511,9 @@ test('language aliases group together, explicit empty selections show none, and 
   assert.equal(presentation.sourceMatchesCatalogFilters('zh_CN',false,'safe',{languages:['zh-Hans'],rating:'safe'}),true)
   assert.equal(presentation.sourceMatchesCatalogFilters('en',false,'safe',{languages:[],rating:'all'}),false)
   assert.equal(presentation.sourceMatchesCatalogFilters('en',false,undefined,{rating:'safe'}),false)
-  assert.equal(presentation.sourceMatchesCatalogFilters('en',true,undefined,{rating:'adult'}),true)
+  assert.equal(presentation.sourceMatchesCatalogFilters('en',true,undefined,{rating:'all'}),false)
+  assert.equal(presentation.sourceMatchesCatalogFilters('en',false,'18+',{rating:'all'}),false)
+  assert.equal(presentation.sourceMatchesCatalogFilters('en',true,undefined,{rating:'adult',showAdult:true}),true)
 })
 
 test('filter selections compose during slow writes, persist across cold reads and roll back failed storage', async () => {

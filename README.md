@@ -8,8 +8,8 @@
 ## 开始阅读
 
 - **本地漫画**可从书架导入。支持 CBZ / ZIP、CBR / RAR、CB7 / 7z、CBT / TAR、图片型 EPUB 和图片文件夹。ZIP 和 CBZ 可直接从压缩包按页读取。
-- **私有书库**可在设置中连接，支持 Komga、Kavita、OPDS 和 WebDAV。可用内容和访问权限由服务器决定。
-- **在线漫画**可通过用户自行添加的兼容书源浏览、阅读、加入书架或下载章节。Koma 新装时没有默认书源订阅。
+- **私有书库**可从「浏览」页连接，支持 Komga、Kavita、OPDS 和 WebDAV。可用内容和访问权限由服务器决定。
+- **在线漫画**可切换到「浏览」页的「书源」分段，使用自行添加的兼容书源浏览、阅读、加入书架或下载章节。Koma 新装时没有默认书源订阅。
 
 ## 主要功能
 
@@ -34,8 +34,8 @@
 | 书架 | 漫画详情 | 阅读器 |
 | :---: | :---: | :---: |
 | ![书架](docs/screenshots/library.png) | ![漫画详情](docs/screenshots/manga-detail.png) | ![阅读器](docs/screenshots/reader.png) |
-| **浏览** | **书源管理** | **设置** |
-| ![浏览](docs/screenshots/browse.png) | ![书源管理](docs/screenshots/source-manager.png) | ![设置](docs/screenshots/settings.png) |
+| **浏览** | **阅读设置** | **设置** |
+| ![浏览](docs/screenshots/browse.png) | ![阅读设置](docs/screenshots/reader-settings.png) | ![设置](docs/screenshots/settings.png) |
 
 <details>
 <summary>深色模式</summary>
@@ -43,8 +43,8 @@
 | 书架 | 漫画详情 | 阅读器 |
 | :---: | :---: | :---: |
 | ![深色书架](docs/screenshots/dark/library.png) | ![深色漫画详情](docs/screenshots/dark/manga-detail.png) | ![深色阅读器](docs/screenshots/dark/reader.png) |
-| **浏览** | **书源管理** | **设置** |
-| ![深色浏览](docs/screenshots/dark/browse.png) | ![深色书源管理](docs/screenshots/dark/source-manager.png) | ![深色设置](docs/screenshots/dark/settings.png) |
+| **浏览** | **阅读设置** | **设置** |
+| ![深色浏览](docs/screenshots/dark/browse.png) | ![深色阅读设置](docs/screenshots/dark/reader-settings.png) | ![深色设置](docs/screenshots/dark/settings.png) |
 
 </details>
 

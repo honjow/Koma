@@ -250,9 +250,13 @@ async function historyScope() {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
   } }).outputText
   const installedIds = ['ordinary', 'first-pin', 'empty-pin', 'second-pin']
+  const adultSource = { sourceId: 'adult-source', displayName: 'adult-source', contentRating: '18+' }
+  const catalogFilters = { showAdult: false }
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
-    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () =>
-      installedIds.map(sourceId => ({ sourceId, displayName: sourceId })) },
+    appSourceCatalogFilters: catalogFilters, sourceCatalogRating: load('SourceCatalogPresentation').sourceCatalogRating,
+    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => [
+      ...installedIds.map(sourceId => ({ sourceId, displayName: sourceId })), adultSource,
+    ] },
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,
     DiagnosticLogger: { info() {}, error() {}, begin: () => ({ finish() {}, fail() {} }) },
     safeSearchDiagnostic: error => ({ code: 'timeout', userText: error.message }),
@@ -320,6 +324,9 @@ async function historyScope() {
   await subject.search('alpha', 'source', undefined, undefined, ['ordinary', 'first-pin'], undefined, undefined,
     DEFAULT_SEARCH_MATCH_MODE, pins)
   assert.deepEqual(calls, ['ordinary', 'first-pin'])
+  assert.deepEqual(sourceOrder(subject.pendingSections('source', ['adult-source'])), ['adult-source'])
+  catalogFilters.showAdult = true
+  assert.deepEqual(sourceOrder(subject.pendingSections('source', undefined, pins)), [...sorted, 'adult-source'])
   console.log('PASS: prioritized parallel results, results-only display, pinned scope and explicit migration order')
 
   const folder = name => ({ href: '/' + name, isCollection: true })

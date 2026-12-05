@@ -2336,6 +2336,22 @@
       "value": "ピン留めされたソースを保存できませんでした"
     },
     {
+      "name": "source_catalog_show_adult",
+      "value": "18+ のソースを表示"
+    },
+    {
+      "name": "browse_private_add_heading",
+      "value": "プライベートライブラリを追加"
+    },
+    {
+      "name": "browse_private_setup_title",
+      "value": "自分のライブラリに接続"
+    },
+    {
+      "name": "browse_private_setup_detail",
+      "value": "自分の漫画サーバーやリモートフォルダーに接続して、Koma で閲覧できます。"
+    },
+    {
       "name": "browse_private_sources_heading",
       "value": "プライベートライブラリ"
     },

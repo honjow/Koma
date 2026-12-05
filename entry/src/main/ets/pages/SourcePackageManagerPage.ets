@@ -13,7 +13,7 @@ import { connectSourcePackageBatch, SourcePackageBatchAction, SourcePackageBatch
   SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { ImagePluginsPage } from './ImagePluginsPage'
-import { groupSourcesByLanguage, SourceCatalogFilters, sourceCatalogLanguage, SourceLanguageGroup,
+import { groupSourcesByLanguage, sourceCatalogLanguage, SourceLanguageGroup,
   sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { SourcePackageManagerCache, appSourcePackageManagerCache, SourcePackageUpdateStatus, SourcePackageUpdateCandidate, SourcePackageUpdateState } from '../viewmodel/SourcePackageManagerCache'
@@ -919,7 +919,7 @@ export struct SourcePackageManagerPage {
   }
 
   private packageListGroups(): SourcePackageListGroups {
-    const filters: SourceCatalogFilters = { languages: this.catalogFilters.languages, rating: this.catalogFilters.rating }
+    const filters = this.catalogFilters.filters
     const matches = (entry: SourceIndexEntry): boolean => sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters)
     const locale = this.languageState.effectiveLocale
     const query = this.chrome.search.query.trim()
@@ -950,7 +950,7 @@ export struct SourcePackageManagerPage {
   // The unvisited Available tab does not project or mount its rows.
   @Computed
   private get availableLanguageGroups(): SourceLanguageGroup<SourceIndexEntry>[] {
-    const filters: SourceCatalogFilters = { languages: this.catalogFilters.languages, rating: this.catalogFilters.rating }
+    const filters = this.catalogFilters.filters
     const query = this.chrome.section === 'available' ? this.chrome.search.query.trim() : ''
     const locale = this.languageState.effectiveLocale
     const entries = this.missingIndexEntries().filter((entry: SourceIndexEntry): boolean =>
@@ -3492,7 +3492,8 @@ export struct SourcePackageManagerPage {
       } else if (this.chrome.section === (available ? 'available' : 'sources') && this.chrome.search.query.trim().length > 0) {
         KomaEmptyState({ icon: $r('sys.symbol.magnifyingglass'), title: t('source_catalog_search_no_matches'),
           message: t('source_catalog_search_hint'), showAction: false })
-      } else if (this.catalogFilters.active && (available ? this.missingIndexPackages.length > 0 : this.packages.length > 0)) {
+      } else if ((this.catalogFilters.active || !this.catalogFilters.showAdult) &&
+        (available ? this.missingIndexPackages.length > 0 : this.packages.length > 0)) {
         KomaEmptyState({ icon: $r('sys.symbol.funnel'), title: t('source_catalog_no_matches'),
           message: t('source_catalog_no_matches_hint'), showAction: false })
       } else if (available) {

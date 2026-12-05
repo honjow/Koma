@@ -5,7 +5,8 @@ import { PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { SourceCatalogListData, SourceCatalogListRow } from '../model/SourceCatalogListData'
-import { groupSourcesByLanguage, SourceCatalogFilters, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
+import { groupSourcesByLanguage, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
+import { BrowseRootSection } from '../state/SourceBrowseState'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { appSourceHealthBatch, catalogHealthCheckOrder } from '../model/SourceHealthCheck'
@@ -15,6 +16,7 @@ import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/So
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SourceListItem } from '../components/SourceListItem'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
+import { KomaSegmentedControl } from '../components/ui/KomaSegmentedControl'
 import { GroupedListRowSurface, GroupedListSection, SectionHeader } from '../components/ui/GroupedListSection'
 import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
 import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
@@ -40,7 +42,7 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'webdav' | 'opds'
+export type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'webdav' | 'opds'
 
 // Each virtual row can contain two cards. Refill the wider buffer while
 // idle; during an active fling only prepare the next row on either side.
@@ -52,6 +54,7 @@ interface PrivateBrowseSourceEntry {
   badge: ResourceStr
   detail: ResourceStr
   color: ResourceColor
+  configured: boolean
 }
 
 interface BrowseLanguageRow {
@@ -69,6 +72,8 @@ interface BrowseLanguageRow {
 @ComponentV2
 export struct BrowsePage {
   @Param chrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
+  @Param rootSection: BrowseRootSection = 'libraries'
+  @Event onSelectRootSection: (section: BrowseRootSection) => void = (_section: BrowseRootSection) => {}
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private languageMotion: ListDisclosureMotion = new ListDisclosureMotion()
   @Local private filtersShown: boolean = false
@@ -97,7 +102,7 @@ export struct BrowsePage {
   }
 
   private privateSourceSignature(entry: PrivateBrowseSourceEntry): string[] {
-    return [entry.key, entry.title, String(entry.detail), String(entry.badge)]
+    return [entry.key, entry.title, String(entry.detail), String(entry.badge), String(entry.configured)]
   }
 
   @Monitor('chrome.requestId')
@@ -178,9 +183,9 @@ export struct BrowsePage {
 
   @Computed
   private get languageRows(): BrowseLanguageRow[] {
+    if (this.rootSection !== 'sources') return []
     const rows: BrowseLanguageRow[] = []
-    const hasLeadingSection = this.recentRuntimeSources.length > 0 || this.pinnedRuntimeSources.length > 0 ||
-      this.configuredPrivateSourceEntries.length > 0
+    const hasLeadingSection = this.recentRuntimeSources.length > 0 || this.pinnedRuntimeSources.length > 0
     Object.keys(this.sourcesByLanguage).forEach((language: string): void => {
       const sources = this.sourcesByLanguage[language]
       const visibleCount = this.languageMotion.rowLimit(language,
@@ -250,6 +255,7 @@ export struct BrowsePage {
   @Event onOpenKavitaBrowse: () => void = () => {}
   @Event onOpenOpdsBrowse: () => void = () => {}
   @Event onOpenWebDavBrowse: () => void = () => {}
+  @Event onConfigurePrivateSource: (key: PrivateBrowseSourceKey) => void = (_key: PrivateBrowseSourceKey) => {}
 
   private openSource(source: SourceRuntimeRegistryInstalledSourceSummary): void {
     RouterHelper.pushSourceBrowse({ source: source })
@@ -276,46 +282,42 @@ export struct BrowsePage {
   }
 
   @Computed
-  private get configuredPrivateSourceEntries(): PrivateBrowseSourceEntry[] {
-    const entries: PrivateBrowseSourceEntry[] = []
-    if (this.komgaConfigured) {
-      entries.push({
+  private get privateSourceEntries(): PrivateBrowseSourceEntry[] {
+    const entries: PrivateBrowseSourceEntry[] = [
+      {
         key: 'komga',
         title: s('route_komga_title'),
         badge: s('browse_komga_tag'),
         detail: s('browse_komga_detail'),
         color: ThemeConstants.SOURCE_KOMGA_COLOR,
-      })
-    }
-    if (this.kavitaConfigured) {
-      entries.push({
+        configured: this.komgaConfigured,
+      },
+      {
         key: 'kavita',
         title: s('route_kavita_title'),
         badge: s('browse_kavita_tag'),
         detail: s('browse_kavita_detail'),
         color: ThemeConstants.SOURCE_KAVITA_COLOR,
-      })
-    }
-    if (this.webDavConfigured) {
-      entries.push({
+        configured: this.kavitaConfigured,
+      },
+      {
         key: 'webdav',
         title: s('route_webdav_title'),
         badge: s('browse_webdav_tag'),
         detail: s('browse_webdav_detail'),
         color: ThemeConstants.SOURCE_WEBDAV_COLOR,
-      })
-    }
-    if (this.opdsConfigured) {
-      entries.push({
+        configured: this.webDavConfigured,
+      },
+      {
         key: 'opds',
         title: s('route_opds_title'),
         badge: s('browse_opds_tag'),
         detail: s('browse_opds_detail'),
         color: ThemeConstants.SOURCE_OPDS_COLOR,
-      })
-    }
-    return entries.filter((entry: PrivateBrowseSourceEntry): boolean =>
-      sourceMatchesCatalogSearch(this.chrome.search.query, entry.title, entry.title, undefined, entry.key))
+        configured: this.opdsConfigured,
+      },
+    ]
+    return entries
   }
 
   private openPrivateSource(key: PrivateBrowseSourceKey): void {
@@ -339,7 +341,7 @@ export struct BrowsePage {
   @Computed
   private get enabledRuntimeSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
     const locale = this.languageState.effectiveLocale
-    const filters: SourceCatalogFilters = { languages: this.catalogFilters.languages, rating: this.catalogFilters.rating }
+    const filters = this.catalogFilters.filters
     const sources = this.installedSources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled &&
       sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
     // A package update also invalidates this retained Browse projection. Resolve
@@ -363,9 +365,11 @@ export struct BrowsePage {
     KomaEmptyState({
       icon: $r('sys.symbol.compass'),
       title: s(this.chrome.search.query.trim().length > 0 ? 'source_catalog_search_no_matches' :
-        this.catalogFilters.active ? 'source_catalog_no_matches' : 'browse_empty_title'),
+        this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled) ?
+          'source_catalog_no_matches' : 'browse_empty_title'),
       message: s(this.chrome.search.query.trim().length > 0 ? 'source_catalog_search_hint' :
-        this.catalogFilters.active ? 'source_catalog_no_matches_hint' : 'browse_empty_message'),
+        this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled) ?
+          'source_catalog_no_matches_hint' : 'browse_empty_message'),
       showAction: false,
     })
   }
@@ -379,20 +383,33 @@ export struct BrowsePage {
       accentColor: entry.color,
       showSearchButton: false,
       onActivate: () => {
-        this.openPrivateSource(entry.key)
+        if (entry.configured) this.openPrivateSource(entry.key)
+        else this.onConfigurePrivateSource(entry.key)
       },
     })
   }
 
   @Builder
-  private PrivateSourceListItems() {
+  private PrivateSourceListItems(configured: boolean) {
     ListItem() {
-      GroupedListSection({ title: s('browse_private_sources_heading') }) {
-        this.PrivateSourceRows()
+      GroupedListSection({ title: s(configured ? 'browse_private_sources_heading' : 'browse_private_add_heading') }) {
+        this.PrivateSourceRows(configured)
       }
     }
-    .padding({ top: this.recentRuntimeSources.length > 0 || this.pinnedRuntimeSources.length > 0 ?
-      ThemeConstants.SPACE_SM : 0 })
+    .padding({ top: this.privateRowGroups.length > 0 && !configured ? ThemeConstants.SPACE_SM : 0 })
+  }
+
+  @Builder
+  private PrivateLibraryListItems() {
+    if (this.privateRowGroups.length === 0) {
+      ListItem() {
+        KomaEmptyState({ icon: $r('sys.symbol.books_vertical_fill'), title: s('browse_private_setup_title'),
+          message: s('browse_private_setup_detail') })
+      }
+    } else {
+      this.PrivateSourceListItems(true)
+    }
+    if (this.addPrivateRowGroups.length > 0) this.PrivateSourceListItems(false)
   }
 
   @Builder
@@ -427,7 +444,12 @@ export struct BrowsePage {
 
   @Computed
   private get privateRowGroups(): PrivateBrowseSourceEntry[][] {
-    return this.pairRows(this.configuredPrivateSourceEntries)
+    return this.pairRows(this.privateSourceEntries.filter((entry: PrivateBrowseSourceEntry): boolean => entry.configured))
+  }
+
+  @Computed
+  private get addPrivateRowGroups(): PrivateBrowseSourceEntry[][] {
+    return this.pairRows(this.privateSourceEntries.filter((entry: PrivateBrowseSourceEntry): boolean => !entry.configured))
   }
 
   private pairRows<T>(items: T[]): T[][] {
@@ -476,8 +498,8 @@ export struct BrowsePage {
   }
 
   @Builder
-  private PrivateSourceRows() {
-    ForEach(this.privateRowGroups, (row: PrivateBrowseSourceEntry[], index: number) => {
+  private PrivateSourceRows(configured: boolean) {
+    ForEach(configured ? this.privateRowGroups : this.addPrivateRowGroups, (row: PrivateBrowseSourceEntry[], index: number) => {
       WidePairRow({
         twoColumns: this.usesWideSourceRows,
         singleDivider: row.length > 1,
@@ -488,7 +510,7 @@ export struct BrowsePage {
           if (row.length > 1) this.PrivateSourceRow(row[1])
         },
       })
-      if (index + 1 < this.privateRowGroups.length) {
+      if (index + 1 < (configured ? this.privateRowGroups.length : this.addPrivateRowGroups.length)) {
         WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
       }
     }, (row: PrivateBrowseSourceEntry[]) => this.pairRowKey(
@@ -609,9 +631,9 @@ export struct BrowsePage {
     this.availabilityEpoch += 1
   }
 
-  @Monitor('active')
+  @Monitor('active', 'rootNavigation.visible')
   private onActiveChanged(): void {
-    if (this.active) {
+    if (this.active && this.rootNavigation.visible) {
       void this.loadRemoteAvailability()
     }
   }
@@ -706,10 +728,20 @@ export struct BrowsePage {
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
       onRefresh: async () => {
-        await this.refreshSources()
+        if (this.rootSection === 'libraries') await this.loadRemoteAvailability(true)
+        else await this.refreshSources()
       },
     }) {
-      if (this.sourcesLoading) {
+      if (!this.chrome.searchExpanded) {
+        ListItem() {
+          KomaSegmentedControl({ labels: [s('browse_private_sources_heading'), s('settings_row_sources_title')],
+            selectedIndex: this.rootSection === 'libraries' ? 0 : 1,
+            select: (index: number): void => { this.onSelectRootSection(index === 0 ? 'libraries' : 'sources') } })
+        }
+      }
+      if (this.rootSection === 'libraries') {
+        this.PrivateLibraryListItems()
+      } else if (this.sourcesLoading) {
         ListItem() {
           Row() {
             LoadingProgress()
@@ -720,7 +752,7 @@ export struct BrowsePage {
           .width('100%')
           .justifyContent(FlexAlign.Center)
         }
-      } else if (this.enabledRuntimeSources.length === 0 && this.configuredPrivateSourceEntries.length === 0) {
+      } else if (this.enabledRuntimeSources.length === 0) {
         ListItem() {
           this.EmptySources()
         }
@@ -730,9 +762,6 @@ export struct BrowsePage {
         }
         if (this.pinnedRuntimeSources.length > 0) {
           this.PinnedSourceListItems()
-        }
-        if (this.configuredPrivateSourceEntries.length > 0) {
-          this.PrivateSourceListItems()
         }
         if (this.enabledRuntimeSources.length > 0) {
           this.RuntimeSourceListItems()

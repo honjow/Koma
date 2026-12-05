@@ -1,5 +1,7 @@
 import { taskpool } from '@kit.ArkTS'
 import { normalizeSearchText } from './CrossSearchText'
+import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
+import { sourceCatalogRating } from './SourceCatalogPresentation'
 import {
   DEFAULT_SEARCH_MATCH_MODE,
   searchTitleMatcher,
@@ -306,7 +308,11 @@ export class CrossSearchService {
 
   private selectedSourceSummaries(sourceIds: string[] | undefined, pinnedIds: string[],
     pinnedOnly: boolean): SourceRuntimeRegistryInstalledSourceSummary[] {
-    const installed = appSourceRuntimeRegistry.listInstalledSourceSummaries()
+    const allInstalled = appSourceRuntimeRegistry.listInstalledSourceSummaries()
+    // Discovery follows the opt-in. Explicit source IDs still belong to migration or replay.
+    const installed = sourceIds === undefined && !appSourceCatalogFilters.showAdult ?
+      allInstalled.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+        sourceCatalogRating(source.nsfw, source.contentRating) !== 'adult') : allInstalled
     const priority = sourceIds ?? pinnedIds
     if (sourceIds === undefined && priority.length === 0 && !pinnedOnly) return installed
     const byId = new Map<string, SourceRuntimeRegistryInstalledSourceSummary>()
