@@ -76,6 +76,9 @@
     "model/AppearancePreferencesStore.ets": [
       "appearance.showResumeMiniBar"
     ],
+    "model/SourceBrowsePreferencesStore.ets": [
+      "sourceBrowse.rootSection"
+    ],
     "state/SourceCatalogFilterState.ets": [
       "browse.recentSourceIds",
       "catalog.collapsedLanguages"
