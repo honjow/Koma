@@ -1810,7 +1810,8 @@ function retainRequiredDecode(source: ReaderPageRenderSource, hint: SourceRequir
 }
 
 async function prepareSourcePagePresentation(source: ReaderPageRenderSource, originalPath: string,
-  context?: common.UIAbilityContext, presentation?: ReaderBannerPresentation, forceReload: boolean = false): Promise<string> {
+  context?: common.UIAbilityContext, presentation?: ReaderBannerPresentation, forceReload: boolean = false,
+  checkDemand?: () => void): Promise<string> {
   const sourceId = source.sourceRuntimeId?.trim() ?? ''
   let path = originalPath
   if (source.requiredImageDecode !== undefined && source.requiredImageDecodeResolved !== true) {
@@ -1833,6 +1834,7 @@ async function prepareSourcePagePresentation(source: ReaderPageRenderSource, ori
   if (source.skipBannerFilter || context === undefined || readerImageCacheStore === null) return path
   if (presentation === undefined) presentation = await readerBannerPresentation(source, context)
   if (presentation.policy === 'off') return path
+  checkDemand?.()
   let hint = source.imageProcessing
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   const fingerprint = entry === undefined ? '' : sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(sourceId))
@@ -1854,8 +1856,10 @@ async function prepareSourcePagePresentation(source: ReaderPageRenderSource, ori
     if (!sourceTextRequestCurrent(entry, fingerprint)) throw new Error('reader_source_page_processing_stale')
   }
   const plans = imageBannerPlans(presentation.snapshot, presentation.policy, hint)
+  checkDemand?.()
   const compatible = await ImageBannerService.prepare(path, plans, readerImageCacheStore)
   const plugins = imagePluginPlans(presentation.snapshot, presentation.policy, hint)
+  checkDemand?.()
   const prepared = await ImagePluginService.prepare(compatible, plugins, readerImageCacheStore,
     source.completeOfflineDownload === true && !forceReload)
   if (plans.length > 0 || plugins.length > 0) await maintainReaderImageCacheAfterWrite(prepared)
@@ -1867,7 +1871,7 @@ async function prepareSourcePagePresentation(source: ReaderPageRenderSource, ori
 export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
   forceReload: boolean = false, presentation?: ReaderBannerPresentation,
   onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress,
-  onFetch?: () => void): Promise<string> {
+  onFetch?: () => void, checkDemand?: () => void): Promise<string> {
   if (source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST) {
     return fetchAndCacheSourceRuntimeTextPage(source, forceReload)
   }
@@ -1891,7 +1895,7 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
         () => readComicZipPage(zipPage), source.uri, forceReload)
       await maintainReaderImageCacheAfterWrite(original)
     }
-    const prepared = await prepareSourcePagePresentation(source, original, context, presentation, forceReload)
+    const prepared = await prepareSourcePagePresentation(source, original, context, presentation, forceReload, checkDemand)
     // Local originals have the same size-publication contract as downloaded
     // HTTP cache entries. A manifest need not already contain dimensions.
     if (onSize !== undefined) void probeReaderImageFileSize(prepared, onSize)
@@ -1911,11 +1915,11 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
         source.requiredImageDecode !== undefined ||
           (appSourceRuntimeRegistry.lookup(source.sourceRuntimeId).entry?.requiredImageDecodes ?? []).includes('jm_stripes_v1'),
         false, onSize, onProgress, onFetch)
-      return prepareSourcePagePresentation(source, original, context, presentation)
+      return prepareSourcePagePresentation(source, original, context, presentation, false, checkDemand)
     }
     return prepareSourcePagePresentation(source,
       await fetchAndCacheReaderRemoteImage(source.imageUri, source, context, forceReload, true, false, onSize, onProgress),
-      context, presentation)
+      context, presentation, false, checkDemand)
   }
   return source.uri
 }

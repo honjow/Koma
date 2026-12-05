@@ -13,10 +13,12 @@ import { sourceRuntimeExecutionHasDetailChapterContext, sourceRuntimeExecutionHa
 @Concurrent
 export function executeSourceRuntimeRequest(requestJson: string, wasmBytes: Uint8Array, httpContextJson: string): string {
   if (sourceRuntimeExecutionManifestUnavailable(httpContextJson)) return UNAVAILABLE_SOURCE_MANIFEST
-  return JSON.stringify(NativeSourceRuntime.runJsonCallFromBytes(
-    sourceRequestWithHostFeatures(requestJson, sourceRuntimeExecutionHasGuard(httpContextJson),
-      sourceRuntimeExecutionHasDetailChapterContext(httpContextJson), sourceRuntimeExecutionHasRequestLimits(httpContextJson),
-      sourceRuntimeExecutionHasBodySupport(httpContextJson)), wasmBytes, httpContextJson))
+  // The caller already consumes the serialized envelope. Keep the worker
+  // boundary as text so it never parses and re-encodes a page list or body.
+  return NativeSourceRuntime.runRawJsonCallFromBytes(sourceRequestWithHostFeatures(requestJson,
+    sourceRuntimeExecutionHasGuard(httpContextJson), sourceRuntimeExecutionHasDetailChapterContext(httpContextJson),
+    sourceRuntimeExecutionHasRequestLimits(httpContextJson), sourceRuntimeExecutionHasBodySupport(httpContextJson)),
+    wasmBytes, httpContextJson)
 }
 
 // Browse consumes the raw string. Use the same statically loaded NAPI module

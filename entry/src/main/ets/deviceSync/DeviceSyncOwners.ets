@@ -443,7 +443,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   async snapshot(group: SyncGroup, verify: boolean, guard?: () => void, shelfSpace?: string,
-    includeReadingLabels: boolean = true, expectedRevision?: string): Promise<SyncLocalSnapshot> {
+    includeReadingLabels: boolean = true, expectedRevision?: string, priorShelfKeys?: string[]): Promise<SyncLocalSnapshot> {
     await this.recoverPendingLocalRollback()
     guard?.()
     // An explicit first-merge read has a per-review cancellation guard. It does
@@ -605,7 +605,10 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         else values.push({ key, value })
       })
       const revision = await taskpool.execute(hashSyncSnapshot, [shelfInput?.revision ?? rawLibrary ?? '', side ?? '']) as string
-      return { values, labels, protectedKeys, revision: shelfRows ? SHELF_ROW_REVISION_PREFIX + revision : revision, skipped }
+      const removedShelfKeys = priorShelfKeys === undefined ? undefined :
+        await this.removedShelfKeys(priorShelfKeys, values, library, projection, state.replica, state.active?.space, work, guard)
+      return { values, labels, protectedKeys, removedShelfKeys,
+        revision: shelfRows ? SHELF_ROW_REVISION_PREFIX + revision : revision, skipped }
     }
     if (verify && !BackupRestoreActivity.deviceSyncIsCommitting() &&
       !appReaderSessionStore(this.context.filesDir).flush()) throw new Error('sync_local_busy')
@@ -814,17 +817,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return this.storage.load().readingReceipts?.find((item: SyncReadingReceipt): boolean => item.key === key)
   }
 
-  async removed(group: SyncGroup, keys: string[]): Promise<string[]> {
-    if (group !== 'shelf') return []
-    const input = usesLibraryDatabase(this.context.filesDir)
-      ? await taskpool.execute(readShelfSyncDatabaseInput, this.context) as ShelfSyncDatabaseInput : undefined
-    const rawLibrary = input === undefined ? await this.readOwnerSnapshot(LIBRARY_STORE_PERSISTENCE_FILE_NAME) : undefined
-    const library = (await this.libraryForSnapshot(rawLibrary, false, input)).library
-    const projection = this.projection(await readSnapshotFile(this.path(this.projectionName)) ?? null)
+  private async removedShelfKeys(keys: string[], values: SyncLocalValue[], library: PersistedLibraryStoreDocument,
+    projection: SyncProjection, replica: string, space: string | undefined, work: SyncWorkSlice,
+    guard: (() => void) | undefined): Promise<string[]> {
+    if (keys.length === 0) return []
+    const absent = new Set<string>(keys)
+    await scanSyncSnapshotRows(values, work, guard, (value: SyncLocalValue): void => { absent.delete(value.key) })
+    if (absent.size === 0) return []
     const comics = new Map<string, PersistedComic>()
-    for (const comic of library.comics) if (!comics.has(comic.id)) comics.set(comic.id, comic)
-    const space = this.storage.load().active?.space
-    return keys.filter((key: string): boolean => {
+    await scanSyncSnapshotRows(library.comics, work, guard, (comic: PersistedComic): void => {
+      if (!comics.has(comic.id)) comics.set(comic.id, comic)
+    })
+    const provenRemoved = (key: string): boolean => {
       const parts = syncKeyParts(key)
       if (parts[0] === 'smart-category') {
         return !(library.smartCategories ?? []).some((category: LibrarySmartCategory): boolean =>
@@ -832,7 +836,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       }
       if (parts[0] === 'category' || parts[0] === 'category-privacy') {
         return !(library.customCategories ?? []).some((category: PersistedLibraryCategory): boolean =>
-          categoryAliases(category.id, projection, this.storage.load().replica).some(row => row.shared === parts[1])) &&
+          categoryAliases(category.id, projection, replica).some(row => row.shared === parts[1])) &&
           !projection.categories.some((category: SyncLocalCategory): boolean => category.shared === parts[1] && category.localOnly)
       }
       if (parts[0] !== 'book' && parts[0] !== 'member') return false
@@ -844,9 +848,14 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       if (comic === undefined) return true
       if (!matchesShelfWork(comic, parts[1], parts[2])) return false
       if (parts[0] === 'book') return false
-      const local = toLocalCategory(parts[3], library, projection, this.storage.load().replica)
+      const local = toLocalCategory(parts[3], library, projection, replica)
       return !(comic.categoryIds ?? []).includes(local)
+    }
+    const removed: string[] = []
+    await scanSyncSnapshotRows(Array.from(absent), work, guard, (key: string): void => {
+      if (provenRemoved(key)) removed.push(key)
     })
+    return removed
   }
 
   private applyReading(changes: SyncLocalValue[], snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {

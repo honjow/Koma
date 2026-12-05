@@ -376,7 +376,7 @@ export class DeviceSyncEngine {
   private focusRunning?: Promise<SyncReadingWorkResult>
   lastRoundReadingPending?: boolean
   private appliedRemoteTag: string = ''
-  private cache: DatasetCache[] = []
+  private cache: Map<string, DatasetCache> = new Map()
   private cacheSize: number = 0
   private restoreInProgress: boolean = false
   private retiringLegacy: boolean = false
@@ -582,7 +582,7 @@ export class DeviceSyncEngine {
       // successful persistence replaces the endpoint and invalidates old work.
       this.generation++
       this.prepared = undefined
-      this.cache = []
+      this.cache.clear()
       this.cacheSize = 0
       SYNC_GROUPS.forEach((group: SyncGroup): void => { this.groupEpochs.set(group, (this.groupEpochs.get(group) ?? 0) + 1) })
       if (previousCredential !== undefined) await this.removeUnusedCredential(previousCredential).catch((): void => {})
@@ -1298,15 +1298,7 @@ export class DeviceSyncEngine {
         const loaded = result.cache
         if (loaded === undefined) { missing.push(batch[results.indexOf(result)]); continue }
         // Another guarded read may have populated the same immutable shard.
-        let cache = this.cache.find((item: DatasetCache): boolean => item.path === loaded.path)
-        if (cache === undefined) {
-          cache = loaded
-          this.cache.push(cache)
-          this.cacheSize += cache.bytes
-          while (this.cacheSize > 8 * 1024 * 1024 && this.cache.length > 1) {
-            this.cacheSize -= this.cache.shift()?.bytes ?? 0
-          }
-        }
+        const cache = this.rememberDatasetShard(loaded)
         for (const fact of cache.data) {
           if (keys.has(fact.key)) throw new Error('sync_duplicate_fact')
           keys.add(fact.key)
@@ -1331,13 +1323,7 @@ export class DeviceSyncEngine {
           if (result.error !== undefined) throw result.error
           const loaded = result.cache
           if (loaded === undefined) throw new Error('sync_shard_damaged')
-          let cache = this.cache.find((item: DatasetCache): boolean => item.path === loaded.path)
-          if (cache === undefined) {
-            cache = loaded
-            this.cache.push(cache)
-            this.cacheSize += cache.bytes
-            while (this.cacheSize > 8 * 1024 * 1024 && this.cache.length > 1) this.cacheSize -= this.cache.shift()?.bytes ?? 0
-          }
+          const cache = this.rememberDatasetShard(loaded)
           for (const fact of cache.data) {
             if (keys.has(fact.key)) throw new Error('sync_duplicate_fact')
             keys.add(fact.key)
@@ -1349,13 +1335,27 @@ export class DeviceSyncEngine {
     return mergeSyncFacts([], rows)
   }
 
+  private rememberDatasetShard(loaded: DatasetCache): DatasetCache {
+    const cached = this.cache.get(loaded.path)
+    if (cached !== undefined) return cached
+    this.cache.set(loaded.path, loaded)
+    this.cacheSize += loaded.bytes
+    // Map iteration preserves the previous FIFO eviction order.
+    for (const oldest of this.cache.values()) {
+      if (this.cacheSize <= 8 * 1024 * 1024 || this.cache.size <= 1) break
+      this.cache.delete(oldest.path)
+      this.cacheSize -= oldest.bytes
+    }
+    return loaded
+  }
+
   private async loadCachedDatasetShard(provider: DeviceSyncWebDav, datasetId: string, ref: SyncShardRef,
     guard: SyncRequestGuard, id: SyncGroup): Promise<DatasetShardResult> {
     try {
       guard()
       const scope = provider.cacheScope()
       const path = scope + ':' + id + ':' + datasetId + ':' + ref.bucket + ':' + ref.bytes + ':' + syncShardPath(ref)
-      const cache = this.cache.find((item: DatasetCache): boolean => item.path === path)
+      const cache = this.cache.get(path)
       if (cache !== undefined) return { cache }
       if (this.shardCache !== undefined) {
         let stored: string | undefined
@@ -1424,7 +1424,10 @@ export class DeviceSyncEngine {
   private async loadGroup(provider: DeviceSyncWebDav, refs: SyncDatasetRef[], id: SyncGroup,
     guard: SyncRequestGuard): Promise<SyncFact[]> {
     let facts: SyncFact[] = []
-    for (const ref of refs) facts = mergeSyncFacts(facts, await this.loadDataset(provider, ref, guard, id))
+    for (const ref of refs) {
+      const branch = await this.loadDataset(provider, ref, guard, id)
+      facts = facts.length === 0 ? branch : mergeSyncFacts(facts, branch)
+    }
     return facts
   }
 
@@ -1443,7 +1446,6 @@ export class DeviceSyncEngine {
       }
       try {
         const refs = groupDatasets(manifest, id)
-        const local = await this.owner.snapshot(id, verifyPublic, guard, manifest?.space ?? connection?.space ?? '', !automatic)
         let previous = businessGroup(connection?.groups.find((row: SyncGroupState): boolean => row.id === id))
         const staged = this.storage.load().stagedRecovery?.find((row: SyncStagedRecovery): boolean =>
           row.endpointIdentity === endpoint && row.space === provider.spaceId())?.groups.find((row: SyncGroupState): boolean => row.id === id)
@@ -1454,6 +1456,12 @@ export class DeviceSyncEngine {
           const pending = intent.staged?.find((row: SyncGroupState): boolean => row.id === id)
           if (pending !== undefined) previous = mergeStagedGroup(previous, businessGroup(pending) as SyncGroupState)
         }
+        const requiresPreview = !automatic && (previous === undefined || connection?.credential === '' ||
+          syncRequiresExplicitReview(connection) || !connection?.selected.includes(id))
+        const priorShelfKeys = id === 'shelf' && !requiresPreview ?
+          previous?.baseline.map((value: SyncLocalValue): string => value.key) : undefined
+        const local = await this.owner.snapshot(id, verifyPublic, guard, manifest?.space ?? connection?.space ?? '',
+          !automatic, undefined, priorShelfKeys)
         let remote: SyncFact[]
         try { remote = await load(refs) } catch (error) {
           const failure = error as Error
@@ -1492,12 +1500,12 @@ export class DeviceSyncEngine {
             removed: [], degraded: true })
           continue
         }
-        const requiresPreview = !automatic && (previous === undefined || connection?.credential === '' ||
-          syncRequiresExplicitReview(connection) || !connection?.selected.includes(id))
-        const removed = requiresPreview || previous === undefined ? [] : id === 'source-subscriptions' ?
-          previous.baseline.filter((item: SyncLocalValue): boolean => !local.values.some((now: SyncLocalValue): boolean =>
-            now.key === item.key)).map((item: SyncLocalValue): string => item.key) :
-          await this.owner.removed(id, previous.baseline.map((value: SyncLocalValue): string => value.key))
+        let removed = local.removedShelfKeys ?? []
+        if (!requiresPreview && previous !== undefined && id === 'source-subscriptions') {
+          const current = new Set<string>(local.values.map((value: SyncLocalValue): string => value.key))
+          removed = previous.baseline.filter((item: SyncLocalValue): boolean => !current.has(item.key))
+            .map((item: SyncLocalValue): string => item.key)
+        }
         const ownRefs = (transport?.own?.datasets ?? []).filter((dataset: SyncDatasetRef): boolean =>
           writeDatasetIds(id).includes(dataset.id) && dataset.id !== coverDatasetId(id))
         let published = await this.loadGroup(provider, ownRefs, id, guard)
@@ -1761,6 +1769,12 @@ export class DeviceSyncEngine {
       requiresExplicitReview: false, lastSuccess: prior?.lastSuccess ?? 0, lastError: '', groups,
       enabled: activate ? true : prior?.enabled ?? true,
     }
+    // An automatic shared pull already has the exact receipt it will apply.
+    // Persist the recoverable intent once, before touching the local owner.
+    // Uploads and explicit previews still record their separate send boundary.
+    const receivedSharedSnapshot = shared && !proposal.publish && !manualPreview &&
+      remote.manifest?.space === connection.space && remote.manifest.revision >= connection.revision &&
+      remote.hash === connection.manifestHash
     guard()
     // Freeze exact v4 object locations before persisting the publication intent;
     // preparation only reads existing objects and performs no remote writes.
@@ -1840,7 +1854,7 @@ export class DeviceSyncEngine {
       const commit = !shared && proposal.publish && remote.journal ?
         provider.commitName(proposal.manifest, remote.frontier ?? [], proposal.objects) : undefined
       const commitBody = commit === undefined ? undefined : provider.commitBody(proposal.manifest, remote.frontier ?? [], proposal.objects)
-      state.intent = { connection, expected: remote.etag, sent: false, shared, groupRevisions: proposal.revisions,
+      state.intent = { connection, expected: remote.etag, sent: receivedSharedSnapshot, shared, groupRevisions: proposal.revisions,
         applies: proposal.applies, commit, commitBody, writtenDatasets, staged: proposal.staged }
       if (activate) {
         if (state.pendingConfiguration?.endpointIdentity === endpoint) state.pendingConfiguration.enabled = true
@@ -1849,6 +1863,7 @@ export class DeviceSyncEngine {
       state.retiredCredentials = state.retiredCredentials?.filter((ref: string): boolean => ref !== credential)
       return true
     }, guard)
+    if (receivedSharedSnapshot) hiTraceMeter.traceByValue('KomaDeviceSyncPullReceiptCoalesced', 1)
     let singles = proposal.objects
     if (!shared && proposal.publish && remote.journal && remote.writer) {
       const expectedCommit = this.storage.load().intent?.commit
@@ -1932,7 +1947,7 @@ export class DeviceSyncEngine {
     connection.frontier = this.receiptFrontier(connection.frontier, receipt)
     // A download-only plan also needs durable recovery once its exact remote
     // receipt is verified. It must not disappear if the local owner write fails.
-    if (!proposal.publish) await beforeSend()
+    if (!proposal.publish && !receivedSharedSnapshot) await beforeSend()
     const previousCredential = this.active()?.credential
     await this.owner.commit(proposal.applies, proposal.revisions, (localReceipt: string): Promise<SyncPreparedReceipt> => {
       guard()
@@ -2533,7 +2548,7 @@ export class DeviceSyncEngine {
     this.prepared = undefined
     this.tested = undefined
     SYNC_GROUPS.forEach((group: SyncGroup): void => { this.groupEpochs.set(group, (this.groupEpochs.get(group) ?? 0) + 1) })
-    this.cache = []
+    this.cache.clear()
     this.cacheSize = 0
     const active = current.active
     const pendingCredential = current.pendingConfiguration?.credential

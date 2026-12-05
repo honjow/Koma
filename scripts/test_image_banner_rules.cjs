@@ -16,7 +16,9 @@ const rules=load('ImageBannerRules',{'./ImageProcessingPlugins':plugins});
 const management=load('ImagePluginManagement',{'./ImageBannerRules':rules,'../sourceRuntime/SourceIndexMetadata':metadataModule.exports});const {imagePluginRows}=management;const {ImageBannerDetector:detector}=load('ImageBannerDetector',{'./ImageBannerRules':rules});
 const pack=rules.validateImageRulePack(JSON.parse(fs.readFileSync(path.join(root,'scripts/fixtures/image-rules-edge.json'),'utf8')));
 const snapshot={schemaVersion:1,records:[{origin:'subscription-a',revision:'1',packs:[pack]}]};
-const pluginPlanning=load('ImagePluginService',{'@kit.ArkTS':{},'@kit.ImageKit':{},'@kit.CoreFileKit':{},
+const pluginTracePorts = { '@kit.PerformanceAnalysisKit': {}, '@kit.BasicServicesKit': {} };
+const persistedJson = value => JSON.parse(JSON.stringify(value));
+const pluginPlanning=load('ImagePluginService',{...pluginTracePorts,'@kit.ArkTS':{},'@kit.ImageKit':{},'@kit.CoreFileKit':{},
  '@kit.CryptoArchitectureKit':{},'./ImageFileContent':{},'./ImagePluginNative':{},'../state/ImageRuleState':{connectImageRuleState:()=>({processingFailures:{}})},'./ImageProcessingPlugins':plugins});
 // User adopted one enable switch: legacy source/auto values both mean on.
 assert.equal(rules.normalizeBannerFilter('source'),'auto');
@@ -44,14 +46,20 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  // Existing cached pages must not acquire a new source/network dependency.
  const adapterText=fs.readFileSync(path.join(root,'entry/src/main/ets/model/ReaderPageSourceAdapter.ets'),'utf8');
  const adapterAst=ts.createSourceFile('adapter.ts',adapterText,ts.ScriptTarget.Latest,true);
- const selected=new Set(['sourceImageMangaRoute','sourceImageProcessingFingerprint','sourceRemoteImageCacheKey','fetchAndCacheSourceRuntimeRemoteImage','prepareSourcePagePresentation','sourceTextRequestCurrent']);
+ const selected=new Set(['sourceImageMangaRoute','sourceImageProcessingFingerprint','sourceRemoteImageCacheKey','sourceBodyImageCacheKey',
+  'cachedSourceImage','sourceImageProcessingBytes','fetchReaderRemoteFile','fetchAndCacheSourceRuntimeRemoteImage',
+  'prepareSourcePagePresentation','sourceTextRequestCurrent']);
  const adapterFunctions=adapterAst.statements.filter(n=>ts.isFunctionDeclaration(n)&&selected.has(n.name?.text)).map(n=>n.getText(adapterAst)).join('\n')+'\nexport { prepareSourcePagePresentation };';
  let runtimeRequests=0,hasOriginal=true,failRuntime=false,version='1',wasmPath='/installed/1',declaredHint={kind:'baozi_banner',mode:'1'};
  const hints=new Map();const entry={sourceId:'legacy-source',manifestVersion:version,wasmPath,enabled:true};
  const cacheDependencies={
-  readerImageCacheStore:{get:async(url,_headers,key)=>url==='source-image-processing.json'?(hints.has(key)?key:undefined):(hasOriginal?'/raw':undefined),
+  readerImageCacheStore:{getReaderPage:async(key,metadataKey)=>({
+    imagePath:hasOriginal&&!key.includes(':body:')?'/raw':undefined,metadataText:hints.get(metadataKey)
+   }),
    put:async(_url,_headers,bytes,key)=>{hints.set(key,Buffer.from(bytes).toString());return key},getOrFetch:async()=>'/fresh'},
   appSourceRuntimeRegistry:{lookup:()=>({ok:true,entry})},appSourceSettingsStore:{loadForSource:()=>({banner:'normal'})},
+  sourceWebPackageIdentity:v=>JSON.stringify([v.sourceId,v.manifestVersion,v.wasmPath]),
+  DiagnosticLogger:{info(){}},
   sourceSettingsFingerprint:v=>JSON.stringify(v),SourceWorkerPriority:{FOREGROUND:0},
   fs:{readText:async key=>hints.get(key)},util:{TextEncoder:class{encodeInto(v){return Uint8Array.from(Buffer.from(v))}}},
   resolveSourceRuntimeImageRequest:async()=>{runtimeRequests++;if(failRuntime)throw Error('source unavailable');return {url:'https://images.test/page',imageProcessing:declaredHint}},
@@ -117,7 +125,10 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
   '@kit.NetworkKit':{http:{RequestMethod:{GET:0},HttpDataType:{ARRAY_BUFFER:0},createHttp:()=>({request:async url=>{requestedUrls.push(url);networkCalls++;if(waitForIndex&&url===indexUrl)await new Promise(resolve=>{gate=resolve});if(waitForModule&&url.endsWith('.wasm'))await new Promise(resolve=>{moduleGate=resolve});const b=requests.get(url);if(b instanceof Error)throw b;return {responseCode:b?200:500,result:b?Uint8Array.from(b).buffer:new ArrayBuffer(0)}},destroy(){}})}},
   '@kit.CryptoArchitectureKit':{cryptoFramework:{createMd:()=>{const h=crypto.createHash('sha256');return {updateSync:v=>h.update(v.data),digestSync:()=>({data:new Uint8Array(h.digest())})}}}},
   './AppFileTextPersistence':{writeAppTextFile:(p,s)=>{if(failWrite)throw Error('disk full');files.set(p,s)}},
-  './BackupRestoreActivity':{BackupRestoreActivity:{runWrite:async f=>f()}},'./ImageBannerRules':rules,'./ImageProcessingPlugins':plugins,
+  './BackupRestoreActivity':{BackupRestoreActivity:{runWrite:async f=>f(),isRestoring:()=>false}},
+  './ImageRuleDatabase':{IMAGE_RULE_LEGACY_PATH:'image-rules.v1.json',prepareImageRuleDatabase:async()=>{},
+   usesImageRuleDatabase:()=>false,writeImageRuleDatabaseSnapshot:async()=>{}},
+  './ImageBannerRules':rules,'./ImageProcessingPlugins':plugins,
   './ImagePluginManagement':management,'./ImagePluginNative':{imagePluginNative:{inspectImageProcessor:()=>''}}, // Storage contract only; real native execution has a separate runner.
   '../state/ImageRuleState':{connectImageRuleState:()=>state},
   '../sourceRuntime/SourceIndexMetadata':{parseIndexEntriesDocument,isValidHttpUrl:v=>/^https:\/\//.test(v),resolveIndexDocumentUrl:v=>v,safeResolveIndexRelativeUrl:(b,p)=>new URL(p,b).href},
@@ -190,7 +201,9 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  assert.equal(rules.canDiscoverSourceImageProcessing(hintOnlyPlugin,'scoped-source'),true);
  const scopedPlans=pluginPlanning.imagePluginPlans(hintOnlyPlugin,'auto',{kind:'scoped',mode:'1'});
  assert.equal(scopedPlans.length,1);assert.equal(scopedPlans[0].configuration.context.application,'source');
- const pluginBackup=await store.exportSnapshot();await store.reload();assert.deepEqual(await store.exportSnapshot(),pluginBackup,'installed bytes and settings survive restart');
+ const pluginBackup=await store.exportSnapshot();await store.reload();
+ assert.deepEqual(persistedJson(await store.exportSnapshot()),persistedJson(pluginBackup),
+  'serialized installed bytes and settings survive restart');
  publishPlugin(2);
  store.revalidateInBackground();
  const check=store.checkUpdates();
@@ -215,8 +228,8 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  await store.uninstallPlugin(pluginUrl,plugin.id);moduleGate();await assert.rejects(lateInstall,/cancelled/);waitForModule=false;
  assert.deepEqual(await store.installed(),[],'uninstall cannot be undone by a late download');
  await store.restore(pluginBackup);await store.remove(pluginUrl);assert.deepEqual(await store.list(),[]);
- assert.deepEqual(await store.installed(),pluginBackup.installations,'removing subscription keeps executable bytes and settings');
- await store.reload();assert.deepEqual(await store.installed(),pluginBackup.installations,'detached installations survive restart');
+ assert.deepEqual(persistedJson(await store.installed()),persistedJson(pluginBackup.installations),'removing subscription keeps executable bytes and settings');
+ await store.reload();assert.deepEqual(persistedJson(await store.installed()),persistedJson(pluginBackup.installations),'detached installations survive restart');
  const anotherUrl='https://other.test/index.json';requests.set(anotherUrl,requests.get(pluginUrl));requests.set('https://other.test/plugin.json',requests.get('https://plugins.test/plugin.json'));requests.set('https://other.test/processor.wasm',moduleBytes);
  await store.add(anotherUrl,'Other publisher');await store.installPlugin(anotherUrl,plugin.id);
  assert.equal((await store.installed())[0].origin,pluginUrl,'updating from a new address preserves the installed collection');
@@ -226,7 +239,7 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  await store.restore(pluginBackup);
  await store.add(anotherUrl,'Edited publisher',undefined,pluginUrl);
  assert.deepEqual((await store.list()).map(s=>s.url),[anotherUrl],'editing replaces only the subscription address');
- assert.deepEqual(await store.installed(),pluginBackup.installations,'editing the address retains the original installation and configuration');
+ assert.deepEqual(persistedJson(await store.installed()),persistedJson(pluginBackup.installations),'editing the address retains the original installation and configuration');
  await store.restore(pluginBackup);
  const second=structuredClone(pluginBackup.installations[0].plugins[0]);second.id='second-processor';
  const ordered=structuredClone(pluginBackup);ordered.installations[0].plugins.push(second);await store.restore(ordered);
@@ -259,7 +272,8 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  assert.equal((await store.installed())[0].origin,originalBase+'index.json');
  const readable=await store.exportSnapshot();files.set('/fixture/image-rules.v1.json','broken JSON');await store.reload();await assert.rejects(store.list(),/storage_unavailable/);
  await assert.rejects(store.rename(pluginUrl,'Overwrite'),/storage_unavailable/);assert.equal(files.get('/fixture/image-rules.v1.json'),'broken JSON','read failure never overwrites saved data');
- await store.restore(readable);assert.deepEqual(await store.exportSnapshot(),readable,'explicit backup restore can recover storage');
+ await store.restore(readable);
+ assert.deepEqual(persistedJson(await store.exportSnapshot()),persistedJson(readable),'explicit backup restore can recover storage');
  // Cache coordinator is production code; transform/decode is a controlled worker here (device proof is separate).
  let hash='raw-a',transforms=0,positive=false;const cache=new Map();
  const cacheStore={get:async(_url,_headers,key)=>cache.get(key),put:async(url,_headers,bytes,key)=>{const result='/cache/'+url+':'+key;cache.set(key,result);return result}};
@@ -276,10 +290,12 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  hash='raw-b';positive=true;assert.match(await service.prepare('/raw',plans,cacheStore),/image-banner.jpg/);assert.equal(transforms,2);
  assert.equal(await service.prepare('/raw',[],cacheStore),'/raw');assert.equal(transforms,2,'disabled bypasses cache and transform');
  const pluginCache=new Map(),contents=new Map([['/a','a'],['/copy','a'],['/b','b'],['/c','c']]);let processing=0,peak=0,pluginTransforms=0,failPlugin=false;
+ let noHit=false,contentReads=0;
  const pluginCacheStore={get:async(_url,_headers,key)=>pluginCache.get(key),put:async(url,_headers,_bytes,key)=>{const result='/cache/'+url+':'+key;pluginCache.set(key,result);return result}};
- const pluginService=load('ImagePluginService',{'@kit.ArkTS':{taskpool:{execute:async(fn,...args)=>{
-  if(fn.name==='imageFileContentHash')return contents.get(args[0]);pluginTransforms++;processing++;peak=Math.max(peak,processing);
-  await new Promise(r=>setImmediate(r));processing--;if(failPlugin)throw Error('processor failed');return {bytes:new Uint8Array([1]).buffer,extension:'png'};
+ const pluginService=load('ImagePluginService',{...pluginTracePorts,'@kit.ArkTS':{taskpool:{execute:async(fn,...args)=>{
+  if(fn.name==='imageFileContentHash'){contentReads++;return contents.get(args[0]);}pluginTransforms++;processing++;peak=Math.max(peak,processing);
+  await new Promise(r=>setImmediate(r));processing--;if(failPlugin)throw Error('processor failed');
+  return {bytes:noHit?new ArrayBuffer(0):new Uint8Array([1]).buffer,extension:noHit?'':'png'};
  }}},'@kit.ImageKit':{},'@kit.CoreFileKit':{},'@kit.CryptoArchitectureKit':{},'./ImagePluginNative':{},
  './ImageFileContent':{imageFileContentHash:function imageFileContentHash(){}},'../state/ImageRuleState':{connectImageRuleState:()=>state},'./ImageProcessingPlugins':plugins}).ImagePluginService;
  const pluginPlans=pluginPlanning.imagePluginPlans(pinnedPlugin,'auto');
@@ -290,5 +306,9 @@ function synthetic(width,height,strips) {return {width,height,async readRegion(x
  contents.set('/a','changed');failPlugin=true;const priorCacheSize=pluginCache.size;
  assert.equal(await pluginService.prepare('/a',pluginPlans,pluginCacheStore),'/a');assert.equal(pluginCache.size,priorCacheSize,'failed processor is never a cached no-hit');
  failPlugin=false;assert.notEqual(await pluginService.prepare('/a',pluginPlans,pluginCacheStore),'/a');
+ contents.set('/no-hit','unique-original');noHit=true;
+ const hashesBefore=contentReads;
+ assert.equal(await pluginService.prepare('/no-hit',pluginPlans,pluginCacheStore),'/no-hit');
+ assert.equal(contentReads-hashesBefore,1,'a no-hit displays the original without hashing the file a second time');
  console.log('PASS: subscription storage, catalog/install separation, atomic plugin updates, uninstall cancellation, portable backup, shared processing/cache and bounded workers');
 })().catch(e=>{console.error(e);process.exitCode=1});

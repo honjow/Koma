@@ -71,3 +71,43 @@ test('disabling sync stops pending legacy cleanup before a delete', async () => 
     engine.setEnabled(false)
   }
 })
+
+test('an interrupted shared pull keeps its verified receipt with one intent write', async () => {
+  const transport = transportFixture('https://shared-pull-recovery.invalid')
+  const writer = new transport.SharedWebDav(transport.draft, [], undefined, B)
+  const remote = dataset('reader-settings-records', pageNumber, B, 'false')
+  const head = manifest(writer.spaceId(), [remote.ref])
+  const objects = remote.objects.map(object => ({ ...object, dataset: 'reader-settings-records' }))
+  await writer.prepareSharedMigration(head, objects, () => {})
+  await writer.publishShared(head, objects, '', () => {}, () => {})
+
+  const { engine, store, values, restart } = engineFixture(transport.SharedWebDav).replica(A)
+  engine.setSelection(['reader-settings'])
+  await engine.saveConfiguration(transport.draft)
+  engine.setEnabled(true)
+  const update = store.updateInBackground.bind(store)
+  const sent = []
+  store.updateInBackground = async (change, guard) => update(state => {
+    const changed = change(state)
+    if (changed && state.intent !== undefined && JSON.stringify(state.intent) !== JSON.stringify(store.load().intent)) {
+      sent.push(state.intent.sent)
+    }
+    return changed
+  }, guard)
+  const prepareReceipt = store.prepareReceipt.bind(store)
+  store.prepareReceipt = async () => { throw new Error('local_receipt_write_failed') }
+  const before = transport.trace.length
+  try {
+    await assert.rejects(engine.syncNow(), /local_receipt_write_failed/)
+    assert.equal(store.load().intent?.sent, true)
+    assert.deepEqual(sent, [true])
+    assert.equal(values.get('reader-settings')?.has(pageNumber), undefined)
+    store.prepareReceipt = prepareReceipt
+    await restart().syncNow()
+    assert.equal(values.get('reader-settings').get(pageNumber), 'false')
+    assert.equal(store.load().intent, undefined)
+    assert.equal(transport.trace.slice(before).some(row => row.method === 'PUT'), false)
+  } finally {
+    engine.setEnabled(false)
+  }
+})

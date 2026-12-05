@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "http_host.h"
@@ -139,7 +140,7 @@ napi_value RunJsonCallFromBytes(napi_env env, napi_callback_info info)
 
     bool localCover = false;
     if (argc > 4) napi_get_value_bool(env, argv[4], &localCover);
-    const std::string response = koma::RunWasmJsonCallFromBytes(requestJson, wasmBytes,
+    const std::string response = koma::RunWasmJsonCallFromBytes(requestJson, std::move(wasmBytes),
         argc > 2 ? GetStringArg(env, argv[2]) : "", argc > 3 ? GetStringArg(env, argv[3]) : "", localCover);
     return CreateUtf8(env, response);
 }

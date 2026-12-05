@@ -12,7 +12,7 @@
 | SourcePackageImporter / SourcePackageMetadata | 包结构、元数据、图标与 WASM 校验；复用无 UI 的元数据规则 |
 | SourceRuntimeRegistry / SourceRuntimeAppRegistry | 已安装身份、启用状态及持久化 |
 | SourceRuntimeService | 当前源身份/能力/请求/设置/网页会话的准入及结果校验 |
-| SourceRuntimeWorker / NativeSourceRuntime | 复制的 WASM 字节和受限请求上下文进入后台原生执行 |
+| SourceRuntimeWorker / NativeSourceRuntime | 独占的 WASM 字节和受限请求上下文进入后台原生执行，结果以原始 JSON 文本交还宿主消费。同一书源和完全一致的包字节可复用一个已加载的模块代码，执行实例与请求上下文逐次新建。空闲代码与现有运行时一起回收，内存紧张时也会释放 |
 | SourceRuntimeHttpTransport / 原生 HTTP、HTML host | 受控网络与解析；源不直接拥有宿主文件、凭据或 UI |
 | BrowseViewModel / SourceRouteChromeState | 当前源内容描述、合法能力与导航入口的展示投影 |
 | SourcePackageManagerCache | 页面外可用快照及后台检查后的发布 |

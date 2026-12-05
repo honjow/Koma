@@ -804,11 +804,18 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
       return fact === undefined || !syncObserves(fact.seen, item.version)
     })
     if (!projectOnly) {
+      const recordsByDataset = new Map<string, SyncFact[]>()
+      for (const fact of outgoing) {
+        const datasetId = writeDatasetForKey(row.id, fact.key)
+        const records = recordsByDataset.get(datasetId)
+        if (records === undefined) recordsByDataset.set(datasetId, [fact])
+        else records.push(fact)
+      }
       for (const datasetId of writeDatasetIds(row.id)) {
         const ref = datasets.find((dataset: SyncDatasetRef): boolean => dataset.id === datasetId)
         const covers = datasetId === coverDatasetId(row.id)
         if (covers && row.coverUnavailable === true) continue
-        const records = outgoing.filter((fact: SyncFact): boolean => writeDatasetForKey(row.id, fact.key) === datasetId)
+        const records = recordsByDataset.get(datasetId) ?? []
         const built = buildSyncDataset(datasetId, records, base.epoch, ref, syncBucketKey, transport?.shared === true)
         alternatives = alternatives.filter((entry: SyncDatasetRef): boolean => entry.id !== datasetId)
         if (built.ref.shards.length > 0 || ref !== undefined) {

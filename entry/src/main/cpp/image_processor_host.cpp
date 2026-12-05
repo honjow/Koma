@@ -284,7 +284,7 @@ std::string InspectImageProcessor(const std::vector<uint8_t> &wasm, bool sourceO
     } catch (const std::exception &error) { return error.what(); }
 }
 
-ImageProcessorResult ExecuteImageProcessor(const std::vector<uint8_t> &wasm,
+ImageProcessorResult ExecuteImageProcessor(std::vector<uint8_t> wasm,
     const uint8_t *rgba, size_t byteCount, uint32_t width, uint32_t height,
     const std::string &configuration, bool sourceOwned)
 {
@@ -295,9 +295,10 @@ ImageProcessorResult ExecuteImageProcessor(const std::vector<uint8_t> &wasm,
             static_cast<uint64_t>(width) * height == byteCount / 4 && byteCount % 4 == 0;
         if (!rgba || !validInput || configuration.size() > kMaxConfigurationBytes)
             throw std::runtime_error("invalid_image_input");
-        std::vector<uint8_t> moduleBytes(wasm);
         Module module;
-        PrepareModule(module, moduleBytes, sourceOwned);
+        // WAMR can mutate module bytes while loading. NAPI hands off an
+        // owned copy, which remains alive until Module unloads it.
+        PrepareModule(module, wasm, sourceOwned);
         char error[256] {};
         module.instance = wasm_runtime_instantiate(module.module, 64 * 1024, 256 * 1024, error, sizeof(error));
         if (!module.instance) throw std::runtime_error("processor_instantiate_failed");
@@ -328,7 +329,7 @@ ImageProcessorResult ExecuteImageProcessor(const std::vector<uint8_t> &wasm,
 namespace koma {
 bool RegisterImageProcessorImports() { return false; }
 std::string InspectImageProcessor(const std::vector<uint8_t> &, bool) { return "wamr_not_built"; }
-ImageProcessorResult ExecuteImageProcessor(const std::vector<uint8_t> &, const uint8_t *, size_t, uint32_t, uint32_t,
+ImageProcessorResult ExecuteImageProcessor(std::vector<uint8_t>, const uint8_t *, size_t, uint32_t, uint32_t,
     const std::string &, bool) { ImageProcessorResult result; result.error = "wamr_not_built"; return result; }
 }
 #endif

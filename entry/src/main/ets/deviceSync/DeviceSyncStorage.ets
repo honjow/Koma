@@ -19,6 +19,8 @@ export interface SyncLocalSnapshot {
   values: SyncLocalValue[]
   revision: string
   skipped: number
+  // Shelf deletions must be proved against the same rows as this snapshot.
+  removedShelfKeys?: string[]
   readingOutsideScope?: number
   // Covers can only land on an existing or newly applied history entry.
   readingHistoryKeys?: string[]

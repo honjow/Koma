@@ -45,8 +45,9 @@ constexpr uint32_t kMaxConcurrentSourceCalls = 6;
 // have their own admission and module budgets.
 constexpr uint32_t kMaxConcurrentImageCalls = 2;
 constexpr uint32_t kMaxConcurrentLocalCoverCalls = 2;
+constexpr uint32_t kRuntimeLaneBudgetBytes = 8u * 1024u * 1024u;
 constexpr uint32_t kRuntimeHeapBytes =
-    (kMaxConcurrentSourceCalls + kMaxConcurrentImageCalls + kMaxConcurrentLocalCoverCalls) * 8u * 1024u * 1024u;
+    (kMaxConcurrentSourceCalls + kMaxConcurrentImageCalls + kMaxConcurrentLocalCoverCalls) * kRuntimeLaneBudgetBytes;
 constexpr uint32_t kWasmStackBytes = 64u * 1024u;
 constexpr uint32_t kWasmHeapBytes = 256u * 1024u;
 constexpr uint32_t kMaxHostLogBytes = 1024u;
@@ -175,7 +176,7 @@ private:
     bool previous_;
 };
 
-std::vector<uint8_t> LoadWasmBytesFromExternalBytes(const std::vector<uint8_t> &wasmBytes)
+void CheckExternalWasmBytes(const std::vector<uint8_t> &wasmBytes)
 {
     if (wasmBytes.size() < 8) {
         throw std::runtime_error("fixture wasm bytes are too short");
@@ -189,8 +190,75 @@ std::vector<uint8_t> LoadWasmBytesFromExternalBytes(const std::vector<uint8_t> &
     if (wasmBytes[4] != 0x01 || wasmBytes[5] != 0x00 || wasmBytes[6] != 0x00 || wasmBytes[7] != 0x00) {
         throw std::runtime_error("fixture wasm bytes are not wasm version 1");
     }
-    return wasmBytes;
 }
+
+using RuntimeClock = std::chrono::steady_clock;
+
+long long ElapsedUs(RuntimeClock::time_point start)
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(RuntimeClock::now() - start).count();
+}
+
+long long ThreadCpuUs()
+{
+    timespec time {};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) != 0) return -1;
+    return static_cast<long long>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
+}
+
+struct SourceHostTiming {
+    unsigned calls = 0;
+    long long wallUs = 0;
+    long long cpuUs = 0;
+};
+
+struct SourceCallTiming {
+    const char *operationExport = "";
+    long long loadUs = 0;
+    long long instantiateUs = 0;
+    long long initUs = 0;
+    long long invokeUs = 0;
+    long long invokeCpuUs = -1;
+    long long payloadUs = 0;
+    bool measuringHost = false;
+    bool moduleReused = false;
+    SourceHostTiming http;
+    SourceHostTiming html;
+};
+
+thread_local SourceCallTiming *g_sourceCallTiming = nullptr;
+
+class SourceTimingScope {
+public:
+    explicit SourceTimingScope(SourceCallTiming &timing) : previous_(g_sourceCallTiming)
+    {
+        g_sourceCallTiming = &timing;
+    }
+    ~SourceTimingScope() { g_sourceCallTiming = previous_; }
+private:
+    SourceCallTiming *previous_;
+};
+
+class SourceHostTimer {
+public:
+    explicit SourceHostTimer(SourceHostTiming SourceCallTiming::*category) :
+        timing_(g_sourceCallTiming && g_sourceCallTiming->measuringHost ? &(g_sourceCallTiming->*category) : nullptr),
+        start_(timing_ ? RuntimeClock::now() : RuntimeClock::time_point{}),
+        cpuStart_(timing_ ? ThreadCpuUs() : -1) {}
+    ~SourceHostTimer()
+    {
+        if (!timing_) return;
+        ++timing_->calls;
+        timing_->wallUs += ElapsedUs(start_);
+        const auto cpuEnd = ThreadCpuUs();
+        if (cpuStart_ < 0 || cpuEnd < 0) timing_->cpuUs = -1;
+        else if (timing_->cpuUs >= 0) timing_->cpuUs += cpuEnd - cpuStart_;
+    }
+private:
+    SourceHostTiming *timing_;
+    RuntimeClock::time_point start_;
+    long long cpuStart_;
+};
 
 struct CoverLog {
     int32_t level;
@@ -261,6 +329,7 @@ int32_t HostCheckCancel(wasm_exec_env_t execEnv)
 int32_t HostHttpRequest(wasm_exec_env_t execEnv, char *request, uint32_t requestLen, char *out, uint32_t outCap)
 {
     if (RequireOrdinarySourceCall(execEnv)) return -1;
+    SourceHostTimer timer(&SourceCallTiming::http);
     const auto *context = static_cast<const std::string *>(wasm_runtime_get_user_data(execEnv));
     return koma::http::HostRequest(request, requestLen, out, outCap, context ? *context : "");
 }
@@ -268,18 +337,21 @@ int32_t HostHttpRequest(wasm_exec_env_t execEnv, char *request, uint32_t request
 int32_t HostHtmlParse(wasm_exec_env_t execEnv, char *html, uint32_t htmlLen)
 {
     (void)execEnv;
+    SourceHostTimer timer(&SourceCallTiming::html);
     return koma::html::Parse(html, htmlLen);
 }
 
 int32_t HostHtmlSelect(wasm_exec_env_t execEnv, int32_t descriptor, char *selector, uint32_t selectorLen)
 {
     (void)execEnv;
+    SourceHostTimer timer(&SourceCallTiming::html);
     return koma::html::Select(descriptor, selector, selectorLen);
 }
 
 int32_t HostHtmlSelectAll(wasm_exec_env_t execEnv, int32_t descriptor, char *selector, uint32_t selectorLen, char *out, uint32_t outCap)
 {
     (void)execEnv;
+    SourceHostTimer timer(&SourceCallTiming::html);
     return koma::html::SelectAll(descriptor, selector, selectorLen, out, outCap);
 }
 
@@ -524,6 +596,41 @@ const char *ExportForOperation(const std::string &operation)
     throw std::runtime_error("unsupported operation: " + operation);
 }
 
+class SourceModuleCode {
+public:
+    explicit SourceModuleCode(std::vector<uint8_t> wasmBytes, const std::string &sourceId = "") :
+        sourceId_(sourceId),
+        original_(sourceId.empty() ? std::vector<uint8_t>{} : wasmBytes),
+        bytes_(std::move(wasmBytes))
+    {
+        char errorBuf[256] = {};
+        module_ = wasm_runtime_load(bytes_.data(), static_cast<uint32_t>(bytes_.size()), errorBuf, sizeof(errorBuf));
+        if (!module_) {
+            throw std::runtime_error(std::string("wasm_runtime_load failed: ") + errorBuf);
+        }
+    }
+
+    ~SourceModuleCode() { wasm_runtime_unload(module_); }
+
+    SourceModuleCode(const SourceModuleCode &) = delete;
+    SourceModuleCode &operator=(const SourceModuleCode &) = delete;
+
+    wasm_module_t Get() const { return module_; }
+
+    bool Matches(const std::string &sourceId, const std::vector<uint8_t> &bytes) const
+    {
+        // WAMR may rewrite its backing buffer. Match the installed bytes
+        // against the original, including replacements with the same ID.
+        return sourceId_ == sourceId && original_ == bytes;
+    }
+
+private:
+    std::string sourceId_;
+    std::vector<uint8_t> original_;
+    std::vector<uint8_t> bytes_;
+    wasm_module_t module_ = nullptr;
+};
+
 class Runtime {
 public:
     Runtime() : heap_(kRuntimeHeapBytes)
@@ -549,6 +656,7 @@ public:
 
     ~Runtime()
     {
+        idleSourceModule_.reset();
         if (initialized_) {
             wasm_runtime_destroy();
         }
@@ -557,9 +665,43 @@ public:
     Runtime(const Runtime &) = delete;
     Runtime &operator=(const Runtime &) = delete;
 
+    std::unique_ptr<SourceModuleCode> TakeSourceModule(const std::string &sourceId, const std::vector<uint8_t> &bytes)
+    {
+        std::lock_guard<std::mutex> lock(sourceModuleMu_);
+        if (idleSourceModule_ && idleSourceModule_->Matches(sourceId, bytes)) {
+            return std::move(idleSourceModule_);
+        }
+        idleSourceModule_.reset();
+        return nullptr;
+    }
+
+    void StoreSourceModule(std::unique_ptr<SourceModuleCode> module)
+    {
+        std::lock_guard<std::mutex> lock(sourceModuleMu_);
+        idleSourceModule_.reset();
+        mem_alloc_info_t memory{};
+        if (wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size >= kRuntimeLaneBudgetBytes) {
+            idleSourceModule_ = std::move(module);
+        }
+    }
+
+    void DiscardIdleModuleUnderPressure()
+    {
+        std::lock_guard<std::mutex> lock(sourceModuleMu_);
+        if (!idleSourceModule_) return;
+        mem_alloc_info_t memory{};
+        if (wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size < kRuntimeLaneBudgetBytes) {
+            idleSourceModule_.reset();
+        }
+    }
+
 private:
     std::vector<uint8_t> heap_;
     bool initialized_ = false;
+    std::mutex sourceModuleMu_;
+    // A single idle entry lives in the existing runtime pool and idle window.
+    // Its instance and request context have already been destroyed.
+    std::unique_ptr<SourceModuleCode> idleSourceModule_;
 };
 
 // WAMR initialization and its allocator are process-global. Keep them alive
@@ -663,6 +805,7 @@ public:
             } else if (g_runtimeUsers == 0) {
                 RuntimeIdleReaper::Get().CancelLocked();
             }
+            g_runtime->DiscardIdleModuleUnderPressure();
             ++g_runtimeUsers;
         } catch (...) {
             ReleaseSlot();
@@ -777,23 +920,20 @@ private:
 
 class Module {
 public:
-    explicit Module(std::vector<uint8_t> wasmBytes, const std::string &httpContextJson = "") : httpContextJson_(httpContextJson), wasmBytes_(std::move(wasmBytes))
+    explicit Module(std::vector<uint8_t> wasmBytes, const std::string &httpContextJson = "") :
+        Module(std::make_unique<SourceModuleCode>(std::move(wasmBytes)), httpContextJson) {}
+
+    Module(std::unique_ptr<SourceModuleCode> code, const std::string &httpContextJson) :
+        httpContextJson_(httpContextJson), code_(std::move(code))
     {
         try {
             char errorBuf[256] = {0};
-            module_ = wasm_runtime_load(
-                wasmBytes_.data(),
-                static_cast<uint32_t>(wasmBytes_.size()),
-                errorBuf,
-                sizeof(errorBuf));
-            if (!module_) {
-                throw std::runtime_error(std::string("wasm_runtime_load failed: ") + errorBuf);
-            }
-            if (g_localCoverProbe && !CanRestrictCoverImports(module_)) {
+            if (g_localCoverProbe && !CanRestrictCoverImports(code_->Get())) {
                 throw std::runtime_error("cover has unrestricted imports");
             }
 
-            moduleInst_ = wasm_runtime_instantiate(module_, kWasmStackBytes, kWasmHeapBytes, errorBuf, sizeof(errorBuf));
+            const auto instantiateStart = RuntimeClock::now();
+            moduleInst_ = wasm_runtime_instantiate(code_->Get(), kWasmStackBytes, kWasmHeapBytes, errorBuf, sizeof(errorBuf));
             if (!moduleInst_) {
                 throw std::runtime_error(std::string("wasm_runtime_instantiate failed: ") + errorBuf);
             }
@@ -803,6 +943,7 @@ public:
                 throw std::runtime_error("wasm_runtime_create_exec_env failed");
             }
             wasm_runtime_set_user_data(execEnv_, &httpContextJson_);
+            if (g_sourceCallTiming) g_sourceCallTiming->instantiateUs = ElapsedUs(instantiateStart);
         } catch (...) {
             Release();
             throw;
@@ -813,6 +954,12 @@ public:
 
     Module(const Module &) = delete;
     Module &operator=(const Module &) = delete;
+
+    void KeepCodeWarm(Runtime &runtime)
+    {
+        Release();
+        runtime.StoreSourceModule(std::move(code_));
+    }
 
 private:
     void Release()
@@ -825,20 +972,19 @@ private:
             wasm_runtime_deinstantiate(moduleInst_);
             moduleInst_ = nullptr;
         }
-        if (module_) {
-            wasm_runtime_unload(module_);
-            module_ = nullptr;
-        }
     }
 
 public:
     std::string RunOperation(const std::string &requestJson)
     {
+        const auto initStart = RuntimeClock::now();
         ValidateAdd();
         InitWithManifest();
+        if (g_sourceCallTiming) g_sourceCallTiming->initUs = ElapsedUs(initStart);
 
         const std::string operation = ExtractOperation(requestJson);
         const char *exportName = ExportForOperation(operation);
+        if (g_sourceCallTiming) g_sourceCallTiming->operationExport = exportName;
         const bool forceCancel = HasTestOnlyGuard(requestJson, kTestCancelGuard);
         if (operation == "source_info" ||
             operation == "test_oversized_result" ||
@@ -846,7 +992,7 @@ public:
             ForcedCancelScope cancelScope(forceCancel);
             wasm_function_inst_t operationFn = Lookup(exportName);
             uint32_t argv[1] = {0};
-            RequireCall(execEnv_, moduleInst_, operationFn, 0, argv, exportName);
+            InvokeOperation(operationFn, 0, argv, exportName);
             return ReadEnvelope(argv[0], exportName);
         }
 
@@ -860,7 +1006,7 @@ public:
         uint32_t argv[2] = {static_cast<uint32_t>(requestPtr), requestLen};
         try {
             ForcedCancelScope cancelScope(forceCancel);
-            RequireCall(execEnv_, moduleInst_, operationFn, 2, argv, exportName);
+            InvokeOperation(operationFn, 2, argv, exportName);
         } catch (...) {
             wasm_runtime_module_free(moduleInst_, requestPtr);
             throw;
@@ -871,6 +1017,22 @@ public:
     }
 
 private:
+    void InvokeOperation(wasm_function_inst_t function, uint32_t argc, uint32_t argv[], const char *name)
+    {
+        if (!g_sourceCallTiming) {
+            RequireCall(execEnv_, moduleInst_, function, argc, argv, name);
+            return;
+        }
+        const auto start = RuntimeClock::now();
+        const auto cpuStart = ThreadCpuUs();
+        g_sourceCallTiming->measuringHost = true;
+        RequireCall(execEnv_, moduleInst_, function, argc, argv, name);
+        g_sourceCallTiming->measuringHost = false;
+        g_sourceCallTiming->invokeUs = ElapsedUs(start);
+        const auto cpuEnd = ThreadCpuUs();
+        if (cpuStart >= 0 && cpuEnd >= 0) g_sourceCallTiming->invokeCpuUs = cpuEnd - cpuStart;
+    }
+
     wasm_function_inst_t Lookup(const char *name)
     {
         wasm_function_inst_t fn = wasm_runtime_lookup_function(moduleInst_, name);
@@ -918,6 +1080,7 @@ private:
 
     std::string ReadEnvelope(uint32_t resultPtr, const char *exportName)
     {
+        const auto start = RuntimeClock::now();
         if (resultPtr == 0) {
             throw std::runtime_error(std::string(exportName) + " returned null result pointer");
         }
@@ -957,35 +1120,35 @@ private:
         uint32_t freeArgv[1] = {resultPtr};
         RequireCall(execEnv_, moduleInst_, freeFn, 1, freeArgv, "koma_source_free");
 
+        if (g_sourceCallTiming) g_sourceCallTiming->payloadUs = ElapsedUs(start);
         return payload;
     }
 
-    wasm_module_t module_ = nullptr;
     wasm_module_inst_t moduleInst_ = nullptr;
     wasm_exec_env_t execEnv_ = nullptr;
     std::string httpContextJson_;
-    std::vector<uint8_t> wasmBytes_;
+    std::unique_ptr<SourceModuleCode> code_;
 };
 
 #endif
 
 } // namespace
 
-ImageProcessorResult RunImageProcessor(const std::vector<uint8_t> &wasm, const uint8_t *rgba,
+ImageProcessorResult RunImageProcessor(std::vector<uint8_t> wasm, const uint8_t *rgba,
     size_t byteCount, uint32_t width, uint32_t height, const std::string &configuration, bool sourceOwned)
 {
 #if defined(KOMA_ENABLE_WAMR)
     try {
         RuntimeLease runtime("", RuntimeLane::ImagePlugin);
         ThreadEnv environment;
-        return ExecuteImageProcessor(wasm, rgba, byteCount, width, height, configuration, sourceOwned);
+        return ExecuteImageProcessor(std::move(wasm), rgba, byteCount, width, height, configuration, sourceOwned);
     } catch (const std::exception &error) {
         ImageProcessorResult result;
         result.error = error.what();
         return result;
     }
 #else
-    return ExecuteImageProcessor(wasm, rgba, byteCount, width, height, configuration, sourceOwned);
+    return ExecuteImageProcessor(std::move(wasm), rgba, byteCount, width, height, configuration, sourceOwned);
 #endif
 }
 
@@ -1029,7 +1192,7 @@ std::string RunBundledWasmJsonCall(const std::string &requestJson)
 #endif
 }
 
-std::string RunWasmJsonCallFromBytes(const std::string &requestJson, const std::vector<uint8_t> &wasmBytes,
+std::string RunWasmJsonCallFromBytes(const std::string &requestJson, std::vector<uint8_t> wasmBytes,
     const std::string &httpContextJson, const std::string &sourceId, bool localCover)
 {
 #if defined(KOMA_ENABLE_WAMR)
@@ -1037,12 +1200,12 @@ std::string RunWasmJsonCallFromBytes(const std::string &requestJson, const std::
         if (localCover) {
             if (sourceId.empty() || ExtractOperation(requestJson) != "get_image_request" ||
                 HasTestOnlyGuard(requestJson, kTestTimeoutGuard)) return {};
-            auto moduleBytes = LoadWasmBytesFromExternalBytes(wasmBytes);
+            CheckExternalWasmBytes(wasmBytes);
             RuntimeLease runtime(sourceId, RuntimeLane::LocalCover);
             ThreadEnv threadEnv;
             HtmlScope htmlScope;
             LocalCoverScope restriction;
-            Module module(std::move(moduleBytes), httpContextJson);
+            Module module(std::move(wasmBytes), httpContextJson);
             auto response = module.RunOperation(requestJson);
             if (restriction.HasDependency()) return {};
             restriction.WriteLogs();
@@ -1055,24 +1218,42 @@ std::string RunWasmJsonCallFromBytes(const std::string &requestJson, const std::
         if (HasTestOnlyGuard(requestJson, kTestTimeoutGuard)) {
             return ErrorJson("WAMR_RUNTIME_TIMEOUT", "source runtime call timed out", "timeout");
         }
-#if defined(KOMA_HAS_HILOG)
-        const auto start = std::chrono::steady_clock::now();
-#endif
-        auto moduleBytes = LoadWasmBytesFromExternalBytes(wasmBytes);
+        const auto start = RuntimeClock::now();
+        const auto wasmSize = wasmBytes.size();
+        CheckExternalWasmBytes(wasmBytes);
         std::string response;
+        SourceCallTiming timing;
+        long long admissionUs;
         {
             RuntimeLease runtime(sourceId);
+            admissionUs = ElapsedUs(start);
             ThreadEnv threadEnv;
             HtmlScope htmlScope;
-            Module module(std::move(moduleBytes), httpContextJson);
+            SourceTimingScope scope(timing);
+            // Source admission already serializes calls for this ID. The
+            // code object is checked out until its fresh instance is gone.
+            const auto loadStart = RuntimeClock::now();
+            const bool canReuse = !sourceId.empty();
+            auto code = canReuse ? g_runtime->TakeSourceModule(sourceId, wasmBytes) : nullptr;
+            timing.moduleReused = static_cast<bool>(code);
+            if (!code) code = std::make_unique<SourceModuleCode>(std::move(wasmBytes), sourceId);
+            timing.loadUs = ElapsedUs(loadStart);
+            Module module(std::move(code), httpContextJson);
             response = module.RunOperation(requestJson);
+            if (canReuse) module.KeepCodeWarm(*g_runtime);
         }
 #if defined(KOMA_HAS_HILOG)
-        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - start).count();
         OH_LOG_Print(LOG_APP, LOG_INFO, 0x0, "KomaSourceRuntime",
-            "[SourceRuntime] step=wasm_smoke_ok route=bytes wasmBytes=%{public}zu durationUs=%{public}lld",
-            wasmBytes.size(), static_cast<long long>(elapsed));
+            "[SourceRuntime] step=wasm_smoke_ok route=bytes wasmBytes=%{public}zu durationUs=%{public}lld"
+            " export=%{public}s admissionUs=%{public}lld loadUs=%{public}lld instantiateUs=%{public}lld"
+            " initUs=%{public}lld invokeUs=%{public}lld invokeCpuUs=%{public}lld"
+            " httpCalls=%{public}u httpWallUs=%{public}lld httpCpuUs=%{public}lld"
+            " htmlCalls=%{public}u htmlWallUs=%{public}lld htmlCpuUs=%{public}lld"
+            " payloadUs=%{public}lld resultBytes=%{public}zu moduleReused=%{public}d",
+            wasmSize, ElapsedUs(start), timing.operationExport, admissionUs, timing.loadUs, timing.instantiateUs,
+            timing.initUs, timing.invokeUs, timing.invokeCpuUs, timing.http.calls, timing.http.wallUs, timing.http.cpuUs,
+            timing.html.calls, timing.html.wallUs, timing.html.cpuUs, timing.payloadUs, response.size(),
+            timing.moduleReused ? 1 : 0);
 #endif
         return response;
     } catch (const std::exception &err) {

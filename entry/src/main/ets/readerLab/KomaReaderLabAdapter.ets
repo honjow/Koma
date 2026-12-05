@@ -124,7 +124,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private resolvedSequences: Map<string, string[]> = new Map()
   onSequenceReady: () => void = (): void => {}
   private preparationCancellation: ReaderCancellation = new ReaderCancellation()
-  private sourceRequests: Map<string, RemoteImageFileRequest> = new Map()
+  private sourceRequests: Map<string, KomaReaderSourceFileRequest> = new Map()
   private fetchedSourceImages: WeakMap<ReaderPageRenderSource, () => void> = new WeakMap()
   beginImageHealthObservation?: (sourceId: string) => (() => void) | undefined
   private preloadedSizes: Map<string, KomaReaderPreloadedSize> = new Map()
@@ -234,7 +234,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     const config = this.configs.get(this.unitId(key))
     if (config === undefined || index < 0 || index >= config.totalPages) throw new Error('reader_crop_preview_unavailable')
     const pageKey = config.pageIds?.[index] ?? `${key.unit}:${index}`
-    const path = await this.sourceFile(key, index)
+    const path = await this.sourceFile(key, index, cancellation)
     cancellation.check()
     const displayPath = await prepareReaderDisplayImage(path, false)
     cancellation.check()
@@ -707,23 +707,26 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   }
 
   /** Share descriptor resolution and image transport before the file-cache layer. */
-  private sourceFile(key: ReaderUnitKey, index: number, forceReload: boolean = false,
+  private sourceFile(key: ReaderUnitKey, index: number, cancellation: ReaderCancellation, forceReload: boolean = false,
     onProgress?: RemoteImageDownloadProgress): Promise<string> {
     if (this.closed) return Promise.reject(new Error('closed_koma_reader'))
-    const source = this.sources.get(this.unitId(key))?.[index]
+    const unitId = this.unitId(key)
+    const sources = this.sources.get(unitId)
+    const source = sources?.[index]
     if (source === undefined) return Promise.reject(new Error('missing_koma_page_source'))
-    const id = JSON.stringify([this.unitId(key), index])
+    const id = JSON.stringify([unitId, index])
     if (forceReload) {
       this.fetchedSourceImages.delete(source)
       this.preloadedSizes.delete(id)
       this.preloadedSizeVersions.set(id, (this.preloadedSizeVersions.get(id) ?? 0) + 1)
     }
     const pending = this.sourceRequests.get(id)
-    if (pending !== undefined && !forceReload) return pending.wait(onProgress)
+    if (pending !== undefined && !forceReload && pending.needed()) return pending.join(cancellation, onProgress)
     const revision = this.presentationRevision
     const sizeVersion = this.preloadedSizeVersions.get(id) ?? 0
     const policy = this.bannerPolicy()
-    const request = new RemoteImageFileRequest(async (report: RemoteImageDownloadProgress): Promise<string> => {
+    const request = new KomaReaderSourceFileRequest(cancellation,
+      async (report: RemoteImageDownloadProgress, checkDemand: () => void): Promise<string> => {
       const trace = DiagnosticLogger.begin('reader_asset', 'file', `page=${index + 1} force=${forceReload}`)
       try {
         const snapshot = await this.ruleSnapshot
@@ -737,11 +740,16 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
           (width: number, height: number): void => {
             if (!this.closed && revision === this.presentationRevision &&
               (this.preloadedSizeVersions.get(id) ?? 0) === sizeVersion &&
-              this.sources.get(this.unitId(key))?.[index] === source) {
-              this.onPageSize?.(this.unitId(key), index, width, height)
+              this.sources.get(unitId)?.[index] === source) {
+              this.onPageSize?.(unitId, index, width, height)
               if (this.automaticPaging()) this.publishPreparedSize(key, index, source, width, height)
             }
-          }, report, onFetch)
+          }, report, onFetch, (): void => {
+            checkDemand()
+            if (this.closed || revision !== this.presentationRevision || this.sources.get(unitId)?.[index] !== source) {
+              throw new Error('reader_source_page_processing_stale')
+            }
+          })
         if (revision !== this.presentationRevision || policy !== this.bannerPolicy()) throw new Error('reader_source_page_processing_stale')
         if (confirmImageHealth !== undefined) this.fetchedSourceImages.set(source, confirmImageHealth)
         trace.finish('completed')
@@ -819,7 +827,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
     if (!this.remotePreloadAllowed() && (source.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE ||
       source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST)) return
-    const filePath = await this.sourceFile(page.unit, page.sourceIndex)
+    const filePath = await this.sourceFile(page.unit, page.sourceIndex, cancellation)
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
     await this.prepareImageSize(page, filePath, cancellation)
@@ -839,7 +847,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       throw new Error('koma_lab_share_source_unavailable')
     }
     cancellation.check()
-    const filePath = await this.sourceFile(target.unit.key, target.sourceIndex)
+    const filePath = await this.sourceFile(target.unit.key, target.sourceIndex, cancellation)
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
     return new KomaReaderLabImageShareSource(filePath,
@@ -896,7 +904,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
     while (true) {
       try {
-        filePath = await this.sourceFile(page.unit, page.sourceIndex, forceReload || retries > 0, report)
+        filePath = await this.sourceFile(page.unit, page.sourceIndex, cancellation, forceReload || retries > 0, report)
         break
       } catch (error) {
         cancellation.check()
@@ -970,6 +978,36 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     this.configs.clear()
     this.sources.clear()
     this.preparedUnits.clear()
+  }
+}
+
+/** A foreground consumer can join a live preload while the image downloads.
+ * Skip optional processing only once every consumer has cancelled. */
+class KomaReaderSourceFileRequest extends RemoteImageFileRequest {
+  private readonly consumers: Set<ReaderCancellation>
+
+  constructor(cancellation: ReaderCancellation,
+    start: (report: RemoteImageDownloadProgress, checkDemand: () => void) => Promise<string>) {
+    const consumers = new Set<ReaderCancellation>([cancellation])
+    super((report: RemoteImageDownloadProgress): Promise<string> => start(report, (): void => {
+      for (const consumer of consumers) {
+        if (!consumer.isCancelled()) return
+      }
+      cancellation.check()
+    }))
+    this.consumers = consumers
+  }
+
+  needed(): boolean {
+    for (const consumer of this.consumers) {
+      if (!consumer.isCancelled()) return true
+    }
+    return false
+  }
+
+  join(cancellation: ReaderCancellation, onProgress?: RemoteImageDownloadProgress): Promise<string> {
+    this.consumers.add(cancellation)
+    return this.wait(onProgress)
   }
 }
 

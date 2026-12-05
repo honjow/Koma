@@ -2,6 +2,8 @@ import { taskpool, util } from '@kit.ArkTS'
 import { image } from '@kit.ImageKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
+import { systemDateTime } from '@kit.BasicServicesKit'
 import { RemoteImageCacheStore } from './RemoteImageCacheStore'
 import { imageFileContentHash } from './ImageFileContent'
 import { imagePluginNative } from './ImagePluginNative'
@@ -45,14 +47,18 @@ export function imagePluginPlans(snapshot: ImageRuleSnapshot, policy: BannerFilt
 @Concurrent
 async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan[],
   expectedHash: string): Promise<ProcessedPluginBytes> {
+  const uptime = (): number => systemDateTime.getUptime(systemDateTime.TimeType.STARTUP)
   const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
   let source: image.ImageSource | undefined = undefined
   let decoded: image.PixelMap | undefined = undefined
   let output: image.PixelMap | undefined = undefined
   let packer: image.ImagePacker | undefined = undefined
   try {
+    const hashStarted = uptime()
     // Hash and decode the same descriptor so replacing the path cannot change the input.
     if (imageFileContentHash(file.fd) !== expectedHash) throw new Error('image_plugin_source_replaced')
+    hiTraceMeter.traceByValue('KomaImagePluginInputHashMs', uptime() - hashStarted)
+    const decodeStarted = uptime()
     fs.lseek(file.fd, 0, fs.WhenceType.SEEK_SET)
     source = image.createImageSource(file.fd)
     const originalInfo = await source.getImageInfo()
@@ -66,15 +72,23 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
     if (info.alphaType === image.AlphaType.PREMUL) imagePluginStraightAlpha(new Uint8Array(pixels))
     await decoded.release(); decoded = undefined
     await source.release(); source = undefined
+    hiTraceMeter.traceByValue('KomaImagePluginDecodeRgbaMs', uptime() - decodeStarted)
     let changed = false
     let encoding: ImagePluginOutput = { format: 'image/png', quality: 100 }
     for (const plan of plans) {
+      const moduleStarted = uptime()
       const module = new util.Base64Helper().decodeSync(plan.moduleBase64)
       const moduleDigest = cryptoFramework.createMd('SHA256')
       moduleDigest.updateSync({ data: module })
       const moduleHash = Array.from(moduleDigest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
       if (moduleHash !== plan.moduleSha256) throw new Error('image_plugin_module_changed')
+      const runStarted = uptime()
+      // Record the module fingerprint, which correlates with the installed
+      // plugin version without logging paths, titles, or rule parameters.
+      const traceKey = plan.moduleSha256.slice(0, 12)
+      hiTraceMeter.traceByValue('KomaImagePluginModuleMs:' + traceKey, runStarted - moduleStarted)
       const result = imagePluginNative.runImageProcessor(module, pixels, width, height, plan.configuration)
+      hiTraceMeter.traceByValue('KomaImagePluginRunMs:' + traceKey, uptime() - runStarted)
       if (result.reason === 'processor_timeout') return { bytes: new ArrayBuffer(0), extension: '', timedOut: true }
       if (!result.ok) throw new Error('image_plugin_' + result.reason)
       if (!result.changed) continue
@@ -83,10 +97,13 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
       encoding = plan.output ?? { format: 'image/png', quality: 100 }
     }
     if (!changed) return { bytes: new ArrayBuffer(0), extension: '' }
+    const encodeStarted = uptime()
     output = await image.createPixelMap(pixels, { size: { width, height }, pixelFormat: image.PixelMapFormat.RGBA_8888,
       srcPixelFormat: image.PixelMapFormat.RGBA_8888, alphaType: image.AlphaType.UNPREMUL, editable: false })
     packer = image.createImagePacker()
-    return { bytes: await packer.packing(output, { format: encoding.format, quality: encoding.quality }),
+    const bytes = await packer.packing(output, { format: encoding.format, quality: encoding.quality })
+    hiTraceMeter.traceByValue('KomaImagePluginEncodeMs', uptime() - encodeStarted)
+    return { bytes,
       extension: encoding.format === 'image/jpeg' ? 'jpg' : encoding.format === 'image/webp' ? 'webp' : 'png' }
   } finally {
     try {
@@ -111,6 +128,8 @@ export class ImagePluginService {
     const state = connectImageRuleState()
     const failures: Record<string, string> = {}
     const keys = plans.map((plan: ImagePluginPlan): string => plan.key ?? JSON.stringify([plan.plugin.processor.sha256, plan.plugin.id, plan.plugin.id]))
+    const failure = failed ? 'processing_failed' : undefined
+    if (keys.every((key: string): boolean => state.processingFailures[key] === failure)) return
     for (const key of Object.keys(state.processingFailures)) if (!keys.includes(key)) failures[key] = state.processingFailures[key]
     for (const plan of plans) {
       const key = plan.key ?? JSON.stringify([plan.plugin.processor.sha256, plan.plugin.id, plan.plugin.id])
@@ -160,7 +179,10 @@ export class ImagePluginService {
       }
       const result = await pending
       ImagePluginService.report(plans, false)
-      return await taskpool.execute<[string], string>(imageFileContentHash, path) === content ? (result ?? path) : path
+      // A no-op returns the original path either way. Revalidate only when
+      // returning processed pixels that belong to the earlier content hash.
+      if (result === undefined) return path
+      return await taskpool.execute<[string], string>(imageFileContentHash, path) === content ? result : path
     } catch (error) {
       ImagePluginService.report(plans, true)
       console.warn((error as Error).message === 'image_plugin_processor_timeout'

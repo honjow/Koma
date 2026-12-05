@@ -86,6 +86,42 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "number": 448,
+      "title": "持续阅读和界面操作时发热",
+      "kind": "open",
+      "progressPhase": "needs_work",
+      "owner": "Koma 阅读与同步",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
+      "updatedAt": "2026-12-05T23:40:45+08:00",
+      "status": "201 最终包双同步长读 CPU 中位数下降约 40%，仍有发热",
+      "result": "WebDAV 复用本轮书架快照，减少分片构建与校验的重复编码和散列，合并已验证自动拉取的重复意图写入，保留原有协议、恢复和冲突保护。书源调用直接传递原始 JSON，同一书源复用已加载模块代码，每次仍创建独立实例。CPU 图片插件使用更快的解释器，无命中时省去最终重算图像散列，只有尚有读图需求时才开始可选处理。201 上旧包 1.7.3(34) 与最终包 1.7.4(35) 同作品、同翻页节奏，各用不同的新章节，WebDAV 和华为云均开启。有效采样 21 分 03 秒与 21 分 18 秒。Koma CPU 中位数 1.115→0.673 逻辑核，P90 1.483→1.041。整机放电功率估算中位数 5.45→3.46 W。后壳起点 36.1→41.1°C，峰值 46.6→45.3°C，电池峰值 45→44°C。累计应用总收发约 48.0→66.5 MiB。前 250 秒的接收量 10.7→11.5 MiB，对应 CPU 中位数 1.139→0.611 逻辑核。旧包只关闭 WebDAV 时为 0.452 逻辑核、3.32 W，后壳 39.3→45.6°C。",
+      "remaining": "最终包连续翻页仍升温且后壳超过 45°C。新旧长测的章节、流量和开读温度有差异，整机功耗包含调试进程（各组接近一个逻辑核）。最终包记录到 WebDAV 成功读取和华为云成功同步，较早候选有 WebDAV 写入记录。大同步状态提交仍有全量编码，另有依原图而变的解码与水印负载。独立水印算法的提速已本地像素对照，201 使用现有 v5，温度数据不含该算法改动。冷机条件下单独长时间切页、滚动和刷新尚未复测。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-governance/201-reading-comparison.json",
+        ".hvigor/outputs/koma-448-governance/201-final-reading-comparison.png",
+        ".hvigor/outputs/koma-448-governance/201-final-thermal.log",
+        ".hvigor/outputs/koma-448-governance/201-reading-comparison.png",
+        ".hvigor/outputs/koma-448-governance/201-cache-long-read.log",
+        ".hvigor/outputs/koma-448-governance/Koma-thermal-receipt.hap",
+        ".hvigor/outputs/koma-448-governance/201-receipt-verified-trace.log",
+        ".hvigor/outputs/koma-448-governance/Koma-thermal-module-cache.hap",
+        ".hvigor/outputs/koma-448-governance/wire-replay.json",
+        ".hvigor/outputs/koma-448-governance/plugin-native-replay.json",
+        ".hvigor/outputs/koma-448-governance/watermark-luminance-comparison.json",
+        ".hvigor/outputs/koma-448-governance/wasm-cache-replay.log",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-199.csv",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-199-webdav-on.png",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-201.csv",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-201-webdav-on.png",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-201-webdav-off.png",
+        ".hvigor/outputs/reader-thermal-20261205/resource-summary.json",
+        ".hvigor/outputs/reader-thermal-20261205/other201.log"
+      ]
+    },
+    {
       "id": "BOTTOM_BAR_ADAPTIVE_DISPLAY_MODE",
       "number": 445,
       "title": "底栏显示三档与窗口自适应",
@@ -16280,6 +16316,110 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-thermal-final-long-read-201-20261205",
+      "at": "2026-12-05T23:40:45+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 最终签名包连续跨章翻读 21 分 18 秒",
+      "detail": "用含回执合并的签名包从《海怪獄卒》第 12 话第 1 页开始，四个检查点均看到正文，末次为后续章节第 31/36 页。WebDAV 的 PROPFIND、GET 有成功记录，华为云有成功回调。与旧双同步包相比，Koma CPU 中位数下降约 40%，整机放电功耗估算中位数下降约 37%。最终包应用累计收发约 66.5 MiB，旧包约 48.0 MiB。后壳起点约高 5°C，最终峰值约低 1.3°C，仍有明显温升。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-governance/201-final-thermal.log",
+        ".hvigor/outputs/koma-448-governance/201-final-reading-comparison.png",
+        ".hvigor/outputs/koma-448-governance/201-reading-comparison.json",
+        ".hvigor/outputs/koma-448-governance/Koma-thermal-receipt.hap"
+      ]
+    },
+    {
+      "id": "koma-thermal-watermark-inner-loop-replay-20261205",
+      "at": "2026-12-05T23:23:28+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "水印插件复用角落亮度和每个比例的模板统计量",
+      "detail": "独立书源原仓的水印插件改动保持原采样位置、匹配分数及填充检查。本地主机用与 201 所装 v5 同散列的旧 WASM 和候选 WASM 对同一识别输入回放。9 组原尺寸水印、缩放水印、白边和相似正文样本的命中与输出像素一致。重复回放中，1280 像素缩放水印的 CPU 耗时约 243→188 ms，1600 像素浅色正文近似样本未命中时约 1.0 秒→0.72 秒。另外确认 2400 像素缩放水印输出像素一致，CPU 约 2.22→1.59 秒。该算法改动在独立插件源码，201 温度对照仍使用已装 v5。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-governance/watermark-luminance-comparison.json",
+        ".hvigor/outputs/koma-448-governance/watermark-2400-comparison.json",
+        ".hvigor/outputs/koma-448-governance/bench-watermark-luminance.py"
+      ]
+    },
+    {
+      "id": "koma-thermal-coalesce-shared-pull-receipt-201-20261205",
+      "at": "2026-12-05T23:14:59+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 逐段抓到同步状态重复写入，已验证自动拉取每轮少写一次",
+      "detail": "长测包第 29 话 6 次翻页期间在主线程采到 10 次同步状态编码，每次约 1,830 万字符，最慢累计耗时 1,599 ms，包含分段让出线程的时间。自动拉取已验证的共享远端快照时合并两次意图写入，保留本机应用前的持久恢复凭据。最后的签名包在第 30 话的翻页追踪中两次命中合并，每次少一次全量编码和写盘。249 项同步回归通过，其中断点测试确认本机回执失败后可从已验证意图恢复。第 29 话图片解码、横幅与水印执行中位数分别为 176.5、44.5 与 227 ms，第 30 话分别为 281、58 与 622 ms。两个章节样本不同，三处均记录墙钟耗时。201 保留最后签名包，返回书架后熄屏，屏幕超时恢复。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-governance/device201__LMR-AL00/not-applicable/portrait-1276x2848/read-thermal/postlong-trace-candidate-cost-trace/stage-counters.json",
+        ".hvigor/outputs/koma-448-governance/device201__LMR-AL00/not-applicable/portrait-1276x2848/read-thermal/receipt-verified-candidate-cost-trace/stage-counters.json",
+        ".hvigor/outputs/koma-448-governance/201-receipt-verified-trace.log",
+        ".hvigor/outputs/koma-448-governance/sync-receipt-regressions.log"
+      ]
+    },
+    {
+      "id": "koma-thermal-governance-long-read-201-20261205",
+      "at": "2026-12-05T23:04:04+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 保留双同步完成优化包的 21 分钟跨章长读",
+      "detail": "覆盖安装后从《海怪獄卒》第 22 话第 1 页进入，终点已显示后续章节第 11/22 页。累计采到 WebDAV 16 次 PROPFIND 与 6 次 GET 成功，华为云 15 次返回成功。相同模块命中时取图请求的 WASM 模块加载中位数 0.28 ms，重新加载样本为 18.04 ms。第 22 话首图页表调用 773 ms，其中 HTTP 708 ms，调用线程 CPU 约 3.5 ms。两款插件原生样本命中实际内容时 CPU 20.76→8.77 ms、56.90→24.21 ms，输出像素散列一致。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-governance/201-reading-comparison.json",
+        ".hvigor/outputs/koma-448-governance/201-cache-long-read.log",
+        ".hvigor/outputs/koma-448-governance/plugin-native-replay.json",
+        ".hvigor/outputs/koma-448-governance/sync-regressions-verified.log"
+      ]
+    },
+    {
+      "id": "koma-thermal-fresh-titles-and-handback-201-20261205",
+      "at": "2026-12-05T21:18:58+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 核对两个新作品首次取图、两款图片插件和设备恢复",
+      "detail": "WebDAV 关闭、华为云开启时，普通入口从开始阅读进入 Komiic《香格里拉·弗隴提亞》和 NoyAcg《璀璨綻放》，首图均显示，分别从第 1 页翻至第 17 页。首开与翻页合计收发约 8.8 MiB 和 5.4 MiB，翻页时的后壳传感器峰值为 45.3°C 与 45.2°C。读回全局图片插件开关开启、去除包子漫画横幅 v10 与漫画水印清理 v5 均开启。对应清单都允许自动应用。界面滚动的整机功率估算中位数为开启组 4.28 W、关闭组 4.11 W。核对 WebDAV 恢复开启、华为云继续开启，恢复原书架和屏幕超时，熄屏后释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-thermal-20261205/compare201-off.log",
+        ".hvigor/outputs/reader-thermal-20261205/other201.log",
+        ".hvigor/outputs/reader-thermal-20261205/resource-timeline-201-webdav-off.png"
+      ]
+    },
+    {
+      "id": "koma-thermal-webdav-off-201-20261205",
+      "at": "2026-12-05T20:50:35+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 关闭 WebDAV 后平时负载下降，跨章取新图仍升温",
+      "detail": "201 保留华为云同步以及原图片配置，第 35 话首图起翻页 21 分 13 秒。首段相近的 4 分钟两组应用接收数据均约 10 MiB，Koma CPU 中位数 1.14→0.53 逻辑核，整机功率估算中位数 6.21→3.24 W。关闭组前段 Hiperf 中图片插件占余下 Koma CPU 周期约 67%，跨章高负载邻近的一段则是书源运行时约 57%、图片插件约 24%。",
+      "evidence": [
+        ".hvigor/outputs/reader-thermal-20261205/compare201-off.log",
+        ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
+      ]
+    },
+    {
+      "id": "koma-thermal-webdav-on-201-20261205",
+      "at": "2026-12-05T20:07:36+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 长读复现发热并抓到图片插件与 WebDAV 的 CPU 开销",
+      "detail": "从已确认显示正文的第 39 话首图开始连续翻页并跨章，采样覆盖实际翻页 21 分 3 秒。Koma CPU 中位数为 1.12 个逻辑核，整机放电功率估计中位数 5.45 W，应用收发合计约 48 MiB。电池达到或超过 40°C 的采样区间合计 16 分 10 秒。开启华为云和 WebDAV 时均有同步成功记录，下一组只关闭 WebDAV。",
+      "evidence": [
+        ".hvigor/outputs/reader-thermal-20261205/compare201-resume.log",
+        ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
+      ]
+    },
+    {
+      "id": "koma-thermal-webdav-on-199-20261205",
+      "at": "2026-12-05T19:28:02+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 连续阅读复现温升并抓到 WebDAV CPU 调用栈",
+      "detail": "用 HiDumper、Hiperf 和 SmartPerf 分别采样阅读、静止、切页滚动和刷新。在 20 分钟组里 Koma CPU 中位数为 1.24 个逻辑核，整机电池放电功率估算中位数为 3.7 W。停在阅读页对应约 0.03 个逻辑核和 1.47 W。第三次回书架时有两个区间分别使用约 2.93 和 2.42 个逻辑核，整体温度仍回落。",
+      "evidence": [
+        ".hvigor/outputs/reader-thermal-20261205/extended199.log",
+        ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
+      ]
+    },
     {
       "id": "koma439-queue-owner-device237-20261205",
       "at": "2026-12-05T06:51:00+08:00",

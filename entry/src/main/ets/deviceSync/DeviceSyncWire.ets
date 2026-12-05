@@ -6,6 +6,7 @@ export const SYNC_WIRE_VERSION = 2
 export const SYNC_MAX_OBJECT_BYTES = 1024 * 1024
 export const SYNC_MAX_ROUND_BYTES = 64 * SYNC_MAX_OBJECT_BYTES
 export const SYNC_COLLECTION = 'koma-device-sync-v2'
+const SYNC_FINGERPRINT_CHUNK_CHARS = 64 * 1024
 
 export interface SyncShardRef {
   bucket: string
@@ -67,16 +68,22 @@ export function syncDigest(text: string): string {
   return syncDigestBytes(syncUtf8(text))
 }
 
-/** Fingerprints consume one owned record at a time. Never construct a JSON
- * document containing the whole shelf/history merely to hash it. */
+/** Preserve the existing length-prefixed stream. Batch small rows to reduce
+ * encoder and native hash calls, with memory bounded by the largest row. */
 export function syncRowsDigest<T>(rows: T[]): string {
   const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: syncUtf8(`${rows.length}:`) })
+  const encoder = new util.TextEncoder()
+  let chunk = `${rows.length}:`
   for (const row of rows) {
     const text = JSON.stringify(row)
-    digest.updateSync({ data: syncUtf8(`${text.length}:`) })
-    digest.updateSync({ data: syncUtf8(text) })
+    const framed = `${text.length}:` + text
+    if (chunk.length + framed.length > SYNC_FINGERPRINT_CHUNK_CHARS && chunk.length > 0) {
+      digest.updateSync({ data: encoder.encodeInto(chunk) })
+      chunk = ''
+    }
+    chunk += framed
   }
+  if (chunk.length > 0) digest.updateSync({ data: encoder.encodeInto(chunk) })
   return Array.from(digest.digestSync().data).map((byte: number): string => byte.toString(16).padStart(2, '0')).join('')
 }
 
@@ -193,16 +200,27 @@ interface WireShard {
   facts: SyncFact[]
 }
 
+function hasSharedChildren(sorted: string[], bucket: string, root: boolean): boolean {
+  const prefix = root ? bucket + '-' : bucket
+  let left = 0
+  let right = sorted.length
+  while (left < right) {
+    const middle = Math.floor((left + right) / 2)
+    if (sorted[middle] < prefix || sorted[middle] === bucket) left = middle + 1
+    else right = middle
+  }
+  return sorted[left]?.startsWith(prefix) === true
+}
+
 function splitBucket(id: string, root: string, prefix: string, facts: SyncFact[], epoch: number,
-  old: Map<string, SyncShardRef>, result: SyncDataset): void {
+  old: Map<string, SyncShardRef>, sortedOldBuckets: string[], result: SyncDataset): void {
   const body = shardBody(id, facts)
-  const bytes = syncUtf8(body).byteLength
+  const encoded = syncUtf8(body)
+  const bytes = encoded.byteLength
   const bucket = prefix.length === 0 ? root : `${root}-${prefix}`
   const shared = root.startsWith('g-')
-  const hasChildren = shared && Array.from(old.keys()).some((key: string): boolean =>
-    key.startsWith(prefix.length === 0 ? root + '-' : bucket) && key !== bucket)
-  if (bytes <= SYNC_MAX_OBJECT_BYTES && !hasChildren) {
-    const hash = syncDigest(body)
+  if (bytes <= SYNC_MAX_OBJECT_BYTES && (!shared || !hasSharedChildren(sortedOldBuckets, bucket, prefix.length === 0))) {
+    const hash = syncDigestBytes(encoded)
     const cached = old.get(bucket)
     if (cached !== undefined && cached.hash === hash && cached.bytes === bytes &&
       (!shared || cached.immutable !== undefined)) {
@@ -229,31 +247,43 @@ function splitBucket(id: string, root: string, prefix: string, facts: SyncFact[]
     else bucket.push(fact)
   })
   Array.from(children.keys()).sort().forEach((next: string): void => {
-    splitBucket(id, root, prefix + next, children.get(next) ?? [], epoch, old, result)
+    splitBucket(id, root, prefix + next, children.get(next) ?? [], epoch, old, sortedOldBuckets, result)
   })
 }
 
 export function buildSyncDataset(id: string, facts: SyncFact[], epoch: number, previous: SyncDatasetRef | undefined,
   bucketKey: (key: string) => string, shared: boolean = false): SyncDataset {
   const roots = new Map<string, SyncFact[]>()
+  const rootByKey = new Map<string, string>()
   const old = new Map<string, SyncShardRef>()
   previous?.shards.forEach((shard: SyncShardRef): void => { old.set(shard.bucket, shard) })
+  // Shared roots keep their existing subdivision. Look up descendants
+  // without scanning or copying every old shard at each node.
+  const sortedOldBuckets = shared ? Array.from(old.keys()).sort() : []
   facts.map(checkedSyncFact).sort(compareKey).forEach((fact: SyncFact): void => {
-    const key = shared ? sharedSyncRootBucket(id, bucketKey(fact.key)) : syncRootBucket(bucketKey(fact.key))
-    const rows = roots.get(key)
-    if (rows === undefined) roots.set(key, [fact])
+    // Chapters of the same work share a bucket key. Reuse its SHA-derived
+    // root within this dataset, keeping the wire partition and order intact.
+    const bucket = bucketKey(fact.key)
+    let root = rootByKey.get(bucket)
+    if (root === undefined) {
+      root = shared ? sharedSyncRootBucket(id, bucket) : syncRootBucket(bucket)
+      rootByKey.set(bucket, root)
+    }
+    const rows = roots.get(root)
+    if (rows === undefined) roots.set(root, [fact])
     else rows.push(fact)
   })
   const result: SyncDataset = { ref: { id, schema: 1, shards: [] }, objects: [] }
   Array.from(roots.keys()).sort().forEach((key: string): void => {
-    splitBucket(id, key, '', roots.get(key) ?? [], epoch, old, result)
+    splitBucket(id, key, '', roots.get(key) ?? [], epoch, old, sortedOldBuckets, result)
   })
   return result
 }
 
 export function decodeSyncShard(id: string, ref: SyncShardRef, body: string,
   bucketKey: (key: string) => string): SyncFact[] {
-  if (syncUtf8(body).byteLength !== ref.bytes || syncDigest(body) !== ref.hash) {
+  const encoded = syncUtf8(body)
+  if (encoded.byteLength !== ref.bytes || syncDigestBytes(encoded) !== ref.hash) {
     throw new Error('sync_shard_damaged')
   }
   const shard = JSON.parse(body) as WireShard
@@ -261,12 +291,19 @@ export function decodeSyncShard(id: string, ref: SyncShardRef, body: string,
     Object.keys(shard).sort().join(',') !== 'dataset,facts,schema') throw new Error('sync_update_required')
   const parts = ref.bucket.split('-')
   const ids = new Set<string>()
+  const shared = parts[0] === 'g'
+  const expectedRoot = shared ? parts[0] + '-' + parts[1] : parts[0]
+  const prefix = parts[shared ? 2 : 1]
+  const rootByKey = new Map<string, string>()
   return shard.facts.map((raw: SyncFact): SyncFact => {
     const fact = checkedSyncFact(raw)
-    const matches = parts[0] === 'g' ? sharedSyncRootBucket(id, bucketKey(fact.key)) === parts.slice(0, 2).join('-') &&
-      (parts.length === 2 || syncDigest(fact.key).startsWith(parts[2])) :
-      syncRootBucket(bucketKey(fact.key)) === parts[0] &&
-        (parts.length === 1 || syncDigest(fact.key).startsWith(parts[1]))
+    const bucket = bucketKey(fact.key)
+    let root = rootByKey.get(bucket)
+    if (root === undefined) {
+      root = shared ? sharedSyncRootBucket(id, bucket) : syncRootBucket(bucket)
+      rootByKey.set(bucket, root)
+    }
+    const matches = root === expectedRoot && (prefix === undefined || syncDigest(fact.key).startsWith(prefix))
     if (ids.has(fact.key) || !matches) throw new Error('sync_invalid_bucket')
     ids.add(fact.key)
     return fact
