@@ -30,6 +30,7 @@ import { SourceCatalogBottomSearchBuilder } from '../components/SourceCatalogBot
 import { SourceCatalogHeaderActionsBuilder, SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
+import { requireSourceUseNotice, showSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
 import { ReaderBrightnessController } from '../model/ReaderBrightnessController'
 import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
@@ -628,6 +629,10 @@ struct Index {
         items.push({ 'content': result })
       }
     }
+    items.push({ 'content': {
+      'label': AppStrings.get('source_use_notice_title'),
+      'action': (): void => { void showSourceUseNotice(this.getUIContext()) },
+    } as Record<string, Object> })
     content['menu'] = { 'value': items, 'maxCount': recovery ? 2 : 3 } as Record<string, Object>
     return options
   }
@@ -3010,8 +3015,7 @@ struct Index {
 
     if (task.sourcePackageUri !== undefined && task.sourcePackageUri.length > 0) {
       if (this.continuationState.autoInstallMissingSource) {
-        this.showToast(AppStrings.format('continuation_auto_installing_source', payload.sourceName))
-        return this.installContinuationSourceArchive(context, task, isCurrent)
+        return this.installContinuationSourceArchive(context, task, isCurrent, true)
       }
       const accepted = await new Promise<boolean>((resolve: (value: boolean) => void): void => {
         let settled = false
@@ -3056,10 +3060,13 @@ struct Index {
     context: common.UIAbilityContext,
     task: RestoredContinuationTask,
     isCurrent: () => boolean,
+    automatic: boolean = false,
   ): Promise<boolean> {
     const uri = task.sourcePackageUri
     const payload = task.payload
     if (uri === undefined || uri.length === 0) return false
+    if (!await requireSourceUseNotice(this.getUIContext(), context, 'import') || !isCurrent()) return false
+    if (automatic) this.showToast(AppStrings.format('continuation_auto_installing_source', payload.sourceName))
     try {
       const result = await new SourceIndexService(context).installLocalArchive(uri, payload.sourceId, isCurrent)
       if (!isCurrent()) return false

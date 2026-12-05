@@ -12,6 +12,7 @@ import { appSourcePackageManagerCache, SourcePackageManagerCache } from '../view
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction } from '../components/ui/KomaMenuController'
 import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
+import { requireSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { connectLanguageState } from '../state/LanguageState'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
@@ -26,6 +27,7 @@ export struct SourceSubscriptionsPage {
   @Local private ruleSubscriptions: ImageRuleSubscription[] = []
   private editingRuleUrl: string = ''
   private dialogId: number = -1
+  private dialogGeneration: number = 0
   private menu: KomaMenuController = new KomaMenuController()
   @Local private editingUrl: string = ''
   @Local private name: string = ''
@@ -37,7 +39,11 @@ export struct SourceSubscriptionsPage {
       .catch((): void => { this.error = AppStrings.get('source_catalog_subscription_read_failed') })
   }
 
-  aboutToDisappear(): void { this.closeDialog(); this.menu.close() }
+  aboutToDisappear(): void {
+    this.dialogGeneration += 1
+    this.closeDialog()
+    this.menu.close()
+  }
 
   @Monitor('ruleState.dataRevision')
   private rulesChanged(): void { void this.loadRules() }
@@ -48,7 +54,14 @@ export struct SourceSubscriptionsPage {
 
   @Monitor('chrome.requestId')
   private onCommand(): void {
-    if (this.chrome.action === 'addSubscription') this.openAddDialog()
+    if (this.chrome.action === 'addSubscription') void this.openNewSubscription()
+  }
+
+  private async openNewSubscription(): Promise<void> {
+    if (this.busy || this.dialogId >= 0) return
+    const generation = this.dialogGeneration
+    if (await requireSourceUseNotice(this.getUIContext(), this.context(), 'subscription') &&
+      generation === this.dialogGeneration) this.openAddDialog()
   }
 
   private openAddDialog(repository?: SourceIndexRepository, rule?: ImageRuleSubscription): void {
@@ -113,6 +126,8 @@ export struct SourceSubscriptionsPage {
         this.closeDialog(); return
       }
       const sameSource = this.editingUrl.length > 0 && resolveIndexDocumentUrl(this.editingUrl) === resolveIndexDocumentUrl(url)
+      if (this.editingUrl.length > 0 && !sameSource &&
+        !await requireSourceUseNotice(this.getUIContext(), this.context(), 'subscription')) return
       const document = sameSource ? undefined : await ruleStore.fetchDocument(url)
       const kind = document === undefined ? 'source' : await taskpool.execute(subscriptionDocumentKind, document) as string
       if (kind === 'image_rules') {
