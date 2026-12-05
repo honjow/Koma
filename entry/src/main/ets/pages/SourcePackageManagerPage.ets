@@ -13,7 +13,7 @@ import { connectSourcePackageBatch, SourcePackageBatchAction, SourcePackageBatch
   SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { ImagePluginsPage } from './ImagePluginsPage'
-import { groupSourcesByLanguage, sourceCatalogLanguage, SourceLanguageGroup,
+import { groupSourcesByLanguage, sourceCatalogLanguage, sourceCatalogRating, SourceLanguageGroup,
   sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { SourcePackageManagerCache, appSourcePackageManagerCache, SourcePackageUpdateStatus, SourcePackageUpdateCandidate, SourcePackageUpdateState } from '../viewmodel/SourcePackageManagerCache'
@@ -246,9 +246,18 @@ export struct SourcePackageManagerPage {
     return Array.from(new Set(languages)).sort()
   }
 
+  @Computed
+  private get hasAdultSources(): boolean {
+    return this.packages.some((source: InstalledSourcePackage): boolean =>
+      sourceCatalogRating(source.nsfw, source.contentRating) === 'adult') ||
+      this.indexEntries.some((entry: SourceIndexEntry): boolean =>
+        sourceCatalogRating(entry.nsfw, entry.contentRating) === 'adult')
+  }
+
   @Builder
   private CatalogFiltersContent() {
     SourceCatalogFiltersContent({ filters: this.catalogFilters, languages: this.catalogLanguages,
+      hasAdultSources: this.hasAdultSources,
       onClose: (): void => { this.catalogFiltersShown = false } })
   }
 
@@ -919,7 +928,7 @@ export struct SourcePackageManagerPage {
   }
 
   private packageListGroups(): SourcePackageListGroups {
-    const filters = this.catalogFilters.filters
+    const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const matches = (entry: SourceIndexEntry): boolean => sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters)
     const locale = this.languageState.effectiveLocale
     const query = this.chrome.search.query.trim()
@@ -950,7 +959,7 @@ export struct SourcePackageManagerPage {
   // The unvisited Available tab does not project or mount its rows.
   @Computed
   private get availableLanguageGroups(): SourceLanguageGroup<SourceIndexEntry>[] {
-    const filters = this.catalogFilters.filters
+    const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const query = this.chrome.section === 'available' ? this.chrome.search.query.trim() : ''
     const locale = this.languageState.effectiveLocale
     const entries = this.missingIndexEntries().filter((entry: SourceIndexEntry): boolean =>

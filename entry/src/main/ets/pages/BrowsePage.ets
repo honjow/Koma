@@ -5,7 +5,8 @@ import { PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { SourceCatalogListData, SourceCatalogListRow } from '../model/SourceCatalogListData'
-import { groupSourcesByLanguage, SourceLanguageGroup, sourceCatalogLanguage, sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
+import { groupSourcesByLanguage, SourceLanguageGroup, sourceCatalogLanguage, sourceCatalogRating,
+  sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { BrowseRootSection } from '../state/SourceBrowseState'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -122,6 +123,12 @@ export struct BrowsePage {
   }
 
   @Computed
+  private get hasAdultSources(): boolean {
+    return this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+      source.enabled && sourceCatalogRating(source.nsfw, source.contentRating) === 'adult')
+  }
+
+  @Computed
   private get sourcesByLanguage(): Record<string, SourceRuntimeRegistryInstalledSourceSummary[]> {
     const result: Record<string, SourceRuntimeRegistryInstalledSourceSummary[]> = {}
     const pinned = new Set(this.catalogFilters.pinnedSourceIds)
@@ -223,6 +230,7 @@ export struct BrowsePage {
   @Builder
   private CatalogFilters() {
     SourceCatalogFiltersContent({ filters: this.catalogFilters, languages: this.catalogLanguages,
+      hasAdultSources: this.hasAdultSources,
       onClose: (): void => { this.filtersShown = false } })
   }
 
@@ -341,7 +349,7 @@ export struct BrowsePage {
   @Computed
   private get enabledRuntimeSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
     const locale = this.languageState.effectiveLocale
-    const filters = this.catalogFilters.filters
+    const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const sources = this.installedSources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled &&
       sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
     // A package update also invalidates this retained Browse projection. Resolve

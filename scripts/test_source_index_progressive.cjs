@@ -1619,6 +1619,11 @@ test('shared source list style survives reload and its failed write leaves catal
   reopened.invalidate()
   await reopened.prepare({})
   assert.equal(reopened.listStyle, 'detailed')
+  await reopened.setShowAdult(true)
+  await reopened.save({ languages: ['ja'], rating: 'adult' })
+  assert.equal(reopened.filtersForCatalog(false).rating, 'all')
+  assert.equal(reopened.filtersForCatalog(true).rating, 'adult')
+  assert.equal(rows.get('rating'), '"adult"')
 })
 
 // Regression from the device: model-driven All=false must not clear the selection.
