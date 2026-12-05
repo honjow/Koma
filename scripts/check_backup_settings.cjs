@@ -324,12 +324,14 @@ async function verifyRoundTrip() {
     'backup.automatic.directoryUri': 'file://test', 'backup.automatic.directoryOwnedModes': 3,
     'backup.automatic.lastRunAt': 123,
   })
+  stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'sources'
   const exported = JSON.parse(JSON.stringify(await backup.exportApplicationSettings({ filesDir: "/source" })))
   const destination = { filesDir: "/destination" }
   assert.deepEqual(Object.fromEntries(exported.preferences.map(group => [group.name, group.values])), valuesForStore)
   assert.deepEqual(exported.downloadPreferences, { foregroundConcurrencyLimit: 10, wifiOnly: false })
   assert.equal(mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
+  stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'libraries'
   download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
   await assert.rejects(backup.importApplicationSettings(destination, exported), /backup_restore_not_active/)
   assert.equal(mutations, 0)
@@ -352,7 +354,9 @@ async function verifyRoundTrip() {
   assert.deepEqual(Object.fromEntries(restored.preferences.map(group => [group.name, group.values])), valuesForStore)
   for (const [store, values] of Object.entries(valuesForStore)) {
     const preferenceFields = policy.rdbApplicationSettings[store] === undefined ? values : {}
-    assert.deepEqual(stores.get(store), { ...preferenceFields, 'test.deviceOnly': 'destination' })
+    const expected = { ...preferenceFields, 'test.deviceOnly': 'destination' }
+    if (store === 'koma_source_browse_preferences_v1') expected['sourceBrowse.rootSection'] = 'libraries'
+    assert.deepEqual(stores.get(store), expected)
   }
   assert.deepEqual(download, { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: false })
   const before = mutations
