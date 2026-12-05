@@ -16317,6 +16317,76 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "source-card-enrichment-and-cover-20261206",
+      "at": "2026-12-06T01:07:41+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "补齐哔哩、MangaBZ 和 WEBTOON 的列表信息与封面",
+      "detail": "197 上哔哩 0.1.24 的新书榜只显示作者，分类浏览分别展示作者与状态、评分与分类以及题材。补回官网图片请求所需的语言头后，新书榜、分类和详情封面均实际显示。MangaBZ 0.1.26 在 197 的最近更新显示单独的章名，如《南宫世家的齐天大圣》的第77话，并保留短篇等独立名。英文 WEBTOON 0.1.18 补两个独立榜单。英文 0.1.18 和繁中 0.1.23 修复原站封面路径带空格导致的空白，237 已重看问题样本封面。繁中源详情读回 0.1.23，书源管理搜索结果卡片曾显示 0.1.22，单独保留这组 App 版本显示证据。四源提交 dd8b5fe8 已进入正式订阅。正式索引、安装包和更新日志摘要已比对，取正式 WASM 复查分类摘要、章名、榜单及封面请求。两台设备已恢复并释租。",
+      "evidence": [
+        ".hvigor/outputs/bilimanga-0124-final-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse/classification/classification.png",
+        ".hvigor/outputs/bilimanga-0124-final-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/covers/device-jpegs/jpeg-validation.json",
+        ".hvigor/outputs/mangabz-0126-r2-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/qa/latest-final/screen.jpeg",
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/en-fix-trending-stable.png",
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh023-trending-scroll3.png",
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh023-source.png",
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/webtoon-correct-list.png",
+        ".hvigor/outputs/source-card-alignment-20261205/publication-02/publication.json",
+        ".hvigor/outputs/source-card-alignment-20261205/publication-02/official-behavior.json",
+        "external source CI run #47544710547"
+      ]
+    },
+    {
+      "id": "source-card-category-batch-20261206",
+      "at": "2026-12-06T00:48:28+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "扩充少年 Jump+ 和繁中 WEBTOON 的作品卡片与栏目",
+      "detail": "作品卡片的元数据以文字为主，含义明确且容易扫读的评分可用单色星号。少年 Jump+ 0.1.6 在 237 的连载列表显示《SPY×FAMILY》的官网作者和短简介，短篇栏目可正常切换。繁中 WEBTOON 0.1.22 在 237 核对趋势与人气两个榜单、人气榜封面加载完成后的列表题材以及作品详情。两源与 Tapas 0.1.11 同批提交为 2137dad8，已进入正式订阅。重新下载三个正式包核对安装包和更新日志摘要，并复查作者、榜单和楼内回复。扩大榜单取样发现部分 WEBTOON 原站封面地址含未编码空格，繁中 0.1.23 与英文 0.1.18 的修正随后复测。",
+      "evidence": [
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/jump-016-serial-list.png",
+        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh-022-popular-list.png",
+        ".hvigor/outputs/source-card-alignment-20261205/publication-01/publication.json",
+        ".hvigor/outputs/source-card-alignment-20261205/publication-01/official-behavior.json",
+        "external source CI run #47542753832"
+      ]
+    },
+    {
+      "id": "tapas-threaded-comments-20261206",
+      "at": "2026-12-06T00:30:12+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "kind": "verification",
+      "title": "Tapas 章节评论接入楼内回复",
+      "detail": "App 已本地提交 9f8e256e。在原评论面板展开对应楼内回复，收起后可复用已加载内容，根列表和各楼独立分页。197 在《Solo Leveling》Episode 0 验证了作品详情章菜单和阅读器评论两个入口，展开、收起、重开及单次关闭均按预期返回。Tapas 0.1.11 对旧宿主仍提供顶层评论。最终包把回复解析收进 Tapas，避免修改其他评论源使用的 SDK 入口。根评论续页、单楼 1 条和 41 条回复、空回复及错误游标均已对照。197 同版本覆盖导入最终包后读回了包与 WASM 摘要，从继续阅读进入 Episode 0 的第 1 页，展开评论后关闭，回到原页。设备测试完成后恢复并释租。Tapas 0.1.11 已进入正式订阅，已用正式包复查新旧宿主各自的评论输出。",
+      "evidence": [
+        ".hvigor/outputs/source-comments-323/tapastic-0.1.11-replies/package-verification.json",
+        ".hvigor/outputs/source-comments-323/tapastic-0.1.11-replies/hap-verification.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/26-detail-expanded/26-detail-expanded.png",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/37-reader-expanded/37-reader-expanded.png",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/revised-install-readback.json",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/69-final-reader-expanded/69-final-reader-expanded.png",
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/197-result.json"
+      ]
+    },
+    {
+      "id": "source-card-vertical-center-20261205",
+      "at": "2026-12-05T23:37:46.408746+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "verification",
+      "title": "书源列表文字组改为跟随封面居中",
+      "detail": "用户要求修正短摘要靠上导致的重心不平衡，并明确瓜子漫画作者和题材分行、等核对视觉再验收。同一台 197 保留瓜子旧书源进行覆盖安装前后对照，《从姑获鸟开始》的标题和摘要同时下移 71px，封面尺寸及卡片间距保持。瓜子 0.1.22 已在 197 核对标题、作者、题材及评分实际布局。搜索《我独自升级》与《巨大号蜘蛛侠(2024)》时显示可读括号，无作者的条目显示题材。独立视觉复核确认短摘要居中、三行摘要保持清楚，所见样本无裁切。瓜子 0.1.22 已进入正式订阅，已核对索引、包和更新日志校验和，并使用正式包复查热门、最近更新、搜索、详情和章节图片地址。App 布局修改已本地提交 fecfe1fc。",
+      "evidence": [
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/06-before-list/popular.png",
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/08-centered-same-source/popular.png",
+        ".hvigor/outputs/source-card-alignment-20261205/guazi-candidate-replay.json",
+        ".hvigor/outputs/source-card-alignment-20261205/guazi-published.json",
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/13-final-popular/popular.png",
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/14-final-solo-search/solo.png",
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png",
+        "external source CI run #47537661604"
+      ]
+    },
+    {
       "id": "koma-thermal-final-long-read-201-20261205",
       "at": "2026-12-05T23:40:45+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
