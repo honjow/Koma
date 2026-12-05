@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-05T19:32:21+08:00",
+  "updatedAt": "2026-12-06T01:45:01+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,39 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "LOCAL_WORK_METADATA_DIALOG",
+      "number": 450,
+      "title": "本地作品元数据编辑改用 Dialog，修复状态选择",
+      "kind": "accepted",
+      "priority": "用户当前需求",
+      "owner": "Koma 作品详情",
+      "reportedAt": null,
+      "reportedDate": "2026-12-06",
+      "reportedAtSource": "用户反馈详情页把本地元数据表单直接插到页面中，状态未知点按无结果，要求用 Dialog 编辑。",
+      "updatedAt": "2026-12-06T01:45:01+08:00",
+      "closedAt": "2026-12-06T01:45:01+08:00",
+      "status": "197 已实测状态菜单、取消、保存与冷启动读回",
+      "result": "旧包在本地文件夹详情复现行内表单和状态菜单无法展开。修复后在作品详情打开居中 Dialog，状态菜单锚在实际按钮。用自建 CBZ 检查五个状态选项，选择连载中再取消后原状态仍为未知。修改标题、作者和已完结后，详情即时更新，重开和冷启动均读回三个已保存的值。另在原文件夹作品确认封面路径字段可见，取消后原资料保持。",
+      "stage": "197 测试文件和查询记录已移除，原休眠设置已恢复",
+      "remainingActions": [],
+      "boundaries": [
+        "旧版引入测试的界面断言检查源码，历史真机记录只确认菜单入口可见。两者均未覆盖状态实际可选。",
+        "编辑测试使用真实导入的本地 CBZ。尝试使用的自建 PDF 在导入阶段失败，该样本未用于验证编辑。"
+      ],
+      "evidence": [
+        ".hvigor/outputs/local-metadata-dialog-20261206/baseline.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/old-metadata-status-press/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/cancel-test-status-menu/view.png",
+        ".hvigor/outputs/local-metadata-dialog-20261206/candidate-result.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/save-and-update-detail/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/cold-result.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-verified-editor/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/build-keyboard.log",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/folder-reference-dialog/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/restore-fixture-and-device/run-metadata.json"
+      ]
+    },
     {
       "id": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
       "number": 449,
@@ -16354,6 +16387,23 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "local-work-metadata-dialog-tested-197-20261206",
+      "at": "2026-12-06T01:45:01+08:00",
+      "itemId": "LOCAL_WORK_METADATA_DIALOG",
+      "kind": "verification",
+      "title": "197 对照旧版状态按钮和新 Dialog 的保存与取消",
+      "detail": "旧版在普通作品详情点击状态无菜单。签名候选从同一详情动作打开原生 Dialog，选项、取消后读回、保存后详情更新、退出重进和冷启动均实测。",
+      "evidence": [
+        ".hvigor/outputs/local-metadata-dialog-20261206/baseline.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/old-metadata-status-press/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/cancel-test-status-menu/view.png",
+        ".hvigor/outputs/local-metadata-dialog-20261206/candidate-result.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/save-and-update-detail/view.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/cold-result.json",
+        ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-verified-editor/view.json"
+      ]
+    },
     {
       "id": "reader-entry-direction-format-197-20261205",
       "at": "2026-12-05T19:32:21+08:00",

@@ -71,7 +71,7 @@ import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { TRACKER_BRAND_IMAGES } from '../components/TrackerBrandIcons'
-import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { LocalMetadataDialog } from '../components/LocalMetadataDialog'
 import { KomaMenuAction, KomaMenuController, KomaMenuGroup } from '../components/ui/KomaMenuController'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
@@ -137,7 +137,6 @@ import {
   refreshSourceMangaDetailAndPersistLibraryStore,
 } from '../model/LibraryPersistence'
 import {
-  LocalLibraryMetadataStatus,
   LocalLibraryStoredMetadata,
 } from '../model/LocalLibraryMetadataService'
 import {
@@ -433,11 +432,7 @@ export struct MangaDetailPage {
   @Local private trackingSelection?: TrackerTitleSearchCandidate
   @Local private trackingSearchMessage: string = ''
   @Local private localRefreshBusy: boolean = false
-  @Local private localMetadataEditorVisible: boolean = false
-  @Local private localMetadataTitle: string = ''
-  @Local private localMetadataAuthors: string = ''
-  @Local private localMetadataStatus: LocalLibraryMetadataStatus | 'unknown' = 'unknown'
-  @Local private localMetadataCoverPath: string = ''
+  private closeLocalMetadataDialog?: () => void
   @Local private personalNotes: string = ''
   @Local private notesDraft: string = ''
   @Local private notesEditorShown: boolean = false
@@ -964,6 +959,7 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.closeLocalMetadataDialog?.()
     this.stopDetailSkeletonSweep()
     this.detailSkeletonSweep.blocks.clear()
     this.preparedDetailComic = ''
@@ -1506,106 +1502,63 @@ export struct MangaDetailPage {
       (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)
   }
 
-  private canEditLocalCoverPath(): boolean {
-    const comic = this.libraryStore?.getComic(this.currentComicId())
-    return comic?.sourceKind === ComicSourceKind.LOCAL_FOLDER
-  }
-
   private openLocalMetadataEditor(): void {
+    if (this.closeLocalMetadataDialog !== undefined) return
     const comic = this.libraryStore?.getComic(this.currentComicId())
     if (comic === undefined) {
       this.showToast(s('manga_detail_local_metadata_unavailable'))
       return
     }
-    this.localMetadataTitle = comic.localMetadata?.titleOverride ?? comic.title
-    this.localMetadataAuthors = comic.localMetadata?.authors?.join(', ') ?? comic.author ?? ''
-    this.localMetadataStatus = comic.localMetadata?.status ?? 'unknown'
-    this.localMetadataCoverPath = comic.localMetadata?.coverOverridePath ?? ''
-    this.localMetadataEditorVisible = true
-  }
-
-  private localMetadataStatusLabel(status: LocalLibraryMetadataStatus | 'unknown'): string {
-    if (status === 'ongoing') {
-      return s('manga_status_ongoing')
+    const prompt = this.getUIContext().getPromptAction()
+    let id = -1
+    // Keep the draft in the Dialog and scope saving to the work that opened it.
+    const close = (): void => {
+      if (this.closeLocalMetadataDialog !== close) return
+      this.closeLocalMetadataDialog = undefined
+      if (id >= 0) prompt.closeCustomDialog(id)
     }
-    if (status === 'completed') {
-      return s('manga_status_completed')
-    }
-    if (status === 'hiatus') {
-      return s('manga_status_hiatus')
-    }
-    if (status === 'cancelled') {
-      return s('manga_status_cancelled')
-    }
-    return s('manga_status_unknown')
-  }
-
-  private localMetadataAuthorsList(): string[] | undefined {
-    const authors: string[] = []
-    this.localMetadataAuthors.split(/[,;\u3001]/).forEach((item: string): void => {
-      const normalized = item.trim().replace(/\s+/g, ' ')
-      if (normalized.length > 0 && !authors.includes(normalized)) {
-        authors.push(normalized)
-      }
-    })
-    return authors.length === 0 ? undefined : authors
-  }
-
-  private buildLocalMetadataOverride(): LocalLibraryStoredMetadata {
-    const metadata: LocalLibraryStoredMetadata = {}
-    const title = this.localMetadataTitle.trim().replace(/\s+/g, ' ')
-    if (title.length > 0) {
-      metadata.titleOverride = title
-    }
-    const authors = this.localMetadataAuthorsList()
-    if (authors !== undefined) {
-      metadata.authors = authors
-    }
-    if (this.localMetadataStatus !== 'unknown') {
-      metadata.status = this.localMetadataStatus
-    }
-    const coverPath = this.localMetadataCoverPath.trim()
-    if (coverPath.length > 0 && this.canEditLocalCoverPath()) {
-      metadata.coverOverridePath = coverPath
-    }
-    return metadata
-  }
-
-  private saveLocalMetadataOverride(): void {
-    if (this.libraryStore === undefined || this.libraryPersistenceService === undefined) {
+    this.closeLocalMetadataDialog = close
+    void prompt.openCustomDialog({
+      systemMaterial: komaDialogMaterial(),
+      alignment: DialogAlignment.Center,
+      autoCancel: true,
+      builder: (): void => { this.LocalMetadataForm(comic, close) },
+      onDidDisappear: (): void => {
+        if (this.closeLocalMetadataDialog === close) this.closeLocalMetadataDialog = undefined
+      },
+    }).then((dialogId: number): void => {
+      id = dialogId
+      if (this.closeLocalMetadataDialog !== close) prompt.closeCustomDialog(id)
+    }).catch((): void => {
+      if (this.closeLocalMetadataDialog !== close) return
+      this.closeLocalMetadataDialog = undefined
       this.showToast(s('manga_detail_local_metadata_unavailable'))
-      return
-    }
+    })
+  }
+
+  private saveLocalMetadataOverride(comicId: string, metadata: LocalLibraryStoredMetadata): string {
+    if (this.libraryStore === undefined || this.libraryPersistenceService === undefined ||
+      this.currentComicId() !== comicId) return s('manga_detail_local_metadata_unavailable')
+
     try {
       const updated = updateLocalLibraryMetadataAndPersistLibraryStore(
         this.libraryStore,
         this.libraryPersistenceService,
-        this.currentComicId(),
-        this.buildLocalMetadataOverride(),
+        comicId,
+        metadata,
       )
-      if (updated === undefined) {
-        this.showToast(s('manga_detail_local_metadata_unavailable'))
-        return
-      }
+      if (updated === undefined) return s('manga_detail_local_metadata_unavailable')
+
       this.manga = mangaDetailFromComic(updated, this.sourceRegistry)
       this.chapters = this.decorateChapterStates(
         updated.chapters.map((chapter: Chapter): MangaChapterItem => mangaChapterItemFromComicChapter(chapter, updated.sourceKind))
       )
-      this.localMetadataEditorVisible = false
-      this.feedbackText = s('manga_detail_local_metadata_saved')
       this.onLibraryChanged()
-      this.showToast(s('manga_detail_local_metadata_saved'))
+      return ''
     } catch (_error) {
       DiagnosticLogger.warn('manga_detail_page', 'save_failed', '[LocalMetadata] step=save_failed failed=true reason=metadata_validation')
-      this.showToast(s('manga_detail_local_metadata_save_failed'))
+      return s('manga_detail_local_metadata_save_failed')
     }
-  }
-
-  private resetLocalMetadataEditor(): void {
-    this.localMetadataTitle = ''
-    this.localMetadataAuthors = ''
-    this.localMetadataStatus = 'unknown'
-    this.localMetadataCoverPath = ''
   }
 
   private hasPendingMihonEdition(): boolean {
@@ -3683,32 +3636,6 @@ export struct MangaDetailPage {
     .width('100%')
   }
 
-  @Builder
-  private LocalMetadataStatusMenu() {
-    Menu() {
-      MenuItem({ content: this.localMetadataStatusLabel('unknown') })
-        .onClick(() => {
-          this.localMetadataStatus = 'unknown'
-        })
-      MenuItem({ content: this.localMetadataStatusLabel('ongoing') })
-        .onClick(() => {
-          this.localMetadataStatus = 'ongoing'
-        })
-      MenuItem({ content: this.localMetadataStatusLabel('completed') })
-        .onClick(() => {
-          this.localMetadataStatus = 'completed'
-        })
-      MenuItem({ content: this.localMetadataStatusLabel('hiatus') })
-        .onClick(() => {
-          this.localMetadataStatus = 'hiatus'
-        })
-      MenuItem({ content: this.localMetadataStatusLabel('cancelled') })
-        .onClick(() => {
-          this.localMetadataStatus = 'cancelled'
-        })
-    }
-  }
-
   private trackingSheetHeight(): number {
     const estimatedBody = Math.max(1, this.trackingProviders.length) * ThemeConstants.TITLE_BAR_HEIGHT
     const content = this.trackingBodyHeight > 0 ? this.trackingBodyHeight : estimatedBody
@@ -4212,99 +4139,20 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private LocalMetadataEditor() {
-    Column({ space: ThemeConstants.SPACE_MD }) {
-      Row() {
-        Text(s('manga_detail_local_metadata_title'))
-          .fontSize(ThemeConstants.FONT_SIZE_H3)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-        Blank()
-        KomaIconButton({
-          icon: $r('sys.symbol.xmark'),
-          controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
-          iconSize: ThemeConstants.FONT_SIZE_BODY,
-          action: () => {
-            this.localMetadataEditorVisible = false
-          },
-        })
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-
-      KomaFormTextField({
-        label: s('manga_detail_local_metadata_field_title'),
-        placeholder: s('manga_detail_title_fallback'),
-        value: this.localMetadataTitle,
-        change: (value: string) => {
-          this.localMetadataTitle = value
-        },
-      })
-      KomaFormTextField({
-        label: s('manga_detail_local_metadata_field_authors'),
-        placeholder: s('manga_detail_creator_unknown'),
-        value: this.localMetadataAuthors,
-        change: (value: string) => {
-          this.localMetadataAuthors = value
-        },
-      })
-      Row() {
-        Column({ space: ThemeConstants.SPACE_XS }) {
-          Text(s('manga_detail_local_metadata_field_status'))
-            .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('sys.color.font_secondary'))
-          Text(this.localMetadataStatusLabel(this.localMetadataStatus))
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
+  private LocalMetadataForm(comic: Comic, close: () => void) {
+    LocalMetadataDialog({
+      comic: comic,
+      cancel: close,
+      save: (metadata: LocalLibraryStoredMetadata): string => {
+        if (this.closeLocalMetadataDialog !== close) return s('manga_detail_local_metadata_unavailable')
+        const error = this.saveLocalMetadataOverride(comic.id, metadata)
+        if (error.length === 0) {
+          close()
+          this.showToast(s('manga_detail_local_metadata_saved'))
         }
-        .layoutWeight(1)
-        KomaActionButton({
-          label: this.localMetadataStatusLabel(this.localMetadataStatus),
-          kind: 'secondary',
-          icon: $r('sys.symbol.chevron_down'),
-          action: () => {},
-        })
-          .bindMenu(this.LocalMetadataStatusMenu(), komaMenuOptions())
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-
-      if (this.canEditLocalCoverPath()) {
-        KomaFormTextField({
-          label: s('manga_detail_local_metadata_field_cover'),
-          placeholder: s('manga_detail_local_metadata_cover_placeholder'),
-          value: this.localMetadataCoverPath,
-          change: (value: string) => {
-            this.localMetadataCoverPath = value
-          },
-        })
-      }
-
-      Row({ space: ThemeConstants.SPACE_MD }) {
-        KomaActionButton({
-          label: s('common_reset'),
-          kind: 'ghost',
-          fill: true,
-          action: () => {
-            this.resetLocalMetadataEditor()
-          },
-        })
-        KomaActionButton({
-          label: s('common_confirm'),
-          kind: 'primary',
-          fill: true,
-          action: () => {
-            this.saveLocalMetadataOverride()
-          },
-        })
-      }
-      .width('100%')
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
+        return error
+      },
+    })
   }
 
   @Builder
@@ -4658,10 +4506,6 @@ export struct MangaDetailPage {
         .width('100%')
         .fontSize(ThemeConstants.FONT_SIZE_META)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
-    }
-
-    if (this.hasResolvedManga() && this.localMetadataEditorVisible) {
-      this.LocalMetadataEditor()
     }
 
     if (this.detailEntryStage === DetailEntryStage.SKELETON) {
