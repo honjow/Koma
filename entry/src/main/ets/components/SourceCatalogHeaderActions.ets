@@ -5,6 +5,7 @@ import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegis
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { connectSourceRuntimeState, SourceRuntimeState } from '../state/SourceRuntimeState'
+import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appSourcePackageManagerCache, SourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 
@@ -21,6 +22,7 @@ export struct SourceCatalogHeaderActions {
   @Require @Param params: SourceCatalogHeaderActionsParams
   @Local private sourceCache: SourcePackageManagerCache = appSourcePackageManagerCache
   @Local private sourceRuntime: SourceRuntimeState = connectSourceRuntimeState()
+  @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private imageRules: ImageRuleState = connectImageRuleState()
   @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
 
@@ -31,7 +33,7 @@ export struct SourceCatalogHeaderActions {
 
   private count(): number {
     void this.sourceCache.revision
-    return this.sourceCache.updateCount + this.imageRules.updateCount
+    return this.sourceCache.visibleUpdateCount(this.catalogFilters.filters) + this.imageRules.updateCount
   }
 
   private endPadding(): number {

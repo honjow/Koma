@@ -8,6 +8,7 @@ import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedName
 import { SourceIdentityIconState } from '../components/ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectSourceRuntimeState } from '../state/SourceRuntimeState'
+import { SourceCatalogFilters, sourceCatalogRating, sourceMatchesCatalogFilters } from '../model/SourceCatalogPresentation'
 
 function t(name: string): string { return AppStrings.get(name) }
 function tf(name: string, ...args: Array<string | number>): string { return AppStrings.format(name, ...args) }
@@ -66,9 +67,41 @@ export class SourcePackageManagerCache {
   // Counts are projections of persisted repository metadata and the current
   // registry, not a second source of truth that can outlive an installed ID.
   get updateCount(): number {
+    return this.countUpdates()
+  }
+
+  visibleUpdateCount(filters: SourceCatalogFilters): number {
+    const hasAdultSources = filters.rating !== 'adult' ||
+      this.packages.some((source: InstalledSourcePackage): boolean =>
+        sourceCatalogRating(source.nsfw, source.contentRating) === 'adult') ||
+      this.indexEntries.some((entry: SourceIndexEntry): boolean =>
+        sourceCatalogRating(entry.nsfw, entry.contentRating) === 'adult')
+    return this.countUpdates(hasAdultSources ? filters :
+      { languages: filters.languages, rating: 'all', showAdult: filters.showAdult })
+  }
+
+  visibleCheckSummary(statusText: string, filters: SourceCatalogFilters): string {
+    if (this.checkSummaryKind.length === 0 || statusText !== this.checkSummaryText) return statusText
+    const updates = this.countUpdates(filters)
+    if (this.checkSummaryKind === 'incomplete') return tf('source_pkg_check_incomplete', updates)
+    let latest = 0
+    let missing = 0
+    this.packageUpdateStatuses.forEach((status: SourcePackageUpdateStatus): void => {
+      if (status.status !== 'latest' && status.status !== 'missing') return
+      const source = this.installedPackage(status.sourceId)
+      if (source === undefined || !sourceMatchesCatalogFilters(source.lang, source.nsfw, source.contentRating, filters)) return
+      if (status.status === 'latest') latest += 1
+      else missing += 1
+    })
+    return tf('source_pkg_check_complete', updates, latest, missing)
+  }
+
+  private countUpdates(filters?: SourceCatalogFilters): number {
     return this.checkedUpdateStatuses().filter((status: SourcePackageUpdateStatus): boolean => {
       const source = this.installedPackage(status.sourceId)
-      return source !== undefined && status.remoteEntry !== undefined && this.updateAvailableFor(source, status.remoteEntry)
+      const entry = status.remoteEntry
+      return source !== undefined && entry !== undefined && this.updateAvailableFor(source, entry) &&
+        (filters === undefined || sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters))
     }).length
   }
 
@@ -333,7 +366,9 @@ export class SourcePackageManagerCache {
     // newer explicit action. Saving view state does not start another request.
     if (!retireCheck && expectedRevision !== this.revision) return
     if (retireCheck) this.retireCheck()
-    const previousCount = this.updateCount
+    const previousPackages = this.packages
+    const previousEntries = this.indexEntries
+    const previousStatuses = this.packageUpdateStatuses
     this.packages = packages
     // Page disappearance may retain installed rows/status, but an unsubmitted
     // URL must not replace the saved repository or its usable index/icon cache.
@@ -352,7 +387,10 @@ export class SourcePackageManagerCache {
       this.checkSummaryText = ''
     }
     this.statusText = status
-    if (previousCount !== this.updateCount) this.revision += 1
+    if (previousPackages !== this.packages || previousEntries !== this.indexEntries ||
+      previousStatuses.length !== this.packageUpdateStatuses.length ||
+      previousStatuses.some((status: SourcePackageUpdateStatus, index: number): boolean =>
+        status !== this.packageUpdateStatuses[index])) this.revision += 1
   }
 
   private showIndexEntries(url: string, entries: SourceIndexEntry[], revision: number): void {

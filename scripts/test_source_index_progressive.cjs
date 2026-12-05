@@ -1142,6 +1142,7 @@ test('source update badges and check summaries exclude hidden languages and adul
     loadSavedRepositories: async () => [],
     loadCachedIndex: async () => offers,
     loadIndexIcons: async () => {},
+    saveUrl: async () => {},
     fetchIndex: async () => ({ ok: true, entries: offers }),
   }
   const cache = retainedCache(service, packages)

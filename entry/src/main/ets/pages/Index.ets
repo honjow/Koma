@@ -4499,7 +4499,7 @@ struct Index {
 
   private catalogUpdateCount(): number {
     void this.sourcePackageManagerCache.revision
-    return this.sourcePackageManagerCache.updateCount + this.imageRuleState.updateCount
+    return this.sourcePackageManagerCache.visibleUpdateCount(this.catalogFilters.filters) + this.imageRuleState.updateCount
   }
 
   private hasInstalledCatalogSources(): boolean {
