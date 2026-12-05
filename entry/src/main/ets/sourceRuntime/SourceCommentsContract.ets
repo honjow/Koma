@@ -18,6 +18,7 @@ export interface SourceComment {
   content: string
   createdAt?: string
   deleted?: boolean
+  replyCount?: number
 }
 
 export interface SourceCommentsPage {

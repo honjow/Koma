@@ -4316,6 +4316,26 @@
       "value": "익명"
     },
     {
+      "name": "source_comments_view_replies",
+      "value": "답글 %s개 보기"
+    },
+    {
+      "name": "source_comments_hide_replies",
+      "value": "답글 접기"
+    },
+    {
+      "name": "source_comments_loading_replies",
+      "value": "답글을 불러오는 중…"
+    },
+    {
+      "name": "source_comments_replies_load_failed",
+      "value": "답글을 불러오지 못했습니다"
+    },
+    {
+      "name": "source_comments_no_replies",
+      "value": "답글이 없습니다"
+    },
+    {
       "name": "manga_detail_tracker_sync_failed",
       "value": "트래커 동기화 실패"
     },

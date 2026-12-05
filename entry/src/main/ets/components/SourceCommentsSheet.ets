@@ -1,7 +1,7 @@
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { AppStrings } from '../i18n/AppStrings'
 import { SourceRuntimeError, sourceFailureText } from '../model/SourceRuntimeError'
-import { SourceComment, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
+import { SourceComment, SourceCommentsPage, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { loadSourceComments } from '../sourceRuntime/SourceCommentsService'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { komaModalCardSurface } from '../theme/KomaPopupOptions'
@@ -12,16 +12,52 @@ import { KomaEmptyState } from './ui/KomaEmptyState'
 
 function s(name: string): string { return AppStrings.get(name) }
 
+@ObservedV2
+class CommentThread {
+  @Trace expanded: boolean = false
+  @Trace items: SourceComment[] = []
+  @Trace loading: boolean = false
+  @Trace errorText: string = ''
+  @Trace nextCursor?: string = undefined
+  loaded: boolean = false
+  private loadedCursors: Set<string> = new Set()
+  private ids: Set<string> = new Set()
+
+  append(page: SourceCommentsPage, cursor?: string): void {
+    if (cursor !== undefined) this.loadedCursors.add(cursor)
+    this.nextCursor = page.nextCursor !== undefined && !this.loadedCursors.has(page.nextCursor)
+      ? page.nextCursor : undefined
+    const added: SourceComment[] = []
+    for (const item of page.items) {
+      if (this.ids.has(item.id)) continue
+      this.ids.add(item.id)
+      added.push(item)
+    }
+    if (added.length > 0) this.items = this.items.concat(added)
+    this.loaded = true
+  }
+}
+
+class CommentRow {
+  readonly comment: SourceComment
+  readonly thread?: CommentThread
+
+  constructor(comment: SourceComment) {
+    this.comment = comment
+    if ((comment.replyCount ?? 0) > 0) this.thread = new CommentThread()
+  }
+}
+
 // Append only the new rows. Keeping the list's mounted rows and its scroll
 // anchor matters when paging from the last visible comment.
 class CommentRows implements IDataSource {
-  private rows: SourceComment[] = []
+  private rows: CommentRow[] = []
   private ids: Set<string> = new Set()
   private listeners: DataChangeListener[] = []
 
   totalCount(): number { return this.rows.length }
-  getData(index: number): SourceComment { return this.rows[index] }
-  lastId(): string | undefined { return this.rows[this.rows.length - 1]?.id }
+  getData(index: number): CommentRow { return this.rows[index] }
+  lastId(): string | undefined { return this.rows[this.rows.length - 1]?.comment.id }
 
   registerDataChangeListener(listener: DataChangeListener): void {
     if (!this.listeners.includes(listener)) this.listeners.push(listener)
@@ -36,7 +72,7 @@ class CommentRows implements IDataSource {
     for (const item of items) {
       if (this.ids.has(item.id)) continue
       this.ids.add(item.id)
-      this.rows.push(item)
+      this.rows.push(new CommentRow(item))
     }
     const count = this.rows.length - index
     if (count === 0) return
@@ -95,6 +131,34 @@ export struct SourceCommentsSheet {
     }
   }
 
+  private toggleReplies(parentId: string, thread: CommentThread): void {
+    thread.expanded = !thread.expanded
+    if (thread.expanded && !thread.loaded && thread.errorText.length === 0) {
+      void this.loadReplies(parentId, thread)
+    }
+  }
+
+  private async loadReplies(parentId: string, thread: CommentThread): Promise<void> {
+    if (!this.alive || !thread.expanded || thread.loading || (thread.loaded && thread.nextCursor === undefined)) return
+    const cursor = thread.nextCursor
+    const target = this.target
+    // A collapsed thread retains its results for reopening in this sheet.
+    // The sheet's lifetime and SourceCommentsService still guard stale responses.
+    const current = (): boolean => this.alive && this.target === target && this.isVisible()
+    thread.loading = true
+    thread.errorText = ''
+    try {
+      const page = await loadSourceComments(this.registry, target, cursor, current, parentId)
+      if (current()) thread.append(page, cursor)
+    } catch (error) {
+      if (!current()) return
+      const fallback = s('source_comments_replies_load_failed')
+      thread.errorText = error instanceof SourceRuntimeError ? sourceFailureText(error.diagnostic, fallback) : fallback
+    } finally {
+      if (current()) thread.loading = false
+    }
+  }
+
   private displayDate(value: string): string {
     if (!value.includes('T')) return value
     const time = Date.parse(value)
@@ -104,7 +168,7 @@ export struct SourceCommentsSheet {
   }
 
   @Builder
-  private CommentCard(comment: SourceComment) {
+  private CommentContent(comment: SourceComment) {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Row({ space: ThemeConstants.SPACE_SM }) {
         Text(comment.author || s('source_comments_unknown_author'))
@@ -128,6 +192,61 @@ export struct SourceCommentsSheet {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private LoadingRow(label: string) {
+    Row() {
+      LoadingProgress().width(24).height(24).color(ThemeConstants.BRAND_PRIMARY)
+    }
+    .width('100%')
+    .height(ThemeConstants.TOUCH_TARGET_SM)
+    .justifyContent(FlexAlign.Center)
+    .accessibilityText(label)
+  }
+
+  @Builder
+  private CommentReplies(comment: SourceComment, thread: CommentThread) {
+    KomaActionButton({
+      label: thread.expanded ? s('source_comments_hide_replies') :
+        AppStrings.format('source_comments_view_replies', comment.replyCount ?? 0),
+      kind: 'ghost', compact: true, action: () => { this.toggleReplies(comment.id, thread) },
+    })
+    if (thread.expanded) {
+      Column({ space: ThemeConstants.SPACE_LG }) {
+        ForEach(thread.items, (reply: SourceComment) => {
+          this.CommentContent(reply)
+        }, (reply: SourceComment): string => reply.id)
+        if (thread.loading) {
+          this.LoadingRow(s('source_comments_loading_replies'))
+        } else if (thread.errorText.length > 0) {
+          Text(thread.errorText).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor(ThemeConstants.TEXT_SECONDARY)
+          KomaActionButton({ label: s('common_retry'), kind: 'secondary', compact: true,
+            action: () => { void this.loadReplies(comment.id, thread) } })
+        } else if (thread.nextCursor !== undefined) {
+          KomaActionButton({ label: s('common_load_more'), kind: 'ghost', compact: true,
+            action: () => { void this.loadReplies(comment.id, thread) } })
+        } else if (thread.loaded && thread.items.length === 0) {
+          Text(s('source_comments_no_replies')).fontSize(ThemeConstants.FONT_SIZE_BODY)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ left: ThemeConstants.SPACE_LG })
+    }
+  }
+
+  @Builder
+  private CommentCard(row: CommentRow) {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      this.CommentContent(row.comment)
+      if (row.thread !== undefined) {
+        this.CommentReplies(row.comment, row.thread)
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
     .padding(ThemeConstants.SPACE_LG)
     .borderRadius(ThemeConstants.RADIUS_CARD)
     .backgroundColor(komaModalCardSurface())
@@ -139,24 +258,18 @@ export struct SourceCommentsSheet {
       subtitle: this.target.subtitle,
       onClose: this.onClose,
     }) {
-      LazyForEach(this.rows, (comment: SourceComment) => {
+      LazyForEach(this.rows, (row: CommentRow) => {
         ListItem() {
-          this.CommentCard(comment)
+          this.CommentCard(row)
         }
         .onVisibleAreaChange([0.01], (visible: boolean) => {
-          if (visible && this.errorText.length === 0 && comment.id === this.rows.lastId() &&
+          if (visible && this.errorText.length === 0 && row.comment.id === this.rows.lastId() &&
             this.nextCursor !== undefined) void this.loadPage()
         })
-      }, (comment: SourceComment): string => comment.id)
+      }, (row: CommentRow): string => row.comment.id)
       if (this.loading) {
         ListItem() {
-          Row() {
-            LoadingProgress().width(24).height(24).color(ThemeConstants.BRAND_PRIMARY)
-          }
-          .width('100%')
-          .height(ThemeConstants.TOUCH_TARGET_SM)
-          .justifyContent(FlexAlign.Center)
-          .accessibilityText(s('source_comments_loading'))
+          this.LoadingRow(s('source_comments_loading'))
         }
       } else if (this.errorText.length > 0) {
         ListItem() {

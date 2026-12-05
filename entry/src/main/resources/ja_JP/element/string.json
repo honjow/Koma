@@ -4316,6 +4316,26 @@
       "value": "匿名"
     },
     {
+      "name": "source_comments_view_replies",
+      "value": "返信を表示（%s件）"
+    },
+    {
+      "name": "source_comments_hide_replies",
+      "value": "返信を閉じる"
+    },
+    {
+      "name": "source_comments_loading_replies",
+      "value": "返信を読み込み中…"
+    },
+    {
+      "name": "source_comments_replies_load_failed",
+      "value": "返信を読み込めませんでした"
+    },
+    {
+      "name": "source_comments_no_replies",
+      "value": "返信はありません"
+    },
+    {
       "name": "manga_detail_tracker_sync_failed",
       "value": "トラッカー同期に失敗しました"
     },

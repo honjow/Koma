@@ -34,6 +34,7 @@ export function sourceRequestWithHostFeatures(requestJson: string, challengeCaus
       // Request-scoped preferences can affect metadata as well as pages. All
       // consumers must see the same support; an old Host keeps its old output.
       const features = sourceHostFeatures()
+      if (request['operation'] === 'get_comments') features.push('source_comment_replies_v1')
       // Pure validation only: the caller captured this before entering TaskPool.
       if (normalizeSourceEnvironment(request['environment']) !== undefined) features.push(SOURCE_LOCALIZATION_FEATURE)
       if (bodyAvailable) features.push('source_body_v1', 'source_http_body_v1', 'source_image_body_v1')

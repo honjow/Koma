@@ -14,6 +14,7 @@ interface SourceCommentsArgs {
   mangaId: string
   chapterId?: string
   cursor?: string
+  parentCommentId?: string
 }
 
 interface SourceCommentsHints {
@@ -43,20 +44,20 @@ function invalidComments(): SourceRuntimeError {
 }
 
 export async function loadSourceComments(registry: SourceRuntimeRegistry, target: SourceCommentsTarget,
-  cursor: string | undefined, isVisible: () => boolean): Promise<SourceCommentsPage> {
+  cursor: string | undefined, isVisible: () => boolean, parentCommentId?: string): Promise<SourceCommentsPage> {
   const scope: SourceCommentScope = target.chapterId === undefined ? 'manga' : 'chapter'
   const entry = registry.lookup(target.sourceId).entry
   if (entry === undefined || !sourceRuntimeEntryEnabled(entry) || !entry.comments?.scopes.includes(scope)) {
     throw new SourceRuntimeError({ ok: false, reasonCode: 'unsupported_operation' })
   }
-  if (target.mangaId.length === 0 || target.chapterId === '') throw invalidComments()
+  if (target.mangaId.length === 0 || target.chapterId === '' || parentCommentId === '') throw invalidComments()
   const requestId = 'comments-' + (++nextCommentsRequestId)
   const settingsRevision = appSourceSettingsStore.revisionForSource(target.sourceId)
   const isCurrent = (): boolean => isVisible() && registry.lookup(target.sourceId).entry === entry &&
     appSourceSettingsStore.revisionForSource(target.sourceId) === settingsRevision
   const request: SourceCommentsRequest = {
     type: 'request', version: 1, sourceId: target.sourceId, requestId, operation: 'get_comments',
-    args: { scope, mangaId: target.mangaId, chapterId: target.chapterId, cursor },
+    args: { scope, mangaId: target.mangaId, chapterId: target.chapterId, cursor, parentCommentId },
     settings: appSourceSettingsStore.loadForSource(target.sourceId), hostHints: { network: true },
   }
   configureSourceRequestPolicy(entry.requestLimits, request.settings)
@@ -72,13 +73,14 @@ export async function loadSourceComments(registry: SourceRuntimeRegistry, target
       page.items.some(row => typeof row?.id !== 'string' || row.id.length === 0 ||
         typeof row.author !== 'string' || typeof row.content !== 'string' ||
         (row.createdAt !== undefined && typeof row.createdAt !== 'string') ||
-        (row.deleted !== undefined && typeof row.deleted !== 'boolean')) ||
+        (row.deleted !== undefined && typeof row.deleted !== 'boolean') ||
+        (row.replyCount !== undefined && (!Number.isSafeInteger(row.replyCount) || row.replyCount < 0))) ||
       (page.nextCursor !== undefined && (typeof page.nextCursor !== 'string' ||
         page.nextCursor.length === 0 || page.nextCursor === cursor || page.items.length === 0))) {
       throw invalidComments()
     }
     DiagnosticLogger.info('source', 'comments_page_loaded',
-      `source=${target.sourceId} scope=${scope} continuation=${cursor !== undefined} count=${page.items.length} hasMore=${page.nextCursor !== undefined}`)
+      `source=${target.sourceId} scope=${scope} replies=${parentCommentId !== undefined} continuation=${cursor !== undefined} count=${page.items.length} hasMore=${page.nextCursor !== undefined}`)
     return page
   } finally {
     release()
