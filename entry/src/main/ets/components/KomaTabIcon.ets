@@ -1,4 +1,5 @@
 import { TabIndex } from '../common/Constants'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 const TAB_SYMBOL_SIZE: number = 28
@@ -19,6 +20,8 @@ export struct KomaTabIcon {
       return this.currentIndex === index ? $r('sys.symbol.compass_circle_fill') : $r('sys.symbol.compass_circle')
     } else if (index === TabIndex.HISTORY) {
       return this.currentIndex === index ? $r('sys.symbol.clock_fill') : $r('sys.symbol.clock')
+    } else if (MEMBERSHIP_ENABLED) {
+      return $r('sys.symbol.ellipsis_circle')
     } else {
       return this.currentIndex === index ? $r('sys.symbol.gearshape_fill') : $r('sys.symbol.gearshape')
     }

@@ -10,7 +10,13 @@
           "strictMode": {
             "useNormalizedOHMUrl": true
           },
-          "nativeCompiler": "BiSheng"
+          "nativeCompiler": "BiSheng",
+          "arkOptions": {
+            "buildProfileFields": {
+              "KOMA_MEMBERSHIP_ENABLED": false,
+              "KOMA_MEMBERSHIP_API": ""
+            }
+          }
         }
       },
       {
@@ -21,6 +27,12 @@
         "buildOption": {
           "strictMode": {
             "useNormalizedOHMUrl": true
+          },
+          "arkOptions": {
+            "buildProfileFields": {
+              "KOMA_MEMBERSHIP_ENABLED": false,
+              "KOMA_MEMBERSHIP_API": ""
+            }
           }
         }
       }

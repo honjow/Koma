@@ -1,4 +1,5 @@
 import { AppStrings } from '../i18n/AppStrings'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 
 export class TabIndex {
   static readonly LIBRARY: number = 0
@@ -8,6 +9,7 @@ export class TabIndex {
 }
 
 export class RouteName {
+  static readonly MEMBERSHIP_ACCOUNT: string = 'MembershipAccountPage'
   static readonly READER: string = 'ReaderPage'
   static readonly READING_STATISTICS: string = 'ReadingStatisticsPage'
   static readonly IMPORT: string = 'ImportPage'
@@ -64,5 +66,5 @@ export function tabLabel(index: number): string {
   if (index === TabIndex.HISTORY) {
     return AppStrings.get('tab_history')
   }
-  return AppStrings.get('tab_settings')
+  return AppStrings.get(MEMBERSHIP_ENABLED ? 'membership_tab_more' : 'tab_settings')
 }

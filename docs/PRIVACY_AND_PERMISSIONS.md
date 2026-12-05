@@ -27,6 +27,10 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 - Secure storage is the default location for account tokens. Logout or account removal must clear the secure entry and local account metadata.
 - Build signing material and local build profiles are machine-local and must not be committed.
 
+## Membership builds
+
+The AppGallery membership build uses a Huawei account identifier to establish a Koma session. The membership service stores the account's display fields when authorized and the minimum order and entitlement information needed to deliver, restore, and reconcile purchases. The session credential is stored in the device's secure asset store and is excluded from backups; account deletion removes profile and session records. The GitHub build keeps membership disabled and does not initiate membership sign-in or order requests.
+
 ## Backups
 
 - Plain backups may include library metadata, categories, reading progress, source package metadata, settings, and download queue state.

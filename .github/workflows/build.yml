@@ -198,6 +198,20 @@ jobs:
       - name: Build unsigned HAP (release)
         run: hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
 
+      - name: Verify GitHub membership configuration
+        if: ${{ !matrix.release.tag }}
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+
+          profile = pathlib.Path('entry/build/default/generated/profile/default/BuildProfile.ets').read_text()
+          if not re.search(r'^export const KOMA_MEMBERSHIP_ENABLED\s*=\s*false;', profile, re.M):
+              raise SystemExit('GitHub HAP must disable Koma account and membership')
+          if not re.search(r"^export const KOMA_MEMBERSHIP_API\s*=\s*(?:''|\"\");", profile, re.M):
+              raise SystemExit('GitHub HAP must have an empty membership endpoint')
+          PY
+
       - name: Inspect and collect HAP
         env:
           HISTORICAL_TAG: ${{ matrix.release.tag }}

@@ -106,6 +106,9 @@ import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from '../model/Rem
 import { SearchPage } from './SearchPage'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
+import { appMembership } from '../membership/MembershipService'
+import { MembershipAccountContent } from '../membership/MembershipViews'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
 import { buildResumeMiniBarContent, ResumeMiniBarContentParams, ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
@@ -4814,7 +4817,15 @@ struct Index {
 
   @Builder
   private AppDestination(name: string, param: Object) {
-    if (name === SETTINGS_MODAL_ROUTE) {
+    if (MEMBERSHIP_ENABLED && name === RouteName.MEMBERSHIP_ACCOUNT) {
+      HdsNavDestination() {
+        MembershipAccountContent({ onSignedOut: () => {
+          const names = this.appPathStack.getAllPathName()
+          if (names[names.length - 1] === RouteName.MEMBERSHIP_ACCOUNT) this.appPathStack.pop()
+        } })
+      }
+      .titleBar(this.navDestTitleBarOpts(AppStrings.get('membership_account')))
+    } else if (name === SETTINGS_MODAL_ROUTE) {
       HdsNavDestination() {
         Column()
           .width('100%')
@@ -6120,6 +6131,12 @@ struct Index {
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.SETTINGS, offset, state) },
             preferencesRestoreRevision: this.applicationSettingsRestoreRevision,
                 pane: 'root',
+                onOpenMembershipAccount: () => {
+                  if (MEMBERSHIP_ENABLED && appMembership.account !== undefined &&
+                    !this.appPathStack.getAllPathName().includes(RouteName.MEMBERSHIP_ACCOUNT)) {
+                    this.appPathStack.pushPath({ name: RouteName.MEMBERSHIP_ACCOUNT })
+                  }
+                },
                 onLibraryPreferencesChanged: () => { this.libraryPageUpdates.preferencesRevision += 1 },
                 libraryStore: this.libraryStore,
                 libraryPersistenceService: this.ensureLibraryPersistenceService(),

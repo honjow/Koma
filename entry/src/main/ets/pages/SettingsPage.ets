@@ -22,6 +22,9 @@ import { AppColorPicker } from '../components/AppColorPicker'
 import { AppIconPicker, AppIconPreview } from '../components/AppIconPicker'
 import { AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
+import { appMembership } from '../membership/MembershipService'
+import { MembershipAccountCard, MembershipCenter } from '../membership/MembershipViews'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { CustomLibraryCategory, LibraryCategoryDefinition, LegacyLibraryCategory, LEGACY_LIBRARY_CATEGORIES } from '../model/ComicModels'
 import { KomaAboutContent } from '../components/KomaAboutContent'
@@ -697,7 +700,7 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
   if (pane === 'about') {
     return s('settings_pane_about_title')
   }
-  return s('tab_settings')
+  return s(MEMBERSHIP_ENABLED ? 'membership_tab_more' : 'tab_settings')
 }
 
 @ComponentV2
@@ -745,6 +748,8 @@ struct DownloadConcurrencySlider {
 
 @ComponentV2
 export struct SettingsPage {
+  @Event onOpenMembershipAccount: () => void = () => {}
+  @Local private membershipCenterShown: boolean = false
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
   @Local private appearanceState: AppearanceState = connectAppearanceState()
@@ -3454,6 +3459,13 @@ export struct SettingsPage {
   }
 
   @Builder
+  private MembershipSheet() {
+    if (MEMBERSHIP_ENABLED) {
+      MembershipCenter({ onClose: () => { this.membershipCenterShown = false } })
+    }
+  }
+
+  @Builder
   private ReaderDisplaySheet() {
     ReaderDisplaySettingsContent({ settings: this.readerPreferences.displaySettings,
       onChange: (settings: ReaderDisplaySettings): void => {
@@ -3653,6 +3665,7 @@ export struct SettingsPage {
   }
 
   aboutToAppear(): void {
+    if (MEMBERSHIP_ENABLED && this.pane === 'root') void appMembership.start(this.context())
     this.modalGroupedCards = this.inModal
     this.loadPanePreferences()
     void supportsReaderSmartKeyNavigation().then((available: boolean): void => {
@@ -3681,6 +3694,22 @@ export struct SettingsPage {
           if (this.pane === 'root') {
             ListItem() {
               this.SettingsSearchField()
+            }
+            if (MEMBERSHIP_ENABLED && !this.isSettingsSearchActive()) {
+              ListItem() {
+                MembershipAccountCard({
+                  onLogin: () => { void appMembership.login(this.context()) },
+                  onAccount: () => { this.onOpenMembershipAccount() },
+                  onMembership: () => {
+                    this.membershipCenterShown = true
+                    void appMembership.loadCatalog(this.context())
+                  },
+                })
+              }
+              .bindSheet($$this.membershipCenterShown, this.MembershipSheet, komaModalSheetOptions({
+                detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+                scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+              }))
             }
           }
           ListItem() {
