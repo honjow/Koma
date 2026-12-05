@@ -24,6 +24,10 @@ export const APP_ICON_OPTIONS: AppIconOption[] = [
     foreground: $r('app.media.app_icon_paper_foreground'), background: $r('app.media.app_icon_paper_background') },
   { name: 'night', labelKey: 'settings_app_icon_night',
     foreground: $r('app.media.app_icon_night_foreground'), background: $r('app.media.app_icon_night_background') },
+  { name: 'naiwa', labelKey: 'settings_app_icon_naiwa',
+    foreground: $r('app.media.app_icon_naiwa_foreground'), background: $r('app.media.app_icon_naiwa_background') },
+  { name: 'naiwa_emerald', labelKey: 'settings_app_icon_naiwa_emerald',
+    foreground: $r('app.media.app_icon_naiwa_foreground'), background: $r('app.media.app_icon_emerald_solid_background') },
 ]
 
 @ObservedV2

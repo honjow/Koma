@@ -445,6 +445,8 @@
     { "name": "settings_app_icon_cinnabar", "value": "Cinnabar" },
     { "name": "settings_app_icon_paper", "value": "Parchment" },
     { "name": "settings_app_icon_night", "value": "Night Reading" },
+    { "name": "settings_app_icon_naiwa", "value": "Naiwa" },
+    { "name": "settings_app_icon_naiwa_emerald", "value": "Naiwa · Emerald" },
     { "name": "settings_app_icon_load_failed", "value": "Could not load app icons" },
     { "name": "settings_app_icon_switch_failed", "value": "Could not change the app icon" },
     { "name": "settings_bottom_bar_display", "value": "Bottom bar visibility" },

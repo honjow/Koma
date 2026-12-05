@@ -1572,6 +1572,14 @@
       "value": "밤의 독서"
     },
     {
+      "name": "settings_app_icon_naiwa",
+      "value": "나이와"
+    },
+    {
+      "name": "settings_app_icon_naiwa_emerald",
+      "value": "나이와 · 에메랄드"
+    },
+    {
       "name": "settings_app_icon_load_failed",
       "value": "앱 아이콘을 불러오지 못했습니다"
     },

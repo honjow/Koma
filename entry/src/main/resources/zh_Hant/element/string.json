@@ -443,6 +443,8 @@
     { "name": "settings_app_icon_cinnabar", "value": "朱砂" },
     { "name": "settings_app_icon_paper", "value": "米紙" },
     { "name": "settings_app_icon_night", "value": "夜讀" },
+    { "name": "settings_app_icon_naiwa", "value": "奶蛙" },
+    { "name": "settings_app_icon_naiwa_emerald", "value": "奶蛙 · 翠綠" },
     { "name": "settings_app_icon_load_failed", "value": "讀取應用圖標失敗" },
     { "name": "settings_app_icon_switch_failed", "value": "更換應用圖標失敗" },
     { "name": "settings_bottom_bar_display", "value": "底欄顯示" },

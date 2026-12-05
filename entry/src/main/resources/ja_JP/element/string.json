@@ -1572,6 +1572,14 @@
       "value": "夜読"
     },
     {
+      "name": "settings_app_icon_naiwa",
+      "value": "ナイワ"
+    },
+    {
+      "name": "settings_app_icon_naiwa_emerald",
+      "value": "ナイワ · エメラルド"
+    },
+    {
       "name": "settings_app_icon_load_failed",
       "value": "アプリアイコンの読み込みに失敗しました"
     },
