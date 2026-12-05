@@ -10,18 +10,20 @@ import { checkSyncGroupFact, hasNewerCompleteRemoteReading, SyncPositionValue, S
   syncBucketKey, syncBusinessKey, syncGroupVisibleValue, syncKey, syncKeyParts, SYNC_SHELF_DATASET,
   SYNC_SMART_CATEGORIES_DATASET, syncShelfMove } from './DeviceSyncData'
 import {
-  copySyncManifest, decodeSyncShard, sharedSyncRootBucket, syncDatasetBytes, syncDigest, syncRootBucket, syncShardPath, syncDatasetBranches,
-  SyncDatasetRef, SyncManifest, SyncObject, SyncShardRef, SYNC_MAX_ROUND_BYTES,
+  copySyncManifest, decodeSyncShard, sharedSyncRootBucket, sharedSyncShardContains, syncDatasetBytes, syncDigest, syncRootBucket,
+  syncShardPath, syncDatasetBranches, SyncDataset, SyncDatasetRef, SyncManifest, SyncObject, SyncShardRef, SYNC_MAX_ROUND_BYTES,
+  SYNC_READING_HOT_SHARD_BYTES,
 } from './DeviceSyncWire'
 import {
-  DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncArchivePending, SyncArchiveSeen, SyncCommitIntent, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision,
-  SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncRestoreEdit, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
+  DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncArchivePending, SyncArchiveSeen, SyncBlockedReading, SyncCommitIntent, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision,
+  SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncReadingRestoreCandidate, SyncRestoreEdit, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
   readSyncCredential, writeSyncCredential, clearSyncCredential,
 } from './DeviceSyncStorage'
 import { DeviceSyncWebDav, SyncConnectionDraft, SyncRemoteManifest, SyncRequestGuard } from './DeviceSyncWebDav'
 import { DeviceSyncMetrics, DeviceSyncSliceBudget, SyncRoundMetrics, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncShardCachePort } from './DeviceSyncShardCache'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
+import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
   byLocalValue, bySyncFact, coverDatasetId, dependsOnConflict, hasLegacyRetainedDeletion,
   isCoverKey, isShelfBook, localValueRows, packSyncPlan, packSyncPlanInput, planDeviceSync, unpackSyncPlan, unpackSyncPlanInput,
@@ -40,6 +42,21 @@ interface SyncRoundLog {
   metrics: SyncRoundMetrics
 }
 
+export interface SyncPageDelta {
+  versions: SyncVersion[]
+  isCurrent: () => boolean
+}
+
+// Reconcile owner data periodically even in an uninterrupted reading session.
+const SYNC_PAGE_DELTA_RECONCILE_MS = 120000
+// Repeated confirmed writes make the one-off uploads worthwhile.
+const SYNC_READING_HOT_SHARD_WRITES = 3
+
+function pageDeltaFallback(reason: string): undefined {
+  hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaFallback:' + reason, 1)
+  return undefined
+}
+
 export interface DeviceSyncLocalEdit {
   key: string
   kind: SyncEditKind
@@ -56,6 +73,12 @@ interface SyncLocalEditChange {
 function validateRecordedReadingFacts(facts: SyncFact[]): boolean {
   for (const fact of facts) checkSyncGroupFact('reading', fact)
   return true
+}
+
+@Concurrent
+function buildPageDeltaShard(dataset: string, shard: SyncShardRef, rows: SyncFact[],
+  updates: SyncFact[], epoch: number): SyncDataset | undefined {
+  return rewritePageDeltaShard(dataset, shard, rows, updates, epoch)
 }
 
 export interface SyncMergeConflict {
@@ -360,7 +383,7 @@ function detachedIntent(intent: SyncCommitIntent, state: SyncLocalDocument): Syn
   }
   return { connection: intent.connection, expected: intent.expected, sent: intent.sent, detached: true, shared: intent.shared,
     groupRevisions: intent.groupRevisions, applies: intent.applies, commit: intent.commit, commitBody: intent.commitBody,
-    writtenDatasets: intent.writtenDatasets, staged: intent.staged }
+    writtenDatasets: intent.writtenDatasets, staged: intent.staged, pageDeltaCounter: intent.pageDeltaCounter }
 }
 
 export class DeviceSyncEngine {
@@ -376,6 +399,13 @@ export class DeviceSyncEngine {
   private focusRunning?: Promise<SyncReadingWorkResult>
   lastRoundReadingPending?: boolean
   private appliedRemoteTag: string = ''
+  private reconciledSharedHash: string = ''
+  private reconciledSharedAt: number = 0
+  private reconciledGeneration: number = -1
+  private reconciledReadingPending: SyncPendingEdit[] = []
+  lastRoundWasPageDelta: boolean = false
+  private readingShardWriteScope: string = ''
+  private readonly readingShardWrites = new Map<string, number>()
   private cache: Map<string, DatasetCache> = new Map()
   private cacheSize: number = 0
   private restoreInProgress: boolean = false
@@ -855,10 +885,10 @@ export class DeviceSyncEngine {
     }
   }
 
-  syncNow(probeOnly: boolean = false): Promise<void> {
+  syncNow(probeOnly: boolean = false, pageDelta?: SyncPageDelta): Promise<void> {
     if (this.running !== undefined) return this.running
     if (this.focusRunning !== undefined) return this.focusRunning.then((): Promise<void> => this.syncNow(probeOnly))
-    return this.start((): Promise<void> => this.runActive(probeOnly))
+    return this.start((): Promise<void> => this.runActive(probeOnly, pageDelta))
   }
 
   private start(work: () => Promise<void>): Promise<void> {
@@ -867,21 +897,24 @@ export class DeviceSyncEngine {
     return pending
   }
 
-  private async runActive(probeOnly: boolean): Promise<void> {
+  private async runActive(probeOnly: boolean, pageDelta?: SyncPageDelta): Promise<void> {
     const metrics = new DeviceSyncMetrics(syncMetricUptime())
     this.roundMetrics = metrics
-    try { await this.runActiveCore(probeOnly) } finally {
+    try { await this.runActiveCore(probeOnly, pageDelta) } finally {
       this.roundMetrics = undefined
       try {
-        const report: SyncRoundLog = { mode: probeOnly ? 'probe' : 'full', metrics: metrics.snapshot(syncMetricUptime()) }
+        const report: SyncRoundLog = { mode: this.lastRoundWasPageDelta ? 'page-delta' : probeOnly ? 'probe' : 'full',
+          metrics: metrics.snapshot(syncMetricUptime()) }
         console.info('[KomaSyncRound] ' + JSON.stringify(report))
       } catch (_error) {}
     }
   }
 
-  private async runActiveCore(probeOnly: boolean): Promise<void> {
+  private async runActiveCore(probeOnly: boolean, pageDelta?: SyncPageDelta): Promise<void> {
     this.lastRoundReadingPending = undefined
+    this.lastRoundWasPageDelta = false
     this.requireEnabled()
+    if (this.storage.load().intent !== undefined) this.reconciledSharedHash = ''
     await this.recoverIntent()
     const configured = this.configuration()
     if (configured === undefined || configured.selected.length === 0) throw new Error('sync_select_contents')
@@ -908,6 +941,12 @@ export class DeviceSyncEngine {
           if ((error as Error).message === 'sync_remote_changed') continue
           throw error as Error
         }
+        const writeScope = `${this.generation}/${remote.manifest?.space}/${remote.manifest?.epoch}`
+        if (this.readingShardWriteScope !== writeScope) {
+          this.readingShardWriteScope = writeScope
+          this.readingShardWrites.clear()
+        }
+        const reconciledHead = remote.hash === this.reconciledSharedHash && this.reconciledGeneration === this.generation
         const appliedTag = JSON.stringify([configured.endpointIdentity, configured.selected, remote.etag, remote.hash])
         if (probeOnly && active !== undefined && !remote.warning && appliedTag === this.appliedRemoteTag &&
           !active.groups.some((group: SyncGroupState): boolean => configured.selected.includes(group.id) && group.pending.length > 0)) {
@@ -917,6 +956,35 @@ export class DeviceSyncEngine {
           return
         }
         this.checkHighWater(this.active(), remote)
+        if (attempt === 0 && pageDelta !== undefined) {
+          try {
+            const delta = await this.preparePageDelta(provider, remote, pageDelta, guard)
+            if (delta !== undefined) {
+              const receipt = await this.execute(provider, this.active(), configured.credential, configured.selected, remote,
+                delta, guard, false, configured.endpointIdentity, [], false, delta.counter)
+              for (const object of delta.objects) {
+                const ref = object.ref
+                if (ref.bytes > SYNC_READING_HOT_SHARD_BYTES) {
+                  this.readingShardWrites.set(ref.bucket, (this.readingShardWrites.get(ref.bucket) ?? 0) + 1)
+                }
+              }
+              this.lastRoundWasPageDelta = true
+              this.reconciledSharedHash = this.active()?.manifestHash ?? ''
+              this.appliedRemoteTag = ''
+              this.scheduleSharedRepair(provider, receipt, configured.selected, guard)
+              this.retireLegacy(draft, delta.manifest, guard)
+              return
+            }
+          } catch (error) {
+            const reason = (error as Error).message
+            if (reason !== 'sync_remote_changed' && reason !== 'sync_local_changed' && reason !== 'sync_preview_changed') {
+              throw error as Error
+            }
+            this.reconciledSharedHash = ''
+            continue
+          }
+        }
+        this.reconciledSharedHash = ''
         if (remote.manifest?.maintenance === true) {
           remote = await this.finishMaintenance(provider, remote, guard)
         }
@@ -936,7 +1004,10 @@ export class DeviceSyncEngine {
           throw error as Error
         }
         if (counter !== this.storage.load().counter) continue
-        let proposal = await this.preparePlan(groups, remote, [], provider.spaceId(), guard, configured.endpointIdentity)
+        const hot = reconciledHead && pageDelta !== undefined && remote.sharedHeads?.length === 1 &&
+          !remote.warning && groupErrors.length === 0 && groups.some((row: PreparedGroup): boolean =>
+            row.id === 'reading' && row.degraded !== true) ? this.takeHotReadingShard(remote.manifest) : undefined
+        let proposal = await this.preparePlan(groups, remote, [], provider.spaceId(), guard, configured.endpointIdentity, hot?.bucket)
         if (counter !== this.storage.load().counter) continue
         const rejected = new Set<SyncGroup>()
         for (const apply of proposal.applies) {
@@ -955,13 +1026,34 @@ export class DeviceSyncEngine {
         const groupError = groupErrors.find((error: SyncGroupError): boolean => error.message !== 'sync_local_busy') ?? groupErrors[0]
         if (groups.length === 0 && groupError !== undefined) throw groupError
         try {
+          const publishStarted = syncMetricUptime()
           await this.execute(provider, this.active() ?? connection, configured.credential, configured.selected, remote,
             proposal, guard, false, configured.endpointIdentity, [], active === undefined)
+          if (hot !== undefined && rejected.size === 0) {
+            const prefix = hot.bucket + (hot.bucket.split('-').length === 2 ? '-' : '')
+            const split = proposal.objects.filter((object: SyncObject): boolean => object.dataset === writeDatasetId('reading') &&
+              object.ref.bucket !== hot.bucket && object.ref.bucket.startsWith(prefix))
+            if (split.length > 1) {
+              hiTraceMeter.traceByValue('KomaDeviceSyncReadingSplitSourceBytes', hot.bytes)
+              hiTraceMeter.traceByValue('KomaDeviceSyncReadingSplitObjects', split.length)
+              hiTraceMeter.traceByValue('KomaDeviceSyncReadingSplitUploadBytes',
+                split.reduce((bytes: number, object: SyncObject): number => bytes + object.ref.bytes, 0))
+              hiTraceMeter.traceByValue('KomaDeviceSyncReadingSplitCommitMs', syncMetricUptime() - publishStarted)
+            }
+          }
           if (remote.warning) throw new Error(remote.warning)
           if (groupError !== undefined) throw new SyncGroupError(groupError.group, 'sync_partial:' + groupError.message)
           const changed = appliedTag !== this.appliedRemoteTag
           this.appliedRemoteTag = proposal.publish || groups.some((group: PreparedGroup): boolean =>
             group.coverUnavailable === true) ? '' : appliedTag
+          if (remote.sharedHeads !== undefined && groups.every((group: PreparedGroup): boolean =>
+            group.coverUnavailable !== true && group.degraded !== true)) {
+            const reconciled = this.active()
+            this.reconciledSharedHash = reconciled?.manifestHash ?? ''
+            this.reconciledSharedAt = syncMetricUptime()
+            this.reconciledGeneration = this.generation
+            this.reconciledReadingPending = reconciled?.groups.find((row: SyncGroupState): boolean => row.id === 'reading')?.pending ?? []
+          }
           this.retireLegacy(draft, proposal.manifest, guard)
           if (remote.sharedHeads !== undefined) provider.scheduleSharedCollection(guard, changed)
           return
@@ -989,6 +1081,128 @@ export class DeviceSyncEngine {
       }
       throw error as Error
     }
+  }
+
+  private takeHotReadingShard(manifest: SyncManifest | undefined): SyncShardRef | undefined {
+    const refs = groupDatasets(manifest, 'reading')
+    if (refs.length !== 1 || refs[0].id !== writeDatasetId('reading')) return undefined
+    const ref = refs[0].shards.find((entry: SyncShardRef): boolean => entry.immutable !== undefined &&
+      entry.bytes > SYNC_READING_HOT_SHARD_BYTES && (this.readingShardWrites.get(entry.bucket) ?? 0) >= SYNC_READING_HOT_SHARD_WRITES)
+    // After a failed attempt, ordinary page writes can proceed before trying
+    // another split. A failed optimization must not gate future publications.
+    if (ref !== undefined) this.readingShardWrites.delete(ref.bucket)
+    return ref
+  }
+
+  private async preparePageDelta(provider: DeviceSyncWebDav, remote: SyncRemoteManifest,
+    request: SyncPageDelta, guard: SyncRequestGuard): Promise<ProposedSync | undefined> {
+    if (request.versions.length === 0) return undefined
+    const manifest = remote.manifest
+    const state = this.storage.load()
+    const active = state.active
+    // Trust only a complete, healthy v5 reconciliation from this process.
+    // The live head check still runs on every round and publication.
+    if (manifest === undefined || manifest.maintenance || remote.warning || remote.sharedHeads?.length !== 1) {
+      return pageDeltaFallback('head')
+    }
+    if (remote.hash !== this.reconciledSharedHash || this.reconciledGeneration !== this.generation ||
+      syncMetricUptime() - this.reconciledSharedAt >= SYNC_PAGE_DELTA_RECONCILE_MS) return pageDeltaFallback('reconcile')
+    if (active === undefined || active.manifestHash !== remote.hash || active.lastError || syncRequiresExplicitReview(active)) {
+      return pageDeltaFallback('connection')
+    }
+    if (active.restoreReview || state.intent !== undefined || state.pendingConfiguration !== undefined ||
+      state.stagedRecovery?.some((entry: SyncStagedRecovery): boolean => entry.space === active.space) ||
+      state.readingRestoreCandidates?.some((entry: SyncReadingRestoreCandidate): boolean => entry.space === active.space)) {
+      return pageDeltaFallback('recovery')
+    }
+    if (!request.isCurrent() || request.versions.length !== 1) return pageDeltaFallback('capture')
+    const reading = active.groups.find((row: SyncGroupState): boolean => row.id === 'reading')
+    if (reading === undefined ||
+      active.groups.some((row: SyncGroupState): boolean => row.id !== 'reading' && row.pending.length > 0)) {
+      return pageDeltaFallback('pending')
+    }
+    const version = request.versions[0]
+    const currentCapture = (entry: SyncPendingEdit): boolean =>
+      entry.version.replica === version.replica && entry.version.sequence === version.sequence
+    const edits = reading.pending.filter(currentCapture)
+    const position = edits.find((entry: SyncPendingEdit): boolean => entry.key.startsWith('["position",'))
+    const recent = edits.find((entry: SyncPendingEdit): boolean => entry.key.startsWith('["recent",'))
+    if (edits.length !== 2 || position === undefined || recent === undefined ||
+      syncBucketKey(position.key) !== syncBucketKey(recent.key)) return pageDeltaFallback('edit')
+    const pending = reading.pending.filter((entry: SyncPendingEdit): boolean => !currentCapture(entry))
+    const editedKey = (key: string): boolean => key === position.key || key === recent.key
+    // The full planner can hold one older chapter independently of the
+    // current position. The leaf rewrite also proves that neither version of
+    // the shared recent record points at that older chapter.
+    if (pending.some((entry: SyncPendingEdit): boolean => editedKey(entry.key) ||
+      !this.reconciledReadingPending.some((old: SyncPendingEdit): boolean => old.key === entry.key &&
+        old.version.replica === entry.version.replica && old.version.sequence === entry.version.sequence))) {
+      return pageDeltaFallback('pending-edit')
+    }
+    if (reading.deferred?.some(editedKey)) return pageDeltaFallback('conflict-key')
+    if (state.blockedReadings?.some((entry: SyncBlockedReading): boolean => entry.capture.space === active.space &&
+      syncKey(['position', entry.capture.source, entry.capture.work, entry.capture.chapterId]) === position.key)) {
+      return pageDeltaFallback('blocked-capture')
+    }
+    const refs = groupDatasets(manifest, 'reading')
+    const dataset = refs[0]
+    if (refs.length !== 1 || dataset.id !== writeDatasetId('reading') || dataset.schema !== 1 ||
+      dataset.shards.some((ref: SyncShardRef): boolean => ref.immutable === undefined)) return pageDeltaFallback('dataset')
+    const affected = new Map<string, SyncFact[]>()
+    for (const entry of edits) {
+      const fact = reading.facts.find((value: SyncFact): boolean => value.key === entry.key)
+      const matching = dataset.shards.filter((ref: SyncShardRef): boolean =>
+        sharedSyncShardContains(dataset.id, ref, entry.key, syncBucketKey))
+      if (fact === undefined || matching.length !== 1 || fact.barriers.length > 0 || fact.cleared.length > 0 ||
+        !syncVisibleHeads(fact).some((head: SyncEdit): boolean =>
+          head.version.replica === version.replica && head.version.sequence === version.sequence)) return pageDeltaFallback('fact')
+      const bucket = matching[0].bucket
+      const updates = affected.get(bucket) ?? []
+      updates.push(fact)
+      affected.set(bucket, updates)
+    }
+    const objects: SyncObject[] = []
+    const shards: SyncShardRef[] = []
+    let rowsRead = 0
+    provider.beginShardReadRound()
+    for (const ref of dataset.shards) {
+      const updates = affected.get(ref.bucket)
+      if (updates === undefined) {
+        shards.push(ref)
+        continue
+      }
+      let rows: SyncFact[]
+      try {
+        rows = await this.loadDataset(provider, { id: dataset.id, schema: dataset.schema, shards: [ref] }, guard, 'reading')
+      } catch (error) {
+        guard()
+        if (this.damagedGroup(error as Error)) return pageDeltaFallback('damaged-shard')
+        throw error as Error
+      }
+      rowsRead += rows.length
+      const patched = await taskpool.execute(buildPageDeltaShard, dataset.id, ref, rows, updates, manifest.epoch) as SyncDataset | undefined
+      guard()
+      if (patched === undefined || patched.objects.length === 0) return pageDeltaFallback('shard-merge')
+      shards.push(...patched.ref.shards)
+      objects.push(...patched.objects)
+    }
+    const current = this.storage.load()
+    if (!request.isCurrent() || current.counter !== state.counter || current.active?.groups.find(
+      (row: SyncGroupState): boolean => row.id === 'reading') !== reading) return pageDeltaFallback('local-race')
+    const next = copySyncManifest(manifest)
+    next.revision++
+    next.datasets = manifest.datasets.map((ref: SyncDatasetRef): SyncDatasetRef =>
+      ref === dataset ? { id: ref.id, schema: ref.schema, shards } : ref)
+    // These captured edits are already durable in the owner. The regular
+    // intent and receipt protocol acknowledges them without rewriting owner rows.
+    const remaining: SyncGroupState = { id: reading.id, facts: reading.facts, baseline: reading.baseline,
+      pending, deferred: reading.deferred, deferredRoots: reading.deferredRoots }
+    hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaRows', rowsRead)
+    hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaShards', affected.size)
+    hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaUploadBytes',
+      objects.reduce((bytes: number, object: SyncObject): number => bytes + object.ref.bytes, 0))
+    return { manifest: next, objects, groups: [reading], remaining: [remaining], staged: [], applies: [], revisions: [],
+      initialCounter: state.counter, counter: state.counter, publish: true }
   }
 
 
@@ -1649,7 +1863,7 @@ export class DeviceSyncEngine {
   }
 
   private async preparePlan(groups: PreparedGroup[], remote: SyncRemoteManifest, choices: SyncMergeChoice[],
-    space: string, guard: SyncRequestGuard, endpoint: string): Promise<ProposedSync> {
+    space: string, guard: SyncRequestGuard, endpoint: string, hotReadingBucket?: string): Promise<ProposedSync> {
     const state = this.storage.load()
     const replans = (remote.sharedHash === undefined ? state.replanIntents ?? [] : []).filter((intent: SyncCommitIntent): boolean =>
       intent.connection.endpointIdentity === endpoint && intent.connection.space === space)
@@ -1674,7 +1888,7 @@ export class DeviceSyncEngine {
       }
     }
     const transport: SyncPlanTransport = { writer: remote.writer, shared: remote.sharedHash !== undefined,
-      ownWritable: remote.sharedHash === undefined ? remote.ownWritable : undefined, own }
+      ownWritable: remote.sharedHash === undefined ? remote.ownWritable : undefined, own, hotReadingBucket }
     // A full sync can arrive during a fling. Yield between row chunks on both
     // sides of TaskPool and recheck the connection before resuming preparation.
     const encode = new DeviceSyncSliceBudget(guard)
@@ -1744,7 +1958,8 @@ export class DeviceSyncEngine {
 
   private async execute(provider: DeviceSyncWebDav, prior: SyncSavedConnection | undefined, credential: string,
     selected: SyncGroup[], remote: SyncRemoteManifest, proposal: ProposedSync, guard: SyncRequestGuard,
-    manualPreview: boolean, endpoint: string, reviewedGroups: PreparedGroup[] = [], activate: boolean = false): Promise<void> {
+    manualPreview: boolean, endpoint: string, reviewedGroups: PreparedGroup[] = [], activate: boolean = false,
+    pageDeltaCounter?: number): Promise<SyncRemoteManifest> {
     const shared = remote.sharedHash !== undefined
     if (shared && remote.sharedHeads === undefined) {
       // A partial legacy view must not become the authoritative index:
@@ -1840,7 +2055,8 @@ export class DeviceSyncEngine {
         const archived: SyncCommitIntent = { connection: copySyncConnection(detached.connection),
           expected: detached.expected, sent: detached.sent, detached: true,
           groupRevisions: detached.groupRevisions, applies: detached.applies, commit: detached.commit, commitBody: detached.commitBody,
-          writtenDatasets: detached.writtenDatasets, staged: detached.staged, shared: detached.shared }
+          writtenDatasets: detached.writtenDatasets, staged: detached.staged, shared: detached.shared,
+          pageDeltaCounter: detached.pageDeltaCounter }
         archived.connection.credential = ''
         state.archivedIntents = (state.archivedIntents ?? []).filter((item: SyncCommitIntent): boolean =>
           item.connection.endpointIdentity !== detached.connection.endpointIdentity ||
@@ -1855,7 +2071,7 @@ export class DeviceSyncEngine {
         provider.commitName(proposal.manifest, remote.frontier ?? [], proposal.objects) : undefined
       const commitBody = commit === undefined ? undefined : provider.commitBody(proposal.manifest, remote.frontier ?? [], proposal.objects)
       state.intent = { connection, expected: remote.etag, sent: receivedSharedSnapshot, shared, groupRevisions: proposal.revisions,
-        applies: proposal.applies, commit, commitBody, writtenDatasets, staged: proposal.staged }
+        applies: proposal.applies, commit, commitBody, writtenDatasets, staged: proposal.staged, pageDeltaCounter }
       if (activate) {
         if (state.pendingConfiguration?.endpointIdentity === endpoint) state.pendingConfiguration.enabled = true
         if (state.active?.endpointIdentity === endpoint) state.active.enabled = true
@@ -1902,7 +2118,8 @@ export class DeviceSyncEngine {
         if (intent === undefined) throw new Error('sync_connection_changed')
         state.intent = { connection: intent.connection, expected: intent.expected, sent: true,
           detached: intent.detached, shared: intent.shared, groupRevisions: intent.groupRevisions, applies: intent.applies,
-          commit: intent.commit, commitBody: intent.commitBody, writtenDatasets: intent.writtenDatasets, staged: intent.staged }
+          commit: intent.commit, commitBody: intent.commitBody, writtenDatasets: intent.writtenDatasets, staged: intent.staged,
+          pageDeltaCounter: intent.pageDeltaCounter }
         return true
       }, guard)
       guard()
@@ -1975,6 +2192,7 @@ export class DeviceSyncEngine {
     if (previousCredential !== undefined && previousCredential !== credential) {
       await this.removeUnusedCredential(previousCredential).catch((): void => {})
     }
+    return receipt
   }
 
   private finishLocalReceipt(state: SyncLocalDocument, connection: SyncSavedConnection,
@@ -2086,7 +2304,8 @@ export class DeviceSyncEngine {
       confirmed.groups = groups
       state.intent = { connection: confirmed, expected: state.intent.expected, sent: state.intent.sent, detached: state.intent.detached,
         groupRevisions: state.intent.groupRevisions, applies: state.intent.applies, commit: state.intent.commit, commitBody: state.intent.commitBody,
-        writtenDatasets: state.intent.writtenDatasets, staged: state.intent.staged, shared: state.intent.shared }
+        writtenDatasets: state.intent.writtenDatasets, staged: state.intent.staged, shared: state.intent.shared,
+        pageDeltaCounter: state.intent.pageDeltaCounter }
     })
   }
 
@@ -2192,7 +2411,8 @@ export class DeviceSyncEngine {
       connection.selected = selected.slice()
       state.intent = { connection, expected: intent.expected, sent: intent.sent, detached: intent.detached,
         commit: intent.commit, commitBody: intent.commitBody, applies: intent.applies, groupRevisions: intent.groupRevisions,
-        writtenDatasets: intent.writtenDatasets, staged: intent.staged, shared: intent.shared }
+        writtenDatasets: intent.writtenDatasets, staged: intent.staged, shared: intent.shared,
+        pageDeltaCounter: intent.pageDeltaCounter }
     }
   }
 
@@ -2496,6 +2716,9 @@ export class DeviceSyncEngine {
     }
     let snapshots: SyncLocalSnapshot[] = []
     try {
+      if (intent.pageDeltaCounter !== undefined && intent.pageDeltaCounter !== starting.counter) {
+        throw new Error('sync_local_changed')
+      }
       snapshots = await this.assertRevisions(intent.groupRevisions)
     } catch (_error) {
       guard()

@@ -2130,6 +2130,177 @@ test('shared sync migrates live legacy data, removes obsolete files, and updates
   } finally { global.performance = clock }
 })
 
+test('a captured page turn updates one verified leaf and a peer edit restores full reconciliation', async () => {
+  const f = transportFixture()
+  const fixture = engineFixture(f.SharedWebDav)
+  const source = 'test.sync.source'
+  const work = 'serial'
+  const chapter = 'chapter'
+  const position = data.syncKey(['position', source, work, chapter])
+  const recent = data.syncKey(['recent', source, work])
+  const readingId = data.SYNC_READING_DATASET
+  let other = 'other'
+  while (wire.sharedSyncRootBucket(readingId, data.syncKey([source, other])) ===
+    wire.sharedSyncRootBucket(readingId, data.syncKey([source, work]))) other += '-next'
+  const unrelated = data.syncKey(['position', source, other, chapter])
+  const conflict = data.syncKey(['position', source, work, 'older-chapter'])
+  const page = index => JSON.stringify({ page: index, total: 20, date: 1000 + index })
+  const history = index => JSON.stringify(data.syncReadingRecent(source, chapter, 1000 + index, 'Serial',
+    'Source', 'Chapter', index))
+  const a = fixture.replica(A, [['reading', new Map([[position, page(1)], [recent, history(1)], [unrelated, page(5)]])]])
+  const b = fixture.replica(B)
+  for (const device of [a, b]) {
+    await device.engine.testConnection(f.draft)
+    const preview = await device.engine.prepare(f.draft, ['reading', 'reader-settings'])
+    await device.engine.confirm(preview.token, [])
+  }
+  for (const [device, index] of [[a, 9], [b, 10]]) {
+    device.values.get('reading').set(conflict, page(index))
+    device.engine.recordEdits('reading', [{ key: conflict, value: page(index), kind: 'set' }])
+  }
+  await b.engine.syncNow()
+  await a.engine.syncNow()
+  const previous = a.engine.active().groups.find(row => row.id === 'reading')
+  assert.ok(previous.deferred.includes(conflict))
+  assert.equal(previous.pending.length, 1)
+  let snapshots = 0
+  a.snapshotExtras.set('reading', { get skipped() { snapshots++; return 0 } })
+  const provider = new f.SharedWebDav(f.draft, [], undefined, A)
+  const before = await provider.readSharedHead(noop)
+  const traceStart = f.trace.length
+  const turn = async index => {
+    const edits = [[position, page(index)], [recent, history(index)]].map(([key, value]) => ({ key, value, kind: 'set' }))
+    for (const {key, value} of edits) a.values.get('reading').set(key, value)
+    const version = await a.engine.recordReadingEdits(edits, { key: position, id: String(index) }, noop)
+    await a.engine.syncNow(false, { versions: [version], isCurrent: () => true })
+  }
+  await turn(2)
+  assert.equal(a.engine.lastRoundWasPageDelta, true)
+  assert.equal(snapshots, 0)
+  const trace = f.trace.slice(traceStart)
+  assert.equal(trace.filter(row => row.method === 'PUT' && row.address.includes(readingId)).length, 1)
+  const next = await provider.readSharedHead(noop)
+  const untouched = wire.sharedSyncRootBucket(readingId, data.syncKey([source, other]))
+  const ref = head => head.manifest.datasets.find(row => row.id === readingId).shards.find(shard => shard.bucket === untouched)
+  assert.deepEqual(ref(next), ref(before))
+  assert.deepEqual(a.engine.active().groups.find(row => row.id === 'reading').pending, previous.pending)
+  assert.equal(a.values.get('reading').get(conflict), page(9))
+  await b.engine.syncNow()
+  assert.equal(b.values.get('reading').get(position), page(2))
+  assert.equal(b.values.get('reading').get(recent), history(2))
+  assert.equal(b.values.get('reading').get(unrelated), page(5))
+  assert.equal(b.values.get('reading').get(conflict), page(10))
+
+  b.values.get('reading').set(unrelated, page(6))
+  await b.engine.syncNow()
+  await turn(3)
+  assert.equal(a.engine.lastRoundWasPageDelta, false)
+  assert.ok(snapshots > 0)
+  assert.equal(a.values.get('reading').get(unrelated), page(6))
+
+  let interruptedHead
+  let laterVersion
+  f.onRequest(async (method, address) => {
+    if (method === 'PUT' && address.startsWith(f.sharedRoot + 'heads/') && interruptedHead === undefined) {
+      interruptedHead = address
+      const edits = [[position, page(5)], [recent, history(5)]].map(([key, value]) => ({ key, value, kind: 'set' }))
+      for (const { key, value } of edits) a.values.get('reading').set(key, value)
+      laterVersion = a.engine.recordEdits('reading', edits)
+    }
+    if (method === 'GET' && address === interruptedHead) throw Object.assign(new Error('reply lost'), { code: 2300007 })
+  })
+  await assert.rejects(turn(4), /sync_remote_result_unknown/)
+  f.onRequest(async () => {})
+  assert.ok(a.store.load().intent?.pageDeltaCounter < laterVersion.sequence)
+  const restarted = a.restart()
+  await restarted.recoverOnForeground()
+  assert.equal(a.store.load().intent, undefined)
+  assert.equal(restarted.knownReadingValue(position), page(5))
+  assert.ok(restarted.readingWritePending(laterVersion))
+  await restarted.syncNow()
+  await b.engine.syncNow()
+  assert.equal(b.values.get('reading').get(position), page(5))
+})
+
+test('reconciliation splits a repeatedly written reading leaf and the next page uploads only small shards', async () => {
+  const f = transportFixture()
+  const fixture = engineFixture(f.SharedWebDav)
+  const dataset = data.SYNC_READING_DATASET
+  const source = 'test.sync.source'
+  const work = 'long-serial'
+  const chapter = 'current'
+  const position = data.syncKey(['position', source, work, chapter])
+  const recent = data.syncKey(['recent', source, work])
+  const page = index => JSON.stringify({ page: index, total: 20, date: 1000 + index })
+  const history = index => JSON.stringify(data.syncReadingRecent(source, chapter, 1000 + index, 'Serial',
+    'Source', 'Current chapter', index))
+  const reading = new Map([[position, page(1)], [recent, history(1)]])
+  for (let index = 0; index < 900; index++) {
+    reading.set(data.syncKey(['position', source, work, 'chapter-' + index + '-'.padEnd(240, 'x')]), page(1))
+  }
+  const root = wire.sharedSyncRootBucket(dataset, data.syncBucketKey(position))
+  let other = 'other'
+  while (wire.sharedSyncRootBucket(dataset, data.syncKey([source, other])) === root) other += '-next'
+  const untouched = data.syncKey(['position', source, other, chapter])
+  reading.set(untouched, page(7))
+  const a = fixture.replica(A, [['reading', reading]])
+  const b = fixture.replica(B)
+  await a.engine.testConnection(f.draft)
+  await a.engine.confirm((await a.engine.prepare(f.draft, ['reading'])).token, [])
+  await a.engine.syncNow()
+  const provider = new f.SharedWebDav(f.draft, [], undefined, A)
+  const shards = async () => (await provider.readSharedHead(noop)).manifest.datasets.find(ref => ref.id === dataset).shards
+  const turn = async index => {
+    const edits = [[position, page(index)], [recent, history(index)]].map(([key, value]) => ({ key, value, kind: 'set' }))
+    for (const { key, value } of edits) reading.set(key, value)
+    const version = await a.engine.recordReadingEdits(edits, { key: position, id: String(index) }, noop)
+    await a.engine.syncNow(false, { versions: [version], isCurrent: () => true })
+    assert.equal(a.engine.lastRoundWasPageDelta, true)
+  }
+  const before = await shards()
+  const large = before.find(ref => ref.bucket === root)
+  const otherRef = before.find(ref => ref.bucket !== root)
+  assert.ok(large.bytes > wire.SYNC_READING_HOT_SHARD_BYTES)
+  for (const index of [2, 3, 4]) await turn(index)
+  const stillLarge = await shards()
+  assert.deepEqual(stillLarge.map(ref => ref.bucket), before.map(ref => ref.bucket))
+  await a.engine.syncNow()
+  assert.deepEqual(await shards(), stillLarge)
+  const automaticReconcile = () => a.engine.syncNow(false, { versions: [], isCurrent: () => true })
+  let childWrites = 0
+  f.responseStatus((method, address) => {
+    if (method === 'PUT' && address.includes(dataset + '-' + root + '-') && ++childWrites > 1) return 503
+  })
+  await assert.rejects(automaticReconcile(), /sync_remote_result_unknown/)
+  f.responseStatus(() => undefined)
+  assert.ok(childWrites > 1)
+  assert.deepEqual(await shards(), stillLarge)
+
+  // A failed optional split leaves the old layout usable. Only more
+  // confirmed page writes can make that leaf eligible again.
+  await automaticReconcile()
+  assert.deepEqual(await shards(), stillLarge)
+  for (const index of [5, 6, 7]) await turn(index)
+  await automaticReconcile()
+  const after = await shards()
+  assert.deepEqual(after.find(ref => ref.bucket === otherRef.bucket), otherRef)
+  assert.ok(after.filter(ref => ref.bucket.startsWith(root + '-')).length > 1)
+  assert.ok(!after.some(ref => ref.bucket === root))
+  const beforeNext = f.trace.length
+  await turn(8)
+  const writes = f.trace.slice(beforeNext).filter(row => row.method === 'PUT' && row.address.includes(dataset))
+  assert.ok(writes.length > 0 && writes.length <= 2)
+  assert.ok(writes.reduce((sum, row) => sum + Buffer.byteLength(row.body), 0) < large.bytes / 2)
+  const next = await shards()
+  await b.engine.testConnection(f.draft)
+  await b.engine.confirm((await b.engine.prepare(f.draft, ['reading'])).token, [])
+  await b.engine.syncNow()
+  assert.deepEqual(await shards(), next)
+  assert.equal(b.values.get('reading').size, reading.size)
+  assert.equal(b.values.get('reading').get(position), page(8))
+  assert.equal(b.values.get('reading').get(untouched), page(7))
+})
+
 test('automatic shared sync repairs missing and damaged objects from exact cached bytes', async () => {
   let now = 1
   const f = transportFixture('https://local-fixture.invalid/automatic-repair', () => now)

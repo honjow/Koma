@@ -250,6 +250,7 @@ export interface SyncPlanTransport {
   shared?: boolean
   ownWritable?: boolean
   own?: SyncManifest
+  hotReadingBucket?: string
 }
 
 export function writeDatasetId(group: SyncGroup): string {
@@ -816,7 +817,8 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
         const covers = datasetId === coverDatasetId(row.id)
         if (covers && row.coverUnavailable === true) continue
         const records = recordsByDataset.get(datasetId) ?? []
-        const built = buildSyncDataset(datasetId, records, base.epoch, ref, syncBucketKey, transport?.shared === true)
+        const hotBucket = datasetId === SYNC_READING_DATASET ? transport?.hotReadingBucket : undefined
+        const built = buildSyncDataset(datasetId, records, base.epoch, ref, syncBucketKey, transport?.shared === true, hotBucket)
         alternatives = alternatives.filter((entry: SyncDatasetRef): boolean => entry.id !== datasetId)
         if (built.ref.shards.length > 0 || ref !== undefined) {
           datasets = datasets.filter((dataset: SyncDatasetRef): boolean => dataset.id !== datasetId).concat(built.ref)

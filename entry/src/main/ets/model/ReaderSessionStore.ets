@@ -300,6 +300,7 @@ interface ReaderSessionPersistPlan {
   snapshot: ReaderSessionDocumentSnapshot
   syncPositions: SyncReadingCapture[]
   syncActions: SyncReadingActionCapture[]
+  capturedPageTurns: boolean
 }
 
 export const READER_PROGRESS_PERSISTENCE_FILE_NAME: string = 'reader-sessions.v1.json'
@@ -2239,7 +2240,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.pendingSourceHistory.clear()
       this.pendingReadingSessions = []
       this.needsFullSnapshot = false
-      signalDeviceSyncChange('reading')
+      signalDeviceSyncChange('reading', plan.capturedPageTurns)
     } catch (_error) {
       DiagnosticLogger.warn('reader_session_store', 'persist_failed',
         '[ReaderProgress] persist_failed pending=true async=true')
@@ -2288,6 +2289,14 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     syncPositions.push(...staged)
     const syncActions = this.syncActions.filter((item: SyncReadingActionCapture): boolean =>
       !deviceSyncReadingActionAcknowledged(item) || syncPositions.length > 0)
+    // A scoped RDB write can also contain an explicit chapter edit or an
+    // uncaptured history update. Only advertise page turns when the outbox
+    // covers every changed chapter and history row in this commit.
+    const capturedPageTurns = pageTurns !== undefined && pageTurns.length > 0 &&
+      pageTurns.every((turn: ChapterReadingState): boolean => staged.some((capture: SyncReadingCapture): boolean =>
+        capture.comicId === turn.comicId && capture.chapterId === turn.chapterId && capture.date === turn.position?.updatedAt)) &&
+      history.every((entry: SourceReadHistoryEntry): boolean => staged.some((capture: SyncReadingCapture): boolean =>
+        capture.comicId === entry.comicId))
     return {
       snapshot: { progress: rows, sourceHistory: history,
         remoteHistory: pageTurns === undefined ? this.listRemoteHistory() : undefined, chapters,
@@ -2296,6 +2305,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         syncActions: syncActions.length > 0 ? syncActions : undefined },
       syncPositions: syncPositions,
       syncActions: syncActions,
+      capturedPageTurns,
     }
   }
 
@@ -2310,7 +2320,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (plan !== undefined) {
       this.adapter.saveSnapshot!(plan.snapshot, pageTurns)
       this.acceptPersistPlan(plan)
-      signalDeviceSyncChange('reading')
+      signalDeviceSyncChange('reading', plan.capturedPageTurns)
       return
     }
     const rows: ReadingProgress[] = []

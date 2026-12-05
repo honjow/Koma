@@ -162,11 +162,20 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-06T01:24:19+08:00",
-      "status": "201 翻页对照未再全量重写 WebDAV 本机状态；水印 v6 降低 CPU，未证实降低温度",
-      "result": "此前 201 已验应用优化提交 e2aa3ee3。201 对《海怪獄卒》第 30 话做相同的六次翻页动作。之前的本机 WebDAV 状态全量编码 6 次，共约 8264 万字符，最高一次约 1833 万字符。最终增量包无全量编码，17 条增量共 391793 字符，单条 113 到 62772 字符。保留待发送意图、已发送标记、所有者回执及恢复顺序。水印 v6 两次较重处理由 286、294 ms 降至 231、231 ms。此前双同步的长读对照中，旧包 1.7.3(34) 与优化包 1.7.4(35) Koma CPU 中位数 1.115→0.673 逻辑核，整机放电功耗中位数 5.45→3.46 W，后壳峰值 46.6→45.3°C，测试章节、开读温度和流量有差异。",
-      "remaining": "双同步正常阅读的前次长测后壳仍超过 45°C，整机功耗包含调试进程。水印两组用同一应用候选、同一章节路径和翻页轨迹，临时开无痕减少阅读进度写入，各采样 20 分 50 秒。v5 与 v6 开读温度相差 1.7°C，应用接收流量 39.6 与 28.5 MiB。后壳峰值 38.8 与 39.0°C，最后 5 分钟后壳中位数 38.4 与 38.6°C，电池峰值均 38°C，整机放电功率中位数均约 1.82 W。冷机条件下单独长时间切页、滚动和刷新尚未复测。",
+      "updatedAt": "2026-12-06T03:51:38+08:00",
+      "status": "199 已验证 WebDAV 细分高频阅读分片，后续翻页流量明显下降。长读发热仍开放",
+      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。",
+      "remaining": "199 同包同章实测，自动完整对账拆分一次后，普通翻页上传和校验读回的分片开支减少约 87%。首次拆分需要额外写入并校验子分片，完整对账仍可能全量编码本机状态。此前双同步正常阅读后壳超过 45°C。当前已有短时资源对照，长读温升及冷机条件下单独长时间切页、滚动和刷新仍待核对。",
       "evidence": [
+        ".hvigor/outputs/koma-448-delta/hot-shard-results.json",
+        ".hvigor/outputs/koma-448-delta/199-hot-shard-device.log",
+        ".hvigor/outputs/koma-448-delta/page-delta-results.json",
+        ".hvigor/outputs/koma-448-delta/199-page-delta-verified.log",
+        ".hvigor/outputs/koma-448-delta/199-factorial-results.json",
+        ".hvigor/outputs/koma-448-delta/199-factorial-temperature.png",
+        ".hvigor/outputs/koma-448-delta/199-factorial.log",
+        ".hvigor/outputs/koma-448-delta/201-normal-results.json",
+        ".hvigor/outputs/koma-448-delta/201-normal-thermal.log",
         ".hvigor/outputs/koma-448-delta/201-results.json",
         ".hvigor/outputs/koma-448-delta/201-watermark-comparison.png",
         ".hvigor/outputs/koma-448-delta/201-webdav-apply.log",
@@ -16388,6 +16397,34 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "koma-webdav-hot-reading-shard-199-20261206",
+      "at": "2026-12-06T03:51:38+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 同包同章验证阅读分片拆分前后的上传和回执",
+      "detail": "199 未充电，使用签名候选从《海怪獄卒》第 16 话第 1 页读到第 13 页。拆分前 5 次、拆分后 7 次翻页全部写入回执。每次上传分片正文的中位数 647911→81767 字节，对等的校验读回也随之减少 87.4%。分片准备完至回执落盘的中位数 4.536→4.285 秒。停在第 6 页期间，完整对账将原分片拆成 16 个子分片，上传 648661 字节，整次发布及落回执 13.262 秒。后续翻页只更新命中的两个子分片。模拟双端确认手动对账仍沿用旧分片、拆分中断后原清单可读、下一次同步正常继续、再次识别高频后可安全拆分。签名构建和 252 项同步回归通过。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/hot-shard-results.json",
+        ".hvigor/outputs/koma-448-delta/199-hot-shard-device.log",
+        ".hvigor/outputs/koma-448-delta/hot-shard-regression.log",
+        ".hvigor/outputs/koma-448-delta/Koma-webdav-hot-shards.hap"
+      ]
+    },
+    {
+      "id": "koma-webdav-page-delta-199-20261206",
+      "at": "2026-12-06T03:37:10+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 同一章节验证按分片发送阅读进度",
+      "detail": "两包都未充电，从《海怪獄卒》第 16 话第 1 页翻到第 13 页，采样 132 秒和 131 秒。Koma 平均 CPU 0.942→0.255 个逻辑核，累计 124.33→33.34 核秒。HiTrace 的完整阅读快照 21→2 次，累计返回 21556321→2052982 字符，完整规划输入编码 14→1 次。本机状态全量编码 3→2 次。新版 12 次翻页进入增量，每次读取一个含 1501 条事实的分片、修改两个键，11 次在追踪窗口内已保存读回回执，最后一次追踪先结束。单次待上传分片约 633 KiB，应用收发合计约 2.69→19.26 MiB。旧包后壳读数 31.79→32.21°C，新包 32.99→33.04°C，均为短时起止点。另用双端测试核对旧章节冲突独立、远端清单变化回到完整合并及回执丢失后保留更新页位。签名构建和 251 项同步回归通过。199 保留候选并恢复 10 秒息屏和休眠。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/page-delta-results.json",
+        ".hvigor/outputs/koma-448-delta/199-page-delta-verified.log",
+        ".hvigor/outputs/koma-448-delta/page-delta-regression.log",
+        ".hvigor/outputs/koma-448-delta/Koma-webdav-page-delta-recovery.hap"
+      ]
+    },
+    {
       "id": "local-work-metadata-dialog-tested-197-20261206",
       "at": "2026-12-06T01:45:01+08:00",
       "itemId": "LOCAL_WORK_METADATA_DIALOG",
@@ -16487,6 +16524,32 @@
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/14-final-solo-search/solo.png",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png",
         "external source CI run #47537661604"
+      ]
+    },
+    {
+      "id": "koma-thermal-webdav-plugin-factorial-199-20261206",
+      "at": "2026-12-06T02:56:30+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 对照图片插件与 WebDAV 的四种开关组合",
+      "detail": "199 上使用同签 1.7.4(35)，华为云始终开启且四组都未充电。各组从《海怪獄卒》第 16 话第 1 页到后续章节第 15/22 页，过程同一套翻页动作，主采样各约 7 分 22 秒，原图先预载。双开、单开 WebDAV、单开图片插件、双关的 Koma CPU 中位数依次为 0.908、0.680、0.348、0.165 逻辑核。后壳起点到终点分别为 33.929→35.759、34.505→34.586、34.695→33.850、35.243→34.721°C。四组后壳最高分别为 35.793、35.244、34.795、35.446°C。双开至双关，应用累计 CPU 430.558→147.007 核秒，接收流量 5.265→8.791 MiB。两项分别都增加平时的 CPU 负载，WebDAV 增量更大。只开 WebDAV 时六次翻页期间仍有六次完整规划。图像插件关掉的组没有执行图片插件，WebDAV 关闭的组没有对应规划。199 起温低且不复现 201 的绝对高温，201 补测时仍插电，未将跨设备和充电温度当作同机对照。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/199-factorial-results.json",
+        ".hvigor/outputs/koma-448-delta/199-factorial-temperature.png",
+        ".hvigor/outputs/koma-448-delta/199-factorial.log"
+      ]
+    },
+    {
+      "id": "koma-thermal-normal-reading-v6-201-20261206",
+      "at": "2026-12-06T01:52:42+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 最新增量包与水印 v6 在普通阅读时再次超过 40°C",
+      "detail": "本机 WebDAV 增量写入提交 575e0799。水印插件 v6 的算法优化已在独立源码仓提交 c6ac537b。201 同签包 1.7.4(35)，使用水印 v6 且关闭无痕，WebDAV 自动同步和华为云同步都开启。从《海怪獄卒》第 16 话第 1 页到第 7 页的六次翻页约 55 秒，后壳 39.0→40.3°C，电池 38→39°C。未充电段后壳峰值 42.369°C，电池峰值 41°C。接入充电后的后壳 44.22°C 单列。六次翻页的水印处理 11、11、447、610、485、14 ms，另外横幅插件最慢 885 ms，图片解码中位数 130 ms。WebDAV 做了六次完整规划，出现一次阅读基线超预算回退至 9204550 字符的完整写入。201 复测结束后恢复原插件订阅及休眠设置。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-delta/201-normal-results.json",
+        ".hvigor/outputs/koma-448-delta/201-normal-thermal.log",
+        ".hvigor/outputs/koma-448-delta/201-normal-handback.log"
       ]
     },
     {

@@ -5,6 +5,10 @@ import { checkedSyncFact, isSyncReplica, SyncFact } from './DeviceSyncFacts'
 export const SYNC_WIRE_VERSION = 2
 export const SYNC_MAX_OBJECT_BYTES = 1024 * 1024
 export const SYNC_MAX_ROUND_BYTES = 64 * SYNC_MAX_OBJECT_BYTES
+// Two changed reading keys can land in different leaves. Split only
+// above twice the 128 KiB target so the extra object can pay for itself.
+const SYNC_READING_SHARD_TARGET_BYTES = 128 * 1024
+export const SYNC_READING_HOT_SHARD_BYTES = 2 * SYNC_READING_SHARD_TARGET_BYTES
 export const SYNC_COLLECTION = 'koma-device-sync-v2'
 const SYNC_FINGERPRINT_CHUNK_CHARS = 64 * 1024
 
@@ -190,6 +194,14 @@ export function sharedSyncRootBucket(dataset: string, key: string): string {
   return 'g-' + (count === 1 ? '0' : (parseInt(syncDigest(key).charAt(0), 16) % count).toString(16))
 }
 
+/** The leaf for an existing key includes any subdivisions below its shared root. */
+export function sharedSyncShardContains(dataset: string, ref: SyncShardRef, key: string,
+  bucketKey: (key: string) => string): boolean {
+  const root = sharedSyncRootBucket(dataset, bucketKey(key))
+  return ref.bucket === root || (ref.bucket.startsWith(root + '-') &&
+    syncDigest(key).startsWith(ref.bucket.substring(root.length + 1)))
+}
+
 function shardBody(id: string, facts: SyncFact[]): string {
   return JSON.stringify({ dataset: id, schema: 1, facts })
 }
@@ -213,13 +225,18 @@ function hasSharedChildren(sorted: string[], bucket: string, root: boolean): boo
 }
 
 function splitBucket(id: string, root: string, prefix: string, facts: SyncFact[], epoch: number,
-  old: Map<string, SyncShardRef>, sortedOldBuckets: string[], result: SyncDataset): void {
+  old: Map<string, SyncShardRef>, sortedOldBuckets: string[], result: SyncDataset, hotBucket?: string): void {
   const body = shardBody(id, facts)
   const encoded = syncUtf8(body)
   const bytes = encoded.byteLength
   const bucket = prefix.length === 0 ? root : `${root}-${prefix}`
   const shared = root.startsWith('g-')
-  if (bytes <= SYNC_MAX_OBJECT_BYTES && (!shared || !hasSharedChildren(sortedOldBuckets, bucket, prefix.length === 0))) {
+  let hot = false
+  if (shared && bucket === hotBucket && bytes > SYNC_READING_HOT_SHARD_BYTES && prefix.length < 64 && facts.length > 1) {
+    const first = syncDigest(facts[0].key).charAt(prefix.length)
+    hot = facts.some((fact: SyncFact): boolean => syncDigest(fact.key).charAt(prefix.length) !== first)
+  }
+  if (!hot && bytes <= SYNC_MAX_OBJECT_BYTES && (!shared || !hasSharedChildren(sortedOldBuckets, bucket, prefix.length === 0))) {
     const hash = syncDigestBytes(encoded)
     const cached = old.get(bucket)
     if (cached !== undefined && cached.hash === hash && cached.bytes === bytes &&
@@ -246,13 +263,15 @@ function splitBucket(id: string, root: string, prefix: string, facts: SyncFact[]
     if (bucket === undefined) children.set(next, [fact])
     else bucket.push(fact)
   })
+  // Each discretionary split publishes at most one extra level. Keep the
+  // normal object limit and reuse the published subdivisions in later rounds.
   Array.from(children.keys()).sort().forEach((next: string): void => {
-    splitBucket(id, root, prefix + next, children.get(next) ?? [], epoch, old, sortedOldBuckets, result)
+    splitBucket(id, root, prefix + next, children.get(next) ?? [], epoch, old, sortedOldBuckets, result, hotBucket)
   })
 }
 
 export function buildSyncDataset(id: string, facts: SyncFact[], epoch: number, previous: SyncDatasetRef | undefined,
-  bucketKey: (key: string) => string, shared: boolean = false): SyncDataset {
+  bucketKey: (key: string) => string, shared: boolean = false, hotBucket?: string): SyncDataset {
   const roots = new Map<string, SyncFact[]>()
   const rootByKey = new Map<string, string>()
   const old = new Map<string, SyncShardRef>()
@@ -275,8 +294,17 @@ export function buildSyncDataset(id: string, facts: SyncFact[], epoch: number, p
   })
   const result: SyncDataset = { ref: { id, schema: 1, shards: [] }, objects: [] }
   Array.from(roots.keys()).sort().forEach((key: string): void => {
-    splitBucket(id, key, '', roots.get(key) ?? [], epoch, old, sortedOldBuckets, result)
+    splitBucket(id, key, '', roots.get(key) ?? [], epoch, old, sortedOldBuckets, result, hotBucket)
   })
+  return result
+}
+
+/** Rebuild a verified shared leaf, preserving the subdivision and existing wire format. */
+export function rewriteSharedSyncShard(id: string, old: SyncShardRef, facts: SyncFact[], epoch: number): SyncDataset {
+  const parts = old.bucket.split('-')
+  const result: SyncDataset = { ref: { id, schema: 1, shards: [] }, objects: [] }
+  splitBucket(id, parts[0] + '-' + parts[1], parts[2] ?? '', facts.map(checkedSyncFact).sort(compareKey),
+    epoch, new Map<string, SyncShardRef>([[old.bucket, old]]), [], result)
   return result
 }
 

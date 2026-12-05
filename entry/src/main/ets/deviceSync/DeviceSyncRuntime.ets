@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { connection } from '@kit.NetworkKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { util } from '@kit.ArkTS'
 import { ReadingProgress } from '../model/ComicModels'
 import { appReaderSessionStore } from '../model/ReaderSessionStore'
@@ -109,6 +110,8 @@ class DeviceSyncRuntime {
   private taskDone?: Promise<void>
   private changeGeneration: number = 0
   private syncedGeneration: number = -1
+  private ownerGeneration: number = 0
+  private syncedOwnerGeneration: number = -1
   private failures: number = 0
   private network?: connection.NetConnection
   private session?: ActiveReadingSync
@@ -154,7 +157,7 @@ class DeviceSyncRuntime {
       this.setError('sync_local_state_invalid')
       return
     }
-    connectDeviceSyncSignals((group: SyncGroup): void => { this.changed(group) })
+    connectDeviceSyncSignals((group: SyncGroup, capturedPageTurns: boolean): void => { this.changed(group, capturedPageTurns) })
     connectDeviceSyncSearchHistory((query?: string): void => { this.removeSharedSearch(query) })
     connectDeviceSyncRestore((catalogMerge: boolean): void => { this.beginRestore(catalogMerge) },
       (committed: boolean, catalogMerge: boolean): void => {
@@ -206,7 +209,10 @@ class DeviceSyncRuntime {
       publish(groups, readingComicIds, shelfEdits)
     }
     this.owners?.publishWith(publishGroups)
-    appHuaweiCloudSync.attachPublisher(publishGroups)
+    appHuaweiCloudSync.attachPublisher((groups: SyncGroup[], readingComicIds?: string[], shelfEdits?: LibraryShelfSyncEdits): void => {
+      if (groups.length > 0) this.ownerGeneration++
+      publishGroups(groups, readingComicIds, shelfEdits)
+    })
   }
 
   private reviewItemsDirty: boolean = false
@@ -380,13 +386,23 @@ class DeviceSyncRuntime {
     if (this.activeSync !== undefined) return this.activeSync
     if (this.view.busy) return Promise.reject(new Error('sync_already_running'))
     const generation = this.changeGeneration
+    const ownerGeneration = this.ownerGeneration
     this.view.transferInFlight = true
     const active = this.task(async (): Promise<void> => {
       await this.owners?.recoverPendingLocalRollback?.()
-      await this.recordPositions()
+      const pageVersions: SyncVersion[] = []
+      await this.recordPositions(undefined, undefined, pageVersions)
       const engine = this.needed()
-      await engine.syncNow(allowIdle && generation === this.syncedGeneration)
+      const ownerUnchanged = (): boolean => this.ownerGeneration === ownerGeneration &&
+        this.syncedOwnerGeneration === ownerGeneration
+      if (allowIdle && pageVersions.length > 0) {
+        hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaCapturedEdits', pageVersions.length)
+        if (!ownerUnchanged()) hiTraceMeter.traceByValue('KomaDeviceSyncPageDeltaFallback:owner', 1)
+      }
+      await engine.syncNow(allowIdle && generation === this.syncedGeneration && ownerUnchanged(),
+        allowIdle ? { versions: pageVersions, isCurrent: ownerUnchanged } : undefined)
       this.syncedGeneration = generation
+      this.syncedOwnerGeneration = ownerGeneration
     }).finally((): void => {
       this.activeSync = undefined
       this.view.transferInFlight = false
@@ -415,7 +431,8 @@ class DeviceSyncRuntime {
     try {
       while (this.activeSync === undefined && this.taskDone !== undefined) await this.taskDone
       await this.sync()
-      if (this.changeGeneration !== this.syncedGeneration || this.needed().lastRoundReadingPending === undefined) await this.sync()
+      if (this.changeGeneration !== this.syncedGeneration || this.needed().lastRoundReadingPending === undefined ||
+        this.needed().lastRoundWasPageDelta) await this.sync()
     } finally {
       this.view.manualInProgress = false
     }
@@ -515,8 +532,9 @@ class DeviceSyncRuntime {
     else this.refresh()
   }
 
-  changed(group: SyncGroup): void {
+  changed(group: SyncGroup, capturedPageTurns: boolean = false): void {
     appHuaweiCloudSync.changed(group)
+    if (group !== 'reading' || !capturedPageTurns) this.ownerGeneration++
     if (this.view.selected.includes(group)) {
       this.changeGeneration++
       this.schedule(group === 'reading' ? 1500 : 5000)
@@ -827,7 +845,7 @@ class DeviceSyncRuntime {
     return progress === undefined || progress.totalPages === totalPages
   }
 
-  private async recordPositions(reviewGuard?: () => void, focus?: SyncReadingSource): Promise<void> {
+  private async recordPositions(reviewGuard?: () => void, focus?: SyncReadingSource, pageVersions?: SyncVersion[]): Promise<void> {
     const context = this.context
     const owners = this.owners
     const engine = this.engine
@@ -892,6 +910,7 @@ class DeviceSyncRuntime {
       }
       const key = deviceSyncCaptureKey(capture)
       const version = await engine.recordReadingEdits(edits, { key, id: capture.id }, guard)
+      if (version !== undefined) pageVersions?.push(version)
       const session = this.session
       if (version !== undefined && session?.chapter === capture.chapterId && session.comicId === capture.comicId && session.scope === scope) {
         if (edits.some((edit: DeviceSyncLocalEdit): boolean => edit.key === positionKey)) session.positionSeen = mergeSyncVectors(session.positionSeen, [version])

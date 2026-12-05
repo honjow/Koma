@@ -177,6 +177,7 @@ test('business records accept unfamiliar sources, catalog addresses and ordinary
 function runtimeFixture(extra = {}, globals = {}) {
   return compile('DeviceSyncRuntime', {
     '@kit.NetworkKit': {}, '@kit.ArkTS': {}, '@kit.BackgroundTasksKit': {},
+    '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '../model/ReaderSessionStore': {}, '../model/SearchHistoryStore': {},
     '../state/KomaDeviceVerificationIsolation': { komaCloudReadingVerificationWork: () => '' },
     '../sourceRuntime/SourceIndexService': {}, '../sourceRuntime/SourceRuntimeAppRegistry': {},
@@ -412,6 +413,9 @@ function engineFixture(providerOverride, shardCache) {
   }
   const { DeviceSyncEngine, SyncGroupError } = compile('DeviceSyncEngine', {
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
+    './DeviceSyncPageDelta': compile('DeviceSyncPageDelta', {
+      './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
+    }),
     './DeviceSyncPlanner': compile('DeviceSyncPlanner', {
       './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
     }),
@@ -430,11 +434,17 @@ function engineFixture(providerOverride, shardCache) {
     const snapshotExtras = new Map()
     const store = {
       load: () => document,
-      update(change) { const next = clone(document); change(next); document = next },
+      update(change) {
+        // Production keeps the intent reference when preparing a new state.
+        // Recovery uses it to ensure the network reply belongs to that intent.
+        const next = { ...clone(document), intent: document.intent }
+        change(next)
+        document = next
+      },
       async updateInBackground(change, guard) {
         guard()
         const next = clone(document)
-        if (change(next)) document = next
+        if (await change(next)) document = next
       },
       async prepareReceipt(change, guard) {
         guard()

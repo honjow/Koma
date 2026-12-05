@@ -16,15 +16,15 @@ export interface SyncReadingSource {
 
 let restoreStarted: ((catalogMerge: boolean) => void) | undefined
 let restoreFinished: ((committed: boolean, additive: boolean) => void) | undefined
-let changed: ((group: SyncGroup) => void) | undefined
+let changed: ((group: SyncGroup, capturedPageTurns: boolean) => void) | undefined
 let searchHistoryRemoved: ((query?: string) => void) | undefined
 
-export function connectDeviceSyncSignals(onChanged: (group: SyncGroup) => void): void {
+export function connectDeviceSyncSignals(onChanged: (group: SyncGroup, capturedPageTurns: boolean) => void): void {
   changed = onChanged
 }
 
-export function signalDeviceSyncChange(group: SyncGroup): void {
-  changed?.(group)
+export function signalDeviceSyncChange(group: SyncGroup, capturedPageTurns: boolean = false): void {
+  changed?.(group, capturedPageTurns)
 }
 
 export function connectDeviceSyncSearchHistory(onRemoved: (query?: string) => void): void {

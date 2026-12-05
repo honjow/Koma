@@ -121,6 +121,9 @@ export interface SyncCommitIntent {
   commit?: string
   commitBody?: string
   writtenDatasets?: string[]
+  // A captured page has no owner apply. Fence recovery against a newer set
+  // of local edits before replacing any of its receipt groups.
+  pageDeltaCounter?: number
   // Local observations before remote merge, for safe re-planning after an
   // interrupted publication. Older persisted intents may not have this field.
   staged?: SyncGroupState[]
