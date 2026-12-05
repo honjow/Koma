@@ -15,7 +15,6 @@ const SOURCE_GRID_FALLBACK_SYMBOL_SIZE: number = 42
 const SOURCE_LIST_COVER_WIDTH = 56
 const SOURCE_LIST_COVER_HEIGHT = 78
 const SOURCE_LIST_SUMMARY_GAP: number = 2
-const SOURCE_LIST_SUMMARY_SPREAD_THRESHOLD: number = 3
 
 export interface MangaGridCoverOptions {
   nativeImage: boolean
@@ -183,8 +182,8 @@ export struct MangaGridItem {
 
   @Builder
   private ListText() {
-    // Keep sparse summaries next to the title. Three rows can fill the cover's
-    // span, and the minimum height still lets larger text grow naturally.
+    // Center the title and summary together in the cover's span. The minimum
+    // height lets the row grow naturally when larger text needs more room.
     Column({ space: ThemeConstants.SPACE_XS }) {
       Text(this.manga.title)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
@@ -211,8 +210,7 @@ export struct MangaGridItem {
     }
     .width('100%')
     .constraintSize({ minHeight: SOURCE_LIST_COVER_HEIGHT })
-    .justifyContent(this.listSummary.length < SOURCE_LIST_SUMMARY_SPREAD_THRESHOLD ?
-      FlexAlign.Start : FlexAlign.SpaceBetween)
+    .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Start)
   }
 
