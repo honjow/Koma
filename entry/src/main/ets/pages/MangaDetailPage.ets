@@ -4191,6 +4191,7 @@ export struct MangaDetailPage {
               sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
               remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
               sourceMangaUrl: this.manga.url ?? '',
+              coverOwnerId: this.currentComicId(),
               backdropBlurRadius: DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP,
               backdropWidth: this.coverBackdropWidth,
               backdropHeight: this.coverBackdropHeight,
@@ -4219,7 +4220,7 @@ export struct MangaDetailPage {
         })
         .clip(true)
       }
-      .width('100%')
+      .width(this.usesDetailPanes ? detailInformationPaneWidth(this.detailContentWidth) : '100%')
       .height('100%')
       .position({ x: 0, y: 0 })
       // Crop the enlarged image at the information pane's edges.
@@ -4814,9 +4815,6 @@ export struct MangaDetailPage {
     // Keep the list mounted when toggling selection. The action bar overlays
     // only the chapter viewport, and the list tail clears the shared toolbar.
     Stack({ alignContent: Alignment.Bottom }) {
-      if (!inChapterPane) {
-        this.CoverBackdrop()
-      }
       this.RefreshableDetail(inChapterPane)
       if (this.chapterPresentation.selectionMode) {
         KomaSelectionToolbar({ actions: this.chapterToolbarActions, bottomInset: this.detailSafeArea.bottomAvoidHeight })
@@ -4927,26 +4925,32 @@ export struct MangaDetailPage {
 
   @Builder
   private DetailLayout() {
-    if (this.usesDetailPanes) {
-      Row() {
-        Stack({ alignContent: Alignment.TopStart }) {
-          this.CoverBackdrop()
-          this.InformationList(false)
-        }
-        .width(detailInformationPaneWidth(this.detailContentWidth))
-        .height('100%')
+    // The layouts share the live backdrop. Rotation only changes its width,
+    // so it keeps the prepared image until the new crop is ready.
+    Stack({ alignContent: Alignment.TopStart }) {
+      this.CoverBackdrop()
+      if (this.usesDetailPanes) {
+        Row() {
+          Stack({ alignContent: Alignment.TopStart }) {
+            this.InformationList(false)
+          }
+          .width(detailInformationPaneWidth(this.detailContentWidth))
+          .height('100%')
 
-        Column() {
-          this.ChapterViewport(true)
+          Column() {
+            this.ChapterViewport(true)
+          }
+          .layoutWeight(1)
+          .height('100%')
         }
-        .layoutWeight(1)
+        .width('100%')
         .height('100%')
+      } else {
+        this.ChapterViewport(false)
       }
-      .width('100%')
-      .height('100%')
-    } else {
-      this.ChapterViewport(false)
     }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder

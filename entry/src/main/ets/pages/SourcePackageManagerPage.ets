@@ -891,6 +891,7 @@ export struct SourcePackageManagerPage {
   }
 
   private availablePackageUpdates(): SourcePackageUpdateCandidate[] {
+    const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const candidates: SourcePackageUpdateCandidate[] = []
     const candidateIndexById = new Map<string, number>()
     this.updatableIndexEntries().forEach((entry: SourceIndexEntry): void => {
@@ -916,20 +917,23 @@ export struct SourcePackageManagerPage {
     })
     // Match the installed-row projection: validate localized metadata once per
     // entry, while preserving the current locale, comparator and source-ID tie.
+    const visible = candidates.filter((candidate: SourcePackageUpdateCandidate): boolean => {
+      const entry = candidate.entry
+      return sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters)
+    })
     const locale = this.languageState.effectiveLocale
     const displayNames = new Map<string, string>()
-    candidates.forEach((candidate: SourcePackageUpdateCandidate): void => {
+    visible.forEach((candidate: SourcePackageUpdateCandidate): void => {
       const entry = candidate.entry
       displayNames.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, locale, entry.presentation))
     })
-    return candidates.sort((left: SourcePackageUpdateCandidate, right: SourcePackageUpdateCandidate): number =>
+    return visible.sort((left: SourcePackageUpdateCandidate, right: SourcePackageUpdateCandidate): number =>
       compareSourceNames(displayNames.get(left.entry.id) ?? left.entry.name, left.entry.id,
         displayNames.get(right.entry.id) ?? right.entry.name, right.entry.id))
   }
 
   private packageListGroups(): SourcePackageListGroups {
     const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
-    const matches = (entry: SourceIndexEntry): boolean => sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters)
     const locale = this.languageState.effectiveLocale
     const query = this.chrome.search.query.trim()
     const installedQuery = this.chrome.section === 'sources' ? query : ''
@@ -937,7 +941,7 @@ export struct SourcePackageManagerPage {
       presentation?: SourcePresentation): boolean =>
       value.length === 0 || sourceMatchesCatalogSearch(value, resolveSourceLocalizedName(name, localizedNames, locale, presentation),
         name, localizedNames, id, presentation)
-    const allUpdates = this.availablePackageUpdates().filter((candidate: SourcePackageUpdateCandidate): boolean => matches(candidate.entry))
+    const allUpdates = this.availablePackageUpdates()
     const updating = new Set<string>(allUpdates.map((candidate: SourcePackageUpdateCandidate): string => candidate.entry.id))
     const updates = allUpdates.filter((candidate: SourcePackageUpdateCandidate): boolean => {
       const entry = candidate.entry
@@ -1296,10 +1300,20 @@ export struct SourcePackageManagerPage {
 
   @Computed
   private get checkedUpdateStatuses(): SourcePackageUpdateStatus[] {
+    const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     return this.packageUpdateStatuses.filter((status: SourcePackageUpdateStatus): boolean => {
-      return status.status === 'update' && status.remoteEntry !== undefined && status.remoteIndexUrl !== undefined &&
-        this.installedPackage(status.sourceId) !== undefined
+      const entry = status.remoteEntry
+      const installed = this.installedPackage(status.sourceId)
+      return status.status === 'update' && entry !== undefined && status.remoteIndexUrl !== undefined &&
+        installed !== undefined && this.updateAvailableFor(installed, entry) &&
+        sourceMatchesCatalogFilters(entry.lang, entry.nsfw, entry.contentRating, filters)
     })
+  }
+
+  @Computed
+  private get displayedStatusText(): string {
+    void this.managerCache.revision
+    return this.managerCache.visibleCheckSummary(this.statusText, this.catalogFilters.filtersForCatalog(this.hasAdultSources))
   }
 
   private sourceIndexBatchBusy(): boolean {
@@ -1317,7 +1331,7 @@ export struct SourcePackageManagerPage {
       const entry = this.indexEntries.find((item: SourceIndexEntry): boolean => item.id === runningId)
       if (entry !== undefined) return tf('source_pkg_install_running', this.indexDisplayName(entry))
     }
-    return this.statusText.length > 0 ? this.statusText : t('source_pkg_manual_check_notice')
+    return this.displayedStatusText.length > 0 ? this.displayedStatusText : t('source_pkg_manual_check_notice')
   }
 
   private sourceIndexSummaryText(): string {
@@ -2665,6 +2679,7 @@ export struct SourcePackageManagerPage {
       hasSourceIdentityPrefix: true,
       sourceIdentityIconUri: this.indexIconStates[params.entry.id]?.uri ?? '',
       decodeSourceIdentityLocally: true,
+      sourceIdentityIconDecodeScope: this.indexIconStates[params.entry.id]?.decodeScope ?? 0,
       sourceIdentityIconReloadRevision: this.indexIconStates[params.entry.id]?.reloadRevision ?? 0,
       onSourceIdentityIconNeeded: (): void => { void this.loadCatalogSourceIcon(params.entry, false) },
       showSourceIdentityPlaceholderWhileLoading: true,
@@ -2775,6 +2790,7 @@ export struct SourcePackageManagerPage {
       hasSourceIdentityPrefix: true,
       sourceIdentityIconUri: icon?.uri ?? '',
       decodeSourceIdentityLocally: true,
+      sourceIdentityIconDecodeScope: icon?.decodeScope ?? 0,
       sourceIdentityIconReloadRevision: icon?.reloadRevision ?? 0,
       sourceIdentityIconSize: SOURCE_DETAILS_ICON_SIZE,
       sourceIdentityIconReloadable: true,
@@ -2860,8 +2876,8 @@ export struct SourcePackageManagerPage {
       }
       .width('100%')
 
-      if (this.statusText.length > 0) {
-        Text(this.statusText)
+      if (this.displayedStatusText.length > 0) {
+        Text(this.displayedStatusText)
           .width('100%')
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)

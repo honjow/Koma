@@ -5118,15 +5118,15 @@
       "title": "书源管理分组顺序与语言分类",
       "kind": "done",
       "priority": "用户反馈",
-      "status": "237 已验三分段、搜索与安装前书源资料",
-      "stage": "237 真机",
+      "status": "197 已复验可安装分段重进与收展图标",
+      "stage": "197、237 真机",
       "owner": "Root",
       "reportedAt": null,
       "reportedDate": "2026-11-08",
       "reportedAtSource": "本轮用户反馈，原始消息时刻未核实。",
-      "result": "顶部提供已安装、可安装和图片插件，待更新留在已安装，可安装按语言分组。237 已核三段切换、滚动位置和搜索；点可安装书源的名称或图标，从订阅索引查看完整简介和资料，关闭后可回到原搜索结果。",
+      "result": "顶部提供已安装、可安装和图片插件，待更新留在已安装，可安装按语言分组。237 已核三段切换、滚动位置和搜索；点可安装书源的名称或图标，从订阅索引查看完整简介和资料，关闭后可回到原搜索结果。197 同组对照复现旧包图标跳回占位，修复后分段重进与两轮收展均直接显示五个已加载图标。",
       "remaining": "",
-      "updatedAt": "2026-11-26T02:49:54+08:00",
+      "updatedAt": "2026-12-06T04:43:00+08:00",
       "closedAt": "2026-11-08T08:27:47+08:00",
       "evidencePaths": [
         ".hvigor/outputs/reader-stall-source-refresh-20261108/manager-top.png",
@@ -16396,6 +16396,33 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-backdrop-handoff-197-20261206",
+      "at": "2026-12-06T04:50:46+08:00",
+      "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
+      "kind": "validation",
+      "title": "197 复测详情背景在下拉和换栏期间的模糊连续性",
+      "detail": "单栏和双栏共用原背景实例，重新解码或调整模糊半径时保留同作品的已模糊位图，等新位图就绪后换入。197 的《坐擁星球》修复前后各做三次下拉和两轮横竖屏切换，录像中均未捕捉到一帧清晰封面背景。本轮核实了两条会重置位图的实现路径及修复后的显示，未在旧包样本重现偶发闪回。横屏、返回竖屏及刷新结束后的相同背景取样区域像素一致。设备恢复竖屏、原息屏及 10 秒超时，保留签名候选包。",
+      "evidence": [
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-before-shelf-04/detail-before-pull/koma-detail-before-pull.mp4",
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-before-shelf-04/detail-before-rotate/koma-detail-before-rotate.mp4",
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-after-shelf-04/detail-after-pull/koma-detail-after-pull.mp4",
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720_to_landscape-2720x1260/detail-after-shelf-04/detail-after-rotate/koma-detail-after-rotate.mp4"
+      ]
+    },
+    {
+      "id": "source-available-icon-handoff-197-20261206",
+      "at": "2026-12-06T04:43:00+08:00",
+      "itemId": "SOURCE_MANAGER_LANGUAGE_SECTIONS",
+      "kind": "validation",
+      "title": "197 对照可安装图标在分段切换和分组收展中的连续性",
+      "detail": "#408 的本地解码方案将位图放在行内，分组动画换行时旧包重新出现指南针或留白。普通行、动画行和书源资料改为复用相同身份、URI、尺寸和重载版本的已解码位图。197 对照冷启动后预热的同一个多语言组，旧包在切回可安装及两轮开合中有占位或留白，修复包逐帧核对五个图标均没有回到占位或留白。350 毫秒和手动重载入口沿用原行为。",
+      "evidence": [
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline-available-fold/koma-baseline-available-fold.mp4",
+        ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-available-fold/koma-candidate-available-fold.mp4",
+        ".hvigor/outputs/available-icon-handoff-20261206/icon-frame-review.png"
+      ]
+    },
     {
       "id": "koma-webdav-hot-reading-shard-199-20261206",
       "at": "2026-12-06T03:51:38+08:00",
