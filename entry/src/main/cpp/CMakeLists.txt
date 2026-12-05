@@ -150,32 +150,36 @@ if(NOT DEFINED WAMR_ROOT_DIR)
     set(WAMR_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/wasm-micro-runtime")
 endif()
 
+option(KOMA_SOURCE_RUNTIME_SMOKE_FIXTURE "Embed the bundled source runtime smoke fixture" OFF)
+
 if(EXISTS "${WAMR_ROOT_DIR}/build-scripts/runtime_lib.cmake")
     find_program(KOMA_HOST_CLANG clang)
-    find_program(KOMA_HOST_XXD xxd)
+    if(KOMA_SOURCE_RUNTIME_SMOKE_FIXTURE)
+        find_program(KOMA_HOST_XXD xxd)
+        if(NOT KOMA_HOST_XXD)
+            message(FATAL_ERROR "xxd is required to generate source runtime wasm fixture header")
+        endif()
 
-    if(NOT KOMA_HOST_XXD)
-        message(FATAL_ERROR "xxd is required to generate source runtime wasm fixture header")
+        set(KOMA_FIXTURE_WASM_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/../resources/rawfile/test/rust_source_runtime_fixture.wasm)
+        set(KOMA_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+        set(KOMA_FIXTURE_HEADER ${KOMA_GENERATED_DIR}/source_runtime_fixture_wasm.h)
+
+        # Distro xxd versions may lack -n; normalize declaration names with sed below.
+        add_custom_command(
+            OUTPUT ${KOMA_FIXTURE_HEADER}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${KOMA_GENERATED_DIR}
+            COMMAND /bin/sh -c
+                "${KOMA_HOST_XXD} -i ${KOMA_FIXTURE_WASM_SOURCE} > ${KOMA_FIXTURE_HEADER}.tmp"
+            COMMAND /bin/sh -c
+                "sed -e 's/^unsigned char .* =/static const unsigned char kSourceRuntimeFixtureWasm[] =/' -e 's/^unsigned int .* =/static const unsigned int kSourceRuntimeFixtureWasmLen =/' ${KOMA_FIXTURE_HEADER}.tmp > ${KOMA_FIXTURE_HEADER}"
+            DEPENDS ${KOMA_FIXTURE_WASM_SOURCE}
+            VERBATIM)
+
+        add_custom_target(koma_source_runtime_fixture DEPENDS ${KOMA_FIXTURE_HEADER})
+        add_dependencies(koma_source_runtime koma_source_runtime_fixture)
+        target_include_directories(koma_source_runtime PRIVATE ${KOMA_GENERATED_DIR})
+        target_compile_definitions(koma_source_runtime PRIVATE KOMA_SOURCE_RUNTIME_SMOKE_FIXTURE=1)
     endif()
-
-    set(KOMA_FIXTURE_WASM_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/../resources/rawfile/test/rust_source_runtime_fixture.wasm)
-    set(KOMA_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
-    set(KOMA_FIXTURE_HEADER ${KOMA_GENERATED_DIR}/source_runtime_fixture_wasm.h)
-
-    # Distro xxd versions may lack -n; normalize declaration names with sed below.
-    add_custom_command(
-        OUTPUT ${KOMA_FIXTURE_HEADER}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${KOMA_GENERATED_DIR}
-        COMMAND /bin/sh -c
-            "${KOMA_HOST_XXD} -i ${KOMA_FIXTURE_WASM_SOURCE} > ${KOMA_FIXTURE_HEADER}.tmp"
-        COMMAND /bin/sh -c
-            "sed -e 's/^unsigned char .* =/static const unsigned char kSourceRuntimeFixtureWasm[] =/' -e 's/^unsigned int .* =/static const unsigned int kSourceRuntimeFixtureWasmLen =/' ${KOMA_FIXTURE_HEADER}.tmp > ${KOMA_FIXTURE_HEADER}"
-        DEPENDS ${KOMA_FIXTURE_WASM_SOURCE}
-        VERBATIM)
-
-    add_custom_target(koma_source_runtime_fixture DEPENDS ${KOMA_FIXTURE_HEADER})
-    add_dependencies(koma_source_runtime koma_source_runtime_fixture)
-    target_include_directories(koma_source_runtime PRIVATE ${KOMA_GENERATED_DIR})
 
     # --- lexbor (HTML parser with CSS selectors) ---
     set(LEXBOR_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/lexbor)

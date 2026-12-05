@@ -17,6 +17,8 @@
 
 ## AGC 邀请测试
 
+上传前用 `python3 scripts/check_release_source_fixtures.py <签名APP路径>` 检查实际签名包，确认包内不含仅用于调试的书源测试资源。
+
 创建邀请测试版本时显式关闭「上架自检」：命令行使用 `test version-create --onshelf-self-detect 0`，控制台选「否」。仍按邀请测试流程提交审核。
 
 ## GitHub 构建镜像

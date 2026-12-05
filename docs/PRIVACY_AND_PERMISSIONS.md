@@ -6,7 +6,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 - Local archive and folder imports are user-driven. Koma only reads file or folder URIs returned by the system picker.
 - Komga, Kavita, OPDS, and WebDAV requests are sent only to servers configured by the user.
-- Source packages are installed by the user and are not bundled with the app. Package network access is rejected unless the manifest declares it and the runtime policy accepts it.
+- Users choose and install source packages. Koma starts with an empty source subscription list on a fresh installation without restored data. Package network access is rejected unless the manifest declares it and the runtime policy accepts it.
 - Adding or refreshing a source or image plugin subscription fetches its catalog. Installing or updating a source or plugin fetches the selected package.
 - Tracker services such as AniList or MyAnimeList are optional. Koma must not upload reading progress until the user connects an account and chooses or confirms a mapping.
 - Opening About reads public Koma releases from GitHub. Release notes are cached locally and refreshed in the background; no library, account credentials, or reading progress is sent with these requests.
@@ -45,4 +45,5 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 - About shows application identity, version, updates, and release history. Permission requests remain at their feature entry points; third-party notices remain packaged with the app.
 - `scripts/check-public-build-profile.sh --staged` passes before commits that touch build profiles.
 - Static tests cover token redaction boundaries, notification permission state, source package network permission checks, and backup secret exclusion.
+- Inspect the final release package for source runtime smoke resources. The `rawfile/test` assets and embedded native smoke fixture are reserved for debug builds.
 - Signed install smoke verifies the release and debug build lanes use `com.honjow.koma`.

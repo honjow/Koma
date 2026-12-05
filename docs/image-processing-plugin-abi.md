@@ -2,7 +2,7 @@
 
 图片插件包含独立 WASM 算法、用途说明、配置描述和算法所需数据。宿主提供像素读写与执行环境，不按算法名称分派。插件可实现识别、裁切、颜色变换等不同处理；包子漫画横幅处理只是一个外部插件。
 
-订阅、安装和阅读策略归 [订阅协议](subscription-image-rules.md)。开发工具与 Rust SDK 位于 `source packages/image-rules/plugins/`；插件定义和生成器分别位于 `plugin-definitions/`、`generate_plugins.py`。App 不附带具体插件或默认订阅。
+订阅、安装和阅读策略归 [订阅协议](subscription-image-rules.md)。插件项目各自维护开发工具、SDK、算法和发布流程。App 不附带具体插件或默认订阅。
 
 ## 插件清单
 

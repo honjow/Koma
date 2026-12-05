@@ -9,7 +9,7 @@
 
 - **Local manga.** Import CBZ / ZIP, CBR / RAR, CB7 / 7z, CBT / TAR, image-based EPUBs, and image folders from the library. Koma reads ZIP and CBZ archives one page at a time.
 - **Private libraries.** Connect to Komga, Kavita, OPDS, or WebDAV in Settings. Your server determines what content you can access.
-- **Online manga.** Find manga through an installed source in Browse, then open a title to read it, add it to your library, or download chapters. Koma ships without manga or source packages. See [Adding sources](#adding-sources) to get started.
+- **Online manga.** Browse, read, save, and download titles through compatible sources you add. A fresh Koma installation has no default source subscriptions.
 
 ## Features
 
@@ -18,7 +18,7 @@
 - Choose Simple mode or Modern mode for your library. In Modern mode, swipe between categories and swipe through recently read titles at the top. Organize manga with manual or smart categories, keep personal notes, and check for new chapters.
 - Pinch to resize cover grids in the library and in source browsing. The library also offers a compact grid and can display total chapter counts. Preview a custom accent color or change the home screen app icon in Appearance settings.
 - Set the scope of a global search and browse results by source. Within a source, use the filters it provides or hide titles already in your library. Tap the source name on a manga's detail page to find other titles from that source in your library. Search history remembers the source scope.
-- Search library fields with queries such as `source:"漫画160" 王牌`, `author:Oda`, `tag:action -tag:horror`, or `notes:reread unread>0`. Adjacent conditions must all match. Use `||` for OR, `-` to exclude a match, and parentheses to group conditions. The aliases `src`, `genre`, and `note` also work. Plain keywords search the selected scope.
+- Search library fields with queries such as `source:"My source" 王牌`, `author:Oda`, `tag:action -tag:horror`, or `notes:reread unread>0`. Adjacent conditions must all match. Use `||` for OR, `-` to exclude a match, and parentheses to group conditions. The aliases `src`, `genre`, and `note` also work. Plain keywords search the selected scope.
 
 ### Reading and downloads
 
@@ -54,53 +54,17 @@ Requires **HarmonyOS 6.1 (API 23) or later**. Current builds support **arm64** d
 
 Download a stable HAP from [GitHub Releases](https://github.com/honjow/Koma/releases/latest) or get a build from [GitHub Actions](https://github.com/honjow/Koma/actions/workflows/build.yml). Public HAPs are unsigned and require your own signature before installation. See the [changelog](changelog/README.md) for changes by version.
 
-## Adding sources
-
-Source packages are maintained in the source packages repository. Add one of these subscriptions or use another compatible subscription.
-
-**GitHub subscription**
-
-```text
-[external project]
-```
-
-**GH-Proxy mirror**
-
-```text
-[external project]
-```
-
-1. Open **Browse → Sources → top-right menu → Subscriptions**. Tap **Add**, paste the address, and save. Leave the name blank to use the subscription's name.
-2. Return to **Available** in Sources to read descriptions and install the sources you want. Open an installed source from **Browse**. You can expand or collapse language groups and filter by language or content rating.
-3. Pull down in Sources to check for updates. Update sources individually or all at once. The Browse badge counts available updates for both sources and image plugins. Sources shows the two counts separately.
-
-Both addresses point to the same release catalog. You can add both, and Koma merges duplicate entries and uses the other address if one catalog fails to load. Use the subscription menu to disable an address, edit, copy, or remove a subscription, or open its project page when one is provided.
-
-You can also download an individual `.koma` source package from the source releases page and choose **Local import** from the top-right menu in Sources.
-
 ## Image processing plugins
 
-Image processing plugins are installed separately and work on manga pages. For example, a plugin can detect and remove Baozi Manga banners in reposted images. Koma provides the runtime. You choose which subscriptions and plugins to add.
-
-**GitHub subscription**
-
-```text
-[external project]
-```
-
-**GH-Proxy mirror**
-
-```text
-[external project]
-```
+Image processing plugins are installed separately and work on manga pages. Koma provides the runtime. You choose which subscriptions and plugins to add.
 
 1. In **Browse → Sources**, switch to **Plugins**. Open **Subscriptions → Add**, paste the address, and save. Sources and plugins share this screen, and Koma detects the subscription type automatically.
 2. Return to the plugin list and install a plugin from **Available**. Turn on the plugin and the **Use image plugins** switch at the top. Tap an installed plugin to see what it does or adjust its settings, then save from the title bar.
-3. Pull down to refresh the catalog and manually update plugins from **Updates available**. Disabling or removing a subscription preserves installed versions, settings, and on/off choices. The two addresses mirror the same catalog.
+3. Pull down to refresh the catalog and manually update plugins from **Updates available**. Disabling or removing a subscription preserves installed versions, settings, and on/off choices.
 
 You can also open **Settings → Reader → Image plugins** or **Reading settings → Image plugins** from the reader. Turn off **Use global settings** in the reader to enable or disable image processing for that title. Individual plugin switches, settings, and uninstalls apply to all titles.
 
-Plugins process pages during reading and preloading. Saving or sharing a single page from the reader uses the processed image. Covers, chapter downloads, and standard CBZ exports do not use these plugins. Backups include installed plugins and their settings. See the image plugin development guide to write a plugin.
+Plugins process pages during reading and preloading. Saving or sharing a single page from the reader uses the processed image. Covers, chapter downloads, and standard CBZ exports do not use these plugins. Backups include installed plugins and their settings.
 
 ## Privacy, backups, and sync
 
@@ -135,13 +99,12 @@ The unsigned HAP is written to `entry/build/default/outputs/default/entry-defaul
 
 ## Reporting issues
 
-Report app issues in [Koma Issues](https://github.com/honjow/Koma/issues) and source issues in the source repository's issue tracker. Include the app and relevant source versions, your device model, steps to reproduce, and the error you saw. In **Settings → Advanced → Diagnostic logs**, you can mark when the issue happened and save or share the redacted logs. Redact personal information in screenshots and omit passwords, cookies, and tokens.
+Report app issues in [Koma Issues](https://github.com/honjow/Koma/issues). For source-specific issues, contact the source maintainer. Include the app and relevant source versions, your device model, steps to reproduce, and the error you saw. In **Settings → Advanced → Diagnostic logs**, you can mark when the issue happened and save or share the redacted logs. Redact personal information in screenshots and omit passwords, cookies, and tokens.
 
 ## Developer documentation
 
 - [Source package development](docs/source-package-sdk.md) and the [source runtime ABI](docs/source-runtime-abi.md)
 - [Image plugin ABI](docs/image-processing-plugin-abi.md) and the [subscription protocol](docs/subscription-image-rules.md)
-- [Current status and known issues](docs/CURRENT_STATUS.md)
 
 Third-party licenses are available alongside their respective components in the repository.
 

@@ -1,6 +1,6 @@
 # Koma 书源开发
 
-- 编写、打包及发布书源，从 source packages 书源库 的开发说明开始。
+- 编写、打包及发布书源，请参阅对应书源项目的开发说明。
 - 查看 App 支持的生产包格式、操作及宿主能力，见[书源运行 ABI](source-runtime-abi.md)。
 - 核对订阅身份、运行调用链和宿主职责，见[书源运行职责](WASM_SOURCE_RUNTIME_DIRECTION.md)。
 

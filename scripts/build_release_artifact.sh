@@ -67,6 +67,8 @@ if [ "$hap_build_mode" != "release" ] || [ "$hap_debug" != "false" ]; then
   exit 1
 fi
 
+python3 scripts/check_release_source_fixtures.py "$signed_hap" "$unsigned_hap"
+
 short_sha="$(git rev-parse --short HEAD)"
 artifact_dir="$artifact_root/${version_name}-${version_code}-${short_sha}"
 mkdir -p "$artifact_dir"

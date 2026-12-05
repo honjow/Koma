@@ -1,6 +1,6 @@
 # Koma WASM 源运行职责
 
-本文件描述当前运行边界。当前源缺陷、已采用需求与验收状态见 [CURRENT_STATUS.md](CURRENT_STATUS.md)，包与操作合同见 [source-runtime-abi.md](source-runtime-abi.md)。本文不派发开发阶段或维护演进记录。
+本文件描述当前运行边界。包与操作合同见 [source-runtime-abi.md](source-runtime-abi.md)。开发状态与验收证据由项目工作单维护。
 
 ## 当前链路
 

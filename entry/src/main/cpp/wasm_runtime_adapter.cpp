@@ -21,8 +21,11 @@
 #include "http_host.h"
 #include "image_processor_host.h"
 
-#if defined(KOMA_ENABLE_WAMR)
+#if defined(KOMA_SOURCE_RUNTIME_SMOKE_FIXTURE)
 #include "source_runtime_fixture_wasm.h"
+#endif
+
+#if defined(KOMA_ENABLE_WAMR)
 #include "wasm_export.h"
 #endif
 
@@ -171,11 +174,6 @@ public:
 private:
     bool previous_;
 };
-
-std::vector<uint8_t> LoadWasmBytesFromBundledFixture()
-{
-    return std::vector<uint8_t>(kSourceRuntimeFixtureWasm, kSourceRuntimeFixtureWasm + kSourceRuntimeFixtureWasmLen);
-}
 
 std::vector<uint8_t> LoadWasmBytesFromExternalBytes(const std::vector<uint8_t> &wasmBytes)
 {
@@ -1006,12 +1004,13 @@ std::string RunImageProcessorInspection(const std::vector<uint8_t> &wasm, bool s
 
 std::string RunBundledWasmJsonCall(const std::string &requestJson)
 {
-#if defined(KOMA_ENABLE_WAMR)
+#if defined(KOMA_SOURCE_RUNTIME_SMOKE_FIXTURE)
     try {
         RuntimeLease runtime;
         ThreadEnv threadEnv;
         HtmlScope htmlScope;
-        Module module(LoadWasmBytesFromBundledFixture());
+        Module module(std::vector<uint8_t>(kSourceRuntimeFixtureWasm,
+            kSourceRuntimeFixtureWasm + kSourceRuntimeFixtureWasmLen));
         std::string response = module.RunOperation(requestJson);
 #if defined(KOMA_HAS_HILOG)
         OH_LOG_Print(LOG_APP, LOG_INFO, 0x0, "KomaSourceRuntime", "[SourceRuntime] step=wasm_smoke_ok route=bundled");
@@ -1020,9 +1019,13 @@ std::string RunBundledWasmJsonCall(const std::string &requestJson)
     } catch (const std::exception &err) {
         return RuntimeErrorJson(err.what());
     }
-#else
+#elif !defined(KOMA_ENABLE_WAMR)
     (void)requestJson;
     return ErrorJson("WAMR_NOT_BUILT", "native module was built without WAMR_ROOT_DIR", "wamr_not_built");
+#else
+    (void)requestJson;
+    return ErrorJson("SMOKE_FIXTURE_NOT_BUILT", "source runtime smoke fixture is only available in debug builds",
+        "smoke_fixture_not_built");
 #endif
 }
 

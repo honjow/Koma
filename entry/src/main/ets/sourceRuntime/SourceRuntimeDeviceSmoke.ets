@@ -2370,7 +2370,8 @@ export async function maybeRunSourceRuntimeDeviceSmoke(
   resourceMgr?: resourceManager.ResourceManager,
   context?: common.UIAbilityContext,
 ): Promise<void> {
-  if (!hasSmokeTrigger(want)) {
+  // Source smoke fixtures are included only in debug application packages.
+  if (context?.applicationInfo.debug !== true || !hasSmokeTrigger(want)) {
     return
   }
 

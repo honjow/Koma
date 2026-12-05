@@ -9,11 +9,21 @@
   "buildOptionSet": [
     {
       "name": "debug",
-      "debuggable": true
+      "debuggable": true,
+      "externalNativeOptions": {
+        "arguments": "-DKOMA_SOURCE_RUNTIME_SMOKE_FIXTURE=ON"
+      }
     },
     {
       "name": "release",
       "debuggable": false,
+      "externalNativeOptions": {
+        "arguments": "-DKOMA_SOURCE_RUNTIME_SMOKE_FIXTURE=OFF"
+      },
+      "resOptions": {
+        // rawfile/test contains device smoke fixtures, including real-source samples.
+        "ignoreResourcePattern": ["test"]
+      },
       "nativeLib": {
         "filter": {
           "excludes": ["**/x86_64/**"]

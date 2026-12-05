@@ -135,6 +135,7 @@ jobs:
 
       - name: Inspect and collect HAP
         run: |
+          python3 scripts/check_release_source_fixtures.py entry/build/default/outputs/default/entry-default-unsigned.hap
           python3 - <<'PY'
           import json
           import os
