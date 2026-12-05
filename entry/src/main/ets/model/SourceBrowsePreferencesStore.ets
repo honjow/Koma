@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
-import { connectSourceBrowseState, DEFAULT_SOURCE_AUTO_HEALTH_ENABLED,
+import { BrowseRootSection, connectSourceBrowseState, DEFAULT_SOURCE_AUTO_HEALTH_ENABLED,
   DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES } from '../state/SourceBrowseState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 
@@ -8,6 +8,7 @@ export const SOURCE_BROWSE_PREFERENCES = 'koma_source_browse_preferences_v1'
 export const SOURCE_BROWSE_HIDE_IN_LIBRARY = 'sourceBrowse.hideInLibrary'
 export const SOURCE_AUTO_HEALTH_ENABLED = 'sourceBrowse.autoHealthEnabled'
 export const SOURCE_AUTO_HEALTH_INTERVAL = 'sourceBrowse.autoHealthIntervalMinutes'
+const BROWSE_ROOT_SECTION = 'sourceBrowse.rootSection'
 export const SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS: number[] = [15, 30, 60]
 const operations: Map<string, Promise<void>> = new Map()
 
@@ -32,6 +33,7 @@ export class SourceBrowsePreferencesStore {
       const minutes = await store.get(SOURCE_AUTO_HEALTH_INTERVAL, DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES)
       state.autoHealthIntervalMinutes = typeof minutes === 'number' && SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS.includes(minutes) ?
         minutes : DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES
+      state.rootSection = await store.get(BROWSE_ROOT_SECTION, 'libraries') === 'sources' ? 'sources' : 'libraries'
     })
   }
 
@@ -48,7 +50,11 @@ export class SourceBrowsePreferencesStore {
     return this.save(SOURCE_AUTO_HEALTH_INTERVAL, value, (): void => { connectSourceBrowseState().autoHealthIntervalMinutes = value })
   }
 
-  private save(key: string, value: boolean | number, publish: () => void): Promise<void> {
+  async saveRootSection(section: BrowseRootSection): Promise<void> {
+    return this.save(BROWSE_ROOT_SECTION, section, (): void => { connectSourceBrowseState().rootSection = section })
+  }
+
+  private save(key: string, value: boolean | number | string, publish: () => void): Promise<void> {
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
       const store = await preferences.getPreferences(this.context, SOURCE_BROWSE_PREFERENCES)
       const existed = await store.has(key)

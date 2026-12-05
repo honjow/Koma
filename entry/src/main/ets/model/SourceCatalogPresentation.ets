@@ -7,6 +7,7 @@ export interface SourceCatalogFilters {
   // An explicitly empty selection means none, not an accidental reset to all.
   languages?: string[]
   rating: SourceCatalogRating
+  showAdult?: boolean
 }
 
 export interface SourceLanguageGroup<T> {
@@ -23,7 +24,7 @@ export function sourceCatalogLanguage(language: string): string {
 
 export function sourceCatalogRating(nsfw: boolean, rating: string = ''): SourceCatalogRating {
   const value = rating.trim().toLowerCase()
-  if (nsfw || value === 'adult' || value === 'nsfw') return 'adult'
+  if (nsfw || value === 'adult' || value === 'nsfw' || value === '18+') return 'adult'
   if (value === 'safe') return 'safe'
   if (value === 'suggestive') return 'suggestive'
   return 'unknown'
@@ -31,8 +32,10 @@ export function sourceCatalogRating(nsfw: boolean, rating: string = ''): SourceC
 
 export function sourceMatchesCatalogFilters(language: string, nsfw: boolean, rating: string | undefined,
   filters: SourceCatalogFilters): boolean {
+  const classification = sourceCatalogRating(nsfw, rating)
   return (filters.languages === undefined || filters.languages.includes(sourceCatalogLanguage(language))) &&
-    (filters.rating === 'all' || filters.rating === sourceCatalogRating(nsfw, rating))
+    (classification !== 'adult' || filters.showAdult === true) &&
+    (filters.rating === 'all' || filters.rating === classification)
 }
 
 /** Search only the source's own names and ID; filtering never changes row identity or order. */

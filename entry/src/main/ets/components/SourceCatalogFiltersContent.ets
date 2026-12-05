@@ -38,6 +38,12 @@ export struct SourceCatalogFiltersContent {
     })
   }
 
+  private setShowAdult(enabled: boolean): void {
+    void this.filters.setShowAdult(enabled).catch((): void => {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_catalog_filter_save_failed') }))
+    })
+  }
+
   @Builder
   private ListStyleMenu(select: (action: () => void) => void) {
     Menu() {
@@ -59,7 +65,8 @@ export struct SourceCatalogFiltersContent {
   @Builder
   private RatingMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach(['all', 'safe', 'suggestive', 'adult', 'unknown'] as SourceCatalogRating[], (rating: SourceCatalogRating) => {
+      ForEach((this.filters.showAdult ? ['all', 'safe', 'suggestive', 'adult', 'unknown'] :
+        ['all', 'safe', 'suggestive', 'unknown']) as SourceCatalogRating[], (rating: SourceCatalogRating) => {
         MenuItem({ content: sourceCatalogRatingLabel(rating) })
           .selected(this.filters.rating === rating)
           .onClick(() => { select(() => { this.save(this.filters.languages, rating) }) })
@@ -80,6 +87,9 @@ export struct SourceCatalogFiltersContent {
           ConciseListRow({ title: AppStrings.get('source_pkg_content_rating'),
             trailingText: sourceCatalogRatingLabel(this.filters.rating), trailingDropdown: true, dropdownMenuEnabled: true,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RatingMenu(select) } })
+          ListDivider()
+          ConciseListRow({ title: AppStrings.get('source_catalog_show_adult'), hasSwitch: true, checked: this.filters.showAdult,
+            isEnabled: this.filters.loaded, switchAction: (enabled: boolean): void => { this.setShowAdult(enabled) } })
         }
         GroupedListSection({ inModal: true, title: AppStrings.get('source_catalog_languages') }) {
           ForEach(this.languages, (language: string, index: number) => {

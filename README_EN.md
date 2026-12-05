@@ -8,8 +8,8 @@
 ## Getting started
 
 - **Local manga.** Import CBZ / ZIP, CBR / RAR, CB7 / 7z, CBT / TAR, image-based EPUBs, and image folders from the library. Koma reads ZIP and CBZ archives one page at a time.
-- **Private libraries.** Connect to Komga, Kavita, OPDS, or WebDAV in Settings. Your server determines what content you can access.
-- **Online manga.** Browse, read, save, and download titles through compatible sources you add. A fresh Koma installation has no default source subscriptions.
+- **Private libraries.** Connect to Komga, Kavita, OPDS, or WebDAV from Browse. Your server determines what content you can access.
+- **Online manga.** Select Sources in Browse to browse, read, save, and download titles through compatible sources you add. A fresh installation has no default source subscriptions. Sources marked 18+ are hidden by default and can be enabled in the source filters.
 
 ## Features
 
@@ -34,8 +34,8 @@
 | Library | Manga details | Reader |
 | :---: | :---: | :---: |
 | ![Library](docs/screenshots/library.png) | ![Manga details](docs/screenshots/manga-detail.png) | ![Reader](docs/screenshots/reader.png) |
-| **Browse** | **Sources** | **Settings** |
-| ![Browse](docs/screenshots/browse.png) | ![Sources](docs/screenshots/source-manager.png) | ![Settings](docs/screenshots/settings.png) |
+| **Browse** | **Reading settings** | **Settings** |
+| ![Browse](docs/screenshots/browse.png) | ![Reading settings](docs/screenshots/reader-settings.png) | ![Settings](docs/screenshots/settings.png) |
 
 <details>
 <summary>Dark mode</summary>
@@ -43,8 +43,8 @@
 | Library | Manga details | Reader |
 | :---: | :---: | :---: |
 | ![Dark library](docs/screenshots/dark/library.png) | ![Dark manga details](docs/screenshots/dark/manga-detail.png) | ![Dark reader](docs/screenshots/dark/reader.png) |
-| **Browse** | **Sources** | **Settings** |
-| ![Dark browse](docs/screenshots/dark/browse.png) | ![Dark source manager](docs/screenshots/dark/source-manager.png) | ![Dark settings](docs/screenshots/dark/settings.png) |
+| **Browse** | **Reading settings** | **Settings** |
+| ![Dark browse](docs/screenshots/dark/browse.png) | ![Dark reading settings](docs/screenshots/dark/reader-settings.png) | ![Dark settings](docs/screenshots/dark/settings.png) |
 
 </details>
 

@@ -96,7 +96,7 @@ import {
 import { AdvancedDialogV2Button, ColorMetrics, ComponentContent, CustomContentDialogV2, FrameCallback, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
 import { LibraryModernHeader, LibraryModernHeaderState } from '../components/LibraryModernHeader'
-import { BrowsePage } from './BrowsePage'
+import { BrowsePage, PrivateBrowseSourceKey } from './BrowsePage'
 import { HistoryPage } from './HistoryPage'
 import { ReadingStatisticsPage } from './ReadingStatisticsPage'
 import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingStatistics'
@@ -126,8 +126,8 @@ import { resolveSourceChapterList, SourceChapterListResult } from '../model/Sour
 import { appSourceHealthBatch, beginSourceHealthObservation, catalogHealthCheckOrder, prepareSourceHealth,
   SourceHealthBatch } from '../model/SourceHealthCheck'
 import { SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
-import { SourceBrowseState, connectSourceBrowseState } from '../state/SourceBrowseState'
-import { SourceCatalogFilters, sourceMatchesCatalogFilters } from '../model/SourceCatalogPresentation'
+import { BrowseRootSection, SourceBrowseState, connectSourceBrowseState } from '../state/SourceBrowseState'
+import { sourceMatchesCatalogFilters } from '../model/SourceCatalogPresentation'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import {
   ReaderChapterDescriptor,
@@ -1262,7 +1262,7 @@ struct Index {
     if (!this.automaticSourceHealthActive()) return
     if (!appSourceHealthBatch.running) {
       // A transient search in Browse cannot narrow an application-wide scheduled check.
-      const filters: SourceCatalogFilters = { languages: this.catalogFilters.languages, rating: this.catalogFilters.rating }
+      const filters = this.catalogFilters.filters
       const sources = this.sourceRegistry.listInstalledSourceSummaries().filter((source): boolean => source.enabled &&
         sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
       const names = new Map<string, string>()
@@ -4525,13 +4525,39 @@ struct Index {
     return [
       { content: { label: AppStrings.get('source_catalog_search_placeholder'), icon: $r('sys.symbol.magnifyingglass'),
         componentId: 'source-catalog-search',
-        action: (): void => { this.setCatalogSearch(this.browseCatalogChrome, !this.browseCatalogChrome.searchExpanded) } } },
+        action: (): void => { void this.toggleBrowseSourceSearch() } } },
       manage,
       { content: { label: AppStrings.get('common_filter'),
         action: (): void => { this.browseCatalogChrome.request('filters') } } },
       { content: { label: AppStrings.get(this.sourceHealthBatch.running ? 'source_health_stop' : 'source_health_action'),
         action: (): void => { this.browseCatalogChrome.request('healthCheck') } } },
     ]
+  }
+
+  private async toggleBrowseSourceSearch(): Promise<void> {
+    await this.selectBrowseRootSection('sources')
+    if (this.sourceBrowseState.rootSection === 'sources' && this.selectedTab === TabIndex.BROWSE && this.rootNavigation.visible) {
+      this.setCatalogSearch(this.browseCatalogChrome, !this.browseCatalogChrome.searchExpanded)
+    }
+  }
+
+  private async selectBrowseRootSection(section: BrowseRootSection): Promise<void> {
+    if (section === this.sourceBrowseState.rootSection) return
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    try {
+      await new SourceBrowsePreferencesStore(context).saveRootSection(section)
+    } catch (_error) {
+      this.showToast(AppStrings.get('source_catalog_filter_save_failed'))
+    }
+  }
+
+  private configureBrowsePrivateLibrary(key: PrivateBrowseSourceKey): void {
+    switch (key) {
+      case 'komga': this.openSettingsSecondary(RouteName.KOMGA_SERVER); return
+      case 'kavita': this.openSettingsSecondary(RouteName.KAVITA_SERVER); return
+      case 'opds': this.openSettingsSecondary(RouteName.OPDS_SERVER); return
+      case 'webdav': this.openSettingsSecondary(RouteName.WEBDAV_SERVER); return
+    }
   }
 
   @Builder
@@ -6005,6 +6031,8 @@ struct Index {
             TabContent() {
               BrowsePage({
                 chrome: this.browseCatalogChrome,
+                rootSection: this.sourceBrowseState.rootSection,
+                onSelectRootSection: (section: BrowseRootSection): void => { void this.selectBrowseRootSection(section) },
                 browseScroller: this.rootTabScrollers[TabIndex.BROWSE],
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.BROWSE, offset, state) },
                 active: this.selectedTab === TabIndex.BROWSE,
@@ -6022,6 +6050,7 @@ struct Index {
                 onOpenSourcePackageManager: () => {
                   this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER)
                 },
+                onConfigurePrivateSource: (key: PrivateBrowseSourceKey): void => { this.configureBrowsePrivateLibrary(key) },
                 onOpenKomgaBrowse: () => {
                   this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE })
                 },

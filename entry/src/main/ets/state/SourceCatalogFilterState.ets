@@ -23,12 +23,15 @@ function normalizedFilters(value: SourceCatalogPresentationPreferences): SourceC
   const languages = value.languages === undefined ? undefined :
     Array.from(new Set(value.languages.filter((language: string): boolean => typeof language === 'string')
       .map(sourceCatalogLanguage)))
-  const rating: SourceCatalogRating = ['safe', 'suggestive', 'adult', 'unknown'].includes(value.rating) ? value.rating : 'all'
+  // A saved rating is a list selection. Only the explicit visibility switch can opt in to adult sources.
+  const showAdult = value.showAdult === true
+  const rating: SourceCatalogRating = ['safe', 'suggestive', 'unknown'].includes(value.rating) ||
+    (showAdult && value.rating === 'adult') ? value.rating : 'all'
   const pinnedSourceIds = Array.isArray(value.pinnedSourceIds)
     ? Array.from(new Set(value.pinnedSourceIds.filter((id: string): boolean => typeof id === 'string' && id.length > 0)))
     : []
   const listStyle = value.listStyle === 'compact' || value.listStyle === 'detailed' ? value.listStyle : DEFAULT_LIST_STYLE
-  return { languages, rating, pinnedSourceIds, listStyle }
+  return { languages, rating, showAdult, pinnedSourceIds, listStyle }
 }
 
 function readRecentSourceIds(payload: string): string[] {
@@ -69,6 +72,7 @@ function languageGroupKey(language: string, available: boolean): string {
 export class SourceCatalogFilterState {
   @Trace languages: string[] | undefined = undefined
   @Trace rating: SourceCatalogRating = 'all'
+  @Trace showAdult: boolean = false
   @Trace listStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   @Trace pinnedSourceIds: string[] = []
   @Trace recentSourceIds: string[] = []
@@ -119,10 +123,15 @@ export class SourceCatalogFilterState {
   private publish(value: SourceCatalogPresentationPreferences): void {
     this.languages = value.languages
     this.rating = value.rating
+    this.showAdult = value.showAdult === true
     this.pinnedSourceIds = value.pinnedSourceIds ?? []
   }
 
   get active(): boolean { return this.languages !== undefined || this.rating !== 'all' }
+
+  get filters(): SourceCatalogFilters {
+    return { languages: this.languages, rating: this.rating, showAdult: this.showAdult }
+  }
 
   setListStyle(style: SourceCatalogListStyle): Promise<void> {
     const context = this.context
@@ -208,7 +217,16 @@ export class SourceCatalogFilterState {
     if (!this.loaded && this.context !== undefined) {
       return this.prepare(this.context).then(() => this.save(value))
     }
-    return this.savePresentation({ languages: value.languages, rating: value.rating, pinnedSourceIds: this.pinnedSourceIds })
+    return this.savePresentation({ languages: value.languages, rating: value.rating,
+      showAdult: value.showAdult ?? this.showAdult, pinnedSourceIds: this.pinnedSourceIds })
+  }
+
+  setShowAdult(value: boolean): Promise<void> {
+    if (!this.loaded && this.context !== undefined) {
+      return this.prepare(this.context).then(() => this.setShowAdult(value))
+    }
+    if (value === this.showAdult) return Promise.resolve()
+    return this.save({ languages: this.languages, rating: this.rating, showAdult: value })
   }
 
   setSourcePinned(id: string, pinned: boolean): Promise<void> {
@@ -218,7 +236,8 @@ export class SourceCatalogFilterState {
     if (id.length === 0 || this.pinnedSourceIds.includes(id) === pinned) return Promise.resolve()
     const next = this.pinnedSourceIds.filter((key: string): boolean => key !== id)
     if (pinned) next.unshift(id)
-    return this.savePresentation({ languages: this.languages, rating: this.rating, pinnedSourceIds: next }, id, pinned)
+    return this.savePresentation({ languages: this.languages, rating: this.rating, showAdult: this.showAdult,
+      pinnedSourceIds: next }, id, pinned)
   }
 
   reorderPinnedSources(order: string[]): Promise<void> {
@@ -313,13 +332,14 @@ export class SourceCatalogFilterState {
             }
           } else {
             updates.set('rating', JSON.stringify(next.rating))
+            updates.set('showAdult', JSON.stringify(next.showAdult === true))
             if (next.languages === undefined) deleted.push('languages')
             else updates.set('languages', JSON.stringify(next.languages))
           }
           await catalogFilterRecords.updateEntries(context, updates, deleted)
         } else {
           await catalogFilterRecords.restoreBackupValue(context, JSON.stringify({
-            languages: next.languages, rating: next.rating, pinnedSourceIds: next.pinnedSourceIds,
+            languages: next.languages, rating: next.rating, showAdult: next.showAdult, pinnedSourceIds: next.pinnedSourceIds,
             listStyle: this.persistedListStyle,
           }))
         }
@@ -331,6 +351,7 @@ export class SourceCatalogFilterState {
         } else {
           this.persisted.languages = next.languages
           this.persisted.rating = next.rating
+          this.persisted.showAdult = next.showAdult
         }
         if (edit === this.edit) this.publish(this.persisted)
       })
