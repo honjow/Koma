@@ -99,6 +99,7 @@ jobs:
           EXPECTED_RELEASE_COMMIT: ${{ matrix.release.commit }}
           EXPECTED_READER_KIT: ${{ matrix.release.readerKit }}
           READER_KIT_SIBLING: ${{ matrix.release.readerKitSibling }}
+          HISTORICAL_DISABLE_CLOUD_SYNC: ${{ matrix.release.disableCloudSync }}
         run: |
           [[ "$EXPECTED_RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_READER_KIT" =~ ^[0-9a-f]{40}$ ]]
@@ -113,8 +114,12 @@ jobs:
           test "$(git -C "$reader_kit" rev-parse HEAD)" = "$EXPECTED_READER_KIT"
           printf 'READER_KIT_PATH=%s\n' "$reader_kit" >> "$GITHUB_ENV"
           bash scripts/check-public-build-profile.sh --head
+          historical_flags=()
+          if [ "$HISTORICAL_DISABLE_CLOUD_SYNC" = true ]; then
+            historical_flags+=(--disable-cloud-sync)
+          fi
           python3 "$GITHUB_WORKSPACE/KomaBuildTools/scripts/prepare_historical_release.py" \
-            . "$RUNNER_TEMP/koma-historical-fixtures"
+            . "$RUNNER_TEMP/koma-historical-fixtures" "${historical_flags[@]}"
 
       - name: Install native build dependencies (legacy image)
         if: inputs.native_image_digest == '' && vars.KOMA_OHOS_BUILD_IMAGE == ''
