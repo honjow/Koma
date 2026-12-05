@@ -610,11 +610,15 @@ test('browse ordering resolves each enabled name once while preserving locale or
     assert.ok(result.every(x=>inputs.includes(x)));assert.deepEqual(inputs,[b,hidden,a,c])
   }
 })
-for(const outcome of ['installed','cancelled','failed','exception'])test('local archive '+outcome+' retains its declared update boundary',async()=>{
+for(const outcome of ['installed','cancelled','failed','exception','notice-declined'])test('local archive '+outcome+' retains its declared update boundary',async()=>{
   const events=[],pending=deferred()
+  let picks=0
   const { SourcePackageLocalImport } = evaluate('sourceRuntime/SourcePackageLocalImport.ets', name => {
     if (name === './SourceRuntimeAppRegistry') return {
-      pickSourcePackageArchive: async () => outcome === 'cancelled' ? undefined : 'picked.koma',
+      pickSourcePackageArchive: async () => {
+        picks++
+        return outcome === 'cancelled' ? undefined : 'picked.koma'
+      },
       getInstalledSourcePackage: () => undefined,
     }
     if (name === './SourceIndexService') return { SourceIndexService: class {
@@ -624,19 +628,21 @@ for(const outcome of ['installed','cancelled','failed','exception'])test('local 
     if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { exception(){} } }
     throw Error('unexpected local archive dependency ' + name)
   }, { ObservedV2: klass => klass, Trace: () => {} })
-  const Manager=localImportMethod({t:k=>k,tf:(k,r)=>k+':'+r})
+  const Manager=localImportMethod({t:k=>k,tf:(k,r)=>k+':'+r,requireSourceUseNotice:async()=>outcome!=='notice-declined'})
   const manager=new Manager();manager.busy=false;manager.context=()=>({});manager.showToast=()=>{}
+  manager.getUIContext=()=>({});manager.settingsRouteActive=true;manager.batch={}
   manager.localImport=new SourcePackageLocalImport()
   manager.sourceReasonText=x=>x;manager.reload=()=>events.push('reload')
   manager.refreshInstalledPackage=id=>{events.push('single:'+id);return {id}}
   const work=manager.importPackage();await new Promise(setImmediate)
-  if(outcome!=='cancelled'){
+  if(outcome!=='cancelled'&&outcome!=='notice-declined'){
     assert.equal(manager.busy,true);assert.deepEqual(events,[])
     if(outcome==='exception')pending.reject(Error('read'))
     else pending.resolve(outcome==='installed'?{ok:true,id:'one'}:{ok:false,reasonCode:'invalid'})
   }
   await work;assert.equal(manager.busy,false)
-  assert.deepEqual(events,outcome==='installed'?['single:one']:outcome==='cancelled'?[]:['reload'])
+  assert.equal(picks,outcome==='notice-declined'?0:1)
+  assert.deepEqual(events,outcome==='installed'?['single:one']:outcome==='cancelled'||outcome==='notice-declined'?[]:['reload'])
 })
 
 

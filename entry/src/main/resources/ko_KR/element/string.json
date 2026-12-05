@@ -7094,6 +7094,22 @@
       "value": "이미지 로드 중"
     },
     {
+      "name": "source_use_notice_title",
+      "value": "타사 소스 이용 안내"
+    },
+    {
+      "name": "source_use_notice_message",
+      "value": "Koma는 읽기와 서재 관리 기능을 제공합니다. 콘텐츠는 타사 웹사이트에서 제공하며, 소스 패키지와 구독은 각 관리자가 제공합니다. 추가할 소스는 사용자가 직접 선택합니다.\n\n소스는 타사 웹사이트와 통신할 수 있습니다. 신뢰할 수 있는 소스만 추가하고, 관련 법률과 웹사이트 이용약관을 준수하며, 이용 권한이 있는 콘텐츠만 열거나 다운로드하세요."
+    },
+    {
+      "name": "source_use_notice_continue",
+      "value": "내용을 확인했고 계속합니다"
+    },
+    {
+      "name": "source_use_notice_save_failed",
+      "value": "확인 내용을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    {
       "name": "source_pkg_local_import",
       "value": "기본 이중화"
     },

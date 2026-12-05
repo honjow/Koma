@@ -42,6 +42,45 @@ const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureC
 const { SourceCatalogPageChrome } = productionModule('state/SourceCatalogPageChrome.ets',
   { ...productionModule('state/SearchRouteChromeState.ets'), Scroller: class {} })
 
+test('source notices require confirmation for each first-use action and survive reopen', async () => {
+  let confirmed = 0
+  let promptCount = 0
+  let selection = 0
+  const buttons = []
+  const store = {
+    get: async () => confirmed,
+    put: async (_key, value) => { confirmed = value },
+    flush: async () => {},
+  }
+  const bindings = {
+    preferences: { getPreferences: async () => store },
+    AppStrings: { get: key => key },
+    komaDialogMaterial: () => ({}),
+    komaToastOptions: options => options,
+    $r: key => key,
+  }
+  const ui = { getPromptAction: () => ({ showDialog: async (options) => {
+    promptCount += 1
+    buttons.push(options.buttons.length)
+    return { index: selection }
+  } }) }
+  const context = {}
+  const { requireSourceUseNotice, showSourceUseNotice } = productionModule('components/ui/SourceUseNotice.ets', bindings)
+  await showSourceUseNotice(ui)
+  assert.equal(confirmed, 0)
+  assert.equal(await requireSourceUseNotice(ui, context, 'import'), false)
+  assert.equal(confirmed, 0)
+  selection = 1
+  assert.equal(await requireSourceUseNotice(ui, context, 'import'), true)
+  assert.equal(await requireSourceUseNotice(ui, context, 'import'), true)
+  assert.equal(promptCount, 3)
+  assert.equal(await requireSourceUseNotice(ui, context, 'subscription'), true)
+  assert.deepEqual(buttons, [1, 2, 2, 2])
+  const reopened = productionModule('components/ui/SourceUseNotice.ets', bindings).requireSourceUseNotice
+  assert.equal(await reopened(ui, context, 'subscription'), true)
+  assert.equal(promptCount, 4)
+})
+
 test('source health defaults to hourly while preserving a saved opt-out and interval', async () => {
   const values = new Map()
   const store = {

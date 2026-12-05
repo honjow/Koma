@@ -69,6 +69,9 @@
     ]
   },
   "deviceOnly": {
+    "components/ui/SourceUseNotice.ets": [
+      "sourceUseNotice.confirmedActions"
+    ],
     "navigation/MangaDetailEntryPerformance.ets": [
       "v2.seamless",
       "v2.coverExpand"

@@ -16,6 +16,7 @@ import { ImagePluginsPage } from './ImagePluginsPage'
 import { groupSourcesByLanguage, sourceCatalogLanguage, sourceCatalogRating, SourceLanguageGroup,
   sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
+import { requireSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { SourcePackageManagerCache, appSourcePackageManagerCache, SourcePackageUpdateStatus, SourcePackageUpdateCandidate, SourcePackageUpdateState } from '../viewmodel/SourcePackageManagerCache'
 import { KomaSheetOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
@@ -1904,8 +1905,9 @@ export struct SourcePackageManagerPage {
     }
     this.importingLocalArchive = true
     this.busy = true
-    this.statusText = t('source_pkg_import_running')
     try {
+      if (!await requireSourceUseNotice(this.getUIContext(), this.context(), 'import') || !this.settingsRouteActive) return
+      this.statusText = t('source_pkg_import_running')
       const result = await this.localImport.run(this.context())
       if (result === undefined) { this.statusText = ''; return }
       if (result.ok) {
