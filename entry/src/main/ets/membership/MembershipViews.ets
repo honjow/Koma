@@ -31,7 +31,6 @@ struct MembershipIdentity {
   @Param title: string = ''
   @Param subtitle: string = ''
   @Param avatar: string = ''
-  @Param navigates: boolean = false
 
   build() {
     Row({ space: ThemeConstants.SPACE_MD }) {
@@ -63,11 +62,6 @@ struct MembershipIdentity {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      if (this.navigates) {
-        SymbolGlyph($r('sys.symbol.chevron_right'))
-          .fontSize(ThemeConstants.FONT_SIZE_BODY)
-          .fontColor([ThemeConstants.TEXT_TERTIARY])
-      }
     }
     .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
       top: ThemeConstants.SPACE_MD, bottom: ThemeConstants.SPACE_MD })
@@ -94,7 +88,6 @@ export struct MembershipAccountCard {
           MembershipIdentity({
             title: accountName(this.service.account),
             avatar: this.service.account.avatar,
-            navigates: true,
           })
         }
         .width('100%')
@@ -130,7 +123,6 @@ export struct MembershipAccountCard {
           MembershipIdentity({
             title: AppStrings.get(this.service.busy ? 'membership_loading' : 'membership_login'),
             subtitle: this.service.accountMessage.length > 0 ? AppStrings.get(this.service.accountMessage) : '',
-            navigates: !this.service.busy,
           })
         }
         .width('100%')
