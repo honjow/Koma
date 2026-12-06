@@ -777,19 +777,20 @@
       "id": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
       "number": 428,
       "title": "作品详情更多菜单打开后自行关闭",
-      "kind": "open",
-      "progressPhase": "needs_work",
+      "kind": "done",
       "owner": "Koma 详情",
       "reportedAt": null,
       "reportedDate": "2026-12-03",
       "reportedAtSource": "用户转述有人点开作品页菜单后自行退出，用户本人未复现。原始报告精确时间未提供。",
-      "status": "197 复现加载中菜单移位，未复现自退",
-      "result": "201 的既有 Komiic 实机布局显示，同一路由的更多按钮在作品与章节加载完成前后拥有相同组件标识和位置，但节点由 2721 换成 2757，原 2721 被用作左侧网页按钮。当前代码实际计算的标题栏配置也会从仅更多切成网页、分享、更多。系统菜单在打开时使用该按钮当时的原生节点。详情路由隐藏另有显式关闭逻辑。尚未捕获菜单真正自动关闭的同一时序。 197 当前 1.7.3 从书架打开《坐擁星球》，更多菜单打开、等待期间保留九项菜单、返回只收菜单、重开与再次关闭均正常；该样本的更多按钮未换绑，未复现用户异常。恢复原 10 秒超时和休眠并释放租约。 197 用 1.7.3 从 Komiic 打开《劍姬神聖譚》，目录就绪前点更多。菜单项节点 4298 在加载完成前后都在，左缘从 623 px 移到 311 px，随旧按钮向左移动 312 px。另测《午夜心旋律》打开后菜单同样保留。实际复现菜单移位，未复现自动关闭。已恢复 10 秒超时和休眠并释租。",
-      "remaining": "确认报障时菜单消失、详情返回或进程退出三者之一，并关联到当时的标题栏变更、详情可见性或原生失败。",
+      "status": "237 已验证作品页后台刷新和标题栏换绑期间菜单保持打开",
+      "result": "201 的既有 Komiic 实机布局显示，同一路由的更多按钮在作品与章节加载完成前后拥有相同组件标识和位置，但节点由 2721 换成 2757，原 2721 被用作左侧网页按钮。当前代码实际计算的标题栏配置也会从仅更多切成网页、分享、更多。系统菜单在打开时使用该按钮当时的原生节点。详情路由隐藏另有显式关闭逻辑。尚未捕获菜单真正自动关闭的同一时序。 197 当前 1.7.3 从书架打开《坐擁星球》，更多菜单打开、等待期间保留九项菜单、返回只收菜单、重开与再次关闭均正常；该样本的更多按钮未换绑，未复现用户异常。恢复原 10 秒超时和休眠并释放租约。 197 用 1.7.3 从 Komiic 打开《劍姬神聖譚》，目录就绪前点更多。菜单项节点 4298 在加载完成前后都在，左缘从 623 px 移到 311 px，随旧按钮向左移动 312 px。另测《午夜心旋律》打开后菜单同样保留。实际复现菜单移位，未复现自动关闭。已恢复 10 秒超时和休眠并释租。 2026-12-06 用户明确为正常打开后的静默刷新。修复让系统菜单绑定作品路由自己的稳定节点，打开时量取更多按钮的实际位置。237 连续亮屏实测简介和标签回填、章节请求失败后网页与分享按钮出现，更多按钮已换节点，原菜单保持打开且位置一致。",
+      "remaining": "本轮 237 覆盖正常进入后的详情成功回填，以及该样本章节加载失败后标题栏换绑。章节请求成功样本的同一换绑时序未单列验收。",
       "relatedItems": [
         "WIDE_STACKED_SUBMENU_POSITION"
       ],
       "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/26-title-rebind-uninterrupted/before-silent-refresh.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/26-title-rebind-uninterrupted/after-silent-refresh-and-title-rebind.json",
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/result.json",
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-early/view.json",
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-20261203-083337-09817e16/work-0-settled/view.json",
@@ -800,7 +801,8 @@
         ".hvigor/outputs/detail-menu-auto-dismiss-20261203/titlebar-timing.json"
       ],
       "registeredAt": "2026-12-03T16:21:07+08:00",
-      "updatedAt": "2026-12-03T16:35:44+08:00"
+      "updatedAt": "2026-12-06T20:11:00+08:00",
+      "closedAt": "2026-12-06T20:11:00+08:00"
     },
     {
       "id": "SOURCE_CATALOG_HEADER_ACTIONS",
@@ -16432,6 +16434,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-menu-retained-during-silent-refresh-20261206",
+      "at": "2026-12-06T20:11:00+08:00",
+      "itemId": "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS",
+      "kind": "verification",
+      "title": "237 正常打开作品后，跨过后台刷新和标题栏换绑仍保留同一个菜单",
+      "detail": "用户明确触发是正常打开作品后后台静默刷新。237 在包子漫画正常打开《武煉巔峰》，于详情请求完成前展开更多，然后持续亮屏不触摸。简介和标签回填、章节请求失败及网页和分享按钮出现后，更多按钮节点从 4389 换到 4474。菜单节点 4429、锚点 4291 和菜单边界 [720,285][1272,453] 全程一致。另在同作品按返回关闭菜单后仍停留详情，能重新打开。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/26-title-rebind-uninterrupted"
+    },
     {
       "id": "membership-menu-badges-20261206",
       "at": "2026-12-06T20:01:00+08:00",

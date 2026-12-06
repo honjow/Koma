@@ -165,17 +165,30 @@ export class KomaMenuController {
     }
   }
 
-  open(context: UIContext, targetId: string, groups: () => KomaMenuGroup[], onError: () => void): void {
+  open(context: UIContext, targetId: string, groups: () => KomaMenuGroup[], onError: () => void,
+    prepareTarget?: () => boolean): void {
     if (this.content !== undefined || this.pending) return
     const requestId = ++this.requestId
     this.pending = true
     // HDS may rearrange its action nodes while detail availability changes.
     // Resolve the current native node and actions after layout, not the old
     // inspector-id target captured during that update. No timed delay.
-    context.postFrameCallback(new KomaMenuAfterLayout((): void => {
+    const openWhenLaidOut = (): void => {
       if (requestId !== this.requestId) return
       this.pending = false
       this.openAfterLayout(context, targetId, groups(), onError)
+    }
+    context.postFrameCallback(new KomaMenuAfterLayout((): void => {
+      if (requestId !== this.requestId) return
+      if (prepareTarget === undefined) {
+        openWhenLaidOut()
+      } else if (prepareTarget()) {
+        // A measured proxy needs a layout pass after its bounds change.
+        context.postFrameCallback(new KomaMenuAfterLayout(openWhenLaidOut))
+      } else {
+        this.pending = false
+        onError()
+      }
     }))
   }
 

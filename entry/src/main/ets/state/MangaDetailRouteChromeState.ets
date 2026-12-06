@@ -31,10 +31,20 @@ export enum MangaDetailTitleAction {
   RESTORE_COVER = 'restore_cover',
 }
 
+interface MangaDetailMenuBounds {
+  width: number
+  height: number
+  right: number
+  top: number
+}
+
 @ObservedV2
 export class MangaDetailRouteChromeState {
   private static nextMenuId: number = 0
   readonly menuAnchorId: string = `manga-detail-more-${MangaDetailRouteChromeState.nextMenuId++}`
+  readonly menuSurfaceId: string = `${this.menuAnchorId}-surface`
+  readonly menuPositionId: string = `${this.menuAnchorId}-position`
+  @Trace menuBounds: MangaDetailMenuBounds = { width: 0, height: 0, right: 0, top: 0 }
   readonly detailScroller: ListScroller = new ListScroller()
   readonly chapterScroller: ListScroller = new ListScroller()
   readonly chapterPresentation: ChapterListPresentation = new ChapterListPresentation()

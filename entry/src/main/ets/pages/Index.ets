@@ -5007,7 +5007,10 @@ struct Index {
             }
           })
           .opacity(this.ownsDetailTransition(param as MangaDetailRouteParam) ? this.detailTransition.contentOpacity : 1)
-        }.width('100%').height('100%')
+          this.MangaDetailMenuPosition(RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam))
+        }
+        .id(RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).menuSurfaceId)
+        .width('100%').height('100%')
       }
       .titleBar(this.mangaDetailTitleBarOpts(param as MangaDetailRouteParam))
       // A focusable destination makes Navigation close the keyboard before the custom animation.
@@ -7110,14 +7113,40 @@ struct Index {
     return [chrome.detailScroller, chrome.chapterScroller]
   }
 
+  @Builder
+  private MangaDetailMenuPosition(chrome: MangaDetailRouteChromeState) {
+    Row() {}
+      .width(chrome.menuBounds.width).height(chrome.menuBounds.height)
+      .position({ right: chrome.menuBounds.right, top: chrome.menuBounds.top })
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+      .id(chrome.menuPositionId)
+  }
+
+  private captureMangaDetailMenuPosition(chrome: MangaDetailRouteChromeState): boolean {
+    const context = this.getUIContext()
+    const components = context.getComponentUtils()
+    const button = components.getRectangleById(chrome.menuAnchorId)
+    const surface = components.getRectangleById(chrome.menuSurfaceId)
+    if (button.size.width <= 0 || button.size.height <= 0 || surface.size.width <= 0) return false
+    chrome.menuBounds = {
+      width: context.px2vp(button.size.width),
+      height: context.px2vp(button.size.height),
+      right: context.px2vp(surface.windowOffset.x + surface.size.width - button.windowOffset.x - button.size.width),
+      top: context.px2vp(button.windowOffset.y - surface.windowOffset.y),
+    }
+    return true
+  }
+
   private mangaDetailOverflow(chrome: MangaDetailRouteChromeState): Record<string, Object> {
     const content: Record<string, Object> = {
       'label': AppStrings.get('common_more_actions'),
       'icon': komaTitleMoreIcon(), 'componentId': chrome.menuAnchorId, 'isEnabled': true,
       'action': (): void => {
-        this.detailMenu.open(this.getUIContext(), chrome.menuAnchorId, () => this.mangaDetailMenuGroups(chrome), (): void => {
+        // Silent detail completion can turn the HDS four-dot node into the WebView
+        // button. Anchor the native menu at the tapped bounds on the stable route instead.
+        this.detailMenu.open(this.getUIContext(), chrome.menuPositionId, () => this.mangaDetailMenuGroups(chrome), (): void => {
           DiagnosticLogger.warn('manga_detail', 'menu_open_failed', 'result=failed')
-        })
+        }, (): boolean => chrome.visible && this.captureMangaDetailMenuPosition(chrome))
       },
     }
     return { 'content': content }
