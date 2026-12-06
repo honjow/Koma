@@ -1137,18 +1137,24 @@ export struct SettingsPage {
           ]),
         },
         {
-          key: 'library-updates',
-          titleKey: 'settings_section_library_updates',
+          key: 'library-automatic-updates',
+          titleKey: 'settings_row_library_auto_update_title',
           rows: this.rowsByKeys([
             'library-auto-update',
             'library-update-interval',
             'library-background-update',
+            'library-update-wifi-only',
+            'library-update-charging-only',
+          ]),
+        },
+        {
+          key: 'library-updates',
+          titleKey: 'settings_section_library_updates',
+          rows: this.rowsByKeys([
             'library-update-notifications',
             'library-update-range',
             'library-update-work-info',
             'library-update-skip',
-            'library-update-wifi-only',
-            'library-update-charging-only',
           ]),
         },
         {
