@@ -153,16 +153,22 @@ export class ReaderSuperResolutionModelService {
     return bytes
   }
 
+  // Commercial builds grant these two basic models without membership.
+  static requiresProInReader(model: string): boolean {
+    return model !== ReaderSuperResolutionModel.NONE &&
+      model !== ReaderSuperResolutionModel.QUICKSRNET_MEDIUM_2X &&
+      model !== ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X
+  }
+
   static canUseInReader(model: string): boolean {
-    return model === ReaderSuperResolutionModel.NONE || model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ||
-      appMembership.hasProAccess()
+    return !ReaderSuperResolutionModelService.requiresProInReader(model) || appMembership.hasProAccess()
   }
 
   /** An expired entitlement never alters the saved global or work model. */
-  static effectiveReaderModel(model: string): string {
+  static effectiveReaderModel(model: string, installed: string[] = []): string {
     if (ReaderSuperResolutionModelService.canUseInReader(model)) return model
-    return ReaderSuperResolutionModelService.systemSuperResolutionSupported() ?
-      ReaderSuperResolutionModel.SYSTEM_CORE_VISION : ReaderSuperResolutionModel.NONE
+    return ReaderSuperResolutionModelRegistry.preferredInstalled(
+      installed.filter((id: string): boolean => ReaderSuperResolutionModelService.canUseInReader(id)))
   }
 
   static async isInstalled(context: common.UIAbilityContext, model: string): Promise<boolean> {
@@ -226,13 +232,13 @@ export class ReaderSuperResolutionModelService {
     if (definition === null) {
       throw new Error(`unsupported super-resolution model: ${model}`)
     }
+    if (!ReaderSuperResolutionModelService.canUseInReader(model)) throw new Error('membership_pro_required')
     if (definition.systemModel) {
       if (!ReaderSuperResolutionModelService.systemSuperResolutionSupported()) {
         throw new Error('system super-resolution is unavailable')
       }
       return
     }
-    if (!appMembership.hasProAccess()) throw new Error('membership_pro_required')
     if (model === ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X) {
       await ReaderSuperResolutionModelService.installWaifu2x(context)
       return

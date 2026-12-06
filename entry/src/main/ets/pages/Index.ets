@@ -824,12 +824,12 @@ struct Index {
   @Monitor('readerOpen', 'readerClosing', 'readerRouteVisible', 'readerSessionLoading', 'readerSessionConfig',
     'appForegroundState.active', 'incognito.enabled', 'incognito.sourceIds',
     'libraryPrivacy.unlocked', 'libraryPrivacy.presenting',
-    'continuationState.enabled', 'continuationRuntime.continuedAway', 'libraryRevision',
+    'continuationState.enabled', 'continuationRuntime.continuedAway', 'membership.activePro', 'libraryRevision',
     'libraryPrivacy.continuationPrivacyRevision')
   private syncReaderContinuationState(): void {
     const config = this.readerSessionConfig
     const observed = this.continuationObservedPage
-    if (!this.continuationState.enabled || !this.readerOpen || !this.readerRouteVisible ||
+    if (!this.membership.hasProAccess() || !this.continuationState.enabled || !this.readerOpen || !this.readerRouteVisible ||
       this.readerClosing || this.readerSessionLoading || !this.appForegroundState.active ||
       observed?.comicId !== config.comicId || observed.chapterId !== config.chapterId) {
       appReaderContinuation.publishActiveReading(undefined)
@@ -2946,11 +2946,22 @@ struct Index {
   }
 
   private async restoreContinuedWork(task: RestoredContinuationTask): Promise<void> {
-    const isCurrent = (): boolean => this.continuationReadyForRestore && this.continuationState.enabled &&
+    const wantsRestore = (): boolean => this.continuationReadyForRestore && this.continuationState.enabled &&
       appReaderContinuation.isCurrentRestore(task.id)
-    if (!isCurrent()) return
-    this.activeContinuationRestore = task
+    const isCurrent = (): boolean => wantsRestore() && this.membership.hasProAccess()
+    let startedRestore = false
     try {
+      if (!wantsRestore()) return
+      if (!this.membership.hasProAccess()) {
+        await this.membership.onForeground(this.getUIContext().getHostContext() as common.UIAbilityContext)
+        if (!wantsRestore()) return
+        if (!this.membership.hasProAccess()) {
+          this.showToast(AppStrings.get('membership_pro_required'))
+          return
+        }
+      }
+      this.activeContinuationRestore = task
+      startedRestore = true
       if (!isCurrent() || !await this.ensureContinuationPrivacyUnlocked(task, isCurrent) || !isCurrent()) return
       if (!await this.ensureContinuationSourceReady(task, isCurrent) || !isCurrent()) return
       // Installing or enabling a source can outlive the first local auth grant.
@@ -2959,7 +2970,7 @@ struct Index {
     } finally {
       appReaderContinuation.cleanupDistributedTempFile(task.sourcePackagePath)
       if (this.activeContinuationRestore === task) this.activeContinuationRestore = undefined
-      if (this.activeContinuationRestore?.payload.comicId !== task.payload.comicId &&
+      if (startedRestore && this.activeContinuationRestore?.payload.comicId !== task.payload.comicId &&
         (!this.readerOpen || this.readerSessionConfig.comicId !== task.payload.comicId)) {
         this.libraryPrivacy.releaseContinuationPrivacy(task.payload.comicId)
       }

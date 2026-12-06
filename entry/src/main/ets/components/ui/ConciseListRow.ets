@@ -62,6 +62,18 @@ const CONCISE_WRAPPED_TITLE_MAX_LINES: number = 2147483647
 const SOURCE_SUMMARY_CHEVRON_SIZE: number = 24
 const SOURCE_SUMMARY_CHEVRON_SLOT: number = 40
 
+@Builder
+export function KomaVipBadge() {
+  Text('VIP')
+    .fontSize(10)
+    .fontWeight(FontWeight.Medium)
+    .fontColor($r('app.color.koma_membership_button_text'))
+    .backgroundColor($r('app.color.koma_membership_button_fill'))
+    .borderRadius(ThemeConstants.RADIUS_ROUND)
+    .padding({ left: 5, right: 5, top: 2.5, bottom: 2.5 })
+    .flexShrink(0)
+}
+
 @ComponentV2
 export struct ConciseListRow {
   @Param title: ResourceStr = ''
@@ -978,14 +990,7 @@ export struct ConciseListRow {
           .fontWeight(FontWeight.Medium)
           .enabled(this.isEnabled)
           .flexShrink(1)
-        Text('VIP')
-          .fontSize(10)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.koma_membership_button_text'))
-          .backgroundColor($r('app.color.koma_membership_button_fill'))
-          .borderRadius(ThemeConstants.RADIUS_ROUND)
-          .padding({ left: 5, right: 5, top: 2.5, bottom: 2.5 })
-          .flexShrink(0)
+        KomaVipBadge()
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)

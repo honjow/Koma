@@ -15,6 +15,8 @@ import { ReaderDisplaySettingsContent } from './ReaderDisplaySettingsContent'
 import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { ReaderImageSettingsContent } from './ReaderImageSettingsContent'
 import { supportsReaderSmartKeyNavigation } from '../model/ReaderSmartKeyNavigation'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { ReaderDirectionMenuItems } from './ReaderDirectionMenu'
 import { ReaderDirectionChoice, readerControlDirection, readerControlDirectionSelection, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
 import { ReaderSuperResolutionModelsContent } from './ReaderSuperResolutionModelsContent'
@@ -135,6 +137,7 @@ export struct ReaderSettingsContent {
   @Param selectedTab: number = 0
   @Event onTabSelect: (index: number) => void = (_index: number) => {}
   @Local private smartKeyAvailable: boolean = false
+  @Local private membership: MembershipService = appMembership
   @Local private tabScrolled: boolean = false
   @Local private tabHeaderHeight: number = KOMA_MODAL_TABS_HEADER_HEIGHT
   @Event onFilterSheetHeightChange: (height: number) => void = () => {}
@@ -346,6 +349,10 @@ export struct ReaderSettingsContent {
   }
 
   private setToggle(key: string, value: boolean): void {
+    if (key === 'smart-key' && !this.membership.hasProAccess()) {
+      this.showSmartKeyMembershipPrompt()
+      return
+    }
     const next = this.copyPreferences()
     if (key === 'fullscreen') next.fullscreen = value
     if (key === 'page-number') next.showPageNumber = value
@@ -358,6 +365,10 @@ export struct ReaderSettingsContent {
     if (key === 'preload-wifi-only') next.preloadWifiOnly = value
     if (key === 'trim-margins') next.trimPageMarginsEnabled = value
     this.update(next)
+  }
+
+  private showSmartKeyMembershipPrompt(): void {
+    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('membership_pro_required') }))
   }
 
   private isHorizontalDirectionApplicable(): boolean {
@@ -686,7 +697,12 @@ export struct ReaderSettingsContent {
     } else if (key === 'settings_row_reader_volume_key_behavior_title') {
       ConciseListRow({ title: s('settings_row_reader_volume_key_behavior_title'), hasSwitch: true, checked: this.preferences.volumeKeyBehavior === 'up_next_down_previous', showChevron: false, isEnabled: this.preferences.volumeKeyNavigationEnabled, switchAction: (value: boolean) => { this.setVolumeKeyBehavior(value ? 'up_next_down_previous' : 'up_previous_down_next') } })
     } else if (key === 'settings_row_reader_smart_key_title') {
-      ConciseListRow({ title: s('settings_row_reader_smart_key_title'), subtitle: s('settings_row_reader_smart_key_detail'), hasSwitch: true, checked: this.preferences.smartKeyPageTurnEnabled, showChevron: false, switchAction: (value: boolean) => { this.setToggle('smart-key', value) } })
+      ConciseListRow({ title: s('settings_row_reader_smart_key_title'), subtitle: s('settings_row_reader_smart_key_detail'),
+        showVipBadge: MEMBERSHIP_ENABLED, hasSwitch: true,
+        checked: this.membership.hasProAccess() && this.preferences.smartKeyPageTurnEnabled, showChevron: false,
+        switchReadOnly: !this.membership.hasProAccess(),
+        action: this.membership.hasProAccess() ? undefined : () => { this.showSmartKeyMembershipPrompt() },
+        switchAction: (value: boolean) => { this.setToggle('smart-key', value) } })
     }
   }
 

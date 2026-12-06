@@ -1052,7 +1052,7 @@ export struct SettingsPage {
       return getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
     }
     if (row.key === 'library-update-interval') {
-      return this.automationRequiresPro(row.key) ? getLibraryUpdateIntervalLabel(this.libraryUpdatePreferences.intervalHours) :
+      return this.settingRequiresPro(row.key) ? getLibraryUpdateIntervalLabel(this.libraryUpdatePreferences.intervalHours) :
         getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
     }
     if (row.key === 'source-health-interval') return this.sourceHealthIntervalLabel(this.sourceBrowseState.autoHealthIntervalMinutes)
@@ -3162,14 +3162,15 @@ export struct SettingsPage {
     }
   }
 
-  private isVipAutomationOption(key: string): boolean {
+  private isVipSetting(key: string): boolean {
     return MEMBERSHIP_ENABLED && (key === 'library-auto-update' || key === 'library-background-update' ||
       key === 'library-update-interval' || key === 'library-update-wifi-only' || key === 'library-update-charging-only' ||
-      key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range')
+      key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range' ||
+      key === 'continuation-enabled' || key === 'continuation-auto-install-source' || key === 'reader-smart-key')
   }
 
-  private automationRequiresPro(key: string): boolean {
-    return this.isVipAutomationOption(key) && !this.membership.hasProAccess()
+  private settingRequiresPro(key: string): boolean {
+    return this.isVipSetting(key) && !this.membership.hasProAccess()
   }
 
   @Builder
@@ -3211,16 +3212,16 @@ export struct SettingsPage {
       KomaPageCacheRow({ leadingIcon: row.leadingIcon })
     } else if (LIBRARY_AUTOMATION_SETTING_KEYS.includes(row.key)) {
       LibraryAutomationSettingRow({ rowKey: row.key, title: this.rowTitle(row), leadingIcon: row.leadingIcon, policy: this.automationPolicy,
-        categories: this.automationCategories(), showVipBadge: this.isVipAutomationOption(row.key),
-        locked: this.automationRequiresPro(row.key), onLocked: () => { this.showToast(s('membership_pro_required')) },
+        categories: this.automationCategories(), showVipBadge: this.isVipSetting(row.key),
+        locked: this.settingRequiresPro(row.key), onLocked: () => { this.showToast(s('membership_pro_required')) },
         onChange: (change: (policy: LibraryAutomationPreferences) => void) => {
-          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          if (this.settingRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
           else this.saveAutomationPolicy(change)
         } })
     } else if (this.isSwitchRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.isVipAutomationOption(row.key),
+        showVipBadge: this.isVipSetting(row.key),
         leadingIcon: row.leadingIcon,
         // The switch itself is the state affordance. Repeating “on/off” in
         // the subtitle adds noise and hides the setting's actual purpose.
@@ -3235,26 +3236,29 @@ export struct SettingsPage {
             ? s('library_background_update_paused') : '',
         showChevron: false,
         hasSwitch: true,
-        checked: this.switchRowValue(row),
-        switchReadOnly: this.automationRequiresPro(row.key),
-        action: this.automationRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
-        isEnabled: (row.key !== 'reader-volume-key-behavior' || this.readerVolumeKeyNavigationEnabled) &&
-          (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled) &&
-          (row.key !== 'continuation-auto-install-source' || this.continuationState.enabled),
+        // 未开通会员时展示实际关闭状态，保存的偏好供权益恢复后继续使用。
+        checked: !this.settingRequiresPro(row.key) && this.switchRowValue(row),
+        switchReadOnly: this.settingRequiresPro(row.key),
+        action: this.settingRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
+        // 权益锁定的开关仍需可见可点，父项依赖只在有权设置时生效。
+        isEnabled: this.settingRequiresPro(row.key) ||
+          ((row.key !== 'reader-volume-key-behavior' || this.readerVolumeKeyNavigationEnabled) &&
+            (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled) &&
+            (row.key !== 'continuation-auto-install-source' || this.continuationState.enabled)),
         switchAction: (isOn: boolean) => {
-          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          if (this.settingRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
           else this.setSwitchRowValue(row, isOn)
         },
       })
     } else if (row.key === 'theme-color') {
       this.ThemeColorRow(row)
-    } else if (this.isSelectionRow(row) && (this.canOpenSelectionMenu(row) || this.automationRequiresPro(row.key))) {
+    } else if (this.isSelectionRow(row) && (this.canOpenSelectionMenu(row) || this.settingRequiresPro(row.key))) {
         ConciseListRow({
           title: this.rowTitle(row),
-          showVipBadge: this.isVipAutomationOption(row.key),
+          showVipBadge: this.isVipSetting(row.key),
           leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ?
-            (this.automationRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
+            (this.settingRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
             : row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position' ||
               row.key === 'auto-hide-bottom-bar'
@@ -3264,8 +3268,8 @@ export struct SettingsPage {
           trailingDropdown: true,
           showChevron: true,
           isEnabled: row.key !== 'page-mode' || !this.isReaderWebtoonLayout(),
-          dropdownMenuEnabled: !this.automationRequiresPro(row.key),
-          action: this.automationRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
+          dropdownMenuEnabled: !this.settingRequiresPro(row.key),
+          action: this.settingRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
           dropdownMenuBuilder: (select: (action: () => void) => void) => {
             this.SettingsSelectionMenu(row, select)
           },
@@ -3273,13 +3277,13 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.isVipAutomationOption(row.key),
+        showVipBadge: this.isVipSetting(row.key),
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
         showChevron: false,
         action: () => {
-          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          if (this.settingRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
           else this.handleRowClick(row)
         },
       })

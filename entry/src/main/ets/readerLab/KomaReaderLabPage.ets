@@ -828,7 +828,8 @@ export struct KomaReaderLabPage {
   }
 
   private smartKeyAdmitted(): boolean {
-    return !this.readerClosed && !this.inputLocked && this.request.readingChrome && this.session !== null && this.routeActive &&
+    return this.membership.hasProAccess() && !this.readerClosed && !this.inputLocked &&
+      this.request.readingChrome && this.session !== null && this.routeActive &&
       this.labVisibility.foreground && this.readerMode.hydrated && !this.turnAssistMenuShown &&
       !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
       !this.chapterPickerShown && !this.commentsShown &&
@@ -837,7 +838,7 @@ export struct KomaReaderLabPage {
 
   @Monitor('routeActive', 'labVisibility.foreground', 'readerMode.hydrated', 'readerMode.smartKeyPageTurnEnabled',
     'hostPreferences', 'readerSettingsSheetShown', 'authenticationShown', 'chapterPickerShown', 'commentsShown', 'session', 'inputLocked',
-    'manualCropTarget')
+    'manualCropTarget', 'membership.activePro')
   private syncSmartKey(): void {
     this.smartKey.setActive(this.smartKeyAdmitted())
   }
@@ -1599,7 +1600,7 @@ export struct KomaReaderLabPage {
       this.hostPreferences?.superResolutionModel ?? this.readerMode.superResolutionModel)
   }
 
-  @Monitor('preferredEnhancementModel')
+  @Monitor('preferredEnhancementModel', 'membership.activePro')
   private refreshEnhancementModel(): void {
     if (!this.productionEntry || !this.request.preferencesReadWrite || this.hostPreferences === null ||
       this.readerClosed) return
@@ -1667,7 +1668,8 @@ export struct KomaReaderLabPage {
     // A saved off setting hides HD. Long-pressing HD off leaves it available to turn back on.
     return this.productionEntry && this.request.preferencesReadWrite && this.savedEnhancementEnabled() &&
       this.checkedEnhancementModel ===
-      this.preferredEnhancementModel && this.usableEnhancementModel !== '' && this.usableEnhancementModel !== 'none'
+      this.preferredEnhancementModel && this.usableEnhancementModel !== '' && this.usableEnhancementModel !== 'none' &&
+      ReaderSuperResolutionModelService.canUseInReader(this.usableEnhancementModel)
   }
 
   private toggleSessionEnhancement(): void {

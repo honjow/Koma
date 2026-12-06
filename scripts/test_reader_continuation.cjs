@@ -49,7 +49,9 @@ function fixture() {
   const values = new Map()
   const dataObjects = []
   const deleted = []
+  const missionStates = []
   let beforeSave = async () => {}
+  let proAccess = true
   let uptime = 0
   let failFlush = false
   const preference = {
@@ -132,6 +134,7 @@ function fixture() {
         fileUri: { getUriFromPath: path => 'file://koma' + path },
       }
       if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }
+      if (name === '../membership/MembershipService') return { appMembership: { hasProAccess: () => proAccess } }
       if (name === '../theme/KomaPopupOptions') return {}
       if (name === '../sourceRuntime/SourcePackageShare') return { canShareInstalledSourcePackage: () => false }
       if (name === '../sourceRuntime/SourceRuntimeAppRegistry') return { getInstalledSourcePackage: () => undefined }
@@ -154,12 +157,14 @@ function fixture() {
     context: {
       filesDir: '/continuation-test',
       distributedFilesDir: '/continuation-test/distributed',
-      setMissionContinueState(_state, callback) { callback() },
+      setMissionContinueState(value, callback) { missionStates.push(value); callback() },
     },
     service: () => load('continuation/ReaderContinuationService').appReaderContinuation,
     privacy: () => new (load('state/LibraryPrivacyState').LibraryPrivacyState)(),
     dataObjects,
     deleted,
+    missionStates,
+    setProAccess(value) { proAccess = value },
     beforeSave(callback) { beforeSave = callback },
     advanceTime(ms) { uptime += ms },
     failNextFlush() { failFlush = true },
@@ -284,6 +289,26 @@ const outgoing = {
   sourceId: 'zh.test', sourceName: 'Source', comicId: 'zh.test:work', mangaId: 'work', title: 'Work',
   chapterId: 'chapter', pageIndex: 8, totalPages: 20, requiresPrivacyAuth: false,
 }
+
+test('continuation stays inactive for a free account and rejects expiry during transfer', async () => {
+  const f = fixture()
+  const service = f.service()
+  const want = { version: 28, targetDevice: 'target' }
+  f.setProAccess(false)
+  service.attachContext(f.context)
+  service.publishActiveReading(outgoing)
+  assert.deepEqual(f.missionStates, [0])
+  assert.equal(await service.handleOnContinue(f.context, want), 1)
+  assert.equal(f.dataObjects.length, 0)
+
+  f.setProAccess(true)
+  service.syncMissionContinueState()
+  assert.deepEqual(f.missionStates, [0, 1])
+  f.beforeSave(async () => f.setProAccess(false))
+  assert.equal(await service.handleOnContinue(f.context, want), 1)
+  assert.equal(want['koma.continuation.sessionId'], undefined)
+  assert.equal(f.dataObjects[0].sessionId, '')
+})
 
 test('closing or locking the reader during system save rejects an outdated transfer', async () => {
   const f = fixture()

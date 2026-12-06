@@ -70,6 +70,16 @@ test('public builds grant Pro capabilities without opening a session', async () 
   assert.deepEqual(calls, { assets: 0, requests: 0 })
 })
 
+test('a cold continuation check can await an account restore already in flight', async () => {
+  const { appMembership, calls } = membership(true)
+  const startup = appMembership.start({})
+  await appMembership.onForeground({})
+  assert.equal(appMembership.hasProAccess(), true)
+  await startup
+  assert.equal(calls.assets, 1)
+  assert.equal(calls.requests, 1)
+})
+
 test('verified expiry, restored rights and logout apply to foreground and background access', async () => {
   const { appMembership, MembershipService, advance, changeAccount } = membership(true)
   assert.equal(appMembership.hasProAccess(), false)
@@ -92,6 +102,57 @@ test('verified expiry, restored rights and logout apply to foreground and backgr
   assert.equal(await appMembership.logout(), true)
   assert.equal(appMembership.hasProAccess(), false)
   assert.equal(await MembershipService.backgroundProExpiry(), -1)
+})
+
+test('commercial readers fall back to the two basic models and can remove downloaded VIP files', async () => {
+  const state = load('state/ReaderModeState')
+  const { ReaderSuperResolutionModel: model } = state
+  const registry = load('model/ReaderSuperResolutionModelRegistry', {
+    '../state/ReaderModeState': state,
+    './ReaderNativeSuperResolution': load('model/ReaderNativeSuperResolution'),
+  })
+  const { ReaderSuperResolutionModelRegistry } = registry
+  const commercial = membership(true)
+  const files = new Set()
+  const context = { filesDir: '/models-fixture' }
+  const { ReaderSuperResolutionModelService: service } = load('model/ReaderSuperResolutionModelService', {
+    '@kit.BasicServicesKit': { deviceInfo: { apiAvailable: () => true } },
+    '@kit.CoreFileKit': { fileIo: { unlinkSync: path => files.delete(path) } },
+    '../membership/MembershipService': commercial,
+    '../state/ReaderModeState': state,
+    './ReaderSuperResolutionModelRegistry': registry,
+    './ReaderModelAssetValidation': { validateReaderModelAsset: async path => files.has(path) },
+  }, { canIUse: () => true })
+  const basic = [model.WAIFU2X_PHOTO_NOISE0_2X, model.QUICKSRNET_MEDIUM_2X]
+  const downloadedVip = model.WAIFU2X_ART_NOISE0_2X
+  const downloadable = [...basic, downloadedVip]
+  for (const id of downloadable) {
+    const definition = ReaderSuperResolutionModelRegistry.find(id)
+    const dir = context.filesDir + '/reader-super-resolution-models/' + definition.directoryName
+    files.add(dir + '/' + definition.paramFileName)
+    files.add(dir + '/' + definition.modelFileName)
+    files.add(context.filesDir + '/' + definition.acceleratedModelFileName)
+  }
+
+  assert.deepEqual(service.definitions().map(definition => definition.id).filter(id => service.canUseInReader(id)), basic)
+  assert.equal(await service.isInstalled(context, downloadedVip), true)
+  await assert.rejects(service.install(context, model.SYSTEM_CORE_VISION), /membership_pro_required/)
+  await assert.rejects(service.install(context, downloadedVip), /membership_pro_required/)
+  for (const id of basic) await service.install(context, id)
+  assert.equal(service.effectiveReaderModel(model.SYSTEM_CORE_VISION, [model.SYSTEM_CORE_VISION]), model.NONE)
+  // Keep the pre-existing catalog priority when both basic models are installed.
+  assert.equal(service.effectiveReaderModel(model.SYSTEM_CORE_VISION, await service.installedModels(context)),
+    model.WAIFU2X_PHOTO_NOISE0_2X)
+  assert.equal(service.effectiveReaderModel(model.SYSTEM_CORE_VISION, [model.QUICKSRNET_MEDIUM_2X]),
+    model.QUICKSRNET_MEDIUM_2X)
+  service.remove(context, downloadedVip)
+  assert.equal(await service.isInstalled(context, downloadedVip), false)
+  for (const id of basic) assert.equal(await service.isInstalled(context, id), true)
+
+  await commercial.appMembership.onForeground({})
+  assert.equal(service.effectiveReaderModel(model.SYSTEM_CORE_VISION, basic), model.SYSTEM_CORE_VISION)
+  commercial.advance(2000)
+  assert.equal(service.effectiveReaderModel(model.SYSTEM_CORE_VISION, basic), model.WAIFU2X_PHOTO_NOISE0_2X)
 })
 
 test('private library quota serializes protocols, retains saved slots and permits reuse after removal', async () => {

@@ -7,6 +7,7 @@ import { AppStorageV2 } from '@kit.ArkUI'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { appMembership } from '../membership/MembershipService'
 import { connectContinuationState } from '../state/ContinuationState'
 import { canShareInstalledSourcePackage, prepareInstalledSourcePackageShare } from '../sourceRuntime/SourcePackageShare'
 import { getInstalledSourcePackage } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -98,7 +99,8 @@ export class ReaderContinuationService {
     const context = this.context
     if (context === undefined) return
     const runtime = connectReaderContinuationRuntimeState()
-    const enabled = connectContinuationState().enabled && this.activeSnapshot !== undefined && !runtime.continuedAway
+    const enabled = appMembership.hasProAccess() && connectContinuationState().enabled &&
+      this.activeSnapshot !== undefined && !runtime.continuedAway
     if (this.currentContinueActive === enabled) return
     this.currentContinueActive = enabled
     const request = ++this.missionStateRequest
@@ -241,7 +243,8 @@ export class ReaderContinuationService {
     this.attachContext(context)
     const runtime = connectReaderContinuationRuntimeState()
     const snapshot = this.activeSnapshot
-    if (!connectContinuationState().enabled || snapshot === undefined || runtime.continuedAway || this.sourceTransferPending) {
+    if (!appMembership.hasProAccess() || !connectContinuationState().enabled || snapshot === undefined ||
+      runtime.continuedAway || this.sourceTransferPending) {
       return AbilityConstant.OnContinueResult.REJECT
     }
     if (!isContinuationTargetVersionCompatible(wantParam['version'])) {
@@ -280,7 +283,7 @@ export class ReaderContinuationService {
     let agreed = false
     const eligible = (): ReaderContinuationSnapshot | undefined => {
       const current = this.activeSnapshot
-      return this.context === context && connectContinuationState().enabled && !runtime.continuedAway &&
+      return this.context === context && appMembership.hasProAccess() && connectContinuationState().enabled && !runtime.continuedAway &&
         current?.comicId === snapshot.comicId && current.chapterId === snapshot.chapterId &&
         current.sourceId === snapshot.sourceId && current.mangaId === snapshot.mangaId &&
         current.requiresPrivacyAuth === snapshot.requiresPrivacyAuth &&

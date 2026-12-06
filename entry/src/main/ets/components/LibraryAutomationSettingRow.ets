@@ -149,7 +149,7 @@ export struct LibraryAutomationSettingRow {
   build() {
     if (this.isSwitch()) {
       ConciseListRow({ title: this.title, showVipBadge: this.showVipBadge, leadingIcon: this.leadingIcon,
-        hasSwitch: true, checked: this.value(), switchReadOnly: this.locked, showChevron: false,
+        hasSwitch: true, checked: !this.locked && this.value(), switchReadOnly: this.locked, showChevron: false,
         subtitle: this.rowKey === 'library-update-work-info' ? AppStrings.get('automation_refresh_work_info_detail') : '',
         action: this.locked ? this.onLocked : undefined,
         switchAction: (value: boolean) => { this.setValue(value) } })

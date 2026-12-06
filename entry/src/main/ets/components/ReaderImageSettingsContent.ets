@@ -1,5 +1,6 @@
 import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { appMembership, MembershipService } from '../membership/MembershipService'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { ImageRuleStore } from '../model/ImageRuleStore'
@@ -13,7 +14,7 @@ import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutio
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { ConciseListRow } from './ui/ConciseListRow'
+import { ConciseListRow, KomaVipBadge } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 
 function t(key: string): string { return AppStrings.get(key) }
@@ -78,7 +79,7 @@ export struct ReaderImageSettingsContent {
   private displayedModel(): string {
     void this.membership.activePro
     const saved = this.preferences.superResolutionModel
-    const model = ReaderSuperResolutionModelService.effectiveReaderModel(saved)
+    const model = ReaderSuperResolutionModelService.effectiveReaderModel(saved, this.installedModels)
     if (this.trackModelChangesOnlyOnUserAction && !this.installedModels.includes(model)) {
       return ReaderSuperResolutionModelRegistry.preferredInstalled(this.usableModels())
     }
@@ -137,13 +138,37 @@ export struct ReaderImageSettingsContent {
   }
 
   @Builder
+  private VipModelMenuTitle(model: string) {
+    Row({ space: ThemeConstants.SPACE_XS }) {
+      Text(readerSuperResolutionModelLabel(model))
+        .fontSize($r('sys.float.Body_L'))
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('sys.color.font_primary'))
+        .flexShrink(1)
+      KomaVipBadge()
+      if (this.displayedModel() === model) {
+        Blank()
+        SymbolGlyph($r('sys.symbol.checkmark'))
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontColor([$r('sys.color.font_primary')])
+      }
+    }
+    .constraintSize({ minHeight: 48 })
+    .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+  }
+
+  @Builder
   private ModelMenu(select: (action: () => void) => void) {
     Menu() {
       ForEach(this.installedModels, (model: string) => {
-        MenuItem({ content: readerSuperResolutionModelLabel(model), symbolEndIcon:
-          ReaderSuperResolutionModelService.effectiveReaderModel(this.preferences.superResolutionModel) === model ?
-            new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-          .onClick(() => { select(() => { this.selectModel(model) }) })
+        if (MEMBERSHIP_ENABLED && ReaderSuperResolutionModelService.requiresProInReader(model)) {
+          MenuItem(() => { this.VipModelMenuTitle(model) })
+            .onClick(() => { select(() => { this.selectModel(model) }) })
+        } else {
+          MenuItem({ content: readerSuperResolutionModelLabel(model), symbolEndIcon:
+            this.displayedModel() === model ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+            .onClick(() => { select(() => { this.selectModel(model) }) })
+        }
       }, (model: string): string => model)
     }
   }

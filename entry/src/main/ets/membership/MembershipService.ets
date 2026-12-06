@@ -74,6 +74,7 @@ export class MembershipService {
   private profileAvatar: string = ''
   private catalog: MembershipSku[] = []
   private started: boolean = false
+  private accountVerification?: Promise<void>
   private catalogGeneration: number = 0
   private accountGeneration: number = 0
   private expiryTimer: number = -1
@@ -229,34 +230,43 @@ export class MembershipService {
   }
 
   async onForeground(context: common.UIAbilityContext): Promise<void> {
+    if (this.accountVerification !== undefined) return this.accountVerification
     if (!MEMBERSHIP_ENABLED || this.busy) return
     if (!this.started) {
       await this.start(context)
     } else if (this.token !== '') {
-      this.busy = true
-      try {
-        await this.refreshAccount()
-        this.accountMessage = ''
-      } catch (_) {
-        this.accountMessage = 'membership_service_failed'
-      } finally {
-        this.busy = false
-      }
+      await this.verifyForegroundAccount(context, false)
     }
   }
 
   async start(context: common.UIAbilityContext): Promise<void> {
+    if (this.accountVerification !== undefined) return this.accountVerification
     if (!MEMBERSHIP_ENABLED || !this.endpointConfigured() || this.started) return
     this.started = true
+    await this.verifyForegroundAccount(context, true)
+  }
+
+  private async verifyForegroundAccount(context: common.UIAbilityContext, restore: boolean): Promise<void> {
     this.busy = true
+    // A cold reading handoff and the foreground callback wait for the same account check.
+    const verification = this.loadForegroundAccount(context, restore)
+    this.accountVerification = verification
     try {
-      await this.restoreSession()
+      await verification
+    } finally {
+      this.accountVerification = undefined
+      this.busy = false
+    }
+  }
+
+  private async loadForegroundAccount(context: common.UIAbilityContext, restore: boolean): Promise<void> {
+    try {
+      if (restore) await this.restoreSession()
       await this.refreshAccount()
-      if (this.account !== undefined) await this.finishPending(context)
+      if (restore && this.account !== undefined) await this.finishPending(context)
+      if (!restore) this.accountMessage = ''
     } catch (_) {
       this.accountMessage = 'membership_service_failed'
-    } finally {
-      this.busy = false
     }
   }
 

@@ -1787,12 +1787,14 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户反馈 1.7.1 全局设置能看到智控键翻页，阅读器内看不到。",
-      "updatedAt": "2026-12-02T01:14:51+08:00",
+      "updatedAt": "2026-12-06T19:12:00+08:00",
       "status": "237 已核实无可用能力时两边均隐藏，待支持智控键的真机复测",
-      "result": "从 1.7.1 发布源码确认，阅读器半模态把检测前的列表按值传给构建函数，设备异步检测成功后不会补行。改为渲染时读取检测结果。主机回放确认常规与已收藏的常用入口会补行。237 的全局设置和阅读器导航组都未显示智控键。",
+      "result": "从 1.7.1 发布源码确认，阅读器半模态把检测前的列表按值传给构建函数，设备异步检测成功后不会补行。改为渲染时读取检测结果。主机回放确认常规与已收藏的常用入口会补行。237 的全局设置和阅读器导航组都未显示智控键。2026-12-06 按用户决定在商业版全局设置、阅读器设置和按键订阅接入会员权益。具备硬件能力时，商业版两个入口对非会员都显示关闭，保留原偏好。主机回放已核对非会员、会员和公开版。237 上新的商业候选仍无此选项。",
       "remainingActions": ["在全局设置可见智控键翻页的授权真机，从普通阅读路径核对常规与常用入口。"],
       "relatedItems": ["READER_EYE_GAZE_PR1"],
       "evidence": [
+        ".hvigor/outputs/vip-switch-states/switch-policy-replay.log",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability/commercial-device-smart-key-search.json",
         ".hvigor/outputs/release-v1.7.1/github-release/build-manifest.json",
         ".hvigor/outputs/reader-smart-key-settings-20261202/render-replay.log",
         ".hvigor/outputs/reader-smart-key-settings-20261202/build.log",
@@ -2430,13 +2432,16 @@
       "reportedAt": null,
       "reportedDate": "2026-11-25",
       "reportedAtSource": "用户要求复查近期新增的接续功能。",
-      "updatedAt": "2026-11-26T00:04:53+08:00",
+      "updatedAt": "2026-12-06T19:00:00+08:00",
       "status": "197 和 237 双向冷、热接续通过",
-      "result": "修复接收对象覆盖附件、旧回调继续恢复、关闭源设备阅读器回写旧进度、加载失败将页码压成第 1 页，以及补装书源绕过隐私检查。目标端没有私密分类时，阅读记录保留在本次会话，不进入公开历史。 237→197 冷启动打开第 43 话第 2 页；197→237 热启动打开同话第 3 页；源设备退出、本机继续和接收端书架进度均核对。",
+      "result": "修复接收对象覆盖附件、旧回调继续恢复、关闭源设备阅读器回写旧进度、加载失败将页码压成第 1 页，以及补装书源绕过隐私检查。目标端没有私密分类时，阅读记录保留在本次会话，不进入公开历史。 237→197 冷启动打开第 43 话第 2 页；197→237 热启动打开同话第 3 页；源设备退出、本机继续和接收端书架进度均核对。2026-12-06 按用户决定将商业版接续发送与接收纳入会员。237 验证未开通会员时两个开关都显示关闭，逐个点击均提示开通，原偏好保留。主机测试覆盖接续途中权益过期及冷启动等待已有账号校验。该会员变更尚未走双机系统 Dock。",
       "remainingActions": [
-        "双机用的是两端已安装的书源。缺源时随附包安装、私密作品系统认证和锁屏的设备流程仍待覆盖。"
+        "双机用的是两端已安装的书源。缺源时随附包安装、私密作品系统认证和锁屏的设备流程仍待覆盖。",
+        "在有真实会员状态的两台测试机核对商业版接续发送和接收。"
       ],
       "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/continuation-vip-off/01-commercial-effective-off/guest-locked-continuation-off.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability/reading-continuation-locked-toast.png",
         "d06709fe 原始实现；13d0c427 和 a540b9f7 修复",
         ".hvigor/outputs/reader-app-continuation-review/build.log",
         ".hvigor/outputs/reader-app-continuation-review/tests.log",
@@ -13416,6 +13421,7 @@
       "reportedAtSource": "本轮直接用户反馈，精确发送时间未知；登记时间不冒充首报。",
       "closedAt": null,
       "evidencePoints": [
+        "2026-12-06 237 实拍核对商业版非会员的书架自动更新及自动下载开关均显示关闭，更新间隔及分类范围保留下拉和值。换回公开版后「仅下载未读新章」仍显示原有开启状态。证据见同事项时间线。",
         "用户明确要求开始实现功能对照报告的缺口；整体18项，第一批为更新、离线、备份六项。WorkScheduler平台合同为单次两分钟且独立进程，不能直接搬用前台runtime；执行所有者及跨进程数据边界正在核对。",
         "用户已采用首批入口与默认值；Root候选已接策略及备份覆盖、更新过滤、章节ID差集入队、下载执行批次共用服务和读后退出清理，尚未编译或验收。",
         "首批build-002与后台回调接入后的build-004通过；真实策略执行及原Coordinator覆盖通过。统一下载批次沿用原并发槽，DATA_TRANSFER长时任务提供进度/取消；WorkScheduler独立进程只读原数据、写不可变结果由前台owner合并；后台备份使用UI生成配置快照并刷新变化数据文件，避免跨进程读写XML首选项。未做设备验收；证据 .hvigor/outputs/feature-parity-implementation-20261031/build-004.log，脚本 scripts/test_library_automation.cjs 与 scripts/test_library_update_coordinator.cjs。",
@@ -16396,6 +16402,51 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "membership-automation-switch-off-20261206",
+      "at": "2026-12-06T19:12:00+08:00",
+      "itemId": "FEATURE_PARITY_IMPLEMENTATION",
+      "kind": "verification",
+      "title": "237 核对自动更新及自动下载的非会员开关",
+      "detail": "商业版自动更新、后台检查、Wi-Fi 和充电条件及两个自动下载开关均显示关闭。后台检查和仅下载未读新章点击后提示开通。更新间隔及自动下载范围保留原值及下拉样式，书架更新范围仍能打开分类菜单。公开版原有「仅下载未读新章」开启状态保留。本轮验证界面和原偏好读回。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-switch-states"
+    },
+    {
+      "id": "reader-smart-key-vip-switch-off-20261206",
+      "at": "2026-12-06T19:12:00+08:00",
+      "itemId": "READER_SMART_KEY_SETTINGS_VISIBILITY",
+      "kind": "verification",
+      "title": "统一智控键开关的非会员显示状态",
+      "detail": "用实际设置构建方法回放硬件可用状态，确认全局及阅读器内的开关在保存为开启时仍对非会员显示关闭，有权限时按保存值显示。237 实机硬件不可用，尚未核对支持设备上的设置及按键。",
+      "evidence": ".hvigor/outputs/vip-switch-states/switch-policy-replay.log"
+    },
+    {
+      "id": "reader-continuation-vip-switch-off-20261206",
+      "at": "2026-12-06T19:00:00+08:00",
+      "itemId": "READER_HARMONY_APP_CONTINUATION_REVIEW",
+      "kind": "verification",
+      "title": "非会员的阅读接续开关显示关闭",
+      "detail": "旧候选按原偏好绘制为开启，实际接续已经被会员权益拦截。237 新商业候选的两个开关都显示关闭，逐个点击提示开通且保持关闭。保留原偏好供有权限时使用。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/continuation-vip-off/01-commercial-effective-off"
+    },
+    {
+      "id": "reader-continuation-vip-20261206",
+      "at": "2026-12-06T18:55:00+08:00",
+      "itemId": "READER_HARMONY_APP_CONTINUATION_REVIEW",
+      "kind": "verification",
+      "title": "商业版阅读接续纳入会员",
+      "detail": "237 候选实际点击两个接续开关，均显示会员提示并保留原值。主机测试通过传输途中失效及冷启动账号校验。尚未在商业候选验证双机系统 Dock 接续。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability"
+    },
+    {
+      "id": "reader-smart-key-vip-20261206",
+      "at": "2026-12-06T18:55:00+08:00",
+      "itemId": "READER_SMART_KEY_SETTINGS_VISIBILITY",
+      "kind": "checkpoint",
+      "title": "商业版智控键翻页接入会员权限",
+      "detail": "全局及阅读器开关标出 VIP，阅读宿主按会员状态订阅。237 搜索仍无此项，支持硬件的真机操作尚未验。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability/commercial-device-smart-key-search.json"
+    },
     {
       "id": "detail-backdrop-handoff-197-20261206",
       "at": "2026-12-06T04:50:46+08:00",

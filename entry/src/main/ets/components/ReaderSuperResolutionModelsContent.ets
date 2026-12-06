@@ -4,6 +4,7 @@ import { common } from '@kit.AbilityKit'
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { ReaderPreferences, DEFAULT_READER_PREFERENCES, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { AppStrings } from '../i18n/AppStrings'
@@ -179,6 +180,7 @@ export struct ReaderSuperResolutionModelsContent {
     if (state.definition.systemModel || !state.installed || state.downloading) {
       return
     }
+    // Downloaded files remain removable even after VIP access ends.
     ReaderSuperResolutionModelService.remove(this.context(), state.definition.id)
     state.installed = false
     state.remainingDownloadBytes = state.definition.downloadBytes()
@@ -247,6 +249,7 @@ export struct ReaderSuperResolutionModelsContent {
   private ModelRow(state: ReaderSuperResolutionModelFileState) {
     ConciseListRow({
       title: this.modelTitle(state.definition.id),
+      showVipBadge: MEMBERSHIP_ENABLED && ReaderSuperResolutionModelService.requiresProInReader(state.definition.id),
       subtitle: this.modelSubtitle(state),
       subtitleMaxLines: 6,
       showChevron: false,
