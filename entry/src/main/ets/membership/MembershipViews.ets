@@ -258,21 +258,6 @@ export struct MembershipAccountContent {
   @Param service: MembershipService = appMembership
   @Event onSignedOut: () => void = () => {}
 
-  private async confirmDeletion(): Promise<void> {
-    try {
-      const result = await this.getUIContext().getPromptAction().showDialog({
-        title: AppStrings.get('membership_delete'),
-        message: AppStrings.get('membership_delete_warning'),
-        systemMaterial: komaDialogMaterial(),
-        buttons: [
-          { text: AppStrings.get('common_cancel'), color: $r('sys.color.font_secondary') },
-          { text: AppStrings.get('membership_delete'), color: $r('app.color.koma_accent') },
-        ],
-      })
-      if (result.index === 1 && await this.service.deleteAccount()) this.onSignedOut()
-    } catch (_) {}
-  }
-
   build() {
     SecondaryListScaffold({ listSpace: ThemeConstants.SPACE_LG }) {
       if (this.service.account !== undefined) {
@@ -314,14 +299,6 @@ export struct MembershipAccountContent {
               .enabled(!this.service.busy)
               .width('100%')
               .onClick(async () => { if (await this.service.logout()) this.onSignedOut() })
-          }
-        }
-        ListItem() {
-          GroupedListSection() {
-            Button(AppStrings.get('membership_delete'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-              .enabled(!this.service.busy)
-              .width('100%')
-              .onClick(() => { void this.confirmDeletion() })
           }
         }
         if (this.service.accountMessage.length > 0) {

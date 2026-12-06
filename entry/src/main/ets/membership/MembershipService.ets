@@ -4,9 +4,9 @@ import { authentication } from '@kit.AccountKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { iap } from '@kit.IAPKit'
-import { http } from '@kit.NetworkKit'
-import { MEMBERSHIP_API, MEMBERSHIP_DEBUG_BUILD, MEMBERSHIP_ENABLED } from './MembershipBuild'
+import { MEMBERSHIP_DEBUG_BUILD, MEMBERSHIP_ENABLED } from './MembershipBuild'
 import { isActivePro } from './MembershipAccess'
+import { HuaweiMembershipPurchases, MembershipGrant } from './HuaweiMembershipPurchases'
 
 export interface MembershipAccount {
   name: string
@@ -15,50 +15,74 @@ export interface MembershipAccount {
   expiresAt: number
   subscription: boolean
   autoRenews: boolean
-  benefits: string[]
 }
 
-interface MembershipSession {
-  token: string
-  account: MembershipAccount
-}
-
-interface LocalMembershipSession {
-  token: string
+interface LocalMembership {
+  openId: string
   name: string
   avatar: string
-}
-
-interface MembershipChallenge {
-  nonce: string
-}
-
-interface MembershipSku {
-  id: string
-  type: iap.ProductType
-  groupId?: string
-}
-
-interface MembershipCatalog {
-  products: MembershipSku[]
-}
-
-interface PurchaseBinding {
-  developerPayload: string
-  sandbox: boolean
-}
-
-interface ReceiptResult {
-  account: MembershipAccount
-  finish?: iap.FinishPurchaseParameter
+  grant?: MembershipGrant
+  checkedAt?: number
 }
 
 const AUTH_CANCELLED = 1001502012
-function productTypes(): iap.ProductType[] {
-  return [iap.ProductType.NONCONSUMABLE, iap.ProductType.AUTORENEWABLE, iap.ProductType.NONRENEWABLE]
-}
-const SESSION_ALIAS = util.TextEncoder.create().encodeInto('koma-membership-session-v1')
+const ASSET_NOT_FOUND = 24000002
 const MAX_SESSION_ASSET_BYTES = 1024
+const MEMBERSHIP_CACHE_MS = 86400000
+const PROFILE_ALIAS = util.TextEncoder.create().encodeInto('koma-huawei-membership-v2')
+
+function profileQuery(): asset.AssetMap {
+  const map: asset.AssetMap = new Map()
+  map.set(asset.Tag.ALIAS, PROFILE_ALIAS)
+  return map
+}
+
+async function readProfile(): Promise<LocalMembership | undefined> {
+  const query = profileQuery()
+  query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
+  query.set(asset.Tag.RETURN_LIMIT, 1)
+  try {
+    const rows = await asset.query(query)
+    const raw = rows[0]?.get(asset.Tag.SECRET) as Uint8Array | undefined
+    if (raw === undefined) return undefined
+    const profile = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(raw)) as LocalMembership
+    return profile.openId ? profile : undefined
+  } catch (error) {
+    if ((error as BusinessError).code !== ASSET_NOT_FOUND) throw error as Error
+    return undefined
+  }
+}
+
+async function saveProfile(profile: LocalMembership): Promise<void> {
+  const values = profileQuery()
+  const encoder = util.TextEncoder.create()
+  const raw = encoder.encodeInto(JSON.stringify(profile))
+  const compact: LocalMembership = {
+    openId: profile.openId, name: profile.name, avatar: '', grant: profile.grant, checkedAt: profile.checkedAt,
+  }
+  values.set(asset.Tag.SECRET, raw.byteLength <= MAX_SESSION_ASSET_BYTES ? raw : encoder.encodeInto(JSON.stringify(compact)))
+  values.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
+  values.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
+  await asset.add(values)
+}
+
+async function isCurrentHuaweiAccount(openId: string): Promise<boolean> {
+  const result = await new authentication.HuaweiIDProvider().getHuaweiIDState({
+    idType: authentication.IdType.OPEN_ID, idValue: openId,
+  })
+  return result.state === authentication.State.AUTHORIZED
+}
+
+function accessUntil(profile?: LocalMembership): number {
+  const grant = profile?.grant
+  const checkedAt = profile?.checkedAt ?? 0
+  const now = Date.now()
+  if (grant === undefined || !Number.isSafeInteger(checkedAt) || checkedAt <= 0 || checkedAt > now ||
+    !isActivePro(true, grant.expiresAt)) return -1
+  const cachedUntil = checkedAt + MEMBERSHIP_CACHE_MS
+  if (cachedUntil <= now) return -1
+  return grant.expiresAt === 0 ? cachedUntil : Math.min(grant.expiresAt, cachedUntil)
+}
 
 @ObservedV2
 export class MembershipService {
@@ -69,202 +93,117 @@ export class MembershipService {
   @Trace products: iap.Product[] = []
   @Trace accountMessage: string = ''
   @Trace purchaseMessage: string = ''
-  private token: string = ''
-  private profileName: string = ''
-  private profileAvatar: string = ''
-  private catalog: MembershipSku[] = []
-  private started: boolean = false
+  private profile?: LocalMembership
+  private purchases?: HuaweiMembershipPurchases
   private accountVerification?: Promise<void>
+  private started: boolean = false
   private catalogGeneration: number = 0
-  private accountGeneration: number = 0
   private expiryTimer: number = -1
 
+  private purchaseKit(context: common.Context): HuaweiMembershipPurchases {
+    if (this.purchases === undefined) this.purchases = new HuaweiMembershipPurchases(context)
+    return this.purchases
+  }
+
   hasProAccess(): boolean {
-    // Public builds grant all feature access without restoring a membership session.
-    return !MEMBERSHIP_ENABLED || (this.activePro && isActivePro(true, this.account?.expiresAt ?? -1))
+    // A public build never opens Account Kit, IAP Kit, or membership storage.
+    return !MEMBERSHIP_ENABLED || (this.activePro && accessUntil(this.profile) > 0)
   }
 
   static async backgroundProExpiry(): Promise<number> {
     if (!MEMBERSHIP_ENABLED) return 0
-    // WorkScheduler runs in a separate process. Verify the existing session without changing its asset.
-    const service = new MembershipService()
-    if (!service.endpointConfigured()) return -1
+    // Huawei's purchase query accepts a UIAbilityContext. The separate scheduler may only reuse a recent check.
     try {
-      await service.restoreSession()
-      if (service.token === '') return -1
-      const account = await service.api<MembershipAccount>('/account', http.RequestMethod.GET, service.token)
-      return isActivePro(account.active, account.expiresAt) ? account.expiresAt : -1
+      const profile = await readProfile()
+      return profile !== undefined && await isCurrentHuaweiAccount(profile.openId) ? accessUntil(profile) : -1
     } catch (_) {
       return -1
     }
   }
 
-  private endpointConfigured(): boolean {
-    return /^https:\/\/[^/?#\s]+(?:\/[^?#\s]*)?$/.test(MEMBERSHIP_API) ||
-      (MEMBERSHIP_DEBUG_BUILD && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(MEMBERSHIP_API))
-  }
-
-  private async api<T>(path: string, method: http.RequestMethod, token: string = '', body: string = ''): Promise<T> {
-    if (!MEMBERSHIP_ENABLED || !this.endpointConfigured()) {
-      throw new Error('membership_not_configured')
+  private presentProfile(profile?: LocalMembership): void {
+    this.profile = profile
+    if (this.expiryTimer >= 0) clearTimeout(this.expiryTimer)
+    this.expiryTimer = -1
+    const deadline = accessUntil(profile)
+    this.activePro = deadline > 0
+    this.account = profile === undefined ? undefined : {
+      name: profile.name,
+      avatar: profile.avatar,
+      active: this.activePro,
+      expiresAt: profile.grant?.expiresAt ?? -1,
+      subscription: profile.grant?.subscription ?? false,
+      autoRenews: profile.grant?.autoRenews ?? false,
     }
-    const request = http.createHttp()
-    const headers: Record<string, string> = { 'Accept': 'application/json' }
-    if (body !== '') headers['Content-Type'] = 'application/json'
-    if (token !== '') headers['Authorization'] = 'Bearer ' + token
-    try {
-      const options: http.HttpRequestOptions = {
-        method: method, header: headers, expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 10000, readTimeout: 20000,
-      }
-      if (body !== '') options.extraData = body
-      if (MEMBERSHIP_DEBUG_BUILD && MEMBERSHIP_API.startsWith('http://127.0.0.1:')) options.usingProxy = false
-      const result = await request.request(MEMBERSHIP_API.replace(/\/$/, '') + path, options)
-      if (result.responseCode < 200 || result.responseCode >= 300) {
-        throw new Error('membership_http_' + result.responseCode)
-      }
-      return JSON.parse(result.result as string) as T
-    } finally {
-      request.destroy()
+    if (deadline > 0) {
+      this.expiryTimer = setTimeout((): void => this.presentProfile(this.profile), Math.max(1, deadline - Date.now()))
     }
   }
 
-  private assetQuery(): asset.AssetMap {
-    const map: asset.AssetMap = new Map()
-    map.set(asset.Tag.ALIAS, SESSION_ALIAS)
-    return map
-  }
-
-  private async saveSession(session: LocalMembershipSession): Promise<void> {
-    const values = this.assetQuery()
-    const encoder = util.TextEncoder.create()
-    const encoded = encoder.encodeInto(JSON.stringify(session))
-    values.set(asset.Tag.SECRET, encoded.byteLength <= MAX_SESSION_ASSET_BYTES ? encoded :
-      encoder.encodeInto(JSON.stringify({ token: session.token, name: session.name, avatar: '' })))
-    values.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
-    values.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
-    await asset.add(values)
-  }
-
-  private async restoreSession(): Promise<void> {
-    const query = this.assetQuery()
-    query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
-    query.set(asset.Tag.RETURN_LIMIT, 1)
+  private async removeProfile(): Promise<void> {
     try {
-      const rows = await asset.query(query)
-      const raw = rows[0]?.get(asset.Tag.SECRET) as Uint8Array | undefined
-      if (raw === undefined) return
-      const saved = util.TextDecoder.create('utf-8').decodeToString(raw)
-      if (saved.startsWith('{')) {
-        const session = JSON.parse(saved) as LocalMembershipSession
-        this.token = session.token
-        this.profileName = session.name
-        this.profileAvatar = session.avatar
-      } else {
-        // Before native profile authorization the same asset contained only the session token.
-        this.token = saved
-      }
+      await asset.remove(profileQuery())
     } catch (error) {
-      if ((error as BusinessError).code === 24000002) return
-      throw error as Error
+      if ((error as BusinessError).code !== ASSET_NOT_FOUND) throw error as Error
     }
-  }
-
-  private async clearSession(): Promise<void> {
-    try {
-      await asset.remove(this.assetQuery())
-    } catch (error) {
-      if ((error as BusinessError).code !== 24000002) throw error as Error
-    }
-    this.token = ''
-    this.profileName = ''
-    this.profileAvatar = ''
-    this.account = undefined
-    this.accountGeneration += 1
-    this.updateProExpiry()
+    this.presentProfile()
     this.products = []
-    this.catalog = []
-    this.catalogGeneration += 1
     this.catalogLoading = false
+    this.catalogGeneration += 1
     this.purchaseMessage = ''
   }
 
-  private presentAccount(account: MembershipAccount): void {
-    // Native nickname and avatar are device-local display fields; only the verified token identifies the account.
-    this.account = {
-      name: account.name || this.profileName,
-      avatar: account.avatar || this.profileAvatar,
-      active: account.active,
-      expiresAt: account.expiresAt,
-      subscription: account.subscription,
-      autoRenews: account.autoRenews,
-      benefits: account.benefits,
+  private async applyGrant(profile: LocalMembership, grant?: MembershipGrant): Promise<void> {
+    if (this.profile?.openId !== profile.openId || !await isCurrentHuaweiAccount(profile.openId)) {
+      throw new Error('membership_account_changed')
     }
-    this.accountGeneration += 1
-    this.updateProExpiry()
+    const checked: LocalMembership = {
+      openId: profile.openId, name: profile.name, avatar: profile.avatar, grant, checkedAt: Date.now(),
+    }
+    await saveProfile(checked)
+    this.presentProfile(checked)
   }
 
-  private updateProExpiry(): void {
-    if (this.expiryTimer >= 0) clearTimeout(this.expiryTimer)
-    this.expiryTimer = -1
-    const expiresAt = this.account?.expiresAt ?? -1
-    this.activePro = isActivePro(this.account?.active === true, expiresAt)
-    if (this.activePro && expiresAt > 0) {
-      this.expiryTimer = setTimeout((): void => this.updateProExpiry(),
-        Math.min(Math.max(1, expiresAt - Date.now()), 2147483647))
-    }
-  }
-
-  private async refreshAccount(): Promise<void> {
-    const token = this.token
-    if (token === '') return
-    const generation = this.accountGeneration
-    try {
-      const account = await this.api<MembershipAccount>('/account', http.RequestMethod.GET, token)
-      if (this.token === token && this.accountGeneration === generation) this.presentAccount(account)
-    } catch (error) {
-      if (this.token !== token || this.accountGeneration !== generation) return
-      if ((error as Error).message === 'membership_http_401') await this.clearSession()
-      else throw error as Error
-    }
+  private async refresh(context: common.UIAbilityContext, profile: LocalMembership): Promise<void> {
+    const grant = await this.purchaseKit(context).refresh(context,
+      async (pending: MembershipGrant): Promise<void> => this.applyGrant(profile, pending))
+    await this.applyGrant(profile, grant)
   }
 
   async onForeground(context: common.UIAbilityContext): Promise<void> {
-    if (this.accountVerification !== undefined) return this.accountVerification
-    if (!MEMBERSHIP_ENABLED || this.busy) return
-    if (!this.started) {
-      await this.start(context)
-    } else if (this.token !== '') {
-      await this.verifyForegroundAccount(context, false)
+    if (!MEMBERSHIP_ENABLED || (this.busy && this.accountVerification === undefined)) return
+    if (this.accountVerification !== undefined) {
+      await this.accountVerification
+      return
     }
-  }
-
-  async start(context: common.UIAbilityContext): Promise<void> {
-    if (this.accountVerification !== undefined) return this.accountVerification
-    if (!MEMBERSHIP_ENABLED || !this.endpointConfigured() || this.started) return
-    this.started = true
-    await this.verifyForegroundAccount(context, true)
-  }
-
-  private async verifyForegroundAccount(context: common.UIAbilityContext, restore: boolean): Promise<void> {
+    if (this.started && this.profile === undefined) return
     this.busy = true
-    // A cold reading handoff and the foreground callback wait for the same account check.
-    const verification = this.loadForegroundAccount(context, restore)
-    this.accountVerification = verification
+    const run = this.loadForeground(context, !this.started)
+    this.started = true
+    this.accountVerification = run
     try {
-      await verification
+      await run
     } finally {
       this.accountVerification = undefined
       this.busy = false
     }
   }
 
-  private async loadForegroundAccount(context: common.UIAbilityContext, restore: boolean): Promise<void> {
+  async start(context: common.UIAbilityContext): Promise<void> {
+    if (!this.started || this.accountVerification !== undefined) await this.onForeground(context)
+  }
+
+  private async loadForeground(context: common.UIAbilityContext, restore: boolean): Promise<void> {
     try {
-      if (restore) await this.restoreSession()
-      await this.refreshAccount()
-      if (restore && this.account !== undefined) await this.finishPending(context)
-      if (!restore) this.accountMessage = ''
+      const profile = restore ? await readProfile() : this.profile
+      if (profile === undefined) return
+      if (!await isCurrentHuaweiAccount(profile.openId)) {
+        await this.removeProfile()
+        return
+      }
+      this.presentProfile(profile)
+      await this.refresh(context, profile)
+      this.accountMessage = ''
     } catch (_) {
       this.accountMessage = 'membership_service_failed'
     }
@@ -272,46 +211,34 @@ export class MembershipService {
 
   async login(context: common.UIAbilityContext): Promise<void> {
     if (!MEMBERSHIP_ENABLED || this.busy || this.account !== undefined) return
-    this.accountMessage = ''
-    if (!this.endpointConfigured()) {
-      this.accountMessage = 'membership_not_configured'
-      return
-    }
     this.busy = true
-    let stage = 'session-restore'
+    this.accountMessage = ''
     try {
-      if (this.token !== '') {
-        await this.refreshAccount()
-        if (this.account !== undefined) return
-      }
-      const provider = new authentication.HuaweiIDProvider()
-      stage = 'challenge'
-      const challenge = await this.api<MembershipChallenge>('/auth/challenge', http.RequestMethod.POST, '', '{}')
-      stage = 'native-auth'
-      const request = provider.createAuthorizationWithHuaweiIDRequest()
+      const request = new authentication.HuaweiIDProvider().createAuthorizationWithHuaweiIDRequest()
       request.scopes = ['openid', 'profile']
-      request.permissions = ['idtoken', 'serviceauthcode']
       request.state = util.generateRandomUUID()
-      request.nonce = challenge.nonce
       request.forceAuthorization = true
       const controller = new authentication.AuthenticationController(context)
       const result = await controller.executeRequest(request) as authentication.AuthorizationWithHuaweiIDResponse
-      if (result.state !== request.state || !result.data?.idToken) throw new Error('authorization failed')
-      stage = 'identity-exchange'
-      const session = await this.api<MembershipSession>('/session', http.RequestMethod.POST, '',
-        JSON.stringify({ authorizationCode: result.data.authorizationCode, idToken: result.data.idToken,
-          nonce: challenge.nonce }))
-      const name = result.data.nickName?.trim().slice(0, 100) ?? ''
-      const avatar = result.data.avatarUri?.startsWith('https://') ? result.data.avatarUri : ''
-      await this.saveSession({ token: session.token, name: name, avatar: avatar })
-      this.token = session.token
-      this.profileName = name
-      this.profileAvatar = avatar
-      this.presentAccount(session.account)
-      await this.finishPending(context)
+      if (result.state !== request.state || !result.data?.openID || !await isCurrentHuaweiAccount(result.data.openID)) {
+        throw new Error('authorization failed')
+      }
+      const profile: LocalMembership = {
+        openId: result.data.openID,
+        name: result.data.nickName?.trim().slice(0, 100) ?? '',
+        avatar: result.data.avatarUri?.startsWith('https://') ? result.data.avatarUri : '',
+      }
+      await saveProfile(profile)
+      this.started = true
+      this.presentProfile(profile)
+      try {
+        await this.refresh(context, profile)
+      } catch (_) {
+        this.accountMessage = 'membership_service_failed'
+      }
     } catch (error) {
       const code = (error as BusinessError).code
-      if (MEMBERSHIP_DEBUG_BUILD) console.warn('KomaMembership login stage=' + stage + ', code=' + String(code ?? 0))
+      if (MEMBERSHIP_DEBUG_BUILD) console.warn('KomaMembership account authorization code=' + String(code ?? 0))
       if (code !== AUTH_CANCELLED) this.accountMessage = 'membership_login_failed'
     } finally {
       this.busy = false
@@ -322,13 +249,8 @@ export class MembershipService {
     if (this.busy) return false
     this.busy = true
     this.accountMessage = ''
-    const token = this.token
     try {
-      if (token !== '') {
-        try { await this.api<Object>('/logout', http.RequestMethod.POST, token) }
-        catch (error) { if ((error as Error).message !== 'membership_http_401') throw error as Error }
-      }
-      await this.clearSession()
+      await this.removeProfile()
       return true
     } catch (_) {
       this.accountMessage = 'membership_service_failed'
@@ -338,43 +260,14 @@ export class MembershipService {
     }
   }
 
-  async deleteAccount(): Promise<boolean> {
-    if (this.busy || this.token === '') return false
-    this.busy = true
-    this.accountMessage = ''
-    try {
-      await this.api<Object>('/account', http.RequestMethod.DELETE, this.token)
-      await this.clearSession()
-      return true
-    } catch (_) {
-      this.accountMessage = 'membership_delete_failed'
-      return false
-    } finally {
-      this.busy = false
-    }
-  }
-
   async loadCatalog(context: common.UIAbilityContext): Promise<void> {
-    if (!MEMBERSHIP_ENABLED || this.token === '' || this.catalogLoading) return
+    if (!MEMBERSHIP_ENABLED || this.profile === undefined || this.catalogLoading) return
     const generation = ++this.catalogGeneration
     this.catalogLoading = true
     this.purchaseMessage = ''
-    this.products = []
     try {
-      const catalog = await this.api<MembershipCatalog>('/catalog', http.RequestMethod.GET, this.token)
-      await this.refreshAccount()
-      if (this.catalogGeneration !== generation || this.token === '') return
-      const products: iap.Product[] = []
-      if (catalog.products.length > 0) await iap.queryEnvironmentStatus(context)
-      for (const type of productTypes()) {
-        const ids = catalog.products.filter((sku: MembershipSku): boolean => sku.type === type)
-          .map((sku: MembershipSku): string => sku.id)
-        if (ids.length > 0) products.push(...await iap.queryProducts(context, { productIds: ids, productType: type }))
-      }
-      if (this.catalogGeneration === generation) {
-        this.catalog = catalog.products
-        this.products = products
-      }
+      const products = await this.purchaseKit(context).products(context)
+      if (this.catalogGeneration === generation) this.products = products
     } catch (_) {
       if (this.catalogGeneration === generation) this.purchaseMessage = 'membership_catalog_failed'
     } finally {
@@ -382,65 +275,32 @@ export class MembershipService {
     }
   }
 
-  private async deliver(context: common.UIAbilityContext, receipt: string, acknowledge: boolean): Promise<void> {
-    const result = await this.api<ReceiptResult>('/receipt', http.RequestMethod.POST, this.token,
-      JSON.stringify({ purchaseData: receipt, acknowledge: acknowledge }))
-    this.presentAccount(result.account)
-    if (result.finish !== undefined) await iap.finishPurchase(context, result.finish)
-  }
-
-  private async queryReceipts(context: common.UIAbilityContext, type: iap.ProductType,
-    query: iap.PurchaseQueryType): Promise<boolean> {
-    let allDelivered = true
-    let continuation: string | undefined = undefined
-    do {
-      const page: iap.QueryPurchaseResult = await iap.queryPurchases(context, {
-        productType: type, queryType: query, continuationToken: continuation,
-      })
-      for (const receipt of page.purchaseDataList) {
-        try { await this.deliver(context, receipt, query === iap.PurchaseQueryType.UNFINISHED) }
-        catch (_) { allDelivered = false }
-      }
-      if (page.continuationToken === continuation) break
-      continuation = page.continuationToken
-    } while (continuation)
-    return allDelivered
-  }
-
-  private async finishPending(context: common.UIAbilityContext): Promise<boolean> {
-    // Recover a paid order even when checkout's callback was lost with the process.
-    let complete = true
-    try {
-      await iap.queryEnvironmentStatus(context)
-      for (const type of productTypes()) {
-        if (!await this.queryReceipts(context, type, iap.PurchaseQueryType.UNFINISHED)) complete = false
-      }
-    } catch (_) {
-      complete = false
-    }
-    return complete
-  }
-
   async purchase(context: common.UIAbilityContext, product: iap.Product): Promise<void> {
-    if (!MEMBERSHIP_ENABLED || this.busy || this.token === '' || this.account?.active) return
+    const profile = this.profile
+    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined || this.hasProAccess()) return
     this.busy = true
     this.purchaseMessage = ''
     try {
-      const binding = await this.api<PurchaseBinding>('/purchase', http.RequestMethod.POST, this.token,
-        JSON.stringify({ productId: product.id }))
-      if (!await this.matchesPaymentEnvironment(context, binding.sandbox)) {
-        this.purchaseMessage = 'membership_sandbox_required'
+      const kit = this.purchaseKit(context)
+      if (!await isCurrentHuaweiAccount(profile.openId)) {
+        await this.removeProfile()
         return
       }
-      const receipt = await iap.createPurchase(context, {
-        productId: product.id, productType: product.type, developerPayload: binding.developerPayload,
-      })
-      await this.deliver(context, receipt.purchaseData, true)
+      const challenge = util.generateRandomUUID()
+      const receipt = await kit.beginPurchase(context, product, challenge)
+      const environment = await kit.environment(context)
+      const order = await kit.receipt(context, product.type, receipt, environment, product.id, challenge)
+      if (order.grant === undefined) throw new Error('invalid_iap_order')
+      await this.applyGrant(profile, order.grant)
+      if (order.finish !== undefined) await iap.finishPurchase(context, order.finish)
     } catch (error) {
       const code = (error as BusinessError).code
-      if (code === iap.IAPErrorCode.PRODUCT_OWNED) await this.finishPending(context)
-      if (code !== iap.IAPErrorCode.USER_CANCELED) {
-        this.purchaseMessage = 'membership_purchase_failed'
+      if (code === iap.IAPErrorCode.PRODUCT_OWNED) {
+        try { await this.refresh(context, profile) } catch (_) {}
+      }
+      if (code !== iap.IAPErrorCode.USER_CANCELED && !this.hasProAccess()) {
+        this.purchaseMessage = (error as Error).message === 'membership_sandbox_required' ?
+          'membership_sandbox_required' : 'membership_purchase_failed'
       }
     } finally {
       this.busy = false
@@ -448,21 +308,21 @@ export class MembershipService {
   }
 
   async restore(context: common.UIAbilityContext): Promise<void> {
-    if (!MEMBERSHIP_ENABLED || this.busy || this.token === '') return
+    const profile = this.profile
+    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined) return
     this.busy = true
     this.purchaseMessage = ''
-    let incomplete = false
     try {
-      await this.refreshAccount()
-      if (this.token === '') return
-      if (!await this.finishPending(context)) incomplete = true
-      for (const type of productTypes()) {
-        const kind = type === iap.ProductType.NONRENEWABLE ?
-          iap.PurchaseQueryType.ALL : iap.PurchaseQueryType.CURRENT_ENTITLEMENT
-        if (!await this.queryReceipts(context, type, kind)) incomplete = true
+      if (!await isCurrentHuaweiAccount(profile.openId)) {
+        await this.removeProfile()
+        return
       }
-      await this.refreshAccount()
-      this.purchaseMessage = incomplete ? 'membership_restore_partial' : 'membership_restore_done'
+      if (!this.purchaseKit(context).configured()) {
+        this.purchaseMessage = 'membership_no_products'
+        return
+      }
+      await this.refresh(context, profile)
+      this.purchaseMessage = 'membership_restore_done'
     } catch (_) {
       this.purchaseMessage = 'membership_restore_partial'
     } finally {
@@ -470,24 +330,15 @@ export class MembershipService {
     }
   }
 
-  private async matchesPaymentEnvironment(context: common.UIAbilityContext, sandbox: boolean): Promise<boolean> {
-    try {
-      return sandbox === await iap.isSandboxActivated(context)
-    } catch (error) {
-      const code = (error as BusinessError).code
-      return !sandbox && (code === 1001860057 || code === 1001860058)
-    }
-  }
-
   async manage(context: common.UIAbilityContext): Promise<void> {
-    if (!MEMBERSHIP_ENABLED || this.busy || this.token === '') return
-    const group = this.catalog.find((sku: MembershipSku): boolean =>
-      sku.type === iap.ProductType.AUTORENEWABLE && sku.groupId !== undefined)?.groupId
+    const profile = this.profile
+    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined) return
     this.busy = true
     this.purchaseMessage = ''
     try {
+      const group = this.purchaseKit(context).subscriptionGroup()
       await iap.showManagedSubscriptions(context, { windowScreenMode: iap.WindowScreenMode.FULLSCREEN }, group)
-      await this.refreshAccount()
+      await this.refresh(context, profile)
     } catch (_) {
       this.purchaseMessage = 'membership_service_failed'
     } finally {

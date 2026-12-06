@@ -86,6 +86,31 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "HUAWEI_MEMBERSHIP_ON_DEVICE",
+      "number": 454,
+      "title": "华为登录与会员改为端侧接入",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "priority": "用户反馈",
+      "owner": "Koma 会员账号",
+      "reportedAt": null,
+      "reportedDate": "2026-12-07",
+      "reportedAtSource": "用户要求解除华为登录、购买和会员权益对自建后台的依赖，保留 GitHub 版全部免费。",
+      "status": "237 已核对直连登录、冷启动恢复和退出，真实订单待验",
+      "result": "现有按钮直接拉起华为授权。Koma 使用华为 IAP 的签名订单执行端侧验单及权益交付。自建后台和部署入口已经从工作区移除。商业和公开测试构建通过，公开构建关闭会员开关。237 已验证授权登录、覆盖安装后恢复本机登录、打开会员中心、空商品时点击恢复购买以及退出。相关宿主测试覆盖退款、待交付订单及账号切换。",
+      "remaining": "配置真实沙盒商品后核对华为收银台、签名验单、恢复购买与退款前后权益。",
+      "boundaries": [
+        "价格和正式商品待产品决定。后台追更复用最近 24 小时且与当前华为系统账号匹配的端侧核验，核验过期则暂停。"
+      ],
+      "updatedAt": "2026-12-07T00:22:58+08:00",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-account/native-consent.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-final/retained-account.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-final/restore-result.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-final/signed-out.json"
+      ]
+    },
+    {
       "id": "HUAWEI_MEMBERSHIP_LOGIN_DIALOG",
       "number": 453,
       "title": "商业版华为账号登录 Dialog",

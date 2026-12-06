@@ -13,8 +13,7 @@
           "nativeCompiler": "BiSheng",
           "arkOptions": {
             "buildProfileFields": {
-              "KOMA_MEMBERSHIP_ENABLED": false,
-              "KOMA_MEMBERSHIP_API": ""
+              "KOMA_MEMBERSHIP_ENABLED": false
             }
           }
         }
@@ -30,8 +29,7 @@
           },
           "arkOptions": {
             "buildProfileFields": {
-              "KOMA_MEMBERSHIP_ENABLED": false,
-              "KOMA_MEMBERSHIP_API": ""
+              "KOMA_MEMBERSHIP_ENABLED": false
             }
           }
         }

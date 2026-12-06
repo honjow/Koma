@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict')
-const { createHash, randomUUID } = require('node:crypto')
+const { createHash, randomUUID, generateKeyPairSync, sign, verify } = require('node:crypto')
 const test = require('node:test')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
@@ -21,35 +21,47 @@ function load(path, dependencies = {}, globals = {}) {
 function membership(enabled) {
   let now = 1000
   let expiryCallback
-  let signedIn = true
-  let account = { name: 'Fixture', avatar: '', active: true, expiresAt: 2000, benefits: [] }
-  const calls = { assets: 0, requests: 0 }
+  let profile = { openId: 'fixture-account', name: 'Fixture', avatar: '' }
+  let entitlement = { expiresAt: 2000, subscription: false, autoRenews: false }
+  let active = true
+  let currentAccount = 'fixture-account'
+  const calls = { assets: 0, purchases: 0, logins: 0 }
   const { appMembership, MembershipService } = load('membership/MembershipService', {
-    './MembershipBuild': { MEMBERSHIP_ENABLED: enabled, MEMBERSHIP_API: 'https://fixture.invalid' },
+    './MembershipBuild': { MEMBERSHIP_ENABLED: enabled },
     './MembershipAccess': load('membership/MembershipAccess', {}, { Date: { now: () => now } }),
+    './HuaweiMembershipPurchases': { HuaweiMembershipPurchases: class {
+      async refresh() { calls.purchases++; return active ? entitlement : undefined }
+    } },
     '@kit.ArkTS': { util: {
       TextEncoder: { create: () => ({ encodeInto: text => new TextEncoder().encode(text) }) },
       TextDecoder: { create: () => ({ decodeToString: bytes => new TextDecoder().decode(bytes) }) },
+      generateRandomUUID: () => 'request-state',
+    } },
+    '@kit.AccountKit': { authentication: {
+      State: { AUTHORIZED: 1 },
+      IdType: { OPEN_ID: 0 },
+      HuaweiIDProvider: class {
+        createAuthorizationWithHuaweiIDRequest() { return {} }
+        async getHuaweiIDState({ idValue }) { return { state: currentAccount === idValue ? 1 : 2 } }
+      },
+      AuthenticationController: class {
+        async executeRequest(request) {
+          calls.logins++
+          assert.equal(request.forceAuthorization, true)
+          return { state: request.state, data: { openID: currentAccount, nickName: 'Fixture' } }
+        }
+      },
     } },
     '@kit.AssetStoreKit': { asset: {
-      Tag: { ALIAS: 'alias', SECRET: 'secret', RETURN_TYPE: 'type', RETURN_LIMIT: 'limit' },
-      ReturnType: { ALL: 0 },
+      Tag: { ALIAS: 'alias', SECRET: 'secret', RETURN_TYPE: 'type', RETURN_LIMIT: 'limit',
+        ACCESSIBILITY: 'accessibility', CONFLICT_RESOLUTION: 'conflict' },
+      ReturnType: { ALL: 0 }, Accessibility: { DEVICE_FIRST_UNLOCKED: 0 }, ConflictResolution: { OVERWRITE: 0 },
       async query() {
         calls.assets++
-        return signedIn ? [new Map([['secret', new TextEncoder().encode('fixture-token')]])] : []
+        return profile ? [new Map([['secret', new TextEncoder().encode(JSON.stringify(profile))]])] : []
       },
-      async remove() { signedIn = false },
-    } },
-    '@kit.NetworkKit': { http: {
-      RequestMethod: { GET: 'GET', POST: 'POST' }, HttpDataType: { STRING: 0 },
-      createHttp: () => ({
-        async request(url, options) {
-          calls.requests++
-          assert.equal(options.header.Authorization, 'Bearer fixture-token')
-          return { responseCode: 200, result: JSON.stringify(url.endsWith('/account') ? account : {}) }
-        },
-        destroy() {},
-      }),
+      async add(values) { profile = JSON.parse(new TextDecoder().decode(values.get('secret'))) },
+      async remove() { profile = undefined },
     } },
   }, {
     Date: { now: () => now },
@@ -58,7 +70,11 @@ function membership(enabled) {
   })
   return { appMembership, MembershipService, calls,
     advance(time) { now = time; expiryCallback?.() },
-    changeAccount(update) { account = { ...account, ...update } },
+    changeAccount({ active: enabled, ...update }) {
+      if (enabled !== undefined) active = enabled
+      entitlement = { ...entitlement, ...update }
+    },
+    switchHuaweiAccount(account) { currentAccount = account },
   }
 }
 
@@ -67,7 +83,7 @@ test('public builds grant Pro capabilities without opening a session', async () 
   await appMembership.onForeground({})
   assert.equal(appMembership.hasProAccess(), true)
   assert.equal(await MembershipService.backgroundProExpiry(), 0)
-  assert.deepEqual(calls, { assets: 0, requests: 0 })
+  assert.deepEqual(calls, { assets: 0, purchases: 0, logins: 0 })
 })
 
 test('the translation runtime admits public builds and active members before looking at a page', async () => {
@@ -133,7 +149,7 @@ test('a cold continuation check can await an account restore already in flight',
   assert.equal(appMembership.hasProAccess(), true)
   await startup
   assert.equal(calls.assets, 1)
-  assert.equal(calls.requests, 1)
+  assert.equal(calls.purchases, 1)
 })
 
 test('verified expiry, restored rights and logout apply to foreground and background access', async () => {
@@ -157,6 +173,70 @@ test('verified expiry, restored rights and logout apply to foreground and backgr
   await appMembership.onForeground({})
   assert.equal(await appMembership.logout(), true)
   assert.equal(appMembership.hasProAccess(), false)
+  assert.equal(await MembershipService.backgroundProExpiry(), -1)
+})
+
+test('Huawei ES256 wire signatures convert to the encoding expected by signature verification', () => {
+  const { encodeEs256Signature } = load('membership/HuaweiPurchaseSignature')
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  const assertion = Buffer.from('fixture.header-payload')
+  const raw = sign('sha256', assertion, { key: privateKey, dsaEncoding: 'ieee-p1363' })
+  const der = encodeEs256Signature(raw)
+  assert.equal(verify('sha256', assertion, publicKey, der), true)
+  assert.equal(verify('sha256', Buffer.from('changed'), publicKey, der), false)
+  assert.throws(() => encodeEs256Signature(raw.subarray(1)), /invalid_iap_signature/)
+})
+
+test('verified Huawei pending orders grant before delivery and refund or empty ownership removes access', async () => {
+  const plan = { id: 'fixture-lifetime', type: 1 }
+  const context = { resourceManager: {
+    getRawFileContentSync: () => new TextEncoder().encode(JSON.stringify({ applicationId: 'fixture-app', products: [plan] })),
+  } }
+  const order = { environment: 'SANDBOX', applicationId: 'fixture-app', productId: plan.id, productType: '1',
+    purchaseOrderId: 'fixture-order', purchaseToken: 'fixture-token', purchaseTime: 1000, finishStatus: '2' }
+  const receipt = fields => JSON.stringify({ type: 1, jwsPurchaseOrder: JSON.stringify({ ...order, ...fields }) })
+  const calls = []
+  let pending = [receipt({})]
+  let owned = []
+  const { HuaweiMembershipPurchases } = load('membership/HuaweiMembershipPurchases', {
+    './MembershipBuild': { MEMBERSHIP_DEBUG_BUILD: true },
+    './HuaweiPurchaseSignature': { HuaweiPurchaseSignature: class {
+      async verify(_context, fixture) { return JSON.parse(fixture) }
+    } },
+    '@kit.ArkTS': { util: { TextDecoder: { create: () => ({ decodeToString: bytes => new TextDecoder().decode(bytes) }) } } },
+    '@kit.IAPKit': { iap: {
+      ProductType: { NONCONSUMABLE: 1, AUTORENEWABLE: 2, NONRENEWABLE: 3 },
+      PurchaseQueryType: { UNFINISHED: 1, CURRENT_ENTITLEMENT: 2 },
+      async queryEnvironmentStatus() {},
+      async isSandboxActivated() { return true },
+      async queryPurchases(_context, parameters) { return { purchaseDataList: parameters.queryType === 1 ? pending : owned } },
+      async finishPurchase(_context, value) { calls.push(value.purchaseOrderId) },
+    } },
+  })
+  const kit = new HuaweiMembershipPurchases(context)
+  const deliver = async value => { calls.push(value.expiresAt) }
+  assert.equal((await kit.refresh(context, deliver)).expiresAt, 0)
+  assert.deepEqual(calls, [0, 'fixture-order'])
+  pending = []
+  owned = [receipt({ purchaseOrderRevocationReasonCode: '1', finishStatus: '1' })]
+  assert.equal(await kit.refresh(context, deliver), undefined)
+  owned = [receipt({ applicationId: 'different-app', finishStatus: '1' })]
+  await assert.rejects(kit.refresh(context, deliver), /invalid_iap_order/)
+})
+
+test('direct Huawei authorization restores App rights and changing the system account clears access', async () => {
+  const { appMembership, MembershipService, calls, switchHuaweiAccount } = membership(true)
+  await appMembership.onForeground({})
+  assert.equal(appMembership.hasProAccess(), true)
+  switchHuaweiAccount('replacement-account')
+  assert.equal(await MembershipService.backgroundProExpiry(), -1)
+  await appMembership.onForeground({})
+  assert.equal(appMembership.account, undefined)
+  assert.equal(appMembership.hasProAccess(), false)
+  await appMembership.login({})
+  assert.equal(calls.logins, 1)
+  assert.equal(appMembership.hasProAccess(), true)
+  assert.equal(await appMembership.logout(), true)
   assert.equal(await MembershipService.backgroundProExpiry(), -1)
 })
 

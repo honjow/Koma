@@ -208,8 +208,6 @@ jobs:
           profile = pathlib.Path('entry/build/default/generated/profile/default/BuildProfile.ets').read_text()
           if not re.search(r'^export const KOMA_MEMBERSHIP_ENABLED\s*=\s*false;', profile, re.M):
               raise SystemExit('GitHub HAP must disable Koma account and membership')
-          if not re.search(r"^export const KOMA_MEMBERSHIP_API\s*=\s*(?:''|\"\");", profile, re.M):
-              raise SystemExit('GitHub HAP must have an empty membership endpoint')
           PY
 
       - name: Inspect and collect HAP
