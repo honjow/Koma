@@ -9987,13 +9987,16 @@
       "id": "SETTINGS_SEARCH",
       "number": 130,
       "title": "设置搜索的实际消费者",
-      "status": "图像和备份搜索的普通落点已实机核对",
+      "updatedAt": "2026-12-06T19:21:00+08:00",
+      "status": "已在 237 核对从搜索直达下载页时的标题栏",
       "kind": "accepted",
       "result": "具名路径通过 搜索导航项直达实际页面，普通设置项传递定位键；备份搜索以实际任务与配置区为落点。 103 搜 Wi-Fi 后选下载结果，进入下载页且目标开关可见，未见重复重试入口。 搜索用行标题与真实描述匹配，分类名可以命中独立的分类结果。103 搜 Wi-Fi 选仅 Wi-Fi 预载，阅读页跨屏定位至目标开关。返回设置首页时键盘收起，可继续打开高级和关于。读取阅读偏好失败时仍可显示基础阅读设置。 103 通过普通设置搜索选择「裁边强度」后，阅读设置跨屏定位到该行。搜索「自动备份」进入备份页并展开目录、后台、间隔与保留选项，启用开关仍关闭；搜索「包含的数据」显示默认备份的应用设置、下载队列和追踪绑定。返回搜索页可以继续搜索。当前安装包读回 1.0.0（versionCode 6），设备拒绝读取安装包字节。",
       "remaining": "原生偏好读取失败未做故障注入。",
       "closedAt": "2026-11-04T12:13:26+08:00",
       "owner": "冻结路径：无当前执行者",
-      "evidencePoints": [],
+      "evidencePoints": [
+        "2026-12-06 对照 237 的原问题截图，下载页首屏在搜索定位时会透出未模糊的滑杆和文字。商业版和公开版候选均在搜索落点立即显示原生标题栏模糊。"
+      ],
       "remainingActions": [],
       "boundaries": [
         "本项收口覆盖普通搜索导航和设置落点。原生偏好读取失败仅核过代码降级分支。"
@@ -10001,6 +10004,7 @@
       "reopenedAt": "2026-11-03T22:42:42+08:00",
       "stage": "103 普通设置搜索路径已验收",
       "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/settings-search-title",
         ".hvigor/outputs/settings-menu-cleanup/build.log",
         ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560",
         ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/complete-search",
@@ -16402,6 +16406,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "settings-search-download-title-20261206",
+      "at": "2026-12-06T19:21:00+08:00",
+      "itemId": "SETTINGS_SEARCH",
+      "kind": "verification",
+      "title": "修复下载设置搜索跳转后的标题栏透底",
+      "detail": "从「新章自动下载」搜索结果进入时，程序滚动原未同步 HDS 模糊。237 用两个构建从同一入口验证，滑动前即显示已有的标题栏模糊，自动下载卡片可见，点击返回回到设置首页。商业版的开关和下拉保持原有权益行为。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-switch-states/04-final-downloads/new-chapter-switches-off.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/settings-search-title/02-bind-commercial/commercial-first-landing.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/settings-search-title/01-bind-public/search-first-landing.png"
+      ]
+    },
     {
       "id": "membership-automation-switch-off-20261206",
       "at": "2026-12-06T19:12:00+08:00",

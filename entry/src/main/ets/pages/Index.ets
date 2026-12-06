@@ -329,6 +329,7 @@ interface ContinuationTargetPage {
 interface SettingsPaneRouteParam {
   pane: string
   searchTarget?: string
+  scroller: Scroller
   formTitleAction: FormTitleActionState
   modelSourcesTitleAction: ModelSourcesTitleAction
 }
@@ -3821,9 +3822,10 @@ struct Index {
       this.presentSettingsDestination(RouteName.TRACKER_SETTINGS, { searchTarget: rowKey ?? '' } as SettingsSearchRouteParam, fromHome, undefined, stack)
       return
     }
-    const routeParam: SettingsPaneRouteParam = { pane: pane, searchTarget: rowKey, formTitleAction: new FormTitleActionState(),
+    const routeParam: SettingsPaneRouteParam = { pane: pane, searchTarget: rowKey, scroller: new Scroller(),
+      formTitleAction: new FormTitleActionState(),
       modelSourcesTitleAction: new ModelSourcesTitleAction() }
-    this.presentSettingsDestination(RouteName.SETTINGS_PANE, routeParam, fromHome, undefined, stack)
+    this.presentSettingsDestination(RouteName.SETTINGS_PANE, routeParam, fromHome, routeParam.scroller, stack)
   }
 
   private presentSettingsDestination(name: string, param: Object, fromHome: boolean, scroller?: Scroller,
@@ -5349,13 +5351,16 @@ struct Index {
     } else if (name === RouteName.SETTINGS_PANE) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
-          this.SettingsPaneContent(param as SettingsPaneRouteParam, new Scroller(), inModal, stack)
+          this.SettingsPaneContent(param as SettingsPaneRouteParam, (param as SettingsPaneRouteParam).scroller, inModal, stack)
         }
       }
       .backgroundColor(inModal ? Color.Transparent : undefined)
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.settingsPaneTitleBarOpts(param as SettingsPaneRouteParam)))
+      // Search can scroll the list before the first gesture. The HDS title
+      // needs the same scroller to render its material at the landing offset.
+      .bindToScrollable((param as SettingsPaneRouteParam).searchTarget ? [(param as SettingsPaneRouteParam).scroller] : [])
     } else if (name === RouteName.BACKUP_MANAGEMENT) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
