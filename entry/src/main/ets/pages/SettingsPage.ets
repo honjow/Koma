@@ -104,6 +104,7 @@ import {
   LibraryUpdatePreferences,
   LibraryUpdatePreferencesStore,
   getLibraryUpdateAutoCheckLabel,
+  getLibraryUpdateIntervalLabel,
   getLibraryUpdateNextDueLabel,
   getLibraryUpdateNotificationStatusLabel,
   formatLibraryUpdateTimestamp,
@@ -1051,7 +1052,8 @@ export struct SettingsPage {
       return getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
     }
     if (row.key === 'library-update-interval') {
-      return getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
+      return this.automationRequiresPro(row.key) ? getLibraryUpdateIntervalLabel(this.libraryUpdatePreferences.intervalHours) :
+        getLibraryUpdateAutoCheckLabel(this.libraryUpdatePreferences)
     }
     if (row.key === 'source-health-interval') return this.sourceHealthIntervalLabel(this.sourceBrowseState.autoHealthIntervalMinutes)
     if (row.key === 'library-update-notifications') {
@@ -3223,17 +3225,15 @@ export struct SettingsPage {
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' ? this.rowBaseDetail(row) :
-          row.key === 'library-background-update' && !this.automationRequiresPro(row.key) &&
-            !this.libraryUpdatePreferences.autoCheckEnabled
+          row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',
         showChevron: false,
         hasSwitch: true,
-        checked: !this.automationRequiresPro(row.key) && this.switchRowValue(row),
+        checked: this.switchRowValue(row),
         switchReadOnly: this.automationRequiresPro(row.key),
         action: this.automationRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
         isEnabled: (row.key !== 'reader-volume-key-behavior' || this.readerVolumeKeyNavigationEnabled) &&
-          (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled ||
-            this.automationRequiresPro(row.key)) &&
+          (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled) &&
           (row.key !== 'continuation-auto-install-source' || this.continuationState.enabled),
         switchAction: (isOn: boolean) => {
           if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
@@ -3242,12 +3242,13 @@ export struct SettingsPage {
       })
     } else if (row.key === 'theme-color') {
       this.ThemeColorRow(row)
-    } else if (this.isSelectionRow(row) && this.canOpenSelectionMenu(row)) {
+    } else if (this.isSelectionRow(row) && (this.canOpenSelectionMenu(row) || this.automationRequiresPro(row.key))) {
         ConciseListRow({
           title: this.rowTitle(row),
           showVipBadge: this.isVipAutomationOption(row.key),
           leadingIcon: row.leadingIcon,
-          subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
+          subtitle: row.key === 'library-update-interval' ?
+            (this.automationRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
             : row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position' ||
               row.key === 'auto-hide-bottom-bar'

@@ -166,7 +166,11 @@ export function getLibraryUpdateAutoCheckLabel(preferences: LibraryUpdatePrefere
   if (!preferences.autoCheckEnabled) {
     return AppStrings.get('library_update_auto_check_off')
   }
-  return AppStrings.get('library_update_auto_check_every_hours').replace('%s', `${preferences.intervalHours}`)
+  return getLibraryUpdateIntervalLabel(preferences.intervalHours)
+}
+
+export function getLibraryUpdateIntervalLabel(intervalHours: number): string {
+  return AppStrings.get('library_update_auto_check_every_hours').replace('%s', `${intervalHours}`)
 }
 
 export function getLibraryUpdateBackoffHours(preferences: LibraryUpdatePreferences): number {

@@ -633,9 +633,11 @@ export struct ConciseListRow {
   @Builder
   private ReadOnlySwitch() {
     // The custom suffix sits 4 vp lower and farther right than the HDS switch slot.
-    Toggle({ type: ToggleType.Switch, isOn: false })
+    Toggle({ type: ToggleType.Switch, isOn: this.checked })
       .width(36)
       .height(20)
+      .selectedColor(ThemeConstants.BRAND_PRIMARY)
+      .enabled(this.isEnabled)
       .translate({ x: -ThemeConstants.SPACE_XS, y: -ThemeConstants.SPACE_XS })
       .hitTestBehavior(HitTestMode.None)
       .focusable(false)
@@ -974,6 +976,7 @@ export struct ConciseListRow {
           .attributeModifier(this.primaryTextModifier())
           .fontSize($r('sys.float.Body_L'))
           .fontWeight(FontWeight.Medium)
+          .enabled(this.isEnabled)
           .flexShrink(1)
         Text('VIP')
           .fontSize(10)
@@ -990,6 +993,7 @@ export struct ConciseListRow {
         Text(this.subtitle)
           .attributeModifier(this.secondaryTextModifier())
           .fontSize($r('sys.float.Body_M'))
+          .enabled(this.isEnabled)
           .width('100%')
       }
     }
@@ -1038,7 +1042,7 @@ export struct ConciseListRow {
       suffixItem: this.suffixItem(),
       enable: this.hasSwitch ? true : this.isEnabled,
       onClick: () => {
-        if (this.isEnabled) {
+        if (this.isEnabled || this.switchReadOnly) {
           if (this.dropdownMenuEnabled) {
             this.dropdownMenuShown = true
           }
