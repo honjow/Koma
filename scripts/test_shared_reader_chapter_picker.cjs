@@ -527,9 +527,13 @@ test('automatic next-chapter translation does not inherit the current chapter pa
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
     ['translationConfiguration', 'translationPreference'], {
       KomaReaderTranslationConfiguration: Config, ReaderVariantPreference: sharedCore.ReaderVariantPreference,
+      effectiveBannerFilter: () => 'off',
     })
   const page = new Page(), current = unitKey('A'), future = unitKey('B')
+  let hasAccess = true
   Object.assign(page, { request: { preferencesReadWrite: true },
+    membership: { hasProAccess: () => hasAccess },
+    imageRules: { userRevision: 0 },
     translationSettings: { configured: () => true, revision: 3, targetLanguage: 'zh', sourceLanguage: 'ja' },
     translationState: { revision: 3 }, translationUnit: current, translationProjectId: 'project-A',
     translationProjectForUnit: unit => `project-${unit.unit}`, translationAutoEnabled: true,
@@ -539,6 +543,9 @@ test('automatic next-chapter translation does not inherit the current chapter pa
   assert.equal(page.translationPreference(futurePage, true).variant, 'translated')
   assert.equal(page.translationConfiguration(futurePage).projectId, 'project-B')
   assert.equal(page.translationPreference(futurePage, false).variant, 'enhanced')
+  hasAccess = false
+  assert.equal(page.translationPreference(futurePage, true).variant, 'enhanced')
+  hasAccess = true
   page.translationAutoEnabled = false
   assert.equal(page.translationPreference(futurePage, true).variant, 'enhanced')
 })
@@ -547,7 +554,7 @@ test('a speculative translation failure is associated with the chapter only afte
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
     ['observeTranslationPosition', 'refreshTranslationPresentation'])
   const page = new Page(), target = unitKey('B')
-  Object.assign(page, { translationUnit: unitKey('A'), translationProjectId: 'project-A',
+  Object.assign(page, { membership: { hasProAccess: () => true }, translationUnit: unitKey('A'), translationProjectId: 'project-A',
     translationProjectForUnit: unit => `project-${unit.unit}`, translationRequestedPages: [0],
     translationHiddenPages: [0], translationAutoFailedPages: [0], translationAutoEnabled: true,
     translationBusyPage: -1, translationErrorPage: -1, translationRevision: 0,
@@ -561,6 +568,63 @@ test('a speculative translation failure is associated with the chapter only afte
   assert.deepEqual(Array.from(page.translationAutoFailedPages), [0])
   assert.equal(page.translationBusyPage, -1)
   assert.equal(page.translationErrorPage, 0)
+})
+
+test('reader translation rechecks membership on tap and confirmation, and retires the active variant on expiry', () => {
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
+    ['handleHostAction', 'admitTranslationAction', 'translationMembershipChanged',
+      'refreshTranslationPresentation', 'translationActions'], {
+      AppStrings: { get: key => key }, komaToastOptions: options => options, komaDialogMaterial: () => undefined,
+      $r: key => key,
+      ReaderHostAction: class {
+        constructor(id, label, _enabled, _checked, _busy, _menuGroup, badge) {
+          this.id = id; this.label = label; this.badge = badge
+        }
+      },
+      ReaderHostActionBadge: class { constructor(label) { this.label = label } },
+    })
+  const page = new Page(), toasts = []
+  let allowed = false, confirmation
+  Object.assign(page, {
+    membership: { hasProAccess: () => allowed },
+    request: { preferencesReadWrite: true }, translationActionsAvailable: true,
+    getUIContext: () => ({
+      getPromptAction: () => ({ showToast: ({ message }) => toasts.push(message) }),
+      showAlertDialog: dialog => { confirmation = dialog },
+    }),
+    translationTargetCurrent: () => true, translationSettings: { configured: () => true, revision: 2 },
+    translationAutoEnabled: false, translationCurrentIndex: 0,
+    translationRequestedPages: [], translationHiddenPages: [], translationAutoFailedPages: [],
+    translationBusyPage: -1, translationErrorPage: -1, translationRevision: 0,
+    translationFrame: () => ({ asset: { variant: 'translated' } }),
+  })
+  for (const action of ['translate_page', 'translate_auto']) {
+    page.handleHostAction(action, unitKey('A'), 1, 0)
+  }
+  assert.deepEqual(toasts, ['membership_pro_required', 'membership_pro_required'])
+  assert.equal(confirmation, undefined)
+  assert.equal(page.translationRevision, 0)
+  assert.deepEqual(Array.from(page.translationActions(), action => action.badge?.label), ['VIP', 'VIP', undefined])
+  allowed = true
+  assert.equal(page.translationActions()[0].label, 'reader_comic_translation_action')
+  assert.ok(page.translationActions().every(action => action.badge === undefined))
+  page.handleHostAction('translate_auto', unitKey('A'), 1, 0)
+  assert.ok(confirmation)
+  allowed = false
+  confirmation.secondaryButton.action()
+  assert.equal(page.translationAutoEnabled, false)
+  assert.equal(toasts.at(-1), 'membership_pro_required')
+  allowed = true
+  page.handleHostAction('translate_auto', unitKey('A'), 1, 0)
+  confirmation.secondaryButton.action()
+  assert.equal(page.translationAutoEnabled, true)
+  assert.equal(page.translationOriginalAvailable, true)
+  allowed = false
+  page.translationMembershipChanged()
+  assert.equal(page.translationAutoEnabled, false)
+  assert.equal(page.translationOriginalAvailable, false)
+  assert.equal(page.translationRequestedPages.length, 0)
+  assert.equal(page.translationRevision, 2)
 })
 
 test('single-page chapter lookahead overlaps image warming instead of waiting for each download', async () => {

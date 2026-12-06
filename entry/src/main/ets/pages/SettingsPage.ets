@@ -3166,7 +3166,8 @@ export struct SettingsPage {
     return MEMBERSHIP_ENABLED && (key === 'library-auto-update' || key === 'library-background-update' ||
       key === 'library-update-interval' || key === 'library-update-wifi-only' || key === 'library-update-charging-only' ||
       key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range' ||
-      key === 'continuation-enabled' || key === 'continuation-auto-install-source' || key === 'reader-smart-key')
+      key === 'continuation-enabled' || key === 'continuation-auto-install-source' || key === 'reader-smart-key' ||
+      key === 'translation')
   }
 
   private settingRequiresPro(key: string): boolean {
@@ -3212,7 +3213,7 @@ export struct SettingsPage {
       KomaPageCacheRow({ leadingIcon: row.leadingIcon })
     } else if (LIBRARY_AUTOMATION_SETTING_KEYS.includes(row.key)) {
       LibraryAutomationSettingRow({ rowKey: row.key, title: this.rowTitle(row), leadingIcon: row.leadingIcon, policy: this.automationPolicy,
-        categories: this.automationCategories(), showVipBadge: this.isVipSetting(row.key),
+        categories: this.automationCategories(), showVipBadge: this.settingRequiresPro(row.key),
         locked: this.settingRequiresPro(row.key), onLocked: () => { this.showToast(s('membership_pro_required')) },
         onChange: (change: (policy: LibraryAutomationPreferences) => void) => {
           if (this.settingRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
@@ -3221,7 +3222,7 @@ export struct SettingsPage {
     } else if (this.isSwitchRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.isVipSetting(row.key),
+        showVipBadge: this.settingRequiresPro(row.key),
         leadingIcon: row.leadingIcon,
         // The switch itself is the state affordance. Repeating “on/off” in
         // the subtitle adds noise and hides the setting's actual purpose.
@@ -3255,7 +3256,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row) && (this.canOpenSelectionMenu(row) || this.settingRequiresPro(row.key))) {
         ConciseListRow({
           title: this.rowTitle(row),
-          showVipBadge: this.isVipSetting(row.key),
+          showVipBadge: this.settingRequiresPro(row.key),
           leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ?
             (this.settingRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
@@ -3277,7 +3278,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.isVipSetting(row.key),
+        showVipBadge: this.settingRequiresPro(row.key),
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
@@ -3293,6 +3294,7 @@ export struct SettingsPage {
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
+        showVipBadge: this.settingRequiresPro(row.key),
         showChevron: row.key !== 'image-cache',
         action: () => {
           this.handleRowClick(row)
@@ -3310,6 +3312,10 @@ export struct SettingsPage {
 
   private openSearchResult(result: SettingsSearchResult): void {
     this.getUIContext().getFocusController().clearFocus()
+    if (result.row.key === 'translation' && this.settingRequiresPro(result.row.key)) {
+      this.showToast(s('membership_pro_required'))
+      return
+    }
     // Backup and the two WebDAV destinations share a search return path.
     if (result.pane !== 'backup' && result.row.key !== 'webdav') this.settingsSearchText = ''
     // Search may navigate directly, but must never run a command or change a preference.
@@ -3361,6 +3367,7 @@ export struct SettingsPage {
     } else {
       ConciseListRow({
         title: this.rowTitle(result.row),
+        showVipBadge: result.row.key === 'translation' && this.settingRequiresPro(result.row.key),
         subtitle: result.row.key === 'settings-category' || result.row.key === 'download-management'
           ? this.rowBaseDetail(result.row) : this.searchResultSubtitle(result),
         subtitleMaxLines: 2,

@@ -32,7 +32,7 @@ import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
-import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
+import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostActionBadge, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
   ReaderTapZonePreviewRegion, ReaderModeControlParams, ReaderTitleParams, ReaderChromeAppearance, ReaderRouteTransition, ReaderVariantPolicy, ReaderTemporaryVariantControl, ReaderHostStatus } from '@reader-kit/ui'
 import { KomaReaderLabAdapter, KomaReaderLabChapterChoice } from './KomaReaderLabAdapter'
@@ -1325,11 +1325,32 @@ export struct KomaReaderLabPage {
     }
   }
 
+  @Monitor('membership.activePro')
+  private translationMembershipChanged(): void {
+    if (this.readerClosed) return
+    if (this.membership.hasProAccess()) {
+      void this.reloadTranslationSettings()
+      return
+    }
+    // Retire pending variants and the session's automatic mode. Persisted
+    // settings and cached translations can be used again after renewal.
+    this.translationSettingsGeneration += 1
+    this.translationAutoEnabled = false
+    this.translationRequestedPages = []
+    this.translationHiddenPages = []
+    this.translationAutoFailedPages = []
+    this.translationBusyPage = -1
+    this.translationErrorPage = -1
+    this.translationRevision += 1
+    this.refreshTranslationPresentation()
+  }
+
   private async reloadTranslationSettings(): Promise<void> {
+    if (!this.membership.hasProAccess()) return
     const generation = ++this.translationSettingsGeneration
     try {
       const settings = await KomaTranslationSettings.load(this.getUIContext().getHostContext() as common.UIAbilityContext)
-      if (this.readerClosed || generation !== this.translationSettingsGeneration) return
+      if (this.readerClosed || generation !== this.translationSettingsGeneration || !this.membership.hasProAccess()) return
       this.translationSettings = settings
       this.translationRequestedPages = []
       this.translationHiddenPages = []
@@ -1383,10 +1404,11 @@ export struct KomaReaderLabPage {
   /** Ordinary page turns do not change the translation policy or rebuild host controls. */
   private refreshTranslationPresentation(): void {
     const index = this.translationCurrentIndex
+    const allowed = this.membership.hasProAccess()
     this.translationActionsAvailable = index >= 0
-    this.translationVisibleBusy = index >= 0 && this.translationBusyPage === index
-    this.translationVisibleError = index >= 0 && this.translationErrorPage === index
-    this.translationOriginalAvailable = index >= 0 && !this.translationHiddenPages.includes(index) &&
+    this.translationVisibleBusy = allowed && index >= 0 && this.translationBusyPage === index
+    this.translationVisibleError = allowed && index >= 0 && this.translationErrorPage === index
+    this.translationOriginalAvailable = allowed && index >= 0 && !this.translationHiddenPages.includes(index) &&
       (this.translationAutoEnabled || this.translationRequestedPages.includes(index)) &&
       this.translationFrame(index)?.asset.variant === 'translated'
   }
@@ -1405,8 +1427,8 @@ export struct KomaReaderLabPage {
     // current chapter is still displayed. Manual page choices stay unit-local.
     const futureAutomatic = this.translationAutoEnabled && this.translationUnit !== null &&
       this.translationUnit.scope === page.unit.scope && this.translationUnit.work === page.unit.work
-    return new KomaReaderTranslationConfiguration(this.request.preferencesReadWrite && settings.configured() &&
-      settings.revision === this.translationState.revision &&
+    return new KomaReaderTranslationConfiguration(this.membership.hasProAccess() && this.request.preferencesReadWrite &&
+      settings.configured() && settings.revision === this.translationState.revision &&
       (sameUnit || futureAutomatic), sameUnit ? this.translationProjectId :
         futureAutomatic ? this.translationProjectForUnit(page.unit) : '',
       settings.targetLanguage, settings.sourceLanguage, settings.revision,
@@ -1449,7 +1471,7 @@ export struct KomaReaderLabPage {
     // fallback-only policies select visible assets and never warm future pages.
     // Keep disabled/default reading cheap and do not call a translation service
     // merely because it is configured (2026-10-26 user preload regression).
-    if (!this.translationSettings.configured() || (!this.translationAutoEnabled &&
+    if (!this.membership.hasProAccess() || !this.translationSettings.configured() || (!this.translationAutoEnabled &&
       this.translationRequestedPages.length === 0 && this.translationHiddenPages.length === 0)) {
       const enhancement = this.enhancementPreference()
       return enhancement.variant === 'enhanced'
@@ -1462,7 +1484,8 @@ export struct KomaReaderLabPage {
     return new ReaderVariantPolicy(this.enhancementPreference(), this.translationRevision,
       (index: number): ReaderVariantPreference => this.variantPreference(index),
       (index: number, preference: ReaderVariantPreference, result: 'changed' | 'unchanged' | 'unavailable' | 'stale'): void => {
-        if (preference.variant !== 'translated' || unit === null || this.translationUnit?.equals(unit) !== true ||
+        if (!this.membership.hasProAccess() || preference.variant !== 'translated' || unit === null ||
+          this.translationUnit?.equals(unit) !== true ||
           this.session?.snapshot().unit?.key.equals(unit) !== true ||
           this.translationSettings.revision !== settingsRevision || this.readerClosed || result === 'stale') return
         if (this.translationBusyPage === index) this.translationBusyPage = -1
@@ -1484,10 +1507,20 @@ export struct KomaReaderLabPage {
 
   private translationActions(): ReaderHostAction[] {
     if (!this.translationActionsAvailable || !this.request.preferencesReadWrite) return []
+    const allowed = this.membership.hasProAccess()
+    const badge = allowed ? undefined : new ReaderHostActionBadge('VIP',
+      $r('app.color.koma_membership_button_text'), $r('app.color.koma_membership_button_fill'))
     return [new ReaderHostAction('translate_page', AppStrings.get('reader_comic_translation_action'), true,
-      false, this.translationVisibleBusy),
-      new ReaderHostAction('translate_auto', AppStrings.get('reader_comic_translation_auto'), true, this.translationAutoEnabled),
+      false, allowed && this.translationVisibleBusy, '', badge),
+      new ReaderHostAction('translate_auto', AppStrings.get('reader_comic_translation_auto'), true,
+        allowed && this.translationAutoEnabled, false, '', badge),
       new ReaderHostAction('translate_original', AppStrings.get('reader_comic_translation_show_original'), this.translationOriginalAvailable)]
+  }
+
+  private admitTranslationAction(): boolean {
+    if (this.membership.hasProAccess()) return true
+    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('membership_pro_required') }))
+    return false
   }
 
   private translationTargetCurrent(source: ReaderUnitKey, navigation: number, index: number): boolean {
@@ -1535,7 +1568,7 @@ export struct KomaReaderLabPage {
   private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number): void {
     if (id === 'chapter_comments') { this.openChapterComments(source, navigation); return }
     if (!id.startsWith('translate_')) { this.hostActionDispatch.request(id, source, navigation, index); return }
-    if (!this.translationTargetCurrent(source, navigation, index)) return
+    if (!this.translationTargetCurrent(source, navigation, index) || !this.admitTranslationAction()) return
     if (id === 'translate_original') {
       if (!this.translationHiddenPages.includes(index)) this.translationHiddenPages = this.translationHiddenPages.concat([index])
       this.translationRequestedPages = this.translationRequestedPages.filter((value: number): boolean => value !== index)
@@ -1560,7 +1593,8 @@ export struct KomaReaderLabPage {
         message: AppStrings.get('reader_comic_translation_auto_confirm'),
         primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
         secondaryButton: { value: AppStrings.get('common_on'), action: (): void => {
-          if (!this.translationTargetCurrent(source, navigation, index) || this.translationSettings.revision !== revision) return
+          if (!this.translationTargetCurrent(source, navigation, index) || this.translationSettings.revision !== revision ||
+            !this.admitTranslationAction()) return
           this.translationAutoFailedPages = []
           this.translationHiddenPages = this.translationHiddenPages.filter((value: number): boolean => value !== index)
           if (this.translationFrame(index)?.asset.variant !== 'translated') this.translationBusyPage = index

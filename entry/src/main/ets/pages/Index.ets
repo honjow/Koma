@@ -3796,6 +3796,10 @@ struct Index {
   }
 
   private openSettingsPane(pane: SettingsPaneKey, rowKey?: string, fromHome: boolean = false, stack: NavPathStack = this.appPathStack): void {
+    if ((pane === 'translation' || pane === 'llm-sources') && !this.membership.hasProAccess()) {
+      this.showToast(AppStrings.get('membership_pro_required'))
+      return
+    }
     if (pane === 'backup' && rowKey === 'device-sync') {
       const param: DeviceSyncWebDavRouteParam = { chrome: new DeviceSyncWebDavChrome() }
       this.presentSettingsDestination(RouteName.DEVICE_SYNC, param, fromHome, param.chrome.scroller, stack)
@@ -7058,6 +7062,7 @@ struct Index {
       count?: number): void => {
       const label = AppStrings.get(key)
       items.push({ label: count === undefined ? label : label.replace('%s', `${count}`), isEnabled: enabled,
+        showVipBadge: command === MangaDetailTitleAction.ENHANCE_COVER && !this.membership.hasProAccess(),
         action: (): void => { if (chrome.visible) chrome.requestAction(command) } })
     }
     if (chrome.chapterPresentation.selectionMode) {

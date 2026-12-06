@@ -4,7 +4,7 @@ import { common } from '@kit.AbilityKit'
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
-import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { ReaderPreferences, DEFAULT_READER_PREFERENCES, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { AppStrings } from '../i18n/AppStrings'
@@ -36,6 +36,7 @@ export struct ReaderSuperResolutionModelsContent {
   private active: boolean = false
   private lifetime: number = 0
   @Local modelStates: ReaderSuperResolutionModelFileState[] = []
+  @Local private membership: MembershipService = appMembership
   @Computed
   get visibleModels(): ReaderSuperResolutionModelFileState[] {
     return this.modelStates.filter((state: ReaderSuperResolutionModelFileState): boolean =>
@@ -249,7 +250,8 @@ export struct ReaderSuperResolutionModelsContent {
   private ModelRow(state: ReaderSuperResolutionModelFileState) {
     ConciseListRow({
       title: this.modelTitle(state.definition.id),
-      showVipBadge: MEMBERSHIP_ENABLED && ReaderSuperResolutionModelService.requiresProInReader(state.definition.id),
+      showVipBadge: ReaderSuperResolutionModelService.requiresProInReader(state.definition.id) &&
+        !this.membership.hasProAccess(),
       subtitle: this.modelSubtitle(state),
       subtitleMaxLines: 6,
       showChevron: false,

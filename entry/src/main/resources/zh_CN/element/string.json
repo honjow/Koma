@@ -2949,6 +2949,7 @@
     {"name": "membership_benefit_cover_enhancement", "value": "封面增强"},
     {"name": "membership_benefit_auto_update", "value": "自动追更与新章下载"},
     {"name": "membership_benefit_private_libraries", "value": "连接多个私库"},
+    {"name": "membership_benefit_app_icons", "value": "更多应用图标"},
     {"name": "membership_pro_required", "value": "开通会员后可使用"},
     {"name": "membership_private_library_limit", "value": "免费版可连接一个私库，添加更多需开通会员"},
     {"name": "membership_login", "value": "华为账号登录"},

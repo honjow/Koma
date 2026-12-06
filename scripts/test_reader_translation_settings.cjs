@@ -123,6 +123,7 @@ test('model verification reads real files on a worker and still rejects missing,
       acceleratedModelFileName: '', acceleratedModelBytes: 0, installStrategy: 'direct', downloadBytes: () => bytes.length * 2 }
     const sr = moduleFrom('model/ReaderSuperResolutionModelService.ets', {
       '@kit.ArkTS': {}, '@kit.BasicServicesKit': {}, '@kit.CoreFileKit': {},
+      '../membership/MembershipService': { appMembership: { hasProAccess: () => true } },
       '../diagnostics/DiagnosticLogger': {}, './ReaderModelAssetDownload': {},
       './ReaderModelAssetValidation': validation, '../state/ReaderModeState': {},
       './ReaderSuperResolutionModelRegistry': { ReaderSuperResolutionModelRegistry: { find: () => definition },
@@ -369,7 +370,8 @@ test('enhancement without configured translation admits future-page processing a
   new Function('exports','ReaderVariantPolicy',ts.transpileModule(`export class Host {${method}}`,
     {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(exports,policyExports.ReaderVariantPolicy)
   const host=new exports.Host()
-  Object.assign(host,{translationSettings:{configured:()=>false},enhancementPreference:()=>new Preference('enhanced','model-v1')})
+  Object.assign(host,{membership:{hasProAccess:()=>true},
+    translationSettings:{configured:()=>false},enhancementPreference:()=>new Preference('enhanced','model-v1')})
   const enabled=host.translationPolicy()
   assert.equal(enabled.supportsProcessing(),true)
   const future=enabled.processingPreference({sourceIndex:4,copy(){return this}},false)

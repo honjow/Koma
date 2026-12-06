@@ -6,6 +6,7 @@ import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
+import { ComicTranslationRuntimeService } from './ComicTranslationRuntimeService'
 import {
   ComicGlossaryTerm,
   ComicGlossaryTermProvenance,
@@ -138,6 +139,7 @@ export class ComicTranslationLiveEvaluationService {
   }
 
   static async run(context: common.UIAbilityContext): Promise<ComicTranslationLiveEvaluationReport> {
+    ComicTranslationRuntimeService.requireAccess()
     if (ComicTranslationLiveEvaluationService.running) {
       throw new Error('Comic provider evaluation is already running')
     }
@@ -180,6 +182,7 @@ export class ComicTranslationLiveEvaluationService {
             tempPath,
             previous,
           )
+          ComicTranslationRuntimeService.requireAccess()
           const result: ComicPageAnalysisResult = await analyzer.analyze(request)
           const reference: ComicTranslationReferencePage =
             ComicTranslationLiveEvaluationService.reference(manifest, rawPage)

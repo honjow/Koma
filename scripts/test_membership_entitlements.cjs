@@ -70,6 +70,62 @@ test('public builds grant Pro capabilities without opening a session', async () 
   assert.deepEqual(calls, { assets: 0, requests: 0 })
 })
 
+test('the translation runtime admits public builds and active members before looking at a page', async () => {
+  for (const enabled of [false, true]) {
+    const { appMembership, advance } = membership(enabled)
+    const runtime = load('readerTranslation/services/ComicTranslationRuntimeService', {
+      '../../membership/MembershipService': { appMembership },
+      '../KomaTranslationSettings': { KomaTranslationSettings: {
+        assertRevision() { throw new Error('reached the existing translation pipeline') },
+      } },
+    }).ComicTranslationRuntimeService
+    if (enabled) {
+      await assert.rejects(runtime.runReaderPage({}, {}), /membership_pro_required/)
+      await appMembership.start({})
+    }
+    await assert.rejects(runtime.runReaderPage({}, {}), /reached the existing translation pipeline/)
+    if (enabled) {
+      advance(2001)
+      await assert.rejects(runtime.runReaderPage({}, {}), /membership_pro_required/)
+    }
+  }
+})
+
+test('launcher icon choices keep the existing icon and gate only switches to paid styles', async () => {
+  for (const enabled of [true, false]) {
+    const { appMembership } = membership(enabled)
+    let systemName = 'plum', state
+    const writes = []
+    const { APP_ICON_OPTIONS, AppIconSettings } = load('model/AppIconSettings', {
+      '../membership/MembershipBuild': { MEMBERSHIP_ENABLED: enabled },
+      '../membership/MembershipService': { appMembership },
+      '@kit.BasicServicesKit': { deviceInfo: { apiAvailable: () => true } },
+      '@kit.ArkUI': { AppStorageV2: { connect: (_type, _key, factory) => state ??= factory() } },
+      '@kit.AbilityKit': { bundleManager: {
+        async getAlternateIcons() {
+          return ['plum', 'lake', 'night'].map(iconName => ({ iconName, enabled: systemName === iconName }))
+        },
+        async setAlternateIcon(name) { writes.push(name); systemName = name },
+      } },
+    }, { $r: name => name })
+    assert.deepEqual(APP_ICON_OPTIONS.slice(0, 2).map(option => option.name), ['', 'night'])
+    await AppIconSettings.refresh()
+    assert.equal(state.activeName, 'plum')
+    if (enabled) {
+      await assert.rejects(AppIconSettings.select('lake'), /membership_pro_required/)
+      assert.deepEqual(writes, [])
+      assert.equal(state.activeName, 'plum')
+    }
+    await AppIconSettings.select('night')
+    assert.equal(state.activeName, 'night')
+    await AppIconSettings.select('')
+    assert.equal(state.activeName, '')
+    if (enabled) await appMembership.start({})
+    await AppIconSettings.select('lake')
+    assert.deepEqual(writes, ['night', '', 'lake'])
+  }
+})
+
 test('a cold continuation check can await an account restore already in flight', async () => {
   const { appMembership, calls } = membership(true)
   const startup = appMembership.start({})

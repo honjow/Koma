@@ -2,6 +2,8 @@ import { bundleManager } from '@kit.AbilityKit'
 import { AppStorageV2 } from '@kit.ArkUI'
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
+import { appMembership } from '../membership/MembershipService'
 
 export interface AppIconOption {
   name: string
@@ -14,6 +16,8 @@ export interface AppIconOption {
 export const APP_ICON_OPTIONS: AppIconOption[] = [
   { name: '', labelKey: 'settings_app_icon_default',
     foreground: $r('app.media.app_icon_emerald_solid_foreground'), background: $r('app.media.app_icon_emerald_solid_background') },
+  { name: 'night', labelKey: 'settings_app_icon_night',
+    foreground: $r('app.media.app_icon_night_foreground'), background: $r('app.media.app_icon_night_background') },
   { name: 'lake', labelKey: 'settings_app_icon_lake',
     foreground: $r('app.media.app_icon_lake_foreground'), background: $r('app.media.app_icon_lake_background') },
   { name: 'plum', labelKey: 'settings_app_icon_plum',
@@ -22,8 +26,6 @@ export const APP_ICON_OPTIONS: AppIconOption[] = [
     foreground: $r('app.media.app_icon_cinnabar_foreground'), background: $r('app.media.app_icon_cinnabar_background') },
   { name: 'paper', labelKey: 'settings_app_icon_paper',
     foreground: $r('app.media.app_icon_paper_foreground'), background: $r('app.media.app_icon_paper_background') },
-  { name: 'night', labelKey: 'settings_app_icon_night',
-    foreground: $r('app.media.app_icon_night_foreground'), background: $r('app.media.app_icon_night_background') },
   { name: 'naiwa', labelKey: 'settings_app_icon_naiwa',
     foreground: $r('app.media.app_icon_naiwa_foreground'), background: $r('app.media.app_icon_naiwa_background') },
   { name: 'naiwa_emerald', labelKey: 'settings_app_icon_naiwa_emerald',
@@ -51,6 +53,10 @@ export class AppIconSettings {
 
   static supported(): boolean {
     return deviceInfo.apiAvailable('26.0.0')
+  }
+
+  static requiresPro(name: string): boolean {
+    return MEMBERSHIP_ENABLED && name !== '' && name !== 'night'
   }
 
   // The system owns persistence. The settings row and grid share its last confirmed state.
@@ -86,10 +92,15 @@ export class AppIconSettings {
     try {
       await AppIconSettings.refreshRequest
       if (name === state.activeName || (name.length > 0 && !state.availableNames.includes(name))) return
+      // Gate an explicit switch. The system's already-selected icon remains
+      // valid when a subscription ends.
+      if (AppIconSettings.requiresPro(name) && !appMembership.hasProAccess()) throw new Error('membership_pro_required')
       await bundleManager.setAlternateIcon(name)
       state.activeName = name
     } catch (error) {
-      DiagnosticLogger.warn('app_icon', 'switch_failed', 'code=' + (error as BusinessError).code)
+      if ((error as Error).message !== 'membership_pro_required') {
+        DiagnosticLogger.warn('app_icon', 'switch_failed', 'code=' + (error as BusinessError).code)
+      }
       throw error as Error
     } finally {
       state.changing = false

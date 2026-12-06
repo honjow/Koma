@@ -10384,6 +10384,7 @@
     {"name": "membership_benefit_cover_enhancement", "value": "表紙の画質向上"},
     {"name": "membership_benefit_auto_update", "value": "更新の自動確認と新着話の自動ダウンロード"},
     {"name": "membership_benefit_private_libraries", "value": "複数のプライベートライブラリに接続"},
+    {"name": "membership_benefit_app_icons", "value": "追加のアプリアイコン"},
     {"name": "membership_pro_required", "value": "会員になると利用できます"},
     {"name": "membership_private_library_limit", "value": "無料版はプライベートライブラリを1件接続でき、複数の接続には会員登録が必要です"},
     {"name": "membership_login", "value": "HUAWEI IDでログイン"},

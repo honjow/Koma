@@ -145,7 +145,9 @@ export struct ReaderImageSettingsContent {
         .fontWeight(FontWeight.Medium)
         .fontColor($r('sys.color.font_primary'))
         .flexShrink(1)
-      KomaVipBadge()
+      if (!this.membership.hasProAccess()) {
+        KomaVipBadge()
+      }
       if (this.displayedModel() === model) {
         Blank()
         SymbolGlyph($r('sys.symbol.checkmark'))

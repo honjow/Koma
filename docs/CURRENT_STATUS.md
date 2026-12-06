@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-06T01:45:01+08:00",
+  "updatedAt": "2026-12-06T20:15:00+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,31 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "MEMBERSHIP_TRANSLATION_ICONS_AND_BADGES",
+      "number": 451,
+      "title": "漫画翻译与应用图标会员权益，统一菜单 VIP 标识",
+      "kind": "pending_verification",
+      "owner": "Koma 会员与阅读器",
+      "reportedAt": null,
+      "reportedDate": "2026-12-06",
+      "reportedAtSource": "本对话用户要求漫画翻译纳入会员，商业版免费图标为默认和夜读，已开通会员隐藏功能徽标，作品封面增强与阅读器翻译均显示金色徽标。",
+      "status": "237 已核对商业版和 GitHub 版的入口及徽标，真实会员账号待复核",
+      "result": "漫画翻译的设置、当前页、自动和试译统一检查商业版权益并保留用户配置与缓存。默认和夜读排在应用图标前两项，未开通会员时可切换这两款，已有选中图标保留到用户主动更换。237 已实测两个翻译动作与封面增强的金色标识和开通提示、夜读切换及锁定款保留原系统图标。GitHub 版继续开放全部权益，237 已打开封面增强半模态并复核两个菜单的无徽标外观。共享阅读器变更已推送至 reader-kit main，Koma 依赖已同步。",
+      "remaining": "真实已购买会员的账号未在设备上验证。权益恢复与失效由执行测试覆盖。",
+      "relatedItems": ["NEXTE_READER_FEATURE_MIGRATION", "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS"],
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation/01-commercial-settings/commercial-settings-vip-toast.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/02-guest-icon-switch/night-selected.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/27-aligned-commercial/cover-vip-final.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/27-aligned-commercial/reader-vip-aligned-final.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/15-reader-toast-and-browse/reader-auto-vip-toast.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/28-public-menus-and-restore/public-cover-sheet.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/29-public-reader-confirmed/public-reader-without-vip.png"
+      ],
+      "registeredAt": "2026-12-06T20:03:00+08:00",
+      "updatedAt": "2026-12-06T20:15:00+08:00"
+    },
     {
       "id": "LOCAL_WORK_METADATA_DIALOG",
       "number": 450,
@@ -16407,6 +16432,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "membership-menu-badges-20261206",
+      "at": "2026-12-06T20:01:00+08:00",
+      "itemId": "MEMBERSHIP_TRANSLATION_ICONS_AND_BADGES",
+      "kind": "verification",
+      "title": "237 实测作品封面增强与阅读器翻译的金色 VIP 徽标",
+      "detail": "商业版非会员从作品菜单点封面图像增强显示开通提示。续读同一章第 7/51 页，在阅读器菜单分别点翻译当前页和自动翻译，均显示开通提示并停留在原页。共享菜单徽标与缩进修正已推送至 reader-kit main，Koma 已拉取 1b6ff536。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/14-commercial-vip-actions",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation-and-icons/15-reader-toast-and-browse"
+      ]
+    },
     {
       "id": "settings-search-download-title-20261206",
       "at": "2026-12-06T19:21:00+08:00",

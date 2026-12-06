@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
+import { appMembership } from '../membership/MembershipService'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
@@ -198,6 +199,10 @@ export struct KomaTranslationSettingsContent {
 
   private openEvaluation(): void {
     if (this.evaluationRunning || !this.ready || this.saving) return
+    if (!appMembership.hasProAccess()) {
+      this.toast('membership_pro_required')
+      return
+    }
     if (this.draft.route === 'torii_whole_page' && this.toriiEvaluationReport.passed()) {
       this.evaluationShown = true
       return
@@ -210,6 +215,10 @@ export struct KomaTranslationSettingsContent {
   }
 
   private async runEvaluation(): Promise<void> {
+    if (!appMembership.hasProAccess()) {
+      this.toast('membership_pro_required')
+      return
+    }
     const lifetime = this.lifetime
     this.evaluationRunning = true
     this.saving = true
@@ -231,7 +240,9 @@ export struct KomaTranslationSettingsContent {
         this.toast(report.passed() ? 'comic_translation_live_evaluation_passed' : 'comic_translation_live_evaluation_not_passed')
       }
     } catch (_error) {
-      if (this.active && lifetime === this.lifetime) this.toast('comic_translation_live_evaluation_not_passed')
+      if (this.active && lifetime === this.lifetime) {
+        this.toast(appMembership.hasProAccess() ? 'comic_translation_live_evaluation_not_passed' : 'membership_pro_required')
+      }
     } finally {
       if (this.active && lifetime === this.lifetime) { this.evaluationRunning = false; this.saving = false }
     }

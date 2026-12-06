@@ -1,4 +1,5 @@
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
+import { appMembership } from '../../membership/MembershipService'
 import { DefaultMangaTranslatorUiSidecarTransport } from './MangaTranslatorUiSidecarBackend'
 import { DefaultMangaTranslatorUiSidecarSessionProvider } from './MangaTranslatorUiSidecarSessionService'
 import { DefaultToriiWholePageTransport } from './ToriiWholePageRenderBackend'
@@ -120,12 +121,19 @@ export class ComicTranslationRuntimeService {
     new Map<string, ComicWholePageTranslationOrchestrator>()
   private static toriiContextStore: ToriiWholePageContextStore | null = null
 
+  // Shared by the reader and trial translation. Check again after loading a
+  // provider so delayed work cannot start after the account loses access.
+  static requireAccess(): void {
+    if (!appMembership.hasProAccess()) throw new Error('membership_pro_required')
+  }
+
   static async runReaderPage(
     context: common.UIAbilityContext,
     input: ComicTranslationReaderPageInput,
     forceRefresh: boolean = false,
     expectedRevision: number = -1,
   ): Promise<ComicVisualTranslationRunResult> {
+    ComicTranslationRuntimeService.requireAccess()
     KomaTranslationSettings.assertRevision(expectedRevision)
     ComicTranslationRuntimeService.validateInput(input)
     const metadata: ComicTranslationReaderFileMetadata =
@@ -211,6 +219,7 @@ export class ComicTranslationRuntimeService {
     request.requestedRegionRevision = regionRevision
     request.requestedDocumentRevision = 1
     request.requestedTranslationRevision = 1
+    ComicTranslationRuntimeService.requireAccess()
     return orchestrator.run(request, forceRefresh)
   }
 
@@ -294,6 +303,7 @@ export class ComicTranslationRuntimeService {
         context,
         backend,
       )
+    ComicTranslationRuntimeService.requireAccess()
     return orchestrator.run(request, forceRefresh)
   }
 

@@ -1,7 +1,9 @@
 import { AppStrings } from '../i18n/AppStrings'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { APP_ICON_OPTIONS, AppIconOption, AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
 import { komaModalCardSurface, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { KomaVipBadge } from './ui/ConciseListRow'
 
 const APP_ICON_PREVIEW_SIZE: number = 76
 const APP_ICON_CORNER_RATIO: number = 0.24
@@ -31,6 +33,7 @@ export struct AppIconPreview {
 struct AppIconTile {
   @Require @Param option: AppIconOption
   @Param checked: boolean = false
+  @Param showVipBadge: boolean = false
 
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
@@ -48,6 +51,16 @@ struct AppIconTile {
       .width('100%')
       .padding({ top: APP_ICON_SELECTION_MARK_TOP, left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS,
         bottom: ThemeConstants.SPACE_MD })
+
+      if (this.showVipBadge) {
+        Row() {
+          KomaVipBadge()
+        }
+        .width('100%')
+        .padding({ top: ThemeConstants.SPACE_SM, left: ThemeConstants.SPACE_SM })
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+      }
 
       // One hit target controls the choice. The native checkbox mirrors the system's confirmed state.
       Checkbox({ name: this.option.name || 'default' })
@@ -69,6 +82,7 @@ struct AppIconTile {
 export struct AppIconPicker {
   @Param inModal: boolean = false
   @Local private iconState: AppIconState = connectAppIconState()
+  @Local private membership: MembershipService = appMembership
 
   aboutToAppear(): void {
     void AppIconSettings.refresh()
@@ -77,10 +91,16 @@ export struct AppIconPicker {
   private async select(name: string): Promise<void> {
     try {
       await AppIconSettings.select(name)
-    } catch (_error) {
+    } catch (error) {
+      const key = (error as Error).message === 'membership_pro_required'
+        ? 'membership_pro_required' : 'settings_app_icon_switch_failed'
       this.getUIContext().getPromptAction()
-        .showToast(komaToastOptions({ message: AppStrings.get('settings_app_icon_switch_failed') }))
+        .showToast(komaToastOptions({ message: AppStrings.get(key) }))
     }
+  }
+
+  private showsVipBadge(name: string): boolean {
+    return AppIconSettings.requiresPro(name) && !this.membership.hasProAccess()
   }
 
   build() {
@@ -96,6 +116,7 @@ export struct AppIconPicker {
               AppIconTile({
                 option,
                 checked: option.name === this.iconState.activeName,
+                showVipBadge: this.showsVipBadge(option.name),
               })
             }
             .backgroundColor(option.name === this.iconState.activeName ? ThemeConstants.SOFT_TINT :
@@ -105,7 +126,7 @@ export struct AppIconPicker {
               Color.Transparent, radius: ThemeConstants.LIST_ROW_RADIUS })
             .focusable(true)
             .accessibilityGroup(true)
-            .accessibilityText(AppStrings.get(option.labelKey))
+            .accessibilityText(AppStrings.get(option.labelKey) + (this.showsVipBadge(option.name) ? ' VIP' : ''))
             .accessibilityRole(AccessibilityRoleType.CHECKBOX)
             .accessibilityChecked(option.name === this.iconState.activeName)
             .id('launcher-icon-' + (option.name || 'default'))

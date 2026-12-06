@@ -105,6 +105,7 @@ export class ToriiWholePageLiveEvaluationService {
   static async run(
     context: common.UIAbilityContext,
   ): Promise<ToriiWholePageLiveEvaluationReport> {
+    ComicTranslationRuntimeService.requireAccess()
     if (ToriiWholePageLiveEvaluationService.running) {
       throw new Error('Torii whole-page evaluation is already running')
     }

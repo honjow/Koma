@@ -2949,6 +2949,7 @@
     {"name": "membership_benefit_cover_enhancement", "value": "Cover enhancement"},
     {"name": "membership_benefit_auto_update", "value": "Scheduled update checks and new chapter auto-download"},
     {"name": "membership_benefit_private_libraries", "value": "Connect more than one private library"},
+    {"name": "membership_benefit_app_icons", "value": "More app icons"},
     {"name": "membership_pro_required", "value": "Available with membership"},
     {"name": "membership_private_library_limit", "value": "The free version allows one private library connection, and adding more requires membership"},
     {"name": "membership_login", "value": "Sign in with HUAWEI ID"},

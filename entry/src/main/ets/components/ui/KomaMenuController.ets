@@ -3,6 +3,7 @@ import { connectLayoutSafeArea } from '../../state/LayoutSafeAreaState'
 import { komaMenuOptions } from '../../theme/KomaPopupOptions'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { usesWideTwoColumnLayout } from './WideTwoColumn'
+import { KomaVipBadge } from './ConciseListRow'
 
 // Custom title-bar overflow keeps the system's four-dot affordance. Row-level
 // actions retain their existing icons; menu content and anchoring are unchanged.
@@ -15,6 +16,7 @@ export interface KomaMenuAction {
   icon?: Resource
   selected?: boolean
   isEnabled?: boolean
+  showVipBadge?: boolean
   children?: KomaMenuAction[]
   childGroups?: KomaMenuGroup[]
   action: () => void
@@ -38,11 +40,23 @@ class KomaMenuAfterLayout extends FrameCallback {
   onIdle(_timeLeftInNano: number): void { this.open() }
 }
 
-// Delayed submenu callbacks need a component-owned builder context. Flat
-// existing menus retain their original builder and lifecycle below.
+// Delayed submenu and custom row callbacks need a component-owned builder context.
+// Flat text menus retain their original builder and lifecycle below.
 @ComponentV2
 struct KomaNestedMenu {
   @Param groups: KomaMenuGroup[] = []
+
+  @Builder
+  private VipMenuLabel(label: string) {
+    Row({ space: ThemeConstants.SPACE_XS }) {
+      Text(label)
+        .fontSize($r('sys.float.Body_L'))
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('sys.color.font_primary'))
+        .flexShrink(1)
+      KomaVipBadge()
+    }.constraintSize({ minHeight: 48 }).padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+  }
 
   @Builder
   private Choice(child: KomaMenuAction) {
@@ -72,6 +86,8 @@ struct KomaNestedMenu {
     if (item.children !== undefined || item.childGroups !== undefined) {
       MenuItem({ content: item.label, builder: () => { this.Choices(item) } })
         .enabled(item.isEnabled ?? true)
+    } else if (item.showVipBadge === true) {
+      MenuItem(() => { this.VipMenuLabel(item.label) }).enabled(item.isEnabled ?? true).onClick(item.action)
     } else {
       MenuItem({ content: item.label, startIcon: item.icon }).selected(item.selected ?? false)
         .selectIcon(item.selected !== undefined).enabled(item.isEnabled ?? true).onClick(item.action)
@@ -97,7 +113,8 @@ struct KomaNestedMenu {
 
 @Builder
 function KomaMenuContent(params: KomaMenuParams) {
-  if (hasSubmenu(params.groups)) {
+  if (hasSubmenu(params.groups) || params.groups.some((group: KomaMenuGroup): boolean =>
+    group.items.some((item: KomaMenuAction): boolean => item.showVipBadge === true))) {
     KomaNestedMenu({ groups: params.groups })
   } else {
     Menu() {
