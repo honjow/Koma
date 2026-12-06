@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-06T20:15:00+08:00",
+  "updatedAt": "2026-12-06T23:11:44+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,29 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "HUAWEI_MEMBERSHIP_LOGIN_DIALOG",
+      "number": 453,
+      "title": "商业版华为账号登录 Dialog",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 会员账号",
+      "reportedAt": null,
+      "reportedDate": "2026-12-06",
+      "reportedAtSource": "用户要求点击未登录卡片打开登录 Dialog，卡片使用实色圆底白色头像，Dialog 使用常规尺寸按钮和当前已选应用图标。",
+      "status": "237 已实测卡片、登录 Dialog 和华为登录",
+      "result": "未登录卡片展示白色实心头像，Dialog 登录按钮宽 220 vp、高 40 vp。237 已选中的米纸图标同样显示在 Dialog 中。两种构建通过，公开候选设置页没有账号入口，开发签名商业候选经华为授权登录和退出均成功。",
+      "boundaries": [
+        "登录验收使用当前开发签名商业候选和本机临时服务。"
+      ],
+      "updatedAt": "2026-12-06T23:11:44+08:00",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/05-real-account-request/login-dialog.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/03-current-design/app-icon-settings.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/06-account-and-restore/final-signed-out.json"
+      ]
+    },
     {
       "id": "SOURCE_MANAGER_SHEET_DRAG_DISMISS_BOUNCE",
       "number": 452,
@@ -16456,6 +16479,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "huawei-membership-login-dialog-verified",
+      "at": "2026-12-06T23:11:44+08:00",
+      "itemId": "HUAWEI_MEMBERSHIP_LOGIN_DIALOG",
+      "kind": "verified",
+      "title": "237 复核登录 Dialog、当前图标和退出",
+      "detail": "核对整页实拍和按钮尺寸，保留已选米纸。确认华为授权后 Dialog 自动关闭，账号卡显示已登录。退出测试会话后读回未登录卡片，移除本轮转发，恢复原屏幕超时和息屏并释租。",
+      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/05-real-account-request/login-dialog.png"
+    },
     {
       "id": "source-manager-sheet-drag-197-20261206",
       "at": "2026-12-06T22:54:00+08:00",

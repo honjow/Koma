@@ -1,10 +1,13 @@
 import { common } from '@kit.AbilityKit'
+import { CustomContentDialogV2, LengthMetrics } from '@kit.ArkUI'
 import { iap } from '@kit.IAPKit'
 import { AppStrings } from '../i18n/AppStrings'
+import { AppIconPreview } from '../components/AppIconPicker'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
-import { komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { AppIconOption } from '../model/AppIconSettings'
+import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipAccount, MembershipService } from './MembershipService'
 import { PRO_BENEFIT_KEYS } from './MembershipAccess'
@@ -32,6 +35,7 @@ struct MembershipIdentity {
   @Param title: string = ''
   @Param subtitle: string = ''
   @Param avatar: string = ''
+  @Param signedOut: boolean = false
 
   build() {
     Row({ space: ThemeConstants.SPACE_MD }) {
@@ -40,12 +44,16 @@ struct MembershipIdentity {
           .objectFit(ImageFit.Cover).flexShrink(0)
       } else {
         Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.person')).fontSize(23).fontColor([ThemeConstants.BRAND_PRIMARY])
+          if (this.signedOut) {
+            SymbolGlyph($r('sys.symbol.person_fill')).fontSize(26).fontColor([Color.White])
+          } else {
+            SymbolGlyph($r('sys.symbol.person')).fontSize(23).fontColor([ThemeConstants.BRAND_PRIMARY])
+          }
         }
         .width(46)
         .height(46)
         .borderRadius(ThemeConstants.RADIUS_ROUND)
-        .backgroundColor(ThemeConstants.SOFT_TINT)
+        .backgroundColor(this.signedOut ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.SOFT_TINT)
         .flexShrink(0)
       }
       Column({ space: ThemeConstants.SPACE_XS }) {
@@ -77,13 +85,112 @@ function accountName(account: MembershipAccount): string {
 @ComponentV2
 export struct MembershipAccountCard {
   @Param service: MembershipService = appMembership
-  @Event onLogin: () => void = () => {}
+  @Require @Param appIcon: AppIconOption
   @Event onAccount: () => void = () => {}
   @Event onMembership: () => void = () => {}
+  private loginDialogOpen: boolean = false
+  private loginDialogId: number = -1
 
   private loginStatus(): string {
     if (this.service.busy) return AppStrings.get('membership_loading')
     return this.service.accountMessage.length > 0 ? AppStrings.get(this.service.accountMessage) : ''
+  }
+
+  aboutToDisappear(): void {
+    this.loginDialogOpen = false
+    this.closeLoginDialog()
+  }
+
+  private openLoginDialog(): void {
+    if (this.loginDialogOpen) return
+    this.loginDialogOpen = true
+    const prompt = this.getUIContext().getPromptAction()
+    void prompt.openCustomDialog({
+      systemMaterial: komaDialogMaterial(),
+      alignment: DialogAlignment.Center,
+      autoCancel: true,
+      builder: (): void => { this.LoginDialog() },
+      onDidDisappear: (): void => {
+        this.loginDialogId = -1
+        this.loginDialogOpen = false
+      },
+    }).then((id: number): void => {
+      if (this.loginDialogOpen) this.loginDialogId = id
+      else prompt.closeCustomDialog(id)
+    }).catch((): void => {
+      if (!this.loginDialogOpen) return
+      this.loginDialogOpen = false
+      prompt.showToast(komaToastOptions({ message: AppStrings.get('membership_login_failed') }))
+    })
+  }
+
+  private closeLoginDialog(): void {
+    if (this.loginDialogId < 0) return
+    const id = this.loginDialogId
+    this.loginDialogId = -1
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (_) {
+      // A system dismissal can remove the dialog before the login callback returns.
+    }
+  }
+
+  private async signIn(): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    await this.service.login(context)
+    if (this.service.account !== undefined) this.closeLoginDialog()
+  }
+
+  @Builder
+  private LoginDialog() {
+    CustomContentDialogV2({
+      contentAreaPadding: {
+        top: LengthMetrics.vp(ThemeConstants.SPACE_XL),
+        bottom: LengthMetrics.vp(ThemeConstants.SPACE_XL),
+        start: LengthMetrics.vp(ThemeConstants.SPACE_XL),
+        end: LengthMetrics.vp(ThemeConstants.SPACE_XL),
+      },
+      contentBuilder: (): void => { this.LoginDialogContent() },
+    })
+  }
+
+  @Builder
+  private LoginDialogContent() {
+    Column({ space: ThemeConstants.SPACE_XL }) {
+      Column({ space: ThemeConstants.SPACE_SM }) {
+        AppIconPreview({ option: this.appIcon, iconSize: 64 })
+        Text($r('app.string.app_name'))
+          .fontSize(ThemeConstants.FONT_SIZE_HEADING)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('sys.color.font_primary'))
+      }
+      Column({ space: ThemeConstants.SPACE_SM }) {
+        if (this.loginStatus().length > 0) {
+          Text(this.loginStatus())
+            .fontSize(ThemeConstants.FONT_SIZE_BODY)
+            .fontColor($r('sys.color.font_secondary'))
+            .textAlign(TextAlign.Center)
+        }
+        // Account Kit's documented custom text button keeps the existing nonce-bound
+        // authorization request, which LoginWithHuaweiIDButton cannot configure.
+        Button({ type: ButtonType.Capsule }) {
+          Text(AppStrings.get('membership_login'))
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .textAlign(TextAlign.Center)
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: 220, minHeight: ThemeConstants.BUTTON_HEIGHT })
+        .padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
+          top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+        .backgroundColor('#CF0A2C')
+        .enabled(!this.service.busy)
+        .onClick(() => { void this.signIn() })
+      }
+      .width('100%')
+    }
+    .width('100%')
   }
 
   build() {
@@ -132,6 +239,7 @@ export struct MembershipAccountCard {
           MembershipIdentity({
             title: AppStrings.get('membership_login'),
             subtitle: this.loginStatus(),
+            signedOut: true,
           })
         }
         .width('100%')
@@ -139,7 +247,7 @@ export struct MembershipAccountCard {
         .borderRadius(ThemeConstants.GROUPED_LIST_INNER_RADIUS)
         .backgroundColor(Color.Transparent)
         .enabled(!this.service.busy)
-        .onClick(() => { this.onLogin() })
+        .onClick(() => { this.openLoginDialog() })
       }
     }
   }

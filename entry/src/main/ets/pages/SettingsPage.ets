@@ -20,7 +20,7 @@ import { AppearanceState, connectAppearanceState, isCustomAppearanceAccentColor,
 import { BOTTOM_BAR_DISPLAY_LABELS, BOTTOM_BAR_DISPLAY_OPTIONS, BottomBarDisplayMode } from '../model/BottomBarDisplayMode'
 import { AppColorPicker } from '../components/AppColorPicker'
 import { AppIconPicker, AppIconPreview } from '../components/AppIconPicker'
-import { AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
+import { APP_ICON_OPTIONS, AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
@@ -3707,7 +3707,10 @@ export struct SettingsPage {
   }
 
   aboutToAppear(): void {
-    if (MEMBERSHIP_ENABLED && this.pane === 'root') void appMembership.start(this.context())
+    if (MEMBERSHIP_ENABLED && this.pane === 'root') {
+      void AppIconSettings.refresh()
+      void appMembership.start(this.context())
+    }
     this.modalGroupedCards = this.inModal
     this.loadPanePreferences()
     void supportsReaderSmartKeyNavigation().then((available: boolean): void => {
@@ -3740,7 +3743,7 @@ export struct SettingsPage {
             if (MEMBERSHIP_ENABLED && !this.isSettingsSearchActive()) {
               ListItem() {
                 MembershipAccountCard({
-                  onLogin: () => { void appMembership.login(this.context()) },
+                  appIcon: this.appIconState.activeOption() ?? APP_ICON_OPTIONS[0],
                   onAccount: () => { this.onOpenMembershipAccount() },
                   onMembership: () => {
                     this.membershipCenterShown = true
