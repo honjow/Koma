@@ -86,6 +86,30 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "MEMBERSHIP_CARD_IDENTITY_TRANSITION",
+      "number": 455,
+      "title": "更多页会员卡登录与退出过渡",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 会员账号",
+      "reportedAt": null,
+      "reportedDate": "2026-12-07",
+      "reportedAtSource": "会员卡在登录及退出时存在尺寸、文案和头像跳变，用户要求复用同一张卡片并保留居中的单行未登录布局。",
+      "status": "237 实测登录展开、会员中心、退出后恢复单行和原头像",
+      "result": "同一卡片由 ArkUI 布局动画同时更新高度和后续设置行。头像和文字在卡片原位置切换，未登录无副标题占位，退出直接移除照片层。原版录像中外观图标从 y=1328 一帧移至 y=1472，修复包录到 18 个不同的中间位置。最终截图核对红底白色头像、标题位置及下方设置行。会员中心仍可打开，账号页退出后返回更多。",
+      "boundaries": [
+        "已核对 237 展开屏竖屏的会员卡路径。此项验证不代表全 App 的转场审计。"
+      ],
+      "updatedAt": "2026-12-07T00:48:24+08:00",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-card-motion/baseline/login-transition.mp4",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-card-motion/reuse/login-transition.mp4",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-card-motion/reuse-exit/login-transition.mp4",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-card-motion/reuse-exit/signed-out.png"
+      ]
+    },
+    {
       "id": "HUAWEI_MEMBERSHIP_ON_DEVICE",
       "number": 454,
       "title": "华为登录与会员改为端侧接入",
