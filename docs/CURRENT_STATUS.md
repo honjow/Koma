@@ -86,6 +86,28 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "SOURCE_MANAGER_SHEET_DRAG_DISMISS_BOUNCE",
+      "number": 452,
+      "title": "书源管理半模态拖到底松手后跳回再关闭",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 界面",
+      "reportedAt": null,
+      "reportedDate": "2026-12-06",
+      "reportedAtSource": "用户报告书源管理半模态拖到底松手时瞬间恢复原位再消失，原始时刻未核实。",
+      "status": "197 已对照验证书源详情的拖出动效和关联入口",
+      "result": "上次 103 原片已出现相同回跳，旧验收只断言最后回到列表。公共容器注册关闭判断时漏掉了 ArkUI 的默认回弹。普通半模态选项现在禁止单独接管关闭和回弹，受控半模态共用一个关闭入口。允许关闭的下拉从松手位置直接退场，拒绝关闭时才回弹。197 原包《再漫画》三次下拉均回跳，1.7.5 签名候选同手势三次无回跳。已核对可安装详情、书源设置、筛选和健康检查子页返回，以及作品追踪下拉和宽屏设置叉号关闭、重开与系统返回。",
+      "remaining": "未在真机主动制造批量操作失败。拒绝关闭时的回弹和重复回调由公共生命周期用例验证。其他 App 不在本次验收范围。",
+      "relatedItems": ["SOURCE_HEALTH_CHECK", "MANGA_NOTES_DOUBLE_SHEET_DISMISS_20261113"],
+      "evidence": [
+        ".hvigor/outputs/source-health-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-health/238-managed-sheet-drag-motion/238-managed-sheet-drag-motion_075431.mp4",
+        ".hvigor/outputs/sheet-close-20261206/source-sheet-before-after-half-speed.gif",
+        ".hvigor/outputs/sheet-close-20261206/baseline-drag-position.json",
+        ".hvigor/outputs/sheet-close-20261206/candidate-drag-position.json"
+      ]
+    },
+    {
       "id": "MEMBERSHIP_TRANSLATION_ICONS_AND_BADGES",
       "number": 451,
       "title": "漫画翻译与应用图标会员权益，统一菜单 VIP 标识",
@@ -16434,6 +16456,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-manager-sheet-drag-197-20261206",
+      "at": "2026-12-06T22:54:00+08:00",
+      "itemId": "SOURCE_MANAGER_SHEET_DRAG_DISMISS_BOUNCE",
+      "kind": "validation",
+      "title": "197 原包三次回跳，修复包从松手位置直接退出",
+      "detail": "原包一次下拉中，书源标题的纵向位置从 2548 像素跳到 1164 像素后再次下移。候选同场景三个样本逐帧核对，均没有回跳，同名书源能重新打开。另核对可安装详情和作品追踪的连续录像，书源设置、筛选、子页返回及宽屏设置的最终状态。公共生命周期回归测试覆盖拒绝时回弹、重复关闭及旧回调。",
+      "evidence": [
+        ".hvigor/outputs/sheet-close-20261206/source-sheet-before-after-half-speed.gif",
+        ".hvigor/outputs/sheet-close-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline/source-drag-close/koma-source-drag-close.mp4",
+        ".hvigor/outputs/sheet-close-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate/source-drag-close/koma-source-drag-close.mp4",
+        ".hvigor/outputs/sheet-close-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate/tracking-drag-close/koma-tracking-drag-close.mp4"
+      ]
+    },
     {
       "id": "detail-menu-retained-during-silent-refresh-20261206",
       "at": "2026-12-06T20:11:00+08:00",

@@ -38,7 +38,7 @@ import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from 
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { komaDialogMaterial, komaMenuOptions, komaSheetOptions, komaToastOptions } from "../theme/KomaPopupOptions"
+import { komaDialogMaterial, komaMenuOptions, komaToastOptions } from "../theme/KomaPopupOptions"
 import { firstReaderChapter, readerChapterPickerChapters } from '../model/ReaderChapterSequence'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
@@ -113,6 +113,7 @@ import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
 import { buildResumeMiniBarContent, ResumeMiniBarContentParams, ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
+import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { KomaMenuController, KomaMenuAction, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
@@ -413,7 +414,7 @@ struct Index {
   @Local selectedTab: number = TabIndex.LIBRARY
   @Local private rootNavigation: RootNavigationState = new RootNavigationState()
   private lastRootBackAt: number | undefined = undefined
-  @Local private settingsModalShown: boolean = false
+  @Local private settingsModal: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private settingsModalNavigation: KomaModalNavigation = new KomaModalNavigation()
 
   private get settingsModalStack(): NavPathStack {
@@ -3123,7 +3124,7 @@ struct Index {
   private async openContinuedWork(payload: ReaderContinuationPayload): Promise<void> {
     const previousWork = this.readerSessionConfig.comicId
     this.closeContinuationAwayDialog()
-    this.settingsModalShown = false
+    this.settingsModal.requestClose()
     const routes = this.appPathStack.getAllPathName()
     if (routes.length > 0 && !this.isReaderRouteVisible() && !this.isReaderDetailRouteVisible()) {
       if (routes.includes(RouteName.READER)) this.appPathStack.popToName(RouteName.READER, false)
@@ -3850,14 +3851,14 @@ struct Index {
     return this.settingsModalDestination?.name !== RouteName.BACKUP_MANAGEMENT || !BackupRestoreActivity.isRestoring()
   }
 
-  private shouldDismissSettingsModal(reason: DismissReason): boolean {
+  private handleSettingsModalBack(): boolean {
     // ArkUI delivers Back to the sheet before its inner Navigation on some
     // window modes. Forward it to the displayed destination when it has a parent.
-    if (reason === DismissReason.PRESS_BACK && this.settingsModalStack.size() > 1) {
+    if (this.settingsModalStack.size() > 1) {
       this.backWithinSettingsModal()
-      return false
+      return true
     }
-    return this.canDismissSettingsModal()
+    return false
   }
 
   private openDeviceSyncOverview(stack: NavPathStack = this.appPathStack): void {
@@ -4854,16 +4855,18 @@ struct Index {
       .titleBar(this.navDestTitleBarOpts(AppStrings.get('membership_account')))
     } else if (name === SETTINGS_MODAL_ROUTE) {
       HdsNavDestination() {
-        Column()
-          .width('100%')
-          .height('100%')
-          .hitTestBehavior(HitTestMode.None)
-          .bindSheet($$this.settingsModalShown, this.SettingsModal, this.settingsModalOptions())
+        KomaManagedSheet({ presentation: this.settingsModal,
+          options: {},
+          canDismiss: (): boolean => this.canDismissSettingsModal(),
+          onBack: (): boolean => this.handleSettingsModalBack(),
+          onClosed: (): void => { this.finishSettingsModalClose() } }) {
+          this.SettingsModal()
+        }
       }
       .mode(NavDestinationMode.DIALOG)
       .hideTitleBar(true)
       .backgroundColor(Color.Transparent)
-      .onShown((): void => { this.settingsModalShown = true })
+      .onShown((): void => { this.settingsModal.open() })
     } else if (name === RouteName.COLLAPSING_CATEGORIES_LAB) {
       HdsNavDestination() {
         CollapsingCategoriesLabPage({
@@ -5489,7 +5492,7 @@ struct Index {
       formTitleAction: param.formTitleAction,
       modelSourcesTitleAction: param.modelSourcesTitleAction,
       onClosePane: () => {
-        if (inModal && stack.size() === 1) this.settingsModalShown = false
+        if (inModal && stack.size() === 1) this.settingsModal.requestClose()
         else stack.pop()
       },
       onLibraryPreferencesChanged: () => { this.libraryPageUpdates.preferencesRevision += 1 },
@@ -5565,7 +5568,7 @@ struct Index {
     }
     // HDS reserves the final slot for overflow. Keep Close on the title bar.
     actions.splice(actions.length > 2 ? 1 : actions.length, 0, komaModalCloseAction((): void => {
-      if (this.canDismissSettingsModal()) this.settingsModalShown = false
+      if (this.canDismissSettingsModal()) this.settingsModal.requestClose()
     }))
     return actions
   }
@@ -5628,27 +5631,22 @@ struct Index {
 
   private leaveSettingsModalFor(action: () => void, inModal: boolean): void {
     if (inModal) {
+      if (!this.settingsModal.isOpen) return
       this.afterSettingsModalDismiss = action
-      this.settingsModalShown = false
+      this.settingsModal.requestClose()
     } else {
       action()
     }
   }
 
-  private settingsModalOptions(): SheetOptions {
-    // The platform chooses the sheet's presentation. Settings destinations
-    // share its native Navigation stack and the same content transition.
-    return komaSheetOptions({
-      onDisappear: (): void => {
-        this.settingsModalDestination = undefined
-        this.settingsModalNavigation.reset()
-        const paths = this.appPathStack.getAllPathName()
-        if (paths[paths.length - 1] === SETTINGS_MODAL_ROUTE) this.appPathStack.pop(false)
-        const action = this.afterSettingsModalDismiss
-        this.afterSettingsModalDismiss = undefined
-        action?.()
-      },
-    }, (reason: DismissReason): boolean => this.shouldDismissSettingsModal(reason))
+  private finishSettingsModalClose(): void {
+    this.settingsModalDestination = undefined
+    this.settingsModalNavigation.reset()
+    const paths = this.appPathStack.getAllPathName()
+    if (paths[paths.length - 1] === SETTINGS_MODAL_ROUTE) this.appPathStack.pop(false)
+    const action = this.afterSettingsModalDismiss
+    this.afterSettingsModalDismiss = undefined
+    action?.()
   }
 
   @Builder

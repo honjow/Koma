@@ -18,7 +18,7 @@ import { groupSourcesByLanguage, sourceCatalogLanguage, sourceCatalogRating, Sou
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { requireSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { SourcePackageManagerCache, appSourcePackageManagerCache, SourcePackageUpdateStatus, SourcePackageUpdateCandidate, SourcePackageUpdateState } from '../viewmodel/SourcePackageManagerCache'
-import { KomaSheetOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { SourceSettingsSheetContent as SourceSettingsForm, sourceSettingsDraft } from '../components/SourceSettingsSheetContent'
 import { sourceHasAuthentication } from '../sourceRuntime/SourceAuthenticationService'
@@ -200,10 +200,10 @@ export struct SourcePackageManagerPage {
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private languageMotion: ListDisclosureMotion = new ListDisclosureMotion()
   @Local private localImport: SourcePackageLocalImport = appSourcePackageLocalImport
-  @Local private catalogFiltersShown: boolean = false
+  @Local private catalogFiltersSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private managerSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private batch: SourcePackageBatchState = connectSourcePackageBatch()
-  @Local private batchResultShown: boolean = false
+  @Local private batchResultSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private healthBatch: SourceHealthBatch = appSourceHealthBatch
   private retryBatchAfterDismiss: boolean = false
 
@@ -224,7 +224,7 @@ export struct SourcePackageManagerPage {
   @Monitor('chrome.requestId')
   private onCatalogAction(): void {
     if (!this.settingsRouteActive || this.initialSettingsSourceId.length > 0 || this.chrome.section === 'plugins') return
-    if (this.chrome.action === 'filters') this.catalogFiltersShown = true
+    if (this.chrome.action === 'filters') this.catalogFiltersSheet.open()
     else if (this.chrome.action === 'select') this.beginSourceSelection()
     else if (this.chrome.action === 'selectAll') this.toggleSourceSelection(this.selectableSourceIds)
     else if (this.chrome.action === 'batchResult') this.presentBatchResult()
@@ -259,7 +259,7 @@ export struct SourcePackageManagerPage {
   private CatalogFiltersContent() {
     SourceCatalogFiltersContent({ filters: this.catalogFilters, languages: this.catalogLanguages,
       hasAdultSources: this.hasAdultSources,
-      onClose: (): void => { this.catalogFiltersShown = false } })
+      onClose: (): void => { this.catalogFiltersSheet.requestClose() } })
   }
 
   @Param initialSettingsSourceId: string = ''
@@ -811,25 +811,6 @@ export struct SourcePackageManagerPage {
     if (this.settingsRouteActive && this.initialSettingsSourceId.length > 0) this.onCloseSettingsRoute()
   }
 
-  private finishSourceIndexSheetDismissal(): void {
-  }
-
-
-  private sourceIndexSheetOptions(): KomaSheetOptions {
-    return {
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-      showClose: false,
-      enableOutsideInteractive: false,
-      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-      enableFloatingDragBar: true,
-      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
-      onDisappear: () => {
-        this.finishSourceIndexSheetDismissal()
-      },
-    }
-  }
-
-
   private isSourceInstalled(entryId: string): boolean {
     return this.installedPackage(entryId) !== undefined
   }
@@ -1172,7 +1153,7 @@ export struct SourcePackageManagerPage {
     const result = this.batch.result
     if (result === undefined) return
     if (result.failures.length > 0 || result.refreshFailed) {
-      this.batchResultShown = true
+      this.batchResultSheet.open()
       return
     }
     const message = tf('source_pkg_batch_success_' + result.action, result.succeeded)
@@ -1201,7 +1182,6 @@ export struct SourcePackageManagerPage {
       })
     }
     const eligible = targets.filter((card: SourceManagerCard): boolean => this.isBatchEligible(card, result.action))
-    this.batchResultShown = false
     if (eligible.length > 0) this.requestBatch(result.action, eligible, ids.size)
     else this.showToast(t('source_pkg_batch_no_targets'))
   }
@@ -3614,7 +3594,7 @@ export struct SourcePackageManagerPage {
         title: t('source_pkg_batch_result'),
         subtitle: tf('source_pkg_batch_summary', this.batch.result!.succeeded,
           this.batch.result!.failures.length, this.batch.result!.skipped),
-        onClose: (): void => { this.batchResultShown = false },
+        onClose: (): void => { this.batchResultSheet.requestClose() },
       }) {
         if (this.batch.result!.refreshFailed) {
           ListItem() {
@@ -3628,8 +3608,9 @@ export struct SourcePackageManagerPage {
             Button(t('source_pkg_batch_retry_failed'))
               .enabled(this.batch.action === undefined)
               .onClick((): void => {
+                if (!this.batchResultSheet.isOpen) return
                 this.retryBatchAfterDismiss = true
-                this.batchResultShown = false
+                this.batchResultSheet.requestClose()
               })
           }
           ForEach(this.batch.result!.failures, (failure: SourcePackageBatchFailure) => {
@@ -3664,23 +3645,25 @@ export struct SourcePackageManagerPage {
           KomaSelectionToolbar({ actions: this.batchToolbarActions, progressText: this.batchProgressText,
             bottomInset: this.inModal ? 0 : this.managerSafeArea.bottomAvoidHeight })
         }
-        Column() {}.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
-          .bindSheet($$this.batchResultShown, this.BatchResultSheet, komaSheetOptions({
-            detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-            enableFloatingDragBar: true,
-            onDisappear: (): void => {
-              const retry = this.retryBatchAfterDismiss
-              this.retryBatchAfterDismiss = false
-              if (retry && this.settingsRouteActive) this.retrySourceBatch()
-            },
-          }))
+        KomaManagedSheet({ presentation: this.batchResultSheet,
+          options: { detents: [SheetSize.MEDIUM, SheetSize.LARGE], scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+            enableFloatingDragBar: true },
+          onClosed: (): void => {
+            const retry = this.retryBatchAfterDismiss
+            this.retryBatchAfterDismiss = false
+            if (retry && this.settingsRouteActive) this.retrySourceBatch()
+          } }) {
+          this.BatchResultSheet()
+        }
         Column() {
         }
         .width('100%')
         .height('100%')
         .hitTestBehavior(HitTestMode.None)
-        Column() {}.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
-        .bindSheet($$this.catalogFiltersShown, this.CatalogFiltersContent, komaSheetOptions(this.sourceIndexSheetOptions()))
+        KomaManagedSheet({ presentation: this.catalogFiltersSheet,
+          keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL }) {
+          this.CatalogFiltersContent()
+        }
         KomaManagedSheet({ presentation: this.sourceSheet, navigation: this.installedSourceNavigation,
           onClosed: (): void => { this.finishSourceSheetDismissal() } }) {
           this.SourceDetailsSheetContent()

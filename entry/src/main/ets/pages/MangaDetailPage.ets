@@ -21,6 +21,7 @@ import { mihonPlaceholder } from '../model/MihonImportPlanning'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
 import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, TrackerSearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
@@ -413,7 +414,7 @@ export struct MangaDetailPage {
   @Local private downloadBusy: boolean = false
   @Local private trackerSyncBusy: boolean = false
   @Local private trackerMappingBusy: boolean = false
-  @Local private trackingSheetShown: boolean = false
+  @Local private trackingSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private trackingFieldGridWidth: number = 0
   @Local private trackingBodyHeight: number = 0
   @Local private detailViewportHeight: number = 0
@@ -3043,7 +3044,7 @@ export struct MangaDetailPage {
   }
 
   private async openTrackingSheet(): Promise<void> {
-    if (this.trackerMappingBusy || this.trackingSheetShown) return
+    if (this.trackerMappingBusy || !this.trackingSheet.canOpen) return
     const comicId = this.currentComicId()
     this.trackerMappingBusy = true
     try {
@@ -3052,7 +3053,7 @@ export struct MangaDetailPage {
       this.applyTrackingPreferences(preferences, comicId)
       this.trackingSearchProvider = undefined
       this.trackingBodyHeight = 0
-      this.trackingSheetShown = true
+      this.trackingSheet.open()
       void this.loadBoundTrackingStates()
     } catch (_) {
       this.showToast(s('tracker_message_load_failed'))
@@ -3669,7 +3670,7 @@ export struct MangaDetailPage {
         onClose: () => {
           if (this.trackerMappingBusy || this.trackerSyncBusy) return
           if (this.trackingSearchProvider !== undefined) this.trackingSearchProvider = undefined
-          else this.trackingSheetShown = false
+          else this.trackingSheet.requestClose()
         },
         onConfirm: () => { void this.bindTrackingTitle() },
       }) {
@@ -3682,7 +3683,11 @@ export struct MangaDetailPage {
                 ConciseListRow({
                   title: s('manga_detail_tracker_mapping_account_missing'),
                   showChevron: true,
-                  action: () => { this.trackingSheetShown = false; RouterHelper.pushTrackerSettings() },
+                  action: () => {
+                    if (!this.trackingSheet.isOpen) return
+                    this.trackingSheet.requestClose()
+                    RouterHelper.pushTrackerSettings()
+                  },
                 })
               } else {
                 GroupedListSection({ inModal: true }) {
@@ -5003,15 +5008,18 @@ export struct MangaDetailPage {
             enableOutsideInteractive: false, enableFloatingDragBar: true,
             onDisappear: () => { this.finishDetailWebChallengeDismiss() },
           }))
-        Column() {}.width(0).height(0)
-          .bindSheet($$this.trackingSheetShown, this.TrackingSheet, komaSheetOptions({
+        KomaManagedSheet({ presentation: this.trackingSheet, anchorSize: 0,
+          canDismiss: (): boolean => !this.trackerMappingBusy && !this.trackerSyncBusy,
+          options: {
             height: SheetSize.FIT_CONTENT,
             detents: [this.trackingSheetHeight(), SheetSize.LARGE],
             detentSelection: this.trackingSheetHeight(),
             onTypeDidChange: (type: SheetType) => { this.trackingSheetType = type },
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             showClose: false, enableFloatingDragBar: true,
-          }, (): boolean => !this.trackerMappingBusy && !this.trackerSyncBusy))
+          } }) {
+          this.TrackingSheet()
+        }
         Column() {}.width(0).height(0)
           .bindSheet($$this.commentsShown, this.CommentsSheet, komaModalSheetOptions({
             height: SheetSize.LARGE, detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false,
