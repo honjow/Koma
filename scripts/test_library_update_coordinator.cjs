@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
+const { createRdbPort, createRdbModelLoader } = require('./user_data_rdb_fixture.cjs')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = resolve(__dirname, '..', 'entry/src/main/ets')
@@ -50,6 +51,9 @@ function summary(statuses) {
     results, providerSummaries: helpers.summarizeLibraryUpdateProviders(results) }
 }
 
+const rdb = createRdbPort()
+let environments = 0
+
 async function environment(autoCheckEnabled = true) {
   const controls = { statuses: ['unchanged'] }
   const calls = { service: 0, resultSave: 0, preferenceSave: 0, notify: 0, failureNotify: 0, running: 0 }
@@ -64,19 +68,31 @@ async function environment(autoCheckEnabled = true) {
       has: async (key) => data.has(key),
       delete: async (key) => data.delete(key),
       get: async (key, fallback) => data.has(key) ? data.get(key) : fallback,
+      getAll: async () => Object.fromEntries(data),
       put: async (key, value) => { data.set(key, value) }, flush: async () => {},
     }
   } } }
   const preferences = compile(source('model/LibraryUpdatePreferencesStore'), {
     '@kit.ArkData': arkData, '../i18n/AppStrings': strings,
   })
+  const loadRdb = createRdbModelLoader(ts, {
+    '@kit.ArkData': { ...arkData, relationalStore: rdb.relationalStore },
+    '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
+    '@kit.ArkTS': {},
+    '@kit.CryptoArchitectureKit': {},
+    '../sourceRuntime/SourceSubscriptionStorage': {},
+  })
   const automationPolicy = compile(source('model/LibraryAutomationPolicy'), {
-    './ReaderChapterSequence': compile(source('model/ReaderChapterSequence'), {}),
+    './ReaderChapterSequence': loadRdb('model/ReaderChapterSequence'),
     './ComicReleaseSchedule': compile(source('model/ComicReleaseSchedule'), {}),
   })
   const chapterUpdates = compile(source('model/LibraryChapterUpdates'), { './LibraryAutomationPolicy': automationPolicy })
   const results = compile(source('model/LibraryUpdateResultStore'), {
-    '@kit.AbilityKit': {}, '@kit.ArkData': arkData, '@kit.NotificationKit': {},
+    '@kit.AbilityKit': {}, '@kit.NotificationKit': {},
+    './MigratedPreferenceRecords': loadRdb('model/MigratedPreferenceRecords'),
+    './UserDataDatabase': loadRdb('model/UserDataDatabase'),
+    './LibraryUpdateReportRows': loadRdb('model/LibraryUpdateReportRows'),
+    './UserKeyedRecords': loadRdb('model/UserKeyedRecords'),
     './LibraryChapterUpdates': chapterUpdates,
     './LibraryUpdateService': helpers, './LibraryUpdatePreferencesStore': preferences,
     '../common/Constants': {}, '../i18n/AppStrings': strings,
@@ -94,7 +110,7 @@ async function environment(autoCheckEnabled = true) {
       return storage.get(key)
     } } },
   })
-  const request = { context: { filesDir: '/test/koma-files' }, libraryStore: { listComics: () => [],
+  const request = { context: { filesDir: '/test/koma-files-' + (++environments) }, libraryStore: { listComics: () => [],
     listCustomCategories: () => controls.categories ?? [], getComic: (id) => controls.comics?.get(id) },
     sourceRegistry: { lookup: () => ({ ok: false }) }, libraryPersistenceService: {}, reason: 'manual' }
   class PreferencesStore extends preferences.LibraryUpdatePreferencesStore {
@@ -143,15 +159,18 @@ async function environment(autoCheckEnabled = true) {
   })
   const contentStorage = { ensureKomaContentStorageBase: async (context) => context.filesDir,
     komaRuntimeStorageKey: (context) => context.filesDir }
+  const membership = { appMembership: { hasProAccess: () => true } }
   const automaticDownload = compile(source('model/LibraryAutomaticDownload'), {
     './LibraryAutomationPreferencesStore': automationStore, './LibraryAutomationPolicy': automationPolicy,
     './LibraryBatchDownloadQueue': { LibraryBatchDownloadQueue: class {} },
-    '@kit.CoreFileKit': { fileIo: {} },
-    './AppFileTextPersistence': { writeAppTextFile: () => {} },
+    './BackupRestoreActivity': { BackupRestoreActivity: activity },
+    './GeneratedDownloadWork': loadRdb('model/GeneratedDownloadWork'),
+    '../membership/MembershipService': membership,
     './KomaContentStorage': contentStorage,
   })
   const coordinator = compile(source('model/LibraryUpdateCoordinator'), {
     './KomaContentStorage': contentStorage,
+    '../membership/MembershipService': membership,
     './LibraryPrivacyVisibility': compile(source('model/LibraryPrivacyVisibility'), {}),
     './LibraryChapterUpdates': chapterUpdates,
     './LibraryAutomationPolicy': automationPolicy,
@@ -176,7 +195,7 @@ async function environment(autoCheckEnabled = true) {
         assert.equal(registry, request.sourceRegistry)
         assert.equal(persistence, request.libraryPersistenceService)
         assert.equal(protectedChapterIds(guardComic), protectedIds)
-        ;(calls.scopes ??= []).push(includeComic !== undefined)
+        if (controls.scopeProbe) (calls.scopeSkips ??= []).push(controls.scopeProbe.map(includeComic))
         ;(calls.workInfo ??= []).push(refreshWorkInfo)
       }
       async checkLibraryUpdates() {
@@ -212,8 +231,8 @@ async function environment(autoCheckEnabled = true) {
     automation: new automationStore.LibraryAutomationPreferencesStore(request.context),
     state: bridge.connectLibraryUpdateState(), request,
     foreground: foreground.connectAppForegroundState(),
-    run: (reason = 'manual', requireForeground = false) =>
-      coordinator.requestLibraryUpdateCheck({ ...request, reason, requireForeground }) }
+    run: (reason = 'manual', requireForeground = false, complete = false) =>
+      coordinator.requestLibraryUpdateCheck({ ...request, reason, requireForeground, complete }) }
 }
 
 async function main() {
@@ -262,17 +281,26 @@ async function main() {
     assert.deepEqual(env.events.slice(0, 3), ['running', 'service', 'result'])
   }
 
-  // The adopted automatic-only filters cannot consume the user's full-library manual action.
-  // This replaces the earlier due/manual single-flight expectation with the agreed scope boundary.
+  // #388: the explicit full check bypasses global category filters, while a
+  // per-work manual-only choice applies to both checks.
   const filtered = await environment()
+  filtered.controls.scopeProbe = [{ id: 'excluded', categoryIds: ['excluded'], chapters: [] },
+    { id: 'manual-only', categoryIds: [], chapters: [] }]
+  await filtered.automation.update(p => {
+    p.updateExcludedCategories = ['excluded']
+    p.manualOnlyComicIds = ['manual-only']
+  })
   filtered.controls.serviceGate = deferred()
   const automatic = filtered.run('due')
   await until(() => filtered.calls.service === 1)
-  const fullLibrary = filtered.run('manual')
+  const fullLibrary = filtered.run('manual', false, true)
   filtered.controls.serviceGate.resolve()
   await Promise.all([automatic, fullLibrary])
   assert.equal(filtered.calls.service, 2)
-  assert.deepEqual(filtered.calls.scopes, [true, false])
+  assert.deepEqual(filtered.calls.scopeSkips, [
+    ['library_update_skip_category', 'library_update_skip_manual_only'],
+    [undefined, 'library_update_skip_manual_only'],
+  ])
 
   const notDue = await environment(false)
   notDue.controls.readGate = deferred()
@@ -408,19 +436,38 @@ async function main() {
     assert.equal((await env.run()).status, 'completed', `${failure} must release admission`)
   }
   const restoreAdmission = await environment()
+  // The Dec 5 restore contract allows restore during a network check and
+  // discards the old result. Actual preference writes still hold admission.
   restoreAdmission.activity.beginRestore()
-  await assert.rejects(restoreAdmission.run(), /backup_restore_busy/)
+  assert.equal((await restoreAdmission.run()).status, 'unavailable')
   await assert.rejects(restoreAdmission.coordinator.mutateLibraryUpdatePreferences(() =>
     restoreAdmission.prefsStore.saveAutoCheckEnabled(false)), /backup_restore_busy/)
   assert.equal(restoreAdmission.calls.service, 0)
   assert.equal(restoreAdmission.state.busy, false)
   restoreAdmission.activity.finishRestore()
   restoreAdmission.controls.serviceGate = deferred()
-  const activeWriter = restoreAdmission.run()
+  const activeCheck = restoreAdmission.run()
   await until(() => restoreAdmission.calls.service === 1)
-  assert.throws(() => restoreAdmission.activity.beginRestore(), /backup_restore_busy/)
+  restoreAdmission.activity.beginRestore()
+  restoreAdmission.activity.finishRestore()
   restoreAdmission.controls.serviceGate.resolve()
-  assert.equal((await activeWriter).status, 'completed')
+  assert.equal((await activeCheck).status, 'unavailable')
+  assert.equal(restoreAdmission.calls.resultSave, 0)
+  assert.equal(restoreAdmission.calls.preferenceSave, 0)
+  assert.equal(restoreAdmission.calls.notify, 0)
+  assert.equal((await restoreAdmission.run()).status, 'completed')
+
+  const writer = deferred()
+  let writing = false
+  const activeWriter = restoreAdmission.coordinator.mutateLibraryUpdatePreferences(async () => {
+    writing = true
+    await writer.promise
+    return restoreAdmission.prefsStore.saveAutoCheckEnabled(false)
+  })
+  await until(() => writing)
+  assert.throws(() => restoreAdmission.activity.beginRestore(), /backup_restore_busy/)
+  writer.resolve()
+  await activeWriter
   restoreAdmission.activity.beginRestore()
   restoreAdmission.activity.finishRestore()
 
@@ -446,4 +493,4 @@ async function main() {
   assert.deepEqual(metadata.calls.workInfo, [false, true])
   console.log('PASS library update coordinator: single-flight, manual admission, real summary persistence, failure isolation, shared state and preference edits')
 }
-main().catch((error) => { console.error(error); process.exitCode = 1 })
+main().catch((error) => { console.error(error); process.exitCode = 1 }).finally(() => rdb.close())

@@ -95,4 +95,27 @@ function createRdbPort(databasePath = ':memory:') {
   }
 }
 
-module.exports = { createRdbPort }
+function createRdbModelLoader(ts, ports) {
+  const root = path.resolve(__dirname, '../entry/src/main/ets')
+  const modules = new Map()
+  function load(name) {
+    if (modules.has(name)) return modules.get(name).exports
+    const source = fs.readFileSync(path.join(root, name + '.ets'), 'utf8')
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+    })
+    const module = { exports: {} }
+    modules.set(name, module)
+    new Function('require', 'module', 'exports', outputText)(dependency => {
+      if (Object.hasOwn(ports, dependency)) return ports[dependency]
+      if (dependency.startsWith('.')) {
+        return load(path.posix.normalize(path.posix.join(path.posix.dirname(name), dependency)))
+      }
+      throw Error(`Unexpected dependency ${dependency} in ${name}`)
+    }, module, module.exports)
+    return module.exports
+  }
+  return load
+}
+
+module.exports = { createRdbPort, createRdbModelLoader }

@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const os = require('node:os')
+const { createRdbPort, createRdbModelLoader } = require('./user_data_rdb_fixture.cjs')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.resolve(__dirname, '../entry/src/main/ets/model')
 function load(name, deps = {}) {
@@ -17,6 +19,13 @@ const sequence = load('ReaderChapterSequence', { './ChapterSortOrder': load('Cha
 const releaseSchedule = load('ComicReleaseSchedule')
 const policy = load('LibraryAutomationPolicy', { './ReaderChapterSequence': sequence, './ComicReleaseSchedule': releaseSchedule })
 const activity = load('BackupRestoreActivity')
+const rdb = createRdbPort()
+const loadRdb = createRdbModelLoader(ts, {
+  '@kit.ArkData': { relationalStore: rdb.relationalStore },
+  '@kit.ArkTS': {}, '@kit.CryptoArchitectureKit': {},
+  '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readText: p => fs.promises.readFile(p, 'utf8') } },
+})
+let directory
 const read = new Set(['chapter-0', 'chapter-2', 'chapter-3'])
 const reader = {
   isChapterRead: (_comic, id) => read.has(id),
@@ -116,34 +125,38 @@ async function main() {
     return
   }
 
-  const directory = fs.mkdtempSync('/private/tmp/koma-auto-cleanup-')
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-auto-cleanup-'))
+  const generated = loadRdb('model/GeneratedDownloadWork')
+  const contentStorage = { ensureKomaContentStorageBase: async context => context.filesDir,
+    komaRuntimeStorageKey: context => context.filesDir }
   const deleted = []
   const cleanup = load('ReadDownloadCleanup', {
-    '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8') } },
     './LibraryAutomationPreferencesStore': store, './LibraryAutomationPolicy': policy,
     './OfflineDownloadQueueStore': { OfflineDownloadQueueStore: class { async deleteChapterDownload(_comic, chapter) { deleted.push(chapter) } } },
     './OfflineDownloadRuntime': { OfflineDownloadRuntime: { isActive: () => false } },
     './BackupRestoreActivity': activity,
-    './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
+    './GeneratedDownloadWork': generated, './KomaContentStorage': contentStorage,
   })
   const context = { filesDir: directory }
-  const session = new cleanup.ReadDownloadCleanup(directory)
+  const session = new cleanup.ReadDownloadCleanup()
   const progress = { comicId: comic.id, chapterId: 'chapter-3', completed: true }
   await session.observe(context, progress)
-  assert.equal(fs.readdirSync(directory).length, 0, 'Disabled cleanup must not write a pending-work file')
+  // The RDB queue replaced the old JSON file. Disabled cleanup still leaves it empty.
+  assert.deepEqual(await generated.readGeneratedDownloadWork(context, generated.AFTER_READING_WORK), [])
   await preferences.update(p => { p.removeAfterRead = 2 })
   await session.observe(context, progress)
   assert.deepEqual(deleted, [], 'Observed completion does not delete images during Reader')
-  const reopened = new cleanup.ReadDownloadCleanup(directory)
+  const reopened = new cleanup.ReadDownloadCleanup()
   await reopened.run(context, { getComic: () => comic }, reader)
   assert.deepEqual(deleted, ['chapter-0'], 'Recovered work uses absolute chapter order and preserves unread chapters')
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'read-download-cleanup.v1.json'), 'utf8')), [])
+  assert.deepEqual(await generated.readGeneratedDownloadWork(context, generated.AFTER_READING_WORK), [])
   let failQueue = true
   const queued = []
   const automatic = load('LibraryAutomaticDownload', {
     './LibraryAutomationPreferencesStore': store, './LibraryAutomationPolicy': policy,
-    '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8') } },
-    './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
+    './BackupRestoreActivity': activity,
+    './GeneratedDownloadWork': generated, './KomaContentStorage': contentStorage,
+    '../membership/MembershipService': { appMembership: { hasProAccess: () => true } },
     './LibraryBatchDownloadQueue': { LibraryBatchDownloadQueue: class {
       prepare() { return { targets: comic.chapters.filter(c => !queued.includes(c.id)).map(c => ({ comicId: comic.id, chapterId: c.id })) } }
       async enqueue(targets, unreadOnly, automatic) {
@@ -154,9 +167,11 @@ async function main() {
     } },
   })
   const library = { getComic: () => comic, listComics: () => [comic] }
-  const previous = new Map([[comic.id, new Set(['chapter-0','chapter-1','chapter-2','chapter-3'])]])
-  await assert.rejects(automatic.enqueueAutomaticallyAddedChapters(context, library, reader,
-    { results: [{ comicId: comic.id, status: 'updated' }] }, previous), /queue storage unavailable/)
+  const chapterUpdates = load('LibraryChapterUpdates', { './LibraryAutomationPolicy': policy })
+  const updates = chapterUpdates.committedLibraryChapterUpdates({ checkedAt: Date.now(),
+    results: [{ comicId: comic.id, addedChapterIds: ['chapter-4'] }] })
+  await assert.rejects(automatic.enqueueAutomaticallyAddedChapters(context, library, reader, updates),
+    /queue storage unavailable/)
   assert.deepEqual(queued, [])
   await automatic.drainPendingAutomaticChapters(context, library, reader)
   assert.deepEqual(queued, ['chapter-4'], 'A failed queue commit retains the actual new ID for retry after library has already committed')
@@ -166,14 +181,16 @@ async function main() {
     '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'),
       unlinkSync: fs.unlinkSync, listFileSync: fs.readdirSync } },
     './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
+    './GeneratedDownloadWork': generated,
   })
+  await generated.saveGeneratedDownloadWork(context, generated.AFTER_READING_WORK, updates)
   const generation = epoch.automationEpoch(context).generation
   epoch.beginAutomationRestore(context)
   assert.equal(epoch.currentAutomationEpoch(context, generation), false, 'An awaiting pre-restore task must not commit')
   const nextGeneration = epoch.automationEpoch(context).generation
   assert.equal(epoch.currentAutomationEpoch(context, nextGeneration), false, 'No task may commit during restore')
-  epoch.resetGeneratedAutomationWork(context)
-  assert.equal(fs.existsSync(path.join(directory, 'read-download-cleanup.v1.json')), false)
+  await epoch.resetGeneratedAutomationWork(context)
+  assert.deepEqual(await generated.readGeneratedDownloadWork(context, generated.AFTER_READING_WORK), [])
   epoch.finishAutomationRestore(context)
   assert.equal(epoch.currentAutomationEpoch(context, generation), false, 'The old task remains invalid after restore')
   assert.equal(epoch.currentAutomationEpoch(context, nextGeneration), true)
@@ -192,12 +209,6 @@ async function main() {
   const liveProgress = JSON.stringify({ current: 'chapter-3' })
   const liveQueue = JSON.stringify({ schemaVersion: 1, entries: [] })
   const publicRoot = path.join(directory, 'public')
-  fs.mkdirSync(path.join(publicRoot, 'downloads'), { recursive: true })
-  fs.mkdirSync(path.join(directory, 'download-queue'))
-  fs.writeFileSync(path.join(directory, 'library-store.v1.json'), liveLibrary)
-  fs.writeFileSync(path.join(directory, 'reader-sessions.v1.json'), liveProgress)
-  fs.writeFileSync(path.join(publicRoot, 'downloads/queue.v1.json'), 'old public queue')
-  fs.writeFileSync(path.join(directory, 'download-queue/queue.v1.json'), liveQueue)
   fs.writeFileSync(path.join(directory, contract.BACKUP_SNAPSHOT), JSON.stringify({
     libraryStore: JSON.stringify({ comics: [] }), readingProgress: 'old', downloadQueue: 'old', settings: { retained: true },
   }))
@@ -206,28 +217,42 @@ async function main() {
   }))
   let produced
   const packages = [{ sourceId: 'source', version: '1' }]
-  const queuePaths = load('OfflineDownloadQueueStore', {
-    './BackupRestoreActivity': activity, './AppFileTextPersistence': {}, '../diagnostics/DiagnosticLogger': {},
-    '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync } }, './OfflineDownloadRuntime': {},
-    './OfflineDownloadStore': { OFFLINE_DOWNLOAD_ROOT_DIR_NAME: 'downloads' },
-  })
+  const prepared = new Set()
   const worker = load('BackgroundMaintenanceWorker', {
+    './BusinessBackupExport': {
+      exportLibraryBackup: filesDir => { assert.ok(prepared.has('library')); assert.equal(filesDir, directory); return liveLibrary },
+      exportReaderBackup: filesDir => { assert.ok(prepared.has('reader')); assert.equal(filesDir, directory); return liveProgress },
+    },
     './ComicPersonalization': { exportComicCovers: async () => [] },
     '@kit.AbilityKit': { appManager: { getRunningProcessInformation: async () => [] } },
     '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'),
       access: async p => fs.existsSync(p), readText: p => fs.promises.readFile(p, 'utf8') } },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, warn() {} } },
     './LibraryStore': { InMemoryLibraryStore: class {} },
-    './LibraryPersistence': { LIBRARY_STORE_PERSISTENCE_FILE_NAME: 'library-store.v1.json' },
-    './ReaderSessionStore': { READER_PROGRESS_PERSISTENCE_FILE_NAME: 'reader-sessions.v1.json' },
-    './OfflineDownloadQueueStore': queuePaths,
+    './LibraryPersistence': { prepareLiveLibraryStorage: async () => prepared.add('library') },
+    './ReaderSessionStore': { prepareLiveReaderStorage: async () => prepared.add('reader') },
+    './OfflineDownloadQueueStore': {
+      prepareOfflineQueueDatabase: async () => prepared.add('queue'),
+      offlineDownloadQueuePath: () => path.join(publicRoot, 'downloads/queue.v1.json'),
+      usesOfflineQueueDatabase: () => true,
+      readOfflineQueueDatabaseSnapshot: filesDir => {
+        assert.ok(prepared.has('queue'))
+        assert.equal(filesDir, directory)
+        return liveQueue
+      },
+    },
     './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => publicRoot },
     './BackupLocalStorage': { migrateLocalBackups: async (_privateRoot, publicBase) => path.join(publicBase, 'backups') },
     '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' },
     './AutomationStateEpoch': epoch,
     './SourceChapterIdentityGuard': {}, './LibraryAutomationPolicy': policy,
     './AutomaticUpdateConditions': {}, './LibraryUpdateService': {}, './LibraryUpdateResultStore': {},
-    './BackupFileFormat': { encodeBackupFile: async payload => Buffer.from(payload) },
+    './BackupFileFormat': {},
+    './BackupAutomaticEncryption': { readAutomaticBackupPassphrase: async () => undefined },
+    './BackupEncryptionService': {}, './BackupSensitiveData': {},
+    './BackupIndexedFile': { writeIndexedBackup: async document => Buffer.from(JSON.stringify(document)) },
+    './BackupPreviewAnalysis': { normalizeBackupDownloadQueuePayload: value => value },
+    '../membership/MembershipService': {}, '../membership/MembershipAccess': {},
     './BackupAutomaticDirectory': { writeAutomaticBackupToDirectory: async (_uri, value) => { produced = JSON.parse(value.toString()) } },
     './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
     './RemoteServerStore': { RemoteServerStore: class {} },
@@ -243,7 +268,9 @@ async function main() {
   assert.equal(produced.downloadQueue, liveQueue)
   assert.deepEqual(produced.sourcePackages, packages, 'Package encoding belongs to the background execution owner')
   assert.deepEqual(produced.settings, { retained: true }, 'UI-owned settings survive background assembly')
-  fs.rmSync(directory, { recursive: true })
   console.log('Production automation policy, serialized preferences, save rollback and deferred cleanup passed; device paths remain unverified.')
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+main().catch(error => { console.error(error); process.exitCode = 1 }).finally(() => {
+  rdb.close()
+  if (directory !== undefined) fs.rmSync(directory, { recursive: true, force: true })
+})

@@ -16420,6 +16420,15 @@
       ]
     },
     {
+      "id": "library-automation-tests-storage-contract-20261206",
+      "at": "2026-12-06T19:20:00+08:00",
+      "itemId": "FEATURE_PARITY_IMPLEMENTATION",
+      "kind": "verification",
+      "title": "恢复自动化和更新协调用例的执行",
+      "detail": "两条旧用例因缺少现有依赖在断言前退出。复用 SQLite 测试适配器加载真实任务和报告存储，核对下载入队失败重试、后台备份组装和查更写入顺序。范围和恢复断言按 #388 的完整检查边界及 12 月 5 日已采用的短事务合同更新。恢复可以在网络等待时开始，旧结果丢弃，正在提交偏好时仍拒绝恢复。",
+      "evidence": ".hvigor/outputs/settings-search-title/regression-tests.log"
+    },
+    {
       "id": "membership-automation-switch-off-20261206",
       "at": "2026-12-06T19:12:00+08:00",
       "itemId": "FEATURE_PARITY_IMPLEMENTATION",
