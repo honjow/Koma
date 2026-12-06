@@ -6428,15 +6428,16 @@
       "id": "ABOUT_COMMUNITY_GROUP_LINK",
       "number": 31,
       "title": "关于页添加 Koma 交流群入口",
-      "kind": "done",
+      "kind": "pending_verification",
       "priority": "用户明确要求",
       "owner": "Root",
-      "status": "副标题已缩短为「QQ · [retired QQ group]」",
+      "status": "Koma 应用交流群已换为 QQ · 450831362",
       "reportedAt": null,
       "reportedDate": "2026-11-05",
       "reportedAtSource": "本会话用户要求：在关于页添加一行交流群入口，链接 [retired QQ invitation]，群号 [retired QQ group]，群名 Koma漫画阅读器交流群；精确消息时刻未核实。",
-      "result": "关于页应用信息末尾显示「交流群」及副标题「QQ · [retired QQ group]」。点击沿系统链接打开指定加群页，失败沿现有提示与诊断日志反馈。设置搜索可按完整群名、QQ 或群号找到入口。首次入口实现已通过 debug assembleHap，本轮语言资源检查通过。",
-      "remaining": "",
+      "updatedAt": "2026-12-06T03:04:11+08:00",
+      "result": "关于页群号和设置搜索已同步为 450831362，点击沿原系统跳转打开 https://qm.qq.com/q/BUnks44AV2。沿用原群名搜索、跳转失败提示和诊断日志。首次入口实现已通过 debug assembleHap，本轮六套语言资源检查通过。",
+      "remaining": "待真机核对新群号显示、按号码搜索和 QQ 邀请跳转。",
       "boundaries": [
         "只新增用户指定的 Koma 群入口，保留关于页原布局、更新日志与版本行为。",
         "本次未操作设备；关于页实际显示、外部 QQ 加群页跳转及返回未实机验证，构建通过不代表这些路径已验收。"
@@ -16527,6 +16528,14 @@
         ".hvigor/outputs/koma-448-delta/page-delta-regression.log",
         ".hvigor/outputs/koma-448-delta/Koma-webdav-page-delta-recovery.hap"
       ]
+    },
+    {
+      "id": "about-community-group-invite-update-20261206",
+      "at": "2026-12-06T03:04:11+08:00",
+      "itemId": "ABOUT_COMMUNITY_GROUP_LINK",
+      "kind": "checkpoint",
+      "title": "Koma 应用交流群换群",
+      "detail": "按用户要求更新关于页的邀请链接，并同步六套语言的群号显示和设置搜索。语言资源检查通过，真机路径待验证。"
     },
     {
       "id": "local-work-metadata-dialog-tested-197-20261206",
