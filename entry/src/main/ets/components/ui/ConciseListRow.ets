@@ -632,10 +632,11 @@ export struct ConciseListRow {
 
   @Builder
   private ReadOnlySwitch() {
-    // Match the HDS switch's 36 × 20 vp track. Keep the regular off color and let the row handle taps.
+    // The custom suffix sits 4 vp lower and farther right than the HDS switch slot.
     Toggle({ type: ToggleType.Switch, isOn: false })
       .width(36)
       .height(20)
+      .translate({ x: -ThemeConstants.SPACE_XS, y: -ThemeConstants.SPACE_XS })
       .hitTestBehavior(HitTestMode.None)
       .focusable(false)
       .accessibilityLevel('no')
@@ -980,7 +981,7 @@ export struct ConciseListRow {
           .fontColor($r('app.color.koma_membership_button_text'))
           .backgroundColor($r('app.color.koma_membership_button_fill'))
           .borderRadius(ThemeConstants.RADIUS_ROUND)
-          .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
           .flexShrink(0)
       }
       .width('100%')
