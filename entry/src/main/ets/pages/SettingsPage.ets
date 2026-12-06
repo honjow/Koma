@@ -23,7 +23,7 @@ import { AppIconPicker, AppIconPreview } from '../components/AppIconPicker'
 import { AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
-import { appMembership } from '../membership/MembershipService'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { MembershipAccountCard, MembershipCenter } from '../membership/MembershipViews'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { CustomLibraryCategory, LibraryCategoryDefinition, LegacyLibraryCategory, LEGACY_LIBRARY_CATEGORIES } from '../model/ComicModels'
@@ -750,6 +750,7 @@ struct DownloadConcurrencySlider {
 export struct SettingsPage {
   @Event onOpenMembershipAccount: () => void = () => {}
   @Local private membershipCenterShown: boolean = false
+  @Local private membership: MembershipService = appMembership
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
   @Local private appearanceState: AppearanceState = connectAppearanceState()
@@ -3153,9 +3154,18 @@ export struct SettingsPage {
     }
   }
 
+  private automationRequiresPro(key: string): boolean {
+    return !this.membership.hasProAccess() && (key === 'library-auto-update' || key === 'library-background-update' ||
+      key === 'library-update-interval' || key === 'library-update-wifi-only' || key === 'library-update-charging-only' ||
+      key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range')
+  }
+
   @Builder
   private SectionRow(row: SettingsRow) {
-    if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
+    if (this.automationRequiresPro(row.key)) {
+      ConciseListRow({ title: this.rowTitle(row), leadingIcon: row.leadingIcon,
+        trailingText: 'Pro', showChevron: false, action: () => { this.showToast(s('membership_pro_required')) } })
+    } else if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
       ReaderWebtoonSlider({ titleKey: row.titleKey,
         value: row.key === 'reader-webtoon-width' ? this.readerPreferences.webtoonWidth : this.readerPreferences.webtoonTurnDistance,
         min: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,

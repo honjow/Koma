@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { appMembership } from '../membership/MembershipService'
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { image } from '@kit.ImageKit'
@@ -59,6 +60,7 @@ export function saveComicPersonalization(library: LibraryStore, persistence: Lib
 
 export function saveComicCoverEnhancement(library: LibraryStore, persistence: LibraryStorePersistenceService,
   baseline: Comic, cover: string | undefined, model: string | undefined): Comic {
+  if (cover !== undefined && !appMembership.hasProAccess()) throw new Error('membership_pro_required')
   if (BackupRestoreActivity.isRestoring() || BackupRestoreActivity.deviceSyncIsCommitting()) {
     throw new Error('backup_restore_busy')
   }

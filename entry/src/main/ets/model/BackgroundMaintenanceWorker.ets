@@ -14,6 +14,8 @@ import { automationEpoch, currentAutomationEpoch } from './AutomationStateEpoch'
 import { protectedSourceChapterIds } from './SourceChapterIdentityGuard'
 import { libraryUpdateSkipReason } from './LibraryAutomationPolicy'
 import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
+import { MembershipService } from '../membership/MembershipService'
+import { isActivePro } from '../membership/MembershipAccess'
 import { LibraryUpdateService, summarizeResults } from './LibraryUpdateService'
 import { publishLibraryUpdateNotification } from './LibraryUpdateResultStore'
 import { writeAutomaticBackupToDirectory } from './BackupAutomaticDirectory'
@@ -148,6 +150,9 @@ export async function executeBackgroundMaintenance(context: common.Context, work
   }
   if (workId !== LIBRARY_BACKGROUND_WORK_ID || !config.updates.autoCheckEnabled || config.updates.foregroundOnly ||
     !automaticUpdateConditionsSatisfied(config.policy) || stopped()) return
+  const proExpiresAt = await MembershipService.backgroundProExpiry()
+  const mayContinue = (): boolean => !stopped() && isActivePro(true, proExpiresAt)
+  if (!mayContinue()) return
   const library = new InMemoryLibraryStore()
   new LibraryStorePersistenceService(library, new AppFilesLibraryStorePersistenceAdapter(context.filesDir)).restoreForLaunch('all')
   const reader = appReaderSessionStore(context.filesDir)
@@ -164,7 +169,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
   const directory = `${context.filesDir}/${JOURNAL_DIR}`
   if (!await fs.access(directory)) await fs.mkdir(directory)
   const deadline = Date.now() + 105000
-  while (cursor.remaining.length > 0 && !stopped() && Date.now() < deadline) {
+  while (cursor.remaining.length > 0 && mayContinue() && Date.now() < deadline) {
     const id = cursor.remaining[0]
     const summary = library.getComicSummary(id)
     const comic = summary !== undefined && libraryUpdateSkipReason(summary, reader, config.policy) === undefined ?
@@ -172,7 +177,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (comic !== undefined) {
       const before = JSON.parse(JSON.stringify(comic)) as Comic
       const result = await service.checkComic(comic)
-      if (stopped()) return
+      if (!mayContinue()) return
       const summary = summarizeResults(Date.now(), [result])
       const after = library.getComic(id)
       const changes: BackgroundLibraryChange[] = after !== undefined && (result.status === 'updated' || result.metadataChanged)

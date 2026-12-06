@@ -4,6 +4,7 @@ import { util } from '@kit.ArkTS'
 import { deviceInfo, zlib } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { appMembership } from '../membership/MembershipService'
 import { ReaderModelAssetDownload } from './ReaderModelAssetDownload'
 import { validateReaderModelAsset } from './ReaderModelAssetValidation'
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
@@ -152,6 +153,18 @@ export class ReaderSuperResolutionModelService {
     return bytes
   }
 
+  static canUseInReader(model: string): boolean {
+    return model === ReaderSuperResolutionModel.NONE || model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ||
+      appMembership.hasProAccess()
+  }
+
+  /** An expired entitlement never alters the saved global or work model. */
+  static effectiveReaderModel(model: string): string {
+    if (ReaderSuperResolutionModelService.canUseInReader(model)) return model
+    return ReaderSuperResolutionModelService.systemSuperResolutionSupported() ?
+      ReaderSuperResolutionModel.SYSTEM_CORE_VISION : ReaderSuperResolutionModel.NONE
+  }
+
   static async isInstalled(context: common.UIAbilityContext, model: string): Promise<boolean> {
     const definition: ReaderSuperResolutionModelDefinition | null =
       ReaderSuperResolutionModelRegistry.find(model)
@@ -219,6 +232,7 @@ export class ReaderSuperResolutionModelService {
       }
       return
     }
+    if (!appMembership.hasProAccess()) throw new Error('membership_pro_required')
     if (model === ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X) {
       await ReaderSuperResolutionModelService.installWaifu2x(context)
       return

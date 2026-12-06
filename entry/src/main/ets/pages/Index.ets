@@ -107,7 +107,7 @@ import { SearchPage } from './SearchPage'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
-import { appMembership } from '../membership/MembershipService'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { MembershipAccountContent } from '../membership/MembershipViews'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
 import { buildResumeMiniBarContent, ResumeMiniBarContentParams, ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
@@ -438,6 +438,7 @@ struct Index {
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private layoutSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private appForegroundState: AppForegroundState = connectAppForegroundState()
+  @Local private membership: MembershipService = appMembership
   @Local private libraryPrivacy: LibraryPrivacyState = connectLibraryPrivacyState()
   private handledForegroundReauthRevision: number = 0
   @Local private incognito: IncognitoState = connectIncognitoState()
@@ -1307,6 +1308,15 @@ struct Index {
     }).catch((_error: Error) => {
       DiagnosticLogger.warn('index', 'foreground_check_failed', '[LibraryUpdate] step=foreground_check_failed')
     })
+  }
+
+  @Monitor('membership.activePro')
+  private onProAccessChanged(): void {
+    if (shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
+    const context = getContext(this) as common.UIAbilityContext
+    this.runForegroundLibraryUpdate()
+    void synchronizeBackgroundMaintenance(context)
+      .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'membership_schedule_failed', error) })
   }
 
   private checkLibraryUpdatesNow(showStart: boolean = false, category?: LibraryUpdateCategoryTarget): Promise<void> {

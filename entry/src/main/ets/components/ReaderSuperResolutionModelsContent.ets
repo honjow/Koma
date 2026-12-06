@@ -129,6 +129,10 @@ export struct ReaderSuperResolutionModelsContent {
     if (state.definition.systemModel || state.installed || state.downloading) {
       return
     }
+    if (!ReaderSuperResolutionModelService.canUseInReader(state.definition.id)) {
+      this.toast($r('app.string.membership_pro_required'))
+      return
+    }
     const lifetime: number = this.lifetime
     state.downloading = true
     try {
@@ -136,7 +140,8 @@ export struct ReaderSuperResolutionModelsContent {
       if (!this.active || lifetime !== this.lifetime) return
       state.installed = true
       state.remainingDownloadBytes = 0
-      if (!this.manageFilesOnly && this.preferences.superResolutionModel === ReaderSuperResolutionModel.NONE) {
+      if (!this.manageFilesOnly && this.preferences.superResolutionModel === ReaderSuperResolutionModel.NONE &&
+        ReaderSuperResolutionModelService.canUseInReader(state.definition.id)) {
         this.selectModel(state.definition.id)
       }
       this.notifyModelsChanged()
@@ -179,7 +184,8 @@ export struct ReaderSuperResolutionModelsContent {
     state.remainingDownloadBytes = state.definition.downloadBytes()
     if (!this.manageFilesOnly && this.preferences.superResolutionModel === state.definition.id) {
       const installed = this.modelStates.filter((item: ReaderSuperResolutionModelFileState): boolean =>
-        item.installed && item.definition.userAvailable).map((item: ReaderSuperResolutionModelFileState): string =>
+        item.installed && item.definition.userAvailable && ReaderSuperResolutionModelService.canUseInReader(item.definition.id))
+        .map((item: ReaderSuperResolutionModelFileState): string =>
         item.definition.id)
       this.selectModel(ReaderSuperResolutionModelRegistry.preferredInstalled(installed))
     }

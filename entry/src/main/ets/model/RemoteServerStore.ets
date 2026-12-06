@@ -8,6 +8,7 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
 import { AppStrings } from '../i18n/AppStrings'
+import { appMembership } from '../membership/MembershipService'
 import {
   KomgaAuthKind,
   KomgaResolvedCredential,
@@ -448,6 +449,17 @@ export class RemoteServerStore {
     this.context = context
   }
 
+  // Run inside ordered() so two protocol forms cannot reserve the same first connection.
+  // Existing slots can be edited after expiry, and backup restoration retains its own restore contract.
+  private async requireAvailableSlot(store: preferences.Preferences, key: string): Promise<void> {
+    if (appMembership.hasProAccess() || (await store.get(key, '') as string).length > 0) return
+    for (const existing of [KOMGA_SERVER_KEY, KAVITA_SERVER_KEY, WEBDAV_SERVER_KEY, OPDS_SERVER_KEY]) {
+      if (existing !== key && (await store.get(existing, '') as string).length > 0 && !appMembership.hasProAccess()) {
+        throw new RemoteServerDraftError('membership_private_library_limit')
+      }
+    }
+  }
+
   exportConfiguration(): Promise<RemoteServerConfigurationSnapshot> {
     return this.ordered(async (): Promise<RemoteServerConfigurationSnapshot> => {
       const store = await this.preferences()
@@ -537,6 +549,7 @@ export class RemoteServerStore {
       }
       const credential = await this.createCredential(draft, baseUrl)
       const store = await this.preferences()
+      await this.requireAvailableSlot(store, KOMGA_SERVER_KEY)
       const identity = await this.prepareServerIdentity(store, KOMGA_SERVER_KEY, 'komga', baseUrl)
       const server: KomgaServerConfig = {
         id: identity.id,
@@ -613,6 +626,7 @@ export class RemoteServerStore {
       }
       const credential = this.createKavitaCredential(draft)
       const store = await this.preferences()
+      await this.requireAvailableSlot(store, KAVITA_SERVER_KEY)
       const identity = await this.prepareServerIdentity(store, KAVITA_SERVER_KEY, 'kavita', baseUrl)
       const server: KavitaServerConfig = {
         id: identity.id,
@@ -692,6 +706,7 @@ export class RemoteServerStore {
       const credential = await this.createWebDavCredential(draft, baseUrl)
       const rootPath = draft.rootPath === undefined ? '' : draft.rootPath.trim()
       const store = await this.preferences()
+      await this.requireAvailableSlot(store, WEBDAV_SERVER_KEY)
       const identity = await this.prepareServerIdentity(store, WEBDAV_SERVER_KEY, 'webdav', baseUrl)
       const server: WebDavServerConfig = {
         id: identity.id,
@@ -772,6 +787,7 @@ export class RemoteServerStore {
       }
       const credential = await this.createOpdsCredential(draft, rootUrl)
       const store = await this.preferences()
+      await this.requireAvailableSlot(store, OPDS_SERVER_KEY)
       const identity = await this.prepareServerIdentity(store, OPDS_SERVER_KEY, 'opds', rootUrl)
       const server: OpdsServerConfig = {
         id: identity.id,

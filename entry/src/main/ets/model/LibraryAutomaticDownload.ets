@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { appMembership } from '../membership/MembershipService'
 import { LibraryStore } from './LibraryStore'
 import { ReaderSessionStore } from './ReaderSessionStore'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
@@ -14,8 +15,9 @@ let draining: Promise<void> = Promise.resolve()
 
 export async function enqueueAutomaticallyAddedChapters(context: common.UIAbilityContext,
   library: LibraryStore, reader: ReaderSessionStore, updates: LibraryChapterUpdate[]): Promise<void> {
+  if (!appMembership.hasProAccess()) return
   const policy = await new LibraryAutomationPreferencesStore(context).load()
-  if (!policy.autoDownloadNewChapters) return
+  if (!policy.autoDownloadNewChapters || !appMembership.hasProAccess()) return
   const pending: GeneratedDownloadChapter[] = []
   for (const entry of updates) {
     const comic = library.getComic(entry.comicId)
@@ -23,13 +25,15 @@ export async function enqueueAutomaticallyAddedChapters(context: common.UIAbilit
       policy.downloadIncludedCategories, policy.downloadExcludedCategories)) continue
     pending.push({ comicId: comic.id, chapterId: entry.chapterId })
   }
-  await BackupRestoreActivity.runWrite(() => saveGeneratedDownloadWork(context, AUTOMATIC_DOWNLOAD_WORK, pending))
+  await BackupRestoreActivity.runWrite(() => appMembership.hasProAccess() ?
+    saveGeneratedDownloadWork(context, AUTOMATIC_DOWNLOAD_WORK, pending) : Promise.resolve())
   await drainPendingAutomaticChapters(context, library, reader)
 }
 
 export function drainPendingAutomaticChapters(context: common.UIAbilityContext,
   library: LibraryStore, reader: ReaderSessionStore): Promise<void> {
   const run = draining.then(() => BackupRestoreActivity.runWrite(async (): Promise<void> => {
+    if (!appMembership.hasProAccess()) return
     const policy = await new LibraryAutomationPreferencesStore(context).load()
     if (!policy.autoDownloadNewChapters) return
     const pending = await readGeneratedDownloadWork(context, AUTOMATIC_DOWNLOAD_WORK)
@@ -37,6 +41,7 @@ export function drainPendingAutomaticChapters(context: common.UIAbilityContext,
     const storageBase = await ensureKomaContentStorageBase(context)
     const batch = new LibraryBatchDownloadQueue(storageBase, library, reader, komaRuntimeStorageKey(context))
     for (const comicId of Array.from(new Set<string>(pending.map((item: GeneratedDownloadChapter): string => item.comicId)))) {
+      if (!appMembership.hasProAccess()) return
       const comic = library.getComic(comicId)
       if (comic === undefined || !comicMatchesAutomationCategories(comic, policy.downloadIncludedCategories,
         policy.downloadExcludedCategories)) continue

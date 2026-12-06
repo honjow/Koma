@@ -7,9 +7,10 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipAccount, MembershipService } from './MembershipService'
+import { PRO_BENEFIT_KEYS } from './MembershipAccess'
 
-function membershipStatus(account: MembershipAccount): string {
-  if (!account.active) return AppStrings.get('membership_inactive')
+function membershipStatus(account: MembershipAccount, activePro: boolean): string {
+  if (!activePro) return AppStrings.get('membership_inactive')
   if (account.expiresAt <= 0) return AppStrings.get('membership_active')
   return AppStrings.format('membership_valid_until', new Date(account.expiresAt).toLocaleDateString())
 }
@@ -103,7 +104,7 @@ export struct MembershipAccountCard {
         .onClick(() => { this.onAccount() })
         ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
         Row({ space: ThemeConstants.SPACE_SM }) {
-          Text(membershipStatus(this.service.account))
+          Text(membershipStatus(this.service.account, this.service.activePro))
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
             .layoutWeight(1)
@@ -171,18 +172,18 @@ export struct MembershipAccountContent {
           GroupedListSection() {
             MembershipIdentity({
               title: accountName(this.service.account),
-              subtitle: membershipStatus(this.service.account),
+              subtitle: membershipStatus(this.service.account, this.service.activePro),
               avatar: this.service.account.avatar,
             })
           }
         }
-        if (this.service.account.benefits.length > 0) {
+        if (this.service.activePro) {
           ListItem() {
             GroupedListSection() {
               Column({ space: ThemeConstants.SPACE_SM }) {
                 Text(AppStrings.get('membership_owned_benefits')).fontWeight(FontWeight.Medium)
-                ForEach(this.service.account.benefits, (benefit: string) => {
-                  Text(benefit).fontColor(ThemeConstants.TEXT_SECONDARY)
+                ForEach(PRO_BENEFIT_KEYS, (benefit: string) => {
+                  Text(AppStrings.get(benefit)).fontColor(ThemeConstants.TEXT_SECONDARY)
                 }, (benefit: string): string => benefit)
               }
               .alignItems(HorizontalAlign.Start)
@@ -244,19 +245,18 @@ export struct MembershipCenter {
     KomaModalScaffold({ title: AppStrings.get('membership_center'), onClose: () => { this.onClose() } }) {
       if (this.service.account !== undefined) {
         ListItem() {
-          Text(membershipStatus(this.service.account)).fontWeight(FontWeight.Medium)
+          Text(membershipStatus(this.service.account, this.service.activePro)).fontWeight(FontWeight.Medium)
         }
-        if (this.service.account.benefits.length > 0) {
-          ListItem() {
-            Column({ space: ThemeConstants.SPACE_SM }) {
-              ForEach(this.service.account.benefits, (benefit: string) => {
-                Text(benefit).fontColor(ThemeConstants.TEXT_SECONDARY)
-              }, (benefit: string): string => benefit)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .width('100%')
-          }
+      }
+      ListItem() {
+        Column({ space: ThemeConstants.SPACE_SM }) {
+          Text(AppStrings.get('membership_pro_benefits')).fontWeight(FontWeight.Medium)
+          ForEach(PRO_BENEFIT_KEYS, (benefit: string) => {
+            Text(AppStrings.get(benefit)).fontColor(ThemeConstants.TEXT_SECONDARY)
+          }, (benefit: string): string => benefit)
         }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
       }
       if (this.service.catalogLoading) {
         ListItem() {
@@ -267,7 +267,7 @@ export struct MembershipCenter {
           Text(AppStrings.get('membership_no_products')).fontColor(ThemeConstants.TEXT_SECONDARY)
         }
       }
-      if (this.service.account !== undefined && !this.service.account.active && !this.service.catalogLoading) {
+      if (this.service.account !== undefined && !this.service.activePro && !this.service.catalogLoading) {
         ForEach(this.availableProducts, (product: iap.Product) => {
           ListItem() {
             GroupedListSection() {

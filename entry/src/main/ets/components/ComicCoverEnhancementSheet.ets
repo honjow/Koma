@@ -5,6 +5,7 @@ import { util } from '@kit.ArkTS'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic } from '../model/ComicModels'
 import { discardUncommittedComicCover, prepareComicCoverEnhancementInput, stageEnhancedComicCover } from '../model/ComicPersonalization'
+import { appMembership } from '../membership/MembershipService'
 import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
@@ -158,9 +159,14 @@ export struct ComicCoverEnhancementSheet {
   private async createPreview(): Promise<void> {
     const option = this.models.find((value: CoverModelOption): boolean => value.definition.id === this.selected)
     if (!this.alive || !this.active || this.busy || option === undefined || this.baseCover.length === 0) return
+    if (!appMembership.hasProAccess()) {
+      this.error = s('membership_pro_required')
+      return
+    }
     const context = this.context()
     const generation = ++this.generation
     const current = (): boolean => this.alive && this.active && generation === this.generation
+    const canProcess = (): boolean => current() && appMembership.hasProAccess()
     const model = option.definition.id
     this.error = ''
     this.discardCandidate()
@@ -181,7 +187,7 @@ export struct ComicCoverEnhancementSheet {
           stopObserving()
           if (current()) this.stopObservingDownload = undefined
         }
-        if (!current()) return
+        if (!canProcess()) return
         this.models = this.models.map((value: CoverModelOption): CoverModelOption =>
           value.definition.id === model ? { definition: value.definition, installed: true } : value)
       }
@@ -189,23 +195,23 @@ export struct ComicCoverEnhancementSheet {
       this.stage = s('cover_sr_original_loading')
       const uri = await resolveComicCoverArtwork(context, this.baseCover, this.comic.sourceRuntimeId ?? '',
         this.sourceImageId, this.comic.sourceKind, this.comic.remoteServerId ?? '', this.comic.sourcePath)
-      if (!current()) return
+      if (!canProcess()) return
       if (!uri.startsWith('/') && !uri.startsWith('file://')) throw new Error('cover_unreadable')
       inputPath = context.cacheDir + '/cover-sr-' + util.generateRandomUUID()
       await prepareComicCoverEnhancementInput(uri, inputPath, COVER_ENHANCEMENT_MAX_INPUT_EDGE)
-      if (!current()) return
+      if (!canProcess()) return
       const result = await ReaderSuperResolutionService.processCover(context, inputPath, 'cover:' + this.comic.id,
         model, (state: ReaderSuperResolutionTaskState): void => {
           if (current()) this.stage = s(state === ReaderSuperResolutionTaskState.QUEUED ? 'cover_sr_queued' : 'cover_sr_processing')
-        }, this.ownerKey, current)
-      if (!current()) return
+        }, this.ownerKey, canProcess)
+      if (!canProcess()) return
       if (!result.applied) {
         this.error = s(result.reason === 'height_limit' || result.reason === 'pixel_limit' ? 'cover_sr_size_limit' : 'cover_sr_failed')
         DiagnosticLogger.warn('cover-enhancement', 'preview_unavailable', 'model=' + model + ' reason=' + result.reason)
         return
       }
       completedPath = await stageEnhancedComicCover(context, result.filePath)
-      if (!current()) return
+      if (!canProcess()) return
       this.candidate = completedPath
       completedPath = ''
       this.showingEnhanced = true
@@ -213,6 +219,7 @@ export struct ComicCoverEnhancementSheet {
         'model=' + model + ' backend=' + result.backend + ' elapsedMs=' + result.elapsedMs)
     } catch (error) {
       if (current()) {
+        if (!appMembership.hasProAccess()) this.error = s('membership_pro_required')
         DiagnosticLogger.exception('cover-enhancement', 'preview_failed', error as Error)
         this.error = s(this.stage === s('cover_sr_model_downloading') ?
           'settings_reader_super_resolution_model_download_failed' : 'cover_sr_failed')
@@ -230,6 +237,10 @@ export struct ComicCoverEnhancementSheet {
 
   private apply(): void {
     if (this.candidate.length === 0 || this.busy || !this.active) return
+    if (!appMembership.hasProAccess()) {
+      this.error = s('membership_pro_required')
+      return
+    }
     if (this.onApply(this.candidate, this.selected)) {
       this.candidate = ''
       this.onClose()

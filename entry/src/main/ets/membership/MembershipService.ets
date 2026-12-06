@@ -6,6 +6,7 @@ import { util } from '@kit.ArkTS'
 import { iap } from '@kit.IAPKit'
 import { http } from '@kit.NetworkKit'
 import { MEMBERSHIP_API, MEMBERSHIP_DEBUG_BUILD, MEMBERSHIP_ENABLED } from './MembershipBuild'
+import { isActivePro } from './MembershipAccess'
 
 export interface MembershipAccount {
   name: string
@@ -62,6 +63,7 @@ const MAX_SESSION_ASSET_BYTES = 1024
 @ObservedV2
 export class MembershipService {
   @Trace account?: MembershipAccount = undefined
+  @Trace activePro: boolean = false
   @Trace busy: boolean = false
   @Trace catalogLoading: boolean = false
   @Trace products: iap.Product[] = []
@@ -73,6 +75,28 @@ export class MembershipService {
   private catalog: MembershipSku[] = []
   private started: boolean = false
   private catalogGeneration: number = 0
+  private accountGeneration: number = 0
+  private expiryTimer: number = -1
+
+  hasProAccess(): boolean {
+    // Public builds grant all feature access without restoring a membership session.
+    return !MEMBERSHIP_ENABLED || (this.activePro && isActivePro(true, this.account?.expiresAt ?? -1))
+  }
+
+  static async backgroundProExpiry(): Promise<number> {
+    if (!MEMBERSHIP_ENABLED) return 0
+    // WorkScheduler runs in a separate process. Verify the existing session without changing its asset.
+    const service = new MembershipService()
+    if (!service.endpointConfigured()) return -1
+    try {
+      await service.restoreSession()
+      if (service.token === '') return -1
+      const account = await service.api<MembershipAccount>('/account', http.RequestMethod.GET, service.token)
+      return isActivePro(account.active, account.expiresAt) ? account.expiresAt : -1
+    } catch (_) {
+      return -1
+    }
+  }
 
   private endpointConfigured(): boolean {
     return /^https:\/\/[^/?#\s]+(?:\/[^?#\s]*)?$/.test(MEMBERSHIP_API) ||
@@ -155,6 +179,8 @@ export class MembershipService {
     this.profileName = ''
     this.profileAvatar = ''
     this.account = undefined
+    this.accountGeneration += 1
+    this.updateProExpiry()
     this.products = []
     this.catalog = []
     this.catalogGeneration += 1
@@ -173,17 +199,49 @@ export class MembershipService {
       autoRenews: account.autoRenews,
       benefits: account.benefits,
     }
+    this.accountGeneration += 1
+    this.updateProExpiry()
+  }
+
+  private updateProExpiry(): void {
+    if (this.expiryTimer >= 0) clearTimeout(this.expiryTimer)
+    this.expiryTimer = -1
+    const expiresAt = this.account?.expiresAt ?? -1
+    this.activePro = isActivePro(this.account?.active === true, expiresAt)
+    if (this.activePro && expiresAt > 0) {
+      this.expiryTimer = setTimeout((): void => this.updateProExpiry(),
+        Math.min(Math.max(1, expiresAt - Date.now()), 2147483647))
+    }
   }
 
   private async refreshAccount(): Promise<void> {
     const token = this.token
     if (token === '') return
+    const generation = this.accountGeneration
     try {
       const account = await this.api<MembershipAccount>('/account', http.RequestMethod.GET, token)
-      if (this.token === token) this.presentAccount(account)
+      if (this.token === token && this.accountGeneration === generation) this.presentAccount(account)
     } catch (error) {
-      if (this.token === token && (error as Error).message === 'membership_http_401') await this.clearSession()
+      if (this.token !== token || this.accountGeneration !== generation) return
+      if ((error as Error).message === 'membership_http_401') await this.clearSession()
       else throw error as Error
+    }
+  }
+
+  async onForeground(context: common.UIAbilityContext): Promise<void> {
+    if (!MEMBERSHIP_ENABLED || this.busy) return
+    if (!this.started) {
+      await this.start(context)
+    } else if (this.token !== '') {
+      this.busy = true
+      try {
+        await this.refreshAccount()
+        this.accountMessage = ''
+      } catch (_) {
+        this.accountMessage = 'membership_service_failed'
+      } finally {
+        this.busy = false
+      }
     }
   }
 

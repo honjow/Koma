@@ -1,4 +1,5 @@
 // Ported from NextE; Koma owns processing preferences, model files and cache.
+import { appMembership } from '../membership/MembershipService'
 import { readerProcessingOwnerHash, readerSuperResolutionFailureCode } from './ReaderProcessingDiagnostics'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
@@ -249,7 +250,8 @@ export class ReaderSuperResolutionService {
 
   static async prepareSelectedModel(context: common.UIAbilityContext, model: string, backendPreference: string,
     current: () => boolean): Promise<void> {
-    if (!current() || model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ||
+    if (!current() || !ReaderSuperResolutionModelService.canUseInReader(model) ||
+      model === ReaderSuperResolutionModel.SYSTEM_CORE_VISION ||
       ReaderSuperResolutionModelRegistry.find(model) === null) return
     const preparationKey: string = `${model}|${backendPreference}`
     const existing = ReaderSuperResolutionService.preparationInFlight.get(preparationKey)
@@ -261,7 +263,8 @@ export class ReaderSuperResolutionService {
     const preparation = new ReaderModelPreparation()
     preparation.consumers.push(current)
     preparation.done = ReaderSuperResolutionService.prepareSelectedModelNow(context, model, backendPreference,
-      (): boolean => preparation.consumers.some((active: () => boolean): boolean => active()))
+      (): boolean => ReaderSuperResolutionModelService.canUseInReader(model) &&
+        preparation.consumers.some((active: () => boolean): boolean => active()))
     ReaderSuperResolutionService.preparationInFlight.set(preparationKey, preparation)
     try {
       await preparation.done
@@ -370,7 +373,8 @@ export class ReaderSuperResolutionService {
   ): Promise<ReaderSuperResolutionResult> {
     // The reader passes the resolved work/session recipe and owns its validity through cancellation.
     return ReaderSuperResolutionService.processImage(context, sourcePath, sourceKey, model, backend, maxSourceHeight,
-      onTaskState, ownerKey, priority, current, inputPercent, targetWidth)
+      onTaskState, ownerKey, priority, (): boolean => current() && ReaderSuperResolutionModelService.canUseInReader(model),
+      inputPercent, targetWidth)
   }
 
   static processCover(
@@ -385,7 +389,7 @@ export class ReaderSuperResolutionService {
     // Covers are explicitly requested and independent of the reader switch and size settings.
     return ReaderSuperResolutionService.processImage(context, sourcePath, sourceKey, model,
       ReaderSuperResolutionBackend.AUTO, COVER_ENHANCEMENT_MAX_INPUT_EDGE, onTaskState, ownerKey,
-      (): number => ReaderSuperResolutionTaskPriority.COVER, current)
+      (): number => ReaderSuperResolutionTaskPriority.COVER, (): boolean => current() && appMembership.hasProAccess())
   }
 
   private static async processImage(

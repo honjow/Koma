@@ -1,4 +1,5 @@
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
+import { appMembership } from '../membership/MembershipService'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { claimLiveArchiveStorage } from '../model/ArchiveMigrationOwnership'
 import { scheduleBackgroundArchiveMigration } from '../model/BackgroundArchiveMigrationSchedule'
@@ -396,6 +397,7 @@ export default class EntryAbility extends UIAbility {
     mangaDetailReadPlacement.setForeground(true)
     DiagnosticLogger.info('app', 'foreground', '')
     updateReaderLabForeground(true, this.context.applicationInfo.debug)
+    void appMembership.onForeground(this.context)
     connectLibraryPrivacyState().onForeground()
     AppForegroundStateBridge.onForeground()
     const syncGeneration = ++this.syncForegroundGeneration

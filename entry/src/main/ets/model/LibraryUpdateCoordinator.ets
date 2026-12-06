@@ -36,6 +36,7 @@ import { enqueueAutomaticallyAddedChapters } from './LibraryAutomaticDownload'
 import { committedLibraryChapterUpdates } from './LibraryChapterUpdates'
 import { LibraryAutomationPreferences } from './LibraryAutomationPolicy'
 import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
+import { appMembership } from '../membership/MembershipService'
 
 export interface LibraryUpdateCategoryTarget {
   id: string
@@ -76,6 +77,11 @@ export function mutateLibraryUpdatePreferences(
 }
 
 export function requestLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promise<LibraryUpdateCheckResult> {
+  // Explicit checks remain available. Only interval-triggered checks require Pro.
+  if (request.reason === 'due' && !appMembership.hasProAccess()) {
+    const blocked: LibraryUpdateCheckResult = { status: 'not-due', persistenceFailed: false }
+    return Promise.resolve(blocked)
+  }
   const active = inFlight
   const activeRequest = inFlightRequest
   if (active !== undefined) {
@@ -157,7 +163,8 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
     result.persistenceFailed = true
     return result
   }
-  if (!isCurrent() || (request.reason === 'due' && !automaticUpdateConditionsSatisfied(policy))) return result
+  if (!isCurrent() || (request.reason === 'due' &&
+    (!appMembership.hasProAccess() || !automaticUpdateConditionsSatisfied(policy)))) return result
 
   const scope: LibraryUpdateScope = request.category !== undefined ? 'category' :
     request.complete === true ? 'complete' : 'library'

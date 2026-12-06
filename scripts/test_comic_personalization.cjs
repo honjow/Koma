@@ -15,7 +15,9 @@ const io = {
   copyFile: async (fd, p) => fs.writeFileSync(p, fs.readFileSync(fd)),
 }
 const fileUri = { FileUri: class { constructor(uri) { this.path = decodeURI(uri.replace(/^file:\/\//, '')) } }, getUriFromPath: p => 'file://' + p }
+let proAccess = true
 const ports = {
+  '../membership/MembershipService': { appMembership: { hasProAccess: () => proAccess } },
   'libkoma_source_runtime.so': {},
   '@kit.CoreFileKit': { fileIo: io, fileUri },
   '@kit.ArkTS': { buffer: Buffer, util: { generateRandomUUID: require('node:crypto').randomUUID,
@@ -127,6 +129,9 @@ async function main() {
       JSON.parse(snapshot).comics, customAssets, []), /cover_missing/)
     assert.equal(library.getComic(book.id).enhancedCoverUri, enhancedUri)
     assert.throws(() => personal.saveComicCoverEnhancement(library, store, saved, undefined, undefined), /cover_changed/)
+    proAccess = false
+    assert.throws(() => personal.saveComicCoverEnhancement(library, store, enhanced, enhancedUri, 'system_core_vision'),
+      /membership_pro_required/)
     const undone = personal.saveComicCoverEnhancement(library, store, enhanced, undefined, undefined)
     assert.equal(model.comicToLibraryItem(undone).coverUri, saved.customCoverUri)
     personal.saveComicPersonalization(library, store, saved, undefined, undefined, true)

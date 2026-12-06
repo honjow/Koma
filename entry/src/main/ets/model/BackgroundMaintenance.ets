@@ -21,6 +21,7 @@ import { writeAppTextFile } from './AppFileTextPersistence'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { currentAutomationEpoch } from './AutomationStateEpoch'
 import { RemoteServerStore } from './RemoteServerStore'
+import { appMembership } from '../membership/MembershipService'
 
 import { LIBRARY_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID, MAINTENANCE_ABILITY, MAINTENANCE_CONFIG_FILE,
   BACKUP_SNAPSHOT, JOURNAL_DIR, UPDATE_CURSOR, BackgroundServerSnapshot, BackgroundMaintenanceConfiguration,
@@ -45,7 +46,7 @@ export function synchronizeBackgroundMaintenance(context: common.UIAbilityContex
     const backupService = new BackupService(context)
     const backup = await backupService.loadAutomaticPreferences()
     let servers = readConfiguration(context)?.servers ?? {} as BackgroundServerSnapshot
-    if (captureData && updates.autoCheckEnabled && !updates.foregroundOnly) {
+    if (captureData && updates.autoCheckEnabled && !updates.foregroundOnly && appMembership.hasProAccess()) {
       const source = new RemoteServerStore(context)
       servers = { komga: await source.loadKomga(), kavita: await source.loadKavita(),
         webdav: await source.loadWebDav(), opds: await source.loadOpds() }
@@ -58,7 +59,7 @@ export function synchronizeBackgroundMaintenance(context: common.UIAbilityContex
     const config: BackgroundMaintenanceConfiguration = { updates, policy, backup, servers }
     writeAppTextFile(configPath(context), JSON.stringify(config))
     const wanted: workScheduler.WorkInfo[] = []
-    if (updates.autoCheckEnabled && !updates.foregroundOnly) {
+    if (updates.autoCheckEnabled && !updates.foregroundOnly && appMembership.hasProAccess()) {
       const work: workScheduler.WorkInfo = {
         workId: LIBRARY_BACKGROUND_WORK_ID, bundleName: KOMA_BUNDLE_NAME, abilityName: MAINTENANCE_ABILITY,
         networkType: policy.updateWifiOnly ? workScheduler.NetworkType.NETWORK_TYPE_WIFI : workScheduler.NetworkType.NETWORK_TYPE_ANY,

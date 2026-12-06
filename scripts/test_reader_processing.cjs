@@ -120,7 +120,9 @@ function superResolutionSubject(imports) {
     const code = ts.transpileModule(fs.readFileSync(path.join(root, 'model', relative + '.ets'), 'utf8'),
       { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
     new Function('exports', 'require', code)(mod, name =>
-      name === './ReaderSuperResolutionCache' ? load('ReaderSuperResolutionCache') : imports[name] ?? {})
+      name === './ReaderSuperResolutionCache' ? load('ReaderSuperResolutionCache') :
+        imports[name] ?? (name === './ReaderSuperResolutionModelService' ?
+          { ReaderSuperResolutionModelService: { canUseInReader: () => true } } : {}))
     return mod
   }
   return load('ReaderSuperResolutionService').ReaderSuperResolutionService
@@ -136,7 +138,9 @@ test('automatic prescaling caps the source width and shares the full-size cache 
       getImageInfo: async () => ({ size: { width, height: 1200 } }), release: async () => {},
     }) } },
     './ReaderSuperResolutionModelRegistry': { ReaderSuperResolutionModelRegistry: { find: () => ({}) } },
-    './ReaderSuperResolutionModelService': { ReaderSuperResolutionModelService: { systemSuperResolutionSupported: () => true } },
+    './ReaderSuperResolutionModelService': { ReaderSuperResolutionModelService: {
+      systemSuperResolutionSupported: () => true, canUseInReader: () => true,
+    } },
     './ReaderImageFileIdentity': { readerImageFileSha256: async () => 'same-page' },
     './ReaderProcessingDiagnostics': { readerProcessingOwnerHash: () => '' },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {} } },
@@ -165,10 +169,11 @@ test('automatic prescaling caps the source width and shares the full-size cache 
 
 test('a work can enhance with the global switch off and invalid recipes never reach cache/native work', async () => {
   const readMode={superResolutionEnabled:false,superResolutionModel:'global',superResolutionBackend:'cpu',superResolutionMaxHeight:4000}
-  let release,started,current=true,activeModel='photo',cacheReads=0
+  let release,started,current=true,activeModel='photo',cacheReads=0,proAccess=true
   const imports={
     '../state/ReaderModeState':{connectReaderModeState:()=>readMode,ReaderSuperResolutionModel:{NONE:'none',SYSTEM_CORE_VISION:'system'},READER_SUPER_RESOLUTION_MAX_SOURCE_HEIGHT:8000},
     './ReaderSuperResolutionModelRegistry':{ReaderSuperResolutionModelRegistry:{find:()=>({})}},
+    './ReaderSuperResolutionModelService':{ReaderSuperResolutionModelService:{canUseInReader:()=>proAccess}},
     './ReaderImageFileIdentity':{readerImageFileSha256:()=>new Promise(resolve=>{release=resolve;started()})},
     '../diagnostics/DiagnosticLogger':{DiagnosticLogger:{info(){},warn(){}}},
     './ReaderProcessingDiagnostics':{readerProcessingOwnerHash:()=>''},
@@ -197,6 +202,10 @@ test('a work can enhance with the global switch off and invalid recipes never re
   const valid=await begin();release('verified-content')
   const result=await valid.request
   assert.equal(result.applied,true);assert.equal(result.reason,'cache_hit:cpu');assert.equal(cacheReads,1)
+  const expired=await begin();proAccess=false;release('verified-content')
+  assert.equal((await expired.request).reason,'cancelled');assert.equal(cacheReads,1)
+  assert.equal((await service.process({},'/source','page','photo','auto',2000)).reason,'cancelled')
+  assert.equal(cacheReads,1)
 })
 
 test('a newly selected page runs ahead of the old foreground and queued lookahead', async () => {

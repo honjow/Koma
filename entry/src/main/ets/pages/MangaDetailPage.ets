@@ -50,6 +50,7 @@ import { DETAIL_READ_BUTTON_CLEARANCE, MangaDetailReadButton, MangaDetailReadMot
 import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
 import { ContentSidePadding, viewportFromArea } from '../utils/ContentCutout'
 import { ComicCoverEnhancementSheet, coverEnhancementPreviewHeight, coverEnhancementSheetHeight } from '../components/ComicCoverEnhancementSheet'
+import { appMembership } from '../membership/MembershipService'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
@@ -4036,6 +4037,10 @@ export struct MangaDetailPage {
   private openCoverEnhancement(): void {
     const comic = this.libraryStore?.getComic(this.currentComicId())
     if (comic === undefined || this.coverEnhancementShown) return
+    if (!appMembership.hasProAccess() && comic.enhancedCoverUri === undefined) {
+      this.showToast(AppStrings.get('membership_pro_required'))
+      return
+    }
     this.coverEnhancementComic = copyComicShell(comic)
     this.coverEnhancementArtwork = this.baseCoverForEnhancement(comic)
     this.coverEnhancementShown = true

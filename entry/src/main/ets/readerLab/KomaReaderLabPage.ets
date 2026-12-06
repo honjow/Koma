@@ -41,6 +41,7 @@ import { KomaReaderTurnVSync } from './KomaReaderTurnVSync'
 import { KomaReaderLabImageShareHost } from './KomaReaderLabImageShareHost'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { ReaderColumnMode, ReaderPreferences, ReaderPreferencesStore,
   normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert } from '../model/ReaderPreferencesStore'
 import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/ReaderTapZoneGeometry'
@@ -206,6 +207,7 @@ export struct KomaReaderLabPage {
   @Local private error: string = ''
   @Local private chapterBusy: boolean = false
   @Local private readerMode: ReaderModeState = connectReaderModeState()
+  @Local private membership: MembershipService = appMembership
   @Local private readerSettingsSheetShown: boolean = false
   @Local private manualCropTarget: KomaReaderCropTarget | null = null
   @Local private manualCropSaving: boolean = false
@@ -1592,7 +1594,9 @@ export struct KomaReaderLabPage {
 
   @Computed
   private get preferredEnhancementModel(): string {
-    return this.hostPreferences?.superResolutionModel ?? this.readerMode.superResolutionModel
+    void this.membership.activePro
+    return ReaderSuperResolutionModelService.effectiveReaderModel(
+      this.hostPreferences?.superResolutionModel ?? this.readerMode.superResolutionModel)
   }
 
   @Monitor('preferredEnhancementModel')
@@ -1616,8 +1620,11 @@ export struct KomaReaderLabPage {
   }
 
   private async resolveEnhancementModel(context: common.UIAbilityContext, preferred: string): Promise<string> {
-    if (await ReaderSuperResolutionModelService.isInstalled(context, preferred)) return preferred
-    return ReaderSuperResolutionModelRegistry.preferredInstalled(await ReaderSuperResolutionModelService.installedModels(context))
+    if (await ReaderSuperResolutionModelService.isInstalled(context, preferred) &&
+      ReaderSuperResolutionModelService.canUseInReader(preferred)) return preferred
+    const installed = await ReaderSuperResolutionModelService.installedModels(context)
+    return ReaderSuperResolutionModelRegistry.preferredInstalled(
+      installed.filter((model: string): boolean => ReaderSuperResolutionModelService.canUseInReader(model)))
   }
 
   private savedEnhancementEnabled(): boolean {
@@ -1628,7 +1635,8 @@ export struct KomaReaderLabPage {
   private superResolutionConfiguration(): KomaReaderSuperResolutionConfiguration {
     const prefs = this.hostPreferences
     const preferred = this.preferredEnhancementModel
-    const model = this.checkedEnhancementModel === preferred ? this.usableEnhancementModel : preferred
+    const model = ReaderSuperResolutionModelService.effectiveReaderModel(
+      this.checkedEnhancementModel === preferred ? this.usableEnhancementModel : preferred)
     const enabled = this.sessionEnhancement ?? this.savedEnhancementEnabled()
     const percent = prefs?.superResolutionInputPercent ?? this.readerMode.superResolutionInputPercent
     let viewport: KomaReaderSuperResolutionViewport | null = null

@@ -1,4 +1,6 @@
 import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
+import { appMembership, MembershipService } from '../membership/MembershipService'
+import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
@@ -41,6 +43,7 @@ export struct ReaderImageSettingsContent {
   @Event onOpenModels: () => void = () => {}
   @Local private imageRules: ImageRuleState = connectImageRuleState()
   @Local private installedModels: string[] = []
+  @Local private membership: MembershipService = appMembership
   private active: boolean = false
   private lifetime: number = 0
 
@@ -63,8 +66,9 @@ export struct ReaderImageSettingsContent {
     void ReaderSuperResolutionModelService.installedModels(context).then((installed: string[]) => {
       if (!this.active || lifetime !== this.lifetime) return
       this.installedModels = installed
-      if (this.trackModelChangesOnlyOnUserAction || this.preferences.superResolutionModel !== model || installed.includes(model)) return
-      const replacement: string = ReaderSuperResolutionModelRegistry.preferredInstalled(installed)
+      if (this.trackModelChangesOnlyOnUserAction || this.preferences.superResolutionModel !== model ||
+        installed.includes(model) || !ReaderSuperResolutionModelService.canUseInReader(model)) return
+      const replacement: string = ReaderSuperResolutionModelRegistry.preferredInstalled(this.usableModels())
       if (model !== replacement || (replacement === 'none' && this.preferences.superResolutionEnabled)) {
         this.selectModel(replacement)
       }
@@ -72,14 +76,20 @@ export struct ReaderImageSettingsContent {
   }
 
   private displayedModel(): string {
-    const model = this.preferences.superResolutionModel
+    void this.membership.activePro
+    const saved = this.preferences.superResolutionModel
+    const model = ReaderSuperResolutionModelService.effectiveReaderModel(saved)
     if (this.trackModelChangesOnlyOnUserAction && !this.installedModels.includes(model)) {
-      return ReaderSuperResolutionModelRegistry.preferredInstalled(this.installedModels)
+      return ReaderSuperResolutionModelRegistry.preferredInstalled(this.usableModels())
     }
     return model
   }
 
   private selectModel(model: string): void {
+    if (!ReaderSuperResolutionModelService.canUseInReader(model)) {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t('membership_pro_required') }))
+      return
+    }
     const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)
     next.superResolutionModel = model
     if (model === 'none') next.superResolutionEnabled = false
@@ -87,14 +97,21 @@ export struct ReaderImageSettingsContent {
   }
 
   private enableEnhancement(enabled: boolean): void {
-    if (enabled && this.installedModels.length === 0) return
+    const usable = this.usableModels()
+    if (enabled && usable.length === 0) return
     const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)
     // Model availability and the toggle use the same installed list, as in NextE.
-    if (enabled && !this.installedModels.includes(next.superResolutionModel)) {
-      next.superResolutionModel = ReaderSuperResolutionModelRegistry.preferredInstalled(this.installedModels)
+    if (enabled && ReaderSuperResolutionModelService.canUseInReader(next.superResolutionModel) &&
+      !usable.includes(next.superResolutionModel)) {
+      next.superResolutionModel = ReaderSuperResolutionModelRegistry.preferredInstalled(usable)
     }
     next.superResolutionEnabled = enabled
     this.onPreferencesChange(next)
+  }
+
+  private usableModels(): string[] {
+    void this.membership.activePro
+    return this.installedModels.filter((model: string): boolean => ReaderSuperResolutionModelService.canUseInReader(model))
   }
 
   private pluginUsageLabel(): string {
@@ -124,7 +141,8 @@ export struct ReaderImageSettingsContent {
     Menu() {
       ForEach(this.installedModels, (model: string) => {
         MenuItem({ content: readerSuperResolutionModelLabel(model), symbolEndIcon:
-          this.preferences.superResolutionModel === model ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          ReaderSuperResolutionModelService.effectiveReaderModel(this.preferences.superResolutionModel) === model ?
+            new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
           .onClick(() => { select(() => { this.selectModel(model) }) })
       }, (model: string): string => model)
     }
@@ -197,8 +215,8 @@ export struct ReaderImageSettingsContent {
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-crop-strength', area) })
     } else if (key === 'settings_reader_super_resolution') {
       ConciseListRow({ title: t('settings_reader_super_resolution'), hasSwitch: true,
-        checked: this.preferences.superResolutionEnabled, showChevron: false,
-        isEnabled: this.installedModels.length > 0,
+        checked: this.preferences.superResolutionEnabled && this.usableModels().length > 0, showChevron: false,
+        isEnabled: this.usableModels().length > 0,
         action: () => { this.enableEnhancement(!this.preferences.superResolutionEnabled) },
         switchAction: (enabled: boolean) => { this.enableEnhancement(enabled) } }).id('reader-image-enhancement')
         .onAreaChange((_old: Area, area: Area) => { this.reportSearchArea('reader-super-resolution', area) })
