@@ -3154,18 +3154,19 @@ export struct SettingsPage {
     }
   }
 
-  private automationRequiresPro(key: string): boolean {
-    return !this.membership.hasProAccess() && (key === 'library-auto-update' || key === 'library-background-update' ||
+  private isVipAutomationOption(key: string): boolean {
+    return MEMBERSHIP_ENABLED && (key === 'library-auto-update' || key === 'library-background-update' ||
       key === 'library-update-interval' || key === 'library-update-wifi-only' || key === 'library-update-charging-only' ||
       key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range')
   }
 
+  private automationRequiresPro(key: string): boolean {
+    return this.isVipAutomationOption(key) && !this.membership.hasProAccess()
+  }
+
   @Builder
   private SectionRow(row: SettingsRow) {
-    if (this.automationRequiresPro(row.key)) {
-      ConciseListRow({ title: this.rowTitle(row), leadingIcon: row.leadingIcon,
-        trailingText: 'Pro', showChevron: false, action: () => { this.showToast(s('membership_pro_required')) } })
-    } else if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
+    if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
       ReaderWebtoonSlider({ titleKey: row.titleKey,
         value: row.key === 'reader-webtoon-width' ? this.readerPreferences.webtoonWidth : this.readerPreferences.webtoonTurnDistance,
         min: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,
@@ -3202,12 +3203,16 @@ export struct SettingsPage {
       KomaPageCacheRow({ leadingIcon: row.leadingIcon })
     } else if (LIBRARY_AUTOMATION_SETTING_KEYS.includes(row.key)) {
       LibraryAutomationSettingRow({ rowKey: row.key, title: this.rowTitle(row), leadingIcon: row.leadingIcon, policy: this.automationPolicy,
-        categories: this.automationCategories(), onChange: (change: (policy: LibraryAutomationPreferences) => void) => {
-          this.saveAutomationPolicy(change)
+        categories: this.automationCategories(), showVipBadge: this.isVipAutomationOption(row.key),
+        locked: this.automationRequiresPro(row.key), onLocked: () => { this.showToast(s('membership_pro_required')) },
+        onChange: (change: (policy: LibraryAutomationPreferences) => void) => {
+          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          else this.saveAutomationPolicy(change)
         } })
     } else if (this.isSwitchRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
+        showVipBadge: this.isVipAutomationOption(row.key),
         leadingIcon: row.leadingIcon,
         // The switch itself is the state affordance. Repeating “on/off” in
         // the subtitle adds noise and hides the setting's actual purpose.
@@ -3218,16 +3223,21 @@ export struct SettingsPage {
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' ? this.rowBaseDetail(row) :
-          row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
+          row.key === 'library-background-update' && !this.automationRequiresPro(row.key) &&
+            !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',
         showChevron: false,
         hasSwitch: true,
-        checked: this.switchRowValue(row),
+        checked: !this.automationRequiresPro(row.key) && this.switchRowValue(row),
+        switchReadOnly: this.automationRequiresPro(row.key),
+        action: this.automationRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
         isEnabled: (row.key !== 'reader-volume-key-behavior' || this.readerVolumeKeyNavigationEnabled) &&
-          (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled) &&
+          (row.key !== 'library-background-update' || this.libraryUpdatePreferences.autoCheckEnabled ||
+            this.automationRequiresPro(row.key)) &&
           (row.key !== 'continuation-auto-install-source' || this.continuationState.enabled),
         switchAction: (isOn: boolean) => {
-          this.setSwitchRowValue(row, isOn)
+          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          else this.setSwitchRowValue(row, isOn)
         },
       })
     } else if (row.key === 'theme-color') {
@@ -3235,6 +3245,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row) && this.canOpenSelectionMenu(row)) {
         ConciseListRow({
           title: this.rowTitle(row),
+          showVipBadge: this.isVipAutomationOption(row.key),
           leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ? getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences)
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
@@ -3246,7 +3257,8 @@ export struct SettingsPage {
           trailingDropdown: true,
           showChevron: true,
           isEnabled: row.key !== 'page-mode' || !this.isReaderWebtoonLayout(),
-          dropdownMenuEnabled: true,
+          dropdownMenuEnabled: !this.automationRequiresPro(row.key),
+          action: this.automationRequiresPro(row.key) ? () => { this.showToast(s('membership_pro_required')) } : undefined,
           dropdownMenuBuilder: (select: (action: () => void) => void) => {
             this.SettingsSelectionMenu(row, select)
           },
@@ -3254,12 +3266,14 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
+        showVipBadge: this.isVipAutomationOption(row.key),
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
         showChevron: false,
         action: () => {
-          this.handleRowClick(row)
+          if (this.automationRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
+          else this.handleRowClick(row)
         },
       })
     } else {

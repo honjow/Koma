@@ -65,6 +65,7 @@ const SOURCE_SUMMARY_CHEVRON_SLOT: number = 40
 @ComponentV2
 export struct ConciseListRow {
   @Param title: ResourceStr = ''
+  @Param showVipBadge: boolean = false
   @Param wrapTitle: boolean = false
   // URL-like titles keep their existing character breaks; prose can opt into word breaks.
   @Param wrapTitleByWord: boolean = false
@@ -117,6 +118,7 @@ export struct ConciseListRow {
   private customSuffixItem: SuffixCustomBuilder | undefined = undefined
   private selectionSuffixItem: SuffixCustomBuilder | undefined = undefined
   private progressSuffixItem: SuffixCustomBuilder | undefined = undefined
+  private readOnlySwitchSuffixItem: SuffixCustomBuilder | undefined = undefined
   @Local private switchSuffixItem: SuffixSwitch | undefined = undefined
   @Local private switchAppearanceState: AppearanceState = connectAppearanceState()
   private switchNativeValue: boolean = false
@@ -130,6 +132,7 @@ export struct ConciseListRow {
   @Param dropdownMenuEnabled: boolean = false
   @Local private dropdownMenuShown: boolean = false
   @Param hasSwitch: boolean = false
+  @Param switchReadOnly: boolean = false
   @Param hasCounter: boolean = false
   @Param counterValue: string = ''
   @Param counterDecreaseEnabled: boolean = true
@@ -200,7 +203,7 @@ export struct ConciseListRow {
       selectColor: ThemeConstants.BRAND_PRIMARY,
       enable: this.isEnabled,
       onChange: (value: boolean) => {
-        if (this.isEnabled && this.switchAction) {
+        if (this.isEnabled && !this.switchReadOnly && this.switchAction) {
           this.switchNativeValue = value
           if (this.switchSuffixItem?.options !== undefined) this.switchSuffixItem.options.isCheck = value
           this.switchAction(value)
@@ -584,6 +587,12 @@ export struct ConciseListRow {
       })
     }
     if (this.hasSwitch) {
+      if (this.switchReadOnly) {
+        if (this.readOnlySwitchSuffixItem === undefined) {
+          this.readOnlySwitchSuffixItem = new SuffixCustomBuilder(() => { this.ReadOnlySwitch() })
+        }
+        return this.readOnlySwitchSuffixItem
+      }
       // Do not read checked here: even returning the same SuffixSwitch from a
       // checked-dependent builder reapplies native options during the animation.
       return this.switchSuffixItem
@@ -619,6 +628,17 @@ export struct ConciseListRow {
       return new SuffixTextAndArrow({ text: '' }, { color: Color.Gray })
     }
     return undefined
+  }
+
+  @Builder
+  private ReadOnlySwitch() {
+    // Match the HDS switch's 36 × 20 vp track. Keep the regular off color and let the row handle taps.
+    Toggle({ type: ToggleType.Switch, isOn: false })
+      .width(36)
+      .height(20)
+      .hitTestBehavior(HitTestMode.None)
+      .focusable(false)
+      .accessibilityLevel('no')
   }
 
   @Builder
@@ -946,9 +966,42 @@ export struct ConciseListRow {
   }
 
   @Builder
+  private VipTitle() {
+    Column({ space: 2 }) {
+      Row({ space: ThemeConstants.SPACE_XS }) {
+        Text(this.title)
+          .attributeModifier(this.primaryTextModifier())
+          .fontSize($r('sys.float.Body_L'))
+          .fontWeight(FontWeight.Medium)
+          .flexShrink(1)
+        Text('VIP')
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.koma_membership_button_text'))
+          .backgroundColor($r('app.color.koma_membership_button_fill'))
+          .borderRadius(ThemeConstants.RADIUS_ROUND)
+          .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+          .flexShrink(0)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      if (this.subtitle) {
+        Text(this.subtitle)
+          .attributeModifier(this.secondaryTextModifier())
+          .fontSize($r('sys.float.Body_M'))
+          .width('100%')
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
   private WrappedTextBuilder() {
     if (this.textBuilderParam) {
       this.textBuilderParam()
+    } else if (this.showVipBadge) {
+      this.VipTitle()
     } else if (this.titlePreviewBuilder) {
       Row({ space: ThemeConstants.SPACE_SM }) {
         Text(this.title)
@@ -968,14 +1021,14 @@ export struct ConciseListRow {
   private RowContent() {
     HdsListItemCard(conciseCardOptions({
       textItem: {
-        customBuilder: this.textBuilderParam || this.titlePreviewBuilder ? () => { this.WrappedTextBuilder() }
+        customBuilder: this.textBuilderParam || this.titlePreviewBuilder || this.showVipBadge ? () => { this.WrappedTextBuilder() }
           : (this.subtitleContentRating || this.description.length > 0 || this.healthStatus !== undefined
             ? () => { this.ExtendedRowText() } : undefined),
         primaryText: this.textBuilderParam ? undefined : {
           text: this.title,
           modifier: this.primaryTextModifier(),
         },
-        secondaryText: !this.textBuilderParam && this.subtitle ? {
+        secondaryText: !this.textBuilderParam && !this.showVipBadge && this.subtitle ? {
           text: this.subtitle,
           modifier: this.secondaryTextModifier(),
         } : undefined,

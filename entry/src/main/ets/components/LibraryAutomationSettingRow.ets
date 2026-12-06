@@ -19,7 +19,10 @@ export struct LibraryAutomationSettingRow {
   @Param title: string = ''
   @Param policy: LibraryAutomationPreferences = defaultLibraryAutomationPreferences()
   @Param categories: LibraryCategoryDefinition[] = []
+  @Param showVipBadge: boolean = false
+  @Param locked: boolean = false
   @Event onChange: (change: (policy: LibraryAutomationPreferences) => void) => void = () => {}
+  @Event onLocked: () => void = () => {}
 
   private isSwitch(): boolean {
     return ['library-update-work-info', 'library-update-wifi-only', 'library-update-charging-only',
@@ -145,12 +148,15 @@ export struct LibraryAutomationSettingRow {
 
   build() {
     if (this.isSwitch()) {
-      ConciseListRow({ title: this.title, leadingIcon: this.leadingIcon, hasSwitch: true, checked: this.value(), showChevron: false,
+      ConciseListRow({ title: this.title, showVipBadge: this.showVipBadge, leadingIcon: this.leadingIcon,
+        hasSwitch: true, checked: !this.locked && this.value(), switchReadOnly: this.locked, showChevron: false,
         subtitle: this.rowKey === 'library-update-work-info' ? AppStrings.get('automation_refresh_work_info_detail') : '',
+        action: this.locked ? this.onLocked : undefined,
         switchAction: (value: boolean) => { this.setValue(value) } })
     } else {
-      ConciseListRow({ title: this.title, leadingIcon: this.leadingIcon, trailingText: this.detail(), trailingMaxLines: 2,
-        trailingDropdown: true, dropdownMenuEnabled: true,
+      ConciseListRow({ title: this.title, showVipBadge: this.showVipBadge, leadingIcon: this.leadingIcon,
+        trailingText: this.detail(), trailingMaxLines: 2, trailingDropdown: true, dropdownMenuEnabled: !this.locked,
+        action: this.locked ? this.onLocked : undefined,
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.Options(select) } })
     }
   }

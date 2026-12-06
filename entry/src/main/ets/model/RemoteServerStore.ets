@@ -453,10 +453,12 @@ export class RemoteServerStore {
   // Existing slots can be edited after expiry, and backup restoration retains its own restore contract.
   private async requireAvailableSlot(store: preferences.Preferences, key: string): Promise<void> {
     if (appMembership.hasProAccess() || (await store.get(key, '') as string).length > 0) return
-    for (const existing of [KOMGA_SERVER_KEY, KAVITA_SERVER_KEY, WEBDAV_SERVER_KEY, OPDS_SERVER_KEY]) {
-      if (existing !== key && (await store.get(existing, '') as string).length > 0 && !appMembership.hasProAccess()) {
-        throw new RemoteServerDraftError('membership_private_library_limit')
-      }
+    const hasConnection = (await store.get(KOMGA_SERVER_KEY, '') as string).length > 0 ||
+      (await store.get(KAVITA_SERVER_KEY, '') as string).length > 0 ||
+      (await store.get(WEBDAV_SERVER_KEY, '') as string).length > 0 ||
+      (await store.get(OPDS_SERVER_KEY, '') as string).length > 0
+    if (hasConnection && !appMembership.hasProAccess()) {
+      throw new RemoteServerDraftError('membership_private_library_limit')
     }
   }
 
