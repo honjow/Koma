@@ -13,9 +13,6 @@ const support = new Function('require', '__dirname',
 const { ts, compile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit } = support
 const models = compile('../remote/WebDavModels')
 const xml = compile('../remote/WebDavClient', { './WebDavModels': models })
-const libraryTitleSort = compile('../model/LibraryTitleSort', {
-  '@kit.LocalizationKit': { i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator } },
-})
 const imageSortUtils = compile('../import/ImageSortUtils')
 const localLibraryMetadata = compile('../model/LocalLibraryMetadataService', { '../import/ImageSortUtils': imageSortUtils })
 
@@ -658,8 +655,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const sourceComic = compile('../model/SourceLibraryComic', { './ComicModels': comics, '../i18n/AppStrings': strings })
   const smart = compile('../model/LibrarySmartCategory', { './ComicModels': comics, '../i18n/AppStrings': strings })
   const stores = compile('../model/LibraryStore', { './ComicModels': comics, './ReaderSessionStore': sessions,
-    './LibrarySmartCategory': smart, './LibraryTitleSort': libraryTitleSort,
-    '../i18n/AppStrings': strings, '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } })
+    './LibrarySmartCategory': smart, '../i18n/AppStrings': strings, '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } })
   const persistence = compile('../model/LibraryPersistence', {
     './ComicModels': comics, './LibraryStore': stores, './LibrarySmartCategory': smart, '@kit.CoreFileKit': nativeFs,
     './AppFileTextPersistence': { writeAppTextFile }, '../deviceSync/DeviceSyncSignals': signals,

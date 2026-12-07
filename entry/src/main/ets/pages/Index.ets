@@ -73,6 +73,7 @@ import { KomaReaderFailure } from '../readerLab/KomaReaderFailure'
 import { comicArchiveExtractionRoot } from '../import/ComicArchiveBookmarks'
 import { readOrderedEpubImages } from '../import/EpubArchiveReader'
 import { planLegacyEpubOrder } from '../import/LegacyEpubOrder'
+import { correctedLocalZipPages, isPersistedLocalZip } from '../import/LocalZipPageOrder'
 import { SourceFailureDetails, SourceRuntimeError } from '../model/SourceRuntimeError'
 import { createKomaReaderLabOfflineConfig } from '../readerLab/KomaReaderLabOfflineConfig'
 import { ReaderLabLaunchState, ReaderLabRequest, connectReaderLabLaunch, ReaderRouteTransition } from '@reader-kit/ui'
@@ -207,6 +208,8 @@ import {
   ReadingDirection,
   Page,
   ReadingProgress,
+  copyChapter,
+  readingProgressPageIndex,
   setCompleteSourceChapterCatalog,
 } from '../model/ComicModels'
 import {
@@ -1610,6 +1613,7 @@ struct Index {
       this.readerEntryStage = 'local'
     }
     await this.upgradeLegacyEpubOrder(originalComic, openEpoch)
+    await this.upgradeLegacyZipOrder(originalComic, openEpoch)
     if (!this.readerPageRequestCurrent(openEpoch)) return
     originalComic = this.readerComicForOpen(comicId) ?? originalComic
     if (originalComic.sourceKind === ComicSourceKind.LOCAL_FOLDER) {
@@ -1668,23 +1672,70 @@ struct Index {
         if (current === undefined || current.sourcePath !== comic.sourcePath || current.chapters.length !== 1 ||
           current.chapters[0].id !== comic.chapters[0].id || current.localImportOrigin?.epubOrderRevision === 1) return
         const chapterId = current.chapters[0].id
-        const positions: ReadingProgress[] = []
-        const recent = this.readerSessionStore.getProgress(current.id)
-        if (recent !== undefined && recent.chapterId === chapterId) positions.push(recent)
-        const chapter = this.readerSessionStore.getChapterProgress(current.id, chapterId)
-        if (chapter !== undefined) positions.push(chapter)
+        const positions = this.localArchivePositions(current.id, chapterId)
         const plan = planLegacyEpubOrder(current, root, paths, positions)
-        if (plan === undefined || !this.readerSessionStore.reconcileLocalEpubPositions(
+        if (plan === undefined || !this.readerSessionStore.reconcileLocalArchivePositions(
           current.id, chapterId, plan.anchoredPageIds, false)) return
         const persistence = this.ensureLibraryPersistenceService()
         if (persistence === undefined) return
         upsertComicAndPersistLibraryStore(this.libraryStore, persistence, plan.comic)
-        this.readerSessionStore.reconcileLocalEpubPositions(current.id, chapterId,
+        this.readerSessionStore.reconcileLocalArchivePositions(current.id, chapterId,
           plan.comic.chapters[0].pages.map((page: Page): string => page.id), true)
         this.refreshLibrarySnapshot()
       })
     } catch (_error) {
       DiagnosticLogger.warn('local_import', 'epub_order_upgrade', '[LocalImport] epub_order_upgrade_failed')
+    }
+  }
+
+  private localArchivePositions(comicId: ComicId, chapterId: string): ReadingProgress[] {
+    const positions: ReadingProgress[] = []
+    const recent = this.readerSessionStore.getProgress(comicId)
+    if (recent !== undefined && recent.chapterId === chapterId) positions.push(recent)
+    const chapter = this.readerSessionStore.getChapterProgress(comicId, chapterId)
+    if (chapter !== undefined) positions.push(chapter)
+    return positions
+  }
+
+  /** Upgrade the saved list in place before the reader asks for its initial
+   * page. Anchor progress before writing the catalog so an interrupted write
+   * always resumes the same image, regardless of which list was committed. */
+  private async upgradeLegacyZipOrder(comic: Comic, openEpoch: number): Promise<void> {
+    if (!this.readerSessionPersistenceReady || !isPersistedLocalZip(comic) ||
+      this.activeReaderComicSnapshot?.id === comic.id || this.continuationTargetPage?.comicId === comic.id ||
+      !comic.chapters.some((chapter: Chapter): boolean => correctedLocalZipPages(chapter) !== undefined)) return
+    try {
+      await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+        if (!this.readerPageRequestCurrent(openEpoch)) return
+        const current = this.libraryStore.getComic(comic.id)
+        const persistence = this.ensureLibraryPersistenceService()
+        if (current === undefined || current.sourcePath !== comic.sourcePath || !isPersistedLocalZip(current) ||
+          persistence === undefined) return
+        const repaired = copyComicShell(current, 'shallow')
+        const modifiedChapters: Chapter[] = []
+        for (let index = 0; index < current.chapters.length; index += 1) {
+          const chapter = current.chapters[index]
+          const ordered = correctedLocalZipPages(chapter)
+          if (ordered === undefined) continue
+          const oldPageIds = chapter.pages.map((page: Page): string => page.id)
+          const anchors = this.localArchivePositions(current.id, chapter.id).map((position: ReadingProgress): string =>
+            oldPageIds[readingProgressPageIndex(position, oldPageIds.length, oldPageIds)])
+          if (!this.readerSessionStore.reconcileLocalArchivePositions(current.id, chapter.id, anchors, false)) return
+          const nextChapter = copyChapter(chapter)
+          nextChapter.pages = ordered
+          repaired.chapters[index] = nextChapter
+          modifiedChapters.push(nextChapter)
+        }
+        if (modifiedChapters.length === 0) return
+        upsertComicAndPersistLibraryStore(this.libraryStore, persistence, repaired)
+        for (const chapter of modifiedChapters) {
+          this.readerSessionStore.reconcileLocalArchivePositions(current.id, chapter.id,
+            chapter.pages.map((page: Page): string => page.id), true)
+        }
+        this.refreshLibrarySnapshot()
+      })
+    } catch (_error) {
+      DiagnosticLogger.warn('local_import', 'zip_page_order_upgrade', '[LocalImport] zip_page_order_upgrade_failed')
     }
   }
 

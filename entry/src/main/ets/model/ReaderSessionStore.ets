@@ -961,9 +961,9 @@ export abstract class ReaderSessionStore {
     return this.storedChapterState(comicId, chapterId)?.position
   }
 
-  /** Anchor both saved positions to existing page IDs before replacing an EPUB
+  /** Anchor both saved positions to existing page IDs before replacing a local archive
    * page list. After publication, normalize indexes without changing read time. */
-  reconcileLocalEpubPositions(comicId: ComicId, chapterId: ChapterId, pageIds: string[],
+  reconcileLocalArchivePositions(comicId: ComicId, chapterId: ChapterId, pageIds: string[],
     normalize: boolean): boolean {
     const rows: ReadingProgress[] = []
     const recent = this.getProgress(comicId)

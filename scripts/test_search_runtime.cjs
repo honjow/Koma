@@ -50,10 +50,6 @@ assert.deepEqual(find('alpha'), [
 assert.deepEqual(find('奇门'), [{ comicId: 'chapter', subtitle: '第42话 奇门' }])
 assert.deepEqual(find('alice'), [{ comicId: 'new', subtitle: 'Alice' }])
 assert.deepEqual(find('not present'), [])
-const numbered = [10, 1, 11, 9, 2].map(i => ({ ...docs[0], id: String(i), title: `验证漫画 ${i}`,
-  sortTitle: `验证漫画 ${i}` }))
-assert.deepEqual(plain(searchLocalLibraryTask(numbered, '验证漫画', '%s / %s')).map(item => item.comicId),
-  ['1', '2', '9', '10', '11'])
 
 const books = [
   { ...docs[0], sourceKey: 'source:a', sourceNames: ['漫画160'], tags: ['热血', '校园'], notes: '补番', unreadCount: 1 },

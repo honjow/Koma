@@ -15,6 +15,8 @@ const preferencePort = {
 }
 const ports = {
   'libkoma_source_runtime.so': {},
+  'libkoma_archive.so': {},
+  '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
   '@kit.ArkData': { preferences: { getPreferences: async () => preferencePort } },
   '@kit.ArkTS': { buffer: Buffer },
   '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
@@ -63,18 +65,62 @@ test('legacy EPUB page anchoring survives restart and a failed write leaves prog
   assert.equal(store.flush(), true)
   const before = clone(store.getProgress('epub'))
   fail = true
-  assert.equal(store.reconcileLocalEpubPositions('epub','one',['old-2','old-2'],false), false)
+  assert.equal(store.reconcileLocalArchivePositions('epub','one',['old-2','old-2'],false), false)
   assert.deepEqual(clone(store.getProgress('epub')), before)
   fail = false
-  assert.equal(store.reconcileLocalEpubPositions('epub','one',['old-2','old-2'],false), true)
+  assert.equal(store.reconcileLocalArchivePositions('epub','one',['old-2','old-2'],false), true)
   let cold = new PersistentReaderSessionStore(adapter)
   assert.equal(cold.getChapterProgress('epub','one').pageId, 'old-2')
   assert.equal(cold.getProgress('epub').updatedAt, before.updatedAt)
-  assert.equal(cold.reconcileLocalEpubPositions('epub','one',['old-0','old-2','old-4'],true), true)
+  assert.equal(cold.reconcileLocalArchivePositions('epub','one',['old-0','old-2','old-4'],true), true)
   cold = new PersistentReaderSessionStore(adapter)
   assert.equal(cold.getProgress('epub').pageIndex, 1)
   assert.equal(cold.getProgress('epub').totalPages, 3)
   assert.equal(cold.getProgress('epub').updatedAt, before.updatedAt)
+})
+
+test('new ZIP imports and old persisted ZIPs both turn from image 9 to images 10 and 11', () => {
+  const { buildComicFromArchive } = load('import/ArchiveImportService')
+  const { correctedLocalZipPages, isPersistedLocalZip } = load('import/LocalZipPageOrder')
+  const { createReaderSessionConfigFromComic } = load('model/ReaderSessionStore')
+  const names = Array.from({ length: 12 }, (_, index) => `${index + 1}.jpg`)
+  const byCharacter = names.slice().sort()
+  const pack = '/data/import/book/archive.zip'
+  const importBook = (order) => buildComicFromArchive({ comicId: 'zip-work', archivePath: pack, zipPageArchive: pack,
+    entries: byCharacter.map(path => ({ path })), orderedImagePaths: order }).comic
+  const fresh = importBook(undefined)
+  assert.deepEqual(clone(fresh.chapters[0].pages.map(page => page.fileName)), names)
+  assert.equal(correctedLocalZipPages(fresh.chapters[0]), undefined)
+
+  const legacy = importBook(byCharacter)
+  const chapter = legacy.chapters[0]
+  assert.equal(isPersistedLocalZip(legacy), true)
+  assert.deepEqual(clone(chapter.pages.slice(0, 4).map(page => page.fileName)), ['1.jpg', '10.jpg', '11.jpg', '12.jpg'])
+  const oldImageTen = chapter.pages[1]
+  const ordered = correctedLocalZipPages(chapter)
+  assert.deepEqual(clone(ordered.map(page => page.fileName)), names)
+  assert.equal(ordered[9].id, oldImageTen.id)
+  assert.equal(ordered[9].uri, oldImageTen.uri)
+  assert.equal(oldImageTen.index, 1)
+
+  let disk = { progress: [], sourceHistory: [], chapters: [] }
+  const adapter = { loadSnapshot: () => clone(disk), saveSnapshot(value) { disk = clone(value) } }
+  const store = new PersistentReaderSessionStore(adapter)
+  store.saveProgress({ comicId: legacy.id, chapterId: chapter.id, pageIndex: 1, totalPages: 12,
+    progressRatio: 2 / 12, completed: false, updatedAt: 23 })
+  assert.equal(store.flush(), true)
+  const savedTimestamp = store.getProgress(legacy.id).updatedAt
+  assert.equal(store.openPageIndex(createReaderSessionConfigFromComic(legacy, chapter.id, undefined, false), 'resume'), 1)
+  assert.equal(store.reconcileLocalArchivePositions(legacy.id, chapter.id, [oldImageTen.id, oldImageTen.id], false), true)
+  chapter.pages = ordered
+  const cold = new PersistentReaderSessionStore(adapter)
+  const config = createReaderSessionConfigFromComic(legacy, chapter.id, undefined, false)
+  assert.deepEqual(clone(config.pageUris.slice(8, 11).map(uri => decodeURIComponent(uri.split('/').pop()))),
+    ['9.jpg', '10.jpg', '11.jpg'])
+  assert.equal(cold.openPageIndex(config, 'resume'), 9)
+  assert.equal(cold.reconcileLocalArchivePositions(legacy.id, chapter.id, config.pageIds, true), true)
+  assert.equal(cold.getProgress(legacy.id).pageIndex, 9)
+  assert.equal(cold.getProgress(legacy.id).updatedAt, savedTimestamp)
 })
 
 test('target preparation reuses a complete preview but rejects a changed source, route or incomplete catalog', async () => {

@@ -1,5 +1,4 @@
 import { util } from '@kit.ArkTS'
-import { libraryTitleCollator } from './LibraryTitleSort'
 import {
   Chapter,
   ChapterId,
@@ -615,9 +614,6 @@ export class InMemoryLibraryStore implements LibraryStore {
       })
 
     if (sortBy === 'title' || sortBy === 'source') {
-      // Only the explicit title sort uses numeric collation. The existing
-      // tie-breaks for other sort modes and legacy identity lookups stay stable.
-      const titleCollator = sortBy === 'title' ? libraryTitleCollator() : undefined
       const sourceNames = new Map<ComicId, string>()
       const sourceName = options?.sourceSortName
       if (sortBy === 'source' && sourceName !== undefined) {
@@ -627,9 +623,9 @@ export class InMemoryLibraryStore implements LibraryStore {
         })
       }
       return rows.sort((a: LibraryItem, b: LibraryItem): number => {
-        const comparison = titleCollator === undefined ? (sourceNames.get(a.comicId) ?? a.sourceKind)
+        const comparison = sortBy === 'source' ? (sourceNames.get(a.comicId) ?? a.sourceKind)
           .localeCompare(sourceNames.get(b.comicId) ?? b.sourceKind) :
-          titleCollator.compare(this.sortTitleForItem(a), this.sortTitleForItem(b))
+          this.sortTitleForItem(a).localeCompare(this.sortTitleForItem(b))
         return multiplier * comparison || this.compareByTitleAsc(a, b)
       })
     }

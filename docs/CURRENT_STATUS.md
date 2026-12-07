@@ -88,17 +88,26 @@
     {
       "id": "LOCAL_MANGA_FEEDBACK_20261207",
       "number": 462,
-      "title": "本地漫画作者、标题排序与失效作品",
-      "kind": "done",
+      "title": "本地漫画作者、ZIP 图片页序与失效作品",
+      "kind": "pending_verification",
       "priority": "用户反馈",
       "owner": "Koma 本地书架",
       "reportedDate": "2026-12-07",
       "reportedAtSource": "本会话用户转述本地漫画反馈并提供测试 ZIP，原反馈时间未核实。",
-      "updatedAt": "2026-12-07T22:49:35+08:00",
-      "status": "197 已核对真实文件的作者、失效恢复及数字排序",
-      "result": "原 ZIP 详情从「作者未知」恢复为文件名中的作者，另用社团加作者格式验证只显示作者。197 在已授权目录删除测试 ZIP、加入第 12 本编号样本并执行「检查本地库」，显示新增 1 本、保留 1 本缺失记录；书架搜索隐藏该作品。原名放回后复扫显示变更 1 本、缺失归零，冷启显示同一作品第 11 页。真机书架分类按标题及书架搜索同相关性结果均显示 1、2、9、10、11、12，书架反向复核可见的数字顺序。本机核对扫描失败、事务失败及重启读回。197 已移除本轮 7 本测试漫画、文件、分类和本轮历史，保留同签候选，恢复原书架分类、10 秒超时和休眠并释租。标题翻译按用户决定另行定方案。",
-      "remaining": "",
-      "relatedItems": ["LOCAL_READING_REAL_CBZ_20261112", "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207"]
+      "updatedAt": "2026-12-08T03:02:21+08:00",
+      "status": "作者与失效恢复已实机核对，ZIP 旧页表已有候选",
+      "result": "原 ZIP 详情从「作者未知」恢复为文件名中的作者，另用社团加作者格式验证只显示作者。197 在已授权目录删除测试 ZIP、加入第 12 本编号样本并执行「检查本地库」，显示新增 1 本、保留 1 本缺失记录；书架搜索隐藏该作品。原名放回后复扫显示变更 1 本、缺失归零，冷启显示同一作品第 11 页。真机书架分类按标题及书架搜索同相关性结果均显示 1、2、9、10、11、12，书架反向复核可见的数字顺序。本机核对扫描失败、事务失败及重启读回。197 已移除本轮 7 本测试漫画、文件、分类和本轮历史，保留同签候选，恢复原书架分类、10 秒超时和休眠并释租。标题翻译按用户决定另行定方案。 更正第 5 条验收：已有编号样本只核对了书架标题，反馈指 ZIP 内图片的实际页序。 已撤回误加的书架及书架搜索数字排序。收到的三个原 ZIP 共 208 张图，图片编号均补零，这组样本未出现字符序错乱。现对已经保存了字符序的本地 ZIP／CBZ 页表，在阅读入口复用导入排序，先把续读进度锚定到原图再写页表。 用未补零的同一 ZIP 样本核过第 9、10、11 张分别取到 9.jpg、10.jpg、11.jpg。模拟旧书已保存字符序时，恢复到原来看过的 10.jpg，页码由 2 更正为 10。签名构建通过。",
+      "remaining": "用户原错序归档尚未取得。旧书纠正路径本机回归已通过，签名构建包含当前工作区其他在途改动，未覆盖安装 197。",
+      "relatedItems": [
+        "LOCAL_READING_REAL_CBZ_20261112",
+        "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207"
+      ],
+      "progressPhase": "verification",
+      "evidence": [
+        ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/native-archive-page-order.txt",
+        ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/page-order-and-resume.txt",
+        ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/signed-build.log"
+      ]
     },
     {
       "id": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",

@@ -42,17 +42,6 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
-test('shelf title sort treats digit runs as numbers in both directions', () => {
- const store = new InMemoryLibraryStore()
- const titles = ['漫画 1', '漫画 2', '漫画 9', '漫画 10', '漫画 11']
- for (const title of [titles[3], titles[0], titles[4], titles[2], titles[1]]) {
-  store.addComic({ ...book(title), sourceKind: models.ComicSourceKind.LOCAL_ARCHIVE })
- }
- const order = sortDirection => Array.from(store.listLibraryItems(undefined, { sortBy: 'title', sortDirection }),
-  item => item.title)
- assert.deepEqual(order('asc'), titles)
- assert.deepEqual(order('desc'), titles.slice().reverse())
-})
 function shelfSubject(names, globals = {}) {
  const file = path.join(root, 'pages/LibraryPage.ets')
  const source = fs.readFileSync(file, 'utf8').replace(/\bstruct LibraryPage\b/, 'class LibraryPage')
