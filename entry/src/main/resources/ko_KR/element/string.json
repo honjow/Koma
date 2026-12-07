@@ -1,5 +1,9 @@
 {
   "string": [
+    { "name": "rkit_catalog_failed", "value": "페이지 카탈로그를 불러올 수 없습니다" },
+    { "name": "rkit_image_retry_hint", "value": "이미지 다시 로드하려면 다시 시도해주세요" },
+    { "name": "rkit_info_failed", "value": "이미지 정보를 읽을 수 없습니다. 다시 시도해주세요" },
+    { "name": "rkit_share_failed", "value": "공유할 수 없습니다. 다시 시도해주세요" },
     { "name": "reader_manual_crop", "value": "수동 자르기" },
     { "name": "reader_manual_crop_work", "value": "현재 작품에 저장" },
     { "name": "reader_manual_crop_previous", "value": "이전 쪽" },
@@ -7,17 +11,17 @@
     { "name": "reader_manual_crop_show_original", "value": "원본 보기" },
     { "name": "reader_manual_crop_show_frame", "value": "자르기 틀" },
     { "name": "reader_manual_crop_stage_chapter", "value": "장 전체" },
-    { "name": "reader_manual_crop_chapter_staged", "value": "장의 자르기 틀을 설정했습니다. 저장하면 적용됩니다." },
+    { "name": "reader_manual_crop_chapter_staged", "value": "장의 자르기 틀을 설정했습니다. 저장하면 적용됩니다" },
     { "name": "reader_manual_crop_discard_title", "value": "저장하지 않은 자르기 변경 사항을 버릴까요?" },
     { "name": "reader_manual_crop_discard", "value": "버리기" },
     { "name": "reader_manual_crop_unavailable", "value": "한 쪽 모드에서 전체 페이지를 연 뒤 자르세요" },
-    {"name": "backup_auto_encrypted_note", "value": "자동 백업은 저장된 암호로 암호화됩니다."},
+    {"name": "backup_auto_encrypted_note", "value": "자동 백업은 저장된 암호로 암호화됩니다"},
     {"name": "backup_auto_encryption", "value": "자동 백업 암호화"},
-    {"name": "backup_auto_passphrase_help", "value": "자동 백업 암호는 이 기기에 안전하게 저장됩니다. 기존 백업에 사용한 암호를 보관하세요."},
-    {"name": "backup_auto_passphrase_unavailable", "value": "자동 백업 암호를 읽을 수 없습니다. 기기 잠금을 해제하거나 암호를 다시 설정하세요."},
-    {"name": "backup_auto_passphrase_changed", "value": "자동 백업 암호가 변경되었습니다. 백업을 다시 실행하세요."},
-    {"name": "backup_auto_passphrase_save_failed", "value": "자동 백업 암호를 저장하지 못했습니다. 다시 시도하세요."},
-    {"name": "backup_auto_passphrase_too_long", "value": "자동 백업 암호가 너무 깁니다."},
+    {"name": "backup_auto_passphrase_help", "value": "자동 백업 암호는 이 기기에 안전하게 저장됩니다. 기존 백업에 사용한 암호를 보관하세요"},
+    {"name": "backup_auto_passphrase_unavailable", "value": "자동 백업 암호를 읽을 수 없습니다. 기기 잠금을 해제하거나 암호를 다시 설정하세요"},
+    {"name": "backup_auto_passphrase_changed", "value": "자동 백업 암호가 변경되었습니다. 백업을 다시 실행하세요"},
+    {"name": "backup_auto_passphrase_save_failed", "value": "자동 백업 암호를 저장하지 못했습니다. 다시 시도하세요"},
+    {"name": "backup_auto_passphrase_too_long", "value": "자동 백업 암호가 너무 깁니다"},
     { "name": "backup_saving_file", "value": "백업을 저장하는 중…" },
     { "name": "backup_decrypting_file", "value": "백업을 복호화하는 중…" },
     { "name": "backup_renaming_file", "value": "백업 이름을 바꾸는 중…" },
@@ -34,18 +38,18 @@
     {"name": "settings_download_page_concurrency_title", "value": "소스당 동시 다운로드 페이지 수"},
     {"name": "settings_download_page_concurrency_detail", "value": "같은 소스의 모든 챕터가 이 한도를 공유합니다"},
     {"name": "downloads_convert_cbz_group", "value": "CBZ로 일괄 변환"},
-    {"name": "downloads_convert_cbz_group_confirm", "value": "다운로드한 챕터 %s개를 각각 CBZ로 변환할까요? 각 파일을 검증한 후 원본 이미지를 삭제합니다."},
+    {"name": "downloads_convert_cbz_group_confirm", "value": "다운로드한 챕터 %s개를 각각 CBZ로 변환할까요? 각 파일을 검증한 후 원본 이미지를 삭제합니다"},
     {"name": "downloads_convert_cbz_group_started", "value": "챕터 %s개 변환 중"},
     {"name": "downloads_convert_cbz_group_result", "value": "변환 %s개 · 실패 %s개"},
     {"name": "settings_row_download_cbz_title", "value": "CBZ로 저장"},
     {"name": "settings_row_download_cbz_detail", "value": "새로 다운로드하는 각 챕터를 CBZ 파일로 저장합니다"},
     {"name": "settings_download_cbz_save_failed", "value": "다운로드 형식을 저장할 수 없습니다"},
     {"name": "downloads_convert_cbz", "value": "CBZ로 변환"},
-    {"name": "downloads_convert_cbz_confirm", "value": "CBZ 생성과 검증이 완료되면 기존 개별 이미지를 삭제합니다."},
+    {"name": "downloads_convert_cbz_confirm", "value": "CBZ 생성과 검증이 완료되면 기존 개별 이미지를 삭제합니다"},
     {"name": "downloads_convert_cbz_done", "value": "챕터를 CBZ로 저장했습니다"},
     {"name": "downloads_convert_cbz_failed", "value": "챕터 변환을 완료하지 못했습니다"},
     {"name": "downloads_publish_failed", "value": "챕터 저장을 완료하지 못했습니다"},
-    {"name": "downloads_cbz_insufficient_space", "value": "저장 공간이 부족합니다. 공간을 확보한 후 다시 시도하세요."},
+    {"name": "downloads_cbz_insufficient_space", "value": "저장 공간이 부족합니다. 공간을 확보한 후 다시 시도하세요"},
     {"name": "appearance_detail_transition", "value": "상세 화면 전환"},
     {"name": "appearance_detail_transition_hint", "value": "목록에서 상세 화면으로 이동할 때의 전환 효과 선택"},
     {"name": "appearance_group_theme_language", "value": "테마 및 언어"},
@@ -61,9 +65,9 @@
     {"name": "appearance_detail_transition_system", "value": "시스템 기본값"},
     {"name": "appearance_detail_transition_seamless", "value": "매끄러운 전환"},
     {"name": "appearance_detail_transition_cover_expand", "value": "표지 펼치기"},
-    {"name": "appearance_detail_transition_save_failed", "value": "화면 전환 설정을 저장하지 못했습니다. 다시 시도해 주세요."},
+    {"name": "appearance_detail_transition_save_failed", "value": "화면 전환 설정을 저장하지 못했습니다. 다시 시도해 주세요"},
     {"name": "appearance_detail_entry_mode", "value": "상세 화면 진입"},
-    {"name": "appearance_detail_entry_mode_hint", "value": "부드러운 전환 우선은 전환 중 자리표시자를 보여 주고 전환이 끝나면 내용을 나누어 표시합니다."},
+    {"name": "appearance_detail_entry_mode_hint", "value": "부드러운 전환 우선은 전환 중 자리표시자를 보여 주고 전환이 끝나면 내용을 나누어 표시합니다"},
     {"name": "appearance_detail_entry_auto", "value": "자동"},
     {"name": "appearance_detail_entry_smooth", "value": "부드러운 전환 우선"},
     {"name": "chapter_list_heading", "value": "회차"},
@@ -101,11 +105,11 @@
     },
     {
       "name": "cover_sr_failed",
-      "value": "커버 향상에 실패했습니다. 다시 시도하거나 다른 모델을 선택하세요."
+      "value": "커버 향상에 실패했습니다. 다시 시도하거나 다른 모델을 선택하세요"
     },
     {
       "name": "cover_sr_size_limit",
-      "value": "이 표지의 크기는 선택한 모델이 지원하는 범위를 벗어났습니다."
+      "value": "이 표지의 크기는 선택한 모델이 지원하는 범위를 벗어났습니다"
     },
     {
       "name": "cover_sr_download_and_start",
@@ -141,7 +145,7 @@
     },
     {
       "name": "startup_local_data_failed",
-      "value": "로컬 데이터를 열 수 없습니다. Koma를 다시 열어 주세요."
+      "value": "로컬 데이터를 열 수 없습니다. Koma를 다시 열어 주세요"
     },
     {
       "name": "source_catalog_search_placeholder",
@@ -221,11 +225,11 @@
     },
     {
       "name": "migration_copy_confirm",
-      "value": "만화 %s개를 대상 소스에 복사하고 원래 서재 항목을 유지합니다."
+      "value": "만화 %s개를 대상 소스에 복사하고 원래 서재 항목을 유지합니다"
     },
     {
       "name": "migration_move_confirm",
-      "value": "만화 %s개를 대상 소스로 이동한 뒤 원본을 서재에서 제거합니다. 원래 읽기 기록과 다운로드는 유지됩니다."
+      "value": "만화 %s개를 대상 소스로 이동한 뒤 원본을 서재에서 제거합니다. 원래 읽기 기록과 다운로드는 유지됩니다"
     },
     {
       "name": "migration_done",
@@ -249,7 +253,7 @@
     },
     {
       "name": "migration_failed",
-      "value": "이동이 완료되지 않았습니다. 원본은 라이브러리에 남아있습니다."
+      "value": "이동이 완료되지 않았습니다. 원본은 라이브러리에 남아있습니다"
     },
     {
       "name": "migration_catalog_unavailable",
@@ -261,11 +265,11 @@
     },
     {
       "name": "migration_source_changed",
-      "value": "만화나 소스가 변경되었습니다. 다시 선택해 주세요."
+      "value": "만화나 소스가 변경되었습니다. 다시 선택해 주세요"
     },
     {
       "name": "migration_unmatched_read",
-      "value": "읽은 챕터 %s개를 일치시키지 못했습니다. 기존 읽기 기록은 유지됩니다."
+      "value": "읽은 챕터 %s개를 일치시키지 못했습니다. 기존 읽기 기록은 유지됩니다"
     },
     {
       "name": "migration_choose_sources",
@@ -273,7 +277,7 @@
     },
     {
       "name": "reader_progress_save_failed",
-      "value": "읽기 진행 상황이 저장되지 않았습니다. 잠시 후 다시 시도해 주세요."
+      "value": "읽기 진행 상황이 저장되지 않았습니다. 잠시 후 다시 시도해 주세요"
     },
     {
       "name": "backup_task_create",
@@ -309,15 +313,15 @@
     },
     {
       "name": "mihon_import_resume_chapter_unmatched",
-      "value": "원래 챕터를 찾지 못했습니다. 목록에서 챕터를 선택해 주세요."
+      "value": "원래 챕터를 찾지 못했습니다. 목록에서 챕터를 선택해 주세요"
     },
     {
       "name": "mihon_import_resume_failed",
-      "value": "재생복구 위치를 찾을 수 없습니다. 다시 시도해 주세요."
+      "value": "재생복구 위치를 찾을 수 없습니다. 다시 시도해 주세요"
     },
     {
       "name": "mihon_import_merge_note",
-      "value": "장보기와 읽기 데이터를 병합하며, 소스가 매칭되지 않은 작업들을 포함합니다."
+      "value": "장보기와 읽기 데이터를 병합하며, 소스가 매칭되지 않은 작업들을 포함합니다"
     },
     {
       "name": "mihon_import_finished",
@@ -369,7 +373,7 @@
     },
     {
       "name": "backup_auto_retention_detail",
-      "value": "로컬 정리에는 기본 이름의 일반 백업과 암호화된 자동 백업이 포함됩니다. 수동으로 암호화한 백업과 이름을 바꾼 백업은 유지됩니다."
+      "value": "로컬 정리에는 기본 이름의 일반 백업과 암호화된 자동 백업이 포함됩니다. 수동으로 암호화한 백업과 이름을 바꾼 백업은 유지됩니다"
     },
     {
       "name": "backup_record_plain",
@@ -381,7 +385,7 @@
     },
     {
       "name": "backup_local_records_note",
-      "value": "백업를 열어서 미리보기하고 복구하거나, 백업의 메뉴에서 복사본을 생성합니다."
+      "value": "백업를 열어서 미리보기하고 복구하거나, 백업의 메뉴에서 복사본을 생성합니다"
     },
     {
       "name": "backup_content_heading",
@@ -389,15 +393,15 @@
     },
     {
       "name": "backup_shared_content_description",
-      "value": "이 설정은 수동 및 자동 백업에 적용됩니다."
+      "value": "이 설정은 수동 및 자동 백업에 적용됩니다"
     },
     {
       "name": "backup_try_again",
-      "value": "약간 후 다시 시도해 주세요."
+      "value": "약간 후 다시 시도해 주세요"
     },
     {
       "name": "backup_settings_save_failed",
-      "value": "백업 설정을 저장하는 데 실패했습니다."
+      "value": "백업 설정을 저장하는 데 실패했습니다"
     },
     {
       "name": "backup_local_create_detail",
@@ -441,7 +445,7 @@
     },
     {
       "name": "backup_create_file_hint",
-      "value": "생성 후 저장 위치를 선택하고, 백업된 파일을 관리합니다."
+      "value": "생성 후 저장 위치를 선택하고, 백업된 파일을 관리합니다"
     },
     {
       "name": "backup_create_encrypted_choice",
@@ -449,11 +453,11 @@
     },
     {
       "name": "backup_passphrase_recovery_warning",
-      "value": "Koma는 암호를 저장하지 않으며 복구할 수 없습니다. 암호를 안전하게 보관해 주세요."
+      "value": "Koma는 암호를 저장하지 않으며 복구할 수 없습니다. 암호를 안전하게 보관해 주세요"
     },
     {
       "name": "backup_auto_plaintext_note",
-      "value": "자동 백업은 암호화되지 않습니다."
+      "value": "자동 백업은 암호화되지 않습니다"
     },
     {
       "name": "backup_technical_details",
@@ -757,7 +761,7 @@
     },
     {
       "name": "reader_tap_zone_menu_only_detail",
-      "value": "가운데를 탭하면 메뉴가 열리고, 양쪽은 반응하지 않습니다."
+      "value": "가운데를 탭하면 메뉴가 열리고, 양쪽은 반응하지 않습니다"
     },
     {
       "name": "reader_tap_zone_wide",
@@ -1089,7 +1093,7 @@
     },
     {
       "name": "local_library_refresh_reselect_required_detail",
-      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개를 다시 선택해야 하며 압축 파일 %s개는 유지됩니다."
+      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개를 다시 선택해야 하며 압축 파일 %s개는 유지됩니다"
     },
     {
       "name": "local_library_refresh_clean",
@@ -1097,35 +1101,35 @@
     },
     {
       "name": "local_library_refresh_clean_detail",
-      "value": "로컬 항목 %s개를 확인했으며 압축 파일 %s개를 유지했습니다."
+      "value": "로컬 항목 %s개를 확인했으며 압축 파일 %s개를 유지했습니다"
     },
     {
       "name": "local_library_refresh_detail_empty",
-      "value": "가져온 로컬 압축 파일이나 폴더가 없습니다."
+      "value": "가져온 로컬 압축 파일이나 폴더가 없습니다"
     },
     {
       "name": "local_library_refresh_detail_reselect",
-      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개, 압축 파일 %s개, 챕터 %s개, 페이지 %s개 중 %s페이지가 누락되었습니다. Koma가 추가 및 삭제된 항목을 재검색하려면 폴더 %s개를 다시 선택해야 합니다."
+      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개, 압축 파일 %s개, 챕터 %s개, 페이지 %s개 중 %s페이지가 누락되었습니다. Koma가 추가 및 삭제된 항목을 재검색하려면 폴더 %s개를 다시 선택해야 합니다"
     },
     {
       "name": "local_library_refresh_detail_clean",
-      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개, 압축 파일 %s개, 챕터 %s개, 페이지 %s개 중 %s페이지가 누락되었습니다. 현재 다시 선택해야 할 폴더가 없습니다."
+      "value": "로컬 항목 %s개를 확인했습니다. 폴더 %s개, 압축 파일 %s개, 챕터 %s개, 페이지 %s개 중 %s페이지가 누락되었습니다. 현재 다시 선택해야 할 폴더가 없습니다"
     },
     {
       "name": "local_library_rescan_updated_detail",
-      "value": "폴더 %s개 재검색: %s개 추가, %s개 변경, %s개 메타데이터 갱신, 누락된 기록 %s개 유지; %s개는 다시 선택해야 하며 %s개는 실패했습니다."
+      "value": "폴더 %s개 재검색: %s개 추가, %s개 변경, %s개 메타데이터 갱신, 누락된 기록 %s개 유지; %s개는 다시 선택해야 하며 %s개는 실패했습니다"
     },
     {
       "name": "local_library_rescan_unchanged_detail",
-      "value": "폴더 %s개를 재검색했으며 추가 또는 변경된 항목이 없습니다. %s개 추가, %s개 변경, %s개 메타데이터 갱신, 누락된 기록 %s개 유지; %s개는 다시 선택해야 하며 %s개는 실패했습니다."
+      "value": "폴더 %s개를 재검색했으며 추가 또는 변경된 항목이 없습니다. %s개 추가, %s개 변경, %s개 메타데이터 갱신, 누락된 기록 %s개 유지; %s개는 다시 선택해야 하며 %s개는 실패했습니다"
     },
     {
       "name": "local_library_rescan_reselect_detail",
-      "value": "로컬 폴더 %s개가 영구 접근 기능을 사용할 수 있기 전에 가져왔거나 권한이 만료되었습니다. 가져오기 화면에서 다시 선택하면 이후 바로 재검색할 수 있습니다."
+      "value": "로컬 폴더 %s개가 영구 접근 기능을 사용할 수 있기 전에 가져왔거나 권한이 만료되었습니다. 가져오기 화면에서 다시 선택하면 이후 바로 재검색할 수 있습니다"
     },
     {
       "name": "local_library_rescan_failed_detail",
-      "value": "Koma는 선택된 로컬 폴더를 재검색할 수 없습니다."
+      "value": "Koma는 선택된 로컬 폴더를 재검색할 수 없습니다"
     },
     {
       "name": "settings_search_placeholder",
@@ -1273,15 +1277,15 @@
     },
     {
       "name": "settings_library_update_result_save_failed",
-      "value": "기록이 완전히 저장되지 않았습니다. 다시 시도해 주세요."
+      "value": "기록이 완전히 저장되지 않았습니다. 다시 시도해 주세요"
     },
     {
       "name": "settings_library_update_partial_failure",
-      "value": "확인된 %s 성공; %s 실패. 자세한 내용을 통해 업데이트 결과를 확인하세요."
+      "value": "확인된 %s 성공; %s 실패. 자세한 내용을 통해 업데이트 결과를 확인하세요"
     },
     {
       "name": "settings_library_update_no_eligible",
-      "value": "현재 서재에 업데이트 확인을 지원하는 만화가 없습니다."
+      "value": "현재 서재에 업데이트 확인을 지원하는 만화가 없습니다"
     },
     {
       "name": "settings_library_update_notification_enabled",
@@ -1325,7 +1329,7 @@
     },
     {
       "name": "settings_about_dialog_message",
-      "value": "Koma는 개인의 만화 북장고와 독자입니다. 로컬 및 자기호출 라ibrary에 있습니다."
+      "value": "Koma는 개인의 만화 북장고와 독자입니다. 로컬 및 자기호출 라ibrary에 있습니다"
     },
     {
       "name": "settings_privacy_permissions_dialog_title",
@@ -1333,7 +1337,7 @@
     },
     {
       "name": "settings_privacy_permissions_dialog_message",
-      "value": "Koma는 시스템 파일 선택기에서 허용한 로컬 파일만 읽고, 사용자가 설정한 서버와 소스에만 연결합니다. 설정에서 알림 권한을 요청하고 계정 토큰은 안전한 저장소에 보관하며, 암호화되지 않은 백업에는 비밀 정보를 포함하지 않습니다."
+      "value": "Koma는 시스템 파일 선택기에서 허용한 로컬 파일만 읽고, 사용자가 설정한 서버와 소스에만 연결합니다. 설정에서 알림 권한을 요청하고 계정 토큰은 안전한 저장소에 보관하며, 암호화되지 않은 백업에는 비밀 정보를 포함하지 않습니다"
     },
     {
       "name": "settings_open_source_dialog_title",
@@ -1905,7 +1909,7 @@
     },
     {
       "name": "camera_permission_reason",
-      "value": "시선 페이지 넘김은 전면 카메라로 시선 방향을 기기에서 감지합니다. 화면은 기기에서만 실시간 분석하며 저장하거나 업로드하지 않습니다."
+      "value": "시선 페이지 넘김은 전면 카메라로 시선 방향을 기기에서 감지합니다. 화면은 기기에서만 실시간 분석하며 저장하거나 업로드하지 않습니다"
     },
     {
       "name": "settings_row_reader_volume_key_behavior_title",
@@ -2005,7 +2009,7 @@
     },
     {
       "name": "library_privacy_disable_message",
-      "value": "이 분류의 작품에 다른 비공개 분류가 없으면 공개 서재에 다시 표시됩니다."
+      "value": "이 분류의 작품에 다른 비공개 분류가 없으면 공개 서재에 다시 표시됩니다"
     },
     {
       "name": "library_privacy_auth_title",
@@ -2013,7 +2017,7 @@
     },
     {
       "name": "library_privacy_auth_permission",
-      "value": "비공개 분류 열거나 변경할 때 본인을 확인하세요."
+      "value": "비공개 분류 열거나 변경할 때 본인을 확인하세요"
     },
     {
       "name": "library_privacy_window_permission",
@@ -2021,11 +2025,11 @@
     },
     {
       "name": "library_privacy_auth_failed",
-      "value": "인증이 실패했습니다. 다시 시도해주세요."
+      "value": "인증이 실패했습니다. 다시 시도해주세요"
     },
     {
       "name": "library_privacy_auth_unavailable",
-      "value": "인증 또는 창 보호가 이용할 수 없습니다. 기기 보안 설정을 확인해주세요."
+      "value": "인증 또는 창 보호가 이용할 수 없습니다. 기기 보안 설정을 확인해주세요"
     },
     {
       "name": "library_privacy_use_device_password",
@@ -2089,7 +2093,7 @@
     },
     {
       "name": "settings_row_library_chapter_count_detail",
-      "value": "책장 그리드에서 작품 제목 아래에 전체 회차 수를 표시합니다."
+      "value": "책장 그리드에서 작품 제목 아래에 전체 회차 수를 표시합니다"
     },
     {
       "name": "settings_row_library_uncategorized_title",
@@ -2097,7 +2101,7 @@
     },
     {
       "name": "settings_row_library_uncategorized_detail",
-      "value": "분류가 없는 작품을 책장에서 따로 표시합니다."
+      "value": "분류가 없는 작품을 책장에서 따로 표시합니다"
     },
     {
       "name": "settings_row_library_badges_title",
@@ -2309,7 +2313,7 @@
     },
     {
       "name": "browse_empty_message",
-      "value": "소스 구독을 추가하거나 로컬 .koma 소스 패키지를 가져오세요."
+      "value": "소스 구독을 추가하거나 로컬 .koma 소스 패키지를 가져오세요"
     },
     {
       "name": "browse_empty_action_manage_sources",
@@ -2349,7 +2353,7 @@
     },
     {
       "name": "browse_private_setup_detail",
-      "value": "직접 운영하는 만화 서버나 원격 폴더를 연결해 Koma에서 탐색하고 읽을 수 있습니다."
+      "value": "직접 운영하는 만화 서버나 원격 폴더를 연결해 Koma에서 탐색하고 읽을 수 있습니다"
     },
     {
       "name": "browse_private_sources_heading",
@@ -2449,7 +2453,7 @@
     },
     {
       "name": "source_failure_rate_limit",
-      "value": "소스 웹사이트에서 요청 빈도를 제한했습니다. 잠시 후 다시 시도해 주세요."
+      "value": "소스 웹사이트에서 요청 빈도를 제한했습니다. 잠시 후 다시 시도해 주세요"
     },
     {
       "name": "source_failure_image_quota_exhausted",
@@ -2469,11 +2473,11 @@
     },
     {
       "name": "source_failure_no_chapters",
-      "value": "사이트에서 읽을 수 있는 챕터를 제공하지 않습니다. 웹페이지를 확인하거나 나중에 다시 시도해 주세요."
+      "value": "사이트에서 읽을 수 있는 챕터를 제공하지 않습니다. 웹페이지를 확인하거나 나중에 다시 시도해 주세요"
     },
     {
       "name": "source_failure_server",
-      "value": "소스 웹사이트에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요."
+      "value": "소스 웹사이트에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요"
     },
     {
       "name": "source_failure_timeout",
@@ -2521,7 +2525,7 @@
     },
     {
       "name": "source_browse_empty_results_message",
-      "value": "다른 목록을 확인하거나 필터를 초기화해보세요."
+      "value": "다른 목록을 확인하거나 필터를 초기화해보세요"
     },
     {
       "name": "source_search_error_title",
@@ -2537,7 +2541,7 @@
     },
     {
       "name": "search_empty_idle_message",
-      "value": "라이브러리, 개인 라이브러리, 설치된 소스를 검색합니다."
+      "value": "라이브러리, 개인 라이브러리, 설치된 소스를 검색합니다"
     },
     {
       "name": "search_empty_results_title",
@@ -2545,11 +2549,11 @@
     },
     {
       "name": "search_empty_results_message",
-      "value": "다른 키워드로 다시 시도해보세요."
+      "value": "다른 키워드로 다시 시도해보세요"
     },
     {
       "name": "search_empty_pinned_message",
-      "value": "둘러보기에서 소스를 고정하면 여기에서 검색할 수 있습니다."
+      "value": "둘러보기에서 소스를 고정하면 여기에서 검색할 수 있습니다"
     },
     {
       "name": "search_recent_title",
@@ -2609,7 +2613,7 @@
     },
     {
       "name": "search_state_timeout",
-      "value": "검색 시간 초과. 다시 시도해 주세요."
+      "value": "검색 시간 초과. 다시 시도해 주세요"
     },
     {
       "name": "search_state_not_configured",
@@ -2665,7 +2669,7 @@
     },
     {
       "name": "search_match_no_results_hint",
-      "value": "제목 엄격 일치 중입니다. 일치 조건을 느슨하게 하면 결과가 더 표시됩니다."
+      "value": "제목 엄격 일치 중입니다. 일치 조건을 느슨하게 하면 결과가 더 표시됩니다"
     },
     {
       "name": "search_match_title_prefix",
@@ -2765,7 +2769,7 @@
     },
     {
       "name": "history_empty_message",
-      "value": "몇 페이지를 읽어보시면 이 기록이 표시됩니다."
+      "value": "몇 페이지를 읽어보시면 이 기록이 표시됩니다"
     },
     {
       "name": "history_remove_title",
@@ -2773,7 +2777,7 @@
     },
     {
       "name": "history_remove_message",
-      "value": "리딩 기록에서 \"%s\"을(를) 제거하시겠습니까? 리더 모드 설정은 유지됩니다."
+      "value": "리딩 기록에서 \"%s\"을(를) 제거하시겠습니까? 리더 모드 설정은 유지됩니다"
     },
     {
       "name": "history_clear_title",
@@ -2781,11 +2785,11 @@
     },
     {
       "name": "history_clear_message",
-      "value": "%s 개의 리딩 기록 항목을 지우시겠습니까? 리더 모드 설정은 유지됩니다."
+      "value": "%s 개의 리딩 기록 항목을 지우시겠습니까? 리더 모드 설정은 유지됩니다"
     },
     {
       "name": "library_update_results_unavailable_comic",
-      "value": "만화 정보가 불가능합니다."
+      "value": "만화 정보가 불가능합니다"
     },
     {
       "name": "library_update_summary_counts",
@@ -2833,31 +2837,31 @@
     },
     {
       "name": "server_status_save_failed",
-      "value": "설정 저장에 실패했습니다. 다시 시도해 주세요."
+      "value": "설정 저장에 실패했습니다. 다시 시도해 주세요"
     },
     {
       "name": "server_status_remove_failed",
-      "value": "설정을 제거할 수 없습니다. 다시 시도해 주세요."
+      "value": "설정을 제거할 수 없습니다. 다시 시도해 주세요"
     },
     {
       "name": "server_saved_credentials_hint",
-      "value": "로그인 정보가 저장되어 있습니다. 같은 서버에서 두 항목을 비워 두면 기존 정보를 사용하고, 사용자 이름과 비밀번호를 입력하면 교체합니다. 설정을 제거하면 정보도 삭제됩니다."
+      "value": "로그인 정보가 저장되어 있습니다. 같은 서버에서 두 항목을 비워 두면 기존 정보를 사용하고, 사용자 이름과 비밀번호를 입력하면 교체합니다. 설정을 제거하면 정보도 삭제됩니다"
     },
     {
       "name": "server_error_reenter_credentials",
-      "value": "이 서버에 대한 사용자 이름과 비밀번호를 다시 입력해 주세요."
+      "value": "이 서버에 대한 사용자 이름과 비밀번호를 다시 입력해 주세요"
     },
     {
       "name": "kavita_api_key_help",
-      "value": "Kavita에서 사용자 설정 → 3rd Party Clients로 앱을 열고 Auth Key를 생성하거나 복사하세요. 여기에 키를 붙여넣고, OPDS URL을 복사하지 마세요."
+      "value": "Kavita에서 사용자 설정 → 3rd Party Clients로 앱을 열고 Auth Key를 생성하거나 복사하세요. 여기에 키를 붙여넣고, OPDS URL을 복사하지 마세요"
     },
     {
       "name": "webdav_root_path_help",
-      "value": "서버 주소에 전체 WebDAV 엔드포인트를 입력하세요. 이 경로는 엔드포인트 아래의 폴더이며 Comics처럼 입력하거나 비워 둘 수 있습니다. 엔드포인트 경로를 중복 입력하지 마세요."
+      "value": "서버 주소에 전체 WebDAV 엔드포인트를 입력하세요. 이 경로는 엔드포인트 아래의 폴더이며 Comics처럼 입력하거나 비워 둘 수 있습니다. 엔드포인트 경로를 중복 입력하지 마세요"
     },
     {
       "name": "server_status_load_failed",
-      "value": "서버 설정을 로드하는데 실패했습니다. 저장된 설정을 확인하고 다시 시도해보세요."
+      "value": "서버 설정을 로드하는데 실패했습니다. 저장된 설정을 확인하고 다시 시도해보세요"
     },
     {
       "name": "server_action_save_and_test",
@@ -2885,7 +2889,7 @@
     },
     {
       "name": "komga_status_failed",
-      "value": "연결 실패. Komga 서버 설정을 확인하고 다시 시도해주세요."
+      "value": "연결 실패. Komga 서버 설정을 확인하고 다시 시도해주세요"
     },
     {
       "name": "komga_toast_failed",
@@ -2893,11 +2897,11 @@
     },
     {
       "name": "komga_status_removed",
-      "value": "Komga 설정이 제거되었습니다."
+      "value": "Komga 설정이 제거되었습니다"
     },
     {
       "name": "komga_toast_removed",
-      "value": "Komga가 제거되었습니다."
+      "value": "Komga가 제거되었습니다"
     },
     {
       "name": "komga_auth_basic",
@@ -2917,7 +2921,7 @@
     },
     {
       "name": "komga_error_missing_server_url",
-      "value": "Komga 서버 URL을 입력해주세요."
+      "value": "Komga 서버 URL을 입력해주세요"
     },
     {
       "name": "kavita_status_success",
@@ -2929,7 +2933,7 @@
     },
     {
       "name": "kavita_status_failed",
-      "value": "연결 실패. Kavita 서버 설정을 확인하고 다시 시도해주세요."
+      "value": "연결 실패. Kavita 서버 설정을 확인하고 다시 시도해주세요"
     },
     {
       "name": "kavita_toast_failed",
@@ -2961,7 +2965,7 @@
     },
     {
       "name": "kavita_browse_empty_message",
-      "value": "서버에서 도서관이 반환되지 않았습니다."
+      "value": "서버에서 도서관이 반환되지 않았습니다"
     },
     {
       "name": "kavita_browse_not_configured",
@@ -2993,11 +2997,11 @@
     },
     {
       "name": "kavita_series_empty_message",
-      "value": "Kavita는 이 도서관에서 시리즈를 반환하지 않았습니다."
+      "value": "Kavita는 이 도서관에서 시리즈를 반환하지 않았습니다"
     },
     {
       "name": "kavita_series_load_failed",
-      "value": "Kavita 시리즈를 로드하는데 실패했습니다."
+      "value": "Kavita 시리즈를 로드하는데 실패했습니다"
     },
     {
       "name": "kavita_series_pages_progress",
@@ -3017,11 +3021,11 @@
     },
     {
       "name": "kavita_volumes_empty_message",
-      "value": "Kavita는 이 시리즈에 볼륨이나 챕터를 반환하지 않았습니다."
+      "value": "Kavita는 이 시리즈에 볼륨이나 챕터를 반환하지 않았습니다"
     },
     {
       "name": "kavita_volumes_load_failed",
-      "value": "Kavita 볼륨을 로드하는데 실패했습니다."
+      "value": "Kavita 볼륨을 로드하는데 실패했습니다"
     },
     {
       "name": "kavita_volume_number_title",
@@ -3109,7 +3113,7 @@
     },
     {
       "name": "webdav_status_failed",
-      "value": "연결 실패. WebDAV 서버 설정을 확인하고 다시 시도해주세요."
+      "value": "연결 실패. WebDAV 서버 설정을 확인하고 다시 시도해주세요"
     },
     {
       "name": "webdav_toast_failed",
@@ -3325,7 +3329,7 @@
     },
     {
       "name": "library_category_delete_message",
-      "value": "“%s” 분류를 삭제하시겠습니까? 만화는 서재에 그대로 남습니다."
+      "value": "“%s” 분류를 삭제하시겠습니까? 만화는 서재에 그대로 남습니다"
     },
     {
       "name": "library_category_action_delete",
@@ -3529,7 +3533,7 @@
     },
     {
       "name": "library_empty_message",
-      "value": "파일을 직접 가져와서 여기에 표시됩니다."
+      "value": "파일을 직접 가져와서 여기에 표시됩니다"
     },
     {
       "name": "library_filtered_empty_title",
@@ -3537,7 +3541,7 @@
     },
     {
       "name": "library_filtered_empty_message",
-      "value": "필터링을 조정해보세요."
+      "value": "필터링을 조정해보세요"
     },
     {
       "name": "library_selected_count",
@@ -3553,19 +3557,19 @@
     },
     {
       "name": "library_download_current_directory",
-      "value": "선택한 만화 %s개의 현재 목록에서 %s개 챕터가 일치하며, %s개 챕터가 다운로드 대기열에 추가됩니다."
+      "value": "선택한 만화 %s개의 현재 목록에서 %s개 챕터가 일치하며, %s개 챕터가 다운로드 대기열에 추가됩니다"
     },
     {
       "name": "library_download_preserved_counts",
-      "value": "다운로드한 %s 챕터를 건너뛰고 %s 기존 작업을 유지합니다."
+      "value": "다운로드한 %s 챕터를 건너뛰고 %s 기존 작업을 유지합니다"
     },
     {
       "name": "library_download_unavailable_comics",
-      "value": "%s 만화는 로컬, 지원되지 않거나 챕터 디트리가 없는 만화입니다."
+      "value": "%s 만화는 로컬, 지원되지 않거나 챕터 디트리가 없는 만화입니다"
     },
     {
       "name": "library_download_queue_instruction",
-      "value": "디렉토리는 갱신되지 않습니다. 다운로드에서 “대기열 시작” 또는 “대기열 재개”를 사용하세요."
+      "value": "디렉토리는 갱신되지 않습니다. 다운로드에서 “대기열 시작” 또는 “대기열 재개”를 사용하세요"
     },
     {
       "name": "library_download_enqueue",
@@ -3581,7 +3585,7 @@
     },
     {
       "name": "library_download_enqueue_failed",
-      "value": "다운로드 작업을 완료하지 못했습니다. 다운로드에서 기존 작업을 확인하세요."
+      "value": "다운로드 작업을 완료하지 못했습니다. 다운로드에서 기존 작업을 확인하세요"
     },
     {
       "name": "library_action_select_all",
@@ -4229,7 +4233,7 @@
     },
     {
       "name": "manga_detail_tracker_unbind_message",
-      "value": "이 작품의 추적을 중지하시겠습니까? 웹사이트의 기록은 유지됩니다."
+      "value": "이 작품의 추적을 중지하시겠습니까? 웹사이트의 기록은 유지됩니다"
     },
     {
       "name": "manga_detail_tracker_change_title",
@@ -4241,11 +4245,11 @@
     },
     {
       "name": "manga_detail_tracker_start_failed",
-      "value": "추적 시작에 실패했습니다. 다시 시도해주세요."
+      "value": "추적 시작에 실패했습니다. 다시 시도해주세요"
     },
     {
       "name": "manga_detail_tracker_stop_failed",
-      "value": "추적 해제에 실패했습니다. 다시 시도해주세요."
+      "value": "추적 해제에 실패했습니다. 다시 시도해주세요"
     },
     {
       "name": "manga_detail_tracker_search",
@@ -4309,7 +4313,7 @@
     },
     {
       "name": "manga_detail_tracker_edit_failed",
-      "value": "변경사항을 저장하는 데 실패했습니다. 원래 값으로 복구되었습니다."
+      "value": "변경사항을 저장하는 데 실패했습니다. 원래 값으로 복구되었습니다"
     },
     {
       "name": "source_comments_manga",
@@ -4417,7 +4421,7 @@
     },
     {
       "name": "manga_detail_batch_missing_pages",
-      "value": "특수 페이지가 누락되었습니다."
+      "value": "특수 페이지가 누락되었습니다"
     },
     {
       "name": "manga_detail_batch_complete_toast",
@@ -4581,7 +4585,7 @@
     },
     {
       "name": "manga_detail_download_selected_confirm",
-      "value": "선택한 챕터 %s개 중 완전히 다운로드된 %s개를 건너뛰고 나머지 %s개를 처리합니다."
+      "value": "선택한 챕터 %s개 중 완전히 다운로드된 %s개를 건너뛰고 나머지 %s개를 처리합니다"
     },
     {
       "name": "manga_detail_mark_selected_read_confirm",
@@ -4601,7 +4605,7 @@
     },
     {
       "name": "manga_detail_download_filtered_confirm",
-      "value": "현재 필터의 챕터 %s개 중 완전히 다운로드된 %s개를 건너뛰고 나머지 %s개를 처리합니다."
+      "value": "현재 필터의 챕터 %s개 중 완전히 다운로드된 %s개를 건너뛰고 나머지 %s개를 처리합니다"
     },
     {
       "name": "chapter_list_menu_mark_filtered_read",
@@ -4666,7 +4670,7 @@
     },
     {
       "name": "chapter_list_empty_message",
-      "value": "이 소스는 챕터 정보를 반환하지만 챕터가 없음을 나타냅니다."
+      "value": "이 소스는 챕터 정보를 반환하지만 챕터가 없음을 나타냅니다"
     },
     {
       "name": "chapter_list_filtered_empty_title",
@@ -4674,7 +4678,7 @@
     },
     {
       "name": "chapter_list_filtered_empty_message",
-      "value": "필터를 초기화하여 모든 챕터를 표시합니다."
+      "value": "필터를 초기화하여 모든 챕터를 표시합니다"
     },
     {
       "name": "tracker_status_connected",
@@ -4734,7 +4738,7 @@
     },
     {
       "name": "tracker_oauth_config_help",
-      "value": "Koma용으로 등록한 Client ID를 입력하세요. 등록할 때 아래 Koma 콜백 주소를 사용하면 웹 인증 후 자동으로 연결됩니다."
+      "value": "Koma용으로 등록한 Client ID를 입력하세요. 등록할 때 아래 Koma 콜백 주소를 사용하면 웹 인증 후 자동으로 연결됩니다"
     },
     {
       "name": "tracker_message_loading",
@@ -4806,39 +4810,39 @@
     },
     {
       "name": "tracker_disconnect_confirm_message",
-      "value": "이 기기의 로그인 정보와 동기화 대기 중인 진행 상황이 삭제됩니다."
+      "value": "이 기기의 로그인 정보와 동기화 대기 중인 진행 상황이 삭제됩니다"
     },
     {
       "name": "tracker_refresh_done",
-      "value": "트래커 계정이 갱신되었습니다."
+      "value": "트래커 계정이 갱신되었습니다"
     },
     {
       "name": "tracker_refresh_failed",
-      "value": "트래커 계정 갱신에 실패했습니다."
+      "value": "트래커 계정 갱신에 실패했습니다"
     },
     {
       "name": "tracker_refresh_unavailable",
-      "value": "트래커 계정 갱신이 불가능합니다."
+      "value": "트래커 계정 갱신이 불가능합니다"
     },
     {
       "name": "tracker_message_connect_unavailable",
-      "value": "계정 연결이 불가능합니다."
+      "value": "계정 연결이 불가능합니다"
     },
     {
       "name": "tracker_message_disconnected",
-      "value": "계정이 분리되었습니다."
+      "value": "계정이 분리되었습니다"
     },
     {
       "name": "tracker_message_disconnect_failed",
-      "value": "계정 분리를 실패했습니다."
+      "value": "계정 분리를 실패했습니다"
     },
     {
       "name": "tracker_message_auth_unavailable",
-      "value": "이 버전에서는 인증이 시작할 수 없습니다."
+      "value": "이 버전에서는 인증이 시작할 수 없습니다"
     },
     {
       "name": "tracker_open_browser",
-      "value": "웹에서 인증합니다."
+      "value": "웹에서 인증합니다"
     },
     {
       "name": "tracker_browser_open_failed",
@@ -4922,11 +4926,11 @@
     },
     {
       "name": "tracker_status_message",
-      "value": "현재 계정 상태와 공개 프로필만 저장합니다. 인증 정보는 시스템의 안전한 저장소에 보관해야 하며, 안전한 저장소가 확인되지 않으면 계정을 연결된 상태로 표시하지 않습니다."
+      "value": "현재 계정 상태와 공개 프로필만 저장합니다. 인증 정보는 시스템의 안전한 저장소에 보관해야 하며, 안전한 저장소가 확인되지 않으면 계정을 연결된 상태로 표시하지 않습니다"
     },
     {
       "name": "tracker_mapping_message",
-      "value": "만화와 연결된 진행 상황을 확인하세요."
+      "value": "만화와 연결된 진행 상황을 확인하세요"
     },
     {
       "name": "tracker_mapping_status_confirmed",
@@ -4958,7 +4962,7 @@
     },
     {
       "name": "tracker_pending_message",
-      "value": "실패한 트래커 동기화는 로컬에 유지되고 다시 시도할 수 있습니다."
+      "value": "실패한 트래커 동기화는 로컬에 유지되고 다시 시도할 수 있습니다"
     },
     {
       "name": "tracker_pending_empty",
@@ -4982,7 +4986,7 @@
     },
     {
       "name": "tracker_pending_clear_confirm_message",
-      "value": "이 장치에서 진행 중인 트래커 동기화는 자동으로 다시 시도되지 않습니다."
+      "value": "이 장치에서 진행 중인 트래커 동기화는 자동으로 다시 시도되지 않습니다"
     },
     {
       "name": "tracker_pending_clear_done",
@@ -5006,7 +5010,7 @@
     },
     {
       "name": "downloads_add_to_library_prompt",
-      "value": "이 작품을 라이브러리에 추가하면 챕터를 다운로드할 수 있습니다."
+      "value": "이 작품을 라이브러리에 추가하면 챕터를 다운로드할 수 있습니다"
     },
     {
       "name": "downloads_add_and_download",
@@ -5102,35 +5106,35 @@
     },
     {
       "name": "downloads_blocked_pages_missing",
-      "value": "서명 상세 페이지 데이터가 누락되었습니다. 만화 페이지를 열고 다시 다운로드를 시도해주세요."
+      "value": "서명 상세 페이지 데이터가 누락되었습니다. 만화 페이지를 열고 다시 다운로드를 시도해주세요"
     },
     {
       "name": "downloads_blocked_source_pages_failed",
-      "value": "원본이 챕터 페이지를 반환하지 않았습니다. 원본을 확인하고 다시 시도해주세요."
+      "value": "원본이 챕터 페이지를 반환하지 않았습니다. 원본을 확인하고 다시 시도해주세요"
     },
     {
       "name": "downloads_blocked_source_lookup_failed",
-      "value": "이 작업에 해당하는 소스를 찾을 수 없습니다. 소스를 다시 설치하거나 새로 고친 후 다시 시도하세요."
+      "value": "이 작업에 해당하는 소스를 찾을 수 없습니다. 소스를 다시 설치하거나 새로 고친 후 다시 시도하세요"
     },
     {
       "name": "downloads_blocked_source_disabled",
-      "value": "이 원본이 비활성화되었습니다. 원본 설정에서 활성화한 후 다시 시도해주세요."
+      "value": "이 원본이 비활성화되었습니다. 원본 설정에서 활성화한 후 다시 시도해주세요"
     },
     {
       "name": "downloads_blocked_source_not_installed",
-      "value": "이 원본이 설치되지 않았습니다. 다시 설치한 후 다시 시도해주세요."
+      "value": "이 원본이 설치되지 않았습니다. 다시 설치한 후 다시 시도해주세요"
     },
     {
       "name": "downloads_blocked_chapter_missing",
-      "value": "이 챕터가 라이브러리 기록에서 더 이상 없습니다. 다시 다운로드 시도하기 전에 만화 상세 페이지를 새로고침해주세요."
+      "value": "이 챕터가 라이브러리 기록에서 더 이상 없습니다. 다시 다운로드 시도하기 전에 만화 상세 페이지를 새로고침해주세요"
     },
     {
       "name": "downloads_blocked_comic_missing",
-      "value": "작품이 없습니다. 다시 시도할 수 없습니다."
+      "value": "작품이 없습니다. 다시 시도할 수 없습니다"
     },
     {
       "name": "downloads_blocked_unretryable",
-      "value": "다운로드 작업은 다시 시도할 수 없습니다."
+      "value": "다운로드 작업은 다시 시도할 수 없습니다"
     },
     {
       "name": "downloads_status_queued",
@@ -5222,15 +5226,15 @@
     },
     {
       "name": "downloads_control_failed",
-      "value": "다운로드 업데이트 실패. 다시 시도해주세요."
+      "value": "다운로드 업데이트 실패. 다시 시도해주세요"
     },
     {
       "name": "downloads_cancel_cleanup_failed",
-      "value": "완료되지 않은 파일을 제거할 수 없습니다. 다시 취소하십시오."
+      "value": "완료되지 않은 파일을 제거할 수 없습니다. 다시 취소하십시오"
     },
     {
       "name": "downloads_source_login_required",
-      "value": "원본에 로그인한 후 다시 다운로드 시도해 주세요."
+      "value": "원본에 로그인한 후 다시 다운로드 시도해 주세요"
     },
     {
       "name": "downloads_source_settings",
@@ -5290,7 +5294,7 @@
     },
     {
       "name": "downloads_archive_missing_chapter",
-      "value": "%s은/는 완성되지 않았습니다. 다시 다운로드하거나 선택을 취소하세요."
+      "value": "%s은/는 완성되지 않았습니다. 다시 다운로드하거나 선택을 취소하세요"
     },
     {
       "name": "downloads_queue_state_paused",
@@ -5514,7 +5518,7 @@
     },
     {
       "name": "downloads_empty_message",
-      "value": "만화 디트로 다운로드를 추가하고 이곳에 표시됩니다."
+      "value": "만화 디트로 다운로드를 추가하고 이곳에 표시됩니다"
     },
     {
       "name": "downloads_filtered_empty_title",
@@ -5522,7 +5526,7 @@
     },
     {
       "name": "downloads_filtered_empty_message",
-      "value": "필터를 초기화하여 모든 다운로드 작업을 표시합니다."
+      "value": "필터를 초기화하여 모든 다운로드 작업을 표시합니다"
     },
     {
       "name": "download_notification_enabled",
@@ -5670,11 +5674,11 @@
     },
     {
       "name": "reader_image_display_failed_hint",
-      "value": "다시 시도가 실패하면 이 페이지를 건너뛰세요."
+      "value": "다시 시도가 실패하면 이 페이지를 건너뛰세요"
     },
     {
       "name": "reader_source_chapter_unsupported",
-      "value": "이 소스는 이 챕터를 읽을 수 없습니다."
+      "value": "이 소스는 이 챕터를 읽을 수 없습니다"
     },
     {
       "name": "reader_page_number",
@@ -5682,27 +5686,27 @@
     },
     {
       "name": "reader_local_page_unavailable",
-      "value": "로컬 페이지가 이용 불가능합니다."
+      "value": "로컬 페이지가 이용 불가능합니다"
     },
     {
       "name": "reader_remote_page_unavailable",
-      "value": "오프라인 또는 네트워크 연결이 불가능합니다."
+      "value": "오프라인 또는 네트워크 연결이 불가능합니다"
     },
     {
       "name": "reader_source_page_unavailable",
-      "value": "소스 페이지 요청 실패. 소스를 확인하거나 온라인으로 다시 시도해 보세요."
+      "value": "소스 페이지 요청 실패. 소스를 확인하거나 온라인으로 다시 시도해 보세요"
     },
     {
       "name": "reader_offline_page_missing",
-      "value": "이 챕터는 이 디바이스에 다운로드되지 않았습니다. 소스와 연결하거나 먼저 다운로드하세요."
+      "value": "이 챕터는 이 디바이스에 다운로드되지 않았습니다. 소스와 연결하거나 먼저 다운로드하세요"
     },
     {
       "name": "reader_empty_library_hint",
-      "value": "라이브러리에서 가져온 로컬 캐omic을 열어주세요."
+      "value": "라이브러리에서 가져온 로컬 캐omic을 열어주세요"
     },
     {
       "name": "reader_empty_no_pages",
-      "value": "읽을 수 있는 페이지가 없습니다."
+      "value": "읽을 수 있는 페이지가 없습니다"
     },
     {
       "name": "reader_volume_keys_down_next",
@@ -5738,7 +5742,7 @@
     },
     {
       "name": "import_feedback_idle",
-      "value": "로컬 만화 파일을 선택하세요."
+      "value": "로컬 만화 파일을 선택하세요"
     },
     {
       "name": "import_feedback_busy",
@@ -5746,51 +5750,51 @@
     },
     {
       "name": "import_feedback_no_selection",
-      "value": "선택된 파일이 없습니다."
+      "value": "선택된 파일이 없습니다"
     },
     {
       "name": "import_feedback_success",
-      "value": "%s 권서를 가져왔습니다."
+      "value": "%s 권서를 가져왔습니다"
     },
     {
       "name": "import_feedback_failed_files",
-      "value": "%s 파일 가져오기에 실패했습니다."
+      "value": "%s 파일 가져오기에 실패했습니다"
     },
     {
       "name": "import_feedback_partial",
-      "value": "%s개를 가져왔고 %s개는 실패했습니다."
+      "value": "%s개를 가져왔고 %s개는 실패했습니다"
     },
     {
       "name": "import_feedback_failed_file",
-      "value": "파일을 가져오는데 실패했습니다."
+      "value": "파일을 가져오는데 실패했습니다"
     },
     {
       "name": "import_pdf_password_required",
-      "value": "이 PDF는 암호로 보호되어 있습니다. 가져오기 전에 잠금을 해제해 주세요."
+      "value": "이 PDF는 암호로 보호되어 있습니다. 가져오기 전에 잠금을 해제해 주세요"
     },
     {
       "name": "import_feedback_failed_images",
-      "value": "이미지를 가져오는데 실패했습니다."
+      "value": "이미지를 가져오는데 실패했습니다"
     },
     {
       "name": "import_feedback_folder_empty",
-      "value": "이 폴더에는 지원되는 만화가 없습니다."
+      "value": "이 폴더에는 지원되는 만화가 없습니다"
     },
     {
       "name": "import_feedback_folder_rescan_done",
-      "value": "로컬 서재를 새로고침했습니다. %s개 추가, %s개 변경, 메타데이터 %s개 갱신, %s개 누락, %s개 건너뜀."
+      "value": "로컬 서재를 새로고침했습니다. %s개 추가, %s개 변경, 메타데이터 %s개 갱신, %s개 누락, %s개 건너뜀"
     },
     {
       "name": "import_feedback_folder_rescan_missing",
-      "value": "로컬 서재를 확인했습니다. %s개가 누락되었고 %s개를 건너뛰었습니다. 자동으로 삭제하지 않습니다."
+      "value": "로컬 서재를 확인했습니다. %s개가 누락되었고 %s개를 건너뛰었습니다. 자동으로 삭제하지 않습니다"
     },
     {
       "name": "import_feedback_folder_rescan_unchanged",
-      "value": "가까운 봉인된 라이브러리 검사: 추가나 변경이 없었습니다."
+      "value": "가까운 봉인된 라이브러리 검사: 추가나 변경이 없었습니다"
     },
     {
       "name": "import_feedback_folder_unavailable",
-      "value": "이 장치에서 폴더 접근이 불가능합니다. CBZ/ZIP을 사용하거나 이미지를 직접 선택해주세요."
+      "value": "이 장치에서 폴더 접근이 불가능합니다. CBZ/ZIP을 사용하거나 이미지를 직접 선택해주세요"
     },
     {
       "name": "import_button_busy",
@@ -5978,7 +5982,7 @@
     },
     {
       "name": "backup_local_description",
-      "value": "여기에서 로컬 백업을 미리 보고, 이름을 바꾸거나, 삭제 또는 복원할 수 있습니다. 파일 선택기로 내보낸 백업은 사용자가 직접 관리합니다."
+      "value": "여기에서 로컬 백업을 미리 보고, 이름을 바꾸거나, 삭제 또는 복원할 수 있습니다. 파일 선택기로 내보낸 백업은 사용자가 직접 관리합니다"
     },
     {
       "name": "backup_local_create_action",
@@ -6014,7 +6018,7 @@
     },
     {
       "name": "backup_local_empty",
-      "value": "아직 백업이 없습니다."
+      "value": "아직 백업이 없습니다"
     },
     {
       "name": "backup_local_file_detail",
@@ -6026,19 +6030,19 @@
     },
     {
       "name": "backup_local_delete_message",
-      "value": "Koma의 로컬 백업에서 %s을(를) 삭제합니다. 시스템 파일 선택기를 통해 내보낸 파일에는 영향을 주지 않습니다."
+      "value": "Koma의 로컬 백업에서 %s을(를) 삭제합니다. 시스템 파일 선택기를 통해 내보낸 파일에는 영향을 주지 않습니다"
     },
     {
       "name": "backup_local_saved_toast",
-      "value": "백업이 저장되었습니다."
+      "value": "백업이 저장되었습니다"
     },
     {
       "name": "backup_local_renamed_toast",
-      "value": "백업이 이름이 변경되었습니다."
+      "value": "백업이 이름이 변경되었습니다"
     },
     {
       "name": "backup_local_deleted_toast",
-      "value": "백업이 삭제되었습니다."
+      "value": "백업이 삭제되었습니다"
     },
     {
       "name": "backup_waiting_for_writes",
@@ -6062,15 +6066,15 @@
     },
     {
       "name": "backup_auto_description",
-      "value": "선택된 간격으로 백업을 수행하고 설정된 백업 수를 유지합니다."
+      "value": "선택된 간격으로 백업을 수행하고 설정된 백업 수를 유지합니다"
     },
     {
       "name": "backup_auto_enabled_title",
-      "value": "일정에 백업을 수행합니다."
+      "value": "일정에 백업을 수행합니다"
     },
     {
       "name": "backup_auto_enabled_detail",
-      "value": "Koma가 열 때 확인; 시스템 일정을 위한 배경 백업을 활성화하세요."
+      "value": "Koma가 열 때 확인; 시스템 일정을 위한 배경 백업을 활성화하세요"
     },
     {
       "name": "backup_auto_interval_label",
@@ -6102,19 +6106,19 @@
     },
     {
       "name": "backup_auto_run_now_detail",
-      "value": "일정 디래지와 보관 제한을 사용합니다. 오래된 백업이 제거될 수 있습니다."
+      "value": "일정 디래지와 보관 제한을 사용합니다. 오래된 백업이 제거될 수 있습니다"
     },
     {
       "name": "backup_auto_saved_toast",
-      "value": "자동 백업 설정이 저장되었습니다."
+      "value": "자동 백업 설정이 저장되었습니다"
     },
     {
       "name": "backup_content_saved_toast",
-      "value": "컨텐츠 백업 설정이 저장되었습니다."
+      "value": "컨텐츠 백업 설정이 저장되었습니다"
     },
     {
       "name": "backup_auto_skipped_toast",
-      "value": "자동 백업이 건너passed되었습니다."
+      "value": "자동 백업이 건너passed되었습니다"
     },
     {
       "name": "backup_auto_interval_24h",
@@ -6142,7 +6146,7 @@
     },
     {
       "name": "backup_dialog_exported_message",
-      "value": "선택된 위치로 백업이 저장되었습니다."
+      "value": "선택된 위치로 백업이 저장되었습니다"
     },
     {
       "name": "backup_dialog_export_failed_title",
@@ -6154,7 +6158,7 @@
     },
     {
       "name": "backup_auto_run_failed_message",
-      "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요."
+      "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요"
     },
     { "name": "backup_auto_cloud_title", "value": "Huawei 클라우드 자동 백업" },
     { "name": "backup_auto_cloud_detail", "value": "Huawei 클라우드에 백업 사본을 추가로 저장합니다" },
@@ -6170,11 +6174,11 @@
     { "name": "backup_auto_local_saved_cloud_failed", "value": "로컬 백업을 저장했습니다. Huawei 클라우드에 복사하지 못했습니다" },
     {
       "name": "backup_auto_local_saved_external_failed",
-      "value": "локalis 백업이 저장되었습니다, 외부 폴더는 쓰기 불가능합니다. 다시 선택해주세요."
+      "value": "локalis 백업이 저장되었습니다, 외부 폴더는 쓰기 불가능합니다. 다시 선택해주세요"
     },
     {
       "name": "backup_auto_local_saved_followup_failed",
-      "value": "локalis 백업이 저장되었습니다, 남은 백업 설정이 업데이트되지 않았습니다. 백업 폴더를 확인해주세요."
+      "value": "локalis 백업이 저장되었습니다, 남은 백업 설정이 업데이트되지 않았습니다. 백업 폴더를 확인해주세요"
     },
     {
       "name": "backup_dialog_export_blocked_title",
@@ -6202,7 +6206,7 @@
     },
     {
       "name": "backup_restore_confirm_message",
-      "value": "복원하면 서재 항목 %s개를 추가하고 %s개를 덮어쓰며, 읽기 진행 기록 %s개를 추가하고 %s개를 덮어씁니다."
+      "value": "복원하면 서재 항목 %s개를 추가하고 %s개를 덮어쓰며, 읽기 진행 기록 %s개를 추가하고 %s개를 덮어씁니다"
     },
     {
       "name": "backup_restore_confirm_action",
@@ -6222,7 +6226,7 @@
     },
     {
       "name": "backup_restore_failed_message",
-      "value": "백업을 복원하지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다."
+      "value": "백업을 복원하지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다"
     },
     {
       "name": "backup_failure_diagnostics",
@@ -6230,108 +6234,108 @@
     },
     {
       "name": "backup_data_busy",
-      "value": "Koma가 다른 데이터를 저장하고 있습니다. 작업이 끝난 후 다시 시도해 주세요."
+      "value": "Koma가 다른 데이터를 저장하고 있습니다. 작업이 끝난 후 다시 시도해 주세요"
     },
     {
       "name": "backup_restore_recovery_needed",
-      "value": "이전 데이터 복구가 아직 완료되지 않았습니다. Koma를 닫았다가 다시 열고 시도해 주세요."
+      "value": "이전 데이터 복구가 아직 완료되지 않았습니다. Koma를 닫았다가 다시 열고 시도해 주세요"
     },
-    {"name": "backup_restore_storage_full", "value": "기기의 저장 공간이 부족해 복원을 준비할 수 없습니다. 공간을 확보한 후 다시 시도하세요."},
+    {"name": "backup_restore_storage_full", "value": "기기의 저장 공간이 부족해 복원을 준비할 수 없습니다. 공간을 확보한 후 다시 시도하세요"},
     {
       "name": "backup_restore_progress_save_failed",
-      "value": "현재 읽기 진행 상황을 저장하지 못해 복원을 시작하지 않았습니다. Koma를 다시 열고 시도해 주세요."
+      "value": "현재 읽기 진행 상황을 저장하지 못해 복원을 시작하지 않았습니다. Koma를 다시 열고 시도해 주세요"
     },
     {
       "name": "backup_file_version_unsupported",
-      "value": "이 Koma 버전에서는 이 백업 형식을 지원하지 않습니다. Koma를 업데이트하거나 호환되는 백업을 선택해 주세요."
+      "value": "이 Koma 버전에서는 이 백업 형식을 지원하지 않습니다. Koma를 업데이트하거나 호환되는 백업을 선택해 주세요"
     },
     {
       "name": "backup_preview_local_data_unavailable",
-      "value": "기기의 데이터를 읽지 못해 복원 미리보기를 표시할 수 없습니다. Koma를 다시 열고 시도해 주세요."
+      "value": "기기의 데이터를 읽지 못해 복원 미리보기를 표시할 수 없습니다. Koma를 다시 열고 시도해 주세요"
     },
     {
       "name": "backup_existing_download_queue_unreadable",
-      "value": "기기의 기존 다운로드 작업을 읽지 못해 복원을 중단했습니다. 기존 다운로드 파일을 보존하고 조사를 위해 진단 로그를 저장해 주세요."
+      "value": "기기의 기존 다운로드 작업을 읽지 못해 복원을 중단했습니다. 기존 다운로드 파일을 보존하고 조사를 위해 진단 로그를 저장해 주세요"
     },
     {
       "name": "backup_mihon_empty",
-      "value": "이 Mihon 백업에는 가져올 서재 데이터가 없습니다. Mihon의 백업 옵션을 확인해 주세요."
+      "value": "이 Mihon 백업에는 가져올 서재 데이터가 없습니다. Mihon의 백업 옵션을 확인해 주세요"
     },
     {
       "name": "backup_file_invalid",
-      "value": "백업에 필요한 데이터를 읽을 수 없습니다. 파일이 온전한지 확인하거나 백업을 다시 내보내 주세요."
+      "value": "백업에 필요한 데이터를 읽을 수 없습니다. 파일이 온전한지 확인하거나 백업을 다시 내보내 주세요"
     },
     {
       "name": "backup_preview_failed_message",
-      "value": "백업 미리보기를 열 수 없습니다. 백업 파일에 접근할 수 있는지 확인해 주세요."
+      "value": "백업 미리보기를 열 수 없습니다. 백업 파일에 접근할 수 있는지 확인해 주세요"
     },
     {
       "name": "backup_mihon_import_failed_message",
-      "value": "Mihon 백업을 가져오지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다."
+      "value": "Mihon 백업을 가져오지 못했습니다. 아래 진단 정보로 원인을 확인할 수 있습니다"
     },
     {
       "name": "backup_mihon_refresh_failed",
-      "value": "Mihon 백업을 가져왔습니다. Koma를 다시 열어 서재를 불러와 주세요."
+      "value": "Mihon 백업을 가져왔습니다. Koma를 다시 열어 서재를 불러와 주세요"
     },
     {
       "name": "backup_export_file_failed_message",
-      "value": "선택한 위치에 백업을 저장할 수 없습니다. 쓰기 권한과 여유 공간을 확인해 주세요."
+      "value": "선택한 위치에 백업을 저장할 수 없습니다. 쓰기 권한과 여유 공간을 확인해 주세요"
     },
     {
       "name": "backup_export_local_failed_message",
-      "value": "이 기기에 백업을 저장할 수 없습니다. 여유 저장 공간을 확인해 주세요."
+      "value": "이 기기에 백업을 저장할 수 없습니다. 여유 저장 공간을 확인해 주세요"
     },
     {
       "name": "backup_passphrase_too_short",
-      "value": "암호화된 백업의 암호는 8자 이상이어야 합니다."
+      "value": "암호화된 백업의 암호는 8자 이상이어야 합니다"
     },
     {
       "name": "backup_passphrase_mismatch",
-      "value": "입력한 암호가 일치하지 않습니다."
+      "value": "입력한 암호가 일치하지 않습니다"
     },
     {
       "name": "backup_preview_loaded_toast",
-      "value": "백업 미리보기 로드되었습니다. 복원하기 전에 확인해주세요."
+      "value": "백업 미리보기 로드되었습니다. 복원하기 전에 확인해주세요"
     },
     {
       "name": "backup_enter_passphrase",
-      "value": "백업 암호를 입력해 주세요."
+      "value": "백업 암호를 입력해 주세요"
     },
     {
       "name": "backup_decrypted_toast",
-      "value": "복호화된 백업 로드되었습니다. 복원하기 전에 확인해주세요."
+      "value": "복호화된 백업 로드되었습니다. 복원하기 전에 확인해주세요"
     },
     {
       "name": "backup_decrypt_failed_message",
-      "value": "백업을 복호화할 수 없습니다. 파일과 암호를 확인한 후 다시 시도해 주세요."
+      "value": "백업을 복호화할 수 없습니다. 파일과 암호를 확인한 후 다시 시도해 주세요"
     },
     {
       "name": "backup_imported_message",
-      "value": "복원된 도서관, 읽기 진행, 원격 서버 설정, 소스, 선호도는 선택한 백업에서 가져왔습니다."
+      "value": "복원된 도서관, 읽기 진행, 원격 서버 설정, 소스, 선호도는 선택한 백업에서 가져왔습니다"
     },
     {
       "name": "backup_imported_refresh_failed",
-      "value": "복원 완료. 일부 데이터가 다시 로드되지 않았습니다. 앱을 다시 열어 확인해주세요."
+      "value": "복원 완료. 일부 데이터가 다시 로드되지 않았습니다. 앱을 다시 열어 확인해주세요"
     },
     {
       "name": "backup_imported_cleanup_failed",
-      "value": "복원 파일을 정리하는 데 실패했습니다."
+      "value": "복원 파일을 정리하는 데 실패했습니다"
     },
     {
       "name": "backup_encrypted_file_invalid",
-      "value": "암호화된 백업이 불완전하거나 지원하지 않는 형식입니다."
+      "value": "암호화된 백업이 불완전하거나 지원하지 않는 형식입니다"
     },
     {
       "name": "backup_content_invalid",
-      "value": "복호화가 성공했지만 백업 데이터는 손상되었거나 유효하지 않습니다."
+      "value": "복호화가 성공했지만 백업 데이터는 손상되었거나 유효하지 않습니다"
     },
     {
       "name": "backup_version_unsupported",
-      "value": "복호화가 성공했지만 이 앱은 백업 버전을 지원하지 않습니다."
+      "value": "복호화가 성공했지만 이 앱은 백업 버전을 지원하지 않습니다"
     },
     {
       "name": "backup_current_data_read_failed",
-      "value": "복호화가 성공했지만 이 앱은 복원 미리보기를 표시하기 위해 현재 데이터를 읽을 수 없습니다."
+      "value": "복호화가 성공했지만 이 앱은 복원 미리보기를 표시하기 위해 현재 데이터를 읽을 수 없습니다"
     },
     {
       "name": "backup_domain_library_categories",
@@ -6351,7 +6355,7 @@
     },
     {
       "name": "backup_fixed_content_description",
-      "value": "도서관, 카테고리, 리딩 진행도, 외부 서버 및 설치된 원본은 항상 포함됩니다."
+      "value": "도서관, 카테고리, 리딩 진행도, 외부 서버 및 설치된 원본은 항상 포함됩니다"
     },
     {
       "name": "backup_domain_reader_preferences",
@@ -6367,7 +6371,7 @@
     },
     {
       "name": "backup_storage_note",
-      "value": "локalis된 백업은 Koma 앱 파일 내에 저장됩니다. 피커 엑스포트는 선택된 위치에 있는 별도의 사용자 관리 파일입니다."
+      "value": "локalis된 백업은 Koma 앱 파일 내에 저장됩니다. 피커 엑스포트는 선택된 위치에 있는 별도의 사용자 관리 파일입니다"
     },
     {
       "name": "backup_encryption_status_available",
@@ -6375,11 +6379,11 @@
     },
     {
       "name": "backup_encryption_plan",
-      "value": "암호화하여 내보낼 때 PBKDF2-HMAC-SHA-256과 AES-256-GCM을 사용합니다. Koma는 암호를 저장하지 않으며 복구할 수 없습니다."
+      "value": "암호화하여 내보낼 때 PBKDF2-HMAC-SHA-256과 AES-256-GCM을 사용합니다. Koma는 암호를 저장하지 않으며 복구할 수 없습니다"
     },
     {
       "name": "backup_unencrypted_warning",
-      "value": "이 백업은 암호화되지 않았습니다. 신뢰할 수 있는 위치로만 저장하십시오."
+      "value": "이 백업은 암호화되지 않았습니다. 신뢰할 수 있는 위치로만 저장하십시오"
     },
     {
       "name": "backup_unencrypted_confirm_title",
@@ -6387,11 +6391,11 @@
     },
     {
       "name": "backup_unencrypted_confirm_message",
-      "value": "이 백업은 라이브러리, 읽기 진행 상태, 원격 서버 설정, 소스, 설정, 다운로드 대기열 메타데이터, 트래커 매핑 등이 포함될 수 있습니다."
+      "value": "이 백업은 라이브러리, 읽기 진행 상태, 원격 서버 설정, 소스, 설정, 다운로드 대기열 메타데이터, 트래커 매핑 등이 포함될 수 있습니다"
     },
     {
       "name": "backup_unencrypted_local_confirm_message",
-      "value": "이 로컬 백업은 암호화되지 않았으며 서재, 읽기 진행 상황, 원격 서버 설정, 소스, 설정, 다운로드 대기열 메타데이터 및 작품 추적 기록이 포함될 수 있습니다."
+      "value": "이 로컬 백업은 암호화되지 않았으며 서재, 읽기 진행 상황, 원격 서버 설정, 소스, 설정, 다운로드 대기열 메타데이터 및 작품 추적 기록이 포함될 수 있습니다"
     },
     {
       "name": "backup_unencrypted_confirm_action",
@@ -6399,19 +6403,19 @@
     },
     {
       "name": "backup_encrypted_export_success",
-      "value": "암호화된 백업이 저장되었습니다. 암호를 안전하게 보관해 주세요. Koma는 암호를 저장하거나 복구할 수 없습니다."
+      "value": "암호화된 백업이 저장되었습니다. 암호를 안전하게 보관해 주세요. Koma는 암호를 저장하거나 복구할 수 없습니다"
     },
     {
       "name": "backup_passphrase_help",
-      "value": "암호화된 백업의 암호는 %s자 이상이어야 합니다. 암호화된 백업을 가져올 때 복호화에 성공한 후에도 복원을 다시 확인해야 합니다."
+      "value": "암호화된 백업의 암호는 %s자 이상이어야 합니다. 암호화된 백업을 가져올 때 복호화에 성공한 후에도 복원을 다시 확인해야 합니다"
     },
     {
       "name": "backup_import_preview_note",
-      "value": "백업을 선택하면 백업 시간, 버전과 데이터 수를 미리 볼 수 있습니다. 암호화된 백업은 암호를 입력해야 내용을 볼 수 있습니다. 미리보기는 현재 데이터를 변경하지 않습니다."
+      "value": "백업을 선택하면 백업 시간, 버전과 데이터 수를 미리 볼 수 있습니다. 암호화된 백업은 암호를 입력해야 내용을 볼 수 있습니다. 미리보기는 현재 데이터를 변경하지 않습니다"
     },
     {
       "name": "backup_import_conflict_policy",
-      "value": "백업이 확인된 후, 백업은 현재 라이브러리와 읽기 진행 상태를 대체하고 포함된 설정을 적용합니다. 항목 병합은 지원되지 않습니다."
+      "value": "백업이 확인된 후, 백업은 현재 라이브러리와 읽기 진행 상태를 대체하고 포함된 설정을 적용합니다. 항목 병합은 지원되지 않습니다"
     },
     {
       "name": "backup_encryption_unencrypted_json",
@@ -6419,11 +6423,11 @@
     },
     {
       "name": "backup_encryption_unencrypted_legacy",
-      "value": "암호화 여부가 표시되지 않았습니다. 이전 버전 백업은 암호화되지 않은 JSON으로 처리합니다."
+      "value": "암호화 여부가 표시되지 않았습니다. 이전 버전 백업은 암호화되지 않은 JSON으로 처리합니다"
     },
     {
       "name": "backup_encryption_encrypted_preview_needed",
-      "value": "암호화됨. 내용을 미리 보려면 암호를 입력해 복호화해야 합니다."
+      "value": "암호화됨. 내용을 미리 보려면 암호를 입력해 복호화해야 합니다"
     },
     {
       "name": "backup_encryption_encrypted_verified",
@@ -6435,7 +6439,7 @@
     },
     {
       "name": "source_pkg_boundary_notice",
-      "value": "소스는 사용자가 가져오거나 추가한 구독에서 제공됩니다."
+      "value": "소스는 사용자가 가져오거나 추가한 구독에서 제공됩니다"
     },
     {
       "name": "source_pkg_provenance_imported",
@@ -6590,7 +6594,7 @@
     { "name": "source_pkg_batch_action_count", "value": "%s (%s)" },
     { "name": "source_pkg_batch_progress", "value": "%s · %s/%s" },
     { "name": "source_pkg_batch_delete_title", "value": "소스 %s개를 삭제할까요?" },
-    { "name": "source_pkg_batch_delete_message", "value": "소스 설정과 로그인 정보가 삭제됩니다. 책장, 읽기 기록, 다운로드는 유지됩니다." },
+    { "name": "source_pkg_batch_delete_message", "value": "소스 설정과 로그인 정보가 삭제됩니다. 책장, 읽기 기록, 다운로드는 유지됩니다" },
     { "name": "source_pkg_batch_summary", "value": "성공 %s개 · 실패 %s개 · 건너뜀 %s개" },
     { "name": "source_pkg_batch_retry_failed", "value": "실패한 항목 다시 시도" },
     { "name": "source_pkg_batch_no_targets", "value": "작업할 소스가 없습니다" },
@@ -6715,7 +6719,7 @@
     },
     {
       "name": "source_pkg_reason_unsafe_archive_entry",
-      "value": "지원하지 않는 소스 패키지 구조입니다. 배포 페이지에서 원본 .koma 파일을 다시 다운로드한 뒤 그대로 가져오세요."
+      "value": "지원하지 않는 소스 패키지 구조입니다. 배포 페이지에서 원본 .koma 파일을 다시 다운로드한 뒤 그대로 가져오세요"
     },
     {
       "name": "source_pkg_reason_invalid_archive",
@@ -6891,7 +6895,7 @@
     },
     {
       "name": "source_pkg_committed_refresh_failed",
-      "value": "원본 저장 완료. 목록을 다시 업데이트할 수 없습니다."
+      "value": "원본 저장 완료. 목록을 다시 업데이트할 수 없습니다"
     },
     {
       "name": "source_pkg_batch_interrupted",
@@ -6903,7 +6907,7 @@
     },
     {
       "name": "source_pkg_reason_package_too_large",
-      "value": "원본 패키지 크기가 제한을 초과합니다."
+      "value": "원본 패키지 크기가 제한을 초과합니다"
     },
     {
       "name": "source_pkg_toast_install_failed",
@@ -6935,7 +6939,7 @@
     },
     {
       "name": "source_pkg_remove_message",
-      "value": "%s을(를) Koma에서 제거하시겠습니까? 이 패키지의 저장 설정과 진단 정보도 제거됩니다."
+      "value": "%s을(를) Koma에서 제거하시겠습니까? 이 패키지의 저장 설정과 진단 정보도 제거됩니다"
     },
     {
       "name": "source_pkg_settings_validation_running",
@@ -7119,7 +7123,7 @@
     },
     {
       "name": "source_use_notice_save_failed",
-      "value": "확인 내용을 저장하지 못했습니다. 다시 시도하세요."
+      "value": "확인 내용을 저장하지 못했습니다. 다시 시도하세요"
     },
     {
       "name": "source_pkg_local_import",
@@ -7127,7 +7131,7 @@
     },
     {
       "name": "source_pkg_manual_update_notice",
-      "value": "수정은 수동으로 이루어지며, 배경 검사나 경고가 제공되지 않습니다."
+      "value": "수정은 수동으로 이루어지며, 배경 검사나 경고가 제공되지 않습니다"
     },
     {
       "name": "source_pkg_installed",
@@ -7143,7 +7147,7 @@
     },
     {
       "name": "source_pkg_update_available",
-      "value": "업데이트가 필요합니다."
+      "value": "업데이트가 필요합니다"
     },
     { "name": "source_health_auto", "value": "출처 상태 자동 확인" },
     { "name": "source_health_auto_hint", "value": "Koma를 사용하는 동안 출처를 주기적으로 확인합니다" },
@@ -7180,11 +7184,11 @@
     },
     {
       "name": "source_health_catalog_sample",
-      "value": "소스 목록, 작품 상세 및 회차 목록을 불러옵니다."
+      "value": "소스 목록, 작품 상세 및 회차 목록을 불러옵니다"
     },
     {
       "name": "source_health_reading_sample",
-      "value": "만화 이미지 한 장을 불러옵니다. 사이트의 열람 한도를 사용할 수 있습니다."
+      "value": "만화 이미지 한 장을 불러옵니다. 사이트의 열람 한도를 사용할 수 있습니다"
     },
     {
       "name": "source_health_checking",
@@ -7256,7 +7260,7 @@
     },
     {
       "name": "source_pkg_manual_check_notice",
-      "value": "가져온 소스 또는 구독한 소스를 수동으로 확인합니다."
+      "value": "가져온 소스 또는 구독한 소스를 수동으로 확인합니다"
     },
     {
       "name": "source_pkg_empty_title",
@@ -7264,7 +7268,7 @@
     },
     {
       "name": "source_pkg_empty_message",
-      "value": "소스 구독을 추가하거나 로컬에서 .koma / .koma-source.zip / .zip 소스를 가져오세요."
+      "value": "소스 구독을 추가하거나 로컬에서 .koma / .koma-source.zip / .zip 소스를 가져오세요"
     },
     {
       "name": "source_pkg_disable",
@@ -7292,7 +7296,7 @@
     },
     {
       "name": "source_pkg_share_failed",
-      "value": "소스 공유에 실패했습니다."
+      "value": "소스 공유에 실패했습니다"
     },
     {
       "name": "source_pkg_delete",
@@ -7336,7 +7340,7 @@
     },
     {
       "name": "source_pkg_clear_settings_message",
-      "value": "\"%s\" 에 대한 저장된 설정을 삭제하시겠습니까? 이 작업은 로그인 관련 설정을 복구하지 않습니다."
+      "value": "\"%s\" 에 대한 저장된 설정을 삭제하시겠습니까? 이 작업은 로그인 관련 설정을 복구하지 않습니다"
     },
     {
       "name": "source_pkg_login_required",
@@ -7404,7 +7408,7 @@
     },
     {
       "name": "source_pkg_available_empty_hint",
-      "value": "아래로 당겨 새로고침하거나 다른 구독을 추가하세요."
+      "value": "아래로 당겨 새로고침하거나 다른 구독을 추가하세요"
     },
     {
       "name": "source_pkg_uninstalled_heading",
@@ -7488,7 +7492,7 @@
     },
     {
       "name": "diagnostics_privacy",
-      "value": "작동 상태 기록에는 제목이 포함되지 않고, 콘텐츠 요청이나 인증 정보도 기록되지 않습니다."
+      "value": "작동 상태 기록에는 제목이 포함되지 않고, 콘텐츠 요청이나 인증 정보도 기록되지 않습니다"
     },
     {
       "name": "diagnostics_level",
@@ -7512,7 +7516,7 @@
     },
     {
       "name": "diagnostics_marker_written",
-      "value": "현재 시간 표시 요청; 로그 설정이 적용됩니다."
+      "value": "현재 시간 표시 요청; 로그 설정이 적용됩니다"
     },
     {
       "name": "diagnostics_clear_memory",
@@ -7524,7 +7528,7 @@
     },
     {
       "name": "diagnostics_empty",
-      "value": "디agnostics 기록이 없습니다."
+      "value": "디agnostics 기록이 없습니다"
     },
     {
       "name": "diagnostics_current_file",
@@ -7540,7 +7544,7 @@
     },
     {
       "name": "diagnostics_retention",
-      "value": "최대 12개 파일을 14일 동안 총 2 MB 이내로 보관하며, 파일 하나가 512 KB에 도달하면 새 파일로 전환합니다. 메모리를 비워도 파일은 삭제되지 않습니다."
+      "value": "최대 12개 파일을 14일 동안 총 2 MB 이내로 보관하며, 파일 하나가 512 KB에 도달하면 새 파일로 전환합니다. 메모리를 비워도 파일은 삭제되지 않습니다"
     },
     {
       "name": "diagnostics_copied",
@@ -7571,16 +7575,16 @@
       "value": "완료하고 다시 시도"
     },
     {"name": "source_web_login", "value": "웹에서 로그인"},
-    {"name": "source_web_login_required", "value": "계속하려면 웹에서 로그인하세요."},
-    {"name": "source_web_login_hint", "value": "아래 웹페이지에서 로그인한 뒤 ‘완료하고 다시 시도’를 누르세요."},
+    {"name": "source_web_login_required", "value": "계속하려면 웹에서 로그인하세요"},
+    {"name": "source_web_login_hint", "value": "아래 웹페이지에서 로그인한 뒤 ‘완료하고 다시 시도’를 누르세요"},
     {"name": "source_web_account_complete", "value": "완료"},
     {
       "name": "source_web_not_allowed",
-      "value": "이 소스는 허용된 로그인 주소가 없습니다. 소스 업데이트를 확인하세요."
+      "value": "이 소스는 허용된 로그인 주소가 없습니다. 소스 업데이트를 확인하세요"
     },
     {
       "name": "source_web_session_failed",
-      "value": "이 페이지는 이 소스에서 사용할 수 없습니다. 원래 웹사이트로 돌아가 다시 시도해보세요."
+      "value": "이 페이지는 이 소스에서 사용할 수 없습니다. 원래 웹사이트로 돌아가 다시 시도해보세요"
     },
     {
       "name": "source_web_disconnect",
@@ -7588,11 +7592,11 @@
     },
     {
       "name": "source_web_disconnected",
-      "value": "해당 소스의 웹 세션이 종료되었습니다."
+      "value": "해당 소스의 웹 세션이 종료되었습니다"
     },
     {
       "name": "source_web_disconnect_failed",
-      "value": "세션 종료를 저장하는 데 실패했습니다. 다시 시도해 주세요."
+      "value": "세션 종료를 저장하는 데 실패했습니다. 다시 시도해 주세요"
     },
     {
       "name": "settings_reader_super_resolution",
@@ -7700,7 +7704,7 @@
     },
     {
       "name": "comic_translation_multimodal_assist_notice",
-      "value": "On은 전체 페이지와 텍스트 영역 캡처를 선택한 모델에 전송합니다. Off는 OCR 텍스트와 상황만 전송합니다."
+      "value": "On은 전체 페이지와 텍스트 영역 캡처를 선택한 모델에 전송합니다. Off는 OCR 텍스트와 상황만 전송합니다"
     },
     {
       "name": "comic_translation_settings_title",
@@ -7748,7 +7752,7 @@
     },
     {
       "name": "reader_comic_translation_auto_confirm",
-      "value": "이번 읽기 세션에서 자동 번역 페이지. 이는 사용자가 읽기 리더를 나가면 비활성화됩니다. 사용자에게 사용료와 이미지 업로드가 사용될 수 있습니다."
+      "value": "이번 읽기 세션에서 자동 번역 페이지. 이는 사용자가 읽기 리더를 나가면 비활성화됩니다. 사용자에게 사용료와 이미지 업로드가 사용될 수 있습니다"
     },
     {
       "name": "reader_comic_translation_failed",
@@ -7880,23 +7884,23 @@
     },
     {
       "name": "settings_reader_super_resolution_details_animevideov3",
-      "value": "특징: 가벼운 애니메이션과 코믹 향상. 장점: 가벼운 모델에 자연스러운 선이 있습니다. 단점: 현재 NPU는 사용되지 않아 처리가 느립니다."
+      "value": "특징: 가벼운 애니메이션과 코믹 향상. 장점: 가벼운 모델에 자연스러운 선이 있습니다. 단점: 현재 NPU는 사용되지 않아 처리가 느립니다"
     },
     {
       "name": "settings_reader_super_resolution_details_espcn",
-      "value": "특징: 가벼운 밝기 향상. 장점: 매우 빠르고 작습니다. 단점: 상세 증가가 제한적이고 색상 텍스처는 일반적인 스케일링을 사용합니다."
+      "value": "특징: 가벼운 밝기 향상. 장점: 매우 빠르고 작습니다. 단점: 상세 증가가 제한적이고 색상 텍스처는 일반적인 스케일링을 사용합니다"
     },
     {
       "name": "settings_reader_super_resolution_details_realcugan",
-      "value": "특징: 가벼운 코믹 복원. 장점: 안정적인 선에 대한 적은 오버샤프. 단점: 부드러운 향상과 사진에 적합하지 않습니다."
+      "value": "특징: 가벼운 코믹 복원. 장점: 안정적인 선에 대한 적은 오버샤프. 단점: 부드러운 향상과 사진에 적합하지 않습니다"
     },
     {
       "name": "settings_reader_super_resolution_details_realesrgan_x2plus",
-      "value": "특징: 사진과 복잡한 텍스처에 대한 일반적인 향상. 장점: 강력한 상세 회복. 단점: 크고 느립니다; 정기적으로 히라트톤이 노이즈로 변환되고 보이게 되어 표면적인 틀 차이가 나타납니다."
+      "value": "특징: 사진과 복잡한 텍스처에 대한 일반적인 향상. 장점: 강력한 상세 회복. 단점: 크고 느립니다; 정기적으로 히라트톤이 노이즈로 변환되고 보이게 되어 표면적인 틀 차이가 나타납니다"
     },
     {
       "name": "settings_reader_super_resolution_details_system",
-      "value": "특징: 시스템 기본 4배 확대. 장점: 대사 글씨의 획이 또렷함. 단점: 기기에 따라 속도와 화질이 다르며 촘촘한 망점이 회색으로 뭉개질 수 있음."
+      "value": "특징: 시스템 기본 4배 확대. 장점: 대사 글씨의 획이 또렷함. 단점: 기기에 따라 속도와 화질이 다르며 촘촘한 망점이 회색으로 뭉개질 수 있음"
     },
     {
       "name": "settings_reader_super_resolution_model_deleted",
@@ -7904,14 +7908,14 @@
     },
     {"name": "settings_reader_super_resolution_quicksrnet_speed", "value": "고속 RGB 2배 초해상도"},
     {"name": "settings_reader_super_resolution_comparison_2x", "value": "2배 확대"},
-    {"name": "settings_reader_super_resolution_comparison_fast", "value": "특징: 저해상도 스캔용 중간 강도 노이즈 제거. 장점: 처리가 빠르고 글자 가장자리가 선명함. 단점: 확대 후에도 미세한 망점이 거칠게 보일 수 있음."},
-    {"name": "settings_reader_super_resolution_comparison_cunet2", "value": "특징: 대사와 선화용 강한 노이즈 제거. 장점: 글자 가장자리와 선이 깔끔함. 단점: 촘촘한 망점이 흐려질 수 있음."},
-    {"name": "settings_reader_super_resolution_comparison_cugan_se", "value": "특징: 스캔 선화용 SE 노이즈 제거 없음 모델. 장점: 윤곽이 뚜렷함. 단점: 미세한 망점이 옅어질 수 있음."},
-    {"name": "settings_reader_super_resolution_comparison_cugan_pro", "value": "특징: 빗금이 있는 만화용 Pro 노이즈 제거 없음 모델. 장점: 테스트에서 Nose보다 배경 빗금을 더 많이 보존함. 단점: 미세한 망점은 사라질 수 있음."},
-    {"name": "settings_reader_super_resolution_comparison_cugan_nose", "value": "특징: 표면을 강하게 매끄럽게 하는 Nose 노이즈 제거 없음 모델. 장점: 거친 배경 무늬를 정리함. 단점: 가는 배경선이 사라지고 촘촘한 망점이 회색으로 뭉개질 수 있음."},
+    {"name": "settings_reader_super_resolution_comparison_fast", "value": "특징: 저해상도 스캔용 중간 강도 노이즈 제거. 장점: 처리가 빠르고 글자 가장자리가 선명함. 단점: 확대 후에도 미세한 망점이 거칠게 보일 수 있음"},
+    {"name": "settings_reader_super_resolution_comparison_cunet2", "value": "특징: 대사와 선화용 강한 노이즈 제거. 장점: 글자 가장자리와 선이 깔끔함. 단점: 촘촘한 망점이 흐려질 수 있음"},
+    {"name": "settings_reader_super_resolution_comparison_cugan_se", "value": "특징: 스캔 선화용 SE 노이즈 제거 없음 모델. 장점: 윤곽이 뚜렷함. 단점: 미세한 망점이 옅어질 수 있음"},
+    {"name": "settings_reader_super_resolution_comparison_cugan_pro", "value": "특징: 빗금이 있는 만화용 Pro 노이즈 제거 없음 모델. 장점: 테스트에서 Nose보다 배경 빗금을 더 많이 보존함. 단점: 미세한 망점은 사라질 수 있음"},
+    {"name": "settings_reader_super_resolution_comparison_cugan_nose", "value": "특징: 표면을 강하게 매끄럽게 하는 Nose 노이즈 제거 없음 모델. 장점: 거친 배경 무늬를 정리함. 단점: 가는 배경선이 사라지고 촘촘한 망점이 회색으로 뭉개질 수 있음"},
     {"name": "settings_reader_super_resolution_comparison_mangajanai8", "value": "특징: 작은 화면의 흑백 일본 만화용. 자동 모드와 NPU 필요. 장점: 12블록 모델보다 빠름. 단점: 미세한 망점이 흐려지고 작은 글자가 변형되거나 컬러 페이지가 탈색될 수 있음. 원작 the-database · CC BY-NC-SA 4.0"},
     {"name": "settings_reader_super_resolution_comparison_mangajanai12", "value": "특징: 흑백 일본 만화용. 자동 모드와 NPU 필요. 장점: 인쇄 망점을 복원함. 단점: 컬러 페이지가 탈색되거나 붓 자국과 종이 결이 망점으로 바뀔 수 있음. 원작 the-database · CC BY-NC-SA 4.0"},
-    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "특징: 대사와 삽화 선화에 적합. 장점: 확대가 빠르고 글자 윤곽이 또렷함. 단점: 글자 가장자리가 거칠어지고 미세한 망점이 사라질 수 있음."},
+    {"name": "settings_reader_super_resolution_quicksrnet_details", "value": "특징: 대사와 삽화 선화에 적합. 장점: 확대가 빠르고 글자 윤곽이 또렷함. 단점: 글자 가장자리가 거칠어지고 미세한 망점이 사라질 수 있음"},
     {
       "name": "settings_reader_super_resolution_model_downloaded",
       "value": "고해상도 모델이 다운로드되었습니다"
@@ -7958,7 +7962,7 @@
     },
     {
       "name": "settings_reader_super_resolution_tiling_limit_description",
-      "value": "정상적인 헤마톤, 반복되는 잡음 또는 라인 참조가 없는 영역은 인접한 틀이가 다를 수 있는 강도로 보정되며, 이는 눈에 띄는 틀 차이를 생성할 수 있습니다."
+      "value": "정상적인 헤마톤, 반복되는 잡음 또는 라인 참조가 없는 영역은 인접한 틀이가 다를 수 있는 강도로 보정되며, 이는 눈에 띄는 틀 차이를 생성할 수 있습니다"
     },
     {
       "name": "settings_reader_group_image_enhancement",
@@ -7970,7 +7974,7 @@
     },
     {
       "name": "settings_reader_super_resolution_max_height_hint",
-      "value": "이 높이 이하의 이미지만 확대됩니다."
+      "value": "이 높이 이하의 이미지만 확대됩니다"
     },
     {
       "name": "settings_reader_super_resolution_input_percent",
@@ -7978,7 +7982,7 @@
     },
     {
       "name": "settings_reader_super_resolution_input_percent_hint",
-      "value": "100%는 원본 크기를 사용합니다. 자동은 한 페이지의 표시 너비보다 큰 이미지만 입력 전에 줄입니다. 입력을 줄이면 처리 속도는 빨라지지만 가는 선과 망점이 흐려질 수 있습니다."
+      "value": "100%는 원본 크기를 사용합니다. 자동은 한 페이지의 표시 너비보다 큰 이미지만 입력 전에 줄입니다. 입력을 줄이면 처리 속도는 빨라지지만 가는 선과 망점이 흐려질 수 있습니다"
     },
     {
       "name": "settings_reader_super_resolution_input_auto",
@@ -7998,15 +8002,15 @@
     },
     {
       "name": "settings_reader_super_resolution_details_waifu2x_art",
-      "value": "특징: 만화, 그림, 라인 아트에 대한 향상. 장점: 명확한 라인과 빠른 처리. 단점: 사진과 복잡한 텍스처는 과정이 될 수 있습니다."
+      "value": "특징: 만화, 그림, 라인 아트에 대한 향상. 장점: 명확한 라인과 빠른 처리. 단점: 사진과 복잡한 텍스처는 과정이 될 수 있습니다"
     },
     {
       "name": "settings_reader_super_resolution_details_waifu2x_cunet",
-      "value": "특징: 만화에 대한 세부 정보와 잡음 제거. 장점: 강력한 라인 아트 세부 정보. 단점: 성능이 크게 다릅니다; 일부 장치는 일반 컴퓨팅으로 뒤로 돌아갑니다."
+      "value": "특징: 만화에 대한 세부 정보와 잡음 제거. 장점: 강력한 라인 아트 세부 정보. 단점: 성능이 크게 다릅니다; 일부 장치는 일반 컴퓨팅으로 뒤로 돌아갑니다"
     },
     {
       "name": "settings_reader_super_resolution_details_waifu2x_photo",
-      "value": "특징: 사진과 스캔에 대한 잡음 제거와 확대. 장점: 안정적인 잡음 제거와 비교적 빠릅니다. 단점: 세밀한 텍스처는 희어질 수 있습니다."
+      "value": "특징: 사진과 스캔에 대한 잡음 제거와 확대. 장점: 안정적인 잡음 제거와 비교적 빠릅니다. 단점: 세밀한 텍스처는 희어질 수 있습니다"
     },
     {
       "name": "settings_reader_super_resolution_scope_comics_detail",
@@ -8030,7 +8034,7 @@
     },
     {
       "name": "comic_local_detector_remove_message",
-      "value": "On-device 만화 번역은 시스템 OCR으로 뒤로 물러납니다."
+      "value": "On-device 만화 번역은 시스템 OCR으로 뒤로 물러납니다"
     },
     {
       "name": "comic_local_detector_install_title",
@@ -8038,7 +8042,7 @@
     },
     {
       "name": "comic_local_detector_install_message",
-      "value": "만화 페이지 업로드 없이 약 79.0 MB의 다운로드가 필요합니다."
+      "value": "만화 페이지 업로드 없이 약 79.0 MB의 다운로드가 필요합니다"
     },
     {
       "name": "comic_local_detector_remove",
@@ -8062,7 +8066,7 @@
     },
     {
       "name": "comic_render_service_check_success",
-      "value": "필요한 엑세스와 인증이 설정되었습니다."
+      "value": "필요한 엑세스와 인증이 설정되었습니다"
     },
     {
       "name": "comic_render_service_check_failed",
@@ -8146,7 +8150,7 @@
     },
     {
       "name": "comic_translation_multimodal_source_unsupported",
-      "value": "선택된 모델 제공자가 이미지 입력을 지원하지 않습니다."
+      "value": "선택된 모델 제공자가 이미지 입력을 지원하지 않습니다"
     },
     {
       "name": "comment_translation_fetch_models_loading",
@@ -8154,7 +8158,7 @@
     },
     {
       "name": "comment_translation_models_empty",
-      "value": "모델이 반환되지 않았습니다."
+      "value": "모델이 반환되지 않았습니다"
     },
     {
       "name": "llm_binding_not_configured",
@@ -8194,7 +8198,7 @@
     },
     {
       "name": "reader_translation_model_catalog_failed",
-      "value": "모델을 가져오지 못했습니다."
+      "value": "모델을 가져오지 못했습니다"
     },
     {
       "name": "llm_source_support_manga",
@@ -8210,7 +8214,7 @@
     },
     {
       "name": "llm_sources_empty",
-      "value": "모델 제공자가 설정되지 않았습니다."
+      "value": "모델 제공자가 설정되지 않았습니다"
     },
     {
       "name": "llm_source_catalog",
@@ -8242,7 +8246,7 @@
     },
     {
       "name": "comic_translation_live_evaluation_confirm",
-      "value": "현재 제공자와 함께 2개의 원본 페이지를 평가합니다. 이는 리소스를 소모할 수 있으므로, 라이브러리 페이지는 사용되지 않습니다."
+      "value": "현재 제공자와 함께 2개의 원본 페이지를 평가합니다. 이는 리소스를 소모할 수 있으므로, 라이브러리 페이지는 사용되지 않습니다"
     },
     {
       "name": "comic_translation_live_evaluation_failed",
@@ -8298,7 +8302,7 @@
     },
     {
       "name": "comic_translation_codex_experimental_hint",
-      "value": "이 방식은 공개 Platform API가 아닌 타사 기기 코드 절차와 ChatGPT Codex의 비공개 백엔드를 재현합니다. 엔드포인트, 모델 접근 권한 및 위험 관리 정책은 변경될 수 있습니다. OAuth 인증 정보는 이 기기에만 저장되며 백업과 동기화에 포함되지 않습니다."
+      "value": "이 방식은 공개 Platform API가 아닌 타사 기기 코드 절차와 ChatGPT Codex의 비공개 백엔드를 재현합니다. 엔드포인트, 모델 접근 권한 및 위험 관리 정책은 변경될 수 있습니다. OAuth 인증 정보는 이 기기에만 저장되며 백업과 동기화에 포함되지 않습니다"
     },
     {
       "name": "comic_translation_codex_login",
@@ -8362,11 +8366,11 @@
     },
     {
       "name": "llm_source_delete_referenced",
-      "value": "%s에서 이 AI 서비스를 사용 중입니다. 삭제하면 해당 기능이 미설정 상태가 되며 자동으로 다른 서비스로 전환되지 않습니다."
+      "value": "%s에서 이 AI 서비스를 사용 중입니다. 삭제하면 해당 기능이 미설정 상태가 되며 자동으로 다른 서비스로 전환되지 않습니다"
     },
     {
       "name": "llm_source_support_manga_hint",
-      "value": "만화 번역은 이미지 입력이 필요한 Responses에만 지원됩니다."
+      "value": "만화 번역은 이미지 입력이 필요한 Responses에만 지원됩니다"
     },
     {
       "name": "llm_source_type",
@@ -8402,7 +8406,7 @@
     },
     {
       "name": "about_update_hint",
-      "value": "릴리스 기록은 배경에서 갱신됩니다."
+      "value": "릴리스 기록은 배경에서 갱신됩니다"
     },
     {
       "name": "about_update_checking",
@@ -8470,7 +8474,7 @@
     },
     {
       "name": "automation_refresh_work_info_detail",
-      "value": "서적의 표지, 설명 및 기타 업데이트 정보를 확인할 때 갱신합니다."
+      "value": "서적의 표지, 설명 및 기타 업데이트 정보를 확인할 때 갱신합니다"
     },
     {
       "name": "automation_update_skip",
@@ -8614,31 +8618,31 @@
     },
     {
       "name": "chapter_archive_failed",
-      "value": "CBZ 업로드에 실패했습니다."
+      "value": "CBZ 업로드에 실패했습니다"
     },
     {
       "name": "chapter_archive_download_incomplete",
-      "value": "다운로드가 완료되지 않았습니다. 다운로드를 다시 시도한 후에만 업로드하십시오."
+      "value": "다운로드가 완료되지 않았습니다. 다운로드를 다시 시도한 후에만 업로드하십시오"
     },
     {
       "name": "chapter_archive_unsupported_image",
-      "value": "지원되지 않는 이미지 형식이 포함되어 있어 CBZ로 업로드할 수 없습니다."
+      "value": "지원되지 않는 이미지 형식이 포함되어 있어 CBZ로 업로드할 수 없습니다"
     },
     {
       "name": "chapter_archive_read_failed",
-      "value": "업로드에 필요한 파일을 읽을 수 없습니다."
+      "value": "업로드에 필요한 파일을 읽을 수 없습니다"
     },
     {
       "name": "chapter_archive_temp_failed",
-      "value": "임시 CBZ 파일을 쓸 수 없습니다. 용량을 확인하십시오."
+      "value": "임시 CBZ 파일을 쓸 수 없습니다. 용량을 확인하십시오"
     },
     {
       "name": "chapter_archive_pack_failed",
-      "value": "CBZ를 포장할 수 없습니다."
+      "value": "CBZ를 포장할 수 없습니다"
     },
     {
       "name": "chapter_archive_save_failed",
-      "value": "CBZ를 저장할 수 없습니다. 다른 위치를 시도해보십시오."
+      "value": "CBZ를 저장할 수 없습니다. 다른 위치를 시도해보십시오"
     },
     {
       "name": "chapter_bookmark_add",
@@ -8690,7 +8694,7 @@
     },
     {
       "name": "reader_preload_wifi_detail",
-      "value": "Wi-Fi만 전용; 당신이 열어본 페이지들은 정상적으로 로드됩니다."
+      "value": "Wi-Fi만 전용; 당신이 열어본 페이지들은 정상적으로 로드됩니다"
     },
     {
       "name": "automation_skip_not_due",
@@ -9006,7 +9010,7 @@
     },
     {
       "name": "source_catalog_no_matches_hint",
-      "value": "언어와 콘텐츠 레이팅 필터를 조정하세요."
+      "value": "언어와 콘텐츠 레이팅 필터를 조정하세요"
     },
     {"name": "source_catalog_list_style", "value": "목록 스타일"},
     {"name": "source_catalog_list_compact", "value": "간단히"},
@@ -9106,7 +9110,7 @@
     },
     {
       "name": "library_updates_empty_hint",
-      "value": "하위를 내리면 업데이트를 확인할 수 있습니다. 새로 발견된 챕터는 여기에 남아 있습니다."
+      "value": "하위를 내리면 업데이트를 확인할 수 있습니다. 새로 발견된 챕터는 여기에 남아 있습니다"
     },
     {
       "name": "library_updates_load_failed",
@@ -9254,19 +9258,19 @@
     },
     {
       "name": "subscription_type_changed",
-      "value": "이 주소의 구독 유형이 달라졌습니다. 새로운 구독으로 추가해주세요."
+      "value": "이 주소의 구독 유형이 달라졌습니다. 새로운 구독으로 추가해주세요"
     },
     {
       "name": "subscription_format_invalid",
-      "value": "이 주소는 지원되지 않는 구독 형식을 반환했습니다."
+      "value": "이 주소는 지원되지 않는 구독 형식을 반환했습니다"
     },
     {
       "name": "image_rules_change_failed",
-      "value": "플러그인 설정을 저장하는 데 실패했습니다. 다시 시도해주세요."
+      "value": "플러그인 설정을 저장하는 데 실패했습니다. 다시 시도해주세요"
     },
     {
       "name": "image_rules_update_failed",
-      "value": "카탈로그를 업데이트하는 데 실패했습니다. 다시 시도해주세요."
+      "value": "카탈로그를 업데이트하는 데 실패했습니다. 다시 시도해주세요"
     },
     {
       "name": "image_rules_enable_subscription",
@@ -9278,7 +9282,7 @@
     },
     {
       "name": "image_rules_automatic_updates_detail",
-      "value": "일일 확인 후 설치된 플러그인 업데이트를 확인해주세요."
+      "value": "일일 확인 후 설치된 플러그인 업데이트를 확인해주세요"
     },
     {
       "name": "image_rules_updated_at",
@@ -9286,11 +9290,11 @@
     },
     {
       "name": "image_rules_none",
-      "value": "구독에서 이미지 규칙을 추가하거나 활성화해주세요."
+      "value": "구독에서 이미지 규칙을 추가하거나 활성화해주세요"
     },
     {
       "name": "image_rules_manage_in_subscriptions",
-      "value": "구독에서 규칙을 확인하고 관리해주세요."
+      "value": "구독에서 규칙을 확인하고 관리해주세요"
     },
     {
       "name": "image_plugins_title",
@@ -9362,7 +9366,7 @@
     },
     {
       "name": "image_plugins_installed_notice",
-      "value": "설치되었습니다. 플러그인을 사용하려면 활성화하세요."
+      "value": "설치되었습니다. 플러그인을 사용하려면 활성화하세요"
     },
     {
       "name": "image_plugins_enable",
@@ -9382,23 +9386,23 @@
     },
     {
       "name": "image_plugins_operation_failed",
-      "value": "작업 실패. 다시 시도해주세요."
+      "value": "작업 실패. 다시 시도해주세요"
     },
     {
       "name": "image_plugins_global_management",
-      "value": "모든 만화에 플러그인 설정, 플러그인 활성화 및 플러그인 해제가 적용됩니다."
+      "value": "모든 만화에 플러그인 설정, 플러그인 활성화 및 플러그인 해제가 적용됩니다"
     },
     {
       "name": "image_plugins_source_conflict",
-      "value": "이 플러그인은 다른 구독에서 설치되었습니다. 먼저 하나의 원본을 유지하세요."
+      "value": "이 플러그인은 다른 구독에서 설치되었습니다. 먼저 하나의 원본을 유지하세요"
     },
     {
       "name": "image_plugins_processing_failed",
-      "value": "이미지 처리가 실패했습니다. 이미지가 읽을 수 있으니 다시 시도하거나 이 플러그인을 비활성화해보세요."
+      "value": "이미지 처리가 실패했습니다. 이미지가 읽을 수 있으니 다시 시도하거나 이 플러그인을 비활성화해보세요"
     },
     {
       "name": "image_plugins_storage_failed",
-      "value": "플러그인 데이터를 읽을 수 없습니다. 저장된 데이터는 유지되었습니다. 아래를 내리면 다시 시도해보세요."
+      "value": "플러그인 데이터를 읽을 수 없습니다. 저장된 데이터는 유지되었습니다. 아래를 내리면 다시 시도해보세요"
     },
     {
       "name": "reader_settings_tab_mode",
@@ -9422,7 +9426,7 @@
     },
     {
       "name": "device_sync_cloud_permission",
-      "value": "Koma가 선택된 데이터를 하이웨이 클라우드 연동으로 사용할 수 있는 권한을 허용합니다."
+      "value": "Koma가 선택된 데이터를 하이웨이 클라우드 연동으로 사용할 수 있는 권한을 허용합니다"
     },
     {
       "name": "device_sync_cloud_system",
@@ -9430,75 +9434,75 @@
     },
     {
       "name": "device_sync_cloud_system_disabled",
-      "value": "Koma의 클라우드 연동을 시스템 설정에서 활성화하세요."
+      "value": "Koma의 클라우드 연동을 시스템 설정에서 활성화하세요"
     },
     {
       "name": "device_sync_cloud_denied",
-      "value": "하이웨이 클라우드 연동 권한이 거부되었습니다."
+      "value": "하이웨이 클라우드 연동 권한이 거부되었습니다"
     },
     {
       "name": "device_sync_cloud_failed",
-      "value": "Huawei 클라우드 동기화가 중단되어 원인을 확인할 수 없습니다."
+      "value": "Huawei 클라우드 동기화가 중단되어 원인을 확인할 수 없습니다"
     },
     {
       "name": "device_sync_cloud_upload_failed",
-      "value": "Huawei Cloud 업로드에 실패했습니다."
+      "value": "Huawei Cloud 업로드에 실패했습니다"
     },
     {
       "name": "device_sync_cloud_download_failed",
-      "value": "Huawei Cloud 다운로드에 실패했습니다."
+      "value": "Huawei Cloud 다운로드에 실패했습니다"
     },
     {
       "name": "device_sync_cloud_upload_group_failed",
-      "value": "Huawei Cloud에 %s을 업로드하는 데 실패했습니다."
+      "value": "Huawei Cloud에 %s을 업로드하는 데 실패했습니다"
     },
     {
       "name": "device_sync_cloud_download_group_failed",
-      "value": "Huawei Cloud에서 %s을 읽는데 실패했습니다."
+      "value": "Huawei Cloud에서 %s을 읽는데 실패했습니다"
     },
     {
       "name": "device_sync_cloud_partial_group_failed",
-      "value": "다수의 %s 데이터가 업로드 또는 다운로드에 실패했습니다."
+      "value": "다수의 %s 데이터가 업로드 또는 다운로드에 실패했습니다"
     },
     {
       "name": "device_sync_cloud_network",
-      "value": "네트워크 연결이 불안정하여 Huawei Cloud Sync가 실패했습니다. 네트워크 상태를 확인하고 다시 시도해주세요."
+      "value": "네트워크 연결이 불안정하여 Huawei Cloud Sync가 실패했습니다. 네트워크 상태를 확인하고 다시 시도해주세요"
     },
     {
       "name": "device_sync_cloud_other_device",
-      "value": "다른 장치가 Huawei Cloud Sync를 진행 중입니다. 작업이 완료될 때까지 시도해주세요."
+      "value": "다른 장치가 Huawei Cloud Sync를 진행 중입니다. 작업이 완료될 때까지 시도해주세요"
     },
     {
       "name": "device_sync_cloud_record_limit",
-      "value": "데이터 크기가 Huawei Cloud Sync의 제한을 초과했습니다."
+      "value": "데이터 크기가 Huawei Cloud Sync의 제한을 초과했습니다"
     },
     {
       "name": "device_sync_cloud_space_full",
-      "value": "Huawei Cloud에 충분한 저장공간이 없어 데이터를 업로드하거나 다운로드할 수 없습니다. 저장공간을 확보하고 다시 시도해주세요."
+      "value": "Huawei Cloud에 충분한 저장공간이 없어 데이터를 업로드하거나 다운로드할 수 없습니다. 저장공간을 확보하고 다시 시도해주세요"
     },
     {
       "name": "device_sync_cloud_network_policy",
-      "value": "현재 네트워크는 클라우드 Sync에 제한이 있습니다. Wi-Fi 환경에서 다시 시도해주세요."
+      "value": "현재 네트워크는 클라우드 Sync에 제한이 있습니다. Wi-Fi 환경에서 다시 시도해주세요"
     },
     {
       "name": "device_sync_cloud_partial",
-      "value": "다수의 데이터가 업로드 또는 다운로드에 실패했습니다."
+      "value": "다수의 데이터가 업로드 또는 다운로드에 실패했습니다"
     },
     {
       "name": "device_sync_cloud_table_setup",
-      "value": "이 장치에 Huawei Cloud Sync를 설정하는 데 실패했습니다."
+      "value": "이 장치에 Huawei Cloud Sync를 설정하는 데 실패했습니다"
     },
     {
       "name": "device_sync_cloud_incompatible_record",
-      "value": "Koma가 클라우드 레코드를 읽을 수 없습니다. Koma 업데이트를 확인해주세요."
+      "value": "Koma가 클라우드 레코드를 읽을 수 없습니다. Koma 업데이트를 확인해주세요"
     },
     {
       "name": "device_sync_cloud_open_failed",
-      "value": "시스템 클라우드 동기화 설정을 열 수 없습니다."
+      "value": "시스템 클라우드 동기화 설정을 열 수 없습니다"
     },
     {
       "name": "device_sync_cloud_empty",
-      "value": "먼저 동기화 내용을 선택해주세요."
+      "value": "먼저 동기화 내용을 선택해주세요"
     },
     {
       "name": "device_sync_webdav",
@@ -9506,7 +9510,7 @@
     },
     {
       "name": "device_sync_entry_detail",
-      "value": "장치 간 라이브러리, 읽기 및 선호도를 동기화합니다."
+      "value": "장치 간 라이브러리, 읽기 및 선호도를 동기화합니다"
     },
     {
       "name": "device_sync_contents",
@@ -9518,7 +9522,7 @@
     },
     {
       "name": "device_sync_group_shelf_detail",
-      "value": "즐겨찾기, 수동 카테고리 할당, 인공지능 카테고리, 소스 이동. 책당 읽기 설정은 로컬에 남아 있습니다."
+      "value": "즐겨찾기, 수동 카테고리 할당, 인공지능 카테고리, 소스 이동. 책당 읽기 설정은 로컬에 남아 있습니다"
     },
     {
       "name": "device_sync_group_reading",
@@ -9542,7 +9546,7 @@
     },
     {
       "name": "device_sync_group_source_subscriptions_detail",
-      "value": "자동으로 구독 주소와 이름을 통합합니다."
+      "value": "자동으로 구독 주소와 이름을 통합합니다"
     },
     {
       "name": "device_sync_group_search_history",
@@ -9550,7 +9554,7 @@
     },
     {
       "name": "device_sync_group_search_history_detail",
-      "value": "검색 기록을 동기화합니다."
+      "value": "검색 기록을 동기화합니다"
     },
     {
       "name": "device_sync_connection",
@@ -9566,11 +9570,11 @@
     },
     {
       "name": "device_sync_scope_not_applied",
-      "value": "동기화 범위 적용되지 않았습니다."
+      "value": "동기화 범위 적용되지 않았습니다"
     },
     {
       "name": "device_sync_skipped_detail",
-      "value": "스킵된 항목은 이 장치에 남아 있습니다. 이는 동기화 범위 외의 컨텐츠, 검증되지 않은 컨텐츠, 그리고 pending 결정에 포함됩니다."
+      "value": "스킵된 항목은 이 장치에 남아 있습니다. 이는 동기화 범위 외의 컨텐츠, 검증되지 않은 컨텐츠, 그리고 pending 결정에 포함됩니다"
     },
     {
       "name": "device_sync_testing_draft",
@@ -9578,7 +9582,7 @@
     },
     {
       "name": "device_sync_draft_not_applied",
-      "value": "대기 중인 항목이 적용되지 않았습니다."
+      "value": "대기 중인 항목이 적용되지 않았습니다"
     },
     {
       "name": "device_sync_run",
@@ -9618,7 +9622,7 @@
     },
     {
       "name": "device_sync_disconnect_detail",
-      "value": "이 디바이스에서의 연결 설정과 pending 변경 사항을 제거합니다. 로컬 라ibrary와 읽기 데이터와 REMOTE 동기화 파일은 유지됩니다."
+      "value": "이 디바이스에서의 연결 설정과 pending 변경 사항을 제거합니다. 로컬 라ibrary와 읽기 데이터와 REMOTE 동기화 파일은 유지됩니다"
     },
     {
       "name": "device_sync_enabled",
@@ -9642,7 +9646,7 @@
     },
     {
       "name": "device_sync_paused_detail",
-      "value": "이 서비스가 중지되었습니다. 연결 설정과 pending 변경 사항은 유지됩니다."
+      "value": "이 서비스가 중지되었습니다. 연결 설정과 pending 변경 사항은 유지됩니다"
     },
     {
       "name": "device_sync_auto",
@@ -9690,7 +9694,7 @@
     },
     {
       "name": "device_sync_previous_resume_detail",
-      "value": "다음 병합에서 Koma는 중단된 곳에서 계속합니다."
+      "value": "다음 병합에서 Koma는 중단된 곳에서 계속합니다"
     },
     {
       "name": "device_sync_connected",
@@ -9734,11 +9738,11 @@
     },
     {
       "name": "device_sync_review_differences_detail",
-      "value": "deferred 항목은 두 장치의 현재 값을 유지합니다. 그 외의 항목은 여전히 병합됩니다."
+      "value": "deferred 항목은 두 장치의 현재 값을 유지합니다. 그 외의 항목은 여전히 병합됩니다"
     },
     {
       "name": "device_sync_review_restore_detail",
-      "value": "복원 시 사용할 값을 사용하려면 항목을 켜십시오."
+      "value": "복원 시 사용할 값을 사용하려면 항목을 켜십시오"
     },
     {
       "name": "device_sync_defer",
@@ -9798,11 +9802,11 @@
     },
     {
       "name": "device_sync_earlier_unconfirmed_detail",
-      "value": "서버는 %s 변경 사항을 검증하지 않았습니다. 이전 제출은 이 기기에서 유지됩니다. 이 합병은 아래의 예시를 사용합니다."
+      "value": "서버는 %s 변경 사항을 검증하지 않았습니다. 이전 제출은 이 기기에서 유지됩니다. 이 합병은 아래의 예시를 사용합니다"
     },
     {
       "name": "device_sync_visibility",
-      "value": "서버 관리자들은 선택된 데이터를 읽을 수 있습니다. 개인 라이브러리, 로컬 파일, 비밀번호 및 다운로드는 이 기기에서 유지됩니다. 핸들링을 해제하거나 기록을 제거하면 서버 파일이 즉시 지우지 않습니다."
+      "value": "서버 관리자들은 선택된 데이터를 읽을 수 있습니다. 개인 라이브러리, 로컬 파일, 비밀번호 및 다운로드는 이 기기에서 유지됩니다. 핸들링을 해제하거나 기록을 제거하면 서버 파일이 즉시 지우지 않습니다"
     },
     {
       "name": "device_sync_category_names",
@@ -9862,7 +9866,7 @@
     },
     {
       "name": "device_sync_scope_save_failed",
-      "value": "기기의 동기화 설정을 저장하는 데 실패했습니다. 상세 로그를 확인하세요."
+      "value": "기기의 동기화 설정을 저장하는 데 실패했습니다. 상세 로그를 확인하세요"
     },
     {
       "name": "device_sync_no_selection",
@@ -9870,79 +9874,79 @@
     },
     {
       "name": "device_sync_error_auth",
-      "value": "서버는 인증 정보를 거절했습니다. 사용자 이름과 비밀번호를 확인하세요."
+      "value": "서버는 인증 정보를 거절했습니다. 사용자 이름과 비밀번호를 확인하세요"
     },
     {
       "name": "device_sync_error_permission",
-      "value": "디렉토리가 존재하고 계정이 그곳에 쓸 수 있는지 확인하세요."
+      "value": "디렉토리가 존재하고 계정이 그곳에 쓸 수 있는지 확인하세요"
     },
     {
       "name": "device_sync_error_https",
-      "value": "유효한 HTTP 또는 HTTPS 디렉토리 주소를 입력하세요. 리다이렉션된 주소를 사용하세요."
+      "value": "유효한 HTTP 또는 HTTPS 디렉토리 주소를 입력하세요. 리다이렉션된 주소를 사용하세요"
     },
     {
       "name": "device_sync_error_tls",
-      "value": "서버 인증서가 검증되지 않았습니다. 호스트 이름과 인증서를 확인하세요."
+      "value": "서버 인증서가 검증되지 않았습니다. 호스트 이름과 인증서를 확인하세요"
     },
     {
       "name": "device_sync_error_network",
-      "value": "WebDAV 서버가 연결되지 않았습니다. 네트워크 연결을 확인하세요."
+      "value": "WebDAV 서버가 연결되지 않았습니다. 네트워크 연결을 확인하세요"
     },
     {
       "name": "device_sync_error_storage",
-      "value": "서버가 공간이 부족합니다. WebDAV 서버의 공간을 확보하세요."
+      "value": "서버가 공간이 부족합니다. WebDAV 서버의 공간을 확보하세요"
     },
     {
       "name": "device_sync_error_capacity",
-      "value": "동기화 데이터 또는 동시 버전이 Koma의 처리 제한을 초과했습니다. 현재 데이터는 유지됩니다."
+      "value": "동기화 데이터 또는 동시 버전이 Koma의 처리 제한을 초과했습니다. 현재 데이터는 유지됩니다"
     },
     {
       "name": "device_sync_error_directory_missing",
-      "value": "WebDAV 디렉터리가 없거나 이동되었습니다. 디렉터리 주소를 확인해 주세요."
+      "value": "WebDAV 디렉터리가 없거나 이동되었습니다. 디렉터리 주소를 확인해 주세요"
     },
     {
       "name": "device_sync_error_parent_missing",
-      "value": "부모 디리케이터가 존재하지 않습니다. 먼저 만들어주세요 또는 이미 있는 디리케이터를 사용해주세요."
+      "value": "부모 디리케이터가 존재하지 않습니다. 먼저 만들어주세요 또는 이미 있는 디리케이터를 사용해주세요"
     },
     {
       "name": "device_sync_error_not_directory",
-      "value": "입력한 경로가 파일을 가리킵니다. WebDAV 디렉터리 주소로 변경해 주세요."
+      "value": "입력한 경로가 파일을 가리킵니다. WebDAV 디렉터리 주소로 변경해 주세요"
     },
     {
       "name": "device_sync_error_not_webdav",
-      "value": "이 주소는 필요한 WebDAV 디렉터리 작업을 제공하지 않습니다. 서비스 주소와 계정 권한을 확인해 주세요."
+      "value": "이 주소는 필요한 WebDAV 디렉터리 작업을 제공하지 않습니다. 서비스 주소와 계정 권한을 확인해 주세요"
     },
     {
       "name": "device_sync_error_redirect",
-      "value": "서버가 WebDAV 요청을 리디렉션했습니다. 디렉터리 주소와 프록시 다운로드 설정을 확인해 주세요."
+      "value": "서버가 WebDAV 요청을 리디렉션했습니다. 디렉터리 주소와 프록시 다운로드 설정을 확인해 주세요"
     },
     {
       "name": "device_sync_error_dns",
-      "value": "서버 이름을 찾을 수 없습니다. 이름과 네트워크를 확인해주세요."
+      "value": "서버 이름을 찾을 수 없습니다. 이름과 네트워크를 확인해주세요"
     },
     {
       "name": "device_sync_error_timeout",
-      "value": "WebDAV 서버의 응답 시간이 초과되었습니다."
+      "value": "WebDAV 서버의 응답 시간이 초과되었습니다"
     },
     {
       "name": "device_sync_error_locked",
-      "value": "서버가 동기화 디리케이터를 잠그고 있습니다."
+      "value": "서버가 동기화 디리케이터를 잠그고 있습니다"
     },
     {
       "name": "device_sync_error_busy",
-      "value": "WebDAV 서버에서 요청 빈도를 제한했습니다."
+      "value": "WebDAV 서버에서 요청 빈도를 제한했습니다"
     },
     {
       "name": "device_sync_error_request_size",
-      "value": "서버가 파일 크기를 거절했습니다. 업로드 제한을 확인해주세요."
+      "value": "서버가 파일 크기를 거절했습니다. 업로드 제한을 확인해주세요"
     },
     {
       "name": "device_sync_error_response",
-      "value": "서버가 올바르지 않은 형식의 응답을 반환했습니다. WebDAV 주소와 서비스 설정을 확인해 주세요."
+      "value": "서버가 올바르지 않은 형식의 응답을 반환했습니다. WebDAV 주소와 서비스 설정을 확인해 주세요"
     },
     {
       "name": "device_sync_error_http",
-      "value": "WebDAV 서버가 HTTP %s을(를) 반환했습니다. 서비스 상태와 디렉터리 설정을 확인해 주세요."
+      "value": "WebDAV 서버가 HTTP %s을(를) 반환했습니다. 서비스 상태와 디렉터리 설정을 확인해 주세요"
     },
     {
       "name": "device_sync_error_cleanup",
@@ -9950,11 +9954,11 @@
     },
     {
       "name": "device_sync_error_cleanup_pending",
-      "value": "서버가 연결 테스트 파일 삭제 작업을 완료하지 않았습니다."
+      "value": "서버가 연결 테스트 파일 삭제 작업을 완료하지 않았습니다"
     },
     {
       "name": "device_sync_protocol_review",
-      "value": "연동 형식이 변경되었습니다. 확인 후 이동을 확인해주세요."
+      "value": "연동 형식이 변경되었습니다. 확인 후 이동을 확인해주세요"
     },
     {
       "name": "device_sync_migration_title",
@@ -9962,123 +9966,123 @@
     },
     {
       "name": "device_sync_migration_detail",
-      "value": "확인은 새로운 연동 디레임을 사용하고 기존 파일을 유지합니다. Koma를 업데이트하고 다른 장치에서도 이동을 확인해주세요. 오래된 앱 버전의 변경 사항은 새로운 디레임에 도달하지 않습니다. 연동 파일은 유지됩니다."
+      "value": "확인은 새로운 연동 디레임을 사용하고 기존 파일을 유지합니다. Koma를 업데이트하고 다른 장치에서도 이동을 확인해주세요. 오래된 앱 버전의 변경 사항은 새로운 디레임에 도달하지 않습니다. 연동 파일은 유지됩니다"
     },
     {
       "name": "device_sync_error_upgrade",
-      "value": "Koma를 업데이트하여 이 연동 데이터를 읽어주세요."
+      "value": "Koma를 업데이트하여 이 연동 데이터를 읽어주세요"
     },
     {
       "name": "device_sync_error_review",
-      "value": "예상치 않은 변경 사항이 발생했습니다. 이동 전에 변경 사항을 확인해주세요."
+      "value": "예상치 않은 변경 사항이 발생했습니다. 이동 전에 변경 사항을 확인해주세요"
     },
     {
       "name": "device_sync_error_space",
-      "value": "연동 디레임이 변경되었거나 메인스트림이 누락되었거나 롤백이 되었습니다. 서버 디레임을 확인해주세요."
+      "value": "연동 디레임이 변경되었거나 메인스트림이 누락되었거나 롤백이 되었습니다. 서버 디레임을 확인해주세요"
     },
     {
       "name": "device_sync_legacy_unavailable",
-      "value": "오래된 연동 데이터가 이용 불가능합니다. 이동된 데이터는 여전히 연동이 가능합니다."
+      "value": "오래된 연동 데이터가 이용 불가능합니다. 이동된 데이터는 여전히 연동이 가능합니다"
     },
     {
       "name": "device_sync_error_unknown_result",
-      "value": "Koma가 서버의 확인을 받지 못했습니다. 다음 동기화에서 이번 데이터가 업로드되었는지 먼저 확인합니다."
+      "value": "Koma가 서버의 확인을 받지 못했습니다. 다음 동기화에서 이번 데이터가 업로드되었는지 먼저 확인합니다"
     },
     {
       "name": "device_sync_error_catalog_limit",
-      "value": "이 장치는 콜라보레이션 목록의 제한에 도달했습니다. 수신된 구독을 추가하기 위해 빈 공간을 할당해주세요."
+      "value": "이 장치는 콜라보레이션 목록의 제한에 도달했습니다. 수신된 구독을 추가하기 위해 빈 공간을 할당해주세요"
     },
     {
       "name": "device_sync_error_catalog_unavailable",
-      "value": "원본 콜라보레이션 목록이 이용 불가능합니다."
+      "value": "원본 콜라보레이션 목록이 이용 불가능합니다"
     },
     {
       "name": "device_sync_error_maintenance",
-      "value": "다른 장치가 동기화 디트리가 유지 중입니다."
+      "value": "다른 장치가 동기화 디트리가 유지 중입니다"
     },
     {
       "name": "device_sync_error_credentials",
-      "value": "사용자 이름 또는 비밀번호 형식이 지원되지 않습니다. 연결 설정을 확인하세요."
+      "value": "사용자 이름 또는 비밀번호 형식이 지원되지 않습니다. 연결 설정을 확인하세요"
     },
     {
       "name": "device_sync_error_local",
-      "value": "이 장치에 동기화 데이터를 쓸 수 없습니다. 진단 로그를 확인하세요."
+      "value": "이 장치에 동기화 데이터를 쓸 수 없습니다. 진단 로그를 확인하세요"
     },
     {
       "name": "device_sync_error_local_busy",
-      "value": "이 장치에서 동기화 데이터가 저장 중이나 복구 중입니다."
+      "value": "이 장치에서 동기화 데이터가 저장 중이나 복구 중입니다"
     },
     {
       "name": "device_sync_error_reading_save",
-      "value": "이 장치에서 읽기 활동을 동기화했습니다. 진단 로그를 확인하세요."
+      "value": "이 장치에서 읽기 활동을 동기화했습니다. 진단 로그를 확인하세요"
     },
     {
       "name": "device_sync_error_local_recovery",
-      "value": "Koma는 이 장치의 동기화 데이터를 복구합니다. Koma를 닫고 다시 열어 복구를 시작하세요."
+      "value": "Koma는 이 장치의 동기화 데이터를 복구합니다. Koma를 닫고 다시 열어 복구를 시작하세요"
     },
     {
       "name": "device_sync_error_local_rollback",
-      "value": "이 장치에서 동기화 데이터를 저장 중이었을 때 동기화가 중단되었습니다. 다음 동기화는 먼저 이 장치의 동기화 데이터를 복구합니다."
+      "value": "이 장치에서 동기화 데이터를 저장 중이었을 때 동기화가 중단되었습니다. 다음 동기화는 먼저 이 장치의 동기화 데이터를 복구합니다"
     },
     {
       "name": "device_sync_error_local_state",
-      "value": "이 장치에서 동기화 기록을 읽을 수 없습니다. 진단 로그를 확인하세요."
+      "value": "이 장치에서 동기화 기록을 읽을 수 없습니다. 진단 로그를 확인하세요"
     },
     {
       "name": "device_sync_error_credential_read",
-      "value": "WebDAV 저장된 사용자 이름 또는 비밀번호를 읽을 수 없습니다. 연결 설정을 확인하고 다시 저장하세요."
+      "value": "WebDAV 저장된 사용자 이름 또는 비밀번호를 읽을 수 없습니다. 연결 설정을 확인하고 다시 저장하세요"
     },
     {
       "name": "device_sync_error_damaged",
-      "value": "WebDAV에서 반환된 동기화 데이터의 형식이 맞지 않아 Koma는 이 장치에 있는 기존 데이터를 유지합니다."
+      "value": "WebDAV에서 반환된 동기화 데이터의 형식이 맞지 않아 Koma는 이 장치에 있는 기존 데이터를 유지합니다"
     },
     {
       "name": "device_sync_error_file_invalid",
-      "value": "WebDAV에서 반환된 동기화 데이터의 형식이 잘못되었습니다. Koma는 이 장치에서 동기화 데이터를 읽을 수 없습니다."
+      "value": "WebDAV에서 반환된 동기화 데이터의 형식이 잘못되었습니다. Koma는 이 장치에서 동기화 데이터를 읽을 수 없습니다"
     },
     {
       "name": "device_sync_error_report",
-      "value": "이러한 문제가 계속된다면, 설정 → 진보된 → 진단 로그에서 오류 로그를 박스하세요."
+      "value": "이러한 문제가 계속된다면, 설정 → 진보된 → 진단 로그에서 오류 로그를 박스하세요"
     },
     {
       "name": "device_sync_error_file_missing",
-      "value": "Koma는 이 동기화에 필요한 데이터를 WebDAV에서 찾을 수 없습니다."
+      "value": "Koma는 이 동기화에 필요한 데이터를 WebDAV에서 찾을 수 없습니다"
     },
     {
       "name": "device_sync_error_file_incomplete",
-      "value": "Koma는 이 동기화에 필요한 데이터의 일부만 읽을 수 있습니다."
+      "value": "Koma는 이 동기화에 필요한 데이터의 일부만 읽을 수 있습니다"
     },
     {
       "name": "device_sync_error_unknown",
-      "value": "원인은 알 수 없습니다. 설정 → 진보된 설정에서 진단 로그를 내려 받아 확인해 주세요."
+      "value": "원인은 알 수 없습니다. 설정 → 진보된 설정에서 진단 로그를 내려 받아 확인해 주세요"
     },
     {
       "name": "device_sync_received_subscriptions",
-      "value": "소스 구독을 수신했습니다."
+      "value": "소스 구독을 수신했습니다"
     },
     {
       "name": "device_sync_reading_results",
-      "value": "리딩 위치를 확인 중입니다."
+      "value": "리딩 위치를 확인 중입니다"
     },
     {
       "name": "device_sync_apply_reading",
-      "value": "이 리딩 위치를 사용합니다."
+      "value": "이 리딩 위치를 사용합니다"
     },
     {
       "name": "device_sync_reading_retained",
-      "value": "이전 리딩 세션에서 페이지 %s을 유지합니다."
+      "value": "이전 리딩 세션에서 페이지 %s을 유지합니다"
     },
     {
       "name": "device_sync_reading_retained_confirmation",
-      "value": "이 리딩 위치를 사용하고 다른 장치에 동기화합니다."
+      "value": "이 리딩 위치를 사용하고 다른 장치에 동기화합니다"
     },
     {
       "name": "device_sync_shelf_removals",
-      "value": "장보에서 제거를 확인 중입니다."
+      "value": "장보에서 제거를 확인 중입니다"
     },
     {
       "name": "device_sync_shelf_removal_detail",
-      "value": "다른 장치가 이 장보에서 제거한 이 제목을 이 장보에서 제거합니다. 이 장보에서 제거하면 당신의 노트와 개인화된 표지가 유지됩니다."
+      "value": "다른 장치가 이 장보에서 제거한 이 제목을 이 장보에서 제거합니다. 이 장보에서 제거하면 당신의 노트와 개인화된 표지가 유지됩니다"
     },
     {
       "name": "device_sync_remove_from_shelf",
@@ -10090,15 +10094,15 @@
     },
     {
       "name": "device_sync_error_reading_proof_pending",
-      "value": "선택된 읽기 위치는 이 장치에서 저장되어 있습니다. 서버는 아직 이를 받지 않았습니다."
+      "value": "선택된 읽기 위치는 이 장치에서 저장되어 있습니다. 서버는 아직 이를 받지 않았습니다"
     },
     {
       "name": "device_sync_error_reading_local_change_pending",
-      "value": "읽기 진행이 변경되었습니다. 다시 확인해주세요."
+      "value": "읽기 진행이 변경되었습니다. 다시 확인해주세요"
     },
     {
       "name": "device_sync_error_public_work",
-      "value": "공개 소스가 확인되지 않았습니다. 소스를 확인해주세요."
+      "value": "공개 소스가 확인되지 않았습니다. 소스를 확인해주세요"
     },
     {
       "name": "device_sync_catalog",
@@ -10110,15 +10114,15 @@
     },
     {
       "name": "device_sync_missing_source",
-      "value": "소스 \"%s\"는 이 장치에서 이용할 수 없습니다."
+      "value": "소스 \"%s\"는 이 장치에서 이용할 수 없습니다"
     },
     {
       "name": "device_sync_changed_chapter",
-      "value": "이 장면의 페이지가 변경되었습니다."
+      "value": "이 장면의 페이지가 변경되었습니다"
     },
     {
       "name": "device_sync_saved_location",
-      "value": "저장된 장면과 페이지가 유지됩니다."
+      "value": "저장된 장면과 페이지가 유지됩니다"
     },
     {
       "name": "device_sync_find_source",
@@ -10134,7 +10138,7 @@
     },
     {
       "name": "device_sync_progress_conflict_message",
-      "value": "이 장치와 클라우드 간의 읽기 진행이 다릅니다. 재시작할 장소를 선택해주세요."
+      "value": "이 장치와 클라우드 간의 읽기 진행이 다릅니다. 재시작할 장소를 선택해주세요"
     },
     {
       "name": "device_sync_progress_remote",
@@ -10154,7 +10158,7 @@
     },
     {
       "name": "device_sync_progress_resolve_failed",
-      "value": "연결된 위치를 적용할 수 없습니다. 기기의 위치를 유지합니다."
+      "value": "연결된 위치를 적용할 수 없습니다. 기기의 위치를 유지합니다"
     },
     {
       "name": "device_sync_retry",
@@ -10162,15 +10166,15 @@
     },
     {
       "name": "device_sync_search_clear_hint",
-      "value": "이 기기에서만 사용한 검색 기록을 지웁니다. 다른 기기에서도 공유된 검색어를 지울 것입니다."
+      "value": "이 기기에서만 사용한 검색 기록을 지웁니다. 다른 기기에서도 공유된 검색어를 지울 것입니다"
     },
     {
       "name": "device_sync_search_sources_missing",
-      "value": "이 기기에서 사용할 수 없는 소스입니다. 원래 검색어는 검색창에 있습니다."
+      "value": "이 기기에서 사용할 수 없는 소스입니다. 원래 검색어는 검색창에 있습니다"
     },
     {
       "name": "device_sync_source_identity_hint",
-      "value": "구독 목록에서 이 ID를 찾아주세요. 설치하거나 활성화한 후 원래의 항목으로 돌아가서 계속 진행합니다."
+      "value": "구독 목록에서 이 ID를 찾아주세요. 설치하거나 활성화한 후 원래의 항목으로 돌아가서 계속 진행합니다"
     },
     {
       "name": "device_sync_enable_source",
@@ -10242,11 +10246,11 @@
     },
     {
       "name": "device_sync_save_detail",
-      "value": "데이터 저장을 확인합니다. 동기화를 켜면 선택된 데이터를 교환합니다."
+      "value": "데이터 저장을 확인합니다. 동기화를 켜면 선택된 데이터를 교환합니다"
     },
     {
       "name": "device_sync_save_replace_detail",
-      "value": "동기화를 확인하지 않고 데이터를 저장합니다. 주소나 계정을 변경하면 기존 연결이 중단되지만, 단순히 비밀번호만 변경하면 현재 동기화 설정이 유지됩니다."
+      "value": "동기화를 확인하지 않고 데이터를 저장합니다. 주소나 계정을 변경하면 기존 연결이 중단되지만, 단순히 비밀번호만 변경하면 현재 동기화 설정이 유지됩니다"
     },
     {
       "name": "device_sync_saving",
@@ -10258,11 +10262,11 @@
     },
     {
       "name": "device_sync_paused_review_detail",
-      "value": "동기화가 꺼져 있습니다. 다시 WebDAV 동기화를 확인하고 켜면 차이점을 검토할 수 있습니다. 수신된 항목은 유지됩니다."
+      "value": "동기화가 꺼져 있습니다. 다시 WebDAV 동기화를 확인하고 켜면 차이점을 검토할 수 있습니다. 수신된 항목은 유지됩니다"
     },
     {
       "name": "device_sync_no_pending_items",
-      "value": "검토할 항목이 없습니다."
+      "value": "검토할 항목이 없습니다"
     },
     {
       "name": "device_sync_removals_title",
@@ -10290,7 +10294,7 @@
     },
     {
       "name": "device_sync_retained_setting_detail",
-      "value": "구성 설정이 동기화에서 유지되면 그 로컬 값이 유지됩니다. 다른 값을 공유하려면 \"공유 로컬 값\"을 선택하세요. 미해결 차이점은 미루어진 상태입니다."
+      "value": "구성 설정이 동기화에서 유지되면 그 로컬 값이 유지됩니다. 다른 값을 공유하려면 \"공유 로컬 값\"을 선택하세요. 미해결 차이점은 미루어진 상태입니다"
     },
     {
       "name": "source_login",
@@ -10310,7 +10314,7 @@
     },
     {
       "name": "source_login_required",
-      "value": "이 소스로 로그인하여 계속합니다."
+      "value": "이 소스로 로그인하여 계속합니다"
     },
     {
       "name": "source_login_connected",
@@ -10338,15 +10342,15 @@
     },
     {
       "name": "source_login_storage_private",
-      "value": "소스는 이 장치에서 계정과 비밀번호를 저장하여 로그인을 유지하고 로그아웃 시 삭제합니다."
+      "value": "소스는 이 장치에서 계정과 비밀번호를 저장하여 로그인을 유지하고 로그아웃 시 삭제합니다"
     },
     {
       "name": "source_login_storage_memory",
-      "value": "소스는 이 로그인만을 위해 계정과 비밀번호를 사용합니다."
+      "value": "소스는 이 로그인만을 위해 계정과 비밀번호를 사용합니다"
     },
     {
       "name": "source_login_origin_not_allowed",
-      "value": "이 링크는 로그인 허용을 명시하지 않았습니다. 원본을 업데이트하거나 지원되는 링크를 선택하세요."
+      "value": "이 링크는 로그인 허용을 명시하지 않았습니다. 원본을 업데이트하거나 지원되는 링크를 선택하세요"
     },
     {"name": "settings_section_sources", "value": "소스"},
     {"name": "source_hide_in_library", "value": "서재에 추가한 작품 숨기기"},
@@ -10364,7 +10368,7 @@
     {"name": "settings_continuation_save_failed", "value": "이어하기 설정을 저장하지 못했습니다"},
     {"name": "continuation_version_mismatch", "value": "대상 기기의 앱 버전이 너무 낮습니다. 업데이트 후 다시 시도하세요"},
     {"name": "continuation_source_away_title", "value": "다른 기기에서 계속 읽는 중"},
-    {"name": "continuation_source_away_message", "value": "읽기가 다른 기기로 이어졌습니다. 이 기기에서 다시 읽으면 최신 진행 상황을 불러오며, 리더를 닫을 수도 있습니다."},
+    {"name": "continuation_source_away_message", "value": "읽기가 다른 기기로 이어졌습니다. 이 기기에서 다시 읽으면 최신 진행 상황을 불러오며, 리더를 닫을 수도 있습니다"},
     {"name": "continuation_resume_here", "value": "이 기기에서 계속 읽기"},
     {"name": "continuation_close_reader", "value": "리더 닫기"},
     {"name": "continuation_install_source_title", "value": "다른 기기의 소스 설치"},
@@ -10381,8 +10385,8 @@
     {"name": "continuation_local_work_unsupported", "value": "로컬 작품은 기기 간 이어하기를 지원하지 않습니다"},
     {"name": "manga_update_policy", "value": "업데이트 방식"},
     {"name": "manga_update_policy_follow", "value": "라이브러리 설정 따르기"},
-    {"name": "manga_update_policy_follow_detail", "value": "이 작품은 라이브러리 업데이트 설정을 따릅니다."},
-    {"name": "manga_update_policy_manual_detail", "value": "일괄 확인에서 이 작품을 건너뜁니다. 상세 화면을 아래로 당겨 새로고침할 수 있습니다."},
+    {"name": "manga_update_policy_follow_detail", "value": "이 작품은 라이브러리 업데이트 설정을 따릅니다"},
+    {"name": "manga_update_policy_manual_detail", "value": "일괄 확인에서 이 작품을 건너뜁니다. 상세 화면을 아래로 당겨 새로고침할 수 있습니다"},
     {"name": "manga_update_policy_expected", "value": "예상 확인 날짜: %s"},
     {"name": "manga_update_policy_skipped", "value": "건너뛴 이유: %s"},
     {"name": "manga_update_policy_load_failed", "value": "업데이트 방식을 읽지 못했습니다"},

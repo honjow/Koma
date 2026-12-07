@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "UI_COPY_TERMINAL_PERIODS",
+      "number": 459,
+      "title": "统一界面短文案的末尾句号",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma",
+      "reportedAt": null,
+      "reportedDate": "2026-12-07",
+      "reportedAtSource": "用户指出设置副标题带句号，要求全应用短文案统一去掉末尾句号，保留正式长篇正文。",
+      "registeredAt": "2026-12-07T13:10:14+08:00",
+      "updatedAt": "2026-12-07T13:10:14+08:00",
+      "status": "六套语言资源已校对，201 验证书架及备份设置",
+      "result": "设置说明、弹窗、空状态、错误、提醒、通知等短文案省略末尾句号。打包资源核对覆盖应用和阅读器提示，会员协议、书源说明和许可正文保持原文。201 正常入口读回书架设置、备份页说明和华为云自动备份副标题，已恢复休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/koma-ui-copy-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-copy/settings-and-backup/automatic-backup.png",
+        ".hvigor/outputs/koma-ui-copy-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-copy/backup-by-settings-menu/run-metadata.json",
+        ".hvigor/outputs/koma-ui-copy-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-copy/backup-by-settings-menu/automatic-backup-copy.json"
+      ]
+    },
+    {
       "id": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
       "number": 458,
       "title": "华为云空间定时备份与按日期恢复",
@@ -16612,6 +16633,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-ui-copy-terminal-periods-20261207",
+      "at": "2026-12-07T13:10:14+08:00",
+      "itemId": "UI_COPY_TERMINAL_PERIODS",
+      "kind": "verification",
+      "title": "打包资源和 201 界面读回末尾标点",
+      "detail": "核对六套应用资源的全部短文案，以及 Koma 覆盖的阅读器错误和重试提示。协议、许可和长篇说明保留原文。201 在书架设置、备份与恢复、自动备份读回更新后的文案。",
+      "evidence": ".hvigor/outputs/koma-ui-copy-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-copy/backup-by-settings-menu/run-metadata.json"
+    },
     {
       "id": "koma-pro-cloud-backup-independent-option-20261207",
       "at": "2026-12-07T12:11:10+08:00",

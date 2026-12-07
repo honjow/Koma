@@ -54,12 +54,12 @@ interface LabStory {
 
 const CATEGORIES: string[] = ['精选', '分类', '最近新作', '短篇合集', '正在连载', '完结作品', '编辑推荐']
 const STORIES: LabStory[] = [
-  { title: '山间来信', summary: '山谷小镇收到一封没有署名的信。', color: '#286675', symbol: $r('sys.symbol.envelope') },
-  { title: '潮汐图书馆', summary: '退潮以后，旧书馆才会开门。', color: '#475890', symbol: $r('sys.symbol.book') },
-  { title: '夜班列车', summary: '开往城市尽头的最后一班车。', color: '#6C4C7D', symbol: $r('sys.symbol.moon') },
-  { title: '果园日记', summary: '待果子成熟，夏天就要结束。', color: '#4C7344', symbol: $r('sys.symbol.leaf') },
-  { title: '雨停之前', summary: '在屋檐下等一场突然来的雨。', color: '#486B8C', symbol: $r('sys.symbol.cloud') },
-  { title: '望远镜', summary: '两位观星者交换今晚的记录。', color: '#823E57', symbol: $r('sys.symbol.eye_viewfinder') },
+  { title: '山间来信', summary: '山谷小镇收到一封没有署名的信', color: '#286675', symbol: $r('sys.symbol.envelope') },
+  { title: '潮汐图书馆', summary: '退潮以后，旧书馆才会开门', color: '#475890', symbol: $r('sys.symbol.book') },
+  { title: '夜班列车', summary: '开往城市尽头的最后一班车', color: '#6C4C7D', symbol: $r('sys.symbol.moon') },
+  { title: '果园日记', summary: '待果子成熟，夏天就要结束', color: '#4C7344', symbol: $r('sys.symbol.leaf') },
+  { title: '雨停之前', summary: '在屋檐下等一场突然来的雨', color: '#486B8C', symbol: $r('sys.symbol.cloud') },
+  { title: '望远镜', summary: '两位观星者交换今晚的记录', color: '#823E57', symbol: $r('sys.symbol.eye_viewfinder') },
 ]
 const HERO_STORIES = STORIES.slice(0, 3)
 const HERO_MAX_STRIP_WIDTH = 2 * PAGE_INSET + HERO_STORIES.length * HERO_MAX_CARD_WIDTH +
