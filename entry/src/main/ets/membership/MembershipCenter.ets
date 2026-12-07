@@ -4,9 +4,11 @@ import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
 import { AppIconPreview } from '../components/AppIconPicker'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
+import { LIST_DISCLOSURE_MS } from '../components/ui/ListDisclosureContent'
 import { AppStrings } from '../i18n/AppStrings'
 import { APP_ICON_OPTIONS, AppIconOption } from '../model/AppIconSettings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
+import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipService } from './MembershipService'
 import { MembershipLaunchOffer, membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
@@ -39,7 +41,7 @@ const COMPARISON: ComparisonRow[] = [
   { name: 'membership_table_updates', free: 'membership_table_manual', member: 'membership_benefit_auto_update' },
   { name: 'settings_continuation_enabled_title', free: 'membership_table_local_reading', member: 'membership_table_nearby' },
   { name: 'settings_row_reader_smart_key_title', free: 'membership_table_unavailable', member: 'membership_table_supported_devices' },
-  { name: 'backup_auto_cloud_title', free: 'membership_table_unavailable', member: 'backup_cloud_destination' },
+  { name: 'backup_auto_heading', free: 'backup_task_files', member: 'membership_table_cloud_backup' },
 ]
 
 @ComponentV2
@@ -80,8 +82,11 @@ struct MembershipAgreementPage {
     }
     .width('100%')
     .height('100%')
-    .padding({ top: ThemeConstants.SPACE_SM, bottom: this.safeArea.bottomAvoidHeight + ThemeConstants.SPACE_LG })
+    .contentStartOffset(ThemeConstants.SPACE_SM)
+    .contentEndOffset(this.safeArea.bottomAvoidHeight + ThemeConstants.SPACE_LG)
     .scrollBar(BarState.Off)
+    .clip(false)
+    .cachedCount(3, true)
     .edgeEffect(EdgeEffect.Spring)
   }
 }
@@ -95,9 +100,12 @@ export struct MembershipCenter {
   @Local private selectedId: string = ''
   @Local private agreed: boolean = false
   @Local private expanded: boolean = false
+  @Local private checkoutHeight: number = 0
+  @Local private displayedActivePro: boolean = false
   @Local private now: number = Date.now()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   private campaignTimer: number = -1
+  private presented: boolean = false
 
   private context(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -121,16 +129,25 @@ export struct MembershipCenter {
 
   @Computed
   private get canOfferPurchase(): boolean {
-    return this.service.account !== undefined && !this.service.activePro &&
+    return this.service.account !== undefined && !this.displayedActivePro &&
       !this.service.catalogLoading && this.offers.length > 0
   }
 
   aboutToAppear(): void {
+    this.presented = true
+    this.displayedActivePro = this.service.activePro
     this.refreshCampaignTime()
   }
 
   aboutToDisappear(): void {
+    this.presented = false
     if (this.campaignTimer >= 0) clearTimeout(this.campaignTimer)
+  }
+
+  @Monitor('service.activePro')
+  private onMembershipChange(): void {
+    this.getUIContext().animateTo({ duration: LIST_DISCLOSURE_MS, curve: Curve.FastOutSlowIn },
+      (): void => { this.displayedActivePro = this.service.activePro })
   }
 
   @Monitor('service.products', 'service.launchOffer')
@@ -210,9 +227,17 @@ export struct MembershipCenter {
     const selected = this.selected
     // A consent and selection belong to this catalogue result. IAP still
     // validates the signed order and the currently authorized Huawei account.
-    if (selected?.product !== undefined && this.agreed && this.canOfferPurchase && !this.service.busy) {
+    if (selected?.product !== undefined && this.agreed && this.canOfferPurchase && !this.service.activePro && !this.service.busy) {
       void this.service.purchase(this.context(), selected.product)
     }
+  }
+
+  private async restorePurchase(): Promise<void> {
+    const message = await this.service.restore(this.context())
+    if (message === undefined || !this.presented) return
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(message) }))
+    } catch (_) {}
   }
 
   @Builder
@@ -344,6 +369,14 @@ export struct MembershipCenter {
   }
 
   @Builder
+  private BenefitRows(items: ComparisonRow[]) {
+    ForEach(items, (item: ComparisonRow) => {
+      Divider().color(ThemeConstants.DIVIDER)
+      this.ComparisonLine(item.name, item.free, item.member)
+    }, (item: ComparisonRow): string => item.name)
+  }
+
+  @Builder
   private Benefits() {
     Column() {
       Row() {
@@ -355,15 +388,20 @@ export struct MembershipCenter {
           { buttonStyle: ButtonStyleMode.TEXTUAL })
           .fontColor($r('app.color.koma_membership_ink'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .onClick((): void => { this.expanded = !this.expanded })
+          .onClick((): void => {
+            this.getUIContext().animateTo({ duration: LIST_DISCLOSURE_MS, curve: Curve.FastOutSlowIn },
+              (): void => { this.expanded = !this.expanded })
+          })
       }
       .width('100%')
       Column() {
         this.ComparisonLine('membership_table_benefit', 'membership_table_free', 'membership_table_member', true)
-        ForEach(this.expanded ? COMPARISON : COMPARISON.slice(0, 4), (item: ComparisonRow) => {
-          Divider().color(ThemeConstants.DIVIDER)
-          this.ComparisonLine(item.name, item.free, item.member)
-        }, (item: ComparisonRow): string => item.name)
+        this.BenefitRows(COMPARISON.slice(0, 4))
+        if (this.expanded) {
+          Column() { this.BenefitRows(COMPARISON.slice(4)) }
+            .width('100%')
+            .transition(TransitionEffect.OPACITY)
+        }
       }
       .width('100%')
       .backgroundColor(ThemeConstants.CARD)
@@ -409,7 +447,7 @@ export struct MembershipCenter {
           .backgroundColor($r('app.color.koma_membership_button_fill'))
           .constraintSize({ minWidth: 118, minHeight: 44, maxWidth: '58%' })
           .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
-          .enabled(this.selected?.product !== undefined && this.agreed && !this.service.busy)
+          .enabled(this.selected?.product !== undefined && this.agreed && !this.service.activePro && !this.service.busy)
           .onClick((): void => { this.startPurchase() })
       }
       .width('100%')
@@ -436,78 +474,102 @@ export struct MembershipCenter {
   @Builder
   private CenterBody(scroller: Scroller) {
     KomaModalContent() {
-      List({ scroller, space: ThemeConstants.SPACE_LG }) {
-        ListItem() { this.StatusCard() }
+      Stack({ alignContent: Alignment.Bottom }) {
+        this.CenterList(scroller)
         if (this.canOfferPurchase) {
-          ListItem() {
-            Column({ space: ThemeConstants.SPACE_SM }) {
-              Text(AppStrings.get('membership_plan_select')).fontSize(ThemeConstants.FONT_SIZE_TITLE)
-                .fontWeight(FontWeight.Bold)
-              GridRow({ columns: 2, gutter: ThemeConstants.SPACE_SM }) {
-                ForEach(this.offers, (offer: MembershipOffer) => {
-                  GridCol({ span: offer.kind === 'monthly' || offer.kind === 'yearly' ? 1 : 2 }) {
-                    this.OfferCard(offer)
-                  }
-                }, (offer: MembershipOffer): string => [offer.id, offer.price, offer.trialPrice, offer.trialPeriod,
-                  offer.deadline, offer.referencePrice].join('|'))
-              }
-              .width('100%')
-            }
+          Column() { this.Checkout() }
             .width('100%')
-            .alignItems(HorizontalAlign.Start)
-          }
-        } else if (this.service.catalogLoading || (!this.service.activePro && this.service.purchaseMessage === '')) {
-          ListItem() {
-            Text(AppStrings.get(this.service.catalogLoading ? 'membership_loading' : 'membership_no_products'))
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-          }
-        }
-        ListItem() { this.Benefits() }
-        ListItem() {
-          Row() {
-            Button(AppStrings.get('membership_restore'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-              .fontColor($r('app.color.koma_membership_ink'))
-              .enabled(this.service.account !== undefined && !this.service.busy && !this.service.catalogLoading)
-              .onClick((): void => { void this.service.restore(this.context()) })
-            if (this.service.account?.subscription) {
-              Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-                .fontColor($r('app.color.koma_membership_ink'))
-                .enabled(!this.service.busy)
-                .onClick((): void => { void this.service.manage(this.context()) })
-            }
-            Blank()
-          }
-          .width('100%')
-        }
-        if (this.service.purchaseMessage.length > 0) {
-          ListItem() {
-            Column() {
-              Text(AppStrings.get(this.service.purchaseMessage)).fontColor(ThemeConstants.TEXT_SECONDARY)
-              if (this.service.purchaseMessage === 'membership_catalog_failed') {
-                Button(AppStrings.get('common_retry'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-                  .onClick((): void => { void this.service.loadCatalog(this.context()) })
-              }
-            }
-            .alignItems(HorizontalAlign.Start)
-          }
-        }
-        if (!this.canOfferPurchase) {
-          ListItem() {
-            Column() { this.AgreementLink() }
-              .alignItems(HorizontalAlign.Start)
-              .width('100%')
-              .padding({ bottom: this.safeArea.bottomAvoidHeight })
-          }
+            .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+            .transition(TransitionEffect.OPACITY)
+            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+              const height = Number(size.height)
+              if (height > 0 && height !== this.checkoutHeight) this.checkoutHeight = height
+            })
         }
       }
-      .layoutWeight(1)
       .width('100%')
-      .padding({ top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_SM })
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      if (this.canOfferPurchase) this.Checkout()
+      .height('100%')
     }
+  }
+
+  @Builder
+  private CenterList(scroller: Scroller) {
+    List({ scroller, space: ThemeConstants.SPACE_LG }) {
+      ListItem() { this.StatusCard() }
+      if (this.canOfferPurchase) {
+        ListItem() {
+          Column({ space: ThemeConstants.SPACE_SM }) {
+            Text(AppStrings.get('membership_plan_select')).fontSize(ThemeConstants.FONT_SIZE_TITLE)
+              .fontWeight(FontWeight.Bold)
+            GridRow({ columns: 2, gutter: ThemeConstants.SPACE_SM }) {
+              ForEach(this.offers, (offer: MembershipOffer) => {
+                GridCol({ span: offer.kind === 'monthly' || offer.kind === 'yearly' ? 1 : 2 }) {
+                  this.OfferCard(offer)
+                }
+              }, (offer: MembershipOffer): string => [offer.id, offer.price, offer.trialPrice, offer.trialPeriod,
+                offer.deadline, offer.referencePrice].join('|'))
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .transition(TransitionEffect.OPACITY)
+        }
+      } else if (this.service.catalogLoading || (!this.displayedActivePro && this.service.purchaseMessage === '')) {
+        ListItem() {
+          Text(AppStrings.get(this.service.catalogLoading ? 'membership_loading' : 'membership_no_products'))
+            .fontSize(ThemeConstants.FONT_SIZE_BODY)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+        }
+      }
+      ListItem() { this.Benefits() }
+      ListItem() {
+        Row() {
+          Button(AppStrings.get('membership_restore'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+            .fontColor($r('app.color.koma_membership_ink'))
+            .enabled(this.service.account !== undefined && !this.service.busy && !this.service.catalogLoading)
+            .onClick((): void => { void this.restorePurchase() })
+          if (this.service.account?.subscription) {
+            Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+              .fontColor($r('app.color.koma_membership_ink'))
+              .enabled(!this.service.busy)
+              .onClick((): void => { void this.service.manage(this.context()) })
+          }
+          Blank()
+        }
+        .width('100%')
+      }
+      if (this.service.purchaseMessage.length > 0 &&
+        (!this.displayedActivePro || this.service.purchaseMessage !== 'membership_purchase_failed')) {
+        ListItem() {
+          Column() {
+            Text(AppStrings.get(this.service.purchaseMessage)).fontColor(ThemeConstants.TEXT_SECONDARY)
+            if (this.service.purchaseMessage === 'membership_catalog_failed') {
+              Button(AppStrings.get('common_retry'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+                .onClick((): void => { void this.service.loadCatalog(this.context()) })
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+        }
+      }
+      if (!this.canOfferPurchase) {
+        ListItem() {
+          Column() { this.AgreementLink() }
+            .alignItems(HorizontalAlign.Start)
+            .width('100%')
+        }
+      }
+    }
+    .width('100%')
+    .height('100%')
+    // Insets reserve room at the scroll endpoints without shortening the drawing area of the list.
+    .contentStartOffset(ThemeConstants.SPACE_XS)
+    .contentEndOffset((this.canOfferPurchase ? this.checkoutHeight : this.safeArea.bottomAvoidHeight) + ThemeConstants.SPACE_SM)
+    .maintainVisibleContentPosition(true)
+    .scrollBar(BarState.Off)
+    .clip(false)
+    .cachedCount(3, true)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder

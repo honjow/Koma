@@ -24,13 +24,20 @@ function membership(enabled) {
   let profile = { openId: 'fixture-account', name: 'Fixture', avatar: '' }
   let entitlement = { expiresAt: 2000, subscription: false, autoRenews: false }
   let active = true
+  let catalogConfigured = true
+  let rejectPurchaseQuery = false
   let currentAccount = 'fixture-account'
   const calls = { assets: 0, purchases: 0, logins: 0 }
   const { appMembership, MembershipService } = load('membership/MembershipService', {
     './MembershipBuild': { MEMBERSHIP_ENABLED: enabled },
     './MembershipAccess': load('membership/MembershipAccess', {}, { Date: { now: () => now } }),
     './HuaweiMembershipPurchases': { HuaweiMembershipPurchases: class {
-      async refresh() { calls.purchases++; return active ? entitlement : undefined }
+      configured() { return catalogConfigured }
+      async refresh() {
+        calls.purchases++
+        if (rejectPurchaseQuery) throw new Error('IAP unavailable')
+        return active ? entitlement : undefined
+      }
     } },
     '@kit.ArkTS': { util: {
       TextEncoder: { create: () => ({ encodeInto: text => new TextEncoder().encode(text) }) },
@@ -70,6 +77,8 @@ function membership(enabled) {
   })
   return { appMembership, MembershipService, calls,
     advance(time) { now = time; expiryCallback?.() },
+    configureCatalog(value) { catalogConfigured = value },
+    failPurchaseQuery() { rejectPurchaseQuery = true },
     changeAccount({ active: enabled, ...update }) {
       if (enabled !== undefined) active = enabled
       entitlement = { ...entitlement, ...update }
@@ -238,6 +247,33 @@ test('direct Huawei authorization restores App rights and changing the system ac
   assert.equal(appMembership.hasProAccess(), true)
   assert.equal(await appMembership.logout(), true)
   assert.equal(await MembershipService.backgroundProExpiry(), -1)
+})
+
+test('restoring purchases updates entitlements without replacing the catalogue or its feedback', async () => {
+  const { appMembership, changeAccount, configureCatalog, failPurchaseQuery } = membership(true)
+  changeAccount({ active: false })
+  await appMembership.onForeground({})
+  const products = [{ id: 'lifetime' }]
+  appMembership.products = products
+  appMembership.purchaseMessage = 'membership_catalog_failed'
+
+  configureCatalog(false)
+  assert.equal(await appMembership.restore({}), 'membership_no_products')
+  assert.equal(appMembership.hasProAccess(), false)
+  assert.equal(appMembership.purchaseMessage, 'membership_catalog_failed')
+
+  configureCatalog(true)
+  changeAccount({ active: true })
+  assert.equal(await appMembership.restore({}), 'membership_restore_done')
+  assert.equal(appMembership.hasProAccess(), true)
+  assert.equal(appMembership.products, products)
+  assert.equal(appMembership.purchaseMessage, 'membership_catalog_failed')
+
+  failPurchaseQuery()
+  assert.equal(await appMembership.restore({}), 'membership_restore_partial')
+  assert.equal(appMembership.products, products)
+  assert.equal(appMembership.purchaseMessage, 'membership_catalog_failed')
+  assert.equal(appMembership.busy, false)
 })
 
 test('commercial readers fall back to the two basic models and can remove downloaded VIP files', async () => {

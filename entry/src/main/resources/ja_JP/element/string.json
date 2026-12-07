@@ -10475,6 +10475,7 @@
     {"name": "membership_table_local_reading", "value": "この端末で再開"},
     {"name": "membership_table_nearby", "value": "近くの端末で再開"},
     {"name": "membership_table_supported_devices", "value": "対応端末で利用可能"},
+    {"name": "membership_table_cloud_backup", "value": "端末とHUAWEIクラウド"},
     {"name": "membership_period_day", "value": "%s 日"},
     {"name": "membership_period_week", "value": "%s 週間"},
     {"name": "membership_period_month", "value": "%s か月"},

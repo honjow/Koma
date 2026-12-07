@@ -3038,6 +3038,7 @@
     {"name": "membership_table_local_reading", "value": "Resume on this device"},
     {"name": "membership_table_nearby", "value": "Resume on nearby devices"},
     {"name": "membership_table_supported_devices", "value": "On supported devices"},
+    {"name": "membership_table_cloud_backup", "value": "Local and Huawei Cloud"},
     {"name": "membership_period_day", "value": "%s day(s)"},
     {"name": "membership_period_week", "value": "%s week(s)"},
     {"name": "membership_period_month", "value": "%s month(s)"},

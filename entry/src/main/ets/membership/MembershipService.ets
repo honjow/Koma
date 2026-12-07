@@ -315,24 +315,20 @@ export class MembershipService {
     }
   }
 
-  async restore(context: common.UIAbilityContext): Promise<void> {
+  async restore(context: common.UIAbilityContext): Promise<string | undefined> {
     const profile = this.profile
     if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined) return
     this.busy = true
-    this.purchaseMessage = ''
     try {
       if (!await isCurrentHuaweiAccount(profile.openId)) {
         await this.removeProfile()
         return
       }
-      if (!this.purchaseKit(context).configured()) {
-        this.purchaseMessage = 'membership_no_products'
-        return
-      }
+      if (!this.purchaseKit(context).configured()) return 'membership_no_products'
       await this.refresh(context, profile)
-      this.purchaseMessage = 'membership_restore_done'
+      return 'membership_restore_done'
     } catch (_) {
-      this.purchaseMessage = 'membership_restore_partial'
+      return 'membership_restore_partial'
     } finally {
       this.busy = false
     }
