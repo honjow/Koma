@@ -5733,6 +5733,66 @@
       "value": "이미지 선택"
     },
     {
+      "name": "import_folder_confirm_title",
+      "value": "「%s」 가져오기"
+    },
+    {
+      "name": "import_folder_confirm_found",
+      "value": "작품 %s개를 찾았습니다."
+    },
+    {
+      "name": "import_folder_confirm_originals",
+      "value": "원본 파일은 폴더에 그대로 남습니다."
+    },
+    {
+      "name": "import_folder_confirm_category",
+      "value": "별도 분류 「%s」 만들기"
+    },
+    {
+      "name": "import_folder_confirm_linked",
+      "value": "연결된 분류 「%s」에 추가"
+    },
+    {
+      "name": "import_folder_confirm_add",
+      "value": "작품 %s개 가져오기"
+    },
+    {
+      "name": "library_folder_link_subtitle",
+      "value": "연결된 분류 · %s"
+    },
+    {
+      "name": "library_folder_link_info",
+      "value": "연결 정보"
+    },
+    {
+      "name": "library_folder_link_title",
+      "value": "「%s」의 연결 정보"
+    },
+    {
+      "name": "library_folder_link_rescan",
+      "value": "다시 스캔"
+    },
+    {
+      "name": "library_folder_link_access_checking",
+      "value": "폴더 접근 권한 확인 중…"
+    },
+    {
+      "name": "library_folder_link_access_ready",
+      "value": "폴더에 접근할 수 있습니다"
+    },
+    {
+      "name": "library_folder_link_access_required",
+      "value": "폴더 접근 권한을 복구해야 합니다"
+    },
+    {
+      "name": "library_folder_link_reauthorize",
+      "value": "접근 권한 복구"
+    },
+    {
+      "name": "library_folder_link_pick_original",
+      "value": "원래 폴더를 선택해 주세요"
+    },
+    {
       "name": "import_folder_title",
       "value": "폴더"
     },

@@ -119,6 +119,7 @@ import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../componen
 import { KomaMenuController, KomaMenuAction, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { ImportPage, LocalFolderImportPersistResult } from './ImportPage'
 import { LocalImportCoordinator } from '../import/LocalImportCoordinator'
+import { LocalFolderImportDialog } from '../components/LocalFolderImportDialog'
 import { LocalImportCommitService } from '../import/LocalImportCommitService'
 import { LocalImportedCoverQueue } from '../import/LocalImportedCoverQueue'
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
@@ -234,11 +235,13 @@ import {
   editComicCategoriesAndPersistLibraryStore,
   isRemovableLocalComic,
   isRemovableShelfComic,
+  linkedLocalFolderCategory,
   localLibraryFolderComicsForRoot,
   removeComicAndPersistLibraryStore,
   removeComicsAndPersistLibraryStore,
   retainLibrarySourceNameAndPersist,
   retainLibrarySourceNamesAndPersist,
+  suggestLocalFolderCategoryName,
   upsertComicAndPersistLibraryStore,
   upsertLocalLibraryFolderScanAndPersistLibraryStore,
   upsertLocalLibraryFolderRescanAndPersistLibraryStore,
@@ -3566,6 +3569,7 @@ struct Index {
     try {
       const context = getContext(this) as common.UIAbilityContext
       const results = await this.localImportCoordinator.pickAndScanFolders(context, 1, () => this.showLocalImportLoading())
+      this.closeLocalImportDialog?.()
       let importedCount = 0
       let checkedCount = 0
       let addedCount = 0
@@ -3577,7 +3581,8 @@ struct Index {
       for (const result of results) {
         if (result.status === 'succeeded') {
           try {
-            const persistResult = await this.handleLocalFolderImportSucceeded(result.scanResult, result.rootUri)
+            const persistResult = await this.confirmLocalFolderImport(result.scanResult, result.rootUri, true)
+            if (persistResult === undefined) return
             importedCount += persistResult.importedCount
             checkedCount += persistResult.checkedCount
             addedCount += persistResult.addedCount
@@ -3617,6 +3622,53 @@ struct Index {
     } finally {
       this.finishLocalImport()
     }
+  }
+
+  private confirmLocalFolderCategory(folderName: string, workCount: number, categoryName: string, linked: boolean): Promise<boolean | undefined> {
+    const prompt = this.getUIContext().getPromptAction()
+    return new Promise<boolean | undefined>((resolve, reject) => {
+      let dialogId = -1
+      let finished = false
+      const close = (): void => { if (dialogId >= 0) prompt.closeCustomDialog(dialogId) }
+      const complete = (choice?: boolean): void => {
+        if (finished) return
+        finished = true
+        resolve(choice)
+      }
+      void prompt.openCustomDialog({
+        systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center, autoCancel: true,
+        builder: (): void => { this.LocalFolderConfirmation(folderName, workCount, categoryName, linked,
+          (choice?: boolean): void => { complete(choice); close() }) },
+        onDidDisappear: (): void => { complete() },
+      }).then((id: number): void => {
+        dialogId = id
+        if (finished) close()
+      }).catch((error: Error): void => { reject(error) })
+    })
+  }
+
+  @Builder
+  private LocalFolderConfirmation(folderName: string, workCount: number, categoryName: string, linked: boolean,
+    complete: (choice?: boolean) => void) {
+    LocalFolderImportDialog({ folderName, workCount, categoryName, linked,
+      onConfirm: (create: boolean): void => { complete(create) }, onCancel: (): void => { complete() } })
+  }
+
+  private async confirmLocalFolderImport(scan: LocalLibraryFolderScanResult, rootUri: string,
+    showLoading: boolean = false): Promise<LocalFolderImportPersistResult | undefined> {
+    const persistence = this.ensureLibraryPersistenceService()
+    if (persistence === undefined) throw new Error('Local import persistence unavailable')
+    const linked = linkedLocalFolderCategory(this.libraryStore, persistence, rootUri)
+    const folderName = scan.contract.rootName
+    const categoryName = linked?.name ?? suggestLocalFolderCategoryName(this.libraryStore, folderName)
+    let newCategoryName: string | undefined
+    if (scan.series.length > 0 || linked !== undefined) {
+      const create = await this.confirmLocalFolderCategory(folderName, scan.series.length, categoryName, linked !== undefined)
+      if (create === undefined) return undefined
+      if (create) newCategoryName = categoryName
+    }
+    if (showLoading) this.showLocalImportLoading()
+    return this.handleLocalFolderImportSucceeded(scan, rootUri, newCategoryName)
   }
 
   @Builder
@@ -4023,11 +4075,11 @@ struct Index {
   }
 
   private async handleLocalFolderImportSucceeded(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string): Promise<LocalFolderImportPersistResult> {
+    rootUri: string, newCategoryName?: string): Promise<LocalFolderImportPersistResult> {
     const persistence = this.ensureLibraryPersistenceService()
     if (persistence === undefined) throw new Error('Local import persistence unavailable')
     const startedAt = Date.now()
-    const result = await BackupRestoreActivity.runWrite(() => this.commitLocalFolderScan(scanResult, rootUri, persistence))
+    const result = await BackupRestoreActivity.runWrite(() => this.commitLocalFolderScan(scanResult, rootUri, persistence, newCategoryName))
     DiagnosticLogger.info('local_import', 'folder_commit_complete',
       `works=${scanResult.series.length} written=${result.importedCount} elapsedMs=${Date.now() - startedAt}`)
     if (result.importedCount > 0) this.showImportedWorks()
@@ -4036,7 +4088,7 @@ struct Index {
   }
 
   private async commitLocalFolderScan(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string, persistenceService: LibraryStorePersistenceService): Promise<LocalFolderImportPersistResult> {
+    rootUri: string, persistenceService: LibraryStorePersistenceService, newCategoryName?: string): Promise<LocalFolderImportPersistResult> {
     let importedCount = 0
     let checkedCount = scanResult.series.length
     let addedCount = 0
@@ -4051,7 +4103,9 @@ struct Index {
           this.libraryStore,
           persistenceService,
           scanResult,
-          rootUri
+          rootUri,
+          Date.now(),
+          newCategoryName,
         )
         rejectedEntryCount = scanResult.rejectedEntries.length
       } else {
@@ -4060,7 +4114,10 @@ struct Index {
           persistenceService,
           previousKnownSeries,
           scanResult,
-          rootUri
+          rootUri,
+          [],
+          Date.now(),
+          newCategoryName,
         )
         importedCount = result.upsertedCount
         checkedCount = result.summary.previousSeriesCount
@@ -4125,17 +4182,17 @@ struct Index {
     return result
   }
 
-  private async rescanLocalLibraryFolders(comicId?: string): Promise<LocalLibraryFolderRescanActionResult> {
+  private async rescanLocalLibraryFolders(comicId?: string, selectedRootUri?: string): Promise<LocalLibraryFolderRescanActionResult> {
     let targetComics: Comic[] = []
-    if (comicId === undefined) {
+    if (selectedRootUri === undefined && comicId === undefined) {
       targetComics = this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER])
-    } else {
+    } else if (selectedRootUri === undefined && comicId !== undefined) {
       const targetComic = this.libraryStore.getComic(comicId)
       if (targetComic !== undefined) {
         targetComics.push(targetComic)
       }
     }
-    const rootUris = localLibraryFolderRootUrisFromComics(targetComics)
+    const rootUris = selectedRootUri === undefined ? localLibraryFolderRootUrisFromComics(targetComics) : [selectedRootUri]
     const result = this.emptyLocalLibraryFolderRescanResult(rootUris.length)
     if (rootUris.length === 0) {
       return result
@@ -4160,18 +4217,18 @@ struct Index {
         localLibraryFolderComicsForRoot(this.libraryStore, rootUri),
         rootUri,
       )
-      if (previousKnownSeries.length === 0) {
+      if (previousKnownSeries.length === 0 && selectedRootUri === undefined) {
         result.failedRootCount += 1
         continue
       }
       try {
-        const persisted = await BackupRestoreActivity.runWrite(() => upsertLocalLibraryFolderRescanAndPersistLibraryStore(
-          this.libraryStore,
-          persistenceService,
-          previousKnownSeries,
-          scanResult,
-          rootUri,
-        ))
+        const persisted = await BackupRestoreActivity.runWrite(() => {
+          if (selectedRootUri !== undefined && linkedLocalFolderCategory(this.libraryStore, persistenceService, rootUri) === undefined) {
+            throw new Error('local_folder_category_changed')
+          }
+          return upsertLocalLibraryFolderRescanAndPersistLibraryStore(
+            this.libraryStore, persistenceService, previousKnownSeries, scanResult, rootUri)
+        })
         result.scannedRootCount += 1
         result.addedCount += persisted.summary.addedCount
         result.changedCount += persisted.summary.changedCount
@@ -4914,10 +4971,10 @@ struct Index {
             this.appPathStack.pop(false)
           },
           onLocalFolderImportSucceeded: async (scanResult: LocalLibraryFolderScanResult,
-            rootUri: string): Promise<LocalFolderImportPersistResult> => {
-            const result = await this.handleLocalFolderImportSucceeded(scanResult, rootUri)
+            rootUri: string): Promise<LocalFolderImportPersistResult | undefined> => {
+            const result = await this.confirmLocalFolderImport(scanResult, rootUri)
             const routes = this.appPathStack.getAllPathName()
-            if (result.importedCount > 0 && routes[routes.length - 1] === RouteName.IMPORT) {
+            if (result !== undefined && result.importedCount > 0 && routes[routes.length - 1] === RouteName.IMPORT) {
               this.appPathStack.pop(false)
             }
             return result
@@ -5191,6 +5248,7 @@ struct Index {
           libraryStore: this.libraryStore,
           libraryRevision: this.libraryRevision,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
+          onRescanLocalFolder: (rootUri: string): Promise<LocalLibraryFolderRescanActionResult> => this.rescanLocalLibraryFolders(undefined, rootUri),
           onLibraryChanged: (membershipChanged?: boolean) => {
             this.refreshLibrarySnapshot()
             if (membershipChanged === true) this.resumeAutomaticDownloadQueue()

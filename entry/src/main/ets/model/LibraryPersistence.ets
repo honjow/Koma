@@ -17,7 +17,7 @@ import { LibrarySmartCategory, validateLibrarySmartCategories } from './LibraryS
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { common } from '@kit.AbilityKit'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
-  LibraryShelfSyncImage } from './LibraryRdbStorage'
+  LibraryShelfSyncImage, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
 import { openUserDataDatabase } from './UserDataDatabase'
 import {
   Chapter,
@@ -1653,14 +1653,62 @@ export function localLibraryFolderComicsForRoot(libraryStore: LibraryStore, root
   return comics
 }
 
+export function linkedLocalFolderCategory(library: LibraryStore, persistence: LibraryStorePersistenceService,
+  rootUri: string): CustomLibraryCategory | undefined {
+  const key = rootUri.replace(/\/+$/, '')
+  const link = persistence.databaseForEdits()?.localFolderCategoryLinks().find(row => row.rootUri === key)
+  return link === undefined ? undefined : library.listCustomCategories().find(category => category.id === link.categoryId)
+}
+
+export function suggestLocalFolderCategoryName(library: LibraryStore, folderName: string): string {
+  const name = normalizeLibraryCategoryName(folderName) || AppStrings.get('import_folder_title')
+  const used = new Set(library.listCustomCategories().map(category => libraryCategoryNameKey(category.name)))
+  library.listSmartCategories().forEach(group => { used.add(libraryCategoryNameKey(group.name)) })
+  let candidate = name.substring(0, LIBRARY_CATEGORY_NAME_MAX_LENGTH).trimEnd()
+  for (let index = 2; used.has(libraryCategoryNameKey(candidate)); index++) {
+    const suffix = ` (${index})`
+    candidate = name.substring(0, LIBRARY_CATEGORY_NAME_MAX_LENGTH - suffix.length).trimEnd() + suffix
+  }
+  return candidate
+}
+
+function prepareFolderCategoryWrite(library: LibraryStore, persistence: LibraryStorePersistenceService,
+  rootUri: string, newCategoryName: string | undefined, now: number): LocalFolderCategoryWrite | undefined {
+  const linked = linkedLocalFolderCategory(library, persistence, rootUri)
+  const key = rootUri.replace(/\/+$/, '')
+  if (linked !== undefined) return { rootUri: key, categoryId: linked.id }
+  if (newCategoryName === undefined) return undefined
+  const category = library.prepareCustomCategory(newCategoryName, now)
+  return { rootUri: key, categoryId: category.id, category: persistLibraryCategory(category) }
+}
+
+function includeInFolderCategory(comic: Comic, categoryId: string | undefined): Comic {
+  if (categoryId === undefined || comic.categoryIds?.includes(categoryId) === true) return comic
+  return withComicCategoryIds(comic, [...(comic.categoryIds ?? []), categoryId])
+}
+
 async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
-  persistenceService: LibraryStorePersistenceService, comics: Comic[], newWorks: boolean): Promise<void> {
+  persistenceService: LibraryStorePersistenceService, comics: Comic[], newWorks: boolean,
+  folderCategory?: LocalFolderCategoryWrite, existingMembers: Comic[] = []): Promise<void> {
   const database = persistenceService.databaseForEdits?.()
   if (database !== undefined) {
     // Commit the selected works before publishing them. A failed transaction
     // keeps both owners intact without cloning/rewriting the entire shelf.
-    await database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)), newWorks)
+    if (folderCategory !== undefined && existingMembers.length > 0) {
+      folderCategory.existingMembers = existingMembers.map((comic: Comic): LibraryMembershipEdit =>
+        ({ comicId: comic.id, updatedAt: comic.updatedAt }))
+    }
+    await database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)), newWorks, folderCategory)
+    if (folderCategory?.category !== undefined) {
+      const category = hydrateLibraryCategory(folderCategory.category)
+      const categories = libraryStore.listCustomCategories()
+      if (!categories.some(row => row.id === category.id)) libraryStore.replaceCustomCategories([...categories, category])
+    }
     comics.forEach((comic: Comic): void => { libraryStore.upsertComic(comic) })
+    for (const member of existingMembers) {
+      const latest = libraryStore.getComicSummary(member.id)
+      if (latest !== undefined) libraryStore.upsertComic(includeInFolderCategory(latest, folderCategory?.categoryId))
+    }
     signalDeviceSyncChange('shelf')
     return
   }
@@ -1672,16 +1720,25 @@ export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   persistenceService: LibraryStorePersistenceService,
   scanResult: LocalLibraryFolderScanResult,
   rootUri: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  newCategoryName?: string
 ): Promise<number> {
   const known = localLibraryFolderComicsForRoot(libraryStore, rootUri)
-  const boundScan = bindLocalLibraryFolderScanIdentity(scanResult, rootUri, known)
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now)
+  const boundScan = bindLocalLibraryFolderScanIdentity(localFolderScanAfterExclusions(persistenceService, scanResult, rootUri), rootUri, known)
   const comics = buildComicsFromLocalLibraryFolderScan(boundScan, rootUri, now)
-  if (comics.length === 0) {
-    return 0
-  }
-  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, known.length === 0)
+    .map(comic => includeInFolderCategory(comic, folder?.categoryId))
+  if (comics.length === 0) return 0
+  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, known.length === 0, folder)
   return comics.length
+}
+
+function localFolderScanAfterExclusions(persistence: LibraryStorePersistenceService, scan: LocalLibraryFolderScanResult,
+  rootUri: string): LocalLibraryFolderScanResult {
+  const exclusions = persistence.databaseForEdits()?.excludedLocalFolderPaths(rootUri.replace(/\/+$/, ''))
+  if (exclusions === undefined || exclusions.size === 0) return scan
+  return { contract: scan.contract, rejectedEntries: scan.rejectedEntries, sourceEntryCount: scan.sourceEntryCount,
+    series: scan.series.filter(series => !exclusions.has(localLibraryFolderUri(rootUri, series.relativePath))) }
 }
 
 export interface LocalLibraryFolderRescanPersistResult {
@@ -1764,9 +1821,12 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   freshScan: LocalLibraryFolderScanResult,
   rootUri: string,
   failures: LocalLibraryRescanFailure[] = [],
-  now: number = Date.now()
+  now: number = Date.now(),
+  newCategoryName?: string
 ): Promise<LocalLibraryFolderRescanPersistResult> {
-  const boundScan = bindLocalLibraryFolderScanIdentity(freshScan, rootUri, localLibraryFolderComicsForRoot(libraryStore, rootUri))
+  const boundScan = bindLocalLibraryFolderScanIdentity(localFolderScanAfterExclusions(persistenceService, freshScan, rootUri),
+    rootUri, localLibraryFolderComicsForRoot(libraryStore, rootUri))
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now)
   const summary = createLocalLibraryRescanSummary(previousKnownSeries, boundScan, failures)
   const changedSeriesIds = new Set<string>()
   summary.outcomes.forEach((outcome) => {
@@ -1781,12 +1841,25 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
     sourceEntryCount: boundScan.sourceEntryCount,
   }
   const comics = buildComicsFromLocalLibraryFolderScan(changedScan, rootUri, now)
-    .map((comic: Comic): Comic => mergeLocalLibraryRescanComic(libraryStore.getComic(comic.id), comic))
-  if (comics.length === 0) {
+    .map((comic: Comic): Comic => {
+      const previous = libraryStore.getComic(comic.id)
+      const merged = mergeLocalLibraryRescanComic(previous, comic)
+      return previous === undefined || folder?.category !== undefined ? includeInFolderCategory(merged, folder?.categoryId) : merged
+    })
+  const existingMembers: Comic[] = []
+  if (folder?.category !== undefined && boundScan.series.length > 0) {
+    const writtenIds = new Set(comics.map(comic => comic.id))
+    for (const series of boundScan.series) {
+      if (writtenIds.has(series.id)) continue
+      const comic = libraryStore.getComicSummary(series.id)
+      if (comic !== undefined) existingMembers.push(includeInFolderCategory(comic, folder.categoryId))
+    }
+  }
+  if (comics.length === 0 && existingMembers.length === 0) {
     return { summary, upsertedCount: 0 }
   }
-  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false)
-  return { summary, upsertedCount: comics.length }
+  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false, folder, existingMembers)
+  return { summary, upsertedCount: comics.length + existingMembers.length }
 }
 
 function syncLibraryMembershipChanges(comic: Comic, next: string[], before: string[] = comic.categoryIds ?? []): SyncLibrarySignal[] {
@@ -1878,7 +1951,7 @@ function saveCategoryChange<T>(library: LibraryStore, persistence: LibraryStoreP
         memberships.push({ comicId: comic.id, categoryIds: comic.categoryIds, updatedAt: comic.updatedAt })
       }
     }
-    database.saveLocalEdits(image, [], memberships)
+    database.saveLocalEdits(image, [], memberships, removedId)
   } catch (error) {
     if (categoriesBefore !== undefined) library.replaceCustomCategories(categoriesBefore)
     if (smartBefore !== undefined) library.replaceSmartCategories(smartBefore, true)
@@ -1959,12 +2032,24 @@ export function setCategoryDisplayStrategyAndPersistLibraryStore(
   return saveCategoryChange(libraryStore, persistenceService, 'display', () => libraryStore.setCategoryDisplayStrategy(strategy))
 }
 
+function removedLocalFolderPaths(library: LibraryStore, ids: ComicId[]): LocalFolderExcludedWork[] {
+  const paths: LocalFolderExcludedWork[] = []
+  for (const id of ids) {
+    const comic = library.getComicSummary(id)
+    if (comic === undefined) continue
+    const rootUri = localLibraryFolderRootUriFromComic(comic)
+    if (rootUri !== undefined) paths.push({ rootUri: rootUri.replace(/\/+$/, ''), sourcePath: comic.sourcePath })
+  }
+  return paths
+}
+
 function removeShelfWorks(library: LibraryStore, persistence: LibraryStorePersistenceService,
   ids: ComicId[], moves?: SyncLocalShelfMove[]): void {
   const database = persistence.databaseForEdits?.()
   if (database === undefined) throw new Error('library_database_unavailable')
   if (database !== undefined) {
-    database.saveLocalEdits({ present: true, works: [], moves: moves === undefined ? undefined : moves.length ? moves : null }, ids)
+    database.saveLocalEdits({ present: true, works: [], moves: moves === undefined ? undefined : moves.length ? moves : null },
+      ids, [], undefined, removedLocalFolderPaths(library, ids))
   }
   if (moves !== undefined) library.replaceSyncShelfMoves(moves)
   for (const id of ids) library.removeComic(id)
@@ -1976,7 +2061,7 @@ async function removeShelfWorksAsync(library: LibraryStore, persistence: Library
   await BackupRestoreActivity.runWrite(async (): Promise<void> => {
     const database = persistence.databaseForEdits?.()
     if (database === undefined) throw new Error('library_database_unavailable')
-    await database.removeLocalWorks(ids)
+    await database.removeLocalWorks(ids, removedLocalFolderPaths(library, ids))
     for (const id of ids) library.removeComic(id)
     signalDeviceSyncChange('shelf')
   })

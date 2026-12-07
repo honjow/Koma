@@ -1,4 +1,6 @@
 import { common } from '@kit.AbilityKit'
+import { CustomContentDialogV2 } from '@kit.ArkUI'
+import { fileUri } from '@kit.CoreFileKit'
 import { komaMenuOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
@@ -21,6 +23,11 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
+import { KomaDialogActionRow } from '../components/ui/KomaTextInputDialog'
+import { pickFolderUris } from '../import/LocalImportCoordinator'
+import { activateLocalLibraryFolderAccess, persistLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
+import { LocalLibraryFolderRescanActionResult } from '../model/LocalLibraryRefreshService'
+import type { LocalFolderCategoryLink } from '../model/LibraryRdbStorage'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
 import { LibrarySmartCategoryEditorController, LibrarySmartCategorySection } from '../components/LibrarySmartCategorySection'
@@ -45,8 +52,15 @@ export struct LibraryCategoryManagementPage {
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Event onLibraryChanged: (membershipChanged?: boolean) => void = () => {}
+  @Event onRescanLocalFolder: (rootUri: string) => Promise<LocalLibraryFolderRescanActionResult | undefined> = async () => undefined
   @Local private categories: CustomLibraryCategory[] = []
   @Local private smartCategories: LibrarySmartCategory[] = []
+  @Local private folderLinks: LocalFolderCategoryLink[] = []
+  @Local private folderLinkMessage: string = ''
+  @Local private folderLinkBusy: boolean = false
+  @Local private folderNeedsAccess: boolean = false
+  private folderLinkDialogId: number = -1
+  private folderLinkRequest: number = 0
   @Local private draftName: string = ''
   @Local private draftError: string = ''
   private categoryDialogId: number = -1
@@ -61,6 +75,114 @@ export struct LibraryCategoryManagementPage {
   private refreshCategories(): void {
     this.categories = this.libraryStore === undefined ? [] : this.libraryStore.listCustomCategories()
     this.smartCategories = this.libraryStore === undefined ? [] : this.libraryStore.listSmartCategories()
+    this.folderLinks = this.libraryPersistenceService?.databaseForEdits()?.localFolderCategoryLinks() ?? []
+  }
+
+  private linkForCategory(id: string): LocalFolderCategoryLink | undefined {
+    return this.folderLinks.find(link => link.categoryId === id)
+  }
+
+  private async openFolderLink(category: CustomLibraryCategory, link: LocalFolderCategoryLink): Promise<void> {
+    if (this.folderLinkDialogId >= 0 || this.folderLinkBusy) return
+    if (category.isPrivate === true && !await this.verifyPrivacyChange()) return
+    if (!this.pageVisible) return
+    const request = ++this.folderLinkRequest
+    this.folderLinkBusy = true
+    this.folderNeedsAccess = false
+    this.folderLinkMessage = s('library_folder_link_access_checking')
+    const prompt = this.getUIContext().getPromptAction()
+    let path = link.rootUri
+    try { path = new fileUri.FileUri(path).path } catch (_error) {}
+    try {
+      const id = await prompt.openCustomDialog({ systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center,
+        builder: (): void => { this.FolderLinkDialog(category.name, link.rootUri, path, request) },
+        onDidDisappear: (): void => { if (request === this.folderLinkRequest) this.resetFolderLinkDialog() },
+      })
+      if (!this.pageVisible || request !== this.folderLinkRequest) {
+        prompt.closeCustomDialog(id)
+        return
+      }
+      this.folderLinkDialogId = id
+      const access = await activateLocalLibraryFolderAccess(link.rootUri)
+      if (request !== this.folderLinkRequest) return
+      this.folderNeedsAccess = access.status !== 'activated' && access.status !== 'persisted'
+      this.folderLinkMessage = s(this.folderNeedsAccess ? 'library_folder_link_access_required' : 'library_folder_link_access_ready')
+    } catch (_error) {
+      if (request === this.folderLinkRequest) this.folderLinkMessage = s('library_category_management_unavailable')
+    } finally {
+      if (request === this.folderLinkRequest) this.folderLinkBusy = false
+    }
+  }
+
+  private resetFolderLinkDialog(): void {
+    this.folderLinkRequest += 1
+    this.folderLinkDialogId = -1
+    this.folderLinkBusy = false
+  }
+
+  private closeFolderLinkDialog(): void {
+    const id = this.folderLinkDialogId
+    this.resetFolderLinkDialog()
+    if (id >= 0) this.getUIContext().getPromptAction().closeCustomDialog(id)
+  }
+
+  private async runFolderLinkAction(rootUri: string, request: number): Promise<void> {
+    if (this.folderLinkBusy) return
+    this.folderLinkBusy = true
+    try {
+      if (this.folderNeedsAccess) {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        const selected = (await pickFolderUris(context, 1))[0]
+        if (request !== this.folderLinkRequest || selected === undefined) return
+        if (selected.replace(/\/+$/, '') !== rootUri) {
+          this.folderLinkMessage = s('library_folder_link_pick_original')
+          return
+        }
+        const access = await persistLocalLibraryFolderAccess(selected)
+        if (request !== this.folderLinkRequest) return
+        if (access.status !== 'activated' && access.status !== 'persisted') {
+          this.folderLinkMessage = s('library_folder_link_access_required')
+          return
+        }
+        this.folderNeedsAccess = false
+      }
+      this.folderLinkMessage = s('import_feedback_busy')
+      const result = await this.onRescanLocalFolder(rootUri)
+      if (request !== this.folderLinkRequest) return
+      if (result?.status === 'updated' || result?.status === 'unchanged') {
+        this.folderLinkMessage = result.status === 'updated' || result.rejectedEntryCount > 0 ?
+          AppStrings.format('import_feedback_folder_rescan_done', result.addedCount, result.changedCount,
+            result.metadataChangedCount, result.missingCount, result.rejectedEntryCount) :
+          s('import_feedback_folder_rescan_unchanged')
+      } else {
+        this.folderNeedsAccess = result?.status === 'reselect_required'
+        this.folderLinkMessage = s(this.folderNeedsAccess ? 'library_folder_link_access_required' : 'import_feedback_folder_unavailable')
+      }
+    } catch (_error) {
+      if (request === this.folderLinkRequest) this.folderLinkMessage = s('import_feedback_folder_unavailable')
+    } finally {
+      if (request === this.folderLinkRequest) this.folderLinkBusy = false
+    }
+  }
+
+  @Builder
+  private FolderLinkContent(path: string, rootUri: string, request: number) {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      Text(path).width('100%').fontColor(ThemeConstants.TEXT_PRIMARY).wordBreak(WordBreak.BREAK_ALL)
+      Text(this.folderLinkMessage).width('100%').fontColor(ThemeConstants.TEXT_SECONDARY)
+      KomaDialogActionRow({
+        busy: this.folderLinkBusy,
+        confirmLabel: s(this.folderNeedsAccess ? 'library_folder_link_reauthorize' : 'library_folder_link_rescan'),
+        confirm: (): void => { void this.runFolderLinkAction(rootUri, request) },
+        cancel: (): void => { this.closeFolderLinkDialog() },
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  private FolderLinkDialog(name: string, rootUri: string, path: string, request: number) {
+    CustomContentDialogV2({ primaryTitle: AppStrings.format('library_folder_link_title', name),
+      contentBuilder: (): void => { this.FolderLinkContent(path, rootUri, request) } })
   }
 
   private showToast(message: string): void {
@@ -279,6 +401,12 @@ export struct LibraryCategoryManagementPage {
   @Builder
   private CategoryActionMenu(category: CustomLibraryCategory) {
     Menu() {
+      if (this.linkForCategory(category.id) !== undefined) {
+        MenuItem({ content: s('library_folder_link_info') }).onClick((): void => {
+          const link = this.linkForCategory(category.id)
+          if (link !== undefined) void this.openFolderLink(category, link)
+        })
+      }
       MenuItem({ content: s('library_category_action_rename') })
         .onClick((): void => { this.openCategoryDialog(category) })
       MenuItem({ content: s(category.isPrivate !== true ? 'library_privacy_set' : 'library_privacy_unset'),
@@ -339,12 +467,17 @@ export struct LibraryCategoryManagementPage {
       title: category.name,
       wrapTitle: true,
       leadingIcon: category.isPrivate === true ? $r('sys.symbol.lock') : undefined,
-      subtitle: category.isPrivate === true && this.privacy.visibleCategoryId !== category.id ? '' :
-        AppStrings.format('library_count_books', this.categoryUsageCount(category.id)),
+      subtitle: this.categorySubtitle(category),
       showChevron: false,
       surfaceRadius: ThemeConstants.GROUPED_LIST_INNER_RADIUS,
       suffixBuilderParam: (): void => { this.CategoryActions(category) },
     })
+  }
+
+  private categorySubtitle(category: CustomLibraryCategory): string {
+    if (category.isPrivate === true && this.privacy.visibleCategoryId !== category.id) return ''
+    const count = AppStrings.format('library_count_books', this.categoryUsageCount(category.id))
+    return this.linkForCategory(category.id) === undefined ? count : AppStrings.format('library_folder_link_subtitle', count)
   }
 
   private isFirstCategory(category: CustomLibraryCategory): boolean {
@@ -416,6 +549,7 @@ export struct LibraryCategoryManagementPage {
   }
 
   aboutToDisappear(): void {
+    this.closeFolderLinkDialog()
     this.pageVisible = false
     this.closeCategoryDialog()
   }

@@ -5733,6 +5733,66 @@
       "value": "画像を選択"
     },
     {
+      "name": "import_folder_confirm_title",
+      "value": "「%s」をインポート"
+    },
+    {
+      "name": "import_folder_confirm_found",
+      "value": "%s 冊の作品が見つかりました。"
+    },
+    {
+      "name": "import_folder_confirm_originals",
+      "value": "元のファイルはフォルダーに残ります。"
+    },
+    {
+      "name": "import_folder_confirm_category",
+      "value": "専用カテゴリ「%s」を作成"
+    },
+    {
+      "name": "import_folder_confirm_linked",
+      "value": "既存のカテゴリ「%s」に追加"
+    },
+    {
+      "name": "import_folder_confirm_add",
+      "value": "%s 冊をインポート"
+    },
+    {
+      "name": "library_folder_link_subtitle",
+      "value": "連携カテゴリ · %s"
+    },
+    {
+      "name": "library_folder_link_info",
+      "value": "連携情報"
+    },
+    {
+      "name": "library_folder_link_title",
+      "value": "「%s」の連携情報"
+    },
+    {
+      "name": "library_folder_link_rescan",
+      "value": "再スキャン"
+    },
+    {
+      "name": "library_folder_link_access_checking",
+      "value": "フォルダーへのアクセスを確認中…"
+    },
+    {
+      "name": "library_folder_link_access_ready",
+      "value": "フォルダーにアクセスできます"
+    },
+    {
+      "name": "library_folder_link_access_required",
+      "value": "フォルダーへのアクセス権を復元してください"
+    },
+    {
+      "name": "library_folder_link_reauthorize",
+      "value": "アクセス権を復元"
+    },
+    {
+      "name": "library_folder_link_pick_original",
+      "value": "元のフォルダーを選択してください"
+    },
+    {
       "name": "import_folder_title",
       "value": "フォルダ"
     },

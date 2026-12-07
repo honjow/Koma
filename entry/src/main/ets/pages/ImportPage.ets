@@ -77,16 +77,8 @@ export struct ImportPage {
   @Event onArchiveImported: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
   @Event onArchiveBatchCompleted: () => void = () => {}
   @Event onLocalImageImportSucceeded: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
-  @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => Promise<LocalFolderImportPersistResult> =
-    async (_scanResult: LocalLibraryFolderScanResult, _rootUri: string): Promise<LocalFolderImportPersistResult> => ({
-      importedCount: 0,
-      checkedCount: 0,
-      addedCount: 0,
-      changedCount: 0,
-      missingCount: 0,
-      metadataChangedCount: 0,
-      rejectedEntryCount: 0,
-    })
+  @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => Promise<LocalFolderImportPersistResult | undefined> =
+    async (_scanResult: LocalLibraryFolderScanResult, _rootUri: string): Promise<LocalFolderImportPersistResult | undefined> => undefined
   private readonly localImportCoordinator: LocalImportCoordinator = new LocalImportCoordinator()
 
   private logImportDebugEvent(event: LocalArchiveImportDebugEvent): void {
@@ -233,6 +225,10 @@ export struct ImportPage {
         if (result.status === 'succeeded') {
           try {
             const persistResult = await this.onLocalFolderImportSucceeded(result.scanResult, result.rootUri)
+            if (persistResult === undefined) {
+              this.feedbackText = ''
+              return
+            }
             importedCount += persistResult.importedCount
             checkedCount += persistResult.checkedCount
             addedCount += persistResult.addedCount

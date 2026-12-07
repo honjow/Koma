@@ -7,7 +7,7 @@ import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope }
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 13
+const DATABASE_VERSION = 15
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -142,6 +142,10 @@ const SHELF_TABLES: string[] = [
     'NOT NULL, has_display_strategies INTEGER NOT NULL, has_smart_categories INTEGER NOT NULL, has_mihon_imports ' +
     'INTEGER NOT NULL, has_sync_moves INTEGER NOT NULL)',
   CREATE_SHELF_CATEGORIES,
+  'CREATE TABLE IF NOT EXISTS shelf_local_folder_categories (root_uri TEXT PRIMARY KEY NOT NULL, ' +
+    'category_id TEXT NOT NULL UNIQUE)',
+  'CREATE TABLE IF NOT EXISTS shelf_local_folder_exclusions (root_uri TEXT NOT NULL, source_path TEXT NOT NULL, ' +
+    'PRIMARY KEY (root_uri, source_path))',
   'CREATE TABLE IF NOT EXISTS shelf_category_display_strategies (category_id TEXT PRIMARY KEY NOT NULL, ' +
     'list_order INTEGER NOT NULL, sort_by TEXT, sort_direction TEXT, follows_default_sort INTEGER, read_state ' +
     'TEXT, updated_at INTEGER)',

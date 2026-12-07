@@ -47,6 +47,25 @@ export interface LibraryMembershipEdit {
   updatedAt: number
 }
 
+export interface LocalFolderCategoryLink {
+  rootUri: string
+  categoryId: string
+}
+
+export interface LocalFolderCategoryWrite extends LocalFolderCategoryLink {
+  category?: PersistedLibraryCategory
+  existingMembers?: LibraryMembershipEdit[]
+}
+
+export interface LocalFolderExcludedWork {
+  rootUri: string
+  sourcePath: string
+}
+
+const REMEMBER_LOCAL_FOLDER_EXCLUSION = 'INSERT OR IGNORE INTO shelf_local_folder_exclusions (root_uri, source_path) ' +
+  'SELECT l.root_uri, ? FROM shelf_local_folder_categories l INNER JOIN shelf_categories c ON c.category_id = l.category_id ' +
+  'WHERE l.root_uri = ?'
+
 interface ShelfWorkQuery {
   where: string
   args: string[]
@@ -809,15 +828,61 @@ export class LibraryRdbStorage {
     return true
   }
 
+  localFolderCategoryLinks(): LocalFolderCategoryLink[] {
+    // The picker grant and the URI identify a folder on this device. Keep this
+    // link out of the synchronized category rows and ignore missing categories.
+    return collectLocalRows(this.store.querySqlSync('SELECT l.root_uri, l.category_id FROM shelf_local_folder_categories l ' +
+      'INNER JOIN shelf_categories c ON c.category_id = l.category_id'), (row: relationalStore.ResultSet): LocalFolderCategoryLink =>
+      ({ rootUri: row.getString(0), categoryId: row.getString(1) }))
+  }
+
+  excludedLocalFolderPaths(rootUri: string): Set<string> {
+    return new Set(collectLocalRows(this.store.querySqlSync('SELECT source_path FROM shelf_local_folder_exclusions WHERE root_uri = ?',
+      [rootUri]), (row: relationalStore.ResultSet): string => row.getString(0)))
+  }
+
+  private async stageLocalFolderCategory(transaction: relationalStore.Transaction, link: LocalFolderCategoryWrite): Promise<void> {
+    if (link.category === undefined) {
+      const rows = await transaction.querySql('SELECT l.category_id FROM shelf_local_folder_categories l ' +
+        'INNER JOIN shelf_categories c ON c.category_id = l.category_id WHERE l.root_uri = ? AND l.category_id = ?',
+        [link.rootUri, link.categoryId])
+      try {
+        if (!rows.goToNextRow()) throw new Error('local_folder_category_changed')
+      } finally { rows.close() }
+      return
+    }
+    const existing = await transaction.querySql('SELECT l.category_id FROM shelf_local_folder_categories l ' +
+      'INNER JOIN shelf_categories c ON c.category_id = l.category_id WHERE l.root_uri = ?', [link.rootUri])
+    try {
+      if (existing.goToNextRow()) throw new Error('local_folder_category_changed')
+    } finally { existing.close() }
+    const order = await transaction.querySql('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_categories')
+    try {
+      const position = order.goToNextRow() ? order.getLong(0) : 0
+      await shelfCategories.importRows(transaction, [{ order: position, entry: link.category }])
+    } finally { order.close() }
+    await transaction.execute('UPDATE shelf_collections SET has_categories = 1 WHERE id = 1')
+    await transaction.execute('INSERT OR REPLACE INTO shelf_local_folder_categories (root_uri, category_id) VALUES (?, ?)',
+      [link.rootUri, link.categoryId])
+    for (const member of link.existingMembers ?? []) {
+      await transaction.execute('UPDATE shelf_work_details SET has_categories = 1, updated_at = ? WHERE comic_id = ?',
+        [member.updatedAt, member.comicId])
+      await transaction.execute('INSERT OR IGNORE INTO shelf_memberships_local (comic_id, category_id, category_occurrence, list_order) ' +
+        'SELECT d.comic_id, ?, 0, COALESCE((SELECT MAX(list_order) FROM shelf_memberships_local WHERE comic_id = d.comic_id), -1) + 1 ' +
+        'FROM shelf_work_details d WHERE d.comic_id = ?', [link.categoryId, member.comicId])
+    }
+  }
+
   /** Folder imports can add and refresh works in one atomic batch. Existing
    * order and all unrelated rows remain owned by their original records. */
-  async saveImportedWorks(comics: PersistedComic[], newWorks: boolean): Promise<void> {
-    if (comics.length === 0) return
+  async saveImportedWorks(comics: PersistedComic[], newWorks: boolean, folderCategory?: LocalFolderCategoryWrite): Promise<void> {
+    if (comics.length === 0 && folderCategory?.category === undefined) return
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
       await transaction.execute('INSERT OR IGNORE INTO shelf_collections ' +
         '(id, has_categories, has_display_strategies, has_smart_categories, has_mihon_imports, has_sync_moves) ' +
         'VALUES (1, 0, 0, 0, 0, 0)')
+      if (folderCategory !== undefined) await this.stageLocalFolderCategory(transaction, folderCategory)
       const nextOrder = await transaction.querySql('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
       let order = 0
       try {
@@ -901,13 +966,16 @@ export class LibraryRdbStorage {
       .map((row: ShelfMembershipRow): string => row.comicId)))
   }
 
-  async removeLocalWorks(ids: string[]): Promise<void> {
+  async removeLocalWorks(ids: string[], excludedFolders: LocalFolderExcludedWork[] = []): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
       // Delete only the selected works and their owned rows without hydrating
       // imported pages or blocking the UI while SQLite commits the deletion.
       const empty = new ShelfWorkRows([])
       for (const id of ids) await empty.replaceWork(transaction, id)
+      for (const work of excludedFolders) {
+        await transaction.execute(REMEMBER_LOCAL_FOLDER_EXCLUSION, [work.sourcePath, work.rootUri])
+      }
       await transaction.commit()
       this.writeRevision += 1
     } catch (error) {
@@ -918,9 +986,13 @@ export class LibraryRdbStorage {
 
   /** Local edits keep the existing work order and update only their own
    * collections. Collection presence stays compatible with the backup format. */
-  saveLocalEdits(image: LibraryShelfSyncImage, removed: string[] = [], memberships: LibraryMembershipEdit[] = []): void {
+  saveLocalEdits(image: LibraryShelfSyncImage, removed: string[] = [], memberships: LibraryMembershipEdit[] = [],
+    removedCategory?: string, excludedFolders: LocalFolderExcludedWork[] = []): void {
     writeUserRecords(this.store, (): void => {
       for (const id of removed) new ShelfWorkRows([]).replace(this.store, id)
+      for (const work of excludedFolders) {
+        this.store.executeSync(REMEMBER_LOCAL_FOLDER_EXCLUSION, [work.sourcePath, work.rootUri])
+      }
       if (image.works.length > 0) {
         const rows = this.store.querySqlSync('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
         let order = 0
@@ -936,6 +1008,11 @@ export class LibraryRdbStorage {
       }
       this.writeMemberships(memberships)
       this.saveSyncCollections(image)
+      if (removedCategory !== undefined) {
+        this.store.executeSync('DELETE FROM shelf_local_folder_exclusions WHERE root_uri IN ' +
+          '(SELECT root_uri FROM shelf_local_folder_categories WHERE category_id = ?)', [removedCategory])
+        this.store.executeSync('DELETE FROM shelf_local_folder_categories WHERE category_id = ?', [removedCategory])
+      }
     })
     this.writeRevision += 1
   }

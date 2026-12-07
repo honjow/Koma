@@ -134,6 +134,7 @@ export interface LibraryStore {
   listCustomCategories(): CustomLibraryCategory[]
   replaceCustomCategories(categories: CustomLibraryCategory[]): void
   createCustomCategory(name: string, now?: number): CustomLibraryCategory
+  prepareCustomCategory(name: string, now?: number): CustomLibraryCategory
   renameCustomCategory(categoryId: string, name: string, now?: number): CustomLibraryCategory
   setCustomCategoryPrivacy(categoryId: string, isPrivate: boolean, now?: number): boolean
   moveCustomCategory(categoryId: string, destinationId: string, now?: number): boolean
@@ -732,16 +733,20 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   createCustomCategory(name: string, now: number = Date.now()): CustomLibraryCategory {
+    const category = this.prepareCustomCategory(name, now)
+    this.customCategories.set(category.id, this.cloneCustomCategory(category))
+    return this.cloneCustomCategory(category)
+  }
+
+  prepareCustomCategory(name: string, now: number = Date.now()): CustomLibraryCategory {
     const normalizedName = this.validateCustomCategoryName(name)
-    const category: CustomLibraryCategory = {
+    return {
       id: util.generateRandomUUID(),
       name: normalizedName,
       sortOrder: this.nextCustomCategorySortOrder(),
       createdAt: now,
       updatedAt: now,
     }
-    this.customCategories.set(category.id, this.cloneCustomCategory(category))
-    return this.cloneCustomCategory(category)
   }
 
   renameCustomCategory(categoryId: string, name: string, now: number = Date.now()): CustomLibraryCategory {
