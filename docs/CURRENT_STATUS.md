@@ -89,15 +89,15 @@
       "id": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
       "number": 463,
       "title": "本地漫画条漫滚动卡顿",
-      "kind": "done",
+      "kind": "external",
       "priority": "用户反馈",
       "owner": "Koma 本地阅读",
       "reportedDate": "2026-12-07",
       "reportedAtSource": "本会话用户提供实际滚动录屏及原始测试 ZIP，原反馈时间未核实。",
-      "updatedAt": "2026-12-08T00:39:54+08:00",
-      "status": "197 原 ZIP 对照验证条漫按行更新与适宽解码，仍有少量系统合成长间隔",
-      "result": "归档页原生流式写入缓存，三部样本 208 页逐字节核对一致。条漫普通倍率按显示尺寸解码，放大请求原始像素。197 使用书架续读打开原 40 页 ZIP，对照相同手势从第 1 页滚到第 12 页。主线程最大显示缓冲 134→33 MiB，最慢 UI 帧 16.8→14.0 ms，惯性阶段最长收帧间隔 46.3→29.1 ms。收帧间隔仍有波动，本轮是单机单样本对照。共享提交 3a4a380 已从公开依赖检出，Koma 同签 release HAP 构建成功。本机证据位于 .hvigor/outputs/local-manga-feedback。用户要求继续优化。reader-kit 5c41d54 让条漫快照按需复制页尺寸。真实共享逻辑对已有尺寸的 40 页、400 页模拟章节各生成 100 个快照、每个读 3 行，页面对象复制分别为 4700→700、40700→700，旧快照隔离回归通过。197 同 ZIP、同模式、同起点、同六次手势各跑两轮。应用惯性 UI 帧 P99 12.765／12.225→11.607／11.468 ms，最慢应用 UI 帧 19.738→13.701 ms。结束页为 11 到 12。候选暖缓存仍出现一次 46.648 ms 的收帧间隔，该段应用和 RenderService 均主要处于等待。早先约 22 ms 的 PreferencesFlush 在这四次采样均未重现。单独录屏观察前滚与回滚。追踪与录屏在 .hvigor/outputs/local-manga-feedback 下的 local-manga-followup。Koma 已从公共子模块地址检出 5c41d54 并通过常规签名构建。 原 46.648 ms 收帧空窗前后，应用回调只用 2.048 和 5.401 ms。197 用同一原 ZIP 再现 47.844 ms，系统供帧线程在空窗中等待。带 IPC 和硬解事件的两轮追踪确认，Koma 调用 codec_host 硬解 JPEG，同一解码线程结束长时间连续运行时才唤醒系统供帧线程。针对本地归档条漫的 JPEG 改用共享内存解码。配对的两轮快滑从第 1 页到第 12 页，最长收帧间隔从 33.365／33.398 ms 降到 18.421／17.589 ms，每轮 12 次硬解降为 0。普通拖动从第 1 页到第 7 页，最长间隔从 35.903 ms 降到 21.192 ms，5 次硬解降为 0。197 核对同页适宽、双击放大到原像素和恢复适宽。 用户追问余下的 21.192／18.421／17.589 ms。三次系统信号均按时发出，21.192 ms 前一应用回调用时 14.432 ms，其中条漫列表节点更新 4.372 ms。按已挂载行发布变化，进度上报直接校验当前原图回执。普通倍率的共享内存解码从 2481×3508 降为视口所需 1260×1782，双击放大请求 4961×7016，恢复适宽时正文区域和本轮放大前逐像素一致。197 用同一原 ZIP、起点和手势对照，两轮快滑最长应用收帧间隔 18.421／17.589→15.981／16.447 ms，普通拖动 21.192→14.685 ms，旧包重跑达 34.080 ms。三轮应用回调 P99 为 7.448–8.170 ms，列表节点更新中位由 3.749–4.206 降为 0.576–0.645 ms。送显间隔 P99 约 16.5–16.6→9.0–9.1 ms，暖缓存快滑及普通拖动仍各见一次 25.326、33.060 ms，追踪落在 RenderService 合成与显示提交。reader-kit 4693845 已从公共地址检出并通过 Koma 正常签名构建。197 已清理本轮测试导入与记录，恢复原书架分类、屏幕超时和休眠并释租，留已实测候选。",
-      "remaining": "197 这份 ZIP 的三轮测试仍观察到系统送显长间隔，未达到每帧 120 Hz。原反馈设备和其他系统版本还未复测。系统驱动内部延后唤醒的实现细节有待平台确认。",
+      "updatedAt": "2026-12-08T01:23:03+08:00",
+      "status": "本地条漫优化已提交，197 起滑时的系统送显排队作为保留问题",
+      "result": "归档页原生流式写入缓存，三部样本 208 页逐字节核对一致。条漫普通倍率按显示尺寸解码，放大请求原始像素。197 使用书架续读打开原 40 页 ZIP，对照相同手势从第 1 页滚到第 12 页。主线程最大显示缓冲 134→33 MiB，最慢 UI 帧 16.8→14.0 ms，惯性阶段最长收帧间隔 46.3→29.1 ms。收帧间隔仍有波动，本轮是单机单样本对照。共享提交 3a4a380 已从公开依赖检出，Koma 同签 release HAP 构建成功。本机证据位于 .hvigor/outputs/local-manga-feedback。用户要求继续优化。reader-kit 5c41d54 让条漫快照按需复制页尺寸。真实共享逻辑对已有尺寸的 40 页、400 页模拟章节各生成 100 个快照、每个读 3 行，页面对象复制分别为 4700→700、40700→700，旧快照隔离回归通过。197 同 ZIP、同模式、同起点、同六次手势各跑两轮。应用惯性 UI 帧 P99 12.765／12.225→11.607／11.468 ms，最慢应用 UI 帧 19.738→13.701 ms。结束页为 11 到 12。候选暖缓存仍出现一次 46.648 ms 的收帧间隔，该段应用和 RenderService 均主要处于等待。早先约 22 ms 的 PreferencesFlush 在这四次采样均未重现。单独录屏观察前滚与回滚。追踪与录屏在 .hvigor/outputs/local-manga-feedback 下的 local-manga-followup。Koma 已从公共子模块地址检出 5c41d54 并通过常规签名构建。 原 46.648 ms 收帧空窗前后，应用回调只用 2.048 和 5.401 ms。197 用同一原 ZIP 再现 47.844 ms，系统供帧线程在空窗中等待。带 IPC 和硬解事件的两轮追踪确认，Koma 调用 codec_host 硬解 JPEG，同一解码线程结束长时间连续运行时才唤醒系统供帧线程。针对本地归档条漫的 JPEG 改用共享内存解码。配对的两轮快滑从第 1 页到第 12 页，最长收帧间隔从 33.365／33.398 ms 降到 18.421／17.589 ms，每轮 12 次硬解降为 0。普通拖动从第 1 页到第 7 页，最长间隔从 35.903 ms 降到 21.192 ms，5 次硬解降为 0。197 核对同页适宽、双击放大到原像素和恢复适宽。 用户追问余下的 21.192／18.421／17.589 ms。三次系统信号均按时发出，21.192 ms 前一应用回调用时 14.432 ms，其中条漫列表节点更新 4.372 ms。按已挂载行发布变化，进度上报直接校验当前原图回执。普通倍率的共享内存解码从 2481×3508 降为视口所需 1260×1782，双击放大请求 4961×7016，恢复适宽时正文区域和本轮放大前逐像素一致。197 用同一原 ZIP、起点和手势对照，两轮快滑最长应用收帧间隔 18.421／17.589→15.981／16.447 ms，普通拖动 21.192→14.685 ms，旧包重跑达 34.080 ms。三轮应用回调 P99 为 7.448–8.170 ms，列表节点更新中位由 3.749–4.206 降为 0.576–0.645 ms。送显间隔 P99 约 16.5–16.6→9.0–9.1 ms，暖缓存快滑及普通拖动仍各见一次 25.326、33.060 ms，追踪落在 RenderService 合成与显示提交。reader-kit 4693845 已从公共地址检出并通过 Koma 正常签名构建。197 已清理本轮测试导入与记录，恢复原书架分类、屏幕超时和休眠并释租，留已实测候选。 Koma 本地提交 d5088be7 已固定前述实测版本。旧追踪的暖缓存快滑 25.326 ms 和普通拖动 33.060 ms 都碰到合成帧内首次上传两张 1260×1782 的漫画图，RenderService 渲染分别为 13.400 和 11.431 ms。普通拖动另一次对照重现 33.105 ms，合成帧 15.873 ms。已试过软件解码后后台拷入 DMA 缓冲，配对两次采样未再出现对应纹理上传，适宽及原像素放大截图与已提交包一致，送显仍出现 33.220 和 33.230 ms。两段都读到 RenderService 连续两个刷新周期缓存同一笔已送出的绘制事务，之后才处理。由于送显尾部未改善，试验差异留证并退出工作区，197 回装上一轮实测包，清理本轮测试数据，恢复原书架、超时及休眠并释租。 离线重查 197 原 ZIP 六轮追踪。至少 20 ms 的六个送显间隔均在按下后 12.648–48.605 ms 开始。分析用的按下后 80 ms 分界内为 6/174，此后为 0/6491，后段最长 16.798 ms。六次中五次在按下前已跑在 120 Hz，有约 24.9 ms 的应用端 VSync 时间戳超前及 RenderService 暂存事务。33.22 ms 的例子中，同一绘制事务已经提交，RenderService 检查时事务时间戳比当次收到的时钟晚 951 ns，约 8.3 ms 后检查才取用。公开 OpenHarmony 参考实现支持按事务时间戳与额外调度条件递延。历史上的同机安装与可用源列表也各出现一次约 25 ms 的起滑间隔，样本和轨迹未证明同一内部成因。",
+      "remaining": "用户同意将 197 偶发的系统送显长间隔作为保留问题。公开 ArkUI List 接口没有查到能改这一段事务时序的设置。已有分页音量键帧率请求解决的是静置后刷新率降低，五次长间隔前已为 120 Hz。自定义渲染节点的 DVSync 接口适用于自绘抛滑，未验证为原生 List 的解决办法。后续有平台侧证据或适用接口时再处理。其他设备和系统版本尚未复测。",
       "relatedItems": [
         "LOCAL_MANGA_FEEDBACK_20261207",
         "CONTINUOUS_PERFORMANCE"
@@ -107,8 +107,14 @@
         ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-vsync-4665/cleanup-21-restore-original-shelf-and-power/run-metadata.json",
         ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-vsync-4665/pinned-build.log",
         ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/performance-summary.json",
-        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/cleanup-21-restore-original-shelf-and-power/run-metadata.json"
-      ]
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/cleanup-21-restore-original-shelf-and-power/run-metadata.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dma-verification-summary.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dma-tested-candidate.patch",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dma-11-restore-committed-package-and-open-history/run-metadata.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dma-19-restore-original-shelf-and-power/run-metadata.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dvsync-touch-timestamp-summary.json"
+      ],
+      "progressPhase": "needs_work"
     },
     {
       "id": "READER_PAPER_TEXTURE",
@@ -16746,6 +16752,28 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-local-zip-dvsync-touch-timing-197-20261208",
+      "at": "2026-12-08T01:20:00+08:00",
+      "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
+      "kind": "verification",
+      "title": "对齐 197 起滑送显长间隔与绘制事务时间戳",
+      "detail": "六轮现存追踪的长间隔全部集中在重新起滑，五次已运行在 120 Hz。DMA 排除漫画纹理上传后仍可重复观察事务在 RenderService 内按时序等待。本次只重查已有追踪和公开接口。",
+      "evidence": [
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dvsync-touch-timestamp-summary.json"
+      ]
+    },
+    {
+      "id": "koma-local-zip-dma-and-render-queue-197-20261208",
+      "at": "2026-12-08T01:06:13+08:00",
+      "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
+      "kind": "verification",
+      "title": "197 对照定位纹理上传和系统送显排队",
+      "detail": "Koma d5088be7 已提交。两次候选采样确认后台 DMA 交接去掉漫画纹理上传，送显尾部仍约 33 ms。按保存的原 ZIP 对照暂缓合入试验，197 回装已提交版本。",
+      "evidence": [
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-row-updates/dma-verification-summary.json"
+      ]
+    },
     {
       "id": "koma-local-zip-row-and-fit-197-20261208",
       "at": "2026-12-08T00:39:54+08:00",
