@@ -1,8 +1,9 @@
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
+import { MEMBERSHIP_DEBUG_BUILD } from './MembershipBuild'
 import { MembershipLaunchOffer, parseMembershipLaunchOffer } from './MembershipOffers'
 
-const OFFER_KEY = 'koma_membership_launch_offer'
+const OFFER_KEY = MEMBERSHIP_DEBUG_BUILD ? 'koma_membership_launch_offer_sandbox' : 'koma_membership_launch_offer'
 const FETCH_INTERVAL_SECONDS = 30 * 60
 
 interface RemoteConfigClient {

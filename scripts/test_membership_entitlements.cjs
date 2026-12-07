@@ -549,7 +549,8 @@ test('offer presentation only shows verified trial eligibility and a matching ac
   monthly.subscriptionInfo.periodCount = 12
   assert.equal(membershipOffer(monthly, undefined, 0).kind, 'yearly')
 
-  const lifetime = { id: 'lifetime', type: 1, localPrice: '¥119', originalMicroPrice: 119000000, currency: 'CNY' }
+  const lifetime = { id: 'lifetime', type: 1, localPrice: '¥119', microPrice: 119000000,
+    originalMicroPrice: 119000000, currency: 'CNY' }
   const startsAt = '2026-12-08T00:00:00+08:00'
   const endsAt = '2027-01-06T23:59:59+08:00'
   const config = { productId: lifetime.id, startsAt, endsAt, currency: 'CNY', priceFen: 7900, referenceMicroPrice: 119000000 }
@@ -568,6 +569,13 @@ test('offer presentation only shows verified trial eligibility and a matching ac
   assert.equal(lastSecond.deadline, '2027-02-28')
   assert.equal(lastSecond.price, '¥79')
   assert.equal(membershipOffer(lifetime, overnightCampaign, Date.parse(midnightCutoff)).price, '¥119')
+  const adjusted = { ...lifetime, microPrice: 79000000, originalMicroPrice: 79000000, localPrice: '¥79.00' }
+  const adjustedOffer = membershipOffer(adjusted, overnightCampaign, Date.parse(startsAt))
+  assert.equal(adjustedOffer.referencePrice, '¥119')
+  assert.equal(adjustedOffer.deadline, '2027-02-28')
+  const mismatched = { ...adjusted, microPrice: 89000000, originalMicroPrice: 119000000, localPrice: '¥89.00' }
+  assert.equal(membershipOffer(mismatched, overnightCampaign, Date.parse(startsAt)).price, '¥89.00')
+  assert.equal(membershipOffer(mismatched, overnightCampaign, Date.parse(startsAt)).deadline, '')
   const start = Date.parse(startsAt)
   assert.equal(membershipOffer(lifetime, campaign, start - 1).price, '¥119')
   assert.equal(membershipOffer({ ...lifetime, currency: 'EUR' }, campaign, start).price, '¥119')

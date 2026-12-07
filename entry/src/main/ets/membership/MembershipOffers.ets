@@ -7,6 +7,7 @@ export interface MembershipLaunchOffer {
   readonly endsAt: number
   readonly deadline: string
   readonly price: string
+  readonly microPrice: number
   readonly referenceMicroPrice: number
 }
 
@@ -20,6 +21,10 @@ interface LaunchOfferConfig {
 }
 
 const CHINA_OFFSET_MS = 8 * 60 * 60 * 1000
+
+function formatCnyMicroPrice(microPrice: number): string {
+  return '¥' + (microPrice / 1000000).toFixed(microPrice % 1000000 === 0 ? 0 : 2)
+}
 
 function parseChinaTime(value: string): number {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/.test(value)) return NaN
@@ -39,13 +44,15 @@ export function parseMembershipLaunchOffer(value: string): MembershipLaunchOffer
     const startsAt = parseChinaTime(config.startsAt)
     const endsAt = parseChinaTime(config.endsAt)
     if (!(startsAt < endsAt)) return undefined
+    const microPrice = config.priceFen * 10000
     return {
       productId: config.productId,
       startsAt,
       endsAt,
       // The cutoff is exclusive. At midnight the preceding day is the last day on sale.
       deadline: new Date(endsAt + CHINA_OFFSET_MS - 1).toISOString().slice(0, 10),
-      price: '¥' + (config.priceFen / 100).toFixed(config.priceFen % 100 === 0 ? 0 : 2),
+      price: formatCnyMicroPrice(microPrice),
+      microPrice,
       referenceMicroPrice: config.referenceMicroPrice,
     }
   } catch (_) {
@@ -91,11 +98,14 @@ function offerKind(product: iap.Product): MembershipOfferKind {
 
 function activeLaunch(product: iap.Product, offer: MembershipLaunchOffer | undefined,
   now: number): MembershipLaunchOffer | undefined {
-  // A temporary price adjustment still returns the regular price from queryProducts.
-  // Pair the scheduled price with its exact SKU, currency and Huawei reference price.
   if (offer === undefined || product.id !== offer.productId || product.type !== iap.ProductType.NONCONSUMABLE ||
-    product.currency !== 'CNY' || (product.originalMicroPrice || product.microPrice) !== offer.referenceMicroPrice ||
-    now < offer.startsAt || now >= offer.endsAt) return undefined
+    product.currency !== 'CNY' || now < offer.startsAt || now >= offer.endsAt) return undefined
+  // Huawei documents the regular price, but the sandbox also returned the adjusted price (CURRENT_STATUS #460).
+  // The catalogue must match the campaign, and any separate original price must agree with the configured reference.
+  const current = product.microPrice
+  const original = product.originalMicroPrice || current
+  if ((current !== offer.referenceMicroPrice && current !== offer.microPrice) ||
+    (original !== current && original !== offer.referenceMicroPrice)) return undefined
   return offer
 }
 
@@ -124,7 +134,7 @@ export function membershipOffer(product: iap.Product, launch: MembershipLaunchOf
     name: kind === 'other' ? product.name : AppStrings.get('membership_plan_' + kind),
     price: campaign?.price ?? price,
     period,
-    referencePrice: campaign === undefined ? '' : product.originalLocalPrice?.trim() || price,
+    referencePrice: campaign === undefined ? '' : formatCnyMicroPrice(campaign.referenceMicroPrice),
     deadline: campaign?.deadline ?? '',
     trialPrice,
     trialPeriod: trialPrice ? trialPeriod : '',

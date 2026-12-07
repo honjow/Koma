@@ -3034,7 +3034,6 @@
     {"name": "membership_unit_month", "value": "月"},
     {"name": "membership_unit_year", "value": "年"},
     {"name": "membership_launch_badge", "value": "首发优惠"},
-    {"name": "membership_after_offer", "value": "活动后价"},
     {"name": "membership_offer_ends", "value": "优惠截止至 %s"},
     {"name": "membership_single_purchase", "value": "一次购买，无自动续费"},
     {"name": "membership_renewal_line", "value": "%s / %s 自动续费"},

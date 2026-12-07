@@ -3034,7 +3034,6 @@
     {"name": "membership_unit_month", "value": "月"},
     {"name": "membership_unit_year", "value": "年"},
     {"name": "membership_launch_badge", "value": "首發優惠"},
-    {"name": "membership_after_offer", "value": "活動後價"},
     {"name": "membership_offer_ends", "value": "優惠截止至 %s"},
     {"name": "membership_single_purchase", "value": "一次購買，無自動續費"},
     {"name": "membership_renewal_line", "value": "%s / %s 自動續費"},

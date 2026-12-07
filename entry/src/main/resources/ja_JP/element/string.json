@@ -10538,7 +10538,6 @@
     {"name": "membership_unit_month", "value": "月"},
     {"name": "membership_unit_year", "value": "年"},
     {"name": "membership_launch_badge", "value": "発売記念価格"},
-    {"name": "membership_after_offer", "value": "終了後の価格"},
     {"name": "membership_offer_ends", "value": "特典は %s まで"},
     {"name": "membership_single_purchase", "value": "一括払い、自動更新なし"},
     {"name": "membership_renewal_line", "value": "%s / %s で自動更新"},

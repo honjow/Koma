@@ -32,11 +32,13 @@
 
 ## 终身会员首发活动
 
-华为内购的「临时价格调整」决定收银台实际扣款。商品查询在活动期间仍返回常规价。会员中心打开时，从华为远程配置读取首发价和截止日。活动商品、人民币币种、华为常规价和时间范围全部匹配才显示首发信息。首次读取失败、参数被移除或活动到期时显示 IAP 常规价。正式版使用华为 SDK 的 30 分钟缓存间隔，活动结束时页面按已读取的截止时间收起首发价。[华为商品查询](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-iap#product) · [读取远程配置](https://developer.huawei.com/consumer/cn/doc/app/remoteconfig-hos-arkts12-obtainconfig-0000002664883510/)
+华为内购的「临时价格调整」决定收银台实际扣款。华为文档记载商品查询返回常规价，237 的沙盒商品查询也实际返回过临时调整后的价格。打开会员中心时，从华为远程配置读取首发价、划线价和截止日。商品、人民币币种、活动时间及 IAP 返回价相符才显示活动信息。首次读取失败、参数被移除或活动到期时显示 IAP 返回的价格。正式版使用华为 SDK 的 30 分钟缓存间隔，活动结束时收起划线价及截止日。[华为商品查询](https://developer.huawei.com/consumer/cn/doc/harmonyOS-references/iap-iap/) · [读取远程配置](https://developer.huawei.com/consumer/cn/doc/app/remoteconfig-hos-arkts12-obtainconfig-0000002664883510/)
 
 首次接入在 Koma 项目开通「开发与服务 → 增长 → 远程配置」。商业构建在 `entry/src/main/resources/rawfile/membership/remote-config-client.json` 读取华为客户端 SDK 的 `productId`、`appId`、`clientId` 和 `apiKey`。这是 Git 忽略的本机配置，使用项目设置的对应 SDK 字段，勿填服务账号私钥或管理 API 密钥。GitHub 公开构建不会初始化远程配置。[华为 SDK 接入说明](https://developer.huawei.com/consumer/cn/doc/App/remoteconfig-hos-arkts12-integratesdk-0000002665043402/)
 
-在远程配置创建字符串参数 `koma_membership_launch_offer`。没有活动时用 `{}`。活动值填写以下字段，并在华为内购同步配置同一终身商品的价格、生效区间和销售地区。两项配置都提交后，后续活动调整无需重发 App。
+终身会员卡在活动价旁直接显示划线价，下一行显示优惠截止日。
+
+正式商业版读取字符串参数 `koma_membership_launch_offer`，调试包读取 `koma_membership_launch_offer_sandbox`，可以单独下发测试参数。没有活动时用 `{}`。活动值填写以下字段，并在华为内购同步配置同一终身商品的价格、生效区间和销售地区。两项配置都提交后，后续活动调整无需重发 App。
 
 | 字段 | 内容 |
 | --- | --- |

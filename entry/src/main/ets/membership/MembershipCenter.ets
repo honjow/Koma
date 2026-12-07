@@ -345,13 +345,11 @@ export struct MembershipCenter {
           .fontWeight(FontWeight.Bold)
           .margin({ right: ThemeConstants.SPACE_SM })
         if (offer.referencePrice) {
-          Text() {
-            Span(AppStrings.get('membership_after_offer') + ' ')
-            Span(offer.referencePrice).decoration({ type: TextDecorationType.LineThrough })
-          }
-          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .margin({ bottom: 3 })
+          Text(offer.referencePrice)
+            .decoration({ type: TextDecorationType.LineThrough })
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .margin({ bottom: 3 })
         } else if (offer.period) {
           Text('/ ' + (offer.kind === 'monthly' ? AppStrings.get('membership_unit_month') :
             offer.kind === 'yearly' ? AppStrings.get('membership_unit_year') : offer.period))

@@ -3034,7 +3034,6 @@
     {"name": "membership_unit_month", "value": "month"},
     {"name": "membership_unit_year", "value": "year"},
     {"name": "membership_launch_badge", "value": "Launch offer"},
-    {"name": "membership_after_offer", "value": "After offer"},
     {"name": "membership_offer_ends", "value": "Offer ends %s"},
     {"name": "membership_single_purchase", "value": "One-time payment, no auto-renewal"},
     {"name": "membership_renewal_line", "value": "Auto-renews at %s / %s"},

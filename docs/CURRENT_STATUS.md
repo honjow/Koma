@@ -122,10 +122,15 @@
       "reportedAt": null,
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户确认从华为远程配置读取首发价和截止日期，实际付款继续走华为内购，后续修改活动无需重新发版。",
-      "updatedAt": "2026-12-07T23:36:00+08:00",
-      "status": "华为内购已保存中国大陆首发调价，App 远程配置待开通",
-      "result": "华为终身会员商品的中国大陆价格计划已读回。首发价 ¥79，计划从 2026-12-08 起，2027-03-01 恢复常规价 ¥119。用户要求优惠覆盖到 2027-02-28，页面对午夜截止展示此前最后一个优惠日。商品仍为草稿。会员中心按商品、币种、常规价及时间核对独立活动配置，失败或到期显示华为常规价。",
-      "remaining": "华为远程配置开通要求首次设置项目级默认数据处理位置。活动参数尚未发布，商业客户端连接参数和线上读取待验证。配置字段见 docs/agent-guides/membership.md。"
+      "updatedAt": "2026-12-08T00:22:00+08:00",
+      "status": "237 已读到华为远程配置并核对沙盒活动价格",
+      "result": "华为终身会员商品在中国大陆的临时价格为 ¥79，2026-12-08 起生效，2027-03-01 恢复 ¥119，商品仍为草稿。用户授权设置默认数据处理位置为中国，远程配置已开通。调试包读取独立测试参数，本机 SDK 连接配置由 Git 忽略。237 的沙盒商品查询实际返回 ¥79，候选在活动价旁直接显示划线 ¥119，下方显示优惠截止至 2027-02-28，华为沙盒收银台也读到 ¥79.00。客户端按同一商品、币种、活动时段和 IAP 返回价核对活动信息，过期后收起活动装饰。",
+      "remaining": "本次验证到沙盒收银台的金额，未确认终身会员交易；正式商品及正式版活动参数仍待启用。配置字段见 docs/agent-guides/membership.md。",
+      "evidence": [
+        ".hvigor/outputs/koma-20261208-sandbox-price-copy/device237__VDE-AL00/unfolded/portrait-1320x2120/lifetime-checkout/select-lifetime/page.jpeg",
+        ".hvigor/outputs/koma-20261208-sandbox-cloud-offer/device237__VDE-AL00/unfolded/portrait-1320x2120/lifetime-checkout/select-lifetime/page.jpeg",
+        ".hvigor/outputs/koma-20261208-sandbox-cloud-offer/device237__VDE-AL00/unfolded/portrait-1320x2120/lifetime-checkout/sandbox-cashier/page.jpeg"
+      ]
     },
     {
       "id": "UI_COPY_TERMINAL_PERIODS",
