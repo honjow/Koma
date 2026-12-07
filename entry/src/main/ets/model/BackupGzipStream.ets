@@ -108,16 +108,21 @@ export async function compressBackupGzip(text: string | BackupJsonStringChunks):
   let uncompressed = 0
   let compressed = 0
   try {
-    for (let start = 0; start < text.length;) {
-      let end = Math.min(start + BLOCK_BYTES / 4, text.length)
-      const boundary = text.charCodeAt(end - 1)
-      if (end < text.length && boundary >= 0xd800 && boundary <= 0xdbff) end -= 1
-      const encoded = buffer.from(text.slice(start, end), 'utf-8')
-      const input = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.length)
-      uncompressed += input.byteLength
-      if (uncompressed > MAX_BACKUP_GZIP_BYTES) throw new Error('backup_invalid_content_size')
-      start = end
-      const last = start === text.length
+    let start = 0
+    while (true) {
+      // HarmonyOS deflate expects FINISH in a separate call after all input has been supplied.
+      const finishing = start === text.length
+      let input = new ArrayBuffer(0)
+      if (!finishing) {
+        let end = Math.min(start + BLOCK_BYTES / 4, text.length)
+        const boundary = text.charCodeAt(end - 1)
+        if (end < text.length && boundary >= 0xd800 && boundary <= 0xdbff) end -= 1
+        const encoded = buffer.from(text.slice(start, end), 'utf-8')
+        input = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.length)
+        uncompressed += input.byteLength
+        if (uncompressed > MAX_BACKUP_GZIP_BYTES) throw new Error('backup_invalid_content_size')
+        start = end
+      }
       let consumed = 0
       do {
         const current = consumed === 0 ? input : input.slice(consumed)
@@ -125,7 +130,7 @@ export async function compressBackupGzip(text: string | BackupJsonStringChunks):
         stream.availableIn = current.byteLength
         stream.nextOut = output
         stream.availableOut = output.byteLength
-        const status = await zip.deflate(stream, last ? zlib.CompressFlushMode.FINISH : zlib.CompressFlushMode.NO_FLUSH)
+        const status = await zip.deflate(stream, finishing ? zlib.CompressFlushMode.FINISH : zlib.CompressFlushMode.NO_FLUSH)
         const state = await zip.getZStream()
         const count = output.byteLength - (state.availableOut ?? output.byteLength)
         const used = current.byteLength - (state.availableIn ?? current.byteLength)
@@ -136,19 +141,21 @@ export async function compressBackupGzip(text: string | BackupJsonStringChunks):
           compressed += count
         }
         if (status === zlib.ReturnStatus.STREAM_END) {
-          if (!last || consumed !== input.byteLength) throw new Error('backup_compress_failed')
+          if (!finishing) throw new Error('backup_compress_failed')
           const result = new Uint8Array(compressed)
           let offset = 0
           for (const packet of packets) {
             result.set(packet, offset)
             offset += packet.byteLength
           }
+          if (compressed < 18 || new DataView(result.buffer).getUint32(compressed - 4, true) !== uncompressed) {
+            throw new Error('backup_compress_failed')
+          }
           return result.buffer as ArrayBuffer
         }
         if (status !== zlib.ReturnStatus.OK || (count === 0 && used === 0)) throw new Error('backup_compress_failed')
-      } while (consumed < input.byteLength || last)
+      } while (consumed < input.byteLength || finishing)
     }
-    throw new Error('backup_compress_failed')
   } finally {
     await zip.deflateEnd(stream)
   }

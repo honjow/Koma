@@ -122,7 +122,8 @@
       "backup.automatic.lastRunAt",
       "backup.automatic.lastFailureCode",
       "backup.automatic.directoryOwnedModes",
-      "backup.automatic.directoryUri"
+      "backup.automatic.directoryUri",
+      "backup.automatic.cloudEnabled"
     ],
     "sourceRuntime/SourceIndexService.ets": [
       "source_index.metadata_cache.v1"

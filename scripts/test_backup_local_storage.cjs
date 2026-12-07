@@ -106,6 +106,28 @@ const zlibKit = { zlib: {
 const backupGzip = evaluate('BackupGzipStream', name => ({
  '@kit.ArkTS': arkTS, '@kit.BasicServicesKit': zlibKit, './BackupDocumentJson': backupDoc,
 })[name])
+
+test('streaming gzip sends the last input before finishing and verifies the gzip size', async () => {
+ let discardFirstChunk = false
+ const stream = evaluate('BackupGzipStream', name => ({
+  '@kit.ArkTS': arkTS,
+  '@kit.BasicServicesKit': { zlib: { ...zlibKit.zlib, createZipSync() {
+   const zip = zlibKit.zlib.createZipSync()
+   let first = true
+   return { ...zip, async deflate(input, flush) {
+    // The device emitted a successful empty gzip when the first input was supplied with FINISH.
+    const discard = first && (flush === zlibKit.zlib.CompressFlushMode.FINISH || discardFirstChunk)
+    first = false
+    return zip.deflate(discard ? { ...input, availableIn: 0 } : input, flush)
+   } }
+  } } },
+ })[name])
+ const body = new backupDoc.BackupJsonStringChunks(['{"readingProgress":"第37页"}'])
+ assert.equal(gunzipSync(Buffer.from(await stream.compressBackupGzip(body))).toString(), body.slice(0, body.length))
+ discardFirstChunk = true
+ await assert.rejects(stream.compressBackupGzip(body), /backup_compress_failed/)
+})
+
 const format = evaluate('BackupFileFormat', name => ({
  '@kit.ArkTS': arkTS, '@kit.CoreFileKit': { fileIo: fileIoBytes },
  '@kit.BasicServicesKit': zlibKit, './BackupDocumentJson': backupDoc, './BackupGzipStream': backupGzip,
@@ -1067,8 +1089,21 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  const passphrase = 'backup fixture passphrase'
  let configuredPassphrase
  let secureStoreUnavailable = false
+ let cloudCopyUnavailable = false
+ let proExpiresAt = 0
+ const externalBackups = []
  const fileIo = { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'), access: async p => fs.existsSync(p),
-  readText: p => fs.promises.readFile(p, 'utf8'), mkdir: async (p, recursive) => fs.promises.mkdir(p, { recursive }), listFile: p => fs.promises.readdir(p), unlink: p => fs.promises.unlink(p) }
+  readText: p => fs.promises.readFile(p, 'utf8'), mkdir: async (p, recursive) => fs.promises.mkdir(p, { recursive }), listFile: p => fs.promises.readdir(p), unlink: p => fs.promises.unlink(p),
+  rename: fs.promises.rename, stat: fs.promises.stat,
+  async copyFile(source, target) {
+   await fs.promises.copyFile(source, target)
+   if (cloudCopyUnavailable) throw Error('cloud mount stopped during the copy')
+  } }
+ const cloud = path.join(root, 'cloud'); fs.mkdirSync(cloud)
+ const cloudStorage = evaluate('BackupCloudStorage', name => ({
+  '@kit.ArkTS': arkTS, '@kit.CoreFileKit': { fileIo }, './BackupFileFormat': format,
+  '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception() {} } },
+ })[name])
  const deps = {
   '@kit.AbilityKit': { appManager: { getRunningProcessInformation: async () => [], ProcessState: {} } },
   '@kit.CoreFileKit': { fileIo }, './ComicPersonalization': { exportComicCovers: async () => [] },
@@ -1082,7 +1117,16 @@ test('background app-managed backup writes an encrypted file and fails closed wh
   },
   './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => pub, hasKomaPublicContentStorage: () => true }, './BackupLocalStorage': load(),
   '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' }, './AutomationStateEpoch': { automationEpoch: () => ({ restoring: false, generation: 1 }), currentAutomationEpoch: () => true },
-  './BackupAutomaticDirectory': { writeAutomaticBackupToDirectory: async () => { throw new Error('unexpected external destination') } },
+  './BackupAutomaticDirectory': { async writeAutomaticBackupToDirectory(uri, payload) {
+   assert.equal(uri, 'fixture-local-folder')
+   const destination = path.join(root, 'external-' + externalBackups.length + '.komabk')
+   await format.publishBackupFile(destination, payload)
+   externalBackups.push(destination)
+   return destination
+  } },
+  './BackupCloudStorage': cloudStorage,
+  '../membership/MembershipService': { MembershipService: { backgroundProExpiry: async () => proExpiresAt } },
+  '../membership/MembershipAccess': evaluate('../membership/MembershipAccess', () => ({})),
   './BackupFileFormat': format, './BackupIndexedFile': indexed,
   './BackupAutomaticEncryption': { async readAutomaticBackupPassphrase() {
    if (secureStoreUnavailable) throw new Error('backup_auto_passphrase_unavailable')
@@ -1118,6 +1162,41 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  secureStoreUnavailable = true
  await assert.rejects(exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false), /backup_auto_passphrase_unavailable/)
  assert.deepEqual(fs.readdirSync(path.join(pub, 'backups')), names)
+
+ secureStoreUnavailable = false
+ const configPath = path.join(priv, 'config.json')
+ const config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
+ config.backup.directoryUri = 'fixture-local-folder'
+ config.backup.cloudEnabled = true
+ fs.writeFileSync(configPath, JSON.stringify(config))
+ const context = { filesDir: priv, cloudFileDir: cloud }
+ await exports.executeBackgroundMaintenance(context, 7102, {}, () => false)
+ const [record] = await cloudStorage.listCloudBackups(context)
+ assert.equal(record.encrypted, true)
+ assert.equal(record.uploaded, false)
+ const cloudPath = cloudStorage.cloudBackupPath(context, record.fileName)
+ assert.equal(externalBackups.length, 1)
+ assert.deepEqual(fs.readFileSync(cloudPath), fs.readFileSync(externalBackups[0]))
+ const cloudPreview = await indexed.readIndexedBackupPreview(await indexed.readIndexedBackupReference(cloudPath), passphrase)
+ assert.equal((await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(cloudPreview.reference))).readingProgress,
+  progress)
+
+ fs.unlinkSync(path.join(priv, 'result.json'))
+ cloudCopyUnavailable = true
+ await exports.executeBackgroundMaintenance(context, 7102, {}, () => false)
+ const outcome = JSON.parse(fs.readFileSync(path.join(priv, 'result.json'), 'utf8'))
+ assert.equal(outcome.failureCode, 'backup_auto_cloud_copy_failed')
+ assert.ok(outcome.lastRunAt > 0)
+ assert.deepEqual(fs.readdirSync(path.dirname(cloudPath)), [record.fileName])
+ assert.equal(externalBackups.length, 2)
+
+ fs.unlinkSync(path.join(priv, 'result.json'))
+ proExpiresAt = Date.now() - 10
+ cloudCopyUnavailable = false
+ await exports.executeBackgroundMaintenance(context, 7102, {}, () => false)
+ assert.equal(externalBackups.length, 3, 'expired entitlement must still write the ordinary local backup')
+ assert.deepEqual(await cloudStorage.listCloudBackups(context), [record], 'old cloud backup remains available')
+ assert.equal(JSON.parse(fs.readFileSync(path.join(priv, 'result.json'), 'utf8')).failureCode, '')
 })
 
 test('automatic encryption configuration rotates one local Asset and distinguishes missing data from access failure', async () => {

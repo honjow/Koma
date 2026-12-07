@@ -39,6 +39,7 @@ const COMPARISON: ComparisonRow[] = [
   { name: 'membership_table_updates', free: 'membership_table_manual', member: 'membership_benefit_auto_update' },
   { name: 'settings_continuation_enabled_title', free: 'membership_table_local_reading', member: 'membership_table_nearby' },
   { name: 'settings_row_reader_smart_key_title', free: 'membership_table_unavailable', member: 'membership_table_supported_devices' },
+  { name: 'backup_auto_cloud_title', free: 'membership_table_unavailable', member: 'backup_cloud_destination' },
 ]
 
 @ComponentV2

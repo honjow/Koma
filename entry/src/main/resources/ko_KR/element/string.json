@@ -6156,6 +6156,18 @@
       "name": "backup_auto_run_failed_message",
       "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요."
     },
+    { "name": "backup_auto_cloud_title", "value": "Huawei 클라우드 자동 백업" },
+    { "name": "backup_auto_cloud_detail", "value": "Huawei 클라우드에 백업 사본을 추가로 저장합니다" },
+    { "name": "backup_auto_cloud_paused", "value": "클라우드 백업이 일시 중단되었습니다. Koma Pro를 갱신하면 업로드가 다시 시작됩니다" },
+    { "name": "backup_auto_local_saved_cloud_and_external_failed", "value": "앱 내 백업을 저장했습니다. 외부 폴더와 Huawei 클라우드에 복사하지 못했습니다" },
+    { "name": "backup_cloud_destination", "value": "Huawei 클라우드" },
+    { "name": "backup_cloud_heading", "value": "Huawei 클라우드 백업" },
+    { "name": "backup_cloud_waiting_upload", "value": "시스템 업로드 대기 중" },
+    { "name": "backup_cloud_unavailable", "value": "클라우드 백업을 불러올 수 없습니다" },
+    { "name": "backup_cloud_empty", "value": "아직 클라우드 백업이 없습니다" },
+    { "name": "backup_cloud_refresh", "value": "새로고침" },
+    { "name": "backup_cloud_read_failed", "value": "클라우드 백업을 읽을 수 없습니다. 네트워크와 Huawei 클라우드를 확인한 후 다시 시도하세요" },
+    { "name": "backup_auto_local_saved_cloud_failed", "value": "로컬 백업을 저장했습니다. Huawei 클라우드에 복사하지 못했습니다" },
     {
       "name": "backup_auto_local_saved_external_failed",
       "value": "локalis 백업이 저장되었습니다, 외부 폴더는 쓰기 불가능합니다. 다시 선택해주세요."

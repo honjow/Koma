@@ -228,7 +228,9 @@ async function verifyRoundTrip() {
       return {
         getAll: async () => values,
         has: async key => Object.hasOwn(values, key),
+        hasSync: key => Object.hasOwn(values, key),
         get: async (key, fallback) => values[key] ?? fallback,
+        getSync: (key, fallback) => values[key] ?? fallback,
         put: async (key, value) => { mutations += 1; values[key] = value },
         delete: async key => { mutations += 1; delete values[key] },
         flush: async () => {},
@@ -662,10 +664,22 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       ok: false, reasonCode: 'metadata_missing', registry: { list: () => [] },
     }) } },
   })
+  let proActive = true
+  const backupCopies = []
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     ...ports,
     './BackupDocumentJson': backupDocumentJson,
     './BackupIndexedFile': evaluate(read('model/BackupIndexedFile.ets'), {}),
+    './BackupAutomaticEncryption': { readAutomaticBackupPassphrase: async () => undefined },
+    './BackupAutomaticDirectory': { async writeAutomaticBackupToDirectory(uri, bytes) { backupCopies.push([uri, bytes]) } },
+    './BackupCloudStorage': {
+      LEGACY_BACKUP_CLOUD_DIRECTORY: 'koma:cloud-backups',
+      async publishCloudBackup(_context, path, _date, _encrypted, _retention, allowed) {
+        if (allowed()) backupCopies.push(['cloud', path])
+      },
+    },
+    '../membership/MembershipService': { appMembership: { hasProAccess: () => proActive } },
+    './BackupLocalStorage': { ensureLocalBackupDirectory: async () => {}, automaticLocalBackupFileName: () => 'fixture.komabk' },
     './BackupRestoreAttachments': evaluate(read('model/BackupRestoreAttachments.ets'), {}),
     './BackupExportWorker': snapshotWorker,
     './KomaContentStorage': { ...ports['./KomaContentStorage'], komaContentStorageBase: ctx => ctx.filesDir },
@@ -678,6 +692,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './BackupPreviewAnalysis': backupPreviewAnalysis,
     './ApplicationSettingsBackup': { ...applicationSettings, reloadApplicationSettingsRuntime: async () => {} },
     './BackupRestoreActivity': { BackupRestoreActivity: {
+      isRestoring: () => restoreActive,
       runWrite: action => action(), beginRestoreWhenIdle: async current => {
         if (current && !current()) return false
         restoreActive = true; setRestoring(true); return true
@@ -804,6 +819,30 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert(!Object.hasOwn(JSON.parse(await service.exportBackgroundTemplate()), 'applicationSettings'))
   service.loadContentPreferences = async () => content
   assert.deepEqual(JSON.parse(await service.exportBackgroundTemplate()).applicationSettings, document.applicationSettings)
+
+  const automaticStore = 'koma_backup_automatic_v1'
+  stores.set(automaticStore, { 'backup.automatic.directoryUri': 'koma:cloud-backups' })
+  const migrated = await service.loadAutomaticPreferences()
+  assert.equal(migrated.directoryUri, '')
+  assert.equal(migrated.cloudEnabled, true)
+  await service.saveAutomaticPreferences({ directoryUri: 'fixture-local-folder' })
+  assert.equal((await service.loadAutomaticPreferences()).cloudEnabled, true)
+  const backupBytes = new ArrayBuffer(1)
+  service.encodePlainBackup = async () => ({ bytes: backupBytes, preview: { encrypted: false } })
+  service.writeLocalBackup = async fileName => ({ fileName })
+  service.localBackupPath = fileName => fileName
+  service.pruneLocalBackups = async () => 0
+  assert.equal((await service.runAutomaticLocalBackupWithPreferences(1)).ran, true)
+  assert.deepEqual(backupCopies.splice(0), [['fixture-local-folder', backupBytes], ['cloud', 'fixture.komabk']])
+  proActive = false
+  assert.equal((await service.runAutomaticLocalBackupWithPreferences(2)).ran, true)
+  assert.deepEqual(backupCopies, [['fixture-local-folder', backupBytes]])
+  assert.equal((await service.loadAutomaticPreferences()).cloudEnabled, true)
+  await assert.rejects(service.saveAutomaticPreferences({ cloudEnabled: true }), /membership_pro_required/)
+  await service.saveAutomaticPreferences({ cloudEnabled: false })
+  const afterOptOut = await service.loadAutomaticPreferences()
+  assert.equal(afterOptOut.cloudEnabled, false)
+  assert.equal(afterOptOut.directoryUri, 'fixture-local-folder')
 
   const automaticPreferences = { enabled: true, lastRunAt: 0, intervalHours: 24 }
   let readerOpen = false

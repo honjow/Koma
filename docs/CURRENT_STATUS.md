@@ -86,6 +86,41 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "number": 458,
+      "title": "华为云空间定时备份与按日期恢复",
+      "kind": "external",
+      "progressPhase": "needs_work",
+      "priority": "用户需求",
+      "owner": "Koma",
+      "reportedAt": null,
+      "reportedDate": "2026-12-07",
+      "reportedAtSource": "用户要求先验证正式包的文件协同，确认可用后接入自动备份并验证加密备份跨设备恢复。",
+      "registeredAt": "2026-12-07T09:29:36+08:00",
+      "updatedAt": "2026-12-07T12:11:10+08:00",
+      "status": "云备份改为独立会员权益，201 商业版已验证非会员入口",
+      "result": "自动备份到华为云改为独立开关，保留原备份目录，商业版的会员校验覆盖前台和计划任务。主机回归确认本地自选目录与云端能同时收到同一份备份，会员过期后本地仍备份，云端已有档仍可读。201 用开发签名商业包从搜索进入自动备份，非会员点击云开关提示开通会员且保持关闭，本地目录保留应用内与选择目录两项。此前 201 已用开发签名验证系统自动上传、清本机缓存、按日期选择和完整读回合成加密档，修复 gzip 流式收尾写出空数据段并以 288188 字节合成正文复测。197 未参与同步测试。",
+      "remaining": "201 未向现有书库写入测试数据，此前合成档已删除并读回设备端不存在。103 仍停在系统初始化的 HarmonyOS 软件许可及服务协议页，换机或重装后的实际书库写入未验。商业版有效会员真机上传及系统触发定时任务尚未验证。正式签名候选此前已核对文件协同声明和签名，正式分发包的运行验证独立保留。",
+      "evidence": [
+        ".hvigor/outputs/koma-pro-cloud-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-vip/nonmember-lock/vip-response.png",
+        ".hvigor/outputs/koma-pro-cloud-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-vip/nonmember-lock/local-directory-menu.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/inspect-settings/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/cloud-only/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/final-app-route/decrypted-restore-preview.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/create-compare/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/repaired-cloud-roundtrip/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/finish-repaired/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device103__MLR-AL00/not-applicable/portrait-1600x2560/encrypted-backup/read-on-103/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device197__ALN-AL80/not-applicable/portrait-1260x2720/cloud-file-probe/start-and-read/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device197__ALN-AL80/not-applicable/portrait-1260x2720/cloud-file-probe/finish/run-metadata.json",
+        "build/outputs/release/Koma-release-signed.app",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/sender-readback/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/delete-and-readback/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/market-install/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device103__MLR-AL00/not-applicable/portrait-1600x2560/pair-file-test/check-system-guide/run-metadata.json"
+      ]
+    },
+    {
       "id": "LOCAL_ARCHIVE_IMPORT_STORAGE_RECLAIM",
       "number": 457,
       "title": "本地归档移出书架后释放导入副本",
@@ -16578,6 +16613,57 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "koma-pro-cloud-backup-independent-option-20261207",
+      "at": "2026-12-07T12:11:10+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "verification",
+      "title": "云备份与本地目录分开，201 商业版核对非会员提示",
+      "detail": "商业测试包的独立云备份开关显示 VIP，点击后提示开通会员且仍关闭。目录菜单仍提供应用内备份和选择目录。普通开发包和商业开发包构建成功，主机回归从同一份已保存备份生成云端副本，模拟到期后仍能继续本地计划并列出已有云快照。",
+      "evidence": [
+        ".hvigor/outputs/koma-pro-cloud-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-vip/nonmember-lock/vip-response.png",
+        ".hvigor/outputs/koma-pro-cloud-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-vip/nonmember-lock/local-directory-menu.json"
+      ]
+    },
+    {
+      "id": "koma-cloud-backup-encrypted-retrieval-201-20261207",
+      "at": "2026-12-07T11:49:52+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "verification",
+      "title": "201 验证加密档系统上传、按日期取回及完整正文读取",
+      "detail": "正常备份页按日期打开仅云端的文件并完成口令解锁。在后续正文验证中，旧 gzip 写入在备份还在本地时已产生大小为 0 的数据段。修正版清本机缓存后重新读取，起始文件状态为 2，正文 288188 字节解压解密通过，合成书库和阅读进度一致。",
+      "evidence": [
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/cloud-only/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/final-app-route/decrypted-restore-preview.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/encrypted-backup/repaired-cloud-roundtrip/run-metadata.json"
+      ]
+    },
+    {
+      "id": "koma-cloud-file-201-upload-and-market-source-20261207",
+      "at": "2026-12-07T10:06:49+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "verification",
+      "title": "201 开发包上传通过并核实正式分发门槛",
+      "detail": "201 的新测试文件状态达到 3 且内容校验相同。删除后设备端找不到。正式签名通过本机验签，201 通过 HDC 安装时收到 9568322。103 被本机的系统软件许可及服务协议页阻断，未代为同意。",
+      "evidence": [
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/sender-readback/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/delete-and-readback/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device201__LMR-AL00/not-applicable/portrait-1276x2848/pair-file-test/market-install/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device103__MLR-AL00/not-applicable/portrait-1600x2560/pair-file-test/check-system-guide/run-metadata.json"
+      ]
+    },
+    {
+      "id": "koma-cloud-file-197-scope-correction-20261207",
+      "at": "2026-12-07T09:53:40+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "correction",
+      "title": "197 停止云验证，读回一次测试文件实际上传",
+      "detail": "将常规真机授权误用于云目录写入。初次调用返回云状态未就绪，随后系统自动上传了 43 字节固定文本。已删本机测试文件、恢复普通包和原锁屏状态并释租。云端删除回执未核。独立设备规则明确 197 常规验收不覆盖同步接口、开关和云目录写入。",
+      "evidence": [
+        ".hvigor/outputs/koma-file-collaboration/device197__ALN-AL80/not-applicable/portrait-1260x2720/cloud-file-probe/start-and-read/run-metadata.json",
+        ".hvigor/outputs/koma-file-collaboration/device197__ALN-AL80/not-applicable/portrait-1260x2720/cloud-file-probe/finish/run-metadata.json"
+      ]
+    },
+    {
       "id": "koma-archive-storage-reclaim-197-verified",
       "at": "2026-12-07T09:38:39+08:00",
       "itemId": "LOCAL_ARCHIVE_IMPORT_STORAGE_RECLAIM",
@@ -16598,6 +16684,14 @@
       "kind": "implementation",
       "title": "移除后回收受管理的导入文件",
       "detail": "原移除链路只删除书库行与普通下载。回收以实际持久化引用为准，保留仍引用的归档和用户原文件。"
+    },
+    {
+      "id": "koma-cloud-backup-release-profile-20261207",
+      "at": "2026-12-07T09:29:36+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "investigation",
+      "title": "核对正式签名包和文件协同 API",
+      "detail": "正式签名的 1.7.5（36）包只声明结构化云同步。SDK FileSync 的 start 接口未标注 ACL 权限。197 读回系统版本与已安装 Koma 版本，未执行生产云写入。"
     },
     {
       "id": "huawei-membership-login-dialog-verified",

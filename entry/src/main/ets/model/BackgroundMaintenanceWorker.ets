@@ -27,6 +27,7 @@ import { writeIndexedBackup } from './BackupIndexedFile'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
 import { automaticLocalBackupFileName, migrateLocalBackups, pruneLocalBackupHistory } from './BackupLocalStorage'
+import { LEGACY_BACKUP_CLOUD_DIRECTORY, publishCloudBackup } from './BackupCloudStorage'
 import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsServerRecord } from './RemoteServerStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -120,22 +121,44 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt, passphrase)
       if (stopped() || await foregroundKomaIsRunning()) return
       if (await readAutomaticBackupPassphrase() !== passphrase) throw new Error('backup_auto_passphrase_changed')
-      if (config.backup.directoryUri) {
-        await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)
+      const legacyCloud = config.backup.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
+      let warningCode = ''
+      let localPath: string
+      if (config.backup.directoryUri && !legacyCloud) {
+        localPath = await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)
       } else {
         if (contentBase === context.filesDir && hasKomaPublicContentStorage(context)) {
           throw new Error('backup_public_storage_unavailable')
         }
         const directory = await migrateLocalBackups(context.filesDir, contentBase)
         if (!await fs.access(directory)) await fs.mkdir(directory)
-        await publishBackupFile(`${directory}/${automaticLocalBackupFileName(passphrase !== undefined, exportedAt)}`, payload)
+        localPath = `${directory}/${automaticLocalBackupFileName(passphrase !== undefined, exportedAt)}`
+        await publishBackupFile(localPath, payload)
         try {
           await pruneLocalBackupHistory(directory, config.backup.retentionCount)
         } catch (error) {
           DiagnosticLogger.exception('maintenance', 'background_backup_retention_failed', error as Error)
         }
       }
-      const result: BackgroundBackupResult = { at: Date.now(), lastRunAt: Date.now(), failureCode: '' }
+      if ((config.backup.cloudEnabled ?? legacyCloud) && !stopped()) {
+        try {
+          const expiresAt = await MembershipService.backgroundProExpiry()
+          const canPublish = (): boolean => {
+            if (stopped() || !isActivePro(true, expiresAt)) return false
+            const current = readConfiguration(context)?.backup
+            return current?.enabled === true && current.backgroundEnabled === true &&
+              (current.cloudEnabled ?? current.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY)
+          }
+          if (canPublish()) {
+            await publishCloudBackup(context, localPath, exportedAt, passphrase !== undefined,
+              config.backup.retentionCount, canPublish)
+          }
+        } catch (error) {
+          warningCode = 'backup_auto_cloud_copy_failed'
+          DiagnosticLogger.exception('maintenance', 'background_backup_cloud_copy_failed', error as Error)
+        }
+      }
+      const result: BackgroundBackupResult = { at: Date.now(), lastRunAt: Date.now(), failureCode: warningCode }
       writeAppTextFile(resultPath, JSON.stringify(result))
     } catch (error) {
       const reason = (error as Error).message

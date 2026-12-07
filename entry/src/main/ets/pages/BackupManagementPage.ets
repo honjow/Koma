@@ -2,6 +2,8 @@ import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { selectAutomaticBackupDirectory, AutomaticBackupDirectorySelection } from '../model/BackupAutomaticDirectory'
+import { BackupCloudRecord, listCloudBackups } from '../model/BackupCloudStorage'
+import { appMembership, MembershipService } from '../membership/MembershipService'
 import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { Binding, CustomContentDialogV2, LengthMetrics, LoadingDialogV2, UIUtils } from '@kit.ArkUI'
@@ -79,7 +81,7 @@ interface BackupSaveDraft {
 
 type BackupPreferenceLoadState = 'loading' | 'ready' | 'failed'
 const BACKUP_DISCLOSURE_DURATION_MS: number = 200
-const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-files', 'backup-automatic', 'backup-content', 'backup-details']
+const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-files', 'backup-cloud', 'backup-automatic', 'backup-content', 'backup-details']
 
 @ComponentV2
 export struct BackupManagementPage {
@@ -127,6 +129,10 @@ export struct BackupManagementPage {
   @Local private contentPreferencesSaving: boolean = false
   private contentPreferencesEpoch: number = 0
   @Local private editingLocalBackupFileName: string = ''
+  @Local private membership: MembershipService = appMembership
+  @Local private cloudBackups: BackupCloudRecord[] = []
+  @Local private cloudBackupListState: BackupPreferenceLoadState = 'loading'
+  private cloudBackupListEpoch: number = 0
   @Local private editingLocalBackupName: string = ''
   @Local private exportPassphrase: string = ''
   @Local private exportPassphraseConfirm: string = ''
@@ -140,6 +146,7 @@ export struct BackupManagementPage {
   @Monitor('refreshRevision')
   private onRefreshRevision(): void {
     this.loadLocalBackups()
+    this.loadCloudBackups()
     if (!this.automaticPreferencesSaving) this.loadAutomaticPreferences()
     this.loadContentPreferences()
   }
@@ -150,6 +157,19 @@ export struct BackupManagementPage {
 
   private loadLocalBackups(): void {
     void this.backupService().refreshLocalBackupList()
+  }
+
+  private loadCloudBackups(): void {
+    const epoch = ++this.cloudBackupListEpoch
+    this.cloudBackupListState = 'loading'
+    void listCloudBackups(this.context()).then((records: BackupCloudRecord[]): void => {
+      if (!this.active || epoch !== this.cloudBackupListEpoch) return
+      this.cloudBackups = records
+      this.cloudBackupListState = 'ready'
+    }).catch((error: Error): void => {
+      DiagnosticLogger.exception('backup_management_page', 'cloud_backup_list_failed', error)
+      if (this.active && epoch === this.cloudBackupListEpoch) this.cloudBackupListState = 'failed'
+    })
   }
 
   private lastLocalBackupFileName(): string | undefined {
@@ -286,7 +306,11 @@ export struct BackupManagementPage {
         })
         this.showToast(t('backup_auto_saved_toast'))
       })
-      .catch((_error: Error) => {
+      .catch((error: Error) => {
+        if (error.message === 'membership_pro_required') {
+          this.showToast(t('membership_pro_required'))
+          return
+        }
         DiagnosticLogger.error('backup_management_page', 'auto_preferences_save_failed', '[BackupManagement] step=auto_preferences_save_failed code=backup_auto_preferences_failed')
         if (epoch === this.automaticPreferencesEpoch) {
           this.automaticPreferencesState = 'loading'
@@ -376,11 +400,10 @@ export struct BackupManagementPage {
       .then((result: BackupAutomaticRunResult) => {
         this.loadAutomaticPreferences()
         this.loadLocalBackups()
+        if (result.preferences.cloudEnabled === true && this.membership.hasProAccess()) this.loadCloudBackups()
         if (result.ran) {
-          if (result.warningCode === 'backup_auto_external_copy_failed') {
-            this.showToast(t('backup_auto_local_saved_external_failed'))
-          } else if (result.warningCode !== undefined) {
-            this.showToast(t('backup_auto_local_saved_followup_failed'))
+          if (result.warningCode !== undefined) {
+            this.showToast(backupAutomaticLastFailureText(result.preferences))
           } else {
             this.showToast(t('backup_local_saved_toast'))
           }
@@ -722,9 +745,13 @@ export struct BackupManagementPage {
 
   private backupDate(preview: BackupLocalFilePreview): string {
     if (preview.exportedAt <= 0) return preview.exportedAtText
+    return this.backupDateAt(preview.exportedAt)
+  }
+
+  private backupDateAt(exportedAt: number): string {
     return new Intl.DateTimeFormat(this.languageState.effectiveLocale, {
       year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).format(new Date(preview.exportedAt))
+    }).format(new Date(exportedAt))
   }
 
   private backupRecordTitle(record: BackupLocalFileRecord): string {
@@ -732,14 +759,20 @@ export struct BackupManagementPage {
   }
 
   private selectLocalBackup(record: BackupLocalFileRecord): void {
+    this.selectBackupForRestore(() => this.backupService().selectLocalBackup(record.fileName),
+      this.isGeneratedBackupName(record) ? '' : record.displayName, false)
+  }
+
+  private selectBackupForRestore(read: () => Promise<BackupImportSelectionPreview>, displayName: string, cloud: boolean): void {
     if (this.busy) return
     this.busy = true
-    void this.withBackupLoading($r('app.string.backup_reading_file'), () => this.backupService().selectLocalBackup(record.fileName))
+    void this.withBackupLoading($r('app.string.backup_reading_file'), read)
       .then((selection: BackupImportSelectionPreview) => {
-        if (this.active) this.openRestorePreview(selection, this.isGeneratedBackupName(record) ? '' : record.displayName)
+        if (this.active) this.openRestorePreview(selection, displayName)
       })
       .catch((error: Error) => {
-        this.showBackupFailure('backup_dialog_preview_failed_title', 'backup_preview_failed_message', 'local_preview_failed', error)
+        this.showBackupFailure('backup_dialog_preview_failed_title', cloud ? 'backup_cloud_read_failed' : 'backup_preview_failed_message',
+          cloud ? 'cloud_preview_failed' : 'local_preview_failed', error)
       })
       .finally(() => { this.busy = false })
   }
@@ -1242,6 +1275,22 @@ export struct BackupManagementPage {
   }
 
   @Builder
+  private AutomaticCloudBackupRow(locked: boolean) {
+    ConciseListRow({ title: t('backup_auto_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
+      subtitle: t(locked && this.autoPreferences.cloudEnabled === true ? 'backup_auto_cloud_paused' : 'backup_auto_cloud_detail'),
+      showVipBadge: locked, showChevron: false, hasSwitch: true,
+      checked: !locked && this.autoPreferences.cloudEnabled === true,
+      switchReadOnly: locked, isEnabled: locked || !this.automaticPreferencesSaving,
+      action: locked ? () => { this.showToast(t('membership_pro_required')) } : undefined,
+      switchAction: (enabled: boolean): void => {
+        if (!this.membership.hasProAccess()) this.showToast(t('membership_pro_required'))
+        else if (!this.busy && enabled !== (this.autoPreferences.cloudEnabled === true)) {
+          this.saveAutomaticPreferences({ cloudEnabled: enabled })
+        }
+      } })
+  }
+
+  @Builder
   private PreferenceLoadRow(state: BackupPreferenceLoadState, retry: () => void) {
     if (state === 'failed') {
       ConciseListRow({ title: t('common_load_failed'), trailingText: t('common_retry'),
@@ -1275,6 +1324,8 @@ export struct BackupManagementPage {
           trailingText: this.autoPreferences.directoryUri ? decodeURIComponent(this.autoPreferences.directoryUri.split('/').pop() ?? '') : t('backup_auto_directory_local'),
           isEnabled: !this.automaticPreferencesSaving, trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticDirectoryMenu(select) } })
+        ListDivider()
+        this.AutomaticCloudBackupRow(!this.membership.hasProAccess())
         ListDivider()
         ConciseListRow({ title: t('backup_auto_background'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
           checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.automaticPreferencesSaving,
@@ -1460,6 +1511,33 @@ export struct BackupManagementPage {
   }
 
   @Builder
+  private CloudBackupsCard() {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      SectionHeader({ title: t('backup_cloud_heading') })
+      GroupedListSection() {
+        ForEach(this.cloudBackups, (record: BackupCloudRecord) => {
+          ConciseListRow({ title: this.backupDateAt(record.exportedAt),
+            subtitle: t(record.encrypted ? 'backup_record_encrypted' : 'backup_record_plain') +
+              (record.uploaded ? '' : ' · ' + t('backup_cloud_waiting_upload')),
+            action: () => {
+              this.selectBackupForRestore(() => this.backupService().selectCloudBackup(record.fileName), '', true)
+            } })
+          ListDivider()
+        }, (record: BackupCloudRecord) => record.fileName + (record.uploaded ? ':uploaded' : ':pending'))
+        if (this.cloudBackupListState === 'loading') {
+          ConciseListRow({ title: t('common_loading'), showChevron: false })
+        } else if (this.cloudBackupListState === 'failed') {
+          ConciseListRow({ title: t('backup_cloud_unavailable'), trailingText: t('common_retry'), showChevron: false,
+            action: () => { this.loadCloudBackups() } })
+        } else {
+          ConciseListRow({ title: t(this.cloudBackups.length === 0 ? 'backup_cloud_empty' : 'backup_cloud_destination'),
+            trailingText: t('backup_cloud_refresh'), showChevron: false, action: () => { this.loadCloudBackups() } })
+        }
+      }
+    }.width('100%')
+  }
+
+  @Builder
   private PreviewRow(params: BackupPreviewRowParams) {
     Row() {
       Text(params.label)
@@ -1569,6 +1647,7 @@ export struct BackupManagementPage {
                     action: (): void => { this.onOpenDeviceSync() } })
                 }
               } else if (section === 'backup-files') this.LocalBackupsCard()
+              else if (section === 'backup-cloud') this.CloudBackupsCard()
               else if (section === 'backup-automatic') this.AutomaticBackupCard()
               else if (section === 'backup-content') this.DomainsCard()
               else this.TechnicalDetailsCard()

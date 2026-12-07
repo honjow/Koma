@@ -15,6 +15,7 @@
       { "name": "naiwa_emerald", "icon": "$media:app_icon_naiwa_emerald_layered" }
     ],
     "label": "$string:app_name",
+    "cloudFileSyncEnabled": true,
     "cloudStructuredDataSyncEnabled": true,
     "assetAccessGroups": [
       "koma_remote_server_credentials",

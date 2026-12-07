@@ -11,4 +11,5 @@ export const PRO_BENEFIT_KEYS: string[] = [
   'membership_benefit_app_icons',
   'settings_continuation_enabled_title',
   'settings_row_reader_smart_key_title',
+  'backup_auto_cloud_title',
 ]

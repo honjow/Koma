@@ -6156,6 +6156,18 @@
       "name": "backup_auto_run_failed_message",
       "value": "自動バックアップが完了しませんでした。バックアップフォルダが利用可能か、再度選択してください。"
     },
+    { "name": "backup_auto_cloud_title", "value": "HUAWEIクラウドへの自動バックアップ" },
+    { "name": "backup_auto_cloud_detail", "value": "HUAWEIクラウドに追加のバックアップを保存します" },
+    { "name": "backup_auto_cloud_paused", "value": "クラウドバックアップを一時停止しました。Koma Proを再開するとアップロードが再開されます" },
+    { "name": "backup_auto_local_saved_cloud_and_external_failed", "value": "アプリ内にバックアップを保存しました。外部フォルダとHUAWEIクラウドへのコピーに失敗しました" },
+    { "name": "backup_cloud_destination", "value": "HUAWEIクラウド" },
+    { "name": "backup_cloud_heading", "value": "HUAWEIクラウドのバックアップ" },
+    { "name": "backup_cloud_waiting_upload", "value": "システムによるアップロード待ち" },
+    { "name": "backup_cloud_unavailable", "value": "クラウドバックアップを読み込めません" },
+    { "name": "backup_cloud_empty", "value": "クラウドバックアップはまだありません" },
+    { "name": "backup_cloud_refresh", "value": "更新" },
+    { "name": "backup_cloud_read_failed", "value": "クラウドバックアップを読み込めません。ネットワークとHUAWEIクラウドを確認して、もう一度お試しください" },
+    { "name": "backup_auto_local_saved_cloud_failed", "value": "ローカルバックアップを保存しました。HUAWEIクラウドへのコピーに失敗しました" },
     {
       "name": "backup_auto_local_saved_external_failed",
       "value": "ローカルバックアップが保存されましたが、外部フォルダを書き込みできませんでした。フォルダを選択してください。"

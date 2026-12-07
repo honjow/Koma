@@ -93,6 +93,8 @@ import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { automaticLocalBackupFileName, ensureLocalBackupDirectory, pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
+import { LEGACY_BACKUP_CLOUD_DIRECTORY, cloudBackupPath, publishCloudBackup } from './BackupCloudStorage'
+import { appMembership } from '../membership/MembershipService'
 import { readAutomaticBackupPassphrase, saveAutomaticBackupPassphrase } from './BackupAutomaticEncryption'
 import { analyzeBackupFilePreviewTask, analyzeDecryptedBackupPreviewTask, BackupFilePreviewDetails,
   readLegacyBackupPreviewTask } from './BackupPreviewWorker'
@@ -160,6 +162,7 @@ const BACKUP_AUTOMATIC_PREFS_STORE_NAME: string = 'koma_backup_automatic_v1'
 const BACKUP_CONTENT_PREFS_STORE_NAME: string = 'koma_backup_content_v1'
 const BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY: string = 'backup.automatic.directoryOwnedModes'
 const BACKUP_AUTOMATIC_DIRECTORY_KEY: string = 'backup.automatic.directoryUri'
+const BACKUP_AUTOMATIC_CLOUD_KEY: string = 'backup.automatic.cloudEnabled'
 const BACKUP_AUTOMATIC_DEFAULT_PATH_APPLIED_KEY: string = 'backup.automatic.defaultPathApplied'
 const BACKUP_AUTOMATIC_BACKGROUND_KEY: string = 'backup.automatic.backgroundEnabled'
 const BACKUP_AUTOMATIC_ENABLED_KEY: string = 'backup.automatic.enabled'
@@ -345,6 +348,7 @@ const BACKUP_FILE_NOT_FOUND: number = 13900002
 export interface BackupAutomaticPreferences {
   directoryOwnedModes?: number
   directoryUri?: string
+  cloudEnabled?: boolean
   backgroundEnabled?: boolean
   enabled: boolean
   intervalHours: number
@@ -362,6 +366,7 @@ export interface BackupContentPreferences {
 export interface BackupAutomaticPreferencesPatch {
   directoryOwnedModes?: number
   directoryUri?: string
+  cloudEnabled?: boolean
   backgroundEnabled?: boolean
   enabled?: boolean
   intervalHours?: number
@@ -379,7 +384,7 @@ export interface BackupAutomaticRunResult {
 }
 
 export const DEFAULT_BACKUP_AUTOMATIC_PREFERENCES: BackupAutomaticPreferences = {
-  directoryUri: '', directoryOwnedModes: 0, backgroundEnabled: false,
+  directoryUri: '', directoryOwnedModes: 0, cloudEnabled: false, backgroundEnabled: false,
   enabled: false,
   intervalHours: 24,
   retentionCount: 5,
@@ -517,6 +522,12 @@ export function backupAutomaticLastFailureText(preferencesValue: BackupAutomatic
   if (preferencesValue.lastFailureCode === 'backup_auto_external_copy_failed') {
     return AppStrings.get('backup_auto_local_saved_external_failed')
   }
+  if (preferencesValue.lastFailureCode === 'backup_auto_cloud_copy_failed') {
+    return AppStrings.get('backup_auto_local_saved_cloud_failed')
+  }
+  if (preferencesValue.lastFailureCode === 'backup_auto_cloud_and_external_copy_failed') {
+    return AppStrings.get('backup_auto_local_saved_cloud_and_external_failed')
+  }
   if (preferencesValue.lastFailureCode === 'backup_auto_followup_failed') {
     return AppStrings.get('backup_auto_local_saved_followup_failed')
   }
@@ -566,9 +577,13 @@ function normalizeBackupAutomaticLastRunAt(value: number): number {
 }
 
 function normalizeBackupAutomaticPreferences(value: BackupAutomaticPreferences): BackupAutomaticPreferences {
+  const directoryUri = value.directoryUri?.trim() ?? ''
+  const legacyCloud = directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
   return {
-    directoryOwnedModes: value.directoryOwnedModes ?? 0,
-    directoryUri: value.directoryUri?.trim() ?? '', backgroundEnabled: value.backgroundEnabled === true,
+    directoryOwnedModes: legacyCloud ? 0 : value.directoryOwnedModes ?? 0,
+    directoryUri: legacyCloud ? '' : directoryUri,
+    cloudEnabled: value.cloudEnabled ?? legacyCloud,
+    backgroundEnabled: value.backgroundEnabled === true,
     enabled: value.enabled === true,
     intervalHours: normalizeBackupAutomaticIntervalHours(value.intervalHours),
     retentionCount: normalizeBackupAutomaticRetentionCount(value.retentionCount),
@@ -857,9 +872,10 @@ export class BackupService {
     }
     const directoryOwnedModes = await store.get(BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, 0) as number
     const directoryUri = await store.get(BACKUP_AUTOMATIC_DIRECTORY_KEY, '') as string
+    const cloudEnabled = await store.get(BACKUP_AUTOMATIC_CLOUD_KEY, directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY) as boolean
     const backgroundEnabled = await store.get(BACKUP_AUTOMATIC_BACKGROUND_KEY, false) as boolean
     return normalizeBackupAutomaticPreferences({
-      directoryUri, directoryOwnedModes, backgroundEnabled,
+      directoryUri, directoryOwnedModes, cloudEnabled, backgroundEnabled,
       enabled,
       intervalHours,
       retentionCount,
@@ -870,12 +886,14 @@ export class BackupService {
 
   async saveAutomaticPreferences(patch: BackupAutomaticPreferencesPatch): Promise<BackupAutomaticPreferences> {
     return queueBackupPreferences(() => BackupRestoreActivity.runWrite(async (): Promise<BackupAutomaticPreferences> => {
+      if (patch.cloudEnabled === true && !appMembership.hasProAccess()) throw new Error('membership_pro_required')
       const current = await this.readAutomaticPreferences()
       const directoryChanged = patch.directoryUri !== undefined && patch.directoryUri !== current.directoryUri
       const next = normalizeBackupAutomaticPreferences({
         directoryUri: patch.directoryUri ?? current.directoryUri,
         directoryOwnedModes: patch.directoryUri === undefined || patch.directoryUri === current.directoryUri
           ? (current.directoryOwnedModes ?? 0) | (patch.directoryOwnedModes ?? 0) : patch.directoryOwnedModes ?? 0,
+        cloudEnabled: patch.cloudEnabled ?? current.cloudEnabled,
         backgroundEnabled: patch.backgroundEnabled ?? current.backgroundEnabled,
         enabled: patch.enabled ?? current.enabled,
         intervalHours: patch.intervalHours ?? current.intervalHours,
@@ -908,9 +926,11 @@ export class BackupService {
   private async persistAutomaticPreferences(preferencesValue: BackupAutomaticPreferences): Promise<void> {
     const normalized = normalizeBackupAutomaticPreferences(preferencesValue)
     const store = await this.automaticPreferences()
-    const keys: string[] = [BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, BACKUP_AUTOMATIC_DIRECTORY_KEY, BACKUP_AUTOMATIC_BACKGROUND_KEY, BACKUP_AUTOMATIC_ENABLED_KEY, BACKUP_AUTOMATIC_INTERVAL_HOURS_KEY,
+    const keys: string[] = [BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, BACKUP_AUTOMATIC_DIRECTORY_KEY, BACKUP_AUTOMATIC_CLOUD_KEY,
+      BACKUP_AUTOMATIC_BACKGROUND_KEY, BACKUP_AUTOMATIC_ENABLED_KEY, BACKUP_AUTOMATIC_INTERVAL_HOURS_KEY,
       BACKUP_AUTOMATIC_RETENTION_COUNT_KEY, BACKUP_AUTOMATIC_LAST_RUN_AT_KEY, BACKUP_AUTOMATIC_LAST_FAILURE_CODE_KEY]
-    const values: preferences.ValueType[] = [normalized.directoryOwnedModes ?? 0, normalized.directoryUri ?? '', normalized.backgroundEnabled === true, normalized.enabled, normalized.intervalHours,
+    const values: preferences.ValueType[] = [normalized.directoryOwnedModes ?? 0, normalized.directoryUri ?? '', normalized.cloudEnabled === true,
+      normalized.backgroundEnabled === true, normalized.enabled, normalized.intervalHours,
       normalized.retentionCount, normalized.lastRunAt, normalized.lastFailureCode]
     try {
       await this.writeBackupPreferenceValues(store, keys, values, 'backup_automatic_preferences_rollback_failed')
@@ -1184,6 +1204,10 @@ export class BackupService {
     const selection = await this.decodeBackupPath(this.localBackupPath(safeName))
     DiagnosticLogger.info('backup', 'local_select', '[Backup] step=local_select')
     return selection
+  }
+
+  async selectCloudBackup(fileName: string): Promise<BackupImportSelectionPreview> {
+    return this.decodeBackupPath(cloudBackupPath(this.context, fileName))
   }
 
   private async buildBackupMetadata(schemaVersion: number, content?: BackupContentPreferences): Promise<KomaBackupDocument> {
@@ -1914,7 +1938,7 @@ export class BackupService {
         if (await readAutomaticBackupPassphrase() !== passphrase) throw new Error('backup_auto_passphrase_changed')
         const name = automaticLocalBackupFileName(backup.preview.encrypted, now)
         created = await this.writeLocalBackup(name, backup.bytes, backup.preview)
-        if (current.directoryUri !== undefined && current.directoryUri.length > 0) {
+        if (current.directoryUri) {
           try {
             await writeAutomaticBackupToDirectory(current.directoryUri,
               backup.bytes, current.retentionCount, now)
@@ -1923,6 +1947,15 @@ export class BackupService {
             // not a failed export of the backup the user can see.
             warningCode = 'backup_auto_external_copy_failed'
             DiagnosticLogger.exception('backup', 'automatic_external_copy_failed', error as Error)
+          }
+        }
+        if (current.cloudEnabled === true && appMembership.hasProAccess()) {
+          try {
+            await publishCloudBackup(this.context, this.localBackupPath(created.fileName), backup.preview.exportedAt,
+              backup.preview.encrypted, current.retentionCount, (): boolean => appMembership.hasProAccess())
+          } catch (error) {
+            warningCode = warningCode === undefined ? 'backup_auto_cloud_copy_failed' : 'backup_auto_cloud_and_external_copy_failed'
+            DiagnosticLogger.exception('backup', 'automatic_cloud_copy_failed', error as Error)
           }
         }
         try {
