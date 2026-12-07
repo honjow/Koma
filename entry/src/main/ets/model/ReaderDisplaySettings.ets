@@ -1,8 +1,20 @@
 /** Display-only settings. Never enter image preparation, export or per-book mode overrides. */
 export type ReaderFilterBlendMode = 'default' | 'multiply' | 'screen' | 'overlay' | 'lighten' | 'darken'
+export enum ReaderPaperTexturePreset {
+  Off = 'off',
+  Fine = 'fine',
+  Fiber = 'fiber',
+  Newsprint = 'newsprint',
+  Cotton = 'cotton',
+  Bamboo = 'bamboo',
+  Aged = 'aged',
+}
 
 export const READER_DISPLAY_BRIGHTNESS_MIN: number = -75
 export const READER_DISPLAY_BRIGHTNESS_MAX: number = 100
+export const READER_PAPER_TEXTURE_MAX_STRENGTH: number = 100
+const DEFAULT_PAPER_TEXTURE_STRENGTH: number = 40
+const PAPER_TEXTURE_PRESET_IDS: Set<string> = new Set<string>(Object.values(ReaderPaperTexturePreset))
 
 export class ReaderDisplaySettings {
   brightnessEnabled: boolean = false
@@ -16,6 +28,8 @@ export class ReaderDisplaySettings {
   blendMode: ReaderFilterBlendMode = 'default'
   grayscale: boolean = false
   inverted: boolean = false
+  paperTexture: ReaderPaperTexturePreset = ReaderPaperTexturePreset.Off
+  paperTextureStrength: number = DEFAULT_PAPER_TEXTURE_STRENGTH
 }
 
 function bounded(value: number, min: number, max: number): number {
@@ -37,6 +51,12 @@ export function normalizeReaderDisplaySettings(value?: ReaderDisplaySettings): R
     ? value.blendMode : 'default'
   next.grayscale = value.grayscale === true
   next.inverted = value.inverted === true
+  if (PAPER_TEXTURE_PRESET_IDS.has(value.paperTexture)) {
+    next.paperTexture = value.paperTexture
+  }
+  if (Number.isFinite(value.paperTextureStrength)) {
+    next.paperTextureStrength = bounded(value.paperTextureStrength, 0, READER_PAPER_TEXTURE_MAX_STRENGTH)
+  }
   return next
 }
 
@@ -60,6 +80,8 @@ export function rebaseReaderDisplaySettings(base: ReaderDisplaySettings, before:
   if (before.blendMode !== after.blendMode) next.blendMode = after.blendMode
   if (before.grayscale !== after.grayscale) next.grayscale = after.grayscale
   if (before.inverted !== after.inverted) next.inverted = after.inverted
+  if (before.paperTexture !== after.paperTexture) next.paperTexture = after.paperTexture
+  if (before.paperTextureStrength !== after.paperTextureStrength) next.paperTextureStrength = after.paperTextureStrength
   return normalizeReaderDisplaySettings(next)
 }
 

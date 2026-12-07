@@ -8929,6 +8929,38 @@
       "value": "手動のカテゴリ"
     },
     {
+      "name": "reader_display_paper_texture",
+      "value": "紙の質感"
+    },
+    {
+      "name": "reader_display_paper_fine",
+      "value": "細かな紙目"
+    },
+    {
+      "name": "reader_display_paper_fiber",
+      "value": "繊維紙"
+    },
+    {
+      "name": "reader_display_paper_newsprint",
+      "value": "新聞紙"
+    },
+    {
+      "name": "reader_display_paper_cotton",
+      "value": "白いコットン紙"
+    },
+    {
+      "name": "reader_display_paper_bamboo",
+      "value": "竹パルプ紙"
+    },
+    {
+      "name": "reader_display_paper_aged",
+      "value": "古書風の紙"
+    },
+    {
+      "name": "reader_display_paper_strength",
+      "value": "強さ"
+    },
+    {
       "name": "reader_display_title",
       "value": "明るさとフィルタ"
     },

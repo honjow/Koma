@@ -647,6 +647,42 @@ test('keyed migration retries atomically and a cleared domain never reloads reta
   }
 })
 
+test('a version 15 library upgrades paper settings without losing display overrides', async () => {
+  const rdb = createRdbPort()
+  const context = { filesDir: '/paper-settings-v15' }
+  const original = fixture(new Map(), new Map(), rdb)
+  try {
+    const database = await original.load('UserDataDatabase').openUserDataDatabase(context)
+    for (const table of ['reader_preferences', 'book_reader_preferences']) {
+      database.executeSync(`ALTER TABLE ${table} DROP COLUMN display_paper_texture`)
+      database.executeSync(`ALTER TABLE ${table} DROP COLUMN display_paper_texture_strength`)
+    }
+    database.executeSync('INSERT INTO reader_preferences (id, display_brightness_enabled, display_brightness) VALUES (1, 1, 24)')
+    database.executeSync("INSERT INTO book_reader_preferences (comic_id, display_grayscale) VALUES ('book-a', 1)")
+    database.version = 15
+
+    const updated = fixture(new Map(), new Map(), rdb)
+    const upgraded = await updated.load('UserDataDatabase').openUserDataDatabase(context)
+    const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
+    const key = 'reader.displaySettings'
+    const name = 'koma_reader_preferences_v1'
+    const global = new PreferenceColumnRows(upgraded, name, '')
+    const books = new PreferenceColumnRows(upgraded, name, 'reader.bookOverrides.v1')
+    const display = JSON.parse(JSON.parse(global.get(key)))
+    assert.equal(display.brightness, 24)
+    assert.equal(display.paperTexture, 'off')
+    const book = JSON.parse(books.get('book-a'))
+    assert.deepEqual(book, { grayscale: true })
+
+    global.put(key, JSON.stringify(JSON.stringify({ ...display, paperTexture: 'bamboo' })))
+    books.put('book-a', JSON.stringify({ ...book, paperTexture: 'aged', paperTextureStrength: 0 }))
+    assert.equal(JSON.parse(JSON.parse(global.get(key))).paperTexture, 'bamboo')
+    assert.deepEqual(JSON.parse(books.get('book-a')), { grayscale: true, paperTexture: 'aged', paperTextureStrength: 0 })
+  } finally {
+    rdb.close()
+  }
+})
+
 test('tracker work retains retry details across migration and a rejected progress update', async () => {
   const saved = { providerId: 'anilist', comicId: 'a', chapterId: 'c1', chapterIds: ['c1'],
     pageIndex: 3, totalPages: 8, progressRatio: 0.5, completed: false, providerProgress: 1,

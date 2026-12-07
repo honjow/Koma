@@ -7,7 +7,7 @@ import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope }
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 15
+const DATABASE_VERSION = 16
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'

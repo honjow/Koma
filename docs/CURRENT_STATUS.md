@@ -86,6 +86,32 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "READER_PAPER_TEXTURE",
+      "number": 461,
+      "title": "阅读器纸纹滤镜",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户已同意试做",
+      "owner": "Koma 阅读器与 reader-kit",
+      "reportedDate": "2026-12-07",
+      "reportedAtSource": "用户希望用网格直观选择纸纹，确认试做四格预设和正文预览。",
+      "updatedAt": "2026-12-07T21:45:15+08:00",
+      "status": "197 已验证六种纸纹中的三款新增样式，并保留可试用的新版",
+      "result": "通过书架续读进入实际作品，核对关闭、细纸纹、纤维纸、新闻纸的同页预览。滤镜半模态初始高度上限 55%，横幅页上方留白在开关纸纹前后相同。新闻纸在强度 2 与 98 下实际图案有差别，退回书架后重进读回新闻纸和强度 2，滑杆从 2 拖到 93。此前验证长按加入和移出常用成功，应用设置读取默认关闭。新增冷白棉纸、竹浆纸和旧书纸后，197 同一黑白页核对了三款在强度 40 的效果，作品和全局预设均可见，退出重进读回旧书纸，并恢复作品跟随全局及设备原电源状态。提交时补齐数据库版本升级，确认版本 15 的 SQLite 旧库保留原显示覆盖，并可读写全局与作品纸纹。共享读图依赖已推送并从公共地址检出，Koma 签名构建通过。此前设置备份检查，以及 NextE 和 NextN 的共享接口编译通过。",
+      "relatedItems": ["READER_BOOK_SETTINGS_AND_FAVORITES"],
+      "evidence": [
+        ".hvigor/outputs/reader-paper-20261207/submission/build.log",
+        ".hvigor/outputs/reader-paper-20261207/six-paper/device197__ALN-AL80/20261207-132153-c70b285b/three-added-paper-full-197.png",
+        ".hvigor/outputs/reader-paper-20261207/six-paper/device197__ALN-AL80/20261207-132153-c70b285b/result.json",
+        ".hvigor/outputs/reader-paper-20261207/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261207-101517-de0b9588/paper-page-presets-at-40.png",
+        ".hvigor/outputs/reader-paper-20261207/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261207-102215-a5825aa2/26-reloaded-paper/view.json",
+        ".hvigor/outputs/reader-paper-20261207/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261207-102215-a5825aa2/27-strength-dragged/view.json",
+        ".hvigor/outputs/reader-paper-20261207/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261207-102215-a5825aa2/35-global-grid/view.png",
+        ".hvigor/outputs/reader-paper-20261207/natural-paper-ink/device197__ALN-AL80/20261207-105947-7c641744/mono-fiber-v1-v3.png",
+        ".hvigor/outputs/reader-paper-20261207/natural-paper-ink/device197__ALN-AL80/20261207-105947-7c641744/measurements.json"
+      ]
+    },
+    {
       "id": "HUAWEI_MEMBERSHIP_LAUNCH_REMOTE_CONFIG",
       "number": 460,
       "title": "终身会员首发价由华为远程配置提供",
@@ -16665,6 +16691,49 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-paper-public-dependency-and-schema-20261207",
+      "at": "2026-12-07T21:45:15+08:00",
+      "itemId": "READER_PAPER_TEXTURE",
+      "kind": "verification",
+      "title": "核对纸纹共享依赖和旧库升级",
+      "detail": "从公共 reader-kit 地址读回并检出 867d9f602e932c0a698d22d9c9405da7854430e5，Koma 使用正常子模块路径完成签名构建。版本 15 的 SQLite 旧库升级后保留原亮度和作品灰度，保存与读回全局竹浆纸、作品旧书纸与强度 0。",
+      "evidence": ".hvigor/outputs/reader-paper-20261207/submission/build.log"
+    },
+    {
+      "id": "reader-paper-six-presets-197-20261207",
+      "at": "2026-12-07T21:27:47+08:00",
+      "itemId": "READER_PAPER_TEXTURE",
+      "kind": "verification",
+      "title": "197 验证冷白棉纸、竹浆纸和旧书纸",
+      "detail": "在同一黑白日漫页切换三款，强度均为 40，保持墨线黑位和正文外留白。作品和全局设置均显示新选项，网格末行保持列宽。退出阅读器后重进读回旧书纸。复测结束后恢复作品跟随全局及设备电源设置，释放设备并保留新版。",
+      "evidence": [
+        ".hvigor/outputs/reader-paper-20261207/six-paper/device197__ALN-AL80/20261207-132153-c70b285b/three-added-paper-full-197.png",
+        ".hvigor/outputs/reader-paper-20261207/six-paper/device197__ALN-AL80/20261207-132153-c70b285b/result.json"
+      ]
+    },
+    {
+      "id": "reader-paper-texture-black-white-197-20261207",
+      "at": "2026-12-07T19:04:07+08:00",
+      "itemId": "READER_PAPER_TEXTURE",
+      "kind": "verification",
+      "title": "黑白日漫对照暖纸底、原图黑位及关停回读",
+      "detail": "上一版细纸纹在黑白页的白底平均只改变 8.42 个灰度值，静态样张为满强度而正文默认 40。按照用户参考的暖白纸底和可辨长纤维制作三种纸样，网格同样使用默认强度。候选的 ArkUI 贴层乘色测试会抬灰黑线，最终由原生图片颜色矩阵调纸白并叠加黑色透明纤维。197 在完全相同的第 6 / 19 页核对三档强度 40 及新闻纸 98，黑位保持，关闭后正文采样逐像素恢复。书架与原电源已恢复，保留新版。Koma、NextE、NextN 编译通过。",
+      "evidence": [
+        ".hvigor/outputs/reader-paper-20261207/black-white-197/20261207-104258-ab043735/measurements.json",
+        ".hvigor/outputs/reader-paper-20261207/natural-paper-ink/device197__ALN-AL80/20261207-105947-7c641744/mono-fiber-v1-v3.png",
+        ".hvigor/outputs/reader-paper-20261207/natural-paper-ink/device197__ALN-AL80/20261207-105947-7c641744/result.json"
+      ]
+    },
+    {
+      "id": "reader-paper-texture-trial-197-20261207",
+      "at": "2026-12-07T18:25:00+08:00",
+      "itemId": "READER_PAPER_TEXTURE",
+      "kind": "verification",
+      "title": "197 核对作品正文纸纹和全局设置入口",
+      "detail": "同一页显示三种纸纹和关闭的对照。先通过阅读器保存新闻纸强度 2，退出重进读回，再拖到 93 并恢复跟随全局。纸纹在常用中可加可移，全局入口仍为关闭。初次构建的滤镜高度遮住横幅正文，最终包保留实时预览区。",
+      "evidence": ".hvigor/outputs/reader-paper-20261207/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261207-102215-a5825aa2/result.json"
+    },
     {
       "id": "koma-cloud-backup-list-refresh-201-to-237-20261207",
       "at": "2026-12-07T14:08:55+08:00",

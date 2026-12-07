@@ -1,6 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import { LocalColumnValue, booleanValue } from './LocalDataRows'
-import { ReaderDisplaySettings, ReaderFilterBlendMode, parseReaderDisplaySettings } from './ReaderDisplaySettings'
+import { ReaderDisplaySettings, ReaderFilterBlendMode, ReaderPaperTexturePreset,
+  parseReaderDisplaySettings } from './ReaderDisplaySettings'
 
 export const READER_GLOBAL_DOMAIN = 'preferences/koma_reader_preferences_v1/'
 const DISPLAY_KEY = 'reader.displaySettings'
@@ -52,9 +53,9 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.volumeKeyBehavior', column: 'volume_key_behavior', type: 'string' },
 ]
 
-const DISPLAY_COLUMNS: string[] = [
-  'display_brightness_enabled', 'display_brightness', 'display_hdr_brightness_enabled', 'display_filter_enabled',
-  'display_red', 'display_green', 'display_blue', 'display_alpha', 'display_blend_mode', 'display_grayscale', 'display_inverted',
+const PAPER_TEXTURE_FIELDS: ReaderPreferenceField[] = [
+  { key: 'paperTexture', column: 'display_paper_texture', type: 'string' },
+  { key: 'paperTextureStrength', column: 'display_paper_texture_strength', type: 'number' },
 ]
 
 export const READER_FAVORITE_SETTINGS_KEY = 'reader.favoriteSettings.v1'
@@ -68,12 +69,20 @@ export const BOOK_READER_PREFERENCE_FIELDS: ReaderPreferenceField[] = fields.fil
 
 // Display controls inherit independently, including the individual filter sliders.
 export const BOOK_READER_DISPLAY_FIELDS: ReaderPreferenceField[] = [
-  'brightnessEnabled', 'brightness', 'hdrBrightnessEnabled', 'filterEnabled', 'red', 'green', 'blue', 'alpha',
-  'blendMode', 'grayscale', 'inverted',
-].map((key: string, index: number): ReaderPreferenceField => ({ key: key, column: DISPLAY_COLUMNS[index],
-  type: key === 'blendMode' ? 'string' :
-    (key === 'brightness' || ['red', 'green', 'blue', 'alpha'].includes(key) ? 'number' : 'boolean'),
-}))
+  { key: 'brightnessEnabled', column: 'display_brightness_enabled', type: 'boolean' },
+  { key: 'brightness', column: 'display_brightness', type: 'number' },
+  { key: 'hdrBrightnessEnabled', column: 'display_hdr_brightness_enabled', type: 'boolean' },
+  { key: 'filterEnabled', column: 'display_filter_enabled', type: 'boolean' },
+  { key: 'red', column: 'display_red', type: 'number' },
+  { key: 'green', column: 'display_green', type: 'number' },
+  { key: 'blue', column: 'display_blue', type: 'number' },
+  { key: 'alpha', column: 'display_alpha', type: 'number' },
+  { key: 'blendMode', column: 'display_blend_mode', type: 'string' },
+  { key: 'grayscale', column: 'display_grayscale', type: 'boolean' },
+  { key: 'inverted', column: 'display_inverted', type: 'boolean' },
+  ...PAPER_TEXTURE_FIELDS,
+]
+const DISPLAY_COLUMNS = BOOK_READER_DISPLAY_FIELDS.map((field: ReaderPreferenceField): string => field.column)
 
 // The wire/book mode table still holds the old pair. Keep the exact pair that
 // was projected for a local partial choice so a different incoming pair wins.
@@ -93,6 +102,7 @@ export async function addLocalReaderPreferenceColumns(transaction: relationalSto
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
     field.key === 'reader.superResolutionInputPercent')
+    .concat(PAPER_TEXTURE_FIELDS)
   for (const table of ['reader_preferences', 'book_reader_preferences']) {
     const existing = new Set<string>()
     const columns = await transaction.querySql('PRAGMA table_info(' + table + ')')
@@ -130,7 +140,8 @@ export function isDeviceLocalReaderPageMode(mode: Object | null | undefined): bo
 export const CREATE_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS reader_preferences (' +
   'id INTEGER PRIMARY KEY CHECK (id = 1), ' +
   LOCAL_FIELDS.map((field: ReaderPreferenceField): string => field.column + ' ' + sqlType(field.type)).join(', ') + ', ' +
-  DISPLAY_COLUMNS.map((column: string): string => column + (column === 'display_blend_mode' ? ' TEXT' : ' INTEGER'))
+  BOOK_READER_DISPLAY_FIELDS.map((field: ReaderPreferenceField): string =>
+    field.column + (field.type === 'string' ? ' TEXT' : ' INTEGER'))
     .join(', ') + ')'
 
 export const CREATE_READER_SHARED_PREFERENCES = 'CREATE TABLE IF NOT EXISTS reader_shared_preferences (' +
@@ -172,7 +183,7 @@ export function readerPreferenceWrites(key: string, raw?: string): ReaderPrefere
   return [{ sql: upsert(DISPLAY_COLUMNS), values: [
     booleanValue(display.brightnessEnabled), display.brightness, booleanValue(display.hdrBrightnessEnabled),
     booleanValue(display.filterEnabled), display.red, display.green, display.blue, display.alpha, display.blendMode,
-    booleanValue(display.grayscale), booleanValue(display.inverted),
+    booleanValue(display.grayscale), booleanValue(display.inverted), display.paperTexture, display.paperTextureStrength,
   ] }]
 }
 
@@ -210,6 +221,8 @@ export function readReaderPreferenceColumns(store: relationalStore.RdbStore, key
       display.blendMode = row.getString(offset + 8) as ReaderFilterBlendMode
       display.grayscale = row.getLong(offset + 9) !== 0
       display.inverted = row.getLong(offset + 10) !== 0
+      if (!row.isColumnNull(offset + 11)) display.paperTexture = row.getString(offset + 11) as ReaderPaperTexturePreset
+      if (!row.isColumnNull(offset + 12)) display.paperTextureStrength = row.getLong(offset + 12)
       values.set(DISPLAY_KEY, JSON.stringify(JSON.stringify(display)))
     }
     return values

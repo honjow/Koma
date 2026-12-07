@@ -2,15 +2,25 @@ import { ReaderSettingOption } from './ReaderSettingOption'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { readerHdrBrightnessAvailable } from '@reader-kit/ui'
 import {
-  READER_DISPLAY_BRIGHTNESS_MAX, READER_DISPLAY_BRIGHTNESS_MIN, ReaderDisplaySettings, ReaderFilterBlendMode,
+  READER_DISPLAY_BRIGHTNESS_MAX, READER_DISPLAY_BRIGHTNESS_MIN, READER_PAPER_TEXTURE_MAX_STRENGTH,
+  ReaderDisplaySettings, ReaderFilterBlendMode, ReaderPaperTexturePreset,
   normalizeReaderDisplaySettings,
 } from '../model/ReaderDisplaySettings'
+import { READER_PAPER_TEXTURES, ReaderPaperTextureOption } from '../model/ReaderPaperTextures'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
+
+const PAPER_TEXTURE_SETTING: string = 'reader_display_paper_texture'
+const PAPER_TEXTURE_PREVIEW_HEIGHT: number = 64
+const PAPER_TEXTURE_COLUMNS: number = 2
+const PAPER_TEXTURE_ROWS: ReaderPaperTextureOption[][] = []
+for (let start = 0; start < READER_PAPER_TEXTURES.length; start += PAPER_TEXTURE_COLUMNS) {
+  PAPER_TEXTURE_ROWS.push(READER_PAPER_TEXTURES.slice(start, start + PAPER_TEXTURE_COLUMNS))
+}
 
 @ComponentV2
 export struct ReaderDisplaySettingsContent {
@@ -71,6 +81,7 @@ export struct ReaderDisplaySettingsContent {
       else if (field === 'red') next.red = value
       else if (field === 'green') next.green = value
       else if (field === 'blue') next.blue = value
+      else if (field === 'paper_strength') next.paperTextureStrength = value
       else next.alpha = value
     }, mode === SliderChangeMode.End || mode === SliderChangeMode.Click)
   }
@@ -88,6 +99,66 @@ export struct ReaderDisplaySettingsContent {
 
   private showSetting(key: string): boolean {
     return this.favoriteKeys === undefined || this.favoriteKeys.includes(key)
+  }
+
+  @Builder
+  private PaperOption(option: ReaderPaperTextureOption) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Image(option.preview).width('100%').height(PAPER_TEXTURE_PREVIEW_HEIGHT).objectFit(ImageFit.Cover)
+          if (this.draft.paperTexture === option.preset) {
+            SymbolGlyph($r('sys.symbol.checkmark'))
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor([Color.White])
+              .fontWeight(FontWeight.Bold)
+              .padding(ThemeConstants.SPACE_XS)
+              .backgroundColor(ThemeConstants.BRAND_PRIMARY)
+              .borderRadius(ThemeConstants.RADIUS_ROUND)
+              .margin(ThemeConstants.SPACE_XS)
+          }
+        }.width('100%').borderRadius(ThemeConstants.RADIUS_THUMB).clip(true)
+        Text(AppStrings.get(option.label)).fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontColor(ThemeConstants.TEXT_PRIMARY).textAlign(TextAlign.Center)
+      }.width('100%')
+    }
+    .layoutWeight(1)
+    .padding(0)
+    .backgroundColor(Color.Transparent)
+    .id('reader-paper-' + option.preset)
+    .accessibilityText(AppStrings.get(option.label))
+    .accessibilitySelected(this.draft.paperTexture === option.preset)
+    .onClick((): void => {
+      if (this.draft.paperTexture !== option.preset) {
+        this.change((next): void => { next.paperTexture = option.preset })
+      }
+    })
+  }
+
+  @Builder
+  private PaperTextureControls() {
+    GroupedListSection({ inModal: true }) {
+      ReaderSettingOption({ settingKey: PAPER_TEXTURE_SETTING, onFavorite: this.onFavorite }) {
+        ConciseListRow({ title: AppStrings.get(PAPER_TEXTURE_SETTING), showChevron: false })
+      }
+      Column({ space: ThemeConstants.SPACE_SM }) {
+        ForEach(PAPER_TEXTURE_ROWS, (row: ReaderPaperTextureOption[]) => {
+          Row({ space: ThemeConstants.SPACE_SM }) {
+            ForEach(row, (option: ReaderPaperTextureOption) => { this.PaperOption(option) },
+              (option: ReaderPaperTextureOption): string => option.preset)
+            if (row.length < PAPER_TEXTURE_COLUMNS) {
+              Blank().layoutWeight(PAPER_TEXTURE_COLUMNS - row.length)
+            }
+          }.width('100%')
+        }, (row: ReaderPaperTextureOption[]): string => row[0].preset)
+      }.width('100%').padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
+        bottom: ThemeConstants.SPACE_SM })
+      if (this.draft.paperTexture !== ReaderPaperTexturePreset.Off) {
+        ReaderDisplayValueSlider({ field: 'paper_strength', value: this.draft.paperTextureStrength,
+          max: READER_PAPER_TEXTURE_MAX_STRENGTH,
+          onChange: (value: number, mode: SliderChangeMode): void => { this.setSlider('paper_strength', value, mode) } })
+      }
+    }
   }
 
   @Builder
@@ -119,6 +190,9 @@ export struct ReaderDisplaySettingsContent {
             }
           }
         }
+      }
+      if (this.showSetting(PAPER_TEXTURE_SETTING)) {
+        this.PaperTextureControls()
       }
       if (this.showSetting('reader_display_filter_enabled') ||
         (this.favoriteKeys !== undefined && this.showSetting('reader_display_blend'))) {

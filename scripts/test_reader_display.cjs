@@ -15,6 +15,18 @@ const tick=()=>new Promise(r=>setImmediate(r));
  }
  const parsed=model.parseReaderDisplaySettings(JSON.stringify({...defaults,grayscale:true,alpha:64,red:222}));
  assert.deepEqual(model.normalizeReaderDisplaySettings(parsed),parsed);
+ const old=model.parseReaderDisplaySettings('{"grayscale":true}');
+ assert.equal(old.paperTexture,'off');assert.equal(old.paperTextureStrength,40);
+ const paper=model.parseReaderDisplaySettings('{"paperTexture":"newsprint","paperTextureStrength":0}');
+ assert.equal(paper.paperTexture,'newsprint');assert.equal(paper.paperTextureStrength,0);
+ for (const preset of ['cotton','bamboo','aged']) {
+  const saved=model.parseReaderDisplaySettings(JSON.stringify({paperTexture:preset,paperTextureStrength:55}));
+  assert.equal(saved.paperTexture,preset);assert.equal(saved.paperTextureStrength,55);
+ }
+ assert.equal(model.parseReaderDisplaySettings('{"paperTexture":"unknown"}').paperTexture,'off');
+ const rebased=model.rebaseReaderDisplaySettings({...defaults,paperTextureStrength:70},defaults,
+  {...defaults,paperTexture:'fiber'});
+ assert.equal(rebased.paperTexture,'fiber');assert.equal(rebased.paperTextureStrength,70);
  let release;let value=.37;const writes=[];
  const target={getWindowProperties:()=>({brightness:value}),setWindowBrightness:async n=>{writes.push(n);value=n}};
  const win={getLastWindow:()=>new Promise(r=>{release=()=>r(target)})};

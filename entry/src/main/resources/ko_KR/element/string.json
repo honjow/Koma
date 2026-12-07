@@ -8929,6 +8929,38 @@
       "value": "수동 카테고리"
     },
     {
+      "name": "reader_display_paper_texture",
+      "value": "종이 질감"
+    },
+    {
+      "name": "reader_display_paper_fine",
+      "value": "고운 종이"
+    },
+    {
+      "name": "reader_display_paper_fiber",
+      "value": "섬유지"
+    },
+    {
+      "name": "reader_display_paper_newsprint",
+      "value": "신문지"
+    },
+    {
+      "name": "reader_display_paper_cotton",
+      "value": "백색 면지"
+    },
+    {
+      "name": "reader_display_paper_bamboo",
+      "value": "대나무 펄프지"
+    },
+    {
+      "name": "reader_display_paper_aged",
+      "value": "오래된 책 종이"
+    },
+    {
+      "name": "reader_display_paper_strength",
+      "value": "강도"
+    },
+    {
       "name": "reader_display_title",
       "value": "조명과 필터"
     },

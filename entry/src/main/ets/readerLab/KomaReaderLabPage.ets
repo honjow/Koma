@@ -74,6 +74,7 @@ import { KomaReaderCropEdits, KomaReaderCropPreview, KomaReaderManualCrop } from
 
 const READER_ENHANCEMENT_HAPTIC_MS = 20
 const READER_SURFACE_SNAPSHOT_ID = 'rkit-reading-surface'
+const READER_FILTER_PREVIEW_MAX_HEIGHT_RATIO: number = 0.55
 
 class KomaReaderCropTarget {
   readonly page: ReaderPage
@@ -284,6 +285,13 @@ export struct KomaReaderLabPage {
     if (await this.requestSourceAuthentication(sourceId, target, current) && current()) await session.retry()
   }
   @Local private filterSheetHeight: number = 0
+  @Computed
+  private get filterPreviewDetent(): SheetSize | number {
+    const windowHeight = this.safeArea.windowSizeVp.height
+    if (this.filterSheetHeight <= 0 || windowHeight <= 0) return SheetSize.MEDIUM
+    // Keep the manga visible while selecting swatches; the list can still scroll or expand.
+    return Math.min(this.filterSheetHeight, Math.floor(windowHeight * READER_FILTER_PREVIEW_MAX_HEIGHT_RATIO))
+  }
   @Local private readerFilterPreview: boolean = false
   @Local private hostPreferences: ReaderPreferences | null = null
   private hdrAvailable: boolean = false
@@ -2178,8 +2186,8 @@ export struct KomaReaderLabPage {
     .padding({ top: this.productionEntry || this.request.readingChrome && this.session !== null ? 0 : this.safeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT,
       bottom: this.productionEntry || this.request.readingChrome && this.session !== null ? 0 : this.safeArea.bottomAvoidHeight })
     .bindSheet($$this.readerSettingsSheetShown, this.ReaderHostSettingsSheet, komaSheetOptions({
-      detents: [this.filterSheetHeight > 0 ? this.filterSheetHeight : SheetSize.MEDIUM, SheetSize.LARGE],
-      detentSelection: this.filterSheetHeight > 0 ? this.filterSheetHeight : SheetSize.MEDIUM,
+      detents: [this.filterPreviewDetent, SheetSize.LARGE],
+      detentSelection: this.filterPreviewDetent,
       showClose: false,
       enableOutsideInteractive: false,
       maskColor: this.readerFilterPreview ? Color.Transparent : $r('sys.color.ohos_id_color_mask_thin'),
