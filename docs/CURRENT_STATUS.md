@@ -16753,6 +16753,19 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "koma-watermark-v6-subscription-audit-20261208",
+      "at": "2026-12-08T01:46:32+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "checkpoint",
+      "title": "水印清理 v6 正式发布并验证下载",
+      "detail": "用户发现正式订阅仍为 v5。201 曾通过临时订阅验证 v6，随后源码在本地提交 c6ac537b。源码仓 master 于 12 月 7 日 23:43 重置到 origin/master 后该提交离开主分支，已原样恢复为 33e1eb1d。用户确认发布后，版本提交 e43737e2 已推送，正式索引的水印为 v6，横幅仍为 v10。公开下载的 WASM 与 201 实测文件逐字节一致。另核对 199《海怪獄卒》原始追踪，横幅 v10 的 WASM 执行有六次 760–775 ms，图片解码另计 101–136 ms，该组未出现重新编码埋点。横幅长耗时尚未拆到具体内部阶段。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/releases/download/image-plugins-v1/index.json",
+        ".hvigor/outputs/koma-448-delta/201-results.json",
+        ".hvigor/outputs/koma-448-delta/199-factorial-results.json"
+      ]
+    },
+    {
       "id": "koma-local-zip-dvsync-touch-timing-197-20261208",
       "at": "2026-12-08T01:20:00+08:00",
       "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
