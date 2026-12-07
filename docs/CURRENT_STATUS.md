@@ -16766,6 +16766,22 @@
       ]
     },
     {
+      "id": "koma-local-zip-paged-fit-197-20261208",
+      "at": "2026-12-08T01:58:27+08:00",
+      "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
+      "kind": "verification",
+      "title": "197 原 ZIP 对照普通单页和双页解码",
+      "detail": "197 通过书架续读打开同一份 40 页原 ZIP。每种模式的新旧包各用相同的六次前翻及三次回翻，单页终点第 4 页，双页终点第 7–8 页。整页、未旋转和未裁边的本地归档 JPEG 按实际显示像素请求原生解码。单页从 2481×3508 降到 1260×1782，正文解码中位耗时 224.21→119.07 ms。双页每张从 1240×1754 降到 630×891，正文解码中位耗时 81.82→61.01 ms。核对单页放大请求 4961×7016 并恢复同页正常倍率。该单机单样本中，单页最长送显间隔 16.62→24.77 ms，双页 24.99→17.20 ms，长间隔均无 JPEG 硬解重叠。候选证明了解码收益，偶发长间隔仍存在。共享依赖 11b544f 已从公开地址检出，Koma 常规签名构建通过。197 保留已实测候选，测试书架条目、分类、历史和测试文件已清理，恢复原分类、超时和休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/single-baseline-metrics.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/single-candidate-metrics.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/double-baseline-metrics.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/double-candidate-metrics.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/14-candidate-single-fit-original-fit/run-metadata.json",
+        ".hvigor/outputs/local-manga-feedback/device197__ALN-AL80/not-applicable/portrait-1260x2720/local-zip-paged-turns/23-restore-original-shelf-and-power/run-metadata.json"
+      ]
+    },
+    {
       "id": "koma-local-zip-dvsync-touch-timing-197-20261208",
       "at": "2026-12-08T01:20:00+08:00",
       "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
