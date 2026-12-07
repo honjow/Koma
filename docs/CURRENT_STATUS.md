@@ -565,6 +565,64 @@
       ]
     },
     {
+      "id": "SOURCE_GUAZI_READER_IMAGES",
+      "number": 447,
+      "title": "瓜子漫画章节正文图片无法加载",
+      "kind": "done",
+      "owner": "瓜子漫画书源",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户在本会话反馈瓜子漫画源不能正常加载图片。",
+      "updatedAt": "2026-12-05T18:37:22+08:00",
+      "status": "0.1.19 已发布，197 正文及正式包实网复验通过",
+      "result": "官网换了正文图片容器，正式 0.1.18 无法取得章节页表。0.1.19 识别新版容器并保留旧版读取。现网四个章节页表与原站一致，抽查首、中、末页均可下载及解码。 197 从源内搜索打开作品第 2 卷，阅读器正常显示第 1/170 页。 0.1.19 已进入正式订阅，线上安装包和更新日志已核对。",
+      "remaining": "本次阅读器验收覆盖 197 从源内搜索进入的第 2 卷，公开包实网复验覆盖四章。",
+      "evidence": [
+        ".hvigor/outputs/guazi-images-20261205/baseline-report.json",
+        ".hvigor/outputs/guazi-images-20261205/candidate/parity.json",
+        ".hvigor/outputs/guazi-images-20261205/candidate/report.json",
+        ".hvigor/outputs/guazi-images-20261205/package/sources/guazimanhua/guazimanhua-0.1.19.koma",
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/open-guazi-source/read-installed-version.json",
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/guazi-reader-first-page/view.png",
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/restore-guazi-test/run-metadata.json",
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-a",
+        "https://github.com/honjow/koma-sources/actions/runs/47509104289",
+        ".hvigor/outputs/guazi-images-20261205/release/online-verification.json",
+        ".hvigor/outputs/guazi-images-20261205/published/report.json"
+      ],
+      "closedAt": "2026-12-05T18:37:22+08:00"
+    },
+    {
+      "id": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
+      "number": 446,
+      "title": "Mitaku 遇到 Cloudflare 挑战未自动弹出验证",
+      "kind": "done",
+      "owner": "Mitaku 书源",
+      "reportedAt": null,
+      "reportedDate": "2026-12-05",
+      "reportedAtSource": "用户在本会话报告 Mitaku 遇到 Cloudflare 挑战时没有自动弹出半模态。",
+      "updatedAt": "2026-12-05T18:16:17+08:00",
+      "status": "0.1.3 已进入正式订阅，197 核对自动验证半模态",
+      "result": "正式 0.1.2 缺少验证域。0.1.3 补齐后，197 从书源的「浏览」入口自动弹出 Cloudflare 验证，点右上角关闭回到原浏览页。普通 403 在回放中仍显示访问拒绝。 0.1.3 已发布，线上安装包与更新日志已核对。",
+      "remaining": "自动弹出和关闭已验证。挑战成功后的列表加载未纳入这次验收。",
+      "relatedItems": [
+        "SOURCE_WEB_SESSION"
+      ],
+      "evidence": [
+        ".hvigor/outputs/mitaku-verification-20261205/challenge-replay.json",
+        ".hvigor/outputs/mitaku-verification-20261205/package/sources/mitaku/mitaku-0.1.3.koma",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/mitaku-source-detail/layout.json",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/live-browse-challenge/view.png",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/before-close.json",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/after-close.json",
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
+        "https://github.com/honjow/koma-sources/actions/runs/47507144113",
+        ".hvigor/outputs/mitaku-verification-20261205/release/online-verification.json",
+        ".hvigor/outputs/mitaku-verification-20261205/release/challenge-replay.json"
+      ],
+      "closedAt": "2026-12-05T18:16:17+08:00"
+    },
+    {
       "id": "BOTTOM_BAR_ADAPTIVE_DISPLAY_MODE",
       "number": 445,
       "title": "底栏显示三档与窗口自适应",
@@ -1718,12 +1776,19 @@
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户报告网页正常、Mihon 与 Koma 同样错序，指定《平行天堂》第 1 话。",
       "registeredAt": "2026-12-02T19:37:00+08:00",
-      "updatedAt": "2026-12-02T23:38:33+08:00",
-      "status": "0.1.20 已发布，201 真机与官网页序对照通过",
-      "result": "重新取《平行天堂》第 1、2 话的官网原始响应，按浏览器脚本执行后的可见排列逐页对照。正式 0.1.19 WASM 使用上游旧种子，只命中 8/42 和 6/25；改用当前官网 chapterlog.js 种子后，0.1.20 WASM 分别命中 42/42、25/25。201 的正式 0.1.19 也已看到在线 get_pages 重新执行，旧计算得到的结果会在新请求里重现。详情刷新只更新作品和目录，阅读器重载重取单图，已下载副本保留自己的页序。 201 原生阅读器中，0.1.19 第 32 页和 0.1.20 第 6 页的正文图像像素相同，和官网的位置一致。 公开订阅已提供 0.1.20，下载包校验和一致，正式 WASM 再次命中两话的完整网页顺序。",
+      "updatedAt": "2026-12-06T08:39:00+08:00",
+      "status": "0.1.25 已发布，237 同作品两话阅读通过",
+      "result": "重新取《平行天堂》第 1、2 话的官网原始响应，按浏览器脚本执行后的可见排列逐页对照。正式 0.1.19 WASM 使用上游旧种子，只命中 8/42 和 6/25；改用当前官网 chapterlog.js 种子后，0.1.20 WASM 分别命中 42/42、25/25。201 的正式 0.1.19 也已看到在线 get_pages 重新执行，旧计算得到的结果会在新请求里重现。详情刷新只更新作品和目录，阅读器重载重取单图，已下载副本保留自己的页序。 201 原生阅读器中，0.1.19 第 32 页和 0.1.20 第 6 页的正文图像像素相同，和官网的位置一致。 公开订阅已提供 0.1.20，下载包校验和一致，正式 WASM 再次命中两话的完整网页顺序。 12 月 6 日站点排页种子变更后，0.1.24 正式包两话仅命中 5/42 和 5/25，0.1.25 按章节引用的脚本读取规则，正式 WASM 对照网页命中 42/42 和 25/25。237 原生阅读实看第一话第 19 页、第二话第 6 页，历史恢复到测试前第一话第 19 页。公开订阅、安装包和更新日志校验通过。",
       "remainingActions": [],
       "relatedItems": [],
       "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/47587710880",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/bilimanga-delivery-publication.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/public-wasm-parity.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/device-reading-verification.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/browser-order.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json",
+        "https://github.com/keiyoushi/extensions-source/pull/21682/files",
         "https://github.com/keiyoushi/extensions-source/pull/21600/files",
         ".hvigor/outputs/source-bilimanga-order-followup-20261202/official-browser-order.json",
         ".hvigor/outputs/source-bilimanga-order-followup-20261202/published-wasm-page-order.json",
@@ -3390,11 +3455,36 @@
       "reportedDate": "2026-11-19",
       "reportedAtSource": "本会话用户提出查看原站评论，确认作品和章节入口及半模态，原始时刻未核实。",
       "registeredAt": "2026-11-19T01:29:27+08:00",
-      "updatedAt": "2026-11-24T17:49:32+08:00",
-      "status": "第一梯队评论已接入并发布",
+      "updatedAt": "2026-12-06T06:14:00+08:00",
+      "status": "禁漫天堂和紳士漫畫已上线，哔咔待登录态实测",
       "result": "禁漫天堂0.1.11和哔咔0.1.8此前已发布。拷贝漫画0.1.9、漫画柜0.1.16、東立0.1.16、腾讯动漫0.1.8、紳士漫畫0.1.12、无限动漫0.1.16已发布，197实际展示作品评论；拷贝漫画另验章节评论。漫本0.1.2和漫小肆韩漫0.1.3已发布，237分别展示《妖神记》和《寄生惡女》作品评论；两源正式包与公开索引校验和已读回。",
       "remaining": "漫本原站首屏与接口第一页不一致，当前沿用站点从接口第二页续接，可能遗漏条目。漫小肆韩漫桌面模板未做WASM回放。哔咔最低要求App1.6.1；本次不发布App。此前其他评论源的验收范围与待办保留。",
+      "remainingActions": [
+        "紳士漫畫 0.1.18 已随 a4e577b1 发布，正式包与订阅 SHA-256 已核对。NamiComi 韩文候选的实际接口在韩文样本返回父帖但无楼内回复，同站英文样本的回复分页已独立对照，继续走韩文入口验收。",
+        "禁漫天堂 0.1.18 已进入正式订阅，公开包 SHA-256 和版本日志均已读回。紳士漫畫 0.1.18 在 237 原生详情展开真实父帖的 3 条回复，收起、再展开、返回同一详情均通过，随 a4e577b1 推送。哔咔 0.1.14 已在 237 读回安装版本，进入搜索时正常显示请先登录，旧宿主兼容和楼内游标已做线下回放；未按登录态发布。",
+        "禁漫天堂 0.1.18 真机从《秘密教学》走普通详情入口，实际展开 2 条回复、收起、再展开和返回同一详情。独立源仓已推 d05d23dc，发行任务 47572703165 正在执行。紳士漫畫候选的真实网页两页主评论及两楼回复已独立读回，哔咔完成兼容性回放。二者的 237 普通入口继续验证。",
+        "禁漫天堂 0.1.18 候选沿原站 forum 根帖回包取嵌套回复；原正式包与候选以同一份受控样例执行，旧宿主结果完全相等。新宿主的根分页、按父帖隔离、非法游标和原站楼层位置变更已经回放。哔咔 0.1.14 沿原 childrens 接口，紳士漫畫 0.1.18 沿原站回复节点；三源的真机与发布结论独立记录。",
+        "咚漫 0.1.16 和韩文 NAVER 0.1.6 的最终包已复核 SHA-256，并从包内 WASM 实网确认《女神降临》序幕和《빨간 유치원》형的章节入口。咚漫样本父帖返回一条回复，NAVER 样本父帖返回两条。咚漫已经从 197 的普通阅读路径确认章节评论可展开、收起、重开。咚漫与 NAVER 已进入正式索引并读回包和更新日志。再漫画仍缺按父帖读取完整回复的公开路径，MangaBall 中文旧评论地址重定向后返回 403。后续候选继续从 #348 的订阅全目录核查结果接入。",
+        "韩文 NAVER 0.1.6 在 197 从源内搜索打开《육아일기》第 283 话。编号为 KW-comic_webtoon:0-webtoon_812354_283-o 的父帖显示 19 条回复，展开时核对 이스하벳 的实际回复，收起后消失，重开后只显示一次，关闭评论面板回到同一章位置。《빨간 유치원》由原站挑战漫画分区提供，现有正式连载搜索不返回它。带 source_comment_replies_v1 的宿主显示楼内回复，旧宿主保留根评论及续页。",
+        "快看候选 0.1.20 已接入原站章节页评分排序的热门评论。《我就想蹭你的气运》591007、605299 各返回 100 条顶层评论，591007 的公开正文仍返回 15 页。197 已导入候选，但普通搜索进入作品详情时原站作品页返回 HTTP 200、业务码 4003，缺少作品和目录。旧正式包同样失败，六个作品页样本表现相同。已核当前 Keiyoushi 仍用相同的公开作品页。阅读器内评论入口待真机验证，候选暂未发布。",
+        "再漫画官方网页打开「展开」只显示同一回包已带的正文或引用，分页请求针对整部作品的评论流。已复核三份章节吐槽分别返回 15、14 和 0 条。尚未证实按父帖读取楼内回复的接口，故保留现有顶层评论。"
+      ],
       "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/first-delivery-publication.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/wnacg-054832/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/jinmantiantang-053817/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/jm-replies/wasm-replay.json",
+        ".hvigor/outputs/kuaikan-chapter-comments-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-040911/018-directory-ready/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/024-expanded-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-025812/013-expanded-naver/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/197-ui-result.json",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/025-collapsed-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/026-reopened-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/dongman-list-geometry-197.json",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/routes.json",
+        ".hvigor/outputs/source-comments-323/dongman-0.1.16-combined/result.json",
+        ".hvigor/outputs/source-comments-323/naver-dongman-replies-20261206/result.json",
+        ".hvigor/outputs/source-comments-323/chinese-replies-20261206/evidence.json",
         ".hvigor/outputs/source-comments-323/live-source-report.json",
         ".hvigor/outputs/source-comments-323/197-result.json",
         ".hvigor/outputs/source-comments-extension/wasm-live.json",
@@ -15842,19 +15932,41 @@
       "priority": "P2",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "14 个书源补充或调整列表摘要，已发布",
+      "status": "本轮四批共 12 个书源进入正式订阅；已核对安装包",
       "owner": "本会话整合、真机证据复核与本地交付；Terra 子代理分语言调查及 197 验证",
       "reportedAt": "2026-11-23T10:44:10+08:00",
       "reportedAtSource": "用户本会话要求列表利用封面右侧空间展示书源自定标签、最新章节等有效信息，标题适度缩小；精确消息时间未提供。",
-      "updatedAt": "2026-11-29T12:58:25+08:00",
+      "updatedAt": "2026-12-06T07:09:02+08:00",
       "relatedItems": [
         "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT"
       ],
       "result": "App可选listInfo/普通Browse解析及统一文字排版已本地提交；标题14fp靠上、摘要组靠下，去掉重复上下内距后与左侧同为8vp。237已装ac2d4d148c43候选，热门与最近更新普通列表实际封面、标题、作者/状态显示及一致内距由主代理亲审；该机长标题实际仍一行，197既有两行无重叠与真实题材验收分别保留。龙禁漫0.1.4、Komiic0.1.24正式发布，最低App仍1.4.2/1.3.0，119源ID不变；正式两包校验、元数据/图标与4份真实原件完整解析响应及calls均已核对。 本轮按正式订阅的 133 个唯一 ID 登记逐源证据。包子漫画、漫画柜、嗶哩漫畫、Tapas、MANGA Plus Creators 英文、WEBTOON 英文及繁中、瓜子漫画、科技大觀園、漫画社、嬉皮漫画、快看漫画、動漫戲說补充摘要。候选均打包，并用真实列表响应回放，旧宿主的响应和请求保持一致。197 普通列表已见包子的作者与题材，以及哔哩和快看的作者。漫画柜同版本已导入，普通浏览连接超时。197 已返回原设置页并释租。 237 安装间距候选前后使用同一个包子 0.1.35 热门列表，四张两行摘要卡片标题至第一行由 95px 缩到 12px，标题与封面坐标相同。 包子漫画 0.1.36、哔哩漫画 0.1.15、快看漫画 0.1.12 已进入正式订阅。哔哩和快看新包沿用最低 App 版本；四份真实响应在候选包和正式包中的解析、请求一致。正式索引其余 131 个条目不变。 13 个候选中，12 个的普通列表已在 197 看到实际摘要，正式订阅已发布 包子漫画 0.1.36、哔哩漫画 0.1.15、快看漫画 0.1.12、瓜子漫画 0.1.11、漫画社 0.1.16、嬉皮漫画 0.1.4、WEBTOON 繁中 0.1.15、動漫戲說 0.1.4、科技大觀園 0.1.3、Tapas 0.1.4、MANGA Plus Creators 0.1.9、WEBTOON 英文 0.1.11。其余 121 个条目与本轮发布前相同。列表摘要在支持它的 Koma 1.6.1 及以上显示。 核对当时正式索引的 250 个入口，并对照 49 个源已有的实际列表响应。201 逐一查看 14 个候选的普通列表。迷雾、花火、极速和 Dynasty Scans 用▤显示章名，香香腐宅新增原站章节和更新时刻，Hikarinagi 和科技大觀園的日期用◷。XComic 简繁以✎显示原站评价篇数，评分仍用★。MangaBall 从同一个列表响应展示作者、状态、题材和有效评分，無限動漫补上已有章名和更新日期，MangaDex 三版直接显示作者并保留状态和题材。保持最低 App 版本、无逐作品额外请求。独立书源仓 f26ed30 的 14 个版本、包校验和及图标均通过核对。漫画柜热门和最近更新在本机仍无法建立 TLS 连接，0.1.18 候选保留，正式仍为 0.1.17。",
       "remaining": "漫画柜 0.1.18 在 197 与本机的访问失败持续，正式版仍为 0.1.17。其余源的 250 个静态入口和 49 个历史响应是本轮调查线索，逐源实时验证覆盖以 timeline 为准。",
       "remainingActions": [
+        "正式订阅读回漫畫1234 0.1.23、漫小肆 0.1.17、Gangan Online 0.1.6 与紳士漫畫 0.1.18，四个安装包 SHA-256 均与索引一致（a4e577b1，Actions 47574131468）。197 实际核对 webアクション 0.1.5 的热门与最近更新，两栏均可见 ▤ 最新章节和 ◷ 更新日期，恢复原栏目、列表偏好与电源后释租。漫画人匿名热门、更新与关键词搜索已实网返回作者、状态与部分题材，真机验收进行中。",
+        "布丁漫画 0.1.9 正式包、校验和与更新日志均已读回。197 的漫画1234 0.1.23 在热门、最近更新和关键词搜索均显示 ▤ 章节，并核对标题和章节自然居中；Gangan Online 0.1.6 的连载目录实显 ◷ 与站点短简介，今日更新、连载和搜索分别在本机得到 15、283、4 张真实摘要。237 的漫小肆 0.1.17 实显人气榜、新书榜作者或题材，并验证最近更新和检索的封面；另有三个公开作品目录、页表与首图请求实网返回。三源闭环验证后随 a4e577b1 推送。漫画1234和漫小肆均恢复原栏目、网格、休眠并释租。",
+        "布丁漫画 0.1.9 的韩漫、日漫、国漫在 197 实际切换并显示不同作品，保留最近更新和正常关键词搜索。测试后恢复最近更新和 18+ 筛选与电源。独立源仓已推 d05d23dc。漫画1234 移动热门、最近更新及搜索的 21、21、13 个卡片均有真实最新章节，候选保留章节符号；漫小肆已修原站返回的封面域名变化并补上已验证的原站栏目，真机验收继续进行。龙禁漫现有的九个分类已在来源站核对，热门仍为周榜。",
+        "按 2026-12-06 05:16（北京时间）采集的两个 GitHub 轮换发行附件，418 个正式源的当前包均匹配索引 SHA-256。共 843 个留存安装包附件，上传时间为 12-02 20:01 至 12-06 05:05。附件下载量受重复下载、更新及不同上架时间影响，仅用于安排实查先后。禁漫天堂 237、哔咔漫画 176、92漫画 162、DM5 161、包子漫畫 158；全目录待查范围沿用。爱看漫目录、首页和搜索均由站点返回地区限制。布丁地区分类已接入候选，日漫候选及其他中文源实查继续进行。",
         "漫画柜连接恢复后，核对普通列表的最新章摘要，验证通过再发布 0.1.18。",
-        "对其余待调查的书源，以实际同一列表卡片里的字段为准继续核对。"
+        "正式订阅 418 个源已读回。初始逐源底账已覆盖 148 个中文、65 个日语、2 个韩语和 27 个多语言版本，按正式 ID、版本、源目录映射；其中 137 个中文、50 个日语、2 个韩语和 7 个多语言源被现有目录归为漫画。分类、列表摘要、评论及回复的静态信号只用于挑选实查顺序。覆盖国漫、日漫译作、韩漫译作，分类与摘要以原站真实列表为依据，评论回复见 #323。",
+        "Boole 的 177 漫画和鸟鸟韩漫已完成同卡摘要改动并跑通真实 WASM：177 首页 28、分类 28、搜索 40 张，鸟鸟韩漫排行 100、更新 50、搜索 1 张。步进和真机待验。漫画屋已取得公开首页，栏目与卡片仍查；漫画柜实时 TLS 握手超时。肉漫屋公开目录已交 Boole 接手，Euclid 继续实查花火及其他已发布源。",
+        "Locke 从 pixiv 最近更新实取 30 张卡片，证实已显示作者、分类但可补章名；韩文 NAVER 最佳挑战 30 张卡片的作者字段与现有读取器不匹配，另有评分。继续实现两源候选，与 #323 的韩文 NAVER 回复改动按同一版整合。KadoComi 进入后续范围，NamiComi 韩语已有部分字段仍需逐项核对。",
+        "腾讯动漫 0.1.14 已发布并读回正式包。咚漫 0.1.16 每日连载 1328 张、最近更新 46 张卡片读回作者与题材，每日连载中 1036 张另有点赞数。237 普通每日连载列表实显作者及题材，已恢复网格和原搜索并释租。咚漫组合的楼内回复候选与旧宿主复核由 #323 推进。",
+        "爱奇艺叭嗒新增官网编辑推荐、新晋黑马、新作推荐，实际 WASM 分别跑通 4、5、6 张卡片及作者、有效评分、题材，未协商时保留普通字段。237 普通新晋黑马列表已核对 5 张卡片、封面和摘要；分类选择器已见三个新栏目。花火已核现有卡片覆盖的字段，官方榜单原件仍待确认；其他条目继续按逐源证据推进。",
+        "腾讯动漫 0.1.14 在 237 的同一作品卡片对照，标题与作者行间隔从 47 px 降到 12 px，文字组上下沿 625/824，封面上下沿 607/841。统一居中在 App 本地提交 fecfe1fc，公开 v1.7.4 尚未包含。保留候选，已恢复网格、原管理搜索、10 秒超时与息屏并释租。",
+        "177 0.1.9、鸟鸟韩漫 0.1.13 在 197 普通列表验收，叭嗒 0.1.13 在 237 验收。独立源仓提交 cc7b70a0 的正式索引及三个安装包已读回，校验和、WASM 版本及包内图标均一致。",
+        "看漫画 0.1.9 从同一个原站响应获取作者、最新章节和题材。最近更新、热血分类和「凤逆天下」搜索的真实 WASM 分别返回 7、48、17 张卡片。去掉可选字段后的完整结构及无能力响应，与正式 0.1.8 一致。197 的最近更新实显封面和三行摘要。四张实测卡片标题到作者行都间隔 13 px，文字组与封面中线偏差均为 0.5 px。",
+        "拷贝漫画 0.1.17 从原站同一响应补充更新日期和人气，保留已有作者、有效状态和题材。最新、热门、关键词搜索三个入口各实网返回 21 张卡片，关闭可选摘要后与正式 0.1.16 一致。候选按正式大小参数编译，197 普通最近更新和热门确认日期、人气与封面。两个候选均恢复原布局及设备超时，已释租。已用迁移后的 3003h 身份提交 a845e110。",
+        "肉漫屋 0.1.7 在 237 使用原站公布镜像验证热门与最近更新的最新章节、连载状态和类别，并进入目录及正文第 1 页。默认域名当时连接失败；真机未确认需要还原的第二页。同包处理器已通过本机真实图片验证。原搜索、分类、网格、镜像和电源均已恢复并释租，保留测试作品的阅读进度。与咚漫和 NAVER 一起完成正式发布，仓库历史改写后再次下载并核对三包和日志。",
+        "KadoComi 0.1.6 在 237 最近更新列表显示作者、连载状态、厂牌和短介绍，打开普通详情、目录和真实正文第 1/42 页。已恢复网格、删除导入原件并释租。与看漫画和拷贝漫画在组织仓 ffe770a8 发布，三源从正式 WASM 分别实网读回 7、21 和 30 张有摘要的卡片。",
+        "ComicDAYS 0.1.5 用该源自身的可选投影展示原站公开日期。197 最近更新首屏实显日期和封面，同一作品打开公开章节的第 1/22 页；恢复综合排行、网格、书架与原电源并释租。共用 GigaViewer 文件逐字同正式仓版本。独立源仓提交 29929a1f，正式 0.1.5 已发布。",
+        "漫画柜 0.1.23 依据原站公开目录开放六组浏览筛选和排序。原仓最终包读回候选的目录能力，旧宿主的可见入口保持以原有方式协商，组合分页实网返回 42 项，关键词搜索返回 1 项。237 实测组合筛选回作品、清空条件、再次普通搜索均正常。独立源仓 e7efb261 发布正式 0.1.23。正式包重新读取时完整声明筛选能力；联机追加复查中，正式包、已验候选和独立 HTTPS 请求访问同一原站分页时均在 TLS 握手阶段超时。此前实网组合第 2 页返回 42 项，237 已完成首屏组合、清除与搜索。ComicDAYS 正式包实网复查仍返回 80 张卡片与更新日期。漫画屋首页虽有作者与最新话，当前独立分类原件仍在要求网页验证，尚未用首页字段推断它的分类接口。",
+        "再漫画 0.1.21（新分类、题材和最新章）及漫蛙漫画 0.1.9（连载和完结状态）在 197、237 实测列表，已从正式订阅读回包、SHA-256、图标与更新日志。再漫画原站五条件组合实网返回 20＋2 张卡，第二页自然结束。构建首次缺少分类词表，补交后发布成功。",
+        "动漫屋 0.1.40 补齐同卡作者、章节、原站 5 级星级和最近更新时间；热门、最新各 70 张实网卡片输出，普通搜索《一拳超人》21 张带摘要。237 在热门和最新均实显新资料。章节使用 ▤、星级使用 ★、更新时间使用 ◷。",
+        "92漫画 0.1.20 的热门、最新各 36 张实网卡片含作者、状态、题材或章节，237 已确认 ▤ 章节行和空编号隐藏。官网原样搜索当前只返回 HTTP 403 和重复跳转脚本，列表更新沿用现有搜索路径。",
+        "再漫画 0.1.22 在 237 从漫画分类实显 ▤ 章节行，保留卷、番外与非编号作品章节的原题名。漫蛙漫画 0.1.9 热门卡片实显多作者、连载或完结及题材；各样本的真实榜单回包没有具体最新章节名。",
+        "漫画屋 0.1.25 使用原站桌面列表同卡的章节和人气。已保存的目录原件回放 30 张均有两项，去掉可选摘要后与旧输出一致。237 普通热门和最新均返回真实作品，但两栏都未显示这些字段；197 则出现了要求真人确认的网页验证。候选暂未发布。",
+        "动漫屋 0.1.40、92漫画 0.1.20、再漫画 0.1.22 和漫蛙漫画 0.1.9 已从正式订阅读回，核对安装包 SHA-256、图标和用户更新日志。主分支 c1aa971a 包含逐栏目核对真实字段、单色章节符号和真机卡片检查的制作规范，GitHub Actions 47567782372 已完成发布。"
       ],
       "boundaries": [
         "源只提供纯文本内容和顺序，App统一排版；不接入任意样式或执行动作。",
@@ -15862,6 +15974,55 @@
         "197原验收证据保留，本次新增内距复核按用户要求改用237；不重跑119源或无关功能。"
       ],
       "evidencePoints": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/first-delivery-publication.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/mh1234-054721/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/mangaxiaosi-zh-055108/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/ganganonline-ja-055132/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/mangaxiaosi-reading/live-reader-sample.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/budingmanhua-053703/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/downloads-by-source.tsv",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/downloads-snapshot.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-official-result.log",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-candidate-repeat.log",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/comicdays-official-result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-batch-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-release-live.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/fourth-card-batch-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/overall-source-handback/04-final-power/run-metadata.json",
+        ".hvigor/outputs/manhuagui-filter-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/combination/screen.png",
+        ".hvigor/outputs/jp-source-candidate-237/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/kado-list-metadata/screen.png",
+        ".hvigor/outputs/jp-source-candidate-237/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/kado-reader/screen.png",
+        ".hvigor/outputs/comicdays-197-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-032328/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-combined-page2.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/comment-and-rouman-batch-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/source-history-3003h.json",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/kanman-ordinary-030144/022-kanman-cards-center/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/copymanga-ordinary-031026/009-copymanga-normal-list/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/copymanga-ordinary-031026/012-copymanga-normal-list/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-recent-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-recommended-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-search-verified.json",
+        ".hvigor/outputs/roumanwu-card-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/32-list/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-latest-verified.json",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/kanman-197-ui-result.json",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/kanman-ordinary-030144/022-kanman-cards-center/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-genre-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-search-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/visual-comparison.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/06-centered-list/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/09-final-device-state/run-metadata.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/registry-baseline.tsv",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/registry-baseline.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-popular-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-latest-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/tencent-list/17-full-list-path/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/dongman-dailySchedule-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/dongman-latest-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/dongman-list/06-list-visible/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-recommended-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-rising-verified.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-new-verified.json",
         ".hvigor/outputs/source-list-info-20261123/final-result.json",
         ".hvigor/outputs/source-list-info-20261123/parent-insets-review.json",
         ".hvigor/outputs/source-list-info-20261123/candidate.json",
@@ -15890,7 +16051,15 @@
         "[external project]",
         "[external project]"
       ],
-      "stage": "通过验证的候选已发布，漫画柜等待访问恢复"
+      "stage": "通过验证的候选已发布，漫画柜等待访问恢复",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/batch-two-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/batch-one-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/dm5-043823/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-044253/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/zaimanhua-044633/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/manhuawu-045203/result.json"
+      ]
     },
     {
       "id": "DOWNLOAD_CHAPTER_READING_ORDER",
@@ -17204,6 +17373,88 @@
       "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability/commercial-device-smart-key-search.json"
     },
     {
+      "id": "source-catalogue-dec06-release4-verified",
+      "at": "2026-12-06T07:09:02+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "漫画人、极速漫画、Komiic 和读漫屋正式上线",
+      "detail": "20156617 发布漫画人 0.1.20、极速漫画 0.1.10、Komiic 0.1.33 和读漫屋 0.1.8。正式安装包和更新日志均通过 SHA-256 验证。本轮四批共 12 个唯一书源。哔咔和 Komiic 的原站楼内回复仍需登录态回包，韩语 NamiComi 仍需有楼内回复的样本，见 #323。",
+      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/fourth-delivery-publication.json"
+    },
+    {
+      "id": "source-catalogue-dec06-chinese-fourth-wave",
+      "at": "2026-12-06T06:55:35+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "checkpoint",
+      "title": "漫画人、极速漫画、Komiic 和读漫屋完成真机验收",
+      "detail": "读漫屋六个独立榜单、分类冒险换热血及《海贼王》搜索在 197 已实查，回到原热门及冒险设置。Komiic 热门、更新、搜索实显章卷和收藏数，已恢复 197 原网格与内容筛选。极速漫画三条路径中仅最近更新显示实际时刻。漫画人四个目录在 197 显示作者、状态，237 搜索正常。四个候选随独立源仓 20156617 推送，正式发行任务为 47579548687。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/dumanwu-064250/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/dumanwu-064948/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/komiic-064000/result.json"
+      ]
+    },
+    {
+      "id": "source-catalogue-dec06-release3-readback",
+      "at": "2026-12-06T06:34:00+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "读回两个日语源的正式安装包",
+      "detail": "webアクション 0.1.5 与 Comic Fury 日文版 0.1.6 已进入正式订阅。两个包和更新日志的 SHA-256 均核对，独立源仓提交 8ea4882d。",
+      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/third-delivery-publication.json"
+    },
+    {
+      "id": "source-comments-dec06-komiic-and-mangadex-contract",
+      "at": "2026-12-06T06:41:00+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "kind": "checkpoint",
+      "title": "核对 Komiic 消息上下文和 MangaDex 论坛回复",
+      "detail": "Komiic 的 messageChan 在前端用于回看所点消息的上下文，登录后原始回包尚需确认其是否包含完整后继。正式 0.1.32 与列表候选 0.1.33 的既有评论请求与分页回放相等。MangaDex 简中作品能从统计读取主题号，公开论坛已对照首、次及末页；站点提供跨页引用，未确认按父帖查询完整回复及计数的接口。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/mangadex-live/stats.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/mangadex-live/thread.html"
+      ]
+    },
+    {
+      "id": "source-catalogue-dec06-japanese-third-wave",
+      "at": "2026-12-06T06:23:00+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "checkpoint",
+      "title": "webアクション 和 Comic Fury 日文版通过真机验收",
+      "detail": "197 的 webアクション 0.1.5 热门、更新均显示最新章节和日期。237 的 Comic Fury 日文版 0.1.6 热门、更新和搜索显示原站订阅数。范围经恢复与释租后随 8ea4882d 推送，正式发行任务 47576555751。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/comicaction-ja-060507/result.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/comicfury-ja-061620/result.json"
+      ]
+    },
+    {
+      "id": "source-catalogue-dec06-manhua-ren-ku",
+      "at": "2026-12-06T06:29:35+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "validation",
+      "title": "漫画人四个目录与搜索交叉复验",
+      "detail": "漫画人候选 0.1.20 在 197 的热门、更新、新作、完结实际显示作者和连载状态。197 搜索《一拳超人》出现连接失败，同一候选包在 237 搜索原路径展示作品和同人结果。本机使用同一原站匿名请求得到作者、状态和搜索题材。两台恢复设置和电源并释租。",
+      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/manhuaren-062726/result.json"
+    },
+    {
+      "id": "source-catalogue-dec06-publication-2",
+      "at": "2026-12-06T06:13:00+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "正式订阅读回漫画1234、漫小肆和 Gangan Online",
+      "detail": "a4e577b1 的漫畫1234 0.1.23、漫小肆 0.1.17、Gangan Online 0.1.6 与紳士漫畫 0.1.18 已出现在正式订阅，四个安装包 SHA-256 均通过。197 核对漫画1234 的热门、最近更新和搜索，以及 Gangan Online 连载目录。237 核对漫小肆的人气榜和新书榜，另在本机抽三部作品核对目录、页表和首图。Gangan 今日更新、搜索留有本机真实响应。",
+      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/second-delivery-publication.json"
+    },
+    {
+      "id": "source-catalogue-dec06-namicomi-ko-root-check",
+      "at": "2026-12-06T06:16:00+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "kind": "validation",
+      "title": "237 打开 NamiComi 韩语章节原帖",
+      "detail": "在韩语源搜索 프로스트펑크，进入 식품 첨가물 的章节菜单并打开实际原帖，收起评论后回到原章节列表。该韩语样本没有楼内回复，界面没有出现回复入口。接口已另外对照同站英文样本的真实回复分页，未计作韩语真机展开验收。哔咔候选仍需有效站点登录。",
+      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/namicomi-ko-061319/result.json"
+    },
+    {
       "id": "detail-backdrop-handoff-197-20261206",
       "at": "2026-12-06T04:50:46+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
@@ -17228,6 +17479,22 @@
         ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/baseline-available-fold/koma-baseline-available-fold.mp4",
         ".hvigor/outputs/available-icon-handoff-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-available-fold/koma-candidate-available-fold.mp4",
         ".hvigor/outputs/available-icon-handoff-20261206/icon-frame-review.png"
+      ]
+    },
+    {
+      "id": "source-list-late-batches-published-20261206",
+      "at": "2026-12-06T03:57:42+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "看漫画、拷贝、角川、ComicDAYS 和漫画柜正式发布",
+      "detail": "组织仓已登记看漫画 0.1.9、拷贝漫画 0.1.17、KadoComi 0.1.6、ComicDAYS 0.1.5、漫画柜 0.1.23。正式索引 418 条，核对了本轮 12 个更新版本、新包与更新日志校验。237 已再次恢复整轮测试前的管理搜索「瓜子漫画」，息屏及 10 秒超时读回通过，租约释放。App 通用列表排版在本地提交 fecfe1fc。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-batch-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-release-live.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/fourth-card-batch-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/overall-source-handback/04-final-power/run-metadata.json",
+        ".hvigor/outputs/manhuagui-filter-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/combination/screen.png",
+        "https://github.com/erosTeam/koma-sources/actions/runs/47561005104"
       ]
     },
     {
@@ -17259,12 +17526,76 @@
       ]
     },
     {
+      "id": "dongman-naver-rouman-library-published-20261206",
+      "at": "2026-12-06T03:28:48+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "kind": "release",
+      "title": "咚漫、韩文 NAVER 与肉漫屋正式包已发布",
+      "detail": "咚漫 0.1.16、NAVER 0.1.6、肉漫屋 0.1.7 已进入 418 条正式索引。仓库改写提交身份后，通过新组织地址再次下载三包，校验 SHA-256、内嵌 WASM 版本、图标和更新日志均一致。肉漫屋列表、镜像和正文的具体验收范围见 #348。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/comment-and-rouman-batch-published.json",
+        "https://github.com/erosTeam/koma-sources/actions/runs/47557346491"
+      ]
+    },
+    {
       "id": "about-community-group-invite-update-20261206",
       "at": "2026-12-06T03:04:11+08:00",
       "itemId": "ABOUT_COMMUNITY_GROUP_LINK",
       "kind": "checkpoint",
       "title": "Koma 应用交流群换群",
       "detail": "按用户要求更新关于页的邀请链接，并同步六套语言的群号显示和设置搜索。语言资源检查通过，真机路径待验证。"
+    },
+    {
+      "id": "source-card-batch-cc7b70a0-published-20261206",
+      "at": "2026-12-06T03:00:25+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "177、鸟鸟韩漫、爱奇艺叭嗒列表更新已发布",
+      "detail": "197 通过 177 0.1.9 与鸟鸟韩漫 0.1.13 的普通列表，237 通过爱奇艺叭嗒 0.1.13 的分类选择与摘要。独立书源仓 cc7b70a0 的增量发行完成，按 418 条正式源索引核对三包版本、公开下载 SHA-256 与图标。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/card-batch-published.json",
+        "https://github.com/honjow/koma-sources/actions/runs/47555033952"
+      ]
+    },
+    {
+      "id": "dongman-chapter-replies-197-20261206",
+      "at": "2026-12-06T02:55:14+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "kind": "verification",
+      "title": "197 从咚漫阅读器打开章节评论并展开回复",
+      "detail": "咚漫 0.1.16《女神降临》序幕，在原生阅读入口打开章节评论，父帖正确显示 1 条回复并可展开、收起和重开。真实原站 WASM 另核 37 条回复的四页连续结果与旧宿主的原顶层评论。197 列表短摘要另实测《女神降临》标题和作者行间距 13 px，中心与封面中心一致。",
+      "evidence": [
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/024-expanded-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/025-collapsed-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/026-reopened-dongman/screen.png",
+        ".hvigor/outputs/source-comments-323/197-replies-preparation/dongman-list-geometry-197.json"
+      ]
+    },
+    {
+      "id": "source-list-center-tencent-237-20261206",
+      "at": "2026-12-06T02:46:07+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "verification",
+      "title": "237 对照腾讯动漫同卡片，确认标题和摘要整体居中",
+      "detail": "同一书源 0.1.14、最近更新、《流浪猫报恩，开局叼来至尊骨》。候选将标题到作者间距从 47 px 缩到 12 px；封面边界保持 607–841 px，标题至末行文字组边界 625–824 px。App 本地提交 fecfe1fc，237 保留已验证的同签调试候选，公开 v1.7.4 尚未包含修复。已恢复腾讯网格、书源管理原搜索、10 秒超时与息屏并释租。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/visual-comparison.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/06-centered-list/screen.png",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/09-final-device-state/run-metadata.json"
+      ]
+    },
+    {
+      "id": "tencentcomics-catalogue-published-20261206",
+      "at": "2026-12-06T02:22:40+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "腾讯动漫 0.1.14 列表信息已发布",
+      "detail": "热门和最新各 12 张卡片由原列表提供作者、更新进度与题材，关闭可选摘要后与正式 0.1.13 输出一致。237 读回 0.1.14，在普通最近更新列表确认三行信息与封面，随后恢复网格、原管理搜索和息屏并释租。独立仓 37bfcb94 增量发布成功，索引、正式包 SHA-256 和正式 WASM 的 12 张最新卡片已经读回确认。本记录覆盖腾讯动漫，其他书源继续按工作单待查项推进。",
+      "evidence": [
+        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-published.json",
+        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/tencent-list/17-full-list-path/screen.png",
+        "https://github.com/honjow/koma-sources/actions/runs/47551930153"
+      ]
     },
     {
       "id": "local-work-metadata-dialog-tested-197-20261206",
@@ -17281,21 +17612,6 @@
         ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/save-and-update-detail/view.json",
         ".hvigor/outputs/local-metadata-dialog-20261206/cold-result.json",
         ".hvigor/outputs/local-metadata-dialog-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/cold-verified-editor/view.json"
-      ]
-    },
-    {
-      "id": "reader-entry-direction-format-197-20261205",
-      "at": "2026-12-05T19:32:21+08:00",
-      "itemId": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
-      "kind": "verification",
-      "title": "197 验证判定完成后才提示阅读方向",
-      "detail": "基线处理函数复现先提示从右到左、随后静默切到条漫。签名包真机验证普通分页、预加载自动切换和翻页触发的晚切换。日志和布局均确认每次只提示实际生效的模式。",
-      "evidence": [
-        ".hvigor/outputs/reader-direction-toast-20261205/runtime-result.json",
-        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-first/view.png",
-        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-turn-4/view.json",
-        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-work-reader/view.json",
-        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-paged-events/run-metadata.json"
       ]
     },
     {
@@ -17366,6 +17682,35 @@
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/14-final-solo-search/solo.png",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png",
         "external source CI run #47537661604"
+      ]
+    },
+    {
+      "id": "guazimanhua-browse-published-20261205",
+      "at": "2026-12-05T23:16:57+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "release",
+      "title": "瓜子漫画 0.1.21 已进入正式订阅",
+      "detail": "正式索引、下载包、图标和更新日志校验通过。公开包实跑六个栏目、搜索、分页和组合筛选，最近更新、新上架及收藏榜抽查封面可下载，原章节页表和首图通过。配对候选已在 237 查看最近更新和新上架列表。仅发布瓜子漫画书源，最低 App 版本沿用原值。",
+      "evidence": [
+        ".hvigor/outputs/guazimanhua-browse-20261205/published.json",
+        "https://github.com/honjow/koma-sources/releases/latest/download/guazimanhua-0.1.21.koma",
+        "https://github.com/honjow/koma-sources/actions/runs/47533972371"
+      ]
+    },
+    {
+      "id": "guazimanhua-browse-cover-20261205",
+      "at": "2026-12-05T23:05:08+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "verification",
+      "title": "237 验证瓜子漫画列表和冷封面",
+      "detail": "237 的 Koma 1.7.4 已核对六个栏目、评分状态和最新章节。初版 0.1.20 在最近更新复现冷封面空白：旧图片入口把部分 CDN 上的作品 ID 当成了正文页 ID。0.1.21 在列表和详情声明完整公开封面请求头，旧入口按作品 ID 处理封面。本机核对最近更新、新上架、收藏榜各三张封面及《从姑获鸟开始》第 173 话页表、首图；237 已复核最近更新和新上架的封面、最新章节、题材及新上架日期实显。设备已恢复人气栏目、网格和原息屏超时，移除临时候选文件并释租。caf9fcac 已推送独立书源仓，发布流水线 47533972371 接替 0.1.20 的已取消任务。",
+      "evidence": [
+        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-cover-replay.json",
+        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/31-final-source-list-and-restore/final-latest-list.png",
+        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/31-final-source-list-and-restore/final-fresh-list.png",
+        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/20-read-real-card-summary/rating-and-status.png",
+        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/30-final-latest-cover/latest.png",
+        "https://github.com/honjow/koma-sources/actions/runs/47533972371"
       ]
     },
     {
@@ -17477,6 +17822,18 @@
       ]
     },
     {
+      "id": "guazimanhua-browse-list-summary-20261205",
+      "at": "2026-12-05T22:51:25+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "implementation",
+      "title": "瓜子漫画 0.1.20 补齐原站栏目和列表摘要",
+      "detail": "新增今日热门、新上架、收藏榜和高分漫画。最近更新改用原站更新页，直接显示最新章节；人气、今日热门和高分提供原站筛选。列表读取原站评分、状态、题材、日期或热度等已有字段。本机实跑六个栏目、分页、组合筛选、旧宿主搜索和《从姑获鸟开始》第 173 话首图通过。候选已打包，本轮只改独立书源仓。",
+      "evidence": [
+        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-replay.json",
+        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-commit.json"
+      ]
+    },
+    {
       "id": "koma-thermal-fresh-titles-and-handback-201-20261205",
       "at": "2026-12-05T21:18:58+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
@@ -17514,6 +17871,21 @@
       ]
     },
     {
+      "id": "reader-entry-direction-format-197-20261205",
+      "at": "2026-12-05T19:32:21+08:00",
+      "itemId": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
+      "kind": "verification",
+      "title": "197 验证判定完成后才提示阅读方向",
+      "detail": "基线处理函数复现先提示从右到左、随后静默切到条漫。签名包真机验证普通分页、预加载自动切换和翻页触发的晚切换。日志和布局均确认每次只提示实际生效的模式。",
+      "evidence": [
+        ".hvigor/outputs/reader-direction-toast-20261205/runtime-result.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-first/view.png",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-turn-4/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-work-reader/view.json",
+        ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/existing-paged-events/run-metadata.json"
+      ]
+    },
+    {
       "id": "koma-thermal-webdav-on-199-20261205",
       "at": "2026-12-05T19:28:02+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
@@ -17523,6 +17895,129 @@
       "evidence": [
         ".hvigor/outputs/reader-thermal-20261205/extended199.log",
         ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
+      ]
+    },
+    {
+      "id": "guazi-images-published-20261205",
+      "at": "2026-12-05T18:37:22+08:00",
+      "itemId": "SOURCE_GUAZI_READER_IMAGES",
+      "kind": "release",
+      "title": "瓜子漫画 0.1.19 已进入正式订阅",
+      "detail": "正式索引显示 0.1.19。公开包、图标和更新日志校验通过。正式 WASM 与 197 候选由不同环境编译，四章页表输出逐项相同，公开包抽取的十二张原图均可下载和解码。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-a",
+        "https://github.com/honjow/koma-sources/actions/runs/47509104289",
+        ".hvigor/outputs/guazi-images-20261205/release/online-verification.json",
+        ".hvigor/outputs/guazi-images-20261205/published/report.json"
+      ]
+    },
+    {
+      "id": "noyacg-browse-summary-comments-published-20261205",
+      "at": "2026-12-05T18:16:25+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
+      "kind": "release",
+      "title": "NoyAcg 0.1.21 已进入正式订阅",
+      "detail": "正式订阅已读到 0.1.21。公开包和更新日志的校验和通过，作品评论作用域、同源会话与最低宿主版本均与候选一致。公开 WASM 字节与 237 的本地候选不同，已在本机用公开包复跑全部栏目请求、摘要、详情标签回归和评论分页；正式包未重复上机。独立源仓 1ffe80df 随后继构建 47507144113 上线。",
+      "evidence": [
+        ".hvigor/outputs/noyacg-list-comments-20261205/published.json",
+        "https://github.com/honjow/koma-sources/releases/latest/download/noyacg-0.1.21.koma",
+        "https://github.com/honjow/koma-sources/actions/runs/47507144113"
+      ]
+    },
+    {
+      "id": "mitaku-cloudflare-sheet-published-20261205",
+      "at": "2026-12-05T18:16:17+08:00",
+      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
+      "kind": "release",
+      "title": "Mitaku 0.1.3 进入正式订阅",
+      "detail": "正式索引已指向 0.1.3。下载包、图标和更新日志校验通过。公开包清单与 197 候选一致，WASM 由 CI 独立构建且字节不同，公开包挑战及普通 403 回放结果与真机候选一致。",
+      "evidence": [
+        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
+        "https://github.com/honjow/koma-sources/actions/runs/47507144113",
+        ".hvigor/outputs/mitaku-verification-20261205/release/online-verification.json",
+        ".hvigor/outputs/mitaku-verification-20261205/release/challenge-replay.json"
+      ]
+    },
+    {
+      "id": "guazi-images-device197-20261205",
+      "at": "2026-12-05T18:13:56+08:00",
+      "itemId": "SOURCE_GUAZI_READER_IMAGES",
+      "kind": "validation",
+      "title": "197 真机确认瓜子漫画恢复正文",
+      "detail": "Koma 1.7.3 通过系统文件选择器导入 0.1.19，并从瓜子漫画源内搜索打开《转生哥布林有问题吗？》第 2 卷。阅读器实际显示首图和 1 / 170。临时安装文件已删，测试机回书架并恢复原超时和休眠，保留已授权安装的 0.1.19 候选。",
+      "evidence": [
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/open-guazi-source/read-installed-version.json",
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/guazi-reader-first-page/view.png",
+        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/restore-guazi-test/run-metadata.json"
+      ]
+    },
+    {
+      "id": "guazi-images-candidate-20261205",
+      "at": "2026-12-05T18:07:44+08:00",
+      "itemId": "SOURCE_GUAZI_READER_IMAGES",
+      "kind": "implementation",
+      "title": "修复瓜子漫画新版正文图片容器",
+      "detail": "正式 WASM 对照章节重现无页表。原站 HTML 和阅读脚本已使用 data-reader-images 与 reading-image。候选恢复原图顺序和稳定 ID，四章共 511 页与页面 DOM 一致，抽取 12 张原图 HTTP 200 并解码。",
+      "evidence": [
+        ".hvigor/outputs/guazi-images-20261205/baseline-report.json",
+        ".hvigor/outputs/guazi-images-20261205/candidate/parity.json",
+        ".hvigor/outputs/guazi-images-20261205/candidate/report.json",
+        ".hvigor/outputs/guazi-images-20261205/package/sources/guazimanhua/guazimanhua-0.1.19.koma"
+      ]
+    },
+    {
+      "id": "noyacg-browse-summary-comments-237-20261205",
+      "at": "2026-12-05T17:58:46+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
+      "kind": "verification",
+      "title": "237 核对 NoyAcg 列表、两个新栏目和作品评论",
+      "detail": "用户完成官网登录后，NoyAcg 0.1.21 的阅读榜、最高评分和收藏日榜加载真实作品。列表中读到作者、完结状态、五星评分、收藏数与独立标签。作品详情的只读评论面板同时显示真实作者、时间和正文，实机覆盖首屏，翻页由打包 WASM 回放覆盖。恢复阅读榜、原网格样式与屏幕超时，保留登录会话并释放租约。只推送独立书源仓提交 1ffe80df，正式订阅读回待发布任务完成。",
+      "evidence": [
+        ".hvigor/outputs/noyacg-list-comments-20261205/candidate.json",
+        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/21-rank-list/list.json",
+        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/18-work-comments/work-comments.json",
+        "https://github.com/honjow/koma-sources/actions/runs/47506919221"
+      ]
+    },
+    {
+      "id": "mitaku-cloudflare-sheet-device197-20261205",
+      "at": "2026-12-05T17:55:23+08:00",
+      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
+      "kind": "validation",
+      "title": "197 普通浏览自动打开 Mitaku 的 Cloudflare 验证",
+      "detail": "197 使用 Koma 1.7.3，从系统文件选择器导入 0.1.3，并在书源管理读回版本和启用状态。点击「浏览」后，原生半模态自动显示 mitaku.net 安全验证及「完成并重试」。再次从同一入口进入，用右上角关闭键关闭后回到同一个 Mitaku 浏览页，保留手动验证按钮。未完成人工验证及验证后的内容加载。",
+      "evidence": [
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/mitaku-source-detail/layout.json",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/live-browse-challenge/view.png",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/before-close.json",
+        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/after-close.json"
+      ]
+    },
+    {
+      "id": "noyacg-browse-summary-comments-20261205",
+      "at": "2026-12-05T17:50:47+08:00",
+      "itemId": "SOURCE_READ_ONLY_COMMENTS",
+      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
+      "kind": "checkpoint",
+      "title": "NoyAcg 候选补齐浏览分类、列表摘要和作品评论",
+      "detail": "独立书源仓本地提交 1ffe80df。候选 0.1.21 复用官网榜单、作品列表和评论分页接口。用打包 WASM 回放核对 12 个栏目的请求、普通搜索、摘要字段、旧宿主兼容、空结果和评论翻页。237 普通文件导入并读回 0.1.21，进入浏览时官网显示真实登录表单。需要登录后的真实列表及评论验收，尚未发布。已清理临时安装文件并释放租约。",
+      "evidence": [
+        ".hvigor/outputs/noyacg-list-comments-20261205/candidate.json",
+        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/11-browse/browse.png"
+      ]
+    },
+    {
+      "id": "mitaku-cloudflare-sheet-candidate-20261205",
+      "at": "2026-12-05T17:48:21+08:00",
+      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
+      "kind": "implementation",
+      "title": "定位 Mitaku 验证半模态缺失并打包",
+      "detail": "普通浏览 URL 实际返回 403 与 cf-mitigated: challenge。正式包清单无 webSessionOrigins。以正式 0.1.2 和本地 0.1.3 的实际 WASM 分别回放挑战及普通 403，并执行当前浏览宿主的请求认领逻辑，仅 0.1.3 的挑战能够认领。",
+      "evidence": [
+        ".hvigor/outputs/mitaku-verification-20261205/challenge-replay.json",
+        ".hvigor/outputs/mitaku-verification-20261205/package/sources/mitaku/mitaku-0.1.3.koma"
       ]
     },
     {
@@ -17838,6 +18333,43 @@
       "kind": "decision",
       "title": "用户确认五项流程整改",
       "detail": "按封面刷新、写保护、冷启动、续读和文件夹归档直读推进，保留既定产品行为及数据恢复约束。"
+    },
+    {
+      "id": "bilimanga-page-order-public-0125-20261206",
+      "at": "2026-12-06T08:39:00+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "release",
+      "title": "哔哩漫画 0.1.25 已进入正式订阅",
+      "detail": "独立书源仓 2578c392 发布成功，订阅索引、安装包 SHA-256 和更新日志已读回。公开 WASM 对照当天移动网页完整命中两话 42/42 和 25/25；不需要更新 App。237 恢复阅读位置、筛选、休眠和原超时，已释租。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/47587710880",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/bilimanga-delivery-publication.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/public-wasm-parity.json"
+      ]
+    },
+    {
+      "id": "bilimanga-page-order-237-candidate-read-20261206",
+      "at": "2026-12-06T08:26:41+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "verification",
+      "title": "237 同作品两话实际读图通过",
+      "detail": "首个候选中章节网页 200，但同源静态排页文件单独 403。修正版沿用网页已使用的语言和公开夜间偏好，在脚本单独 403 且章节引用已核实版本时复用该版规则，未知版本不套旧排列。237 读取《平行天堂》第一话第 19/42 页、第二话第 6/25 页有正文画面。已推送独立源库 2578c392，正式索引等待发布。",
+      "evidence": [
+        ".hvigor/outputs/source-bilimanga-rule-20261206/device-reading-verification.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json"
+      ]
+    },
+    {
+      "id": "bilimanga-page-order-regression-site-rule-20261206",
+      "at": "2026-12-06T08:06:53+08:00",
+      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
+      "kind": "checkpoint",
+      "title": "网页排页参数已变更，候选改为读取章节实际引用的规则",
+      "detail": "《平行天堂》第一、二话移动网页 200，原始正文 42、25 张，脚本额外插入的零尺寸节点各 20 张。当前脚本 ab-6b570ad359b9c376121121b8 将章节种子系数和偏移从 689、149 改成 281、309。0.1.24 旧公式两话分别只对上 5/42、5/25。0.1.25 读取同源版本化脚本的已识别整数规则，本机 WASM 回放分别吻合 42/42、25/25，替换旧参数可重现历史结果。结构识别失败时返回页序错误。候选未改变 Koma 宿主。",
+      "evidence": [
+        ".hvigor/outputs/source-bilimanga-rule-20261206/browser-order.json",
+        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json"
+      ]
     },
     {
       "id": "keiyoushi-20261204-bilimanga-page-order-and-cdn-window",
