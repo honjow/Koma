@@ -25,6 +25,7 @@ import { Comic, ComicSourceKind, isDeferredFolderArchiveChapter } from '../model
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
 import { activateLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
 import { openLocalFolderArchive, removeLocalFolderArchive } from '../import/LocalFolderArchiveReader'
+import { parseComicZipPage } from '../import/ComicZipPage'
 import { ComicArchiveBookmark } from '../import/ComicArchiveBookmarkParser'
 import { comicArchiveExtractionRoot, readComicArchiveBookmarks } from '../import/ComicArchiveBookmarks'
 import { parsePdfPageUri, readPdfBookmarks } from '../import/PdfPageService'
@@ -951,12 +952,23 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
     if (kind === 'thumbnail') return this.thumbnails.load(displayPath, cancellation)
-    if (this.automaticPaging()) await this.prepareImageSize(page, displayPath, cancellation)
+    const sourceKind = this.configs.get(this.unitId(page.unit))?.sourceKind
+    const zipPage = sourceKind === ComicSourceKind.LOCAL_ARCHIVE || sourceKind === ComicSourceKind.LOCAL_FOLDER
+      ? parseComicZipPage(source.uri) : undefined
+    if (zipPage !== undefined || this.automaticPaging()) await this.prepareImageSize(page, displayPath, cancellation)
     cancellation.check()
     const asset = new ReaderAsset(displayPath.startsWith('/') ? `file://${displayPath}` : displayPath,
       () => {}, new KomaReaderFileInformation(filePath))
     asset.saveUri = filePath.startsWith('/') ? `file://${filePath}` : filePath
     asset.crop = this.cropSource(page, displayPath)
+    if (zipPage !== undefined) {
+      const warmed = this.preloadedSizes.get(JSON.stringify([this.unitId(page.unit), page.sourceIndex]))
+      const width = warmed?.source === source ? warmed.width : page.width
+      const height = warmed?.source === source ? warmed.height : page.height
+      if (width > 0 && height > 0) asset.pixelSize = { width, height }
+      // The archive's native JPEG decode stalled RenderService during continuous scrolling on 197 (#463).
+      asset.preferSharedMemoryDecode = displayPath === filePath && /\.jpe?g$/i.test(zipPage.entry)
+    }
     return asset
   }
 

@@ -1,4 +1,4 @@
-import { comicZipPageFilename, parseComicZipPage, readComicZipPage } from '../import/ComicZipPage'
+import { comicZipPageFilename, copyComicZipPage, parseComicZipPage, readComicZipPage } from '../import/ComicZipPage'
 import { sourceDnsTarget, sourceImageFallbackUrl } from '../sourceRuntime/SourceWebsitePolicy'
 import { image } from '@kit.ImageKit'
 import { SourceRequiredImageDecode, sourceRequiredImageDecode, SourceRequiredImageDecodeService,
@@ -1891,8 +1891,8 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
     let original = source.imageUri
     if (zipPage !== undefined) {
       if (readerImageCacheStore === null) throw new Error('reader_remote_image_cache_unconfigured')
-      original = await readerImageCacheStore.getOrFetch(comicZipPageFilename(zipPage), undefined,
-        () => readComicZipPage(zipPage), source.uri, forceReload)
+      original = await readerImageCacheStore.getOrExtractFile(comicZipPageFilename(zipPage), source.uri,
+        (path: string): Promise<void> => copyComicZipPage(zipPage, path), forceReload)
       await maintainReaderImageCacheAfterWrite(original)
     }
     const prepared = await prepareSourcePagePresentation(source, original, context, presentation, forceReload, checkDemand)

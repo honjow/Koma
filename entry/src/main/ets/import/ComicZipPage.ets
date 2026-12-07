@@ -57,18 +57,26 @@ export function parseComicZipPage(uri: string): ComicZipPage | undefined {
   }
 }
 
-export async function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
-  if (!page.archive.startsWith(FOLDER_ZIP_SESSION_PREFIX)) return readComicZipImage(page.archive, page.entry)
+async function withComicZipPageSource<T>(page: ComicZipPage, read: (source: string | number) => Promise<T>): Promise<T> {
+  if (!page.archive.startsWith(FOLDER_ZIP_SESSION_PREFIX)) return read(page.archive)
   const session = folderZipSessions.get(page.archive)
   if (session === undefined) throw new Error('Folder ZIP reader session is closed')
   // Each in-flight page owns an independent offset and closes its descriptor.
   const file = await fs.open(session.sourceUri, fs.OpenMode.READ_ONLY)
   try {
     if (await comicZipSourceVersion(file.fd) !== session.version) throw new Error('Folder ZIP changed during reading')
-    return await readComicZipImage(file.fd, page.entry)
+    return await read(file.fd)
   } finally {
     await fs.close(file)
   }
+}
+
+export function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
+  return withComicZipPageSource(page, (source: string | number): Promise<ArrayBuffer> => readComicZipImage(source, page.entry))
+}
+
+export function copyComicZipPage(page: ComicZipPage, destination: string): Promise<void> {
+  return withComicZipPageSource(page, (source: string | number): Promise<void> => copyComicZipImage(source, page.entry, destination))
 }
 
 export function readComicZipImage(archive: string | number, entry: string): Promise<ArrayBuffer> {

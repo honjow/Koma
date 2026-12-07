@@ -110,6 +110,28 @@ function joinSandboxPath(parent: string, child: string): string {
   return right.length === 0 ? left : `${left}/${right}`
 }
 
+interface ExtractedImageInfo {
+  size: number
+  avif: boolean
+}
+
+@Concurrent
+async function publishExtractedImage(tempPath: string, path: string): Promise<ExtractedImageInfo> {
+  const file = await fs.open(tempPath, fs.OpenMode.READ_ONLY)
+  let info: ExtractedImageInfo
+  try {
+    const size = (await fs.stat(file.fd)).size
+    if (size <= 0) throw new Error('Empty extracted cache image')
+    const head = new ArrayBuffer(128)
+    const read = await fs.read(file.fd, head)
+    info = { size, avif: isAvifFileType(head, read) }
+  } finally {
+    await fs.close(file)
+  }
+  await fs.rename(tempPath, path)
+  return info
+}
+
 @Concurrent
 async function writeBytes(path: string, bytes: ArrayBuffer): Promise<void> {
   const tempPath = `${path}.tmp`
@@ -383,6 +405,56 @@ export class RemoteImageCacheStore {
     // Use that same identity for coalescing, lookup and publication, including
     // plain remote reader URLs that do not have a source-provided seed.
     const reuseKey = this.trackAvif || (cacheKeySeed !== undefined && cacheKeySeed.trim().length > 0)
+    return this.requestFile(key, forceReload, onProgress,
+      () => reuseKey ? this.enqueue(() => this.getNow(key)) : this.get(url, headers, cacheKeySeed),
+      async (report: RemoteImageDownloadProgress): Promise<string> => {
+        const bytes = await fetchBytes(report)
+        if (sidecar !== undefined) {
+          // Publish the image and its descriptor in one cache operation so readers
+          // cannot pair an explicit reload with the previous descriptor.
+          return this.enqueue(async (): Promise<string> => {
+            const path = await this.putNow(key, url, bytes)
+            const metadataUrl = 'source-image-processing.json'
+            const metadataKey = cacheKeyFor(metadataUrl, undefined, sidecar.seed)
+            this.removeEntry(metadataKey)
+            const metadata = sidecar.bytes()
+            if (metadata !== undefined) {
+              try { await this.putNow(metadataKey, metadataUrl, metadata) } catch (_error) {}
+            }
+            return path
+          })
+        }
+        return reuseKey ? this.enqueue(() => this.putNow(key, url, bytes)) :
+          this.put(url, headers, bytes, cacheKeySeed)
+      })
+  }
+
+  /** A local archive can stream the original bytes to disk without moving
+   * the entire image through the UI thread and then cloning it for TaskPool. */
+  getOrExtractFile(url: string, cacheKeySeed: string, extract: (destination: string) => Promise<void>,
+    forceReload: boolean): Promise<string> {
+    const key = cacheKeyFor(url, undefined, cacheKeySeed)
+    return this.requestFile(key, forceReload, undefined, () => this.enqueue(() => this.getNow(key)),
+      async (): Promise<string> => {
+        const path = joinSandboxPath(this.rootDir, `${key}.${extensionForUrl(url)}`)
+        const tempPath = `${path}.extract.tmp`
+        try {
+          await extract(tempPath)
+          return await this.enqueue(async (): Promise<string> => {
+            const info = await taskpool.execute(publishExtractedImage, tempPath, path) as ExtractedImageInfo
+            this.setEntry({ key, url, path, size: info.size, avif: info.avif, lastAccessAt: Date.now() })
+            this.scheduleManifestWrite()
+            return path
+          })
+        } catch (error) {
+          try { await fs.unlink(tempPath) } catch (_cleanupError) {}
+          throw error as Error
+        }
+      })
+  }
+
+  private requestFile(key: string, forceReload: boolean, onProgress: RemoteImageDownloadProgress | undefined,
+    lookup: () => Promise<string | undefined>, prepare: (report: RemoteImageDownloadProgress) => Promise<string>): Promise<string> {
     const refreshing = this.reloadRequests.get(key)
     if (refreshing !== undefined) return refreshing.wait(onProgress)
     const pending = this.imageRequests.get(key)
@@ -393,28 +465,10 @@ export class RemoteImageCacheStore {
         try { await pending.file } catch (_error) {}
       }
       if (!forceReload) {
-        const cached = await (reuseKey ? this.enqueue(() => this.getNow(key)) :
-          this.get(url, headers, cacheKeySeed))
+        const cached = await lookup()
         if (cached !== undefined && cached.length > 0) return cached
       }
-      const bytes = await fetchBytes(report)
-      if (sidecar !== undefined) {
-        // Publish the image and its descriptor in one cache operation so readers
-        // cannot pair an explicit reload with the previous descriptor.
-        return this.enqueue(async (): Promise<string> => {
-          const path = await this.putNow(key, url, bytes)
-          const metadataUrl = 'source-image-processing.json'
-          const metadataKey = cacheKeyFor(metadataUrl, undefined, sidecar.seed)
-          this.removeEntry(metadataKey)
-          const metadata = sidecar.bytes()
-          if (metadata !== undefined) {
-            try { await this.putNow(metadataKey, metadataUrl, metadata) } catch (_error) {}
-          }
-          return path
-        })
-      }
-      return reuseKey ? this.enqueue(() => this.putNow(key, url, bytes)) :
-        this.put(url, headers, bytes, cacheKeySeed)
+      return prepare(report)
     })
     this.imageRequests.set(key, request)
     if (forceReload) this.reloadRequests.set(key, request)

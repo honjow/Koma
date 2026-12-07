@@ -22,9 +22,10 @@ function loadCache(directory) {
     listFile: fs.promises.readdir,
     unlink: fs.promises.unlink,
     access: async file => fs.existsSync(file),
-    stat: fs.promises.stat,
+    stat: async source => typeof source === 'number' ? fs.fstatSync(source) : fs.promises.stat(source),
     open: async (file, mode) => ({ fd: fs.openSync(file, mode ? 'w' : 'r') }),
     write: async (fd, bytes) => fs.writeSync(fd, typeof bytes === 'string' ? bytes : new Uint8Array(bytes)),
+    read: async (fd, bytes) => fs.readSync(fd, new Uint8Array(bytes)),
     close: async file => fs.closeSync(file.fd),
     rename: fs.promises.rename,
   }
@@ -51,6 +52,39 @@ function loadCache(directory) {
   })
   return new exports.RemoteImageCacheStore(directory)
 }
+
+test('archive extraction coalesces requests, publishes exact bytes and preserves the old file on retry failure', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-archive-cache-'))
+  const cache = loadCache(directory)
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+  const seed = 'archive:book:page'
+  let writes = 0
+  const extract = async destination => {
+    writes += 1
+    await fs.promises.writeFile(destination, bytes)
+  }
+  try {
+    const [page, samePage] = await Promise.all([
+      cache.getOrExtractFile('001.jpg', seed, extract, false),
+      cache.getOrExtractFile('001.jpg', seed, extract, false),
+    ])
+    assert.equal(page, samePage)
+    assert.equal(writes, 1)
+    assert.deepEqual(fs.readFileSync(page), bytes)
+    assert.equal(cache.avifAtPath(page), false)
+    await assert.rejects(cache.getOrExtractFile('001.jpg', seed, async destination => {
+      await fs.promises.writeFile(destination, Buffer.from([8]))
+      throw Error('archive checksum failed')
+    }, true), /archive checksum failed/)
+    assert.equal(fs.existsSync(page + '.extract.tmp'), false)
+    assert.equal(await cache.getOrExtractFile('001.jpg', seed, extract, false), page)
+    assert.equal(writes, 1)
+    assert.deepEqual(fs.readFileSync(page), bytes)
+  } finally {
+    await cache.clear()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('continuous reader cache eviction waits for interaction and keeps the newest quota', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-eviction-pause-'))
