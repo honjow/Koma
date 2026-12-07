@@ -525,8 +525,8 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-06T03:51:38+08:00",
-      "status": "199 已验证 WebDAV 细分高频阅读分片，后续翻页流量明显下降。长读发热仍开放",
+      "updatedAt": "2026-12-08T02:24:20+08:00",
+      "status": "199 已验证图片插件连续阅读复用 WASM 模块，WebDAV 高频阅读分片已验。长读发热仍开放",
       "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。",
       "remaining": "199 同包同章实测，自动完整对账拆分一次后，普通翻页上传和校验读回的分片开支减少约 87%。首次拆分需要额外写入并校验子分片，完整对账仍可能全量编码本机状态。此前双同步正常阅读后壳超过 45°C。当前已有短时资源对照，长读温升及冷机条件下单独长时间切页、滚动和刷新仍待核对。",
       "evidence": [
@@ -16941,6 +16941,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-image-wasm-module-reuse-199-verified-20261208",
+      "at": "2026-12-08T02:24:20+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 普通阅读验证模块复用并恢复原页位",
+      "detail": "199 同签覆盖 1.7.5/36 开发候选，从书架打开包子漫画《大象無形》第 578 章，由第 1 页翻到第 27/45 页。横幅 v10 调用 28 次，首次准备 3594 微秒，后续 27 次全部复用，准备中位数 36 微秒，原生 CPU 中位数 22722 微秒，算法经过时间中位数 22188 微秒。设备已有水印 v5 同为 27/28 次命中。测试后重进详情读回原第 117 章第 7/51 页，目录恢复图源倒序。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-image-module-cache/device199-module-per-call.json",
+        ".hvigor/outputs/koma-448-image-module-cache/device199__ACO-AL00/unfolded/portrait-1320x2232/image-wasm-cache/restore-source-descending/layout.json"
+      ]
+    },
     {
       "id": "koma-image-wasm-module-reuse-20261208",
       "at": "2026-12-08T02:07:42+08:00",
