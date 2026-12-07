@@ -41,6 +41,11 @@ Do not use `ls` on a document URI such as `/storage/Users/currentUser/...` to de
 
 For multi-source or download acceptance, prove all relevant layers: the task queue, the work directory, the chapter directory, at least one page asset, the reader entry, and the cold-start result. A folder name or an injected tap is not completion evidence.
 
+For a single screen PNG or a bounded log snapshot of the running Koma app, use the
+`harmony-run-device-diagnostics` manifest's `captureEvidence` action. Its default tries
+DevEco CLI first and falls back to HDC within the same leased protocol. Use the raw layout or
+continuous recording when the assertion needs that evidence.
+
 Do not claim acceptance while the decisive state is unknown. Report the failed state and the exact unverified layer instead.
 
 ## Accumulating failures
