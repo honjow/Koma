@@ -16,6 +16,8 @@ const xml = compile('../remote/WebDavClient', { './WebDavModels': models })
 const libraryTitleSort = compile('../model/LibraryTitleSort', {
   '@kit.LocalizationKit': { i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator } },
 })
+const imageSortUtils = compile('../import/ImageSortUtils')
+const localLibraryMetadata = compile('../model/LocalLibraryMetadataService', { '../import/ImageSortUtils': imageSortUtils })
 
 test('a staged sync state cannot overwrite a newer local write or publish after cancellation', async () => {
   const path = '/test/device-sync-state.v1.json'
@@ -627,6 +629,12 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const signals = compile('DeviceSyncSignals')
   const backup = compile('../model/BackupRestoreActivity')
   const comics = compile('../model/ComicModels')
+  const localFolderContract = compile('../model/LocalLibraryFolderContract', {
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
+    '../import/ImageSortUtils': imageSortUtils,
+    './ComicModels': comics,
+    './LocalLibraryMetadataService': localLibraryMetadata,
+  })
   const registry = { getInstalledSourcePackage: source => installed.get(source) }
   const sessions = compile('../model/ReaderSessionStore', {
     '@kit.CoreFileKit': nativeFs,
@@ -660,7 +668,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './SourceRequiredImageDecode': {}, './SourceChapterMetadata': {}, './SourceLibraryComic': sourceComic,
     './SourceTextPageDescriptor': {},
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { debug: noop, info: noop, exception: noop } },
-    './LocalLibraryMetadataService': {}, './LocalLibraryFolderContract': {},
+    './LocalLibraryMetadataService': localLibraryMetadata, './LocalLibraryFolderContract': localFolderContract,
     './LocalLibraryRescanService': {}, './LibraryRdbStorage': shelfDatabase, './UserDataDatabase': databaseApi,
   })
   const stageSnapshot = sessions.AppFilesReaderSessionPersistenceAdapter.prototype.saveSnapshotAsync
