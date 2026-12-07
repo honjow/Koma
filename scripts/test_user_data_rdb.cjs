@@ -229,11 +229,14 @@ test('local chapter summaries skip pages and a failed async shelf removal keeps 
     const { openUserDataDatabase } = env.load('UserDataDatabase')
     const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
     const store = await openUserDataDatabase({ filesDir: '/local-remove-shelf' })
+    const temporaryDirectory = 'v1-a1a1a1a1-0000-4000-8000-000000000001'
+    const retainedDirectory = 'v1-b2b2b2b2-0000-4000-8000-000000000002'
     const makeWork = id => {
       const sourcePath = `/fixture/${id}.cbz`
+      const backing = `/private/import/${id === 'retained' ? retainedDirectory : temporaryDirectory}/archive.zip`
       const chapterId = `${id}:chapter`
       const pages = Array.from({ length: 500 }, (_, index) => ({ id: `${chapterId}:${index}`,
-        comicId: id, chapterId, index, uri: `file:///fixture/${id}/${index}.jpg`,
+        comicId: id, chapterId, index, uri: `comiczippage://${encodeURIComponent(backing)}/${index}.jpg`,
         fileName: `${index}.jpg`, sortKey: String(index) }))
       return { id, title: id, sourceKind: 'local_archive', sourcePath, sortTitle: id,
         preferredDirection: 'left_to_right', chapterCount: 1, pageCount: pages.length, createdAt: 1, updatedAt: 1,
@@ -249,10 +252,12 @@ test('local chapter summaries skip pages and a failed async shelf removal keeps 
     env.failNextCommit('disk full')
     await assert.rejects(library.removeLocalWorks(['temporary']), /disk full/)
     assert.equal(library.readCatalog('temporary')[0].pages.length, 500)
+    assert.deepEqual(await library.referencedImportDirectoryNames(), new Set([temporaryDirectory, retainedDirectory]))
     await library.removeLocalWorks(['temporary'])
     assert.equal(library.readWork('temporary', false), undefined)
     assert.deepEqual(library.readCatalog('temporary'), [])
     assert.equal(library.readCatalog('retained')[0].pages.length, 500)
+    assert.deepEqual(await library.referencedImportDirectoryNames(), new Set([retainedDirectory]))
   } finally {
     env.close()
   }

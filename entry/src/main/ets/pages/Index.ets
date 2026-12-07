@@ -3495,6 +3495,7 @@ struct Index {
   private finishLocalImport(): void {
     this.closeLocalImportDialog?.()
     this.localImportInProgress = false
+    this.runLegacyZipImportMigration()
   }
 
   private async startArchiveImport(): Promise<void> {
@@ -3520,6 +3521,7 @@ struct Index {
       DiagnosticLogger.error('index', 'archive_import_failed', '[Import] step=archive_import_failed code=archive_import_failed')
       this.showToast(AppStrings.get('import_feedback_failed_file'))
     } finally {
+      this.legacyZipImportMigration?.requestStorageCleanup()
       this.finishLocalImport()
     }
   }
@@ -3933,11 +3935,16 @@ struct Index {
     return this.localImportCommitService
   }
 
+  private requestArchiveStorageCleanup(): void {
+    this.legacyZipImportMigration?.requestStorageCleanup()
+    this.runLegacyZipImportMigration()
+  }
+
   @Monitor('readerOpen', 'readerClosing', 'readerRouteVisible', 'readerSessionLoading', 'appForegroundState.active')
   private runLegacyZipImportMigration(): void {
     if (!this.libraryUpdateReady || shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
     const idle = (): boolean => !this.readerOpen && !this.readerClosing &&
-      !this.readerRouteVisible && !this.readerSessionLoading
+      !this.readerRouteVisible && !this.readerSessionLoading && !this.localImportInProgress
     if (!idle()) return
     const persistence = this.ensureLibraryPersistenceService()
     if (persistence === undefined) return
@@ -4213,6 +4220,7 @@ struct Index {
       if (await removeComicAndPersistLibraryStore(this.libraryStore, persistenceService, comicId)) {
         this.refreshLibrarySnapshot([comicId])
         this.cleanupRemovedComicDownloads(comicId)
+        if (requestedComic?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) this.requestArchiveStorageCleanup()
         console.info('[library-remove] result removed=true persistence=available')
         return true
       } else {
@@ -4257,6 +4265,7 @@ struct Index {
         removedIds.forEach((comicId: ComicId) => {
           if (localIds.has(comicId)) this.cleanupRemovedComicDownloads(comicId)
         })
+        if (removedIds.some((comicId: ComicId): boolean => localIds.has(comicId))) this.requestArchiveStorageCleanup()
       }
       console.info(`[library-remove] batch_result removed=${removedIds.length} persistence=available`)
       return removedIds.length
@@ -5003,6 +5012,7 @@ struct Index {
             onOpenImportRequested: () => { this.openImport() },
             onRefreshLocalFolder: (comicId: string) => this.rescanLocalLibraryFolders(comicId),
             onLibraryChanged: () => { this.onMangaDetailLibraryChanged() },
+            onLocalArchiveRemoved: () => { this.requestArchiveStorageCleanup() },
             onOpenExistingFavorite: (comicId: string): void => { this.openLibraryMangaDetail(comicId, true) },
             onMigrationRequested: (comicId: string) => {
               const imported = this.libraryStore.getMihonImportWork(comicId)

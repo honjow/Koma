@@ -42,6 +42,60 @@ function comic(id, root) {
     localImportOrigin:{kind:'archive',sourceUris:['file://book.zip']},chapters,createdAt:1 }
 }
 
+test('archive cleanup reclaims unreferenced copies and keeps files with another owner', async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-archive-cleanup-'))
+  const parent = path.join(temporary, 'import')
+  const native = fs.promises
+  const cleanup = load('import/LegacyZipImportMigration', {
+    '@kit.CoreFileKit': { fileIo: {
+      lstat: async filename => {
+        try { return await native.lstat(filename) } catch (error) {
+          if (error.code === 'ENOENT') error.code = 13900002
+          throw error
+        }
+      },
+      listFile: native.readdir,
+      rmdir: filename => native.rm(filename, { recursive: true }),
+      unlink: native.unlink,
+    } },
+    '../diagnostics/DiagnosticLogger': {}, '../model/AppFileTextPersistence': {}, '../model/BackupRestoreActivity': {},
+    '../model/ComicModels': models, '../model/KomaContentStorage': {}, '../model/OfflineDownloadStore': {},
+    '../model/LocalLibraryFolderContract': {}, './ArchiveExtractionService': { ArchiveExtractionService: class {} },
+    './ComicZipPage': zipPage, './LocalImportCoordinator': {}, './LocalImportCommitService': api, './PdfPageService': pdf,
+  }).reclaimUnusedImportArchives
+  const stage = (number, files) => {
+    const directory = path.join(parent, `v1-12345678-1234-4000-8000-${String(number).padStart(12, '0')}`)
+    for (const name of files) {
+      const filename = path.join(directory, name)
+      fs.mkdirSync(path.dirname(filename), { recursive: true })
+      fs.writeFileSync(filename, 'sample')
+    }
+    return directory
+  }
+  try {
+    const orphan = stage(1, ['archive.zip', 'extract/page.jpg'])
+    const retained = stage(2, ['archive.zip'])
+    const publicFolder = stage(3, ['archive.zip'])
+    const extraUserFile = stage(4, ['archive.zip', 'my-photo.jpg'])
+    const importedImages = stage(5, ['extract/image.jpg'])
+    const oldCache = path.join(parent, 'old-comic-1234abcd')
+    fs.mkdirSync(path.join(oldCache, 'extract'), { recursive: true })
+    fs.writeFileSync(path.join(oldCache, 'extract', 'old.jpg'), 'old page')
+    const original = path.join(temporary, 'original.cbz')
+    fs.writeFileSync(original, 'original')
+    fs.symlinkSync(temporary, path.join(parent, 'v1-12345678-1234-4000-8000-999999999999'))
+    const references = new Set([path.basename(retained)])
+    assert.equal(await cleanup(parent, true, references, [publicFolder], () => false), 0)
+    assert.equal(await cleanup(parent, true, references, [publicFolder], () => true), 2)
+    assert.equal(fs.existsSync(orphan), false)
+    assert.equal(fs.existsSync(oldCache), false)
+    for (const expected of [retained, publicFolder, extraUserFile, importedImages]) assert.equal(fs.existsSync(expected), true)
+    assert.equal(fs.readFileSync(original, 'utf8'), 'original')
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true })
+  }
+})
+
 test('PDF parse failures release the document in inspection, rendering and bookmark reads', async () => {
   let opened = 0
   let released = 0
@@ -456,7 +510,7 @@ function legacyFixture(t) {
     listComicSummaries: () => [...works.values()],
     listComicSummariesByKind: kinds => [...works.values()].filter(comic => kinds.includes(comic.sourceKind)),
   }
-  const storage = { value: old, fail: false, persistExistingWorks([value]) {
+  const storage = { value: old, fail: false, databaseForEdits: () => undefined, persistExistingWorks([value]) {
     if (this.fail) throw new Error('write failed')
     this.value = structuredClone(value)
   } }

@@ -17,6 +17,7 @@ import { LocalImportCommitService, localImportImageHash } from './LocalImportCom
 import { parsePdfPageUri, pdfPageUri } from './PdfPageService'
 
 const MANAGED_IMPORT_NAME = /^v1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const LEGACY_CACHE_IMPORT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{8}$/
 const EXTRACTED_ENTRY = /^((?:extract\.chapters\/[0-9]+\/)*)extract\/([\s\S]+)$/
 const NOT_FOUND = 13900002
 
@@ -118,6 +119,43 @@ async function removeLegacyFiles(root: string, canRemove: () => boolean): Promis
     await fs.rmdir(root)
   }
   return true
+}
+
+/** Only generated import copies are eligible. Folder imports and user-selected
+ * originals can point into the public storage tree, so preserve their references
+ * and leave unrelated files even inside a formerly managed directory. */
+export async function reclaimUnusedImportArchives(parent: string, legacyCache: boolean, referencedNames: Set<string>,
+  claimedFolders: string[], canRemove: () => boolean): Promise<number> {
+  if (!await checkedDirectory(parent)) return 0
+  let removed = 0
+  for (const name of await fs.listFile(parent)) {
+    if (!canRemove()) break
+    const legacy = legacyCache && LEGACY_CACHE_IMPORT_NAME.test(name)
+    if ((!legacy && !MANAGED_IMPORT_NAME.test(name)) || referencedNames.has(name.toLowerCase())) continue
+    const root = parent + '/' + name
+    if (claimedFolders.some((folder: string): boolean => within(root, folder) || within(folder, root)) ||
+      (await statIfPresent(root))?.isDirectory() !== true) continue
+    const items = await fs.listFile(root)
+    const archives = ['archive.zip', 'document.pdf']
+    const outputDirs = ['extract', 'extract.chapters']
+    const outputFiles = ['manifest.json'].concat(archives)
+    if (items.some((item: string): boolean => !outputDirs.includes(item) && !outputFiles.includes(item))) continue
+    // A direct image import uses the same UUID naming but has no archive payload.
+    if (items.length > 0 && !items.some((item: string): boolean => archives.includes(item)) &&
+      !(legacy && items.includes('extract'))) continue
+    for (const item of outputDirs.concat(outputFiles)) {
+      if (!items.includes(item)) continue
+      const path = root + '/' + item
+      const stat = await statIfPresent(path)
+      if (!canRemove()) return removed
+      if (stat?.isDirectory() === true && outputDirs.includes(item)) await fs.rmdir(path)
+      else if (stat?.isFile() === true && outputFiles.includes(item)) await fs.unlink(path)
+    }
+    if ((await fs.listFile(root)).length !== 0 || !canRemove()) continue
+    await fs.rmdir(root)
+    removed += 1
+  }
+  return removed
 }
 
 function originOf(comic: Comic): string | undefined {
@@ -241,6 +279,7 @@ export class LegacyZipImportMigration {
   private scanned = false
   private storageBase = ''
   private mayHaveJournal = true
+  private cleanupRequested = true
   private readonly considered = new Set<string>()
   private readonly extraction = new ArchiveExtractionService()
   private readonly library: LibraryStore
@@ -251,6 +290,10 @@ export class LegacyZipImportMigration {
     this.library = library
     this.persistence = persistence
     this.imports = imports
+  }
+
+  requestStorageCleanup(): void {
+    this.cleanupRequested = true
   }
 
   async run(context: common.Context, idle: () => boolean, published: () => void,
@@ -266,13 +309,25 @@ export class LegacyZipImportMigration {
       this.storageBase = storageBase
       this.scanned = false
       this.considered.clear()
+      this.cleanupRequested = true
     }
-    if (this.scanned && !this.mayHaveJournal) return true
+    if (this.scanned && !this.mayHaveJournal && (prepareOnly || !this.cleanupRequested)) return true
     this.running = true
     const bases = [context.filesDir, storageBase]
     const directory = context.filesDir + '/.koma-zip-import-migration'
     try {
-      if (!prepareOnly) await this.recover(context, bases, directory, idle)
+      if (!prepareOnly) {
+        await this.recover(context, bases, directory, idle)
+        if (this.cleanupRequested && idle()) {
+          this.cleanupRequested = false
+          try {
+            await this.reclaimStorage(context, bases, directory, idle)
+          } catch (error) {
+            DiagnosticLogger.warn('import', 'archive_storage_cleanup_deferred',
+              `code=${(error as BusinessError).code ?? 'unavailable'}`)
+          }
+        }
+      }
       if (this.scanned) return idle()
       let pending = prepareOnly && await checkedDirectory(directory) && (await fs.listFile(directory)).length > 0
       let failed = false
@@ -399,6 +454,54 @@ export class LegacyZipImportMigration {
     return await replacements.replace(uri)
   }
 
+  private async reclaimStorage(context: common.Context, bases: string[], directory: string, idle: () => boolean): Promise<void> {
+    await this.imports.runExclusive(async (): Promise<void> => {
+      const database = this.persistence.databaseForEdits()
+      if (database === undefined) return
+      const revision = database.currentWriteRevision()
+      const canRemove = (): boolean => idle() && !BackupRestoreActivity.isRestoreWaiting() &&
+        database.currentWriteRevision() === revision
+      if (!canRemove()) {
+        this.cleanupRequested = true
+        return
+      }
+      const importBases: string[] = []
+      for (const base of new Set<string>(bases.concat([context.cacheDir]))) {
+        if ((await statIfPresent(base + '/import'))?.isDirectory() === true) importBases.push(base)
+      }
+      if (importBases.length === 0) return
+      const used = await database.referencedImportDirectoryNames()
+      const folders = this.library.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER])
+        .map((comic: Comic): string => filePath(localLibraryFolderRootUriFromComic(comic) ?? '').replace(/\/+$/, ''))
+        .filter((folder: string): boolean => folder.length > 0)
+      if (await checkedDirectory(directory)) {
+        for (const name of await fs.listFile(directory)) {
+          if (!name.endsWith('.json') || !MANAGED_IMPORT_NAME.test(name.slice(0, -5))) continue
+          // Recovery owns both generations until the migration journal is closed.
+          const marker = directory + '/' + name
+          if ((await statIfPresent(marker))?.isFile() !== true) continue
+          used.add(name.slice(0, -5).toLowerCase())
+          const contents = await fs.readText(marker, { encoding: 'utf-8' })
+          try {
+            const row = JSON.parse(contents) as MigrationJournal
+            if (typeof row?.oldRoot === 'string') used.add((row.oldRoot.split('/').pop() ?? '').toLowerCase())
+          } catch (_error) {
+            DiagnosticLogger.warn('import', 'archive_storage_journal_invalid', '')
+          }
+        }
+      }
+      let removed = 0
+      for (const base of importBases) {
+        removed += await reclaimUnusedImportArchives(base + '/import', base === context.cacheDir, used, folders, canRemove)
+      }
+      if (!canRemove()) {
+        this.cleanupRequested = true
+        if (idle() && !BackupRestoreActivity.isRestoreWaiting()) this.resumeRequested = true
+      }
+      DiagnosticLogger.info('import', 'archive_storage_cleanup_complete', `removed=${removed}`)
+    })
+  }
+
   private async recover(context: common.Context, bases: string[], directory: string, idle: () => boolean): Promise<void> {
     if (!idle() || !this.mayHaveJournal) return
     if (!await checkedDirectory(directory)) {
@@ -419,7 +522,16 @@ export class LegacyZipImportMigration {
             migrationRoot(row.oldRoot, context, bases, row.origin) !== row.oldRoot ||
             row.newRoot !== context.filesDir + '/import/' + name.slice(0, -5)) return
           const current = this.library.getComic(row.comicId)
-          if (current === undefined || originOf(current) !== row.origin) return
+          if (current === undefined) {
+            // Shelf deletion was committed. The orphan sweep will still check
+            // the live catalog before reclaiming either generation.
+            if (!idle()) return
+            await fs.unlink(marker)
+            this.cleanupRequested = true
+            remaining -= 1
+            return
+          }
+          if (originOf(current) !== row.origin) return
           const newArchive = await statIfPresent(row.newRoot + '/archive.zip')
           if (!idle()) return
           if (referenceUnder(current, row.newRoot)) {

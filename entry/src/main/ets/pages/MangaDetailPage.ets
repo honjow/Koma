@@ -515,6 +515,7 @@ export struct MangaDetailPage {
   @Event onRefreshLocalFolder: (comicId: string) => Promise<LocalLibraryFolderRescanActionResult | undefined> =
     async (_comicId: string) => undefined
   @Event onLibraryChanged: () => void = () => {}
+  @Event onLocalArchiveRemoved: () => void = () => {}
   @Event onOpenExistingFavorite: (comicId: string) => void = () => {}
   @Event onMigrationRequested: (comicId: string) => void = () => {}
   @Local private detailWebChallenge: SourceWebChallengeReceipt | null = null
@@ -2570,6 +2571,8 @@ export struct MangaDetailPage {
       if (result !== LibraryPrivacyAuthResult.SUCCESS || !this.chrome.visible || this.currentComicId() !== comicId) return
     }
     try {
+      const removedArchive = this.libraryPersistenceService !== undefined &&
+        library.getComicSummary(comicId)?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
       const removed = this.libraryPersistenceService === undefined
         ? library.getComic(comicId) !== undefined
         : removeComicRecordAndPersistLibraryStore(library, this.libraryPersistenceService, comicId)
@@ -2580,6 +2583,7 @@ export struct MangaDetailPage {
         this.showToast(s('common_remove_from_library_failed'))
         return
       }
+      if (removedArchive) this.onLocalArchiveRemoved()
       await new ReaderPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).copyBannerOverride(comicId, '', true)
       this.activeLibraryComicId = ''
       this.isInLibrary = false

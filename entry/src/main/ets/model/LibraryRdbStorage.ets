@@ -371,6 +371,21 @@ export class LibraryRdbStorage {
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
+  async referencedImportDirectoryNames(): Promise<Set<string>> {
+    // ZIP/PDF references encode the backing path. Reduce the catalog to distinct
+    // directory names in SQLite, without hydrating any chapter or page models.
+    const rows = await this.store.querySql('WITH paths(value) AS (' +
+      'SELECT source_path FROM shelf_work_details UNION ALL SELECT cover_uri FROM shelf_work_details ' +
+      'UNION ALL SELECT source_cover_uri FROM shelf_work_details UNION ALL SELECT custom_cover_uri FROM shelf_work_details ' +
+      'UNION ALL SELECT enhanced_cover_uri FROM shelf_work_details UNION ALL SELECT override_cover_path FROM shelf_work_details ' +
+      'UNION ALL SELECT source_path FROM shelf_chapters UNION ALL SELECT uri FROM shelf_pages ' +
+      "UNION ALL SELECT item_value FROM shelf_work_metadata_items WHERE list_kind = 'import_uri'" +
+      "), normalized(path) AS (SELECT replace(lower(value), '%2f', '/') FROM paths WHERE value IS NOT NULL), " +
+      "tails(tail) AS (SELECT substr(path, instr(path, '/import/') + 8) FROM normalized WHERE instr(path, '/import/') > 0) " +
+      "SELECT DISTINCT substr(tail, 1, instr(tail || '/', '/') - 1) FROM tails")
+    return new Set<string>(collectLocalRows(rows, (row: relationalStore.ResultSet): string => row.getString(0)))
+  }
+
   launchShelfCategory(savedCategory: string): string {
     if (savedCategory === 'all' || savedCategory === LIBRARY_UNCATEGORIZED_ID) return savedCategory
     const category = shelfCategories.read(this.store, 'category_id = ?', [savedCategory])[0]?.entry
