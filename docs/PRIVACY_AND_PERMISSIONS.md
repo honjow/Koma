@@ -6,7 +6,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 - Local archive and folder imports are user-driven. Koma only reads file or folder URIs returned by the system picker.
 - Komga, Kavita, OPDS, and WebDAV requests are sent only to servers configured by the user.
-- Users choose and install source packages. Koma starts with an empty source subscription list on a fresh installation without restored data. Package network access is rejected unless the manifest declares it and the runtime policy accepts it.
+- Users choose the source packages they install. A package can make network requests only when its manifest declares network access and the runtime policy permits it.
 - Adding or refreshing a source or image plugin subscription fetches its catalog. Installing or updating a source or plugin fetches the selected package.
 - Tracker services such as AniList or MyAnimeList are optional. Koma must not upload reading progress until the user connects an account and chooses or confirms a mapping.
 - Opening About reads public Koma releases from GitHub. Release notes are cached locally and refreshed in the background; no library, account credentials, or reading progress is sent with these requests.
@@ -29,7 +29,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 ## Membership builds
 
-The AppGallery membership build uses a Huawei account identifier to establish a Koma session. Authorized nickname and avatar from Account Kit are stored with the session in the device's secure asset store and are excluded from backups. If server-side account profile access is configured, the membership service also stores authorized display fields. The service stores the order and entitlement information needed to deliver, restore, and reconcile purchases. Account deletion removes profile and session records. The GitHub build keeps membership disabled and does not initiate membership sign-in or order requests.
+The AppGallery membership build uses HUAWEI ID and Huawei In-App Purchases. Koma keeps the authorized account identifier, nickname, avatar, and verified membership status in secure storage on the device, outside backups. Huawei handles payment, purchase history, and subscription management. Signing out of Koma clears the local session and cached membership status. GitHub builds provide direct access to app features.
 
 ## Backups
 
