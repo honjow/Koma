@@ -62,6 +62,11 @@ export interface LocalFolderExcludedWork {
   sourcePath: string
 }
 
+export interface LocalFolderAvailabilityChanges {
+  missing: string[]
+  returned: string[]
+}
+
 const REMEMBER_LOCAL_FOLDER_EXCLUSION = 'INSERT OR IGNORE INTO shelf_local_folder_exclusions (root_uri, source_path) ' +
   'SELECT l.root_uri, ? FROM shelf_local_folder_categories l INNER JOIN shelf_categories c ON c.category_id = l.category_id ' +
   'WHERE l.root_uri = ?'
@@ -443,7 +448,8 @@ export class LibraryRdbStorage {
   readCategoryUsageCounts(): Map<string, number> {
     const counts = new Map<string, number>()
     const result = this.store.querySqlSync(
-      'SELECT category_id, COUNT(DISTINCT comic_id) FROM shelf_memberships_all GROUP BY category_id')
+      'SELECT category_id, COUNT(DISTINCT comic_id) FROM shelf_memberships_all WHERE comic_id NOT IN ' +
+      '(SELECT comic_id FROM shelf_local_missing_works) GROUP BY category_id')
     try {
       while (result.goToNextRow()) counts.set(result.getString(0), result.getLong(1))
     } finally {
@@ -841,6 +847,25 @@ export class LibraryRdbStorage {
       [rootUri]), (row: relationalStore.ResultSet): string => row.getString(0)))
   }
 
+  readLocalFolderMissingWorkIds(): string[] {
+    return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM shelf_local_missing_works'),
+      (row: relationalStore.ResultSet): string => row.getString(0))
+  }
+
+  private async stageLocalFolderAvailability(transaction: relationalStore.Transaction,
+    changes: LocalFolderAvailabilityChanges): Promise<void> {
+    for (let start = 0; start < changes.missing.length; start += 200) {
+      const ids = changes.missing.slice(start, start + 200)
+      await transaction.execute('INSERT OR IGNORE INTO shelf_local_missing_works (comic_id) SELECT comic_id ' +
+        'FROM shelf_work_details WHERE comic_id IN (' + ids.map((): string => '?').join(', ') + ')', ids)
+    }
+    for (let start = 0; start < changes.returned.length; start += 200) {
+      const ids = changes.returned.slice(start, start + 200)
+      await transaction.execute('DELETE FROM shelf_local_missing_works WHERE comic_id IN (' +
+        ids.map((): string => '?').join(', ') + ')', ids)
+    }
+  }
+
   private async stageLocalFolderCategory(transaction: relationalStore.Transaction, link: LocalFolderCategoryWrite): Promise<void> {
     if (link.category === undefined) {
       const rows = await transaction.querySql('SELECT l.category_id FROM shelf_local_folder_categories l ' +
@@ -875,8 +900,9 @@ export class LibraryRdbStorage {
 
   /** Folder imports can add and refresh works in one atomic batch. Existing
    * order and all unrelated rows remain owned by their original records. */
-  async saveImportedWorks(comics: PersistedComic[], newWorks: boolean, folderCategory?: LocalFolderCategoryWrite): Promise<void> {
-    if (comics.length === 0 && folderCategory?.category === undefined) return
+  async saveImportedWorks(comics: PersistedComic[], newWorks: boolean, folderCategory?: LocalFolderCategoryWrite,
+    availability?: LocalFolderAvailabilityChanges): Promise<void> {
+    if (comics.length === 0 && folderCategory?.category === undefined && availability === undefined) return
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
       await transaction.execute('INSERT OR IGNORE INTO shelf_collections ' +
@@ -909,6 +935,7 @@ export class LibraryRdbStorage {
           await new ShelfWorkRows([comic], workOrder).replaceWork(transaction, comic.id)
         }
       }
+      if (availability !== undefined) await this.stageLocalFolderAvailability(transaction, availability)
       await transaction.commit()
       this.writeRevision += 1
     } catch (error) {

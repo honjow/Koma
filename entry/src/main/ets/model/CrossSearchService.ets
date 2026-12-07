@@ -8,6 +8,7 @@ import {
   SearchMatchMode,
 } from './SearchMatchMode'
 import { LocalLibrarySearchDocument, LocalLibrarySearchMatch, searchLocalLibraryTask } from './LocalLibrarySearchTask'
+import { libraryTitleCollator } from './LibraryTitleSort'
 import { privateLibraryCategoryIds, showLibraryComic } from './LibraryPrivacyVisibility'
 import { LibrarySearchSource, parseLibrarySearchQuery, libraryQueryNeedsReadState } from './LibrarySearchQuery'
 import { comicSmartSourceKey } from './LibrarySmartCategory'
@@ -22,6 +23,7 @@ import {
   Chapter,
   Comic,
   ComicSourceKind,
+  comicDisplayAuthor,
   Page,
   ReadingDirection,
   normalizeSortKey,
@@ -413,12 +415,13 @@ export class CrossSearchService {
     const libraryStore = this.libraryStore
     const startedAt = Date.now()
     const privateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
-    const comics = libraryStore.listComicSummaries(false).filter((comic: Comic): boolean => showLibraryComic(comic, privateIds))
+    const comics = libraryStore.listComicSummaries(false).filter((comic: Comic): boolean =>
+      !libraryStore.isLocalFolderWorkMissing(comic.id) && showLibraryComic(comic, privateIds))
     const plan = parseLibrarySearchQuery(query)
     const needsReadState = libraryQueryNeedsReadState(plan.root)
     const documents: LocalLibrarySearchDocument[] = comics.map((comic: Comic): LocalLibrarySearchDocument => ({
       id: comic.id, title: comic.title, sortTitle: comic.sortTitle, createdAt: comic.createdAt,
-      subtitle: comic.subtitle, author: comic.author, chapterCount: comic.chapterCount,
+      subtitle: comic.subtitle, author: comicDisplayAuthor(comic), chapterCount: comic.chapterCount,
       pageCount: comic.pageCount, chapterTitles: comic.chapters.map((chapter: Chapter): string => chapter.title),
       sourceKey: comicSmartSourceKey(comic),
       sourceNames: [comic.sourceMetadata?.sourceName ?? '', comic.sourceRuntimeId === undefined ? '' :
@@ -433,13 +436,16 @@ export class CrossSearchService {
     comics.forEach((comic: Comic): void => { byId.set(comic.id, comic) })
     const currentPrivateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
     const visible = matches.filter((match: LocalLibrarySearchMatch): boolean =>
+      !libraryStore.isLocalFolderWorkMissing(match.comicId) &&
       showLibraryComic(libraryStore.getComicSummary(match.comicId), currentPrivateIds))
+    const titleCollator = libraryTitleCollator()
     const items = this.sortSearchResultItems(plan.rankingText, visible.map((match: LocalLibrarySearchMatch): CrossSearchResultItem => {
       const comic = byId.get(match.comicId)!
       return { id: `local:${comic.id}`, title: comic.title, subtitle: match.subtitle,
         sourceKind: 'local', sourceLabel: AppStrings.get('tab_library'),
         coverUri: comic.coverUri, localComicId: comic.id }
-    }))
+    }), DEFAULT_SEARCH_MATCH_MODE, (left: string, right: string): number =>
+      titleCollator.compare(left, right) || left.localeCompare(right))
     DiagnosticLogger.info('search', 'local_done', `[Search] step=local_done count=${items.length}`)
     return { section: this.section('local', AppStrings.get('tab_library'), 'local', items) }
   }
@@ -927,7 +933,9 @@ export class CrossSearchService {
   }
 
   private sortSearchResultItems(query: string, items: CrossSearchResultItem[],
-    mode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE): CrossSearchResultItem[] {
+    mode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE,
+    compareTitles: (left: string, right: string) => number = (left: string, right: string): number =>
+      left.localeCompare(right)): CrossSearchResultItem[] {
     const normalizedQuery = this.normalizeSearchText(query)
     // Source/metadata-only queries have no title phrase to rank against. Keep
     // the worker's stable order and do not invent a title-match label for them.
@@ -940,7 +948,7 @@ export class CrossSearchService {
       return this.searchResultWithMatchQuality(item, normalizedQuery, compactQuery)
     }).sort((left: CrossSearchResultItem, right: CrossSearchResultItem): number => {
       const scoreDiff = (left.matchScore ?? 9) - (right.matchScore ?? 9)
-      return scoreDiff !== 0 ? scoreDiff : left.title.localeCompare(right.title)
+      return scoreDiff !== 0 ? scoreDiff : compareTitles(left.title, right.title)
     })
   }
 

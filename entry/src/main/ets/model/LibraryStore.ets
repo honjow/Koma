@@ -1,4 +1,5 @@
 import { util } from '@kit.ArkTS'
+import { libraryTitleCollator } from './LibraryTitleSort'
 import {
   Chapter,
   ChapterId,
@@ -104,6 +105,8 @@ export interface LibraryStore {
   getComicSummary(comicId: ComicId): Comic | undefined
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
+  isLocalFolderWorkMissing(comicId: ComicId): boolean
+  setLocalFolderWorksMissing(comicIds: ComicId[], missing: boolean): void
   prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean): Promise<void>
   listComicSummariesByKind(kinds: ComicSourceKind[]): Comic[]
   listSourceComicSummaries(sourceId: string): Comic[]
@@ -284,6 +287,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   private workSummaries?: LibraryWorkSummaryReader
   private readonly loadedShelfCategories = new Set<LibraryCategoryFilter>()
   private readonly removedSummaries = new Set<ComicId>()
+  private readonly missingLocalFolderWorks = new Set<ComicId>()
   private readCatalog?: (comic: Comic, chapterId?: ChapterId) => Chapter[]
   private readChapterTitle?: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
   private readChapterIds?: (comicId: ComicId) => ChapterId[]
@@ -361,10 +365,21 @@ export class InMemoryLibraryStore implements LibraryStore {
 
   listShelfSummaries(category: LibraryCategoryFilter): Comic[] {
     this.loadShelfWorks(category)
-    const rows = this.listKnownComicSummaries()
+    const rows = this.listKnownComicSummaries().filter((comic: Comic): boolean => !this.isLocalFolderWorkMissing(comic.id))
     if (category === 'all') return rows
     return rows.filter((comic: Comic): boolean => category === LIBRARY_UNCATEGORIZED_ID ?
       normalizeCategoryIds(comic.categoryIds).length === 0 : normalizeCategoryIds(comic.categoryIds).includes(category))
+  }
+
+  isLocalFolderWorkMissing(comicId: ComicId): boolean {
+    return this.missingLocalFolderWorks.has(comicId)
+  }
+
+  setLocalFolderWorksMissing(comicIds: ComicId[], missing: boolean): void {
+    for (const id of comicIds) {
+      if (missing) this.missingLocalFolderWorks.add(id)
+      else this.missingLocalFolderWorks.delete(id)
+    }
   }
 
   listComicSummariesByKind(kinds: ComicSourceKind[]): Comic[] {
@@ -394,7 +409,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     if (rdbCounts !== undefined) return rdbCounts
     const counts = new Map<string, number>()
     this.listComicSummaries(false).forEach((comic: Comic): void => {
-      if (comic.categoryIds === undefined) return
+      if (comic.categoryIds === undefined || this.isLocalFolderWorkMissing(comic.id)) return
       new Set<string>(comic.categoryIds).forEach((categoryId: string): void => {
         counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1)
       })
@@ -565,7 +580,8 @@ export class InMemoryLibraryStore implements LibraryStore {
     const multiplier = direction === 'asc' ? 1 : -1
     const rows: LibraryItem[] = Array.from(this.comics.values())
       .filter((comic: Comic): boolean => {
-        return sourceFilters === undefined || sourceFilters.includes(comic.sourceKind)
+        return !this.isLocalFolderWorkMissing(comic.id) &&
+          (sourceFilters === undefined || sourceFilters.includes(comic.sourceKind))
       })
       .filter((comic: Comic): boolean => {
         if (categoryFilter === 'all') {
@@ -599,6 +615,9 @@ export class InMemoryLibraryStore implements LibraryStore {
       })
 
     if (sortBy === 'title' || sortBy === 'source') {
+      // Only the explicit title sort uses numeric collation. The existing
+      // tie-breaks for other sort modes and legacy identity lookups stay stable.
+      const titleCollator = sortBy === 'title' ? libraryTitleCollator() : undefined
       const sourceNames = new Map<ComicId, string>()
       const sourceName = options?.sourceSortName
       if (sortBy === 'source' && sourceName !== undefined) {
@@ -608,9 +627,9 @@ export class InMemoryLibraryStore implements LibraryStore {
         })
       }
       return rows.sort((a: LibraryItem, b: LibraryItem): number => {
-        const comparison = sortBy === 'source' ? (sourceNames.get(a.comicId) ?? a.sourceKind)
+        const comparison = titleCollator === undefined ? (sourceNames.get(a.comicId) ?? a.sourceKind)
           .localeCompare(sourceNames.get(b.comicId) ?? b.sourceKind) :
-          this.sortTitleForItem(a).localeCompare(this.sortTitleForItem(b))
+          titleCollator.compare(this.sortTitleForItem(a), this.sortTitleForItem(b))
         return multiplier * comparison || this.compareByTitleAsc(a, b)
       })
     }
@@ -689,6 +708,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   removeComic(comicId: ComicId): void {
+    this.missingLocalFolderWorks.delete(comicId)
     if (this.workSummaries !== undefined) this.removedSummaries.add(comicId)
     this.comics.delete(comicId)
   }
@@ -858,6 +878,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   clear(): void {
+    this.missingLocalFolderWorks.clear()
     this.workSummaries = undefined
     this.loadedShelfCategories.clear()
     this.removedSummaries.clear()

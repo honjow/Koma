@@ -100,6 +100,23 @@ test('ComicInfo retains the series description and tags along with the author', 
   assert.deepEqual(result.metadata.tags, ['Comedy', '中文', 'Adventure'])
 })
 
+test('local archive authors fall back to the original filename without overriding metadata', () => {
+  const sourceKind = models.ComicSourceKind.LOCAL_ARCHIVE
+  const imported = (name, author) => ({
+    sourceKind, title: 'Edited title', sourcePath: '/private/imported-id.zip', author,
+    localImportOrigin: { kind: 'archive', sourceUris: [`file://docs/${encodeURIComponent(name)}`] },
+  })
+  assert.equal(models.comicDisplayAuthor(imported('[サークル(作者)] 漫画 10.zip')), '作者')
+  assert.equal(models.comicDisplayAuthor(imported('[うゐしろ] 原标题! .zip')), 'うゐしろ')
+  assert.equal(models.comicDisplayAuthor(imported('[社团(作者)] 漫画.zip', 'ComicInfo Author')), 'ComicInfo Author')
+  assert.equal(models.comicDisplayAuthor(imported('[作者] 损坏\ufffd.zip')), undefined)
+  assert.equal(models.comicDisplayAuthor(imported('普通漫画.zip')), undefined)
+  assert.equal(models.comicDisplayAuthor({
+    sourceKind: models.ComicSourceKind.LOCAL_FOLDER,
+    sourcePath: '/storage/books/［社团（作者）］ 作品.cbz',
+  }), '作者')
+})
+
 test('unopened folder archives retain reading progress while their page catalog is deferred', () => {
   const scan = folder.scanLocalLibraryFolderEntries([{ relativePath: 'Series/Chapter 1.cbz', kind: 'file' }])
   const comic = folder.buildComicFromLocalLibraryFolderSeries(scan.series[0], { rootUri: 'file://picked/root' })

@@ -109,6 +109,7 @@ import {
   Chapter,
   Comic,
   assignComicSourceCover,
+  comicDisplayAuthor,
   comicDisplayCover,
   ComicSourceKind,
   copyComicShell,
@@ -5103,7 +5104,7 @@ function mangaDetailFromComic(comic: Comic, registry: SourceRuntimeRegistry): Ma
   return {
     id: comic.sourceRuntimeId === undefined ? comic.id : comic.remoteResourceId ?? comic.id,
     title: comic.title,
-    author: comic.author,
+    author: comicDisplayAuthor(comic),
     artist: comic.sourceMetadata?.artist,
     contentRating: comic.sourceMetadata?.contentRating,
     tags: comic.sourceMetadata?.tags?.slice(),

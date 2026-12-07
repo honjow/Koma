@@ -407,6 +407,24 @@ export function localImportTitle(title: string, path: string): string {
   return decodedName.trim() || 'Untitled'
 }
 
+/** Only derive a display/search fallback. Stored metadata and the editable
+ * title keep their original values, including for already imported books. */
+export function comicDisplayAuthor(comic: Comic): string | undefined {
+  if (comic.author?.trim()) return comic.author
+  if (comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER) {
+    return undefined
+  }
+  if (comic.localImportOrigin?.kind === 'images') return undefined
+  const originalPath = comic.localImportOrigin?.sourceUris[0] ?? comic.sourcePath
+  const fileName = localImportTitle('', originalPath)
+  if (/[\u0000-\u001f\u007f-\u009f\ufffd]/.test(fileName)) return undefined
+  const credit = fileName.match(/^[\[［]([^\[\]［］]+)[\]］]\s*[^.\s]/)?.[1].trim()
+  if (!credit) return undefined
+  const namedAuthor = credit.match(/^[^()（）]+[（(]([^()（）]+)[）)]$/)?.[1].trim()
+  if (/[()（）]/.test(credit)) return namedAuthor || undefined
+  return credit
+}
+
 export function normalizeCategoryIds(categoryIds?: string[]): string[] {
   if (categoryIds === undefined) {
     return []

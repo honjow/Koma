@@ -22,6 +22,9 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
     new Function('exports', 'require', js)(exports, dependency => {
       if (runtimeImports.has(dependency)) return runtimeImports.get(dependency)
       if (dependency === '@reader-kit/core') return readerCancellation
+      if (dependency === '@kit.LocalizationKit') return {
+        i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator },
+      }
       if (dependency === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (dependency === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }
       if (dependency === './SourceRequiredImageDecode') return {}

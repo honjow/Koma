@@ -9,6 +9,9 @@ const preference={has:async k=>values.has(k),get:async(k,d)=>values.get(k)??d,ge
 const ports={
   '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
   '@kit.ArkTS':{util:{generateRandomUUID:require('node:crypto').randomUUID}},
+  '@kit.LocalizationKit': {
+    i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator },
+  },
   '@kit.ArkData':{relationalStore:rdb.relationalStore,preferences:{getPreferences:async()=>preference,getPreferencesSync:()=>preference}},
   'libkoma_source_runtime.so': {},
   '../i18n/AppStrings':{AppStrings:{get:k=>k,format:(k,...v)=>k+v.join(',')}},
@@ -39,6 +42,17 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
+test('shelf title sort treats digit runs as numbers in both directions', () => {
+ const store = new InMemoryLibraryStore()
+ const titles = ['漫画 1', '漫画 2', '漫画 9', '漫画 10', '漫画 11']
+ for (const title of [titles[3], titles[0], titles[4], titles[2], titles[1]]) {
+  store.addComic({ ...book(title), sourceKind: models.ComicSourceKind.LOCAL_ARCHIVE })
+ }
+ const order = sortDirection => Array.from(store.listLibraryItems(undefined, { sortBy: 'title', sortDirection }),
+  item => item.title)
+ assert.deepEqual(order('asc'), titles)
+ assert.deepEqual(order('desc'), titles.slice().reverse())
+})
 function shelfSubject(names, globals = {}) {
  const file = path.join(root, 'pages/LibraryPage.ets')
  const source = fs.readFileSync(file, 'utf8').replace(/\bstruct LibraryPage\b/, 'class LibraryPage')
@@ -284,6 +298,32 @@ test('folder import and rescan leave unrelated deferred catalogs and committed r
  assert.deepEqual(clone(live.getComic(importedId).categoryIds), [category.id])
  assert.deepEqual(catalogReads, [])
  assert.deepEqual(clone(storage.read()).comics.filter(work => unrelatedIds.has(work.id)), before.comics)
+
+ const beforeMissing = clone(storage.read())
+ const known = folder.buildKnownLocalLibraryFolderSeriesFromComics(
+  persistence.localLibraryFolderComicsForRoot(live, rootUri), rootUri)
+ const withoutSeries = folder.scanLocalLibraryFolderEntries([entries[1]], 'Picked')
+ const rescan = (library, owner, next, failures = []) =>
+  persistence.upsertLocalLibraryFolderRescanAndPersistLibraryStore(library, owner, known, next, rootUri, failures, 40)
+ await rescan(live, service, withoutSeries, [{ reason: 'permission' }])
+ assert.equal(live.isLocalFolderWorkMissing(importedId), false)
+ rdb.failNextCommit('visibility commit failed')
+ await assert.rejects(() => rescan(live, service, withoutSeries), /visibility commit failed/)
+ assert.equal(live.isLocalFolderWorkMissing(importedId), false)
+ await rescan(live, service, withoutSeries)
+ assert.ok(!live.listShelfSummaries('all').some(comic => comic.id === importedId))
+ assert.deepEqual(clone(storage.read()), beforeMissing)
+
+ const reopened = new InMemoryLibraryStore()
+ const reopen = new persistence.LibraryStorePersistenceService(reopened, { databaseForEdits: () => storage })
+ reopen.restoreForLaunch(category.id)
+ assert.ok(!reopened.listShelfSummaries(category.id).some(comic => comic.id === importedId))
+ assert.deepEqual(clone(reopened.getComic(importedId).categoryIds), [category.id])
+ const restored = await rescan(reopened, reopen, fresh)
+ assert.equal(restored.summary.changedCount, 1)
+ assert.ok(reopened.listShelfSummaries(category.id).some(comic => comic.id === importedId))
+ assert.equal(reopened.getComic(importedId).chapters[0].id, oldComic.chapters[0].id)
+ assert.deepEqual(clone(storage.read()), beforeMissing)
 })
 
 test('a privacy session spends its grace in the background and expires immediately on screen lock', async () => {
@@ -393,10 +433,12 @@ test('a visible ordinary shelf updates its download filter on completion and rem
  const filesDir = '/visible-shelf-download-filter'
  const Shelf = shelfSubject(['aboutToAppear', 'filterAvailabilityComics'], {
   OfflineDownloadRuntime, TrackerPreferencesStore, komaRuntimeStorageKey: context => context.filesDir,
+  NestedScrollMode: { PARENT_FIRST: 0, SELF_FIRST: 1 },
  })
  const shelf = new Shelf(), comic = book('offline'), availability = new Map()
  Object.assign(shelf, {
   active: true, rootNavigation: { visible: true }, filterAvailability: 'downloaded',
+  modernGridModifier: { nestedScroll() {} },
   getUIContext: () => ({ getHostContext: () => ({ filesDir }) }), selectedSmartCategory: () => undefined,
   restoreInitialFilterPreferences() {}, syncDisplayedSnapshotFromProps() {}, updateGridRows() {}, publishTitleBar() {},
   downloadedComicAvailability: () => availability,

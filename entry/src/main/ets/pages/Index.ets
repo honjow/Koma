@@ -1043,7 +1043,8 @@ struct Index {
     try {
       latest = this.readerSessionStore.latestMatchingProgress((progress: ReadingProgress): boolean => {
         const comic = this.libraryStore.getComicSummary(progress.comicId)
-        if (comic === undefined || !showLibraryComic(comic, this.privateCategoryIds, scope)) return false
+        if (comic === undefined || this.libraryStore.isLocalFolderWorkMissing(comic.id) ||
+          !showLibraryComic(comic, this.privateCategoryIds, scope)) return false
         const saved = this.libraryStore.shelfProgress(comic, progress)
         if (saved === undefined) return false
         positions.set(comic.id, saved)

@@ -17,7 +17,7 @@ import { LibrarySmartCategory, validateLibrarySmartCategories } from './LibraryS
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { common } from '@kit.AbilityKit'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
-  LibraryShelfSyncImage, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
+  LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
 import { openUserDataDatabase } from './UserDataDatabase'
 import {
   Chapter,
@@ -1111,6 +1111,7 @@ export class LibraryStorePersistenceService {
     if (saved === undefined) return
     validateLibraryStoreDocument(saved)
     hydrateLibraryStoreFromDocument(this.libraryStore, withLegacyLibraryCategories(saved))
+    this.libraryStore.setLocalFolderWorksMissing(database.readLocalFolderMissingWorkIds(), true)
     let lastCatalogComic: Comic | undefined
     let lastCatalogRevision: number = -1
     let lastCatalog: Chapter[] = []
@@ -1689,7 +1690,8 @@ function includeInFolderCategory(comic: Comic, categoryId: string | undefined): 
 
 async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService, comics: Comic[], newWorks: boolean,
-  folderCategory?: LocalFolderCategoryWrite, existingMembers: Comic[] = []): Promise<void> {
+  folderCategory?: LocalFolderCategoryWrite, existingMembers: Comic[] = [],
+  availability?: LocalFolderAvailabilityChanges): Promise<void> {
   const database = persistenceService.databaseForEdits?.()
   if (database !== undefined) {
     // Commit the selected works before publishing them. A failed transaction
@@ -1698,7 +1700,12 @@ async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
       folderCategory.existingMembers = existingMembers.map((comic: Comic): LibraryMembershipEdit =>
         ({ comicId: comic.id, updatedAt: comic.updatedAt }))
     }
-    await database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)), newWorks, folderCategory)
+    await database.saveImportedWorks(comics.map((comic: Comic): PersistedComic => persistComic(comic)), newWorks,
+      folderCategory, availability)
+    if (availability !== undefined) {
+      libraryStore.setLocalFolderWorksMissing(availability.missing, true)
+      libraryStore.setLocalFolderWorksMissing(availability.returned, false)
+    }
     if (folderCategory?.category !== undefined) {
       const category = hydrateLibraryCategory(folderCategory.category)
       const categories = libraryStore.listCustomCategories()
@@ -1709,7 +1716,7 @@ async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
       const latest = libraryStore.getComicSummary(member.id)
       if (latest !== undefined) libraryStore.upsertComic(includeInFolderCategory(latest, folderCategory?.categoryId))
     }
-    signalDeviceSyncChange('shelf')
+    if (comics.length > 0 || folderCategory?.category !== undefined) signalDeviceSyncChange('shelf')
     return
   }
   throw new Error('library_database_unavailable')
@@ -1824,10 +1831,30 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   now: number = Date.now(),
   newCategoryName?: string
 ): Promise<LocalLibraryFolderRescanPersistResult> {
+  const knownWorks = localLibraryFolderComicsForRoot(libraryStore, rootUri)
+  const knownIds = new Set(knownWorks.map((comic: Comic): ComicId => comic.id))
   const boundScan = bindLocalLibraryFolderScanIdentity(localFolderScanAfterExclusions(persistenceService, freshScan, rootUri),
-    rootUri, localLibraryFolderComicsForRoot(libraryStore, rootUri))
+    rootUri, knownWorks)
   const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now)
   const summary = createLocalLibraryRescanSummary(previousKnownSeries, boundScan, failures)
+  // An accessible, complete scan can change this device's shelf visibility.
+  // Keep the work, its catalog and all progress so the same ID can return.
+  const availability: LocalFolderAvailabilityChanges = { missing: [], returned: [] }
+  const scannedPaths = new Set(freshScan.series.map((series: LocalLibraryFolderSeries): string => series.relativePath))
+  if (failures.length === 0) {
+    for (const outcome of summary.outcomes) {
+      if (!knownIds.has(outcome.id)) continue
+      const wasMissing = libraryStore.isLocalFolderWorkMissing(outcome.id)
+      if (outcome.status === 'missing') {
+        if (!wasMissing && outcome.previousRelativePath !== undefined && !scannedPaths.has(outcome.previousRelativePath)) {
+          availability.missing.push(outcome.id)
+        }
+      } else if (wasMissing) {
+        availability.returned.push(outcome.id)
+        if (outcome.status === 'unchanged') summary.changedCount += 1
+      }
+    }
+  }
   const changedSeriesIds = new Set<string>()
   summary.outcomes.forEach((outcome) => {
     if (outcome.status === 'added' || outcome.status === 'changed') {
@@ -1855,11 +1882,13 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
       if (comic !== undefined) existingMembers.push(includeInFolderCategory(comic, folder.categoryId))
     }
   }
-  if (comics.length === 0 && existingMembers.length === 0) {
+  const visibilityChanges = availability.missing.length + availability.returned.length
+  if (comics.length === 0 && existingMembers.length === 0 && visibilityChanges === 0) {
     return { summary, upsertedCount: 0 }
   }
-  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false, folder, existingMembers)
-  return { summary, upsertedCount: comics.length + existingMembers.length }
+  await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false, folder, existingMembers,
+    visibilityChanges > 0 ? availability : undefined)
+  return { summary, upsertedCount: comics.length + existingMembers.length + visibilityChanges }
 }
 
 function syncLibraryMembershipChanges(comic: Comic, next: string[], before: string[] = comic.categoryIds ?? []): SyncLibrarySignal[] {
