@@ -79,6 +79,9 @@
     "model/AppearancePreferencesStore.ets": [
       "appearance.showResumeMiniBar"
     ],
+    "membership/MembershipService.ets": [
+      "hide_vip_badges"
+    ],
     "model/SourceBrowsePreferencesStore.ets": [
       "sourceBrowse.rootSection"
     ],
