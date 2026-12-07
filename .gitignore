@@ -15,6 +15,7 @@ __pycache__/
 build-profile.local.json5
 build-profile.github.json5
 build-profile.json5.github
+/entry/src/main/resources/rawfile/membership/remote-config-client.json
 tools/wasm-runtime-spike/rust-sdk/target/
 .hermes/workers/
 .codex-attachments/

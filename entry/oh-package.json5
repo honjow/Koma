@@ -6,6 +6,7 @@
     "@reader-kit/core": "file:../third_party/reader-kit/reader-core",
     "@reader-kit/ui": "file:../third_party/reader-kit/reader-ui",
     "reader-enhancement": "file:./libs/reader-enhancement-c161518.har",
-    "@ohos/axios": "2.2.12"
+    "@ohos/axios": "2.2.12",
+    "@hw-agconnect/remote-config": "1.0.1"
   }
 }

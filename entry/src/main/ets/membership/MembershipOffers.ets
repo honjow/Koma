@@ -2,11 +2,54 @@ import { iap } from '@kit.IAPKit'
 import { AppStrings } from '../i18n/AppStrings'
 
 export interface MembershipLaunchOffer {
+  readonly productId: string
+  readonly startsAt: number
+  readonly endsAt: number
+  readonly deadline: string
+  readonly price: string
+  readonly referenceMicroPrice: number
+}
+
+interface LaunchOfferConfig {
+  readonly productId: string
   readonly startsAt: string
   readonly endsAt: string
   readonly currency: string
-  readonly price: string
+  readonly priceFen: number
   readonly referenceMicroPrice: number
+}
+
+const CHINA_OFFSET_MS = 8 * 60 * 60 * 1000
+
+function parseChinaTime(value: string): number {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/.test(value)) return NaN
+  const time = Date.parse(value)
+  return Number.isFinite(time) && new Date(time + CHINA_OFFSET_MS).toISOString().slice(0, 19) === value.slice(0, 19) ?
+    time : NaN
+}
+
+export function parseMembershipLaunchOffer(value: string): MembershipLaunchOffer | undefined {
+  try {
+    const config = JSON.parse(value) as LaunchOfferConfig | null
+    if (config === null || typeof config.productId !== 'string' || !config.productId.trim() ||
+      config.currency !== 'CNY' || !Number.isSafeInteger(config.priceFen) || config.priceFen <= 0 ||
+      !Number.isSafeInteger(config.referenceMicroPrice) || config.priceFen * 10000 >= config.referenceMicroPrice) {
+      return undefined
+    }
+    const startsAt = parseChinaTime(config.startsAt)
+    const endsAt = parseChinaTime(config.endsAt)
+    if (!(startsAt < endsAt)) return undefined
+    return {
+      productId: config.productId,
+      startsAt,
+      endsAt,
+      deadline: config.endsAt.slice(0, 10),
+      price: '¥' + (config.priceFen / 100).toFixed(config.priceFen % 100 === 0 ? 0 : 2),
+      referenceMicroPrice: config.referenceMicroPrice,
+    }
+  } catch (_) {
+    return undefined
+  }
 }
 
 export type MembershipOfferKind = 'lifetime' | 'monthly' | 'yearly' | 'other'
@@ -49,10 +92,10 @@ function activeLaunch(product: iap.Product, offer: MembershipLaunchOffer | undef
   now: number): MembershipLaunchOffer | undefined {
   // A temporary price adjustment still returns the regular price from queryProducts.
   // Pair the scheduled price with its exact SKU, currency and Huawei reference price.
-  if (offer === undefined || product.type !== iap.ProductType.NONCONSUMABLE || product.currency !== offer.currency ||
-    (product.originalMicroPrice || product.microPrice) !== offer.referenceMicroPrice || !offer.price.trim() ||
-    now < Date.parse(offer.startsAt) || !(now < Date.parse(offer.endsAt))) return undefined
-  return Number.isFinite(Date.parse(offer.startsAt)) ? offer : undefined
+  if (offer === undefined || product.id !== offer.productId || product.type !== iap.ProductType.NONCONSUMABLE ||
+    product.currency !== 'CNY' || (product.originalMicroPrice || product.microPrice) !== offer.referenceMicroPrice ||
+    now < offer.startsAt || now >= offer.endsAt) return undefined
+  return offer
 }
 
 export function membershipOffer(product: iap.Product, launch: MembershipLaunchOffer | undefined,
@@ -81,7 +124,7 @@ export function membershipOffer(product: iap.Product, launch: MembershipLaunchOf
     price: campaign?.price ?? price,
     period,
     referencePrice: campaign === undefined ? '' : product.originalLocalPrice?.trim() || price,
-    deadline: campaign?.endsAt.slice(0, 10) ?? '',
+    deadline: campaign?.deadline ?? '',
     trialPrice,
     trialPeriod: trialPrice ? trialPeriod : '',
   }

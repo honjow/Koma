@@ -442,7 +442,7 @@ test('offer presentation only shows verified trial eligibility and a matching ac
     OfferType: { INTRODUCTORY: 0 },
     OfferPaymentMode: { FREE_TRIAL: 1 },
   }
-  const { membershipOffer } = load('membership/MembershipOffers', {
+  const { membershipOffer, parseMembershipLaunchOffer } = load('membership/MembershipOffers', {
     '@kit.IAPKit': { iap },
     '../i18n/AppStrings': { AppStrings: { get: key => key, format: (key, value) => key + ':' + value } },
   })
@@ -464,7 +464,8 @@ test('offer presentation only shows verified trial eligibility and a matching ac
   const lifetime = { id: 'lifetime', type: 1, localPrice: '¥119', originalMicroPrice: 119000000, currency: 'CNY' }
   const startsAt = '2026-12-08T00:00:00+08:00'
   const endsAt = '2027-01-06T23:59:59+08:00'
-  const campaign = { startsAt, endsAt, currency: 'CNY', price: '¥79', referenceMicroPrice: 119000000 }
+  const config = { productId: lifetime.id, startsAt, endsAt, currency: 'CNY', priceFen: 7900, referenceMicroPrice: 119000000 }
+  const campaign = parseMembershipLaunchOffer(JSON.stringify(config))
   const active = membershipOffer(lifetime, campaign, Date.parse(startsAt))
   assert.equal(active.price, '¥79')
   assert.equal(active.referencePrice, '¥119')
@@ -473,5 +474,45 @@ test('offer presentation only shows verified trial eligibility and a matching ac
   assert.equal(expired.price, '¥119')
   assert.equal(expired.referencePrice, '')
   assert.equal(expired.deadline, '')
-  assert.equal(membershipOffer(lifetime, { ...campaign, currency: 'EUR' }, Date.parse(startsAt)).price, '¥119')
+  const start = Date.parse(startsAt)
+  assert.equal(membershipOffer(lifetime, campaign, start - 1).price, '¥119')
+  assert.equal(membershipOffer({ ...lifetime, currency: 'EUR' }, campaign, start).price, '¥119')
+  assert.equal(membershipOffer({ ...lifetime, id: 'different-sku' }, campaign, start).price, '¥119')
+  assert.equal(membershipOffer({ ...lifetime, originalMicroPrice: 99000000 }, campaign, start).price, '¥119')
+  assert.equal(parseMembershipLaunchOffer(JSON.stringify({ ...config, startsAt: '2026-11-31T00:00:00+08:00' })), undefined)
+  assert.equal(parseMembershipLaunchOffer(JSON.stringify({ ...config, priceFen: 11900 })), undefined)
+  assert.equal(parseMembershipLaunchOffer('{}'), undefined)
+})
+
+test('the Huawei remote config reader clears the launch offer when the parameter is removed or fetch fails', async () => {
+  const offers = load('membership/MembershipOffers')
+  let current = JSON.stringify({ productId: 'fixture-lifetime', startsAt: '2026-12-08T00:00:00+08:00',
+    endsAt: '2026-12-31T23:59:59+08:00', currency: 'CNY', priceFen: 7980, referenceMicroPrice: 119000000 })
+  let initializationCount = 0
+  let fetches = 0
+  const { loadHuaweiMembershipLaunchOffer } = load('membership/HuaweiMembershipLaunchConfig', {
+    './MembershipOffers': offers,
+    '@kit.ArkTS': { util: { TextDecoder: { create: () => ({ decodeToString: data => data }) } } },
+    '@hw-agconnect/remote-config': { default: {
+      initialize: () => { initializationCount++ },
+      fetch: async () => {
+        fetches++
+        if (current === null) throw new Error('network unavailable')
+        return { getValue: key => key === 'koma_membership_launch_offer' ? current : undefined }
+      },
+    } },
+  })
+  const context = { resourceManager: { getRawFileContentSync: () => JSON.stringify({ productId: 'project',
+    appId: 'app', clientId: 'client', apiKey: 'placeholder' }) } }
+  const [offer, concurrentOffer] = await Promise.all([
+    loadHuaweiMembershipLaunchOffer(context), loadHuaweiMembershipLaunchOffer(context),
+  ])
+  assert.equal(offer.price, '¥79.80')
+  assert.equal(concurrentOffer, offer)
+  assert.equal(initializationCount, 1)
+  assert.equal(fetches, 1)
+  current = undefined
+  assert.equal(await loadHuaweiMembershipLaunchOffer(context), undefined)
+  current = null
+  assert.equal(await loadHuaweiMembershipLaunchOffer(context), undefined)
 })

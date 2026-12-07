@@ -7,6 +7,7 @@ import { iap } from '@kit.IAPKit'
 import { MEMBERSHIP_DEBUG_BUILD, MEMBERSHIP_ENABLED } from './MembershipBuild'
 import { isActivePro } from './MembershipAccess'
 import { HuaweiMembershipPurchases, MembershipGrant } from './HuaweiMembershipPurchases'
+import { loadHuaweiMembershipLaunchOffer } from './HuaweiMembershipLaunchConfig'
 import { MembershipLaunchOffer } from './MembershipOffers'
 
 export interface MembershipAccount {
@@ -92,6 +93,7 @@ export class MembershipService {
   @Trace busy: boolean = false
   @Trace catalogLoading: boolean = false
   @Trace products: iap.Product[] = []
+  @Trace launchOffer?: MembershipLaunchOffer = undefined
   @Trace accountMessage: string = ''
   @Trace purchaseMessage: string = ''
   private profile?: LocalMembership
@@ -149,6 +151,7 @@ export class MembershipService {
     }
     this.presentProfile()
     this.products = []
+    this.launchOffer = undefined
     this.catalogLoading = false
     this.catalogGeneration += 1
     this.purchaseMessage = ''
@@ -261,15 +264,15 @@ export class MembershipService {
     }
   }
 
-  launchOffer(product: iap.Product): MembershipLaunchOffer | undefined {
-    return this.purchases?.launchOffer(product)
-  }
-
   async loadCatalog(context: common.UIAbilityContext): Promise<void> {
     if (!MEMBERSHIP_ENABLED || this.profile === undefined || this.catalogLoading) return
     const generation = ++this.catalogGeneration
     this.catalogLoading = true
     this.purchaseMessage = ''
+    // AGC describes the offer only. A slow or failed fetch never blocks the IAP catalogue or supplies a payment amount.
+    void loadHuaweiMembershipLaunchOffer(context.getApplicationContext()).then((offer: MembershipLaunchOffer | undefined): void => {
+      if (this.catalogGeneration === generation) this.launchOffer = offer
+    })
     try {
       const products = await this.purchaseKit(context).products(context)
       if (this.catalogGeneration === generation) this.products = products

@@ -9,7 +9,7 @@ import { APP_ICON_OPTIONS, AppIconOption } from '../model/AppIconSettings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipService } from './MembershipService'
-import { membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
+import { MembershipLaunchOffer, membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
 
 export const MEMBERSHIP_CENTER_HOME = 'membership-center-home'
 const AGREEMENT_PAGE = 'membership-service-agreement'
@@ -107,7 +107,7 @@ export struct MembershipCenter {
   private get offers(): MembershipOffer[] {
     const offers: MembershipOffer[] = []
     for (const product of this.service.products) {
-      const offer = membershipOffer(product, this.service.launchOffer(product), this.now)
+      const offer = membershipOffer(product, this.service.launchOffer, this.now)
       if (offer !== undefined) offers.push(offer)
     }
     return offers.sort((left: MembershipOffer, right: MembershipOffer): number =>
@@ -133,7 +133,18 @@ export struct MembershipCenter {
     if (this.campaignTimer >= 0) clearTimeout(this.campaignTimer)
   }
 
-  @Monitor('service.products')
+  @Monitor('service.products', 'service.launchOffer')
+  private onOfferChange(monitor: IMonitor): void {
+    const changes = monitor.value<MembershipLaunchOffer | undefined>('service.launchOffer')
+    const product = this.selected?.product
+    if (changes !== undefined && product !== undefined) {
+      const before = membershipOffer(product, changes.before, this.now)
+      const after = membershipOffer(product, changes.now, this.now)
+      if (before?.price !== after?.price || before?.deadline !== after?.deadline) this.agreed = false
+    }
+    this.refreshCampaignTime()
+  }
+
   private refreshCampaignTime(): void {
     if (this.campaignTimer >= 0) clearTimeout(this.campaignTimer)
     this.campaignTimer = -1
@@ -142,13 +153,10 @@ export struct MembershipCenter {
     const after = this.selected
     if (before?.price !== after?.price || before?.trialPeriod !== after?.trialPeriod) this.agreed = false
     let next = Number.POSITIVE_INFINITY
-    for (const product of this.service.products) {
-      const campaign = this.service.launchOffer(product)
-      if (campaign === undefined) continue
-      const begins = Date.parse(campaign.startsAt)
-      const ends = Date.parse(campaign.endsAt)
-      if (begins > this.now) next = Math.min(next, begins)
-      if (ends > this.now) next = Math.min(next, ends)
+    const campaign = this.service.launchOffer
+    if (campaign !== undefined && this.service.products.some((product): boolean => product.id === campaign.productId)) {
+      if (campaign.startsAt > this.now) next = Math.min(next, campaign.startsAt)
+      if (campaign.endsAt > this.now) next = Math.min(next, campaign.endsAt)
     }
     if (Number.isFinite(next)) {
       this.campaignTimer = setTimeout((): void => this.refreshCampaignTime(),
