@@ -1531,10 +1531,18 @@ export struct BackupManagementPage {
             action: () => { this.loadCloudBackups() } })
         } else {
           ConciseListRow({ title: t(this.cloudBackups.length === 0 ? 'backup_cloud_empty' : 'backup_cloud_destination'),
-            trailingText: t('backup_cloud_refresh'), showChevron: false, action: () => { this.loadCloudBackups() } })
+            showChevron: false, suffixBuilderParam: () => { this.CloudBackupsRefreshButton() } })
         }
       }
     }.width('100%')
+  }
+
+  @Builder
+  private CloudBackupsRefreshButton() {
+    KomaIconButton({ icon: $r('sys.symbol.arrow_clockwise'), kind: 'ghost',
+      accessibilityLabel: t('backup_cloud_refresh'), controlSize: ThemeConstants.TOUCH_TARGET_SM,
+      iconSize: ThemeConstants.FONT_SIZE_H3, accentColor: ThemeConstants.TEXT_SECONDARY,
+      action: () => { this.loadCloudBackups() } })
   }
 
   @Builder
