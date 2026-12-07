@@ -28,10 +28,10 @@ void Boolean(napi_env env, napi_value object, const char *name, bool value)
     napi_get_boolean(env, value, &property);
     napi_set_named_property(env, object, name, property);
 }
-void Number(napi_env env, napi_value object, const char *name, uint32_t value)
+void Number(napi_env env, napi_value object, const char *name, int64_t value)
 {
     napi_value property;
-    napi_create_uint32(env, value, &property);
+    napi_create_int64(env, value, &property);
     napi_set_named_property(env, object, name, property);
 }
 } // namespace
@@ -84,6 +84,12 @@ napi_value KomaRunImageProcessor(napi_env env, napi_callback_info info)
     Boolean(env, object, "changed", result.changed);
     Number(env, object, "width", result.width);
     Number(env, object, "height", result.height);
+    Boolean(env, object, "moduleReused", result.moduleReused);
+    Number(env, object, "modulePrepareUs", result.modulePrepareUs);
+    Number(env, object, "instantiateUs", result.instantiateUs);
+    Number(env, object, "invokeUs", result.invokeUs);
+    Number(env, object, "admissionUs", result.admissionUs);
+    Number(env, object, "nativeCpuUs", result.nativeCpuUs);
     napi_create_string_utf8(env, result.error.c_str(), result.error.size(), &reason);
     napi_set_named_property(env, object, "reason", reason);
     if (result.changed && width == 0 && height == 0) {

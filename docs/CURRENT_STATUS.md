@@ -16753,6 +16753,20 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "koma-image-wasm-module-reuse-20261208",
+      "at": "2026-12-08T02:07:42+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "checkpoint",
+      "title": "图片插件复用 WASM 模块并拆分执行计时",
+      "detail": "复用原始字节和权限一致的已验证模块，每张图仍独立实例化并保留执行超时。正式水印和横幅各跑 24 张合成图片，后 23 次均命中模块缓存，输出与逐页重装一致。Mac 横幅模块准备中位数 1947→4 微秒，水印 952→16 微秒。原生入口核对了并发首载、换版、超时恢复、权限隔离及约 2 秒空闲回收。真机整包被共享工作区会员中心既有编译错误挡住，未测手机上的模块和算法 CPU 降幅。",
+      "evidence": [
+        ".hvigor/outputs/koma-448-image-module-cache/native-check.txt",
+        ".hvigor/outputs/koma-448-image-module-cache/native-runtime-check.txt",
+        ".hvigor/outputs/koma-448-image-module-cache/native-arm64-build.txt",
+        ".hvigor/outputs/koma-448-image-module-cache/build.log"
+      ]
+    },
+    {
       "id": "koma-watermark-v6-subscription-audit-20261208",
       "at": "2026-12-08T01:46:32+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",

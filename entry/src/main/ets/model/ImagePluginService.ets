@@ -89,6 +89,12 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
       hiTraceMeter.traceByValue('KomaImagePluginModuleMs:' + traceKey, runStarted - moduleStarted)
       const result = imagePluginNative.runImageProcessor(module, pixels, width, height, plan.configuration)
       hiTraceMeter.traceByValue('KomaImagePluginRunMs:' + traceKey, uptime() - runStarted)
+      hiTraceMeter.traceByValue('KomaImagePluginNativePrepareUs:' + traceKey, result.modulePrepareUs)
+      hiTraceMeter.traceByValue('KomaImagePluginInstantiateUs:' + traceKey, result.instantiateUs)
+      hiTraceMeter.traceByValue('KomaImagePluginInvokeUs:' + traceKey, result.invokeUs)
+      hiTraceMeter.traceByValue('KomaImagePluginAdmissionUs:' + traceKey, result.admissionUs)
+      hiTraceMeter.traceByValue('KomaImagePluginNativeCpuUs:' + traceKey, result.nativeCpuUs)
+      hiTraceMeter.traceByValue('KomaImagePluginModuleReused:' + traceKey, result.moduleReused ? 1 : 0)
       if (result.reason === 'processor_timeout') return { bytes: new ArrayBuffer(0), extension: '', timedOut: true }
       if (!result.ok) throw new Error('image_plugin_' + result.reason)
       if (!result.changed) continue

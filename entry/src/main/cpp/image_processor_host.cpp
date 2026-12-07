@@ -1,11 +1,14 @@
 #include "image_processor_host.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 
 #if defined(KOMA_ENABLE_WAMR)
 #include "wasm_export.h"
@@ -185,16 +188,14 @@ void ValidateSections(const std::vector<uint8_t> &wasm)
     }
 }
 
-class Module {
+class Instance {
 public:
-    wasm_module_t module = nullptr;
     wasm_module_inst_t instance = nullptr;
     wasm_exec_env_t environment = nullptr;
-    ~Module()
+    ~Instance()
     {
         if (environment) wasm_runtime_destroy_exec_env(environment);
         if (instance) wasm_runtime_deinstantiate(instance);
-        if (module) wasm_runtime_unload(module);
     }
     uint32_t Invoke(const char *name)
     {
@@ -207,17 +208,13 @@ public:
     }
 };
 
-void PrepareModule(Module &module, std::vector<uint8_t> &moduleBytes, bool sourceOwned)
+void ValidateModule(wasm_module_t module, bool sourceOwned)
 {
-    ValidateSections(moduleBytes);
-    char error[256] {};
-    module.module = wasm_runtime_load(moduleBytes.data(), moduleBytes.size(), error, sizeof(error));
-    if (!module.module) throw std::runtime_error("processor_load_failed");
-    const int32_t importCount = wasm_runtime_get_import_count(module.module);
+    const int32_t importCount = wasm_runtime_get_import_count(module);
     if (importCount < 0) throw std::runtime_error("processor_import_invalid");
     for (int32_t i = 0; i < importCount; ++i) {
         wasm_import_t item {};
-        wasm_runtime_get_import_type(module.module, i, &item);
+        wasm_runtime_get_import_type(module, i, &item);
         if (item.kind != WASM_IMPORT_EXPORT_KIND_FUNC || !item.module_name || !item.name ||
             std::strcmp(item.module_name, "koma_image") != 0 ||
             (!sourceOwned && std::strncmp(item.name, "bytes_", 6) == 0))
@@ -225,9 +222,9 @@ void PrepareModule(Module &module, std::vector<uint8_t> &moduleBytes, bool sourc
     }
     bool hasMemory = false;
     bool hasAbi = false, hasProcess = false;
-    for (int32_t i = 0; i < wasm_runtime_get_export_count(module.module); ++i) {
+    for (int32_t i = 0; i < wasm_runtime_get_export_count(module); ++i) {
         wasm_export_t item {};
-        wasm_runtime_get_export_type(module.module, i, &item);
+        wasm_runtime_get_export_type(module, i, &item);
         if (item.kind == WASM_IMPORT_EXPORT_KIND_FUNC && item.name &&
             (std::strcmp(item.name, "koma_image_processor_abi") == 0 || std::strcmp(item.name, "koma_image_process") == 0)) {
             if (wasm_func_type_get_param_count(item.u.func_type) != 0 ||
@@ -268,6 +265,77 @@ private:
 };
 } // namespace
 
+class ImageProcessorModule {
+public:
+    ImageProcessorModule(std::vector<uint8_t> bytes, bool sourceOwned, bool cacheable)
+        : original_(cacheable ? bytes : std::vector<uint8_t>{}), bytes_(std::move(bytes)), sourceOwned_(sourceOwned)
+    {
+        ValidateSections(bytes_);
+        char error[256] {};
+        module_.reset(wasm_runtime_load(bytes_.data(), bytes_.size(), error, sizeof(error)));
+        if (!module_) throw std::runtime_error("processor_load_failed");
+        ValidateModule(module_.get(), sourceOwned_);
+    }
+
+    wasm_module_t Get() const { return module_.get(); }
+
+    bool Matches(const std::vector<uint8_t> &wasm, bool sourceOwned) const
+    {
+        return sourceOwned_ == sourceOwned && original_ == wasm;
+    }
+
+private:
+    // WAMR can rewrite its backing bytes and references them until unload.
+    // Compare cache identity against the original bytes and import policy.
+    std::vector<uint8_t> original_;
+    std::vector<uint8_t> bytes_;
+    bool sourceOwned_;
+    std::unique_ptr<std::remove_pointer_t<wasm_module_t>, decltype(&wasm_runtime_unload)>
+        module_{nullptr, wasm_runtime_unload};
+};
+
+std::shared_ptr<const ImageProcessorModule> ImageProcessorModuleCache::Acquire(
+    std::vector<uint8_t> wasm, bool sourceOwned, bool &reused)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    // Serialize lookup and load so overlapping first requests load the same
+    // code once. Each request instantiates and executes outside this lock.
+    const auto match = std::find_if(recent_.begin(), recent_.end(), [&](const auto &code) {
+        return code && code->Matches(wasm, sourceOwned);
+    });
+    reused = match != recent_.end();
+    if (reused) {
+        std::rotate(recent_.begin(), match, std::next(match));
+        return recent_.front();
+    }
+    const bool cacheable = HasSpace();
+    if (!cacheable) recent_ = {};
+    auto code = std::make_shared<ImageProcessorModule>(std::move(wasm), sourceOwned, cacheable);
+    if (cacheable && HasSpace()) {
+        std::move_backward(recent_.begin(), std::prev(recent_.end()), recent_.end());
+        recent_.front() = code;
+    }
+    return code;
+}
+
+bool ImageProcessorModuleCache::HasSpace() const
+{
+    mem_alloc_info_t memory{};
+    return wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size >= reserveBytes_;
+}
+
+void ImageProcessorModuleCache::DiscardUnderPressure()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (recent_.front() && !HasSpace()) recent_ = {};
+}
+
+void ImageProcessorModuleCache::Clear()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    recent_ = {};
+}
+
 bool RegisterImageProcessorImports()
 {
     return wasm_runtime_register_natives("koma_image", imageSymbols,
@@ -277,17 +345,16 @@ bool RegisterImageProcessorImports()
 std::string InspectImageProcessor(const std::vector<uint8_t> &wasm, bool sourceOwned)
 {
     try {
-        std::vector<uint8_t> bytes(wasm);
-        Module module;
-        PrepareModule(module, bytes, sourceOwned);
+        ImageProcessorModule module(wasm, sourceOwned, false);
         return "";
     } catch (const std::exception &error) { return error.what(); }
 }
 
 ImageProcessorResult ExecuteImageProcessor(std::vector<uint8_t> wasm,
     const uint8_t *rgba, size_t byteCount, uint32_t width, uint32_t height,
-    const std::string &configuration, bool sourceOwned)
+    const std::string &configuration, bool sourceOwned, ImageProcessorModuleCache *cache)
 {
+    ImageProcessorResult result;
     try {
         const bool encoded = sourceOwned && width == 0 && height == 0;
         const bool validInput = encoded ? byteCount > 0 && byteCount <= kMaxEncodedBytes :
@@ -295,34 +362,45 @@ ImageProcessorResult ExecuteImageProcessor(std::vector<uint8_t> wasm,
             static_cast<uint64_t>(width) * height == byteCount / 4 && byteCount % 4 == 0;
         if (!rgba || !validInput || configuration.size() > kMaxConfigurationBytes)
             throw std::runtime_error("invalid_image_input");
-        Module module;
-        // WAMR can mutate module bytes while loading. NAPI hands off an
-        // owned copy, which remains alive until Module unloads it.
-        PrepareModule(module, wasm, sourceOwned);
+        const auto prepareStart = std::chrono::steady_clock::now();
+        auto code = cache ? cache->Acquire(std::move(wasm), sourceOwned, result.moduleReused)
+            : std::make_shared<ImageProcessorModule>(std::move(wasm), sourceOwned, false);
+        const auto instantiateStart = std::chrono::steady_clock::now();
+        result.modulePrepareUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            instantiateStart - prepareStart).count();
+        // The retained code owns no per-image state. A new instance and
+        // execution context isolate globals, pixels and timeout termination.
+        Instance module;
         char error[256] {};
-        module.instance = wasm_runtime_instantiate(module.module, 64 * 1024, 256 * 1024, error, sizeof(error));
+        module.instance = wasm_runtime_instantiate(code->Get(), 64 * 1024, 256 * 1024, error, sizeof(error));
         if (!module.instance) throw std::runtime_error("processor_instantiate_failed");
         module.environment = wasm_runtime_create_exec_env(module.instance, 64 * 1024);
         if (!module.environment) throw std::runtime_error("processor_environment_failed");
-        ImageCall call {rgba, byteCount, width, height, configuration};
+        result.instantiateUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - instantiateStart).count();
+        ImageCall call {rgba, byteCount, width, height, configuration, {}};
         wasm_runtime_set_user_data(module.environment, &call);
         ProcessorScope scope(module.environment);
         Deadline deadline(module.instance);
         if (module.Invoke("koma_image_processor_abi") != 1) throw std::runtime_error("processor_abi_not_supported");
+        const auto invokeStart = std::chrono::steady_clock::now();
         const int32_t status = static_cast<int32_t>(module.Invoke("koma_image_process"));
+        result.invokeUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - invokeStart).count();
         if (Cancelled(module.environment)) throw std::runtime_error("processor_timeout");
-        if (status == 0) return {};
+        if (status == 0) return result;
         const bool complete = encoded ? !call.output.pixels.empty() && call.nextOutputByte == call.output.pixels.size() :
             call.output.width != 0 && call.nextOutputRow == call.output.height;
         if (status != 1 || !complete)
             throw std::runtime_error("processor_incomplete_output");
-        call.output.changed = true;
-        return std::move(call.output);
+        result.changed = true;
+        result.width = call.output.width;
+        result.height = call.output.height;
+        result.pixels = std::move(call.output.pixels);
     } catch (const std::exception &error) {
-        ImageProcessorResult result;
         result.error = error.what();
-        return result;
     }
+    return result;
 }
 } // namespace koma
 #else
@@ -330,6 +408,6 @@ namespace koma {
 bool RegisterImageProcessorImports() { return false; }
 std::string InspectImageProcessor(const std::vector<uint8_t> &, bool) { return "wamr_not_built"; }
 ImageProcessorResult ExecuteImageProcessor(std::vector<uint8_t>, const uint8_t *, size_t, uint32_t, uint32_t,
-    const std::string &, bool) { ImageProcessorResult result; result.error = "wamr_not_built"; return result; }
+    const std::string &, bool, ImageProcessorModuleCache *) { ImageProcessorResult result; result.error = "wamr_not_built"; return result; }
 }
 #endif

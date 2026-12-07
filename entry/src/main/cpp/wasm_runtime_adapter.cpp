@@ -657,6 +657,7 @@ public:
     ~Runtime()
     {
         idleSourceModule_.reset();
+        imageProcessorModules.Clear();
         if (initialized_) {
             wasm_runtime_destroy();
         }
@@ -687,6 +688,7 @@ public:
 
     void DiscardIdleModuleUnderPressure()
     {
+        imageProcessorModules.DiscardUnderPressure();
         std::lock_guard<std::mutex> lock(sourceModuleMu_);
         if (!idleSourceModule_) return;
         mem_alloc_info_t memory{};
@@ -694,6 +696,8 @@ public:
             idleSourceModule_.reset();
         }
     }
+
+    ImageProcessorModuleCache imageProcessorModules{kRuntimeLaneBudgetBytes};
 
 private:
     std::vector<uint8_t> heap_;
@@ -1139,9 +1143,17 @@ ImageProcessorResult RunImageProcessor(std::vector<uint8_t> wasm, const uint8_t 
 {
 #if defined(KOMA_ENABLE_WAMR)
     try {
+        const auto cpuStart = ThreadCpuUs();
+        const auto admissionStart = RuntimeClock::now();
         RuntimeLease runtime("", RuntimeLane::ImagePlugin);
         ThreadEnv environment;
-        return ExecuteImageProcessor(std::move(wasm), rgba, byteCount, width, height, configuration, sourceOwned);
+        const auto admissionUs = ElapsedUs(admissionStart);
+        auto result = ExecuteImageProcessor(std::move(wasm), rgba, byteCount, width, height, configuration, sourceOwned,
+            &g_runtime->imageProcessorModules);
+        result.admissionUs = admissionUs;
+        const auto cpuEnd = ThreadCpuUs();
+        if (cpuStart >= 0 && cpuEnd >= cpuStart) result.nativeCpuUs = cpuEnd - cpuStart;
+        return result;
     } catch (const std::exception &error) {
         ImageProcessorResult result;
         result.error = error.what();

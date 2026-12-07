@@ -38,6 +38,12 @@ export interface NativeImageProcessorResult {
   height: number
   pixels: ArrayBuffer
   reason: string
+  moduleReused: boolean
+  modulePrepareUs: number
+  instantiateUs: number
+  invokeUs: number
+  admissionUs: number
+  nativeCpuUs: number
 }
 
 /** ABI pixels use straight RGBA. ImageKit may decode to premultiplied RGBA. */
