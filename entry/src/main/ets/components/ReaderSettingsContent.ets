@@ -697,7 +697,7 @@ export struct ReaderSettingsContent {
       ConciseListRow({ title: s('settings_row_reader_volume_key_behavior_title'), hasSwitch: true, checked: this.preferences.volumeKeyBehavior === 'up_next_down_previous', showChevron: false, isEnabled: this.preferences.volumeKeyNavigationEnabled, switchAction: (value: boolean) => { this.setVolumeKeyBehavior(value ? 'up_next_down_previous' : 'up_previous_down_next') } })
     } else if (key === 'settings_row_reader_smart_key_title') {
       ConciseListRow({ title: s('settings_row_reader_smart_key_title'), subtitle: s('settings_row_reader_smart_key_detail'),
-        showVipBadge: !this.membership.hasProAccess(), hasSwitch: true,
+        showVipBadge: this.membership.shouldShowVipBadges(), hasSwitch: true,
         checked: this.membership.hasProAccess() && this.preferences.smartKeyPageTurnEnabled, showChevron: false,
         switchReadOnly: !this.membership.hasProAccess(),
         action: this.membership.hasProAccess() ? undefined : () => { this.showSmartKeyMembershipPrompt() },

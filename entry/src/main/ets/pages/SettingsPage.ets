@@ -752,6 +752,7 @@ struct DownloadConcurrencySlider {
 
 @ComponentV2
 export struct SettingsPage {
+  @Param active: boolean = true
   @Event onOpenMembershipAccount: () => void = () => {}
   @Local private membershipSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private membershipNavigation: KomaModalNavigation = new KomaModalNavigation()
@@ -3178,6 +3179,10 @@ export struct SettingsPage {
     return this.isVipSetting(key) && !this.membership.hasProAccess()
   }
 
+  private showsVipSettingBadge(key: string): boolean {
+    return this.isVipSetting(key) && this.membership.shouldShowVipBadges()
+  }
+
   @Builder
   private SectionRow(row: SettingsRow) {
     if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
@@ -3217,7 +3222,7 @@ export struct SettingsPage {
       KomaPageCacheRow({ leadingIcon: row.leadingIcon })
     } else if (LIBRARY_AUTOMATION_SETTING_KEYS.includes(row.key)) {
       LibraryAutomationSettingRow({ rowKey: row.key, title: this.rowTitle(row), leadingIcon: row.leadingIcon, policy: this.automationPolicy,
-        categories: this.automationCategories(), showVipBadge: this.settingRequiresPro(row.key),
+        categories: this.automationCategories(), showVipBadge: this.showsVipSettingBadge(row.key),
         locked: this.settingRequiresPro(row.key), onLocked: () => { this.showToast(s('membership_pro_required')) },
         onChange: (change: (policy: LibraryAutomationPreferences) => void) => {
           if (this.settingRequiresPro(row.key)) this.showToast(s('membership_pro_required'))
@@ -3226,7 +3231,7 @@ export struct SettingsPage {
     } else if (this.isSwitchRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.settingRequiresPro(row.key),
+        showVipBadge: this.showsVipSettingBadge(row.key),
         leadingIcon: row.leadingIcon,
         // The switch itself is the state affordance. Repeating “on/off” in
         // the subtitle adds noise and hides the setting's actual purpose.
@@ -3260,7 +3265,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row) && (this.canOpenSelectionMenu(row) || this.settingRequiresPro(row.key))) {
         ConciseListRow({
           title: this.rowTitle(row),
-          showVipBadge: this.settingRequiresPro(row.key),
+          showVipBadge: this.showsVipSettingBadge(row.key),
           leadingIcon: row.leadingIcon,
           subtitle: row.key === 'library-update-interval' ?
             (this.settingRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
@@ -3282,7 +3287,7 @@ export struct SettingsPage {
     } else if (this.isSelectionRow(row)) {
       ConciseListRow({
         title: this.rowTitle(row),
-        showVipBadge: this.settingRequiresPro(row.key),
+        showVipBadge: this.showsVipSettingBadge(row.key),
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
@@ -3298,7 +3303,7 @@ export struct SettingsPage {
         leadingIcon: row.leadingIcon,
         trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
-        showVipBadge: this.settingRequiresPro(row.key),
+        showVipBadge: this.showsVipSettingBadge(row.key),
         showChevron: row.key !== 'image-cache',
         action: () => {
           this.handleRowClick(row)
@@ -3371,7 +3376,7 @@ export struct SettingsPage {
     } else {
       ConciseListRow({
         title: this.rowTitle(result.row),
-        showVipBadge: result.row.key === 'translation' && this.settingRequiresPro(result.row.key),
+        showVipBadge: this.showsVipSettingBadge(result.row.key),
         subtitle: result.row.key === 'settings-category' || result.row.key === 'download-management'
           ? this.rowBaseDetail(result.row) : this.searchResultSubtitle(result),
         subtitleMaxLines: 2,
@@ -3752,13 +3757,14 @@ export struct SettingsPage {
               ListItem() {
                 Stack() {
                   MembershipAccountCard({
+                    active: this.active,
                     appIcon: this.appIconState.activeOption() ?? APP_ICON_OPTIONS[0],
                     onAccount: () => { this.onOpenMembershipAccount() },
                     onMembership: () => {
                       if (!this.membershipSheet.canOpen) return
+                      void appMembership.loadCatalog(this.context())
                       this.membershipNavigation.open({ name: MEMBERSHIP_CENTER_HOME, param: new Scroller() })
                       this.membershipSheet.open()
-                      void appMembership.loadCatalog(this.context())
                     },
                   })
                   KomaManagedSheet({

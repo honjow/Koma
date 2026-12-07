@@ -4913,10 +4913,14 @@ struct Index {
   private AppDestination(name: string, param: Object) {
     if (MEMBERSHIP_ENABLED && name === RouteName.MEMBERSHIP_ACCOUNT) {
       HdsNavDestination() {
-        MembershipAccountContent({ onSignedOut: () => {
-          const names = this.appPathStack.getAllPathName()
-          if (names[names.length - 1] === RouteName.MEMBERSHIP_ACCOUNT) this.appPathStack.pop()
-        } })
+        MembershipAccountContent({
+          onOpenAutomaticUpdates: () => { this.openSettingsPane('library', 'library-auto-update') },
+          onOpenCloudBackup: () => { this.openSettingsPane('backup', 'backup-automatic') },
+          onSignedOut: () => {
+            const names = this.appPathStack.getAllPathName()
+            if (names[names.length - 1] === RouteName.MEMBERSHIP_ACCOUNT) this.appPathStack.pop()
+          },
+        })
       }
       .titleBar(this.navDestTitleBarOpts(AppStrings.get('membership_account')))
     } else if (name === SETTINGS_MODAL_ROUTE) {
@@ -6224,6 +6228,7 @@ struct Index {
 
             TabContent() {
               SettingsPage({
+                active: this.selectedTab === TabIndex.SETTINGS,
                 enhancementModelsRevision: this.enhancementModelsRevision,
                 onEnhancementModelsChanged: () => { this.enhancementModelsRevision += 1 },
                 scroller: this.rootTabScrollers[TabIndex.SETTINGS],
@@ -7131,7 +7136,7 @@ struct Index {
       count?: number): void => {
       const label = AppStrings.get(key)
       items.push({ label: count === undefined ? label : label.replace('%s', `${count}`), isEnabled: enabled,
-        showVipBadge: command === MangaDetailTitleAction.ENHANCE_COVER && !this.membership.hasProAccess(),
+        showVipBadge: command === MangaDetailTitleAction.ENHANCE_COVER && this.membership.shouldShowVipBadges(),
         action: (): void => { if (chrome.visible) chrome.requestAction(command) } })
     }
     if (chrome.chapterPresentation.selectionMode) {

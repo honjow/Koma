@@ -1307,7 +1307,7 @@ export struct BackupManagementPage {
   private AutomaticCloudBackupRow(locked: boolean) {
     ConciseListRow({ title: t('backup_auto_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
       subtitle: t(locked && this.autoPreferences.cloudEnabled === true ? 'backup_auto_cloud_paused' : 'backup_auto_cloud_detail'),
-      showVipBadge: locked, showChevron: false, hasSwitch: true,
+      showVipBadge: this.membership.shouldShowVipBadges(), showChevron: false, hasSwitch: true,
       checked: !locked && this.autoPreferences.cloudEnabled === true,
       switchReadOnly: locked, isEnabled: locked || !this.automaticPreferencesSaving,
       action: locked ? () => { this.showToast(t('membership_pro_required')) } : undefined,

@@ -1516,8 +1516,8 @@ export struct KomaReaderLabPage {
   private translationActions(): ReaderHostAction[] {
     if (!this.translationActionsAvailable || !this.request.preferencesReadWrite) return []
     const allowed = this.membership.hasProAccess()
-    const badge = allowed ? undefined : new ReaderHostActionBadge('VIP',
-      $r('app.color.koma_membership_button_text'), $r('app.color.koma_membership_button_fill'))
+    const badge = this.membership.shouldShowVipBadges() ? new ReaderHostActionBadge('VIP',
+      $r('app.color.koma_membership_button_text'), $r('app.color.koma_membership_button_fill')) : undefined
     return [new ReaderHostAction('translate_page', AppStrings.get('reader_comic_translation_action'), true,
       false, allowed && this.translationVisibleBusy, '', badge),
       new ReaderHostAction('translate_auto', AppStrings.get('reader_comic_translation_auto'), true,

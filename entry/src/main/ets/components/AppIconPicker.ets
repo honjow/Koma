@@ -100,7 +100,7 @@ export struct AppIconPicker {
   }
 
   private showsVipBadge(name: string): boolean {
-    return AppIconSettings.requiresPro(name) && !this.membership.hasProAccess()
+    return AppIconSettings.requiresPro(name) && this.membership.shouldShowVipBadges()
   }
 
   build() {

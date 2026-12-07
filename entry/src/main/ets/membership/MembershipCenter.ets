@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
+import { iap } from '@kit.IAPKit'
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
 import { AppIconPreview } from '../components/AppIconPicker'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
@@ -12,6 +13,7 @@ import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipService } from './MembershipService'
 import { MembershipLaunchOffer, membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
+import { membershipStatusText } from './MembershipStatusText'
 
 export const MEMBERSHIP_CENTER_HOME = 'membership-center-home'
 const AGREEMENT_PAGE = 'membership-service-agreement'
@@ -102,6 +104,7 @@ export struct MembershipCenter {
   @Local private expanded: boolean = false
   @Local private checkoutHeight: number = 0
   @Local private displayedActivePro: boolean = false
+  @Local private displayedProducts: iap.Product[] = []
   @Local private now: number = Date.now()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   private campaignTimer: number = -1
@@ -114,7 +117,7 @@ export struct MembershipCenter {
   @Computed
   private get offers(): MembershipOffer[] {
     const offers: MembershipOffer[] = []
-    for (const product of this.service.products) {
+    for (const product of this.displayedProducts) {
       const offer = membershipOffer(product, this.service.launchOffer, this.now)
       if (offer !== undefined) offers.push(offer)
     }
@@ -124,18 +127,29 @@ export struct MembershipCenter {
 
   @Computed
   private get selected(): MembershipOffer | undefined {
-    return this.offers.find((offer: MembershipOffer): boolean => offer.id === this.selectedId)
+    const chosen = this.offers.find((offer: MembershipOffer): boolean => offer.id === this.selectedId)
+    if (chosen !== undefined) return chosen
+    // Default to the verified current plan until the user picks a different one.
+    const currentId = this.service.activePro ? this.service.account?.productId : undefined
+    return this.offers.find((offer: MembershipOffer): boolean => offer.id === currentId)
   }
 
   @Computed
-  private get canOfferPurchase(): boolean {
-    return this.service.account !== undefined && !this.displayedActivePro &&
-      !this.service.catalogLoading && this.offers.length > 0
+  private get canChoosePlan(): boolean {
+    const account = this.service.account
+    return account !== undefined && (!this.displayedActivePro || account.expiresAt > 0)
   }
+
+  @Computed
+  private get showCheckout(): boolean { return this.canChoosePlan && this.offers.length > 0 }
+
+  @Computed
+  private get hasSubscription(): boolean { return this.service.activePro && this.service.account?.subscription === true }
 
   aboutToAppear(): void {
     this.presented = true
     this.displayedActivePro = this.service.activePro
+    this.displayedProducts = this.service.products
     this.refreshCampaignTime()
   }
 
@@ -150,7 +164,24 @@ export struct MembershipCenter {
       (): void => { this.displayedActivePro = this.service.activePro })
   }
 
-  @Monitor('service.products', 'service.launchOffer')
+  @Monitor('service.products')
+  private onProductsChange(): void {
+    const products = this.service.products
+    if ((this.displayedProducts.length > 0) === (products.length > 0)) {
+      this.displayedProducts = products
+    } else {
+      // Keep the plan section mounted while its first catalogue replaces the loading message.
+      this.getUIContext().animateTo({ duration: LIST_DISCLOSURE_MS, curve: Curve.FastOutSlowIn },
+        (): void => { this.displayedProducts = products })
+    }
+    if (!products.some((product: iap.Product): boolean => product.id === this.selectedId)) {
+      this.selectedId = ''
+      this.agreed = false
+    }
+    this.refreshCampaignTime()
+  }
+
+  @Monitor('service.launchOffer')
   private onOfferChange(monitor: IMonitor): void {
     const changes = monitor.value<MembershipLaunchOffer | undefined>('service.launchOffer')
     const product = this.selected?.product
@@ -182,13 +213,21 @@ export struct MembershipCenter {
   }
 
   private statusLabel(): string {
-    const account = this.service.account
-    if (account === undefined || !this.service.activePro) return AppStrings.get('membership_inactive')
-    if (!account.subscription && account.expiresAt === 0) return AppStrings.get('membership_lifetime_active')
-    if (account.expiresAt > 0) {
-      return AppStrings.format('membership_valid_until', new Date(account.expiresAt).toLocaleDateString())
-    }
-    return AppStrings.get('membership_active')
+    return membershipStatusText(this.service.activePro, this.service.account?.expiresAt ?? -1)
+  }
+
+  private isCurrentPlan(offer?: MembershipOffer): boolean {
+    return offer !== undefined && this.service.activePro && this.service.account?.productId === offer.id
+  }
+
+  private switchesSubscription(offer?: MembershipOffer): boolean {
+    return this.hasSubscription && offer?.product?.type === iap.ProductType.AUTORENEWABLE && !this.isCurrentPlan(offer)
+  }
+
+  private canCheckout(offer?: MembershipOffer): boolean {
+    const product = offer?.product
+    return product !== undefined && !this.service.busy && !this.isCurrentPlan(offer) &&
+      (this.switchesSubscription(offer) || (this.agreed && this.service.canPurchaseProduct(product)))
   }
 
   private renewalText(offer: MembershipOffer): string {
@@ -196,7 +235,8 @@ export struct MembershipCenter {
   }
 
   private planNote(offer: MembershipOffer): string {
-    if (offer.trialPeriod) return AppStrings.format('membership_trial_duration', offer.trialPeriod)
+    if (this.isCurrentPlan(offer)) return AppStrings.get('membership_current_plan')
+    if (offer.trialPeriod && !this.hasSubscription) return AppStrings.format('membership_trial_duration', offer.trialPeriod)
     if (offer.kind === 'monthly') return AppStrings.get('membership_renewal_monthly')
     if (offer.kind === 'yearly') return AppStrings.get('membership_renewal_yearly')
     if (offer.period) return AppStrings.format('membership_renewal_card', offer.period)
@@ -204,11 +244,18 @@ export struct MembershipCenter {
   }
 
   private checkoutNote(offer: MembershipOffer): string {
+    if (this.hasSubscription && offer.kind === 'lifetime') return AppStrings.get('membership_lifetime_upgrade_note')
+    if (this.hasSubscription && offer.period) return this.planNote(offer)
     if (offer.trialPeriod) return AppStrings.format('membership_trial_renewal', offer.price, offer.period)
     return offer.period ? this.renewalText(offer) : this.planNote(offer)
   }
 
   private checkoutLabel(offer?: MembershipOffer): string {
+    if (this.isCurrentPlan(offer)) return AppStrings.get('membership_current_plan')
+    if (this.switchesSubscription(offer) || (offer === undefined && this.hasSubscription)) {
+      return AppStrings.get('membership_change_plan')
+    }
+    if (this.service.activePro && offer?.kind === 'lifetime') return AppStrings.get('membership_upgrade_lifetime')
     if (offer?.trialPeriod) return AppStrings.format('membership_trial_start', offer.trialPeriod)
     if (offer?.kind === 'lifetime') return AppStrings.get('membership_buy_lifetime')
     if (offer?.kind === 'monthly') return AppStrings.get('membership_buy_monthly')
@@ -227,17 +274,24 @@ export struct MembershipCenter {
     const selected = this.selected
     // A consent and selection belong to this catalogue result. IAP still
     // validates the signed order and the currently authorized Huawei account.
-    if (selected?.product !== undefined && this.agreed && this.canOfferPurchase && !this.service.activePro && !this.service.busy) {
-      void this.service.purchase(this.context(), selected.product)
-    }
+    if (selected?.product === undefined || !this.showCheckout || !this.canCheckout(selected)) return
+    if (this.switchesSubscription(selected)) void this.manageSubscription()
+    else void this.service.purchase(this.context(), selected.product)
   }
 
-  private async restorePurchase(): Promise<void> {
-    const message = await this.service.restore(this.context())
+  private showServiceFeedback(message?: string): void {
     if (message === undefined || !this.presented) return
     try {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(message) }))
     } catch (_) {}
+  }
+
+  private async manageSubscription(): Promise<void> {
+    if (!await this.service.manage(this.context())) this.showServiceFeedback('membership_service_failed')
+  }
+
+  private async restorePurchase(): Promise<void> {
+    this.showServiceFeedback(await this.service.restore(this.context()))
   }
 
   @Builder
@@ -277,7 +331,7 @@ export struct MembershipCenter {
         }
         Blank()
         Radio({ value: offer.id, group: 'membership-plan' })
-          .checked(this.selectedId === offer.id)
+          .checked(this.selected?.id === offer.id)
           .radioStyle({ checkedBackgroundColor: $r('app.color.koma_membership_ink') })
           .width(18).height(18)
           .hitTestBehavior(HitTestMode.None)
@@ -286,7 +340,7 @@ export struct MembershipCenter {
       .width('100%')
       Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.End }) {
         Text(offer.price)
-          .fontSize(offer.kind === 'lifetime' && this.selectedId === offer.id ? 31 : 25)
+          .fontSize(offer.kind === 'lifetime' && this.selected?.id === offer.id ? 31 : 25)
           .lineHeight(offer.kind === 'lifetime' ? 36 : 29)
           .fontWeight(FontWeight.Bold)
           .margin({ right: ThemeConstants.SPACE_SM })
@@ -316,17 +370,18 @@ export struct MembershipCenter {
       }
       Text(this.planNote(offer))
         .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-        .fontColor(offer.trialPeriod ? $r('app.color.koma_membership_ink') : ThemeConstants.TEXT_SECONDARY)
+        .fontColor(offer.trialPeriod && !this.hasSubscription ?
+          $r('app.color.koma_membership_ink') : ThemeConstants.TEXT_SECONDARY)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding(ThemeConstants.SPACE_MD)
     .borderRadius(16)
     .border({ width: 1,
-      color: this.selectedId === offer.id ? $r('app.color.koma_membership_ink') : ThemeConstants.DIVIDER })
-    .backgroundColor(this.selectedId === offer.id ? $r('app.color.koma_membership_comparison_fill') : ThemeConstants.CARD)
+      color: this.selected?.id === offer.id ? $r('app.color.koma_membership_ink') : ThemeConstants.DIVIDER })
+    .backgroundColor(this.selected?.id === offer.id ? $r('app.color.koma_membership_comparison_fill') : ThemeConstants.CARD)
     .accessibilityRole(AccessibilityRoleType.RADIO)
-    .accessibilityChecked(this.selectedId === offer.id)
+    .accessibilityChecked(this.selected?.id === offer.id)
     .accessibilityText(offer.name + ' ' + offer.price + ' ' + this.planNote(offer))
     .onClick((): void => {
       this.selectedId = offer.id
@@ -429,7 +484,7 @@ export struct MembershipCenter {
       Row({ space: ThemeConstants.SPACE_SM }) {
         Column({ space: ThemeConstants.SPACE_XS }) {
           if (this.selected !== undefined) {
-            Text(this.selected.trialPeriod ?
+            Text(this.selected.trialPeriod && !this.hasSubscription ?
               AppStrings.format('membership_trial_due_now', this.selected.trialPeriod, this.selected.trialPrice) : this.selected.price)
               .fontSize(ThemeConstants.FONT_SIZE_H3)
               .fontWeight(FontWeight.Bold)
@@ -447,7 +502,7 @@ export struct MembershipCenter {
           .backgroundColor($r('app.color.koma_membership_button_fill'))
           .constraintSize({ minWidth: 118, minHeight: 44, maxWidth: '58%' })
           .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
-          .enabled(this.selected?.product !== undefined && this.agreed && !this.service.activePro && !this.service.busy)
+          .enabled(this.canCheckout(this.selected))
           .onClick((): void => { this.startPurchase() })
       }
       .width('100%')
@@ -476,7 +531,7 @@ export struct MembershipCenter {
     KomaModalContent() {
       Stack({ alignContent: Alignment.Bottom }) {
         this.CenterList(scroller)
-        if (this.canOfferPurchase) {
+        if (this.showCheckout) {
           Column() { this.Checkout() }
             .width('100%')
             .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
@@ -496,30 +551,32 @@ export struct MembershipCenter {
   private CenterList(scroller: Scroller) {
     List({ scroller, space: ThemeConstants.SPACE_LG }) {
       ListItem() { this.StatusCard() }
-      if (this.canOfferPurchase) {
+      if (this.canChoosePlan) {
         ListItem() {
           Column({ space: ThemeConstants.SPACE_SM }) {
             Text(AppStrings.get('membership_plan_select')).fontSize(ThemeConstants.FONT_SIZE_TITLE)
               .fontWeight(FontWeight.Bold)
-            GridRow({ columns: 2, gutter: ThemeConstants.SPACE_SM }) {
-              ForEach(this.offers, (offer: MembershipOffer) => {
-                GridCol({ span: offer.kind === 'monthly' || offer.kind === 'yearly' ? 1 : 2 }) {
-                  this.OfferCard(offer)
-                }
-              }, (offer: MembershipOffer): string => [offer.id, offer.price, offer.trialPrice, offer.trialPeriod,
-                offer.deadline, offer.referencePrice].join('|'))
+            if (this.offers.length > 0) {
+              GridRow({ columns: 2, gutter: ThemeConstants.SPACE_SM }) {
+                ForEach(this.offers, (offer: MembershipOffer) => {
+                  GridCol({ span: offer.kind === 'monthly' || offer.kind === 'yearly' ? 1 : 2 }) {
+                    this.OfferCard(offer)
+                  }
+                }, (offer: MembershipOffer): string => [offer.id, offer.price, offer.trialPrice, offer.trialPeriod,
+                  offer.deadline, offer.referencePrice].join('|'))
+              }
+              .width('100%')
+              .transition(TransitionEffect.OPACITY)
+            } else if (this.service.purchaseMessage !== 'membership_catalog_failed') {
+              Text(AppStrings.get(this.service.catalogLoading ? 'membership_loading' : 'membership_no_products'))
+                .fontSize(ThemeConstants.FONT_SIZE_BODY)
+                .fontColor(ThemeConstants.TEXT_SECONDARY)
+                .transition(TransitionEffect.OPACITY)
             }
-            .width('100%')
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .transition(TransitionEffect.OPACITY)
-        }
-      } else if (this.service.catalogLoading || (!this.displayedActivePro && this.service.purchaseMessage === '')) {
-        ListItem() {
-          Text(AppStrings.get(this.service.catalogLoading ? 'membership_loading' : 'membership_no_products'))
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
         }
       }
       ListItem() { this.Benefits() }
@@ -527,20 +584,19 @@ export struct MembershipCenter {
         Row() {
           Button(AppStrings.get('membership_restore'), { buttonStyle: ButtonStyleMode.TEXTUAL })
             .fontColor($r('app.color.koma_membership_ink'))
-            .enabled(this.service.account !== undefined && !this.service.busy && !this.service.catalogLoading)
+            .enabled(this.service.account !== undefined && !this.service.busy)
             .onClick((): void => { void this.restorePurchase() })
-          if (this.service.account?.subscription) {
+          if (this.service.account?.subscription || (this.service.activePro && this.service.account?.expiresAt === 0)) {
             Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
               .fontColor($r('app.color.koma_membership_ink'))
               .enabled(!this.service.busy)
-              .onClick((): void => { void this.service.manage(this.context()) })
+              .onClick((): void => { void this.manageSubscription() })
           }
           Blank()
         }
         .width('100%')
       }
-      if (this.service.purchaseMessage.length > 0 &&
-        (!this.displayedActivePro || this.service.purchaseMessage !== 'membership_purchase_failed')) {
+      if (this.service.purchaseMessage.length > 0) {
         ListItem() {
           Column() {
             Text(AppStrings.get(this.service.purchaseMessage)).fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -552,7 +608,7 @@ export struct MembershipCenter {
           .alignItems(HorizontalAlign.Start)
         }
       }
-      if (!this.canOfferPurchase) {
+      if (!this.showCheckout) {
         ListItem() {
           Column() { this.AgreementLink() }
             .alignItems(HorizontalAlign.Start)
@@ -564,7 +620,7 @@ export struct MembershipCenter {
     .height('100%')
     // Insets reserve room at the scroll endpoints without shortening the drawing area of the list.
     .contentStartOffset(ThemeConstants.SPACE_XS)
-    .contentEndOffset((this.canOfferPurchase ? this.checkoutHeight : this.safeArea.bottomAvoidHeight) + ThemeConstants.SPACE_SM)
+    .contentEndOffset((this.showCheckout ? this.checkoutHeight : this.safeArea.bottomAvoidHeight) + ThemeConstants.SPACE_SM)
     .maintainVisibleContentPosition(true)
     .scrollBar(BarState.Off)
     .clip(false)

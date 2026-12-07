@@ -65,9 +65,11 @@ export class HuaweiPurchaseSignature {
     }
     // Only the bundled Huawei IAP root is trusted. Validate the leaf and intermediate before using the leaf key.
     await cert.createX509CertChain([leaf, intermediate, root]).validate({ trustAnchors: [{ CACert: root }] })
-    const key = leaf.getPublicKey()
+    // A certificate-owned key can only be used by X509Cert.verify. Import its DER bytes into CryptoFramework.
+    const encodedKey = leaf.getPublicKey().getEncoded()
+    const keyPair = await cryptoFramework.createAsyKeyGenerator('ECC256').convertKey(encodedKey, null)
     const verifier = cryptoFramework.createVerify('ECC256|SHA256')
-    await verifier.init(key)
+    await verifier.init(keyPair.pubKey)
     const signature = this.codec.decodeSync(pieces[2], util.Type.BASIC_URL_SAFE)
     if (!await verifier.verify({ data: this.encoder.encodeInto(pieces[0] + '.' + pieces[1]) },
       { data: encodeEs256Signature(signature) })) throw new Error('invalid_iap_signature')

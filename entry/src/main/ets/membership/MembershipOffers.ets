@@ -43,7 +43,8 @@ export function parseMembershipLaunchOffer(value: string): MembershipLaunchOffer
       productId: config.productId,
       startsAt,
       endsAt,
-      deadline: config.endsAt.slice(0, 10),
+      // The cutoff is exclusive. At midnight the preceding day is the last day on sale.
+      deadline: new Date(endsAt + CHINA_OFFSET_MS - 1).toISOString().slice(0, 10),
       price: '¥' + (config.priceFen / 100).toFixed(config.priceFen % 100 === 0 ? 0 : 2),
       referenceMicroPrice: config.referenceMicroPrice,
     }

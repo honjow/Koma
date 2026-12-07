@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { preferences } from '@kit.ArkData'
 import { asset } from '@kit.AssetStoreKit'
 import { authentication } from '@kit.AccountKit'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -17,6 +18,7 @@ export interface MembershipAccount {
   expiresAt: number
   subscription: boolean
   autoRenews: boolean
+  productId?: string
 }
 
 interface LocalMembership {
@@ -32,6 +34,8 @@ const ASSET_NOT_FOUND = 24000002
 const MAX_SESSION_ASSET_BYTES = 1024
 const MEMBERSHIP_CACHE_MS = 86400000
 const PROFILE_ALIAS = util.TextEncoder.create().encodeInto('koma-huawei-membership-v2')
+const BADGE_PREFERENCES = 'koma_membership_preferences'
+const HIDE_VIP_BADGES = 'hide_vip_badges'
 
 function profileQuery(): asset.AssetMap {
   const map: asset.AssetMap = new Map()
@@ -90,6 +94,8 @@ function accessUntil(profile?: LocalMembership): number {
 export class MembershipService {
   @Trace account?: MembershipAccount = undefined
   @Trace activePro: boolean = false
+  @Trace hideVipBadges: boolean = false
+  @Trace savingVipBadges: boolean = false
   @Trace busy: boolean = false
   @Trace catalogLoading: boolean = false
   @Trace products: iap.Product[] = []
@@ -111,6 +117,39 @@ export class MembershipService {
   hasProAccess(): boolean {
     // A public build never opens Account Kit, IAP Kit, or membership storage.
     return !MEMBERSHIP_ENABLED || (this.activePro && accessUntil(this.profile) > 0)
+  }
+
+  shouldShowVipBadges(): boolean {
+    // Presentation is separate from access. Expired members still see the badges for locked features.
+    return MEMBERSHIP_ENABLED && (!this.hasProAccess() || !this.hideVipBadges)
+  }
+
+  private async loadVipBadgePreference(context: common.UIAbilityContext): Promise<void> {
+    try {
+      const store = await preferences.getPreferences(context, BADGE_PREFERENCES)
+      this.hideVipBadges = (await store.get(HIDE_VIP_BADGES, false)) === true
+    } catch (_) {
+      this.hideVipBadges = false
+    }
+  }
+
+  async setVipBadgesHidden(context: common.UIAbilityContext, hidden: boolean): Promise<boolean> {
+    if (!MEMBERSHIP_ENABLED || !this.hasProAccess() || this.savingVipBadges) return false
+    if (hidden === this.hideVipBadges) return true
+    const previous = this.hideVipBadges
+    this.hideVipBadges = hidden
+    this.savingVipBadges = true
+    try {
+      const store = await preferences.getPreferences(context, BADGE_PREFERENCES)
+      await store.put(HIDE_VIP_BADGES, hidden)
+      await store.flush()
+      return true
+    } catch (_) {
+      this.hideVipBadges = previous
+      return false
+    } finally {
+      this.savingVipBadges = false
+    }
   }
 
   static async backgroundProExpiry(): Promise<number> {
@@ -137,6 +176,7 @@ export class MembershipService {
       expiresAt: profile.grant?.expiresAt ?? -1,
       subscription: profile.grant?.subscription ?? false,
       autoRenews: profile.grant?.autoRenews ?? false,
+      productId: profile.grant?.productId,
     }
     if (deadline > 0) {
       this.expiryTimer = setTimeout((): void => this.presentProfile(this.profile), Math.max(1, deadline - Date.now()))
@@ -199,6 +239,7 @@ export class MembershipService {
 
   private async loadForeground(context: common.UIAbilityContext, restore: boolean): Promise<void> {
     try {
+      if (restore) await this.loadVipBadgePreference(context)
       const profile = restore ? await readProfile() : this.profile
       if (profile === undefined) return
       if (!await isCurrentHuaweiAccount(profile.openId)) {
@@ -283,9 +324,20 @@ export class MembershipService {
     }
   }
 
+  warmCatalog(context: common.UIAbilityContext): void {
+    if (this.products.length === 0 && this.purchaseMessage === '') void this.loadCatalog(context)
+  }
+
+  canPurchaseProduct(product: iap.Product): boolean {
+    if (!MEMBERSHIP_ENABLED || this.profile === undefined) return false
+    if (!this.hasProAccess()) return true
+    // The Huawei subscription manager handles switches in the same subscription group.
+    return this.profile.grant?.expiresAt !== 0 && product.type === iap.ProductType.NONCONSUMABLE
+  }
+
   async purchase(context: common.UIAbilityContext, product: iap.Product): Promise<void> {
     const profile = this.profile
-    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined || this.hasProAccess()) return
+    if (this.busy || profile === undefined || !this.canPurchaseProduct(product)) return
     this.busy = true
     this.purchaseMessage = ''
     try {
@@ -306,7 +358,7 @@ export class MembershipService {
       if (code === iap.IAPErrorCode.PRODUCT_OWNED) {
         try { await this.refresh(context, profile) } catch (_) {}
       }
-      if (code !== iap.IAPErrorCode.USER_CANCELED && !this.hasProAccess()) {
+      if (code !== iap.IAPErrorCode.USER_CANCELED && this.canPurchaseProduct(product)) {
         this.purchaseMessage = (error as Error).message === 'membership_sandbox_required' ?
           'membership_sandbox_required' : 'membership_purchase_failed'
       }
@@ -334,17 +386,19 @@ export class MembershipService {
     }
   }
 
-  async manage(context: common.UIAbilityContext): Promise<void> {
+  async manage(context: common.UIAbilityContext): Promise<boolean> {
     const profile = this.profile
-    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined) return
+    if (!MEMBERSHIP_ENABLED || this.busy || profile === undefined) return false
     this.busy = true
     this.purchaseMessage = ''
     try {
       const group = this.purchaseKit(context).subscriptionGroup()
       await iap.showManagedSubscriptions(context, { windowScreenMode: iap.WindowScreenMode.FULLSCREEN }, group)
       await this.refresh(context, profile)
+      return true
     } catch (_) {
       this.purchaseMessage = 'membership_service_failed'
+      return false
     } finally {
       this.busy = false
     }

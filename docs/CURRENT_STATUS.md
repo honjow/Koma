@@ -122,10 +122,10 @@
       "reportedAt": null,
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户确认从华为远程配置读取首发价和截止日期，实际付款继续走华为内购，后续修改活动无需重新发版。",
-      "updatedAt": "2026-12-07T13:19:00+08:00",
-      "status": "客户端接入完成，公开及商业构建通过，真实云端待验证",
-      "result": "会员中心独立读取活动配置，按商品、币种、常规价和时间验证，失败或到期使用华为常规价格。收银台、验单和权益沿用华为内购。已覆盖并发读取、参数移除、错误回退、活动起止与商品不匹配。",
-      "remaining": "服务账号查询 Koma 项目成功，但远程配置接口返回 HTTP 403。未确认 Koma 项目的远程配置服务状态，客户端连接参数和实际会员商品尚未配置，未发布任何活动。具体字段见 docs/agent-guides/membership.md。"
+      "updatedAt": "2026-12-07T23:36:00+08:00",
+      "status": "华为内购已保存中国大陆首发调价，App 远程配置待开通",
+      "result": "华为终身会员商品的中国大陆价格计划已读回。首发价 ¥79，计划从 2026-12-08 起，2027-03-01 恢复常规价 ¥119。用户要求优惠覆盖到 2027-02-28，页面对午夜截止展示此前最后一个优惠日。商品仍为草稿。会员中心按商品、币种、常规价及时间核对独立活动配置，失败或到期显示华为常规价。",
+      "remaining": "华为远程配置开通要求首次设置项目级默认数据处理位置。活动参数尚未发布，商业客户端连接参数和线上读取待验证。配置字段见 docs/agent-guides/membership.md。"
     },
     {
       "id": "UI_COPY_TERMINAL_PERIODS",
@@ -230,14 +230,27 @@
       "reportedAt": null,
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户确认会员中心设计稿，要求在设备上实现。已确认全高半模态、具体截止日期、划线价、权益对照和独立协议页面。",
-      "status": "237 已复测权益收展、滚动与空目录恢复购买",
+      "status": "237 已验证会员中心打开时默认选中当前套餐",
       "result": "237 从「更多 → 会员中心」直接打开全高半模态。录像可见权益表的首四行留在原位，后续行随展开和收起渐显渐隐，恢复购买和协议入口随内容高度移动；展开后的自动备份一行区分本地与华为云。滚动时内容可滑过标题避让区，底部协议入口完整可见。空目录下点击恢复购买只出现短提示，权益行与滚动位置保持原位。账号恢复到未登录状态，休眠和亮屏超时读回原值。此前的不可付款样本已验证套餐切换及协议页返回，商业与公开构建均通过；本轮重新构建并安装了商业候选。",
       "boundaries": [
-        "生产和沙盒商品目录尚未配置。套餐展示用不可付款样本验收，华为收银台、试用转付费、续费提醒、真实退款和权益恢复仍由 #454 跟踪。首发截止日期以华为活动配置为准。"
+        "套餐展示此前用不可付款样本验收。华为收银台、试用转付费、续费提醒、实际退款和权益恢复由 #454 跟踪。首发截止日期以华为活动配置为准。",
+        "用户反馈会员中心加载跳变、已开通后无法切换套餐，要求有效期仅在内部显示并轮换外卡文案。237 对照录像中，旧页随加载文案消失移动权益表，候选从入场就显示已有三档商品。月付标为当前套餐，年付入口打开华为订阅详情并在「查看所有方案」显示月付和年付。终身升级拉起华为沙盒收银台，退出前未确认付款。从其他标签页切回「更多」实测两句阅读文案轮换，账号页和会员中心以中文年月日显示有效期。",
+        "外卡书签措辞会被读成续读入口，已换为「书页之间，别有天地」。会员中心在可选套餐中默认勾选华为订单确认的当前项。237 打开时默认勾选包月，手动改选年付后打开协议并返回仍保持年付选择。"
       ],
-      "remaining": "当前商业候选的华为内购目录为空。有商品时的底部购买栏与真实订单恢复由 #454 在商品配置后核对。",
-      "updatedAt": "2026-12-07T14:01:56+08:00",
+      "remaining": "已有包月的变更和终身升级已核对到华为确认前。用户当前订阅未更改，首次全新购买回跳、变更生效和后续续费按 #454 核验。",
+      "updatedAt": "2026-12-07T23:08:42+08:00",
       "evidence": [
+        ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/default-current-plan/page.jpeg",
+        ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/return-from-agreement/page.json",
+        ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/updated-copy/page.jpeg",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/baseline-motion/koma_member_center_baseline_87714.mp4",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/candidate-motion/koma_member_center_candidate_93427.mp4",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/final2-native-all-plans/page.json",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/candidate-lifetime-cashier/page.json",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/final2-rotated-more/page.jpeg",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/final2-account-date/page.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/restore-existing-order/restore.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/fingerprint-member-center/center.json",
         ".hvigor/outputs/koma-member-benefits-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/normal-speed/koma_membership_benefits_20261207_1358.mp4",
         ".hvigor/outputs/koma-member-benefits-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/finish-and-sign-out/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/native-membership-center/preview-verified-v3/restored-plan.jpeg",
@@ -283,14 +296,25 @@
       "reportedAt": null,
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户要求解除华为登录、购买和会员权益对自建后台的依赖，保留 GitHub 版全部免费。",
-      "status": "237 已核对直连登录、冷启动恢复和退出，真实订单待验",
-      "result": "现有按钮直接拉起华为授权。Koma 使用华为 IAP 的签名订单执行端侧验单及权益交付。自建后台和部署入口已经从工作区移除。商业和公开测试构建通过，公开构建关闭会员开关。237 已验证授权登录、覆盖安装后恢复本机登录、打开会员中心、空商品时点击恢复购买以及退出。相关宿主测试覆盖退款、待交付订单及账号切换。",
-      "remaining": "配置真实沙盒商品后核对华为收银台、签名验单、恢复购买与退款前后权益。",
+      "status": "237 沙盒支付后闪退已修复，已有订阅冷启动后恢复",
+      "result": "现有按钮直接拉起华为授权。Koma 使用华为 IAP 的签名订单执行端侧验单及权益交付。自建后台和部署入口已经从工作区移除。商业和公开测试构建通过，公开构建关闭会员开关。237 已验证授权登录、覆盖安装后恢复本机登录、打开会员中心、空商品时点击恢复购买以及退出。相关宿主测试覆盖退款、待交付订单及账号切换。本轮沿用用户已配置且具备 IAP 能力的 Profile 完成调试构建和安装。从华为重新下载同名原 Profile 对照，文件逐字节一致。首次沙盒状态检查返回 1001860001，商品查询返回 1001860003。用户授权追加调试证书公钥指纹，保留原指纹。复测返回包月 ¥6、包年 ¥48 和终身 ¥119。选择包月后，应用和华为收银台均显示试用首期 ¥0，之后 ¥6/月。收银台要求支付密码，安全界面截图无法核实沙盒提示，本轮没有确认订单。",
+      "remaining": "已有沙盒订阅已验签并恢复会员。修复包的首次全新购买回跳、试用转付费、退款和权益回收仍待单独真机验证。",
       "boundaries": [
-        "价格和正式商品待产品决定。后台追更复用最近 24 小时且与当前华为系统账号匹配的端侧核验，核验过期则暂停。"
+        "商品目前处于草稿状态。后台追更复用最近 24 小时且与当前华为系统账号匹配的端侧核验，核验过期则暂停。",
+        "用户完成沙盒订阅后反馈支付回跳闪退，重开也闪退。237 原生堆栈指向 HuaweiPurchaseSignature 的 verifier.init。修复按华为要求把证书公钥导出为 DER 再导入加密库，两次冷启动均进入应用，保留原登录并恢复这笔订单的会员权益。点击恢复购买显示「已核对购买记录」，会员保持有效，系统无新增崩溃。"
       ],
-      "updatedAt": "2026-12-07T00:22:58+08:00",
+      "updatedAt": "2026-12-07T22:44:53+08:00",
       "evidence": [
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unknown/portrait-1320x2120/sandbox-purchase/system-events/run-metadata.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/first-recovered-start/run-metadata.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/second-recovered-more/more.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/restore-existing-order/restore.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/repair-device-restored/run-metadata.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/fingerprint-member-center/center.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/virtual-order-cashier/cashier.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/virtual-order-recovery-cleanup-sign-out/signed-out.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/virtual-order-recovery-restore-power/run-metadata.json",
+        ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/retry-catalogue/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-account/native-consent.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-final/retained-account.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-login-dialog/direct-huawei-final/restore-result.json",
@@ -351,9 +375,10 @@
       "reportedAt": null,
       "reportedDate": "2026-12-06",
       "reportedAtSource": "本对话用户要求漫画翻译纳入会员，商业版免费图标为默认和夜读，已开通会员隐藏功能徽标，作品封面增强与阅读器翻译均显示金色徽标。",
-      "status": "237 已核对商业版和 GitHub 版的入口及徽标，真实会员账号待复核",
+      "status": "237 已核对沙盒会员账号页的标识开关，正式付费路径待验证",
       "result": "漫画翻译的设置、当前页、自动和试译统一检查商业版权益并保留用户配置与缓存。默认和夜读排在应用图标前两项，未开通会员时可切换这两款，已有选中图标保留到用户主动更换。237 已实测两个翻译动作与封面增强的金色标识和开通提示、夜读切换及锁定款保留原系统图标。GitHub 版继续开放全部权益，237 已打开封面增强半模态并复核两个菜单的无徽标外观。共享阅读器变更已推送至 reader-kit main，Koma 依赖已同步。",
-      "remaining": "真实已购买会员的账号未在设备上验证。权益恢复与失效由执行测试覆盖。",
+      "remaining": "237 沙盒会员已复测账号页标识偏好。设置、菜单和图标的显示统一读取偏好，权益失效后的标识恢复由执行测试覆盖。正式付费账号的各入口未逐项实测。",
+      "notes": ["用户更新了标识规则。有效会员也默认显示 VIP，账号页提供默认关闭的隐藏开关，开关自身始终保留 VIP。账号页展示会员专用设置及管理订阅，退出登录使用独立正文大小的按钮。"],
       "relatedItems": ["NEXTE_READER_FEATURE_MIGRATION", "MANGA_DETAIL_MORE_UNEXPECTED_DISMISS"],
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/vip-translation/01-commercial-settings/commercial-settings-vip-toast.png",
@@ -16691,6 +16716,79 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-membership-account-badges-and-signout-20261207",
+      "at": "2026-12-07T23:38:00+08:00",
+      "itemId": "MEMBERSHIP_TRANSLATION_ICONS_AND_BADGES",
+      "kind": "verification",
+      "title": "237 验证会员账号页标识开关与独立退出按钮",
+      "detail": "原账号页移除重复的权益清单。237 沙盒会员在默认关闭时看到三处 VIP，打开后只有开关旁留有 VIP。自动更新和自动华为云备份分别打开原设置入口，管理订阅实测打开华为订阅详情并返回账号页。退出登录用标准胶囊按钮、系统正文大字号和主文本色，整页已独立目视复核。保留已登录账号和原开关状态，恢复超时和休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/koma-20261207-account-button/device237__VDE-AL00/unfolded/portrait-1320x2120/account-settings/account/page.jpeg",
+        ".hvigor/outputs/koma-20261207-account-button/device237__VDE-AL00/unfolded/portrait-1320x2120/account-settings/toggle/page.jpeg",
+        ".hvigor/outputs/koma-20261207-account-manage-final/device237__VDE-AL00/unfolded/portrait-1320x2120/account-settings/huawei-subscription/page.jpeg"
+      ]
+    },
+    {
+      "id": "koma-membership-default-current-plan-20261207",
+      "at": "2026-12-07T23:08:42+08:00",
+      "itemId": "NATIVE_MEMBERSHIP_CENTER",
+      "kind": "verification",
+      "title": "237 验证已有订阅进入会员中心默认勾选当前套餐",
+      "detail": "默认勾选来自华为验签订单的当前商品 ID。237 的包月在点选前已勾选，底部标为当前套餐。手动选年付并从协议返回，年付保持勾选。关闭会员中心并再次打开，恢复默认勾选包月。更多页实机已显示「书页之间，别有天地」。",
+      "evidence": ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/default-current-plan/page.jpeg"
+    },
+    {
+      "id": "koma-membership-plan-switch-and-stable-entry-20261207",
+      "at": "2026-12-07T23:02:26+08:00",
+      "itemId": "NATIVE_MEMBERSHIP_CENTER",
+      "kind": "verification",
+      "title": "237 验证会员进场、月年切换和终身升级入口",
+      "detail": "会员进场直接显示已查询的套餐，原加载项消失引起的跳变消除。在华为查看所有方案能看到月付和年付，终身升级可拉起明确显示沙盒的收银台。原月付订阅保持不变。切回「更多」文案从「给自己留一点阅读时间」换成「从上次的书签继续」。有效期只在会员中心和账号页按中文年月日呈现。",
+      "evidence": [
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/candidate-motion/koma_member_center_candidate_93427.mp4",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/final2-native-all-plans/page.jpeg",
+        ".hvigor/outputs/koma-20261207-membership-plans/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-center/final2-rotated-more/page.jpeg"
+      ]
+    },
+    {
+      "id": "koma-membership-sandbox-native-verifier-recovery-20261207",
+      "at": "2026-12-07T22:44:53+08:00",
+      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "kind": "verification",
+      "title": "修复支付后原生闪退并恢复 237 的沙盒订阅",
+      "detail": "证书公钥对象直接交给加密库导致 verifier.init 被系统原生保护终止。改为导入证书公钥 DER 后以加密库的公钥验签。同签名覆盖安装后的两次冷启动均成功，原华为账号和已购订单恢复为有效会员，恢复购买返回已核对购买记录且无新增进程崩溃。",
+      "evidence": [
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unknown/portrait-1320x2120/sandbox-purchase/system-events/run-metadata.json",
+        ".hvigor/outputs/koma-20261207-iap-crash/device237__VDE-AL00/unfolded/portrait-1320x2120/sandbox-purchase/restore-existing-order/restore.json"
+      ]
+    },
+    {
+      "id": "koma-membership-sandbox-cashier-20261207",
+      "at": "2026-12-07T22:34:04+08:00",
+      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "kind": "verification",
+      "title": "237 读到三档沙盒商品并打开包月收银台",
+      "detail": "华为下载的同名 Profile 与本机现用文件逐字节一致。追加用户授权的调试证书指纹并读回原指纹后，237 显示包月 ¥6、包年 ¥48、终身 ¥119 和包月 7 天试用。华为收银台显示首期 ¥0、之后 ¥6/月，停在支付密码前。退出未确认的订阅后，237 恢复到 Koma 未登录、10 秒亮屏超时和休眠，设备租约已释放。",
+      "evidence": ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/virtual-order-cashier/cashier.json"
+    },
+    {
+      "id": "koma-membership-sandbox-catalogue-error-20261207",
+      "at": "2026-12-07T22:23:49+08:00",
+      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "kind": "verification",
+      "title": "237 已登录，华为沙盒商品查询失败",
+      "detail": "复核用户选用的调试 Profile 已含 IAP，前次把有效期起点视为签发时间有误。使用用户原 Profile 构建并安装调试包，包内核对三档商品。登录后，沙盒状态与商品查询返回不同的华为错误码，同时后台未见当前调试证书指纹。已保留原配置，尚未拉起收银台。",
+      "evidence": ".hvigor/outputs/koma-20261207-iap-sandbox/device237__VDE-AL00/unfolded/portrait-1320x2120/huawei-iap/retry-catalogue/run-metadata.json"
+    },
+    {
+      "id": "koma-membership-sandbox-catalogue-configured-20261207",
+      "at": "2026-12-07T22:09:00+08:00",
+      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER", "HUAWEI_MEMBERSHIP_LAUNCH_REMOTE_CONFIG"],
+      "kind": "checkpoint",
+      "title": "华为商品草稿已读回，项目已接入商品配置",
+      "detail": "核对华为后台包月、包年和终身三个商品草稿及包月一周新用户试用。项目使用同一订阅组查询两档续订商品，另查终身会员。本地回归通过，沙盒账号列表为空且调试 Profile 需更新，未执行真机支付。"
+    },
     {
       "id": "reader-paper-public-dependency-and-schema-20261207",
       "at": "2026-12-07T21:45:15+08:00",

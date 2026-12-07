@@ -145,7 +145,7 @@ export struct ReaderImageSettingsContent {
         .fontWeight(FontWeight.Medium)
         .fontColor($r('sys.color.font_primary'))
         .flexShrink(1)
-      if (!this.membership.hasProAccess()) {
+      if (this.membership.shouldShowVipBadges()) {
         KomaVipBadge()
       }
       if (this.displayedModel() === model) {

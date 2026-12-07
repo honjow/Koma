@@ -251,7 +251,7 @@ export struct ReaderSuperResolutionModelsContent {
     ConciseListRow({
       title: this.modelTitle(state.definition.id),
       showVipBadge: ReaderSuperResolutionModelService.requiresProInReader(state.definition.id) &&
-        !this.membership.hasProAccess(),
+        this.membership.shouldShowVipBadges(),
       subtitle: this.modelSubtitle(state),
       subtitleMaxLines: 6,
       showChevron: false,

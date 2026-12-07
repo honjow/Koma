@@ -17,6 +17,7 @@ export interface MembershipGrant {
   expiresAt: number
   subscription: boolean
   autoRenews: boolean
+  productId?: string
 }
 
 interface MembershipCatalog {
@@ -172,7 +173,8 @@ export class HuaweiMembershipPurchases {
     }
     if (expiresAt !== 0 && expiresAt <= Date.now()) return {}
     return {
-      grant: { expiresAt, subscription: type === iap.ProductType.AUTORENEWABLE, autoRenews },
+      grant: { expiresAt, subscription: type === iap.ProductType.AUTORENEWABLE, autoRenews,
+        productId: latest?.productId ?? order.productId },
       finish: order.finishStatus === '1' || order.needFinish === false ? undefined : {
         productType: type, purchaseOrderId: order.purchaseOrderId, purchaseToken: order.purchaseToken,
       },

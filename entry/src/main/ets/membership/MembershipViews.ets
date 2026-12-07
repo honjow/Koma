@@ -3,18 +3,19 @@ import { CustomContentDialogV2, LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { AppIconPreview } from '../components/AppIconPicker'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
+import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { AppIconOption } from '../model/AppIconSettings'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipAccount, MembershipService } from './MembershipService'
-import { PRO_BENEFIT_KEYS } from './MembershipAccess'
+import { membershipStatusText } from './MembershipStatusText'
 
-function membershipStatus(account: MembershipAccount, activePro: boolean): string {
-  if (!activePro) return AppStrings.get('membership_inactive')
-  if (account.expiresAt <= 0) return AppStrings.get('membership_active')
-  return AppStrings.format('membership_valid_until', new Date(account.expiresAt).toLocaleDateString())
-}
+const MEMBERSHIP_TAGLINES = [
+  'membership_tagline_stories', 'membership_tagline_next_page', 'membership_tagline_time',
+  'membership_tagline_bookshelf', 'membership_tagline_world',
+]
+let lastMembershipTagline = -1
 
 @ComponentV2
 struct MembershipIdentity {
@@ -96,11 +97,13 @@ function accountName(account: MembershipAccount): string {
 @ComponentV2
 export struct MembershipAccountCard {
   @Param service: MembershipService = appMembership
+  @Param active: boolean = true
   @Require @Param appIcon: AppIconOption
   @Event onAccount: () => void = () => {}
   @Event onMembership: () => void = () => {}
   @Local private displayedAccount?: MembershipAccount = undefined
   @Local private guestSubtitle?: string = undefined
+  @Local private readingTagline: string = MEMBERSHIP_TAGLINES[0]
   private loginDialogOpen: boolean = false
   private loginDialogId: number = -1
 
@@ -111,6 +114,23 @@ export struct MembershipAccountCard {
 
   aboutToAppear(): void {
     this.displayedAccount = this.service.account
+    this.onActiveChanged()
+  }
+
+  @Monitor('active')
+  private onActiveChanged(): void {
+    if (!this.active) return
+    const available = MEMBERSHIP_TAGLINES.length - (lastMembershipTagline < 0 ? 0 : 1)
+    const slot = Math.floor(Math.random() * available)
+    lastMembershipTagline = lastMembershipTagline >= 0 && slot >= lastMembershipTagline ? slot + 1 : slot
+    this.readingTagline = MEMBERSHIP_TAGLINES[lastMembershipTagline]
+    this.warmCatalog()
+  }
+
+  private warmCatalog(): void {
+    if (this.active && this.service.account !== undefined) {
+      this.service.warmCatalog(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    }
   }
 
   aboutToDisappear(): void {
@@ -123,6 +143,7 @@ export struct MembershipAccountCard {
     // Keep the same card and update its identity and intrinsic height in one ArkUI layout transaction.
     if (this.loginDialogOpen) return
     const next = this.service.account
+    if (this.displayedAccount === undefined && next !== undefined) this.warmCatalog()
     if ((next === undefined) === (this.displayedAccount === undefined)) {
       this.displayedAccount = next
       this.guestSubtitle = undefined
@@ -233,8 +254,7 @@ export struct MembershipAccountCard {
   private MembershipActions() {
     ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
     Row({ space: ThemeConstants.SPACE_SM }) {
-      Text(this.displayedAccount === undefined ? AppStrings.get('membership_inactive') :
-        membershipStatus(this.displayedAccount, this.service.activePro))
+      Text(AppStrings.get(this.readingTagline))
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
         .layoutWeight(1)
@@ -297,6 +317,20 @@ export struct MembershipAccountCard {
 export struct MembershipAccountContent {
   @Param service: MembershipService = appMembership
   @Event onSignedOut: () => void = () => {}
+  @Event onOpenAutomaticUpdates: () => void = () => {}
+  @Event onOpenCloudBackup: () => void = () => {}
+
+  private context(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
+  }
+
+  private async manageSubscription(): Promise<void> {
+    if (!await this.service.manage(this.context())) {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({
+        message: AppStrings.get('membership_service_failed'),
+      }))
+    }
+  }
 
   build() {
     SecondaryListScaffold({ listSpace: ThemeConstants.SPACE_LG }) {
@@ -305,41 +339,59 @@ export struct MembershipAccountContent {
           GroupedListSection() {
             MembershipIdentity({
               title: accountName(this.service.account),
-              subtitle: membershipStatus(this.service.account, this.service.activePro),
+              subtitle: membershipStatusText(this.service.activePro, this.service.account.expiresAt),
               avatar: this.service.account.avatar,
             })
+            if (this.service.account.subscription || (this.service.activePro && this.service.account.expiresAt === 0)) {
+              ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
+              ConciseListRow({
+                title: AppStrings.get('membership_manage'), showChevron: true,
+                isEnabled: !this.service.busy,
+                action: () => { void this.manageSubscription() },
+              })
+            }
           }
         }
         if (this.service.activePro) {
           ListItem() {
-            GroupedListSection() {
-              Column({ space: ThemeConstants.SPACE_SM }) {
-                Text(AppStrings.get('membership_owned_benefits')).fontWeight(FontWeight.Medium)
-                ForEach(PRO_BENEFIT_KEYS, (benefit: string) => {
-                  Text(AppStrings.get(benefit)).fontColor(ThemeConstants.TEXT_SECONDARY)
-                }, (benefit: string): string => benefit)
-              }
-              .alignItems(HorizontalAlign.Start)
-              .padding(ThemeConstants.SPACE_MD)
-              .width('100%')
+            GroupedListSection({ title: AppStrings.get('membership_settings') }) {
+              ConciseListRow({
+                title: AppStrings.get('membership_hide_badges'), showVipBadge: true, showChevron: false,
+                wrapTitle: true, wrapTitleByWord: true,
+                hasSwitch: true, checked: this.service.hideVipBadges, isEnabled: !this.service.savingVipBadges,
+                switchAction: async (hidden: boolean) => {
+                  if (!await this.service.setVipBadgesHidden(this.context(), hidden)) {
+                    this.getUIContext().getPromptAction().showToast(komaToastOptions({
+                      message: AppStrings.get('membership_badges_save_failed'),
+                    }))
+                  }
+                },
+              })
+              ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
+              ConciseListRow({
+                title: AppStrings.get('settings_row_library_auto_update_title'),
+                showVipBadge: this.service.shouldShowVipBadges(), showChevron: true,
+                action: this.onOpenAutomaticUpdates,
+              })
+              ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
+              ConciseListRow({
+                title: AppStrings.get('backup_auto_cloud_title'),
+                showVipBadge: this.service.shouldShowVipBadges(), showChevron: true,
+                action: this.onOpenCloudBackup,
+              })
             }
           }
         }
         ListItem() {
-          GroupedListSection() {
-            if (this.service.account.subscription) {
-              Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-                .enabled(!this.service.busy)
-                .width('100%')
-                .onClick(() => {
-                  void this.service.manage(this.getUIContext().getHostContext() as common.UIAbilityContext)
-                })
-            }
-            Button(AppStrings.get('membership_logout'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-              .enabled(!this.service.busy)
-              .width('100%')
-              .onClick(async () => { if (await this.service.logout()) this.onSignedOut() })
-          }
+          Button(AppStrings.get('membership_logout'), { type: ButtonType.Capsule })
+            .buttonStyle(ButtonStyleMode.NORMAL)
+            .fontSize($r('sys.float.Body_L'))
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ThemeConstants.TEXT_PRIMARY)
+            .constraintSize({ minHeight: 48 })
+            .enabled(!this.service.busy)
+            .width('100%')
+            .onClick(async () => { if (await this.service.logout()) this.onSignedOut() })
         }
         if (this.service.accountMessage.length > 0) {
           ListItem() {

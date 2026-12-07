@@ -1,4 +1,19 @@
 {
-  "applicationId": "",
-  "products": []
+  "applicationId": "6917609567263015725",
+  "products": [
+    {
+      "id": "koma_vip_monthly",
+      "type": 2,
+      "groupId": "E279AC14245E4581BBE4FEB1B14C60EA"
+    },
+    {
+      "id": "koma_vip_yearly",
+      "type": 2,
+      "groupId": "E279AC14245E4581BBE4FEB1B14C60EA"
+    },
+    {
+      "id": "koma_vip_lifetime",
+      "type": 1
+    }
+  ]
 }

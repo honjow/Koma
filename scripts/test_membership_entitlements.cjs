@@ -26,11 +26,22 @@ function membership(enabled) {
   let active = true
   let catalogConfigured = true
   let rejectPurchaseQuery = false
+  let savedVipBadges
   let currentAccount = 'fixture-account'
   const calls = { assets: 0, purchases: 0, logins: 0 }
   const { appMembership, MembershipService } = load('membership/MembershipService', {
     './MembershipBuild': { MEMBERSHIP_ENABLED: enabled },
     './MembershipAccess': load('membership/MembershipAccess', {}, { Date: { now: () => now } }),
+    '@kit.ArkData': { preferences: {
+      async getPreferences() {
+        return {
+          async get(_key, fallback) { return savedVipBadges ?? fallback },
+          async put(_key, value) { savedVipBadges = value },
+          async flush() {},
+        }
+      },
+    } },
+    '@kit.IAPKit': { iap: { ProductType: { NONCONSUMABLE: 1, AUTORENEWABLE: 2 } } },
     './HuaweiMembershipPurchases': { HuaweiMembershipPurchases: class {
       configured() { return catalogConfigured }
       async refresh() {
@@ -91,8 +102,29 @@ test('public builds grant Pro capabilities without opening a session', async () 
   const { appMembership, MembershipService, calls } = membership(false)
   await appMembership.onForeground({})
   assert.equal(appMembership.hasProAccess(), true)
+  assert.equal(appMembership.shouldShowVipBadges(), false)
   assert.equal(await MembershipService.backgroundProExpiry(), 0)
   assert.deepEqual(calls, { assets: 0, purchases: 0, logins: 0 })
+})
+
+test('the VIP badge preference hides feature markers for active members and survives startup', async () => {
+  const { appMembership, MembershipService, advance } = membership(true)
+  await appMembership.start({})
+  assert.equal(appMembership.shouldShowVipBadges(), true)
+  assert.equal(appMembership.hideVipBadges, false)
+
+  assert.equal(await appMembership.setVipBadgesHidden({}, true), true)
+  assert.equal(appMembership.shouldShowVipBadges(), false)
+  assert.equal(appMembership.hasProAccess(), true)
+
+  const reopened = new MembershipService()
+  await reopened.start({})
+  assert.equal(reopened.hideVipBadges, true)
+  assert.equal(reopened.shouldShowVipBadges(), false)
+  advance(2001)
+  assert.equal(reopened.hasProAccess(), false)
+  assert.equal(reopened.shouldShowVipBadges(), true)
+  assert.equal(reopened.hideVipBadges, true)
 })
 
 test('the translation runtime admits public builds and active members before looking at a page', async () => {
@@ -183,6 +215,26 @@ test('verified expiry, restored rights and logout apply to foreground and backgr
   assert.equal(await appMembership.logout(), true)
   assert.equal(appMembership.hasProAccess(), false)
   assert.equal(await MembershipService.backgroundProExpiry(), -1)
+})
+
+test('active subscribers can purchase lifetime access without starting another subscription', async () => {
+  const { appMembership, changeAccount } = membership(true)
+  const lifetime = { id: 'lifetime', type: 1 }
+  const yearly = { id: 'yearly', type: 2 }
+  changeAccount({ subscription: true, productId: 'monthly' })
+  await appMembership.onForeground({})
+  assert.equal(appMembership.account.productId, 'monthly')
+  assert.equal(appMembership.canPurchaseProduct(lifetime), true)
+  assert.equal(appMembership.canPurchaseProduct(yearly), false)
+
+  changeAccount({ expiresAt: 0, subscription: false, productId: 'lifetime' })
+  await appMembership.onForeground({})
+  assert.equal(appMembership.canPurchaseProduct(lifetime), false)
+  assert.equal(appMembership.canPurchaseProduct(yearly), false)
+
+  changeAccount({ active: false })
+  await appMembership.onForeground({})
+  assert.equal(appMembership.canPurchaseProduct(yearly), true)
 })
 
 test('Huawei ES256 wire signatures convert to the encoding expected by signature verification', () => {
@@ -510,6 +562,12 @@ test('offer presentation only shows verified trial eligibility and a matching ac
   assert.equal(expired.price, '¥119')
   assert.equal(expired.referencePrice, '')
   assert.equal(expired.deadline, '')
+  const midnightCutoff = '2027-03-01T00:00:00+08:00'
+  const overnightCampaign = parseMembershipLaunchOffer(JSON.stringify({ ...config, endsAt: midnightCutoff }))
+  const lastSecond = membershipOffer(lifetime, overnightCampaign, Date.parse(midnightCutoff) - 1000)
+  assert.equal(lastSecond.deadline, '2027-02-28')
+  assert.equal(lastSecond.price, '¥79')
+  assert.equal(membershipOffer(lifetime, overnightCampaign, Date.parse(midnightCutoff)).price, '¥119')
   const start = Date.parse(startsAt)
   assert.equal(membershipOffer(lifetime, campaign, start - 1).price, '¥119')
   assert.equal(membershipOffer({ ...lifetime, currency: 'EUR' }, campaign, start).price, '¥119')
