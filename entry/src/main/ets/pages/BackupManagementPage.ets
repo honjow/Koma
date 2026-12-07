@@ -53,6 +53,7 @@ import { InMemoryLibraryStore, LibraryStore } from '../model/LibraryStore'
 import { MihonImportSummary } from '../model/MihonImportPlanning'
 import { BACKUP_DECRYPT_FAILURE_CODE, BACKUP_ENVELOPE_FAILURE_CODE, BACKUP_PASSPHRASE_MIN_LENGTH } from '../model/BackupEncryptionService'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 function t(name: string): string {
@@ -81,6 +82,7 @@ interface BackupSaveDraft {
 
 type BackupPreferenceLoadState = 'loading' | 'ready' | 'failed'
 const BACKUP_DISCLOSURE_DURATION_MS: number = 200
+const CLOUD_BACKUP_LIST_REFRESH_MS: number = 5000
 const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-files', 'backup-cloud', 'backup-automatic', 'backup-content', 'backup-details']
 
 @ComponentV2
@@ -133,6 +135,9 @@ export struct BackupManagementPage {
   @Local private cloudBackups: BackupCloudRecord[] = []
   @Local private cloudBackupListState: BackupPreferenceLoadState = 'loading'
   private cloudBackupListEpoch: number = 0
+  private cloudBackupListRefreshing: boolean = false
+  private cloudBackupListTimer: number = -1
+  @Local private appForegroundState: AppForegroundState = connectAppForegroundState()
   @Local private editingLocalBackupName: string = ''
   @Local private exportPassphrase: string = ''
   @Local private exportPassphraseConfirm: string = ''
@@ -159,16 +164,40 @@ export struct BackupManagementPage {
     void this.backupService().refreshLocalBackupList()
   }
 
-  private loadCloudBackups(): void {
+  @Monitor('appForegroundState.active')
+  private updateCloudBackupListRefresh(): void {
+    if (!this.active || !this.appForegroundState.active) {
+      if (this.cloudBackupListTimer !== -1) {
+        clearInterval(this.cloudBackupListTimer)
+        this.cloudBackupListTimer = -1
+      }
+      return
+    }
+    if (this.cloudBackupListTimer !== -1) return
+    // A remote backup can reach the system directory after this page has opened.
+    // Refresh the visible list without starting a system sync or flashing a loading row.
+    this.cloudBackupListTimer = setInterval(() => { this.loadCloudBackups(true) }, CLOUD_BACKUP_LIST_REFRESH_MS)
+    this.loadCloudBackups(true)
+  }
+
+  private loadCloudBackups(silent: boolean = false): void {
+    if (silent && this.cloudBackupListRefreshing) return
     const epoch = ++this.cloudBackupListEpoch
-    this.cloudBackupListState = 'loading'
+    this.cloudBackupListRefreshing = true
+    if (!silent) this.cloudBackupListState = 'loading'
     void listCloudBackups(this.context()).then((records: BackupCloudRecord[]): void => {
       if (!this.active || epoch !== this.cloudBackupListEpoch) return
-      this.cloudBackups = records
+      if (records.length !== this.cloudBackups.length || records.some((record, index): boolean =>
+        record.fileName !== this.cloudBackups[index].fileName || record.uploaded !== this.cloudBackups[index].uploaded)) {
+        this.cloudBackups = records
+      }
       this.cloudBackupListState = 'ready'
     }).catch((error: Error): void => {
+      if (silent) return
       DiagnosticLogger.exception('backup_management_page', 'cloud_backup_list_failed', error)
       if (this.active && epoch === this.cloudBackupListEpoch) this.cloudBackupListState = 'failed'
+    }).finally((): void => {
+      if (epoch === this.cloudBackupListEpoch) this.cloudBackupListRefreshing = false
     })
   }
 
@@ -1671,6 +1700,7 @@ export struct BackupManagementPage {
 
   aboutToDisappear(): void {
     this.active = false
+    this.updateCloudBackupListRefresh()
     void this.closeBackupLoading()
     if (this.backupDialogShown) void this.closeBackupDialog()
   }
@@ -1690,5 +1720,6 @@ export struct BackupManagementPage {
     }
     this.showAutomaticOptions = this.searchTarget === 'backup-automatic'
     this.onRefreshRevision()
+    this.updateCloudBackupListRefresh()
   }
 }

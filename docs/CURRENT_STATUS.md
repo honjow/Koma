@@ -134,11 +134,22 @@
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户要求先验证正式包的文件协同，确认可用后接入自动备份并验证加密备份跨设备恢复。",
       "registeredAt": "2026-12-07T09:29:36+08:00",
-      "updatedAt": "2026-12-07T13:22:00+08:00",
-      "status": "201 已验证非会员入口，237 已核对云备份列表的圆箭头按钮",
-      "result": "自动备份到华为云改为独立开关，保留原备份目录，商业版的会员校验覆盖前台和计划任务。主机回归确认本地自选目录与云端能同时收到同一份备份，会员过期后本地仍备份，云端已有档仍可读。201 用开发签名商业包从搜索进入自动备份，非会员点击云开关提示开通会员且保持关闭，本地目录保留应用内与选择目录两项。此前 201 已用开发签名验证系统自动上传、清本机缓存、按日期选择和完整读回合成加密档，修复 gzip 流式收尾写出空数据段并以 288188 字节合成正文复测。197 未参与同步测试。",
-      "remaining": "201 未向现有书库写入测试数据，此前合成档已删除并读回设备端不存在。103 仍停在系统初始化的 HarmonyOS 软件许可及服务协议页，换机或重装后的实际书库写入未验。商业版有效会员真机上传及系统触发定时任务尚未验证。正式签名候选此前已核对文件协同声明和签名，正式分发包的运行验证独立保留。237 从「更多」搜索进入自动备份，空列表圆箭头与本地备份更多按钮对齐，点击后正常显示空列表。已恢复超时和休眠并释放租约。",
+      "updatedAt": "2026-12-07T14:10:56+08:00",
+      "status": "237 已复测云备份自动出现并按日期解密预览",
+      "result": "自动备份到华为云是独立会员开关，启用时本地与云端可同时保存。201 的 13:22:51 真实备份已在 237 核对同一文件名和大小，并在普通备份页打开预览。重新固定两台的开发包及系统设置做双机对照。第一份 42654385 字节加密测试档在 201 于 14:03:54 上报上传成功，237 于 14:04:52 读到同名同大小的文件，页面仍只有旧记录，点刷新后新记录出现。备份页改为前台静默刷新、回到前台立即重读，空状态只描述本机。修复版在 237 维持页面打开，14:08:39 读到第二份 42654173 字节加密档，14:08:55 的截图无需手动刷新已显示新记录。按日期打开后，恢复预览显示口令认证通过。197 未参与同步测试。",
+      "remaining": "双机验收到恢复预览为止，未执行覆盖书架的恢复写入。换机或重装后加密档的完整恢复、有效会员在商业版真机上传、系统触发定时任务和正式市场包的双机运行仍待验。",
       "evidence": [
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/cloud-backup/sender-page/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-after-upload/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-manual-refresh/cloud-after-refresh.json",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/candidate-auto-receive/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/candidate-auto-receive/candidate-auto-visible.png",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/candidate-unlock-preview/candidate-decrypted-preview.png",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/cloud-backup/sender-record/sender-cloud-record.json",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-refresh/receiver-after-refresh.json",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/cloud-backup/sender-read-only-directory/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-read-only-directory/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-preview-existing/receiver-restored-preview.png",
         ".hvigor/outputs/koma-backup-refresh-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup-refresh/tap-and-verify/cloud-backup-refresh.jpeg",
         ".hvigor/outputs/koma-backup-refresh-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup-refresh/tap-and-verify/run-metadata.json",
         ".hvigor/outputs/koma-pro-cloud-20261207/device201__LMR-AL00/not-applicable/portrait-1276x2848/backup-vip/nonmember-lock/vip-response.png",
@@ -16651,6 +16662,30 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-cloud-backup-list-refresh-201-to-237-20261207",
+      "at": "2026-12-07T14:08:55+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "verification",
+      "title": "复现收到文件但列表滞后，并验修复版自动显示",
+      "detail": "201 的合成加密档上报上传成功后，237 文件目录已收到同名同大小记录，但旧版备份页只有旧记录。点击圆箭头才显示。修复版 237 用同一普通入口打开备份页，收到 201 发送的第二份加密档后自动显示。之前的 13:39:42 是应用最近同步时间，不能定为单个备份到达时间。",
+      "evidence": [
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-after-upload/cloud-without-refresh.json",
+        ".hvigor/outputs/koma-cloud-controlled-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/candidate-auto-receive/candidate-auto-visible.png"
+      ]
+    },
+    {
+      "id": "koma-huawei-cloud-existing-backup-201-to-237-20261207",
+      "at": "2026-12-07T13:46:43+08:00",
+      "itemId": "HUAWEI_CLOUD_BACKUP_FILE_COLLABORATION",
+      "kind": "verification",
+      "title": "237 接收 201 已上传的同一份备份并打开预览",
+      "detail": "201 端文件状态为上传成功和本地云端均有，237 在 13:37 刷新仍为空。两端系统 Koma 开关均已开启。系统最近同步时间在 237 更新到 13:39:42，13:42 只读核对时 237 已收到与 201 文件名和大小相同的仅云端副本。237 装回此前普通开发包，通过备份页打开 13:22:51 的恢复预览，未确认写入。",
+      "evidence": [
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-read-only-directory/run-metadata.json",
+        ".hvigor/outputs/koma-cloud-real-pair-20261207/device237__VDE-AL00/unfolded/portrait-1320x2120/cloud-backup/receiver-preview-existing/receiver-restored-preview.png"
+      ]
+    },
     {
       "id": "koma-ui-copy-terminal-periods-20261207",
       "at": "2026-12-07T13:10:14+08:00",

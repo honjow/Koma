@@ -6168,7 +6168,7 @@
     { "name": "backup_cloud_heading", "value": "HUAWEIクラウドのバックアップ" },
     { "name": "backup_cloud_waiting_upload", "value": "システムによるアップロード待ち" },
     { "name": "backup_cloud_unavailable", "value": "クラウドバックアップを読み込めません" },
-    { "name": "backup_cloud_empty", "value": "クラウドバックアップはまだありません" },
+    { "name": "backup_cloud_empty", "value": "この端末ではクラウドバックアップをまだ受信していません" },
     { "name": "backup_cloud_refresh", "value": "更新" },
     { "name": "backup_cloud_read_failed", "value": "クラウドバックアップを読み込めません。ネットワークとHUAWEIクラウドを確認して、もう一度お試しください" },
     { "name": "backup_auto_local_saved_cloud_failed", "value": "ローカルバックアップを保存しました。HUAWEIクラウドへのコピーに失敗しました" },

@@ -1613,7 +1613,7 @@
     { "name": "backup_cloud_heading", "value": "华为云空间备份" },
     { "name": "backup_cloud_waiting_upload", "value": "等待系统上传" },
     { "name": "backup_cloud_unavailable", "value": "暂时无法读取云备份列表" },
-    { "name": "backup_cloud_empty", "value": "还没有云备份" },
+    { "name": "backup_cloud_empty", "value": "本机暂未收到云备份" },
     { "name": "backup_cloud_refresh", "value": "刷新" },
     { "name": "backup_cloud_read_failed", "value": "无法读取这份云备份，请检查网络和华为云空间后重试" },
     { "name": "backup_auto_local_saved_cloud_failed", "value": "本地备份已保存，复制到华为云空间失败" },

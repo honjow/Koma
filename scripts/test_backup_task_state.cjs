@@ -38,6 +38,7 @@ const { BackupManagementPage } = evaluate(pageLogic, {
   DEFAULT_BACKUP_CONTENT_PREFERENCES: {}, AppStrings: { get: key => key,
     format: (key, ...args) => key === 'backup_failure_diagnostics' ? args[0] : key },
   connectLanguageState: () => ({}),
+  connectAppForegroundState: () => ({ active: false }),
   DiagnosticLogger: { error() {}, warn() {}, exception() {}, errorSummary: DiagnosticsRedactor.errorSummary },
   MihonImportService: class {
     async importBackup(_bytes, current, observe) {

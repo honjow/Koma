@@ -1613,7 +1613,7 @@
     { "name": "backup_cloud_heading", "value": "華為雲空間備份" },
     { "name": "backup_cloud_waiting_upload", "value": "等待系統上傳" },
     { "name": "backup_cloud_unavailable", "value": "暫時無法讀取雲端備份清單" },
-    { "name": "backup_cloud_empty", "value": "還沒有雲端備份" },
+    { "name": "backup_cloud_empty", "value": "此裝置暫未收到雲端備份" },
     { "name": "backup_cloud_refresh", "value": "重新整理" },
     { "name": "backup_cloud_read_failed", "value": "無法讀取這份雲端備份，請檢查網路和華為雲空間後重試" },
     { "name": "backup_auto_local_saved_cloud_failed", "value": "本機備份已儲存，複製到華為雲空間失敗" },
