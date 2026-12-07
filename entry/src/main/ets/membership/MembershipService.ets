@@ -7,6 +7,7 @@ import { iap } from '@kit.IAPKit'
 import { MEMBERSHIP_DEBUG_BUILD, MEMBERSHIP_ENABLED } from './MembershipBuild'
 import { isActivePro } from './MembershipAccess'
 import { HuaweiMembershipPurchases, MembershipGrant } from './HuaweiMembershipPurchases'
+import { MembershipLaunchOffer } from './MembershipOffers'
 
 export interface MembershipAccount {
   name: string
@@ -258,6 +259,10 @@ export class MembershipService {
     } finally {
       this.busy = false
     }
+  }
+
+  launchOffer(product: iap.Product): MembershipLaunchOffer | undefined {
+    return this.purchases?.launchOffer(product)
   }
 
   async loadCatalog(context: common.UIAbilityContext): Promise<void> {

@@ -1,9 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { CustomContentDialogV2, LengthMetrics } from '@kit.ArkUI'
-import { iap } from '@kit.IAPKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { AppIconPreview } from '../components/AppIconPicker'
-import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { AppIconOption } from '../model/AppIconSettings'
@@ -16,18 +14,6 @@ function membershipStatus(account: MembershipAccount, activePro: boolean): strin
   if (!activePro) return AppStrings.get('membership_inactive')
   if (account.expiresAt <= 0) return AppStrings.get('membership_active')
   return AppStrings.format('membership_valid_until', new Date(account.expiresAt).toLocaleDateString())
-}
-
-function renewalPeriod(product: iap.Product): string {
-  const period = product.subscriptionInfo
-  if (period === undefined || period.periodCount < 1) return ''
-  switch (period.periodUnit) {
-    case iap.PeriodUnit.DAY: return AppStrings.format('membership_period_day', period.periodCount)
-    case iap.PeriodUnit.WEEK: return AppStrings.format('membership_period_week', period.periodCount)
-    case iap.PeriodUnit.MONTH: return AppStrings.format('membership_period_month', period.periodCount)
-    case iap.PeriodUnit.YEAR: return AppStrings.format('membership_period_year', period.periodCount)
-    default: return ''
-  }
 }
 
 @ComponentV2
@@ -361,98 +347,6 @@ export struct MembershipAccountContent {
               .fontColor(ThemeConstants.TEXT_SECONDARY)
           }
         }
-      }
-    }
-  }
-}
-
-@ComponentV2
-export struct MembershipCenter {
-  @Param service: MembershipService = appMembership
-  @Event onClose: () => void = () => {}
-
-  private context(): common.UIAbilityContext {
-    return this.getUIContext().getHostContext() as common.UIAbilityContext
-  }
-
-  private get availableProducts(): iap.Product[] {
-    return this.service.products.filter((product: iap.Product): boolean =>
-      product.type !== iap.ProductType.AUTORENEWABLE || renewalPeriod(product).length > 0)
-  }
-
-  build() {
-    KomaModalScaffold({ title: AppStrings.get('membership_center'), onClose: () => { this.onClose() } }) {
-      if (this.service.account !== undefined) {
-        ListItem() {
-          Text(membershipStatus(this.service.account, this.service.activePro)).fontWeight(FontWeight.Medium)
-        }
-      }
-      ListItem() {
-        Column({ space: ThemeConstants.SPACE_SM }) {
-          Text(AppStrings.get('membership_pro_benefits')).fontWeight(FontWeight.Medium)
-          ForEach(PRO_BENEFIT_KEYS, (benefit: string) => {
-            Text(AppStrings.get(benefit)).fontColor(ThemeConstants.TEXT_SECONDARY)
-          }, (benefit: string): string => benefit)
-        }
-        .alignItems(HorizontalAlign.Start)
-        .width('100%')
-      }
-      if (this.service.catalogLoading) {
-        ListItem() {
-          Text(AppStrings.get('membership_loading')).fontColor(ThemeConstants.TEXT_SECONDARY)
-        }
-      } else if (this.availableProducts.length === 0 && this.service.purchaseMessage.length === 0) {
-        ListItem() {
-          Text(AppStrings.get('membership_no_products')).fontColor(ThemeConstants.TEXT_SECONDARY)
-        }
-      }
-      if (this.service.account !== undefined && !this.service.activePro && !this.service.catalogLoading) {
-        ForEach(this.availableProducts, (product: iap.Product) => {
-          ListItem() {
-            GroupedListSection() {
-              Column({ space: ThemeConstants.SPACE_SM }) {
-                Text(product.name).fontWeight(FontWeight.Medium)
-                if (product.description.length > 0) {
-                  Text(product.description).fontColor(ThemeConstants.TEXT_SECONDARY)
-                }
-                Text(product.localPrice ?? product.price).fontWeight(FontWeight.Medium)
-                if (product.type === iap.ProductType.AUTORENEWABLE) {
-                  Text(AppStrings.format('membership_renews', product.localPrice ?? product.price, renewalPeriod(product)))
-                    .fontColor(ThemeConstants.TEXT_SECONDARY)
-                }
-                Button(AppStrings.get('membership_buy'))
-                  .enabled(!this.service.busy)
-                  .onClick(() => { void this.service.purchase(this.context(), product) })
-              }
-              .alignItems(HorizontalAlign.Start)
-              .padding(ThemeConstants.SPACE_MD)
-              .width('100%')
-            }
-          }
-        }, (product: iap.Product): string => product.id)
-      }
-      ListItem() {
-        Column() {
-          if (this.service.account?.subscription) {
-            Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-              .enabled(!this.service.busy)
-              .width('100%')
-              .onClick(() => { void this.service.manage(this.context()) })
-          }
-          Button(AppStrings.get('membership_restore'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-            .enabled(this.service.account !== undefined && !this.service.busy && !this.service.catalogLoading)
-            .width('100%')
-            .onClick(() => { void this.service.restore(this.context()) })
-          if (this.service.purchaseMessage === 'membership_catalog_failed') {
-            Button(AppStrings.get('common_retry'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-              .width('100%')
-              .onClick(() => { void this.service.loadCatalog(this.context()) })
-          }
-          if (this.service.purchaseMessage.length > 0) {
-            Text(AppStrings.get(this.service.purchaseMessage)).fontColor(ThemeConstants.TEXT_SECONDARY)
-          }
-        }
-        .width('100%')
       }
     }
   }

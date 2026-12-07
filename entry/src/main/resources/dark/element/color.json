@@ -14,6 +14,9 @@
     { "name": "koma_accent", "value": "#5CC8A8" },
     { "name": "koma_membership_button_fill", "value": "#634A2B" },
     { "name": "koma_membership_button_text", "value": "#F5DEAF" },
+    { "name": "koma_membership_ink", "value": "#E9BD80" },
+    { "name": "koma_membership_subtle_surface", "value": "#312D28" },
+    { "name": "koma_membership_comparison_fill", "value": "#443524" },
     { "name": "koma_danger", "value": "#F2B8B5" },
     { "name": "koma_detail_skeleton_highlight", "value": "#1AFFFFFF" },
     { "name": "koma_cover_placeholder", "value": "#252927" }

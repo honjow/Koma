@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 import { MEMBERSHIP_DEBUG_BUILD } from './MembershipBuild'
 import { HuaweiPurchaseSignature } from './HuaweiPurchaseSignature'
+import { MembershipLaunchOffer } from './MembershipOffers'
 
 export interface MembershipProduct {
   id: string
@@ -11,6 +12,7 @@ export interface MembershipProduct {
   groupId?: string
   durationDays?: number
   forSale?: boolean
+  launchOffer?: MembershipLaunchOffer
 }
 
 export interface MembershipGrant {
@@ -103,6 +105,11 @@ export class HuaweiMembershipPurchases {
       if (productIds.length > 0) products.push(...await iap.queryProducts(context, { productIds, productType: type }))
     }
     return products
+  }
+
+  launchOffer(product: iap.Product): MembershipLaunchOffer | undefined {
+    return this.catalog.find((sku: MembershipProduct): boolean =>
+      sku.id === product.id && sku.type === product.type && sku.forSale !== false)?.launchOffer
   }
 
   subscriptionGroup(): string | undefined {

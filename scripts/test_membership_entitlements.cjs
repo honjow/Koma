@@ -433,3 +433,45 @@ test('loss of Pro pauses pending automatic downloads without deleting the pendin
   assert.deepEqual(queued, [chapter])
   assert.equal(pending.size, 0)
 })
+
+test('offer presentation only shows verified trial eligibility and a matching active schedule', () => {
+  const iap = {
+    ProductType: { NONCONSUMABLE: 1, AUTORENEWABLE: 2 },
+    ProductStatus: { VALID: 0 },
+    PeriodUnit: { DAY: 0, WEEK: 1, MONTH: 2, YEAR: 3 },
+    OfferType: { INTRODUCTORY: 0 },
+    OfferPaymentMode: { FREE_TRIAL: 1 },
+  }
+  const { membershipOffer } = load('membership/MembershipOffers', {
+    '@kit.IAPKit': { iap },
+    '../i18n/AppStrings': { AppStrings: { get: key => key, format: (key, value) => key + ':' + value } },
+  })
+  const trial = { offerType: 0, paymentMode: 1, periodUnit: 1, periodCount: 1, microPrice: 0, localPrice: '¥0' }
+  const monthly = { id: 'month', type: 2, localPrice: '¥6', subscriptionInfo: {
+    periodUnit: 2, periodCount: 1, hasEligibilityForIntroOffer: false, introductoryOffer: trial,
+  } }
+  const trialOffer = membershipOffer(monthly, undefined, 0)
+  assert.equal(trialOffer.kind, 'monthly')
+  assert.equal(trialOffer.trialPrice, '¥0')
+  assert.equal(trialOffer.trialPeriod, 'membership_period_day:7')
+  monthly.subscriptionInfo.hasEligibilityForIntroOffer = true
+  assert.equal(membershipOffer(monthly, undefined, 0).trialPeriod, '')
+  delete monthly.subscriptionInfo.hasEligibilityForIntroOffer
+  assert.equal(membershipOffer(monthly, undefined, 0).trialPrice, '')
+  monthly.subscriptionInfo.periodCount = 12
+  assert.equal(membershipOffer(monthly, undefined, 0).kind, 'yearly')
+
+  const lifetime = { id: 'lifetime', type: 1, localPrice: '¥119', originalMicroPrice: 119000000, currency: 'CNY' }
+  const startsAt = '2026-12-08T00:00:00+08:00'
+  const endsAt = '2027-01-06T23:59:59+08:00'
+  const campaign = { startsAt, endsAt, currency: 'CNY', price: '¥79', referenceMicroPrice: 119000000 }
+  const active = membershipOffer(lifetime, campaign, Date.parse(startsAt))
+  assert.equal(active.price, '¥79')
+  assert.equal(active.referencePrice, '¥119')
+  assert.equal(active.deadline, '2027-01-06')
+  const expired = membershipOffer(lifetime, campaign, Date.parse(endsAt))
+  assert.equal(expired.price, '¥119')
+  assert.equal(expired.referencePrice, '')
+  assert.equal(expired.deadline, '')
+  assert.equal(membershipOffer(lifetime, { ...campaign, currency: 'EUR' }, Date.parse(startsAt)).price, '¥119')
+})

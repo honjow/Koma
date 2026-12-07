@@ -1,0 +1,533 @@
+import { common } from '@kit.AbilityKit'
+import { util } from '@kit.ArkTS'
+import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
+import { AppIconPreview } from '../components/AppIconPicker'
+import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
+import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
+import { AppStrings } from '../i18n/AppStrings'
+import { APP_ICON_OPTIONS, AppIconOption } from '../model/AppIconSettings'
+import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
+import { ThemeConstants } from '../theme/ThemeConstants'
+import { appMembership, MembershipService } from './MembershipService'
+import { membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
+
+export const MEMBERSHIP_CENTER_HOME = 'membership-center-home'
+const AGREEMENT_PAGE = 'membership-service-agreement'
+
+interface ComparisonRow {
+  name: string
+  free: string
+  member: string
+}
+
+interface AgreementSection {
+  title: string
+  paragraphs: string[]
+}
+
+interface MembershipAgreement {
+  intro: string
+  sections: AgreementSection[]
+}
+
+const COMPARISON: ComparisonRow[] = [
+  { name: 'membership_table_icons', free: 'membership_table_icons_free', member: 'membership_table_icons_all' },
+  { name: 'membership_table_libraries', free: 'membership_table_one_library', member: 'membership_table_many_libraries' },
+  { name: 'membership_table_upscale', free: 'membership_table_basic_models', member: 'membership_table_advanced_models' },
+  { name: 'comic_translation_settings_title', free: 'membership_table_unavailable', member: 'membership_table_translation' },
+  { name: 'membership_benefit_cover_enhancement', free: 'membership_table_unavailable', member: 'membership_table_cover' },
+  { name: 'membership_table_updates', free: 'membership_table_manual', member: 'membership_benefit_auto_update' },
+  { name: 'settings_continuation_enabled_title', free: 'membership_table_local_reading', member: 'membership_table_nearby' },
+  { name: 'settings_row_reader_smart_key_title', free: 'membership_table_unavailable', member: 'membership_table_supported_devices' },
+]
+
+@ComponentV2
+struct MembershipAgreementPage {
+  @Require @Param scroller: Scroller
+  @Local private agreement?: MembershipAgreement = undefined
+  @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
+
+  aboutToAppear(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const bytes = context.resourceManager.getRawFileContentSync('membership/agreement.zh-CN.json')
+    this.agreement = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as MembershipAgreement
+  }
+
+  build() {
+    List({ scroller: this.scroller, space: ThemeConstants.SPACE_LG }) {
+      if (this.agreement !== undefined) {
+        ListItem() {
+          Text(this.agreement.intro)
+            .fontSize(ThemeConstants.FONT_SIZE_BODY)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .lineHeight(24)
+        }
+        ForEach(this.agreement.sections, (section: AgreementSection) => {
+          ListItem() {
+            Column({ space: ThemeConstants.SPACE_SM }) {
+              Divider().color(ThemeConstants.DIVIDER)
+              Text(section.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Medium)
+              ForEach(section.paragraphs, (paragraph: string) => {
+                Text(paragraph).fontSize(ThemeConstants.FONT_SIZE_BODY).lineHeight(24)
+              }, (paragraph: string): string => paragraph)
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+          }
+        }, (section: AgreementSection): string => section.title)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ top: ThemeConstants.SPACE_SM, bottom: this.safeArea.bottomAvoidHeight + ThemeConstants.SPACE_LG })
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+}
+
+@ComponentV2
+export struct MembershipCenter {
+  @Require @Param navigation: KomaModalNavigation
+  @Param service: MembershipService = appMembership
+  @Param appIcon: AppIconOption = APP_ICON_OPTIONS[0]
+  @Event onClose: () => void = () => {}
+  @Local private selectedId: string = ''
+  @Local private agreed: boolean = false
+  @Local private expanded: boolean = false
+  @Local private now: number = Date.now()
+  @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
+  private campaignTimer: number = -1
+
+  private context(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
+  }
+
+  @Computed
+  private get offers(): MembershipOffer[] {
+    const offers: MembershipOffer[] = []
+    for (const product of this.service.products) {
+      const offer = membershipOffer(product, this.service.launchOffer(product), this.now)
+      if (offer !== undefined) offers.push(offer)
+    }
+    return offers.sort((left: MembershipOffer, right: MembershipOffer): number =>
+      membershipOfferOrder(left) - membershipOfferOrder(right))
+  }
+
+  @Computed
+  private get selected(): MembershipOffer | undefined {
+    return this.offers.find((offer: MembershipOffer): boolean => offer.id === this.selectedId)
+  }
+
+  @Computed
+  private get canOfferPurchase(): boolean {
+    return this.service.account !== undefined && !this.service.activePro &&
+      !this.service.catalogLoading && this.offers.length > 0
+  }
+
+  aboutToAppear(): void {
+    this.refreshCampaignTime()
+  }
+
+  aboutToDisappear(): void {
+    if (this.campaignTimer >= 0) clearTimeout(this.campaignTimer)
+  }
+
+  @Monitor('service.products')
+  private refreshCampaignTime(): void {
+    if (this.campaignTimer >= 0) clearTimeout(this.campaignTimer)
+    this.campaignTimer = -1
+    const before = this.selected
+    this.now = Date.now()
+    const after = this.selected
+    if (before?.price !== after?.price || before?.trialPeriod !== after?.trialPeriod) this.agreed = false
+    let next = Number.POSITIVE_INFINITY
+    for (const product of this.service.products) {
+      const campaign = this.service.launchOffer(product)
+      if (campaign === undefined) continue
+      const begins = Date.parse(campaign.startsAt)
+      const ends = Date.parse(campaign.endsAt)
+      if (begins > this.now) next = Math.min(next, begins)
+      if (ends > this.now) next = Math.min(next, ends)
+    }
+    if (Number.isFinite(next)) {
+      this.campaignTimer = setTimeout((): void => this.refreshCampaignTime(),
+        Math.min(2147483647, Math.max(1, next - this.now)))
+    }
+  }
+
+  private statusLabel(): string {
+    const account = this.service.account
+    if (account === undefined || !this.service.activePro) return AppStrings.get('membership_inactive')
+    if (!account.subscription && account.expiresAt === 0) return AppStrings.get('membership_lifetime_active')
+    if (account.expiresAt > 0) {
+      return AppStrings.format('membership_valid_until', new Date(account.expiresAt).toLocaleDateString())
+    }
+    return AppStrings.get('membership_active')
+  }
+
+  private renewalText(offer: MembershipOffer): string {
+    return AppStrings.format('membership_renewal_line', offer.price, offer.period)
+  }
+
+  private planNote(offer: MembershipOffer): string {
+    if (offer.trialPeriod) return AppStrings.format('membership_trial_duration', offer.trialPeriod)
+    if (offer.kind === 'monthly') return AppStrings.get('membership_renewal_monthly')
+    if (offer.kind === 'yearly') return AppStrings.get('membership_renewal_yearly')
+    if (offer.period) return AppStrings.format('membership_renewal_card', offer.period)
+    return AppStrings.get('membership_single_purchase')
+  }
+
+  private checkoutNote(offer: MembershipOffer): string {
+    if (offer.trialPeriod) return AppStrings.format('membership_trial_renewal', offer.price, offer.period)
+    return offer.period ? this.renewalText(offer) : this.planNote(offer)
+  }
+
+  private checkoutLabel(offer?: MembershipOffer): string {
+    if (offer?.trialPeriod) return AppStrings.format('membership_trial_start', offer.trialPeriod)
+    if (offer?.kind === 'lifetime') return AppStrings.get('membership_buy_lifetime')
+    if (offer?.kind === 'monthly') return AppStrings.get('membership_buy_monthly')
+    if (offer?.kind === 'yearly') return AppStrings.get('membership_buy_yearly')
+    return AppStrings.get('membership_buy_title')
+  }
+
+  private openAgreement(): void {
+    if (this.navigation.stack.size() === 1) {
+      this.navigation.stack.pushPath({ name: AGREEMENT_PAGE, param: new Scroller() })
+    }
+  }
+
+  private startPurchase(): void {
+    this.refreshCampaignTime()
+    const selected = this.selected
+    // A consent and selection belong to this catalogue result. IAP still
+    // validates the signed order and the currently authorized Huawei account.
+    if (selected?.product !== undefined && this.agreed && this.canOfferPurchase && !this.service.busy) {
+      void this.service.purchase(this.context(), selected.product)
+    }
+  }
+
+  @Builder
+  private StatusCard() {
+    Row({ space: ThemeConstants.SPACE_MD }) {
+      AppIconPreview({ option: this.appIcon, iconSize: 39 })
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Text(AppStrings.get('membership_koma_vip'))
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontWeight(FontWeight.Medium)
+        Text(this.statusLabel())
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+      top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+    .backgroundColor($r('app.color.koma_membership_subtle_surface'))
+    .borderRadius(16)
+  }
+
+  @Builder
+  private OfferCard(offer: MembershipOffer) {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      Row({ space: ThemeConstants.SPACE_XS }) {
+        Text(offer.name).fontSize(ThemeConstants.FONT_SIZE_BODY).fontWeight(FontWeight.Bold)
+        if (offer.deadline) {
+          Text(AppStrings.get('membership_launch_badge'))
+            .fontSize(ThemeConstants.FONT_SIZE_TAG)
+            .fontColor($r('app.color.koma_membership_ink'))
+            .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM, top: 2, bottom: 2 })
+            .backgroundColor($r('app.color.koma_membership_comparison_fill'))
+            .borderRadius(ThemeConstants.RADIUS_ROUND)
+        }
+        Blank()
+        Radio({ value: offer.id, group: 'membership-plan' })
+          .checked(this.selectedId === offer.id)
+          .radioStyle({ checkedBackgroundColor: $r('app.color.koma_membership_ink') })
+          .width(18).height(18)
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
+      }
+      .width('100%')
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.End }) {
+        Text(offer.price)
+          .fontSize(offer.kind === 'lifetime' && this.selectedId === offer.id ? 31 : 25)
+          .lineHeight(offer.kind === 'lifetime' ? 36 : 29)
+          .fontWeight(FontWeight.Bold)
+          .margin({ right: ThemeConstants.SPACE_SM })
+        if (offer.referencePrice) {
+          Text() {
+            Span(AppStrings.get('membership_after_offer') + ' ')
+            Span(offer.referencePrice).decoration({ type: TextDecorationType.LineThrough })
+          }
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .margin({ bottom: 3 })
+        } else if (offer.period) {
+          Text('/ ' + (offer.kind === 'monthly' ? AppStrings.get('membership_unit_month') :
+            offer.kind === 'yearly' ? AppStrings.get('membership_unit_year') : offer.period))
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .margin({ bottom: 3 })
+        }
+      }
+      .width('100%')
+      .constraintSize({ minHeight: offer.kind === 'lifetime' ? 36 : 29 })
+      if (offer.deadline) {
+        Text(AppStrings.format('membership_offer_ends', offer.deadline))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.koma_membership_ink'))
+      }
+      Text(this.planNote(offer))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .fontColor(offer.trialPeriod ? $r('app.color.koma_membership_ink') : ThemeConstants.TEXT_SECONDARY)
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(ThemeConstants.SPACE_MD)
+    .borderRadius(16)
+    .border({ width: 1,
+      color: this.selectedId === offer.id ? $r('app.color.koma_membership_ink') : ThemeConstants.DIVIDER })
+    .backgroundColor(this.selectedId === offer.id ? $r('app.color.koma_membership_comparison_fill') : ThemeConstants.CARD)
+    .accessibilityRole(AccessibilityRoleType.RADIO)
+    .accessibilityChecked(this.selectedId === offer.id)
+    .accessibilityText(offer.name + ' ' + offer.price + ' ' + this.planNote(offer))
+    .onClick((): void => {
+      this.selectedId = offer.id
+    })
+  }
+
+  private comparisonBackdrop(heading: boolean): ResourceColor {
+    return heading ? $r('app.color.koma_membership_subtle_surface') : ThemeConstants.CARD
+  }
+
+  @Builder
+  private ComparisonLine(name: string, free: string, member: string, heading: boolean = false) {
+    Row() {
+      Text(AppStrings.get(name))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .fontWeight(FontWeight.Medium)
+        .width('30%')
+        .padding({ left: 10, right: 6 })
+      Text(AppStrings.get(free))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .fontColor(heading ? ThemeConstants.TEXT_PRIMARY : ThemeConstants.TEXT_SECONDARY)
+        .width('32%')
+        .padding({ left: 8, right: 6 })
+      Text(AppStrings.get(member))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .fontColor($r('app.color.koma_membership_ink'))
+        .width('38%')
+        .padding({ left: 8, right: 9 })
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 38 })
+    .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+    .linearGradient({
+      direction: GradientDirection.Right,
+      colors: [
+        [this.comparisonBackdrop(heading), 0], [this.comparisonBackdrop(heading), 0.62],
+        [$r('app.color.koma_membership_comparison_fill'), 0.62], [$r('app.color.koma_membership_comparison_fill'), 1],
+      ],
+    })
+  }
+
+  @Builder
+  private Benefits() {
+    Column() {
+      Row() {
+        Text(AppStrings.get('membership_pro_benefits'))
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontWeight(FontWeight.Bold)
+        Blank()
+        Button(AppStrings.get(this.expanded ? 'membership_table_collapse' : 'membership_table_expand'),
+          { buttonStyle: ButtonStyleMode.TEXTUAL })
+          .fontColor($r('app.color.koma_membership_ink'))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .onClick((): void => { this.expanded = !this.expanded })
+      }
+      .width('100%')
+      Column() {
+        this.ComparisonLine('membership_table_benefit', 'membership_table_free', 'membership_table_member', true)
+        ForEach(this.expanded ? COMPARISON : COMPARISON.slice(0, 4), (item: ComparisonRow) => {
+          Divider().color(ThemeConstants.DIVIDER)
+          this.ComparisonLine(item.name, item.free, item.member)
+        }, (item: ComparisonRow): string => item.name)
+      }
+      .width('100%')
+      .backgroundColor(ThemeConstants.CARD)
+      .border({ width: 1, color: ThemeConstants.DIVIDER })
+      .borderRadius(16)
+      .clip(true)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  private AgreementLink() {
+    Button(AppStrings.get('membership_agreement_link'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+      .fontColor($r('app.color.koma_membership_ink'))
+      .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+      .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+      .constraintSize({ minHeight: 40 })
+      .onClick((): void => { this.openAgreement() })
+  }
+
+  @Builder
+  private Checkout() {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      Divider().color(ThemeConstants.DIVIDER)
+      Row({ space: ThemeConstants.SPACE_SM }) {
+        Column({ space: ThemeConstants.SPACE_XS }) {
+          if (this.selected !== undefined) {
+            Text(this.selected.trialPeriod ?
+              AppStrings.format('membership_trial_due_now', this.selected.trialPeriod, this.selected.trialPrice) : this.selected.price)
+              .fontSize(ThemeConstants.FONT_SIZE_H3)
+              .fontWeight(FontWeight.Bold)
+          }
+          Text(this.selected === undefined ? AppStrings.get('membership_plan_select_hint') : this.checkoutNote(this.selected))
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Button(this.checkoutLabel(this.selected), { type: ButtonType.Capsule })
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.koma_membership_button_text'))
+          .backgroundColor($r('app.color.koma_membership_button_fill'))
+          .constraintSize({ minWidth: 118, minHeight: 44, maxWidth: '58%' })
+          .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+          .enabled(this.selected?.product !== undefined && this.agreed && !this.service.busy)
+          .onClick((): void => { this.startPurchase() })
+      }
+      .width('100%')
+      .padding({ top: ThemeConstants.SPACE_XS })
+      Row() {
+        Checkbox({ name: 'membership-center-agreement' })
+          .shape(CheckBoxShape.ROUNDED_SQUARE)
+          .select(this.agreed)
+          .selectedColor($r('app.color.koma_membership_ink'))
+          .accessibilityText(AppStrings.get('membership_agreement_accept'))
+          .onChange((checked: boolean): void => { this.agreed = checked })
+        Text(AppStrings.get('membership_agreement_accept'))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .onClick((): void => { this.agreed = !this.agreed })
+        this.AgreementLink()
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding({ bottom: this.safeArea.bottomAvoidHeight })
+  }
+
+  @Builder
+  private CenterBody(scroller: Scroller) {
+    KomaModalContent() {
+      List({ scroller, space: ThemeConstants.SPACE_LG }) {
+        ListItem() { this.StatusCard() }
+        if (this.canOfferPurchase) {
+          ListItem() {
+            Column({ space: ThemeConstants.SPACE_SM }) {
+              Text(AppStrings.get('membership_plan_select')).fontSize(ThemeConstants.FONT_SIZE_TITLE)
+                .fontWeight(FontWeight.Bold)
+              GridRow({ columns: 2, gutter: ThemeConstants.SPACE_SM }) {
+                ForEach(this.offers, (offer: MembershipOffer) => {
+                  GridCol({ span: offer.kind === 'monthly' || offer.kind === 'yearly' ? 1 : 2 }) {
+                    this.OfferCard(offer)
+                  }
+                }, (offer: MembershipOffer): string => [offer.id, offer.price, offer.trialPrice, offer.trialPeriod,
+                  offer.deadline, offer.referencePrice].join('|'))
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+          }
+        } else if (this.service.catalogLoading || (!this.service.activePro && this.service.purchaseMessage === '')) {
+          ListItem() {
+            Text(AppStrings.get(this.service.catalogLoading ? 'membership_loading' : 'membership_no_products'))
+              .fontSize(ThemeConstants.FONT_SIZE_BODY)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+          }
+        }
+        ListItem() { this.Benefits() }
+        ListItem() {
+          Row() {
+            Button(AppStrings.get('membership_restore'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+              .fontColor($r('app.color.koma_membership_ink'))
+              .enabled(this.service.account !== undefined && !this.service.busy && !this.service.catalogLoading)
+              .onClick((): void => { void this.service.restore(this.context()) })
+            if (this.service.account?.subscription) {
+              Button(AppStrings.get('membership_manage'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+                .fontColor($r('app.color.koma_membership_ink'))
+                .enabled(!this.service.busy)
+                .onClick((): void => { void this.service.manage(this.context()) })
+            }
+            Blank()
+          }
+          .width('100%')
+        }
+        if (this.service.purchaseMessage.length > 0) {
+          ListItem() {
+            Column() {
+              Text(AppStrings.get(this.service.purchaseMessage)).fontColor(ThemeConstants.TEXT_SECONDARY)
+              if (this.service.purchaseMessage === 'membership_catalog_failed') {
+                Button(AppStrings.get('common_retry'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+                  .onClick((): void => { void this.service.loadCatalog(this.context()) })
+              }
+            }
+            .alignItems(HorizontalAlign.Start)
+          }
+        }
+        if (!this.canOfferPurchase) {
+          ListItem() {
+            Column() { this.AgreementLink() }
+              .alignItems(HorizontalAlign.Start)
+              .width('100%')
+              .padding({ bottom: this.safeArea.bottomAvoidHeight })
+          }
+        }
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .padding({ top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_SM })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      if (this.canOfferPurchase) this.Checkout()
+    }
+  }
+
+  @Builder
+  private Destination(name: string, param: Object) {
+    if (name === MEMBERSHIP_CENTER_HOME) {
+      HdsNavDestination() {
+        this.CenterBody(param as Scroller)
+      }
+      .titleBar(komaModalTitleBarOptions(AppStrings.get('membership_center'), [komaModalCloseAction(this.onClose)]))
+      .titleMode(HdsNavDestinationTitleMode.MODAL)
+      .hideBackButton(true)
+      .bindToScrollable([param as Scroller])
+      .backgroundColor(Color.Transparent)
+      .translate({ x: this.navigation.offset(name, param) })
+    } else if (name === AGREEMENT_PAGE) {
+      HdsNavDestination() {
+        KomaModalContent() {
+          MembershipAgreementPage({ scroller: param as Scroller })
+        }
+      }
+      .titleBar(komaModalTitleBarOptions(AppStrings.get('membership_agreement_title'), []))
+      .titleMode(HdsNavDestinationTitleMode.MODAL)
+      .bindToScrollable([param as Scroller])
+      .backgroundColor(Color.Transparent)
+      .translate({ x: this.navigation.offset(name, param) })
+    }
+  }
+
+  build() {
+    KomaModalNavigationScaffold({ navigation: this.navigation, destination: this.Destination.bind(this) })
+  }
+}

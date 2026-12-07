@@ -24,7 +24,10 @@ import { APP_ICON_OPTIONS, AppIconSettings, AppIconState, connectAppIconState } 
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
-import { MembershipAccountCard, MembershipCenter } from '../membership/MembershipViews'
+import { MembershipAccountCard } from '../membership/MembershipViews'
+import { MembershipCenter, MEMBERSHIP_CENTER_HOME } from '../membership/MembershipCenter'
+import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
+import { KomaModalNavigation } from '../components/KomaModalNavigation'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { CustomLibraryCategory, LibraryCategoryDefinition, LegacyLibraryCategory, LEGACY_LIBRARY_CATEGORIES } from '../model/ComicModels'
 import { KomaAboutContent } from '../components/KomaAboutContent'
@@ -750,7 +753,8 @@ struct DownloadConcurrencySlider {
 @ComponentV2
 export struct SettingsPage {
   @Event onOpenMembershipAccount: () => void = () => {}
-  @Local private membershipCenterShown: boolean = false
+  @Local private membershipSheet: KomaSheetPresentation = createKomaSheetPresentation()
+  @Local private membershipNavigation: KomaModalNavigation = new KomaModalNavigation()
   @Local private membership: MembershipService = appMembership
   @Param scroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
@@ -3503,7 +3507,11 @@ export struct SettingsPage {
   @Builder
   private MembershipSheet() {
     if (MEMBERSHIP_ENABLED) {
-      MembershipCenter({ onClose: () => { this.membershipCenterShown = false } })
+      MembershipCenter({
+        navigation: this.membershipNavigation,
+        appIcon: this.appIconState.activeOption() ?? APP_ICON_OPTIONS[0],
+        onClose: () => { this.membershipSheet.requestClose() },
+      })
     }
   }
 
@@ -3742,19 +3750,33 @@ export struct SettingsPage {
             }
             if (MEMBERSHIP_ENABLED && !this.isSettingsSearchActive()) {
               ListItem() {
-                MembershipAccountCard({
-                  appIcon: this.appIconState.activeOption() ?? APP_ICON_OPTIONS[0],
-                  onAccount: () => { this.onOpenMembershipAccount() },
-                  onMembership: () => {
-                    this.membershipCenterShown = true
-                    void appMembership.loadCatalog(this.context())
-                  },
-                })
+                Stack() {
+                  MembershipAccountCard({
+                    appIcon: this.appIconState.activeOption() ?? APP_ICON_OPTIONS[0],
+                    onAccount: () => { this.onOpenMembershipAccount() },
+                    onMembership: () => {
+                      if (!this.membershipSheet.canOpen) return
+                      this.membershipNavigation.open({ name: MEMBERSHIP_CENTER_HOME, param: new Scroller() })
+                      this.membershipSheet.open()
+                      void appMembership.loadCatalog(this.context())
+                    },
+                  })
+                  KomaManagedSheet({
+                    presentation: this.membershipSheet,
+                    navigation: this.membershipNavigation,
+                    anchorSize: 1,
+                    options: {
+                      detents: [SheetSize.LARGE],
+                      enableOutsideInteractive: false,
+                      scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+                      enableFloatingDragBar: true,
+                    },
+                    onClosed: () => { this.membershipNavigation.reset() },
+                  }) {
+                    this.MembershipSheet()
+                  }
+                }
               }
-              .bindSheet($$this.membershipCenterShown, this.MembershipSheet, komaModalSheetOptions({
-                detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-                scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-              }))
             }
           }
           ListItem() {
