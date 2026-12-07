@@ -335,16 +335,16 @@ export class MembershipService {
     return this.profile.grant?.expiresAt !== 0 && product.type === iap.ProductType.NONCONSUMABLE
   }
 
-  async purchase(context: common.UIAbilityContext, product: iap.Product): Promise<void> {
+  async purchase(context: common.UIAbilityContext, product: iap.Product): Promise<boolean> {
     const profile = this.profile
-    if (this.busy || profile === undefined || !this.canPurchaseProduct(product)) return
+    if (this.busy || profile === undefined || !this.canPurchaseProduct(product)) return false
     this.busy = true
     this.purchaseMessage = ''
     try {
       const kit = this.purchaseKit(context)
       if (!await isCurrentHuaweiAccount(profile.openId)) {
         await this.removeProfile()
-        return
+        return false
       }
       const challenge = util.generateRandomUUID()
       const receipt = await kit.beginPurchase(context, product, challenge)
@@ -353,6 +353,8 @@ export class MembershipService {
       if (order.grant === undefined) throw new Error('invalid_iap_order')
       await this.applyGrant(profile, order.grant)
       if (order.finish !== undefined) await iap.finishPurchase(context, order.finish)
+      // This result belongs to the current checkout, including upgrades from an active membership.
+      return this.hasProAccess()
     } catch (error) {
       const code = (error as BusinessError).code
       if (code === iap.IAPErrorCode.PRODUCT_OWNED) {
@@ -362,6 +364,7 @@ export class MembershipService {
         this.purchaseMessage = (error as Error).message === 'membership_sandbox_required' ?
           'membership_sandbox_required' : 'membership_purchase_failed'
       }
+      return false
     } finally {
       this.busy = false
     }

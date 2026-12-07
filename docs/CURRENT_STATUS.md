@@ -266,16 +266,21 @@
       "reportedAt": null,
       "reportedDate": "2026-12-07",
       "reportedAtSource": "用户确认会员中心设计稿，要求在设备上实现。已确认全高半模态、具体截止日期、划线价、权益对照和独立协议页面。",
-      "status": "237 已验证会员中心打开时默认选中当前套餐",
-      "result": "237 从「更多 → 会员中心」直接打开全高半模态。录像可见权益表的首四行留在原位，后续行随展开和收起渐显渐隐，恢复购买和协议入口随内容高度移动；展开后的自动备份一行区分本地与华为云。滚动时内容可滑过标题避让区，底部协议入口完整可见。空目录下点击恢复购买只出现短提示，权益行与滚动位置保持原位。账号恢复到未登录状态，休眠和亮屏超时读回原值。此前的不可付款样本已验证套餐切换及协议页返回，商业与公开构建均通过；本轮重新构建并安装了商业候选。",
+      "status": "237 已复测深色购买区，购买完成后自动收起已接通",
+      "result": "237 从「更多 → 会员中心」直接打开全高半模态。录像可见权益表的首四行留在原位，后续行随展开和收起渐显渐隐，恢复购买和协议入口随内容高度移动；展开后的自动备份一行区分本地与华为云。滚动时内容可滑过标题避让区，底部协议入口完整可见。空目录下点击恢复购买只出现短提示，权益行与滚动位置保持原位。当前商业候选已按原签名覆盖安装，保留测试设备上的年付状态。深色首屏及同一滚动终点都核对了底部全宽背板，原左右黑边消失，价格、协议和系统手势区位置一致。设备恢复休眠与 10000 ms 超时，租约已释放。",
       "boundaries": [
         "套餐展示此前用不可付款样本验收。华为收银台、试用转付费、续费提醒、实际退款和权益恢复由 #454 跟踪。首发截止日期以华为活动配置为准。",
         "用户反馈会员中心加载跳变、已开通后无法切换套餐，要求有效期仅在内部显示并轮换外卡文案。237 对照录像中，旧页随加载文案消失移动权益表，候选从入场就显示已有三档商品。月付标为当前套餐，年付入口打开华为订阅详情并在「查看所有方案」显示月付和年付。终身升级拉起华为沙盒收银台，退出前未确认付款。从其他标签页切回「更多」实测两句阅读文案轮换，账号页和会员中心以中文年月日显示有效期。",
-        "外卡书签措辞会被读成续读入口，已换为「书页之间，别有天地」。会员中心在可选套餐中默认勾选华为订单确认的当前项。237 打开时默认勾选包月，手动改选年付后打开协议并返回仍保持年付选择。"
+        "外卡书签措辞会被读成续读入口，已换为「书页之间，别有天地」。会员中心在可选套餐中默认勾选华为订单确认的当前项。237 打开时默认勾选包月，手动改选年付后打开协议并返回仍保持年付选择。",
+        "用户确认此前沙盒支付流程。新需求是购买验单、权益写入和交付确认完成后按原方式关闭半模态。237 此次在深色年付页面复现固定购买区的内缩黑块。原实现把厚模糊应用在和正文一起内缩的区域，修正后背景铺满面板，控件间距和安全区沿用原值。"
       ],
-      "remaining": "已有包月的变更和终身升级已核对到华为确认前。用户当前订阅未更改，首次全新购买回跳、变更生效和后续续费按 #454 核验。",
-      "updatedAt": "2026-12-07T23:08:42+08:00",
+      "remaining": "购买完成、取消和验单失败由本地运行的会员回归测试覆盖。自动收起尚未在新的沙盒交易回跳时实机核对；这轮保留了 237 的现有年付订单。",
+      "updatedAt": "2026-12-08T02:05:00+08:00",
       "evidence": [
+        ".hvigor/outputs/membership-checkout-dark/device237__VDE-AL00/unfolded/portrait-1320x2120/checkout-footer/wake-and-view/current.png",
+        ".hvigor/outputs/membership-checkout-dark/device237__VDE-AL00/unfolded/portrait-1320x2120/checkout-footer/after-same-signature/center.png",
+        ".hvigor/outputs/membership-checkout-dark/device237__VDE-AL00/unfolded/portrait-1320x2120/checkout-footer/after-same-signature/footer.png",
+        ".hvigor/outputs/membership-checkout-dark/device237__VDE-AL00/unfolded/portrait-1320x2120/checkout-footer/after-same-signature/run-metadata.json",
         ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/default-current-plan/page.jpeg",
         ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/return-from-agreement/page.json",
         ".hvigor/outputs/koma-membership-default-plan/device237__VDE-AL00/unfolded/portrait-1320x2120/member-center/updated-copy/page.jpeg",

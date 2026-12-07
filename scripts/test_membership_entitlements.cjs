@@ -18,7 +18,7 @@ function load(path, dependencies = {}, globals = {}) {
   return exports
 }
 
-function membership(enabled) {
+function membership(enabled, checkout = {}) {
   let now = 1000
   let expiryCallback
   let profile = { openId: 'fixture-account', name: 'Fixture', avatar: '' }
@@ -41,9 +41,16 @@ function membership(enabled) {
         }
       },
     } },
-    '@kit.IAPKit': { iap: { ProductType: { NONCONSUMABLE: 1, AUTORENEWABLE: 2 } } },
+    '@kit.IAPKit': { iap: {
+      ProductType: { NONCONSUMABLE: 1, AUTORENEWABLE: 2 },
+      IAPErrorCode: { USER_CANCELED: 1, PRODUCT_OWNED: 2 },
+      async finishPurchase(_context, order) { await checkout.finish?.(order) },
+    } },
     './HuaweiMembershipPurchases': { HuaweiMembershipPurchases: class {
       configured() { return catalogConfigured }
+      async beginPurchase() { return checkout.begin?.() }
+      async environment() { return 'SANDBOX' }
+      async receipt() { return checkout.receipt?.() }
       async refresh() {
         calls.purchases++
         if (rejectPurchaseQuery) throw new Error('IAP unavailable')
@@ -235,6 +242,41 @@ test('active subscribers can purchase lifetime access without starting another s
   changeAccount({ active: false })
   await appMembership.onForeground({})
   assert.equal(appMembership.canPurchaseProduct(yearly), true)
+})
+
+test('a subscriber upgrading to lifetime reports success only after the new order is delivered', async () => {
+  let canceled = true
+  let order = {}
+  const finish = { purchaseOrderId: 'fixture-order' }
+  const finished = []
+  const { appMembership, changeAccount } = membership(true, {
+    begin() {
+      if (canceled) throw Object.assign(new Error('canceled'), { code: 1 })
+      return 'fixture-receipt'
+    },
+    receipt: () => order,
+    finish(value) {
+      assert.equal(appMembership.hasProAccess(), true)
+      assert.equal(appMembership.account.productId, lifetime.id)
+      finished.push(value)
+    },
+  })
+  const lifetime = { id: 'lifetime', type: 1 }
+  changeAccount({ subscription: true, productId: 'monthly' })
+  await appMembership.onForeground({})
+
+  assert.equal(await appMembership.purchase({}, lifetime), false)
+  assert.equal(appMembership.purchaseMessage, '')
+  canceled = false
+  assert.equal(await appMembership.purchase({}, lifetime), false)
+  assert.equal(appMembership.account.productId, 'monthly')
+  assert.equal(appMembership.purchaseMessage, 'membership_purchase_failed')
+
+  order = { grant: { expiresAt: 0, productId: lifetime.id, subscription: false, autoRenews: false }, finish }
+  assert.equal(await appMembership.purchase({}, lifetime), true)
+  assert.equal(appMembership.account.productId, lifetime.id)
+  assert.equal(appMembership.busy, false)
+  assert.deepEqual(finished, [finish])
 })
 
 test('Huawei ES256 wire signatures convert to the encoding expected by signature verification', () => {

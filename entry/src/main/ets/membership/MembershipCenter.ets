@@ -11,6 +11,7 @@ import { APP_ICON_OPTIONS, AppIconOption } from '../model/AppIconSettings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { CutoutRect, viewportFromArea } from '../utils/ContentCutout'
 import { appMembership, MembershipService } from './MembershipService'
 import { MembershipLaunchOffer, membershipOffer, MembershipOffer, membershipOfferOrder } from './MembershipOffers'
 import { membershipStatusText } from './MembershipStatusText'
@@ -103,6 +104,7 @@ export struct MembershipCenter {
   @Local private agreed: boolean = false
   @Local private expanded: boolean = false
   @Local private checkoutHeight: number = 0
+  @Local private checkoutViewport?: CutoutRect = undefined
   @Local private displayedActivePro: boolean = false
   @Local private displayedProducts: iap.Product[] = []
   @Local private now: number = Date.now()
@@ -269,14 +271,18 @@ export struct MembershipCenter {
     }
   }
 
-  private startPurchase(): void {
+  private async startPurchase(): Promise<void> {
     this.refreshCampaignTime()
     const selected = this.selected
     // A consent and selection belong to this catalogue result. IAP still
     // validates the signed order and the currently authorized Huawei account.
     if (selected?.product === undefined || !this.showCheckout || !this.canCheckout(selected)) return
-    if (this.switchesSubscription(selected)) void this.manageSubscription()
-    else void this.service.purchase(this.context(), selected.product)
+    if (this.switchesSubscription(selected)) {
+      await this.manageSubscription()
+      return
+    }
+    // A late checkout result must not dismiss a newly opened membership center.
+    if (await this.service.purchase(this.context(), selected.product) && this.presented) this.onClose()
   }
 
   private showServiceFeedback(message?: string): void {
@@ -475,6 +481,13 @@ export struct MembershipCenter {
       .onClick((): void => { this.openAgreement() })
   }
 
+  private checkoutPadding(): Padding {
+    const inset = ThemeConstants.SPACE_LG
+    const sides: Padding = this.checkoutViewport === undefined ? { left: inset, right: inset } :
+      this.safeArea.sidePadding(inset, this.checkoutViewport)
+    return { left: sides.left, right: sides.right, bottom: this.safeArea.bottomAvoidHeight }
+  }
+
   @Builder
   private Checkout() {
     Column({ space: ThemeConstants.SPACE_XS }) {
@@ -501,7 +514,7 @@ export struct MembershipCenter {
           .constraintSize({ minWidth: 118, minHeight: 44, maxWidth: '58%' })
           .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
           .enabled(this.canCheckout(this.selected))
-          .onClick((): void => { this.startPurchase() })
+          .onClick((): void => { void this.startPurchase() })
       }
       .width('100%')
       .padding({ top: ThemeConstants.SPACE_XS })
@@ -521,28 +534,27 @@ export struct MembershipCenter {
       .width('100%')
     }
     .width('100%')
-    .padding({ bottom: this.safeArea.bottomAvoidHeight })
+    .padding(this.checkoutPadding())
+    // Apply the theme tint across the sheet and inset only the controls. A thick blur on the inset content leaves dark edges in the footer.
+    .backgroundEffect({ radius: 22, color: $r('app.color.koma_modal_card') })
+    .transition(TransitionEffect.OPACITY)
+    .onAreaChange((_old: Area, area: Area): void => { this.checkoutViewport = viewportFromArea(area) })
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      const height = Number(size.height)
+      if (height > 0 && height !== this.checkoutHeight) this.checkoutHeight = height
+    })
   }
 
   @Builder
   private CenterBody(scroller: Scroller) {
-    KomaModalContent() {
-      Stack({ alignContent: Alignment.Bottom }) {
-        this.CenterList(scroller)
-        if (this.showCheckout) {
-          Column() { this.Checkout() }
-            .width('100%')
-            .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-            .transition(TransitionEffect.OPACITY)
-            .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
-              const height = Number(size.height)
-              if (height > 0 && height !== this.checkoutHeight) this.checkoutHeight = height
-            })
-        }
+    Stack({ alignContent: Alignment.Bottom }) {
+      KomaModalContent() { this.CenterList(scroller) }
+      if (this.showCheckout) {
+        this.Checkout()
       }
-      .width('100%')
-      .height('100%')
     }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
