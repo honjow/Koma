@@ -66,6 +66,36 @@ test('source package readers finish partial reads and reject a premature end', t
     assert.equal(closed, 2, source)
   }
 })
+test('smoke package file reader finishes partial reads and rejects incomplete input', t => {
+  const os = require('node:os')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-smoke-short-read-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
+  fs.writeFileSync(path.join(directory, 'source.zip'), bytes)
+  let reads = 0
+  let closed = 0
+  let truncate = false
+  let statSource
+  const io = {
+    OpenMode: { READ_ONLY: 0 },
+    openSync: file => ({ fd: fs.openSync(file, 'r') }),
+    statSync: source => { statSource = source; return typeof source === 'number' ? fs.fstatSync(source) : fs.statSync(source) },
+    readSync: (fd, target) => {
+      reads++
+      if (truncate && reads > 1) return 0
+      return fs.readSync(fd, Buffer.from(target), 0, Math.min(2, target.byteLength), null)
+    },
+    closeSync: file => { closed++; fs.closeSync(file.fd) },
+  }
+  const { readSmokeFileBytes } = functions('sourceRuntime/SourceRuntimeDeviceSmoke.ets',
+    ['smokeFileName', 'readSmokeFileBytes'], { fs: io, joinSourceRuntimeSmokePath: path.join })
+  assert.deepEqual(Buffer.from(readSmokeFileBytes(directory, 'source.zip')), bytes)
+  assert.equal(typeof statSource, 'number')
+  reads = 0
+  truncate = true
+  assert.equal(readSmokeFileBytes(directory, 'source.zip'), undefined)
+  assert.equal(closed, 2)
+})
 test('smoke result write reports a close failure instead of aborting result reporting', () => {
   let closed = 0
   let failClose = true

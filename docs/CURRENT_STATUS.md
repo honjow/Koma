@@ -602,11 +602,13 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-09T00:23:51+08:00",
-      "status": "199 已去掉书架和历史切换时对已暂缓阅读冲突的重复同步计算。201 再次报告使用中容易发热",
-      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。 199 在原同步配置下用相同手势冷开书架、往返历史和打开阅读统计。四次探测看见同一远端版本，却因 57 条已暂缓的阅读冲突每次编码 6,804 条本地阅读记录。保留这些冲突，全量计算 4 次降为 0。原包有耗时日志的四轮为 2.905–3.585 秒，修复包有耗时日志的三轮为 0.250–0.287 秒。显式同步、新编辑、远端更新或失败后重新走对账。旧书源健康抽查只在确实使用筛选的列表试探未声明的筛选能力。",
-      "remaining": "短测中 199 修复包前面板传感器从 34.764°C 升至 37.678°C。两个包起始温度不同，不能据此认定整体发热已解决。201 上次原包前面板一度达到约 42.2°C。本次用户正在使用 201，未操作该机，未测到此次实时温度。此前双同步长读后壳曾超过 45°C。201 当前正常使用的各项负载和新版长读温升仍待具名核对。",
+      "updatedAt": "2026-12-09T00:45:00+08:00",
+      "status": "201 原包和修复包已完成重复切页实测。WebDAV 开销下降，但持续发热仍开放",
+      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。 199 在原同步配置下用相同手势冷开书架、往返历史和打开阅读统计。四次探测看见同一远端版本，却因 57 条已暂缓的阅读冲突每次编码 6,804 条本地阅读记录。保留这些冲突，全量计算 4 次降为 0。原包有耗时日志的四轮为 2.905–3.585 秒，修复包有耗时日志的三轮为 0.250–0.287 秒。显式同步、新编辑、远端更新或失败后重新走对账。旧书源健康抽查只在确实使用筛选的列表试探未声明的筛选能力。 201 原包和 9147083d 各进行 64 次惯性滚动和四次阅读统计，活跃阶段 206.1/207.8 秒。Koma 平均 0.593→0.284 个逻辑核，系统合成 0.488→0.499 核。仅目录查询的 WebDAV 探测由 3.415–3.487 秒降至 0.299–0.433 秒。",
+      "remaining": "201 原包前面板 32.016→最高 38.449°C，修复包 34.703→最高 38.798°C。测试未使用重型帧追踪，起温不同，不能用两组峰值判断同条件降温幅度。两组停手约 22 秒，Koma 分别 0.025/0.018 核，调试守护进程 hdcd 约 1 核。此前 201 另一轮原包前面板曾达约 42.2°C，双同步长读后壳曾超过 45°C。新版连续阅读的高温问题仍待按阅读路径验证。",
       "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/thermal-201-base-2/thermal-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/thermal-201-candidate/thermal-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-base-199/receipt-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-fixed-199/receipt-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/held-reading-199/receipt-result.json",
@@ -9857,7 +9859,7 @@
       "priority": "P1",
       "owner": "Root：原人类触发的具名范围已交付，保其它源/失败分支边界",
       "dependencies": [],
-      "result": "书源验证结果文件关闭失败现标记落盘失败并继续输出原结果；主机故障注入通过，未真机重放。 书源必需图片还原输入短读时现继续读取，提前结束仍报错；主机用例通过，未做真机重放。 书源数据引用短读现继续读取并保留原偏移，提前结束报告失败；主机故障注入及数据引用测试通过，尚未真机重放。 六个生产Native并发入口已集中到独立SourceRuntimeWorker，原请求/会话/复制字节/队列/取消/诊断保留。237明确安装8569786B签名Release，新进程42856完整159行hilog覆盖17:07:17–17:10:33，首次worker43025及取页worker44500无ReferenceError；正常幻塔列表/详情/章节/取页及正文、自然返回成立。197空图片描述修复旧范围继续冻结。 已同步master：34e83b8bd10f2b1c61c002e070800226551b332a；精确CI40179763215 completed/success，tag发布job skipped，无新tag/发布。",
+      "result": "书源验证输入包短读时继续读取，提前结束返回无数据；主机故障注入通过，未真机重放。 书源验证结果文件关闭失败现标记落盘失败并继续输出原结果；主机故障注入通过，未真机重放。 书源必需图片还原输入短读时现继续读取，提前结束仍报错；主机用例通过，未做真机重放。 书源数据引用短读现继续读取并保留原偏移，提前结束报告失败；主机故障注入及数据引用测试通过，尚未真机重放。 六个生产Native并发入口已集中到独立SourceRuntimeWorker，原请求/会话/复制字节/队列/取消/诊断保留。237明确安装8569786B签名Release，新进程42856完整159行hilog覆盖17:07:17–17:10:33，首次worker43025及取页worker44500无ReferenceError；正常幻塔列表/详情/章节/取页及正文、自然返回成立。197空图片描述修复旧范围继续冻结。 已同步master：34e83b8bd10f2b1c61c002e070800226551b332a；精确CI40179763215 completed/success，tag发布job skipped，无新tag/发布。",
       "remaining": "原笼统source_runtime/日志不足的具名诊断范围已交付，无本项当前待办；rate_limit用户提示、票据图片/下载恢复等自然分支未外推，包子/3H/漫画160网站可用性仍归各自原项，不把模块隔离冒正文恢复或性能解决。",
       "reportedAt": "2026-10-22T18:40:36.532Z",
       "reportedAtSource": "原始会话JSONL response_item/user；本轮限定原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 171216188 重新读原文与时间戳，不是摘要/登记时间。",
@@ -17051,6 +17053,15 @@
         ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/held-reading-199/receipt-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/settled-conflicts-199/receipt-result.json"
       ]
+    },
+    {
+      "id": "source-smoke-package-short-read-20261209",
+      "at": "2026-12-09T00:44:29+08:00",
+      "itemId": "SOURCE_RUNTIME_ERRORS",
+      "kind": "fix",
+      "title": "书源验证输入包补足短读",
+      "detail": "验证入口原先把单次读取的前缀当作完整包。现按同一文件句柄的大小补足短读，提前结束沿原失败路径返回无数据；主机故障注入通过，未做真机重放。",
+      "evidence": "scripts/test_source_install_worker.cjs"
     },
     {
       "id": "source-smoke-result-close-failure-20261208",
