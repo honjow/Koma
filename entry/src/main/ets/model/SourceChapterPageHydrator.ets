@@ -293,6 +293,7 @@ function sourceMangaIdFromComic(comic: Comic, sourceId: string): string | undefi
   return undefined
 }
 
+/** @throws 令牌、书源请求或页面解析失败时交由页面获取流程处理。 */
 async function fetchSourceChapterPages(
   entry: SourceRuntimeRegistryEntry,
   request: SourceChapterPagesResolveRequest,

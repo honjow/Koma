@@ -464,6 +464,7 @@ export class SourcePrivateSessionHost {
     return state
   }
 
+  /** @throws 私有令牌状态读取失败时向请求流程传播。 */
   static async loadWebTokenRevision(sourceId: string, storageIdentity: string): Promise<string> {
     const state = await SourcePrivateSessionHost.webTokenState(sourceId, storageIdentity)
     if (!state.loaded) await SourcePrivateSessionHost.locked(state, (): Promise<void> => SourcePrivateSessionHost.load(state))

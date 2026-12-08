@@ -63,6 +63,7 @@ async function saveCoverFile(workDir: string, localImage: string): Promise<strin
   }
 }
 
+/** @throws 原始封面解析失败时交由下载封面流程处理。 */
 async function resolveOriginal(context: common.UIAbilityContext, request: DownloadCoverSource): Promise<string> {
   if (request.uri.startsWith('file://')) return request.uri
   if ((request.sourceId ?? '').length > 0 && !request.sourceId?.startsWith('mihon:')) {

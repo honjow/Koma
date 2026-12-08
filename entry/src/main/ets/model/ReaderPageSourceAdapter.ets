@@ -1281,7 +1281,8 @@ function publicSourceCoverCacheKey(entry: SourceRuntimeRegistryEntry, uri: strin
   return sourceRemoteImageCacheKey(entry.sourceId, uri, imageId) + ':public-cover:' + JSON.stringify(headerValues)
 }
 
-/** Opted-in sources resolve and apply a descriptor to the same response before publishing a cache entry. */
+/** Opted-in sources resolve and apply a descriptor to the same response before publishing a cache entry.
+ * @throws 令牌、图片请求或处理失败时向调用方传播。 */
 async function fetchAndCacheSourceProcessedImage(entry: SourceRuntimeRegistryEntry, uri: string, sourceImageId: string,
   route: string | undefined, store: RemoteImageCacheStore, forceReload: boolean, priority: SourceWorkerPriority,
   coverImage: boolean, onProcessing?: (hint: ImageProcessingHint | undefined) => void,
@@ -1382,6 +1383,7 @@ export async function checkSourceReaderImage(entry: SourceRuntimeRegistryEntry, 
   }
 }
 
+/** @throws 书源图片请求或缓存失败时向阅读和封面流程传播。 */
 export async function fetchAndCacheSourceRuntimeRemoteImage(
   sourceRuntimeId: string,
   uri: string,
@@ -1481,7 +1483,8 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
       bytes: (): ArrayBuffer => sourceImageProcessingBytes(resolvedRequest) } : undefined, onFetch)
 }
 
-/** Complete public cover requests can start without a separate WASM call for each card. */
+/** Complete public cover requests can start without a separate WASM call for each card.
+ * @throws 封面请求或缓存失败时向调用方传播。 */
 export async function fetchAndCacheSourceRuntimeCoverImage(sourceRuntimeId: string, uri: string,
   sourceImageId: string, mangaUrl?: string, publicHeaders?: RemoteImageCacheHeaders): Promise<string> {
   const sourceId = sourceRuntimeId.trim()
@@ -1960,6 +1963,7 @@ function retainOfflineDownloadProcessing(source: ReaderPageRenderSource, hint: I
   source.imageProcessingFingerprint = fingerprint
 }
 
+/** @throws 令牌、原图请求或必需还原失败时向下载流程传播。 */
 async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSource, entry: SourceRuntimeRegistryEntry,
   pageId: string, cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer> {
   const settings = sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(entry.sourceId))
@@ -1994,6 +1998,7 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
   return restored
 }
 
+/** @throws 书源原图请求或必需还原失败时向下载流程传播。 */
 async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, sourceId: string,
   pageId: string, cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer | undefined> {
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry

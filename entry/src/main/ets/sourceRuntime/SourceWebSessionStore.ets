@@ -114,6 +114,7 @@ export function sourceWebTokenRevision(entry: SourceRuntimeRegistryEntry): strin
     SourcePrivateSessionHost.webTokenRevision(entry.sourceId, sourceSessionStorageIdentity(entry))
 }
 
+/** @throws 令牌状态读取失败时不能复用旧请求身份。 */
 export async function loadSourceWebTokenRevision(entry: SourceRuntimeRegistryEntry): Promise<string> {
   return entry.authentication?.webToken === undefined ? '' :
     SourcePrivateSessionHost.loadWebTokenRevision(entry.sourceId, sourceSessionStorageIdentity(entry))
