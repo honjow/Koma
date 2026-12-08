@@ -48,6 +48,7 @@ export class HarmonyComicLocalOcrEngine implements ComicLocalOcrEngine {
     return 1
   }
 
+  /** @throws 系统 OCR 语言查询失败时向调用方传播。 */
   async supportedLanguages(): Promise<string[]> {
     if (this.languageCache !== null) {
       return this.languageCache.slice()
@@ -66,6 +67,7 @@ export class HarmonyComicLocalOcrEngine implements ComicLocalOcrEngine {
     return normalized.slice()
   }
 
+  /** @throws OCR 初始化或识别失败时向译图流程传播。 */
   recognize(pixelMap: image.PixelMap): Promise<ComicLocalOcrResult> {
     const task: Promise<ComicLocalOcrResult> = this.queue.then(
       async (): Promise<ComicLocalOcrResult> => this.recognizeSerial(pixelMap),
@@ -85,6 +87,7 @@ export class HarmonyComicLocalOcrEngine implements ComicLocalOcrEngine {
     }
   }
 
+  /** @throws OCR 初始化或识别失败时向队列调用方传播。 */
   private async recognizeSerial(pixelMap: image.PixelMap): Promise<ComicLocalOcrResult> {
     if (!this.initialized) {
       const initialized: boolean = await textRecognition.init()
