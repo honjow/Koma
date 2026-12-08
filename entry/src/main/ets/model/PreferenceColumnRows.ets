@@ -171,6 +171,7 @@ export class PreferenceColumnRows {
     return removed
   }
 
+  /** @throws 结构化报告查询失败时向报告读取方传播。 */
   readStructuredReport(key: string): Object | undefined {
     if (this.domain !== 'preferences/koma_library_update_results_v1/') return undefined
     if (key === REPORT_JOB_KEY) return readLibraryUpdateJobRow(this.store)

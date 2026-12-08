@@ -73,14 +73,17 @@ function readJob(store: relationalStore.RdbStore): PersistedLibraryUpdateJobSnap
   return job
 }
 
+/** @throws 摘要查询失败时向报告读取方传播。 */
 export function readLibraryUpdateSummaryRow(store: relationalStore.RdbStore): PersistedLibraryUpdateSummary | undefined {
   return readSummary(store, 'latest')
 }
 
+/** @throws 任务报告查询失败时向报告读取方传播。 */
 export function readLibraryUpdateJobRow(store: relationalStore.RdbStore): PersistedLibraryUpdateJobSnapshot | undefined {
   return readJob(store)
 }
 
+/** @throws 摘要清除或写入失败时向事务所有者传播。 */
 export function writeLibraryUpdateSummaryRow(store: relationalStore.RdbStore, summary: PersistedLibraryUpdateSummary | undefined): void {
   clearReport(store, 'latest')
   if (summary !== undefined) insertSummary(store, 'latest', summary)
@@ -99,6 +102,7 @@ export function writeLibraryUpdateJobRow(store: relationalStore.RdbStore, job: P
   if (job.summary !== undefined) insertSummary(store, 'job_summary', job.summary)
 }
 
+/** @throws 报告查询失败时向偏好读取方传播。 */
 export function readLibraryUpdateReport(store: relationalStore.RdbStore, key: string): string | undefined {
   const value = key === REPORT_JOB_KEY ? readJob(store) : readSummary(store, 'latest')
   return value === undefined ? undefined : JSON.stringify(JSON.stringify(value))
@@ -139,6 +143,7 @@ function insertSummary(store: relationalStore.RdbStore, kind: string, summary: P
   })
 }
 
+/** @throws 报告解析或写入失败时向事务所有者传播。 */
 export function writeLibraryUpdateReport(store: relationalStore.RdbStore, key: string, value: string | undefined): void {
   const raw = value === undefined ? undefined : JSON.parse(value) as string
   if (key === REPORT_RESULT_KEY) {
