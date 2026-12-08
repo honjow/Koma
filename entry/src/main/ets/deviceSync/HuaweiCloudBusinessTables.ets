@@ -135,6 +135,7 @@ async function accountForComicIds(store: relationalStore.RdbStore, effects: Clou
   }
 }
 
+/** @throws 变更关联查询失败时向同步发布流程传播，由其保留变更并重试。 */
 export async function cloudBusinessChanges(store: relationalStore.RdbStore,
   changes: relationalStore.ChangeInfo[], selected: SyncGroup[], selectedWork?: string): Promise<CloudBusinessChanges> {
   const effects = new CloudBusinessChanges()
