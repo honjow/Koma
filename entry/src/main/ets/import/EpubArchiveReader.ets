@@ -87,6 +87,7 @@ export async function findExtractedEpubCover(root: string, fallbackPaths: string
   return undefined
 }
 
+/** @throws EPUB 包读取或解析失败时向封面查找流程传播。 */
 async function zipEpubCover(archive: number): Promise<EpubCover | undefined> {
   const readText = async (path: string): Promise<string> => {
     const bytes = await nativeComicArchive.readZipEntry(archive, path, EPUB_XML_LIMIT)

@@ -29,6 +29,7 @@ function namedElements(node: EpubNode, name: string): EpubNode[] {
   return result
 }
 
+/** @throws XML 解析失败时向 EPUB 阅读或封面查找流程传播。 */
 function parseXml(xml: string): EpubNode {
   return new convertxml.ConvertXML().fastConvertToJSObject(xml) as EpubNode
 }
@@ -48,6 +49,7 @@ export function resolveEpubEntry(base: string, reference: string): string {
 }
 function parent(path: string): string { return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '' }
 
+/** @throws 容器 XML 或包路径无效时向 EPUB 调用方传播。 */
 export function epubPackagePath(containerXml: string | undefined): string {
   if (containerXml === undefined) return EPUB_LEGACY_PACKAGE_PATH
   const files = namedElements(parseXml(containerXml), 'rootfile')
@@ -63,6 +65,7 @@ export function readEpubPackage(root: string, includeReadingOrder: boolean): Epu
   return parseEpubPackage(fs.readTextSync(`${root}/${packagePath}`), packagePath, includeReadingOrder)
 }
 
+/** @throws 包 XML、目录或阅读顺序无效时向 EPUB 调用方传播。 */
 export function parseEpubPackage(xml: string, packagePath: string, includeReadingOrder: boolean = true): EpubPublication {
   const document = parseXml(xml)
   const directory = parent(packagePath)
@@ -121,6 +124,7 @@ export function parseEpubPackage(xml: string, packagePath: string, includeReadin
   return { covers, readingOrder }
 }
 
+/** @throws 文档 XML 解析失败，或严格模式下图片路径无效时向调用方传播。 */
 export function epubImageReferences(xml: string, documentPath: string, strict: boolean): string[] {
   const images: string[] = []
   const visit = (node: EpubNode): void => {
