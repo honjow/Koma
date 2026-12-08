@@ -235,17 +235,20 @@ export class TrackerPendingSyncStore {
     return normalizeEntries(parsed)
   }
 
+  /** @throws 队列保存失败时向调用方传播。 */
   savePendingProgress(entries: TrackerPendingProgressSyncEntry[]): Promise<TrackerPendingProgressSyncEntry[]> {
     const requested = normalizeEntries(entries)
     return this.mutate(() => this.persistPendingProgress(requested))
   }
 
+  /** @throws 队列持久化失败时向同步流程传播。 */
   private async persistPendingProgress(entries: TrackerPendingProgressSyncEntry[]): Promise<TrackerPendingProgressSyncEntry[]> {
     const normalized = normalizeEntries(entries)
     await pendingRecords.restoreBackupValue(this.context, JSON.stringify(normalized))
     return normalized
   }
 
+  /** @throws 待重试进度保存失败时向同步流程传播。 */
   enqueueFailedProgress(
     providerId: TrackerProviderId,
     progress: ReadingProgress,
@@ -296,6 +299,7 @@ export class TrackerPendingSyncStore {
     })
   }
 
+  /** @throws 队列删除或保存失败时向调用方传播。 */
   private removeMatching(matches: (entry: TrackerPendingProgressSyncEntry) => boolean): Promise<number> {
     return this.mutate(async (): Promise<number> => {
       const current = await this.readPendingProgress()

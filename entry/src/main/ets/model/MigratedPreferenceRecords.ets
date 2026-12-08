@@ -154,6 +154,7 @@ export class MigratedPreferenceRecords {
     return this.codec.encode(records.entries())
   }
 
+  /** @throws 偏好准备或替换失败时向调用方传播。 */
   async restoreBackupValue(context: common.Context, value: LegacyPreferenceValue | undefined): Promise<void> {
     (await this.prepare(context)).replace(this.codec.decode(value))
   }

@@ -476,6 +476,7 @@ export class PreferenceColumnRows {
     }
   }
 
+  /** @throws 偏好替换事务失败时向调用方传播。 */
   replace(values: UserRecordValues | undefined): void {
     writeUserRecords(this.store, (): void => this.replaceInTransaction(values))
   }

@@ -486,6 +486,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     return result
   }
 
+  /** @throws 待重试进度保存失败时向同步流程传播。 */
   private async failedWithPendingQueue(
     reason: TrackerPendingProgressReason,
     mapping: ComicTrackerMapping,
