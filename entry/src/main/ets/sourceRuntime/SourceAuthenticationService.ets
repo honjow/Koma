@@ -127,6 +127,7 @@ export class SourceAuthenticationService {
     return { authenticated: snapshot.authenticated, loginUrl: snapshot.loginUrl,
       needsRefresh: Date.now() - snapshot.checkedAt >= AUTHENTICATION_REFRESH_MS }
   }
+  /** @throws 授权检查、登录或退出失败时向交互入口传播。 */
   async run(operation: 'get_authentication' | 'authenticate' | 'logout', username: string = '', password: string = ''): Promise<boolean> {
     if (operation === 'logout' && this.descriptor.webToken !== undefined) {
       if (!this.isCurrent()) throw new Error('source_login_not_allowed')

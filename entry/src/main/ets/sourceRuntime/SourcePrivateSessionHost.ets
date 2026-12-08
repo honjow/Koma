@@ -502,6 +502,7 @@ export class SourcePrivateSessionHost {
     })
   }
 
+  /** @throws 私有令牌状态读取或清理失败时向调用者传播。 */
   static async disconnectWebToken(sourceId: string, storageIdentity: string): Promise<void> {
     await SourcePrivateSessionHost.deleteWebToken(await SourcePrivateSessionHost.webTokenState(sourceId, storageIdentity))
   }
