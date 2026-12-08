@@ -29,7 +29,8 @@ function packPath(location: SyncPublicationPackLocation, attempt: string): strin
   return location.writer + '/packs/pack-' + attempt + '-' + location.hash + '.json'
 }
 
-/** Complete the plan before persisting the publication body and intent; this performs no network writes. */
+/** Complete the plan before persisting the publication body and intent; this performs no network writes.
+ * @throws 构建任务或取消检查失败时向同步流程传播。 */
 export async function planPublicationPacks(writer: string, objects: SyncObject[], guard: () => void): Promise<PublicationPackPlan> {
   const built = await taskpool.execute(buildPackTask, writer, objects) as SyncPublicationPackBuild
   guard()
@@ -42,7 +43,8 @@ export async function planPublicationPacks(writer: string, objects: SyncObject[]
   return { packs, singles: built.singles }
 }
 
-/** The caller persists locator + intent first; failed writes never authorize publishing the head. */
+/** The caller persists locator + intent first; failed writes never authorize publishing the head.
+ * @throws 写入、读回或校验失败时向同步流程传播，不确认未验证的副本。 */
 export async function writePublicationPacks(store: PublicationPackStore, plan: PublicationPackPlan,
   guard: () => void): Promise<void> {
   for (const pack of plan.packs) {

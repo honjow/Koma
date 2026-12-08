@@ -825,6 +825,7 @@ export class DeviceSyncWebDav {
     return result
   }
 
+  /** @throws 发布包写入或验证失败时向同步轮次传播。 */
   async writePlannedPacks(guard: SyncRequestGuard, begin: (path: string) => Promise<void>,
     complete: (path: string) => Promise<void>): Promise<SyncObject[]> {
     const plan = this.plannedPacks
@@ -1905,6 +1906,7 @@ export class DeviceSyncWebDav {
     return body
   }
 
+  /** @throws 发布对象准备或验证失败时向同步轮次传播。 */
   async preparePublication(manifest: SyncManifest, objects: SyncObject[], selected: string[], guard: SyncRequestGuard,
     localBody?: (dataset: string, ref: SyncShardRef) => Promise<string | undefined>): Promise<SyncObject[]> {
     if (this.writer === '') return []
@@ -2295,6 +2297,7 @@ export class DeviceSyncWebDav {
     requireSuccess((await this.requestAt('PUT', this.writerRootV4 + path, guard, body)).status)
   }
 
+  /** @throws 发布准备、写入或读回失败时向同步轮次传播。 */
   async publish(manifest: SyncManifest, tag: string, guard: SyncRequestGuard,
     beforeSend: () => void | Promise<void> = (): void => {}, selected: string[] = []): Promise<boolean> {
     if (this.writer !== '') {

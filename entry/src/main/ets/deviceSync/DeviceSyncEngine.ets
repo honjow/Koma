@@ -2348,6 +2348,7 @@ export class DeviceSyncEngine {
     })
   }
 
+  /** @throws 维护清理或发布失败时交由当前同步轮次处理。 */
   private async finishMaintenance(provider: DeviceSyncWebDav, remote: SyncRemoteManifest,
     guard: SyncRequestGuard): Promise<SyncRemoteManifest> {
     const current = remote.manifest
