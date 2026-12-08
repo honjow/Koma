@@ -227,6 +227,7 @@ function sourceRuntimeRequestResponseOk(operation: string, response: SourceRunti
   return responseText.includes('fixture')
 }
 
+/** @throws 测试数据写入失败时向负例流程报告。 */
 function writeTextSync(path: string, payload: string): void {
   let file: fs.File | undefined = undefined
   try {
@@ -237,6 +238,7 @@ function writeTextSync(path: string, payload: string): void {
   }
 }
 
+/** @throws 测试源包暂存失败时向验证流程传播。 */
 export function runStagedRawfileSourcePackage(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -274,6 +276,7 @@ export function runStagedRawfileSourcePackage(
   }
 }
 
+/** @throws 测试源包暂存失败时向验证流程传播。 */
 export function stageAndRegisterRawfileSourcePackage(
   registry: SourceRuntimeRegistry,
   context: common.UIAbilityContext,
@@ -298,6 +301,7 @@ export function stageAndRegisterRawfileSourcePackage(
   return sourceRuntimeServiceRegistrationSummary(registered)
 }
 
+/** @throws 测试归档读取或导入失败时向验证流程传播。 */
 export async function importAndRunLocalSourceArchive(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -345,6 +349,7 @@ export async function importAndRunLocalSourceArchive(
   }
 }
 
+/** @throws 测试归档读取或处理失败时向验证流程传播。 */
 export async function importAndRegisterLocalSourceArchive(
   registry: SourceRuntimeRegistry,
   context: common.UIAbilityContext,
@@ -1334,6 +1339,7 @@ function sourceRuntimeServiceRegistrationSummary(
   }
 }
 
+/** @throws 测试归档准备失败时向负例验证流程传播。 */
 export async function importArchiveNegativeFixturesWithoutExecution(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,

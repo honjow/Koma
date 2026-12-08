@@ -1706,6 +1706,7 @@ function appendSourceRuntimeExecutionNegativeCases(
         item.rejected && item.didNotDefaultToSearch && item.responseOk === false)
 }
 
+/** @throws 测试源包准备或执行失败时交给测试入口记录。 */
 function runLocalSourcePackageSmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -1722,6 +1723,7 @@ function runLocalSourcePackageSmoke(
   applyPackageServiceSummary(result, summary)
 }
 
+/** @throws 测试归档准备或执行失败时交给测试入口记录。 */
 async function runLocalSourceArchiveSmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -1739,6 +1741,7 @@ async function runLocalSourceArchiveSmoke(
   applyArchiveServiceSummary(result, summary)
 }
 
+/** @throws 测试注册表准备或验证失败时交给测试入口记录。 */
 async function runSourceRuntimeRegistrySmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
