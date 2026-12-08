@@ -29,6 +29,7 @@ export interface ReaderHistorySnapshot {
   remoteHistory: RemoteReadHistoryEntry[]
 }
 
+/** @throws 快照打开、查询或关闭失败时向历史记录加载流程传播。 */
 @Concurrent
 async function queryReaderHistory(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
   const store = await openUserDataSnapshotDatabase(context)
