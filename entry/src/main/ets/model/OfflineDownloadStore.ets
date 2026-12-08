@@ -736,6 +736,7 @@ export class OfflineDownloadStore {
     }
   }
 
+  /** @throws 下载路径或文件检查失败时向调用方传播。 */
   validateDownloadedChapter(
     comicId: ComicId,
     chapterId: string,
@@ -746,7 +747,8 @@ export class OfflineDownloadStore {
   }
 
   /** A validation worker uses the already resolved chapter, without opening
-   * the entire content root and reading its directory index again. */
+   * the entire content root and reading its directory index again.
+   * @throws 下载路径或文件检查失败时向调用方传播。 */
   static validateChapterDirectory(filesDir: string, chapterDir: string, comicId: ComicId, chapterId: string,
     options?: OfflineDownloadValidationOptions, appFilesDir: string = filesDir): OfflineDownloadManifestValidation {
     assertSafeOfflineDownloadRoot(filesDir, chapterDir)
@@ -761,6 +763,7 @@ export class OfflineDownloadStore {
     return fallback.status === OfflineDownloadedChapterStatus.DOWNLOADED ? fallback : committed
   }
 
+  /** @throws 下载文件检查失败时向验证流程传播。 */
   private static validateChapterManifest(filesDir: string, chapterDir: string, comicId: ComicId, chapterId: string,
     path: string | undefined, options: OfflineDownloadValidationOptions | undefined,
     appFilesDir: string): OfflineDownloadManifestValidation {
@@ -987,6 +990,7 @@ export class OfflineDownloadStore {
     }
   }
 
+  /** @throws 下载清单或文件检查失败时向调用方传播。 */
   loadSummary(comicId: ComicId, chapterId: string): OfflineDownloadSummary | undefined {
     // UI summaries validate manifest, paths and file sizes without rehashing every image.
     // Explicit integrity checks retain validateDownloadedChapter's default content validation.
@@ -1034,6 +1038,7 @@ export class OfflineDownloadStore {
     }
   }
 
+  /** @throws 下载检查或清单更新失败时向队列恢复流程传播。 */
   reconcileDownloadedChapter(comicId: ComicId, chapterId: string,
     options?: OfflineDownloadValidationOptions): OfflineDownloadManifestValidation {
     const validation = this.validateDownloadedChapter(comicId, chapterId, options)
@@ -1094,6 +1099,7 @@ export class OfflineDownloadStore {
     return validation
   }
 
+  /** @throws 下载清单或文件检查失败时向调用方传播。 */
   isChapterFullyDownloaded(comicId: ComicId, chapterId: string): boolean {
     const validation = this.validateDownloadedChapter(comicId, chapterId)
     return validation.status === OfflineDownloadedChapterStatus.DOWNLOADED &&

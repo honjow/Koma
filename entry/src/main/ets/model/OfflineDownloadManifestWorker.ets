@@ -30,6 +30,7 @@ function writeDownloadManifest(filesDir: string, chapterDir: string,
   return persistDownloadManifest(filesDir, chapterDir, manifest, appFilesDir)
 }
 
+/** @throws 下载清单或文件检查失败时向验证任务传播。 */
 @Concurrent
 function validateOfflineDownload(filesDir: string, runtimeKey: string, comicId: ComicId,
   chapterId: string, options: OfflineDownloadValidationOptions, writtenChapterDir: string): OfflineDownloadManifestValidation {

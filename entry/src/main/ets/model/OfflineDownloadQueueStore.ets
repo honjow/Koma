@@ -1109,7 +1109,8 @@ export class OfflineDownloadQueueStore {
   }
 
   /** Worker-side startup reconciliation. The caller passes only interrupted
-   * chapters, never the whole queue history. */
+   * chapters, never the whole queue history.
+   * @throws 队列解析或下载检查失败时向恢复流程传播。 */
   reconcileInterruptedText(payload: string): string | undefined {
     const entries = JSON.parse(payload) as OfflineDownloadQueueEntry[]
     if (!Array.isArray(entries) || entries.length === 0) return undefined
@@ -1143,6 +1144,7 @@ export class OfflineDownloadQueueStore {
     return result.changed ? result.entries : document.entries
   }
 
+  /** @throws 下载检查或清单恢复失败时向队列调用方传播。 */
   private reconciledEntries(document: OfflineDownloadQueueDocument, persistManifestState: boolean,
     options?: OfflineDownloadValidationOptions): OfflineDownloadQueueReconcileResult {
     const store = new OfflineDownloadStore(this.filesDir, this.runtimeKeyValue)

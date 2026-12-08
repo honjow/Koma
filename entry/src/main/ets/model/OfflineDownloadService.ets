@@ -235,6 +235,7 @@ export function canRunOfflineDownloadQueueNow(preferences: OfflineDownloadQueueP
   return downloadBlockedReason(preferences) === undefined
 }
 
+/** @throws 队列解析或下载检查失败时向中断恢复任务传播。 */
 @Concurrent
 function reconcileInterruptedDownloads(filesDir: string, runtimeKey: string, payload: string): string | undefined {
   return new OfflineDownloadQueueStore(filesDir, runtimeKey).reconcileInterruptedText(payload)
@@ -276,6 +277,7 @@ export class OfflineDownloadService {
     }))
   }
 
+  /** @throws 下载清单或文件检查失败时向调用方传播。 */
   getChapterSummary(comicId: string, chapterId: string): OfflineDownloadSummary | undefined {
     return this.store.loadSummary(comicId, chapterId)
   }

@@ -46,6 +46,7 @@ export function chapterArchiveFailureText(error: Error): string {
 }
 
 
+/** @throws 下载验证或导出页面检查失败时向导出任务传播。 */
 @Concurrent
 export function chapterArchivePagesWorker(filesDir: string, appFilesDir: string, comicId: string, chapterId: string): string {
   const imageSuffix = (path: string): string => {
