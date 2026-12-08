@@ -280,6 +280,7 @@ class RawMangaTranslatorUiEnvelope {
  * writes validated translations back to the matching region before /import/json.
  */
 export class MangaTranslatorUiSidecarProtocol {
+  /** @throws 协议解析、模板验证或摘要失败时向译图流程传播。 */
   static parseExport(
     request: ComicRegionAnalysisRequest,
     translationJson: Uint8Array,
@@ -359,6 +360,7 @@ export class MangaTranslatorUiSidecarProtocol {
     return result
   }
 
+  /** @throws 模板或译文校验失败时向译图流程传播。 */
   static buildImportJson(
     document: ComicPageDocument,
     translations: ComicTranslationBatch,
@@ -694,6 +696,7 @@ export class MangaTranslatorUiSidecarProtocol {
     return Math.min(edge, Math.max(0, value))
   }
 
+  /** @throws 模板身份、内容或摘要无效时向译图流程传播。 */
   private static validateTemplate(template: ComicBackendTemplate): void {
     if (template.backendId !== MANGA_TRANSLATOR_UI_BACKEND_ID ||
       !MangaTranslatorUiSidecarProtocol.isProfileId(template.profileId) ||

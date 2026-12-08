@@ -306,6 +306,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     return document.hasText && document.blocks.length > 0
   }
 
+  /** @throws 原图读取、请求、解包或协议解析失败时向译图流程传播。 */
   async analyze(request: ComicRegionAnalysisRequest): Promise<ComicRegionAnalysisResult> {
     ComicVisualTranslationContract.validateRegionAnalysisRequest(request)
     const source: SidecarSourceImage = MangaTranslatorUiSidecarBackend.readSourceImage(request.source)
