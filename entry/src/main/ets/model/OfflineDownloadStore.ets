@@ -706,6 +706,7 @@ export class OfflineDownloadStore {
     return downloadStagingDirectory(this.runtimeKeyValue, comicId, chapterId)
   }
 
+  /** @throws 暂存目录创建失败时向章节下载流程传播。 */
   stagingPagePath(comicId: ComicId, chapterId: string, pageIndex: number, extension: string): string {
     const directory = this.stagingDirectory(comicId, chapterId)
     ensureDirSync(directory)
