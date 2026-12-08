@@ -113,6 +113,8 @@ export struct HistoryPage {
   @Local private scrollEnabled: boolean = true
   private historyItems: HistoryItem[] = []
   @Local private historyRows: HistoryListRow[] = []
+  @Local private historyReady: boolean = false
+  private historyPreparation?: Promise<void>
   private presentedReadingRevision: number = -1
   private presentedLibraryRevision: number = -1
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
@@ -186,10 +188,30 @@ export struct HistoryPage {
   }
 
   private reloadHistory(reason: string): void {
+    if (this.historyPreparation !== undefined) return
+    const sessionStore = this.createReaderSessionStore()
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const preparation = sessionStore?.prepareHistory(context)
+    if (preparation === undefined) {
+      this.publishHistory(reason, sessionStore)
+      return
+    }
+    this.historyPreparation = preparation
+    // Retain visible rows during snapshot preparation. A still-loading cold
+    // history is not an empty history and must not replace its saved state.
+    void preparation.catch((error: Error): void => {
+      DiagnosticLogger.exception('history', 'prepare_snapshot_failed', error)
+    }).then((): void => {
+      if (this.historyPreparation !== preparation) return
+      this.historyPreparation = undefined
+      this.publishHistory(reason, sessionStore)
+    })
+  }
+
+  private publishHistory(reason: string, sessionStore?: ReaderSessionStore): void {
     this.presentedReadingRevision = this.readerProgressRevision
     this.presentedLibraryRevision = this.libraryRevision
     console.info(`[History] step=load_start reason=${reason}`)
-    const sessionStore = this.createReaderSessionStore()
     const sourceEntries = sessionStore?.listSourceHistory() ?? []
     const sourceByComic = new Map<ComicId, SourceReadHistoryEntry>()
     sourceEntries.forEach((entry: SourceReadHistoryEntry): void => { sourceByComic.set(entry.comicId, entry) })
@@ -227,6 +249,7 @@ export struct HistoryPage {
       .sort((a: HistoryItem, b: HistoryItem): number => {
         return (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)
       }))
+    this.historyReady = true
     console.info(`[History] step=load_done count=${this.historyItems.length}`)
   }
 
@@ -814,6 +837,10 @@ export struct HistoryPage {
     this.reloadHistory('appear')
   }
 
+  aboutToDisappear(): void {
+    this.historyPreparation = undefined
+  }
+
   @Builder
   private HistoryList() {
     SecondaryListScaffold({
@@ -825,11 +852,11 @@ export struct HistoryPage {
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
     }) {
-      if (this.historyRows.length === 0) {
+      if (this.historyReady && this.historyRows.length === 0) {
         ListItem() {
           this.EmptyHistory()
         }
-      } else {
+      } else if (this.historyRows.length > 0) {
         ListItem() {
           this.HistoryHeader()
         }

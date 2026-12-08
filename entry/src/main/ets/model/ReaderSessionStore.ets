@@ -36,7 +36,7 @@ import { MangaMigrationReadPlan, MangaMigrationReadState } from './SourceMangaMi
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from './RemoteReaderSession'
 import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
-import { ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+import { loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
 import { openUserDataDatabase } from './UserDataDatabase'
 
 export interface ChapterReadingFlags {
@@ -1006,6 +1006,8 @@ export abstract class ReaderSessionStore {
 
   async prepareShelfPositions(_comicIds: ComicId[], _isCurrent: () => boolean): Promise<void> {}
 
+  prepareHistory(_context: common.UIAbilityContext): Promise<void> | undefined { return undefined }
+
   protected shelfChapterFacts(_comicId: ComicId): ShelfChapterFacts | undefined { return undefined }
 
   /** Shelf rows consume the already prepared, scoped projection. Never hydrate
@@ -1361,6 +1363,22 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     for (const id of missing) this.queriedPositions.add(id)
   }
 
+  prepareHistory(context: common.UIAbilityContext): Promise<void> | undefined {
+    const database = this.deferredReadingDatabase
+    if (database === undefined || (this.positionsComplete && this.sourceHistoryComplete && this.remoteHistoryComplete)) {
+      return undefined
+    }
+    const barrier = this.persistBarrier
+    return loadReaderHistorySnapshot(context).then((snapshot): void => {
+      if (this.deferredReadingDatabase !== database || this.persistBarrier !== barrier) return
+      // The normal merge preserves positions and history edits made while the
+      // query was in flight. Completed scopes no longer consume the snapshot.
+      this.prepareAllPositions(snapshot.progress)
+      this.prepareSourceHistory(snapshot.sourceHistory)
+      this.prepareRemoteHistory(snapshot.remoteHistory)
+    })
+  }
+
   protected shelfChapterFacts(comicId: ComicId): ShelfChapterFacts | undefined {
     return this.shelfFacts.get(comicId)
   }
@@ -1633,11 +1651,11 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     for (const id of missing) this.queriedPositions.add(id)
   }
 
-  private prepareAllPositions(): void {
+  private prepareAllPositions(snapshot?: ReadingProgress[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.positionsComplete) return
     const ordered = new Map<ComicId, ReadingProgress>()
-    for (const row of database.readPositions()) {
+    for (const row of snapshot ?? database.readPositions()) {
       const cached = this.progressByComicId.get(row.comicId)
       if (cached !== undefined) ordered.set(row.comicId, cached)
       else if (!this.queriedPositions.has(row.comicId)) ordered.set(row.comicId, row)
@@ -1649,10 +1667,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.positionsComplete = true
   }
 
-  private prepareSourceHistory(): void {
+  private prepareSourceHistory(snapshot?: SourceReadHistoryEntry[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.sourceHistoryComplete) return
-    for (const entry of database.readSourceHistory()) {
+    for (const entry of snapshot ?? database.readSourceHistory()) {
       if (this.queriedSourceHistory.has(entry.comicId)) continue
       const copied = copySourceReadHistoryEntry(entry)
       if (copied !== undefined) this.sourceHistoryByComicId.set(copied.comicId, copied)
@@ -1661,10 +1679,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.sourceHistoryComplete = true
   }
 
-  protected prepareRemoteHistory(): void {
+  protected prepareRemoteHistory(snapshot?: RemoteReadHistoryEntry[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.remoteHistoryComplete) return
-    for (const entry of database.readRemoteHistory()) {
+    for (const entry of snapshot ?? database.readRemoteHistory()) {
       const copied = copyRemoteReadHistoryEntry(entry)
       if (copied !== undefined) this.remoteHistoryByComicId.set(copied.comicId, copied)
     }

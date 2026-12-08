@@ -17,6 +17,13 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 
+const CALENDAR_DAYS_PER_WEEK: number = 7
+const CALENDAR_DAY_SIZE: number = 14
+const CALENDAR_DAY_GAP: number = 4
+const CALENDAR_DAY_RADIUS: number = 3
+const CALENDAR_DAY_ROWS: number[] = Array.from({ length: CALENDAR_DAYS_PER_WEEK },
+  (_: Object, index: number): number => index)
+
 function s(key: string): string { return AppStrings.get(key) }
 
 @ComponentV2
@@ -125,10 +132,11 @@ export struct ReadingStatisticsPage {
     }
   }
 
-  private calendarRows(): number[] { return Array.from({ length: 7 }, (_: Object, index: number): number => index) }
-  private calendarColumns(): number[] { return Array.from({ length: Math.ceil(this.calendar.length / 7) },
+  private calendarColumns(): number[] { return Array.from({ length: Math.ceil(this.calendar.length / CALENDAR_DAYS_PER_WEEK) },
     (_: Object, index: number): number => index) }
-  private calendarDay(column: number, row: number): ReadingDayStatistics | undefined { return this.calendar[column * 7 + row] }
+  private calendarDay(column: number, row: number): ReadingDayStatistics | undefined {
+    return this.calendar[column * CALENDAR_DAYS_PER_WEEK + row]
+  }
   private calendarOpacity(column: number, row: number): number {
     const day = this.calendarDay(column, row)
     return day === undefined ? 0 : day.pagesRead === 0 ? 0.12 : Math.min(1, 0.35 + day.durationMs / 3600000)
@@ -142,22 +150,30 @@ export struct ReadingStatisticsPage {
   @Builder
   private ReadingCalendar() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      Scroll(this.calendarScroller) {
-        Row({ space: 4 }) {
-          ForEach(this.calendarColumns(), (column: number) => {
-            Column({ space: 4 }) {
-              ForEach(this.calendarRows(), (row: number) => {
-                Button({ type: ButtonType.Normal, stateEffect: true }) {}
-                  .width(14).height(14).borderRadius(3)
-                  .backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(this.calendarOpacity(column, row))
-                  .accessibilityText(this.calendarDay(column, row)?.day ?? '')
-                  .onClick((): void => { this.showDay(column, row) })
-              })
+      // Keep the calendar's original scroll lifecycle and unfilled space.
+      // Each horizontal list item owns one week, so offscreen days aren't built.
+      List({ space: CALENDAR_DAY_GAP, scroller: this.calendarScroller }) {
+        Repeat<number>(this.calendarColumns())
+          .each((column: RepeatItem<number>) => {
+            ListItem() {
+              Column({ space: CALENDAR_DAY_GAP }) {
+                ForEach(CALENDAR_DAY_ROWS, (row: number) => {
+                  Button({ type: ButtonType.Normal, stateEffect: true }) {}
+                    .width(CALENDAR_DAY_SIZE).height(CALENDAR_DAY_SIZE).borderRadius(CALENDAR_DAY_RADIUS)
+                    .backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(this.calendarOpacity(column.item, row))
+                    .accessibilityText(this.calendarDay(column.item, row)?.day ?? '')
+                    .onClick((): void => { this.showDay(column.item, row) })
+                }, (row: number): string => `${row}`)
+              }
             }
+            .width(CALENDAR_DAY_SIZE)
           })
-        }
+          .key((column: number): string => `${column}`)
+          .virtualScroll()
       }
-      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
+      .listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%')
+      .height(this.calendar.length === 0 ? 0 :
+        CALENDAR_DAY_SIZE * CALENDAR_DAYS_PER_WEEK + CALENDAR_DAY_GAP * (CALENDAR_DAYS_PER_WEEK - 1))
       .onAppear((): void => { this.calendarScroller.scrollEdge(Edge.End) })
       Text(`${this.calendar[0]?.day ?? ''} — ${this.calendar[this.calendar.length - 1]?.day ?? ''}`)
         .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)

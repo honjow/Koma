@@ -1,4 +1,6 @@
 import { relationalStore } from '@kit.ArkData'
+import { taskpool } from '@kit.ArkTS'
+import { common } from '@kit.AbilityKit'
 import type { ReadingProgress } from './ComicModels'
 import type { ChapterReadingFlags, ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
@@ -10,7 +12,7 @@ import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRow
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
 import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
-import { hasUserDataMigration } from './UserDataDatabase'
+import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
 const OLD_READER_MIGRATION = 'reading-from-json-v1'
@@ -19,6 +21,30 @@ const READER_MIGRATION = 'reader-relational-v1'
 interface ReaderSyncOutbox {
   syncPositions?: SyncReadingCapture[]
   syncActions?: SyncReadingActionCapture[]
+}
+
+export interface ReaderHistorySnapshot {
+  progress: ReadingProgress[]
+  sourceHistory: SourceReadHistoryEntry[]
+  remoteHistory: RemoteReadHistoryEntry[]
+}
+
+@Concurrent
+async function queryReaderHistory(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    return {
+      progress: readerPositions.read(store),
+      sourceHistory: readerSourceHistory.read(store),
+      remoteHistory: readRemoteHistory(store),
+    }
+  } finally {
+    await store.close()
+  }
+}
+
+export async function loadReaderHistorySnapshot(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
+  return await taskpool.execute(queryReaderHistory, context) as ReaderHistorySnapshot
 }
 
 function sameSourceWork(comicId: string, source: string, work: string, chapterId?: string): boolean {

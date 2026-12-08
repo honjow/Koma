@@ -153,6 +153,54 @@ test('cold reading reads scoped positions and saves before loading history witho
   }
 })
 
+test('a queued history snapshot keeps positions and deletions made while loading', async () => {
+  let releaseSnapshot
+  let snapshotRead
+  const captured = new Promise(resolve => { snapshotRead = resolve })
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}],
+    ['./ChapterListPreferencesStore', {}],
+    ['@kit.ArkTS', { taskpool: { execute: async (worker, ...args) => {
+      const snapshot = await worker(...args)
+      await new Promise(resolve => {
+        releaseSnapshot = resolve
+        snapshotRead()
+      })
+      return snapshot
+    } } }],
+  ]))
+  try {
+    const { openUserDataDatabase } = env.load('UserDataDatabase')
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const context = { filesDir: '/queued-history' }
+    const reader = new ReaderRdbStorage(await openUserDataDatabase(context))
+    const comicId = 'book'
+    const position = { comicId, chapterId: 'c1', pageIndex: 1, totalPages: 8, progressRatio: 0.25, completed: false, updatedAt: 100 }
+    const entry = { comicId, sourceId: 'test.koma', mangaId: '/book', title: 'Book', chapterId: 'c1' }
+    await reader.migrate({ progress: [position], chapters: [], sourceHistory: [entry] })
+    const session = new PersistentReaderSessionStore({
+      load: () => { assert.fail('RDB must retain its own history') },
+      activityDatabase: () => reader,
+      supportsPageTurnWrites: () => true,
+      saveSnapshot: (snapshot, turns) => reader.save(snapshot, turns),
+    })
+    const preparation = session.prepareHistory(context)
+    assert.ok(preparation)
+    await Promise.race([captured, preparation])
+    session.saveProgress({ ...position, pageIndex: 5, updatedAt: 200 })
+    session.removeSourceHistory(comicId)
+    releaseSnapshot()
+    await preparation
+    assert.equal(session.listProgress()[0].pageIndex, 5)
+    assert.deepEqual(session.listSourceHistory(), [])
+    assert.equal(session.prepareHistory(context), undefined)
+    session.flush()
+  } finally {
+    env.close()
+  }
+})
+
 test('the first category migration keeps memberships when reads see only committed aliases', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-category-upgrade-'))
   const rdb = createRdbPort(path.join(directory, 'Koma.db'))
