@@ -85,6 +85,7 @@ export class DeviceSyncShardCache implements SyncShardCachePort {
 
   constructor(cacheDir: string) { this.root = cacheDir + '/device-sync-shards' }
 
+  /** @throws 缓存读取任务失败时向同步调用方传播，由调用方回退。 */
   async read(scope: string, group: string, dataset: string, ref: SyncShardRef): Promise<string | undefined> {
     if (this.pruning === undefined) {
       this.pruning = taskpool.execute(pruneShardCache, this.root).then((): void => {}).catch((): void => {})

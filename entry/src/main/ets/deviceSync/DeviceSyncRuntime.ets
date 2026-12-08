@@ -135,6 +135,7 @@ class DeviceSyncRuntime {
     }
   }
 
+  /** @throws 同步恢复或初始化失败时向应用启动流程传播，不提前加载普通页面。 */
   async startup(context: common.UIAbilityContext, afterRecovery?: () => Promise<void>): Promise<void> {
     if (this.engine !== undefined) return
     this.context = context

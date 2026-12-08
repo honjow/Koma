@@ -63,6 +63,7 @@ class HuaweiCloudSync {
   private verificationRun: string = ''
   private readingVerificationWork: string = ''
 
+  /** @throws 云端同步恢复或初始化失败时向应用启动流程传播。 */
   async startup(context: common.UIAbilityContext, webdav: KomaDeviceSyncOwners, selection: () => SyncGroup[]): Promise<void> {
     this.view.available = HUAWEI_CLOUD_SYNC_BUILD_ENABLED &&
       canIUse('SystemCapability.DistributedDataManager.CloudSync.Client')
