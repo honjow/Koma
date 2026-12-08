@@ -229,24 +229,27 @@ export struct SourceAuthenticationSheetHost {
     return { left: info.windowOffset.x, top: info.windowOffset.y, width: info.size.width, height: info.size.height }
   }
 
-  /** @throws 坐标读取失败时由密码填充或保存流程回退，保留普通输入。 */
+  /** @throws 系统版本不支持或坐标读取失败时由密码填充或保存流程回退，保留普通输入。 */
   private credentialViewData(username: string, password: string,
     focused?: 'username' | 'password'): autoFillManager.ViewData {
-    const usernameRect = this.credentialInputRect('username')
-    const passwordRect = this.credentialInputRect('password')
-    return {
-      bundleName: KOMA_BUNDLE_NAME,
-      pageUrl: this.loginOrigin,
-      pageRect: { left: 0, top: 0, width: Math.max(usernameRect.left + usernameRect.width,
-        passwordRect.left + passwordRect.width),
-        height: Math.max(usernameRect.top + usernameRect.height, passwordRect.top + passwordRect.height) },
-      pageNodeInfos: [
-        { id: 1, autoFillType: autoFillManager.AutoFillType.USER_NAME, value: username,
-          rect: usernameRect, isFocus: focused === 'username' },
-        { id: 2, autoFillType: autoFillManager.AutoFillType.PASSWORD, value: password,
-          rect: passwordRect, isFocus: focused === 'password' },
-      ],
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      const usernameRect = this.credentialInputRect('username')
+      const passwordRect = this.credentialInputRect('password')
+      return {
+        bundleName: KOMA_BUNDLE_NAME,
+        pageUrl: this.loginOrigin,
+        pageRect: { left: 0, top: 0, width: Math.max(usernameRect.left + usernameRect.width,
+          passwordRect.left + passwordRect.width),
+          height: Math.max(usernameRect.top + usernameRect.height, passwordRect.top + passwordRect.height) },
+        pageNodeInfos: [
+          { id: 1, autoFillType: autoFillManager.AutoFillType.USER_NAME, value: username,
+            rect: usernameRect, isFocus: focused === 'username' },
+          { id: 2, autoFillType: autoFillManager.AutoFillType.PASSWORD, value: password,
+            rect: passwordRect, isFocus: focused === 'password' },
+        ],
+      }
     }
+    throw new Error('source_credential_autofill_unsupported')
   }
 
   private requestCredentialFill(focused: 'username' | 'password'): void {
