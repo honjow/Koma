@@ -103,6 +103,7 @@ export class DiagnosticsFileExport {
     throw new Error('Diagnostics export directory unavailable')
   }
 
+  /** @throws 导出目录无法创建或读取时向日志导出流程传播。 */
   private static ensureExportDirectory(directory: string): void {
     try {
       fileIo.mkdirSync(directory, true)

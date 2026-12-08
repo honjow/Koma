@@ -9,6 +9,7 @@ export interface DownloadNotificationPreferences {
 const STORE: string = 'koma_download_notifications_v1'
 const ENABLED: string = 'download.notifications.enabled'
 
+/** @throws 通知偏好打开或读取失败时向设置或通知流程传播。 */
 export async function loadDownloadNotificationPreferences(context: common.UIAbilityContext): Promise<DownloadNotificationPreferences> {
   const store = await preferences.getPreferences(context, STORE)
   return {

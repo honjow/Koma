@@ -11,6 +11,7 @@ import { ensureKomaContentStorageBase } from './KomaContentStorage'
 
 let scheduling: Promise<void> | undefined
 
+/** @throws 后台迁移计划或系统调度失败时向调用方传播。 */
 export function scheduleBackgroundArchiveMigration(context: common.UIAbilityContext): Promise<void> {
   if (scheduling === undefined) {
     scheduling = synchronize(context).finally((): void => { scheduling = undefined })

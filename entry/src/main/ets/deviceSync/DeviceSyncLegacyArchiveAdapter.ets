@@ -56,7 +56,8 @@ export async function legacyArchiveCandidates(store: SyncLegacyArchiveStore, wri
   return Array.from(new Set<string>(candidates)).sort().reverse()
 }
 
-/** Prefer a verified original; a known witness must never turn missing into a rewind. */
+/** Prefer a verified original; a known witness must never turn missing into a rewind.
+ * @throws 原件读取、校验任务或归档读取失败时向同步流程传播。 */
 export async function legacyArchiveRead(store: SyncLegacyArchiveStore, reader: SyncLegacyArchiveReader,
   originalPath: string, guard: () => void, required: boolean = false): Promise<string | undefined> {
   const original = await store.readOriginal(originalPath)
