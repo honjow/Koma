@@ -65,6 +65,7 @@
 - 提示显示失败不能中断已经处理的操作或其收尾；需要继续执行的调用保留原提示选项，并通过 `komaShowToast` 记录系统提示失败。
 - 设置与备份信息弹窗、书源订阅编辑弹窗无法打开时记录失败，原弹窗内容和成功路径不变；不得把系统弹窗失败误当作先前操作失败。
 - 详情菜单测量锚点失败时走菜单控制器的失败回调并释放待打开状态，允许后续重试；正常测量继续使用原有锚点和菜单。实现见 `Index.captureMangaDetailMenuPosition`。
+- 阅读器工具栏菜单读取系统外观失败时记录失败并沿用控件已有的系统文字色，仍允许打开菜单；成功时保留原有明暗色。实现见 `komaReaderMenuTextColor`。
 - 超分模型转换写入或关闭失败时，仍须关闭另一文件并尝试删除未完成的运行时文件；图像处理阶段的释放失败不能跳过其余图片资源。实现见 `ReaderSuperResolutionModelService.createRealEsrganRuntimeModel` 和 `ReaderSuperResolutionService.processNow`。
 - 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；读取时短读须从请求位置继续，提前到达文件末尾须报错，不得返回不完整数据。实现见 `SourceBodyHost.create` 和 `SourceBodyHost.readEntry`。
 - 书源流式请求注册或解除数据监听失败时仍须尝试解除其他已注册的数据监听并回收未交付的数据引用；收尾保留已有网络失败的原因，外层请求必须尝试销毁。实现见 `requestSourceBodyStream` 和 `SourceRuntimeHttpTransport`。

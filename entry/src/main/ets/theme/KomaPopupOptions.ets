@@ -82,5 +82,11 @@ export function komaModalContentBackground(fallback: ResourceColor): ResourceCol
 // Reader toolbar menus use system glass, which follows the system appearance
 // even when Koma's content uses a fixed theme. Resolve before opening the menu.
 export function komaReaderMenuTextColor(): ResourceColor {
-  return uiAppearance.getDarkMode() === uiAppearance.DarkMode.ALWAYS_DARK ? '#F1F3F1' : '#181A18'
+  try {
+    return uiAppearance.getDarkMode() === uiAppearance.DarkMode.ALWAYS_DARK ? '#F1F3F1' : '#181A18'
+  } catch (_error) {
+    DiagnosticLogger.warn('reader', 'menu_appearance_failed', 'reason=unavailable')
+    // Match the controls' existing initial color when system appearance cannot be read.
+    return $r('sys.color.font_primary')
+  }
 }
