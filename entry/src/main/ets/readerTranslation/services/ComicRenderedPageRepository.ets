@@ -204,6 +204,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     return result
   }
 
+  /** @throws 译图校验、缓存写入或清理失败时向译图流程传播。 */
   async save(lookupKey: string, page: ComicRenderedPage): Promise<void> {
     ComicRenderedPageRepositoryContract.validateLookupKey(lookupKey)
     ComicVisualTranslationContract.validateRenderedPage(page.identity, page)
@@ -363,6 +364,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 缓存目录读取失败时向缓存保存流程传播。 */
   private prune(protectedMetadataPath: string): void {
     const records: ComicRenderedPageDiskRecord[] = this.diskRecords(false)
     records.sort(
