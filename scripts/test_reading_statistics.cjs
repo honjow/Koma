@@ -193,7 +193,7 @@ test('sessions persist with the reader document, survive backup normalization an
   assert.deepEqual(memory.listReadingSessions(),[])
 })
 
-test('history clear stops before deletion when the history query fails', () => {
+test('history clear stops before deletion when reading or filtering history fails', () => {
   const source = fs.readFileSync(path.join(root, 'pages/HistoryPage.ets'), 'utf8')
     .replace(/\bstruct\s+(\w+)\s*\{/g, 'class $1 {')
   const tree = ts.createSourceFile('HistoryPage.ets', source, ts.ScriptTarget.Latest, true)
@@ -213,6 +213,15 @@ test('history clear stops before deletion when the history query fails', () => {
     removeHistoryEntries() { removed = true; return true },
   })
   page.showHistorySaveFailed = () => { failed = true }
+  page.clearHistory()
+  assert.equal(failed, true)
+  assert.equal(removed, false)
+  failed = false
+  page.createReaderSessionStore = () => ({
+    listAllHistoryComicIds: () => ['work'],
+    removeHistoryEntries() { removed = true; return true },
+  })
+  page.canShowHistory = () => { throw new Error('visibility unavailable') }
   page.clearHistory()
   assert.equal(failed, true)
   assert.equal(removed, false)
