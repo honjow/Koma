@@ -29,7 +29,8 @@ export function flattenFolderArchiveChapters(chapters: Chapter[]): LocalFolderAr
 }
 
 /** The folder remains the authority. Seekable ZIPs use the original grant.
- * Path-only formats and nonseekable providers keep the temporary-copy path. */
+ * Path-only formats and nonseekable providers keep the temporary-copy path.
+ * @throws 打开、解码或清理失败时向阅读流程传播，不返回未完成的章节。 */
 export async function openLocalFolderArchive(cacheDir: string, sourceUri: string): Promise<LocalFolderArchivePages> {
   const parent = `${cacheDir}/local-folder-archives`
   try {

@@ -112,6 +112,7 @@ function enqueueSourceWorker(requestJson: string, wasmBytes: Uint8Array, httpCon
 
 // UI-side lifecycle only. The worker must retain its Native-only import graph.
 // A trapped/cancelled module cannot leave its private-session initializer owned.
+/** @throws 书源任务或结果交接失败时向请求调用方传播。 */
 async function runSourceWorker(requestJson: string, wasmBytes: Uint8Array,
   httpContextJson: string, browse: boolean, copyOnAdmission: boolean): Promise<string> {
   let publicInitializationAllowed = false
