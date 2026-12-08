@@ -20,6 +20,7 @@ export function canShareInstalledSourcePackage(sourceId: string): boolean {
     ((entry.manifestPath?.length ?? 0) > 0 && (entry.wasmPath?.length ?? 0) > 0))
 }
 
+/** @throws 分享包清单打开、写入或关闭失败时中止重建。 */
 async function writeManifest(path: string, text: string): Promise<void> {
   const file = await fileIo.open(path, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
   try { await fileIo.write(file.fd, text) } finally { await fileIo.close(file) }
@@ -76,6 +77,7 @@ async function rebuildRestoredPackage(entry: SourceRuntimeRegistryEntry, directo
   }
 }
 
+/** @throws 临时目录创建或分享包准备失败时向分享入口传播。 */
 export async function prepareInstalledSourcePackageShare(
   context: common.UIAbilityContext, sourceId: string,
 ): Promise<SourcePackageShareFile> {

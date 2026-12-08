@@ -20,6 +20,7 @@ export interface EpubCover {
 @Concurrent
 function parseEpubOnWorker(root: string): string[] { return readEpubImages(root) }
 
+/** @throws EPUB 阅读顺序解析任务失败时向导入或阅读入口传播。 */
 export async function readOrderedEpubImages(extractionDir: string): Promise<string[]> {
   return await taskpool.execute(new taskpool.Task(parseEpubOnWorker, extractionDir)) as string[]
 }
@@ -59,6 +60,7 @@ async function checkCoverImage(source: image.ImageSource): Promise<void> {
   }
 }
 
+/** @throws 封面清单解析失败时由调用方尝试回退。 */
 @Concurrent
 function parseExtractedEpubCovers(root: string): EpubResource[] { return readEpubPackage(root, false).covers }
 
@@ -115,7 +117,8 @@ async function zipEpubCover(archive: number): Promise<EpubCover | undefined> {
   return pick(parseEpubPackage(xml, packagePath).readingOrder)
 }
 
-/** Read just the optional cover entry; folder chapter pages remain deferred. */
+/** Read just the optional cover entry; folder chapter pages remain deferred.
+ * @throws 归档打开或关闭失败时向调用流程传播。 */
 export async function readFolderEpubCover(sourceUri: string): Promise<EpubCover | undefined> {
   const archive = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
   try {

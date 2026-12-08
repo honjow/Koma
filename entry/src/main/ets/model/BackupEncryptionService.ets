@@ -170,7 +170,8 @@ export interface BackupEncryptedPrefix {
 }
 
 /** New encrypted files write the public envelope before the ciphertext. It
- * is enough to ask for the passphrase; authentication still reads the file. */
+ * is enough to ask for the passphrase; authentication still reads the file.
+ * @throws 前缀字节解码失败时向备份选择流程传播。 */
 export function previewWrittenEncryptedBackupPrefix(bytes: ArrayBuffer, exportedAt: number): BackupEncryptedPrefix | undefined {
   const text = buffer.from(bytes.slice(BACKUP_FILE_HEADER_BYTES)).toString('utf-8')
   const payloadMarker = ',"payload":"'
@@ -200,11 +201,13 @@ export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1
 }
 
 export class BackupEncryptionService {
+  /** @throws 口令验证或密钥派生失败时中止备份读取或导出。 */
   async deriveSectionKey(passphrase: string, salt: Uint8Array): Promise<cryptoFramework.SymKey> {
     validatePassphrase(passphrase)
     return await this.deriveKey(passphrase, salt, BACKUP_KDF_ITERATIONS)
   }
 
+  /** @throws 分段加密失败时中止备份导出。 */
   async sealSection(key: cryptoFramework.SymKey, nonce: Uint8Array, aad: Uint8Array,
     compressed: ArrayBuffer): Promise<Uint8Array> {
     return await this.encryptBytes(key, nonce, aad, new Uint8Array(compressed))
@@ -222,6 +225,7 @@ export class BackupEncryptionService {
     }
   }
 
+  /** @throws 安全随机数生成失败时中止备份导出。 */
   newSectionSeed(length: number): Uint8Array {
     return this.randomBytes(length)
   }

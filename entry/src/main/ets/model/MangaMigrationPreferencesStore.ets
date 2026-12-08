@@ -22,6 +22,7 @@ export class MangaMigrationPreferencesStore {
   private context: common.Context
   constructor(context: common.Context) { this.context = context }
 
+  /** @throws 迁移书源选择读取或解析失败时向迁移入口传播。 */
   async load(): Promise<string[]> {
     await writes
     const store = await preferences.getPreferences(this.context, STORE)
@@ -33,6 +34,7 @@ export class MangaMigrationPreferencesStore {
     return this.write(KEY, JSON.stringify(normalizedMigrationSourceIds(sourceIds)))
   }
 
+  /** @throws 迁移匹配选项读取或解析失败时向迁移入口传播。 */
   async loadOptions(): Promise<MigrationMatchOptions> {
     await writes
     const store = await preferences.getPreferences(this.context, STORE)

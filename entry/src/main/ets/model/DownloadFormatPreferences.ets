@@ -14,6 +14,7 @@ export function isDownloadPageConcurrency(value: number): boolean {
   return Number.isInteger(value) && value >= DOWNLOAD_PAGE_CONCURRENCY_MIN && value <= DOWNLOAD_PAGE_CONCURRENCY_MAX
 }
 
+/** @throws 下载格式偏好读取失败时向下载或设置流程传播。 */
 export async function loadDownloadSaveAsCbz(context: common.Context): Promise<boolean> {
   await writes.get(context.filesDir)?.catch((): void => {})
   const store = await preferences.getPreferences(context, DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME)
@@ -24,6 +25,7 @@ export async function saveDownloadSaveAsCbz(context: common.Context, enabled: bo
   await saveDownloadPreference(context, DOWNLOAD_SAVE_AS_CBZ_KEY, enabled, true)
 }
 
+/** @throws 下载并发偏好读取失败时向下载或设置流程传播。 */
 export async function loadDownloadPageConcurrency(context: common.Context): Promise<number> {
   await writes.get(context.filesDir)?.catch((): void => {})
   const store = await preferences.getPreferences(context, DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME)
