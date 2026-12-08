@@ -271,6 +271,7 @@ export class ComicResponsesProviderCore {
     this.transport = transport
   }
 
+  /** @throws 图像准备、请求或结果解析失败时通过分析请求传播。 */
   async analyze(
     request: ComicPageAnalysisRequest,
     config: ComicResponsesCallConfig,
@@ -541,6 +542,7 @@ export class OpenAiApiComicPageAnalyzer implements ComicPageAnalyzer {
     return ComicResponsesProviderCore.capabilities()
   }
 
+  /** @throws 页面分析失败时向请求方传播。 */
   analyze(request: ComicPageAnalysisRequest): Promise<ComicPageAnalysisResult> {
     return this.core.analyze(request, this.config)
   }
@@ -593,6 +595,7 @@ export class ExperimentalCodexComicPageAnalyzer implements ComicPageAnalyzer {
     return ComicResponsesProviderCore.capabilities()
   }
 
+  /** @throws 凭据或页面分析失败时向请求方传播；401 只按原流程重试一次。 */
   async analyze(request: ComicPageAnalysisRequest): Promise<ComicPageAnalysisResult> {
     let tokens: CodexOAuthTokenSet = await ExperimentalCodexOAuthService.usableSourceTokens(
       this.context, this.sourceProfileId)
