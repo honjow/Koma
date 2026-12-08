@@ -942,7 +942,8 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
   }
 
   /** A missing token is normal across providers. Fail the encrypted export if
-   * secure storage is unavailable or a committed token is incomplete. */
+   * secure storage is unavailable or a committed token is incomplete.
+   * @throws 安全凭据读取失败或分片不完整时向加密备份流程传播。 */
   async readSavedToken(ref: TrackerCredentialSecretRef): Promise<Uint8Array | undefined> {
     let root: asset.AssetMap | undefined
     try {
@@ -1189,6 +1190,7 @@ export class TrackerPreferencesStore {
     })
   }
 
+  /** @throws 清理后保存账号状态失败时向断开调用方传播；凭据清理失败沿原流程记录并保留重试。 */
   private async finishDisconnectCleanup(preferences: TrackerPreferences, account: TrackerAccount): Promise<TrackerPreferences> {
     if (account.credentialAccountKey === undefined) return preferences
     try {

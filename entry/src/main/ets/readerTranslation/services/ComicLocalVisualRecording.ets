@@ -391,6 +391,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
   private readonly pageRuns: Map<number, number> = new Map<number, number>()
   private readonly activePageDirs: Map<number, string> = new Map<number, string>()
 
+  /** @throws 录制标识无效或缓存目录准备失败时向显式启用录制的调用方传播。 */
   constructor(context: common.UIAbilityContext, recordingId: string) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(recordingId)) {
       throw new Error('Comic local visual recording id is invalid')
@@ -409,6 +410,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     return this.rootDir
   }
 
+  /** @throws 分析录制文件写入失败时向录制调用方传播。 */
   recordAnalysis(recording: ComicLocalVisualAnalysisRecording): void {
     const pageDir: string = this.beginPageDir(recording.source.pageIndex)
     ComicLocalVisualFileRecorder.ensureDir(pageDir)
@@ -448,6 +450,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     this.writeManifest(pageDir, recording.source.pageIndex, sourceFile, false, false, false, false)
   }
 
+  /** @throws 渲染录制文件写入失败时向录制调用方传播。 */
   recordRender(recording: ComicLocalVisualRenderRecording): void {
     const pageDir: string = this.activePageDir(recording.source.pageIndex)
     ComicLocalVisualFileRecorder.ensureDir(pageDir)
@@ -573,6 +576,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     }
   }
 
+  /** @throws 录制源文件检查或复制失败时向录制调用方传播。 */
   private copySource(source: ComicVisualPageSource, pageDir: string): string {
     const fileName: string = `source${ComicLocalVisualFileRecorder.imageSuffix(
       source.imageFilePath,
@@ -584,6 +588,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     return fileName
   }
 
+  /** @throws 录制清单写入失败时向录制调用方传播。 */
   private writeManifest(
     pageDir: string,
     pageIndex: number,
@@ -635,6 +640,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     return '.img'
   }
 
+  /** @throws 元数据无效或写入失败时向录制调用方传播。 */
   private static writeJson(path: string, value: Object): void {
     const text: string = JSON.stringify(value)
     const bytes: Uint8Array = new util.TextEncoder().encodeInto(text)
@@ -644,6 +650,7 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     ComicLocalVisualFileRecorder.writeBytes(path, bytes)
   }
 
+  /** @throws 文件打开、写入或关闭失败时向录制调用方传播。 */
   private static writeBytes(path: string, bytes: Uint8Array): void {
     let file: fileIo.File | null = null
     try {
@@ -666,10 +673,12 @@ export class ComicLocalVisualFileRecorder implements ComicLocalVisualRecordingSi
     }
   }
 
+  /** @throws 录制文件复制失败时向录制调用方传播。 */
   private static copyFile(sourcePath: string, targetPath: string): void {
     fileIo.copyFileSync(sourcePath, targetPath)
   }
 
+  /** @throws 目录创建失败且目录不存在或无法检查时向录制调用方传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
