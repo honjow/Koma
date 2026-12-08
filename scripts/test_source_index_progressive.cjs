@@ -1633,7 +1633,7 @@ test('a real saved-settings read failure retains its known settings action and r
   const host=subject('components/SourceSettingsSheetHost.ets','SourceSettingsSheetHost',
     ['openSettings'],{appSourceRuntimeRegistry:registry,sourceHasAuthentication,loadSourceSettingsDescriptorsAsync:async()=>({ready:true,descriptors:[{id:'region'}]}),
       sourceSettingsDraft:()=>{},appSourceSettingsStore:{loadForSource(){throw Error('read failed')}},AppStrings:{get:x=>x},
-      komaToastOptions:options=>options})
+      komaToastOptions:options=>options, komaShowToast:(context,options)=>context.getPromptAction().showToast(options)})
   Object.assign(host,{mounted:true,active:true,epoch:0,sourceId:'A',onAvailabilityChanged:x=>visible.push(x),
     getUIContext:()=>({getPromptAction:()=>({showToast:x=>toast.push(x.message)})})})
   await host.openSettings()
