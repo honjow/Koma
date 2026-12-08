@@ -91,6 +91,7 @@ export class ChapterListPreferencesStore {
     return normalized
   }
 
+  /** @throws 章节列表偏好保存失败时向调用入口传播。 */
   save(comicId: string, value: ChapterListPreferences): Promise<void> {
     if (comicId.length === 0) return Promise.resolve()
     const captured = normalizeChapterListPreferences(value)

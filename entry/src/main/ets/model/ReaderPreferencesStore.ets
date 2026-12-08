@@ -1159,6 +1159,7 @@ export class ReaderPreferencesStore {
     })
   }
 
+  /** @throws 收藏设置保存失败时向调用入口传播。 */
   async toggleFavoriteSetting(key: string): Promise<string[]> {
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<string[]> => {
       const records = await readerFavoriteRecords.prepare(this.context)
@@ -1358,6 +1359,7 @@ export class ReaderPreferencesStore {
     })
   }
 
+  /** @throws 裁边设置保存失败时向调用入口传播。 */
   saveManualCropForComic(comicId: string, chapterId: string, edits: KomaReaderCropEdits): Promise<KomaReaderManualCrop> {
     const key = comicId.trim()
     if (key.length === 0 || chapterId.length === 0) return Promise.reject(new Error('reader_crop_identity_required'))

@@ -305,6 +305,7 @@ export class PreferenceColumnRows {
     return entries
   }
 
+  /** @throws 偏好写入事务失败时向调用方传播。 */
   put(key: string, raw: string | undefined): void {
     writeUserRecords(this.store, (): void => this.putInTransaction(key, raw))
   }
