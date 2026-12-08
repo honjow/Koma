@@ -510,6 +510,8 @@ struct Index {
   @Local private sourcePackageBatch: SourcePackageBatchState = connectSourcePackageBatch()
   private sourceManagerSectionContents: Map<SourceCatalogPageChrome, ComponentContent<SourceCatalogSectionsParams>> = new Map()
   private browseCatalogTitleBottom?: ComponentContent<BrowseCatalogTitleBottomParams>
+  private browseSectionRequest: number = 0
+  private browseSectionWrite?: Promise<void>
   private catalogHeaderActions?: ComponentContent<SourceCatalogHeaderActionsParams>
 
   private catalogHeaderActionsContent(): ComponentContent<SourceCatalogHeaderActionsParams> {
@@ -4697,12 +4699,26 @@ struct Index {
   }
 
   private async selectBrowseRootSection(section: BrowseRootSection): Promise<void> {
-    if (section === this.sourceBrowseState.rootSection) return
+    if (section === this.sourceBrowseState.displayedRootSection) {
+      await this.browseSectionWrite
+      return
+    }
+    const request = ++this.browseSectionRequest
+    // Commit the visible selection when the native drag ends. Ordered saves
+    // still own the persisted selection and the rollback if the write fails.
+    this.sourceBrowseState.pendingRootSection = section
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const write = new SourceBrowsePreferencesStore(context).saveRootSection(section)
+    this.browseSectionWrite = write.catch((): void => {})
     try {
-      await new SourceBrowsePreferencesStore(context).saveRootSection(section)
+      await write
     } catch (_error) {
-      this.showToast(AppStrings.get('source_catalog_filter_save_failed'))
+      if (request === this.browseSectionRequest) this.showToast(AppStrings.get('source_catalog_filter_save_failed'))
+    } finally {
+      if (request === this.browseSectionRequest) {
+        this.sourceBrowseState.pendingRootSection = undefined
+        this.browseSectionWrite = undefined
+      }
     }
   }
 
@@ -6198,7 +6214,7 @@ struct Index {
             TabContent() {
               BrowsePage({
                 chrome: this.browseCatalogChrome,
-                rootSection: this.sourceBrowseState.rootSection,
+                rootSection: this.sourceBrowseState.displayedRootSection,
                 browseScroller: this.rootTabScrollers[TabIndex.BROWSE],
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.BROWSE, offset, state) },
                 active: this.selectedTab === TabIndex.BROWSE,

@@ -12,7 +12,7 @@
     { "name": "koma_text_on_brand", "value": "#FFFFFFFF" },
     { "name": "koma_action_on_accent", "value": "#FF102D25" },
     { "name": "koma_accent", "value": "#5CC8A8" },
-    { "name": "koma_segment_selected", "value": "#1FFFFFFF" },
+    { "name": "koma_segment_selected", "value": "#14FFFFFF" },
     { "name": "koma_membership_button_fill", "value": "#634A2B" },
     { "name": "koma_membership_button_text", "value": "#F5DEAF" },
     { "name": "koma_membership_ink", "value": "#E9BD80" },

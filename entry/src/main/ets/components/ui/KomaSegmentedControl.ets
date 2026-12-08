@@ -30,7 +30,7 @@ export struct KomaSegmentedControl {
           style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
           colorInvert: true,
           interactive: true,
-          lightEffect: { color: Color.White },
+          lightEffect: { color: $r('sys.color.interactive_click') },
         })
       }
     }
@@ -51,7 +51,8 @@ export struct KomaSegmentedControl {
     TabSegmentButtonV2({
       items: this.items(),
       selectedIndex: this.selectedIndex,
-      enableStateAnimation: true,
+      // The material already settles the drag. Use the system's default selection animation there.
+      enableStateAnimation: this.titleMaterial === undefined,
       itemFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemSelectedFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemFontWeight: FontWeight.Medium,

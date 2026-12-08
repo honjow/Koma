@@ -10,6 +10,11 @@ export class SourceBrowseState {
   @Trace autoHealthEnabled: boolean = DEFAULT_SOURCE_AUTO_HEALTH_ENABLED
   @Trace autoHealthIntervalMinutes: number = DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES
   @Trace rootSection: BrowseRootSection = 'libraries'
+  @Trace pendingRootSection?: BrowseRootSection = undefined
+
+  get displayedRootSection(): BrowseRootSection {
+    return this.pendingRootSection ?? this.rootSection
+  }
 }
 
 export function connectSourceBrowseState(): SourceBrowseState {

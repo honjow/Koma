@@ -46,7 +46,7 @@ struct BrowseCatalogTitleBottom {
         .clip(this.chrome.searchAnimating)
       } else {
         Row() {
-          KomaSegmentedControl({ labels: this.labels(), selectedIndex: this.state.rootSection === 'libraries' ? 0 : 1, immersiveTitle: true,
+          KomaSegmentedControl({ labels: this.labels(), selectedIndex: this.state.displayedRootSection === 'libraries' ? 0 : 1, immersiveTitle: true,
             select: (index: number): void => { this.select(index === 0 ? 'libraries' : 'sources') } })
         }
         .width('100%')

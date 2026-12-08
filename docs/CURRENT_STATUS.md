@@ -95,12 +95,15 @@
       "owner": "Koma 浏览页",
       "reportedDate": "2026-12-08",
       "reportedAtSource": "用户指出浏览分段跟随列表滚动，并用备忘录说明另需核对的分段外观和拖动效果。",
-      "updatedAt": "2026-12-08T10:59:00+08:00",
-      "status": "197 对照尺寸与深浅色，201 实拍有内容时的折射与拖动",
-      "result": "浏览分段与书源搜索共用 HDS 标题栏下方位置。197 同机对照旧包分段随列表滚走，移位包滚动前后坐标一致。核对了从私有书库打开书源搜索、找到 Komiic、关闭搜索和跨页签返回。按官方光感指南更新公共分段样式，浏览、书源管理和阅读设置在标题区使用原生材质。首个样式候选把 4 vp 内缩叠加在原生项目高度之外，使胶囊外框从 40 vp 增至 44 vp。尺寸修正包把内缩计入原外框。197 原包和尺寸修正包的外框尺寸均为浏览 1156 × 130 px、阅读设置 1130 × 130 px；滑块上下各留 13 px，阅读四项字形中心高度最大差为 0.5 px。录屏中触点高光和滑块随手指移动，松手后切换到私有书库及对应内容。点按通过书源管理的已安装和可安装、阅读设置的滤镜和常规。复看深色实拍时发现浏览的原生分段缓存了浅色滑块和强调色。公共控件随主题变化仅重建原生分段，保留外部选中状态。197 同签调试包复核深色板面 RGB 20、滑块从 RGB 18 修正为 RGB 49，外框与滑块尺寸跨主题一致。取色器网格和滑块来回切换通过，恢复原主题、浏览分段、10 秒超时和休眠已读回，租约已释放。",
+      "updatedAt": "2026-12-08T21:07:00+08:00",
+      "status": "201 对照复核松手直接落位与较浅的选中底色",
+      "result": "浏览分段与书源搜索共用 HDS 标题栏下方位置。197 同机对照旧包分段随列表滚走，移位包滚动前后坐标一致。核对了从私有书库打开书源搜索、找到 Komiic、关闭搜索和跨页签返回。按官方光感指南更新公共分段样式，浏览、书源管理和阅读设置在标题区使用原生材质。首个样式候选把 4 vp 内缩叠加在原生项目高度之外，使胶囊外框从 40 vp 增至 44 vp。尺寸修正包把内缩计入原外框。197 原包和尺寸修正包的外框尺寸均为浏览 1156 × 130 px、阅读设置 1130 × 130 px；滑块上下各留 13 px，阅读四项字形中心高度最大差为 0.5 px。录屏中触点高光和滑块随手指移动，松手后切换到私有书库及对应内容。点按通过书源管理的已安装和可安装、阅读设置的滤镜和常规。复看深色实拍时发现浏览的原生分段缓存了浅色滑块和强调色。公共控件随主题变化仅重建原生分段，保留外部选中状态。197 同签调试包复核深色板面 RGB 20、滑块从 RGB 18 修正为 RGB 49，外框与滑块尺寸跨主题一致。取色器网格和滑块来回切换通过，恢复原主题、浏览分段、10 秒超时和休眠已读回，租约已释放。201 后续复现拖出左缘松手后滑块反跳到右侧并越出外框，再回目标项。光感控件按官方示例使用原生落位动画，浏览在松手时先更新可见分段与对应内容，再将偏好按顺序保存。原包和修正包以相同手势左右拖动及拖出左边缘，修正包录屏中的滑块直接进入目标段，书源图标经过背板仍有折射。深色静止选中底的同位置像素中值由 47 降至 35，相邻外框取样均为 18。同时验证从私有书库开关书源搜索、书源管理拖到可安装，恢复原分段、10 秒超时和休眠后释租。",
       "remaining": "封面对比和 Komga 登录方式复用公共分段样式，未逐入口实机复测。",
       "relatedItems": ["SOURCE_CATALOG_NAME_SEARCH"],
       "evidence": [
+        ".hvigor/outputs/segment-release-settle-20261208/device201__LMR-AL00-portrait-1276x2848-20261208-130550-1ed067fa/result.json",
+        ".hvigor/outputs/segment-release-settle-20261208/device201__LMR-AL00-portrait-1276x2848-20261208-130114-4c05291d/release-before-after-half-speed.gif",
+        ".hvigor/outputs/segment-release-settle-20261208/device201__LMR-AL00-portrait-1276x2848-20261208-130550-1ed067fa/candidate-content/candidate-content-20261208-130550-1ed067fa.mp4",
         ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/result.json",
         ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/browse-refraction/refraction-201-half-speed.gif",
         ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/manager-refraction/manager-refraction-20261208-025708-da2b4073.mp4",
@@ -16986,6 +16989,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "segmented-controls-release-settle-201-20261208",
+      "at": "2026-12-08T21:07:00+08:00",
+      "itemId": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "kind": "verification",
+      "title": "201 对比拖动松手的跳变与修正后的落位",
+      "detail": "旧候选在拖到另一段松手时选中块短暂回旧项并越出外框。恢复光感示例的原生落位动画并即时更新可见分段，偏好继续按请求顺序落盘。201 同机对照左右拖动与拖出左缘松手，修正包落在目标段。书源卡片滚至背后仍能看到折射，深色的选中底色与外框差异变小。",
+      "evidence": ".hvigor/outputs/segment-release-settle-20261208/device201__LMR-AL00-portrait-1276x2848-20261208-130114-4c05291d/release-before-after-half-speed.gif"
+    },
     {
       "id": "library-privacy-unlock-shield-verified-197-20261208",
       "at": "2026-12-08T21:03:00+08:00",
