@@ -532,6 +532,7 @@ export class ReaderRdbStorage {
     writeUserRecords(this.store, (): void => { readerPositions.remove(this.store, [comicId]) })
   }
 
+  /** @throws 阅读活动事务失败时向用户操作提交路径传播。 */
   saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = []): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)

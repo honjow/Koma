@@ -2068,6 +2068,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return true
   }
 
+  /** @throws 阅读活动读取或事务失败时交由用户操作路径回滚并报告。 */
   private saveDatabaseActivity(database: ReaderRdbStorage, reading: ReaderSessionDocumentSnapshot,
     actions: SyncReadingSignal[], removedHistory?: ComicId[]): void {
     this.prepareSyncOutbox()
