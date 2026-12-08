@@ -1106,6 +1106,7 @@ async function runReaderSourceImageOperation(entry: SourceRuntimeRegistryEntry, 
     : executeReaderSourceImageRequestOperation(hostRequest, wasmBytes, httpContextJson, priority))
 }
 
+/** @throws 必需图片请求或正文数据提取失败时向图片流程传播。 */
 async function resolveSourceRuntimeImageRequest(
   sourceRuntimeId: string,
   uri: string,
@@ -1354,7 +1355,8 @@ async function restoreSourceProcessorResponse(bytes: ArrayBuffer, descriptor: So
   return (await SourceRequiredImageDecodeService.decodeBytes(bytes, hint, entry)).bytes
 }
 
-/** A deliberate health sample must use the live reader request, even when this page is cached. */
+/** A deliberate health sample must use the live reader request, even when this page is cached.
+ * @throws 图片请求或解码失败时向健康检查传播。 */
 export async function checkSourceReaderImage(entry: SourceRuntimeRegistryEntry, page: Page,
   mangaUrl: string | undefined, current: () => boolean, guardId: string): Promise<void> {
   const descriptor = await resolveSourceRuntimeImageRequest(entry.sourceId, page.uri, page.id,

@@ -408,6 +408,7 @@ export class SourceHealthCheck {
       { mangaId: item.id, mangaUrl, chapterId: chapter.id, environment, checkedAt: Date.now() }
   }
 
+  /** @throws 页面或图片检查失败时向健康检查汇总流程传播。 */
   private async checkReading(entry: SourceRuntimeRegistryEntry, environment: string, current: () => boolean,
     guardId: string): Promise<SourceHealthResult | undefined> {
     const sample = this.sample
