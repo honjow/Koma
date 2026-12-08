@@ -38,7 +38,7 @@ import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from 
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { komaDialogMaterial, komaMenuOptions, komaToastOptions } from "../theme/KomaPopupOptions"
+import { komaDialogMaterial, komaMenuOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { firstReaderChapter, readerChapterPickerChapters } from '../model/ReaderChapterSequence'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
@@ -3882,7 +3882,7 @@ struct Index {
       RouterHelper.ensureMigrationRouteChrome(param)
       this.appPathStack.pushPath({ name: RouteName.MANGA_MIGRATION, param })
     } catch (_) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('migration_preferences_load_failed') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('migration_preferences_load_failed') }))
     } finally { this.migrationOpening = false }
   }
 

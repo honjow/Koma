@@ -1,4 +1,4 @@
-import { komaDialogMaterial, komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaDialogMaterial, komaSheetOptions, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { appSourceFilterPreferencesStore, SourceSearchPreset } from '../sourceRuntime/SourceFilterPreferencesStore'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
@@ -30,7 +30,7 @@ export struct SourceSearchPresetSheetHost {
   private pendingPreset: SourceSearchPreset | undefined
 
   private presetToast(key: string): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s(key) }))
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: s(key) }))
   }
 
   @Monitor('requestSeq')

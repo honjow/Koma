@@ -1,7 +1,7 @@
 import { READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
-import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
@@ -88,7 +88,7 @@ export struct ReaderImageSettingsContent {
 
   private selectModel(model: string): void {
     if (!ReaderSuperResolutionModelService.canUseInReader(model)) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t('membership_pro_required') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: t('membership_pro_required') }))
       return
     }
     const next: ReaderPreferences = normalizeReaderPreferences(this.preferences)

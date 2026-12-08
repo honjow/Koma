@@ -1,5 +1,5 @@
 import { AppStrings } from '../i18n/AppStrings'
-import { komaSheetOptions, komaToastOptions } from "../theme/KomaPopupOptions"
+import { komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { sourceHasAuthentication } from '../sourceRuntime/SourceAuthenticationService'
 import { SourceSettingDescriptor, SourceSettingsRecord, appSourceSettingsStore,
@@ -97,7 +97,7 @@ export struct SourceSettingsSheetHost {
     } catch (_error) {
       if (!this.mounted || !this.active || epoch !== this.epoch) return
       if (schemaReady) {
-        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_pkg_reason_settings_read_failed') }))
+        komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('source_pkg_reason_settings_read_failed') }))
       } else {
         this.onAvailabilityChanged(false)
       }

@@ -1,4 +1,4 @@
-import { komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { webview } from '@kit.ArkWeb'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { hasNewSourceClearance, sourceChallengeWebUserAgent, sourceClearanceCookieState } from '../sourceRuntime/SourceWebChallengeGate'
@@ -152,7 +152,7 @@ export struct SourceWebSessionSheet {
       this.controllerReady = false
       this.loading = false
       DiagnosticLogger.warn('source_web_session', 'identity_setup_failed', 'stage=set_user_agent')
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_web_session_failed') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('source_web_session_failed') }))
       return
     }
     if (this.autoRetryOnClearance && this.clearanceBaseline === undefined) {
@@ -551,7 +551,7 @@ export struct SourceWebSessionSheet {
       this.onCompleted(status)
     } catch (_error) {
       if (this.isCurrent(epoch, sourceId, sessionId)) {
-        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_web_session_failed') }))
+        komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('source_web_session_failed') }))
       }
     } finally {
       if (this.active && this.epoch === epoch) this.completing = false

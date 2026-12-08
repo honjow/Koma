@@ -3,7 +3,7 @@ import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions } from "../theme/KomaPopupOptions"
+import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { SourceSettingsSheetHost } from '../components/SourceSettingsSheetHost'
 import { MangaWebRouteParam } from '../common/RouterHelper'
 import { SourceWebSessionSheet, sourceWebSessionSheetOptions } from '../components/SourceWebSessionSheet'
@@ -253,7 +253,7 @@ export struct SourceBrowsePage {
   private verifySource(): void {
     const source = this.currentSource()
     if (!openSourceWebSession(source.sourceId, source.displayName, () => { this.chrome.markRefreshNeeded() })) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('source_web_not_allowed') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: s('source_web_not_allowed') }))
     }
   }
 
@@ -463,7 +463,7 @@ export struct SourceBrowsePage {
 
   private async loadFilterData(): Promise<void> {
     const error = await this.viewModel.fetchSourceFilterData()
-    if (this.filtersShown && error.length > 0) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: error }))
+    if (this.filtersShown && error.length > 0) komaShowToast(this.getUIContext(), komaToastOptions({ message: error }))
   }
 
   private closeFilters(): void {

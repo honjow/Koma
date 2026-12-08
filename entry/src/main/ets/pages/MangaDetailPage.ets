@@ -20,7 +20,7 @@ import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
 import { mihonPlaceholder } from '../model/MihonImportPlanning'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, TrackerSearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
@@ -1069,7 +1069,7 @@ export struct MangaDetailPage {
       })
     } catch (_error) {
       dismissed()
-      if (this.chrome.visible) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('manga_detail_share_failed') }))
+      if (this.chrome.visible) komaShowToast(this.getUIContext(), komaToastOptions({ message: s('manga_detail_share_failed') }))
     }
   }
 

@@ -5,7 +5,7 @@ import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaDialogMaterial, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { ReadingDirection } from '../model/ComicModels'
 import { readerControlDirection, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
@@ -233,7 +233,7 @@ export struct DeviceSyncOverviewPage {
     } catch (error) {
       this.state.selected = current.slice()
       DiagnosticLogger.exception('device-sync', 'save-selection-failed', error as Error)
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t('device_sync_scope_save_failed') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: t('device_sync_scope_save_failed') }))
     }
   }
 

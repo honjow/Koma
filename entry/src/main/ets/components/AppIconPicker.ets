@@ -1,7 +1,7 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { APP_ICON_OPTIONS, AppIconOption, AppIconSettings, AppIconState, connectAppIconState } from '../model/AppIconSettings'
-import { komaModalCardSurface, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaModalCardSurface, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaVipBadge } from './ui/ConciseListRow'
 
@@ -94,8 +94,7 @@ export struct AppIconPicker {
     } catch (error) {
       const key = (error as Error).message === 'membership_pro_required'
         ? 'membership_pro_required' : 'settings_app_icon_switch_failed'
-      this.getUIContext().getPromptAction()
-        .showToast(komaToastOptions({ message: AppStrings.get(key) }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get(key) }))
     }
   }
 

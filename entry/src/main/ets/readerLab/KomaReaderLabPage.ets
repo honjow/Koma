@@ -16,7 +16,7 @@ import { util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
-import { komaSheetOptions, komaToastOptions, komaDialogMaterial, komaReaderMenuTextColor } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
 import { Binding, ColorMetrics, FrameCallback, LengthMetrics } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -1189,7 +1189,7 @@ export struct KomaReaderLabPage {
   }
 
   private preferenceWriteFailed(): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({
+    komaShowToast(this.getUIContext(), komaToastOptions({
       message: AppStrings.get('reader_book_settings_save_failed'),
     }))
   }
@@ -1272,7 +1272,7 @@ export struct KomaReaderLabPage {
     const page = frame?.asset.page
     if (page === null || page === undefined || snapshot.unit === null || !snapshot.unit.key.equals(page.unit) ||
       snapshot.policy.layout !== 'single' || snapshot.policy.automaticPaging || readerPolicyRotatesPage(snapshot.policy, page)) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('reader_manual_crop_unavailable') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_manual_crop_unavailable') }))
       return
     }
     this.manualCropDirty = false
@@ -1546,7 +1546,7 @@ export struct KomaReaderLabPage {
 
   private admitTranslationAction(): boolean {
     if (this.membership.hasProAccess()) return true
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('membership_pro_required') }))
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('membership_pro_required') }))
     return false
   }
 
@@ -1611,7 +1611,7 @@ export struct KomaReaderLabPage {
       return
     }
     if (!this.translationSettings.configured()) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('reader_comic_translation_provider_unavailable') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_comic_translation_provider_unavailable') }))
       return
     }
     if (id === 'translate_auto') {
@@ -1746,7 +1746,7 @@ export struct KomaReaderLabPage {
           { usage: 'physicalFeedback' }).catch((): void => {})
       }
     } catch (_error) {}
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({
+    komaShowToast(this.getUIContext(), komaToastOptions({
       message: AppStrings.get(enabled ? 'reader_session_enhancement_enabled' : 'reader_session_enhancement_disabled'),
     }))
   }

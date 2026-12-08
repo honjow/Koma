@@ -1,7 +1,7 @@
 import { ReaderCancellation, ReaderImageCropBounds } from '@reader-kit/core'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
@@ -195,7 +195,7 @@ export struct KomaReaderCropEditor {
     this.recordPage(preview.pageKey, null)
     this.readDraft(preview)
     if (this.dirty) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('reader_manual_crop_chapter_staged') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_manual_crop_chapter_staged') }))
     }
   }
 

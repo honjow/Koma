@@ -6,7 +6,7 @@ import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSec
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { AppIconOption } from '../model/AppIconSettings'
-import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaDialogMaterial, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipAccount, MembershipService } from './MembershipService'
 import { membershipStatusText } from './MembershipStatusText'
@@ -326,7 +326,7 @@ export struct MembershipAccountContent {
 
   private async manageSubscription(): Promise<void> {
     if (!await this.service.manage(this.context())) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({
+      komaShowToast(this.getUIContext(), komaToastOptions({
         message: AppStrings.get('membership_service_failed'),
       }))
     }

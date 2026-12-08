@@ -1,7 +1,7 @@
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
-import { komaSheetOptions, komaToastOptions } from "../theme/KomaPopupOptions"
+import { komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { common } from '@kit.AbilityKit'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSettingsSheetHost } from '../components/SourceSettingsSheetHost'
@@ -210,7 +210,7 @@ export struct SourceSearchPage {
   private verifySource(): void {
     const source = this.currentSource()
     if (!openSourceWebSession(source.sourceId, source.displayName, () => { this.chrome.markRefreshNeeded() })) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('source_web_not_allowed') }))
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: s('source_web_not_allowed') }))
     }
   }
 
@@ -316,7 +316,7 @@ export struct SourceSearchPage {
 
   private async loadFilterData(): Promise<void> {
     const error = await this.viewModel.fetchSourceFilterData()
-    if (this.filtersShown && error.length > 0) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: error }))
+    if (this.filtersShown && error.length > 0) komaShowToast(this.getUIContext(), komaToastOptions({ message: error }))
   }
 
   private closeFilters(): void {

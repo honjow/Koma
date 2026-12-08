@@ -1,6 +1,7 @@
-import { promptAction, uiAppearance, uiMaterial } from '@kit.ArkUI'
+import { promptAction, UIContext, uiAppearance, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { ThemeConstants } from './ThemeConstants'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 // Match NextE's native popup materials. Callers continue owning geometry,
 // dismissal, keyboard avoidance and every action; this layer only supplies material.
@@ -53,6 +54,15 @@ export function komaSheetOptions(options: KomaSheetOptions): SheetOptions {
 export function komaToastOptions(options: promptAction.ShowToastOptions): promptAction.ShowToastOptions {
   if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
   return options
+}
+
+/** A failed system prompt must not turn an already handled operation into another failure. */
+export function komaShowToast(context: UIContext, options: promptAction.ShowToastOptions): void {
+  try {
+    context.getPromptAction().showToast(options)
+  } catch (_error) {
+    DiagnosticLogger.warn('ui', 'toast_failed', 'reason=unavailable')
+  }
 }
 
 // Alert, selection and custom-content dialogs keep their native API/shape.

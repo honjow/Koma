@@ -1,4 +1,4 @@
-import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger, DiagnosticOperation } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
@@ -149,7 +149,7 @@ export struct MangaWebPage {
       })
     } catch (_error) {
       dismissed()
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({
+      komaShowToast(this.getUIContext(), komaToastOptions({
         message: AppStrings.get('manga_detail_share_failed'),
       }))
     }
@@ -162,7 +162,7 @@ export struct MangaWebPage {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       await context.startAbility({ action: 'ohos.want.action.viewData', uri: url })
     } catch (_error) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({
+      komaShowToast(this.getUIContext(), komaToastOptions({
         message: AppStrings.get('manga_detail_open_browser_failed'),
       }))
     }

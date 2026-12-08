@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { AdvancedDialogV2Button, CustomContentDialogV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
@@ -178,7 +178,7 @@ export struct MangaMigrationPage {
   }
 
   private showSaveFailure(): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('migration_save_failed') }))
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: s('migration_save_failed') }))
   }
 
   private saveMatchOptions(): void {

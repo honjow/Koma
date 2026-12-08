@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ReaderWebtoonSlider } from './ReaderWebtoonSlider'
 import {
   WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
@@ -367,7 +367,7 @@ export struct ReaderSettingsContent {
   }
 
   private showSmartKeyMembershipPrompt(): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('membership_pro_required') }))
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: s('membership_pro_required') }))
   }
 
   private isHorizontalDirectionApplicable(): boolean {
