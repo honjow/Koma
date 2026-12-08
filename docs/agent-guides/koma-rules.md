@@ -67,6 +67,7 @@
 - 超分模型安装完成后，提示显示失败不能被当作下载失败；保留已安装状态、模型选择和原有通知。实现见 `ReaderSuperResolutionModelsContent`。
 - 翻译模型安装和 Codex 授权成功后，提示显示失败不能被当作操作失败，也不能阻断来源与账号刷新。实现见 `KomaTranslationSettingsContent` 和 `KomaTranslationSourcesContent`。
 - 翻译缓存已清除后，统计读取或提示失败不能误报清除失败；清除本身失败仍使用原有失败提示。实现见 `KomaTranslationCacheRow`。
+- 诊断日志已复制或保存后，提示显示失败不能记录或提示为导出失败。实现见 `DiagnosticsSettingsContent`。
 - 阅读器跨章时，章节加载、标题和失败提示的显示错误不能阻断切章、留下忙碌状态或中断已显示页面的进度和阅读统计记录；原有提示与章节切换行为不变。实现见 `KomaReaderLabPage.openChapterTarget` 和 `onObservedPosition`。
 - 追踪设置、书架筛选、更新与备份偏好和远程服务配置的多字段提交失败后，各字段的回滚独立尝试；远程服务还须恢复安全凭据。仅全部恢复成功时再次刷盘，避免主动提交新旧混合状态。任一字段、凭据或回滚刷盘失败时明确报告恢复失败，不能把未恢复的状态称为成功。具体实现见 `TrackerPreferencesStore.commit`、`LibraryFilterStore.commitWrites`、`LibraryUpdatePreferencesStore.save`、`BackupService.writeBackupPreferenceValues` 和 `RemoteServerStore.commitStoredState`。
 - 全局长期配置、当前会话操作和公共处理能力分别归已有 owner；菜单、设置搜索、路由与能力可用性同步接通。不得摆放无法使用的入口，或让无配置、未选择、加载及失败状态消失在正常状态之外。

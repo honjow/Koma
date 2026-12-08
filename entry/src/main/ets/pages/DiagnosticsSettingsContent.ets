@@ -39,7 +39,12 @@ export struct DiagnosticsSettingsContent {
   }
 
   private toast(key: string): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(key) }))
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(key) }))
+    } catch (_error) {
+      // Reporting must not reclassify a completed file save or copy as a failure.
+      DiagnosticLogger.warn('diagnostics', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private saveSettings(enabled: boolean, minLevel: string): void {

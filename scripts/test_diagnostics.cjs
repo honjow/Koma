@@ -138,11 +138,11 @@ test('real export and ordinary save use log files while retaining legacy cache b
     .replace('export struct DiagnosticsSettingsContent','export class DiagnosticsSettingsContent')
   const tree=ts.createSourceFile('diagnostics-page',source,ts.ScriptTarget.Latest,true)
   const owner=tree.statements.find(n=>ts.isClassDeclaration(n)&&n.name?.text==='DiagnosticsSettingsContent')
-  const method=owner.members.find(n=>ts.isMethodDeclaration(n)&&n.name.getText(tree)==='saveCurrent')
-  const code=ts.transpileModule('class Content {'+method.getText(tree)+'} exports.Content=Content',{
+  const methods=['toast','saveCurrent'].map(name=>owner.members.find(n=>ts.isMethodDeclaration(n)&&n.name.getText(tree)===name).getText(tree))
+  const code=ts.transpileModule('class Content {'+methods.join('\n')+'} exports.Content=Content',{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
   for(const label of ['日志 (.log)','Log (.log)']) {
-    const exports={},descriptions=[];let savedUri=''
+    const exports={},descriptions=[],events=[],toasts=[];let savedUri=''
     const picker={DocumentSaveOptions:class {},DocumentViewPicker:class {
       async save(options) {
         // SDK suffix resolution only; native selector rendering is verified on device.
@@ -151,13 +151,15 @@ test('real export and ordinary save use log files while retaining legacy cache b
         return [savedUri]
       }
     }}
-    new Function('exports','picker','fileIo','AppStrings','DiagnosticsFileExport','DiagnosticLogger',code)(
+    new Function('exports','picker','fileIo','AppStrings','DiagnosticsFileExport','DiagnosticLogger','komaToastOptions',code)(
       exports,picker,r.load('@kit.CoreFileKit').fileIo,{get:key=>key==='diagnostics_file_choice'?label:key},
-      exporter,r.load('DiagnosticLogger').DiagnosticLogger)
-    const page=new exports.Content();page.busy=false;page.context=()=>context;page.toast=()=>{};page.refresh=()=>{}
+      exporter,{info(_c,event){events.push(event)},warn(_c,event){if(event==='file_save_failed')events.push(event)}}, value=>value)
+    const page=new exports.Content();page.busy=false;page.context=()=>context;page.refresh=()=>{}
+    page.getUIContext=()=>({getPromptAction:()=>({showToast(options){toasts.push(options.message);throw Error('toast unavailable')}})})
     await page.saveCurrent()
     assert.match(savedUri,/\.log$/);assert.equal(r.files.get(savedUri),text)
     assert.deepEqual(descriptions,[label]);assert.equal(page.busy,false)
+    assert.deepEqual(events,['file_saved']);assert.deepEqual(toasts,['diagnostics_saved'])
   }
   const cached=[...r.files.keys()].filter(name=>name.startsWith('/sandbox/cache/diagnostics_exports/'))
   assert.equal(cached.length,3)
