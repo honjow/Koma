@@ -54,7 +54,8 @@ export interface SourceChapterListResult {
   excludedChapterIds?: string[]
 }
 
-/** Existing detail pagination/settings flow, shared without writing Library or history. */
+/** Existing detail pagination/settings flow, shared without writing Library or history.
+ * @throws 书源请求或章节响应解析失败时向调用流程传播。 */
 export async function resolveSourceChapterList(
   entry: SourceRuntimeRegistryEntry,
   mangaId: string,
@@ -66,12 +67,14 @@ export async function resolveSourceChapterList(
   return fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, operationGuardId)
 }
 
+/** @throws 书源请求或章节响应解析失败时向健康检查传播。 */
 export async function sampleSourceChapterList(entry: SourceRuntimeRegistryEntry, mangaId: string, mangaUrl: string | undefined,
   isCurrent: () => boolean, chapterContext: Record<string, Object> | undefined, guardId: string): Promise<MangaChapterItem[]> {
   return (await fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, guardId, true)).chapters
 }
 
-/** Exact-ID recovery never exposes its partial response as a full catalog. */
+/** Exact-ID recovery never exposes its partial response as a full catalog.
+ * @throws 书源请求或章节响应解析失败时向续读流程传播。 */
 export async function resolveSourceChapterForResume(
   entry: SourceRuntimeRegistryEntry,
   mangaId: string,
@@ -84,6 +87,7 @@ export async function resolveSourceChapterForResume(
   return sourceChapterForRetainedIdentity(entry.websitePolicy?.chapterIdentity, mangaId, chapterId, result.chapters)
 }
 
+/** @throws 请求、工作线程或章节响应处理失败时向调用方传播。 */
 async function fetchSourceChapterList(
   entry: SourceRuntimeRegistryEntry,
   mangaId: string,

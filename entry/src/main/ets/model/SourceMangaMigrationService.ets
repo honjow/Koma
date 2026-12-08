@@ -48,6 +48,7 @@ function preparedMigrationFromSnapshot(
   return { manga, detail, chapters: snapshot.chapters, comic, entry, settingsRevision }
 }
 
+/** @throws 作品详情或章节准备失败时向迁移流程传播。 */
 export async function prepareMangaMigration(
   registry: SourceRuntimeRegistry, manga: SourceManga, isCurrent: () => boolean,
 ): Promise<PreparedMangaMigration> {

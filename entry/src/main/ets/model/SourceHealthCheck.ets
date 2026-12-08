@@ -387,6 +387,7 @@ export class SourceHealthCheck {
     this.catalog = this.result('no_sample', environment)
   }
 
+  /** @throws 作品或章节检查失败时向健康检查汇总流程传播。 */
   private async sampleTitle(entry: SourceRuntimeRegistryEntry, item: SourceManga, environment: string,
     current: () => boolean, guardId: string): Promise<SourceHealthSample | undefined> {
     this.catalogStep = 'detail'

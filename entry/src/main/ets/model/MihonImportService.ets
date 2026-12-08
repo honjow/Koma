@@ -123,6 +123,7 @@ export class MihonImportService {
     }
   }
 
+  /** @throws 作品详情或章节准备失败时交由导入匹配流程处理。 */
   private async matchOriginalAddress(record: MihonImportWork, entry: SourceRuntimeRegistryEntry,
     shelf: Comic[], current: () => boolean): Promise<MihonMatch | undefined> {
     const identity = entry.mihonImport

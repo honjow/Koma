@@ -431,6 +431,7 @@ export class SourceChapterPageHydrator {
     this.onLibraryChanged = onLibraryChanged
   }
 
+  /** @throws 章节请求或作品保存失败时向续读流程传播。 */
   async ensureChapterDescriptor(
     comicId: string,
     chapterId: string,
@@ -501,7 +502,8 @@ export class SourceChapterPageHydrator {
   }
 
   /** Upgrade legacy sequence metadata beside the displayed chapter. No page,
-   * progress, chapter deletion or visible catalog reordering is performed. */
+   * progress, chapter deletion or visible catalog reordering is performed.
+   * @throws 章节请求或保存失败时向阅读流程传播。 */
   async resolveChapterSequence(comicId: string, chapterId: string,
     isCurrent: () => boolean, operationGuardId?: string, onCatalogAvailable?: () => void): Promise<string[] | undefined> {
     const comic = this.libraryStore.getComic(comicId)

@@ -896,6 +896,7 @@ export class LibraryUpdateService {
     }
   }
 
+  /** @throws 章节请求失败或目录不完整时向更新流程传播。 */
   private async fetchSourceRuntimeChapters(entry: SourceRuntimeRegistryEntry, mangaId: string, mangaUrl: string,
     isCurrent: () => boolean, chapterContext?: Record<string, Object>): Promise<MangaChapterItem[]> {
     const catalog = await resolveSourceChapterList(entry, mangaId, mangaUrl, isCurrent, chapterContext)
