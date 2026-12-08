@@ -483,6 +483,7 @@ export struct MangaDetailPage {
   private chapterPosition?: DetailChapterPosition = undefined
   private chapterToRestore?: DetailChapterPosition = undefined
   private chapterRestoreStarted: boolean = false
+  private chapterMeasureFailed: boolean = false
   private detailReflowGeneration: number = 0
 
   // Reserve both panes' usable widths before splitting. Window or device
@@ -4664,6 +4665,22 @@ export struct MangaDetailPage {
     if (inChapterPane === this.usesDetailPanes) this.readMotion.willScroll(source)
   }
 
+  // During a pane switch the native list may temporarily have no measurable
+  // row. Keep the last valid chapter position until measurement recovers.
+  private measureChapterRect(scroller: ListScroller, group: number, index: number): RectResult | undefined {
+    try {
+      const rect = scroller.getItemRectInGroup(group, index)
+      this.chapterMeasureFailed = false
+      return rect
+    } catch (_error) {
+      if (!this.chapterMeasureFailed) {
+        DiagnosticLogger.warn('manga_detail_page', 'chapter_measure_failed', 'reason=unavailable')
+        this.chapterMeasureFailed = true
+      }
+      return undefined
+    }
+  }
+
   private onChapterScroll(inChapterPane: boolean): void {
     if (inChapterPane !== this.usesDetailPanes || !this.chapterScrolling || this.chapterToRestore !== undefined) return
     const index = this.visibleChapterIndex
@@ -4673,7 +4690,8 @@ export struct MangaDetailPage {
       this.chapterPosition = undefined
       return
     }
-    const rect = scroller.getItemRectInGroup(this.chapterGroupIndex(inChapterPane), index)
+    const rect = this.measureChapterRect(scroller, this.chapterGroupIndex(inChapterPane), index)
+    if (rect === undefined) return
     this.chapterPosition = rect.height > 0 ? { chapterId: chapter.id, y: rect.y, height: rect.height } : undefined
   }
 
@@ -4692,10 +4710,10 @@ export struct MangaDetailPage {
     const align = (frame: number): void => {
       if (generation !== this.detailReflowGeneration) return
       const y = Math.min(position.y, Math.max(0, this.detailViewportHeight - position.height))
-      const rect = scroller.getItemRectInGroup(group, index)
-      if (rect.height > 0) {
+      const rect = this.measureChapterRect(scroller, group, index)
+      if (rect !== undefined && rect.height > 0) {
         if (Math.abs(rect.y - y) >= DETAIL_POSITION_TOLERANCE) scroller.scrollBy(0, rect.y - y)
-      } else if (frame === 1) {
+      } else if (rect !== undefined && frame === 1) {
         scroller.scrollToItemInGroup(group, index, false, ScrollAlign.START)
       }
       // A new leading information row and the new title-bar inset can move
@@ -4704,7 +4722,8 @@ export struct MangaDetailPage {
         this.getUIContext().postFrameCallback(new DetailBodyAfterFrame((): void => { align(frame + 1) }))
       } else {
         this.chapterToRestore = undefined
-        this.chapterPosition = rect.height > 0 ? { chapterId: position.chapterId, y, height: rect.height } : position
+        this.chapterPosition = rect !== undefined && rect.height > 0 ?
+          { chapterId: position.chapterId, y, height: rect.height } : position
       }
     }
     align(1)
