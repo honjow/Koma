@@ -1277,11 +1277,13 @@ export class OfflineDownloadQueueStore {
     return normalizePreferences(this.loadDocument(false).preferences)
   }
 
+  /** @throws 恢复期间或队列偏好持久化失败时向调用者传播。 */
   savePreferences(preferences: OfflineDownloadQueuePreferences): OfflineDownloadQueuePreferences {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     return this.persistPreferences(preferences)
   }
 
+  /** @throws 恢复未开始或队列偏好写入失败时向恢复流程传播。 */
   savePreferencesForBackupRestore(preferences: OfflineDownloadQueuePreferences): OfflineDownloadQueuePreferences {
     if (!BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_not_active')
     return this.persistPreferences(preferences)
@@ -1305,12 +1307,14 @@ export class OfflineDownloadQueueStore {
     return normalized
   }
 
+  /** @throws 队列偏好读取或保存失败时向设置入口传播。 */
   setSourceConcurrencyLimit(limit: number): OfflineDownloadQueuePreferences {
     const preferences = this.loadPreferences()
     preferences.foregroundConcurrencyLimit = normalizeDownloadSourceConcurrency(limit)
     return this.savePreferences(preferences)
   }
 
+  /** @throws 队列偏好保存失败时不发出暂停请求。 */
   pauseAllQueuedWork(): OfflineDownloadQueuePreferences {
     const preferences = this.loadPreferences()
     preferences.isPaused = true
@@ -1319,12 +1323,14 @@ export class OfflineDownloadQueueStore {
     return committed
   }
 
+  /** @throws 队列偏好读取或保存失败时向下载管理入口传播。 */
   resumeAllQueuedWork(): OfflineDownloadQueuePreferences {
     const preferences = this.loadPreferences()
     preferences.isPaused = false
     return this.savePreferences(preferences)
   }
 
+  /** @throws 队列偏好读取或保存失败时向设置入口传播。 */
   setWifiOnly(wifiOnly: boolean): OfflineDownloadQueuePreferences {
     const preferences = this.loadPreferences()
     preferences.wifiOnly = wifiOnly

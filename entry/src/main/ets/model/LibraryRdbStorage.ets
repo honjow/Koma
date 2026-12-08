@@ -679,6 +679,7 @@ export class LibraryRdbStorage {
     return readShelfCategoryAliases(this.store)
   }
 
+  /** @throws 分类身份迁移事务失败时向启动流程报告，保留旧数据。 */
   migrateCategoryIds(): void {
     let changed = false
     writeUserRecords(this.store, (): void => {
