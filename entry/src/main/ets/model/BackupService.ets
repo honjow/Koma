@@ -1640,6 +1640,7 @@ export class BackupService {
     return await taskpool.execute(task, taskpool.Priority.LOW) as ArrayBuffer | string
   }
 
+  /** @throws 备份读取、加密或保存失败时向页面传播；取消选择则返回 undefined。 */
   async exportLocalCopyToPicker(fileName: string, passphrase?: string, observe?: BackupExportObserver): Promise<string | undefined> {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)

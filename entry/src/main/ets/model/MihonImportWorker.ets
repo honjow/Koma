@@ -116,7 +116,8 @@ export function finishMihonAutomationRestoreTask(filesDir: string): void {
 }
 
 /** Only the prepared documents and their display data cross back to ArkUI.
- * The UI owner commits affected RDB rows atomically before publishing them. */
+ * The UI owner commits affected RDB rows atomically before publishing them.
+ * @throws 准备或数据库关闭失败时向导入流程传播，不提交不完整结果。 */
 @Concurrent
 export async function prepareMihonTransactionTask(context: common.UIAbilityContext,
   request: MihonTransactionRequest): Promise<MihonPreparedTransaction> {
