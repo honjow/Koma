@@ -8,11 +8,13 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 // Both declarative bindings and KomaMenuController consume these defaults;
 // imperative openMenu is not a separate visual contract.
 function popupMaterial(isSheet: boolean = false): SystemUiMaterial | undefined {
-  if (!komaUsesImmersivePopupMaterial()) return undefined
   // Enum arguments are evaluated before a helper's guard. Keep every access
-  // to the API-26 namespace here so API-23 startup retains its original surface.
-  const style = isSheet ? uiMaterial.ImmersiveStyle.ULTRA_THICK : uiMaterial.ImmersiveStyle.THICK
-  return new uiMaterial.ImmersiveMaterial({ style: style })
+  // to the API-26 namespace inside the direct guard so API-23 startup retains its original surface.
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    const style = isSheet ? uiMaterial.ImmersiveStyle.ULTRA_THICK : uiMaterial.ImmersiveStyle.THICK
+    return new uiMaterial.ImmersiveMaterial({ style: style })
+  }
+  return undefined
 }
 
 function komaUsesImmersivePopupMaterial(): boolean {
