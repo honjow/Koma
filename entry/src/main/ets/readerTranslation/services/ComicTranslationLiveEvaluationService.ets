@@ -232,6 +232,7 @@ export class ComicTranslationLiveEvaluationService {
     return report
   }
 
+  /** @throws 评测清单读取或校验失败时交由评测流程记录。 */
   private static async loadManifest(
     context: common.UIAbilityContext,
   ): Promise<RawLiveEvaluationManifest> {
