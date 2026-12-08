@@ -458,6 +458,7 @@ class HuaweiCloudSync {
   }
 
   /** @throws 同步或删除跟踪失败时交由同步状态报告并按既有策略重试。 */
+  /** @throws 同步准备或执行失败时交由同步状态报告。 */
   private async round(context: common.UIAbilityContext, storage: DeviceSyncStorage, generation: number): Promise<void> {
     const guard = (): void => {
       if (this.generation !== generation || this.restoring || !this.view.enabled || !this.verificationContextMatches() ||

@@ -1437,7 +1437,8 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   /** Capture portable positions before ArkData starts overwriting the shared
-   * table. Chapter rows of unrelated, device-only works stay on demand. */
+   * table. Chapter rows of unrelated, device-only works stay on demand.
+   * @throws 章节或阅读状态读取失败时中止云同步准备，不以空快照替代。 */
   prepareCloudChapterStates(): void {
     // The native transfer updates the shared rows in place. Take the local
     // comparison snapshot before that happens, including unread cached positions.
