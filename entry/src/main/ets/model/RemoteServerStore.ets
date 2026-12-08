@@ -1104,10 +1104,13 @@ export class RemoteServerStore {
           restoreFailed = true
         }
       }
-      try {
-        await store.flush()
-      } catch (restoreError) {
-        restoreFailed = true
+      // Do not persist a mixture when either credentials or preferences could not be restored.
+      if (!restoreFailed) {
+        try {
+          await store.flush()
+        } catch (restoreError) {
+          restoreFailed = true
+        }
       }
       if (restoreFailed) {
         DiagnosticLogger.error('remote_server_store', 'state_restore_failed', `[RemoteServerStore] step=state_restore_failed provider=${kind}`)

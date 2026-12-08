@@ -512,11 +512,18 @@ export class LibraryUpdatePreferencesStore {
       await store.flush()
     } catch (error) {
       // The existing Coordinator queue keeps the full commit and recovery together.
-      try {
-        for (const key of keys) {
+      let restoreFailed = false
+      for (const key of keys) {
+        try {
           if (previous.has(key)) await store.put(key, previous.get(key)!)
           else await store.delete(key)
+        } catch (_restoreError) {
+          restoreFailed = true
         }
+      }
+      // Never publish a partially restored set after a field fails.
+      if (restoreFailed) throw new Error('library_update_preferences_restore_failed')
+      try {
         await store.flush()
       } catch (_restoreError) {
         throw new Error('library_update_preferences_restore_failed')
