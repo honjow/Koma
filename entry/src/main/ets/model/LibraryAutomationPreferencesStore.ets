@@ -65,6 +65,7 @@ export class LibraryAutomationPreferencesStore {
     return cachedAutomationPolicyLoad
   }
 
+  /** @throws 自动化偏好读取或解析失败时向加载调用方传播。 */
   private async readPolicy(): Promise<LibraryAutomationPreferences> {
     const store = await preferences.getPreferences(this.context, LIBRARY_AUTOMATION_STORE_NAME)
     const payload = await store.get(LIBRARY_AUTOMATION_POLICY_KEY, '') as string

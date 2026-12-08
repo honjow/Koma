@@ -126,6 +126,7 @@ export async function publishOfflineDownloadSummary(context: common.UIAbilityCon
   }
 }
 
+/** @throws 创建跳转代理失败时交由通知或后台任务调用方处理。 */
 export async function createOfflineDownloadWantAgent(): Promise<WantAgent> {
   const parameters: Record<string, Object> = {}
   parameters[KOMA_LAUNCH_ROUTE_PARAM] = KOMA_LAUNCH_ROUTE_DOWNLOADS
