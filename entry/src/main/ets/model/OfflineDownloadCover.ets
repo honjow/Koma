@@ -115,7 +115,8 @@ export function persistDownloadCover(context: common.UIAbilityContext, workDir: 
   return saving
 }
 
-/** Old downloads can show a local page offline before the actual cover has been saved. */
+/** Old downloads can show a local page offline before the actual cover has been saved.
+ * @throws 封面查找或读取任务失败时向封面请求传播。 */
 export async function resolveDownloadCover(context: common.UIAbilityContext, comicId: string,
   request: DownloadCoverSource): Promise<string> {
   const storage = komaContentStorageBase(context)

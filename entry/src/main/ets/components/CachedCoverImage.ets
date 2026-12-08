@@ -177,7 +177,8 @@ export function cachedCoverFailureKey(
   return sourceCoverHeaders === undefined ? routedKey : `${routedKey}::${JSON.stringify(sourceCoverHeaders)}`
 }
 
-/** Resolve the same full-resolution artwork for storage and display. */
+/** Resolve the same full-resolution artwork for storage and display.
+ * @throws 本地或远程封面解析失败时向显示或增强请求传播。 */
 export async function resolveComicCoverArtwork(
   context: common.UIAbilityContext,
   uri: string,
@@ -450,6 +451,7 @@ export struct CachedCoverImage {
       this.sourceCoverHeaders)}::${this.downloadedComicId}::${Math.max(1, Math.round(this.decodeMaxEdge))}`
   }
 
+  /** @throws 封面解析失败时交由解码流程处理。 */
   private async resolveImageUri(
     uri: string,
     sourceRuntimeId: string,
