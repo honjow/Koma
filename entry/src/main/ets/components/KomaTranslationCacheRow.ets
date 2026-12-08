@@ -1,6 +1,7 @@
 import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ComicTranslationRuntimeService } from '../readerTranslation/services/ComicTranslationRuntimeService'
 import { CacheStat } from '../readerTranslation/services/CacheStat'
 import { ConciseListRow } from './ui/ConciseListRow'
@@ -24,12 +25,21 @@ export struct KomaTranslationCacheRow {
     return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
+  private showErrorToast(key: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(key) }))
+    } catch (_error) {
+      // Reporting a failed refresh must not reclassify an already completed clear.
+      DiagnosticLogger.warn('comic-translation', 'cache_toast_failed', 'reason=unavailable')
+    }
+  }
+
   private async refresh(): Promise<void> {
     try {
       const value = await ComicTranslationRuntimeService.statGeneratedCache(this.context())
       if (this.active) this.stat = value
     } catch (_error) {
-      if (this.active) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('cache_stat_failed') }))
+      if (this.active) this.showErrorToast('cache_stat_failed')
     }
   }
 
@@ -53,7 +63,7 @@ export struct KomaTranslationCacheRow {
       await ComicTranslationRuntimeService.clearGeneratedCache(this.context())
       await this.refresh()
     } catch (_error) {
-      if (this.active) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('cache_clear_failed') }))
+      if (this.active) this.showErrorToast('cache_clear_failed')
     } finally {
       if (this.active) this.clearing = false
     }

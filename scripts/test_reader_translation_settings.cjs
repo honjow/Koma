@@ -18,6 +18,33 @@ function moduleFrom(relative, imports, globals = {}) {
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 
+test('a cache statistics toast failure does not turn a successful cache clear into a failed clear', async () => {
+  const input = fs.readFileSync(path.join(base, 'components/KomaTranslationCacheRow.ets'), 'utf8')
+    .replace('export struct KomaTranslationCacheRow', 'export class KomaTranslationCacheRow')
+  const tree = ts.createSourceFile('cache.ts', input, ts.ScriptTarget.Latest, true)
+  const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'KomaTranslationCacheRow')
+  const methods = ['showErrorToast', 'refresh', 'clear'].map(name => owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
+  const code = ts.transpileModule(`export class Subject { ${methods} }`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}, prompts = []; let clears = 0, failClear = false
+  new Function('exports', 'ComicTranslationRuntimeService', 'AppStrings', 'komaToastOptions', 'DiagnosticLogger', code)(
+    exports, { clearGeneratedCache: async () => { clears++; if (failClear) throw Error('clear failed') },
+      statGeneratedCache: async () => { throw Error('stat failed') } },
+    { get: key => key }, options => options, { warn() {} })
+  const subject = new exports.Subject()
+  Object.assign(subject, { active: true, clearing: false, context: () => ({}),
+    getUIContext: () => ({ getPromptAction: () => ({ showToast(options) { prompts.push(options.message); throw Error('toast unavailable') } }) }) })
+  await assert.doesNotReject(subject.clear())
+  assert.equal(clears, 1)
+  assert.deepEqual(prompts, ['cache_stat_failed'])
+  assert.equal(subject.clearing, false)
+  prompts.length = 0; failClear = true
+  await assert.doesNotReject(subject.clear())
+  assert.deepEqual(prompts, ['cache_clear_failed'])
+  assert.equal(subject.clearing, false)
+})
+
 test('successful translation model install is not reported as a download failure when toast fails', async () => {
   const input = fs.readFileSync(path.join(base, 'components/KomaTranslationSettingsContent.ets'), 'utf8')
     .replace('export struct KomaTranslationSettingsContent', 'export class KomaTranslationSettingsContent')
