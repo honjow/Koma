@@ -1339,6 +1339,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     }
   }
 
+  /** @throws 阅读统计查询失败时交由书架加载流程处理。 */
   async prepareShelfReadingFactsAsync(comics: Comic[], isCurrent: () => boolean): Promise<boolean> {
     const database = this.adapter.activityDatabase?.()
     if (database === undefined) return false
@@ -1351,6 +1352,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return true
   }
 
+  /** @throws 阅读位置查询失败时交由书架加载流程处理。 */
   async prepareShelfPositions(comicIds: ComicId[], isCurrent: () => boolean): Promise<void> {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.positionsComplete) return

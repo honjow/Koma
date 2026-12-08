@@ -866,6 +866,7 @@ export struct LibraryPage {
     return operation
   }
 
+  /** @throws 书架数据或阅读状态加载失败时交由分类页加载流程处理。 */
   private async readModernPane(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
     const group = this.libraryStore.listSmartCategories()
       .find((category: LibrarySmartCategory): boolean => category.id === pane.id)
