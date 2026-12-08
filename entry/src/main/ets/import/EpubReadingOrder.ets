@@ -56,6 +56,7 @@ export function epubPackagePath(containerXml: string | undefined): string {
   return resolveEpubEntry('', rootfile?._attributes?.['full-path'] ?? '')
 }
 
+/** @throws EPUB 包文件读取或解析失败时向阅读顺序或封面查找流程传播。 */
 export function readEpubPackage(root: string, includeReadingOrder: boolean): EpubPublication {
   const container = `${root}/${EPUB_CONTAINER_PATH}`
   const packagePath = epubPackagePath(fs.accessSync(container) ? fs.readTextSync(container) : undefined)

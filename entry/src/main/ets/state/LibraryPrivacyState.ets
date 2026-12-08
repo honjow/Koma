@@ -255,6 +255,7 @@ export class LibraryPrivacyState {
     }
   }
 
+  /** @throws 系统认证无法启动时向验证流程传播，由其返回不可用。 */
   private startAuthentication(types: userAuth.UserAuthType[], level: userAuth.AuthTrustLevel, separatePin: boolean): Promise<number> {
     const widget: userAuth.WidgetParam = { title: AppStrings.get('library_privacy_auth_title') }
     if (separatePin) widget.navigationButtonText = AppStrings.get('library_privacy_use_device_password')
