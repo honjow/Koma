@@ -697,7 +697,7 @@ test('catalog search state belongs to each page and cancel restores its query', 
 })
 test('catalog search animates closed/open state and ignores obsolete completion callbacks', () => {
   const page = subject('pages/Index.ets', 'Index', ['setCatalogSearch'], globals)
-  const title = subject('components/BrowseCatalogTitleBottom.ets', 'BrowseCatalogTitleBottom',
+  const title = subject('components/SourceCatalogSearchTitleSlot.ets', 'SourceCatalogSearchTitleSlot',
     ['aboutToAppear', 'updateSearchPresentation'], { SEARCH_HANDOFF_DURATION_MS: 200 })
   const animations = []
   let clears = 0

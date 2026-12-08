@@ -6,6 +6,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 import { KomaSearchField } from './KomaSearchField'
+import { SourceCatalogSearchTitleSlot } from './SourceCatalogSearchTitleSlot'
 
 export const SOURCE_MANAGER_SECTIONS_HEIGHT: number = 64
 
@@ -36,24 +37,24 @@ struct SourceCatalogSections {
     return AppStrings.get(this.recovery ? 'image_plugins_title' : 'source_pkg_tab_plugins')
   }
 
+  @Builder
+  private searchField(shouldFocus: () => boolean) {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      KomaSearchField({ value: this.chrome.search.query, placeholder: AppStrings.get('source_catalog_search_placeholder'),
+        autoFocus: shouldFocus(), useSystemMaterial: true,
+        change: (value: string): void => { this.chrome.search.updateQuery(value) },
+        submit: (value: string): void => { this.chrome.search.submitQuery(value) } })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .height(SOURCE_MANAGER_SECTIONS_HEIGHT)
+    .alignItems(VerticalAlign.Center)
+    .padding({ top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS,
+      left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+  }
 
-  build() {
-    // The cached ComponentContent keeps this V2 owner mounted; observe the
-    // search state here so the fixed slot actually switches when it changes.
-    if (this.chrome.searchExpanded) {
-      Row({ space: ThemeConstants.SPACE_SM }) {
-        KomaSearchField({ value: this.chrome.search.query, placeholder: AppStrings.get('source_catalog_search_placeholder'),
-          autoFocus: true, useSystemMaterial: true,
-          change: (value: string): void => { this.chrome.search.updateQuery(value) },
-          submit: (value: string): void => { this.chrome.search.submitQuery(value) } })
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .height(SOURCE_MANAGER_SECTIONS_HEIGHT)
-      .alignItems(VerticalAlign.Center)
-      .padding({ top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS,
-        left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
-    } else {
+  @Builder
+  private segmentControl() {
     Stack({ alignContent: Alignment.Center }) {
       KomaSegmentedControl({
         immersiveTitle: true,
@@ -81,7 +82,15 @@ struct SourceCatalogSections {
     .width('100%')
     .height(SOURCE_MANAGER_SECTIONS_HEIGHT)
     .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, bottom: ThemeConstants.SPACE_SM })
-    }
+  }
+
+  build() {
+    SourceCatalogSearchTitleSlot({
+      chrome: this.chrome,
+      slotHeight: SOURCE_MANAGER_SECTIONS_HEIGHT,
+      segments: (): void => { this.segmentControl() },
+      search: (shouldFocus: () => boolean): void => { this.searchField(shouldFocus) },
+    })
   }
 }
 
