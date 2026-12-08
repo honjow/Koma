@@ -89,12 +89,14 @@ export class DefaultMangaTranslatorUiSidecarSessionProvider implements
   private readonly configurationRevision: number
   constructor(configurationRevision: number = -1) { this.configurationRevision = configurationRevision }
 
+  /** @throws 配置变更或会话获取失败时向译图流程传播。 */
   acquire(request: MangaTranslatorUiSessionRequest): Promise<string> {
     KomaTranslationSettings.assertRevision(this.configurationRevision)
     return MangaTranslatorUiSidecarSessionService.acquire(request,
       new DefaultMangaTranslatorUiSidecarSessionTransport(this.configurationRevision))
   }
 
+  /** @throws 会话身份计算失败时向译图流程传播。 */
   invalidate(request: MangaTranslatorUiSessionRequest, rejectedToken: string): void {
     MangaTranslatorUiSidecarSessionService.invalidate(request, rejectedToken)
   }
@@ -105,6 +107,7 @@ export class MangaTranslatorUiSidecarSessionService {
   private static sessions: Map<string, MangaTranslatorUiSessionCacheEntry> = new Map()
   private static inFlight: Map<string, Promise<string>> = new Map()
 
+  /** @throws 会话身份计算或登录失败时向译图或连接检查传播。 */
   static async acquire(
     request: MangaTranslatorUiSessionRequest,
     transport: MangaTranslatorUiSidecarSessionTransport =
@@ -145,6 +148,7 @@ export class MangaTranslatorUiSidecarSessionService {
     }
   }
 
+  /** @throws 会话身份计算失败时向译图流程传播。 */
   static invalidate(request: MangaTranslatorUiSessionRequest, rejectedToken: string): void {
     if (!request.hasAccount()) {
       return
@@ -233,10 +237,12 @@ export class MangaTranslatorUiSidecarSessionService {
     }
   }
 
+  /** @throws 身份摘要失败时不复用或失效未知会话。 */
   private static cacheKey(request: MangaTranslatorUiSessionRequest): string {
     return request.baseUrl + ':' + MangaTranslatorUiSidecarSessionService.digest(request.username)
   }
 
+  /** @throws 凭据摘要失败时不复用未知会话。 */
   private static credentialHash(request: MangaTranslatorUiSessionRequest): string {
     return MangaTranslatorUiSidecarSessionService.digest(request.username + '\n' + request.password)
   }
