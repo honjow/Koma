@@ -68,6 +68,7 @@ export class LocalRecord {
     return value === null ? undefined : typeof value === 'number' ? value : this.row.getDouble(index)
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   boolean(index: number): boolean | undefined {
     const value = this.integer(index)
     return value === undefined ? undefined : value !== 0

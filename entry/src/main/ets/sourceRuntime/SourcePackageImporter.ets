@@ -353,6 +353,7 @@ async function removeDirectoryIfPresent(path: string): Promise<void> {
   }
 }
 
+/** @throws 摘要计算失败时向包校验流程传播。 */
 function sha256Hex(bytes: Uint8Array): string {
   return computeSourcePackageSha256(bytes)
 }
@@ -869,6 +870,7 @@ export function validateNormalizedManifest(manifest: LocalSourcePackageManifest)
   return undefined
 }
 
+/** @throws 摘要计算失败时不能将包视为校验成功。 */
 export function validateImportedWasmBytes(manifest: LocalSourcePackageManifest, importedWasmBytes: Uint8Array): boolean {
   return importedWasmDigestMatches(manifest, importedWasmBytes, sha256Hex(importedWasmBytes)) &&
     validSourceImageProcessor(manifest, importedWasmBytes)
@@ -907,6 +909,7 @@ export async function validateImportedWasmBytesAsync(
     validSourceImageProcessor(manifest, importedWasmBytes)
 }
 
+/** @throws 摘要计算失败时交由恢复流程拒绝该包。 */
 export function validateRestoredSourcePackage(
   manifest: LocalSourcePackageManifest,
   wasmBytes: Uint8Array,
