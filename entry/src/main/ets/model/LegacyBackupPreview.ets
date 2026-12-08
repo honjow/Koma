@@ -45,7 +45,8 @@ function invalidBackup(): Error {
 }
 
 /** Validate the JSON through EOF while retaining only the fields used for listing and retention.
- * The payload values are deliberately unusable for restore. Full restore reads the original file. */
+ * The payload values are deliberately unusable for restore. Full restore reads the original file.
+ * @throws 打开、读取、解析或关闭失败时向预览调用方传播。 */
 export async function readLegacyBackupPreviewJson(path: string): Promise<string> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {

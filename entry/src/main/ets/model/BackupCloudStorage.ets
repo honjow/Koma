@@ -49,6 +49,7 @@ export async function listCloudBackups(context: common.Context): Promise<BackupC
   return records
 }
 
+/** @throws 云目录准备或副本发布失败时向备份流程传播；保留策略清理失败仅记录。 */
 export async function publishCloudBackup(context: common.Context, localPath: string, exportedAt: number,
   encrypted: boolean, keepCount: number, canPublish: () => boolean): Promise<void> {
   if (!canPublish()) return
