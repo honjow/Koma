@@ -7,6 +7,7 @@ export interface SourceBodyHop { status: number; headers: Object; bodyRef: Sourc
 /** Spool each received chunk, rather than accumulate a complete Base64 envelope.
  * The synchronous source import returns a readable reference after the transfer;
  * it does not promise concurrent reads while the import is still blocked.
+ * @throws 创建引用、传输、写入或监听清理失败时交由请求流程处理。
  */
 export async function requestSourceBodyStream(request: http.HttpRequest, target: string,
   options: http.HttpRequestOptions, scope: SourcePrivateSessionScope, current: () => boolean,

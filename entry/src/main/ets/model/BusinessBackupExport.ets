@@ -8,6 +8,7 @@ import { LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION, PersistedComic, PersistedLibr
 import { ReaderSessionDocument, ReaderSessionDocumentSnapshot, READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION,
   readReaderBackupDocument } from './ReaderSessionStore'
 
+/** @throws 书库读取失败时终止导出，不能把读取失败当作空书库。 */
 export function exportLibraryBackup(filesDir: string): string | undefined {
   const document = readLibraryBackupDocument(filesDir)
   return document === undefined ? undefined : JSON.stringify(document)
