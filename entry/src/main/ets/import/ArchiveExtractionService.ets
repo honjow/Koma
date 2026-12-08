@@ -127,6 +127,7 @@ async function removeDirectoryIfPresent(path: string): Promise<void> {
   }
 }
 
+/** @throws 嵌套压缩包复制或文件关闭失败时向导入流程传播。 */
 async function copyNestedArchive(source: string, destination: string): Promise<void> {
   let input: fs.File | undefined = undefined
   let output: fs.File | undefined = undefined
@@ -135,8 +136,10 @@ async function copyNestedArchive(source: string, destination: string): Promise<v
     output = await fs.open(destination, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
     await fs.copyFile(input.fd, output.fd, 0)
   } finally {
-    if (input !== undefined) await fs.close(input)
-    if (output !== undefined) await fs.close(output)
+    // The destination descriptor still needs closing when the input close fails.
+    try { if (input !== undefined) await fs.close(input) } finally {
+      if (output !== undefined) await fs.close(output)
+    }
   }
 }
 
@@ -169,6 +172,7 @@ export function createExtractedPagePath(extractionDir: string, entryPath: string
 }
 
 export class ArchiveExtractionService {
+  /** @throws 压缩包无效、导入取消或解包失败时向调用者传播；PDF 封面失败沿用现有回退。 */
   async extractArchive(request: ArchiveExtractionRequest): Promise<ArchiveExtractionResult> {
     if (!isSupportedArchivePath(request.archivePath)) {
       throw new Error(`Unsupported archive path: ${request.archivePath}`)
@@ -356,6 +360,7 @@ export class ArchiveExtractionService {
     }
   }
 
+  /** @throws 列举或检查嵌套压缩包失败时向调用者传播。 */
   async listNestedArchives(extractionDir: string): Promise<string[]> {
     const listed = await fs.listFile(extractionDir, { recursion: true, listNum: 0 })
     const candidates = listed.map(normalizeListedEntryPath)
@@ -368,6 +373,7 @@ export class ArchiveExtractionService {
     return files
   }
 
+  /** @throws 列举或检查图片文件失败时向调用者传播。 */
   async listImageEntries(extractionDir: string): Promise<ArchiveEntryCandidate[]> {
     const listFileOptions: ListFileOptions = {
       recursion: true,

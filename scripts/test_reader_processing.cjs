@@ -167,6 +167,26 @@ test('automatic prescaling caps the source width and shares the full-size cache 
   }
 })
 
+test('cached enhancement releases both image sources when the first release fails', async () => {
+  const released = []
+  const service = superResolutionSubject({
+    '../state/ReaderModeState': { ReaderSuperResolutionModel: { NONE: 'none', SYSTEM_CORE_VISION: 'system' } },
+    '@kit.ImageKit': { image: { createImageSource: path => ({ getImageInfo: async () => ({ size: { width: 8, height: 8 } }),
+      release: async () => { released.push(path); if (path === '/source') throw Error('source release failed') } }) } },
+    './ReaderSuperResolutionModelRegistry': { ReaderSuperResolutionModelRegistry: { find: () => ({}) } },
+    './ReaderSuperResolutionModelService': { ReaderSuperResolutionModelService: {
+      systemSuperResolutionSupported: () => true, canUseInReader: () => true,
+    } },
+    './ReaderImageFileIdentity': { readerImageFileSha256: async () => 'hash' },
+    './ReaderProcessingDiagnostics': { readerProcessingOwnerHash: () => '' },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, warn() {} } },
+  })
+  Object.assign(service, { fileStat: () => ({ size: 123 }), fileSize: () => 42, outputPath: () => '/cached',
+    releaseOwner() {}, touch() {}, displayUri: value => value, readBackendMetadata: () => '' })
+  await assert.rejects(service.process({}, '/source', 'page', 'system', 'auto', 2000), /source release failed/)
+  assert.deepEqual(released, ['/source', '/cached'])
+})
+
 test('a work can enhance with the global switch off and invalid recipes never reach cache/native work', async () => {
   const readMode={superResolutionEnabled:false,superResolutionModel:'global',superResolutionBackend:'cpu',superResolutionMaxHeight:4000}
   let release,started,current=true,activeModel='photo',cacheReads=0,proAccess=true

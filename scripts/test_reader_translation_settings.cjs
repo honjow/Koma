@@ -320,6 +320,31 @@ test('model no-progress failure destroys transport and removes only its incomple
   onRequest(200)
 })
 
+test('model download removes its temporary file and reports a close failure', async () => {
+  for (const [status, closeFailure] of [[200, new Error('close failed')], [503, new Error('close failed')], [200, undefined]]) {
+    const removed = []
+    let onData
+    const download = moduleFrom('model/ReaderModelAssetDownload.ets', {
+      '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET' }, createHttp() { return {
+        on(name, fn) { if (name === 'dataReceive') onData = fn },
+        requestInStream() { onData(new Uint8Array(8).buffer); return Promise.resolve(status) },
+        destroy() {},
+      } } } },
+      '@kit.CoreFileKit': { fileIo: { OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 }, openSync() { return { fd: 10 } },
+        writeSync(_fd, bytes) { return bytes.byteLength }, closeSync() { throw closeFailure },
+        unlinkSync(file) { removed.push(file) },
+      } },
+    })
+    let rejected = false
+    try {
+      await download.ReaderModelAssetDownload.download('https://models.example/asset', '/owned/asset.part',
+        () => {}, 15000, 60000, '*/*', 1, 2700000)
+    } catch (error) { rejected = true; assert.equal(error, closeFailure) }
+    assert.equal(rejected, true)
+    assert.deepEqual(removed, ['/owned/asset.part'])
+  }
+})
+
 test('changed configuration prevents text, Torii, sidecar and login transports from starting requests', async () => {
   let revision = 8, requests = 0
   const guard = { KomaTranslationSettings: { assertRevision(expected) {

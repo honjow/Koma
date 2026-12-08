@@ -9,6 +9,7 @@ import { SourceTextPage } from './SourceTextPageDescriptor'
  * templates' sizes, spacing and whole-comment cutoff; HarmonyOS owns glyph metrics.
  * Run before publishing the chapter page table, off the UI thread, not on page flip.
  */
+/** @throws 文本页绘制或编码失败时向任务调用者传播。 */
 @Concurrent
 export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<ArrayBuffer> {
   const notes: boolean = spec.template === 'webtoon-author-notes'
@@ -56,8 +57,9 @@ export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<
     size: { width, height }, pixelFormat: image.PixelMapFormat.RGBA_8888, editable: true,
     alphaType: image.AlphaType.OPAQUE,
   })
-  const packer = image.createImagePacker()
+  let packer: image.ImagePacker | undefined
   try {
+    packer = image.createImagePacker()
     const canvas = new drawing.Canvas(pixelMap)
     canvas.drawColor(255, 255, 255, 255)
     let y: number = padding
@@ -65,10 +67,10 @@ export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<
       layout.paint(canvas, x, y)
       y += Math.ceil(layout.getHeight()) + (notes ? 0 : (chapterComments ? 30 : padding))
     }
-    return await packer.packing(pixelMap, { format: 'image/png', quality: 100 })
+    return await packer.packToData(pixelMap, { format: 'image/png', quality: 100 })
   } finally {
-    await packer.release()
-    await pixelMap.release()
+    // Pixel ownership starts before packer creation and must survive its failure.
+    try { if (packer !== undefined) await packer.release() } finally { await pixelMap.release() }
   }
 }
 

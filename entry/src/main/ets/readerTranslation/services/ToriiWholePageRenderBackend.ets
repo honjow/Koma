@@ -98,6 +98,7 @@ export class ToriiWholePageConfig {
     }
   }
 
+  /** @throws 摘要计算失败时向调用者传播，不使用替代身份。 */
   private static sha256Text(value: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
@@ -513,6 +514,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     return output
   }
 
+  /** @throws 图片读取、大小或身份校验失败时向翻译流程传播。 */
   private static readSourceImage(source: ComicVisualPageSource): ToriiSourceImage {
     const stat: fileIo.Stat = fileIo.statSync(source.imageFilePath)
     if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_TORII_SOURCE_IMAGE_BYTES) {
@@ -736,19 +738,21 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       }
       throw new Error('Torii whole-page image cannot be normalized to PNG')
     } finally {
-      if (outputFile !== null) {
-        fileIo.closeSync(outputFile)
+      try {
+        if (outputFile !== null) fileIo.closeSync(outputFile)
+      } finally {
+        try {
+          if (packer !== undefined) await packer.release()
+        } finally {
+          try {
+            if (pixelMap !== undefined) await pixelMap.release()
+          } finally {
+            try { if (source !== undefined) await source.release() } finally {
+              ToriiWholePageRenderBackend.removeFile(temporaryPath)
+            }
+          }
+        }
       }
-      if (packer !== undefined) {
-        await packer.release()
-      }
-      if (pixelMap !== undefined) {
-        await pixelMap.release()
-      }
-      if (source !== undefined) {
-        await source.release()
-      }
-      ToriiWholePageRenderBackend.removeFile(temporaryPath)
     }
   }
 
@@ -847,16 +851,16 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     } catch (_error) {
       throw new Error('Torii whole-page PNG cannot be decoded')
     } finally {
-      if (pixelMap !== undefined) {
-        await pixelMap.release()
-      }
-      if (source !== undefined) {
-        await source.release()
+      try {
+        if (pixelMap !== undefined) await pixelMap.release()
+      } finally {
+        if (source !== undefined) await source.release()
       }
     }
     return dimensions
   }
 
+  /** @throws 渲染图片检查或发布失败时向翻译流程传播。 */
   private static persistRenderedPage(
     context: common.UIAbilityContext,
     identityKey: string,
@@ -890,6 +894,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       bytes.buffer as ArrayBuffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   }
 
+  /** @throws 图片读取不完整或关闭失败时向调用者传播。 */
   private static readExact(path: string, length: number): Uint8Array {
     const output: Uint8Array = new Uint8Array(length)
     let file: fileIo.File | null = null
@@ -913,6 +918,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     }
   }
 
+  /** @throws 图片写入不完整或关闭失败时向调用者传播。 */
   private static writeExact(path: string, bytes: Uint8Array): void {
     let file: fileIo.File | null = null
     let offset: number = 0
@@ -939,6 +945,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     }
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
@@ -1001,6 +1008,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
       (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0
   }
 
+  /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(bytes: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: bytes })

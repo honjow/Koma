@@ -67,7 +67,7 @@ test('non-GIF image path restores pixels, packs JPEG and propagates failures', a
         release:async()=>{released++} }), release:async()=>{released++} }),
     createPixelMap:async pixels=>{assert.deepEqual(Array.from({length:11},(_,y)=>new Uint8Array(pixels)[y*4]),expected);
       return {release:async()=>{released++}}},
-    createImagePacker:()=>({packing:async(_map,options)=>{assert.equal(options.format,'image/jpeg');assert.equal(options.quality,90);
+    createImagePacker:()=>({packToData:async(_map,options)=>{assert.equal(options.format,'image/jpeg');assert.equal(options.quality,90);
       return Uint8Array.from([1,2,3]).buffer},release:async()=>{released++}}) }
   const m=load(mock),hint={kind:'jm_stripes_v1',rows:4}
   for(const input of [[0x89,0x50,0x4e,0x47],[0xff,0xd8,0xff]]) {

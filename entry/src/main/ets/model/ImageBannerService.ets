@@ -25,6 +25,7 @@ function sourceBannerContentHash(path: string): string {
   }
 }
 
+/** @throws 图片读取、裁剪或编码失败时向任务调用者传播，由上层回退原图。 */
 @Concurrent
 async function sourceBannerProcessedBytes(path: string, plansJson: string, expectedHash: string): Promise<ArrayBuffer> {
   // Decode the same byte snapshot whose digest identifies the derivative. A
@@ -65,11 +66,13 @@ async function sourceBannerProcessedBytes(path: string, plansJson: string, expec
     const crop: SourceBannerCrop = { top, bottom }
     if (crop.top + crop.bottom === 0) return new ArrayBuffer(0)
     packer = image.createImagePacker()
-    return await packer.packing(pixels, { format: 'image/jpeg', quality: 90 })
+    return await packer.packToData(pixels, { format: 'image/jpeg', quality: 90 })
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (pixels !== undefined) await pixels.release()
-    await source.release()
+    try {
+      if (packer !== undefined) await packer.release()
+    } finally {
+      try { if (pixels !== undefined) await pixels.release() } finally { await source.release() }
+    }
   }
 }
 

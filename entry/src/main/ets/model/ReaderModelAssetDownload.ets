@@ -63,10 +63,23 @@ export class ReaderModelAssetDownload {
       } finally {
         if (stallTimer >= 0) clearTimeout(stallTimer)
         request.destroy()
-        if (file !== undefined) fileIo.closeSync(file)
+        let closeFailed: boolean = false
+        let closeError: Error = new Error('reader_model_file_close_failed')
+        if (file !== undefined) {
+          try {
+            fileIo.closeSync(file)
+          } catch (error) {
+            // A failed close cannot publish the part as a completed download.
+            // Still try to remove it before reporting the failure to the caller.
+            completed = false
+            closeFailed = true
+            closeError = error as Error
+          }
+        }
         if (!completed) {
           try { fileIo.unlinkSync(path) } catch (_error) {}
         }
+        if (closeFailed) throw closeError
       }
     }
     throw lastError

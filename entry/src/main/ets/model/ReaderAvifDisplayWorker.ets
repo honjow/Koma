@@ -20,8 +20,9 @@ export async function prepareReaderAvifTask(path: string, expectedHash: string):
   } catch (_error) {
     // ImageKit's advertised AVIF support depends on the device and profile.
   } finally {
-    if (pixelMap !== undefined) await pixelMap.release()
-    if (source !== undefined) await source.release()
+    try { if (pixelMap !== undefined) await pixelMap.release() } finally {
+      if (source !== undefined) await source.release()
+    }
   }
 
   const bytes = readSourceImageBytesTask(path)

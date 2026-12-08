@@ -517,11 +517,10 @@ export class ReaderSuperResolutionService {
           `message=${(error as Error).message} keyHash=${readerProcessingOwnerHash(sourceKey)}`,
         )
       } finally {
-        if (cachedSource !== undefined) {
-          await cachedSource.release()
-        }
-        if (cachedOutput !== undefined) {
-          await cachedOutput.release()
+        try {
+          if (cachedSource !== undefined) await cachedSource.release()
+        } finally {
+          if (cachedOutput !== undefined) await cachedOutput.release()
         }
       }
       return cachedResult

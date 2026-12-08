@@ -51,9 +51,14 @@ async function saveCoverFile(workDir: string, localImage: string): Promise<strin
     await fs.rename(temp, target)
     return target
   } finally {
-    await source?.release()
-    if (file !== undefined) await fs.close(file)
-    if (await exists(temp)) await fs.unlink(temp).catch(() => {})
+    // A failed image release must not retain the descriptor or temporary copy.
+    try {
+      await source?.release()
+    } finally {
+      try { if (file !== undefined) await fs.close(file) } finally {
+        if (await exists(temp)) await fs.unlink(temp).catch(() => {})
+      }
+    }
   }
 }
 

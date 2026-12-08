@@ -44,6 +44,7 @@ export function imagePluginPlans(snapshot: ImageRuleSnapshot, policy: BannerFilt
   return plans
 }
 
+/** @throws 图片插件处理或编码失败时向任务调用者传播，由上层回退原图。 */
 @Concurrent
 async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan[],
   expectedHash: string): Promise<ProcessedPluginBytes> {
@@ -107,16 +108,23 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
     output = await image.createPixelMap(pixels, { size: { width, height }, pixelFormat: image.PixelMapFormat.RGBA_8888,
       srcPixelFormat: image.PixelMapFormat.RGBA_8888, alphaType: image.AlphaType.UNPREMUL, editable: false })
     packer = image.createImagePacker()
-    const bytes = await packer.packing(output, { format: encoding.format, quality: encoding.quality })
+    const bytes = await packer.packToData(output, { format: encoding.format, quality: encoding.quality })
     hiTraceMeter.traceByValue('KomaImagePluginEncodeMs', uptime() - encodeStarted)
     return { bytes,
       extension: encoding.format === 'image/jpeg' ? 'jpg' : encoding.format === 'image/webp' ? 'webp' : 'png' }
   } finally {
     try {
-      if (packer !== undefined) await packer.release()
-      if (output !== undefined) await output.release()
-      if (decoded !== undefined) await decoded.release()
-      if (source !== undefined) await source.release()
+      try {
+        if (packer !== undefined) await packer.release()
+      } finally {
+        try {
+          if (output !== undefined) await output.release()
+        } finally {
+          try { if (decoded !== undefined) await decoded.release() } finally {
+            if (source !== undefined) await source.release()
+          }
+        }
+      }
     } finally { fs.closeSync(file) }
   }
 }

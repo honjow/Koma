@@ -6,6 +6,7 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { RemoteImageCacheStore } from './RemoteImageCacheStore'
 import { SourceTextOverlay, SourceTextOverlayBalloon } from './SourceTextOverlay'
 
+/** @throws 源图片读取、摘要或文件关闭失败时向任务调用者传播。 */
 @Concurrent
 function overlayHash(path: string): string {
   const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
@@ -21,6 +22,7 @@ function overlayHash(path: string): string {
   } finally { fileIo.closeSync(file) }
 }
 
+/** @throws 图片文字合成或编码失败时向任务调用者传播，不返回缺少文字的原图。 */
 @Concurrent
 async function overlayBytes(path: string, spec: SourceTextOverlay, expectedHash: string): Promise<ArrayBuffer> {
   const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
@@ -49,11 +51,14 @@ async function overlayBytes(path: string, spec: SourceTextOverlay, expectedHash:
       paragraph.paint(canvas, balloon.x, balloon.y)
     }
     packer = image.createImagePacker()
-    return await packer.packing(pixels, { format: 'image/jpeg', quality: 95 })
+    return await packer.packToData(pixels, { format: 'image/jpeg', quality: 95 })
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (pixels !== undefined) await pixels.release()
-    await source.release()
+    // A cleanup failure must not prevent releasing the remaining native owners.
+    try {
+      if (packer !== undefined) await packer.release()
+    } finally {
+      try { if (pixels !== undefined) await pixels.release() } finally { await source.release() }
+    }
   }
 }
 
@@ -75,6 +80,7 @@ export class SourceTextOverlayService {
     return pending
   }
 
+  /** @throws 文字合成或缓存写入失败时向调用者传播，不回退到缺字原图。 */
   private static async process(path: string, spec: SourceTextOverlay, store: RemoteImageCacheStore,
     identity: string): Promise<string> {
     const hash = await taskpool.execute<[string], string>(overlayHash, path)

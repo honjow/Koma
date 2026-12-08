@@ -936,17 +936,16 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
       ComicLocalVisualBackend.removeFile(partial)
       throw error as Error
     } finally {
-      if (outputFile !== null) {
-        fileIo.closeSync(outputFile)
-      }
-      if (packer !== undefined) {
-        await packer.release()
-      }
-      if (pixelMap !== undefined) {
-        await pixelMap.release()
-      }
-      if (source !== undefined) {
-        await source.release()
+      try {
+        if (outputFile !== null) fileIo.closeSync(outputFile)
+      } finally {
+        try {
+          if (packer !== undefined) await packer.release()
+        } finally {
+          try { if (pixelMap !== undefined) await pixelMap.release() } finally {
+            if (source !== undefined) await source.release()
+          }
+        }
       }
     }
   }
@@ -6500,6 +6499,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     return rect
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
@@ -6522,12 +6522,14 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     return ComicLocalVisualBackend.sha256(new util.TextEncoder().encodeInto(value))
   }
 
+  /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(bytes: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: bytes })
     return ComicLocalVisualBackend.toHex(md.digestSync().data)
   }
 
+  /** @throws 文件读取、摘要计算或关闭失败时向调用者传播。 */
   private static sha256File(path: string): string {
     const md = cryptoFramework.createMd('SHA256')
     let file: fileIo.File | null = null

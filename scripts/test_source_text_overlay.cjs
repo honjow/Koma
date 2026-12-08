@@ -65,7 +65,8 @@ try {
 async function workerTest() {
   const crypto = require('node:crypto')
   const events = []
-  let failDecode = false
+  let failDecode = false, failPackerRelease = false
+  const releases = []
   const graphics = { drawing: { Canvas: class { constructor() {} } }, text: {
     TextAlign: { CENTER: 2 }, BreakStrategy: { HIGH_QUALITY: 1 },
     FontCollection: { getGlobalInstance: () => ({}) },
@@ -77,9 +78,9 @@ async function workerTest() {
     },
   } }
   const image = { createImageSource: () => ({ async createPixelMap() {
-    if (failDecode) throw new Error('bad image'); return { async release() {} }
-  }, async release() {} }), createImagePacker: () => ({ async packing() { return Uint8Array.from([9,8,7]).buffer },
-    async release() {} }) , PixelMapFormat: { RGBA_8888: 3 } }
+    if (failDecode) throw new Error('bad image'); return { async release() { releases.push('pixels') } }
+  }, async release() { releases.push('source') } }), createImagePacker: () => ({ async packToData() { return Uint8Array.from([9,8,7]).buffer },
+    async release() { releases.push('packer'); if (failPackerRelease) throw new Error('packer release failed') } }) , PixelMapFormat: { RGBA_8888: 3 } }
   const cryptoFramework = { createMd: () => { const hash = crypto.createHash('sha256'); return {
     updateSync(value) { hash.update(Buffer.from(value.data)) }, digestSync() { return { data: hash.digest() } }
   } } }
@@ -104,6 +105,10 @@ async function workerTest() {
     events.length = 0
     assert.equal(await service.prepare(file,clone,store,'source'),'derived.jpg')
     assert.equal(events.length,0)
+    releases.length = 0; failPackerRelease = true
+    await assert.rejects(service.prepare(file,clone,store,'release-failure'),/packer release failed/)
+    assert.deepEqual(releases,['packer','pixels','source'])
+    failPackerRelease = false
     fs.writeFileSync(file,Buffer.from([4,5,6])); failDecode = true
     await assert.rejects(service.prepare(file,clone,store,'source'),/bad image/)
     console.log('worker control uses original content identity, cache and propagates render failure')

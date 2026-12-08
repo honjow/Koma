@@ -7,7 +7,8 @@ import { SOURCE_REQUIRED_IMAGE_INPUT_MAX_BYTES, SOURCE_REQUIRED_IMAGE_OUTPUT_MAX
 
 export interface SourceRequiredDecodedImage { bytes: ArrayBuffer; extension: string }
 
-/** Required processors produce a complete result. Keeping the wire image is an error. */
+/** Required processors produce a complete result. Keeping the wire image is an error.
+ * @throws 处理、编码或资源释放失败时向任务调用者传播。 */
 @Concurrent
 export async function sourceImageProcessorTask(original: ArrayBuffer, module: Uint8Array,
   byteConfig: string, pixelConfig: string): Promise<SourceRequiredDecodedImage> {
@@ -53,19 +54,25 @@ export async function sourceImageProcessorTask(original: ArrayBuffer, module: Ui
       pixelFormat: image.PixelMapFormat.RGBA_8888, srcPixelFormat: image.PixelMapFormat.RGBA_8888,
       alphaType: image.AlphaType.UNPREMUL, editable: false })
     packer = image.createImagePacker()
-    const packed = await packer.packing(output, { format: 'image/png', quality: 100 })
+    const packed = await packer.packToData(output, { format: 'image/png', quality: 100 })
     if (packed.byteLength === 0 || packed.byteLength > SOURCE_REQUIRED_IMAGE_OUTPUT_MAX_BYTES) {
       throw new Error('source_required_decode_output_size')
     }
     return { bytes: packed, extension: 'png' }
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (output !== undefined) await output.release()
-    if (decoded !== undefined) await decoded.release()
-    await source.release()
+    try {
+      if (packer !== undefined) await packer.release()
+    } finally {
+      try {
+        if (output !== undefined) await output.release()
+      } finally {
+        try { if (decoded !== undefined) await decoded.release() } finally { await source.release() }
+      }
+    }
   }
 }
 
+/** @throws 解压、图片还原或资源释放失败时向任务调用者传播。 */
 @Concurrent
 export async function requiredDecodeTask(original: ArrayBuffer, rows: number): Promise<SourceRequiredDecodedImage> {
   let bytes = original
@@ -100,11 +107,16 @@ export async function requiredDecodeTask(original: ArrayBuffer, rows: number): P
     output = await image.createPixelMap(restored, { size: { width, height }, pixelFormat: image.PixelMapFormat.RGBA_8888,
       srcPixelFormat: image.PixelMapFormat.RGBA_8888, alphaType: image.AlphaType.UNPREMUL, editable: false })
     packer = image.createImagePacker()
-    return { bytes: await packer.packing(output, { format: 'image/jpeg', quality: 90 }), extension: 'jpg' }
+    return { bytes: await packer.packToData(output, { format: 'image/jpeg', quality: 90 }), extension: 'jpg' }
   } finally {
-    if (packer !== undefined) await packer.release()
-    if (output !== undefined) await output.release()
-    if (decoded !== undefined) await decoded.release()
-    await source.release()
+    try {
+      if (packer !== undefined) await packer.release()
+    } finally {
+      try {
+        if (output !== undefined) await output.release()
+      } finally {
+        try { if (decoded !== undefined) await decoded.release() } finally { await source.release() }
+      }
+    }
   }
 }

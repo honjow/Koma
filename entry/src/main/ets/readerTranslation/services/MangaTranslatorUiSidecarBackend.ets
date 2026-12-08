@@ -534,6 +534,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     return output
   }
 
+  /** @throws 图片读取、大小或身份校验失败时向翻译流程传播。 */
   private static readSourceImage(source: ComicVisualPageSource): SidecarSourceImage {
     ComicVisualTranslationContract.validateSource(source)
     if (!fileIo.accessSync(source.imageFilePath)) {
@@ -614,11 +615,10 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     } catch (_error) {
       throw new Error('Manga translator UI rendered PNG cannot be decoded')
     } finally {
-      if (pixelMap !== undefined) {
-        await pixelMap.release()
-      }
-      if (source !== undefined) {
-        await source.release()
+      try {
+        if (pixelMap !== undefined) await pixelMap.release()
+      } finally {
+        if (source !== undefined) await source.release()
       }
     }
     return dimensions
@@ -690,6 +690,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     }
   }
 
+  /** @throws 图片读取不完整或关闭失败时向调用者传播。 */
   private static readExact(path: string, length: number): Uint8Array {
     const output: Uint8Array = new Uint8Array(length)
     let file: fileIo.File | null = null
@@ -713,6 +714,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     }
   }
 
+  /** @throws 渲染图片检查或发布失败时向翻译流程传播。 */
   private static persistRenderedPage(
     context: common.UIAbilityContext,
     identityKey: string,
@@ -743,6 +745,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     }
   }
 
+  /** @throws 图片写入不完整或关闭失败时向调用者传播。 */
   private static writeExact(path: string, bytes: Uint8Array): void {
     let file: fileIo.File | null = null
     let offset: number = 0
@@ -769,6 +772,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     }
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
@@ -787,6 +791,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     } catch (_error) {}
   }
 
+  /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(value: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: value })

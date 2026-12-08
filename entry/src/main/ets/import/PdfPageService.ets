@@ -33,6 +33,7 @@ function inspectPdfWorker(path: string): number {
   } finally { document.releaseDocument() }
 }
 
+/** @throws PDF 打开、页面绘制或编码失败时向任务调用者传播。 */
 @Concurrent
 async function renderPdfPageWorker(path: string, index: number): Promise<ArrayBuffer> {
   const document = new pdfService.PdfDocument()
@@ -54,7 +55,7 @@ async function renderPdfPageWorker(path: string, index: number): Promise<ArrayBu
     matrix.x = 0; matrix.y = 0; matrix.width = outputWidth; matrix.height = outputHeight; matrix.rotate = 0
     pixels = page.getAreaPixelMap(matrix, outputWidth, outputHeight, false, true)
     packer = image.createImagePacker()
-    return await packer.packing(pixels, { format: 'image/jpeg', quality: 95 })
+    return await packer.packToData(pixels, { format: 'image/jpeg', quality: 95 })
   } finally {
     // Folder import can render many covers in sequence. Release each native
     // owner even when parsing, encoding, or an earlier cleanup fails.

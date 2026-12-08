@@ -130,7 +130,7 @@ test('PDF rendering releases pixels, page and document even if the packer releas
       }
       releaseDocument() { releases.push('document') }
     } } },
-    '@kit.ImageKit': { image: { createImagePacker: () => ({ packing: async () => new ArrayBuffer(1), release: async () => {
+    '@kit.ImageKit': { image: { createImagePacker: () => ({ packToData: async () => new ArrayBuffer(1), release: async () => {
       releases.push('packer')
       if (failPackerRelease) throw Error('packer release failed')
     } }) } },

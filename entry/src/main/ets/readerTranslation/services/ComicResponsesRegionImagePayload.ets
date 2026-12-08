@@ -98,11 +98,10 @@ export class ComicResponsesRegionImagePayload {
       }
       return results
     } finally {
-      if (packer !== undefined) {
-        await packer.release()
-      }
-      if (source !== undefined) {
-        await source.release()
+      try {
+        if (packer !== undefined) await packer.release()
+      } finally {
+        if (source !== undefined) await source.release()
       }
     }
   }

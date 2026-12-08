@@ -422,7 +422,7 @@ test('native worker follows the adopted comment cutoff and minimum height withou
   }
   const image = { PixelMapFormat: { RGBA_8888: 1 }, AlphaType: { OPAQUE: 1 },
     createPixelMap: async (_buffer, options) => { bitmapSize = options.size; return { release: async () => released++ } },
-    createImagePacker: () => ({ packing: async () => new ArrayBuffer(1), release: async () => released++ }) }
+    createImagePacker: () => ({ packToData: async () => new ArrayBuffer(1), release: async () => released++ }) }
   const { renderSourceTextPageWorker } = load('model/SourceTextPageRenderer.ets', {
     '@kit.ImageKit': { image }, '@kit.ArkGraphics2D': { drawing: { Canvas: class { drawColor() {} } } },
     './SourceTextPageLayout': { sourceTextParagraph: paragraph },
@@ -450,6 +450,27 @@ test('native worker follows the adopted comment cutoff and minimum height withou
   assert.deepEqual(bitmapSize, { width: 1000, height: 120 })
   assert.deepEqual(painted.map(p => [p.value, p.x, p.y, p.notes]), [['heading', 50, 25, true], ['small', 50, 65, true]])
   assert.equal(released, 10)
+})
+
+test('text page releases its pixel map when the encoder cannot be created or released', async () => {
+  for (const fail of ['create', 'release']) {
+    const released = []
+    const image = { PixelMapFormat: { RGBA_8888: 1 }, AlphaType: { OPAQUE: 1 },
+      createPixelMap: async () => ({ release: async () => { released.push('pixels') } }),
+      createImagePacker: () => {
+        if (fail === 'create') throw Error('packer create failed')
+        return { packToData: async () => new ArrayBuffer(1), release: async () => {
+          released.push('packer'); throw Error('packer release failed')
+        } }
+      } }
+    const { renderSourceTextPageWorker } = load('model/SourceTextPageRenderer.ets', {
+      '@kit.ImageKit': { image }, '@kit.ArkGraphics2D': { drawing: { Canvas: class { drawColor() {} } } },
+      './SourceTextPageLayout': {},
+    })
+    await assert.rejects(renderSourceTextPageWorker({ template: 'dm5-chapter-comments', heading: '', paragraphs: [] }),
+      new RegExp(`packer ${fail} failed`))
+    assert.deepEqual(released, fail === 'create' ? ['pixels'] : ['packer', 'pixels'])
+  }
 })
 
 test('deferred text keeps the body available, retries only its page, and shares prepared files with export', async () => {
