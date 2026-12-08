@@ -4249,7 +4249,7 @@ export struct MangaDetailPage {
     // pixels than a thumbnail before applying the existing blur and gradient.
     const edge = Math.max(width / 0.68, height)
     if (!Number.isFinite(edge) || edge <= 0) return 320
-    return Math.max(320, Math.min(1600, Math.ceil(vp2px(edge) / 128) * 128))
+    return Math.max(320, Math.min(1600, Math.ceil(this.getUIContext().vp2px(edge) / 128) * 128))
   }
 
   private backdropFadeStart(): string {
