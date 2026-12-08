@@ -1117,6 +1117,7 @@ export class TrackerPreferencesStore {
     return this.write(() => this.saveAccountsCurrent(accounts))
   }
 
+  /** @throws 追踪配置读取或提交失败时向保存调用方传播。 */
   private async saveAccountsCurrent(accounts: TrackerAccount[]): Promise<TrackerPreferences> {
     const current = await this.loadCurrent()
     const next: TrackerPreferences = {
@@ -1217,6 +1218,7 @@ export class TrackerPreferencesStore {
     })
   }
 
+  /** @throws 映射暂存失败时向 Mihon 导入事务传播。 */
   async stageMihonCandidates(transaction: relationalStore.Transaction, mappings: ComicTrackerMapping[]): Promise<void> {
     if (mappings.length === 0) return
     await transaction.execute('INSERT OR IGNORE INTO typed_preference_collections (domain) VALUES (?)',
@@ -1250,6 +1252,7 @@ export class TrackerPreferencesStore {
     })
   }
 
+  /** @throws 追踪配置读取或映射保存失败时向保存调用方传播。 */
   private async saveComicMappingsCurrent(mappings: ComicTrackerMapping[]): Promise<TrackerPreferences> {
     const current = await this.loadCurrent()
     const next: TrackerPreferences = {
@@ -1343,6 +1346,7 @@ export class TrackerPreferencesStore {
     })
   }
 
+  /** @throws 追踪配置读取或映射保存失败时向更新调用方传播。 */
   private async updateComicMappingState(
     comicId: ComicId,
     providerId: TrackerProviderId,
@@ -1383,6 +1387,7 @@ export class TrackerPreferencesStore {
     return this.write(() => this.prepareReconnectCurrent(providerId))
   }
 
+  /** @throws 追踪配置读取或重连状态提交失败时向调用方传播。 */
   private async prepareReconnectCurrent(providerId: TrackerProviderId): Promise<TrackerPreferences> {
     const current = await this.loadCurrent()
     const store = await this.preferences()
@@ -1510,6 +1515,7 @@ export class TrackerPreferencesStore {
     }
   }
 
+  /** @throws 快照读取、提交或回滚失败时向设置保存调用方传播。 */
   private async commit(values: Map<string, preferences.ValueType>): Promise<void> {
     if (values.size === 0) return
     const store = await this.preferences()
