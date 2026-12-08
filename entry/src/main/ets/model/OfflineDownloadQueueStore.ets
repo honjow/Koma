@@ -987,7 +987,8 @@ export class OfflineDownloadQueueStore {
   }
 
   /** A portable backup contains task metadata. Verify local files before
-   * publishing offline availability, and leave the chapter files untouched. */
+   * publishing offline availability, and leave the chapter files untouched.
+   * @throws 队列解析或下载目录核对失败时向恢复流程传播。 */
   reconcileSnapshotText(payload: string): string | undefined {
     const document = parseQueueDocument(payload)
     if (!document.entries.some((entry: OfflineDownloadQueueEntry): boolean =>

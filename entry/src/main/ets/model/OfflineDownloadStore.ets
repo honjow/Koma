@@ -615,6 +615,7 @@ export class OfflineDownloadStore {
     return this.runtimeKeyValue
   }
 
+  /** @throws 下载目录索引扫描失败时向调用方传播。 */
   refreshDirectoryIndex(): void {
     // Manually copied chapters may change only an existing work directory.
     this.directoryIndex = loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir, true)

@@ -141,6 +141,7 @@ export {
   BACKUP_ENCRYPTION_STATE,
 } from './BackupPreviewAnalysis'
 
+/** @throws 恢复队列核对失败时向备份恢复任务传播。 */
 @Concurrent
 function reconcileRestoredDownloadQueue(filesDir: string, runtimeKey: string, payload: string): string | undefined {
   return new OfflineDownloadQueueStore(filesDir, runtimeKey).reconcileSnapshotText(payload)
