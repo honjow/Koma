@@ -425,6 +425,7 @@ export class ReaderRdbStorage {
     return reading
   }
 
+  /** @throws 云端阅读记录合并事务失败时向同步流程传播。 */
   applyCloudReading(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot): ReaderSessionDocumentSnapshot {
     const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
     const local = new ReadingScope(before)

@@ -376,6 +376,7 @@ export function writeLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkSco
   storage.writeSyncEdits(scope, reading)
 }
 
+/** @throws 阅读数据库不可用或云端合并失败时向同步流程传播。 */
 export function publishLiveCloudReading(filesDir: string, scope: ReaderSyncWorkScope[]): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
@@ -1491,6 +1492,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.syncOutboxComplete = true
   }
 
+  /** @throws 云端阅读记录读取或合并失败时向同步流程传播。 */
   applyCloudReading(storage: ReaderRdbStorage, scope: ReaderSyncWorkScope[]): void {
     const before: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
     for (const item of scope) {
