@@ -78,7 +78,19 @@ function prepareCbzPages(input: OfflineDownloadedPage[]): OfflineDownloadedPage[
       const file = fs.openSync(page.localPath, fs.OpenMode.READ_ONLY)
       const buffer = new ArrayBuffer(32)
       let count = 0
-      try { count = fs.readSync(file.fd, buffer) } finally { fs.closeSync(file) }
+      try {
+        count = fs.readSync(file.fd, buffer)
+        if (count < 0 || count > buffer.byteLength) throw new Error('download_image_header_read_failed')
+        // A signature can span short reads; EOF is valid for a short image.
+        while (count > 0 && count < buffer.byteLength) {
+          const chunk = new ArrayBuffer(buffer.byteLength - count)
+          const next = fs.readSync(file.fd, chunk)
+          if (next < 0 || next > chunk.byteLength) throw new Error('download_image_header_read_failed')
+          if (next === 0) break
+          new Uint8Array(buffer, count, next).set(new Uint8Array(chunk, 0, next))
+          count += next
+        }
+      } finally { fs.closeSync(file) }
       const extension = downloadImageExtension(new Uint8Array(buffer, 0, count))
       const copied = copyOfflineDownloadedPage(page)
       copied.fileName = name

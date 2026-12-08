@@ -29,6 +29,35 @@ const offline = load(fs.readFileSync(base+'OfflineDownloadStore.ets','utf8'),
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-required-offline-'))
 try {
   {
+    const cbzSource = fs.readFileSync(base + 'OfflineDownloadCbz.ets', 'utf8')
+    const tree = ts.createSourceFile('cbz.ets', cbzSource, ts.ScriptTarget.Latest, true)
+    const node = tree.statements.find(item => item.name?.text === 'prepareCbzPages')
+    const source = 'export ' + node.getText(tree).replace(/@Concurrent\s*/g, '')
+    const format = load(fs.readFileSync(base + 'DownloadImageFormat.ets', 'utf8'), {})
+    const { prepareCbzPages } = load(source, {
+      fs: io, ...format, copyOfflineDownloadedPage: page => ({ ...page }),
+      createOfflineDownloadFileContentHash: () => assert.fail('fixture already has a hash'),
+    })
+    const file = path.join(tmp, '00001.img')
+    fs.writeFileSync(file, Buffer.from('89504e470d0a1a0a1011', 'hex'))
+    const originalRead = io.readSync
+    const originalClose = io.closeSync
+    let closed = 0
+    try {
+      io.readSync = (fd, buffer) => fs.readSync(fd, Buffer.from(buffer), 0, Math.min(2, buffer.byteLength), null)
+      io.closeSync = handle => { closed++; originalClose(handle) }
+      const pages = prepareCbzPages([{ pageIndex: 0, localPath: file, contentHash: 'known' }])
+      assert.equal(pages[0].archiveEntry, '00001.png')
+      assert.equal(closed, 1)
+      io.readSync = () => 0
+      assert.equal(prepareCbzPages([{ pageIndex: 0, localPath: file, contentHash: 'known' }])[0].archiveEntry, '00001.img')
+      io.readSync = () => { throw Error('fixture read failure') }
+      assert.throws(() => prepareCbzPages([{ pageIndex: 0, localPath: file, contentHash: 'known' }]), /fixture read failure/)
+      assert.equal(closed, 3)
+    } finally { io.readSync = originalRead; io.closeSync = originalClose }
+    console.log('CBZ page preparation recognizes signatures across partial reads')
+  }
+  {
     const target = path.join(tmp, 'short-read.img')
     const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
     fs.writeFileSync(target, bytes)

@@ -75,7 +75,7 @@
 - 智能分类保存失败时保留编辑草稿，提示显示失败也须返回失败结果，不能让异常穿透界面事件。实现见 `LibrarySmartCategorySection.commit`。
 - 离线下载页写入后只有文件关闭成功才能发布完成页；写入失败时仍尝试关闭并保留原写入错误。实现见 `OfflineDownloadService.writeDownloadPageBytesWorker`。
 - 离线下载读取本地原图或计算文件哈希时，以同一文件句柄的大小核对读取字节数；分段读取须补足，提前到达文件末尾须报错，不能把未读取的内容当成有效图片或完整哈希。实现见 `readOfflineDownloadSourceBytes` 和 `OfflineDownloadStore.readBytesSync`。
-- 离线图片后缀迁移识别文件头时应累积短读至头部上限或正常文件末尾；不能把仅仅读到的前缀当作完整格式签名。实现见 `OfflineDownloadImageMigration.imageHeaderPath`。
+- 离线图片后缀迁移与 CBZ 打包识别文件头时应累积短读至头部上限或正常文件末尾；不能把仅仅读到的前缀当作完整格式签名。实现见 `OfflineDownloadImageMigration.imageHeaderPath` 和 `OfflineDownloadCbz.prepareCbzPages`。
 - 翻译评测的临时图片只有关闭成功才能交给评测；写入或关闭失败时尝试清理临时文件，并保留原失败。实现见 `ComicTranslationLiveEvaluationService.writeTempPage` 和 `ToriiWholePageLiveEvaluationService.writeTempPage`。
 - 阅读器跨章时，章节加载、标题和失败提示的显示错误不能阻断切章、留下忙碌状态或中断已显示页面的进度和阅读统计记录；原有提示与章节切换行为不变。实现见 `KomaReaderLabPage.openChapterTarget` 和 `onObservedPosition`。
 - 追踪设置、书架筛选、更新与备份偏好和远程服务配置的多字段提交失败后，各字段的回滚独立尝试；远程服务还须恢复安全凭据。仅全部恢复成功时再次刷盘，避免主动提交新旧混合状态。任一字段、凭据或回滚刷盘失败时明确报告恢复失败，不能把未恢复的状态称为成功。具体实现见 `TrackerPreferencesStore.commit`、`LibraryFilterStore.commitWrites`、`LibraryUpdatePreferencesStore.save`、`BackupService.writeBackupPreferenceValues` 和 `RemoteServerStore.commitStoredState`。
