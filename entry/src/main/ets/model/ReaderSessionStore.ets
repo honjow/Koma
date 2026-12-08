@@ -1324,6 +1324,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return this.deviceSyncRevision
   }
 
+  /** @throws 历史标识查询失败时中止清空，不以空列表替代。 */
   listAllHistoryComicIds(): ComicId[] {
     const database = this.adapter.activityDatabase?.()
     if (database !== undefined) return database.allHistoryComicIds()

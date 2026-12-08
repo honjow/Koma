@@ -463,8 +463,14 @@ export struct HistoryPage {
     if (sessionStore === undefined) {
       return
     }
-    const comicIds = sessionStore.listAllHistoryComicIds()
-      .filter((id: ComicId): boolean => this.canShowHistory(id, ''))
+    let comicIds: ComicId[]
+    try {
+      comicIds = sessionStore.listAllHistoryComicIds()
+        .filter((id: ComicId): boolean => this.canShowHistory(id, ''))
+    } catch (_error) {
+      this.showHistorySaveFailed()
+      return
+    }
     if (!sessionStore.removeHistoryEntries(comicIds, true)) {
       this.showHistorySaveFailed()
       return
