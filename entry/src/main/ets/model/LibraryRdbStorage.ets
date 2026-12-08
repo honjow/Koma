@@ -788,6 +788,7 @@ export class LibraryRdbStorage {
     }))
   }
 
+  /** @throws 书架快照事务失败时向恢复或同步流程传播。 */
   save(document: PersistedLibraryStoreDocument | undefined): void {
     writeUserRecords(this.store, (): void => {
       new ShelfWorkRows(document?.comics ?? []).replace(this.store)
