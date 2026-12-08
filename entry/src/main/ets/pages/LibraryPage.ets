@@ -438,8 +438,11 @@ export struct LibraryPage {
   @Param scopedContinueReadingCard: ContinueReadingCardViewModel | undefined = undefined
   @Param modernContinueReadingCards: ContinueReadingCardViewModel[] = []
   @Param modernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
-  @Param active: boolean = true
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
+
+  private get active(): boolean {
+    return this.rootNavigation.libraryTabActive
+  }
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private displayedComics: Comic[] = []
   private displayedCategoryComics: Comic[] = []
@@ -673,6 +676,7 @@ export struct LibraryPage {
   @Local private shelfFactsRevision: number = 0
   private gridReadingFacts = new Map<ComicId, LibraryGridReadingFacts>()
   private shelfFactsDeferred: boolean = false
+  private shelfFactsTabActive: boolean = false
   private shelfFactsQueued = new Map<ComicId, Comic>()
   private shelfFactsSeen = new Set<ComicId>()
   private shelfFactsBatchPending: boolean = false
@@ -812,7 +816,7 @@ export struct LibraryPage {
     this.warmModernNeighbors()
   }
 
-  @Monitor('active', 'rootNavigation.visible', 'projectionState')
+  @Monitor('rootNavigation.libraryTabActive', 'rootNavigation.visible', 'projectionState')
   private resumeModernNeighbors(): void {
     if (this.layoutMode === 'modern') this.warmModernNeighbors()
   }
@@ -1046,7 +1050,9 @@ export struct LibraryPage {
   }
 
   private queueShelfReadingFacts(comics: Comic[]): void {
-    if (!this.shelfFactsDeferred || !this.active) return
+    // Badge builders enqueue missing facts without subscribing the mounted
+    // rows to tab activity. The page's monitor owns that gate.
+    if (!this.shelfFactsDeferred || !this.shelfFactsTabActive) return
     for (const comic of comics) {
       if (comic.chapterCatalogDeferred !== true || this.shelfFactsSeen.has(comic.id)) continue
       this.shelfFactsSeen.add(comic.id)
@@ -1102,8 +1108,9 @@ export struct LibraryPage {
   // Mihon links publish shelf and progress together. Project that committed
   // state once when the shelf is visible, including when returning to it.
   @Monitor('libraryStore', 'libraryRevision', 'readerSessionStore', 'readerProgressRevision',
-    'active', 'rootNavigation.visible')
+    'rootNavigation.libraryTabActive', 'rootNavigation.visible')
   private syncDisplayedSnapshotFromProps(): void {
+    this.shelfFactsTabActive = this.active
     if (!this.active || !this.rootNavigation.visible) return
     this.syncDisplayedSnapshot()
   }
@@ -1186,7 +1193,7 @@ export struct LibraryPage {
     this.onProgressStoreReloadRequested()
   }
 
-  @Monitor('libraryPageUpdates.preferencesRevision', 'active', 'rootNavigation.visible')
+  @Monitor('libraryPageUpdates.preferencesRevision', 'rootNavigation.libraryTabActive', 'rootNavigation.visible')
   private onLibraryPreferencesChanged(): void {
     // A Settings save only invalidates this shelf. Read it when the shelf is
     // visible so its re-render cannot interrupt the native switch (#361).
@@ -2397,7 +2404,9 @@ export struct LibraryPage {
     this.suppressOpenComicId = ''
     this.closeTitleMenu()
     this.comicActionMenuKey = ''
-    this.selectedIds = new Set<ComicId>()
+    // Leaving the tab also closes its menus outside selection mode. In that
+    // case preserve the empty selection so every grid cell stays clean.
+    if (this.selectedIds.size > 0) this.selectedIds = new Set<ComicId>()
     this.selectionMode = false
   }
 

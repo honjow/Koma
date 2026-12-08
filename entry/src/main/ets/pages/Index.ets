@@ -4003,6 +4003,7 @@ struct Index {
   private selectRootTab(index: number): void {
     this.leaveLibrarySelection(index)
     this.selectedTab = index
+    this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
     this.titleScroller = this.rootTabScrollers[index]
     this.tabController.changeIndex(index)
   }
@@ -6122,7 +6123,6 @@ struct Index {
               LibraryPage({
                 libraryScroller: this.libraryScroller,
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.LIBRARY, offset, state) },
-                active: this.selectedTab === TabIndex.LIBRARY,
                 rootNavigation: this.rootNavigation,
                 libraryStore: this.libraryStore,
                 libraryPageUpdates: this.libraryPageUpdates,
@@ -6363,6 +6363,7 @@ struct Index {
           .onChange((index: number) => {
             this.leaveLibrarySelection(index)
             this.selectedTab = index
+            this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
             this.titleScroller = this.rootTabScrollers[index]
             this.restoreBottomBar()
             if (index === TabIndex.HISTORY) appDeviceSync.historyOpened()
