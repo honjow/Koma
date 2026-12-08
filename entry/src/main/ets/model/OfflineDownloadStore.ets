@@ -533,6 +533,7 @@ function findLegacyManifestPath(chapterDir: string): string | undefined {
   return candidates.find((path: string): boolean => fs.accessSync(path))
 }
 
+/** @throws 清单路径检查失败时向调用方传播，不把读取失败当作清单不存在。 */
 function findDownloadManifestPath(chapterDir: string): string | undefined {
   const flat = flatDownloadManifestPath(chapterDir)
   return fs.accessSync(flat) ? flat : findLegacyManifestPath(chapterDir)
@@ -670,6 +671,7 @@ export class OfflineDownloadStore {
     return ''
   }
 
+  /** @throws 清单路径检查失败时向调用方传播。 */
   manifestPath(comicId: ComicId, chapterId: string): string {
     const dir = this.chapterDir(comicId, chapterId)
     return findDownloadManifestPath(dir) ?? downloadManifestPath(dir)
