@@ -9,6 +9,7 @@ import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { sourceAuthenticationOrigin } from '../sourceRuntime/SourceAuthenticationDescriptor'
 import { MangaWebRouteParam } from '../common/RouterHelper'
 import { SourceRuntimeError } from '../model/SourceRuntimeError'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { komaSheetOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
@@ -123,7 +124,11 @@ export struct SourceAuthenticationSheetHost {
       request.cancel(); this.service?.cancel(); this.service = null
       this.errorText = AppStrings.get('source_login_unavailable')
       this.presented = null
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: this.errorText }))
+      try {
+        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: this.errorText }))
+      } catch (_toastError) {
+        DiagnosticLogger.warn('source_authentication', 'toast_failed', 'reason=prompt_unavailable')
+      }
     }
   }
 
@@ -140,8 +145,14 @@ export struct SourceAuthenticationSheetHost {
       if (!this.current(epoch)) { if (this.epoch === epoch) this.close(); return }
       const key = error instanceof Error && error.message === 'source_login_origin_not_allowed'
         ? 'source_login_origin_not_allowed' : 'source_login_unavailable'
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(key) }))
-      this.close()
+      try {
+        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get(key) }))
+      } catch (_toastError) {
+        DiagnosticLogger.warn('source_authentication', 'toast_failed', 'reason=prompt_unavailable')
+      } finally {
+        // The failed login must close even if the platform cannot display its toast.
+        this.close()
+      }
     }
   }
 

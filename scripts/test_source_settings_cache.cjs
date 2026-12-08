@@ -101,7 +101,7 @@ test('the source settings form disables saving when either UUID field is invalid
     .replace('export struct SourceSettingsSheetContent', 'export class SourceSettingsSheetContent')
   const tree = ts.createSourceFile('settings-form', input, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'SourceSettingsSheetContent')
-  const methods = ['displayDescriptors', 'settingValidationError', 'hasInvalidSettings', 'saveSettings'].map(name =>
+  const methods = ['displayDescriptors', 'settingValidationError', 'hasInvalidSettings', 'showSettingsToast', 'saveSettings', 'clearSavedSettings'].map(name =>
     owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
     .replace(/@Computed\s*/g, '')
   const js = ts.transpileModule(`export class Form { ${methods} }`, {
@@ -113,8 +113,8 @@ test('the source settings form disables saving when either UUID field is invalid
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   new Function('exports', 'require', popupJs)(popupExports, () => ({ deviceInfo: { apiAvailable: () => false } }))
-  new Function('exports', 'sourceSettingValidationError', 'appSourceSettingsStore', 't', 'komaToastOptions', js)(exports,
-    api.sourceSettingValidationError, f.store, key => key, popupExports.komaToastOptions)
+  new Function('exports', 'sourceSettingValidationError', 'appSourceSettingsStore', 't', 'komaToastOptions', 'DiagnosticLogger', js)(exports,
+    api.sourceSettingValidationError, f.store, key => key, popupExports.komaToastOptions, { warn() {} })
   const descriptors = api.normalizeSourceSettingDescriptors({ ok: true, data: { settings: ['groups','uploaders'].map(id => ({
     id, kind: 'string', label: id, default: '', validation: { kind: 'uuid_list', message: 'invalid' },
   })) } })
@@ -134,6 +134,27 @@ test('the source settings form disables saving when either UUID field is invalid
   form.saveSettings()
   assert.equal(f.store.loadForSource('A').groups, form.settingDraft.groups)
   assert.deepEqual(events, [false, 'closed'])
+  events.length = 0
+  form.getUIContext = () => ({ getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) })
+  form.settingDraft = { groups: '', uploaders: '' }
+  assert.doesNotThrow(() => form.saveSettings())
+  assert.equal(f.store.loadForSource('A').groups, '')
+  assert.deepEqual(events, [false, 'closed'])
+  events.length = 0
+  assert.doesNotThrow(() => form.clearSavedSettings())
+  assert.deepEqual(f.store.loadForSource('A'), {})
+  assert.deepEqual(events, [true, 'closed'])
+  events.length = 0
+  form.regexCheckFailed = true
+  assert.doesNotThrow(() => form.saveSettings())
+  assert.deepEqual(f.store.loadForSource('A'), {})
+  assert.deepEqual(events, [])
+  form.regexCheckFailed = false
+  form.regexCheckDescriptor = {}
+  form.regexValidatedSourceId = 'different-source'
+  assert.doesNotThrow(() => form.saveSettings())
+  assert.deepEqual(f.store.loadForSource('A'), {})
+  assert.deepEqual(events, [])
 })
 
 test('descriptor requests carry only the current source public snapshot without migrating it, and unreadable differs from empty', async () => {

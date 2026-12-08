@@ -675,22 +675,22 @@ function authenticationPresenterFixture() {
     'authenticate', 'credentialInputId', 'credentialInputRect', 'credentialViewData', 'requestCredentialFill',
     'offerCredentialSave', 'logout', 'finish', 'close', 'finishDismissal']
   const source = `export class Presenter { ${methods.map(name => owner.members.find(n => n.name?.text === name).getText(ast).replace(/@Monitor\([^\n]*\)\s*/g, '')).join('\n')} }`
-  const replies = [], operations = [], exports = {}; let canceled = 0, completed = 0, cachedStatus, saveRequest, fillRequest
+  const replies = [], operations = [], exports = {}; let canceled = 0, completed = 0, cachedStatus, saveRequest, fillRequest, invalidLogin = false
   let saveCredential = (_context, _request, callback) => callback.onSuccess()
   class Service {
     entry = { sourceId: 'source' }
     descriptor = { kind: 'credentials', loginUrl: 'https://api.invalid/auth', credentialStorage: 'private' }
     title = 'Source'; alive = true
     loginUrl = this.descriptor.loginUrl
-    constructor(_id, current) { this.current = current }
+    constructor(_id, current) { this.current = current; if (invalidLogin) this.loginUrl = 'invalid login URL' }
     isCurrent() { return this.alive && this.current() }
     cancel() { this.alive = false }
     cachedStatus() { return cachedStatus }
     async run(op) { operations.push(op); const reply = replies.shift(); return await (reply ?? false) }
   }
   new Function('exports', 'SourceAuthenticationService', 'AppStrings', 'sourceAuthenticationOrigin', 'SourceRuntimeError',
-    'komaToastOptions', 'autoFillManager', 'deviceInfo', 'KOMA_BUNDLE_NAME', 'sourceDisplayName', 'sourceAuthenticationDisplayLabel', compile(source))(
-    exports, Service, { get: key => key }, value => new URL(value).origin, SourceRuntimeError, value => value,
+    'komaToastOptions', 'DiagnosticLogger', 'autoFillManager', 'deviceInfo', 'KOMA_BUNDLE_NAME', 'sourceDisplayName', 'sourceAuthenticationDisplayLabel', compile(source))(
+    exports, Service, { get: key => key }, value => new URL(value).origin, SourceRuntimeError, value => value, { warn() {} },
     { AutoFillType: { USER_NAME: 2, PASSWORD: 1 }, AutoFillTriggerType: { AUTO_REQUEST: 0 },
       requestAutoSave: (...args) => saveCredential(...args),
       requestAutoFill: (_context, request, callback) => { fillRequest = { request, callback } } },
@@ -705,11 +705,35 @@ function authenticationPresenterFixture() {
         windowOffset: { x: 10, y: id.endsWith('-username') ? 90 : 150 }, size: { width: 320, height: 48 },
       }) }) }) })
   return { host, replies, operations, request, setCached(value) { cachedStatus = value },
+    setInvalidLogin() { invalidLogin = true },
     deferSave() { saveCredential = (_context, request, callback) => { saveRequest = { request, callback } } },
     get saveRequest() { return saveRequest },
     get fillRequest() { return fillRequest },
     get canceled() { return canceled }, get completed() { return completed } }
 }
+test('failed login setup still cancels when the system cannot show the toast', () => {
+  const f = authenticationPresenterFixture()
+  f.setInvalidLogin()
+  f.host.getUIContext = () => ({ getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) })
+  assert.doesNotThrow(() => f.host.aboutToAppear())
+  assert.equal(f.host.presented, null)
+  assert.equal(f.host.shown, false)
+  assert.equal(f.canceled, 1)
+})
+
+test('failed web login still closes when the system cannot show the toast', async () => {
+  const f = authenticationPresenterFixture()
+  f.host.aboutToAppear()
+  await settled()
+  f.host.opening = true
+  f.host.getUIContext = () => ({ getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) })
+  f.replies.push(Promise.reject(Error('authentication unavailable')))
+  await assert.doesNotReject(f.host.openWeb(f.host.epoch))
+  assert.equal(f.host.opening, false)
+  assert.equal(f.host.shown, false)
+  assert.equal(f.canceled, 1)
+})
+
 test('successful source login keeps its credential fields until the system responds to saving', async () => {
   const f = authenticationPresenterFixture()
   f.deferSave()
