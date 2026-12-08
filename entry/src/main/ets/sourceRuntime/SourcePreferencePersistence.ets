@@ -275,6 +275,7 @@ export class SourcePreferencePersistence<T> {
     records.replace(sources)
   }
 
+  /** @throws 书源偏好快照读取失败时向调用方传播，不以空快照代替。 */
   readSnapshot(absolute: string): string | undefined {
     const sources = this.database(absolute)?.read()
     if (sources === undefined) return undefined

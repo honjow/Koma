@@ -93,6 +93,7 @@ export class ReaderSystemSuperResolutionService {
     }
   }
 
+  /** @throws 不支持系统超分或分析器创建失败时交由超分流程回退。 */
   private static async ensureAnalyzer(): Promise<imageSuperResolution.ImageSRAnalyzer> {
     if (ReaderSystemSuperResolutionService.analyzer !== null) {
       return ReaderSystemSuperResolutionService.analyzer
