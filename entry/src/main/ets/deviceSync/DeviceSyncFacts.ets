@@ -70,8 +70,14 @@ export function mergeSyncVectors(a: SyncVersion[], b: SyncVersion[]): SyncVersio
 
 function checkedVector(vector: SyncVersion[]): SyncVersion[] {
   if (!Array.isArray(vector) || vector.length > MAX_REPLICAS) throw new Error('sync_invalid_vector')
-  const canonical = mergeSyncVectors([], vector.map(checkedVersion))
-  if (canonical.length !== vector.length) throw new Error('sync_duplicate_replica')
+  // Validation rejects duplicates. Sorting the validated copy brings them
+  // together without building and then discarding a merge map for each fact.
+  const canonical = vector.map(checkedVersion).sort(compareVersion)
+  let previousReplica = ''
+  for (const version of canonical) {
+    if (version === undefined || previousReplica === version.replica) throw new Error('sync_duplicate_replica')
+    previousReplica = version.replica
+  }
   return canonical
 }
 

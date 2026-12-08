@@ -130,6 +130,7 @@ export struct ComicCoverCard {
       objectFit: ImageFit.Cover,
       decodeMaxEdge: this.coverDecodeMaxEdge,
       extractMainColor: true,
+      mainColorVisible: (this.unreadBadgeCount ?? this.comic.unreadChapterCount ?? 0) > 0,
       unreadBackdropCount: this.cacheUnreadBackdrop && !this.selected
         ? (this.unreadBadgeCount ?? this.comic.unreadChapterCount ?? 0) : undefined,
       sourceRuntimeId: this.displaySourceRuntimeId(),

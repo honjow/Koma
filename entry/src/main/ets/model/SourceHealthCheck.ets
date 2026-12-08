@@ -35,6 +35,8 @@ type SourceHealthProbe = 'browse' | 'catalog' | 'reading'
 const RESULT_VALID_MS: number = 30 * 60 * 1000
 const OBSERVATION_REFRESH_MS: number = 5 * 60 * 1000
 const MAX_PARALLEL_SOURCE_CHECKS: number = 5
+const AUTOMATIC_SOURCE_CHECK_WORKERS: number = 1
+const MAX_AUTOMATIC_PROBE_PAUSE_MS: number = 5000
 const MAX_CATALOG_SAMPLES: number = 5
 // These outcomes belong to a single title. Preserve transport, login, and parser failures.
 const UNSAMPLEABLE_TITLE_FAILURES: string[] = [
@@ -435,6 +437,7 @@ export class SourceHealthBatch {
   private active: Set<SourceHealthCheck> = new Set<SourceHealthCheck>()
   private automaticIntervalMs: number = 0
   private automaticPausedUntil: number = 0
+  private resumeAutomaticQueue?: () => void
 
   toggle(sourceIds: string[]): void {
     if (this.running) {
@@ -443,6 +446,7 @@ export class SourceHealthBatch {
       this.active.forEach((check: SourceHealthCheck): void => { check.stopping = true })
       this.pending.forEach((check: SourceHealthCheck): void => { check.queued = false })
       this.pending = []
+      this.resumeAutomaticQueue?.()
       return
     }
     if (sourceIds.length === 0) return
@@ -463,12 +467,15 @@ export class SourceHealthBatch {
     this.cancelled = false
     this.running = true
     this.pending = Array.from(new Set(sourceIds)).map((id: string): SourceHealthCheck => sourceHealthCheck(id))
-    if (this.automaticIntervalMs === 0) this.pending.forEach((check: SourceHealthCheck): void => { check.queued = true })
+    const automatic = this.automaticIntervalMs > 0
+    if (!automatic) this.pending.forEach((check: SourceHealthCheck): void => { check.queued = true })
     const requested = (): boolean => !this.cancelled && foreground()
     try {
-      // Bound distinct-site probes and leave the worker pool available for ordinary reading.
+      // A cold foreground can have many due sources. Keep automatic WASM and
+      // HTML probes serial so they don't occupy the interactive source slots.
+      const workerCount = automatic ? AUTOMATIC_SOURCE_CHECK_WORKERS : MAX_PARALLEL_SOURCE_CHECKS
       const workers: Promise<void>[] = []
-      for (let i = 0; i < MAX_PARALLEL_SOURCE_CHECKS; i++) workers.push(this.runQueue(requested))
+      for (let i = 0; i < workerCount; i++) workers.push(this.runQueue(requested))
       await Promise.all(workers)
     } finally {
       this.pending.forEach((check: SourceHealthCheck): void => { check.queued = false })
@@ -487,13 +494,35 @@ export class SourceHealthBatch {
       // Ordinary use or a separate check can produce a result while waiting.
       if (intervalMs > 0 && !check.automaticCheckDue(intervalMs)) continue
       this.active.add(check)
+      const started = Date.now()
       try {
         await check.run(false, requested, intervalMs > 0)
       } finally {
         check.stopping = false
         this.active.delete(check)
       }
+      if (intervalMs > 0 && this.pending.length > 0 && requested()) {
+        await this.pauseAutomaticQueue(Date.now() - started)
+      }
     }
+  }
+
+  private pauseAutomaticQueue(probeMs: number): Promise<void> {
+    // A serial backlog can still spend all its time parsing. Give the device
+    // a break after each automatic probe, without inheriting a slow site's timeout.
+    const pauseMs = Math.min(MAX_AUTOMATIC_PROBE_PAUSE_MS, probeMs)
+    if (pauseMs <= 0) return Promise.resolve()
+    return new Promise<void>((resolve): void => {
+      const resume = (): void => {
+        this.resumeAutomaticQueue = undefined
+        resolve()
+      }
+      const timer = setTimeout(resume, pauseMs)
+      this.resumeAutomaticQueue = (): void => {
+        clearTimeout(timer)
+        resume()
+      }
+    })
   }
 }
 

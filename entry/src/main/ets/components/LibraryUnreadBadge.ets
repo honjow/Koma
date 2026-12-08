@@ -111,7 +111,7 @@ export function libraryUnreadBadgeOptions(count: number | undefined, color: Reso
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
       // Give the surface 80% opacity and keep the digits at their native opacity.
-      badgeColor: coverBadgeBackground(coverMainColor(coverKey, color)),
+      badgeColor: coverBadgeBackground((count ?? 0) > 0 ? coverMainColor(coverKey, color) : color),
       borderColor: color,
       borderWidth: 0,
     },

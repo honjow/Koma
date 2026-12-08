@@ -229,6 +229,9 @@ export struct CachedCoverImage {
   @Param decodeMaxEdge: number = COVER_DECODE_MAX_EDGE
   @Param immediateAppearance: boolean = false
   @Param extractMainColor: boolean = false
+  // A static cover can reuse its live PixelMap if an unread badge appears later.
+  // Keep animated covers on their existing first-frame extraction path.
+  @Param mainColorVisible: boolean = true
   @Param unreadBackdropCount: number | undefined = undefined
   @Param backdropBlurRadius: number = 0
   @Param backdropWidth: number = 0
@@ -384,7 +387,7 @@ export struct CachedCoverImage {
     this.failedSignature = ''
     this.completedAutomaticRetries = 0
     this.cancelAutomaticRetry()
-    if (this.extractMainColor) void cacheCoverMainColor(this.mainColorKey(), lease)
+    this.updateCoverMainColor()
     this.updateUnreadBackdrop()
     this.prepareDetailBackdrop()
     await coverPixelMapMemoryCache.release(previousLease)
@@ -393,6 +396,15 @@ export struct CachedCoverImage {
   private mainColorKey(): string {
     return cachedCoverFailureKey(this.uri, this.sourceRuntimeId, this.sourceImageId,
       this.sourceKind, this.remoteServerId, this.sourceMangaUrl, this.sourceCoverHeaders)
+  }
+
+  @Monitor('extractMainColor', 'mainColorVisible')
+  private updateCoverMainColor(): void {
+    const lease = this.pixelMapLease
+    if (!this.disposed && this.extractMainColor && this.mainColorVisible && lease !== undefined &&
+      this.displayedSignature === this.sourceSignature) {
+      void cacheCoverMainColor(this.mainColorKey(), lease)
+    }
   }
 
   private onAnimatedCoverReady(cover: AnimatedCover): void {

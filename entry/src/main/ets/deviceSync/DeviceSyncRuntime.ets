@@ -551,10 +551,16 @@ class DeviceSyncRuntime {
     if (this.view.selected.includes('reading')) this.schedule(0)
   }
 
-  historyOpened(): void { this.schedule(0) }
+  historyOpened(): void { this.syncOnTabOpen() }
 
   bookshelfOpened(): void {
-    if (this.view.selected.includes('shelf') || this.view.selected.includes('reading')) this.schedule(0)
+    if (this.view.selected.includes('shelf') || this.view.selected.includes('reading')) this.syncOnTabOpen()
+  }
+
+  private syncOnTabOpen(): void {
+    // A tab open requests a pull, so an in-flight pull already serves it.
+    // Actual local changes still schedule independently via changed().
+    if (this.activeSync === undefined) this.schedule(0)
   }
 
   async waitForReadingSync(request: SourceReaderSessionRequest, isCurrent?: () => boolean): Promise<SyncReadingWorkConflict | undefined> {

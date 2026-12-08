@@ -2700,13 +2700,23 @@
       "title": "现代书架网格惯性滚动掉帧",
       "priority": "用户正在复测",
       "kind": "active",
-      "status": "197 书架吸顶按可见范围更新，纵横滚动已复测",
+      "status": "199 验证历史与统计入口改善，后台开销及温升仍可测",
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户反馈现代模式网格滚动比简洁模式卡很多，要求按国漫、日漫分别连续向上甩动。",
-      "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。 12 月 8 日 197 同手势回验，暖切引发的封面更新已由 45 张降至 0。独立书架甩动最慢一帧 31.77 ms，其中 23 个分类胶囊合计 15.64 ms，吸顶栏更新 6.52 ms，布局 4.43 ms。该尖峰发生在进入或退出吸顶材质时。 吸顶和退出吸顶时限制胶囊外观更新范围。197 同手势四次纵向甩动，胶囊更新每次由 23 降到 7，最慢应用帧 28.45 降到 14.40 ms，超过 16.67 ms 的应用帧由 4 降到 0。最大实际送显间隔由 24.93 降到 16.86 ms。吸顶横向甩动确认原屏幕外的胶囊显示原玻璃材质。",
-      "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。第一轮只关胶囊模糊材质或只关标题渐变模糊，跨周期的提交间隔是 213/1335、71/1468、227/1314。第二轮四组候选同用国漫和日漫各五次上甩，取全组共同持续时间内的真实送显。原效果 241 次跨周期，仅关胶囊原生阴影 205 次，淡入期间暂停整卡缓存 231 次，仅缓存标题渐变 474 次，空闲时预缓存三行 277 次。淡入候选减少了整卡重填，但整体改善有限，三种缓存改法均已撤回。197 已回到原包、现代全部顶部和原超时。共享实时模糊可进一步减少逐枚绘制，高光、阴影和反色可能受影响，待用户允许后用临时包对照。分类切换和内屏旋转另记。",
+      "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。 12 月 8 日 197 同手势回验，暖切引发的封面更新已由 45 张降至 0。独立书架甩动最慢一帧 31.77 ms，其中 23 个分类胶囊合计 15.64 ms，吸顶栏更新 6.52 ms，布局 4.43 ms。该尖峰发生在进入或退出吸顶材质时。 吸顶和退出吸顶时限制胶囊外观更新范围。197 同手势四次纵向甩动，胶囊更新每次由 23 降到 7，最慢应用帧 28.45 降到 14.40 ms，超过 16.67 ms 的应用帧由 4 降到 0。最大实际送显间隔由 24.93 降到 16.86 ms。吸顶横向甩动确认原屏幕外的胶囊显示原玻璃材质。 12 月 8 日追加冷启动全部分类、历史连续惯性滚动往返、阅读统计及发热。199 同机完整手势对照，书架最慢 UI 帧 8.47→11.96 ms，历史入场 52.84→25.57 ms，历史滚动 7.28→5.64 ms，统计入场 55.00→40.92 ms。历史后台准备现有进度与来源记录，统计日历按周虚拟加载。199 核对年份范围、日历坐标、横滑和日期反馈，没有改变前后定位。原生采样定位自动健康检查的 WASM 网页解析、WebDAV 同步规划及封面取色；自动检查逐个执行，静态封面仅在有未读徽标时取色，同步版本向量校验省去重复构造归并 Map。同机 26 秒原生采样 Koma 周期计数少 19.9%，但两次的初温及开始时到期来源不同，不能据此认定热量同比下降。201 的重追踪复现前壳 38.9→42.2°C，HDC 约使用一核，有采集干扰。199 用新包无重追踪验证 86 次、约 124 秒惯性滚动，前壳 33.25→36.07°C，电池 31→33°C；停手后系统绘制负载回落，Koma 进程仍有持续 CPU 工作。单独停手采样 18 秒证实 WASM 网页解析和 WebDAV 完整对账并行发生。补充按自动探测耗时留出空档，并将书架、历史打开请求并入正在跑的 WebDAV 拉取。最终签名候选 d244628b 同一路径测得书架 12.55 ms、切进历史 24.59 ms、历史惯性段 7.31 ms、打开统计 40.72 ms。两段停手样本中应用分别使用约 0.75 和 0.42 个 CPU 核，起始背景任务范围不同。最终包无重追踪再完成 86 次惯性滚动，共约 127 秒。前壳从 36.75 到 38.07°C，电池从 34 到 35°C，内部 system_h 最高 42.12°C。同手势停手 20 秒的应用 CPU 平均从约 0.62 核降到 0.27 核。起始温度不同，不能从这两轮推算等温起点的降温。自动抽查仍有 CPU 成本，冷开统计余下最慢帧主要在首屏各组的 HDS 行创建和测量。",
+      "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。第一轮只关胶囊模糊材质或只关标题渐变模糊，跨周期的提交间隔是 213/1335、71/1468、227/1314。第二轮四组候选同用国漫和日漫各五次上甩，取全组共同持续时间内的真实送显。原效果 241 次跨周期，仅关胶囊原生阴影 205 次，淡入期间暂停整卡缓存 231 次，仅缓存标题渐变 474 次，空闲时预缓存三行 277 次。淡入候选减少了整卡重填，但整体改善有限，三种缓存改法均已撤回。197 已回到原包、现代全部顶部和原超时。共享实时模糊可进一步减少逐枚绘制，高光、阴影和反色可能受影响，待用户允许后用临时包对照。分类切换和内屏旋转另记。 199 仍可测到现代书架吸顶样式更新尖峰、统计首屏 HDS 行创建和后台自动抽查开支。长测起温不同，201 最终包的温升没有对照数据。",
       "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
       "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/sustained-paced-199/thermal-summary.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/paced-199/performance.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/idle-native/cpu-calltree.txt",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/paced-199/cpu-calltree.txt",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/stack-base-199/performance.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/stack-fix-199/performance.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/sustained-sampled-199/thermal-summary.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/calendar-check/calendar.png",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/shelf-base-201/performance.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/base-201/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-chip-rail/rail-comparison.png",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-v2-ab/performance.json",
@@ -2730,7 +2740,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-grid-cache-completion-alignment.txt",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-restored-original/run-metadata.json"
       ],
-      "updatedAt": "2026-12-08T22:35:26+08:00"
+      "updatedAt": "2026-12-08T23:55:41+08:00"
     },
     {
       "id": "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH",

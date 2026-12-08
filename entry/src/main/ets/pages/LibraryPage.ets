@@ -3609,6 +3609,7 @@ export struct LibraryPage {
               decodeMaxEdge: coverDecodeEdgeForDisplay(this.libraryListCoverHeight()),
               coverOwnerId: readCard().id,
               extractMainColor: true,
+              mainColorVisible: (this.unreadForCover(readCard().id, pane) ?? 0) > 0,
               objectFit: ImageFit.Cover,
               sourceRuntimeId: readCard().sourceRuntimeId ?? '',
               sourceImageId: this.sourceImageIdForComic(readCard()),
