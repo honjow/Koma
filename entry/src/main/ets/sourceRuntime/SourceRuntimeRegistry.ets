@@ -757,12 +757,14 @@ export class SourceRuntimeRegistry {
     return summaries
   }
 
+  /** @throws 注册表文件读取或保存失败时向调用方传播。 */
   persistToAppLocalMetadata(metadataPath: string): SourceRuntimeRegistryPersistResult {
     return this.persistEntriesToAppLocalMetadata(metadataPath, this.entries)
   }
 
   // Entries have already passed register/import validation. Project the same
   // installed subset without re-registering or re-hashing every WASM on each write.
+  /** @throws 已安装书源注册表读取或保存失败时向调用方传播。 */
   persistImportedToAppLocalMetadata(metadataPath: string, excludedSourceId?: string): SourceRuntimeRegistryPersistResult {
     const entries = this.entries.filter((entry: SourceRuntimeRegistryEntry): boolean =>
       entry.sourceId !== excludedSourceId && entry.importStatus === 'imported' && entry.archivePath !== undefined)

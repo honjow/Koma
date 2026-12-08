@@ -703,6 +703,7 @@ export function runSourceRuntimeRegistryNegativeEvidence(
   }
 }
 
+/** @throws 测试注册表持久化失败时向测试入口传播。 */
 export function persistReloadAndRunRegisteredSourcesById(
   registry: SourceRuntimeRegistry,
   metadataPath: string,
@@ -1285,6 +1286,7 @@ function sourceRuntimeServiceRunRequestByIdRejected(
   }
 }
 
+/** @throws 测试注册表读取或保存失败时向调用方传播。 */
 export function persistSourceRuntimeRegistryMetadata(
   registry: SourceRuntimeRegistry,
   metadataPath: string,

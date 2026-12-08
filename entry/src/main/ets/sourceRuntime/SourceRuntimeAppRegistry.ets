@@ -754,6 +754,7 @@ function sha256Hex(bytes: Uint8Array): string {
   return result
 }
 
+/** @throws 注册表持久化失败时交由导入、删除或设置流程回滚。 */
 function persistInstalledSources(context: common.UIAbilityContext, excludedSourceId?: string): void {
   const persist = appSourceRuntimeRegistry.persistImportedToAppLocalMetadata(
     appSourceMetadataPath(context), excludedSourceId)
