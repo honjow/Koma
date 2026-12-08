@@ -1289,6 +1289,7 @@ export class OfflineDownloadStore {
     saveDownloadDirectoryIndex(this.indexDir, this.directoryIndex, this.rootDir)
   }
 
+  /** @throws 索引读取或扫描失败时向删除流程传播，避免用不完整索引删除数据。 */
   private latestDirectoryIndex(): DownloadDirectoryIndexFile {
     return loadDownloadDirectoryIndex(this.indexDir) ?? loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
   }

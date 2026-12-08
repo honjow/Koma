@@ -38,6 +38,7 @@ const RESTORE_FILES_V3: string[] = RESTORE_FILES_V2.concat(['source-runtime/sour
 const RESTORE_FILES_V4: string[] = RESTORE_FILES_V3.concat([IMAGE_RULE_LEGACY_PATH])
 const RESTORE_FILES: string[] = RESTORE_FILES_V4.concat([PUBLIC_CONTENT_QUEUE_PRIVATE_PATH])
 
+/** @throws 数据库状态检查失败时向检查点准备或回滚流程传播。 */
 function isDatabaseImage(filesDir: string, name: string): boolean {
   return (name === LIBRARY_STORE_PERSISTENCE_FILE_NAME && usesLibraryDatabase(filesDir)) ||
     (name === READER_PROGRESS_PERSISTENCE_FILE_NAME && usesReaderDatabase(filesDir)) ||
