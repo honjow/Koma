@@ -1811,6 +1811,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (immediate) this.flush()
   }
 
+  /** @throws 持久化删除失败时向调用方传播，不清除内存位置。 */
   removeProgress(comicId: ComicId): void {
     const database = this.adapter.activityDatabase?.()
     if (database !== undefined) {

@@ -529,6 +529,7 @@ export class ReaderRdbStorage {
     writeUserRecords(this.store, (): void => { readerSourceHistory.remove(this.store, [comicId]) })
   }
 
+  /** @throws 阅读位置删除事务失败时向调用方传播。 */
   removeCurrentPosition(comicId: string): void {
     writeUserRecords(this.store, (): void => { readerPositions.remove(this.store, [comicId]) })
   }

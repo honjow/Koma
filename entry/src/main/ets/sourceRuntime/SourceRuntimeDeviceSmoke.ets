@@ -1124,6 +1124,7 @@ function verifySourceIndexLibraryReaderSmoke(
   result.sourceIndexLibraryCleanupOk = cleanupSourceIndexLibrarySmoke(filesDir)
 }
 
+/** @throws 持久化操作失败时向自检结果传播。 */
 function verifySourceIndexVisibleLibraryReaderSmoke(
   filesDir: string,
   comic: Comic,
