@@ -1,0 +1,5 @@
+{
+  "name": "libkoma_reader_vsync.so",
+  "version": "1.0.0",
+  "types": "./index.d.ts"
+}
