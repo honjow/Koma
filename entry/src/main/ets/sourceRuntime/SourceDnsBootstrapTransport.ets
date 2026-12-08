@@ -68,6 +68,7 @@ function requireCurrent(scope: SourceDnsBootstrapScope, performed: boolean = fal
   if (!scope.current()) throw new SourceDnsTransportFailure('source_request_cancelled', performed)
 }
 
+/** @throws 网络会话创建或请求失败时向调用方传播。 */
 export async function requestSourceDnsHop(fullUrl: string, method: string, headers: Record<string, string>,
   body: string, timeoutMs: number, current: () => boolean, ip?: string, maxBytes?: number,
   onProgress?: (loaded: number, total: number) => void,
@@ -75,7 +76,8 @@ export async function requestSourceDnsHop(fullUrl: string, method: string, heade
   return requestSourceRcpHop(fullUrl, method, headers, body, timeoutMs, current, { ip, maxBytes, onProgress })
 }
 
-/** Only the Host-selected committed preference reaches this public, unsigned preparation. */
+/** Only the Host-selected committed preference reaches this public, unsigned preparation.
+ * @throws 网络请求或初始化响应校验失败时向调用方传播。 */
 export async function initializeSourceDnsBootstrap(initUrl: string, scope: SourceDnsBootstrapScope,
   timeoutMs: number): Promise<SourceDnsBootstrapResult> {
   requireCurrent(scope)

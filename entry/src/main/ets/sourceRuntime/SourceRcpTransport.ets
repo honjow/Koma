@@ -30,7 +30,8 @@ export function sourceRcpPublicUrl(value: string): url.URL {
 }
 
 /** A single RCP hop only. The original URL retains TLS SNI/hostname checking;
- * no CookieRepository, cache, custom certificate verifier, global DNS or proxy override is created. */
+ * no CookieRepository, cache, custom certificate verifier, global DNS or proxy override is created.
+ * @throws 会话创建、请求或响应处理失败时向调用方传播。 */
 export async function requestSourceRcpHop(fullUrl: string, method: string, headers: Record<string, string>,
   body: string, timeoutMs: number, current: () => boolean, options: SourceRcpHopOptions = {},
 ): Promise<SourceRcpHopResponse> {

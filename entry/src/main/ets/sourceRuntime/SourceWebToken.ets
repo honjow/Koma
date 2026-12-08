@@ -36,6 +36,7 @@ export async function readSourceWebAccessToken(controller: webview.WebviewContro
   } catch (_error) { return '' }
 }
 
+/** @throws 校验请求或响应解析失败时交由授权流程处理。 */
 export async function verifySourceWebAccessToken(descriptor: SourceWebTokenDescriptor, value: SourceWebTokenValue,
   current: () => boolean): Promise<boolean> {
   const active = (): boolean => current() && value.expiresAt > Date.now()
