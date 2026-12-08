@@ -243,6 +243,7 @@ async function subscriptionRecords(context: common.Context): Promise<SourceSubsc
   return opening
 }
 
+/** @throws 订阅数据库准备或读取失败时向调用方传播，不以空订阅代替。 */
 export async function loadSourceSubscriptionPreferences(context: common.Context): Promise<SourceSubscriptionPreferences> {
   return (await subscriptionRecords(context)).read()
 }
