@@ -1899,6 +1899,7 @@ export class OfflineDownloadQueueStore {
     }))
   }
 
+  /** @throws 队列保存失败时向调用方传播，不发布未保存的变更。 */
   private saveDocument(document: OfflineDownloadQueueDocument, comicId?: string): void {
     this.persistDocument(document)
     OfflineDownloadRuntime.publish(this.runtimeKeyValue, comicId)
