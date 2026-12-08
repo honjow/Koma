@@ -636,6 +636,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws 模型读取、生成或写入失败时向安装流程传播，不发布未校验的模型。 */
   private static createEspcnRuntimeFiles(
     onnxPath: string,
     paramPath: string,

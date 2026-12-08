@@ -303,6 +303,7 @@ export class SourceIndexService {
   // configuration or existing cache is cleared by a failed read.
   private metadataCachePath(): string { return this.context.cacheDir + '/source-index-metadata.v1.json' }
 
+  /** @throws 缓存及旧偏好读取失败时向调用方传播，由调用方按可选缓存处理。 */
   private async readMetadataCache(): Promise<string> {
     const path = this.metadataCachePath()
     if (await fs.access(path)) return fs.readText(path)

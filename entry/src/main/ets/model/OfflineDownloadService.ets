@@ -80,6 +80,7 @@ interface OfflineDownloadPageCompletion {
   error?: Error
 }
 
+/** @throws 写入、关闭或校验失败时向下载协调器传播，不记录为完成页面。 */
 @Concurrent
 function writeDownloadPageBytesWorker(path: string, bytes: ArrayBuffer): OfflineDownloadPageWriteResult {
   let file: fs.File | undefined = undefined
@@ -112,6 +113,7 @@ async function writeDownloadPageBytes(path: string, bytes: ArrayBuffer): Promise
   return await taskpool.execute(writeDownloadPageBytesWorker, path, bytes) as OfflineDownloadPageWriteResult
 }
 
+/** @throws 本地页读取、复制或摘要失败时向下载协调器传播，不记录为完成页面。 */
 @Concurrent
 function copyDownloadPageFileWorker(sourcePath: string, targetPath: string): OfflineDownloadPageWriteResult {
   const source = fs.openSync(sourcePath, fs.OpenMode.READ_ONLY)

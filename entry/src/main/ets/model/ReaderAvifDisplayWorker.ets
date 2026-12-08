@@ -7,6 +7,7 @@ interface NativeReaderAvif {
   decodeDisplayPng(bytes: ArrayBuffer): ArrayBuffer
 }
 
+/** @throws 兼容转换或资源释放失败时向展示流程传播，由上层回退原图。 */
 @Concurrent
 export async function prepareReaderAvifTask(path: string, expectedHash: string): Promise<ArrayBuffer> {
   let source: image.ImageSource | undefined
