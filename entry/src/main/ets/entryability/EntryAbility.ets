@@ -97,6 +97,7 @@ export default class EntryAbility extends UIAbility {
     this.handleContinuationLaunch(want, launchParam)
   }
 
+  /** @throws 启动准备或数据恢复失败时向启动流程传播，阻止加载普通页面。 */
   private async prepareStartup(want: Want): Promise<void> {
     // Recover before theme Preferences, installed packages, Library or Reader
     // consumers are initialized. A failed recovery never loads ordinary Index.
