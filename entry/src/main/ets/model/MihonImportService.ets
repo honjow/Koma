@@ -55,6 +55,7 @@ export class MihonImportService {
     this.library = library
   }
 
+  /** @throws 预览任务或备份解析失败时向备份选择流程报告。 */
   static async preview(bytes: ArrayBuffer): Promise<MihonImportSelection> {
     // TaskPool cannot clone large backups. Keep the selected snapshot for Restore
     // and transfer ownership of a separate buffer to the preview worker.
@@ -97,6 +98,7 @@ export class MihonImportService {
     return isCurrent === undefined || isCurrent()
   }
 
+  /** @throws 源匹配写入失败时保留内存状态并向调用方传播。 */
   private async commitSourceMatches(matches: MihonSourceMatch[], current?: () => boolean): Promise<MihonImportResult> {
     if (!await BackupRestoreActivity.beginRestoreWhenIdle(current)) return { unmatchedChapters: 0 }
     try {
@@ -151,6 +153,7 @@ export class MihonImportService {
     return result.targetComicId !== undefined
   }
 
+  /** @throws 读取、准备或提交关联失败时结束恢复占用并向调用方传播。 */
   private async commitSingleLink(id: string, current: () => boolean, catalog?: MihonCatalogLink,
     request?: MihonLinkRequest): Promise<MihonImportResult> {
     if (!await BackupRestoreActivity.beginRestoreWhenIdle(current)) return { unmatchedChapters: 0 }
@@ -376,6 +379,7 @@ export class MihonImportService {
     return this.commit([{ id, target: selection }])
   }
 
+  /** @throws 预处理任务失败时由导入流程回滚并保留原备份供重试。 */
   private async prepareTransaction(staged: string, request: MihonTransactionRequest): Promise<MihonPreparedTransaction> {
     // Keep the selected snapshot intact so a failed import can be retried.
     if (request.bytes !== undefined) request.bytes = request.bytes.slice(0)
