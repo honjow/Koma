@@ -47,6 +47,7 @@ export class SourceBodyHost {
 
   static available(): boolean { return SourceBodyHost.root.length > 0 }
 
+  /** @throws 无法创建数据引用时交由书源操作或网络请求报告失败。 */
   static create(scope: SourcePrivateSessionScope): SourceBodyRef {
     if (!SourceBodyHost.available()) throw new Error('body_unavailable')
     let count = 0
@@ -74,6 +75,7 @@ export class SourceBodyHost {
     return entry
   }
 
+  /** @throws 数据引用或追加写入失败时终止对应数据流。 */
   static append(scope: SourcePrivateSessionScope, id: string, bytes: ArrayBuffer): void {
     const entry = SourceBodyHost.owned(scope, id)
     SourceBodyHost.write(scope, id, entry.length, bytes)
@@ -103,6 +105,7 @@ export class SourceBodyHost {
     } finally { fs.closeSync(file) }
   }
 
+  /** @throws 数据引用、范围或文件读取失败时向书源操作报告。 */
   static read(scope: SourcePrivateSessionScope, id: string, offset: number, length: number): ArrayBuffer {
     const entry = SourceBodyHost.owned(scope, id)
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 ||
@@ -121,6 +124,7 @@ export class SourceBodyHost {
     return result
   }
 
+  /** @throws 数据引用无效、超出上限或读取失败时终止上传。 */
   static bytes(scope: SourcePrivateSessionScope, id: string, maxBytes: number = SOURCE_BODY_MAX_BYTES): ArrayBuffer {
     const entry = SourceBodyHost.owned(scope, id)
     // Web HTTP has a smaller upload budget than native HTTP. Reject before
@@ -192,6 +196,7 @@ export class SourceBodyHost {
     return JSON.stringify(result)
   }
 
+  /** @throws 图片引用失效或读取失败时向图片请求传播；读取后回收引用。 */
   static takeImage(id: string, sourceId: string, packageIdentity: string): ArrayBuffer {
     const entry = SourceBodyHost.bodies.get(id)
     if (entry === undefined || entry.callId !== '' || entry.sourceId !== sourceId ||
