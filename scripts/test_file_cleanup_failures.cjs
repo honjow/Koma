@@ -11,7 +11,7 @@ function functions(file, names, globals) {
   const body = names.map(name => {
     const declaration = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name)
     assert.ok(declaration, name)
-    return declaration.getText(tree)
+    return declaration.getText(tree).replace(/@Concurrent\s*/g, '')
   }).join('\n')
   const code = ts.transpileModule(body + `\nexports.worker = ${names.at(-1)}`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -44,4 +44,23 @@ test('download cover closes its file and removes a temporary copy if image relea
   })
   await assert.rejects(save('/work', '/original'), /image release failed/)
   assert.deepEqual(actions, ['release', 'close:7', 'unlink:/work/metadata/cover.tmp'])
+})
+
+test('downloaded image bytes are not published as complete when closing the file fails', () => {
+  let stats = 0
+  const io = { OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 }, openSync: () => ({ fd: 7 }),
+    writeSync: (_fd, bytes) => bytes.byteLength, closeSync: () => { throw Error('close failed') },
+    statSync: () => { stats++; return { size: 4 } } }
+  const write = functions('model/OfflineDownloadService', ['writeDownloadPageBytesWorker'], {
+    fs: io, createOfflineDownloadStableByteHash: () => 'hash',
+  })
+  assert.throws(() => write('/page', new ArrayBuffer(4)), /close failed/)
+  assert.equal(stats, 0, 'file size alone cannot prove a failed close completed')
+  io.writeSync = () => { throw Error('write failed') }
+  assert.throws(() => write('/page', new ArrayBuffer(4)), /write failed/)
+  assert.equal(stats, 0)
+  io.writeSync = (_fd, bytes) => bytes.byteLength
+  io.closeSync = () => {}
+  assert.equal(write('/page', new ArrayBuffer(4)).size, 4)
+  assert.equal(stats, 1)
 })

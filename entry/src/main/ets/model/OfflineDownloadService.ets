@@ -83,15 +83,20 @@ interface OfflineDownloadPageCompletion {
 @Concurrent
 function writeDownloadPageBytesWorker(path: string, bytes: ArrayBuffer): OfflineDownloadPageWriteResult {
   let file: fs.File | undefined = undefined
+  let writeCompleted = false
   try {
     file = fs.openSync(path, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
     const written = fs.writeSync(file.fd, bytes)
     if (written !== bytes.byteLength) throw new Error('Incomplete download page write')
+    writeCompleted = true
   } finally {
     if (file !== undefined) {
-      try {
+      if (writeCompleted) {
+        // A failed close cannot publish this page as a completed download.
         fs.closeSync(file)
-      } catch (_error) {
+      } else {
+        // Preserve the write failure while still attempting to close the descriptor.
+        try { fs.closeSync(file) } catch (_error) {}
       }
     }
   }
