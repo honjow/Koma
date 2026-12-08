@@ -271,6 +271,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 元数据路径检查失败时向缓存读取方传播；损坏记录按原逻辑淘汰。 */
   private loadRecord(
     metadataPath: string,
     expectedLookupKey: string,
@@ -300,6 +301,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 缓存目录检查或枚举失败时向调用方传播。 */
   private diskRecords(verifyArtifact: boolean): ComicRenderedPageDiskRecord[] {
     const output: ComicRenderedPageDiskRecord[] = []
     const dir: string = this.cacheDir()
@@ -337,6 +339,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     return output
   }
 
+  /** @throws 元数据校验、目录创建或写入失败时向缓存保存方传播。 */
   private writeRecord(
     metadataPath: string,
     lookupKey: string,
@@ -386,6 +389,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 译图文件身份、大小或摘要校验失败时向缓存调用方传播。 */
   private validateArtifact(page: ComicRenderedPage): void {
     this.validateArtifactStat(page)
     if (this.hashFile(page.localFilePath, page.byteLength) !== page.artifactHash) {
@@ -453,6 +457,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     return value
   }
 
+  /** @throws 缓存键摘要计算失败时向缓存调用方传播。 */
   private metadataPath(lookupKey: string): string {
     return `${this.cacheDir()}/${PersistentComicRenderedPageRepository.sha256Text(lookupKey)}.json`
   }
