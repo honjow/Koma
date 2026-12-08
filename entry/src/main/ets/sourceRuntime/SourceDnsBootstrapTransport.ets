@@ -116,6 +116,7 @@ export async function initializeSourceDnsBootstrap(initUrl: string, scope: Sourc
   }
 }
 
+/** @throws 地址校验或解析失败、请求取消时向网络请求传播。 */
 export async function sourceDnsBootstrapIp(fullUrl: string, hint: SourceDnsOverride,
   scope: SourceDnsBootstrapScope, timeoutMs: number = 60000): Promise<string> {
   requireCurrent(scope)

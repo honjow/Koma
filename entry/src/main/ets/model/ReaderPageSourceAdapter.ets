@@ -411,6 +411,7 @@ function readerImageTicketBytes(headers?: RemoteImageCacheHeaders): number {
   return key === undefined ? 0 : headers[key].length
 }
 
+/** @throws DNS 解析或图片下载失败时向阅读图片请求传播。 */
 async function downloadDnsOverrideImage(fullUrl: string, extraHeaders: RemoteImageCacheHeaders | undefined,
   sourceId: string, hint: SourceDnsOverride, responseErrors?: SourceImageResponseErrors,
   progress?: ReaderImageProgressObserver, isCurrent?: () => boolean,
@@ -677,6 +678,7 @@ async function downloadReaderRemoteBytesWithRetry(url: string, headers?: RemoteI
   }
 }
 
+/** @throws 网络请求或图片读取失败时向缓存或下载流程传播。 */
 async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImageCacheHeaders, sourceId: string = '',
   dnsOverride?: SourceDnsOverride, chapterImage: boolean = false, responseErrors?: SourceImageResponseErrors,
   coverImage: boolean = false, onSize?: (width: number, height: number) => void,
@@ -872,6 +874,7 @@ async function fetchReaderRemoteFile(
   return path
 }
 
+/** @throws 远程图片请求或缓存失败时向调用方传播。 */
 export async function fetchAndCacheReaderRemoteImage(
   uri: string,
   identity?: ReaderRemoteIdentity,
