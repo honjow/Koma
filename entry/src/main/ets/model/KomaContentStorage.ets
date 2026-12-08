@@ -140,6 +140,7 @@ function normalizePublicRootPath(path: string): string {
   return root
 }
 
+/** @throws 选择或准备公共目录失败时交由内容目录流程回退到应用目录。 */
 async function resolvePublicRoot(context: common.UIAbilityContext): Promise<PublicRootSelection> {
   const options = new picker.DocumentSaveOptions()
   options.pickerMode = picker.DocumentPickerMode.DOWNLOAD
@@ -393,6 +394,7 @@ function copyLegacyDownloadTree(legacyBase: string, publicBase: string): LegacyC
   return summary
 }
 
+/** @throws 队列迁移失败时交由旧下载迁移流程记录并保留原目录。 */
 function mergeQueueRoots(legacyBase: string, publicBase: string): void {
   const legacyQueue = new OfflineDownloadQueueStore(legacyBase)
   const publicQueue = new OfflineDownloadQueueStore(publicBase, legacyBase)
