@@ -333,6 +333,7 @@ export class SourceIndexService {
     })
   }
 
+  /** @throws 缓存投影任务失败时向调用方传播；可选缓存写入失败保持原有处理。 */
   private async persistIndexMetadata(url: string, revision: number, entries: SourceIndexEntry[]): Promise<void> {
     // Project before yielding so icon callbacks/callers cannot mutate the saved
     // snapshot. A cache too large to retain leaves the old cache untouched.

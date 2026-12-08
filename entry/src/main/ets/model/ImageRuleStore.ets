@@ -289,6 +289,7 @@ export class ImageRuleStore {
       throw new SubscriptionReadError('network_error', 'image_rule_network_error')
     } finally { request.destroy() }
   }
+  /** @throws 订阅下载、引用校验或取消失败时向订阅流程传播。 */
   private async download(url: string, document?: string, isCurrent: () => boolean = (): boolean => true): Promise<ImageRuleSubscription> {
     const index = JSON.parse(document ?? await this.fetchDocument(url)) as ImageRuleIndex
     const pluginIndex = index.schemaVersion === 2 && index.kind === 'image_plugins'
@@ -400,6 +401,7 @@ export class ImageRuleStore {
   }
   /** Catalog changes never install or activate content. Only explicit actions
    * change installed versions, retaining their position and user configuration. */
+  /** @throws 插件下载、校验或安装失败时向界面操作传播。 */
   async installPlugin(url: string, id: string, version?: number): Promise<void> {
     await this.ready; this.assertReadable()
     const offers = imagePluginOffers(this.configuration.subscriptions, id, url)
@@ -572,6 +574,7 @@ export class ImageRuleStore {
     void request.then(retire, retire)
     return request
   }
+  /** @throws 订阅下载或持久化失败时向订阅更新流程传播。 */
   private async update(url: string): Promise<void> {
     await this.ready
     if (!this.configuration.subscriptions.some((s: ImageRuleSubscription): boolean => s.url === url && !s.disabled)) return

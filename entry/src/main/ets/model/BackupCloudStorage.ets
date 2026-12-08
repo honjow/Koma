@@ -27,6 +27,7 @@ export function cloudBackupPath(context: common.Context, fileName: string): stri
   return `${cloudBackupDirectory(context)}/${fileName}`
 }
 
+/** @throws 云目录访问或列举失败时向备份列表传播；单个并发消失的条目按原规则跳过。 */
 export async function listCloudBackups(context: common.Context): Promise<BackupCloudRecord[]> {
   const directory = cloudBackupDirectory(context)
   if (!await fs.access(directory)) return []

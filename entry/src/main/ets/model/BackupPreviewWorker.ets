@@ -5,6 +5,7 @@ import { BACKUP_ENCRYPTED_KIND, BACKUP_ENCRYPTED_KIND_V1, BACKUP_ENVELOPE_FAILUR
   BackupEncryptedEnvelopeV1, BackupEncryptedPublicPreview, encryptedBackupPublicPreview } from './BackupEncryptionService'
 import { projectBackupPreviewJson, readLegacyBackupPreviewJson } from './LegacyBackupPreview'
 
+/** @throws 旧备份读取或预览失败时向备份预览流程传播。 */
 @Concurrent
 export async function readLegacyBackupPreviewTask(path: string): Promise<string> {
   // TaskPool rejects a pending Promise returned directly from an async @Concurrent worker.
@@ -25,6 +26,7 @@ export interface BackupFilePreviewDetails {
   encrypted?: BackupEncryptedPublicPreview
 }
 
+/** @throws 备份读取、解码或预览失败时向备份预览流程传播。 */
 @Concurrent
 export async function analyzeBackupFilePreviewTask(path: string): Promise<BackupFilePreviewDetails> {
   const started = Date.now()
