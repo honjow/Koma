@@ -130,6 +130,7 @@ export class ReaderRemoteImageCachePreferencesStore {
     return mutateCachePreferences(this.context.filesDir, () => this.loadCurrent())
   }
 
+  /** @throws 缓存偏好读取失败时向设置加载或保存调用方传播。 */
   private async loadCurrent(): Promise<ReaderRemoteImageCachePreferences> {
     const store = await this.preferences()
     const maxBytes = await store.get(
@@ -555,6 +556,7 @@ function readerImageResponseLength(headers: Object): ReaderImageResponseLength {
   return { declared, stream: identity && declared > 0 ? declared : 0 }
 }
 
+/** @throws 流请求失败或超过响应上限时向图片请求流程传播。 */
 async function requestReaderImageStream(request: http.HttpRequest, target: string, options: http.HttpRequestOptions,
   onChunk: (chunk: ArrayBuffer) => void, progress: RemoteImageDownloadProgress,
   streamTotal: () => number): Promise<ReaderImageResponse> {
@@ -2031,6 +2033,7 @@ async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, source
     request.dnsOverride, request.responseErrors, cancellation)
 }
 
+/** @throws 原图读取、下载失败或取消时向下载流程传播。 */
 export async function fetchReaderRemoteSourceBytes(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
   cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
   if (cancellation === undefined) return readOfflineDownloadSourceBytes(source, context)
