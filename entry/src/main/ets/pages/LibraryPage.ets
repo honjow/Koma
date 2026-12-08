@@ -367,7 +367,7 @@ struct ContinueReadingShelfCard {
             sourceKind: this.info.sourceKind,
             remoteServerId: this.info.remoteServerId ?? '',
             sourceMangaUrl: this.info.sourceMangaUrl ?? '',
-            decodeMaxEdge: coverDecodeEdgeForDisplay(CONTINUE_READING_COVER_HEIGHT, 256),
+            decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), CONTINUE_READING_COVER_HEIGHT, 256),
           })
         }
       }
@@ -2167,7 +2167,7 @@ export struct LibraryPage {
     const columns = this.libraryGridColumnCount()
     const gap = this.libraryGridColumnGap()
     const available = this.libraryViewportWidth() - 2 * this.libraryHorizontalInset() - (columns - 1) * gap
-    return coverDecodeEdgeForDisplay(available / columns / COMIC_COVER_ASPECT_RATIO)
+    return coverDecodeEdgeForDisplay(this.getUIContext(), available / columns / COMIC_COVER_ASPECT_RATIO)
   }
 
   private libraryGridColumnGap(): number {
@@ -2495,7 +2495,7 @@ export struct LibraryPage {
   private detailTransitionCoverSource(comicId: string): MangaDetailTransitionCoverSource {
     const comic = this.libraryStore.getComicSummary(comicId)
     return comic === undefined ? new MangaDetailTransitionCoverSource() : comicTransitionCoverSource(comic,
-      this.viewMode === 'list' ? coverDecodeEdgeForDisplay(this.libraryListCoverHeight()) : this.libraryGridCoverDecodeEdge())
+      this.viewMode === 'list' ? coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()) : this.libraryGridCoverDecodeEdge())
   }
 
   private detailCardId(mode: string, comicId: string, pane?: LibraryCategoryPane): string {
@@ -3607,7 +3607,7 @@ export struct LibraryPage {
               .fontColor([ThemeConstants.TEXT_TERTIARY])
             CachedCoverImage({
               uri: readCard().coverUri ?? '',
-              decodeMaxEdge: coverDecodeEdgeForDisplay(this.libraryListCoverHeight()),
+              decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()),
               coverOwnerId: readCard().id,
               extractMainColor: true,
               mainColorVisible: (this.unreadForCover(readCard().id, pane) ?? 0) > 0,

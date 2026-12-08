@@ -50,7 +50,7 @@ export struct LibraryResumeMiniBar {
           sourceKind: this.info.sourceKind,
           remoteServerId: this.info.remoteServerId ?? '',
           sourceMangaUrl: this.info.sourceMangaUrl ?? '',
-          decodeMaxEdge: coverDecodeEdgeForDisplay(COVER_SIZE, 160),
+          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), COVER_SIZE, 160),
         })
       }
       // Keep the same image mounted through collapse, expand and tab changes.

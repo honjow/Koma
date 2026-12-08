@@ -135,7 +135,7 @@ export struct MangaDetailHeader {
       if ((this.manga.coverUrl ?? '').length > 0) {
         CachedCoverImage({
           uri: this.manga.coverUrl ?? '',
-          decodeMaxEdge: coverDecodeEdgeForDisplay(DETAIL_COVER_HEIGHT),
+          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), DETAIL_COVER_HEIGHT),
           objectFit: ImageFit.Cover,
           sourceRuntimeId: this.manga.sourceId ?? '',
           sourceImageId: this.manga.sourceImageId ?? this.manga.id,

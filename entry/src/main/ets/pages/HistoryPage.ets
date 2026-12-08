@@ -677,7 +677,7 @@ export struct HistoryPage {
           sourceKind: row.item.item!.sourceKind,
           remoteServerId: row.item.item!.remoteServerId ?? '',
           sourceMangaUrl: row.item.item!.sourceMangaUrl ?? '',
-          decodeMaxEdge: coverDecodeEdgeForDisplay(HISTORY_COVER_HEIGHT, 192),
+          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), HISTORY_COVER_HEIGHT, 192),
           onReady: () => {
             const item = row.item.item!
             const key = cachedCoverFailureKey(this.historyCoverUri(item), item.sourceRuntimeId, this.sourceImageIdForItem(item),

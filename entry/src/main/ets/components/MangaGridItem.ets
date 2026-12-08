@@ -69,7 +69,7 @@ export struct MangaGridItem {
       source.sourceCoverHeaders = manga.coverHeaders
       source.sourceKind = this.coverOptions?.sourceKind
       source.remoteServerId = this.coverOptions?.remoteServerId ?? ''
-      source.decodeMaxEdge = this.listLayout ? coverDecodeEdgeForDisplay(SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge
+      source.decodeMaxEdge = this.listLayout ? coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge
       void MangaDetailTransitionCoordinator.open(this.getUIContext(), this.detailCardId(), (): void => {
         this.onMangaTap(manga)
       }, this.detailTransitionScope, `${this.detailCardId()}-cover`, source,
@@ -138,7 +138,7 @@ export struct MangaGridItem {
           // Both layouts reuse cards. Keep the old cover only while the same work reloads.
           coverOwnerId: JSON.stringify([this.manga.sourceId, this.manga.id]),
           objectFit: ImageFit.Cover,
-          decodeMaxEdge: this.listLayout ? coverDecodeEdgeForDisplay(SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge,
+          decodeMaxEdge: this.listLayout ? coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge,
           sourceRuntimeId: this.manga.sourceId,
           sourceImageId: this.coverOptions?.imageId ?? this.manga.id,
           sourceMangaUrl: this.manga.url ?? '',
@@ -236,7 +236,7 @@ export struct MangaGridItem {
         // Resolve the actual cover box before requesting its first still image.
         const height = Number(size.height)
         if (height <= 0 || this.coverOptions?.nativeImage === true) return
-        const edge = coverDecodeEdgeForDisplay(height)
+        const edge = coverDecodeEdgeForDisplay(this.getUIContext(), height)
         if (edge !== this.gridCoverDecodeEdge) this.gridCoverDecodeEdge = edge
       })
       .onVisibleAreaChange([0.01], (visible: boolean) => { this.coverVisibilityChanged(visible) })

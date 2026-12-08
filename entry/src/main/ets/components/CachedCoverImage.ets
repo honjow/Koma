@@ -1,6 +1,7 @@
 import { resolveDownloadCover } from '../model/OfflineDownloadCover'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
+import { UIContext } from '@kit.ArkUI'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
@@ -88,9 +89,9 @@ async function blurBadgeCover(source: CoverPixelMapLease, radius: number, cover:
 }
 
 /** Round physical pixels upward to reuse cache entries across near-identical layouts. */
-export function coverDecodeEdgeForDisplay(heightVp: number, fallback: number = COVER_DECODE_MAX_EDGE): number {
+export function coverDecodeEdgeForDisplay(context: UIContext, heightVp: number, fallback: number = COVER_DECODE_MAX_EDGE): number {
   if (!Number.isFinite(heightVp) || heightVp <= 0) return fallback
-  return Math.min(768, Math.max(fallback, Math.ceil(vp2px(heightVp) / 32) * 32))
+  return Math.min(768, Math.max(fallback, Math.ceil(context.vp2px(heightVp) / 32) * 32))
 }
 
 async function decodeCoverThumbnail(source: image.ImageSource, size: image.Size, maxEdge: number): Promise<image.PixelMap> {
