@@ -54,7 +54,8 @@ function allocateSystemSuperResolutionPixels(bytes: number): ArrayBuffer {
   return new ArrayBuffer(bytes)
 }
 
-/** Own the normalized buffer, encoder and their disposal on the same worker. */
+/** Own the normalized buffer, encoder and their disposal on the same worker.
+ * @throws 像素转换、文件写入或关闭失败时向超分处理流程传播。 */
 @Concurrent
 async function packSystemSuperResolution(source: sendableImage.PixelMap | ArrayBuffer, width: number, height: number,
   path: string): Promise<void> {

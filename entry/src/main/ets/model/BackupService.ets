@@ -825,6 +825,7 @@ export class BackupService {
     return this.encodeNewBackup(content, passphrase)
   }
 
+  /** @throws 备份生成或本地文件写入失败时向调用方传播。 */
   async exportLocal(content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
     await ensureLocalBackupDirectory(this.context)
     const backup = await this.encodePlainBackup(content)
@@ -834,6 +835,7 @@ export class BackupService {
     return record
   }
 
+  /** @throws 备份加密或本地文件写入失败时向调用方传播。 */
   async exportEncryptedLocal(passphrase: string, content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
     await ensureLocalBackupDirectory(this.context)
     const backup = await this.encodeEncryptedBackup(passphrase, content)
@@ -1086,6 +1088,7 @@ export class BackupService {
     return this.runAutomaticLocalBackupWithPreferences(now)
   }
 
+  /** @throws 备份目录访问或清理失败时向调用方传播。 */
   async pruneLocalBackups(retentionCount: number): Promise<number> {
     const keepCount = normalizeBackupAutomaticRetentionCount(retentionCount)
     const directory = await ensureLocalBackupDirectory(this.context)
@@ -1164,6 +1167,7 @@ export class BackupService {
       .filter((name: string): boolean => isLocalBackupFileName(name))
   }
 
+  /** @throws 备份目录列举失败时向调用方传播；单个不可读的旧文件不阻断列表。 */
   async listLocalBackups(): Promise<BackupLocalFileRecord[]> {
     await ensureLocalBackupDirectory(this.context)
     const fileNames = await this.localBackupFileNames()
@@ -1215,6 +1219,7 @@ export class BackupService {
     DiagnosticLogger.info('backup', 'local_delete', '[Backup] step=local_delete')
   }
 
+  /** @throws 备份名称、读取或预览失败时向调用方传播。 */
   async selectLocalBackup(fileName: string): Promise<BackupImportSelectionPreview> {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)
@@ -1223,10 +1228,12 @@ export class BackupService {
     return selection
   }
 
+  /** @throws 云备份读取或预览失败时向调用方传播。 */
   async selectCloudBackup(fileName: string): Promise<BackupImportSelectionPreview> {
     return this.decodeBackupPath(cloudBackupPath(this.context, fileName))
   }
 
+  /** @throws 业务数据或设置读取失败时向备份生成流程传播。 */
   private async buildBackupMetadata(schemaVersion: number, content?: BackupContentPreferences): Promise<KomaBackupDocument> {
     const contentPreferences = content === undefined ? await this.loadContentPreferences() :
       normalizeBackupContentPreferences(content)
@@ -1557,6 +1564,7 @@ export class BackupService {
     return preview
   }
 
+  /** @throws 备份读取、解密或预览失败时向调用方传播。 */
   async decryptPreview(json: BackupRestorePayload, passphrase: string): Promise<BackupImportSelectionPreview> {
     if (json instanceof IndexedBackupReference) {
       const selected = await readIndexedBackupPreview(json, passphrase)
@@ -1601,6 +1609,7 @@ export class BackupService {
     }
   }
 
+  /** @throws 备份生成或保存失败时向调用方传播；用户取消选择返回空值。 */
   async exportToPicker(content?: BackupContentPreferences, observe?: BackupExportObserver): Promise<string | undefined> {
     const backup = await this.encodePlainBackup(content)
     return this.saveBackupToPicker(backup.bytes,
@@ -1783,6 +1792,7 @@ export class BackupService {
     return candidate
   }
 
+  /** @throws 备份加密或保存失败时向调用方传播；用户取消选择返回空值。 */
   async exportEncryptedToPicker(passphrase: string, content?: BackupContentPreferences,
     observe?: BackupExportObserver): Promise<string | undefined> {
     const backup = await this.encodeEncryptedBackup(passphrase, content)
@@ -1790,6 +1800,7 @@ export class BackupService {
       `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`, true, observe)
   }
 
+  /** @throws 备份选择、预览或恢复失败时向调用方传播。 */
   async importFromPicker(): Promise<boolean> {
     const selection = await this.selectImportPreviewFromPicker()
     if (selection?.koma === undefined) return false
