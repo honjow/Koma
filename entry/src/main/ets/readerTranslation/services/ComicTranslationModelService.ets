@@ -228,6 +228,7 @@ export class ComicTranslationModelService {
       await ComicTranslationModelService.textMaskPathsIfReady(context) !== null
   }
 
+  /** @throws 模型目录准备或安装失败时向设置页面传播。 */
   static async install(context: common.UIAbilityContext): Promise<void> {
     if (await ComicTranslationModelService.isInstalled(context)) {
       return
@@ -284,6 +285,7 @@ export class ComicTranslationModelService {
     )
   }
 
+  /** @throws 模型目录准备或资源安装失败时向安装调用方传播。 */
   private static async installNow(context: common.UIAbilityContext): Promise<void> {
     const directory: string = ComicTranslationModelService.directory(context)
     const paths: ComicTranslationModelPaths = ComicTranslationModelService.paths(context)
@@ -496,6 +498,7 @@ export class ComicTranslationModelService {
     return `${context.filesDir}/${MODEL_DIRECTORY}`
   }
 
+  /** @throws 目录无法创建或访问时向模型安装流程传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
