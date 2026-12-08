@@ -923,6 +923,7 @@ export class BackupService {
     }))
   }
 
+  /** @throws 目录权限释放或核验失败时向偏好保存流程传播。 */
   private async releaseOwnedBackupDirectory(uri: string, ownedModes: number): Promise<void> {
     await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir))
   }
@@ -2054,6 +2055,7 @@ export class BackupService {
     return url.length > 0 ? url : undefined
   }
 
+  /** @throws 书源订阅地址保存失败时向备份恢复流程传播。 */
   private async importSourceIndexUrl(url: string | undefined): Promise<void> {
     if (url === undefined || url.trim().length === 0) {
       return

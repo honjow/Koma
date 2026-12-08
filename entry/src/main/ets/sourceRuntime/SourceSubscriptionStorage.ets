@@ -155,6 +155,7 @@ class SourceSubscriptionRows {
     })
   }
 
+  /** @throws 订阅读取或事务更新失败时向调用者传播。 */
   update(value: SourceSubscriptionPreferences, replaceUrl: boolean, replaceRepositories: boolean): void {
     writeUserRecords(this.store, (): void => {
       const current = this.read()
@@ -164,6 +165,7 @@ class SourceSubscriptionRows {
     })
   }
 
+  /** @throws 查询或删除订阅事务失败时向同步流程传播。 */
   removeCloudAliases(addresses: Set<string>): string[] {
     const removed = new Set<string>()
     writeUserRecords(this.store, (): void => {
@@ -245,13 +247,17 @@ export async function loadSourceSubscriptionPreferences(context: common.Context)
   return (await subscriptionRecords(context)).read()
 }
 
+/** @throws 订阅数据库准备或删除失败时向同步流程传播。 */
 export async function applyCloudSubscriptionRemovals(context: common.Context, addresses: Set<string>): Promise<string[]> {
   if (addresses.size === 0) return []
   const records = await subscriptionRecords(context)
   return records.removeCloudAliases(addresses)
 }
 
-/** Keep the address pointer and ordered subscriptions in the same transaction. */
+/**
+ * Keep the address pointer and ordered subscriptions in the same transaction.
+ * @throws 数据库准备或订阅事务更新失败时向调用者传播。
+ */
 export async function saveSourceSubscriptionPreferences(context: common.Context, value: SourceSubscriptionPreferences,
   replaceUrl: boolean, replaceRepositories: boolean): Promise<void> {
   (await subscriptionRecords(context)).update(value, replaceUrl, replaceRepositories)

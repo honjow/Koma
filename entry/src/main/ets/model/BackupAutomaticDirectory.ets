@@ -51,6 +51,7 @@ function policyList(uri: string, modes: number): fileShare.PolicyInfo[] {
   return policies
 }
 
+/** @throws 选择或授权失败时向界面传播；仅释放本次新获取的权限。 */
 export async function selectAutomaticBackupDirectory(context: common.UIAbilityContext): Promise<AutomaticBackupDirectorySelection | undefined> {
   const result = await new picker.DocumentViewPicker(context).select({
     maxSelectNumber: 1, selectMode: picker.DocumentSelectMode.FOLDER,
@@ -82,6 +83,7 @@ export async function selectAutomaticBackupDirectory(context: common.UIAbilityCo
   }
 }
 
+/** @throws 权限撤销或核验失败时向调用者传播，系统已释放的权限除外。 */
 export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[]): Promise<void> {
   const prefix = uri.replace(/\/+$/, '') + '/'
   const keepRead = retainedReadRoots.some((root: string): boolean => root === uri || root.startsWith(prefix))
@@ -110,7 +112,10 @@ export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: n
   }
 }
 
-/** Only Koma's dedicated auto-backup files participate in retention; other selected-directory files are untouched. */
+/**
+ * Only Koma's dedicated auto-backup files participate in retention; other selected-directory files are untouched.
+ * @throws Directory activation or backup publication failure reaches the caller; retention cleanup is best effort.
+ */
 export async function writeAutomaticBackupToDirectory(
   uri: string, payload: ArrayBuffer, retention: number, at: number = Date.now(),
 ): Promise<string> {
