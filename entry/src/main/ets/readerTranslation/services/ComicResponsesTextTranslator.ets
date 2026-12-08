@@ -48,6 +48,7 @@ class ComicResponsesTextTranslatorCore {
     this.inputMode = inputMode
   }
 
+  /** @throws 请求准备、服务调用或译文解析失败时向译图流程传播。 */
   async translate(
     request: ComicTextTranslationRequest,
     config: ComicResponsesCallConfig,
@@ -142,6 +143,7 @@ class ComicResponsesTextTranslatorCore {
       : COMIC_RESPONSES_TEXT_TRANSLATION_PROMPT_VERSION
   }
 
+  /** @throws 上下文身份计算失败时向译图流程传播。 */
   contextFingerprint(request: ComicTextTranslationRequest): string {
     return ComicResponsesTextTranslationProtocol.contextFingerprint(request, this.inputMode)
   }
@@ -188,10 +190,12 @@ export class OpenAiApiComicTextTranslator implements ComicTextTranslator {
     return this.core.promptVersion()
   }
 
+  /** @throws 上下文身份计算失败时向译图流程传播。 */
   contextFingerprint(request: ComicTextTranslationRequest): string {
     return this.core.contextFingerprint(request)
   }
 
+  /** @throws 译文请求失败时向译图流程传播。 */
   translate(request: ComicTextTranslationRequest): Promise<ComicTextTranslationResult> {
     return this.core.translate(request, this.config, this.revision)
   }
@@ -238,10 +242,12 @@ export class ExperimentalCodexComicTextTranslator implements ComicTextTranslator
     return this.core.promptVersion()
   }
 
+  /** @throws 上下文身份计算失败时向译图流程传播。 */
   contextFingerprint(request: ComicTextTranslationRequest): string {
     return this.core.contextFingerprint(request)
   }
 
+  /** @throws 凭据或译文请求失败时向译图流程传播。 */
   async translate(request: ComicTextTranslationRequest): Promise<ComicTextTranslationResult> {
     let tokens: CodexOAuthTokenSet = await ExperimentalCodexOAuthService.usableSourceTokens(
       this.context,

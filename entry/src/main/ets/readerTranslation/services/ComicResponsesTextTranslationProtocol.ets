@@ -114,6 +114,7 @@ export class ComicResponsesTextTranslationProtocol {
     return parts.join('')
   }
 
+  /** @throws 译文解析、身份校验或摘要失败时向译文请求流程传播。 */
   static parse(
     request: ComicTextTranslationRequest,
     rawText: string,

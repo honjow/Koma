@@ -33,6 +33,7 @@ export class ComicResponsesRegionImage {
 
 /** Produces bounded, enlarged close-ups so the vision model can verify OCR inside known regions. */
 export class ComicResponsesRegionImagePayload {
+  /** @throws 区域读取、裁剪或编码失败时向译文请求流程传播。 */
   static async build(request: ComicTextTranslationRequest): Promise<ComicResponsesRegionImage[]> {
     const candidates: ComicRegionCropCandidate[] =
       ComicResponsesRegionImagePayload.candidates(request)
