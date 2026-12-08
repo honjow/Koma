@@ -1167,6 +1167,7 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
       }
       let bridged: SourceWebFetchResult | undefined = undefined
       if (sourceWebFetchBridge.availableFor(identity.sourceId, url, bridgeUserAgent, authorizationRevision)) {
+        const releaseDocument = sourceWebFetchBridge.holdDocument()
         try {
           await waitForSourceRequestSlot(installedEntry?.requestLimits, url,
             (): boolean => current() && granted(), envelope.headers, requestAdmission)
@@ -1174,6 +1175,8 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
         } catch (_error) {
           trace.finish('cancelled', 'reason=source_request_cancelled')
           return transportError('source_request_cancelled', false)
+        } finally {
+          releaseDocument()
         }
         if (!current()) return transportError('source_request_cancelled', false)
         if (!granted() || !sourceWebFetchBridge.availableFor(identity.sourceId, url, bridgeUserAgent, authorizationRevision)) break

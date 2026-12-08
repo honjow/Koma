@@ -7,13 +7,14 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 /**
  * One application-scoped hidden WebView for sources that grant webFetchBridge.
  *
- * It lives beside the root navigation instead of inside SourceBrowsePage so a
- * bridged session survives leaving browse. History and shelf reader entries
- * can then prepare the same session before asking the source runtime to read.
+ * The root owns the active page so history and shelf entries can use the same
+ * granted session. Each idle page is unmounted to stop its document work.
  */
 @Component
 export struct SourceWebFetchBridgeHost {
   @StorageLink(SOURCE_WEB_FETCH_BRIDGE_REQUEST_KEY) @Watch('onRequestChanged') request: string = ''
+  @State private pages: number[] = []
+  private nextPage: number = 0
   private controller: webview.WebviewController = new webview.WebviewController()
   private attached: boolean = false
   private loadingSourceId: string = ''
@@ -29,6 +30,10 @@ export struct SourceWebFetchBridgeHost {
     this.loadRequestedPage()
   }
 
+  aboutToAppear(): void {
+    this.loadRequestedPage()
+  }
+
   private requestContext(sourceId: string, url: string): SourceWebRequestContext | undefined {
     const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
     if (entry?.websitePolicy?.webFetchBridge !== true) return undefined
@@ -38,7 +43,7 @@ export struct SourceWebFetchBridgeHost {
   }
 
   private loadRequestedPage(): void {
-    if (!this.attached || this.request.length === 0 || this.request === this.handledRequest) return
+    if (this.request.length === 0 || this.request === this.handledRequest) return
     let parsed: Record<string, Object> | undefined = undefined
     try {
       parsed = JSON.parse(this.request) as Record<string, Object>
@@ -48,9 +53,13 @@ export struct SourceWebFetchBridgeHost {
     const sourceId = typeof parsed['sourceId'] === 'string' ? parsed['sourceId'] as string : ''
     const url = typeof parsed['url'] === 'string' ? parsed['url'] as string : ''
     if (sourceId.length === 0 || url.length === 0) return
-    this.handledRequest = this.request
     const context = this.requestContext(sourceId, url)
     if (context === undefined) return
+    if (!this.attached) {
+      if (this.pages.length === 0) this.pages = [++this.nextPage]
+      return
+    }
+    this.handledRequest = this.request
     const userAgent = context.userAgent
     const authorizationRevision = context.authorizationRevision
     const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
@@ -84,9 +93,25 @@ export struct SourceWebFetchBridgeHost {
   }
 
   aboutToDisappear(): void {
+    this.detachPage()
+  }
+
+  private detachPage(): void {
     this.preparationUntil = 0
     this.attached = false
+    this.handledRequest = ''
+    sourceWebFetchBridge.stopObservingHostIdle(this.controller)
     sourceWebFetchBridge.detach(this.loadingSourceId)
+  }
+
+  private releaseIdlePage(): void {
+    this.detachPage()
+    this.loadingSourceId = ''
+    this.loadedUrl = ''
+    this.controller = new webview.WebviewController()
+    this.pages = []
+    this.request = ''
+    DiagnosticLogger.info('source_web_fetch', 'host_idle_release', '')
   }
 
   private finishPreparation(documentUrl: string, failed: boolean = false): void {
@@ -118,9 +143,7 @@ export struct SourceWebFetchBridgeHost {
   }
 
   build() {
-    // The first request mounts ArkWeb. Keep it mounted thereafter so moving
-    // between browse, history and the reader preserves the granted session.
-    if (this.request.length > 0) {
+    ForEach(this.pages, (page: number) => {
       Web({ src: '', controller: this.controller })
         .width(1)
         .height(1)
@@ -129,26 +152,32 @@ export struct SourceWebFetchBridgeHost {
         .javaScriptAccess(true)
         .domStorageAccess(true)
         .onControllerAttached(() => {
+          if (this.pages[0] !== page) return
           this.attached = true
+          sourceWebFetchBridge.observeHostIdle(this.controller, () => { this.releaseIdlePage() })
           this.loadRequestedPage()
         })
         .onPageBegin(() => {
+          if (this.pages[0] !== page) return
           if (Date.now() >= this.preparationUntil) this.preparationUntil = Date.now() + WEB_FETCH_PREPARE_TIMEOUT_MS
           sourceWebFetchBridge.markLoading(this.loadingSourceId)
         })
         // A committed same-origin document is enough to execute fetch. Waiting
         // for third-party ads/images to end can exceed the bridge's own timeout.
-        .onPageVisible((event: OnPageVisibleEvent) => { this.documentVisible(event.url) })
+        .onPageVisible((event: OnPageVisibleEvent) => {
+          if (this.pages[0] === page) this.documentVisible(event.url)
+        })
         .onPageEnd((event: OnPageEndEvent) => {
+          if (this.pages[0] !== page) return
           this.finishPreparation(event.url)
           this.documentVisible(event.url)
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
-          if (event.request.isMainFrame()) this.finishPreparation(event.request.getRequestUrl(), true)
+          if (this.pages[0] === page && event.request.isMainFrame()) this.finishPreparation(event.request.getRequestUrl(), true)
         })
         .onHttpErrorReceive((event: OnHttpErrorReceiveEvent) => {
-          if (event.request.isMainFrame()) this.finishPreparation(event.request.getRequestUrl(), true)
+          if (this.pages[0] === page && event.request.isMainFrame()) this.finishPreparation(event.request.getRequestUrl(), true)
         })
-    }
+    }, (page: number): string => page.toString())
   }
 }

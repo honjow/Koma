@@ -37,7 +37,13 @@ interface ActiveWebFetch {
 
 const WEB_FETCH_TIMEOUT_MS: number = 20000
 const WEB_FETCH_POLL_MS: number = 200
+const WEB_FETCH_IDLE_RELEASE_MS: number = 6000
 export const WEB_FETCH_PREPARE_TIMEOUT_MS: number = 20000
+
+interface WebFetchIdleHost {
+  controller: webview.WebviewController
+  release: () => void
+}
 
 /**
  * AppStorage key for the one application-scoped hidden WebView. The bridge
@@ -56,8 +62,8 @@ export function requestSourceWebFetchBridgeHost(sourceId: string, url: string): 
 
 /**
  * Host-owned bridge for sources whose native transport is rejected by a site but whose
- * granted WebView session can still read same-origin documents. The controller stays on a
- * persistent page. HTTP data is returned through bounded text/byte envelopes or
+ * granted WebView session can still read same-origin documents. Reuse the page during
+ * active work and release the idle document while keeping the grant. HTTP data is returned through bounded text/byte envelopes or
  * an internal chunk sink; it never grants the source a WebView/script handle.
  */
 export class SourceWebFetchBridge {
@@ -70,6 +76,47 @@ export class SourceWebFetchBridge {
   private contextRevision: number = 0
   private authorizationRevision: number = 0
   private active: Map<string, ActiveWebFetch> = new Map<string, ActiveWebFetch>()
+  private idleHost?: WebFetchIdleHost
+  private idleTimer: number = -1
+  private documentUsers: number = 0
+
+  observeHostIdle(controller: webview.WebviewController, release: () => void): void {
+    this.idleHost = { controller, release }
+    this.scheduleHostRelease()
+  }
+
+  stopObservingHostIdle(controller: webview.WebviewController): void {
+    if (this.idleHost?.controller !== controller) return
+    this.idleHost = undefined
+    this.scheduleHostRelease()
+  }
+
+  /** A page must also stay alive while a granted request waits for admission. */
+  holdDocument(): () => void {
+    this.documentUsers += 1
+    this.scheduleHostRelease()
+    let held = true
+    return (): void => {
+      if (!held) return
+      held = false
+      this.documentUsers -= 1
+      this.scheduleHostRelease()
+    }
+  }
+
+  private scheduleHostRelease(): void {
+    if (this.idleTimer >= 0) clearTimeout(this.idleTimer)
+    this.idleTimer = -1
+    const host = this.idleHost
+    if (host === undefined || this.documentUsers !== 0) return
+    const timer = setTimeout((): void => {
+      if (this.idleTimer !== timer) return
+      this.idleTimer = -1
+      if (this.idleHost !== host || this.documentUsers !== 0) return
+      host.release()
+    }, WEB_FETCH_IDLE_RELEASE_MS)
+    this.idleTimer = timer
+  }
 
   private runScript(controller: webview.WebviewController, script: string, deadline: number,
     current: () => boolean): Promise<string> {
@@ -134,6 +181,7 @@ export class SourceWebFetchBridge {
     this.userAgent = userAgent
     this.authorizationRevision = authorizationRevision
     this.ready = false
+    this.scheduleHostRelease()
   }
 
   markReady(sourceId: string, documentUrl: string, userAgent: string, authorizationRevision: number): void {
@@ -177,28 +225,43 @@ export class SourceWebFetchBridge {
     current: () => boolean = (): boolean => true, timeoutMs: number = WEB_FETCH_PREPARE_TIMEOUT_MS): Promise<boolean> {
     if (!current()) return false
     if (this.availableFor(sourceId, url, userAgent, authorizationRevision)) return true
-    requestSourceWebFetchBridgeHost(sourceId, url)
-    const deadline = Date.now() + Math.min(timeoutMs, WEB_FETCH_PREPARE_TIMEOUT_MS)
-    while (Date.now() < deadline) {
-      await this.delay(WEB_FETCH_POLL_MS)
-      if (!current()) return false
-      if (this.availableFor(sourceId, url, userAgent, authorizationRevision)) return true
+    const release = this.holdDocument()
+    try {
+      requestSourceWebFetchBridgeHost(sourceId, url)
+      const deadline = Date.now() + Math.min(timeoutMs, WEB_FETCH_PREPARE_TIMEOUT_MS)
+      while (Date.now() < deadline) {
+        await this.delay(WEB_FETCH_POLL_MS)
+        if (!current()) return false
+        if (this.availableFor(sourceId, url, userAgent, authorizationRevision)) return true
+      }
+      DiagnosticLogger.info('source_web_fetch', 'prepare_timeout', 'source=' + sourceId)
+      return false
+    } finally {
+      release()
     }
-    DiagnosticLogger.info('source_web_fetch', 'prepare_timeout', 'source=' + sourceId)
-    return false
   }
 
   async fetch(sourceId: string, url: string, userAgent: string,
     authorizationRevision: number): Promise<SourceWebFetchResult | undefined> {
-    const result = await this.perform(sourceId, { url, method: 'GET', headers: {} }, userAgent,
-      authorizationRevision, (): boolean => true, true)
-    if (result.status === undefined || result.error !== undefined || !result.body || this.isChallenge(result.body)) return undefined
-    return { status: result.status, body: result.body }
+    const release = this.holdDocument()
+    try {
+      const result = await this.perform(sourceId, { url, method: 'GET', headers: {} }, userAgent,
+        authorizationRevision, (): boolean => true, true)
+      if (result.status === undefined || result.error !== undefined || !result.body || this.isChallenge(result.body)) return undefined
+      return { status: result.status, body: result.body }
+    } finally {
+      release()
+    }
   }
 
   async request(sourceId: string, request: SourceWebHttpRequest, userAgent: string,
     authorizationRevision: number, operationCurrent: () => boolean): Promise<SourceWebHttpResult> {
-    return this.perform(sourceId, request, userAgent, authorizationRevision, operationCurrent, false)
+    const release = this.holdDocument()
+    try {
+      return await this.perform(sourceId, request, userAgent, authorizationRevision, operationCurrent, false)
+    } finally {
+      release()
+    }
   }
 
   private async perform(sourceId: string, request: SourceWebHttpRequest, userAgent: string,

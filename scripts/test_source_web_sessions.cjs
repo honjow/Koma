@@ -294,7 +294,7 @@ test('bridge agent comes from the current exact-origin grant without reading coo
   assert.equal(f.store.requestContext(f.identity(), address), undefined)
 })
 
-function fetchBridgeFixture(fetchRequest, runtimeDate = Date) {
+function fetchBridgeFixture(fetchRequest, runtimeDate = Date, idleTimers = { setTimeout, clearTimeout }) {
   const f = fixture(), window = {}, calls = []
   const context = vm.createContext({ window, URL, location: { origin: 'https://site.invalid' },
     AbortController, TextEncoder, TextDecoder, Blob, atob, btoa, Date: runtimeDate, setTimeout, clearTimeout,
@@ -312,13 +312,45 @@ function fetchBridgeFixture(fetchRequest, runtimeDate = Date) {
       decodeSync(value) { return Uint8Array.from(Buffer.from(value, 'base64')) }
     } } }
     throw Error('unexpected bridge import ' + name)
-  }, { setTimeout, setInterval, clearInterval, Date: runtimeDate, AppStorage: { setOrCreate() {} } })
+  }, { ...idleTimers, setInterval, clearInterval, Date: runtimeDate, AppStorage: { setOrCreate() {} } })
   const bridge = new SourceWebFetchBridge()
   // Real ReadableStream delivery may arrive on the next event-loop turn. A
   // microtask-only busy loop starves that delivery, unlike the production timer.
   bridge.delay = async () => { await new Promise(setImmediate) }
   return { bridge, controller, calls, window }
 }
+
+test('idle release waits for overlapping document users and ignores an old host', () => {
+  const callbacks = new Map()
+  let sequence = 0
+  const timers = { setTimeout: callback => { callbacks.set(++sequence, callback); return sequence },
+    clearTimeout: id => callbacks.delete(id) }
+  const { bridge, controller } = fetchBridgeFixture(undefined, Date, timers)
+  let released = 0
+  bridge.observeHostIdle(controller, () => { released++ })
+  const first = bridge.holdDocument(), second = bridge.holdDocument()
+  assert.equal(callbacks.size, 0)
+  first(); first()
+  assert.equal(callbacks.size, 0)
+  second()
+  assert.equal(callbacks.size, 1)
+  const stale = [...callbacks.values()][0]
+  const third = bridge.holdDocument()
+  third()
+  stale()
+  assert.equal(released, 0)
+  assert.equal(callbacks.size, 1)
+  const replacement = {}
+  bridge.observeHostIdle(replacement, () => { released += 10 })
+  bridge.stopObservingHostIdle(controller)
+  stale()
+  assert.equal(released, 0)
+  assert.equal(callbacks.size, 1)
+  const [timer, retire] = [...callbacks.entries()][0]
+  callbacks.delete(timer)
+  retire()
+  assert.equal(released, 10)
+})
 
 test('hidden Host coalesces an in-flight exact context and preserves new navigation and retry', () => {
   const input = fs.readFileSync(path.join(base, '../components/SourceWebFetchBridgeHost.ets'), 'utf8')
@@ -338,11 +370,11 @@ test('hidden Host coalesces an in-flight exact context and preserves new navigat
   const bridge = { availableFor: () => ready, attach: (...args) => { attached.push(args); ready = false },
     markReady: () => { ready = true }, markLoading: () => { epochs.push('navigation'); ready = false } }
   new Function('exports', 'appSourceRuntimeRegistry', 'appSourceWebSessionStore', 'sourceWebFetchBridge',
-    'sourceWebPackageIdentity', 'sourceWebOrigin', 'DiagnosticLogger', 'WEB_FETCH_PREPARE_TIMEOUT_MS', 'Web', code)(exports,
+    'sourceWebPackageIdentity', 'sourceWebOrigin', 'DiagnosticLogger', 'WEB_FETCH_PREPARE_TIMEOUT_MS', 'Web', 'ForEach', code)(exports,
     { lookup: () => ({ entry }) }, { requestContext: () => grant }, bridge, e => e.pkg, value => new URL(value).origin,
-    { info() {} }, 20000, () => chain)
+    { info() {} }, 20000, () => chain, (pages, render) => pages.forEach(render))
   const h = new exports.Host(), url = 'https://site.invalid/'
-  Object.assign(h, { attached: true, request: '', handledRequest: '', loadingSourceId: '', loadedUrl: '',
+  Object.assign(h, { attached: true, pages: [1], request: '', handledRequest: '', loadingSourceId: '', loadedUrl: '',
     loadedPackageIdentity: '', loadedAuthorizationRevision: 0, loadedUserAgent: '', preparationUntil: 0,
     preparationFailed: false, diagnosticNavigation: 0, observeContext: async () => {},
     controller: { getCustomUserAgent: () => actualAgent, setCustomUserAgent: ua => { actualAgent = ua },
@@ -1343,7 +1375,12 @@ function fixture(sdkApiVersion = 23) {
       if (name === './SourceRequestPolicy') return network.policy ?? moduleFrom('SourceRequestPolicy', () => ({ url: { URL } }))
       if (name === './SourceWebSessionStore') return { appSourceWebSessionStore: store, sourceWebOrigin: api.sourceWebOrigin, sourceWebPackageIdentity: api.sourceWebPackageIdentity }
       if (name === './SourceWebChallengeGate') return moduleFrom('SourceWebChallengeGate', () => ({}))
-      if (name === './SourceWebFetchBridge') return { sourceWebFetchBridge: network.bridge ?? { availableFor: () => false } }
+      if (name === './SourceWebFetchBridge') {
+        const bridge = network.bridge
+        return { sourceWebFetchBridge: typeof bridge?.holdDocument === 'function' ? bridge : {
+          availableFor: () => false, holdDocument: () => () => {}, ...bridge,
+        } }
+      }
       if (name === './SourceRuntimeOperationGuard') return guards
       if (name === './SourceRuntimeAppRegistry') return { appSourceRuntimeRegistry: registry }
       if (name === './SourceRuntimeRegistry') return { sourceRuntimeEntryEnabled: () => true }
