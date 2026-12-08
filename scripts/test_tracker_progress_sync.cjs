@@ -480,6 +480,60 @@ async function runPreferenceOwner() {
   }
   console.log('Tracker preference fields, rollback, mapping/config concurrent intents, nested methods and stale profile guard checked')
 }
+async function runPartialPreferenceRollback() {
+  const values = new Map([['first', 'old-first'], ['second', 'old-second']])
+  let restoring = false, flushes = 0
+  const operations = []
+  const preferences = {
+    async has(key) { return values.has(key) },
+    async get(key, fallback) { return values.has(key) ? values.get(key) : fallback },
+    async put(key, value) {
+      operations.push([restoring ? 'restore' : 'write', key])
+      if (restoring && key === 'first') throw Error('one restore failed')
+      values.set(key, value)
+    },
+    async delete(key) { operations.push(['delete', key]); values.delete(key) },
+    async flush() { flushes++; if (!restoring) { restoring = true; throw Error('commit failed') } },
+  }
+  const store = new model.TrackerPreferencesStore({ filesDir: 'partial-rollback' })
+  store.preferences = async () => preferences
+  await assert.rejects(store.commit(new Map([['first', 'new-first'], ['second', 'new-second'], ['third', 'new-third']])),
+    /tracker_preferences_restore_failed/)
+  assert.equal(values.get('first'), 'new-first', 'the failed field cannot be claimed restored')
+  assert.equal(values.get('second'), 'old-second', 'a different field must still be restored')
+  assert.equal(values.has('third'), false, 'a newly created field must still be removed')
+  // Flushing here would persist the failed field's new value alongside restored values.
+  assert.equal(flushes, 1, 'an incomplete rollback must not flush a mixed snapshot')
+  assert.deepEqual(operations.slice(-3), [['restore', 'first'], ['restore', 'second'], ['delete', 'third']])
+
+  for (const mode of ['success', 'commit-fails', 'rollback-flush-fails']) {
+    const snapshot = new Map([['one', 'old']])
+    let count = 0
+    store.preferences = async () => ({
+      async has(key) { return snapshot.has(key) },
+      async get(key, fallback) { return snapshot.has(key) ? snapshot.get(key) : fallback },
+      async put(key, value) { snapshot.set(key, value) },
+      async delete(key) { snapshot.delete(key) },
+      async flush() {
+        count++
+        if (mode !== 'success' && (count === 1 || mode === 'rollback-flush-fails')) {
+          throw Error(count === 1 ? 'original commit failure' : 'rollback flush failed')
+        }
+      },
+    })
+    const commit = store.commit(new Map([['one', 'new'], ['two', 'added']]))
+    if (mode !== 'success') {
+      await assert.rejects(commit, mode === 'commit-fails' ? /original commit failure/ : /tracker_preferences_restore_failed/)
+      assert.deepEqual([...snapshot], [['one', 'old']])
+      assert.equal(count, 2)
+    } else {
+      await commit
+      assert.deepEqual([...snapshot], [['one', 'new'], ['two', 'added']])
+      assert.equal(count, 1)
+    }
+  }
+}
+
 async function runSimultaneousProgress() {
   stores.clear()
   const providers = ['anilist', 'myanimelist', 'bangumi']
@@ -573,6 +627,7 @@ async function runLongSearchQueries() {
   console.log('Five tracker clients sent the full long keyword.')
 }
 async function run() {
+  await runPartialPreferenceRollback()
   await runLongSearchQueries()
   await runChapterCompletionBeforeClose()
   await runSimultaneousProgress()
@@ -599,4 +654,6 @@ async function run() {
 let verify = run
 if (process.argv.includes('--search-queries-only')) verify = runLongSearchQueries
 if (process.argv.includes('--asset-storage-only')) verify = runAssetTokenStorage
+if (process.argv.includes('--rollback-only')) verify = runPartialPreferenceRollback
+if (process.argv.includes('--preference-owner-only')) verify = runPreferenceOwner
 verify().catch(error => { console.error(error); process.exitCode = 1 })

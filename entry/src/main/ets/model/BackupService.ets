@@ -470,6 +470,7 @@ function joinBackupPath(parent: string, child: string): string {
   return `${left}/${right}`
 }
 
+/** @throws 目录检查或创建失败时向备份操作传播。 */
 function ensureDir(path: string): void {
   if (!fs.accessSync(path)) {
     fs.mkdirSync(path, true)
@@ -858,6 +859,7 @@ export class BackupService {
     return await queueBackupPreferences(() => BackupRestoreActivity.runWrite(() => saveAutomaticBackupPassphrase(passphrase)))
   }
 
+  /** @throws 读取备份偏好或后台结果失败时向调用者传播。 */
   private async readAutomaticPreferences(): Promise<BackupAutomaticPreferences> {
     const store = await this.automaticPreferences()
     const enabled = await store.get(BACKUP_AUTOMATIC_ENABLED_KEY, DEFAULT_BACKUP_AUTOMATIC_PREFERENCES.enabled) as boolean
@@ -925,6 +927,7 @@ export class BackupService {
     await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir))
   }
 
+  /** @throws 保存或回滚自动备份偏好失败时向调用者传播。 */
   private async persistAutomaticPreferences(preferencesValue: BackupAutomaticPreferences): Promise<void> {
     const normalized = normalizeBackupAutomaticPreferences(preferencesValue)
     const store = await this.automaticPreferences()
@@ -953,11 +956,18 @@ export class BackupService {
       for (let i = 0; i < keys.length; i++) await store.put(keys[i], values[i])
       await store.flush()
     } catch (error) {
-      try {
-        for (let i = 0; i < keys.length; i++) {
+      let rollbackFailed = false
+      // Keep trying independent fields but do not flush a partial restoration.
+      for (let i = 0; i < keys.length; i++) {
+        try {
           if (existed[i]) store.putSync(keys[i], previous[i])
           else store.deleteSync(keys[i])
+        } catch (_rollbackError) {
+          rollbackFailed = true
         }
+      }
+      if (rollbackFailed) throw new Error(rollbackFailure)
+      try {
         await store.flush()
       } catch (_rollbackError) {
         throw new Error(rollbackFailure)
@@ -974,6 +984,7 @@ export class BackupService {
     })
   }
 
+  /** @throws 读取备份内容偏好失败时向调用者传播。 */
   private async readContentPreferences(): Promise<BackupContentPreferences> {
     const store = await this.contentPreferences()
     const includeSettings =
@@ -1142,6 +1153,7 @@ export class BackupService {
     }
   }
 
+  /** @throws 备份目录创建或列举失败时向调用者传播。 */
   private async localBackupFileNames(): Promise<string[]> {
     const directory = this.localBackupsDir()
     ensureDir(directory)
@@ -1172,6 +1184,7 @@ export class BackupService {
     })
   }
 
+  /** @throws 名称无效、重命名或读回失败时向调用者传播。 */
   async renameLocalBackup(fileName: string, displayName: string): Promise<BackupLocalFileRecord> {
     await ensureLocalBackupDirectory(this.context)
     const sourceName = this.requireLocalBackupFileName(fileName)
@@ -1190,6 +1203,7 @@ export class BackupService {
     return record
   }
 
+  /** @throws 名称无效或备份文件删除失败时向调用者传播。 */
   async deleteLocalBackup(fileName: string): Promise<void> {
     await ensureLocalBackupDirectory(this.context)
     const safeName = this.requireLocalBackupFileName(fileName)
@@ -1440,6 +1454,7 @@ export class BackupService {
     return this.completeBackupPreview(await analyzeBackupPreview(fields, false))
   }
 
+  /** @throws 备份读取、格式验证或预览失败时向调用者传播。 */
   private async decodeBackupPath(path: string): Promise<BackupImportSelectionPreview> {
     const prefix = await readBackupBytes(path, 4096)
     const header = readBackupFileHeader(prefix)
@@ -1473,6 +1488,7 @@ export class BackupService {
     return { payload: new SelectedBackupFile(path, selected.fingerprint, selected.size), preview }
   }
 
+  /** @throws 所选备份读取、验证或解码失败时向恢复流程传播。 */
   private async resolveSelectedBackup(payload: BackupRestorePayload, attachments?: BackupRestoreAttachments): Promise<BackupRestoreJson> {
     if (payload instanceof IndexedBackupReference) return await readIndexedBackupDocument(payload, attachments)
     if (payload instanceof AuthenticatedBackupContent) {
@@ -1493,6 +1509,7 @@ export class BackupService {
     return selected.payload
   }
 
+  /** @throws 备份解码或预览失败时向调用者传播。 */
   private async decodeBackupSelection(bytes: ArrayBuffer): Promise<BackupBytesPreview> {
     const payload = await decodeBackupFile(bytes)
     const header = readBackupFileHeader(bytes)
@@ -1612,6 +1629,7 @@ export class BackupService {
       exportedAtText: formatBackupExportedAt(snapshot.exportedAt), encrypted } }
   }
 
+  /** @throws 导出任务读取或编码失败时向调用者传播。 */
   private async exportFromSnapshot(document: KomaBackupDocument, passphrase?: string,
     plainJson: boolean = false, captured?: () => void): Promise<ArrayBuffer | string> {
     const task = new taskpool.Task(exportBackupTask, this.context, komaContentStorageBase(this.context),
@@ -1651,6 +1669,7 @@ export class BackupService {
     return this.saveBackupToPicker(backup.bytes, baseName + BACKUP_FILE_EXTENSION, true, observe)
   }
 
+  /** @throws 保存位置选择或备份写入失败时向调用者传播。 */
   private async saveBackupToPicker(bytes: ArrayBuffer, fileName: string, encrypted: boolean,
     observe?: BackupExportObserver): Promise<string | undefined> {
     const options = new picker.DocumentSaveOptions()
@@ -1670,6 +1689,7 @@ export class BackupService {
     return result[0]
   }
 
+  /** @throws 本地备份准备或写入失败时向调用者传播。 */
   private async writeLocalBackup(fileName: string, bytes: ArrayBuffer,
     preview: BackupLocalFilePreview): Promise<BackupLocalFileRecord> {
     ensureDir(this.localBackupsDir())
@@ -1684,6 +1704,7 @@ export class BackupService {
     return this.localBackupRecord(targetName, bytes.byteLength, preview)
   }
 
+  /** @throws 备份读取或预览解析失败时向调用者传播。 */
   private async previewBackupFile(path: string): Promise<BackupLocalFilePreview> {
     const header = readBackupFileHeader(await readBackupBytes(path, BACKUP_FILE_HEADER_BYTES))
     if (header !== undefined) {
@@ -1718,6 +1739,7 @@ export class BackupService {
     }
   }
 
+  /** @throws 路径检查失败或严格读取模式下的预览失败时向调用者传播。 */
   private async readLocalBackupRecordAsync(fileName: string,
     strictRead: boolean = false): Promise<BackupLocalFileRecord | undefined> {
     const safeName = this.requireLocalBackupFileName(fileName)
@@ -1744,6 +1766,7 @@ export class BackupService {
     return normalized
   }
 
+  /** @throws 名称无效或路径检查失败时向调用者传播。 */
   private uniqueLocalBackupFileName(fileName: string, existingName?: string): string {
     const safeName = this.requireLocalBackupFileName(fileName)
     const extension = backupFileExtension(safeName)
@@ -1773,6 +1796,7 @@ export class BackupService {
     return true
   }
 
+  /** @throws 文件选择、读取或预览失败时向调用者传播。 */
   async selectImportPreviewFromPicker(beforeRead?: () => Promise<void>): Promise<BackupFileSelection | undefined> {
     const options = new picker.DocumentSelectOptions()
     options.maxSelectNumber = 1
@@ -1815,6 +1839,7 @@ export class BackupService {
     }
   }
 
+  /** @throws 远程服务配置写入或持久化失败时向备份恢复流程传播。 */
   private async importRemoteServers(remoteServers: RemoteServerBackupDocument): Promise<void> {
     const store = await preferences.getPreferences(this.context, REMOTE_SERVER_STORE_NAME)
     const backup = remoteServers ?? {
@@ -1908,6 +1933,7 @@ export class BackupService {
     appSourceFilterPreferencesStore.importAll(sourceFilterPreferences)
   }
 
+  /** @throws 偏好写入或删除失败时向调用者传播。 */
   private async putOrDelete(store: preferences.Preferences, key: string, value: string | undefined): Promise<void> {
     if (value === undefined || value.length === 0) {
       await store.delete(key)
@@ -1916,10 +1942,12 @@ export class BackupService {
     await store.put(key, value)
   }
 
+  /** @throws 打开自动备份偏好失败时向调用者传播。 */
   private async automaticPreferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, BACKUP_AUTOMATIC_PREFS_STORE_NAME)
   }
 
+  /** @throws 打开备份内容偏好失败时向调用者传播。 */
   private async contentPreferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, BACKUP_CONTENT_PREFS_STORE_NAME)
   }
@@ -2051,6 +2079,7 @@ export class BackupService {
     return { autoSyncEnabled: current.autoSyncEnabled, updateStrategy: current.updateStrategy }
   }
 
+  /** @throws 跟踪同步偏好写入或持久化失败时向恢复流程传播。 */
   private async importTrackerSyncPreferences(preferencesValue: BackupTrackerSyncPreferences | undefined): Promise<void> {
     const normalized = normalizeBackupTrackerSyncPreferences(preferencesValue)
     if (normalized === undefined) {
@@ -2062,6 +2091,7 @@ export class BackupService {
     await store.flush()
   }
 
+  /** @throws 下载队列恢复或校对失败时向恢复流程传播。 */
   private async importDownloadQueue(downloadQueue: string | undefined): Promise<void> {
     if (downloadQueue === undefined || downloadQueue.length === 0) {
       return

@@ -733,10 +733,12 @@ function trackerBase64UrlEncode(bytes: Uint8Array): string {
     .replace(/=+$/g, '')
 }
 
+/** @throws 安全随机数生成失败时向授权流程传播，不使用替代值。 */
 function trackerRandomBase64Url(byteLength: number): string {
   return trackerBase64UrlEncode(cryptoFramework.createRandom().generateRandomSync(byteLength).data)
 }
 
+/** @throws 授权校验摘要计算失败时向调用者传播。 */
 function trackerSha256Base64Url(value: string): string {
   const md = cryptoFramework.createMd('SHA256')
   md.updateSync({ data: trackerUtf8Encode(value) })
@@ -1514,11 +1516,19 @@ export class TrackerPreferencesStore {
       for (const key of keys) await store.put(key, values.get(key)!)
       await store.flush()
     } catch (error) {
-      try {
-        for (const key of keys) {
+      let restoreFailed = false
+      // A failed field must not prevent the other snapshots from being restored.
+      for (const key of keys) {
+        try {
           if (previous.has(key)) await store.put(key, previous.get(key)!)
           else await store.delete(key)
+        } catch (_restoreError) {
+          restoreFailed = true
         }
+      }
+      // Do not persist a mixed snapshot when any field could not be restored.
+      if (restoreFailed) throw new Error('tracker_preferences_restore_failed')
+      try {
         await store.flush()
       } catch (_restoreError) {
         throw new Error('tracker_preferences_restore_failed')

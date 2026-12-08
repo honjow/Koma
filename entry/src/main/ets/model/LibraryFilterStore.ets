@@ -231,6 +231,7 @@ function normalizeCategory(value: string, showUncategorized: boolean): LibraryCa
   return category
 }
 
+/** @throws 偏好读取失败时向调用者传播。 */
 function readShowUncategorized(store: preferences.Preferences): boolean {
   return store.getSync(LIBRARY_SHOW_UNCATEGORIZED_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized) !== false
 }
@@ -284,6 +285,7 @@ export class LibraryFilterStore {
     })
   }
 
+  /** @throws 待读写入或偏好读取失败时向调用者传播，首帧调用方保留异步恢复。 */
   loadSync(): LibraryFilterPreferences {
     // The initial page already has an asynchronous recovery path. Do not expose
     // another writer's uncommitted Preferences cache while it awaits flush.
@@ -292,6 +294,7 @@ export class LibraryFilterStore {
     return this.readSnapshot(store)
   }
 
+  /** @throws 偏好快照读取失败时向调用者传播。 */
   private readSnapshot(store: preferences.Preferences): LibraryFilterPreferences {
     const sortBy = normalizeSortBy(store.getSync(LIBRARY_SORT_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.sortBy) as string)
     const sortDirection = librarySortDirection(sortBy, store.getSync(LIBRARY_SORT_DIRECTION_KEY, '') as string)
@@ -376,6 +379,7 @@ export class LibraryFilterStore {
     }))
   }
 
+  /** @throws 网格偏好读取失败时向调用者传播。 */
   private gridSnapshot(store: preferences.Preferences): LibraryGridPreferences {
     const width = normalizeGridColumnWidth(store.getSync(LIBRARY_GRID_COLUMN_WIDTH_KEY, 0) as number)
     if (store.hasSync(LIBRARY_GRID_SPACING_KEY)) {
@@ -385,6 +389,7 @@ export class LibraryFilterStore {
     return legacyLibraryGridPreferences(store.getSync(LIBRARY_LIST_DENSITY_KEY, 'standard') as string, width)
   }
 
+  /** @throws 偏好迁移所需读取失败时向调用者传播。 */
   private gridMigrationWrites(store: preferences.Preferences): LibraryFilterWrite[] {
     if (store.hasSync(LIBRARY_GRID_SPACING_KEY)) return []
     const grid = this.gridSnapshot(store)
@@ -403,11 +408,18 @@ export class LibraryFilterStore {
       for (const write of writes) await store.put(write.key, write.value)
       await store.flush()
     } catch (error) {
-      try {
-        for (const saved of previous) {
+      let rollbackFailed = false
+      // Try every saved field; never flush a partially restored preference set.
+      for (const saved of previous) {
+        try {
           if (saved.existed) store.putSync(saved.key, saved.value)
           else store.deleteSync(saved.key)
+        } catch (_rollbackError) {
+          rollbackFailed = true
         }
+      }
+      if (rollbackFailed) throw new Error('library_filter_rollback_failed')
+      try {
         await store.flush()
       } catch (_rollbackError) {
         throw new Error('library_filter_rollback_failed')
@@ -416,6 +428,7 @@ export class LibraryFilterStore {
     }
   }
 
+  /** @throws 打开书架筛选偏好失败时向调用者传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, LIBRARY_FILTER_STORE_NAME)
   }
