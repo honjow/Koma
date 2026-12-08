@@ -184,6 +184,7 @@ export class HuaweiMembershipPurchases {
     }
   }
 
+  /** @throws 购买记录查询、验证或交付失败时向会员刷新流程传播。 */
   private async query(context: common.UIAbilityContext, environment: string, kind: iap.PurchaseQueryType,
     onVerified: (purchase: VerifiedPurchase) => Promise<void>): Promise<void> {
     for (const type of this.productTypes()) {
@@ -203,6 +204,7 @@ export class HuaweiMembershipPurchases {
     }
   }
 
+  /** @throws 购买环境、记录查询或权益交付失败时向会员服务传播。 */
   async refresh(context: common.UIAbilityContext, deliver: (grant: MembershipGrant) => Promise<void>): Promise<MembershipGrant | undefined> {
     if (!this.configured()) return undefined
     await iap.queryEnvironmentStatus(context)

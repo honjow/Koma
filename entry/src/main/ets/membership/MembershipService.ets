@@ -208,6 +208,7 @@ export class MembershipService {
     this.presentProfile(checked)
   }
 
+  /** @throws 购买记录刷新或权益保存失败时向账号操作传播。 */
   private async refresh(context: common.UIAbilityContext, profile: LocalMembership): Promise<void> {
     const grant = await this.purchaseKit(context).refresh(context,
       async (pending: MembershipGrant): Promise<void> => this.applyGrant(profile, pending))

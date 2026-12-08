@@ -284,6 +284,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
   }
 
   // Release the multipart upload and JSON response before decoding the output pixels.
+  /** @throws 原图读取、请求或响应解析失败时向整页渲染流程传播。 */
   private async requestRenderedImage(request: ComicWholePageRenderRequest): Promise<ToriiDecodedImage> {
     const source: ToriiSourceImage = ToriiWholePageRenderBackend.readSourceImage(request.source)
     const boundary: string = 'NextE' + util.generateRandomUUID(true).replace(/-/g, '')
@@ -680,6 +681,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     return output
   }
 
+  /** @throws 图片归一化或资源释放失败时向整页渲染流程传播。 */
   private static async normalizeRenderedPng(
     context: common.UIAbilityContext,
     decoded: ToriiDecodedImage,
