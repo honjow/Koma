@@ -8,6 +8,7 @@ import { RemoteImageCacheStore } from './RemoteImageCacheStore'
 const AVIF_DISPLAY_NAME: string = 'reader-avif-display.png'
 const MAX_AVIF_INPUT: number = 64 * 1024 * 1024
 
+/** @throws 检测或文件关闭失败时向处理流程传播，由其回退原图。 */
 async function boundedAvifFile(path: string): Promise<boolean> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {

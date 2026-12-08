@@ -2046,6 +2046,7 @@ export async function fetchReaderRemoteSourceBytes(source: ReaderPageRenderSourc
   }
 }
 
+/** @throws 原图读取或请求失败时向下载流程传播，不能保存不完整的图片。 */
 async function readOfflineDownloadSourceBytes(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
   cancellation?: ReaderCancellation, guardId?: string): Promise<ArrayBuffer> {
   if (source.kind === ReaderPageRenderKind.LOCAL_FILE_IMAGE || source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST) {

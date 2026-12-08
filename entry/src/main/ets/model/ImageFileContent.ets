@@ -22,6 +22,7 @@ export function isAvifFileType(bytes: ArrayBuffer, available: number): boolean {
   return false
 }
 
+/** @throws 图片读取或摘要计算失败时向调用方传播，不生成错误的缓存身份。 */
 @Concurrent
 export function imageFileContentHash(path: string | number): string {
   const file = typeof path === 'string' ? fs.openSync(path, fs.OpenMode.READ_ONLY) : undefined

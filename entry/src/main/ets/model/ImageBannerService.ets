@@ -7,6 +7,7 @@ import { ImageBannerDetector, SourceBannerCrop } from './ImageBannerDetector'
 import { ImageBannerPlan } from './ImageBannerRules'
 import { SourceBannerImageReader } from './ImageBannerImageReader'
 
+/** @throws 摘要读取或计算失败时交由处理流程回退原图，不缓存失败结果。 */
 @Concurrent
 function sourceBannerContentHash(path: string): string {
   const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)

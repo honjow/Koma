@@ -64,6 +64,7 @@ export async function readSourceImageBytes(path: string): Promise<ArrayBuffer> {
   return taskpool.execute<[string], ArrayBuffer>(readSourceImageBytesTask, path)
 }
 
+/** @throws 读取、摘要或必需解码失败时向调用方传播，不返回未经还原的图片。 */
 @Concurrent
 async function requiredDecodeFileTask(path: string, rows: number, expectedHash: string): Promise<SourceRequiredDecodedImage> {
   const bytes = readSourceImageBytesTask(path)

@@ -4,6 +4,7 @@ import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 
 // The processing/cache identity remains content-based. Reading a whole original
 // and hashing it is preparation work, including when a derivative is cached.
+/** @throws 图片读取或摘要计算失败时由调用方决定回退或终止翻译。 */
 @Concurrent
 export function readerImageFileSha256Worker(path: string): string {
   const digest = cryptoFramework.createMd('SHA256')
