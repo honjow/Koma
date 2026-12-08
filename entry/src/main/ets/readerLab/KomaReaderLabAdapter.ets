@@ -258,6 +258,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     return new ReaderUnitKey('koma-local', work, chapter)
   }
 
+  /** @throws 章节准备失败时由阅读器会话报告加载失败。 */
   async open(key: ReaderUnitKey, cancellation: ReaderCancellation, interactive: boolean = true): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
@@ -283,6 +284,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
   }
 
+  /** @throws 共享准备失败时由前台切章或后台预取处理。 */
   private async prepareShared(key: ReaderUnitKey, cancellation: ReaderCancellation,
     interactive: boolean = true): Promise<ReaderUnit> {
     cancellation.check()
@@ -318,6 +320,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
   }
 
+  /** @throws 章节或本地压缩包准备失败时向前台切章或后台预取传播。 */
   private async prepareUnit(key: ReaderUnitKey, cancellation: ReaderCancellation, interactive: boolean): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
@@ -590,7 +593,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     return config === undefined ? null : cloneReaderSessionConfig(config)
   }
 
-  /** Spend the requested page budget across host-owned continuation chapters. */
+  /** Spend the requested page budget across host-owned continuation chapters.
+   * @throws 预取准备失败时由阅读器会话记录并结束本次预取。 */
   async preloadNextUnit(unit: ReaderUnit, depth: number, cancellation: ReaderCancellation,
     onPrepared?: (unit: ReaderUnit, indexes: number[], precedingPages: number) => void): Promise<void> {
     cancellation.check()
