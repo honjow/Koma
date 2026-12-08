@@ -109,6 +109,7 @@ function writeDownloadPageBytesWorker(path: string, bytes: ArrayBuffer): Offline
   }
 }
 
+/** @throws 页面写入任务失败时向下载协调器传播。 */
 async function writeDownloadPageBytes(path: string, bytes: ArrayBuffer): Promise<OfflineDownloadPageWriteResult> {
   return await taskpool.execute(writeDownloadPageBytesWorker, path, bytes) as OfflineDownloadPageWriteResult
 }
@@ -143,6 +144,7 @@ function copyDownloadPageFileWorker(sourcePath: string, targetPath: string): Off
   }
 }
 
+/** @throws 本地页面复制任务失败时向下载协调器传播。 */
 async function copyLocalFile(sourcePath: string, targetPath: string): Promise<OfflineDownloadPageWriteResult> {
   return await taskpool.execute(copyDownloadPageFileWorker, sourcePath, targetPath) as OfflineDownloadPageWriteResult
 }
@@ -353,6 +355,7 @@ export class OfflineDownloadService {
     })
   }
 
+  /** @throws 下载准备、取消或检查点更新失败时向章节下载调用方传播。 */
   private async runChapterDownload(
     comic: Comic, chapterId: string, executionKey: string, cancellation: ReaderCancellation,
     trace: DiagnosticOperation, labels?: OfflineDownloadLabels,
@@ -649,6 +652,7 @@ export class OfflineDownloadService {
     }
   }
 
+  /** @throws 获取、处理或保存页面失败时向章节下载流程传播。 */
   private async writePage(source: ReaderPageRenderSource, localPath: string,
     cancellation: ReaderCancellation): Promise<OfflineDownloadPageWriteResult> {
     cancellation.check()
