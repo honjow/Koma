@@ -140,6 +140,7 @@ class MihonRecordStream {
     this.visitWork = visitWork
   }
 
+  /** @throws 数据块或其中的记录解析失败时中止备份读取。 */
   accept(block: Uint8Array, total: number): void {
     let position = 0
     while (position < block.length) {
@@ -194,6 +195,7 @@ class MihonRecordStream {
     }
   }
 
+  /** @throws 记录解析或导入回调失败时终止当前备份读取。 */
   private completeRecord(): void {
     if (this.record !== undefined) {
       const reader = new MihonProtoReader(this.record)
@@ -282,6 +284,7 @@ class MihonProtoReader {
     return this.take(Number(this.varint()))
   }
 
+  /** @throws 数据截断或文本解码失败时向记录解析器传播。 */
   string(): string {
     const data = this.delimited()
     if (data.byteLength === 0) return ''
@@ -309,6 +312,7 @@ class MihonProtoReader {
   }
 }
 
+/** @throws 作品记录解析失败时中止备份读取。 */
 function readWork(reader: MihonProtoReader): MihonBackupWork {
   const result: MihonBackupWork = {
     sourceId: '', url: '', title: '', artist: '', author: '', description: '', genres: [], status: 0, coverUrl: '',
@@ -342,6 +346,7 @@ function readWork(reader: MihonProtoReader): MihonBackupWork {
   return result
 }
 
+/** @throws 跟踪记录解析失败时中止备份读取。 */
 function readTracking(reader: MihonProtoReader): MihonBackupTracking {
   const result: MihonBackupTracking = {
     serviceId: 0, libraryId: '0', mediaId: '0', url: '', title: '', lastChapterRead: 0, totalChapters: 0,
@@ -370,6 +375,7 @@ function readTracking(reader: MihonProtoReader): MihonBackupTracking {
   return result
 }
 
+/** @throws 章节记录解析失败时中止备份读取。 */
 function readChapter(reader: MihonProtoReader): MihonBackupChapter {
   const result: MihonBackupChapter = {
     url: '', title: '', scanlator: '', read: false, bookmarked: false, pageIndex: 0,
@@ -394,6 +400,7 @@ function readChapter(reader: MihonProtoReader): MihonBackupChapter {
   return result
 }
 
+/** @throws 历史记录解析失败时中止备份读取。 */
 function readHistory(reader: MihonProtoReader): MihonBackupHistory {
   const result: MihonBackupHistory = { chapterUrl: '', readAt: 0, readDuration: 0 }
   while (reader.hasNext()) {
@@ -407,6 +414,7 @@ function readHistory(reader: MihonProtoReader): MihonBackupHistory {
   return result
 }
 
+/** @throws 书源记录解析失败时中止备份读取。 */
 function readSource(reader: MihonProtoReader): MihonBackupSource {
   const result: MihonBackupSource = { id: '', name: '' }
   while (reader.hasNext()) {
@@ -419,6 +427,7 @@ function readSource(reader: MihonProtoReader): MihonBackupSource {
   return result
 }
 
+/** @throws 分类记录解析失败时中止备份读取。 */
 function readCategory(reader: MihonProtoReader): MihonBackupCategory {
   const result: MihonBackupCategory = { id: '0', name: '', order: 0 }
   while (reader.hasNext()) {
