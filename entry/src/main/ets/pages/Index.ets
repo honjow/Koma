@@ -7249,18 +7249,24 @@ struct Index {
   }
 
   private captureMangaDetailMenuPosition(chrome: MangaDetailRouteChromeState): boolean {
-    const context = this.getUIContext()
-    const components = context.getComponentUtils()
-    const button = components.getRectangleById(chrome.menuAnchorId)
-    const surface = components.getRectangleById(chrome.menuSurfaceId)
-    if (button.size.width <= 0 || button.size.height <= 0 || surface.size.width <= 0) return false
-    chrome.menuBounds = {
-      width: context.px2vp(button.size.width),
-      height: context.px2vp(button.size.height),
-      right: context.px2vp(surface.windowOffset.x + surface.size.width - button.windowOffset.x - button.size.width),
-      top: context.px2vp(button.windowOffset.y - surface.windowOffset.y),
+    try {
+      const context = this.getUIContext()
+      const components = context.getComponentUtils()
+      const button = components.getRectangleById(chrome.menuAnchorId)
+      const surface = components.getRectangleById(chrome.menuSurfaceId)
+      if (button.size.width <= 0 || button.size.height <= 0 || surface.size.width <= 0) return false
+      chrome.menuBounds = {
+        width: context.px2vp(button.size.width),
+        height: context.px2vp(button.size.height),
+        right: context.px2vp(surface.windowOffset.x + surface.size.width - button.windowOffset.x - button.size.width),
+        top: context.px2vp(button.windowOffset.y - surface.windowOffset.y),
+      }
+      return true
+    } catch (_error) {
+      // A missing layout node follows the controller's existing failure path,
+      // which releases the pending request and allows another attempt.
+      return false
     }
-    return true
   }
 
   private mangaDetailOverflow(chrome: MangaDetailRouteChromeState): Record<string, Object> {
