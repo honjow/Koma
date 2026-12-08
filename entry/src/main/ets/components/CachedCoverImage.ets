@@ -50,6 +50,7 @@ async function blurDetailCover(source: CoverPixelMapLease, radius: number): Prom
   }
 }
 
+/** @throws 背景生成失败时由调用方保留既有半透明徽标，不保留中间图片。 */
 async function blurBadgeCover(source: CoverPixelMapLease, radius: number, cover: image.Size,
   badge: image.Region): Promise<image.PixelMap> {
   const retained = coverPixelMapMemoryCache.acquire(source.key)
