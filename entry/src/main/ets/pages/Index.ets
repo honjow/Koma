@@ -1349,7 +1349,12 @@ struct Index {
   }
 
   private showLibraryUpdateToast(message: string): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message }))
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message }))
+    } catch (_error) {
+      // An unavailable prompt cannot prevent a manual update check from starting.
+      DiagnosticLogger.warn('library_updates', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private showLibraryUpdateResult(result: LibraryUpdateCheckResult, manual: boolean): void {

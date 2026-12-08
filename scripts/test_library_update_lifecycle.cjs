@@ -152,6 +152,20 @@ async function downloadToastFailure() {
   assert.equal(download.chrome.busy, false)
 }
 
+async function updateCheckToastFailure() {
+  const UpdateCheck = compile(`export class UpdateCheck {
+    ${['showLibraryUpdateToast', 'checkLibraryUpdatesNow'].map((name) => method('pages/Index', name)).join('\n')}
+  }`, { AppStrings: { get: key => key }, komaToastOptions: options => options }).UpdateCheck
+  const calls = [], prompts = [], page = new UpdateCheck()
+  Object.assign(page, { appForegroundState: { active: true },
+    runLibraryUpdateCheck: async category => { calls.push(category) },
+    getUIContext: () => ({ getPromptAction: () => ({ showToast(options) { prompts.push(options.message); throw Error('toast unavailable') } }) }) })
+  const category = { id: 'category' }
+  await assert.doesNotReject(page.checkLibraryUpdatesNow(true, category))
+  assert.deepEqual(prompts, ['library_updates_checking'])
+  assert.deepEqual(calls, [category])
+}
+
 async function main() {
   assert.match(read('pages/Index'), /@Monitor\('appForegroundState.revision'\)\s+private runForegroundLibraryUpdate/)
   assert.match(read('pages/SettingsPage'), /@Monitor\('libraryUpdateState.revision'\)\s+private reloadCompletedLibraryUpdate/)
@@ -312,7 +326,9 @@ async function main() {
   await tick()
   assert.equal(updates.failures, clear)
   await downloadToastFailure()
+  await updateCheckToastFailure()
   console.log('PASS library update lifecycle: settings, delayed failure reads and retained new chapters')
 }
-(process.argv.includes('--download-toast-only') ? downloadToastFailure() : main())
+(process.argv.includes('--download-toast-only') ? downloadToastFailure() :
+  process.argv.includes('--check-toast-only') ? updateCheckToastFailure() : main())
   .catch((error) => { console.error(error); process.exitCode = 1 })

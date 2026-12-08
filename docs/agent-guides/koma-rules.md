@@ -63,7 +63,7 @@
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；不能等待调用结束后的所有者清理。实现见 `SourceBodyHost.create`。
 - 书源登录打开失败时，原有 Toast 仍用于提示；系统无法显示 Toast 时记录失败，仍须取消并关闭本次登录，不能留下阻塞的打开状态。书源设置保存或清除已成功时，Toast 失败也不能阻断刷新和关闭。实现与原请求生命周期见 `SourceAuthenticationSheetHost` 和 `SourceSettingsSheetContent`。
-- 更新列表批量下载成功入队后，提示显示失败不能归因于入队失败，也不能触发重复提交；保留已有提示与选择状态处理。实现见 `LibraryUpdatesPage`。
+- 书架手动更新的开始提示失败不能阻止检查，更新列表批量下载成功入队后的提示失败不能归因于入队失败，也不能触发重复提交；保留已有提示与选择状态处理。实现见 `Index.checkLibraryUpdatesNow` 和 `LibraryUpdatesPage`。
 - 超分模型安装完成后，提示显示失败不能被当作下载失败；保留已安装状态、模型选择和原有通知。实现见 `ReaderSuperResolutionModelsContent`。
 - 翻译模型安装和 Codex 授权成功后，提示显示失败不能被当作操作失败，也不能阻断来源与账号刷新。实现见 `KomaTranslationSettingsContent` 和 `KomaTranslationSourcesContent`。
 - 阅读器跨章时，章节加载、标题和失败提示的显示错误不能阻断切章、留下忙碌状态或中断已显示页面的进度和阅读统计记录；原有提示与章节切换行为不变。实现见 `KomaReaderLabPage.openChapterTarget` 和 `onObservedPosition`。
