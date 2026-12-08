@@ -815,6 +815,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 作品查询或保存事务失败时向调用方传播。 */
   saveExistingWorks(comics: PersistedComic[], replaceCatalog: boolean = true): void {
     writeUserRecords(this.store, (): void => {
       for (const comic of comics) {

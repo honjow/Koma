@@ -1080,6 +1080,7 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
     signalDeviceSyncChange('shelf')
   }
 
+  /** @throws 作品保存失败时向调用方传播。 */
   saveExistingWorks(comics: PersistedComic[], replaceCatalog: boolean = true): boolean {
     const database = this.libraryDirectory === undefined ? undefined : liveLibraryStorage.get(this.libraryDirectory)
     if (database === undefined) return false
@@ -1197,7 +1198,8 @@ export class LibraryStorePersistenceService {
     }
   }
 
-  /** Ordinary edits require a scoped writer. Whole-library encoding belongs to backup export only. */
+  /** Ordinary edits require a scoped writer. Whole-library encoding belongs to backup export only.
+   * @throws 作品保存失败时向调用方传播。 */
   persistExistingWorks(comics: Comic[], replaceCatalog: boolean = true): void {
     const rows = comics.map((comic: Comic): PersistedComic => persistComic(comic, replaceCatalog))
     const database = this.databaseForEdits()
@@ -1394,7 +1396,8 @@ function sameSourceCatalogAndMetadata(left: Comic, right: Comic): SourceCatalogD
 
 /** Save the last known public name before uninstalling a source. The library
  * remains the owner; one transaction preserves chapters, downloads and progress.
- * Old backups without this field still load without inventing a source name. */
+ * Old backups without this field still load without inventing a source name.
+ * @throws 保存失败时向书源移除流程传播。 */
 export function retainLibrarySourceNameAndPersist(
   libraryStore: LibraryStore, persistence: LibraryStorePersistenceService,
   sourceId: string, sourceName: string,
@@ -1402,6 +1405,7 @@ export function retainLibrarySourceNameAndPersist(
   return retainLibrarySourceNamesAndPersist(libraryStore, persistence, new Map<string, string>([[sourceId, sourceName]]))
 }
 
+/** @throws 保存失败时向书源移除流程传播。 */
 export function retainLibrarySourceNamesAndPersist(libraryStore: LibraryStore, persistence: LibraryStorePersistenceService,
   sourceNames: Map<string, string>): boolean {
   const next: Comic[] = []
@@ -1571,6 +1575,7 @@ function localFolderCoverUri(comic: Comic, coverOverridePath: string | undefined
   return localLibraryFolderUri(rootUri, `${seriesRelativePath}/${coverOverridePath}`)
 }
 
+/** @throws 作品保存失败时向元数据编辑流程传播。 */
 export function updateLocalLibraryMetadataAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
