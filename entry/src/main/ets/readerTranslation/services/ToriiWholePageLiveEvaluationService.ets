@@ -280,11 +280,15 @@ export class ToriiWholePageLiveEvaluationService {
       if (written !== bytes.byteLength) {
         throw new Error('Torii live evaluation fixture write was incomplete')
       }
+      const completedFile = file
+      file = null
+      fileIo.closeSync(completedFile)
       completed = true
       return path
     } finally {
       if (file !== null) {
-        fileIo.closeSync(file)
+        // Preserve the write failure while still attempting descriptor cleanup.
+        try { fileIo.closeSync(file) } catch (_error) {}
       }
       if (!completed) {
         ToriiWholePageLiveEvaluationService.deleteTempPage(path)

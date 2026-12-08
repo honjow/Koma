@@ -9,14 +9,37 @@ function subject(file, owner, method, globals) {
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const cls = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === owner)
-  const member = cls?.members.find(node => node.name?.getText(tree) === method)
-  assert.ok(member, owner + '.' + method)
-  const code = ts.transpileModule(`class ${owner} { ${member.getText(tree)} }; exports.subject = ${owner}`, {
+  const members = (Array.isArray(method) ? method : [method]).map(name => {
+    const member = cls?.members.find(node => node.name?.getText(tree) === name)
+    assert.ok(member, owner + '.' + name)
+    return member.getText(tree)
+  })
+  const code = ts.transpileModule(`class ${owner} { ${members.join('\n')} }; exports.subject = ${owner}`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const out = {}
   new Function('exports', ...Object.keys(globals), code)(out, ...Object.values(globals))
   return out.subject
+}
+
+for (const owner of ['ToriiWholePageLiveEvaluationService', 'ComicTranslationLiveEvaluationService']) {
+  test(`${owner} deletes an unfinished temporary page if closing fails`, () => {
+    const actions = []; let failWrite = false, failClose = true
+    const fileIo = { OpenMode: { READ_WRITE: 1, CREATE: 2, TRUNC: 4 }, openSync: () => ({ fd: 7 }),
+      writeSync: (_fd, _data, options) => { if (failWrite) throw Error('write failed'); return options.length },
+      closeSync: () => { actions.push('close'); if (failClose) throw Error('close failed') },
+      unlinkSync: () => { actions.push('delete') } }
+    const cls = subject(owner, owner, ['writeTempPage', 'deleteTempPage'], { fileIo, LIVE_EVALUATION_TEMP_PREFIX: 'fixture-' })
+    const invoke = () => cls.writeTempPage({ cacheDir: '/cache' }, { pageIndex: 1 }, new Uint8Array(4), 10)
+    assert.throws(invoke, /close failed/)
+    assert.deepEqual(actions, ['close', 'delete'])
+    actions.length = 0; failWrite = true
+    assert.throws(invoke, /write failed/)
+    assert.deepEqual(actions, ['close', 'delete'])
+    actions.length = 0; failWrite = false; failClose = false
+    assert.match(invoke(), /\.jpg$/)
+    assert.deepEqual(actions, ['close'])
+  })
 }
 
 for (const [file, owner, dimensionType, sizeConstant] of [
