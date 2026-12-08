@@ -1314,7 +1314,7 @@ test('authentication service keeps input outside source requests and retires que
   await assert.rejects(native.run('get_authentication'), /invalid_response/)
   await assert.rejects(native.run('authenticate', 'synthetic-user', 'synthetic-password'), /not_allowed/)
 })
-function fixture(sdkApiVersion = 23) {
+function fixture(sdkApiVersion = 23, available = sdkApiVersion >= 26) {
   const disk = new Map(), writes = [], fetched = [], diagnostics = [], configured = []
   const extraEntries = new Map(), cookieReads = []
   const guards = moduleFrom('SourceRuntimeOperationGuard', () => ({}))
@@ -1325,7 +1325,8 @@ function fixture(sdkApiVersion = 23) {
   let privateHost
   const mocks = name => {
     if (name === '@kit.ArkTS') return { buffer: { from: (...args) => Buffer.from(...args) }, url: { URL }, util: { generateRandomUUID: () => String(++uuid) } }
-    if (name === '@kit.BasicServicesKit') return { deviceInfo: { sdkApiVersion } }
+    if (name === '@kit.BasicServicesKit') return { deviceInfo: { sdkApiVersion,
+      apiAvailable: version => { assert.equal(version, '26.0.0'); return available } } }
     if (name === '@kit.ArkWeb') return { webview: { WebCookieManager: { fetchCookieSync: (...args) => {
       cookieReads.push(args);fetched.push(args[0]); return cookie
     }, configCookieSync: (fullUrl, value, incognito, includeHttpOnly) => {
@@ -2488,6 +2489,9 @@ test('API26 includes only the requested first-party partition while API23-25 kee
     assert.equal(f.cookieReads.length,1,'an ungranted origin cannot read any cookie partition')
     assert.equal(JSON.stringify(f.diagnostics).includes('private-cookie-value'),false)
   }
+  const unavailable = fixture(26, false); unavailable.grant()
+  unavailable.store.requestSession(unavailable.identity(), 'https://site.invalid/a')
+  assert.deepEqual(unavailable.cookieReads, [['https://site.invalid/a', false]])
 })
 
 test('native session records only the clearance category, never a cookie value', async () => {

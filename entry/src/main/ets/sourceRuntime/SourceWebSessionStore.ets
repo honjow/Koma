@@ -14,7 +14,11 @@ import { SourcePrivateSessionHost } from './SourcePrivateSessionHost'
  * @throws 读取失败时交由调用方处理，不能将备份读取失败当作空会话。 */
 export function readSourceWebCookies(fullUrl: string): string {
   if (deviceInfo.sdkApiVersion >= 26) {
-    return webview.WebCookieManager.fetchCookieSync(fullUrl, false, true)
+    // apiAvailable itself starts at 26. Keep the older overload on earlier
+    // devices and only request this URL's first-party partition when supported.
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      return webview.WebCookieManager.fetchCookieSync(fullUrl, false, true)
+    }
   }
   return webview.WebCookieManager.fetchCookieSync(fullUrl, false)
 }
