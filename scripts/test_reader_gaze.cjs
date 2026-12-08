@@ -83,11 +83,16 @@ test('cancelling detector setup releases it before starting a fresh camera', asy
     } },
     '@kit.ImageKit': { image: {
       ImageFormat: { JPEG: 4 },
-      createImageReceiver: () => ({
-        async getReceivingSurfaceId() { return 'surface' },
-        on() {},
-        async release() {}
-      })
+      createImageReceiver: (size, format, capacity) => {
+        assert.deepEqual(size, { width: 20, height: 10 })
+        assert.equal(format, 4)
+        assert.equal(capacity, 2)
+        return {
+          async getReceivingSurfaceId() { return 'surface' },
+          on() {},
+          async release() {}
+        }
+      }
     } },
     '@kit.CameraKit': { camera: {
       CameraPosition: { CAMERA_POSITION_FRONT: 1 },

@@ -143,7 +143,7 @@ export class GazeCameraService {
       DiagnosticLogger.info('reader', 'gaze_camera_step', 'detector_ready')
       const width: number = profile.size.width
       const height: number = profile.size.height
-      receiver = image.createImageReceiver(width, height, image.ImageFormat.JPEG, 2)
+      receiver = image.createImageReceiver({ width, height }, image.ImageFormat.JPEG, 2)
       const surfaceId: string = await receiver.getReceivingSurfaceId()
       if (!admitted()) return false
       DiagnosticLogger.info('reader', 'gaze_camera_step', `receiver_created surface=${surfaceId.length > 0}`)
