@@ -42,6 +42,7 @@ export function readSourceConfigurationSnapshot(filesDir: string, path: string):
   return undefined
 }
 
+/** @throws 快照解析或写入失败时向恢复流程传播，避免把未完成的恢复当作成功。 */
 export function restoreSourceConfigurationSnapshot(filesDir: string, path: string, value: string | undefined): void {
   const absolute = filesDir + '/' + path
   if (path === SOURCE_SETTINGS_PATH) {
