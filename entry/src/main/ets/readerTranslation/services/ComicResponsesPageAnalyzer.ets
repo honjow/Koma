@@ -532,6 +532,7 @@ export class OpenAiApiComicPageAnalyzer implements ComicPageAnalyzer {
     return COMIC_RESPONSES_PROMPT_VERSION
   }
 
+  /** @throws 上下文身份计算失败时向译图流程传播。 */
   contextFingerprint(request: ComicPageAnalysisRequest): string {
     return ComicResponsesProtocol.contextFingerprint(request)
   }
@@ -583,6 +584,7 @@ export class ExperimentalCodexComicPageAnalyzer implements ComicPageAnalyzer {
     return COMIC_RESPONSES_PROMPT_VERSION
   }
 
+  /** @throws 上下文身份计算失败时向译图流程传播。 */
   contextFingerprint(request: ComicPageAnalysisRequest): string {
     return ComicResponsesProtocol.contextFingerprint(request)
   }
