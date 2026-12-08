@@ -409,6 +409,7 @@ export class CrossSearchService {
     return true
   }
 
+  /** @throws 本地搜索任务失败时交由搜索结果的错误分支报告。 */
   private async searchLocal(query: string, source: LibrarySearchSource | undefined,
     matchMode: SearchMatchMode): Promise<SourceSearchOutcome> {
     const libraryStore = this.libraryStore

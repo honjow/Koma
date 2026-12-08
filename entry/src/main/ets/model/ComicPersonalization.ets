@@ -177,7 +177,8 @@ export async function exportComicCovers(context: common.Context, libraryJson: st
     enhanced) as ComicCoverBackup[]
 }
 
-/** Build new immutable files before replacing any live library record. Rollback keeps the old files. */
+/** Build new immutable files before replacing any live library record. Rollback keeps the old files.
+ * @throws 封面准备失败时向备份恢复流程传播，由恢复流程回滚。 */
 export async function prepareRestoredComicCovers(directory: string, comics: PersistedComic[],
   covers: ComicCoverBackup[] | undefined, enhancements?: ComicCoverBackup[],
   coverItems?: BackupRestoreItems<ComicCoverBackup>, enhancementItems?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {
