@@ -341,6 +341,7 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.invalidatePathNow(path))
   }
 
+  /** @throws 文件状态或清单持久化失败时向缓存操作调用方传播。 */
   private async invalidatePathNow(path: string): Promise<boolean> {
     const normalized = normalizeSeparator(path)
     const prefix = `${this.rootDir}/`
@@ -363,6 +364,7 @@ export class RemoteImageCacheStore {
     return true
   }
 
+  /** @throws 文件检查或清单更新失败时向缓存读取调用方传播。 */
   private async getNow(key: string): Promise<string | undefined> {
     const entry = this.entries.get(key)
     if (entry !== undefined && this.trackAvif) {
@@ -488,6 +490,7 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.putNow(cacheKeyFor(url, headers, cacheKeySeed), url, bytes))
   }
 
+  /** @throws 缓存文件提交失败时向请求调用方传播，不发布未提交的条目。 */
   private async putNow(key: string, url: string, bytes: ArrayBuffer): Promise<string> {
     const filePath = joinSandboxPath(this.rootDir, `${key}.${extensionForUrl(url)}`)
     if (this.trackAvif) {
@@ -563,6 +566,7 @@ export class RemoteImageCacheStore {
     await this.evictIfOver(maxBytes, preserved)
   }
 
+  /** @throws 目录检查或清单持久化失败时向清理调用方传播。 */
   private async evictIfOverNow(maxBytes: number, preservedPath?: string | string[]): Promise<void> {
     if (maxBytes <= 0 || this.totalBytes <= maxBytes) {
       return
