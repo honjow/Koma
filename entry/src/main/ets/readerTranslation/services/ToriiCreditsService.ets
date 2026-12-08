@@ -93,6 +93,7 @@ export class ToriiCreditsService {
     return ToriiCreditsService.parse(response.body)
   }
 
+  /** @throws 余额缓存读取失败时交由翻译设置加载流程处理。 */
   static async cached(
     context: common.UIAbilityContext,
     apiKey: string,

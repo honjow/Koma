@@ -118,6 +118,7 @@ export class MangaDetailEntryPerformance {
   private preferenceWrites: Promise<void> = Promise.resolve()
   private readonly onMetrics = (metrics: window.FrameMetrics): void => { this.active?.observe(metrics) }
 
+  /** @throws 详情入场性能偏好读取失败时由启动流程记录。 */
   async load(context: common.UIAbilityContext): Promise<void> {
     const store = await preferences.getPreferences(context, STORE_NAME)
     const saved = await Promise.all(CUSTOM_MOTIONS.map(
