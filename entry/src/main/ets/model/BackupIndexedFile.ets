@@ -217,6 +217,7 @@ function sectionStart(view: DataView, slot: number): number {
   return offset
 }
 
+/** @throws 分段读取、认证或完整性校验失败时中止预览或恢复。 */
 async function readCompressedSection(fd: number, reference: IndexedBackupReference, slot: number): Promise<ArrayBuffer> {
   const index = reference.index
   const view = new DataView(index)
@@ -236,6 +237,7 @@ async function readCompressedSection(fd: number, reference: IndexedBackupReferen
   return compressed
 }
 
+/** @throws 备份读取、解密或预览校验失败时向选择流程传播。 */
 export async function readIndexedBackupPreview(reference: IndexedBackupReference, passphrase?: string): Promise<IndexedBackupPreview> {
   const key = passphrase === undefined ? undefined : await new BackupEncryptionService().deriveSectionKey(passphrase,
     new Uint8Array(reference.index, SALT_OFFSET, BACKUP_KDF_SALT_BYTES))
@@ -302,6 +304,7 @@ async function readIndexedRestoreSection(fd: number, reference: IndexedBackupRef
   }
 }
 
+/** @throws 分段读取、验证或解码失败时中止恢复或重新加密。 */
 export async function readIndexedBackupDocument(reference: IndexedBackupReference,
   attachments?: BackupAttachmentSink): Promise<BackupJsonStringChunks> {
   return await withIndexedFile(reference, async (fd: number): Promise<BackupJsonStringChunks> => {
