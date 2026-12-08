@@ -81,7 +81,8 @@ export function copyRemoteReadHistoryEntry(entry: RemoteReadHistoryEntry): Remot
   return copied
 }
 
-/** The key may derive from a signed publication ID; never retain that raw URL. */
+/** The key may derive from a signed publication ID; never retain that raw URL.
+ * @throws 摘要计算失败时中止历史匹配或阅读入口，不生成替代身份。 */
 export function opdsHistoryPublicationKey(publicationId: string): string {
   const md = cryptoFramework.createMd('SHA256')
   md.updateSync({ data: new util.TextEncoder().encodeInto(publicationId) })

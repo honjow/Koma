@@ -197,6 +197,7 @@ export struct OpdsBrowsePage {
     }
   }
 
+  /** @throws 搜索分页或历史身份计算失败时交由目录加载流程报告。 */
   private async findSearchHistoryCatalog(
     client: OpdsClient, rootUrl: string, history: RemoteReadHistoryEntry, ownsRequest: () => boolean,
   ): Promise<OpdsParseResult> {
@@ -221,6 +222,7 @@ export struct OpdsBrowsePage {
     }
   }
 
+  /** @throws 历史身份计算失败时中止阅读入口。 */
   private readerHistoryLocator(publication: OpdsBookDto): OpdsHistoryLocator | undefined {
     const record = this.record
     if (record === undefined) return undefined
@@ -256,6 +258,7 @@ export struct OpdsBrowsePage {
     return feedUrl
   }
 
+  /** @throws 历史身份匹配或阅读入口失败时交由目录加载流程报告。 */
   private async openInitialPublicationIfNeeded(): Promise<void> {
     if (this.initialPublicationOpened) {
       return
@@ -345,6 +348,7 @@ export struct OpdsBrowsePage {
     })
   }
 
+  /** @throws 阅读历史准备失败时由目录加载或按钮操作报告。 */
   private openReader(): void {
     const record = this.record
     const publication = this.selectedPublication
@@ -595,7 +599,12 @@ export struct OpdsBrowsePage {
           label: s('opds_action_read_images').replace('%s', `${this.selectedImages.length}`),
           kind: 'primary',
           action: () => {
-            this.openReader()
+            try {
+              this.openReader()
+            } catch (_error) {
+              this.setErrorKey('common_load_failed')
+              DiagnosticLogger.error('opds_browse_page', 'open_reader_failed', '[OPDS] step=open_reader_failed code=opds_reader_open_failed')
+            }
           },
         })
           .width('100%')
