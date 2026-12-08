@@ -294,6 +294,7 @@ export function migratedBackupPreference(name: string, key: string): MigratedPre
   return backupPreferenceRecords.find((domain: MigratedPreferenceRecords): boolean => domain.name === name && domain.key === key)
 }
 
+/** @throws 已迁移偏好读取失败时向恢复检查点流程传播，不保存不完整快照。 */
 export async function overlayMigratedCheckpointPreferences(context: common.Context, name: string,
   values: Record<string, LegacyPreferenceValue>): Promise<Record<string, LegacyPreferenceValue>> {
   const base = name === READER_GROUP ? await readerGlobalRecords.overlayFlatCheckpoint(context, values) : values

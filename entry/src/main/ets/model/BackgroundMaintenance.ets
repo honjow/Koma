@@ -34,6 +34,7 @@ let configurationWrites: Promise<void> = Promise.resolve()
 
 function configPath(context: common.Context): string { return `${context.filesDir}/${MAINTENANCE_CONFIG_FILE}` }
 
+/** @throws 配置读取或解析失败时向后台调度流程传播。 */
 function readConfiguration(context: common.Context): BackgroundMaintenanceConfiguration | undefined {
   return fs.accessSync(configPath(context)) ?
     JSON.parse(fs.readTextSync(configPath(context))) as BackgroundMaintenanceConfiguration : undefined
@@ -92,6 +93,7 @@ export function synchronizeBackgroundMaintenance(context: common.UIAbilityContex
 
 let applyingResults: Promise<void> | undefined = undefined
 
+/** @throws 日志合并失败时向调用方传播，完成后允许再次尝试。 */
 export function applyBackgroundLibraryResults(context: common.UIAbilityContext, library: LibraryStore,
   persistence: LibraryStorePersistenceService | undefined): Promise<void> {
   if (applyingResults !== undefined) return applyingResults
