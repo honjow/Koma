@@ -798,6 +798,7 @@ function trackerUtf8Encode(value: string): Uint8Array {
   return new Uint8Array(buffer.from(value, 'utf-8').buffer)
 }
 
+/** @throws 凭据解码失败时向调用方传播，不生成替代凭据。 */
 export function decodeTrackerSecretBytes(bytes: Uint8Array): string {
   const exact = new Uint8Array(bytes.byteLength)
   exact.set(bytes)

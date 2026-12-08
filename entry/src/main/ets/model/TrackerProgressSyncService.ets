@@ -369,6 +369,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     })
   }
 
+  /** @throws 令牌读取中的未捕获异常向同步入口传播。 */
   private async readAccessToken(account: TrackerAccount, providerId: TrackerProviderId): Promise<string | undefined> {
     if (providerId === 'bangumi') return readBangumiAccessToken(this.context, this.secretStore, account)
     if (account.credentialAccountKey === undefined) {

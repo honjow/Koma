@@ -37,6 +37,7 @@ class BangumiOAuthRefreshClient extends TrackerJsonClient {
 
 const renewals: Map<string, Promise<string | undefined>> = new Map()
 
+/** @throws 个人令牌解码抛错时向追踪服务调用方传播。 */
 export async function readBangumiAccessToken(context: common.UIAbilityContext, secretStore: TrackerCredentialSecretStore,
   account: TrackerAccount): Promise<string | undefined> {
   const key = account.credentialAccountKey

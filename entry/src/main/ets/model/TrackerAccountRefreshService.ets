@@ -86,6 +86,7 @@ export class TrackerAccountRefreshService {
     this.kitsuClient = options.kitsuClient ?? new KitsuTrackerClient()
   }
 
+  /** @throws 凭据读取或刷新抛错时向账号刷新调用方传播。 */
   async refreshAccounts(preferredProviderId?: TrackerProviderId, now: number = Date.now()): Promise<TrackerAccountRefreshSummary> {
     return BackupRestoreActivity.runWrite(async (): Promise<TrackerAccountRefreshSummary> => {
       const store = this.preferencesStore()
@@ -132,6 +133,7 @@ export class TrackerAccountRefreshService {
     })
   }
 
+  /** @throws 凭据读取或解码抛错时中止账号刷新。 */
   private async refreshAccount(
     account: TrackerAccount | undefined,
     providerId: TrackerProviderId,
@@ -243,6 +245,7 @@ export class TrackerAccountRefreshService {
     return false
   }
 
+  /** @throws 令牌读取中的未捕获异常向账号刷新入口传播。 */
   private async readAccessToken(account: TrackerAccount, providerId: TrackerProviderId): Promise<string | undefined> {
     if (providerId === 'bangumi') return readBangumiAccessToken(this.context, this.secretStore, account)
     if (account.credentialAccountKey === undefined) {

@@ -101,6 +101,7 @@ export class TrackerMappingSearchService {
     this.kitsuClient = options.kitsuClient ?? new KitsuTrackerClient()
   }
 
+  /** @throws 凭据读取或解码抛错时由搜索入口报告。 */
   async searchComicTitles(providerId: TrackerProviderId, query: string): Promise<TrackerTitleSearchCandidate[] | undefined> {
     const preferences = await this.preferencesStore().load()
     const account = this.findConnectedAccount(preferences, providerId)
@@ -111,6 +112,7 @@ export class TrackerMappingSearchService {
     return result.ok ? result.value ?? [] : undefined
   }
 
+  /** @throws 凭据读取或候选刷新抛错时向调用方传播。 */
   async refreshComicMappingCandidates(
     comic: Comic,
     preferredProviderId?: TrackerProviderId,
@@ -147,6 +149,7 @@ export class TrackerMappingSearchService {
     return summary
   }
 
+  /** @throws 凭据读取或解码抛错时中止本次候选刷新。 */
   private async refreshProviderCandidate(
     preferences: TrackerPreferences,
     comic: Comic,
@@ -254,6 +257,7 @@ export class TrackerMappingSearchService {
     return false
   }
 
+  /** @throws 令牌读取中的未捕获异常向追踪搜索入口传播。 */
   private async readAccessToken(account: TrackerAccount, providerId: TrackerProviderId): Promise<string | undefined> {
     if (providerId === 'bangumi') return readBangumiAccessToken(this.context, this.secretStore, account)
     if (account.credentialAccountKey === undefined) {
