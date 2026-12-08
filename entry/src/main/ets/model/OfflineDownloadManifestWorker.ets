@@ -17,6 +17,7 @@ function scanDownloadManifests(filesDir: string, runtimeKey: string,
   return scanDownloadManifestObservations(filesDir, runtimeKey, completed)
 }
 
+/** @throws 扫描任务失败时向队列恢复流程传播，不能把失败当作空结果。 */
 export async function scanDownloadManifestsAsync(filesDir: string, runtimeKey: string,
   completed: OfflineDownloadManifestScanTarget[]): Promise<OfflineDownloadManifestScan> {
   return await taskpool.execute(scanDownloadManifests, filesDir, runtimeKey, completed) as OfflineDownloadManifestScan

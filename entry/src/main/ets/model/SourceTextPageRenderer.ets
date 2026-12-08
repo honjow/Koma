@@ -74,6 +74,7 @@ export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<
   }
 }
 
+/** @throws 绘制任务失败时向页面加载流程传播，不发布不完整的文字页。 */
 export function renderSourceTextPage(spec: SourceTextPage): Promise<ArrayBuffer> {
   return taskpool.execute(renderSourceTextPageWorker, spec) as Promise<ArrayBuffer>
 }
