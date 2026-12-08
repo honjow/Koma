@@ -101,6 +101,7 @@ export function applyBackgroundLibraryResults(context: common.UIAbilityContext, 
   return operation
 }
 
+/** @throws 日志读取、合并或清理失败时向更新流程传播，由调用方报告并允许后续重试。 */
 async function mergeBackgroundResults(context: common.UIAbilityContext, library: LibraryStore,
   persistence: LibraryStorePersistenceService | undefined): Promise<void> {
   const directory = `${context.filesDir}/${JOURNAL_DIR}`
