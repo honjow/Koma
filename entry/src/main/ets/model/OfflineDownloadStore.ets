@@ -540,6 +540,7 @@ function findDownloadManifestPath(chapterDir: string): string | undefined {
   return fs.accessSync(flat) ? flat : findLegacyManifestPath(chapterDir)
 }
 
+/** @throws 清单路径校验或写入失败时向下载流程传播。 */
 export function persistDownloadManifest(filesDir: string, chapterDir: string,
   manifest: OfflineChapterDownloadManifest, appFilesDir: string = filesDir): OfflineChapterDownloadManifest {
   assertSafeOfflineDownloadRoot(filesDir, chapterDir)
@@ -1148,6 +1149,7 @@ export class OfflineDownloadStore {
     }
   }
 
+  /** @throws 下载目录检查、创建或索引保存失败时向清单写入流程传播。 */
   private writableChapterDirectory(manifest: OfflineChapterDownloadManifest): string {
     const identity: DownloadDirectoryIdentity = {
       comicId: manifest.comicId, chapterId: manifest.chapterId,
@@ -1165,16 +1167,19 @@ export class OfflineDownloadStore {
     return ensured.chapterDir
   }
 
+  /** @throws 下载目录或清单保存失败时向调用方传播。 */
   saveManifest(manifest: OfflineChapterDownloadManifest): OfflineChapterDownloadManifest {
     return persistDownloadManifest(this.filesDir, this.writableChapterDirectory(manifest), manifest, this.runtimeKeyValue)
   }
 
+  /** @throws 下载目录或清单保存失败时向调用方传播。 */
   persistManifestWith(manifest: OfflineChapterDownloadManifest,
     writer: (filesDir: string, chapterDir: string, manifest: OfflineChapterDownloadManifest, appFilesDir: string) =>
       Promise<OfflineChapterDownloadManifest>): Promise<OfflineChapterDownloadManifest> {
     return writer(this.filesDir, this.writableChapterDirectory(manifest), manifest, this.runtimeKeyValue)
   }
 
+  /** @throws 下载目录或清单保存失败时向调用方传播。 */
   createManifest(
     comicId: ComicId,
     chapterId: string,
@@ -1204,6 +1209,7 @@ export class OfflineDownloadStore {
     })
   }
 
+  /** @throws 页面记录或清单保存失败时向调用方传播。 */
   recordPage(manifest: OfflineChapterDownloadManifest, page: OfflineDownloadedPage,
     persist: boolean = true): OfflineChapterDownloadManifest {
     const pages = manifest.pages.filter((item: OfflineDownloadedPage): boolean => {

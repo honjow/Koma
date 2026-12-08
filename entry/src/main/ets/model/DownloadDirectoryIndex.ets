@@ -299,6 +299,7 @@ export function loadDownloadDirectoryIndex(indexDir: string): DownloadDirectoryI
   }
 }
 
+/** @throws 下载索引目录检查或写入失败时向调用方传播。 */
 export function saveDownloadDirectoryIndex(indexDir: string, index: DownloadDirectoryIndexFile,
   rootDir?: string): void {
   ensureDirectory(indexDir)
@@ -494,6 +495,7 @@ function comicNeedsLabels(comic: DownloadComicIndexEntry, identity: DownloadDire
     ((comic.sourceName ?? '').length === 0 && (identity.sourceName ?? '').length > 0)
 }
 
+/** @throws 已有下载目录检查失败时向调用方传播。 */
 export function existingDownloadDirectory(rootDir: string, index: DownloadDirectoryIndexFile,
   identity: DownloadDirectoryIdentity): string | undefined {
   const comic = index.comics[identity.comicId]

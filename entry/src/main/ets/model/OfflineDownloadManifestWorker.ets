@@ -24,6 +24,7 @@ export async function scanDownloadManifestsAsync(filesDir: string, runtimeKey: s
   return await taskpool.execute(scanDownloadManifests, filesDir, runtimeKey, completed) as OfflineDownloadManifestScan
 }
 
+/** @throws 清单校验或写入失败时向下载任务传播。 */
 @Concurrent
 function writeDownloadManifest(filesDir: string, chapterDir: string,
   manifest: OfflineChapterDownloadManifest, appFilesDir: string): OfflineChapterDownloadManifest {
@@ -43,6 +44,7 @@ function validateOfflineDownload(filesDir: string, runtimeKey: string, comicId: 
 }
 
 
+/** @throws 下载目录或清单保存失败时向调用方传播。 */
 export function saveDownloadManifestAsync(store: OfflineDownloadStore,
   manifest: OfflineChapterDownloadManifest): Promise<OfflineChapterDownloadManifest> {
   return store.persistManifestWith(manifest, async (filesDir: string, chapterDir: string,
