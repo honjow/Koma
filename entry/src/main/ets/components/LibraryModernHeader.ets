@@ -259,18 +259,27 @@ export struct LibraryModernHeader {
   }
 
   private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
-    if (!deviceInfo.apiAvailable('26.0.0') || !uiMaterial.isImmersiveMaterialSupported()) return undefined
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: selected ? ThemeConstants.BRAND_PRIMARY : undefined,
-      colorInvert: !selected,
-      applyShadow: !selected,
-      interactive: true,
-    })
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (uiMaterial.isImmersiveMaterialSupported()) {
+        return new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THIN,
+          materialColor: selected ? ThemeConstants.BRAND_PRIMARY : undefined,
+          colorInvert: !selected,
+          applyShadow: !selected,
+          interactive: true,
+        })
+      }
+    }
+    return undefined
+  }
+
+  private emptyChipMaterial(): uiMaterial.Material | undefined {
+    if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.Material.empty
+    return undefined
   }
 
   private readonly glassChip = this.chipMaterial(false)
-  private readonly emptyMaterial = deviceInfo.apiAvailable('26.0.0') ? uiMaterial.Material.empty : undefined
+  private readonly emptyMaterial = this.emptyChipMaterial()
 
   @Computed
   private get selectedChip(): uiMaterial.ImmersiveMaterial | undefined {

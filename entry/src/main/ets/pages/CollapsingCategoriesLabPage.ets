@@ -107,7 +107,7 @@ export struct CollapsingCategoriesLabPage {
   ]
   private readonly normalChipMaterial = this.chipMaterial(false)
   private readonly selectedChipMaterial = this.chipMaterial(true)
-  private readonly emptyChipMaterial = deviceInfo.apiAvailable('26.0.0') ? uiMaterial.Material.empty : undefined
+  private readonly emptyChipMaterial = this.resolveEmptyChipMaterial()
   private readonly pillWidths: Map<number, number> = new Map<number, number>()
   private pillViewportWidth: number = 0
   private centerAfterDock: boolean = false
@@ -225,20 +225,32 @@ export struct CollapsingCategoriesLabPage {
   }
 
   private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
-    if (!deviceInfo.apiAvailable('26.0.0') || !uiMaterial.isImmersiveMaterialSupported()) return undefined
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: selected ? this.themedColor(ThemeConstants.BRAND_PRIMARY, 1) : undefined,
-      colorInvert: !selected,
-      applyShadow: !selected,
-      interactive: true,
-    })
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (uiMaterial.isImmersiveMaterialSupported()) {
+        return new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THIN,
+          materialColor: selected ? this.themedColor(ThemeConstants.BRAND_PRIMARY, 1) : undefined,
+          colorInvert: !selected,
+          applyShadow: !selected,
+          interactive: true,
+        })
+      }
+    }
+    return undefined
+  }
+
+  private resolveEmptyChipMaterial(): uiMaterial.Material | undefined {
+    if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.Material.empty
+    return undefined
   }
 
   private chipTitleOptions(): NavigationTitleOptions {
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      return { backgroundColor: Color.Transparent, systemMaterial: uiMaterial.Material.empty }
+    }
     return {
       backgroundColor: Color.Transparent,
-      systemMaterial: deviceInfo.apiAvailable('26.0.0') ? uiMaterial.Material.empty : undefined,
+      systemMaterial: undefined,
     }
   }
 
