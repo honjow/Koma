@@ -1899,6 +1899,7 @@ export class DeviceSyncEngine {
     return count
   }
 
+  /** @throws 同步计划生成或校验失败时交由当前同步轮次处理。 */
   private async preparePlan(groups: PreparedGroup[], remote: SyncRemoteManifest, choices: SyncMergeChoice[],
     space: string, guard: SyncRequestGuard, endpoint: string, hotReadingBucket?: string): Promise<ProposedSync> {
     const state = this.storage.load()
@@ -1993,6 +1994,7 @@ export class DeviceSyncEngine {
     return snapshots
   }
 
+  /** @throws 同步校验、发布或本地提交失败时交由当前同步轮次处理。 */
   private async execute(provider: DeviceSyncWebDav, prior: SyncSavedConnection | undefined, credential: string,
     selected: SyncGroup[], remote: SyncRemoteManifest, proposal: ProposedSync, guard: SyncRequestGuard,
     manualPreview: boolean, endpoint: string, reviewedGroups: PreparedGroup[] = [], activate: boolean = false,

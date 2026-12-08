@@ -1339,7 +1339,8 @@ export class DeviceSyncWebDav {
     return response.body
   }
 
-  /** Finish migrating remote datasets outside the selected scope without applying them locally. */
+  /** Finish migrating remote datasets outside the selected scope without applying them locally.
+   * @throws 迁移数据读取或生成失败时向同步发布流程传播。 */
   async prepareSharedMigration(manifest: SyncManifest, objects: SyncObject[], guard: SyncRequestGuard): Promise<void> {
     const datasets: SyncDatasetRef[] = []
     const branches = new Map<string, SyncDatasetRef[]>()
@@ -1554,7 +1555,8 @@ export class DeviceSyncWebDav {
     if ((await this.readSharedHead(guard)).hash !== remote.hash) throw new Error('sync_remote_changed')
   }
 
-  /** Only an already committed and readable shared snapshot can retire legacy directories. */
+  /** Only an already committed and readable shared snapshot can retire legacy directories.
+   * @throws 合并、验证或清理失败时向后台清理请求传播。 */
   async retireMigratedLegacy(guard: SyncRequestGuard): Promise<void> {
     const shared = await this.readSharedHead(guard)
     const manifest = shared.manifest
