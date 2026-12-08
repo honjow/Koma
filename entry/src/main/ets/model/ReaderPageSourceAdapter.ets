@@ -178,6 +178,7 @@ export class ReaderRemoteImageCachePreferencesStore {
     }))
   }
 
+  /** @throws 缓存偏好存储打开失败时向读取或保存流程传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, READER_REMOTE_IMAGE_CACHE_PREFERENCES_STORE_NAME)
   }

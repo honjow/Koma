@@ -107,6 +107,7 @@ export class ReaderSystemSuperResolutionService {
     throw new Error('Reader system super-resolution is unsupported')
   }
 
+  /** @throws 图片解码或缩放失败时交由系统超分流程释放资源并回退。 */
   private static async decodeSourcePixelMap(
     sourcePath: string,
     maxSourceEdge: number,
