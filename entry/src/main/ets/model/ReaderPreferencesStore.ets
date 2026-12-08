@@ -1376,6 +1376,7 @@ export class ReaderPreferencesStore {
     }))
   }
 
+  /** @throws 作品模式读取失败时由阅读器初始化处理，不当作无覆盖。 */
   async hasBookModeOverride(comicId: string): Promise<boolean> {
     return this.ordered(async (): Promise<boolean> => (await this.readSeriesModeOverride(comicId.trim())) !== undefined)
   }
@@ -1403,6 +1404,7 @@ export class ReaderPreferencesStore {
     }))
   }
 
+  /** @throws 作品模式读取或解析失败时向调用方传播。 */
   private async readSeriesModeOverride(key: string): Promise<ReaderSeriesModeOverride | undefined> {
     const raw = (await readerModeRecords.prepare(this.context)).get(key)
     return raw === undefined ? undefined : normalizeReaderSeriesModeOverrides(
