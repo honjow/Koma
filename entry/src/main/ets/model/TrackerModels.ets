@@ -1551,6 +1551,7 @@ export class TrackerPreferencesStore {
     }
   }
 
+  /** @throws 追踪偏好存储打开失败时向读取或保存流程传播。 */
   private preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, TRACKER_PREFERENCES_STORE_NAME)
   }

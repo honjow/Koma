@@ -12,6 +12,7 @@ export class SourceBannerImageReader implements SourceBannerPixelReader {
     this.height = height
   }
 
+  /** @throws 像素读取失败时向图片处理流程传播，由该流程回退原图。 */
   async readRegion(x: number, y: number, width: number, height: number): Promise<Uint8Array> {
     // Copy only the candidate strip, never a second full long-comic bitmap.
     const buffer = new ArrayBuffer(width * height * 4)
