@@ -226,6 +226,7 @@ function isSyncObjectValid(ref: SyncShardRef, body: string): boolean {
   return syncDigest(body) === ref.hash && syncUtf8(body).byteLength === ref.bytes
 }
 
+/** @throws 校验任务或取消检查失败时向同步流程传播。 */
 async function validSyncObject(ref: SyncShardRef, body: string, guard: SyncRequestGuard): Promise<boolean> {
   const valid = await taskpool.execute(isSyncObjectValid, ref, body) as boolean
   guard()
@@ -1324,6 +1325,7 @@ export class DeviceSyncWebDav {
       (ref.immutable === undefined ? ref.slot : ref.hash + '-' + ref.immutable) + '.json'
   }
 
+  /** @throws 远端对象读取或校验失败时向同步流程传播。 */
   async readSharedObject(dataset: string, ref: SyncShardRef, guard: SyncRequestGuard): Promise<string> {
     const response = await this.requestAt('GET', this.sharedObjectPath(dataset, ref), guard)
     if (response.status === 404) throw new Error('sync_shard_missing')
@@ -1386,6 +1388,7 @@ export class DeviceSyncWebDav {
     manifest.alternatives = []
   }
 
+  /** @throws 对象校验或远端发布失败时向同步轮次传播。 */
   async publishShared(manifest: SyncManifest, objects: SyncObject[], expected: string, guard: SyncRequestGuard,
     beforeSend: () => Promise<void>): Promise<SyncRemoteManifest> {
     if (expected === '') await this.ensureCollection(this.sharedRoot, guard)
@@ -1506,6 +1509,7 @@ export class DeviceSyncWebDav {
       .finally((): void => { pass.running = false })
   }
 
+  /** @throws 对象修复或校验失败时向同步流程传播。 */
   private async repairSharedObjects(batch: SharedRepairTarget[], guard: SyncRequestGuard,
     cached: (id: string, ref: SyncShardRef) => Promise<string | undefined>): Promise<void> {
     for (const target of batch) {
@@ -1533,6 +1537,7 @@ export class DeviceSyncWebDav {
     }
   }
 
+  /** @throws 远端写入验证或对象修复失败时向同步流程传播。 */
   async verifySharedWrite(remote: SyncRemoteManifest, datasets: string[], guard: SyncRequestGuard,
     cached: (id: string, ref: SyncShardRef) => Promise<string | undefined>): Promise<void> {
     for (const dataset of remote.manifest?.datasets ?? []) {
@@ -1678,6 +1683,7 @@ export class DeviceSyncWebDav {
     return this.v4Refresh
   }
 
+  /** @throws 对象读取或校验失败时向同步流程传播。 */
   async readObject(ref: SyncShardRef, guard: SyncRequestGuard): Promise<string> {
     const path = syncShardPath(ref)
     const packed = await this.prefetchPublicationObjects([ref], guard)
@@ -1828,6 +1834,7 @@ export class DeviceSyncWebDav {
 
   confirmPrefetchedObject(ref: SyncShardRef): void { this.verifiedRefs.add(syncShardPath(ref)) }
 
+  /** @throws 对象校验或写入失败时向同步流程传播。 */
   async storeObject(object: SyncObject, guard: SyncRequestGuard): Promise<void> {
     const path = syncShardPath(object.ref)
     if (!(await validSyncObject(object.ref, object.body, guard))) {
@@ -2053,6 +2060,7 @@ export class DeviceSyncWebDav {
     return manifest
   }
 
+  /** @throws 提交重试或发布对象验证失败时向恢复流程传播。 */
   async retryCommit(body: string, guard: SyncRequestGuard, selected: string[], path: string = ''): Promise<SyncRemoteManifest> {
     if (path.startsWith(V4_PREFIX) && WRITER_PUBLICATION.test(path.substring(V4_PREFIX.length))) {
       const manifest = this.decodePublication(path, body)
@@ -2115,6 +2123,7 @@ export class DeviceSyncWebDav {
     return receipt
   }
 
+  /** @throws 发布包或对象校验失败时向发布流程传播。 */
   private async verifyNewPublicationPacks(publication: SyncWriterPublication, selected: string[], guard: SyncRequestGuard): Promise<void> {
     const refs = publication.manifest.datasets.concat(publication.manifest.alternatives ?? [])
       .filter((dataset: SyncDatasetRef): boolean => selected.includes(dataset.id))
@@ -2157,6 +2166,7 @@ export class DeviceSyncWebDav {
     }
   }
 
+  /** @throws 发布包或对象验证失败时向恢复流程传播。 */
   async verifyV4Publication(path: string, body: string, selected: string[], guard: SyncRequestGuard): Promise<void> {
     if (!path.startsWith(V4_PREFIX)) throw new Error('sync_invalid_commit')
     const manifest = this.decodePublication(path, body)

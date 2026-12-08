@@ -628,6 +628,7 @@ export class DeviceSyncEngine {
     return this.reviewGuard(permit.generation, permit.review, true)
   }
 
+  /** @throws 配置读取或同步预览准备失败时向调用入口传播。 */
   async prepareSaved(input: SyncGroup[], permit: SyncReviewPermit = this.beginReview()): Promise<SyncPreview> {
     // Bind cancellation before AssetStore can yield. A Back during this read
     // must not let the late continuation manufacture a new review permission.
@@ -675,6 +676,7 @@ export class DeviceSyncEngine {
     })
   }
 
+  /** @throws 未完成提交恢复或预览准备失败时向调用入口传播。 */
   async prepare(raw: SyncConnectionDraft, input: SyncGroup[], savedReview: boolean = false, reviewPermit?: number): Promise<SyncPreview> {
     if (reviewPermit !== undefined && reviewPermit !== this.reviewGeneration) throw new Error('sync_preview_changed')
     this.prepared = undefined
@@ -918,6 +920,7 @@ export class DeviceSyncEngine {
     return JSON.stringify([this.generation, configured.endpointIdentity, configured.selected, remote.etag, remote.hash, counter])
   }
 
+  /** @throws 未完成提交恢复或同步轮次执行失败时向轮次控制流程传播。 */
   private async runActiveCore(probeOnly: boolean, pageDelta?: SyncPageDelta): Promise<void> {
     this.lastRoundReadingPending = undefined
     this.lastRoundWasPageDelta = false
@@ -2616,6 +2619,7 @@ export class DeviceSyncEngine {
     }, guard)
   }
 
+  /** @throws 未完成提交的读取、重试或验证失败时向同步轮次传播。 */
   private async recoverIntent(allowDisabled: boolean = false, requestGuard?: SyncRequestGuard): Promise<void> {
     if (!this.isEnabled() && !allowDisabled) return
     const starting = this.storage.load()
