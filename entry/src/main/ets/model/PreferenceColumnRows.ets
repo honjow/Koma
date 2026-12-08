@@ -111,10 +111,12 @@ export class PreferenceColumnRows {
     return hasUserDataMigration(this.store, this.marker)
   }
 
+  /** @throws 旧数据库迁移标记读取失败时向迁移或检查点恢复流程传播。 */
   usesPreviousDatabase(): boolean {
     return this.previous.isMigrated()
   }
 
+  /** @throws 旧偏好读取或迁移事务失败时向迁移或检查点恢复流程传播。 */
   migrate(fromPreferences: UserRecordValues | undefined): void {
     writeUserRecords(this.store, (): void => {
       if (this.isMigrated()) return
