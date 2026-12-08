@@ -54,7 +54,16 @@ export function readSourceImageBytesTask(path: string): ArrayBuffer {
     const size = fs.statSync(file.fd).size
     if (size <= 0 || size > SOURCE_REQUIRED_IMAGE_INPUT_MAX_BYTES) throw new Error('source_required_decode_input_size')
     const bytes = new ArrayBuffer(size)
-    if (fs.readSync(file.fd, bytes) !== size) throw new Error('source_required_decode_incomplete')
+    let read = fs.readSync(file.fd, bytes)
+    if (read <= 0 || read > size) throw new Error('source_required_decode_incomplete')
+    // Required decoding must receive the complete input even after a short read.
+    while (read < size) {
+      const chunk = new ArrayBuffer(Math.min(128 * 1024, size - read))
+      const count = fs.readSync(file.fd, chunk)
+      if (count <= 0 || count > chunk.byteLength) throw new Error('source_required_decode_incomplete')
+      new Uint8Array(bytes, read, count).set(new Uint8Array(chunk, 0, count))
+      read += count
+    }
     return bytes
   } finally { fs.closeSync(file) }
 }

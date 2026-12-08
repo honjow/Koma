@@ -9843,7 +9843,7 @@
       "priority": "P1",
       "owner": "Root：原人类触发的具名范围已交付，保其它源/失败分支边界",
       "dependencies": [],
-      "result": "书源数据引用短读现继续读取并保留原偏移，提前结束报告失败；主机故障注入及数据引用测试通过，尚未真机重放。 六个生产Native并发入口已集中到独立SourceRuntimeWorker，原请求/会话/复制字节/队列/取消/诊断保留。237明确安装8569786B签名Release，新进程42856完整159行hilog覆盖17:07:17–17:10:33，首次worker43025及取页worker44500无ReferenceError；正常幻塔列表/详情/章节/取页及正文、自然返回成立。197空图片描述修复旧范围继续冻结。 已同步master：34e83b8bd10f2b1c61c002e070800226551b332a；精确CI40179763215 completed/success，tag发布job skipped，无新tag/发布。",
+      "result": "书源必需图片还原输入短读时现继续读取，提前结束仍报错；主机用例通过，未做真机重放。 书源数据引用短读现继续读取并保留原偏移，提前结束报告失败；主机故障注入及数据引用测试通过，尚未真机重放。 六个生产Native并发入口已集中到独立SourceRuntimeWorker，原请求/会话/复制字节/队列/取消/诊断保留。237明确安装8569786B签名Release，新进程42856完整159行hilog覆盖17:07:17–17:10:33，首次worker43025及取页worker44500无ReferenceError；正常幻塔列表/详情/章节/取页及正文、自然返回成立。197空图片描述修复旧范围继续冻结。 已同步master：34e83b8bd10f2b1c61c002e070800226551b332a；精确CI40179763215 completed/success，tag发布job skipped，无新tag/发布。",
       "remaining": "原笼统source_runtime/日志不足的具名诊断范围已交付，无本项当前待办；rate_limit用户提示、票据图片/下载恢复等自然分支未外推，包子/3H/漫画160网站可用性仍归各自原项，不把模块隔离冒正文恢复或性能解决。",
       "reportedAt": "2026-10-22T18:40:36.532Z",
       "reportedAtSource": "原始会话JSONL response_item/user；本轮限定原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 171216188 重新读原文与时间戳，不是摘要/登记时间。",
@@ -17024,6 +17024,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-required-image-short-read-20261208",
+      "at": "2026-12-08T23:29:39+08:00",
+      "itemId": "SOURCE_RUNTIME_ERRORS",
+      "kind": "fix",
+      "title": "必需图片还原输入补足短读",
+      "detail": "必需图片还原原先遇到短读即失败。现继续读取完整输入，提前结束仍报告失败；主机故障注入与还原、离线下载用例通过，未做真机重放，不推断既有具体书源故障由此造成。",
+      "evidence": "scripts/test_source_required_decode.cjs"
+    },
     {
       "id": "source-package-short-read-20261208",
       "at": "2026-12-08T23:27:28+08:00",

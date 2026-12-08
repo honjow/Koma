@@ -7,9 +7,10 @@ const crypto = require('node:crypto')
 const z = require('node:zlib')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || 'typescript')
 const file = path.join(__dirname, '../entry/src/main/ets/model/SourceRequiredImageDecode.ets')
-function load(imageMock = {}) {
+function load(imageMock = {}, ioOverrides = {}) {
   const exports = {}, nativeFs = { OpenMode: { READ_ONLY: 0 }, openSync: p => ({ fd: fs.openSync(p, 'r') }),
-    closeSync: f => fs.closeSync(f.fd), statSync: fd => fs.fstatSync(fd), readSync: (fd, b) => fs.readSync(fd, new Uint8Array(b)) }
+    closeSync: f => fs.closeSync(f.fd), statSync: fd => fs.fstatSync(fd), readSync: (fd, b) => fs.readSync(fd, new Uint8Array(b)),
+    ...ioOverrides }
   const hash = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
   const fakeZlib = { CompressFlushMode: { FINISH: 4 }, ReturnStatus: { OK: 0, STREAM_END: 1 }, createZipSync: () => {
     let stream, state
@@ -33,9 +34,32 @@ function load(imageMock = {}) {
     return out
   }
   Object.assign(exports,loadModule(file))
+  Object.assign(exports,loadModule(path.join(path.dirname(file), 'SourceRequiredImageDecodePrimitives.ets')))
   return exports
 }
 const asBuffer = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
+
+test('required image input finishes short reads and rejects premature EOF', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-required-short-'))
+  const filePath = path.join(directory, 'image')
+  const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
+  fs.writeFileSync(filePath, bytes)
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  let calls = 0
+  let closes = 0
+  let endEarly = false
+  const m = load({}, { readSync: (fd, target) => {
+    calls++
+    if (endEarly && calls > 1) return 0
+    return fs.readSync(fd, Buffer.from(target), 0, Math.min(2, target.byteLength), null)
+  }, closeSync: file => { closes++; fs.closeSync(file.fd) } })
+  assert.deepEqual(Buffer.from(m.readSourceImageBytesTask(filePath)), bytes)
+  assert.equal(calls, 3)
+  calls = 0
+  endEarly = true
+  assert.throws(() => m.readSourceImageBytesTask(filePath), /source_required_decode_incomplete/)
+  assert.equal(closes, 2)
+})
 
 test('strict required hint rejects malformed or unknown rules', () => {
   const m = load(); assert.deepEqual(m.sourceRequiredImageDecode({ kind: 'jm_stripes_v1', rows: 10 }), { kind: 'jm_stripes_v1', rows: 10 })
