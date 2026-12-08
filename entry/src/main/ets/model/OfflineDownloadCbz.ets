@@ -65,6 +65,7 @@ function verifyDownloadCbz(path: string, pages: OfflineDownloadedPage[]): boolea
   })
 }
 
+/** @throws 校验任务无法执行时向打包流程传播；内容不符返回 false。 */
 async function verifiedCbz(path: string, pages: OfflineDownloadedPage[]): Promise<boolean> {
   return await taskpool.execute(verifyDownloadCbz, path, pages) as boolean
 }
@@ -111,6 +112,7 @@ interface DownloadCbzInput {
   write: (target: string) => Promise<void>
 }
 
+/** @throws 页面检查或文件名无效时向打包流程传播。 */
 async function looseCbzInput(manifest: OfflineChapterDownloadManifest): Promise<DownloadCbzInput> {
   const pages = await taskpool.execute(prepareCbzPages, manifest.pages) as OfflineDownloadedPage[]
   const files: string[] = []
@@ -128,6 +130,7 @@ async function looseCbzInput(manifest: OfflineChapterDownloadManifest): Promise<
   return { pages, bytes: payloadBytes, write: (target: string): Promise<void> => nativeComicArchive.writeZip(target, files, info) }
 }
 
+/** @throws 包格式不一致或源包状态读取失败时向打包流程传播。 */
 async function existingCbzInput(manifest: OfflineChapterDownloadManifest): Promise<DownloadCbzInput> {
   const original = manifest.pages[0].localPath
   if (!manifest.pages.every((page: OfflineDownloadedPage): boolean => page.archiveEntry !== undefined && page.localPath === original)) {
@@ -261,7 +264,8 @@ async function finishLoosePages(store: OfflineDownloadStore, manifest: OfflineCh
 }
 
 /** Publish the completed chapter only after the output exists and is verified.
- * The old manifest and private checkpoint remain usable if packing is interrupted. */
+ * The old manifest and private checkpoint remain usable if packing is interrupted.
+ * @throws 页面准备、校验、提交或清理失败时向下载或转换流程传播。 */
 export async function finishOfflineDownload(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest,
   asCbz: boolean, canRemoveOriginals: () => boolean = () => true, cacheDir?: string,
   canCommit: () => boolean = () => true): Promise<OfflineChapterDownloadManifest> {
@@ -288,6 +292,7 @@ export async function finishOfflineDownload(store: OfflineDownloadStore, manifes
   return committed
 }
 
+/** @throws 文件状态或内容哈希读取失败时向页面检查任务传播。 */
 @Concurrent
 function verifyLoosePage(path: string, size: number, hash: string): boolean {
   return fs.statSync(path).size === size && createOfflineDownloadFileContentHash(path) === hash
@@ -357,7 +362,8 @@ function findLooseDownloadChapters(filesDir: string, runtimeKey: string, comicId
 }
 
 /** Read only the requested download manifests. The actual conversion revalidates
- * the chapter and page files before touching the existing download. */
+ * the chapter and page files before touching the existing download.
+ * @throws 扫描任务失败时向下载管理流程传播。 */
 export async function listLooseDownloadChapters(filesDir: string, runtimeKey: string, comicId: string,
   chapterIds: string[]): Promise<string[]> {
   if (chapterIds.length === 0) return []
@@ -425,6 +431,7 @@ function planFlatCbzMigration(filesDir: string, runtimeKey: string, convertLoose
   return new OfflineDownloadStore(filesDir, runtimeKey).legacyCbzMigrationPlan(convertLoose)
 }
 
+/** @throws 迁移计划任务失败时向前台或后台迁移流程传播。 */
 export async function listFlatCbzMigrationWork(filesDir: string, runtimeKey: string,
   convertLoose: boolean): Promise<DownloadCbzMigrationWork[]> {
   return await taskpool.execute(planFlatCbzMigration, filesDir, runtimeKey, convertLoose) as DownloadCbzMigrationWork[]
