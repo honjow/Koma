@@ -94,6 +94,7 @@ export class HuaweiMembershipPurchases {
     return Array.from(new Set(this.catalog.map((product: MembershipProduct): iap.ProductType => product.type)))
   }
 
+  /** @throws 查询环境或商品失败时向会员流程传播，不把查询失败当作空商品列表。 */
   async products(context: common.UIAbilityContext): Promise<iap.Product[]> {
     if (!this.configured()) return []
     await iap.queryEnvironmentStatus(context)
@@ -120,6 +121,7 @@ export class HuaweiMembershipPurchases {
     }
   }
 
+  /** @throws 环境校验或购买请求失败时向会员流程传播，包括用户取消。 */
   async beginPurchase(context: common.UIAbilityContext, product: iap.Product, challenge: string): Promise<string> {
     if (this.applicationId === '' || !this.catalog.some((sku: MembershipProduct): boolean =>
       sku.id === product.id && sku.type === product.type && sku.forSale !== false)) throw new Error('invalid_iap_product')
@@ -133,6 +135,7 @@ export class HuaweiMembershipPurchases {
     return result.purchaseData
   }
 
+  /** @throws 订单解析或验签失败时向购买或恢复流程传播，不授予未经验证的权益。 */
   async receipt(context: common.UIAbilityContext, type: iap.ProductType, raw: string, environment: string,
     checkoutProduct?: string, challenge?: string): Promise<VerifiedPurchase> {
     const purchase = JSON.parse(raw) as PurchaseData
