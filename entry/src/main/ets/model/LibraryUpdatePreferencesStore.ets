@@ -343,6 +343,7 @@ export class LibraryUpdatePreferencesStore {
     }
   }
 
+  /** @throws 严格读取或保存偏好失败时向设置界面传播。 */
   async saveForegroundOnly(foregroundOnly: boolean): Promise<LibraryUpdatePreferences> {
     const current = await this.load(true)
     current.foregroundOnly = foregroundOnly
@@ -350,6 +351,7 @@ export class LibraryUpdatePreferencesStore {
     return current
   }
 
+  /** @throws 严格读取或保存偏好失败时向设置界面传播。 */
   async saveAutoCheckEnabled(autoCheckEnabled: boolean): Promise<LibraryUpdatePreferences> {
     const current = await this.load(true)
     const next: LibraryUpdatePreferences = {
@@ -372,6 +374,7 @@ export class LibraryUpdatePreferencesStore {
     return next
   }
 
+  /** @throws 严格读取或保存偏好失败时向设置界面传播。 */
   async saveIntervalHours(intervalHours: number): Promise<LibraryUpdatePreferences> {
     const current = await this.load(true)
     const next: LibraryUpdatePreferences = {
@@ -394,6 +397,7 @@ export class LibraryUpdatePreferencesStore {
     return next
   }
 
+  /** @throws 严格读取或保存更新结果失败时向更新流程传播。 */
   async saveLastSummary(
     checkedAt: number,
     totalCount: number,
@@ -428,6 +432,7 @@ export class LibraryUpdatePreferencesStore {
     return next
   }
 
+  /** @throws 严格读取或保存失败结果时向更新流程传播。 */
   async saveFailedCheck(checkedAt: number, failureCode: string, strictLoad: boolean = false): Promise<LibraryUpdatePreferences> {
     const current = await this.load(strictLoad)
     const next: LibraryUpdatePreferences = {
@@ -442,6 +447,7 @@ export class LibraryUpdatePreferencesStore {
     return next
   }
 
+  /** @throws 偏好快照读取、提交或回滚失败时向调用方传播。 */
   async save(libraryUpdatePreferences: LibraryUpdatePreferences): Promise<void> {
     const store = await this.preferences()
     const keys: string[] = [
@@ -532,6 +538,7 @@ export class LibraryUpdatePreferencesStore {
     }
   }
 
+  /** @throws 偏好存储打开失败时向调用方传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, LIBRARY_UPDATE_PREFERENCES_STORE_NAME)
   }
