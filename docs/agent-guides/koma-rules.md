@@ -63,6 +63,7 @@
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 阅读器缓存的后台容量维护失败须记录错误并让后续缓存访问可再次触发，不能向阅读流程留下未处理的异步拒绝；显式清理仍向调用方报告失败。实现见 `RemoteImageCacheStore.startPendingEviction`。
 - 提示显示失败不能中断已经处理的操作或其收尾；需要继续执行的调用保留原提示选项，并通过 `komaShowToast` 记录系统提示失败。
+- 设置与备份信息弹窗、书源订阅编辑弹窗无法打开时记录失败，原弹窗内容和成功路径不变；不得把系统弹窗失败误当作先前操作失败。
 - 详情菜单测量锚点失败时走菜单控制器的失败回调并释放待打开状态，允许后续重试；正常测量继续使用原有锚点和菜单。实现见 `Index.captureMangaDetailMenuPosition`。
 - 超分模型转换写入或关闭失败时，仍须关闭另一文件并尝试删除未完成的运行时文件；图像处理阶段的释放失败不能跳过其余图片资源。实现见 `ReaderSuperResolutionModelService.createRealEsrganRuntimeModel` 和 `ReaderSuperResolutionService.processNow`。
 - 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；读取时短读须从请求位置继续，提前到达文件末尾须报错，不得返回不完整数据。实现见 `SourceBodyHost.create` 和 `SourceBodyHost.readEntry`。

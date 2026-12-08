@@ -255,13 +255,17 @@ export struct BackupManagementPage {
   }
 
   private showInfoDialog(title: string, message: string): void {
-    void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
-      title,
-      message,
-      buttons: [
-        { text: t('common_confirm'), color: ThemeConstants.BRAND_PRIMARY },
-      ],
-    })
+    try {
+      void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
+        title,
+        message,
+        buttons: [
+          { text: t('common_confirm'), color: ThemeConstants.BRAND_PRIMARY },
+        ],
+      }).catch((): void => { DiagnosticLogger.warn('backup_management_page', 'dialog_open_failed', 'reason=unavailable') })
+    } catch (_error) {
+      DiagnosticLogger.warn('backup_management_page', 'dialog_open_failed', 'reason=unavailable')
+    }
   }
 
   private showBackupFailure(title: string, fallback: string, stage: string, error: Error): void {

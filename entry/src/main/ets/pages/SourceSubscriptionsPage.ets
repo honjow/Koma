@@ -18,6 +18,7 @@ import { connectLanguageState } from '../state/LanguageState'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 @ComponentV2
 export struct SourceSubscriptionsPage {
@@ -71,13 +72,18 @@ export struct SourceSubscriptionsPage {
     this.url = rule?.url ?? repository?.url ?? ''
     this.name = rule?.customName ?? repository?.customName ?? ''
     this.error = ''
-    void this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
-      builder: () => { this.AddDialog() }, alignment: DialogAlignment.Center, autoCancel: true,
-      onWillDismiss: (action: DismissDialogAction): void => {
-        if (!this.busy) { this.error = ''; action.dismiss() }
-      },
-      onDidDisappear: (): void => { this.dialogId = -1 },
-    }).then((id: number): void => { this.dialogId = id })
+    try {
+      void this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
+        builder: () => { this.AddDialog() }, alignment: DialogAlignment.Center, autoCancel: true,
+        onWillDismiss: (action: DismissDialogAction): void => {
+          if (!this.busy) { this.error = ''; action.dismiss() }
+        },
+        onDidDisappear: (): void => { this.dialogId = -1 },
+      }).then((id: number): void => { this.dialogId = id })
+        .catch((): void => { DiagnosticLogger.warn('source_subscription', 'dialog_open_failed', 'reason=unavailable') })
+    } catch (_error) {
+      DiagnosticLogger.warn('source_subscription', 'dialog_open_failed', 'reason=unavailable')
+    }
   }
 
   private closeDialog(): void {

@@ -2588,13 +2588,17 @@ export struct SettingsPage {
   }
 
   private showInfoDialog(title: string, message: string): void {
-    void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
-      title,
-      message,
-      buttons: [
-        { text: s('common_confirm'), color: $r('app.color.koma_accent') },
-      ],
-    })
+    try {
+      void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
+        title,
+        message,
+        buttons: [
+          { text: s('common_confirm'), color: $r('app.color.koma_accent') },
+        ],
+      }).catch((): void => { DiagnosticLogger.warn('settings_page', 'dialog_open_failed', 'reason=unavailable') })
+    } catch (_error) {
+      DiagnosticLogger.warn('settings_page', 'dialog_open_failed', 'reason=unavailable')
+    }
   }
 
   private showLocalLibraryRefreshResult(summary: LocalLibraryRefreshSummary): void {
