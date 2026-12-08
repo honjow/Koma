@@ -90,7 +90,7 @@ export struct TrackerSettingsPage {
   private credentialSecretStore: TrackerCredentialSecretStore = new AssetStoreTrackerCredentialSecretStore()
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   private trackerPreferencesStore(): TrackerPreferencesStore {

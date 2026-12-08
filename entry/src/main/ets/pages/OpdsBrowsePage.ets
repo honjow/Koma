@@ -86,7 +86,7 @@ export struct OpdsBrowsePage {
   @Event onLibraryChanged: () => void = () => {}
 
   private store(): RemoteServerStore {
-    return new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+    return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   private currentTitle(): string {
@@ -399,7 +399,7 @@ export struct OpdsBrowsePage {
     const config = createReaderSessionConfigFromComic(comic, chapterId)
     const locator = this.readerHistoryLocator(publication)
     if (locator !== undefined) {
-      appReaderSessionStore((getContext(this) as common.UIAbilityContext).filesDir).saveRemoteHistory({
+      appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
         kind: 'opds', comicId, chapterId, serverId: record.server.id,
         resourceId: opdsHistoryPublicationKey(publication.id), title: comic.title,
         chapterTitle: chapter.title, opdsRootFeed: locator.opdsRootFeed, opdsFeedPath: locator.opdsFeedPath,

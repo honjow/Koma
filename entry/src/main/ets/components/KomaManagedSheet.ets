@@ -3,23 +3,9 @@ import { KomaModalNavigation } from './KomaModalNavigation'
 
 type SheetPhase = 'closed' | 'open' | 'closing'
 
-export interface KomaSheetPresentation {
-  readonly revision: number
-  readonly canOpen: boolean
-  readonly isOpen: boolean
-  open(): void
-  requestClose(): void
-}
-
-export interface KomaManagedSheetOptions extends KomaSheetOptions {
-  onWillAppear?: undefined
-  onWillDisappear?: undefined
-  onDisappear?: undefined
-}
-
-/** Each presentation has one close request and one completion. */
+/** Concrete observed state lets KomaManagedSheet monitor revision through its @Param. */
 @ObservedV2
-class KomaSheetSession implements KomaSheetPresentation {
+export class KomaSheetPresentation {
   @Trace revision: number = 0
   @Trace private phase: SheetPhase = 'closed'
   @Trace generation: number = 0
@@ -51,8 +37,14 @@ class KomaSheetSession implements KomaSheetPresentation {
   }
 }
 
+export interface KomaManagedSheetOptions extends KomaSheetOptions {
+  onWillAppear?: undefined
+  onWillDisappear?: undefined
+  onDisappear?: undefined
+}
+
 export function createKomaSheetPresentation(): KomaSheetPresentation {
-  return new KomaSheetSession()
+  return new KomaSheetPresentation()
 }
 
 /** The host alone owns the binding and the native dismissal callbacks. */
@@ -70,7 +62,7 @@ export struct KomaManagedSheet {
   @Local private shown: boolean = false
   private appeared: boolean = false
 
-  private get session(): KomaSheetSession { return this.presentation as KomaSheetSession }
+  private get session(): KomaSheetPresentation { return this.presentation }
 
   aboutToAppear(): void { this.applyRequest() }
 

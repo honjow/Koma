@@ -25,7 +25,7 @@ export struct DiagnosticsSettingsContent {
   private shareController?: systemShare.ShareController
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   aboutToAppear(): void {

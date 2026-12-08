@@ -145,7 +145,7 @@ export struct BackupManagementPage {
   @Local private languageState: LanguageState = connectLanguageState()
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   @Monitor('refreshRevision')

@@ -172,7 +172,7 @@ export struct HistoryPage {
       return this.readerSessionStore
     }
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       if (context === undefined || context.filesDir === undefined || context.filesDir.length === 0) {
         console.info('[History] step=session_store_unavailable reason=context')
         return undefined

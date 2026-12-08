@@ -545,7 +545,7 @@ export struct SourceSearchPage {
 
   aboutToAppear(): void {
     this.routeActive = true
-    void new SourceBrowsePreferencesStore(getContext(this) as common.UIAbilityContext).load().catch(() => {})
+    void new SourceBrowsePreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).load().catch(() => {})
     this.viewModel.loadInstalledSources()
     this.viewModel.setSearchMatchMode(this.chrome.matchMode)
     this.query = this.chrome.query

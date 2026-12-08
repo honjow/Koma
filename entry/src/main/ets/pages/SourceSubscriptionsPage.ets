@@ -91,7 +91,7 @@ export struct SourceSubscriptionsPage {
   @Local private busy: boolean = false
   @Local private error: string = ''
 
-  private context(): common.UIAbilityContext { return getContext(this) as common.UIAbilityContext }
+  private context(): common.UIAbilityContext { return this.getUIContext().getHostContext() as common.UIAbilityContext }
 
   private readFailure(reason?: string, httpStatus?: number): string {
     if (reason === 'subscription_unavailable') return AppStrings.get('source_subscription_unavailable')

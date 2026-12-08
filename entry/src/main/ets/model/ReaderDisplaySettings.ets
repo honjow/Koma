@@ -14,7 +14,16 @@ export const READER_DISPLAY_BRIGHTNESS_MIN: number = -75
 export const READER_DISPLAY_BRIGHTNESS_MAX: number = 100
 export const READER_PAPER_TEXTURE_MAX_STRENGTH: number = 100
 const DEFAULT_PAPER_TEXTURE_STRENGTH: number = 40
-const PAPER_TEXTURE_PRESET_IDS: Set<string> = new Set<string>(Object.values(ReaderPaperTexturePreset))
+// ArkTS does not support Object.values on this enum; keep this set in sync with ReaderPaperTexturePreset.
+const PAPER_TEXTURE_PRESET_IDS: Set<string> = new Set<string>([
+  ReaderPaperTexturePreset.Off,
+  ReaderPaperTexturePreset.Fine,
+  ReaderPaperTexturePreset.Fiber,
+  ReaderPaperTexturePreset.Newsprint,
+  ReaderPaperTexturePreset.Cotton,
+  ReaderPaperTexturePreset.Bamboo,
+  ReaderPaperTexturePreset.Aged,
+])
 
 export class ReaderDisplaySettings {
   brightnessEnabled: boolean = false

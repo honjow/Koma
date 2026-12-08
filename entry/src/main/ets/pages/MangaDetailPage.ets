@@ -429,7 +429,7 @@ export struct MangaDetailPage {
   private trackingStatusMenu: KomaMenuController = new KomaMenuController()
   @Local private trackingMenuProvider?: TrackerProviderId
   @Local private trackingSearchProvider?: TrackerProviderConfig
-  private trackingSearchChrome: SearchRouteChromeState = new SearchRouteChromeState(false)
+  @Local private trackingSearchChrome: SearchRouteChromeState = new SearchRouteChromeState(false)
   private trackingSearchContent?: ComponentContent<SearchRouteChromeState>
   @Local private trackingResults: TrackerTitleSearchCandidate[] = []
   @Local private trackingSelection?: TrackerTitleSearchCandidate
@@ -838,7 +838,7 @@ export struct MangaDetailPage {
   }
 
   aboutToAppear(): void {
-    configureSourceSettingsStore(getContext(this) as common.UIAbilityContext)
+    configureSourceSettingsStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
     this.chrome.showTitle = false
     hiTraceMeter.startTrace('KomaDetailSeed', 0)
     try {
@@ -911,7 +911,7 @@ export struct MangaDetailPage {
       void this.refreshTrackingAvailability()
     })
     this.refreshTrackingWhenVisible()
-    const filesDir = (getContext(this) as common.UIAbilityContext).filesDir
+    const filesDir = (this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir
     this.unsubscribeDownloads = OfflineDownloadRuntime.subscribe(filesDir, (signal, progress, comicId) => {
       if (signal === 'progress') {
         if (progress !== undefined && this.chrome.visible && progress.comicId === this.currentComicId()) {
@@ -935,7 +935,7 @@ export struct MangaDetailPage {
     const comicId = this.currentComicId()
     this.chapterArchiveBusy = true
     try {
-      await this.chapterArchives.perform(getContext(this) as common.UIAbilityContext, comicId, chapterId,
+      await this.chapterArchives.perform(this.getUIContext().getHostContext() as common.UIAbilityContext, comicId, chapterId,
         this.manga?.title ?? '', chapter.title, share, () => this.chrome.visible && this.currentComicId() === comicId)
     } catch (error) {
       DiagnosticLogger.exception('chapters', 'archive_export_failed', error as Error)
@@ -1128,7 +1128,7 @@ export struct MangaDetailPage {
   private async showUpdatePolicy(): Promise<void> {
     if (this.updatePolicyBusy) return
     const comicId = this.currentComicId()
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const store = new LibraryAutomationPreferencesStore(context)
     this.updatePolicyBusy = true
     try {
@@ -1266,14 +1266,14 @@ export struct MangaDetailPage {
   }
 
   private openMangaExternalLink(url: string): void {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void context.startAbility({ action: 'ohos.want.action.viewData', uri: url }).catch(() => {
       this.getUIContext().getPromptAction().openToast(komaToastOptions({ message: s('manga_detail_open_browser_failed') }))
     })
   }
 
   private downloadQueue(): OfflineDownloadQueueStore {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     return new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
   }
 
@@ -1399,7 +1399,7 @@ export struct MangaDetailPage {
     if (sourceId !== undefined && sourceId.trim().length > 0 &&
       mangaId !== undefined && mangaId.trim().length > 0) {
       try {
-        await sourceMangaDetailSnapshotPersistence.hydrate(getContext(this) as common.UIAbilityContext)
+        await sourceMangaDetailSnapshotPersistence.hydrate(this.getUIContext().getHostContext() as common.UIAbilityContext)
       } catch (error) {
         DiagnosticLogger.warn('source_detail_cache', 'hydrate_failed', String(error))
       }
@@ -1427,7 +1427,7 @@ export struct MangaDetailPage {
     const folder = comic.sourceKind === ComicSourceKind.LOCAL_FOLDER
     const coverChapter = folder ? localFolderArchiveCoverChapter(comic) : undefined
     if (folder && coverChapter === undefined) return
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const restoreRevision = BackupRestoreActivity.revision()
     try {
       const cover = coverChapter !== undefined ?
@@ -2013,7 +2013,7 @@ export struct MangaDetailPage {
       }
     }
     const chapterIdentity = appSourceRuntimeRegistry.lookup(sourceId).entry?.websitePolicy?.chapterIdentity
-    const storageContext = getContext(this) as common.UIAbilityContext
+    const storageContext = this.getUIContext().getHostContext() as common.UIAbilityContext
     const identity = libraryComic !== undefined && this.sourceChaptersResolved
       ? reconcileSourceChapterIdentity(libraryComic, mangaId, chapters,
         () => protectedSourceChapterIds(libraryComic, komaContentStorageBase(storageContext),
@@ -2450,7 +2450,7 @@ export struct MangaDetailPage {
       return
     }
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       void new TrackerProgressSyncService(context).pushReadingProgress(
         progress,
         this.allChapterIds(),
@@ -2820,7 +2820,7 @@ export struct MangaDetailPage {
     this.downloadBusy = true
     const requestedAt = Date.now()
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const storageBase = await ensureKomaContentStorageBase(context)
       const storageReadyAt = Date.now()
       await OfflineDownloadService.ensureQueueInitialized(storageBase, komaRuntimeStorageKey(context))
@@ -3068,7 +3068,7 @@ export struct MangaDetailPage {
   }
 
   private trackingStore(): TrackerPreferencesStore {
-    return new TrackerPreferencesStore(getContext(this) as common.UIAbilityContext, new AssetStoreTrackerCredentialSecretStore())
+    return new TrackerPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext, new AssetStoreTrackerCredentialSecretStore())
   }
 
   private trackingMapping(providerId: TrackerProviderId): ComicTrackerMapping | undefined {
@@ -3090,7 +3090,7 @@ export struct MangaDetailPage {
   }
 
   private trackingSyncService(): TrackerProgressSyncService {
-    return new TrackerProgressSyncService(getContext(this) as common.UIAbilityContext)
+    return new TrackerProgressSyncService(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   private applyTrackingPreferences(preferences: TrackerPreferences, comicId: string): void {
@@ -3275,7 +3275,7 @@ export struct MangaDetailPage {
     this.trackingSearchMessage = ''
     this.trackerMappingBusy = true
     try {
-      const result = await new TrackerMappingSearchService(getContext(this) as common.UIAbilityContext)
+      const result = await new TrackerMappingSearchService(this.getUIContext().getHostContext() as common.UIAbilityContext)
         .searchComicTitles(provider.providerId, query)
       this.trackingResults = result ?? []
       this.trackingSearchMessage = result === undefined ? s('manga_detail_tracker_mapping_failed') :
@@ -3339,7 +3339,7 @@ export struct MangaDetailPage {
     this.trackerSyncBusy = true
 
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const result = await new TrackerProgressSyncService(context).pushReadingProgress(
         progress,
         this.allChapterIds(),
@@ -3375,7 +3375,7 @@ export struct MangaDetailPage {
     }
     this.trackerSyncBusy = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const result = await new TrackerProgressSyncService(context).pullReadingProgress(this.currentComicId(), Date.now(), providerId)
       console.info(`[TrackerSync] step=manual_pull_progress status=${result.status} reason=${result.reason ?? 'none'}`)
       if (result.status !== 'failed') this.setTrackingRemoteState(providerId, result)
@@ -3837,7 +3837,7 @@ export struct MangaDetailPage {
   private openTrackingWebsite(providerId: TrackerProviderId): void {
     const uri = this.trackingWebsiteUrl(providerId)
     if (uri === undefined) return
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void context.startAbility({ action: 'ohos.want.action.viewData', uri }).catch(() => {
       this.showToast(s('manga_detail_open_browser_failed'))
     })
@@ -4137,7 +4137,7 @@ export struct MangaDetailPage {
   private async changeCover(): Promise<void> {
     const baseline = this.libraryStore?.getComic(this.currentComicId())
     if (baseline === undefined || this.personalizationBusy) return
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     this.personalizationBusy = true
     let selected: string | undefined
     let committed = false

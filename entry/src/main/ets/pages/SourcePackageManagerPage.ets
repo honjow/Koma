@@ -411,7 +411,7 @@ export struct SourcePackageManagerPage {
   }
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   private sortedIndexEntries(entries: SourceIndexEntry[]): SourceIndexEntry[] {
@@ -2812,7 +2812,7 @@ export struct SourcePackageManagerPage {
   private CatalogSourceInfoSheet() {
     KomaModalNavigationScaffold({
       navigation: this.catalogSourceNavigation,
-      destination: this.CatalogSourceSheetDestination.bind(this),
+      destination: (name: string, param: Object): void => { this.CatalogSourceSheetDestination(name, param) },
     })
   }
 
@@ -3205,7 +3205,7 @@ export struct SourcePackageManagerPage {
   private SourceDetailsSheetContent() {
     KomaModalNavigationScaffold({
       navigation: this.installedSourceNavigation,
-      destination: this.SourceDetailsDestination.bind(this),
+      destination: (name: string, param: Object): void => { this.SourceDetailsDestination(name, param) },
     })
   }
 

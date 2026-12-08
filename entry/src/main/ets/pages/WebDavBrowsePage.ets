@@ -56,7 +56,7 @@ export struct WebDavBrowsePage {
   @Event onLibraryChanged: () => void = () => {}
 
   private store(): RemoteServerStore {
-    return new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+    return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   private client(): WebDavClient | undefined {
@@ -234,7 +234,7 @@ export struct WebDavBrowsePage {
       lastImportedAt: now,
     }
     const config = createReaderSessionConfigFromComic(comic, chapterId)
-    appReaderSessionStore((getContext(this) as common.UIAbilityContext).filesDir).saveRemoteHistory({
+    appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
       kind: 'webdav', comicId, chapterId, serverId: record.server.id,
       resourceId: selectedImage === undefined ? 'folder' : 'image', title, chapterTitle: title, pathSegments: this.pathSegments.slice(),
     })

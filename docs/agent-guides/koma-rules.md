@@ -58,6 +58,7 @@
 **未经用户明确允许，禁止更改样式；修 bug 也不例外。**
 
 - 界面复用能满足需求的现有组件和页面结构，公共容器统一负责布局、关闭和材质。改动权限按[改动范围与决定权](#改动范围与决定权)执行。
+- 跨组件传递依赖父组件状态的 `@Builder` 时，保留父组件的 `this`：用箭头包装调用，或使用经对应路径验证的等效方式。直接传递方法会让调用点改变 `this`，不得为消除 `bind` 警告而丢失页面状态；接口行为以[华为 `@BuilderParam` 指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-builderparam)为依据。
 - `@throws` 只用于记录核实过的异常传播合同，必须检查实际调用方的恢复或失败路径；它不会强制调用方捕获异常，不得用标注或吞错掩盖未处理的失败。依据见华为[错误处理](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-language-guide-error-handling)。
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；不能等待调用结束后的所有者清理。实现见 `SourceBodyHost.create`。

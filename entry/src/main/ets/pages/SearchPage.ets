@@ -190,7 +190,7 @@ export struct SearchPage {
     this.sourceFilterLoaded = false
     this.matchModeLoaded = this.migrationSources !== undefined
     this.librarySource = copyLibrarySearchSource(this.initialLibrarySource)
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     this.service = new CrossSearchService(context, this.libraryStore)
     this.historyStore = new SearchHistoryStore(context)
     if (this.migrationSources !== undefined) {

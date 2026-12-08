@@ -33,7 +33,7 @@ export struct IncognitoStatusBarOverlay {
 
   private isDarkMode(): boolean {
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       return context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK
     } catch (_error) {
       return false

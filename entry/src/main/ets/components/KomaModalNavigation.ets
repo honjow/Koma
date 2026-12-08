@@ -111,7 +111,7 @@ export class KomaModalNavigation {
 @ComponentV2
 export struct KomaModalNavigationScaffold {
   @Require @Param navigation: KomaModalNavigation
-  // Bind the builder at the call site so its destination keeps the page owner.
+  // The caller wraps its builder so `this` remains the owning page.
   @BuilderParam destination: (name: string, param: Object) => void
 
   build() {

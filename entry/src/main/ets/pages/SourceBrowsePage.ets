@@ -887,7 +887,7 @@ export struct SourceBrowsePage {
   }
 
   aboutToAppear(): void {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     this.viewModel.beginBrowseHealthObservation = (sourceId: string): (() => void) | undefined =>
       beginSourceHealthObservation(sourceId, 'browse')
     try {
@@ -910,7 +910,7 @@ export struct SourceBrowsePage {
       this.pendingSourceRuntimeRevision = this.sourceRuntimeState.revision
       return
     }
-    reloadInstalledSourcePackages(getContext(this) as common.UIAbilityContext)
+    reloadInstalledSourcePackages(this.getUIContext().getHostContext() as common.UIAbilityContext)
     this.viewModel.loadInstalledSources()
     this.syncTitleActions()
     if (this.shouldLoadBrowseOnAppear()) {

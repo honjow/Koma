@@ -209,7 +209,7 @@ export struct DownloadsPage {
     (_comicId: string, _chapterId: string) => {}
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   private queueStore(): OfflineDownloadQueueStore {

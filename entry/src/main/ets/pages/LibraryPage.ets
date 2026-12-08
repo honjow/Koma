@@ -1432,7 +1432,7 @@ export struct LibraryPage {
   private downloadedComicAvailability(comics: Comic[]): Map<ComicId, OfflineDownloadStatus> {
     const comicAvailability = new Map<ComicId, OfflineDownloadStatus>()
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       // Shelf filters consume the queue projection for the current shelf scope.
       const entries = new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
         .loadTasksForComics(comics.map((comic: Comic): ComicId => comic.id))
@@ -1599,7 +1599,7 @@ export struct LibraryPage {
   private async restoreFilterPreferences(restoreEpoch: number, mutationRevision: number): Promise<void> {
     let refreshProjection = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const preferencesValue = await new LibraryFilterStore(context).load()
       if (restoreEpoch !== this.filterPreferencesRestoreEpoch ||
         mutationRevision !== this.filterPreferencesMutationRevision) {
@@ -1629,7 +1629,7 @@ export struct LibraryPage {
     const revision = this.filterPreferencesMutationRevision
     const restoreEpoch = this.filterPreferencesRestoreEpoch
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       void new LibraryFilterStore(context).update(changes)
         .then((value: LibraryFilterPreferences) => {
           if (revision !== this.filterPreferencesMutationRevision || restoreEpoch !== this.filterPreferencesRestoreEpoch) return
@@ -2721,7 +2721,7 @@ export struct LibraryPage {
     }
     this.batchDownloadBusy = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const storageBase = await ensureKomaContentStorageBase(context)
       const queue = new LibraryBatchDownloadQueue(storageBase, this.libraryStore, this.readerSessionStore,
         komaRuntimeStorageKey(context))
@@ -3866,7 +3866,7 @@ export struct LibraryPage {
     const revision = this.filterPreferencesMutationRevision
     const restoreEpoch = this.filterPreferencesRestoreEpoch
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const value = await new LibraryFilterStore(context).load()
       if (revision !== this.filterPreferencesMutationRevision || restoreEpoch !== this.filterPreferencesRestoreEpoch) return
       this.applyFilterPreferences(value)
@@ -3880,7 +3880,7 @@ export struct LibraryPage {
     this.loadedLibraryPreferencesRevision = this.libraryPageUpdates.preferencesRevision
     this.filterPreferencesRestoreEpoch += 1
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       this.applyFilterPreferences(new LibraryFilterStore(context).loadSync())
     } catch (error) {
       void error

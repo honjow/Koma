@@ -428,7 +428,7 @@ export struct ChapterListSection {
     if (this.presentation.comicId === this.comicId) return
     this.presentation.comicId = this.comicId
     try {
-      const value = new ChapterListPreferencesStore(getContext(this) as common.UIAbilityContext)
+      const value = new ChapterListPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
         .load(this.comicId, this.defaultSortDirection)
       this.presentation.sortBasis = value.sortBasis
       this.presentation.sortDirection = value.sortDirection
@@ -441,7 +441,7 @@ export struct ChapterListSection {
   }
 
   private savePreferences(): void {
-    void new ChapterListPreferencesStore(getContext(this) as common.UIAbilityContext).save(this.comicId, {
+    void new ChapterListPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).save(this.comicId, {
       sortBasis: this.presentation.sortBasis, sortDirection: this.presentation.sortDirection, readFilter: this.presentation.readFilter,
       languageFilter: this.presentation.languageFilter, groupFilter: this.presentation.groupFilter,
       bookmarkFilter: this.presentation.bookmarkFilter,

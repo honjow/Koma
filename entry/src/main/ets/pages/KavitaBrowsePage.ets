@@ -81,7 +81,7 @@ export struct KavitaBrowsePage {
   private record?: KavitaServerRecord
 
   private store(): RemoteServerStore {
-    return new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+    return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   aboutToAppear(): void {
@@ -565,7 +565,7 @@ export struct KavitaBrowsePage {
       const chapterId = createKavitaChapterId(record.server.id, chapter.id)
       const libraryId = this.selectedLibrary?.id ?? series.libraryId
       if (libraryId !== undefined) {
-        appReaderSessionStore((getContext(this) as common.UIAbilityContext).filesDir).saveRemoteHistory({
+        appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
           kind: 'kavita', comicId: readerComic.id, chapterId, serverId: record.server.id,
           resourceId: `${series.id}`, title: readerComic.title, chapterTitle: this.chapterTitle(chapter), libraryId,
         })

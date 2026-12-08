@@ -985,7 +985,7 @@ struct Index {
 
   @Monitor('libraryUpdateState.revision')
   private onLibraryUpdateCompleted(): void {
-    this.refreshLibraryUpdateBadge(getContext(this) as common.UIAbilityContext)
+    this.refreshLibraryUpdateBadge(this.getUIContext().getHostContext() as common.UIAbilityContext)
     if (this.libraryUpdateState.shelfChanged) this.refreshLibrarySnapshot()
   }
 
@@ -1251,7 +1251,7 @@ struct Index {
   private resumeAutomaticDownloadQueue(): void {
     if (!this.libraryUpdateReady || shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
     if (this.automaticDownloads === undefined) {
-      this.automaticDownloads = new AutomaticDownloadController({ context: getContext(this) as common.UIAbilityContext,
+      this.automaticDownloads = new AutomaticDownloadController({ context: this.getUIContext().getHostContext() as common.UIAbilityContext,
         library: this.libraryStore, registry: this.sourceRegistry })
     }
     this.automaticDownloads.wake()
@@ -1300,7 +1300,7 @@ struct Index {
       return
     }
     this.resumeAutomaticDownloadQueue()
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void (this.libraryUpdateState.busy ? Promise.resolve() :
       applyBackgroundLibraryResults(context, this.libraryStore, this.libraryPersistenceService)).then(() => requestLibraryUpdateCheck({
       context,
@@ -1320,7 +1320,7 @@ struct Index {
   @Monitor('membership.activePro')
   private onProAccessChanged(): void {
     if (shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     this.runForegroundLibraryUpdate()
     void synchronizeBackgroundMaintenance(context)
       .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'membership_schedule_failed', error) })
@@ -1333,7 +1333,7 @@ struct Index {
 
   private async runLibraryUpdateCheck(category?: LibraryUpdateCategoryTarget): Promise<void> {
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       await applyBackgroundLibraryResults(context, this.libraryStore, this.libraryPersistenceService)
       const result = await requestLibraryUpdateCheck({ context, libraryStore: this.libraryStore,
         sourceRegistry: this.sourceRegistry, libraryPersistenceService: this.libraryPersistenceService,
@@ -1490,7 +1490,7 @@ struct Index {
       return undefined
     }
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       if (context === undefined || context.filesDir === undefined || context.filesDir.length === 0) {
         return undefined
       }
@@ -2792,7 +2792,7 @@ struct Index {
     this.syncReaderContinuationState()
     if (this.cleanupProgressCommitted) {
       this.cleanupProgressCommitted = false
-      void this.cleanupService().run(getContext(this) as common.UIAbilityContext,
+      void this.cleanupService().run(this.getUIContext().getHostContext() as common.UIAbilityContext,
         this.libraryStore, this.readerSessionStore).then(() => { this.readerProgressRevision += 1 }).catch((error: Error): void => {
         DiagnosticLogger.exception('downloads', 'read_cleanup_failed', error)
       })
@@ -3195,7 +3195,7 @@ struct Index {
 
   private reloadReaderSessionStore(reason: string): void {
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       if (context.filesDir === undefined || context.filesDir.length === 0) {
         return
       }
@@ -3265,7 +3265,7 @@ struct Index {
   private observeReaderTrackerProgress(progress: ReadingProgress): void {
     if (!this.readerOpen || !this.readerSessionPersistenceReady ||
       progress.comicId !== this.readerSessionConfig.comicId || progress.chapterId !== this.readerSessionConfig.chapterId) return
-    void this.cleanupService().observe(getContext(this) as common.UIAbilityContext, progress)
+    void this.cleanupService().observe(this.getUIContext().getHostContext() as common.UIAbilityContext, progress)
       .catch((error: Error): void => { DiagnosticLogger.exception('downloads', 'read_cleanup_record_failed', error) })
     const source = this.activeSourceReaderRequest
     const comic = this.libraryStore.getComic(progress.comicId)
@@ -3335,19 +3335,19 @@ struct Index {
     setCachedLibraryChapterUpdates(undefined)
     appSourcePackageManagerCache.invalidate()
     this.catalogFilters.invalidate()
-    void this.catalogFilters.prepare(getContext(this) as common.UIAbilityContext)
+    void this.catalogFilters.prepare(this.getUIContext().getHostContext() as common.UIAbilityContext)
       .catch((): void => { DiagnosticLogger.warn('source_catalog', 'filters_load_failed', 'phase=restore') })
     this.readerTrackerProgress?.resetAfterRestore()
     this.ensureLibraryPersistenceService()?.restoreForLaunch(this.savedShelfCategory())
-    new TrackerPreferencesStore(getContext(this) as common.UIAbilityContext).invalidateMappingSnapshot()
+    new TrackerPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).invalidateMappingSnapshot()
     this.libraryPageUpdates.preferencesRevision += 1
-    void synchronizeBackgroundMaintenance(getContext(this) as common.UIAbilityContext)
+    void synchronizeBackgroundMaintenance(this.getUIContext().getHostContext() as common.UIAbilityContext)
       .catch((error: Error): void => { DiagnosticLogger.exception('maintenance', 'restore_schedule_failed', error) })
     this.applicationSettingsRestoreRevision += 1
     this.readerProgressRevision += 1
     this.refreshLibrarySnapshot()
     this.resumeAutomaticDownloadQueue()
-    this.loadLibraryChapterUpdateHistory(getContext(this) as common.UIAbilityContext)
+    this.loadLibraryChapterUpdateHistory(this.getUIContext().getHostContext() as common.UIAbilityContext)
     this.syncReaderContinuationState()
   }
 
@@ -3364,7 +3364,7 @@ struct Index {
 
   private queueMihonMatching(sourceIds?: string[], directOnly: boolean = false): void {
     if (!this.libraryStore.listMihonImportWorks().some((record: MihonImportWork): boolean => !record.targetComicId)) return
-    const service = new MihonImportService(getContext(this) as common.UIAbilityContext, this.libraryStore)
+    const service = new MihonImportService(this.getUIContext().getHostContext() as common.UIAbilityContext, this.libraryStore)
     this.mihonMatching = this.mihonMatching.then((): Promise<boolean> =>
       service.matchUnresolved(sourceIds, directOnly))
       .then((changed: boolean): void => {
@@ -3419,7 +3419,7 @@ struct Index {
   }
 
   private markLibraryUpdatesSeen(): void {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void new LibraryUpdateResultStore(context).markChapterUpdatesSeen()
       .then((): void => { this.refreshLibraryUpdateBadge(context) }).catch((): void => {})
   }
@@ -3555,7 +3555,7 @@ struct Index {
     if (this.localImportInProgress) return
     this.localImportInProgress = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const result = await this.localImportCoordinator.pickAndImportArchives(
         context, (comic: Comic): Promise<void> => this.persistLocalImport(comic), () => this.showLocalImportLoading())
       const succeededCount = result.succeededCount
@@ -3583,7 +3583,7 @@ struct Index {
     if (this.localImportInProgress) return
     this.localImportInProgress = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const results = await this.localImportCoordinator.pickAndImportImages(context, 300, () => this.showLocalImportLoading())
       let succeededCount = 0
       let failedCount = 0
@@ -3617,7 +3617,7 @@ struct Index {
     if (this.localImportInProgress) return
     this.localImportInProgress = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const results = await this.localImportCoordinator.pickAndScanFolders(context, 1, () => this.showLocalImportLoading())
       this.closeLocalImportDialog?.()
       let importedCount = 0
@@ -3768,7 +3768,7 @@ struct Index {
     }
     if (this.sourceManagerOpening) return
     this.sourceManagerOpening = true
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     // Disk hydration finishes before the destination exists; a warm revisit
     // consumes the same ready snapshot, without another network check.
     void appSourcePackageManagerCache.prepare(context, connectLanguageState().effectiveLocale).then((): void => {
@@ -3796,7 +3796,7 @@ struct Index {
       const timer = this.startHistoryResumeLoading(current,
         resume ? $r('app.string.history_resume_loading') : $r('app.string.manga_detail_loading_source'))
       try {
-        const service = new MihonImportService(getContext(this) as common.UIAbilityContext, this.libraryStore)
+        const service = new MihonImportService(this.getUIContext().getHostContext() as common.UIAbilityContext, this.libraryStore)
         await service.retryFromHistory(comicId, current)
       } catch (error) {
         DiagnosticLogger.exception('backup', 'mihon_history_retry_failed', error as Error)
@@ -3875,7 +3875,7 @@ struct Index {
     if (this.migrationOpening) return
     this.migrationOpening = true
     try {
-      const store = new MangaMigrationPreferencesStore(getContext(this) as common.UIAbilityContext)
+      const store = new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
       const selectedSources = await store.load()
       const matchOptions = await store.loadOptions()
       const param: MangaMigrationRouteParam = { comicIds, fromDetail, fromMihon, selectedSources, matchOptions }
@@ -4054,7 +4054,7 @@ struct Index {
       this.legacyZipImportMigration = new LegacyZipImportMigration(this.libraryStore, persistence,
         this.ensureLocalImportCommitService(persistence))
     }
-    void this.legacyZipImportMigration.run(getContext(this) as common.UIAbilityContext, idle, (): void => {
+    void this.legacyZipImportMigration.run(this.getUIContext().getHostContext() as common.UIAbilityContext, idle, (): void => {
       this.refreshLibrarySnapshot()
     })
   }
@@ -4384,7 +4384,7 @@ struct Index {
 
   private cleanupRemovedComicDownloads(comicId: ComicId): void {
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       void new ReaderPreferencesStore(context).copyBannerOverride(comicId, '', true).catch((): void => {
         DiagnosticLogger.warn('index', 'banner_choice_cleanup_failed', '[library-remove] banner_choice_cleanup_failed')
       })
@@ -4409,7 +4409,7 @@ struct Index {
     if (this.libraryPersistenceService !== undefined) {
       return this.libraryPersistenceService
     }
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     if (context === undefined || context.filesDir === undefined || context.filesDir.length === 0) {
       return undefined
     }
@@ -4422,7 +4422,7 @@ struct Index {
 
   private savedShelfCategory(): string {
     try {
-      return new LibraryFilterStore(getContext(this) as common.UIAbilityContext).loadSync().category
+      return new LibraryFilterStore(this.getUIContext().getHostContext() as common.UIAbilityContext).loadSync().category
     } catch (_error) {
       return 'all'
     }
@@ -4433,7 +4433,7 @@ struct Index {
     if (!this.libraryUpdateReady || !this.appForegroundState.active ||
       this.readerOpen || this.readerClosing || this.readerSessionLoading ||
       shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
-    this.triggerAutomaticBackup(getContext(this) as common.UIAbilityContext)
+    this.triggerAutomaticBackup(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   private triggerAutomaticBackup(context: common.UIAbilityContext): void {
@@ -4533,7 +4533,7 @@ struct Index {
       this.openExternalReaderSession()
     })
     RouterHelper.consumePendingLaunchRoute()
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     if (komaContentStorageBase(context) === context.filesDir) this.retryPublicContentStorage(0)
     if (!this.readerSessionPersistenceReady) {
       this.reloadReaderSessionStore('app_appear')
@@ -5094,7 +5094,7 @@ struct Index {
               const importedId = (param as MangaDetailRouteParam).mihonImportId
               if (importedId === undefined) return false
               try {
-                const service = new MihonImportService(getContext(this) as common.UIAbilityContext, this.libraryStore)
+                const service = new MihonImportService(this.getUIContext().getHostContext() as common.UIAbilityContext, this.libraryStore)
                 if (!await service.linkOpenedCatalog(importedId, snapshot, fingerprint, isCurrent)) return false
                 const targetId = this.libraryStore.getMihonImportWork(importedId)?.targetComicId
                 const changed = targetId === undefined ? undefined : [importedId, targetId]
@@ -5729,7 +5729,7 @@ struct Index {
   private SettingsModalContent() {
     KomaModalNavigationScaffold({
       navigation: this.settingsModalNavigation,
-      destination: this.ModalSettingsDestination.bind(this),
+      destination: (name: string, param: Object): void => { this.ModalSettingsDestination(name, param) },
     })
   }
 
@@ -6814,7 +6814,7 @@ struct Index {
 
   private setSourceBrowseLayout(chrome: SourceBrowseRouteChromeState, layout: SourceBrowseLayout): void {
     if (!chrome.visible) return
-    const store = new SourceBrowseLayoutPreferences(getContext(this) as common.UIAbilityContext)
+    const store = new SourceBrowseLayoutPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext)
     void store.save(chrome.sourceId, layout).then((): void => {
       chrome.layout = layout
     }).catch((): void => {

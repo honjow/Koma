@@ -70,7 +70,7 @@ export struct KomgaSeriesPage {
   @Event onLibraryChanged: () => void = () => {}
 
   private store(): RemoteServerStore {
-    return new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+    return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   private client(): KomgaClient | undefined {
@@ -263,7 +263,7 @@ export struct KomgaSeriesPage {
         comic.coverUri = client.getPageImageUrl(book.id, firstPage.number, KomgaPageImageKind.THUMBNAIL)
       }
       const config = createReaderSessionConfigFromComic(comic, chapter.id)
-      appReaderSessionStore((getContext(this) as common.UIAbilityContext).filesDir).saveRemoteHistory({
+      appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
         kind: 'komga', comicId, chapterId: chapter.id, serverId: record.server.id,
         resourceId: series.id, title: comic.title, chapterTitle: chapter.title,
       })

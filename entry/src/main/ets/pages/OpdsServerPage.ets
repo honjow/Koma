@@ -33,7 +33,7 @@ export struct OpdsServerPage {
   @Local private statusArgs: string[] = []
 
   private store(): RemoteServerStore {
-    return new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+    return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
   aboutToAppear(): void {

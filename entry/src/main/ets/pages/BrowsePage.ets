@@ -626,7 +626,7 @@ export struct BrowsePage {
   }
 
   aboutToAppear(): void {
-    reloadInstalledSourcePackages(getContext(this) as common.UIAbilityContext)
+    reloadInstalledSourcePackages(this.getUIContext().getHostContext() as common.UIAbilityContext)
     this.viewModel = new BrowseViewModel(this.sourceRegistry)
     this.reloadInstalledSources()
     this.publishLanguageRows()
@@ -673,7 +673,7 @@ export struct BrowsePage {
   private async loadRemoteAvailability(reportFailure: boolean = false): Promise<void> {
     const epoch = ++this.availabilityEpoch
     try {
-      const store = new RemoteServerStore(getContext(this) as common.UIAbilityContext)
+      const store = new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
       const komgaConfigured = await store.loadKomga() !== undefined
       const kavitaConfigured = await store.loadKavita() !== undefined
       const opdsConfigured = await store.loadOpds() !== undefined
@@ -705,7 +705,7 @@ export struct BrowsePage {
   }
 
   private async refreshSources(): Promise<void> {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const sourceRevision = this.sourceRuntimeState.revision
     if (this.displayedSourceRevision !== sourceRevision) {
       const sourceMetadataReloaded = reloadInstalledSourcePackages(context)

@@ -195,7 +195,26 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   readerImplementation: 'shared',
 }
 
-const READER_MODEL_IDS: Set<string> = new Set<string>(Object.values(ReaderSuperResolutionModel))
+// ArkTS does not support Object.values on this enum; keep this set in sync with ReaderSuperResolutionModel.
+const READER_MODEL_IDS: Set<string> = new Set<string>([
+  ReaderSuperResolutionModel.NONE,
+  ReaderSuperResolutionModel.SYSTEM_CORE_VISION,
+  ReaderSuperResolutionModel.QUICKSRNET_MEDIUM_2X,
+  ReaderSuperResolutionModel.WAIFU2X_FAST_NOISE2,
+  ReaderSuperResolutionModel.WAIFU2X_CUNET_NOISE2,
+  ReaderSuperResolutionModel.REAL_CUGAN_SE,
+  ReaderSuperResolutionModel.REAL_CUGAN_PRO,
+  ReaderSuperResolutionModel.REAL_CUGAN_NOSE,
+  ReaderSuperResolutionModel.MANGAJANAI_8,
+  ReaderSuperResolutionModel.MANGAJANAI_12,
+  ReaderSuperResolutionModel.ESPCN_X2,
+  ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X,
+  ReaderSuperResolutionModel.WAIFU2X_ART_NOISE0_2X,
+  ReaderSuperResolutionModel.WAIFU2X_CUNET_NOISE0_2X,
+  ReaderSuperResolutionModel.REAL_CUGAN_SE_2X_CONSERVATIVE,
+  ReaderSuperResolutionModel.REAL_ESRGAN_X2PLUS,
+  ReaderSuperResolutionModel.REAL_ESRGAN_ANIMEVIDEO_V3_X2,
+])
 
 /** Accept stored IDs independently of this device’s installed models. */
 export function normalizeReaderSuperResolutionModel(value: string): string {

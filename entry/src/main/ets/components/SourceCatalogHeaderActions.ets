@@ -20,6 +20,7 @@ export class SourceCatalogHeaderActionsParams {
 @ComponentV2
 export struct SourceCatalogHeaderActions {
   @Require @Param params: SourceCatalogHeaderActionsParams
+  private readonly managerButtonComponentId: string = 'source-catalog-manage'
   @Local private sourceCache: SourcePackageManagerCache = appSourcePackageManagerCache
   @Local private sourceRuntime: SourceRuntimeState = connectSourceRuntimeState()
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
@@ -50,12 +51,12 @@ export struct SourceCatalogHeaderActions {
   private ManagerButton() {
     if (deviceInfo.apiAvailable('26.0.0')) {
       Button(AppStrings.get('route_source_package_manager_title'))
-        .id('source-catalog-manage').height(ThemeConstants.INPUT_HEIGHT)
+        .id(this.managerButtonComponentId).height(ThemeConstants.INPUT_HEIGHT)
         .buttonStyle(ButtonStyleMode.NORMAL).fontColor($r('sys.color.font_primary')).borderRadius($r('sys.float.corner_radius_level10'))
         .backgroundColor(Color.Transparent).systemMaterial(this.material()).onClick(this.params.openManager)
     } else {
       Button(AppStrings.get('route_source_package_manager_title'))
-        .id('source-catalog-manage').height(ThemeConstants.INPUT_HEIGHT)
+        .id(this.managerButtonComponentId).height(ThemeConstants.INPUT_HEIGHT)
         .buttonStyle(ButtonStyleMode.NORMAL).fontColor($r('sys.color.font_primary')).borderRadius($r('sys.float.corner_radius_level10'))
         .onClick(this.params.openManager)
     }

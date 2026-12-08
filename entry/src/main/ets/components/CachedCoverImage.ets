@@ -301,7 +301,7 @@ export struct CachedCoverImage {
       if (this.disposed || this.sourceSignature !== signature) return
       void (async (): Promise<void> => {
         if (decodedCachePath.length > 0) {
-          const context = getContext(this) as common.UIAbilityContext
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext
           const invalidated = sourceRuntimeId.trim().length > 0
             ? await invalidateReaderRemoteImageCachePath(decodedCachePath).catch((): boolean => false)
             : await invalidateCachedCoverImagePath(context, decodedCachePath).catch((): boolean => false)
@@ -445,7 +445,7 @@ export struct CachedCoverImage {
     remoteServerId: string,
     sourceMangaUrl: string,
   ): Promise<string> {
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     return resolveComicCoverArtwork(context, uri, sourceRuntimeId, sourceImageId, sourceKind, remoteServerId,
       sourceMangaUrl, this.sourceCoverHeaders, this.downloadedComicId)
   }

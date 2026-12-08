@@ -104,7 +104,7 @@ export struct WorkArchiveSheet {
 
   private async exportSelected(): Promise<void> {
     if (this.exporting || this.selected.size === 0) return
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const chapters = this.chapters.filter((chapter: WorkArchiveChapter): boolean => this.selected.has(chapter.id))
     this.exporting = true
     this.errorText = ''

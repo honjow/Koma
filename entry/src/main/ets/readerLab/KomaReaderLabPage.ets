@@ -439,7 +439,7 @@ export struct KomaReaderLabPage {
     // Warm the automation policy cache here so the first post-read cleanup
     // never performs its two native preference calls inside a scroll window.
     void new LibraryAutomationPreferencesStore(
-      getContext(this) as common.UIAbilityContext).load().catch((): void => {})
+      this.getUIContext().getHostContext() as common.UIAbilityContext).load().catch((): void => {})
     this.preloadNetworkMonitor = new ReaderPreloadNetworkMonitor((wifi: boolean): void => {
       this.preloadNetworkWifi = wifi
       this.session?.setPreloadDepth(this.readerPreloadDepth())

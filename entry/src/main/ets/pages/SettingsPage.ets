@@ -874,7 +874,7 @@ export struct SettingsPage {
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
 
   private context(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext
+    return this.getUIContext().getHostContext() as common.UIAbilityContext
   }
 
   private preferencesStore(): ReaderPreferencesStore {
@@ -1851,7 +1851,7 @@ export struct SettingsPage {
     if (typeof color === 'string') {
       this.draftAccentColor = color
     } else {
-      const rgb = this.context().resourceManager.getColorSync($r('app.color.koma_accent')) & 0xFFFFFF
+      const rgb = this.context().resourceManager.getColorByNameSync('koma_accent') & 0xFFFFFF
       this.draftAccentColor = '#' + rgb.toString(16).padStart(6, '0').toUpperCase()
     }
     this.accentPickerShown = true

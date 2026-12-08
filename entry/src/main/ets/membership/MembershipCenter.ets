@@ -665,6 +665,7 @@ export struct MembershipCenter {
   }
 
   build() {
-    KomaModalNavigationScaffold({ navigation: this.navigation, destination: this.Destination.bind(this) })
+    KomaModalNavigationScaffold({ navigation: this.navigation,
+      destination: (name: string, param: Object): void => { this.Destination(name, param) } })
   }
 }

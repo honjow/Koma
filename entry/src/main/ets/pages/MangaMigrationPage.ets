@@ -174,7 +174,7 @@ export struct MangaMigrationPage {
 
   private saveSelectedSources(): Promise<void> {
     if (this.fromMihon) return Promise.resolve()
-    return new MangaMigrationPreferencesStore(getContext(this) as common.UIAbilityContext).save(this.selectedSources)
+    return new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).save(this.selectedSources)
   }
 
   private showSaveFailure(): void {
@@ -182,7 +182,7 @@ export struct MangaMigrationPage {
   }
 
   private saveMatchOptions(): void {
-    void new MangaMigrationPreferencesStore(getContext(this) as common.UIAbilityContext)
+    void new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
       .saveOptions({ deepSearch: this.deepSearch, prioritizeChapters: this.prioritizeChapters })
       .catch((): void => { this.showSaveFailure() })
   }
@@ -448,7 +448,7 @@ export struct MangaMigrationPage {
         const target = this.prepared.get(row.comic.id)
         if (!this.active) break
         try {
-          const context = getContext(this) as common.UIAbilityContext
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext
           let unmatchedReadCount = 0
           let targetComicId: string | undefined
           if (this.fromMihon) {

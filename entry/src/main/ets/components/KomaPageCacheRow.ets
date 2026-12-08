@@ -15,7 +15,7 @@ export struct KomaPageCacheRow {
   aboutToAppear(): void {
     this.active = true
     this.count = sourceMangaDetailSnapshotCache.size()
-    const context = getContext(this) as common.UIAbilityContext
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void sourceMangaDetailSnapshotPersistence.hydrate(context).then((): void => {
       if (this.active) this.count = sourceMangaDetailSnapshotCache.size()
     }).catch((): void => {})
@@ -33,7 +33,7 @@ export struct KomaPageCacheRow {
       message: AppStrings.format('cache_clear_confirm', AppStrings.get('cache_content_title')),
       primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
       secondaryButton: { value: AppStrings.get('common_clear'), action: (): void => {
-        const context = getContext(this) as common.UIAbilityContext
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
         void sourceMangaDetailSnapshotPersistence.hydrate(context).then((): void => {
           sourceMangaDetailSnapshotCache.clear()
           if (this.active) this.count = 0

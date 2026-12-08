@@ -47,7 +47,8 @@ export class MangaDetailRouteChromeState {
   @Trace menuBounds: MangaDetailMenuBounds = { width: 0, height: 0, right: 0, top: 0 }
   readonly detailScroller: ListScroller = new ListScroller()
   readonly chapterScroller: ListScroller = new ListScroller()
-  readonly chapterPresentation: ChapterListPresentation = new ChapterListPresentation()
+  // The page monitors nested selection state to keep chapter actions in sync.
+  @Trace chapterPresentation: ChapterListPresentation = new ChapterListPresentation()
   @Trace displayedChapters: MangaChapterItem[] = []
   @Trace chapterDownloadAvailable: boolean = false
   @Trace selectedChapterDownloadEnabled: boolean = false

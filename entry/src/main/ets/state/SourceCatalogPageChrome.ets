@@ -19,7 +19,8 @@ export class SourceCatalogPageChrome {
   @Trace selecting: boolean = false
   @Trace selectedSourceIds: Set<string> = new Set<string>()
   @Trace allSourcesSelected: boolean = false
-  readonly search: SearchRouteChromeState = new SearchRouteChromeState(false)
+  // The page monitors nested query revisions to reveal search results from the top.
+  @Trace search: SearchRouteChromeState = new SearchRouteChromeState(false)
   searchTransitionId: number = 0
   action: SourceCatalogPageAction = 'filters'
   selectSection(section: SourceCatalogSection): void {
