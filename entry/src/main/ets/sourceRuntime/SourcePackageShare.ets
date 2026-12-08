@@ -25,6 +25,7 @@ async function writeManifest(path: string, text: string): Promise<void> {
   try { await fileIo.write(file.fd, text) } finally { await fileIo.close(file) }
 }
 
+/** @throws 书源包重建失败时向分享流程传播；临时文件仍尽力清理。 */
 async function rebuildRestoredPackage(entry: SourceRuntimeRegistryEntry, directory: string, path: string): Promise<void> {
   if (!entry.manifestPath || !entry.wasmPath) throw new Error('source_package_files_unavailable')
   const staging = directory + '/package'

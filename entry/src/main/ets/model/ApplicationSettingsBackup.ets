@@ -257,6 +257,7 @@ export async function exportApplicationSettings(context: common.UIAbilityContext
   return result
 }
 
+/** @throws 校验或写入失败时向备份恢复流程传播，由检查点回滚已写入的状态。 */
 export async function importApplicationSettings(
   context: common.UIAbilityContext, value: ApplicationSettingsBackup | undefined,
 ): Promise<void> {

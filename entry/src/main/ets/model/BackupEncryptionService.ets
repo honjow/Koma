@@ -226,6 +226,7 @@ export class BackupEncryptionService {
     return this.randomBytes(length)
   }
 
+  /** @throws 密码校验、压缩或加密失败时向导出流程传播，不产生可用备份。 */
   async encryptFile(plaintextBackupJson: string | BackupJsonStringChunks, passphrase: string): Promise<EncodedEncryptedBackup> {
     validatePassphrase(passphrase)
     const salt = this.randomBytes(BACKUP_KDF_SALT_BYTES)
