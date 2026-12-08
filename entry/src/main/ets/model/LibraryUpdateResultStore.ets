@@ -404,6 +404,7 @@ async function publishLibraryUpdateNotificationText(
   }
 }
 
+/** @throws 路由代理创建失败交由通知发布流程报告失败。 */
 async function createLibraryUpdateWantAgent(): Promise<WantAgent> {
   const parameters: Record<string, Object> = {}
   parameters[KOMA_LAUNCH_ROUTE_PARAM] = KOMA_LAUNCH_ROUTE_LIBRARY_UPDATES
@@ -906,12 +907,14 @@ export class LibraryUpdateResultStore {
     return cachedLibraryChapterUpdates()!
   }
 
+  /** @throws 未读状态读取失败交给调用方处理，不把失败当成已读。 */
   async hasUnseenChapterUpdates(): Promise<boolean> {
     const updates = await this.loadChapterUpdates()
     const seen = Number((await updateFields.prepare(this.context)).get(LIBRARY_CHAPTER_UPDATES_SEEN_KEY) ?? '0')
     return updates.some((update: LibraryChapterUpdate): boolean => update.discoveredAt > seen)
   }
 
+  /** @throws 已读状态读取或写入失败时不报告成功。 */
   async markChapterUpdatesSeen(): Promise<void> {
     const updates = await this.loadChapterUpdates()
     const latest = updates.reduce((time: number, update: LibraryChapterUpdate): number =>
@@ -922,6 +925,7 @@ export class LibraryUpdateResultStore {
     store.put(LIBRARY_CHAPTER_UPDATES_SEEN_KEY, String(latest))
   }
 
+  /** @throws 汇总与章节记录事务失败时回滚并向更新协调流程报告。 */
   async save(summary: LibraryUpdateSummary, snapshot?: LibraryUpdateJobSnapshot,
     chapterUpdates: LibraryChapterUpdate[] = []): Promise<void> {
     const database = await openUserDataDatabase(this.context)
@@ -964,6 +968,7 @@ export class LibraryUpdateResultStore {
     }
   }
 
+  /** @throws 任务快照事务失败时交由协调流程标记持久化失败。 */
   async saveJobSnapshot(snapshot: LibraryUpdateJobSnapshot): Promise<void> {
     const database = await openUserDataDatabase(this.context)
     const store = await updateFields.prepare(this.context)
@@ -986,6 +991,7 @@ export class LibraryUpdateResultStore {
     })
   }
 
+  /** @throws 清除事务失败时不清空内存中的章节更新缓存。 */
   async clear(): Promise<void> {
     const database = await openUserDataDatabase(this.context)
     const fields = await updateFields.prepare(this.context)
