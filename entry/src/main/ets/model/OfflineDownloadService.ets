@@ -280,6 +280,7 @@ export class OfflineDownloadService {
     return this.store.loadSummary(comicId, chapterId)
   }
 
+  /** @throws 队列准备或阻塞状态保存失败时向下载批次传播。 */
   async blockChapterDownload(comic: Comic, chapterId: string, reasonCode: string, labels?: OfflineDownloadLabels,
     isRequested: () => boolean = () => true): Promise<OfflineChapterDownloadManifest> {
     const filesDir = this.store.filesRootDir()
@@ -292,6 +293,7 @@ export class OfflineDownloadService {
       })
   }
 
+  /** @throws 清单或队列状态保存失败时向章节下载流程传播。 */
   private saveBlockedChapter(comic: Comic, chapterId: string, reasonCode: string, labels?: OfflineDownloadLabels): OfflineChapterDownloadManifest {
     const chapter = comic.chapters.find((item: Chapter): boolean => item.id === chapterId)
     // A source lookup failure must not orphan pages already downloaded for this chapter.

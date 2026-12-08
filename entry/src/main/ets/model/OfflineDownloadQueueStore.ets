@@ -1414,6 +1414,7 @@ export class OfflineDownloadQueueStore {
     return storage
   }
 
+  /** @throws 队列任务读取或写入失败时向下载流程传播。 */
   upsert(entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry {
     return this.writeEntry(entry)
   }
