@@ -1,11 +1,13 @@
 import { Chip, ChipSize, ColorMetrics, LengthMetrics, SymbolGlyphModifier, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { i18n } from '@kit.LocalizationKit'
 import { BlurStrategy, HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, HdsNavigationTitleBarStyle,
   HdsNavigationTitleMode, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import { coverMainColor } from '../model/CoverMainColor'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { komaTitleMoreIcon } from './ui/KomaMenuController'
 import { usesWideTwoColumnLayout } from './ui/WideTwoColumn'
@@ -123,6 +125,15 @@ export class LibraryModernHeaderState {
   }
 }
 
+@ObservedV2
+class LibraryCategoryChipAppearance {
+  @Trace docked: boolean
+
+  constructor(docked: boolean) {
+    this.docked = docked
+  }
+}
+
 @ComponentV2
 export struct LibraryModernHeader {
   @Param shelfScroller: Scroller = new Scroller()
@@ -136,14 +147,20 @@ export struct LibraryModernHeader {
   @Event onMore: () => void = () => {}
   @Local private activeCategoryId: string = 'all'
   @Local private railFits: boolean = false
+  @Local private languageState: LanguageState = connectLanguageState()
   private readonly scroller: Scroller = new Scroller()
   private readonly widths: Map<string, number> = new Map()
+  private readonly chipAppearances = new Map<string, LibraryCategoryChipAppearance>()
+  private chipRailDocked: boolean = false
+  private chipRailMirrored: boolean = false
   private railViewportWidth: number = 0
   private railContentWidth: number = 0
   private railDrag: number = 0
 
   aboutToAppear(): void {
     this.activeCategoryId = this.state.categoryId
+    this.chipRailDocked = this.state.docked
+    this.updateChipDirection()
     this.state.onCategorySelected = (id: string): void => { this.animateSelection(id) }
   }
 
@@ -181,6 +198,66 @@ export struct LibraryModernHeader {
     this.railFits = this.railContentWidth > 0 && this.railContentWidth <= this.railViewportWidth
   }
 
+  private chipAppearance(id: string): LibraryCategoryChipAppearance {
+    let appearance = this.chipAppearances.get(id)
+    if (appearance === undefined) {
+      appearance = new LibraryCategoryChipAppearance(this.chipRailDocked)
+      this.chipAppearances.set(id, appearance)
+    }
+    return appearance
+  }
+
+  @Monitor('state.docked')
+  private onChipRailDockChanged(): void {
+    this.chipRailDocked = this.state.docked
+    this.updateChipAppearances(this.chipRailOffset())
+  }
+
+  @Monitor('languageState.effectiveLocale')
+  private updateChipDirection(): void {
+    const locale = this.languageState.effectiveLocale
+    this.chipRailMirrored = locale.length === 0 || i18n.isRTL(locale)
+    this.updateChipAppearances(this.chipRailOffset())
+  }
+
+  @Monitor('state.categories')
+  private onChipCategoriesChanged(): void {
+    const ids = new Set(this.state.categories.map((category: LibraryModernCategory): string => category.id))
+    for (const id of this.chipAppearances.keys()) {
+      if (!ids.has(id)) {
+        this.chipAppearances.delete(id)
+        this.widths.delete(id)
+      }
+    }
+    this.updateChipAppearances(this.chipRailOffset())
+  }
+
+  private chipRailOffset(): number {
+    return this.railViewportWidth > 0 ? this.scroller.currentOffset().xOffset : 0
+  }
+
+  private updateChipAppearances(offset: number): void {
+    // Preserve the native rail and its scroll position. Rebind the native
+    // material only inside the viewport, including paint outside the chip
+    // and the portion exposed when the search button retracts.
+    const limit = Math.max(0, this.railContentWidth - this.railViewportWidth)
+    const start = Math.max(0, Math.min(offset, limit))
+    const leadingEdge = start - PAINT_ROOM
+    const trailingEdge = start + this.railViewportWidth + SEARCH_WIDTH + PAINT_ROOM
+    let left = this.railFits ? CENTERED_CHIP_PADDING : ThemeConstants.SPACE_MD
+    let measured = !this.chipRailMirrored && this.railViewportWidth > 0 && Number.isFinite(start)
+    for (const category of this.state.categories) {
+      const width = this.widths.get(category.id)
+      if (width === undefined) measured = false
+      const right = left + (width ?? 0)
+      if (!measured || this.railFits || (right >= leadingEdge && left <= trailingEdge)) {
+        const appearance = this.chipAppearance(category.id)
+        if (appearance.docked !== this.chipRailDocked) appearance.docked = this.chipRailDocked
+      }
+      left = right + CHIP_GAP
+    }
+  }
+
   private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
     if (!deviceInfo.apiAvailable('26.0.0') || !uiMaterial.isImmersiveMaterialSupported()) return undefined
     return new uiMaterial.ImmersiveMaterial({
@@ -212,17 +289,17 @@ export struct LibraryModernHeader {
               label: {
                 text: category.name,
                 // The solid chip follows app colors. Only docked glass uses the system inversion resource.
-                fontColor: this.state.docked ?
+                fontColor: this.chipAppearance(category.id).docked ?
                   (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : ThemeConstants.TEXT_PRIMARY,
               },
               prefixSymbol: category.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
               activated: this.activeCategoryId === category.id,
-              backgroundColor: this.state.docked ?
+              backgroundColor: this.chipAppearance(category.id).docked ?
                 (this.glassChip === undefined ? undefined : Color.Transparent) :
                 $r('app.color.koma_library_category_chip_fill'),
               activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
-              backgroundSystemMaterial: this.state.docked ? this.glassChip : this.emptyMaterial,
+              backgroundSystemMaterial: this.chipAppearance(category.id).docked ? this.glassChip : this.emptyMaterial,
               activatedBackgroundSystemMaterial: this.selectedChip,
               onClicked: (): void => {
                 if (!this.selecting) this.state.chooseCategory(category.id)
@@ -243,6 +320,7 @@ export struct LibraryModernHeader {
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
         this.railContentWidth = Number(size.width)
         this.updateRailFit()
+        this.updateChipAppearances(this.chipRailOffset())
       })
     }
     .id('library-modern-categories')
@@ -252,9 +330,13 @@ export struct LibraryModernHeader {
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
     .fadingEdge(this.state.edgeProgress > 0, { fadingEdgeLength: LengthMetrics.vp(EDGE_FADE * this.state.edgeProgress) })
+    .onWillScroll((xOffset: number): void => {
+      if (xOffset !== 0 && !this.chipRailMirrored) this.updateChipAppearances(this.chipRailOffset() + xOffset)
+    })
     .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
       this.railViewportWidth = Number(size.width)
       this.updateRailFit()
+      this.updateChipAppearances(this.chipRailOffset())
       this.centerIfInitial()
     })
     .parallelGesture(

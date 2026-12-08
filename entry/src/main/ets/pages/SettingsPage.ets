@@ -53,7 +53,7 @@ import { bundleManager, common } from '@kit.AbilityKit'
 import { ColorMetrics, SymbolGlyphModifier } from '@kit.ArkUI'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaSearchField } from '../components/KomaSearchField'
-import { ConciseListRow } from '../components/ui/ConciseListRow'
+import { ConciseListRow, ConciseSymbolLink } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -3410,12 +3410,11 @@ export struct SettingsPage {
         },
       })
     } else {
-      ConciseListRow({
+      ConciseSymbolLink({
         title: this.paneItemTitle(item),
         subtitle: this.paneItemDetail(item),
-        leadingIcon: item.icon,
-        leadingIconBackgroundColor: item.color,
-        showChevron: true,
+        icon: item.icon,
+        fill: item.color,
         action: () => {
           this.getUIContext().getFocusController().clearFocus()
           this.openRootItem(item.key)

@@ -62,6 +62,76 @@ const CONCISE_WRAPPED_TITLE_MAX_LINES: number = 2147483647
 const SOURCE_SUMMARY_CHEVRON_SIZE: number = 24
 const SOURCE_SUMMARY_CHEVRON_SLOT: number = 40
 
+function conciseTitleModifier(color: ResourceColor, maxLines: number = 1,
+  wordBreak: WordBreak = WordBreak.BREAK_WORD, overflow: TextOverflow = TextOverflow.Ellipsis): TextModifier {
+  return new TextModifier()
+    .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
+    .fontWeight(FontWeight.Regular)
+    .fontColor(color)
+    .maxLines(maxLines)
+    .wordBreak(wordBreak)
+    .textOverflow({ overflow: overflow })
+}
+
+function conciseSubtitleModifier(color: ResourceColor, maxLines: number = 2): TextModifier {
+  return new TextModifier()
+    .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+    .fontColor(color)
+    .maxLines(maxLines)
+    .textOverflow({ overflow: TextOverflow.Ellipsis })
+}
+
+@Builder
+function ConciseColoredIcon(icon: Resource, fill: ResourceColor) {
+  Stack() {
+    SymbolGlyph(icon)
+      .fontSize(18)
+      .fontColor([Color.White])
+  }
+  .width(CONCISE_LEADING_ICON_SIZE)
+  .height(CONCISE_LEADING_ICON_SIZE)
+  .borderRadius(CONCISE_LEADING_ICON_RADIUS)
+  .backgroundColor(fill)
+}
+
+// Settings home creates all its visible links in the entry frame. Keep
+// these native HDS cards out of the state machinery for switches, menus and
+// asynchronously decoded source icons.
+@ComponentV2
+export struct ConciseSymbolLink {
+  @Require @Param title: ResourceStr
+  @Require @Param subtitle: ResourceStr
+  @Require @Param icon: Resource
+  @Require @Param fill: ResourceColor
+  @Consumer('koma.groupedList.surfaceRadius') private groupedSurfaceRadius: number = ThemeConstants.LIST_ROW_RADIUS
+  @Event action: () => void = () => {}
+
+  @Builder
+  private Prefix() {
+    Row() {
+      ConciseColoredIcon(this.icon, this.fill)
+    }
+    .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_SM })
+  }
+
+  build() {
+    Column() {
+      HdsListItemCard(conciseCardOptions({
+        textItem: {
+          primaryText: { text: this.title, modifier: conciseTitleModifier($r('sys.color.font_primary')) },
+          secondaryText: this.subtitle ?
+            { text: this.subtitle, modifier: conciseSubtitleModifier($r('sys.color.font_secondary')) } : undefined,
+        },
+        prefixItem: new PrefixCustomBuilder(() => { this.Prefix() }),
+        suffixItem: new SuffixTextAndArrow({ text: '' }, { color: Color.Gray }),
+        enable: true,
+        onClick: () => { this.action() },
+      }, this.groupedSurfaceRadius))
+    }
+    .width('100%')
+  }
+}
+
 @Builder
 export function KomaVipBadge() {
   Text('VIP')
@@ -230,13 +300,10 @@ export struct ConciseListRow {
   }
 
   private primaryTextModifier(): TextModifier {
-    const modifier = new TextModifier()
-      .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-      .fontWeight(FontWeight.Regular)
-      .fontColor(this.primaryColor ?? (this.destructive ? Color.Red : $r('sys.color.font_primary')))
-      .maxLines(this.wrapTitle ? CONCISE_WRAPPED_TITLE_MAX_LINES : 1)
-      .wordBreak(this.wrapTitle && !this.wrapTitleByWord ? WordBreak.BREAK_ALL : WordBreak.BREAK_WORD)
-      .textOverflow({ overflow: this.wrapTitle ? TextOverflow.Clip : TextOverflow.Ellipsis })
+    const modifier = conciseTitleModifier(this.primaryColor ?? (this.destructive ? Color.Red : $r('sys.color.font_primary')),
+      this.wrapTitle ? CONCISE_WRAPPED_TITLE_MAX_LINES : 1,
+      this.wrapTitle && !this.wrapTitleByWord ? WordBreak.BREAK_ALL : WordBreak.BREAK_WORD,
+      this.wrapTitle ? TextOverflow.Clip : TextOverflow.Ellipsis)
     if (!this.hasLeading()) {
       modifier.padding({ left: ThemeConstants.LIST_ROW_TEXT_INDENT })
     }
@@ -244,11 +311,7 @@ export struct ConciseListRow {
   }
 
   private secondaryTextModifier(): TextModifier {
-    const modifier = new TextModifier()
-      .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-      .fontColor(this.secondaryColor ?? $r('sys.color.font_secondary'))
-      .maxLines(this.subtitleMaxLines)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
+    const modifier = conciseSubtitleModifier(this.secondaryColor ?? $r('sys.color.font_secondary'), this.subtitleMaxLines)
     if (!this.hasLeading()) {
       modifier.padding({ left: ThemeConstants.LIST_ROW_TEXT_INDENT })
     }
@@ -768,15 +831,7 @@ export struct ConciseListRow {
     Row() {
       if (this.leadingIcon !== undefined) {
         if (this.leadingIconBackgroundColor !== undefined) {
-          Stack() {
-            SymbolGlyph(this.leadingIcon)
-              .fontSize(18)
-              .fontColor([Color.White])
-          }
-          .width(CONCISE_LEADING_ICON_SIZE)
-          .height(CONCISE_LEADING_ICON_SIZE)
-          .borderRadius(CONCISE_LEADING_ICON_RADIUS)
-          .backgroundColor(this.leadingIconBackgroundColor)
+          ConciseColoredIcon(this.leadingIcon, this.leadingIconBackgroundColor)
         } else {
           SymbolGlyph(this.leadingIcon)
             .fontSize(22)

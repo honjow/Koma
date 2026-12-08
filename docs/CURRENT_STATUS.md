@@ -93,19 +93,21 @@
       "kind": "active",
       "reportedDate": "2026-12-08",
       "reportedAtSource": "本会话用户反馈，从其他底部标签进入设置并上下滑会卡，冷启动后第一次进入尤其明显。",
-      "status": "197 已解决切换时的书架重绘，设置首帧仍有布局开销",
-      "result": "197 竖屏 120Hz 同手势对照。原包冷进设置连续两帧 90.87、57.74 ms，最大设置项测量约 56.62 ms，后续一帧同时触发书架与 45 张封面更新。d2d28d99 把标签活跃度独立为状态信号，第一组候选暖切回设置由 76.67 降至 10.02 ms，设置切回书架由 49.69 降至 9.62 ms，三次切换均无封面更新。设置停稳后惯性阶段的实际送显间隔约 8.33 ms。关闭设置屏外预建的候选冷开少建两行，但第一次向上甩动新建这两行并产生 19.82 ms 帧，已撤回设置列表候选。 撤回设置实验后的最终同签包，首进前两帧为 106.11、10.37 ms，暖切到设置 8.95 ms，回书架 9.59 ms，切换均无批量封面更新。",
-      "remaining": "冷进设置的首帧主要在创建和测量原有设置行，仍可复现。设置稳定后的追踪未复现持续掉帧，独立书架滚动问题归 #376。",
+      "status": "197 冷进设置首帧已缩短，首帧仍超预算",
+      "result": "197 竖屏 120Hz 同手势对照。原包冷进设置连续两帧 90.87、57.74 ms，最大设置项测量约 56.62 ms，后续一帧同时触发书架与 45 张封面更新。d2d28d99 把标签活跃度独立为状态信号，第一组候选暖切回设置由 76.67 降至 10.02 ms，设置切回书架由 49.69 降至 9.62 ms，三次切换均无封面更新。设置停稳后惯性阶段的实际送显间隔约 8.33 ms。关闭设置屏外预建的候选冷开少建两行，但第一次向上甩动新建这两行并产生 19.82 ms 帧，已撤回设置列表候选。 撤回设置实验后的最终同签包，首进前两帧为 106.11、10.37 ms，暖切到设置 8.95 ms，回书架 9.59 ms，切换均无批量封面更新。 减少普通导航入口的状态和构造开销后，原 Tab 修复包与候选 HAP 在 197 同手势比较，冷开首帧 106.11 降至 88.40 ms，整块设置项测量 68.93 降至 52.46 ms。稳定后 6 次甩动的应用帧最高 2.85 ms。设置页主体截图逐像素一致，外观页进入和返回正常。",
+      "remaining": "冷开仍需同步创建首屏 HDS 行，197 候选样本首帧 88.40 ms。继续保留首帧完整内容和首次滑动的顺滑度。",
       "relatedItems": [
         "LIBRARY_MODERN_SCROLL_JANK"
       ],
       "evidence": [
+        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-ab/performance.json",
+        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-settings-navigation/run-metadata.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/baseline-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-v2-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-defer-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/tab-fix-ab/performance.json"
       ],
-      "updatedAt": "2026-12-08T21:52:25+08:00"
+      "updatedAt": "2026-12-08T22:35:26+08:00"
     },
     {
       "id": "BROWSE_ROOT_SECTION_TITLE_BAR",
@@ -2691,13 +2693,15 @@
       "title": "现代书架网格惯性滚动掉帧",
       "priority": "用户正在复测",
       "kind": "active",
-      "status": "197 已分离阴影和卡片缓存开销，共享模糊待确认",
+      "status": "197 书架吸顶按可见范围更新，纵横滚动已复测",
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户反馈现代模式网格滚动比简洁模式卡很多，要求按国漫、日漫分别连续向上甩动。",
-      "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。 12 月 8 日 197 同手势回验，暖切引发的封面更新已由 45 张降至 0。独立书架甩动最慢一帧 31.77 ms，其中 23 个分类胶囊合计 15.64 ms，吸顶栏更新 6.52 ms，布局 4.43 ms。该尖峰发生在进入或退出吸顶材质时。",
+      "result": "普通封面完成取色时，原先会连带刷新屏幕外的续读卡和无关封面。缩小颜色通知影响范围后，197 国漫及日漫各连续向上甩五次。等长对照窗口中应用侧超过 8.33ms 的帧由 145 帧降到 3 帧，超过 16.67ms 的帧由 15 帧降到 0 帧。系统渲染侧超过 16.67ms 的帧均为 1 帧。录屏核对封面、徽标和滚动位置，保留原网格。 12 月 8 日 197 同手势回验，暖切引发的封面更新已由 45 张降至 0。独立书架甩动最慢一帧 31.77 ms，其中 23 个分类胶囊合计 15.64 ms，吸顶栏更新 6.52 ms，布局 4.43 ms。该尖峰发生在进入或退出吸顶材质时。 吸顶和退出吸顶时限制胶囊外观更新范围。197 同手势四次纵向甩动，胶囊更新每次由 23 降到 7，最慢应用帧 28.45 降到 14.40 ms，超过 16.67 ms 的应用帧由 4 降到 0。最大实际送显间隔由 24.93 降到 16.86 ms。吸顶横向甩动确认原屏幕外的胶囊显示原玻璃材质。",
       "remaining": "197 同包 120Hz 对照中，现代模式有 191 个送显间隔跨越两个或更多周期，简洁模式有 31 个。第一轮只关胶囊模糊材质或只关标题渐变模糊，跨周期的提交间隔是 213/1335、71/1468、227/1314。第二轮四组候选同用国漫和日漫各五次上甩，取全组共同持续时间内的真实送显。原效果 241 次跨周期，仅关胶囊原生阴影 205 次，淡入期间暂停整卡缓存 231 次，仅缓存标题渐变 474 次，空闲时预缓存三行 277 次。淡入候选减少了整卡重填，但整体改善有限，三种缓存改法均已撤回。197 已回到原包、现代全部顶部和原超时。共享实时模糊可进一步减少逐枚绘制，高光、阴影和反色可能受影响，待用户允许后用临时包对照。分类切换和内屏旋转另记。",
       "relatedItems": ["LIBRARY_MODERN_LAYOUT"],
       "evidence": [
+        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-ab/performance.json",
+        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/render-chip-rail/rail-comparison.png",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-v2-ab/performance.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-trace-ab-summary.json",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-perf-full-fling-fixed-window-ab.json",
@@ -2719,7 +2723,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-blur-197-grid-cache-completion-alignment.txt",
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/shelf-shadow-restored-original/run-metadata.json"
       ],
-      "updatedAt": "2026-12-08T21:52:25+08:00"
+      "updatedAt": "2026-12-08T22:35:26+08:00"
     },
     {
       "id": "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH",
