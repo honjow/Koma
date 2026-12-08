@@ -1115,7 +1115,14 @@ export struct KomaReaderLabPage {
       if (chapterChanged) void this.adapter?.retryChapterCatalog(position.anchor.unit)
       if (chapterChanged && !this.chapterBusy) {
         const title = this.adapter?.chapterTitle(position.anchor.unit).trim() ?? ''
-        if (title.length > 0) this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: title }))
+        if (title.length > 0) {
+          try {
+            this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: title }))
+          } catch (_error) {
+            // A missing title prompt must not interrupt page progress and statistics.
+            DiagnosticLogger.warn('reader', 'chapter_toast_failed', 'reason=unavailable')
+          }
+        }
       }
     }
     this.observeTranslationPosition(position)

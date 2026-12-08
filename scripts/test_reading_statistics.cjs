@@ -100,7 +100,7 @@ test('Shared Reader reports all visible pages after committing the new chapter, 
   const js = ts.transpileModule('class Reader {'+method.getText(tree)+'} exports.Reader=Reader',{
     compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS},
   }).outputText
-  new Function('exports',js)(module.exports)
+  new Function('exports','komaToastOptions','DiagnosticLogger',js)(module.exports, value => value, { warn() {} })
   const key={scope:'koma-local',work:'a',unit:'new',equals(other){return other?.unit===this.unit},copy(){return this}}
   let committed='old', writes=0, now=0;const records=[]
   const recorder=new stats.ReadingSessionRecorder(record=>records.push(record),()=>now)
@@ -108,9 +108,12 @@ test('Shared Reader reports all visible pages after committing the new chapter, 
   const reader=Object.assign(new module.exports.Reader(),{
     session:{displayPolicyForUnit:unit=>key.equals(unit)?{firstPageAlone:false}:null,setPreloadDepth(){}},
     readerClosed:false,routeActive:true,labVisibility:{foreground:true},hostPreferences:{columnMode:'odd_left'},
-    request:{progressReadWrite:true},observedCatalogUnit:null,readerPreloadDepth:()=>2,
-    adapter:{sessionConfig:()=>({chapterId:'new'})},catalogHost:{commit(_key,config){committed=config.chapterId}},
-    syncChapterControls(){}, syncChapterChoices(){ assert.fail('The closed picker must not build directory rows') },
+    request:{progressReadWrite:true},observedCatalogUnit:{equals:()=>false},readerPreloadDepth:()=>2,
+    adapter:{sessionConfig:()=>({chapterId:'new'}),retryChapterCatalog:async()=>{},chapterTitle:()=> 'next chapter',
+      confirmDisplayedSourceImages(){}},
+    getUIContext:()=>({getPromptAction:()=>({showToast(){throw Error('toast unavailable')}})}),
+    catalogHost:{commit(_key,config){committed=config.chapterId}},
+    updateStatusBarContrast(){},syncChapterControls(){}, syncChapterChoices(){ assert.fail('The closed picker must not build directory rows') },
     observeTranslationPosition(){},persistObserved(){writes++},
     observeReadingPages(work,chapter,pages){assert.equal(committed,chapter);recorder.observePages(work,chapter,pages)},
   })

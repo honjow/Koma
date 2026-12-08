@@ -66,6 +66,7 @@
 - 更新列表批量下载成功入队后，提示显示失败不能归因于入队失败，也不能触发重复提交；保留已有提示与选择状态处理。实现见 `LibraryUpdatesPage`。
 - 超分模型安装完成后，提示显示失败不能被当作下载失败；保留已安装状态、模型选择和原有通知。实现见 `ReaderSuperResolutionModelsContent`。
 - 翻译模型安装和 Codex 授权成功后，提示显示失败不能被当作操作失败，也不能阻断来源与账号刷新。实现见 `KomaTranslationSettingsContent` 和 `KomaTranslationSourcesContent`。
+- 阅读器跨章时，章节标题提示失败不能中断已显示页面的进度和阅读统计记录；原有提示与章节切换行为不变。实现见 `KomaReaderLabPage.onObservedPosition`。
 - 追踪设置、书架筛选、更新与备份偏好和远程服务配置的多字段提交失败后，各字段的回滚独立尝试；远程服务还须恢复安全凭据。仅全部恢复成功时再次刷盘，避免主动提交新旧混合状态。任一字段、凭据或回滚刷盘失败时明确报告恢复失败，不能把未恢复的状态称为成功。具体实现见 `TrackerPreferencesStore.commit`、`LibraryFilterStore.commitWrites`、`LibraryUpdatePreferencesStore.save`、`BackupService.writeBackupPreferenceValues` 和 `RemoteServerStore.commitStoredState`。
 - 全局长期配置、当前会话操作和公共处理能力分别归已有 owner；菜单、设置搜索、路由与能力可用性同步接通。不得摆放无法使用的入口，或让无配置、未选择、加载及失败状态消失在正常状态之外。
 - 缓存服务可用首帧：开发或修改高频回访页面、面板和状态时，主动查现有数据 owner、可复用的确认结果及失效条件。有有效快照时直接呈现，保留内容和行/图标身份，必要时后台检查后差量发布；缓存不存在或失效才进入首次加载态。后台失败保留仍有效的快照，账号、镜像、数据源等身份变化不得复用旧结果。不把空白→读缓存→整表重建当作缓存完成。重型 I/O、解析及图像处理不得同步挤入入场动画；检查所有真实消费者，不能只在当前页补一份缓存。
