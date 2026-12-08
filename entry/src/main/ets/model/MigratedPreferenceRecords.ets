@@ -316,6 +316,7 @@ export async function overlayMigratedCheckpointPreferences(context: common.Conte
   return merged
 }
 
+/** @throws 已迁移偏好恢复失败时向检查点恢复流程传播。 */
 export async function recoverMigratedCheckpointPreferences(context: common.Context, name: string,
   values: Record<string, LegacyPreferenceValue>, legacyKeys: string[]): Promise<Set<string>> {
   const recovered = new Set<string>()

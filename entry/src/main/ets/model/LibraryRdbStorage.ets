@@ -689,6 +689,7 @@ export class LibraryRdbStorage {
     if (changed) this.writeRevision += 1
   }
 
+  /** @throws 云变更写入或读取失败时向同步发布流程传播，由其保留变更并重试。 */
   cloudShelfEdits(comicIds: string[], categories: boolean, smart: boolean,
     removedCategoryIds: string[] = []): LibraryShelfSyncEdits {
     const affected = new Set(comicIds)

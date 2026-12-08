@@ -257,6 +257,7 @@ export async function saveSourceSubscriptionPreferences(context: common.Context,
   (await subscriptionRecords(context)).update(value, replaceUrl, replaceRepositories)
 }
 
+/** @throws 检查点写入或读回失败时向备份恢复流程传播。 */
 export async function recoverSourceSubscriptionPreferences(context: common.Context, url: Object | undefined,
   repositories: Object | undefined): Promise<boolean> {
   const store = await openUserDataDatabase(context)
