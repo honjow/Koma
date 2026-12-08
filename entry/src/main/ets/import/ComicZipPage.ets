@@ -16,6 +16,7 @@ interface FolderComicZipSession {
 
 const folderZipSessions: Map<string, FolderComicZipSession> = new Map()
 
+/** @throws 文件状态读取失败时向压缩包阅读或索引流程传播。 */
 export async function comicZipSourceVersion(fd: number): Promise<string> {
   const stat = await fs.stat(fd)
   return `${stat.ino}:${stat.size}:${stat.mtimeNs ?? stat.mtime}:${stat.ctimeNs ?? stat.ctime}`
@@ -57,6 +58,7 @@ export function parseComicZipPage(uri: string): ComicZipPage | undefined {
   }
 }
 
+/** @throws 文件打开、版本检查、页面读取或关闭失败时向页面请求传播。 */
 async function withComicZipPageSource<T>(page: ComicZipPage, read: (source: string | number) => Promise<T>): Promise<T> {
   if (!page.archive.startsWith(FOLDER_ZIP_SESSION_PREFIX)) return read(page.archive)
   const session = folderZipSessions.get(page.archive)
@@ -71,10 +73,12 @@ async function withComicZipPageSource<T>(page: ComicZipPage, read: (source: stri
   }
 }
 
+/** @throws 压缩包页面读取失败时向调用方传播。 */
 export function readComicZipPage(page: ComicZipPage): Promise<ArrayBuffer> {
   return withComicZipPageSource(page, (source: string | number): Promise<ArrayBuffer> => readComicZipImage(source, page.entry))
 }
 
+/** @throws 压缩包页面复制失败时向调用方传播。 */
 export function copyComicZipPage(page: ComicZipPage, destination: string): Promise<void> {
   return withComicZipPageSource(page, (source: string | number): Promise<void> => copyComicZipImage(source, page.entry, destination))
 }
