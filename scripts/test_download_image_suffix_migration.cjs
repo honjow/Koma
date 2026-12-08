@@ -63,7 +63,11 @@ async function main() {
   chapter('success')
   const orphan = path.join(store.chapterDir('book', 'success'), '00001-old.img')
   fs.writeFileSync(orphan, Buffer.from('ffd8ffe0112233', 'hex'))
-  assert.equal(migration.migrateOfflineChapterImageSuffixes(store, 'book', 'success'), 3)
+  const originalRead = io.readSync
+  try {
+    io.readSync = (fd, array) => fs.readSync(fd, Buffer.from(array), 0, Math.min(2, array.byteLength), null)
+    assert.equal(migration.migrateOfflineChapterImageSuffixes(store, 'book', 'success'), 3)
+  } finally { io.readSync = originalRead }
   assert.equal(fs.existsSync(orphan), false)
   assert.equal(fs.readFileSync(orphan.replace(/\.img$/, '.jpg')).toString('hex'), 'ffd8ffe0112233')
   let result = store.validateDownloadedChapter('book', 'success')

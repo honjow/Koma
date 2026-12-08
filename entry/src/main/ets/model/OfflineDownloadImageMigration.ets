@@ -22,7 +22,18 @@ function imageHeaderPath(path: string): string {
   const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
   const header = new ArrayBuffer(32)
   try {
-    const count = fs.readSync(file.fd, header)
+    let count = fs.readSync(file.fd, header)
+    if (count < 0 || count > header.byteLength) throw new Error('download_image_header_read_failed')
+    // The format signature may span several short reads. EOF is valid for a
+    // short file, but the bytes already read must all participate in detection.
+    while (count > 0 && count < header.byteLength) {
+      const chunk = new ArrayBuffer(header.byteLength - count)
+      const next = fs.readSync(file.fd, chunk)
+      if (next < 0 || next > chunk.byteLength) throw new Error('download_image_header_read_failed')
+      if (next === 0) break
+      new Uint8Array(header, count, next).set(new Uint8Array(chunk, 0, next))
+      count += next
+    }
     return downloadImagePathForBytes(path, new Uint8Array(header, 0, count))
   } finally { fs.closeSync(file) }
 }
