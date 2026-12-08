@@ -1086,6 +1086,7 @@ export class LibraryRdbStorage {
     this.writeRevision += 1
   }
 
+  /** @throws 书架同步事务失败时向提交或恢复流程传播。 */
   saveSyncEdits(edits: LibraryShelfSyncEdits, image: LibraryShelfSyncImage): void {
     const unchanged = new Set(edits.unchangedCatalogs)
     writeUserRecords(this.store, (): void => {

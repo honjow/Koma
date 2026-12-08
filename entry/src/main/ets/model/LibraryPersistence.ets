@@ -184,6 +184,7 @@ export function saveLiveMihonSourceMatches(filesDir: string, records: MihonImpor
   return storage.saveMihonSourceMatches(records)
 }
 
+/** @throws 书架数据库不可用或同步事务失败时向提交或恢复流程传播。 */
 export function writeLiveLibrarySyncEdits(filesDir: string, edits: LibraryShelfSyncEdits, image: LibraryShelfSyncImage): void {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage === undefined) throw new Error('shelf_database_unavailable')

@@ -369,6 +369,7 @@ export function stageLiveMihonReading(filesDir: string, transaction: relationalS
   return storage.stageCatalogLink(transaction, comicIds, reading)
 }
 
+/** @throws 阅读记录数据库不可用或同步事务失败时向提交或恢复流程传播。 */
 export function writeLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')

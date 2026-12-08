@@ -481,6 +481,7 @@ export class ReaderRdbStorage {
     return reading
   }
 
+  /** @throws 阅读记录同步事务失败时向提交或恢复流程传播。 */
   writeSyncEdits(scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot): void {
     writeUserRecords(this.store, (): void => {
       const share = new ReadingScope(reading)
