@@ -38,8 +38,17 @@ function fixture(t) {
   const scope = { sourceId: 'fixture', packageIdentity: 'pkg1', callId: 'call1' }
   host.configure(root)
   t.after(() => { host.finishCall('call1'); host.finishCall('call2'); fs.rmSync(root, { recursive: true, force: true }) })
-  return { root, host, scope, restart: () => { const next = makeHost(); next.configure(root); return next } }
+  return { root, host, scope, io, restart: () => { const next = makeHost(); next.configure(root); return next } }
 }
+test('a failed close while creating a body removes the unregistered temporary file', t => {
+  const { root, host, scope, io } = fixture(t)
+  const close = io.closeSync
+  io.closeSync = file => { close(file); throw Error('close failed') }
+  const reply = JSON.parse(host.execute(JSON.stringify({ version: 1, op: 'create' }), scope))
+  assert.equal(reply.ok, false)
+  assert.equal(reply.error.code, 'body_io_failed')
+  assert.deepEqual(fs.readdirSync(root + '/source-bodies-v1'), [])
+})
 test('cold start reuses its directory and clears data abandoned by a departed process', t => {
   const f = fixture(t), input = f.host.create(f.scope)
   f.host.append(f.scope, input.id, new ArrayBuffer(3))

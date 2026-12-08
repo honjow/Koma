@@ -55,7 +55,13 @@ export class SourceBodyHost {
     const id = util.generateRandomUUID(true)
     const path = SourceBodyHost.root + '/' + id + '.body'
     const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC)
-    fs.closeSync(file)
+    try {
+      fs.closeSync(file)
+    } catch (error) {
+      // No body owns this path yet; attempt cleanup before reporting the I/O failure.
+      try { fs.unlinkSync(path) } catch (_cleanupError) {}
+      throw error as Error
+    }
     SourceBodyHost.bodies.set(id, { id, length: 0, path, sourceId: scope.sourceId,
       packageIdentity: scope.packageIdentity, callId: scope.callId })
     return { id, length: 0 }
