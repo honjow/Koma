@@ -89,6 +89,7 @@ class KomaReaderFileInformation implements ReaderImageInformationSource {
     this.path = uri.startsWith('file://') ? uri.substring('file://'.length) : uri
   }
 
+  /** @throws 文件信息读取失败时只拒绝信息请求，不影响已显示的页面。 */
   async read(): Promise<ReaderImageInformation> {
     const facts = new ReaderImageInformation()
     facts.bytes = fs.statSync(this.path).size
@@ -230,6 +231,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       () => this.manualCropRule(page), this.automaticCropEnabled)
   }
 
+  /** @throws 原图准备、尺寸读取或取消时向裁边预览请求传播。 */
   async prepareCropPreview(key: ReaderUnitKey, index: number, cancellation: ReaderCancellation): Promise<KomaReaderCropPreview> {
     cancellation.check()
     const config = this.configs.get(this.unitId(key))

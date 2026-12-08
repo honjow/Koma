@@ -38,6 +38,7 @@ export class KomaReaderLabThumbnailProvider {
     }
   }
 
+  /** @throws 临时目录创建或缩略图生成失败时通过请求传播。 */
   private async derive(uri: string, cancellation: ReaderCancellation): Promise<ReaderAsset> {
     this.check(cancellation)
     const directory = await fs.mkdtemp(`${this.cacheDir}/rkit-thumbnail-XXXXXX`)
