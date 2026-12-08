@@ -1130,6 +1130,7 @@ export class DeviceSyncEngine {
     return ref
   }
 
+  /** @throws 增量计划准备或校验失败时交由同步轮次处理，不发布不完整计划。 */
   private async preparePageDelta(provider: DeviceSyncWebDav, remote: SyncRemoteManifest,
     request: SyncPageDelta, guard: SyncRequestGuard): Promise<ProposedSync | undefined> {
     if (request.versions.length === 0) return undefined

@@ -81,6 +81,7 @@ function connected(): boolean {
   try { return connection.getDefaultNetSync().netId !== 0 } catch (_error) { return false }
 }
 
+/** @throws 本地封面路径检查失败时向封面任务传播。 */
 @Concurrent
 function findDownloadCover(filesDir: string, owner: string, comicId: string,
   useChapterPage: boolean): DownloadCoverLocation {
