@@ -234,6 +234,7 @@ export function liveReadingMetadata(filesDir: string, comicId?: string, chapterI
   return storage.readReadingMetadata(comicId, chapterId)
 }
 
+/** @throws 书库快照写入或删除失败时向备份恢复或同步事务传播。 */
 export function writeLiveLibrarySnapshot(filesDir: string, payload?: string | PersistedLibraryStoreDocument): void {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage !== undefined) {
