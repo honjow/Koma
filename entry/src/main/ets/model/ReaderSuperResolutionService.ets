@@ -1433,6 +1433,7 @@ export class ReaderSuperResolutionService {
     return task
   }
 
+  /** @throws 缓存目录准备失败时交由超分流程回退原图。 */
   private static outputPath(context: common.UIAbilityContext, identity: string): string {
     const dir: string = ReaderSuperResolutionService.cacheDir(context)
     ReaderSuperResolutionService.ensureDir(dir)
@@ -1443,6 +1444,7 @@ export class ReaderSuperResolutionService {
     return `${context.cacheDir}/${CACHE_DIR_NAME}`
   }
 
+  /** @throws 目录无法创建或访问时向缓存准备流程传播。 */
   private static ensureDir(dir: string): void {
     try {
       fileIo.mkdirSync(dir, true)
