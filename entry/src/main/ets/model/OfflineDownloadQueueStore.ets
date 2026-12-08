@@ -1269,6 +1269,7 @@ export class OfflineDownloadQueueStore {
     return summary
   }
 
+  /** @throws 队列读取失败时向调用方传播，不能将失败当作空队列。 */
   loadSummary(): OfflineDownloadQueueSummary {
     return summarizeOfflineDownloadQueue(this.load())
   }
