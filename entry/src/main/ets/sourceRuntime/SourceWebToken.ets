@@ -21,7 +21,8 @@ export function parseSourceWebAccessToken(token: string): SourceWebTokenValue | 
   } catch (_error) { return undefined }
 }
 
-/** Read one value in the active main document. It is never published as WebView session data. */
+/** Read one value in the active main document. It is never published as WebView session data.
+ * @throws 初始页面状态检查失败时向授权流程传播；脚本读取失败返回空值。 */
 export async function readSourceWebAccessToken(controller: webview.WebviewController, loginOrigin: string,
   storageKey: string, current: () => boolean): Promise<string> {
   if (!current() || loginOrigin.length === 0 || sourceAuthenticationOrigin(controller.getUrl()) !== loginOrigin) return ''
