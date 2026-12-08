@@ -408,6 +408,7 @@ function readBytesSync(path: string): Uint8Array {
   }
 }
 
+/** @throws 文件读取或摘要计算失败时向下载验证或打包流程传播。 */
 export function createOfflineDownloadFileContentHash(path: string): string {
   return createOfflineDownloadStableByteHash(readBytesSync(path))
 }

@@ -70,6 +70,7 @@ async function verifiedCbz(path: string, pages: OfflineDownloadedPage[]): Promis
   return await taskpool.execute(verifyDownloadCbz, path, pages) as boolean
 }
 
+/** @throws 页面检查或摘要计算失败时向打包任务传播。 */
 @Concurrent
 function prepareCbzPages(input: OfflineDownloadedPage[]): OfflineDownloadedPage[] {
   return input.slice().sort((left, right): number => left.pageIndex - right.pageIndex).map(
