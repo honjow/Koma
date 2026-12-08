@@ -1256,6 +1256,7 @@ export class LibraryStorePersistenceService {
   }
 }
 
+/** @throws 智能分类保存失败时向调用入口传播。 */
 export function replaceSmartCategoriesAndPersistLibraryStore(libraryStore: LibraryStore,
   persistence: LibraryStorePersistenceService, categories: LibrarySmartCategory[]): void {
   saveCategoryChange(libraryStore, persistence, 'smart', (): void => { libraryStore.replaceSmartCategories(categories) })
@@ -1966,6 +1967,7 @@ export function editComicCategoriesAndPersistLibraryStore(
   }
 }
 
+/** @throws 成员查询或分类保存失败时向调用入口传播；保存失败恢复内存状态。 */
 function saveCategoryChange<T>(library: LibraryStore, persistence: LibraryStorePersistenceService,
   kind: 'custom' | 'smart' | 'display', change: (memberIds?: string[]) => T, removedId?: string): T {
   const database = persistence.databaseForEdits?.()
@@ -2014,6 +2016,7 @@ function saveCategoryChange<T>(library: LibraryStore, persistence: LibraryStoreP
   return result
 }
 
+/** @throws 分类创建或保存失败时向调用入口传播。 */
 export function createCustomCategoryAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -2022,6 +2025,7 @@ export function createCustomCategoryAndPersistLibraryStore(
   return saveCategoryChange(libraryStore, persistenceService, 'custom', () => libraryStore.createCustomCategory(name))
 }
 
+/** @throws 分类重命名或保存失败时向调用入口传播。 */
 export function renameCustomCategoryAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -2032,6 +2036,7 @@ export function renameCustomCategoryAndPersistLibraryStore(
     () => libraryStore.renameCustomCategory(categoryId, name))
 }
 
+/** @throws 分类隐私设置保存失败时向调用入口传播。 */
 export function setCustomCategoryPrivacyAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistence: LibraryStorePersistenceService,
@@ -2044,6 +2049,7 @@ export function setCustomCategoryPrivacyAndPersistLibraryStore(
   return true
 }
 
+/** @throws 分类排序保存失败时向调用入口传播。 */
 export function moveCustomCategoryAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -2054,6 +2060,7 @@ export function moveCustomCategoryAndPersistLibraryStore(
     () => libraryStore.moveCustomCategory(categoryId, destinationId))
 }
 
+/** @throws 智能分类排序保存失败时向调用入口传播。 */
 export function moveSmartCategoryAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -2064,6 +2071,7 @@ export function moveSmartCategoryAndPersistLibraryStore(
     () => libraryStore.moveSmartCategory(categoryId, destinationId))
 }
 
+/** @throws 分类成员查询或删除保存失败时向调用入口传播。 */
 export function deleteCustomCategoryAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -2075,6 +2083,7 @@ export function deleteCustomCategoryAndPersistLibraryStore(
   return true
 }
 
+/** @throws 分类显示设置保存失败时向调用入口传播。 */
 export function setCategoryDisplayStrategyAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
