@@ -20,6 +20,7 @@ export async function prepareSourceConfigurationDatabases(context: common.Contex
   }
 }
 
+/** @throws 迁移状态查询失败时向检查点或书源移除流程传播，不视为未迁移。 */
 export function usesSourceConfigurationDatabase(filesDir: string, path: string): boolean {
   const absolute = filesDir + '/' + path
   if (path === SOURCE_SETTINGS_PATH) return sourceSettingsPersistence.database(absolute) !== undefined

@@ -1604,6 +1604,7 @@ interface SourceRemovePreferenceImage {
   content: string
 }
 
+/** @throws 配置快照读取失败时中止书源移除。 */
 function sourceRemovePreferenceImages(context: common.UIAbilityContext): SourceRemovePreferenceImage[] {
   return [SOURCE_SETTINGS_PATH, SOURCE_FILTERS_PATH].map((name: string): SourceRemovePreferenceImage => {
     if (usesSourceConfigurationDatabase(context.filesDir, name)) {
@@ -1616,6 +1617,7 @@ function sourceRemovePreferenceImages(context: common.UIAbilityContext): SourceR
   })
 }
 
+/** @throws 配置恢复失败时由书源移除流程报告回滚失败。 */
 function restoreSourceRemovePreferences(filesDir: string, images: SourceRemovePreferenceImage[]): void {
   try {
     images.forEach((image: SourceRemovePreferenceImage) => {
