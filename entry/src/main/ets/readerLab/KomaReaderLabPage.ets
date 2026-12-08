@@ -931,7 +931,11 @@ export struct KomaReaderLabPage {
     this.chapterRequest = cancellation
     this.chapterBusy = true
     if (!adapter.chapterPrepared(target)) {
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: $r('app.string.manga_detail_loading_source') }))
+      try {
+        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: $r('app.string.manga_detail_loading_source') }))
+      } catch (_error) {
+        DiagnosticLogger.warn('reader', 'chapter_toast_failed', 'reason=unavailable')
+      }
     }
     const isCurrent = (): boolean => this.chapterRequest === cancellation && !cancellation.isCancelled() &&
       !this.readerClosed && this.routeActive && this.labVisibility.foreground && this.session === session &&
@@ -950,14 +954,22 @@ export struct KomaReaderLabPage {
         this.syncChapterControls(target)
         const title = adapter.chapterTitle(target).trim()
         if (reason !== 'picker' && title.length > 0) {
-          this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: title }))
+          try {
+            this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: title }))
+          } catch (_error) {
+            DiagnosticLogger.warn('reader', 'chapter_toast_failed', 'reason=unavailable')
+          }
         }
         DiagnosticLogger.info('reader', 'chapter_opened', `[KomaReaderLab] chapter_opened direction=${reason}`)
       }
     } catch (_error) {
       if (isCurrent()) {
         DiagnosticLogger.warn('reader', 'chapter_failed', `[KomaReaderLab] chapter_failed direction=${reason}`)
-        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: $r('app.string.manga_detail_chapter_pages_load_failed') }))
+        try {
+          this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: $r('app.string.manga_detail_chapter_pages_load_failed') }))
+        } catch (_toastError) {
+          DiagnosticLogger.warn('reader', 'chapter_toast_failed', 'reason=unavailable')
+        }
       } else if (cancellation.isCancelled()) {
         DiagnosticLogger.info('reader', 'chapter_cancelled', `[KomaReaderLab] chapter_cancelled direction=${reason}`)
       }

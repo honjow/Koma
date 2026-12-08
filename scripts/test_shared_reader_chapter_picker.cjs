@@ -121,6 +121,35 @@ test('a newer picker target cancels preparation and is the only chapter opened',
   assert.equal(page.chapterBusy, false)
 })
 
+test('chapter loading and completion survive toast failures and clear the busy state', async () => {
+  class ReaderCancellation {
+    cancel() { this.cancelled = true }
+    isCancelled() { return this.cancelled === true }
+  }
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage', ['openChapterTarget'], {
+    ReaderCancellation, $r: value => value, komaToastOptions: options => options,
+    DiagnosticLogger: { info() {}, warn() {} },
+  })
+  for (const prepareFails of [false, true]) {
+    const page = new Page(), source = key('A'), opened = []
+    let current = source
+    Object.assign(page, {
+      session: { snapshot: () => ({ phase: 'ready', unit: { key: current } }),
+        open: async target => { opened.push(target.unit); current = target } },
+      adapter: { chapterPrepared: () => false, chapterTitle: () => 'Beta',
+        prepare: async target => { if (prepareFails) throw Error('prepare failed'); return { key: target, pageCount: 1 } } },
+      routeActive: true, labVisibility: { foreground: true }, readerClosed: false,
+      chapterRequest: null, chapterBusy: false,
+      runChapterPreparationProbe: async () => {}, syncChapterControls() {},
+      getUIContext: () => ({ getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) }),
+    })
+    await assert.doesNotReject(page.openChapterTarget(key('B'), source, 'next'))
+    assert.deepEqual(opened, prepareFails ? [] : ['B'])
+    assert.equal(page.chapterBusy, false)
+    assert.equal(page.chapterRequest, null)
+  }
+})
+
 function chapterSequence() {
   return loadHostModel('ReaderChapterSequence', { './ChapterSortOrder': loadHostModel('ChapterSortOrder') })
 }
