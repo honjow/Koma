@@ -510,6 +510,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<KomgaServerRecord | undefined> => this.readKomga())
   }
 
+  /** @throws 配置或凭据读取失败不能视作未配置。 */
   private async readKomga(migrateLegacy: boolean = true): Promise<KomgaServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(KOMGA_SERVER_KEY, '') as string
@@ -592,6 +593,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<KavitaServerRecord | undefined> => this.readKavita())
   }
 
+  /** @throws 配置或凭据读取失败不能视作未配置。 */
   private async readKavita(migrateLegacy: boolean = true): Promise<KavitaServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(KAVITA_SERVER_KEY, '') as string
@@ -668,6 +670,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<WebDavServerRecord | undefined> => this.readWebDav())
   }
 
+  /** @throws 配置或凭据读取失败不能视作未配置。 */
   private async readWebDav(migrateLegacy: boolean = true): Promise<WebDavServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(WEBDAV_SERVER_KEY, '') as string
@@ -750,6 +753,7 @@ export class RemoteServerStore {
     return this.ordered((): Promise<OpdsServerRecord | undefined> => this.readOpds())
   }
 
+  /** @throws 配置或凭据读取失败不能视作未配置。 */
   private async readOpds(migrateLegacy: boolean = true): Promise<OpdsServerRecord | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(OPDS_SERVER_KEY, '') as string
