@@ -617,6 +617,7 @@ function shelfSyncEdits(before: PersistedLibraryStoreDocument | undefined,
   return { comicIds, unchangedCatalogs, before: previous, after: next }
 }
 
+/** @throws 书架摘要计算失败时向同步流程传播。 */
 export function shelfRowsRevision(library: PersistedLibraryStoreDocument | undefined): string {
   if (library === undefined) return syncDigest('absent')
   return syncDigest([`${library.schemaVersion}`, syncRowsDigest(library.comics),

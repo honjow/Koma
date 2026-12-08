@@ -73,7 +73,8 @@ export function syncDigest(text: string): string {
 }
 
 /** Preserve the existing length-prefixed stream. Batch small rows to reduce
- * encoder and native hash calls, with memory bounded by the largest row. */
+ * encoder and native hash calls, with memory bounded by the largest row.
+ * @throws 摘要计算失败时向同步版本检查传播。 */
 export function syncRowsDigest<T>(rows: T[]): string {
   const digest = cryptoFramework.createMd('SHA256')
   const encoder = new util.TextEncoder()

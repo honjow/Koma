@@ -124,7 +124,8 @@ export function appendReadingChapter(values: SyncLocalValue[], chapter: ChapterR
   }
 }
 
-/** Reading sync needs work identity and chapter labels, never the shelf's page tables. */
+/** Reading sync needs work identity and chapter labels, never the shelf's page tables.
+ * @throws 阅读书架摘要计算失败时向同步流程传播。 */
 export function readingLibrarySnapshot(library: PersistedLibraryStoreDocument,
   reading: ReaderSessionDocumentSnapshot): string {
   const ids = new Set<string>()
@@ -154,7 +155,8 @@ export interface SyncProjectedReadingSnapshot {
 }
 
 /** Keep persisted chapter objects and key validation on the same worker.
- * Return the wire rows in bounded text chunks instead of the parsed document. */
+ * Return the wire rows in bounded text chunks instead of the parsed document.
+ * @throws 快照读取或摘要计算失败时向同步流程传播。 */
 export function buildSyncReadingSnapshot(directory: string, rawLibrary: string | null, rawReading: string | null,
   side: string, archive: string, factChunks: string[]): SyncProjectedReadingSnapshot {
   const library = rawLibrary === null ? emptySyncLibrary() : readLibraryStoreDocument(rawLibrary)
@@ -165,6 +167,7 @@ export function buildSyncReadingSnapshot(directory: string, rawLibrary: string |
     syncDigest([readingLibrarySnapshot(library, reading), rawReading ?? '', side, archive].join('')))
 }
 
+/** @throws 阅读记录摘要计算失败时向同步流程传播。 */
 export function readingRowsRevision(reading: ReaderSessionDocumentSnapshot): string {
   return syncDigest([syncRowsDigest(reading.progress), syncRowsDigest(reading.sourceHistory),
     syncRowsDigest(reading.remoteHistory ?? []), syncRowsDigest(reading.chapters),
@@ -172,15 +175,18 @@ export function readingRowsRevision(reading: ReaderSessionDocumentSnapshot): str
     syncRowsDigest(reading.syncActions ?? [])].join(':'))
 }
 
+/** @throws 阅读快照摘要计算失败时向同步流程传播。 */
 export function databaseReadingRevision(works: LibraryReadingMetadata[], reading: ReaderSessionDocumentSnapshot,
   side: string, archive: string): string {
   return databaseReadingShelfRevision(works) + syncDigest(readingRowsRevision(reading) + side + archive)
 }
 
+/** @throws 阅读书架摘要计算失败时向同步流程传播。 */
 export function databaseReadingShelfRevision(works: LibraryReadingMetadata[]): string {
   return DATABASE_READING_REVISION_PREFIX + syncRowsDigest(works) + ':'
 }
 
+/** @throws 阅读快照投影或摘要计算失败时向同步流程传播。 */
 export function projectDatabaseReading(works: LibraryReadingMetadata[], reading: ReaderSessionDocumentSnapshot,
   side: string, archive: string, factChunks: string[]): SyncProjectedReadingSnapshot {
   const identities = new Map<string, SyncLocalReadingWork>()

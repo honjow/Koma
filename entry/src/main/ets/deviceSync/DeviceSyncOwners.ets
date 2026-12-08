@@ -113,6 +113,7 @@ function hashSyncSnapshot(parts: string[]): string {
   return syncDigest(parts.join(''))
 }
 
+/** @throws 快照读取或摘要计算失败时向同步流程传播。 */
 @Concurrent
 function hashReadingSyncSnapshot(directory: string, rawLibrary: string | null, rawReading: string | null,
   side: string, archive: string): string {
@@ -126,6 +127,7 @@ function parseReadingSnapshot(directory: string, persistedText: string | null): 
   return new AppFilesReaderSessionPersistenceAdapter(directory).loadSnapshot(persistedText)
 }
 
+/** @throws 快照读取或投影失败时向同步流程传播。 */
 @Concurrent
 function projectReadingSnapshot(directory: string, projectionName: string, archive: string,
   facts: string[], shelf?: string | null, reading?: string | null): SyncProjectedReadingSnapshot {
