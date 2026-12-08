@@ -745,10 +745,12 @@ function trackerSha256Base64Url(value: string): string {
   return trackerBase64UrlEncode(md.digestSync().data)
 }
 
+/** @throws 安全随机数不可用时中止授权，不生成可预测状态。 */
 export function createTrackerOAuthState(): string {
   return trackerRandomBase64Url(TRACKER_OAUTH_STATE_BYTES)
 }
 
+/** @throws 随机数或摘要计算失败时中止授权。 */
 export function createTrackerPkcePair(providerId: TrackerProviderId = 'anilist'): TrackerPkcePair {
   const codeVerifier = trackerRandomBase64Url(TRACKER_PKCE_VERIFIER_BYTES)
   return {
@@ -923,6 +925,7 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
     }
   }
 
+  /** @throws 安全凭据写入失败时由调用方清理分段并报告失败。 */
   private async writeAsset(attributes: asset.AssetMap, secret: Uint8Array): Promise<void> {
     attributes.set(asset.Tag.SECRET, secret)
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
@@ -971,6 +974,7 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
     return result.slice(0, offset)
   }
 
+  /** @throws 安全凭据查询失败时交由读取方区分缺失和错误。 */
   private async readAsset(query: asset.AssetMap): Promise<asset.AssetMap | undefined> {
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
     query.set(asset.Tag.RETURN_LIMIT, 1)
@@ -1090,6 +1094,7 @@ export class TrackerPreferencesStore {
     })
   }
 
+  /** @throws 追踪配置或映射读取失败时向调用方传播，不当作默认设置。 */
   private async loadCurrent(): Promise<TrackerPreferences> {
     const store = await this.preferences()
     const accountsJson = await store.get(TRACKER_ACCOUNTS_KEY, JSON.stringify(DEFAULT_TRACKER_ACCOUNTS)) as string
@@ -1413,6 +1418,7 @@ export class TrackerPreferencesStore {
       autoSyncEnabled: current.autoSyncEnabled, updateStrategy: current.updateStrategy }
   }
 
+  /** @throws 配置读取或安全授权材料生成失败时向连接入口传播。 */
   async prepareConnect(providerId: TrackerProviderId): Promise<TrackerOAuthStartPreparation> {
     return this.write(async (): Promise<TrackerOAuthStartPreparation> => {
       const current = await this.prepareReconnectCurrent(providerId)
