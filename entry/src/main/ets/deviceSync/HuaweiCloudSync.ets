@@ -1,6 +1,6 @@
 import { abilityAccessCtrl, common, Permissions, Want } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
-import { BusinessError } from '@kit.BasicServicesKit'
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { LibraryRdbStorage, LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
@@ -356,8 +356,16 @@ class HuaweiCloudSync {
               ' upFailed=' + detail.upload.failed + ' downFailed=' + detail.download.failed)
         }
         const code = progress.code
+        let message = ''
+        // message and apiAvailable both start at API 26. Older sync results
+        // still report the same code and per-table failure counts.
+        if (deviceInfo.sdkApiVersion >= 26) {
+          if (deviceInfo.apiAvailable('26.0.0')) {
+            message = progress.message ? ' message=' + progress.message.slice(0, 200) : ''
+          }
+        }
         DiagnosticLogger.info('huawei-cloud-sync', 'finish', 'code=' + code + ' upFailed=' + uploadFailed +
-          ' downFailed=' + downloadFailed + (progress.message ? ' message=' + progress.message.slice(0, 200) : ''))
+          ' downFailed=' + downloadFailed + message)
         // Keep concrete SDK causes such as network and quota. The generic result
         // still includes per-direction failure counts when records could not sync.
         if (code !== relationalStore.ProgressCode.SUCCESS && code !== relationalStore.ProgressCode.UNKNOWN_ERROR) {
