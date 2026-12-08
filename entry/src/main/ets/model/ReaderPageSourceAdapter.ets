@@ -1804,6 +1804,7 @@ export function createReaderPageRenderSources(
   return sources
 }
 
+/** @throws 阅读偏好或图片规则读取失败时向页面加载流程传播。 */
 async function readerBannerPresentation(source: ReaderPageRenderSource, context: common.UIAbilityContext): Promise<ReaderBannerPresentation> {
   const preferences = source.comicId ? await new ReaderPreferencesStore(context).loadForComic(source.comicId) :
     await new ReaderPreferencesStore(context).load()

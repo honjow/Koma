@@ -1141,6 +1141,7 @@ export class ReaderPreferencesStore {
     return next
   }
 
+  /** @throws 偏好读取或解析抛错时向阅读入口或图片处理流程传播。 */
   async loadForComic(comicId: string, format?: ReaderSeriesFormat): Promise<ReaderPreferences> {
     return this.ordered(async (): Promise<ReaderPreferences> => {
       const key = comicId.trim()
@@ -1257,12 +1258,14 @@ export class ReaderPreferencesStore {
     return normalized
   }
 
+  /** @throws 作品偏好读取或解析失败时向调用方传播。 */
   private async readBookFields(key: string): Promise<Record<string, Object>> {
     const raw = (await readerBookRecords.prepare(this.context)).get(key)
     return raw === undefined ? {} : JSON.parse(raw) as Record<string, Object>
   }
 
-  /** Keep untouched values inherited. A single edit touches only this book's rows. */
+  /** Keep untouched values inherited. A single edit touches only this book's rows.
+   * @throws 偏好读取或写入抛错时由阅读器保存流程处理。 */
   async saveChangesForComic(comicId: string, previous: ReaderPreferences,
     next: ReaderPreferences, format?: ReaderSeriesFormat): Promise<ReaderPreferences> {
     const before = normalizeReaderPreferences(previous)

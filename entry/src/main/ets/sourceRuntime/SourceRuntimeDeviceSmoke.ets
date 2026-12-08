@@ -1206,6 +1206,7 @@ async function cleanupSourceIndexVisibleLibraryReaderSmoke(filesDir: string, com
   }
 }
 
+/** @throws 作品或阅读偏好准备失败时向自检结果传播。 */
 async function installReaderWideSplitFixture(
   context: common.UIAbilityContext,
   imageUrl: string,
