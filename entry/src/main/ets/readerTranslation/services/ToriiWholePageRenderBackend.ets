@@ -84,6 +84,7 @@ export class ToriiWholePageConfig {
     }
   }
 
+  /** @throws 配置无效或身份摘要失败时向译图流程传播。 */
   sourceProfileId(): string {
     this.assertValid()
     return `torii-whole-page:managed:${ToriiWholePageConfig.sha256Text(
@@ -173,6 +174,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     this.transport = transport
   }
 
+  /** @throws 配置无效或身份摘要失败时向译图流程传播。 */
   sourceProfileId(): string {
     return this.config.sourceProfileId()
   }
@@ -189,6 +191,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     return TORII_WHOLE_PAGE_PROMPT_VERSION
   }
 
+  /** @throws 译图上下文或身份摘要失败时向调用方传播。 */
   contextFingerprint(request: ComicWholePageRenderRequest): string {
     const context: string = ToriiWholePageRenderBackend.providerContext(request)
     return ToriiWholePageRenderBackend.sha256Text(JSON.stringify([
@@ -205,6 +208,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     ]))
   }
 
+  /** @throws 译图身份或上下文校验失败时向调用方传播。 */
   contextScope(
     projectId: string,
     pageIndex: number,
@@ -1018,6 +1022,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     return ToriiWholePageRenderBackend.toHex(md.digestSync().data)
   }
 
+  /** @throws 文本摘要计算失败时向译图流程传播。 */
   private static sha256Text(value: string): string {
     return ToriiWholePageRenderBackend.sha256(new util.TextEncoder().encodeInto(value))
   }
