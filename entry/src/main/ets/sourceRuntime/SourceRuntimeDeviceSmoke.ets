@@ -1011,19 +1011,23 @@ function writeSourceRuntimeSmokeResultFile(filesDir: string, result: SourceRunti
   result.sourceRuntimeSmokeResultFileName = SOURCE_RUNTIME_SMOKE_RESULT_FILE_NAME
   result.sourceRuntimeSmokeResultFileWriteOk = false
   let file: fs.File | undefined = undefined
+  let written = false
   try {
     file = fs.openSync(path, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
     result.sourceRuntimeSmokeResultFileWriteOk = true
     fs.writeSync(file.fd, JSON.stringify(result), { encoding: 'utf-8' })
-    return true
+    written = true
   } catch (_error) {
     result.sourceRuntimeSmokeResultFileWriteOk = false
-    return false
   } finally {
     if (file !== undefined) {
-      fs.closeSync(file)
+      try { fs.closeSync(file) } catch (_error) {
+        written = false
+        result.sourceRuntimeSmokeResultFileWriteOk = false
+      }
     }
   }
+  return written
 }
 
 function packageIconSmokeMarkerPath(filesDir: string): string {

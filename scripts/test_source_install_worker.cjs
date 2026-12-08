@@ -66,6 +66,25 @@ test('source package readers finish partial reads and reject a premature end', t
     assert.equal(closed, 2, source)
   }
 })
+test('smoke result write reports a close failure instead of aborting result reporting', () => {
+  let closed = 0
+  let failClose = true
+  const { writeSourceRuntimeSmokeResultFile } = functions('sourceRuntime/SourceRuntimeDeviceSmoke.ets',
+    ['writeSourceRuntimeSmokeResultFile'], {
+      fs: { OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 }, openSync: () => ({ fd: 1 }),
+        writeSync() {}, closeSync() { closed++; if (failClose) throw Error('close failure') } },
+      joinSourceRuntimeSmokePath: (dir, name) => `${dir}/${name}`,
+      SOURCE_RUNTIME_SMOKE_RESULT_FILE_NAME: 'result.json',
+    })
+  const result = {}
+  assert.equal(writeSourceRuntimeSmokeResultFile('/files', result), false)
+  assert.equal(result.sourceRuntimeSmokeResultFileWriteOk, false)
+  assert.equal(closed, 1)
+  failClose = false
+  assert.equal(writeSourceRuntimeSmokeResultFile('/files', result), true)
+  assert.equal(result.sourceRuntimeSmokeResultFileWriteOk, true)
+  assert.equal(closed, 2)
+})
 test('a late invalid backup source discards earlier staged packages before the registry can change', async () => {
   const written = new Map()
   const directories = new Set()
