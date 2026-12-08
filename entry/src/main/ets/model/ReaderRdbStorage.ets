@@ -550,6 +550,7 @@ export class ReaderRdbStorage {
     })
   }
 
+  /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
   save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[]): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)

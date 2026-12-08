@@ -543,18 +543,21 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
     return this.loadDocument().remoteHistory ?? []
   }
 
+  /** @throws 阅读历史读取或保存失败时向调用方传播。 */
   saveRemoteHistory(history: RemoteReadHistoryEntry[]): void {
     const document = this.loadDocument()
     document.remoteHistory = history
     this.saveDocument(document)
   }
 
+  /** @throws 阅读进度读取或保存失败时向调用方传播。 */
   save(progress: ReadingProgress[]): void {
     const document = this.loadDocument()
     document.progress = progress
     this.saveDocument(document)
   }
 
+  /** @throws 阅读历史读取或保存失败时向调用方传播。 */
   saveSourceHistory(history: SourceReadHistoryEntry[]): void {
     const document = this.loadDocument()
     document.sourceHistory = history
@@ -565,6 +568,7 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
     return this.loadDocument(persistedText)
   }
 
+  /** @throws 阅读快照保存失败时向调用方传播。 */
   saveSnapshot(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[]): void {
     this.saveDocument(snapshot, pageTurns)
   }
@@ -676,6 +680,7 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
     return snapshot
   }
 
+  /** @throws 阅读快照数据库不可用或写入失败时向调用方传播。 */
   private saveDocument(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[]): void {
     if (BackupRestoreActivity.hasPendingRecovery()) {
       throw new Error('sync_local_busy')
