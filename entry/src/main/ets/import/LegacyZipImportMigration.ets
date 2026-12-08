@@ -235,6 +235,7 @@ class MigratedArchivePages {
     }
   }
 
+  /** @throws 路径或内容校验失败时向迁移流程传播，不提交未验证的页引用。 */
   async replace(uri: string): Promise<string> {
     const path = referencePath(uri)
     if (!within(path, this.oldRoot)) throw new Error('zip_migration_page_outside_import')

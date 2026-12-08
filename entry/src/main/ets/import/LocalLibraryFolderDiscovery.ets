@@ -54,6 +54,7 @@ interface PickedFolderEntry {
   descend: boolean
 }
 
+/** @throws 目录条目检查失败时向扫描流程传播，保留原有书库快照。 */
 async function inspectPickedFolderEntry(rootUri: string, parent: string, parentUri: string,
   listedEntry: string): Promise<PickedFolderEntry | undefined> {
   const name = normalizePickedFolderRelativePath(parentUri, listedEntry).replace(/\/+$/, '')

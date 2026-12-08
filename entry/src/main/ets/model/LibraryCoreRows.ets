@@ -33,6 +33,7 @@ function requiredDecodeValues(value: SourceRequiredImageDecode | undefined): Loc
   return [value?.kind ?? null, null, value?.bytes ?? null, value?.pixels ?? null]
 }
 
+/** @throws 读取页的必需还原信息失败时向书架查询传播，不伪造缺省值。 */
 function requiredDecode(row: relationalStore.ResultSet, offset: number): SourceRequiredImageDecode | undefined {
   const kind = textColumn(row, offset)
   if (kind === 'jm_stripes_v1') return { kind, rows: row.getLong(offset + 1) }
