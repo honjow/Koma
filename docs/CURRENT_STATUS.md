@@ -3272,15 +3272,18 @@
       "reportedDate": "2026-11-20",
       "reportedAtSource": "用户提出隐私分类，确认入口、跨设备同步和后台宽限后要求实施并登记。",
       "registeredAt": "2026-11-20T11:50:12+08:00",
-      "updatedAt": "2026-12-01T03:13:00+08:00",
-      "status": "237 已验证现代书架锁图标即时更新、隐私续读联动和超时自动认证",
-      "result": "普通自定义分类可设为隐私。管理列表和书架分类菜单有锁标记，启用确认只保留标题和操作。237 人脸未识别可回退系统密码，最近任务卡片屏蔽隐私内容。锁定时原书架头部、公开续读和分类栏保留，只收起隐私作品。顶部续读与迷你栏同时更新，锁定时显示公开记录。前台同分类保持解锁，后台满 30 秒收回授权，设备锁屏、换分类或重启同样收回。超时直接回原分类会自动唤起一次系统验证；取消后可点 32 大小、48 点击区的锁图标重试。返回历史时只显示公开记录，设置和分类切换可用。已核对备份序列化、双实例 WebDAV 初次同步和反向取消隐私。",
-      "remaining": "237 已删除临时分类、作品、阅读记录和 CBZ，恢复最近阅读排序、10 秒息屏超时和休眠并释租，保留最终候选。生物识别成功和双真机同步未核对。最早读取的回前台布局未露出隐私作品，系统遮蔽录屏，物理屏幕首帧未逐帧核对。启用前须更新同一同步目录的所有设备。",
+      "updatedAt": "2026-12-08T21:03:00+08:00",
+      "status": "197 已验证中央盾牌尺寸和点按重试",
+      "result": "普通自定义分类可设为隐私。管理列表和书架分类菜单有锁标记，启用确认只保留标题和操作。237 人脸未识别可回退系统密码，最近任务卡片屏蔽隐私内容。锁定时原书架头部、公开续读和分类栏保留，只收起隐私作品。顶部续读与迷你栏同时更新，锁定时显示公开记录。前台同分类保持解锁，后台满 30 秒收回授权，设备锁屏、换分类或重启同样收回。超时直接回原分类会自动唤起一次系统验证；取消后可用中央按钮重试。书架和受保护页面的中央按钮使用系统盾牌 `security_shield`，图标 48 fp，圆形按钮 64 vp。197 在空测试隐私分类完成认证、锁屏收回授权、返回锁定页，实测圆形按钮 208 × 208 px、图标节点 156 × 156 px，点按打开系统认证。返回历史时只显示公开记录，设置和分类切换可用。已核对备份序列化、双实例 WebDAV 初次同步和反向取消隐私。",
+      "remaining": "197 已删除临时空分类，恢复原书架分类与浏览页，以及 10 秒超时和休眠。系统隐私保护屏蔽了锁定页截图中的应用画面，当前实测依据为布局与系统认证窗口。237 已删除临时分类、作品、阅读记录和 CBZ，恢复最近阅读排序、10 秒息屏超时和休眠并释租，保留最终候选。生物识别成功和双真机同步未核对。最早读取的回前台布局未露出隐私作品，系统遮蔽录屏，物理屏幕首帧未逐帧核对。启用前须更新同一同步目录的所有设备。",
       "relatedItems": [
         "WEBDAV_SMART_CATEGORY_SYNC",
         "LIBRARY_SORT_STALE_PROJECTION"
       ],
       "evidence": [
+        ".hvigor/outputs/privacy-shield-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-125610-45f6f1fd/result.json",
+        ".hvigor/outputs/privacy-shield-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-125958-77e3f53f/result.json",
+        ".hvigor/outputs/privacy-shield-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-123654-3914bc4e/result.json",
         ".hvigor/outputs/private-chip-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy-chip-comparison.png",
         ".hvigor/outputs/library-privacy-20261120/host-verified.log",
         ".hvigor/outputs/library-privacy-20261120/sync-shelf-final.log",
@@ -16983,6 +16986,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-privacy-unlock-shield-verified-197-20261208",
+      "at": "2026-12-08T21:03:00+08:00",
+      "itemId": "LIBRARY_PRIVATE_CATEGORIES",
+      "kind": "verification",
+      "title": "197 实际触发隐私锁定并点按盾牌",
+      "detail": "通过系统认证选中空测试分类。锁屏并重新唤醒后读取到 208 × 208 px 居中按钮及 156 × 156 px 的符号节点，点按打开系统认证窗口。系统保护使应用截图区域为黑色。空分类已通过认证删除，原分类、浏览页与电源状态读回，租约已释放。",
+      "evidence": ".hvigor/outputs/privacy-shield-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-125610-45f6f1fd/result.json"
+    },
+    {
+      "id": "library-privacy-unlock-shield-20261208",
+      "at": "2026-12-08T20:38:00+08:00",
+      "itemId": "LIBRARY_PRIVATE_CATEGORIES",
+      "kind": "checkpoint",
+      "title": "放大锁定画面的盾牌按钮",
+      "detail": "书架与受保护页面共用中央解锁按钮，使用 48 fp 的系统盾牌及 64 vp 的圆形操作区，沿用原认证操作。签名构建和书架分类回归通过。197 安装后进入普通书架，未出现锁定画面。原浏览页、息屏超时及休眠已恢复，租约已释放。",
+      "evidence": ".hvigor/outputs/privacy-shield-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-123654-3914bc4e/result.json"
+    },
     {
       "id": "segmented-controls-refraction-201-20261208",
       "at": "2026-12-08T10:59:00+08:00",

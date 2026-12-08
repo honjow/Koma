@@ -231,6 +231,7 @@ import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
+import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
 import {
   AppFilesLibraryStorePersistenceAdapter,
   LibraryStorePersistenceService,
@@ -5870,11 +5871,7 @@ struct Index {
       .padding({ left: ThemeConstants.SPACE_MD, top: this.layoutSafeArea.topAvoidHeight })
       .justifyContent(FlexAlign.Start)
       Column() {
-        KomaIconButton({
-          icon: $r('sys.symbol.lock'),
-          accessibilityLabel: AppStrings.get('library_privacy_unlock'),
-          kind: 'secondary',
-          controlSize: ThemeConstants.BUTTON_HEIGHT,
+        LibraryPrivacyUnlockButton({
           isEnabled: this.libraryPrivacy.presenting && !this.libraryPrivacy.authenticating,
           action: (): void => {
             const workId = this.readerSessionConfig.comicId

@@ -34,6 +34,7 @@ import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSec
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
+import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
@@ -3348,12 +3349,7 @@ export struct LibraryPage {
   @Builder
   private LibraryUnlockWorks() {
     Row() {
-      KomaIconButton({
-        icon: $r('sys.symbol.lock'),
-        accessibilityLabel: s('library_privacy_unlock'),
-        kind: 'secondary',
-        controlSize: 48,
-        iconSize: 32,
+      LibraryPrivacyUnlockButton({
         isEnabled: this.privacy.presenting && !this.privacy.authenticating,
         action: (): void => { void this.setCategoryFilter(this.filterCategory) },
       })
