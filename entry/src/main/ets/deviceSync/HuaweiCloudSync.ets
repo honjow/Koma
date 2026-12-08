@@ -145,6 +145,7 @@ class HuaweiCloudSync {
     if (this.selection().includes(group)) this.schedule(group === 'reading' ? 1500 : 4000)
   }
 
+  /** @throws 打开系统云设置失败时交由设置页面报告。 */
   async openSystemSettings(): Promise<void> {
     const want: Want = { action: 'ohos.want.action.viewData', uri: SETTINGS_URI }
     await this.context?.startAbility(want)
@@ -288,6 +289,7 @@ class HuaweiCloudSync {
     return cloudTablesForGroups(this.readingVerificationWork === '' ? SYNC_GROUPS : ['reading'])
   }
 
+  /** @throws 同步表注册或准备失败时交由云同步状态报告。 */
   private async registerTables(context: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
     const store = await openUserDataDatabase(context)
     const names = this.registrationTables()
@@ -455,6 +457,7 @@ class HuaweiCloudSync {
     }
   }
 
+  /** @throws 同步或删除跟踪失败时交由同步状态报告并按既有策略重试。 */
   private async round(context: common.UIAbilityContext, storage: DeviceSyncStorage, generation: number): Promise<void> {
     const guard = (): void => {
       if (this.generation !== generation || this.restoring || !this.view.enabled || !this.verificationContextMatches() ||
