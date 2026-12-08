@@ -84,10 +84,12 @@ export class SourcePreferenceRows<T> {
     return hasUserDataMigration(this.store, this.marker)
   }
 
+  /** @throws 旧数据库迁移标记读取失败时向迁移准备流程传播。 */
   usesPreviousDatabase(): boolean {
     return this.previous.isMigrated()
   }
 
+  /** @throws 读取旧配置或迁移事务失败时向调用者传播，不把失败当成空配置。 */
   migrate(legacy: Record<string, T> | undefined): void {
     writeUserRecords(this.store, (): void => {
       if (this.isMigrated()) return
@@ -239,6 +241,7 @@ export class SourcePreferencePersistence<T> {
 
   constructor(relativePath: string) { this.relativePath = relativePath }
 
+  /** @throws 打开数据库或迁移旧记录失败时向初始化流程传播。 */
   async open(context: common.Context): Promise<void> {
     const absolute = context.filesDir + '/' + this.relativePath
     if (!this.opened.has(absolute)) {
@@ -253,6 +256,7 @@ export class SourcePreferencePersistence<T> {
     return records?.isMigrated() === true ? records : undefined
   }
 
+  /** @throws 数据库未打开或迁移失败时向初始化流程传播。 */
   migrate(absolute: string, legacy: Record<string, T> | undefined): void {
     const records = this.opened.get(absolute)
     if (records === undefined) throw new Error('source_preferences_database_not_open')

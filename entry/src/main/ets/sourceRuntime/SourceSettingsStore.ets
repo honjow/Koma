@@ -423,6 +423,7 @@ export class SourceSettingsStore {
     this.storagePath = nextPath
   }
 
+  /** @throws 旧书源设置读取或迁移失败时向初始化流程传播。 */
   async prepareDatabase(context: common.Context, migrate: boolean): Promise<void> {
     this.configure(context)
     await sourceSettingsPersistence.open(context)
