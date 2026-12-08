@@ -192,3 +192,28 @@ test('sessions persist with the reader document, survive backup normalization an
   memory.addReadingSession(record); memory.removeHistoryEntries(['a'])
   assert.deepEqual(memory.listReadingSessions(),[])
 })
+
+test('history clear stops before deletion when the history query fails', () => {
+  const source = fs.readFileSync(path.join(root, 'pages/HistoryPage.ets'), 'utf8')
+    .replace(/\bstruct\s+(\w+)\s*\{/g, 'class $1 {')
+  const tree = ts.createSourceFile('HistoryPage.ets', source, ts.ScriptTarget.Latest, true)
+  const component = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'HistoryPage')
+  assert.ok(component)
+  const method = component.members.find(node => ts.isMethodDeclaration(node) && node.name?.getText(tree) === 'clearHistory')
+  assert.ok(method)
+  const code = ts.transpileModule(`class HistoryPage { ${method.getText(tree)} } exports.HistoryPage = HistoryPage`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const module = { exports: {} }
+  new Function('exports', 'console', code)(module.exports, { info() {} })
+  const page = new module.exports.HistoryPage()
+  let removed = false, failed = false
+  page.createReaderSessionStore = () => ({
+    listAllHistoryComicIds() { throw new Error('database unavailable') },
+    removeHistoryEntries() { removed = true; return true },
+  })
+  page.showHistorySaveFailed = () => { failed = true }
+  page.clearHistory()
+  assert.equal(failed, true)
+  assert.equal(removed, false)
+})
