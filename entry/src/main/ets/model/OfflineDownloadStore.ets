@@ -1221,6 +1221,7 @@ export class OfflineDownloadStore {
     return persist ? this.saveManifest(next) : next
   }
 
+  /** @throws 离线页面或清单检查失败时交由阅读器决定回退路径。 */
   resolveDownloadedPage(
     comicId: ComicId,
     chapterId: string,
