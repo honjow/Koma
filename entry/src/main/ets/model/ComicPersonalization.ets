@@ -151,7 +151,18 @@ export function readComicCoversForBackup(filesDir: string, comics: PersistedComi
     const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
     try {
       const bytes = new ArrayBuffer(fs.statSync(file.fd).size)
-      if (fs.readSync(file.fd, bytes) !== bytes.byteLength) throw new Error('custom_cover_read_incomplete')
+      let read = fs.readSync(file.fd, bytes)
+      if (read < 0 || read > bytes.byteLength || (read === 0 && bytes.byteLength > 0)) {
+        throw new Error('custom_cover_read_incomplete')
+      }
+      // A partial read must not turn a valid cover into a failed backup.
+      while (read < bytes.byteLength) {
+        const chunk = new ArrayBuffer(Math.min(128 * 1024, bytes.byteLength - read))
+        const count = fs.readSync(file.fd, chunk)
+        if (count <= 0 || count > chunk.byteLength) throw new Error('custom_cover_read_incomplete')
+        new Uint8Array(bytes, read, count).set(new Uint8Array(chunk, 0, count))
+        read += count
+      }
       covers.push({ comicId: comic.id, base64: buffer.from(bytes).toString('base64') })
     } finally { fs.closeSync(file) }
   }
