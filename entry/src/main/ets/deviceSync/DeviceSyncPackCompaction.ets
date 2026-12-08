@@ -207,7 +207,8 @@ async function readCompactedBucket(store: SyncPackStore, writer: string,
   return { objects: result, missing, incomplete: missing.length > 0 }
 }
 
-/** Source packs are immutable; archive outputs are never candidates for this compactor. */
+/** Source packs are immutable; archive outputs are never candidates for this compactor.
+ * @throws 任务、存储或取消检查失败时向维护调用方传播。 */
 export async function compactSyncPublicationPacks(store: SyncPackStore, writer: string, guard: () => void,
   ensureDirectory: (path: string) => Promise<void>, allowNames: string[], limit: number = 16,
   protectedNames: string[] = [], session: SyncPackMaintenanceSession = new SyncPackMaintenanceSession()): Promise<SyncPackCompactionResult> {

@@ -80,7 +80,8 @@ async function indexedArchives(store: SyncPackStore, writer: string, dir: string
 }
 function identity(ref: SyncShardRef): string { return ref.epoch.toString() + ':' + ref.hash + ':' + ref.bytes.toString() }
 
-/** Only locally owned, verified and non-pending source names explicitly supplied by the caller may be considered. */
+/** Only locally owned, verified and non-pending source names explicitly supplied by the caller may be considered.
+ * @throws 任务、存储或取消检查失败时向维护调用方传播。 */
 export async function compactGenericSyncPacks(store: SyncPackStore, writer: string, guard: () => void,
   ensureDirectory: (path: string) => Promise<void>, allowNames: string[], session: GenericPackSession,
   limit: number = 16): Promise<GenericPackResult> {
