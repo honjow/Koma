@@ -42,18 +42,16 @@ export struct SourceCatalogHeaderActions {
     return width >= 800 ? ThemeConstants.SPACE_XXL : width >= 600 ? ThemeConstants.SPACE_XL : ThemeConstants.SPACE_LG
   }
 
-  private material(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
-      colorInvert: true, applyShadow: true, interactive: true })
-  }
-
   @Builder
   private ManagerButton() {
     if (deviceInfo.apiAvailable('26.0.0')) {
       Button(AppStrings.get('route_source_package_manager_title'))
         .id(this.managerButtonComponentId).height(ThemeConstants.INPUT_HEIGHT)
         .buttonStyle(ButtonStyleMode.NORMAL).fontColor($r('sys.color.font_primary')).borderRadius($r('sys.float.corner_radius_level10'))
-        .backgroundColor(Color.Transparent).systemMaterial(this.material()).onClick(this.params.openManager)
+        .backgroundColor(Color.Transparent)
+        .systemMaterial(new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+          colorInvert: true, applyShadow: true, interactive: true }))
+        .onClick(this.params.openManager)
     } else {
       Button(AppStrings.get('route_source_package_manager_title'))
         .id(this.managerButtonComponentId).height(ThemeConstants.INPUT_HEIGHT)

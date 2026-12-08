@@ -40,11 +40,13 @@ export struct KomaSelectionToolbar {
 
   private floatingStyle(): FloatingTabBarStyle {
     if (this.material === undefined) {
-      this.material = new uiMaterial.ImmersiveMaterial({
-        style: uiMaterial.ImmersiveStyle.THIN,
-        interactive: true,
-        lightEffect: { color: Color.White },
-      })
+      if (deviceInfo.apiAvailable('26.0.0')) {
+        this.material = new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THIN,
+          interactive: true,
+          lightEffect: { color: Color.White },
+        })
+      }
     }
     const width = this.barWidth
     return {
@@ -159,7 +161,12 @@ export struct KomaSelectionToolbar {
       .animation({ duration: TOOLBAR_TRANSITION_MS, curve: Curve.EaseOut }))
   }
 
+  private canUseImmersiveMaterial(): boolean {
+    if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.isImmersiveMaterialSupported()
+    return false
+  }
+
   build() {
-    this.Toolbar(deviceInfo.apiAvailable('26.0.0') && uiMaterial.isImmersiveMaterialSupported())
+    this.Toolbar(this.canUseImmersiveMaterial())
   }
 }
