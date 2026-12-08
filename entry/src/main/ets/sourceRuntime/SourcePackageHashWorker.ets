@@ -14,6 +14,7 @@ export function assembleSourcePackageBytes(chunks: ArrayBuffer[], length: number
 // TaskPool loads transitive imports on its worker. Keep this entry Crypto-only:
 // Importer and registry also own platform/UI state and must not be imported here.
 // The synchronous restore validator uses the same digest primitive directly.
+/** @throws 摘要计算失败时向校验流程传播，不能将未知摘要视为校验通过。 */
 @Concurrent
 export function computeSourcePackageSha256(bytes: Uint8Array): string {
   const startedAt = Date.now()

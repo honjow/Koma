@@ -502,6 +502,7 @@ export function existingDownloadDirectory(rootDir: string, index: DownloadDirect
   return hasIndexedDownloadChapter(path) ? path : undefined
 }
 
+/** @throws 创建或检查下载目录失败时向下载流程传播，不发布未完成的索引。 */
 export function ensureDownloadDirectory(rootDir: string, index: DownloadDirectoryIndexFile,
   identity: DownloadDirectoryIdentity): EnsuredDownloadDirectory {
   let indexChanged = false
