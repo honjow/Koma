@@ -37,6 +37,7 @@ export function finishAutomationRestoreInDirectory(filesDir: string): void {
   writeAppTextFile(`${filesDir}/${EPOCH_FILE}`, JSON.stringify(value))
 }
 
+/** @throws 生成任务或记录清理失败时向恢复流程传播，不能把清理失败视为恢复完成。 */
 export async function resetGeneratedAutomationWork(context: common.Context): Promise<void> {
   await clearGeneratedDownloadWork(context)
   for (const name of ['background-update-cursor.v1.json', 'background-backup-result.v1.json', 'background-backup-snapshot.v1.json']) {

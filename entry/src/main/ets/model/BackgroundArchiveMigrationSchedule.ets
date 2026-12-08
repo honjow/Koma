@@ -18,6 +18,7 @@ export function scheduleBackgroundArchiveMigration(context: common.UIAbilityCont
   return scheduling
 }
 
+/** @throws 计划读写或系统调度失败时向调用方传播，释放调度状态以便下次重试。 */
 async function synchronize(context: common.UIAbilityContext): Promise<void> {
   const root = await ensureKomaContentStorageBase(context)
   const convertLoose = await loadDownloadSaveAsCbz(context)
