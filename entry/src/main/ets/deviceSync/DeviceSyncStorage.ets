@@ -439,6 +439,7 @@ export class DeviceSyncStorage {
     return this.path + '.delta-' + sequence
   }
 
+  /** @throws 日志读取或校验失败时向同步状态加载流程传播。 */
   private replay(checkpoint: SyncStateCheckpoint): SyncLocalDocument {
     const started = syncMetricUptime()
     const generation = checkpoint.journalGeneration ?? ''
@@ -552,6 +553,7 @@ export class DeviceSyncStorage {
     return write
   }
 
+  /** @throws 状态暂存、校验或提交失败时向后台更新调用方传播，并尝试清理暂存。 */
   private async stageUpdate(change: (state: SyncLocalDocument) => boolean | Promise<boolean>, guard: () => void,
     readingReceipt: boolean): Promise<void> {
     const stagedPath = this.path + '.background'
@@ -634,6 +636,7 @@ export class DeviceSyncStorage {
     return { generation: util.generateRandomUUID(), sequence: 0, chars: 0 }
   }
 
+  /** @throws 暂存文件发布失败时向事务或后台更新调用方传播，不更新内存提交状态。 */
   private publishWrite(path: string, prepared: SyncStateWrite, next: SyncLocalDocument): void {
     if (prepared.target !== undefined) fs.renameSync(path, prepared.target)
     this.cursor = prepared.cursor
@@ -659,6 +662,7 @@ export class DeviceSyncStorage {
     return this.current === original
   }
 
+  /** @throws 暂存任务执行或写入失败时向状态提交准备流程传播。 */
   private async writeStaged(path: string, parts: string[]): Promise<void> {
     const error = await taskpool.execute(stageSyncState, path, parts) as string
     if (error.length > 0) throw new Error(error)
