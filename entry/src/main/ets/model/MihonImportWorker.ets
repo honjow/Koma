@@ -111,6 +111,7 @@ export async function previewMihonBackupTask(bytes: ArrayBuffer): Promise<MihonI
   return summary
 }
 
+/** @throws 自动任务代次恢复失败时向导入恢复流程传播。 */
 @Concurrent
 export function finishMihonAutomationRestoreTask(filesDir: string): void {
   finishAutomationRestoreInDirectory(filesDir)
