@@ -1363,6 +1363,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     for (const id of missing) this.queriedPositions.add(id)
   }
 
+  /** @throws 历史快照加载失败时交由页面记录。 */
   prepareHistory(context: common.UIAbilityContext): Promise<void> | undefined {
     const database = this.deferredReadingDatabase
     if (database === undefined || (this.positionsComplete && this.sourceHistoryComplete && this.remoteHistoryComplete)) {
