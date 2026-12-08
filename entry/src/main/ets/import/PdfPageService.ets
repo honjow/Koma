@@ -99,10 +99,12 @@ function readPdfBookmarksWorker(path: string): PdfBookmark[] {
   } finally { document.releaseDocument() }
 }
 
+/** @throws PDF 页数检查任务失败时向导入流程传播。 */
 export async function inspectPdf(path: string): Promise<number> {
   return await taskpool.execute<[string], number>(inspectPdfWorker, path)
 }
 
+/** @throws PDF 页面渲染失败时向阅读、封面或导入调用方传播。 */
 export async function renderPdfPage(path: string, index: number): Promise<ArrayBuffer> {
   return await taskpool.execute<[string, number], ArrayBuffer>(renderPdfPageWorker, path, index)
 }
