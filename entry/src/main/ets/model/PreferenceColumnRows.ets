@@ -157,7 +157,7 @@ export class PreferenceColumnRows {
     }
   }
 
-  /** @throws 删除事务失败时向调用方传播，不能视为队列已清理。 */
+  /** @throws 删除事务失败时向调用方传播，不能视为操作成功。 */
   removeOrderedWhere(predicate: string, args: LocalColumnValue[]): number {
     const layout = this.layout
     if (layout === undefined) return 0
