@@ -67,7 +67,7 @@ export struct LibraryUpdatesPage {
   @Monitor('updateState.revision')
   private reload(): void {
     const revision = ++this.loadRevision
-    const store = new LibraryUpdateResultStore(getContext(this) as common.UIAbilityContext)
+    const store = new LibraryUpdateResultStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
     void store.loadChapterUpdates()
       .then((records: LibraryChapterUpdate[]): void => {
         if (revision !== this.loadRevision) return
@@ -193,9 +193,14 @@ export struct LibraryUpdatesPage {
 
   private toast(key: string, count?: number): void {
     const message = AppStrings.get(key)
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({
-      message: count === undefined ? message : message.replace('%s', `${count}`),
-    }))
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({
+        message: count === undefined ? message : message.replace('%s', `${count}`),
+      }))
+    } catch (_error) {
+      // Presentation failure must not turn a committed queue operation into a failed one.
+      DiagnosticLogger.warn('library_updates', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private markSelectedRead(targets: ChapterUpdateRow[]): void {
@@ -221,7 +226,7 @@ export struct LibraryUpdatesPage {
     if (this.chrome.busy) return
     this.chrome.busy = true
     try {
-      const context = getContext(this) as common.UIAbilityContext
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const root = await ensureKomaContentStorageBase(context)
       const key = komaRuntimeStorageKey(context)
       await OfflineDownloadService.ensureQueueInitialized(root, key)

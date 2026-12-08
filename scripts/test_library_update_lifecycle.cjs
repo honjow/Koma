@@ -93,6 +93,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     libraryUpdateState = { busy: false };
     catalogFilters = { prepare: async () => {} };
     appForegroundState; libraryStore; sourceRegistry; libraryPersistenceService;
+    getUIContext() { return { getHostContext: () => ({}) } }
     ensureLibraryPersistenceService() { return this.libraryPersistenceService }
     savedShelfCategory() { return "all" } afterStartupFrame(action) { action() }
     retryPublicContentStorage() {} retryMihonAfterSourceChange() {}
@@ -125,6 +126,30 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
       // Simulate delivery of the declared Monitor; native subscription/rendering is device acceptance.
       index.runForegroundLibraryUpdate()
     } }
+}
+
+async function downloadToastFailure() {
+  let queueWrites = 0, downloadErrors = 0, exited = 0
+  const DownloadUpdates = compile(`export class DownloadUpdates {
+    ${['toast', 'downloadSelected'].map((name) => method('pages/LibraryUpdatesPage', name)).join('\n')}
+  }`, {
+    AppStrings: { get: key => key }, komaToastOptions: options => options,
+    ensureKomaContentStorageBase: async () => '/fixture', komaRuntimeStorageKey: () => 'fixture',
+    OfflineDownloadService: { ensureQueueInitialized: async () => {} },
+    OfflineDownloadQueueStore: class { requestChapterBatches() { queueWrites++; return 1 } },
+    DiagnosticLogger: { exception() { downloadErrors++ }, warn() {} },
+  }).DownloadUpdates
+  const download = new DownloadUpdates()
+  Object.assign(download, {
+    chrome: { busy: false, exitSelection() { exited++ } },
+    getUIContext: () => ({ getHostContext: () => ({}), getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) }),
+    libraryStore: { getComic: id => ({ id }) },
+  })
+  await assert.doesNotReject(download.downloadSelected([{ comic: { id: 'book' }, chapter: { id: 'chapter' } }]))
+  assert.equal(queueWrites, 1)
+  assert.equal(exited, 1)
+  assert.equal(downloadErrors, 0, 'A committed download must not be reported as a queue failure')
+  assert.equal(download.chrome.busy, false)
 }
 
 async function main() {
@@ -286,6 +311,8 @@ async function main() {
   failureRead.resolve(failure)
   await tick()
   assert.equal(updates.failures, clear)
+  await downloadToastFailure()
   console.log('PASS library update lifecycle: settings, delayed failure reads and retained new chapters')
 }
-main().catch((error) => { console.error(error); process.exitCode = 1 })
+(process.argv.includes('--download-toast-only') ? downloadToastFailure() : main())
+  .catch((error) => { console.error(error); process.exitCode = 1 })
