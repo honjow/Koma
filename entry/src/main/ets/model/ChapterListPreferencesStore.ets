@@ -79,6 +79,7 @@ export class ChapterListPreferencesStore {
     chapterPreferenceDirectory = this.context.filesDir
   }
 
+  /** @throws 章节列表偏好读取或解析失败时交由列表加载流程处理。 */
   load(comicId: string, defaultDirection: ChapterSortDirection = ChapterSortDirection.FORWARD): ChapterListPreferences {
     const value = chapterListRecords.prepared(this.context.filesDir)?.get(comicId)
     const saved = pendingPreferences.get(comicId) ??
