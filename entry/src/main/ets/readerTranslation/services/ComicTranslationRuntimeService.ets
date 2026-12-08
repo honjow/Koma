@@ -182,6 +182,7 @@ export class ComicTranslationRuntimeService {
     )
   }
 
+  /** @throws 译图服务准备或处理失败时向阅读翻译流程传播。 */
   private static async runRegionPage(
     context: common.UIAbilityContext,
     input: ComicTranslationReaderPageInput,
@@ -224,6 +225,7 @@ export class ComicTranslationRuntimeService {
     return orchestrator.run(request, forceRefresh)
   }
 
+  /** @throws 任一译图缓存清除失败时向缓存管理界面传播。 */
   static async clearGeneratedCache(context: common.UIAbilityContext): Promise<void> {
     ComicTranslationRuntimeService.orchestrators.forEach(
       (orchestrator: ComicVisualTranslationOrchestrator): void => {
@@ -244,6 +246,7 @@ export class ComicTranslationRuntimeService {
     ])
   }
 
+  /** @throws 任一译图缓存统计失败时向缓存管理界面传播。 */
   static async statGeneratedCache(context: common.UIAbilityContext): Promise<CacheStat> {
     const stats: CacheStat[] = await Promise.all([
       ComicTranslationRuntimeService.documentRepositoryFor(context).stat(),
@@ -309,6 +312,7 @@ export class ComicTranslationRuntimeService {
     return orchestrator.run(request, forceRefresh)
   }
 
+  /** @throws 自托管服务配置、凭据或译图处理失败时向阅读翻译流程传播。 */
   private static async runSelfHostedPage(
     context: common.UIAbilityContext,
     input: ComicTranslationReaderPageInput,
@@ -361,6 +365,7 @@ export class ComicTranslationRuntimeService {
       : COMIC_TEXT_TRANSLATION_INPUT_TEXT_ONLY
   }
 
+  /** @throws 译图运行身份摘要计算失败时向阅读翻译流程传播。 */
   private static orchestrator(
     context: common.UIAbilityContext,
     backend: ComicRegionRenderBackend,
@@ -447,6 +452,7 @@ export class ComicTranslationRuntimeService {
     )
   }
 
+  /** @throws 整页译图运行身份摘要计算失败时向阅读翻译流程传播。 */
   private static wholePageOrchestrator(
     context: common.UIAbilityContext,
     backend: ToriiWholePageRenderBackend,
@@ -546,6 +552,7 @@ export class ComicTranslationRuntimeService {
     return profile
   }
 
+  /** @throws 自托管配置校验或摘要计算失败时向阅读翻译流程传播。 */
   private static selfHostedRegionRevision(
     config: MangaTranslatorUiSidecarConfig,
   ): number {
@@ -558,6 +565,7 @@ export class ComicTranslationRuntimeService {
     return Math.max(1, Number.parseInt(fingerprint.substring(0, 12), 16))
   }
 
+  /** @throws 运行身份摘要计算失败时向阅读翻译流程传播，不输出凭据。 */
   private static credentialRuntimeFingerprint(
     credential: MangaRenderingServiceCredential,
   ): string {

@@ -226,6 +226,7 @@ export class ReaderSuperResolutionModelService {
     return paths
   }
 
+  /** @throws 模型不可用、权限不足或安装失败时向界面调用方传播。 */
   static async install(context: common.UIAbilityContext, model: string): Promise<void> {
     const definition: ReaderSuperResolutionModelDefinition | null =
       ReaderSuperResolutionModelRegistry.find(model)
@@ -391,6 +392,7 @@ export class ReaderSuperResolutionModelService {
       canIUse('SystemCapability.AI.Vision.VisionBase')
   }
 
+  /** @throws Waifu2x 安装失败时向安装调用方传播。 */
   static async installWaifu2x(context: common.UIAbilityContext): Promise<void> {
     if (await ReaderSuperResolutionModelService.isWaifu2xInstalled(context)) {
       return
@@ -406,6 +408,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws Real-ESRGAN 安装失败时向安装调用方传播。 */
   static async installRealEsrgan(context: common.UIAbilityContext): Promise<void> {
     if (await ReaderSuperResolutionModelService.isRealEsrganInstalled(context)) {
       return
@@ -421,6 +424,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws ESPCN 安装失败时向安装调用方传播。 */
   private static async installEspcn(
     context: common.UIAbilityContext,
     definition: ReaderSuperResolutionModelDefinition,
@@ -474,6 +478,7 @@ export class ReaderSuperResolutionModelService {
     ReaderSuperResolutionModelService.removeIfExists(`${paths.acceleratedModelPath}.part`)
   }
 
+  /** @throws 模型目录、下载、校验或安装失败时向安装调用方传播。 */
   private static async installDirectNow(
     context: common.UIAbilityContext,
     definition: ReaderSuperResolutionModelDefinition,
@@ -542,6 +547,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws ESPCN 目录、下载、转换或安装失败时向安装调用方传播。 */
   private static async installEspcnNow(
     context: common.UIAbilityContext,
     definition: ReaderSuperResolutionModelDefinition,
@@ -793,6 +799,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws Waifu2x 模型准备或安装失败时向安装调用方传播。 */
   private static async installWaifu2xNow(context: common.UIAbilityContext): Promise<void> {
     const definition: ReaderSuperResolutionModelDefinition | null =
       ReaderSuperResolutionModelRegistry.find(ReaderSuperResolutionModel.WAIFU2X_PHOTO_NOISE0_2X)
@@ -855,6 +862,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws Real-ESRGAN 模型准备或安装失败时向安装调用方传播。 */
   private static async installRealEsrganNow(context: common.UIAbilityContext): Promise<void> {
     const definition: ReaderSuperResolutionModelDefinition | null =
       ReaderSuperResolutionModelRegistry.find(ReaderSuperResolutionModel.REAL_ESRGAN_X2PLUS)
@@ -1151,6 +1159,7 @@ export class ReaderSuperResolutionModelService {
     throw lastError !== null ? lastError : new Error('model asset download failed')
   }
 
+  /** @throws 加速模型下载、校验或发布失败时向安装流程传播。 */
   private static async installAcceleratedAsset(
     paths: ReaderSuperResolutionModelPaths,
     definition: ReaderSuperResolutionModelDefinition,
