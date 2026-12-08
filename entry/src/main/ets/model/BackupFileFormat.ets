@@ -106,6 +106,7 @@ export async function inflateBackupGzip(input: ArrayBuffer): Promise<ArrayBuffer
   }
 }
 
+/** @throws 备份压缩失败时向调用方传播，不能生成不完整的备份。 */
 export async function encodeBackupFile(payload: string | BackupJsonStringChunks, summary: BackupFileSummary): Promise<ArrayBuffer> {
   // The encryption service compresses plaintext before encryption.
   const body = summary.encrypted ? backupUtf8Bytes(typeof payload === 'string' ? payload : payload.slice(0, payload.length)) :
@@ -137,7 +138,8 @@ export async function decodeBackupFile(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** Read the selected restore payload in chunks. Legacy encrypted JSON still
- * uses the existing envelope and is assembled only when the password is used. */
+ * uses the existing envelope and is assembled only when the password is used.
+ * @throws 所选文件读取或解压失败时向恢复流程传播。 */
 export async function readBackupRestorePayload(path: string): Promise<BackupReadFile<BackupJsonStringChunks>> {
   return await readBackupFileText(path, collectBackupText)
 }
