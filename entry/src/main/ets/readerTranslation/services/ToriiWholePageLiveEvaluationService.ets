@@ -306,6 +306,7 @@ export class ToriiWholePageLiveEvaluationService {
     }
   }
 
+  /** @throws 样本摘要计算失败时向评测流程传播并记录失败。 */
   private static sha256(bytes: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: bytes })

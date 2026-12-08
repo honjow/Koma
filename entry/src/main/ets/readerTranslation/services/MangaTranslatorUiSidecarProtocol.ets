@@ -724,6 +724,7 @@ export class MangaTranslatorUiSidecarProtocol {
     return decoder.decodeToString(value)
   }
 
+  /** @throws 摘要计算失败时向模板生成或校验流程传播，不接受身份未知的模板。 */
   private static sha256(value: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: value })

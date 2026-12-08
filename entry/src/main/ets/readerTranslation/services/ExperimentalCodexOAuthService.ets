@@ -216,7 +216,8 @@ export class ExperimentalCodexOAuthService {
     return ExperimentalCodexOAuthService.jwtStringClaim(token, 'chatgpt_account_id')
   }
 
-  /** Stable non-secret account identity used only to invalidate source-scoped request caches. */
+  /** Stable non-secret account identity used only to invalidate source-scoped request caches.
+   * @throws 摘要计算失败时向调用方传播，不生成替代账号身份。 */
   static accountIdentityHash(accountId: string): string {
     const normalized: string = accountId.trim()
     if (normalized.length === 0) {
