@@ -69,6 +69,7 @@
 - 翻译模型安装和 Codex 授权成功后，提示显示失败不能被当作操作失败，也不能阻断来源与账号刷新。实现见 `KomaTranslationSettingsContent` 和 `KomaTranslationSourcesContent`。
 - 翻译缓存已清除后，统计读取或提示失败不能误报清除失败；清除本身失败仍使用原有失败提示。实现见 `KomaTranslationCacheRow`。
 - 诊断日志已复制或保存后，提示显示失败不能记录或提示为导出失败。实现见 `DiagnosticsSettingsContent`。
+- 诊断导出文件只有关闭成功才能返回给分享或保存流程；写入失败时仍尝试关闭并保留原写入错误。实现见 `DiagnosticsFileExport.writeTextFile`。
 - 智能分类保存失败时保留编辑草稿，提示显示失败也须返回失败结果，不能让异常穿透界面事件。实现见 `LibrarySmartCategorySection.commit`。
 - 离线下载页写入后只有文件关闭成功才能发布完成页；写入失败时仍尝试关闭并保留原写入错误。实现见 `OfflineDownloadService.writeDownloadPageBytesWorker`。
 - 翻译评测的临时图片只有关闭成功才能交给评测；写入或关闭失败时尝试清理临时文件，并保留原失败。实现见 `ComicTranslationLiveEvaluationService.writeTempPage` 和 `ToriiWholePageLiveEvaluationService.writeTempPage`。

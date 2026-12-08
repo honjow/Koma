@@ -113,11 +113,19 @@ export class DiagnosticsFileExport {
 
   private static writeTextFile(filePath: string, text: string): void {
     let file: fileIo.File | null = null
+    let written = false
     try {
       file = fileIo.openSync(filePath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
       fileIo.writeSync(file.fd, text)
+      written = true
     } finally {
-      DiagnosticsFileExport.closeFileBestEffort(file)
+      if (written && file !== null) {
+        // A failed close cannot be reported as a successful export.
+        fileIo.closeSync(file)
+      } else {
+        // Preserve the write failure while still attempting to close the file.
+        DiagnosticsFileExport.closeFileBestEffort(file)
+      }
     }
   }
 

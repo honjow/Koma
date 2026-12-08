@@ -40,7 +40,7 @@ function runtime(overrides = {}) {
     }).outputText, { exports, require: load, Date, console, Map })
     return exports
   }
-  return { load, files, emitted, failWrites: () => { failWrites = true } }
+  return { load, files, emitted, io, failWrites: () => { failWrites = true } }
 }
 
 test('redacts whole headers, credentials, URLs and private paths before truncation', () => {
@@ -165,6 +165,17 @@ test('real export and ordinary save use log files while retaining legacy cache b
   assert.equal(cached.length,3)
   assert.ok(cached.some(name=>name.endsWith('.txt')))
   assert.ok(cached.some(name=>name.endsWith('.log')))
+})
+
+test('a diagnostics export is not returned when its file cannot be closed', () => {
+  const r=runtime({'./DiagnosticsSettings':{DiagnosticsSettings:{exportText:()=> 'diagnostic'}}})
+  let closes=0;r.io.closeSync=()=>{closes++;throw Error('close failed')}
+  const { DiagnosticsFileExport: exporter }=r.load('DiagnosticsFileExport')
+  assert.throws(()=>exporter.create({filesDir:'/sandbox',cacheDir:'/sandbox/cache'}),/Diagnostics file export failed/)
+  assert.equal(closes,1)
+  r.failWrites()
+  assert.throws(()=>exporter.writeTextFile('/sandbox/file','text'),/disk full/)
+  assert.equal(closes,2)
 })
 
 test('memory ring, rotation, total retention and previous-launch recovery stay bounded', () => {
