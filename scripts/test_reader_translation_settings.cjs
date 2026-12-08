@@ -18,6 +18,62 @@ function moduleFrom(relative, imports, globals = {}) {
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 
+test('successful translation model install is not reported as a download failure when toast fails', async () => {
+  const input = fs.readFileSync(path.join(base, 'components/KomaTranslationSettingsContent.ets'), 'utf8')
+    .replace('export struct KomaTranslationSettingsContent', 'export class KomaTranslationSettingsContent')
+  const tree = ts.createSourceFile('settings.ts', input, ts.ScriptTarget.Latest, true)
+  const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'KomaTranslationSettingsContent')
+  const methods = ['toast', 'downloadModels'].map(name => owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
+  const code = ts.transpileModule(`export class Subject { ${methods} }`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}, prompts = [], events = []
+  new Function('exports', 'ComicTranslationModelService', 'DiagnosticLogger', 't', 'komaToastOptions', code)(exports,
+    { install: async () => { events.push('installed') }, isInstalled: async () => true },
+    { warn() {} }, key => key, options => options)
+  const subject = new exports.Subject()
+  Object.assign(subject, { active: true, ready: true, lifetime: 1, modelDownloading: false, context: () => ({}),
+    getUIContext: () => ({ getPromptAction: () => ({ showToast(options) { prompts.push(options.message); throw Error('toast unavailable') } }) }) })
+  await assert.doesNotReject(subject.downloadModels())
+  assert.deepEqual(events, ['installed'])
+  assert.deepEqual(prompts, ['comic_local_detector_install_success'])
+  assert.equal(subject.modelInstalled, true)
+  assert.equal(subject.modelDownloading, false)
+})
+
+test('successful Codex login refreshes source state even if the success toast fails', async () => {
+  const input = fs.readFileSync(path.join(base, 'components/KomaTranslationSourcesContent.ets'), 'utf8')
+    .replace('export struct KomaTranslationSourcesContent', 'export class KomaTranslationSourcesContent')
+  const tree = ts.createSourceFile('sources.ts', input, ts.ScriptTarget.Latest, true)
+  const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'KomaTranslationSourcesContent')
+  const methods = ['toast', 'showToast', 'startCodexLogin']
+    .map(name => owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
+  const code = ts.transpileModule(`export class Subject { ${methods} }`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}, prompts = [], events = []; let failAuthorization = false
+  new Function('exports', 'ExperimentalCodexOAuthService', 'DiagnosticLogger', 'AppStrings', 't', 'komaToastOptions', code)(
+    exports, { requestDeviceCode: async () => ({ userCode: 'test-code', verificationUrl: 'https://example.invalid' }),
+      completeSourceDeviceLogin: async () => { if (failAuthorization) throw Error('authorization failed'); events.push('authorized') } },
+    { warn(_category, event) { if (event === 'codex_login_failed') events.push('logged') }, errorSummary: () => 'error' }, { format: key => key }, key => key, options => options)
+  const subject = new exports.Subject()
+  Object.assign(subject, { busy: false, codexLoginBusy: false, editorLifetime: 1,
+    editing: { profile: { sourceProfileId: 'source' } }, saveSource: async () => true, editorCurrent: () => true,
+    openCodexLoginPage() {}, context: () => ({}), load: async () => { events.push('sources') },
+    loadCodexAccount: async () => { events.push('account') },
+    getUIContext: () => ({ getPromptAction: () => ({ showToast(options) { prompts.push(options.message); throw Error('toast unavailable') } }) }) })
+  await assert.doesNotReject(subject.startCodexLogin())
+  assert.deepEqual(events, ['authorized', 'sources', 'account'])
+  assert.deepEqual(prompts, ['comic_translation_codex_login_success'])
+  assert.equal(subject.codexLoginBusy, false)
+  prompts.length = 0; events.length = 0; failAuthorization = true
+  await assert.doesNotReject(subject.startCodexLogin())
+  assert.deepEqual(events, ['logged'])
+  assert.deepEqual(prompts, ['comic_translation_codex_login_failed'])
+  assert.equal(subject.codexLoginBusy, false)
+  assert.equal(subject.codexUserCode, '')
+})
+
 test('an in-flight source save or deletion retains its original identity after leaving the editor', async () => {
   const sourceText = fs.readFileSync(path.join(base, 'components/KomaTranslationSourcesContent.ets'), 'utf8')
     .replace('export struct KomaTranslationSourcesContent', 'export class KomaTranslationSourcesContent')

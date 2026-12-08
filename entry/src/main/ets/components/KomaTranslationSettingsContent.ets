@@ -125,7 +125,12 @@ export struct KomaTranslationSettingsContent {
   }
 
   private toast(key: string): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t(key) }))
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t(key) }))
+    } catch (_error) {
+      // Presenting feedback cannot turn a completed model installation into a failure.
+      DiagnosticLogger.warn('comic-translation', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private draftTextConfigured(): boolean {

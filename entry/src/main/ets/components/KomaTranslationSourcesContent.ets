@@ -76,7 +76,16 @@ export struct KomaTranslationSourcesContent {
   }
 
   private toast(key: string): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: t(key) }))
+    this.showToast(t(key))
+  }
+
+  private showToast(message: ResourceStr): void {
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message }))
+    } catch (_error) {
+      // A failed platform prompt must not interrupt an already completed authorization.
+      DiagnosticLogger.warn('llm-source', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private open(source: KomaTranslationLlmSource | null, sourceType: string = LLM_SOURCE_TYPE_OPENAI_COMPATIBLE): void {
@@ -180,9 +189,8 @@ export struct KomaTranslationSourcesContent {
       await this.loadCodexAccount(lifetime)
     } catch (error) {
       DiagnosticLogger.warn('llm-source', 'codex_login_failed', (error as Error).message)
-      if (this.editorCurrent(id, lifetime)) this.getUIContext().getPromptAction().showToast(komaToastOptions({
-        message: AppStrings.format('comic_translation_codex_login_failed', DiagnosticLogger.errorSummary(error as Error)),
-      }))
+      if (this.editorCurrent(id, lifetime)) this.showToast(
+        AppStrings.format('comic_translation_codex_login_failed', DiagnosticLogger.errorSummary(error as Error)))
     } finally {
       if (this.editorCurrent(id, lifetime)) {
         this.codexLoginBusy = false
