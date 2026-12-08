@@ -138,6 +138,7 @@ export class ComicTranslationCodexUsageService {
     }
   }
 
+  /** @throws 来源或缓存写入失败时向调用方传播；账号已变化时不写入旧数据。 */
   static async saveCachedSource(context: common.UIAbilityContext, sourceProfileId: string,
     accountId: string, snapshot: CodexUsageSnapshot): Promise<void> {
     const store = await preferences.getPreferences(context, 'koma_translation_usage_cache_v1')
@@ -148,6 +149,7 @@ export class ComicTranslationCodexUsageService {
     await store.flush()
   }
 
+  /** @throws 缓存删除或持久化失败时向调用方传播。 */
   static async clearCachedSource(context: common.UIAbilityContext, sourceProfileId: string): Promise<void> {
     const store = await preferences.getPreferences(context, 'koma_translation_usage_cache_v1')
     store.deleteSync(sourceProfileId)

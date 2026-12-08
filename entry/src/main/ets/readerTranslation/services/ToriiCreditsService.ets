@@ -110,6 +110,7 @@ export class ToriiCreditsService {
     )
   }
 
+  /** @throws 校验或写入缓存失败时向余额刷新流程传播。 */
   static async saveCached(
     context: common.UIAbilityContext,
     apiKey: string,
@@ -126,6 +127,7 @@ export class ToriiCreditsService {
     await store.flush()
   }
 
+  /** @throws 凭据、余额校验或摘要计算失败时向缓存保存流程传播。 */
   static serializeCached(apiKey: string, snapshot: ToriiCreditsSnapshot): string {
     ToriiCreditsService.validateApiKey(apiKey)
     ToriiCreditsService.validateSnapshot(snapshot)
@@ -204,6 +206,7 @@ export class ToriiCreditsService {
     }
   }
 
+  /** @throws 摘要计算失败时向调用方传播，不使用替代凭据身份。 */
   private static keyFingerprint(apiKey: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(apiKey) })
