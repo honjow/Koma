@@ -8,6 +8,7 @@ import { appMembership, MembershipService } from '../membership/MembershipServic
 import { ReaderPreferences, DEFAULT_READER_PREFERENCES, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { readerSuperResolutionModelLabel } from '../model/ReaderSuperResolutionPresentation'
 import { AppStrings } from '../i18n/AppStrings'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
@@ -68,7 +69,12 @@ export struct ReaderSuperResolutionModelsContent {
   }
 
   private toast(message: ResourceStr): void {
-    this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: message }))
+    try {
+      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: message }))
+    } catch (_error) {
+      // A presentation error must not be reported as a model download failure.
+      DiagnosticLogger.warn('reader_model', 'toast_failed', 'reason=unavailable')
+    }
   }
 
   private async refreshInstallState(): Promise<void> {

@@ -6,6 +6,35 @@ const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor
 const root = path.join(__dirname, '../entry/src/main/ets')
 const crop = require('../third_party/reader-kit/tests/load-core.cjs')('ReaderPageCropBounds')
 
+test('successful model install is not reported as failed when its toast throws', async () => {
+  const input = fs.readFileSync(path.join(root, 'components/ReaderSuperResolutionModelsContent.ets'), 'utf8')
+    .replace('export struct ReaderSuperResolutionModelsContent', 'export class ReaderSuperResolutionModelsContent')
+  const tree = ts.createSourceFile('models.ts', input, ts.ScriptTarget.Latest, true)
+  const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ReaderSuperResolutionModelsContent')
+  const methods = ['toast', 'downloadModel'].map(name => owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
+  const js = ts.transpileModule(`export class Subject { ${methods} }`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}, prompts = [], installed = []
+  new Function('exports', 'ReaderSuperResolutionModelService', 'ReaderSuperResolutionModel', '$r', 'komaToastOptions', 'DiagnosticLogger', js)(
+    exports, { canUseInReader: () => true, install: async (_ctx, id) => installed.push(id) }, { NONE: 'none' },
+    key => key, value => value, { warn() {} })
+  const host = new exports.Subject(), state = { definition: { id: 'model', systemModel: false }, installed: false,
+    downloading: false, remainingDownloadBytes: 50 }
+  let notifications = 0
+  Object.assign(host, { lifetime: 1, active: true, manageFilesOnly: true, preferences: {}, context: () => ({}),
+    notifyModelsChanged: () => { notifications++ }, getUIContext: () => ({ getPromptAction: () => ({
+      showToast(options) { prompts.push(options.message); throw Error('toast unavailable') },
+    }) }) })
+  await assert.doesNotReject(host.downloadModel(state))
+  assert.deepEqual(installed, ['model'])
+  assert.equal(state.installed, true)
+  assert.equal(state.downloading, false)
+  assert.equal(state.remainingDownloadBytes, 0)
+  assert.equal(notifications, 1)
+  assert.deepEqual(prompts, ['app.string.settings_reader_super_resolution_model_downloaded'])
+})
+
 function borderedPage(background) {
   const pixels = new Uint8Array(100 * 100 * 4)
   for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++) {
