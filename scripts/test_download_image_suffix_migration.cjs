@@ -20,7 +20,7 @@ const io = {
   openSync: (p, mode) => ({ fd: fs.openSync(p, mode ? 'w' : 'r') }), closeSync: f => fs.closeSync(f.fd),
   readTextSync: p => fs.readFileSync(p, 'utf8'), writeSync: fs.writeSync, fsyncSync: fs.fsyncSync,
   renameSync: (from, to) => { if (to.endsWith(failRename) && failRename) throw Error('fixture rename failure'); fs.renameSync(from, to) },
-  unlinkSync: fs.unlinkSync, statSync: fs.statSync, listFileSync: fs.readdirSync,
+  unlinkSync: fs.unlinkSync, statSync: p => typeof p === 'number' ? fs.fstatSync(p) : fs.statSync(p), listFileSync: fs.readdirSync,
   readSync: (fd, array) => fs.readSync(fd, Buffer.from(array), 0, array.byteLength, null),
 }
 const logger = { exception() {}, info() {} }

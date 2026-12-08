@@ -26,7 +26,7 @@ const io = {
     fs.renameSync(from, to)
     if (path.basename(to) === '.koma-download-index.v1.json') indexIo.writes++
   },
-  unlinkSync: fs.unlinkSync, statSync: fs.statSync,
+  unlinkSync: fs.unlinkSync, statSync: p => typeof p === 'number' ? fs.fstatSync(p) : fs.statSync(p),
   rmdirSync: fs.rmdirSync,
   listFileSync: p => fs.readdirSync(p),
   access: async p => fs.existsSync(p),

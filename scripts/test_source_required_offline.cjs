@@ -28,6 +28,41 @@ const offline = load(fs.readFileSync(base+'OfflineDownloadStore.ets','utf8'),
     ...directoryIndex, ...persistence })
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-required-offline-'))
 try {
+  {
+    const target = path.join(tmp, 'short-read.img')
+    const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
+    fs.writeFileSync(target, bytes)
+    const originalRead = io.readSync
+    const originalStat = io.statSync
+    const originalClose = io.closeSync
+    let calls = 0
+    let closes = 0
+    let statSource
+    try {
+      io.statSync = source => { statSource = source; return typeof source === 'number' ? fs.fstatSync(source) : fs.statSync(source) }
+      io.closeSync = file => { closes++; originalClose(file) }
+      io.readSync = (fd, buffer) => {
+        calls++
+        return fs.readSync(fd, Buffer.from(buffer), 0, Math.min(2, buffer.byteLength), null)
+      }
+      assert.equal(offline.createOfflineDownloadFileContentHash(target), offline.createOfflineDownloadStableByteHash(bytes))
+      assert.equal(calls, 3)
+      assert.equal(typeof statSource, 'number')
+      calls = 0
+      io.readSync = (fd, buffer) => ++calls === 1 ? fs.readSync(fd, Buffer.from(buffer), 0, 2, null) : 0
+      assert.throws(() => offline.createOfflineDownloadFileContentHash(target), /offline_download_file_read_incomplete/)
+      assert.equal(closes, 2)
+      fs.writeFileSync(target, Buffer.alloc(0))
+      io.readSync = originalRead
+      assert.equal(offline.createOfflineDownloadFileContentHash(target), offline.createOfflineDownloadStableByteHash(new Uint8Array(0)))
+    } finally {
+      io.readSync = originalRead
+      io.statSync = originalStat
+      io.closeSync = originalClose
+      fs.unlinkSync(target)
+    }
+    console.log('Downloaded file hashing consumes partial reads and rejects premature EOF')
+  }
   const store = new offline.OfflineDownloadStore(tmp)
   function make(id, resolved) {
     let manifest = store.createManifest(id,'chapter',1,'queued',
