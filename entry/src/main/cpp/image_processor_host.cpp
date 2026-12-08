@@ -12,6 +12,7 @@
 
 #if defined(KOMA_ENABLE_WAMR)
 #include "wasm_export.h"
+#include "wasm_runtime_memory.h"
 
 namespace koma {
 namespace {
@@ -320,8 +321,7 @@ std::shared_ptr<const ImageProcessorModule> ImageProcessorModuleCache::Acquire(
 
 bool ImageProcessorModuleCache::HasSpace() const
 {
-    mem_alloc_info_t memory{};
-    return wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size >= reserveBytes_;
+    return memory_.Available() >= reserveBytes_;
 }
 
 void ImageProcessorModuleCache::DiscardUnderPressure()

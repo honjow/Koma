@@ -26,7 +26,7 @@
 #endif
 
 #if defined(KOMA_ENABLE_WAMR)
-#include "wasm_export.h"
+#include "wasm_runtime_memory.h"
 #endif
 
 #if __has_include(<hilog/log.h>)
@@ -38,7 +38,7 @@ namespace koma {
 namespace {
 
 constexpr uint32_t kKomaMagic = 0x4B4F4D41u;
-// Independent calls share one runtime and allocator. Size the shared pool at
+// Independent calls share one runtime and allocator. Set its budget to
 // the old 8 MiB single-call budget times the limit; it is not partitioned.
 constexpr uint32_t kMaxConcurrentSourceCalls = 6;
 // Keep the source limit aligned with SourceRuntimeWorkerClient. Image workers
@@ -632,14 +632,13 @@ private:
 };
 
 class Runtime {
+    WasmRuntimeMemory memory_{kRuntimeHeapBytes};
+
 public:
-    Runtime() : heap_(kRuntimeHeapBytes)
+    Runtime()
     {
-        RuntimeInitArgs initArgs;
-        std::memset(&initArgs, 0, sizeof(initArgs));
-        initArgs.mem_alloc_type = Alloc_With_Pool;
-        initArgs.mem_alloc_option.pool.heap_buf = heap_.data();
-        initArgs.mem_alloc_option.pool.heap_size = static_cast<uint32_t>(heap_.size());
+        RuntimeInitArgs initArgs{};
+        memory_.Configure(initArgs);
         initArgs.native_module_name = "koma_host";
         initArgs.native_symbols = g_komaHostSymbols;
         initArgs.n_native_symbols = static_cast<uint32_t>(sizeof(g_komaHostSymbols) / sizeof(g_komaHostSymbols[0]));
@@ -680,8 +679,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(sourceModuleMu_);
         idleSourceModule_.reset();
-        mem_alloc_info_t memory{};
-        if (wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size >= kRuntimeLaneBudgetBytes) {
+        if (memory_.Available() >= kRuntimeLaneBudgetBytes) {
             idleSourceModule_ = std::move(module);
         }
     }
@@ -691,25 +689,23 @@ public:
         imageProcessorModules.DiscardUnderPressure();
         std::lock_guard<std::mutex> lock(sourceModuleMu_);
         if (!idleSourceModule_) return;
-        mem_alloc_info_t memory{};
-        if (wasm_runtime_get_mem_alloc_info(&memory) && memory.total_free_size < kRuntimeLaneBudgetBytes) {
+        if (memory_.Available() < kRuntimeLaneBudgetBytes) {
             idleSourceModule_.reset();
         }
     }
 
-    ImageProcessorModuleCache imageProcessorModules{kRuntimeLaneBudgetBytes};
+    ImageProcessorModuleCache imageProcessorModules{memory_, kRuntimeLaneBudgetBytes};
 
 private:
-    std::vector<uint8_t> heap_;
     bool initialized_ = false;
     std::mutex sourceModuleMu_;
-    // A single idle entry lives in the existing runtime pool and idle window.
+    // A single idle entry lives within the runtime memory budget and idle window.
     // Its instance and request context have already been destroyed.
     std::unique_ptr<SourceModuleCode> idleSourceModule_;
 };
 
 // WAMR initialization and its allocator are process-global. Keep them alive
-// across a burst of calls, with only one pool and a bounded idle lifetime.
+// across a burst of calls, with a shared memory budget and a bounded idle lifetime.
 std::mutex g_runtimeLifetimeMu;
 std::condition_variable g_runtimeSlotAvailable;
 std::unique_ptr<Runtime> g_runtime;

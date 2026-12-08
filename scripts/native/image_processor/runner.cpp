@@ -1,5 +1,5 @@
 #include "image_processor_host.h"
-#include "wasm_export.h"
+#include "wasm_runtime_memory.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -18,11 +18,9 @@ int main(int count, char **args)
     const bool inspect = count == 3 && std::strcmp(args[1], "--inspect") == 0;
     if (!inspect && count != 7) return 2;
     auto wasm = Read(args[inspect ? 2 : 1]);
-    std::vector<uint8_t> heap(48u * 1024u * 1024u);
+    koma::WasmRuntimeMemory memory(48u * 1024u * 1024u);
     RuntimeInitArgs init {};
-    init.mem_alloc_type = Alloc_With_Pool;
-    init.mem_alloc_option.pool.heap_buf = heap.data();
-    init.mem_alloc_option.pool.heap_size = heap.size();
+    memory.Configure(init);
     if (!wasm_runtime_full_init(&init) || !koma::RegisterImageProcessorImports()) return 3;
     if (!wasm_runtime_init_thread_env()) return 4;
     if (inspect) {

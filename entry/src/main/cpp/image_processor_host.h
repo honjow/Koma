@@ -30,10 +30,12 @@ struct ImageProcessorResult {
 
 #if defined(KOMA_ENABLE_WAMR)
 class ImageProcessorModule;
+class WasmRuntimeMemory;
 
 class ImageProcessorModuleCache {
 public:
-    explicit ImageProcessorModuleCache(size_t reserveBytes) : reserveBytes_(reserveBytes) {}
+    ImageProcessorModuleCache(const WasmRuntimeMemory &memory, size_t reserveBytes)
+        : memory_(memory), reserveBytes_(reserveBytes) {}
     std::shared_ptr<const ImageProcessorModule> Acquire(std::vector<uint8_t> wasm, bool sourceOwned, bool &reused);
     void DiscardUnderPressure();
     void Clear();
@@ -43,7 +45,8 @@ private:
 
     // Keep both official processors warm when a page runs them in succession.
     static constexpr size_t kMaxCachedModules = 2;
-    size_t reserveBytes_;
+    const WasmRuntimeMemory &memory_;
+    const size_t reserveBytes_;
     std::mutex mutex_;
     std::array<std::shared_ptr<const ImageProcessorModule>, kMaxCachedModules> recent_{};
 };
