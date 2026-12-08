@@ -59,6 +59,7 @@ async function readProfile(): Promise<LocalMembership | undefined> {
   }
 }
 
+/** @throws 账号或权益持久化失败时向账号操作流程传播。 */
 async function saveProfile(profile: LocalMembership): Promise<void> {
   const values = profileQuery()
   const encoder = util.TextEncoder.create()
@@ -72,6 +73,7 @@ async function saveProfile(profile: LocalMembership): Promise<void> {
   await asset.add(values)
 }
 
+/** @throws 华为账号状态检查失败时向账号操作流程传播。 */
 async function isCurrentHuaweiAccount(openId: string): Promise<boolean> {
   const result = await new authentication.HuaweiIDProvider().getHuaweiIDState({
     idType: authentication.IdType.OPEN_ID, idValue: openId,
@@ -197,6 +199,7 @@ export class MembershipService {
     this.purchaseMessage = ''
   }
 
+  /** @throws 账号校验或权益保存失败时向购买或刷新流程传播。 */
   private async applyGrant(profile: LocalMembership, grant?: MembershipGrant): Promise<void> {
     if (this.profile?.openId !== profile.openId || !await isCurrentHuaweiAccount(profile.openId)) {
       throw new Error('membership_account_changed')
