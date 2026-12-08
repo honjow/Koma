@@ -258,6 +258,7 @@ export class ToriiWholePageLiveEvaluationService {
     }
   }
 
+  /** @throws 临时样本写入或关闭失败时向评测流程传播，并尝试清理未完成文件。 */
   private static writeTempPage(
     context: common.UIAbilityContext,
     rawPage: RawToriiLiveEvaluationPage,

@@ -111,6 +111,7 @@ export class DiagnosticsFileExport {
     }
   }
 
+  /** @throws 日志写入或关闭失败时向导出流程传播，不能分享未完成的文件。 */
   private static writeTextFile(filePath: string, text: string): void {
     let file: fileIo.File | null = null
     let written = false
