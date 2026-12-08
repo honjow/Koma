@@ -524,6 +524,7 @@ export class DeviceSyncEngine {
     return checkedSyncDraft(draft)
   }
 
+  /** @throws 远端连接或探测失败时向调用入口传播。 */
   async testConnection(raw: SyncConnectionDraft, _input: SyncGroup[] = []): Promise<boolean> {
     const draft = this.configurationDraft(raw)
     this.tested = undefined
@@ -565,6 +566,7 @@ export class DeviceSyncEngine {
 
   cancelConnectionTest(): void { this.probeGeneration++; this.tested = undefined }
 
+  /** @throws 连接验证或配置保存失败时向调用入口传播。 */
   async saveConfiguration(raw: SyncConnectionDraft): Promise<void> {
     const draft = this.configurationDraft(raw)
     const guard = this.guard(this.generation)
@@ -843,6 +845,7 @@ export class DeviceSyncEngine {
     return this.start((): Promise<void> => this.confirmPrepared(prepared, confirmedChoices))
   }
 
+  /** @throws 远端状态读取或合并确认失败时向同步流程传播。 */
   private async confirmPrepared(prepared: PreparedSync, choices: SyncMergeChoice[]): Promise<void> {
     if (!prepared.activate) this.requireEnabled()
     const guard = this.reviewGuard(prepared.generation, prepared.reviewGeneration, prepared.activate)
@@ -1382,6 +1385,7 @@ export class DeviceSyncEngine {
     return alternate
   }
 
+  /** @throws 阅读数据集读取失败时向同步流程传播。 */
   private async readReadingWorkFocus(source: string, work: string, guard: SyncRequestGuard): Promise<SyncFact[]> {
     const active = this.active()
     if (active === undefined) return []
@@ -1531,6 +1535,7 @@ export class DeviceSyncEngine {
     }
   }
 
+  /** @throws 远端数据集或旧归档读取失败时向同步轮次传播。 */
   private async loadDataset(provider: DeviceSyncWebDav, dataset: SyncDatasetRef,
     guard: SyncRequestGuard, id: SyncGroup): Promise<SyncFact[]> {
     if (dataset.schema !== 1) throw new Error('sync_update_required')
@@ -1675,6 +1680,7 @@ export class DeviceSyncEngine {
       })
   }
 
+  /** @throws 远端数据集读取失败时向同步流程传播。 */
   private async loadGroup(provider: DeviceSyncWebDav, refs: SyncDatasetRef[], id: SyncGroup,
     guard: SyncRequestGuard): Promise<SyncFact[]> {
     let facts: SyncFact[] = []
@@ -2302,6 +2308,7 @@ export class DeviceSyncEngine {
     return state.publicationWriter ?? state.replica
   }
 
+  /** @throws 远端数据集读取或确认失败时向同步流程传播。 */
   private async acknowledge(provider: DeviceSyncWebDav, connection: SyncSavedConnection, remote: SyncRemoteManifest,
     guard: SyncRequestGuard): Promise<void> {
     if (remote.manifest === undefined || remote.manifest.space !== connection.space) return

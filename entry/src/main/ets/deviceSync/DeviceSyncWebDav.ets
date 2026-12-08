@@ -214,6 +214,7 @@ function parseSyncListing(xml: string, address: string): DavResource[] {
   return resources
 }
 
+/** @throws 目录响应解析或取消检查失败时向同步流程传播。 */
 async function readSyncListing(xml: string, address: string, guard: SyncRequestGuard): Promise<DavResource[]> {
   // A writer directory can contain many responses even when the latest head is unchanged.
   const resources = await taskpool.execute(parseSyncListing, xml, address) as DavResource[]
@@ -530,6 +531,7 @@ export class DeviceSyncWebDav {
     return { manifest, etag: response.etag, hash: syncDigest(response.body) }
   }
 
+  /** @throws 远端目录探测或写入失败时向同步流程传播。 */
   async probe(id: string, guard: SyncRequestGuard, beforeWrite: () => Promise<void> =
     async (): Promise<void> => {}): Promise<boolean> {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('sync_invalid_probe')
@@ -562,6 +564,7 @@ export class DeviceSyncWebDav {
     return cleaned
   }
 
+  /** @throws 目录创建、读取或响应校验失败时向同步流程传播。 */
   private async ensureCollection(address: string, guard: SyncRequestGuard): Promise<void> {
     const body = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>'
     let result = await this.requestAt('PROPFIND', address, guard, body, '', false, '0')
@@ -591,6 +594,7 @@ export class DeviceSyncWebDav {
     }
   }
 
+  /** @throws 同步日志读取或目录响应解析失败时向同步流程传播。 */
   private async readJournal(guard: SyncRequestGuard): Promise<SyncRemoteManifest> {
     const listing = await this.request('PROPFIND', '', guard, buildPropfindBody())
     if (listing.status !== 404) requireSuccess(listing.status)
@@ -661,6 +665,7 @@ export class DeviceSyncWebDav {
     return result
   }
 
+  /** @throws 目录读取或响应解析失败时向同步流程传播。 */
   private async listWriterPath(path: string, guard: SyncRequestGuard, root: string = this.writerRoot): Promise<DavResource[]> {
     const address = root + path
     const response = await this.requestAt('PROPFIND', address, guard, SYNC_LISTING_BODY)
@@ -788,6 +793,7 @@ export class DeviceSyncWebDav {
     return result
   }
 
+  /** @throws 对象目录读取或响应解析失败时向同步流程传播。 */
   async prefetchGenericObjects(dataset: string, refs: SyncShardRef[], guard: SyncRequestGuard): Promise<Map<string, string>> {
     const result = new Map<string, string>()
     const writers = new Set<string>()
@@ -911,6 +917,7 @@ export class DeviceSyncWebDav {
     return reader
   }
 
+  /** @throws 旧归档目录读取或响应解析失败时向同步流程传播。 */
   private async hasLegacyArchive(kind: string, guard: SyncRequestGuard, force: boolean = false): Promise<boolean> {
     const cached = kind === 'commits' ? this.legacyCommitsExist : this.legacyObjectsExist
     const checked = kind === 'commits' ? this.legacyCommitsChecked : this.legacyObjectsChecked
@@ -1023,6 +1030,7 @@ export class DeviceSyncWebDav {
     }
   }
 
+  /** @throws 写入者目录或清单读取失败时向同步流程传播。 */
   private async readWriterManifest(legacy: SyncRemoteManifest, guard: SyncRequestGuard,
     base: string = this.writerRoot): Promise<SyncRemoteManifest> {
     const isV4 = base === this.writerRootV4
@@ -1150,6 +1158,7 @@ export class DeviceSyncWebDav {
       etag: '"writer-' + syncDigest(JSON.stringify([legacy.etag, frontier])) + '"' }
   }
 
+  /** @throws 历史目录或清单读取失败时向同步流程传播。 */
   async readEarlierWriterGroup(head: SyncWriterHead, guard: SyncRequestGuard,
     accept: (manifest: SyncManifest) => Promise<boolean>): Promise<boolean> {
     const marker = head.root ?? ''
@@ -1192,6 +1201,7 @@ export class DeviceSyncWebDav {
     return false
   }
 
+  /** @throws 写入者提交读取失败时向同步流程传播。 */
   private async readWriterHead(path: string, listed: boolean, guard: SyncRequestGuard): Promise<SyncManifest | undefined> {
     const key = this.account + ':' + path
     const cached = journalCache.find((entry: CachedJournalCommit): boolean => entry.address === key)
@@ -1228,6 +1238,7 @@ export class DeviceSyncWebDav {
     return remote.manifest
   }
 
+  /** @throws 共享目录或清单读取失败时向同步流程传播。 */
   async readSharedHead(guard: SyncRequestGuard): Promise<SyncRemoteManifest> {
     const address = this.sharedHeadRoot
     const names = (await this.listWriterPath('', guard, address))
@@ -1306,6 +1317,7 @@ export class DeviceSyncWebDav {
     return commit
   }
 
+  /** @throws 远端状态读取或校验失败时向同步流程传播。 */
   async readSyncState(guard: SyncRequestGuard, requiredTag: string = ''): Promise<SyncRemoteManifest> {
     let remote = await this.readSharedHead(guard)
     if (remote.manifest === undefined) {
@@ -1440,6 +1452,7 @@ export class DeviceSyncWebDav {
       .finally((): void => { state.running = false })
   }
 
+  /** @throws 共享对象目录读取或清理失败时向同步流程传播。 */
   private async collectSharedObjects(state: SharedCollectionSweep, guard: SyncRequestGuard): Promise<void> {
     const remote = await this.readSharedHead(guard)
     const manifest = remote.manifest
@@ -1605,6 +1618,7 @@ export class DeviceSyncWebDav {
     await this.publishShared(next, [], shared.sharedHash ?? shared.hash, guard, async (): Promise<void> => {})
   }
 
+  /** @throws 远端目录或清单读取失败时向同步流程传播。 */
   async readManifest(guard: SyncRequestGuard, requiredTag: string = '', discoveryOnly: boolean = false): Promise<SyncRemoteManifest> {
     // Another device can create a legacy archive between two reads on the
     // same provider. Do not let a cached missing directory hide newer heads.
@@ -1814,6 +1828,7 @@ export class DeviceSyncWebDav {
     throw new Error(damaged ? 'sync_shard_damaged' : 'sync_shard_missing')
   }
 
+  /** @throws 旧对象目录或归档读取失败时向同步流程传播。 */
   async prefetchLegacyObjects(refs: SyncShardRef[], guard: SyncRequestGuard): Promise<Map<string, string>> {
     const result = new Map<string, string>()
     const candidates = refs.filter((ref: SyncShardRef): boolean => {
@@ -2204,6 +2219,7 @@ export class DeviceSyncWebDav {
     }
   }
 
+  /** @throws 远端提交或旧归档读取失败时向同步流程传播。 */
   async readCommit(name: string, guard: SyncRequestGuard, required: boolean = false): Promise<SyncRemoteManifest | undefined> {
     if (name.startsWith(V4_PREFIX) && WRITER_PUBLICATION.test(name.substring(V4_PREFIX.length))) {
       const response = await this.requestAt('GET', this.writerRootV4 + name.substring(V4_PREFIX.length), guard)
@@ -2251,6 +2267,7 @@ export class DeviceSyncWebDav {
   private writerRootChecked: boolean = false
   private writerObjectsChecked: boolean = false
 
+  /** @throws 写入者目录准备失败时向同步流程传播。 */
   private async ensureWriterRoot(guard: SyncRequestGuard): Promise<void> {
     if (this.writerRootChecked) return
     await this.ensureCollection(this.writerRootV4, guard)
@@ -2258,6 +2275,7 @@ export class DeviceSyncWebDav {
     this.writerRootChecked = true
   }
 
+  /** @throws 写入者对象目录准备失败时向同步流程传播。 */
   private async ensureWriterObjects(guard: SyncRequestGuard): Promise<void> {
     await this.ensureWriterRoot(guard)
     if (this.writerObjectsChecked) return
@@ -2265,6 +2283,7 @@ export class DeviceSyncWebDav {
     this.writerObjectsChecked = true
   }
 
+  /** @throws 发布目录准备或写入失败时向同步流程传播。 */
   private async writePublication(path: string, body: string, manifest: SyncManifest, guard: SyncRequestGuard,
     selected: string[], beforeSend: () => void | Promise<void> = (): void => {}): Promise<void> {
     await this.ensureWriterObjects(guard)
