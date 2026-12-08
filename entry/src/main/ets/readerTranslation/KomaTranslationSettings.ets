@@ -133,6 +133,7 @@ export class KomaTranslationSettings {
     return task
   }
 
+  /** @throws 配置凭据解码失败时向读取或提交过程传播。 */
   private static text(bytes: Uint8Array): string {
     const exact = new Uint8Array(bytes.byteLength)
     exact.set(bytes)
