@@ -228,6 +228,7 @@ function queryString(params?: MyAnimeListQueryParams): string {
 }
 
 export class HarmonyMyAnimeListTrackerHttpAdapter implements MyAnimeListTrackerHttpAdapter {
+  /** @throws 网络请求失败时向追踪客户端传播，由其转换为请求结果。 */
   async request(request: MyAnimeListTrackerHttpRequest): Promise<MyAnimeListTrackerHttpResponse> {
     const httpRequest = http.createHttp()
     try {

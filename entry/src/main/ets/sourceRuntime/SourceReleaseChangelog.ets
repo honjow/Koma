@@ -102,6 +102,7 @@ async function downloadSourceReleaseNotes(url: string, sha256: string): Promise<
   }
 }
 
+/** @throws 更新日志地址、下载或校验失败时向更新日志界面传播。 */
 export async function loadSourceReleaseNotes(indexUrl: string, sourceId: string, ref: SourceIndexChangelog,
   targetVersion: string): Promise<SourceReleaseNote[]> {
   if (!hasSourceReleaseNotes(ref, targetVersion)) return []
@@ -118,6 +119,7 @@ export async function loadSourceReleaseNotes(indexUrl: string, sourceId: string,
   return selectSourceReleaseNotes(await pending, sourceId, targetVersion)
 }
 
+/** @throws 更新日志下载或校验失败时向调用方传播，并移除待处理请求。 */
 async function fetchSourceChangelogDocument(key: string, url: string, sha256: string): Promise<Record<string, Object>> {
   try {
     const document = await downloadSourceReleaseNotes(url, sha256)
