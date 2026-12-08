@@ -393,6 +393,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 文件检查或身份校验失败时向缓存读取或保存流程传播。 */
   private validateArtifactStat(page: ComicRenderedPage): void {
     ComicVisualTranslationContract.validateRenderedPage(page.identity, page)
     if (!this.isSafeArtifactPath(page.localFilePath) || !fileIo.accessSync(page.localFilePath)) {

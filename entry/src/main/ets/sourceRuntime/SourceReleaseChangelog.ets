@@ -76,6 +76,7 @@ export function cachedSourceReleaseNotes(indexUrl: string, sourceId: string, ref
   return document === undefined ? undefined : selectSourceReleaseNotes(document, sourceId, targetVersion)
 }
 
+/** @throws 下载、校验或释放请求失败时向更新日志流程传播，不缓存失败结果。 */
 async function downloadSourceReleaseNotes(url: string, sha256: string): Promise<Record<string, Object>> {
   const request = http.createHttp()
   try {
