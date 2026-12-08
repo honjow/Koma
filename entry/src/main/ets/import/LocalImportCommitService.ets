@@ -36,6 +36,7 @@ function localPagePath(uri: string): string {
   return decodeURIComponent(uri.substring('file://'.length))
 }
 
+/** @throws 页面读取或摘要失败时向比较流程传播，由调用方区分新旧内容的失败。 */
 export async function localImportImageHash(uri: string): Promise<string> {
   const zip = parseComicZipPage(uri)
   // CoreFileKit returns uppercase hex, while CryptoArchitectureKit supplies raw bytes.

@@ -12,6 +12,7 @@ export interface ReadingSyncDatabaseInput {
   reading: ReaderSessionDocumentSnapshot
 }
 
+/** @throws 数据库打开、读取或关闭失败时向同步流程传播，不返回不完整快照。 */
 @Concurrent
 export async function readReadingSyncDatabaseInput(context: common.UIAbilityContext): Promise<ReadingSyncDatabaseInput> {
   const store = await openUserDataSnapshotDatabase(context)
@@ -27,6 +28,7 @@ export interface ShelfSyncDatabaseInput {
   revision: string
 }
 
+/** @throws 数据库打开、读取或关闭失败时向同步流程传播，不返回不完整快照。 */
 @Concurrent
 export async function readShelfSyncDatabaseInput(context: common.UIAbilityContext): Promise<ShelfSyncDatabaseInput> {
   const store = await openUserDataSnapshotDatabase(context)
@@ -36,7 +38,8 @@ export async function readShelfSyncDatabaseInput(context: common.UIAbilityContex
   } finally { await store.close() }
 }
 
-/** Deletion recovery needs the exact content of the deleted works. */
+/** Deletion recovery needs the exact content of the deleted works.
+ * @throws 读取、缺失作品或数据库关闭失败时向恢复流程传播。 */
 @Concurrent
 export async function readShelfWorksForRecovery(context: common.UIAbilityContext, comicIds: string[]): Promise<PersistedComic[]> {
   const store = await openUserDataSnapshotDatabase(context)

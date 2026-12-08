@@ -95,7 +95,8 @@ export async function visitBackupGzip(size: number, read: (offset: number, lengt
 }
 
 /** When writing an existing backup format, retain only actual compressed
- * chunks. Do not allocate compressBound for the complete uncompressed JSON. */
+ * chunks. Do not allocate compressBound for the complete uncompressed JSON.
+ * @throws 内容无效、压缩或结束流失败时向备份导出流程传播。 */
 export async function compressBackupGzip(text: string | BackupJsonStringChunks): Promise<ArrayBuffer> {
   if (text.length === 0) throw new Error('backup_invalid_content_size')
   const zip = zlib.createZipSync()
