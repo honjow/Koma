@@ -2059,9 +2059,20 @@ async function readOfflineDownloadSourceBytes(source: ReaderPageRenderSource, co
     if (source.requiredImageDecode !== undefined) return readSourceImageBytes(path)
     const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
     try {
-      const stat = fs.statSync(path)
+      const stat = fs.statSync(file.fd)
       const buffer = new ArrayBuffer(stat.size)
-      fs.readSync(file.fd, buffer)
+      let read = fs.readSync(file.fd, buffer)
+      // Regular files may return a partial read. Continue without copying the common full-read path.
+      if (read < 0 || read > stat.size || (read === 0 && stat.size > 0)) {
+        throw new Error('offline_source_image_read_incomplete')
+      }
+      while (read < stat.size) {
+        const chunk = new ArrayBuffer(Math.min(128 * 1024, stat.size - read))
+        const count = fs.readSync(file.fd, chunk)
+        if (count <= 0 || count > chunk.byteLength) throw new Error('offline_source_image_read_incomplete')
+        new Uint8Array(buffer, read, count).set(new Uint8Array(chunk, 0, count))
+        read += count
+      }
       return buffer
     } finally {
       fs.closeSync(file)

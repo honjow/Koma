@@ -13,6 +13,33 @@ function load(relative, imports = {}, globals = {}) {
     imports[name] ?? (name === './SourceLocale' ? load('sourceRuntime/SourceLocale.ets') : {}), ...Object.values(globals))
   return exports
 }
+
+test('offline local image reads finish partial reads and reject premature EOF', async () => {
+  let mode = 'truncated', position = 0, closed = 0, statTarget
+  const io = { OpenMode: { READ_ONLY: 0 }, openSync: () => { position = 0; return { fd: 7 } },
+    statSync: target => { statTarget = target; return { size: 4 } },
+    readSync: (_fd, buffer) => {
+      if (mode === 'truncated' && position >= 2) return 0
+      const count = Math.min(mode === 'complete' ? 4 : 2, 4 - position, buffer.byteLength)
+      new Uint8Array(buffer).set([1, 2, 3, 4].slice(position, position + count)); position += count
+      return count
+    },
+    closeSync: () => { closed++ } }
+  const adapter = functions('model/ReaderPageSourceAdapter.ets', ['readOfflineDownloadSourceBytes'], {
+    fs: io, ReaderPageRenderKind: { LOCAL_FILE_IMAGE: 'local', SOURCE_TEXT_REQUEST: 'text', REMOTE_URL_IMAGE: 'remote' },
+    parseComicZipPage: () => undefined,
+  })
+  const source = { kind: 'local', uri: '/image', imageUri: '/image' }
+  await assert.rejects(adapter.readOfflineDownloadSourceBytes(source), /offline_source_image_read_incomplete/)
+  assert.equal(closed, 1)
+  mode = 'fragmented'
+  assert.deepEqual([...new Uint8Array(await adapter.readOfflineDownloadSourceBytes(source))], [1, 2, 3, 4])
+  assert.equal(statTarget, 7, 'the size must belong to the same opened file')
+  assert.equal(closed, 2)
+  mode = 'complete'
+  assert.deepEqual([...new Uint8Array(await adapter.readOfflineDownloadSourceBytes(source))], [1, 2, 3, 4])
+  assert.equal(closed, 3)
+})
 function functions(relative, names, globals) {
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   const tree = ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true)
