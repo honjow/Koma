@@ -106,6 +106,7 @@ export class SourceRequiredImageDecodeService {
     } finally { release() }
   }
 
+  /** @throws 必需图片还原失败时向阅读加载流程传播，不显示未经还原的图片。 */
   static prepare(path: string, rawHint: SourceRequiredImageDecode, store: RemoteImageCacheStore,
     identity: string): Promise<string> {
     const hint = sourceRequiredImageDecode(rawHint)

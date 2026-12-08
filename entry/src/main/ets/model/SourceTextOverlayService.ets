@@ -66,6 +66,7 @@ async function overlayBytes(path: string, spec: SourceTextOverlay, expectedHash:
 export class SourceTextOverlayService {
   private static inFlight: Map<string, Promise<string>> = new Map()
 
+  /** @throws 必需文字合成失败时向阅读加载流程传播，不回退到缺字原图。 */
   static prepare(path: string, spec: SourceTextOverlay, store: RemoteImageCacheStore,
     identity: string): Promise<string> {
     const requestKey = JSON.stringify([path, spec, identity])

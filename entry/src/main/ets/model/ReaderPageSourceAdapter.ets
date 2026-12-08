@@ -1812,6 +1812,7 @@ function retainRequiredDecode(source: ReaderPageRenderSource, hint: SourceRequir
   source.requiredImageDecode = next
 }
 
+/** @throws 必需图片处理或缓存失败时向页面加载流程传播。 */
 async function prepareSourcePagePresentation(source: ReaderPageRenderSource, originalPath: string,
   context?: common.UIAbilityContext, presentation?: ReaderBannerPresentation, forceReload: boolean = false,
   checkDemand?: () => void): Promise<string> {
@@ -1871,6 +1872,7 @@ async function prepareSourcePagePresentation(source: ReaderPageRenderSource, ori
   return prepared
 }
 
+/** @throws 页面获取、必需处理或缓存失败时向阅读或导出流程传播。 */
 export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSource, context?: common.UIAbilityContext,
   forceReload: boolean = false, presentation?: ReaderBannerPresentation,
   onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress,
