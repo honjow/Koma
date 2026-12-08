@@ -623,7 +623,9 @@ test('reader translation rechecks membership on tap and confirmation, and retire
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
     ['handleHostAction', 'admitTranslationAction', 'translationMembershipChanged',
       'refreshTranslationPresentation', 'translationActions'], {
-      AppStrings: { get: key => key }, komaToastOptions: options => options, komaDialogMaterial: () => undefined,
+      AppStrings: { get: key => key }, komaToastOptions: options => options,
+      komaShowToast: (context, options) => context.getPromptAction().showToast(options),
+      komaDialogMaterial: () => undefined,
       $r: key => key,
       ReaderHostAction: class {
         constructor(id, label, _enabled, _checked, _busy, _menuGroup, badge) {
@@ -635,7 +637,8 @@ test('reader translation rechecks membership on tap and confirmation, and retire
   const page = new Page(), toasts = []
   let allowed = false, confirmation
   Object.assign(page, {
-    membership: { hasProAccess: () => allowed },
+    // A Pro account has badge hiding enabled; locked features still show VIP.
+    membership: { hasProAccess: () => allowed, shouldShowVipBadges: () => !allowed },
     request: { preferencesReadWrite: true }, translationActionsAvailable: true,
     getUIContext: () => ({
       getPromptAction: () => ({ showToast: ({ message }) => toasts.push(message) }),
