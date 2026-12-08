@@ -462,7 +462,8 @@ export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: stri
 }
 
 /** Apply the worker's discoveries to the latest index, without replacing
- * mappings that a download or conversion wrote while the worker was reading. */
+ * mappings that a download or conversion wrote while the worker was reading.
+ * @throws 索引读取或写入失败时向队列恢复流程传播。 */
 export function rememberScannedDownloadDirectories(rootDir: string, indexDir: string,
   scanned: DownloadDirectoryIndexFile): void {
   const current = loadDownloadDirectoryIndex(indexDir) ?? emptyDownloadDirectoryIndex()
