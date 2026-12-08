@@ -79,6 +79,7 @@ export class SourceBodyHost {
     SourceBodyHost.write(scope, id, entry.length, bytes)
   }
 
+  /** @throws 数据引用、范围或文件写入失败时向书源调用或请求流程传播。 */
   static write(scope: SourcePrivateSessionScope, id: string, offset: number, bytes: ArrayBuffer): void {
     const entry = SourceBodyHost.owned(scope, id)
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > entry.length) throw new Error('invalid_body_range')
@@ -109,6 +110,7 @@ export class SourceBodyHost {
     return SourceBodyHost.readEntry(entry, offset, Math.min(length, entry.length - offset))
   }
 
+  /** @throws 读取或关闭失败时向书源调用或请求流程传播，不返回不完整数据。 */
   private static readEntry(entry: BodyEntry, offset: number, length: number): ArrayBuffer {
     const result = new ArrayBuffer(length)
     if (length === 0) return result

@@ -33,7 +33,8 @@ async function exists(path: string): Promise<boolean> {
   try { return await fs.access(path) } catch (_error) { return false }
 }
 
-/** A download's cover is work metadata. Clearing disposable image caches leaves it intact. */
+/** A download's cover is work metadata. Clearing disposable image caches leaves it intact.
+ * @throws 读取、复制或释放资源失败时交给封面流程记录并回退。 */
 async function saveCoverFile(workDir: string, localImage: string): Promise<string> {
   const metadata = workDir + '/' + DOWNLOAD_METADATA_DIR_NAME
   const target = metadata + '/cover'

@@ -1871,6 +1871,7 @@ export class OfflineDownloadQueueStore {
     })
   }
 
+  /** @throws 队列存储失败时向调用方传播，不发布未保存的队列变更。 */
   private persistDocument(document: OfflineDownloadQueueDocument): void {
     const storage = this.database()
     if (storage !== undefined) {
