@@ -1663,6 +1663,7 @@ export function localLibraryFolderComicsForRoot(libraryStore: LibraryStore, root
   return comics
 }
 
+/** @throws 分类链接查询失败时向本地文件夹导入流程传播。 */
 export function linkedLocalFolderCategory(library: LibraryStore, persistence: LibraryStorePersistenceService,
   rootUri: string): CustomLibraryCategory | undefined {
   const key = rootUri.replace(/\/+$/, '')
@@ -1682,6 +1683,7 @@ export function suggestLocalFolderCategoryName(library: LibraryStore, folderName
   return candidate
 }
 
+/** @throws 分类链接查询失败时向导入或重扫流程传播。 */
 function prepareFolderCategoryWrite(library: LibraryStore, persistence: LibraryStorePersistenceService,
   rootUri: string, newCategoryName: string | undefined, now: number): LocalFolderCategoryWrite | undefined {
   const linked = linkedLocalFolderCategory(library, persistence, rootUri)

@@ -3703,6 +3703,7 @@ struct Index {
       onConfirm: (create: boolean): void => { complete(create) }, onCancel: (): void => { complete() } })
   }
 
+  /** @throws 分类查询或导入保存失败时由调用入口反馈。 */
   private async confirmLocalFolderImport(scan: LocalLibraryFolderScanResult, rootUri: string,
     showLoading: boolean = false): Promise<LocalFolderImportPersistResult | undefined> {
     const persistence = this.ensureLibraryPersistenceService()
