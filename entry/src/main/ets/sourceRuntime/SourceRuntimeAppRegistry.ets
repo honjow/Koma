@@ -655,6 +655,7 @@ function manifestWasmPathFromRegistryEntry(entry: SourceRuntimeRegistryEntry): s
   return SOURCE_PACKAGE_WASM_FILE
 }
 
+/** @throws 源包摘要计算失败时向备份或注册表恢复流程传播。 */
 function manifestFromRegistryEntry(entry: SourceRuntimeRegistryEntry): LocalSourcePackageManifest {
   return {
     schemaVersion: 1,
@@ -703,6 +704,7 @@ function manifestFromRegistryEntry(entry: SourceRuntimeRegistryEntry): LocalSour
   }
 }
 
+/** @throws 旧注册表项重建失败时向源包恢复或安装流程传播。 */
 function restoreRuntimeRegistryEntry(entry: SourceRuntimeRegistryEntry | undefined, insertionIndex?: number): void {
   if (entry === undefined) {
     return
@@ -820,6 +822,7 @@ export class PreparedSourcePackageRestore {
     this.stagedPackages = stagedPackages
   }
 
+  /** @throws 注册表恢复失败时向备份恢复流程传播。 */
   async commit(retainReplacedDirectories: boolean = false): Promise<SourcePackageRestoreResult> {
     if (this.consumed) return { ok: false, restoredCount: 0, reasonCode: 'restore_plan_consumed' }
     this.consumed = true
@@ -833,6 +836,7 @@ export class PreparedSourcePackageRestore {
   }
 }
 
+/** @throws 暂存或注册表恢复失败时向调用方传播。 */
 export async function restoreSourcePackagesFromBackup(
   context: common.UIAbilityContext,
   packages: SourcePackageBackupEntry[],
@@ -931,6 +935,7 @@ export async function prepareSourcePackagesFromBackup(
   return { ok: true, plan: new PreparedSourcePackageRestore(context, stagedPackages) }
 }
 
+/** @throws 提交失败后旧注册表恢复异常时向备份恢复流程传播。 */
 async function commitStagedSourcePackages(
   context: common.UIAbilityContext,
   stagedPackages: StagedSourcePackageBackup[],
