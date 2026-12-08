@@ -327,6 +327,7 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
     )
   }
 
+  /** @throws 渲染请求、图片校验或保存失败时向译图流程传播，不返回无效结果。 */
   async render(request: ComicRegionRenderRequest): Promise<ComicRenderedPage> {
     ComicVisualTranslationContract.validateStagedRenderRequest(request)
     if (request.identity.renderBackendId !== this.backendId() ||
