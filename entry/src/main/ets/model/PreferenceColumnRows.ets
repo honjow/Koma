@@ -479,6 +479,7 @@ export class PreferenceColumnRows {
     writeUserRecords(this.store, (): void => this.replaceInTransaction(values))
   }
 
+  /** @throws 偏好批量更新失败时向事务调用方传播。 */
   putEntries(entries: UserRecordValues, deletedKeys: string[] = []): void {
     writeUserRecords(this.store, (): void => {
       if (entries.size > 0) this.ensureCollection()

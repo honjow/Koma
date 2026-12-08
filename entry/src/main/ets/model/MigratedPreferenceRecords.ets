@@ -158,6 +158,7 @@ export class MigratedPreferenceRecords {
     (await this.prepare(context)).replace(this.codec.decode(value))
   }
 
+  /** @throws 偏好准备或事务更新失败时向调用方传播。 */
   async updateEntries(context: common.Context, entries: UserRecordValues, deletedKeys: string[] = []): Promise<void> {
     const records = await this.prepare(context)
     records.putEntries(entries, deletedKeys)
