@@ -222,6 +222,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
     return scope
   }
 
+  /** @throws 输入校验、请求、图像保存或上下文写入失败时向译图流程传播。 */
   async render(request: ComicWholePageRenderRequest): Promise<ComicRenderedPage> {
     ComicVisualTranslationContract.validateWholePageRenderRequest(request)
     if (!ToriiFontCatalog.supports(

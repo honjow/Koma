@@ -271,12 +271,14 @@ export class SearchHistoryStore {
     return rows
   }
 
+  /** @throws 搜索历史打开或读取失败时向查询或同步流程传播。 */
   private async listEntries(): Promise<SearchHistoryEntry[]> {
     await this.historyStore()
     const rows = await this.readRows()
     return normalizeSearchHistoryEntries(rows.map((row: StoredSearchHistoryEntry): SearchHistoryEntry => row.value))
   }
 
+  /** @throws 搜索历史事务失败时向调用方传播，不发布未提交的变更。 */
   private writeHistory(store: relationalStore.RdbStore, previous: StoredSearchHistoryEntry[],
     entries: SearchHistoryEntry[], migrating: boolean = false): void {
     const remaining = new Map<string, StoredSearchHistoryEntry>()

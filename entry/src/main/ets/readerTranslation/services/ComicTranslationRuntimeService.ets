@@ -127,6 +127,7 @@ export class ComicTranslationRuntimeService {
     if (!appMembership.hasProAccess()) throw new Error('membership_pro_required')
   }
 
+  /** @throws 权益、输入、配置或译图处理失败时向调用方传播。 */
   static async runReaderPage(
     context: common.UIAbilityContext,
     input: ComicTranslationReaderPageInput,
@@ -257,6 +258,7 @@ export class ComicTranslationRuntimeService {
     return result
   }
 
+  /** @throws 翻译配置、上下文读取或整页处理失败时向阅读翻译流程传播。 */
   private static async runToriiWholePage(
     context: common.UIAbilityContext,
     input: ComicTranslationReaderPageInput,

@@ -73,6 +73,7 @@ export class ToriiWholePageContextStore {
     this.context = context
   }
 
+  /** @throws 上下文目录读取失败时向译图流程传播。 */
   async loadPrevious(scope: ToriiWholePageContextScope): Promise<string> {
     scope.assertValid()
     const chainKey: string = scope.chainKey()
@@ -88,6 +89,7 @@ export class ToriiWholePageContextStore {
     return previous?.context ?? ''
   }
 
+  /** @throws 上下文校验、目录准备或写入失败时向译图流程传播。 */
   async save(scope: ToriiWholePageContextScope, providerContext: string): Promise<void> {
     scope.assertValid()
     const normalized: string = providerContext.trim()
@@ -213,6 +215,7 @@ export class ToriiWholePageContextStore {
     return record
   }
 
+  /** @throws 上下文记录枚举失败时向保存流程传播。 */
   private prune(protectedPath: string): void {
     const records: ToriiWholePageContextRecord[] = this.records()
     if (records.length <= MAX_TORII_CONTEXT_RECORDS) {
@@ -240,6 +243,7 @@ export class ToriiWholePageContextStore {
     return `${this.context.cacheDir}/${TORII_CONTEXT_CACHE_DIR}`
   }
 
+  /** @throws 上下文身份摘要失败时向缓存调用方传播。 */
   private static recordHash(scope: ToriiWholePageContextScope): string {
     return ToriiWholePageContextStore.sha256Text(
       JSON.stringify([scope.chainKey(), `${scope.pageIndex}`]),
