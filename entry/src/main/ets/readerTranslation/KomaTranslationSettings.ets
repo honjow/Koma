@@ -189,6 +189,7 @@ export class KomaTranslationSettings {
     return value
   }
 
+  /** @throws 凭据分段读取或完整性校验失败时向设置与备份流程传播。 */
   private static async read(): Promise<KomaTranslationSettingsSnapshot> {
     const root = await KomaTranslationSettings.readAsset()
     if (root === null) return new KomaTranslationSettingsSnapshot()
@@ -212,6 +213,7 @@ export class KomaTranslationSettings {
     return value
   }
 
+  /** @throws 安全配置分段写入失败时交由提交方清理并报告。 */
   private static async writeAsset(alias: string, bytes: Uint8Array): Promise<void> {
     if (bytes.byteLength === 0 || bytes.byteLength > 1024) throw new Error('reader_translation_configuration_invalid')
     const attrs = KomaTranslationSettings.identity(alias)
@@ -293,6 +295,7 @@ export class KomaTranslationSettings {
     return task
   }
 
+  /** @throws 配置校验、随机标识、摘要或安全存储写入失败时向调用方传播。 */
   private static async commit(value: KomaTranslationSettingsSnapshot, advanceRevision: boolean): Promise<void> {
     KomaTranslationSettings.validate(value)
     const root = await KomaTranslationSettings.readAsset()
