@@ -120,6 +120,7 @@ function registryKey(sourceId: string, occurrence: number): string {
   return JSON.stringify([sourceId, occurrence])
 }
 
+/** @throws 注册表或关联记录读取失败时向数据库读取方传播。 */
 export function readSourceRegistryRows(store: LocalDataReader): SourceRuntimeRegistryPersistedEntry[] {
   const entries = registry.read(store)
   const byId = new Map<string, SourceRuntimeRegistryPersistedEntry>()
@@ -143,6 +144,7 @@ export function readSourceRegistryRows(store: LocalDataReader): SourceRuntimeReg
   return entries.map((row: RegistryRow): SourceRuntimeRegistryPersistedEntry => row.entry)
 }
 
+/** @throws 注册表无效或写入失败时向迁移或恢复事务传播。 */
 export function replaceSourceRegistryRows(store: relationalStore.RdbStore, entries: SourceRuntimeRegistryPersistedEntry[]): void {
   const occurrences = new Map<string, number>()
   const related: RegistryAttribute[] = []

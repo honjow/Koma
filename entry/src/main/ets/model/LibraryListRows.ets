@@ -98,6 +98,7 @@ export function smartFilterRows(categories: LibrarySmartCategory[] | undefined):
   return rows
 }
 
+/** @throws 智能分类或筛选条件读取失败时向书架读取或同步流程传播。 */
 export function readSmartCategories(store: LocalDataReader, incompleteIds?: string[]): LibrarySmartCategory[] {
   const categories = shelfSmartCategories.read(store).map((row: OrderedShelfRow<LibrarySmartCategory>): LibrarySmartCategory => row.entry)
   const byId = new Map<string, LibrarySmartCategory>()
@@ -153,6 +154,7 @@ export function shelfMoveCategoryRows(moves: SyncLocalShelfMove[] | undefined): 
   return rows
 }
 
+/** @throws 书架移动记录及其分类读取失败时向书架读取或同步流程传播。 */
 export function readShelfMoves(store: LocalDataReader): SyncLocalShelfMove[] {
   const moves = shelfMoves.read(store).map((row: OrderedShelfRow<SyncLocalShelfMove>): SyncLocalShelfMove => row.entry)
   const byKey = new Map<string, SyncLocalShelfMove>()
