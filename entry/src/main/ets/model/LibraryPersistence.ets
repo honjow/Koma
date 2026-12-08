@@ -84,7 +84,8 @@ export const LIBRARY_STORE_PERSISTENCE_FILE_NAME = 'library-store.v1.json'
 
 const liveLibraryStorage = new Map<string, LibraryRdbStorage>()
 
-/** Open existing RDB before recovery. Import legacy data only after old journals have been recovered. */
+/** Open existing RDB before recovery. Import legacy data only after old journals have been recovered.
+ * @throws 数据库打开、迁移标记读取或迁移失败时向启动或后台流程传播。 */
 export async function prepareLiveLibraryStorage(context: common.Context, migrate: boolean): Promise<void> {
   const prepared = liveLibraryStorage.get(context.filesDir)
   if (prepared !== undefined && !migrate) return

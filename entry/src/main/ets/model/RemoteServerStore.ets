@@ -902,6 +902,7 @@ export class RemoteServerStore {
     } as KomgaHeaders
   }
 
+  /** @throws 认证信息无效或原凭据读取失败时向服务器保存流程传播。 */
   private async createCredential(draft: KomgaServerDraft, baseUrl: string): Promise<KomgaResolvedCredential | undefined> {
     if (draft.authKind === KomgaAuthKind.NONE) {
       return undefined
@@ -944,6 +945,7 @@ export class RemoteServerStore {
     }
   }
 
+  /** @throws 认证信息无效或原凭据读取失败时向服务器保存流程传播。 */
   private async createWebDavCredential(draft: WebDavServerDraft, baseUrl: string): Promise<WebDavResolvedCredential | undefined> {
     const username = draft.username === undefined ? '' : draft.username.trim()
     const password = draft.password === undefined ? '' : draft.password
@@ -965,6 +967,7 @@ export class RemoteServerStore {
     }
   }
 
+  /** @throws 认证信息无效或原凭据读取失败时向服务器保存流程传播。 */
   private async createOpdsCredential(draft: OpdsServerDraft, rootUrl: string): Promise<OpdsResolvedCredential | undefined> {
     const username = draft.username === undefined ? '' : draft.username.trim()
     const password = draft.password === undefined ? '' : draft.password
@@ -986,6 +989,7 @@ export class RemoteServerStore {
     }
   }
 
+  /** @throws 已保存配置或凭据读取失败、目标不匹配时向服务器保存流程传播。 */
   private async preservedBasicToken(kind: RemoteServerCredentialKind, normalizedUrl: string): Promise<string | undefined> {
     let savedUrl: string = ''
     let token: string | undefined = undefined

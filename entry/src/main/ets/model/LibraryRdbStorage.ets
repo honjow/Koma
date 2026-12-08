@@ -361,10 +361,12 @@ export class LibraryRdbStorage {
     return this.writeRevision
   }
 
+  /** @throws 书架迁移标记读取失败时向初始化或恢复流程传播。 */
   migrated(reader: LocalDataReader = this.store): boolean {
     return hasUserDataMigration(reader, MIGRATION)
   }
 
+  /** @throws 旧数据库迁移标记读取失败时向初始化流程传播。 */
   usesPreviousDatabase(): boolean {
     return hasUserDataMigration(this.store, OLD_MIGRATION)
   }
