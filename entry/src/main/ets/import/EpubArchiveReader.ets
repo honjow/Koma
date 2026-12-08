@@ -17,6 +17,7 @@ export interface EpubCover {
   bytes: ArrayBuffer
 }
 
+/** @throws EPUB 阅读顺序读取失败时向工作任务调用方传播。 */
 @Concurrent
 function parseEpubOnWorker(root: string): string[] { return readEpubImages(root) }
 

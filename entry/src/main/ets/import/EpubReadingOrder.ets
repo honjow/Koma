@@ -148,6 +148,7 @@ export function epubIsPageDocument(resource: EpubResource): boolean {
 /** OPF spine -> XHTML document order -> img / SVG image references.
  * Non-linear documents are auxiliary links, not sequential reading pages; preserve
  * intentional repeated image references in the remaining linear documents.
+ * @throws EPUB 目录或页面读取失败时向导入或阅读入口传播。
  */
 export function readEpubImages(root: string): string[] {
   const publication = readEpubPackage(root, true)
