@@ -602,11 +602,14 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-09T00:45:00+08:00",
-      "status": "201 原包和修复包已完成重复切页实测。WebDAV 开销下降，但持续发热仍开放",
-      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。 199 在原同步配置下用相同手势冷开书架、往返历史和打开阅读统计。四次探测看见同一远端版本，却因 57 条已暂缓的阅读冲突每次编码 6,804 条本地阅读记录。保留这些冲突，全量计算 4 次降为 0。原包有耗时日志的四轮为 2.905–3.585 秒，修复包有耗时日志的三轮为 0.250–0.287 秒。显式同步、新编辑、远端更新或失败后重新走对账。旧书源健康抽查只在确实使用筛选的列表试探未声明的筛选能力。 201 原包和 9147083d 各进行 64 次惯性滚动并四次打开阅读统计，活跃阶段 206.1/207.8 秒。Koma 平均 0.593→0.284 个逻辑核，系统合成 0.488→0.499 核。仅目录查询的 WebDAV 探测由 3.415–3.487 秒降至 0.299–0.433 秒。 201 补做四次切页轻量追踪，四次均保留同一批 31 条暂缓阅读冲突，无阅读全量快照。",
-      "remaining": "201 原包前面板 32.016→最高 38.449°C，修复包 34.703→最高 38.798°C。测试未使用重型帧追踪，起温不同，不能用两组峰值判断同条件降温幅度。两组停手约 22 秒，Koma 分别 0.025/0.018 核，调试守护进程 hdcd 约 1 核。此前 201 另一轮原包前面板曾达约 42.2°C，双同步长读后壳曾超过 45°C。新版连续阅读的高温问题仍待按阅读路径验证。 新包停手对照中，断开并核对本机到 201 的调试连接消失约 28 秒，hdcd 仍约 1 核，Koma 约 0.006 核；这一段只能确认进程占用，不能据此把普通使用的温升归给单一来源。",
+      "updatedAt": "2026-12-09T01:22:35+08:00",
+      "status": "201 修复包排除 hdcd 异常占核后连读约 22 分钟，温度采样未到 40°C",
+      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。 199 在原同步配置下用相同手势冷开书架、往返历史和打开阅读统计。四次探测看见同一远端版本，却因 57 条已暂缓的阅读冲突每次编码 6,804 条本地阅读记录。保留这些冲突，全量计算 4 次降为 0。原包有耗时日志的四轮为 2.905–3.585 秒，修复包有耗时日志的三轮为 0.250–0.287 秒。显式同步、新编辑、远端更新或失败后重新走对账。旧书源健康抽查只在确实使用筛选的列表试探未声明的筛选能力。 201 原包和 9147083d 各进行 64 次惯性滚动并四次打开阅读统计，活跃阶段 206.1/207.8 秒。Koma 平均 0.593→0.284 个逻辑核，系统合成 0.488→0.499 核。仅目录查询的 WebDAV 探测由 3.415–3.487 秒降至 0.299–0.433 秒。 201 补做四次切页轻量追踪，四次均保留同一批 31 条暂缓阅读冲突，无阅读全量快照。 201 同无线端口重启设备端调试守护进程后，保留既有同步和图像设置，从《遇强则强》第 3 话第 1 页读到第 105/258 页，历时 21 分 54 秒，80 次惯性滑动，未充电。前面板从 38.015°C 到 37.513°C，最高 38.462°C。后壳最高 38.083°C，系统温度传感器最高 38.722°C。Koma 平均 0.5465 核，hdcd 平均 0.0026 核。",
+      "remaining": "201 原包前面板 32.016→最高 38.449°C，修复包 34.703→最高 38.798°C。测试未使用重型帧追踪，起温不同，不能用两组峰值判断同条件降温幅度。两组停手约 22 秒，Koma 分别 0.025/0.018 核，调试守护进程 hdcd 约 1 核。此前 201 另一轮原包前面板曾达约 42.2°C，双同步长读后壳曾超过 45°C。新包停手对照中，断开并核对本机到 201 的调试连接消失约 28 秒，hdcd 仍约 1 核，Koma 约 0.006 核；设备调度追踪显示 hdcd 主线程在 7.130 秒内运行 7.073 秒，TCP 心跳由另一线程处理。断开传输会话后异常占用持续，同端口重启守护进程后降至约 0.002 核。系统权限内未采到守护进程内部调用栈，进入异常状态的触发点仍未确认。单次长读结果仅覆盖 201 的这部作品和当前配置，先前不同工况的高温反馈仍开放。",
       "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-hdcd-awake/hdcd-scheduling.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-hdcd-restart/thermal-live.jsonl",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-201-20min/reader-thermal-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/thermal-201-link-and-sync/thermal-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/thermal-201-base-2/thermal-result.json",
         ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/thermal-201-candidate/thermal-result.json",
@@ -17041,6 +17044,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-448-device201-reader-thermal-with-hdcd-restart-20261209",
+      "at": "2026-12-09T01:22:35+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "201 重启占核的 hdcd 后连续阅读约 22 分钟",
+      "detail": "在原无线端口重启守护进程，亮屏静置时由约 1 核降到 0.002 核。维持 9147083d 实测包和已有同步、图像设置，从《遇强则强》第 3 话第 1 页惯性读至第 105/258 页。未充电，前面板/后壳峰值为 38.462/38.083°C，hdcd 全程平均 0.0026 核。早期高温的其他工况留在原问题记录。退出正文后在同作详情核对续读回到第 3 话第 1/258 页，设备已恢复书架、10 秒超时及休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-hdcd-awake/hdcd-scheduling.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-hdcd-restart/thermal-live.jsonl",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-201-20min/reader-thermal-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-201-current-window/current-window.json",
+        ".hvigor/outputs/library-history-heat-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/shelf-history-stats/reader-201-final-handback/run-metadata.json"
+      ]
+    },
     {
       "id": "koma-448-device201-thermal-regression-20261209",
       "at": "2026-12-09T00:45:00+08:00",
