@@ -50,6 +50,7 @@ export function saveDownloadManifestAsync(store: OfflineDownloadStore,
   })
 }
 
+/** @throws 下载清单检查任务失败时向调用方传播。 */
 export async function validateDownloadManifestAsync(store: OfflineDownloadStore, comicId: ComicId,
   chapterId: string, options: OfflineDownloadValidationOptions = {},
   writtenChapterDir: string = ''): Promise<OfflineDownloadManifestValidation> {
@@ -57,7 +58,8 @@ export async function validateDownloadManifestAsync(store: OfflineDownloadStore,
     comicId, chapterId, options, writtenChapterDir)
 }
 
-/** The caller need not open the index or construct a store on the UI thread. */
+/** The caller need not open the index or construct a store on the UI thread.
+ * @throws 检查任务失败时向调用方传播，不把失败当作缺失章节。 */
 export async function validateStoredDownloadManifestAsync(filesDir: string, runtimeKey: string, comicId: ComicId,
   chapterId: string, options: OfflineDownloadValidationOptions, writtenChapterDir: string = ''):
   Promise<OfflineDownloadManifestValidation> {

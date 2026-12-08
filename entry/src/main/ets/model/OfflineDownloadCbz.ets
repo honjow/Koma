@@ -370,11 +370,13 @@ export async function listLooseDownloadChapters(filesDir: string, runtimeKey: st
   return await taskpool.execute(findLooseDownloadChapters, filesDir, runtimeKey, comicId, chapterIds) as string[]
 }
 
+/** @throws 章节校验或转换失败时向调用方传播。 */
 export async function convertDownloadedChapterToCbz(store: OfflineDownloadStore, comicId: string, chapterId: string):
   Promise<boolean> {
   return migrateDownloadedChapterToFlatCbz(store, comicId, chapterId, true)
 }
 
+/** @throws 章节校验、转换或提交失败时向调用方传播。 */
 export async function migrateDownloadedChapterToFlatCbz(store: OfflineDownloadStore, comicId: string, chapterId: string,
   convertLoose: boolean, canRemoveOriginals: () => boolean = () => true, cacheDir?: string,
   canCommit: () => boolean = () => true): Promise<boolean> {
