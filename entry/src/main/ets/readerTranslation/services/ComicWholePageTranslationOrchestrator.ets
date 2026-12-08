@@ -43,6 +43,7 @@ export class ComicWholePageTranslationOrchestrator {
     this.renderedRepository = renderedRepository
   }
 
+  /** @throws 身份摘要、缓存或整页渲染失败时向译图调用方传播。 */
   async run(
     sourceRequest: ComicWholePageTranslationRequest,
     forceRefresh: boolean = false,

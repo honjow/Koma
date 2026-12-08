@@ -74,6 +74,7 @@ export class ComicVisualTranslationOrchestrator {
     this.renderedRepository = renderedRepository
   }
 
+  /** @throws 身份摘要、缓存或译图任务失败时向调用方传播。 */
   async run(
     sourceRequest: ComicVisualTranslationRequest,
     forceRefresh: boolean = false,
@@ -139,6 +140,7 @@ export class ComicVisualTranslationOrchestrator {
     this.cacheWritesEnabled = false
   }
 
+  /** @throws 分析、翻译或渲染失败时向译图调用方传播。 */
   private async produce(
     request: ComicVisualTranslationRequest,
     previous: ComicPageDocument[],
@@ -343,6 +345,7 @@ export class ComicVisualTranslationOrchestrator {
     return identity
   }
 
+  /** @throws 译图身份或摘要计算失败时向译图流程传播。 */
   private documentIdentity(
     request: ComicVisualTranslationRequest,
     contextFingerprint: string,
@@ -379,6 +382,7 @@ export class ComicVisualTranslationOrchestrator {
     return identity
   }
 
+  /** @throws 缓存身份摘要计算失败时向译图流程传播。 */
   private lookupKey(request: ComicVisualTranslationRequest): string {
     const contextLines: string[] = ComicResponsesProtocol.contextLines(
       request.context,
