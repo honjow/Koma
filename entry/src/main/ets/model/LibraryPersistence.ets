@@ -1207,6 +1207,7 @@ export class LibraryStorePersistenceService {
     if (this.adapter.saveExistingWorks?.(rows, replaceCatalog) !== true) throw new Error('library_scoped_persistence_unavailable')
   }
 
+  /** @throws 章节页持久化失败时向调用方传播，由调用方恢复内存作品。 */
   persistChapterPages(comicId: ComicId, chapter: Chapter, comicPageCount: number, updatedAt: number): boolean {
     const database = this.databaseForEdits()
     if (database === undefined) return false
