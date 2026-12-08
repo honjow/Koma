@@ -83,7 +83,12 @@ export struct LibrarySmartCategorySection {
       const validation = [s('library_category_error_name_empty'), s('library_category_error_name_duplicate'),
         AppStrings.format('library_category_error_name_too_long', LIBRARY_CATEGORY_NAME_MAX_LENGTH)]
       DiagnosticLogger.exception('library', 'smart_category_save_failed', error)
-      this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: validation.includes(message) ? message : s('library_category_save_failed') }))
+      try {
+        this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: validation.includes(message) ? message : s('library_category_save_failed') }))
+      } catch (_toastError) {
+        // Keep the editor's failed-save result even if the system cannot display feedback.
+        DiagnosticLogger.warn('library', 'smart_category_toast_failed', 'reason=unavailable')
+      }
       return false
     }
   }

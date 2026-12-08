@@ -42,6 +42,25 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
+test('smart category save failure keeps its draft even if the error toast fails', () => {
+ const file=path.join(root,'components/LibrarySmartCategorySection.ets')
+ const source=fs.readFileSync(file,'utf8').replace('export struct LibrarySmartCategorySection','export class LibrarySmartCategorySection')
+ const tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true)
+ const owner=tree.statements.find(node=>ts.isClassDeclaration(node)&&node.name?.text==='LibrarySmartCategorySection')
+ const methods=['commit','saveDraft'].map(name=>owner.members.find(node=>node.name?.text===name).getText(tree)).join('\n')
+ const code=ts.transpileModule(`export class Subject { ${methods} }`,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
+ const exports={},prompts=[];let changes=0
+ new Function('exports','replaceSmartCategoriesAndPersistLibraryStore','DiagnosticLogger','s','AppStrings',
+  'LIBRARY_CATEGORY_NAME_MAX_LENGTH','komaToastOptions','util',code)(exports,
+  ()=>{throw Error('disk failed')},{exception(){},warn(){}},key=>key,{format:key=>key},80,value=>value,
+  {generateRandomUUID:()=> 'new-id'})
+ const page=new exports.Subject()
+ Object.assign(page,{libraryStore:{listSmartCategories:()=>[]},persistence:{},editorShown:true,editingId:'',draftName:'Draft',draftFilters:[],
+  onChanged:()=>{changes++},getUIContext:()=>({getPromptAction:()=>({showToast(value){prompts.push(value.message);throw Error('toast unavailable')}})})})
+ assert.doesNotThrow(()=>page.saveDraft())
+ assert.equal(page.editorShown,true);assert.equal(page.draftName,'Draft');assert.equal(changes,0)
+ assert.deepEqual(prompts,['library_category_save_failed'])
+})
 function shelfSubject(names, globals = {}) {
  const file = path.join(root, 'pages/LibraryPage.ets')
  const source = fs.readFileSync(file, 'utf8').replace(/\bstruct LibraryPage\b/, 'class LibraryPage')
