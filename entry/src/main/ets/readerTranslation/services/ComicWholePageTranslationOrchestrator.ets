@@ -213,6 +213,7 @@ export class ComicWholePageTranslationOrchestrator {
       value <= Number.MAX_SAFE_INTEGER
   }
 
+  /** @throws 摘要计算失败时中断译图处理，不生成错误的缓存身份。 */
   private static digest(value: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(value) })

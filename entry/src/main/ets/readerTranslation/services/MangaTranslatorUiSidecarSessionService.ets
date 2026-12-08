@@ -241,6 +241,7 @@ export class MangaTranslatorUiSidecarSessionService {
     return MangaTranslatorUiSidecarSessionService.digest(request.username + '\n' + request.password)
   }
 
+  /** @throws 摘要计算失败时向会话流程传播，不复用未知身份的会话。 */
   private static digest(value: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(value) })

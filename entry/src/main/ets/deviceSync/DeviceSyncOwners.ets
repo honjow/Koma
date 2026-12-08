@@ -324,6 +324,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return readSnapshotFile(this.path(name))
   }
 
+  /** @throws 写入或删除失败时向同步提交或日志恢复流程传播。 */
   private writeOwnerFile(name: string, body?: string): void {
     if (name === LIBRARY_STORE_PERSISTENCE_FILE_NAME) {
       writeLiveLibrarySnapshot(this.context.filesDir, body)
