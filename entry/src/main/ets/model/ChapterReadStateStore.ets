@@ -87,6 +87,7 @@ export class AppFilesChapterReadStatePersistenceAdapter implements ChapterReadSt
     this.filePath = joinChapterReadStatePath(filesDir, fileName)
   }
 
+  /** @throws 旧文件读取失败向迁移流程传播，不能视作没有已读状态。 */
   load(): string | undefined {
     if (!fs.accessSync(this.filePath)) {
       return undefined
@@ -94,6 +95,7 @@ export class AppFilesChapterReadStatePersistenceAdapter implements ChapterReadSt
     return fs.readTextSync(this.filePath, { encoding: 'utf-8' })
   }
 
+  /** @throws 文件打开、写入或关闭失败时向调用方传播。 */
   save(payload: string): void {
     let file: fs.File | undefined = undefined
     try {
