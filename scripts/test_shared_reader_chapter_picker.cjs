@@ -243,22 +243,25 @@ test('a prepared boundary skips the loading toast and announces only the opened 
 })
 
 function pickerPositionFixture() {
-  const frames = [], scrolls = [], adjustments = []
+  const frames = [], scrolls = [], adjustments = [], warnings = []
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
-    ['hasChapterPickerPosition', 'chapterPickerInitialIndex', 'restoreChapterPickerPosition', 'rememberChapterPickerPosition'], {
+    ['hasChapterPickerPosition', 'chapterPickerInitialIndex', 'restoreChapterPickerPosition',
+      'chapterPickerItemRect', 'rememberChapterPickerPosition'], {
       KomaReaderAfterLayout: class { constructor(observe) { this.observe = observe } },
       LengthMetrics: { vp: value => value }, ScrollAlign: { START: 'start' },
+      DiagnosticLogger: { warn: (...args) => warnings.push(args) },
     })
   const page = new Page()
   Object.assign(page, { chapterPickerShown: true, chapterPickerOpening: true, readerClosed: false,
-    currentChapterUnit: '73', chapterChoiceIdentity: 'catalog', chapterPickerSavedUnit: '', chapterPickerSavedCatalog: '',
-    chapterPickerFirstIndex: 0, chapterPickerFirstY: 0, chapterPickerLayoutRevision: 0,
+    currentChapterUnit: '73', chapterPickerSelected: 73, chapterChoiceIdentity: 'catalog',
+    chapterPickerSavedUnit: '', chapterPickerSavedCatalog: '',
+    chapterPickerFirstIndex: 0, chapterPickerFirstY: 0, chapterPickerLayoutRevision: 0, chapterPickerMeasureFailed: false,
     chapterChoices: Array.from({ length: 76 }, (_, index) => ({ key: { unit: String(index) } })),
     getUIContext: () => ({ postFrameCallback: frame => frames.push(frame) }),
     chapterPickerScroller: { scrollToIndex: (...args) => scrolls.push(args), getItemRect: () => ({ y: 8, height: 48 }),
       scrollBy: (...args) => adjustments.push(args) },
   })
-  return { page, frames, scrolls, adjustments, frame() { assert.ok(frames.length); frames.shift().observe() } }
+  return { page, frames, scrolls, adjustments, warnings, frame() { assert.ok(frames.length); frames.shift().observe() } }
 }
 test('first picker layout aligns the actual current chapter without animation and cannot save an interim viewport', () => {
   const f = pickerPositionFixture()
@@ -283,6 +286,23 @@ test('saved manual row and measured Y take priority over the current chapter on 
   assert.equal(f.scrolls[0][3].extraOffset, 7)
   assert.deepEqual(f.adjustments, [[0, 15]])
   assert.equal(f.page.chapterPickerPositionReady, true)
+})
+test('picker measurement failure retains the last position and can recover on a later scroll', () => {
+  const f = pickerPositionFixture()
+  Object.assign(f.page, { chapterPickerSavedUnit: '73', chapterPickerSavedCatalog: 'catalog',
+    chapterPickerFirstIndex: 40, chapterPickerFirstY: -7, chapterPickerOpening: false })
+  f.page.chapterPickerScroller.getItemRect = () => { throw new Error('layout unavailable') }
+  f.page.restoreChapterPickerPosition(); f.frame(); f.frame()
+  assert.equal(f.page.chapterPickerPositionReady, true)
+  assert.equal(f.page.chapterPickerFirstIndex, 40)
+  assert.equal(f.page.chapterPickerFirstY, -7)
+  assert.equal(f.adjustments.length, 0)
+  f.page.rememberChapterPickerPosition(41)
+  assert.equal(f.warnings.length, 1)
+  f.page.chapterPickerScroller.getItemRect = () => ({ y: 12, height: 48 })
+  f.page.rememberChapterPickerPosition(41)
+  assert.equal(f.page.chapterPickerFirstIndex, 41)
+  assert.equal(f.page.chapterPickerFirstY, 12)
 })
 test('a newer opening layout retires its earlier callback and closed/replaced catalogs cannot scroll', () => {
   const f = pickerPositionFixture()

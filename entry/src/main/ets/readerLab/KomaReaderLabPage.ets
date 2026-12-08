@@ -378,6 +378,7 @@ export struct KomaReaderLabPage {
   private chapterPickerPositionReady: boolean = false
   private chapterPickerOpening: boolean = false
   private chapterPickerLayoutRevision: number = 0
+  private chapterPickerMeasureFailed: boolean = false
 
   private hasChapterPickerPosition(): boolean {
     return this.chapterPickerSavedUnit === this.currentChapterUnit &&
@@ -408,17 +409,31 @@ export struct KomaReaderLabPage {
           unit !== this.currentChapterUnit || catalog !== this.chapterChoiceIdentity) return
         // Native START alignment includes List content padding. Correct from
         // the measured row position rather than baking that padding into math.
-        const rect = this.chapterPickerScroller.getItemRect(index)
-        if (restore && rect.height > 0) this.chapterPickerScroller.scrollBy(0, rect.y - y)
+        const rect = this.chapterPickerItemRect(index)
+        if (restore && rect !== undefined && rect.height > 0) this.chapterPickerScroller.scrollBy(0, rect.y - y)
         this.chapterPickerPositionReady = !this.chapterPickerOpening
       }))
     }))
   }
 
+  private chapterPickerItemRect(index: number): RectResult | undefined {
+    try {
+      const rect = this.chapterPickerScroller.getItemRect(index)
+      this.chapterPickerMeasureFailed = false
+      return rect
+    } catch (_error) {
+      if (!this.chapterPickerMeasureFailed) {
+        DiagnosticLogger.warn('reader', 'chapter_picker_measure_failed', 'reason=unavailable')
+        this.chapterPickerMeasureFailed = true
+      }
+      return undefined
+    }
+  }
+
   private rememberChapterPickerPosition(index: number): void {
     if (!this.chapterPickerShown || !this.chapterPickerPositionReady || index < 0) return
-    const rect = this.chapterPickerScroller.getItemRect(index)
-    if (rect.height <= 0) return
+    const rect = this.chapterPickerItemRect(index)
+    if (rect === undefined || rect.height <= 0) return
     this.chapterPickerSavedUnit = this.currentChapterUnit
     this.chapterPickerSavedCatalog = this.chapterChoiceIdentity
     this.chapterPickerFirstIndex = index
