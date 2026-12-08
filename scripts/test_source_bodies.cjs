@@ -7,14 +7,14 @@ const path = require('node:path')
 const vm = require('node:vm')
 const crypto = require('node:crypto')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
-function load(name, mocks) {
+function load(name, mocks, overrides = {}) {
   const exports = {}
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname,
     '../entry/src/main/ets/sourceRuntime/' + name + '.ets'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   vm.runInNewContext(code, { exports, require: mocks, Uint8Array, ArrayBuffer, Map, Date, JSON, Error,
-    setTimeout, clearTimeout, setInterval, clearInterval })
+    setTimeout, clearTimeout, setInterval, clearInterval, ...overrides })
   return exports
 }
 function fixture(t) {
@@ -121,5 +121,36 @@ test('stream spools chunks and cancellation removes partial data', async t => {
     return 200
   }
   await assert.rejects(stream(request, 'https://fixture.test', {}, scope, () => live), /source_request_cancelled/)
+  assert.equal(fs.readdirSync(root + '/source-bodies-v1').length, 0)
+})
+
+test('stream setup and listener cleanup failures retire their temporary body', async t => {
+  const { root, host, scope } = fixture(t)
+  const timers = []
+  const { requestSourceBodyStream: stream } = load('SourceHttpBodyStream', name => name === './SourceBodyHost' ?
+    { SourceBodyHost: host } : {}, { setInterval: () => 1, setTimeout: () => 2,
+      clearInterval: () => timers.push('interval'), clearTimeout: () => timers.push('deadline') })
+  let handlers = new Map(), detached = []
+  const request = {
+    on(name, handler) { if (name === 'dataReceive') throw Error('registration failed'); handlers.set(name, handler) },
+    off(name) { detached.push(name); handlers.delete(name) },
+    requestInStream: async () => 200,
+  }
+  await assert.rejects(stream(request, 'https://fixture.test', {}, scope, () => true), /registration failed/)
+  assert.equal(fs.readdirSync(root + '/source-bodies-v1').length, 0)
+  assert.deepEqual(detached, ['dataEnd'])
+  assert.deepEqual(timers, ['interval', 'deadline'])
+  handlers = new Map(); detached = []
+  request.on = (name, handler) => handlers.set(name, handler)
+  request.off = name => { detached.push(name); handlers.delete(name); if (name === 'dataReceive') throw Error('detach failed') }
+  request.requestInStream = async () => { handlers.get('dataEnd')(); return 200 }
+  await assert.rejects(stream(request, 'https://fixture.test', {}, scope, () => true), /detach failed/)
+  assert.deepEqual(detached, ['dataReceive', 'dataEnd'])
+  assert.equal(fs.readdirSync(root + '/source-bodies-v1').length, 0)
+  handlers = new Map(); detached = []
+  request.off = name => { detached.push(name); handlers.delete(name); throw Error('detach failed') }
+  request.requestInStream = async () => { throw Error('network failed') }
+  await assert.rejects(stream(request, 'https://fixture.test', {}, scope, () => true), /network failed/)
+  assert.deepEqual(detached, ['dataReceive', 'dataEnd'])
   assert.equal(fs.readdirSync(root + '/source-bodies-v1').length, 0)
 })

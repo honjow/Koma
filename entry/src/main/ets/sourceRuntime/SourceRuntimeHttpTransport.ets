@@ -1405,7 +1405,10 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
         trace.warn('hop_failed', 'hop=' + redirects + ' headersReceived=' + (firstHeaderMs >= 0) +
           ' firstHeaderMs=' + firstHeaderMs + ' elapsedMs=' + Math.max(0, Date.now() - hopStartedAt))
         throw error as Error
-      } finally { request.off('headersReceive'); request.destroy() }
+      } finally {
+        // A listener cleanup failure must not keep the native request alive.
+        try { request.off('headersReceive') } finally { request.destroy() }
+      }
     }
     trace.info('hop_response', 'hop=' + redirects + ' status=' + response.responseCode + ' ' + diagnosticTarget(currentUrl) +
       ' headersReceived=' + (usedSourceBrowserHttp || firstHeaderMs >= 0) + ' firstHeaderMs=' + firstHeaderMs +

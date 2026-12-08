@@ -1379,7 +1379,7 @@ function fixture(sdkApiVersion = 23) {
           const listeners = new Map()
           const request = { chain: [], destroyed: false, requestCount: 0, listeners,
             on: (event, callback) => listeners.set(event, callback),
-            off: event => listeners.delete(event),
+            off: event => { listeners.delete(event); if (network.offFailure) throw Error('listener detach failed') },
             request: async (initialUrl, options) => {
               assert.equal(request.destroyed, false)
               assert.equal(++request.requestCount, 1, 'A HttpRequest must not be reused for another hop')
@@ -2765,6 +2765,13 @@ test('HTTP hop diagnostics distinguish a timeout before headers from one after h
     assert.ok(!f.diagnostics.join(' ').includes('PRIVATE_'))
     assert.ok(!f.diagnostics.join(' ').includes('site.invalid'))
   }
+})
+
+test('HTTP request is destroyed if detaching its headers listener fails', async () => {
+  const f = fixture()
+  const result = await f.http([response(200)], '{}', {}, { offFailure: true })
+  assert.equal(result.instances.length, 1)
+  assert.equal(result.instances[0].destroyed, true)
 })
 
 test('HTTP response diagnostics expose only finite cumulative timing checkpoints and leave the response unchanged', async () => {

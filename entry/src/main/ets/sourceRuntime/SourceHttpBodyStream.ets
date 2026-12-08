@@ -22,17 +22,21 @@ export async function requestSourceBodyStream(request: http.HttpRequest, target:
   }, 100)
   const deadline = setTimeout((): void => rejectFailure(new Error('timeout')),
     Math.max(1, options.readTimeout ?? 20000) + 1000)
-  request.on('headersReceive', (value: Object): void => { headers = value; onHeaders?.() })
-  request.on('dataEnd', resolveEnd)
-  request.on('dataReceive', (chunk: ArrayBuffer): void => {
-    try {
-      if (!current()) throw new Error('source_request_cancelled')
-      SourceBodyHost.append(scope, body.id, chunk)
-      body.length += chunk.byteLength
-    } catch (error) { rejectFailure(error as Error) }
-  })
   let accepted = false
+  let listeningEnd = false
+  let listeningData = false
   try {
+    request.on('headersReceive', (value: Object): void => { headers = value; onHeaders?.() })
+    request.on('dataEnd', resolveEnd)
+    listeningEnd = true
+    request.on('dataReceive', (chunk: ArrayBuffer): void => {
+      try {
+        if (!current()) throw new Error('source_request_cancelled')
+        SourceBodyHost.append(scope, body.id, chunk)
+        body.length += chunk.byteLength
+      } catch (error) { rejectFailure(error as Error) }
+    })
+    listeningData = true
     const pending = request.requestInStream(target, options).then(async (status: number): Promise<SourceBodyHop> => {
       await ended
       if (!current()) throw new Error('source_request_cancelled')
@@ -45,8 +49,19 @@ export async function requestSourceBodyStream(request: http.HttpRequest, target:
     clearInterval(timer)
     clearTimeout(deadline)
     resolveEnd()
-    request.off('dataReceive')
-    request.off('dataEnd')
-    if (!accepted) SourceBodyHost.close(scope, body.id)
+    let cleanupFailed = false
+    let cleanupError: Error = new Error('source_body_listener_cleanup_failed')
+    if (listeningData) {
+      try { request.off('dataReceive') } catch (error) { cleanupFailed = true; cleanupError = error as Error }
+    }
+    if (listeningEnd) {
+      try { request.off('dataEnd') } catch (error) {
+        if (!cleanupFailed) cleanupError = error as Error
+        cleanupFailed = true
+      }
+    }
+    // A reference can be returned only if both listener detach operations succeeded.
+    if (!accepted || cleanupFailed) SourceBodyHost.close(scope, body.id)
+    if (accepted && cleanupFailed) throw cleanupError
   }
 }
