@@ -397,6 +397,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 书架及关联数据查询失败时向备份读取方传播。 */
   read(reader: LocalDataReader = this.store): PersistedLibraryStoreDocument | undefined {
     return this.readDocument(true, true, undefined, undefined, reader)
   }

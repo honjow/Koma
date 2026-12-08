@@ -10,7 +10,8 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { SourceRuntimeRegistry, SourceRuntimeRegistryEntry } from './SourceRuntimeRegistry'
 import { SourcePrivateSessionHost } from './SourcePrivateSessionHost'
 
-/** Ask the engine for this URL's first-party partition; never enumerate the global jar. */
+/** Ask the engine for this URL's first-party partition; never enumerate the global jar.
+ * @throws 读取失败时交由调用方处理，不能将备份读取失败当作空会话。 */
 export function readSourceWebCookies(fullUrl: string): string {
   if (deviceInfo.sdkApiVersion >= 26) {
     return webview.WebCookieManager.fetchCookieSync(fullUrl, false, true)
@@ -162,7 +163,8 @@ export class SourceWebSessionStore {
   private storagePath: string = ''
 
   /** The browser jar stays private. Snapshot only first-party cookies for a
-   * saved grant whose installed source still owns that exact origin. */
+   * saved grant whose installed source still owns that exact origin.
+   * @throws 读取失败时中止敏感数据备份，不输出不完整快照。 */
   exportBackupSessions(): SourceWebBackupSession[] {
     const sessions: SourceWebBackupSession[] = []
     this.persisted.forEach((record: PersistedWebSession): void => {
