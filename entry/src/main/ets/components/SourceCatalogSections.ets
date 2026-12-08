@@ -6,7 +6,6 @@ import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 import { KomaSearchField } from './KomaSearchField'
-import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
 
 export const SOURCE_MANAGER_SECTIONS_HEIGHT: number = 64
 
@@ -23,7 +22,6 @@ struct SourceCatalogSections {
   @Local private sourceCache: SourcePackageManagerCache = appSourcePackageManagerCache
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private imageRuleState: ImageRuleState = connectImageRuleState()
-  @Local private appearanceState: AppearanceState = connectAppearanceState()
 
   private sourceUpdateCount(): number {
     void this.sourceCache.revision
@@ -57,29 +55,23 @@ struct SourceCatalogSections {
         left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
     } else {
     Stack({ alignContent: Alignment.Center }) {
-      // This title-bar ComponentContent is retained across theme changes. The
-      // native segment caches its colours, so refresh just it on a mode change;
-      // selection and scroll position remain owned by chrome and the page.
-      ForEach([this.appearanceState.colorMode], (_mode: number) => {
-        KomaSegmentedControl({
-          labels: this.recovery ? [this.installedLabel(), this.pluginsLabel()] :
-            [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()],
-          selectedIndex: this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2,
-          select: (index: number): void => {
-            // Keep HDS actions outside the segmented control's selection animation.
-            this.getUIContext().animateToImmediately({ duration: 0 }, (): void => {
-              this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
-            })
-          },
-        })
-      }, (mode: number): string => mode.toString())
+      KomaSegmentedControl({
+        immersiveTitle: true,
+        labels: this.recovery ? [this.installedLabel(), this.pluginsLabel()] :
+          [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()],
+        selectedIndex: this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2,
+        select: (index: number): void => {
+          // Keep HDS actions outside the segmented control's selection animation.
+          this.getUIContext().animateToImmediately({ duration: 0 }, (): void => {
+            this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
+          })
+        },
+      })
       // The native segments still handle selection and animation.
       Row() {
-        SourceCatalogSegmentBadge({ label: this.installedLabel(),
-          count: this.sourceUpdateCount(), selected: this.chrome.section === 'sources' })
+        SourceCatalogSegmentBadge({ label: this.installedLabel(), count: this.sourceUpdateCount() })
         if (!this.recovery) SourceCatalogSegmentBadge({ label: AppStrings.get('source_pkg_tab_available') })
-        SourceCatalogSegmentBadge({ label: this.pluginsLabel(),
-          count: this.imageRuleState.updateCount, selected: this.chrome.section === 'plugins' })
+        SourceCatalogSegmentBadge({ label: this.pluginsLabel(), count: this.imageRuleState.updateCount })
       }
       .width('100%')
       .height('100%')
@@ -97,7 +89,6 @@ struct SourceCatalogSections {
 struct SourceCatalogSegmentBadge {
   @Require @Param label: string
   @Param count: number = 0
-  @Param selected: boolean = false
 
   build() {
     Row() {
@@ -106,7 +97,7 @@ struct SourceCatalogSegmentBadge {
           // Match the native label's width, including localization and font weight.
           Text(this.label)
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
+            .fontWeight(FontWeight.Medium)
             .maxLines(1)
             .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
             .opacity(0)

@@ -86,6 +86,39 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "number": 464,
+      "title": "浏览分段位置与分段按钮光感",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 浏览页",
+      "reportedDate": "2026-12-08",
+      "reportedAtSource": "用户指出浏览分段跟随列表滚动，并用备忘录说明另需核对的分段外观和拖动效果。",
+      "updatedAt": "2026-12-08T10:59:00+08:00",
+      "status": "197 对照尺寸与深浅色，201 实拍有内容时的折射与拖动",
+      "result": "浏览分段与书源搜索共用 HDS 标题栏下方位置。197 同机对照旧包分段随列表滚走，移位包滚动前后坐标一致。核对了从私有书库打开书源搜索、找到 Komiic、关闭搜索和跨页签返回。按官方光感指南更新公共分段样式，浏览、书源管理和阅读设置在标题区使用原生材质。首个样式候选把 4 vp 内缩叠加在原生项目高度之外，使胶囊外框从 40 vp 增至 44 vp。尺寸修正包把内缩计入原外框。197 原包和尺寸修正包的外框尺寸均为浏览 1156 × 130 px、阅读设置 1130 × 130 px；滑块上下各留 13 px，阅读四项字形中心高度最大差为 0.5 px。录屏中触点高光和滑块随手指移动，松手后切换到私有书库及对应内容。点按通过书源管理的已安装和可安装、阅读设置的滤镜和常规。复看深色实拍时发现浏览的原生分段缓存了浅色滑块和强调色。公共控件随主题变化仅重建原生分段，保留外部选中状态。197 同签调试包复核深色板面 RGB 20、滑块从 RGB 18 修正为 RGB 49，外框与滑块尺寸跨主题一致。取色器网格和滑块来回切换通过，恢复原主题、浏览分段、10 秒超时和休眠已读回，租约已释放。",
+      "remaining": "封面对比和 Komga 登录方式复用公共分段样式，未逐入口实机复测。",
+      "relatedItems": ["SOURCE_CATALOG_NAME_SEARCH"],
+      "evidence": [
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/result.json",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/browse-refraction/refraction-201-half-speed.gif",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/manager-refraction/manager-refraction-20261208-025708-da2b4073.mp4",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-024338-58e4912a/segment-geometry.json",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-024338-58e4912a/result.json",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-024338-58e4912a/gesture/koma-segment-immersive-20261208-024338-58e4912a.mp4",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-025048-efe07b22/dark-segment-comparison.png",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-025048-efe07b22/result.json",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/build-theme-release.log",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-023805-379d7e42/result.json",
+        ".hvigor/outputs/browse-title-segment-20261208/immersive/build-track.log",
+        ".hvigor/outputs/browse-title-segment-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-021935-4b93134c/result.json",
+        ".hvigor/outputs/browse-title-segment-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-021935-4b93134c/title-comparison.png",
+        ".hvigor/outputs/browse-title-segment-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-022327-71514bcf/gesture/koma-segment-20261208-022327-71514bcf.mp4",
+        ".hvigor/outputs/browse-title-segment-20261208/hvigor.log"
+      ]
+    },
+    {
       "id": "LOCAL_MANGA_FEEDBACK_20261207",
       "number": 462,
       "title": "本地漫画作者、ZIP 图片页序与失效作品",
@@ -16950,6 +16983,42 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "segmented-controls-refraction-201-20261208",
+      "at": "2026-12-08T10:59:00+08:00",
+      "itemId": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "kind": "verification",
+      "title": "201 实测书源内容滚过分段胶囊时的折射",
+      "detail": "安装最新签名 Release 候选后连续录制。浏览列表中 Komiic 的蓝紫色图标和粉色置顶标识滚到胶囊后方，弧边随相邻内容染色。书源管理中 MANGA Plus Creators 的蓝色图标也在左侧弧边产生蓝光。两处均观察到与背景折射独立的触点白光，拖动后分别切入私有书库和可安装列表。已恢复原分段、10 秒超时及休眠并释租，保留候选包。",
+      "evidence": ".hvigor/outputs/browse-title-segment-20261208/immersive/device201__LMR-AL00-portrait-1276x2848-20261208-025708-da2b4073/browse-refraction/refraction-201-half-speed.gif"
+    },
+    {
+      "id": "segmented-controls-immersive-track-197-20261208",
+      "at": "2026-12-08T10:47:00+08:00",
+      "itemId": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "kind": "verification",
+      "title": "同机核对分段胶囊原尺寸与光感跟手",
+      "detail": "把 4 vp 内缩计入原 40 vp 外框。对照 197 上浏览和阅读设置原包尺寸，检查选中及未选标签对齐，录制浏览滑块跟随手指并在松手后切到私有书库。书源管理和阅读设置切换通过，原浏览分段和电源状态已恢复。",
+      "evidence": ".hvigor/outputs/browse-title-segment-20261208/immersive/device197__ALN-AL80-portrait-1260x2720-20261208-024338-58e4912a/segment-geometry.json"
+    },
+    {
+      "id": "browse-root-segment-gesture-197-20261208",
+      "at": "2026-12-08T10:24:00+08:00",
+      "itemId": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "kind": "verification",
+      "title": "核对当前分段的触摸和滑块",
+      "detail": "连续录像长按和横拖，滑块没有跟随触点从书源移到私有书库，松手依然选中书源。录屏触点圆圈随手势移动，未确认独立触点高光。197 原分段、10 秒超时和休眠已读回，租约已释放。",
+      "evidence": ".hvigor/outputs/browse-title-segment-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-022327-71514bcf/gesture/koma-segment-20261208-022327-71514bcf.mp4"
+    },
+    {
+      "id": "browse-root-section-title-bar-197-20261208",
+      "at": "2026-12-08T10:22:30+08:00",
+      "itemId": "BROWSE_ROOT_SECTION_TITLE_BAR",
+      "kind": "verification",
+      "title": "197 对照浏览分段滚动与搜索",
+      "detail": "同一设备实测旧分段在列表内滚走，新分段在标题栏内固定。验证私有书库、书源搜索、关闭搜索及切换历史再返回，恢复原分段和休眠超时，保留签名候选。",
+      "evidence": ".hvigor/outputs/browse-title-segment-20261208/device197__ALN-AL80-portrait-1260x2720-20261208-021935-4b93134c/result.json"
+    },
     {
       "id": "koma-image-wasm-module-reuse-199-verified-20261208",
       "at": "2026-12-08T02:24:20+08:00",

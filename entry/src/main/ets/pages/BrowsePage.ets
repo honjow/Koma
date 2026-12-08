@@ -17,7 +17,7 @@ import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/So
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SourceListItem } from '../components/SourceListItem'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
-import { KomaSegmentedControl } from '../components/ui/KomaSegmentedControl'
+import { SEARCH_TITLE_BOTTOM_HEIGHT } from '../components/SearchTitleField'
 import { GroupedListRowSurface, GroupedListSection, SectionHeader } from '../components/ui/GroupedListSection'
 import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
 import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
@@ -74,7 +74,6 @@ interface BrowseLanguageRow {
 export struct BrowsePage {
   @Param chrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
   @Param rootSection: BrowseRootSection = 'libraries'
-  @Event onSelectRootSection: (section: BrowseRootSection) => void = (_section: BrowseRootSection) => {}
   @Local private catalogFilters: SourceCatalogFilterState = appSourceCatalogFilters
   @Local private languageMotion: ListDisclosureMotion = new ListDisclosureMotion()
   @Local private filtersShown: boolean = false
@@ -729,7 +728,7 @@ export struct BrowsePage {
       inertialSpring: true,
       onDidScroll: this.onRootScroll,
       onListAreaChange: (area: Area): void => { this.languageMotion.setViewport(area) },
-      pinnedOverlayHeight: this.chrome.searchHeight,
+      pinnedOverlayHeight: SEARCH_TITLE_BOTTOM_HEIGHT,
       listSpace: 0,
       rowCache: BROWSE_SOURCE_ROW_CACHE,
       contentBoundarySpacing: ThemeConstants.SPACE_SM,
@@ -740,13 +739,6 @@ export struct BrowsePage {
         else await this.refreshSources()
       },
     }) {
-      if (!this.chrome.searchExpanded) {
-        ListItem() {
-          KomaSegmentedControl({ labels: [s('browse_private_sources_heading'), s('settings_row_sources_title')],
-            selectedIndex: this.rootSection === 'libraries' ? 0 : 1,
-            select: (index: number): void => { this.onSelectRootSection(index === 0 ? 'libraries' : 'sources') } })
-        }
-      }
       if (this.rootSection === 'libraries') {
         this.PrivateLibraryListItems()
       } else if (this.sourcesLoading) {

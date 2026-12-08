@@ -26,7 +26,7 @@ import { setCachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { SourceSubscriptionsPage } from './SourceSubscriptionsPage'
 import { TextStyleMode } from '@kit.UIDesignKit'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
-import { SourceCatalogBottomSearchBuilder } from '../components/SourceCatalogBottomSearch'
+import { BrowseCatalogTitleBottomBuilder, BrowseCatalogTitleBottomParams } from '../components/BrowseCatalogTitleBottom'
 import { SourceCatalogHeaderActionsBuilder, SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
@@ -508,7 +508,7 @@ struct Index {
   private defaultSourceManagerChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
   @Local private sourcePackageBatch: SourcePackageBatchState = connectSourcePackageBatch()
   private sourceManagerSectionContents: Map<SourceCatalogPageChrome, ComponentContent<SourceCatalogSectionsParams>> = new Map()
-  private catalogSearchContents: Map<SourceCatalogPageChrome, ComponentContent<SourceCatalogPageChrome>> = new Map()
+  private browseCatalogTitleBottom?: ComponentContent<BrowseCatalogTitleBottomParams>
   private catalogHeaderActions?: ComponentContent<SourceCatalogHeaderActionsParams>
 
   private catalogHeaderActionsContent(): ComponentContent<SourceCatalogHeaderActionsParams> {
@@ -523,19 +523,17 @@ struct Index {
     return content
   }
 
-  private catalogSearchContent(chrome: SourceCatalogPageChrome): ComponentContent<SourceCatalogPageChrome> {
-    const existing = this.catalogSearchContents.get(chrome)
+  private browseCatalogTitleBottomContent(): ComponentContent<BrowseCatalogTitleBottomParams> {
+    const existing = this.browseCatalogTitleBottom
     if (existing !== undefined && !existing.isDisposed()) return existing
-    const content = new ComponentContent<SourceCatalogPageChrome>(this.getUIContext(),
-      wrapBuilder<[SourceCatalogPageChrome]>(SourceCatalogBottomSearchBuilder), chrome)
-    this.catalogSearchContents.set(chrome, content)
+    const content = new ComponentContent<BrowseCatalogTitleBottomParams>(this.getUIContext(),
+      wrapBuilder<[BrowseCatalogTitleBottomParams]>(BrowseCatalogTitleBottomBuilder), {
+        chrome: this.browseCatalogChrome,
+        state: this.sourceBrowseState,
+        select: (section: BrowseRootSection): void => { void this.selectBrowseRootSection(section) },
+      })
+    this.browseCatalogTitleBottom = content
     return content
-  }
-
-  private disposeCatalogSearch(chrome: SourceCatalogPageChrome): void {
-    const content = this.catalogSearchContents.get(chrome)
-    this.catalogSearchContents.delete(chrome)
-    if (content !== undefined && !content.isDisposed()) content.dispose()
   }
 
   private setCatalogSearch(chrome: SourceCatalogPageChrome, expanded: boolean): void {
@@ -4512,10 +4510,10 @@ struct Index {
     this.resumeMiniBarContent = undefined
     if (this.catalogHeaderActions !== undefined && !this.catalogHeaderActions.isDisposed()) this.catalogHeaderActions.dispose()
     this.catalogHeaderActions = undefined
-    this.catalogSearchContents.forEach((content: ComponentContent<SourceCatalogPageChrome>): void => {
-      if (!content.isDisposed()) content.dispose()
-    })
-    this.catalogSearchContents.clear()
+    if (this.browseCatalogTitleBottom !== undefined && !this.browseCatalogTitleBottom.isDisposed()) {
+      this.browseCatalogTitleBottom.dispose()
+    }
+    this.browseCatalogTitleBottom = undefined
     if (this.readerSessionPersistenceReady) this.readerSessionStore.flush()
     this.closeContinuationAwayDialog()
     this.libraryPrivacy.releaseContinuationPrivacy(this.readerSessionConfig.comicId)
@@ -5460,7 +5458,6 @@ struct Index {
       .onDisAppear((): void => {
         const chrome = this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined)
         this.disposeSourceManagerSection(chrome)
-        this.disposeCatalogSearch(chrome)
       })
     } else if (name === RouteName.SOURCE_SUBSCRIPTIONS) {
       HdsNavDestination() {
@@ -6205,7 +6202,6 @@ struct Index {
               BrowsePage({
                 chrome: this.browseCatalogChrome,
                 rootSection: this.sourceBrowseState.rootSection,
-                onSelectRootSection: (section: BrowseRootSection): void => { void this.selectBrowseRootSection(section) },
                 browseScroller: this.rootTabScrollers[TabIndex.BROWSE],
                 onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.BROWSE, offset, state) },
                 active: this.selectedTab === TabIndex.BROWSE,
@@ -6641,14 +6637,10 @@ struct Index {
       menu['value'] = [statisticsItem]
       menu['maxCount'] = 1
     } else if (this.selectedTab === TabIndex.BROWSE) {
-      // HDS must first attach this bottomBuilder at its real nonzero height;
-      // mounting it at zero retained an invisible proxy on the tested device.
-      // The inner component and list reserve still animate from/to zero.
-      if (this.browseCatalogChrome.searchVisible) {
-        content['bottomBuilder'] = { 'builderComponent': this.catalogSearchContent(this.browseCatalogChrome),
-          'height': SEARCH_TITLE_BOTTOM_HEIGHT,
-          'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
-      }
+      // The switcher and search share one fixed HDS slot. Only the search field animates its height.
+      content['bottomBuilder'] = { 'builderComponent': this.browseCatalogTitleBottomContent(),
+        'height': SEARCH_TITLE_BOTTOM_HEIGHT,
+        'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
       if (this.hasInstalledCatalogSources()) {
         // The title bar reserves the third visible slot for its native overflow.
         menu['value'] = this.browseTitleActions()

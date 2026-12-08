@@ -9,6 +9,7 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 
 export const KOMA_MODAL_TABS_HEADER_HEIGHT: number = ThemeConstants.BUTTON_HEIGHT +
   ThemeConstants.SPACE_XS * 2 + ThemeConstants.SPACE_MD + ThemeConstants.SPACE_SM
+const KOMA_MODAL_TAB_TITLE_OFFSET: number = ThemeConstants.SPACE_SM
 
 // This scaffold owns its HDS title bar. Reserve no second title/drag-bar row
 // above it; the native drag indicator floats over the standard modal header.
@@ -115,14 +116,18 @@ export struct KomaModalScaffold {
   private TabHeader() {
     Column() {
       KomaSegmentedControl({ labels: this.tabLabels, selectedIndex: this.selectedTab,
-        select: (index: number): void => { this.onTabSelect(index) } })
+        immersiveTitle: true, select: (index: number): void => { this.onTabSelect(index) } })
     }
     .width('100%')
     .padding({ left: this.bodyPadding().left, right: this.bodyPadding().right,
-      top: ThemeConstants.SPACE_MD, bottom: ThemeConstants.SPACE_SM })
+      top: ThemeConstants.SPACE_XS })
+    // The HDS stack slot is shorter than the old overlay. Offset the header
+    // below the drag handle without consuming the segmented control's height.
+    .translate({ y: KOMA_MODAL_TAB_TITLE_OFFSET })
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
-      const height = Number(size.height)
-      if (height > 0 && height !== this.tabHeaderHeight) {
+      const measuredHeight = Number(size.height)
+      const height = measuredHeight + KOMA_MODAL_TAB_TITLE_OFFSET + ThemeConstants.SPACE_XS
+      if (measuredHeight > 0 && height !== this.tabHeaderHeight) {
         this.tabHeaderHeight = height
         this.onTabHeaderHeightChange(height)
       }
@@ -141,6 +146,7 @@ export struct KomaModalScaffold {
     .titleBar({
       enableComponentSafeArea: false,
       content: { title: { mainTitle: '' },
+        stackBuilder: (): void => { this.TabHeader() },
         divider: { showType: DividerShowType.OFF } },
       style: {
         systemMaterialEffect: deviceInfo.apiAvailable('6.1.0') ? {
@@ -160,10 +166,7 @@ export struct KomaModalScaffold {
       if (this.contentOwnsNavigation) {
         this.content()
       } else if (this.tabLabels.length > 0) {
-        Stack({ alignContent: Alignment.TopStart }) {
-          this.TabbedModal()
-          this.TabHeader()
-        }.width('100%').height('100%')
+        this.TabbedModal()
       } else {
         HdsNavigation() {
           Column() {

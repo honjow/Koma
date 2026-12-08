@@ -1,12 +1,41 @@
-import { LengthMetrics, SegmentButtonV2ItemOptions, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI'
+import { ColorMetrics, LengthMetrics, SegmentButtonV2ItemOptions, SegmentButtonV2Items, TabSegmentButtonV2,
+  uiMaterial } from '@kit.ArkUI'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+
+// The native item default assumes a smaller inset. Budget the 4 vp inset
+// inside the existing 40 vp backplate and still allow larger text to grow.
+export const KOMA_SEGMENT_ITEM_MIN_HEIGHT: number = ThemeConstants.BUTTON_HEIGHT - 2 * ThemeConstants.SPACE_XS
+
+export function komaSegmentSelectedBackground(): ColorMetrics {
+  return ColorMetrics.resourceColor($r('app.color.koma_segment_selected'))
+}
 
 @ComponentV2
 export struct KomaSegmentedControl {
   @Param labels: string[] = []
   @Param selectedIndex: number = 0
   @Param controlHeight: number = ThemeConstants.BUTTON_HEIGHT
+  @Param immersiveTitle: boolean = false
   @Event select: (index: number) => void = (_index: number) => {}
+  @Local private appearanceState: AppearanceState = connectAppearanceState()
+
+  @Computed
+  private get titleMaterial(): uiMaterial.Material | undefined {
+    if (!this.immersiveTitle) return undefined
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (uiMaterial.isImmersiveMaterialSupported()) {
+        return new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+          colorInvert: true,
+          interactive: true,
+          lightEffect: { color: Color.White },
+        })
+      }
+    }
+    return undefined
+  }
 
   private items(): SegmentButtonV2Items {
     const itemOptions: SegmentButtonV2ItemOptions[] = []
@@ -17,7 +46,8 @@ export struct KomaSegmentedControl {
     return new SegmentButtonV2Items(itemOptions)
   }
 
-  build() {
+  @Builder
+  private Segment() {
     TabSegmentButtonV2({
       items: this.items(),
       selectedIndex: this.selectedIndex,
@@ -25,16 +55,22 @@ export struct KomaSegmentedControl {
       itemFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemSelectedFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemFontWeight: FontWeight.Medium,
-      itemSelectedFontWeight: FontWeight.Bold,
+      itemSelectedFontWeight: FontWeight.Medium,
+      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY),
+      itemSelectedBackgroundColor: komaSegmentSelectedBackground(),
+      buttonPadding: LengthMetrics.vp(ThemeConstants.SPACE_XS),
+      itemMinHeight: LengthMetrics.vp(KOMA_SEGMENT_ITEM_MIN_HEIGHT),
       itemPadding: {
         top: LengthMetrics.vp(ThemeConstants.SPACE_XS),
         bottom: LengthMetrics.vp(ThemeConstants.SPACE_XS),
         start: LengthMetrics.vp(ThemeConstants.SPACE_MD),
         end: LengthMetrics.vp(ThemeConstants.SPACE_MD),
       },
-      onItemClicked: (index: number) => {
-        this.select(index)
-      },
+      // Selection changes cover both taps and completed native drags. Existing
+      // callers still receive their original tap callback, including reselects.
+      $selectedIndex: this.immersiveTitle ? (index: number): void => { this.select(index) } : undefined,
+      onItemClicked: this.immersiveTitle ? undefined : (index: number): void => { this.select(index) },
+      backgroundSystemMaterial: this.titleMaterial,
     })
       .width('100%')
       .constraintSize({ minHeight: this.controlHeight })
@@ -44,5 +80,13 @@ export struct KomaSegmentedControl {
         top: ThemeConstants.SPACE_XS,
         bottom: ThemeConstants.SPACE_XS,
       })
+  }
+
+  build() {
+    // HDS can keep this title slot mounted across theme changes. Recreate
+    // only the native segment so its cached ColorMetrics use the new palette.
+    ForEach([this.appearanceState.colorMode], (_mode: number) => {
+      this.Segment()
+    }, (mode: number): string => mode.toString())
   }
 }
