@@ -386,8 +386,16 @@ class HuaweiCloudSync {
       const mode = relationalStore.SyncMode.SYNC_MODE_TIME_FIRST
       // The debug predicate reads only cloud records already linked to this
       // primary key on the device. It cannot discover a new cloud record.
-      void Promise.resolve().then((): Promise<void> => predicate === undefined ? store.cloudSync(mode, tables, onProgress) :
-        store.cloudSyncEx({ mode, predicate }, onProgress)).catch((error: Error): void => finish(error))
+      void Promise.resolve().then((): Promise<void> => {
+        if (predicate === undefined) return store.cloudSync(mode, tables, onProgress)
+        if (deviceInfo.sdkApiVersion >= 26) {
+          if (deviceInfo.apiAvailable('26.0.0')) {
+            return store.cloudSyncEx({ mode, predicate }, onProgress)
+          }
+        }
+        // Never widen an isolated verification to an unrestricted cloud sync.
+        throw new Error('verification_reading_scope')
+      }).catch((error: Error): void => finish(error))
     })
   }
 
