@@ -1089,6 +1089,7 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
     return true
   }
 
+  /** @throws 分类成员写入失败时向保存流程传播。 */
   saveMemberships(edits: LibraryMembershipEdit[]): boolean {
     const database = this.libraryDirectory === undefined ? undefined : liveLibraryStorage.get(this.libraryDirectory)
     if (database === undefined) return false
@@ -1239,6 +1240,7 @@ export class LibraryStorePersistenceService {
     })
   }
 
+  /** @throws 分类成员写入失败时向调用方传播，供其恢复内存状态。 */
   persistMemberships(comics: Comic[]): void {
     const edits = comics.map((comic: Comic): LibraryMembershipEdit => ({
       comicId: comic.id, categoryIds: comic.categoryIds, updatedAt: comic.updatedAt,

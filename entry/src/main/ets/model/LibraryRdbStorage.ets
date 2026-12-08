@@ -1003,6 +1003,7 @@ export class LibraryRdbStorage {
     return changed > 0
   }
 
+  /** @throws 分类成员写入失败时向事务调用方传播。 */
   saveMemberships(edits: LibraryMembershipEdit[]): void {
     writeUserRecords(this.store, (): void => { this.writeMemberships(edits) })
     this.writeRevision += 1
