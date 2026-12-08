@@ -541,19 +541,11 @@ struct Index {
 
   private setCatalogSearch(chrome: SourceCatalogPageChrome, expanded: boolean): void {
     if (chrome.searchExpanded === expanded) return
-    const transition = ++chrome.searchTransitionId
-    chrome.searchAnimating = true
     if (expanded) chrome.openSearch()
     else {
       this.getUIContext().getFocusController().clearFocus()
       chrome.closeSearch()
     }
-    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut, onFinish: (): void => {
-      if (chrome.searchTransitionId !== transition) return
-      chrome.searchAnimating = false
-      if (expanded && chrome.searchExpanded) chrome.searchFocus = true
-      else if (!chrome.searchExpanded) chrome.searchVisible = false
-    } }, (): void => { chrome.searchHeight = expanded ? SEARCH_TITLE_BOTTOM_HEIGHT : 0 })
   }
 
   private toggleManagerCatalogSearch(chrome: SourceCatalogPageChrome): void {
@@ -561,7 +553,6 @@ struct Index {
     if (chrome.searchExpanded) {
       this.getUIContext().getFocusController().clearFocus()
       chrome.closeSearch()
-      chrome.searchVisible = false
     } else chrome.openSearch()
   }
 
@@ -6656,7 +6647,7 @@ struct Index {
       menu['value'] = [statisticsItem]
       menu['maxCount'] = 1
     } else if (this.selectedTab === TabIndex.BROWSE) {
-      // The switcher and search share one fixed HDS slot. Only the search field animates its height.
+      // The switcher and search fade through the same fixed HDS slot.
       content['bottomBuilder'] = { 'builderComponent': this.browseCatalogTitleBottomContent(),
         'height': SEARCH_TITLE_BOTTOM_HEIGHT,
         'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>

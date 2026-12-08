@@ -14,7 +14,7 @@ function subject(file, owner, methods, globals) {
   // Include production computed getters, so callers run the same reactive
   // projections introduced in the manager instead of an incomplete fake owner.
   const selected = cls.members.filter(n => methods.includes(n.name?.getText(tree)) || ts.isGetAccessorDeclaration(n))
-  const body = selected.map(n => n.getText(tree).replace(/@Computed\b/g, '')).join('\n')
+  const body = selected.map(n => n.getText(tree).replace(/@Computed\b|@Monitor\([^\n]*\)/g, '')).join('\n')
   const exports = {}
   vm.runInNewContext(ts.transpileModule(`export class Subject {${body}}`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -696,21 +696,50 @@ test('catalog search state belongs to each page and cancel restores its query', 
   assert.equal(manager.searchExpanded,false);assert.equal(manager.search.query,'')
 })
 test('catalog search animates closed/open state and ignores obsolete completion callbacks', () => {
-  const page=subject('pages/Index.ets','Index',['setCatalogSearch'],{...globals,
-    SEARCH_TITLE_BOTTOM_HEIGHT:64,Curve:{EaseOut:'ease'}})
-  const completions=[];let clears=0
-  page.getUIContext=()=>({getFocusController:()=>({clearFocus:()=>clears++}),
-    animateTo:(options,update)=>{completions.push(options.onFinish);update()}})
-  const chrome=new SourceCatalogPageChrome()
-  page.setCatalogSearch(chrome,true)
-  assert.equal(chrome.searchVisible,true);assert.equal(chrome.searchHeight,64);assert.equal(chrome.searchFocus,false);assert.equal(chrome.searchAnimating,true)
-  chrome.search.updateQuery('快看');page.setCatalogSearch(chrome,false)
-  assert.equal(chrome.searchHeight,0);assert.equal(chrome.searchVisible,true);assert.equal(chrome.search.query,'');assert.equal(clears,1)
-  page.setCatalogSearch(chrome,true);completions[0]();completions[1]()
-  assert.equal(chrome.searchVisible,true);assert.equal(chrome.searchFocus,false);assert.equal(chrome.searchAnimating,true)
-  completions[2]();assert.equal(chrome.searchFocus,true);assert.equal(chrome.searchAnimating,false)
-  page.setCatalogSearch(chrome,false);completions[3]()
-  assert.equal(chrome.searchVisible,false);assert.equal(chrome.searchFocus,false);assert.equal(chrome.searchAnimating,false)
+  const page = subject('pages/Index.ets', 'Index', ['setCatalogSearch'], globals)
+  const title = subject('components/BrowseCatalogTitleBottom.ets', 'BrowseCatalogTitleBottom',
+    ['aboutToAppear', 'updateSearchPresentation'], { SEARCH_HANDOFF_DURATION_MS: 200 })
+  const animations = []
+  let clears = 0
+  page.getUIContext = () => ({ getFocusController: () => ({ clearFocus: () => clears++ }) })
+  title.getUIContext = () => ({ createAnimator: ({ begin, end }) => {
+    const animation = { begin, end, play() {}, cancel() { this.cancelled = true } }
+    animations.push(animation)
+    return animation
+  } })
+  const chrome = new SourceCatalogPageChrome()
+  title.chrome = chrome
+  title.aboutToAppear()
+
+  page.setCatalogSearch(chrome, true)
+  title.updateSearchPresentation()
+  animations[0].onFrame(0.4)
+  assert.equal(title.searchProgress, 0.4)
+  assert.ok(title.showSearch && title.showSegments && !title.focusSearch)
+  chrome.search.updateQuery('快看')
+  page.setCatalogSearch(chrome, false)
+  title.updateSearchPresentation()
+  assert.equal(animations[1].begin, 0.4)
+  assert.equal(animations[1].end, 0)
+  assert.ok(animations[0].cancelled)
+  animations[1].onFrame(0.2)
+  assert.ok(title.showSearch && title.showSegments && !title.focusSearch)
+  assert.equal(chrome.search.query, '')
+  assert.equal(clears, 1)
+
+  page.setCatalogSearch(chrome, true)
+  title.updateSearchPresentation()
+  animations[0].onFrame(1)
+  animations[0].onFinish()
+  animations[1].onFinish()
+  assert.equal(title.searchProgress, 0.2)
+  assert.ok(title.showSearch && title.showSegments && !title.focusSearch)
+  animations[2].onFinish()
+  assert.ok(title.showSearch && !title.showSegments && title.focusSearch)
+  page.setCatalogSearch(chrome, false)
+  title.updateSearchPresentation()
+  animations[3].onFinish()
+  assert.ok(!title.showSearch && title.showSegments && !title.focusSearch)
 })
 test('manager toggles search in its fixed slot and clears the query on close', () => {
   const page=subject('pages/Index.ets','Index',['toggleManagerCatalogSearch'],globals)
@@ -718,7 +747,7 @@ test('manager toggles search in its fixed slot and clears the query on close', (
   page.getUIContext=()=>({getFocusController:()=>({clearFocus:()=>clears++})})
   const chrome=new SourceCatalogPageChrome()
   page.toggleManagerCatalogSearch(chrome)
-  assert.equal(chrome.searchExpanded,true);assert.equal(chrome.searchHeight,0)
+  assert.equal(chrome.searchExpanded,true)
   chrome.search.updateQuery('快看');page.toggleManagerCatalogSearch(chrome)
   assert.equal(chrome.searchExpanded,false);assert.equal(chrome.search.query,'');assert.equal(clears,1)
 })
