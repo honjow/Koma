@@ -78,6 +78,7 @@ export class ComicResponsesProtocol {
     return prompt
   }
 
+  /** @throws 上下文编码或摘要失败时向分析流程传播，不生成错误的上下文身份。 */
   static contextFingerprint(request: ComicPageAnalysisRequest): string {
     const encoded: Uint8Array = new util.TextEncoder().encodeInto(
       JSON.stringify(ComicResponsesProtocol.contextLines(request.context, request.pageIndex)),

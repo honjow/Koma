@@ -143,6 +143,7 @@ export class KomaTranslationSettings {
     return Array.from(bytes).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
   }
 
+  /** @throws 摘要失败时向配置读写流程传播，不使用未验证的配置或账号身份。 */
   private static digest(bytes: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: bytes })

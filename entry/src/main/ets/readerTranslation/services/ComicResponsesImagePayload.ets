@@ -7,6 +7,7 @@ const COMIC_RESPONSES_MAX_IMAGE_BYTES: number = 20 * 1024 * 1024
 
 /** Builds one verified image data URL immediately before a Responses request. */
 export class ComicResponsesImagePayload {
+  /** @throws 图片读取、校验、编码或关闭失败时中断翻译请求。 */
   static dataUrl(
     imageFilePath: string,
     expectedImageHash: string,
@@ -49,6 +50,7 @@ export class ComicResponsesImagePayload {
     }
   }
 
+  /** @throws 摘要失败时向图片校验流程传播，不发送身份未知的图片。 */
   private static imageHash(bytes: Uint8Array): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: bytes })

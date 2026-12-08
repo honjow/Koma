@@ -91,6 +91,7 @@ export class ComicResponsesTextTranslationProtocol {
     return prompt
   }
 
+  /** @throws 请求校验或摘要失败时向翻译流程传播，不生成错误的上下文身份。 */
   static contextFingerprint(
     request: ComicTextTranslationRequest,
     inputMode: string = COMIC_TEXT_TRANSLATION_INPUT_MULTIMODAL,
