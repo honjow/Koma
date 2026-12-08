@@ -209,6 +209,7 @@ export class AppearancePreferencesStore {
     }))
   }
 
+  /** @throws 读取、写入或回滚失败时向设置页面传播；只有写入成功才发布新状态。 */
   private async writePreference(store: preferences.Preferences, key: string, value: string | boolean): Promise<void> {
     const existed = await store.has(key)
     const previous = await store.get(key, value)

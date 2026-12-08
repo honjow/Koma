@@ -69,6 +69,7 @@ export class IncognitoPreferencesStore {
     return Array.isArray(raw) ? (raw as string[]).filter((id: string): boolean => typeof id === 'string' && id.length > 0) : []
   }
 
+  /** @throws 读取、写入或回滚失败时向调用方传播；只有写入成功才发布新状态。 */
   private async persist(store: preferences.Preferences, key: string, value: boolean | string[],
     fallback: boolean | string[]): Promise<void> {
     const existed = await store.has(key)

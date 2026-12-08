@@ -445,6 +445,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return result.get(comicId)
   }
 
+  /** @throws 本地快照读取或校验失败、操作被取消时向同步流程传播，不能以不完整快照生成同步计划。 */
   async snapshot(group: SyncGroup, verify: boolean, guard?: () => void, shelfSpace?: string,
     includeReadingLabels: boolean = true, expectedRevision?: string, priorShelfKeys?: string[]): Promise<SyncLocalSnapshot> {
     await this.recoverPendingLocalRollback()
