@@ -64,6 +64,7 @@ export class IncognitoPreferencesStore {
     })
   }
 
+  /** @throws 书源无痕配置读取失败时向偏好加载或保存流程传播。 */
   private async loadSourceIds(store: preferences.Preferences): Promise<string[]> {
     const raw = await store.get(INCOGNITO_SOURCES_KEY, [])
     return Array.isArray(raw) ? (raw as string[]).filter((id: string): boolean => typeof id === 'string' && id.length > 0) : []
@@ -85,6 +86,7 @@ export class IncognitoPreferencesStore {
     }
   }
 
+  /** @throws 偏好存储打开失败时向加载或保存流程传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, INCOGNITO_PREFERENCES_STORE_NAME)
   }
