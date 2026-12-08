@@ -1373,6 +1373,7 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
       const remainingForFallback = remaining - Math.max(0, Date.now() - hopStartedAt)
       if (remainingForFallback <= 0) throw new SourceBrowserHttpFailure(2300028)
       const request = http.createHttp()
+      let requestFailed = false
       try {
         if (!bodyResponse) request.on('headersReceive', () => {
           if (firstHeaderMs < 0) firstHeaderMs = Math.max(0, Date.now() - hopStartedAt)
@@ -1402,12 +1403,23 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
           response = new SourceHopResult(networkResponse.responseCode, networkResponse.result, networkResponse.header, networkResponse.performanceTiming)
         }
       } catch (error) {
+        requestFailed = true
         trace.warn('hop_failed', 'hop=' + redirects + ' headersReceived=' + (firstHeaderMs >= 0) +
           ' firstHeaderMs=' + firstHeaderMs + ' elapsedMs=' + Math.max(0, Date.now() - hopStartedAt))
         throw error as Error
       } finally {
-        // A listener cleanup failure must not keep the native request alive.
-        try { request.off('headersReceive') } finally { request.destroy() }
+        if (requestFailed) {
+          // Preserve the network failure while still attempting both cleanup operations.
+          try { request.off('headersReceive') } catch (_error) {
+            DiagnosticLogger.warn('source_http', 'listener_cleanup_failed', 'reason=unavailable')
+          }
+          try { request.destroy() } catch (_error) {
+            DiagnosticLogger.warn('source_http', 'request_destroy_failed', 'reason=unavailable')
+          }
+        } else {
+          // A listener cleanup failure must not keep the native request alive.
+          try { request.off('headersReceive') } finally { request.destroy() }
+        }
       }
     }
     trace.info('hop_response', 'hop=' + redirects + ' status=' + response.responseCode + ' ' + diagnosticTarget(currentUrl) +

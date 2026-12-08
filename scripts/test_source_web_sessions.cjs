@@ -1409,7 +1409,7 @@ function fixture(sdkApiVersion = 23) {
                 }
                 return response
               }
-            }, destroy: () => { request.destroyed = true },
+            }, destroy: () => { request.destroyed = true; if (network.destroyFailure) throw Error('destroy failed') },
           }
           instances.push(request)
           return request
@@ -2772,6 +2772,10 @@ test('HTTP request is destroyed if detaching its headers listener fails', async 
   const result = await f.http([response(200)], '{}', {}, { offFailure: true })
   assert.equal(result.instances.length, 1)
   assert.equal(result.instances[0].destroyed, true)
+  const failed = await f.http([], '{}', {}, { offFailure: true, destroyFailure: true,
+    requestError: Object.assign(Error('network timeout'), { code: 2300028 }) })
+  assert.equal(failed.result.error.code, 'timeout')
+  assert.equal(failed.instances[0].destroyed, true)
 })
 
 test('HTTP response diagnostics expose only finite cumulative timing checkpoints and leave the response unchanged', async () => {
