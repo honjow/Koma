@@ -350,6 +350,7 @@ export async function cleanupCompletedDownload(store: OfflineDownloadStore, mani
   }
 }
 
+/** @throws 下载清单路径检查失败时向扫描任务传播。 */
 @Concurrent
 function findLooseDownloadChapters(filesDir: string, runtimeKey: string, comicId: string,
   chapterIds: string[]): string[] {

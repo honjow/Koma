@@ -656,6 +656,7 @@ export class OfflineDownloadStore {
     return path
   }
 
+  /** @throws 下载路径或清单检查失败时向封面流程传播。 */
   findFirstDownloadedImage(comicId: ComicId): string {
     const comic = this.directoryIndex.comics[comicId]
     if (comic === undefined) return ''
@@ -680,7 +681,8 @@ export class OfflineDownloadStore {
 
   /** Statuses for every chapter this work already has on disk, resolved from the
    * directory index so batch planning does not probe one manifest path per
-   * chapter of a long catalogue. Read-only: no page or integrity checks. */
+   * chapter of a long catalogue. Read-only: no page or integrity checks.
+   * @throws 清单路径检查失败时向批量下载流程传播。 */
   indexedChapterStatuses(comicId: ComicId, needsStatus: (chapterId: string) => boolean): Map<string, OfflineDownloadStatus> {
     const statuses = new Map<string, OfflineDownloadStatus>()
     const comic = this.directoryIndex.comics[comicId]
@@ -713,6 +715,7 @@ export class OfflineDownloadStore {
     return joinOfflineDownloadPath(directory, downloadPageFileName(pageIndex, normalizeExtension(extension)))
   }
 
+  /** @throws 清单路径检查失败时向调用方传播；清单读取或解析失败返回空值。 */
   loadManifest(comicId: ComicId, chapterId: string): OfflineChapterDownloadManifest | undefined {
     const directory = this.chapterDir(comicId, chapterId)
     const flat = flatDownloadManifestPath(directory)
