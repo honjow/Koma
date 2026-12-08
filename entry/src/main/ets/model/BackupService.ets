@@ -693,7 +693,8 @@ interface PreparedBackupRestore {
 }
 
 /** Normalize before live writes. Pass the parsed shelf and reading data to
- * their writers without rebuilding and parsing another portable snapshot. */
+ * their writers without rebuilding and parsing another portable snapshot.
+ * @throws 备份内容或远程身份校验失败时在写入前中止恢复。 */
 async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryptedContentSchema: boolean): Promise<PreparedBackupRestore> {
   const document = await parseBackupDocumentJson(json) as Object as KomaBackupDocument
   const accepted = allowEncryptedContentSchema ?

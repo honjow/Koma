@@ -223,6 +223,7 @@ function remoteServerEndpointKey(kind: RemoteServerCredentialKind, endpoint: str
   return Array.from(md.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
 }
 
+/** @throws 地址校验或身份摘要失败时中止配置变更或备份恢复。 */
 export function rememberRemoteServerEndpointIdentity(
   identities: RemoteServerEndpointIdentity[],
   kind: RemoteServerCredentialKind,
