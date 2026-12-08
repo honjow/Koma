@@ -1027,6 +1027,7 @@ export class RemoteServerStore {
     return `Basic ${record.credential.basicToken}`
   }
 
+  /** @throws 读取安全凭据或旧凭据失败时向配置读取方传播。 */
   private async loadSecureCredentialPayload(
     store: preferences.Preferences,
     legacyKey: string,
@@ -1071,6 +1072,7 @@ export class RemoteServerStore {
     })
   }
 
+  /** @throws 提交失败时尝试恢复原凭据和配置，恢复失败另行报告。 */
   private async commitStoredState(
     store: preferences.Preferences,
     kind: RemoteServerCredentialKind,
@@ -1124,6 +1126,7 @@ export class RemoteServerStore {
     }
   }
 
+  /** @throws 安全凭据写入、删除或旧数据删除失败时交由提交方回滚。 */
   private async saveSecureCredential(
     store: preferences.Preferences,
     legacyKey: string,
@@ -1191,6 +1194,7 @@ export class RemoteServerStore {
     }
   }
 
+  /** @throws 身份表或当前配置读取、解析和校验失败时中止配置变更。 */
   private async currentServerIdentities(
     store: preferences.Preferences,
     serverKey: string,
@@ -1202,6 +1206,7 @@ export class RemoteServerStore {
     return identities
   }
 
+  /** @throws 身份读取或地址摘要失败时中止配置变更。 */
   private async prepareServerIdentity(
     store: preferences.Preferences,
     serverKey: string,
