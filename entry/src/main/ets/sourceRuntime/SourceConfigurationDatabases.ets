@@ -7,6 +7,7 @@ import { prepareSourceRegistryDatabase, readSourceRegistryMetadata, SOURCE_REGIS
 import type { SourceRuntimeRegistryPersistedMetadata } from './SourceRuntimeRegistry'
 import { appSourceSettingObservationStore, sourceObservationPersistence, SOURCE_OBSERVATIONS_PATH } from './SourceSettingObservationStore'
 
+/** @throws 任一书源配置数据库准备失败时向启动或后台流程传播。 */
 export async function prepareSourceConfigurationDatabases(context: common.Context, migrate: boolean): Promise<void> {
   const results = await Promise.allSettled([
     appSourceSettingsStore.prepareDatabase(context, migrate),

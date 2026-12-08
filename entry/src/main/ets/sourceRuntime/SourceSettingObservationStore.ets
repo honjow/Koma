@@ -33,6 +33,7 @@ export class SourceSettingObservationStore {
     this.invalidateCachedDocument()
   }
 
+  /** @throws 旧观察数据读取或数据库迁移失败时向初始化流程传播。 */
   async prepareDatabase(context: common.Context, migrate: boolean): Promise<void> {
     this.configure(context.filesDir)
     await sourceObservationPersistence.open(context)
@@ -107,6 +108,7 @@ export class SourceSettingObservationStore {
     return current
   }
 
+  /** @throws 观察数据写入失败时向保存、恢复或移除流程传播。 */
   private async writeDocument(sources: SourceSettingObservationSources, sourceId?: string): Promise<void> {
     if (this.path.length === 0) throw new Error('source_setting_observations_unconfigured')
     const scope = this.scope

@@ -96,6 +96,7 @@ export function prepareMihonLinkTask(linkJson: string, record: MihonImportRecord
     trackerMappings: withMihonTrackerCandidates([], [linked]) }
 }
 
+/** @throws 备份读取或解析失败时向预览流程传播。 */
 @Concurrent
 export async function previewMihonBackupTask(bytes: ArrayBuffer): Promise<MihonImportSummary> {
   const summary: MihonImportSummary = { works: 0, favorites: 0, categories: 0, chapters: 0, history: 0, tracking: 0 }

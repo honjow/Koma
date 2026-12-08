@@ -86,6 +86,7 @@ export class LibraryBatchDownloadQueue {
     return disk.get(chapterId)
   }
 
+  /** @throws 队列读取失败时向批量下载入口传播，不生成不完整计划。 */
   prepare(comicIds: ComicId[], unreadOnly: boolean): LibraryBatchDownloadPlan {
     const ids = Array.from(new Set<ComicId>(comicIds))
     const entries = this.queueIndex(this.queue.loadTasksForComics(ids))
@@ -126,6 +127,7 @@ export class LibraryBatchDownloadQueue {
     return plan
   }
 
+  /** @throws 队列初始化、读取或写入失败时向批量下载入口传播。 */
   async enqueue(targets: LibraryBatchDownloadTarget[], unreadOnly: boolean, automatic: boolean = false): Promise<number> {
     const snapshot = targets.map((target: LibraryBatchDownloadTarget): LibraryBatchDownloadTarget => ({
       comicId: target.comicId, chapterId: target.chapterId, comicTitle: target.comicTitle,

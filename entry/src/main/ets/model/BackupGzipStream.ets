@@ -31,6 +31,7 @@ export class BackupGzipReader {
     this.zip = zlib.createZipSync()
   }
 
+  /** @throws GZIP 输入、大小校验或解压初始化失败时中止备份读取。 */
   static async open(size: number, read: (offset: number, length: number) => Promise<ArrayBuffer>,
     blockBytes: number = BLOCK_BYTES): Promise<BackupGzipReader> {
     if (size < 18) throw new Error('backup_invalid_gzip')
@@ -43,6 +44,7 @@ export class BackupGzipReader {
     return reader
   }
 
+  /** @throws 输入读取、解压或完整性校验失败时中止备份读取。 */
   async next(): Promise<Uint8Array | undefined> {
     while (!this.ended) {
       if (this.consumed === this.input.byteLength && this.offset < this.size) {
@@ -77,11 +79,13 @@ export class BackupGzipReader {
     return undefined
   }
 
+  /** @throws 解压流关闭失败时向备份读取方传播。 */
   async close(): Promise<void> {
     await this.zip.inflateEnd(this.stream)
   }
 }
 
+/** @throws 读取、解压或关闭失败时向备份解析流程传播。 */
 export async function visitBackupGzip(size: number, read: (offset: number, length: number) => Promise<ArrayBuffer>,
   consume: (bytes: Uint8Array, totalBytes: number) => void): Promise<void> {
   const reader = await BackupGzipReader.open(size, read)

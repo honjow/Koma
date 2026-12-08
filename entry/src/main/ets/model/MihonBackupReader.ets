@@ -96,6 +96,7 @@ export interface MihonBackup {
 
 /** Decode the portable backup models declared by Mihon in data/backup/models.
  * Keep source and chapter identities as exported until the book source supplies its mapping.
+ * @throws 备份解压或解析失败时向导入流程传播。
  */
 export async function readMihonBackup(bytes: ArrayBuffer, visitWork?: (work: MihonBackupWork) => void): Promise<MihonBackup> {
   const backup: MihonBackup = { works: [], sources: [], categories: [] }
