@@ -980,6 +980,7 @@ export class OfflineDownloadQueueStore {
     return fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : undefined
   }
 
+  /** @throws 备份队列解析或持久化失败时向恢复流程传播。 */
   restoreSnapshotText(payload: string): void {
     this.persistDocument(parseQueueDocument(payload))
   }
@@ -1096,7 +1097,8 @@ export class OfflineDownloadQueueStore {
     return changed.length
   }
 
-  /** A reader's validation updates its task without scheduling a whole rescan. */
+  /** A reader's validation updates its task without scheduling a whole rescan.
+   * @throws 队列状态更新失败时向验证入口传播。 */
   recordChapterAvailability(before: OfflineDownloadQueueEntry, validation: OfflineDownloadManifestValidation): void {
     if (before.status !== OfflineDownloadStatus.DOWNLOADED ||
       validation.status === OfflineDownloadedChapterStatus.DOWNLOADED ||
@@ -1528,7 +1530,8 @@ export class OfflineDownloadQueueStore {
     return added.length
   }
 
-  /** Explicit chapter requests also start previously staged or failed entries. */
+  /** Explicit chapter requests also start previously staged or failed entries.
+   * @throws 队列读取或写入失败时向下载入口传播，不报告已入队。 */
   requestChapters(comic: Comic, chapterIds: string[], standalone: boolean = false, sourceMangaUrl?: string): number {
     return this.requestChapterBatches([{ comic, chapterIds, standalone, sourceMangaUrl }])
   }
