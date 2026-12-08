@@ -92,7 +92,8 @@ export class SourcePrivateSessionHost {
   }
 
   /** Read only the committed value for an installed source. Do not start
-   * authentication or keep otherwise unused sessions resident after export. */
+   * authentication or keep otherwise unused sessions resident after export.
+   * @throws 身份摘要或私有数据读取失败时中止敏感数据备份。 */
   static async readBackupValue(sourceId: string, storageIdentity: string, webToken: boolean): Promise<string | undefined> {
     const key = SourcePrivateSessionHost.storageKey(sourceId, storageIdentity, webToken)
     const state = new PrivateState()
@@ -420,6 +421,7 @@ export class SourcePrivateSessionHost {
     }
     if (await SourcePrivateSessionHost.read(alias) !== null) throw new Error('private_delete_failed')
   }
+  /** @throws 私有数据读取、分段校验或解码失败时向调用流程传播。 */
   private static async load(state: PrivateState): Promise<void> {
     if (state.loaded) return
     const raw = await SourcePrivateSessionHost.read(state.root)
@@ -449,6 +451,7 @@ export class SourcePrivateSessionHost {
     return task
   }
 
+  /** @throws 身份摘要失败时不能复用或创建令牌状态。 */
   private static async webTokenState(sourceId: string, storageIdentity: string): Promise<PrivateState> {
     const key = SourcePrivateSessionHost.storageKey(sourceId, storageIdentity, true)
     let state = SourcePrivateSessionHost.states.get(key)
@@ -573,6 +576,7 @@ export class SourcePrivateSessionHost {
   }
   // Every private value uses the same commit point. A canceled writer restores
   // the previous index before another operation in this queue can read it.
+  /** @throws 随机标识、摘要或安全存储提交失败时向私有数据操作传播。 */
   private static async publish(state: PrivateState, value: string, current: () => boolean,
     webToken?: SourceWebTokenValue): Promise<PrivatePublish> {
     const bytes = SourcePrivateSessionHost.bytes(value)
