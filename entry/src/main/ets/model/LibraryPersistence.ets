@@ -1696,6 +1696,7 @@ function includeInFolderCategory(comic: Comic, categoryId: string | undefined): 
   return withComicCategoryIds(comic, [...(comic.categoryIds ?? []), categoryId])
 }
 
+/** @throws 作品事务失败时向导入或重扫流程传播，未提交的作品不发布到书架。 */
 async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService, comics: Comic[], newWorks: boolean,
   folderCategory?: LocalFolderCategoryWrite, existingMembers: Comic[] = [],
@@ -1730,6 +1731,7 @@ async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
   throw new Error('library_database_unavailable')
 }
 
+/** @throws 扫描结果读取或保存失败时向导入流程传播。 */
 export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,
@@ -1748,6 +1750,7 @@ export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   return comics.length
 }
 
+/** @throws 排除路径读取失败时向导入或重扫流程传播，不用空集合代替。 */
 function localFolderScanAfterExclusions(persistence: LibraryStorePersistenceService, scan: LocalLibraryFolderScanResult,
   rootUri: string): LocalLibraryFolderScanResult {
   const exclusions = persistence.databaseForEdits()?.excludedLocalFolderPaths(rootUri.replace(/\/+$/, ''))
@@ -1829,6 +1832,7 @@ function mergeLocalLibraryRescanComic(previous: Comic | undefined, fresh: Comic)
   return merged
 }
 
+/** @throws 排除路径读取或作品保存失败时向重扫流程传播。 */
 export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   libraryStore: LibraryStore,
   persistenceService: LibraryStorePersistenceService,

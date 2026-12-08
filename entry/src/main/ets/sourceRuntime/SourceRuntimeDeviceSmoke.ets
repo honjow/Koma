@@ -1404,6 +1404,7 @@ function materializeReaderWideSplitRawfileImage(
   return `file://${imagePath}`
 }
 
+/** @throws 本地书库准备或读取失败时由检查入口记录失败。 */
 async function verifyLocalLibraryFolderReaderSmoke(
   context: common.UIAbilityContext,
   result: SourceRuntimeSmokeResult,
