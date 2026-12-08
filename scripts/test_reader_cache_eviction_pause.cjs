@@ -6,7 +6,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
-function loadCache(directory) {
+function loadCache(directory, options = {}) {
   const io = {
     accessSync: fs.existsSync,
     mkdirSync: (dir, recursive) => fs.mkdirSync(dir, { recursive }),
@@ -19,7 +19,7 @@ function loadCache(directory) {
     renameSync: fs.renameSync,
     unlinkSync: fs.unlinkSync,
     readTextSync: file => fs.readFileSync(file, 'utf8'),
-    listFile: fs.promises.readdir,
+    listFile: options.listFile || fs.promises.readdir,
     unlink: fs.promises.unlink,
     access: async file => fs.existsSync(file),
     stat: async source => typeof source === 'number' ? fs.fstatSync(source) : fs.promises.stat(source),
@@ -48,10 +48,38 @@ function loadCache(directory) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, {
     exports, require: name => name === './ImageFileContent' ? imageFileContent : imports[name],
-    console: { info() {} }, setTimeout, clearTimeout,
+    console: { info() {}, error: options.onError || (() => {}) }, setTimeout, clearTimeout,
   })
   return new exports.RemoteImageCacheStore(directory)
 }
+
+test('background eviction reports a directory failure and a later request can retry', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-eviction-failure-'))
+  let attempts = 0
+  const errors = []
+  const cache = loadCache(directory, {
+    listFile: async (...args) => {
+      attempts += 1
+      if (attempts === 1) throw Error('directory temporarily unavailable')
+      return fs.promises.readdir(...args)
+    },
+    onError: (...args) => errors.push(args),
+  })
+  try {
+    await cache.put('https://cache.invalid/failure.jpg', undefined, new Uint8Array(4).buffer)
+    cache.maintainIfOver(1)
+    await new Promise(resolve => setTimeout(resolve, 30))
+    assert.equal(errors.length, 1)
+    assert.equal((await cache.stats()).entryCount, 1)
+    cache.maintainIfOver(1)
+    await cache.stats()
+    assert.equal(attempts, 2)
+    assert.equal((await cache.stats()).entryCount, 0)
+  } finally {
+    await cache.clear()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('archive extraction coalesces requests, publishes exact bytes and preserves the old file on retry failure', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-archive-cache-'))

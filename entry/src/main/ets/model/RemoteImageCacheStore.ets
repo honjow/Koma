@@ -531,7 +531,7 @@ export class RemoteImageCacheStore {
     this.pendingEvictionPreservedPaths = Array.from(new Set(
       this.pendingEvictionPreservedPaths.concat(protectedPaths)))
     this.evictionPending = true
-    if (!this.evictionPaused) void this.runPendingEviction()
+    if (!this.evictionPaused) this.startPendingEviction()
   }
 
   setEvictionPaused(paused: boolean): void {
@@ -540,7 +540,15 @@ export class RemoteImageCacheStore {
     const resume = this.resumeEviction
     this.resumeEviction = null
     if (resume !== null) resume()
-    if (this.evictionPending) void this.runPendingEviction()
+    if (this.evictionPending) this.startPendingEviction()
+  }
+
+  private startPendingEviction(): void {
+    // Background maintenance must not reject into the reader. A later cache
+    // access can request it again; explicit eviction still reports its error.
+    void this.runPendingEviction().catch((error: Error): void => {
+      console.error(`[ReaderCache] step=eviction_failed error=${String(error)}`)
+    })
   }
 
   private async runPendingEviction(): Promise<void> {
