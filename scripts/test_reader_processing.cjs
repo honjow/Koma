@@ -106,14 +106,14 @@ test('native super resolution receives packed RGBA stride even when PixelMap all
   const source=process.env.KOMA_RGBA_BEFORE==='1'
     ? require('node:child_process').execFileSync('git',['show','85eac652:entry/src/main/ets/'+relative],{encoding:'utf8'})
     : fs.readFileSync(path.join(root,relative),'utf8')
-  const payload=Uint8Array.from({length:24},(_,i)=>i),received=[],released=[]
+  const payload=Uint8Array.from({length:24},(_,i)=>i),received=[],released=[];let failPackerRelease=false
   const pixel={getImageInfo:async()=>({size:{width:2,height:3},stride:16}),getPixelBytesNumber:()=>24,
     readPixelsToBuffer:async buffer=>new Uint8Array(buffer).set(payload),release:async()=>released.push('pixel')}
   const imports={
     '@kit.ImageKit':{image:{PixelMapFormat:{RGBA_8888:1},
       createImageSource:()=>({getImageInfo:async()=>({size:{width:2,height:3}}),createPixelMap:async()=>pixel,release:async()=>released.push('source')}),
       createPixelMap:async()=>({release:async()=>released.push('output')}),
-      createImagePacker:()=>({packToFile:async()=>{},release:async()=>released.push('packer')})}},
+      createImagePacker:()=>({packToFile:async()=>{},release:async()=>{released.push('packer');if(failPackerRelease)throw Error('packer release failed')}})}},
     '@kit.CoreFileKit':{fileIo:{OpenMode:{READ_WRITE:1,CREATE:2,TRUNC:4},openSync:()=>({fd:1}),closeSync(){},renameSync(){}}},
     '../state/ReaderModeState':{READER_SUPER_RESOLUTION_MAX_SOURCE_HEIGHT:8000},
     '../diagnostics/DiagnosticLogger':{DiagnosticLogger:{info(){},warn(){}}},
@@ -133,6 +133,9 @@ test('native super resolution receives packed RGBA stride even when PixelMap all
   const result=await service.processNow({},'source','key','output',2000,'photo','auto',{requestId:1,owners:new Set(['case'])})
   assert.equal(received.length,1);assert.equal(received[0].stride,8)
   assert.deepEqual(received[0].pixels,payload);assert.equal(result.applied,true)
+  assert.deepEqual(released.sort(),['output','packer','pixel','source'])
+  released.length=0;failPackerRelease=true
+  await assert.rejects(service.processNow({},'source','key','output',2000,'photo','auto',{requestId:2,owners:new Set(['case'])}),/packer release failed/)
   assert.deepEqual(released.sort(),['output','packer','pixel','source'])
 })
 

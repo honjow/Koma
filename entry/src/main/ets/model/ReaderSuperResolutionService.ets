@@ -1313,17 +1313,16 @@ export class ReaderSuperResolutionService {
           fileIo.closeSync(outputFile)
         } catch (_error) {}
       }
-      if (packer !== undefined) {
-        await packer.release()
-      }
-      if (outputPixelMap !== undefined) {
-        await outputPixelMap.release()
-      }
-      if (sourcePixelMap !== undefined) {
-        await sourcePixelMap.release()
-      }
-      if (source !== undefined) {
-        await source.release()
+      try {
+        if (packer !== undefined) await packer.release()
+      } finally {
+        try {
+          if (outputPixelMap !== undefined) await outputPixelMap.release()
+        } finally {
+          try { if (sourcePixelMap !== undefined) await sourcePixelMap.release() } finally {
+            if (source !== undefined) await source.release()
+          }
+        }
       }
     }
   }

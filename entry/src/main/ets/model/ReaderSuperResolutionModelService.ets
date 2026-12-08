@@ -1053,6 +1053,7 @@ export class ReaderSuperResolutionModelService {
     let output: fileIo.File | null = null
     let readOffset: number = REAL_ESRGAN_MODEL_PREFIX_BYTES
     let totalWritten: number = 0
+    let copied = false
     try {
       source = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
       output = fileIo.openSync(
@@ -1091,12 +1092,19 @@ export class ReaderSuperResolutionModelService {
         readOffset += read
         totalWritten += read
       }
+      copied = true
     } finally {
-      if (output !== null) {
-        fileIo.closeSync(output)
-      }
-      if (source !== null) {
-        fileIo.closeSync(source)
+      let closed = false
+      try {
+        try {
+          if (output !== null) fileIo.closeSync(output)
+        } finally {
+          // A failed output close must not retain the source model descriptor.
+          if (source !== null) fileIo.closeSync(source)
+        }
+        closed = true
+      } finally {
+        if (!copied || !closed) ReaderSuperResolutionModelService.removeIfExists(runtimePath)
       }
     }
     if (!await validateReaderModelAsset(

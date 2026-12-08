@@ -18,6 +18,40 @@ function moduleFrom(relative, imports, globals = {}) {
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
 
+test('Real-ESRGAN model conversion closes the source even if the destination close fails', async () => {
+  const input = fs.readFileSync(path.join(base, 'model/ReaderSuperResolutionModelService.ets'), 'utf8')
+  const tree = ts.createSourceFile('model.ts', input, ts.ScriptTarget.Latest, true)
+  const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ReaderSuperResolutionModelService')
+  const method = owner.members.find(node => node.name?.text === 'createRealEsrganRuntimeModel').getText(tree)
+  const code = ts.transpileModule(`class ReaderSuperResolutionModelService { ${method} }; exports.Subject = ReaderSuperResolutionModelService`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}, closed = [], removed = [], renamed = []; let opened = 0
+  const fileIo = { OpenMode: { READ_ONLY: 1, READ_WRITE: 2, CREATE: 4, TRUNC: 8 },
+    statSync: () => ({ size: 8 }), openSync: () => ({ fd: ++opened }),
+    readSync: (_fd, _buffer, options) => options.length, writeSync: (_fd, _buffer, options) => options.length,
+    closeSync: file => { closed.push(file.fd); if (file.fd === 2) throw Error('output close failed') },
+    renameSync: (from, to) => { renamed.push([from, to]) } }
+  new Function('exports', 'fileIo', 'REAL_ESRGAN_SOURCE_MODEL_BYTES', 'REAL_ESRGAN_MODEL_PREFIX_BYTES',
+    'REAL_ESRGAN_RUNTIME_MODEL_BYTES', 'HASH_CHUNK_BYTES', 'REAL_ESRGAN_RUNTIME_MODEL_SHA256', 'validateReaderModelAsset', code)(
+    exports, fileIo, 8, 2, 6, 3, 'expected-hash', async () => true)
+  exports.Subject.removeIfExists = path => { removed.push(path) }
+  await assert.rejects(exports.Subject.createRealEsrganRuntimeModel('/model'), /output close failed/)
+  assert.deepEqual(closed, [2, 1])
+  assert.deepEqual(removed, ['/model.runtime', '/model.runtime'])
+  closed.length = 0; removed.length = 0; opened = 0
+  fileIo.readSync = () => { throw Error('source read failed') }
+  fileIo.closeSync = file => { closed.push(file.fd) }
+  await assert.rejects(exports.Subject.createRealEsrganRuntimeModel('/model'), /source read failed/)
+  assert.deepEqual(closed, [2, 1])
+  assert.deepEqual(removed, ['/model.runtime', '/model.runtime'])
+  closed.length = 0; removed.length = 0; opened = 0
+  fileIo.readSync = (_fd, _buffer, options) => options.length
+  await exports.Subject.createRealEsrganRuntimeModel('/model')
+  assert.deepEqual(closed, [2, 1])
+  assert.deepEqual(renamed, [['/model.runtime', '/model']])
+})
+
 test('a cache statistics toast failure does not turn a successful cache clear into a failed clear', async () => {
   const input = fs.readFileSync(path.join(base, 'components/KomaTranslationCacheRow.ets'), 'utf8')
     .replace('export struct KomaTranslationCacheRow', 'export class KomaTranslationCacheRow')
