@@ -149,6 +149,7 @@ async function projectDatabaseReadingSnapshot(context: common.UIAbilityContext, 
   return projectDatabaseReading(input.works, input.reading, side, archive, facts)
 }
 
+/** @throws 阅读数据库快照读取失败时向同步提交校验流程传播。 */
 @Concurrent
 async function hashDatabaseReadingSnapshot(context: common.UIAbilityContext, side: string,
   archive: string): Promise<string> {
@@ -316,6 +317,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return usesLibraryDatabase(this.context.filesDir)
   }
 
+  /** @throws 非法快照路径或读取失败时向同步快照与提交流程传播。 */
   private async readOwnerSnapshot(name: string, shelfRows: boolean = false): Promise<string | undefined> {
     if ((name === LIBRARY_STORE_PERSISTENCE_FILE_NAME && usesLibraryDatabase(this.context.filesDir)) ||
       (name === READER_PROGRESS_PERSISTENCE_FILE_NAME && usesReaderDatabase(this.context.filesDir))) {
@@ -372,6 +374,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return readLibraryStoreDocument(raw)
   }
 
+  /** @throws 书架快照解析或章节目录投影失败时向同步流程传播。 */
   private async libraryForSnapshot(raw: string | undefined, includeCatalogs: boolean, input?: ShelfSyncDatabaseInput): Promise<SyncParsedLibrary> {
     const key = input?.revision ?? raw
     if (this.snapshotLibrary !== undefined && this.snapshotLibraryRaw === key &&
@@ -719,6 +722,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return Array.from(protectedKeys)
   }
 
+  /** @throws 阅读快照任务或取消检查失败时向同步流程传播。 */
   private async automaticReadingSnapshot(guard?: () => void): Promise<SyncLocalSnapshot> {
     const work = new SyncWorkSlice()
     const facts = this.readingFacts()
@@ -940,6 +944,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     })
   }
 
+  /** @throws 阅读记录读取或变更解析失败时向同步事务传播。 */
   private prepareReadingEdits(changes: SyncLocalValue[], projection: SyncProjection): SyncReadingEdits {
     const works = new Map<string, Set<string>>()
     for (const change of changes) {
@@ -1068,6 +1073,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     this.applySubscriptions(group.changes, snapshot)
   }
 
+  /** @throws 同步校验、提交或回滚失败时向同步协调器传播。 */
   async commit(groups: SyncApplyGroup[], expected: SyncOwnerRevision[], prepareCursor: (id: string) => Promise<SyncPreparedReceipt>,
     acceptedRemoval: string = '', stillAllowed?: () => boolean): Promise<void> {
     await this.recoverPendingLocalRollback()
@@ -1326,6 +1332,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       proof.received === true && proof.comicId === comicId && proof.chapterId === chapterId)
   }
 
+  /** @throws 书架快照或删除提交失败时向冲突处理流程传播。 */
   async acceptShelfRemoval(item: SyncShelfRemoval): Promise<void> {
     const space = this.storage.load().active?.space
     const snapshot = await this.snapshot('shelf', false)
@@ -1358,6 +1365,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       JSON.stringify(target) : undefined
   }
 
+  /** @throws 保留作品的快照或恢复提交失败时向调用方传播。 */
   async restoreKeptShelfDetails(): Promise<void> {
     const kept = this.projection().keptShelfDetails ?? []
     if (kept.length === 0) return

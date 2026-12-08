@@ -419,6 +419,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     return false
   }
 
+  /** @throws 输入读取、分析或模板生成失败时向翻译协调器传播。 */
   async analyze(request: ComicRegionAnalysisRequest): Promise<ComicRegionAnalysisResult> {
     ComicVisualTranslationContract.validateRegionAnalysisRequest(request)
     const analysisStartedAt: number = Date.now()
@@ -600,6 +601,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     }
   }
 
+  /** @throws 模板校验、渲染或资源释放失败时向翻译协调器传播。 */
   async render(request: ComicRegionRenderRequest): Promise<ComicRenderedPage> {
     ComicVisualTranslationContract.validateStagedRenderRequest(request)
     this.validateTemplate(request)
@@ -3153,6 +3155,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     return document
   }
 
+  /** @throws 分析模板摘要计算失败时向分析流程传播。 */
   private static template(
     request: ComicRegionAnalysisRequest,
     document: ComicPageDocument,
@@ -3187,6 +3190,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     return template
   }
 
+  /** @throws 模板校验或摘要计算失败时向渲染流程传播。 */
   private validateTemplate(request: ComicRegionRenderRequest): void {
     if (request.adapterTemplate.backendId !== LOCAL_VISUAL_BACKEND_ID ||
       request.adapterTemplate.profileId !== this.profileId() ||
@@ -6518,6 +6522,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     } catch (_error) {}
   }
 
+  /** @throws 缓存身份摘要计算失败时向渲染流程传播。 */
   private static sha256Text(value: string): string {
     return ComicLocalVisualBackend.sha256(new util.TextEncoder().encodeInto(value))
   }
