@@ -432,6 +432,7 @@ export class RdbComicTranslationRepository implements ComicTranslationRepository
     return document
   }
 
+  /** @throws 持久缓存事务提交或回滚失败时由上层按内存回退。 */
   async save(
     identity: ComicTranslationRequestIdentity,
     document: ComicPageDocument,
@@ -525,6 +526,7 @@ export class RdbComicTranslationRepository implements ComicTranslationRepository
     return selected
   }
 
+  /** @throws 数据库清除失败时向缓存管理流程传播。 */
   async clear(): Promise<void> {
     const store: relationalStore.RdbStore = await LocalDataStore.open(this.context)
     await store.executeSql(SQL_DELETE_ALL)
@@ -542,6 +544,7 @@ export class RdbComicTranslationRepository implements ComicTranslationRepository
     return result
   }
 
+  /** @throws 作品译文删除失败时向调用方传播。 */
   async removeProject(projectId: string): Promise<void> {
     const store: relationalStore.RdbStore = await LocalDataStore.open(this.context)
     await store.executeSql(SQL_DELETE_PROJECT, [projectId])
@@ -696,6 +699,7 @@ export class PersistentComicTranslationRepository implements ComicTranslationRep
     }
   }
 
+  /** @throws 持久译文删除失败时向调用方传播。 */
   async removeProject(projectId: string): Promise<void> {
     await this.durable.removeProject(projectId)
   }
