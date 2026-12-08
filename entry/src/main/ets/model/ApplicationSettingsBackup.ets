@@ -212,6 +212,7 @@ export function checkedApplicationSettingsBackup(
   return value
 }
 
+/** @throws 设置读取或校验失败时向备份流程传播，不生成不完整的设置快照。 */
 export async function exportApplicationSettings(context: common.UIAbilityContext): Promise<ApplicationSettingsBackup> {
   const snapshots: ApplicationPreferenceBackup[] = []
   for (let index = 0; index < APPLICATION_SETTINGS_BACKUP_STORES.length; index += 1) {

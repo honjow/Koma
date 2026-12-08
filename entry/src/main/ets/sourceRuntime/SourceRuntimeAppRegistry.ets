@@ -751,6 +751,7 @@ function persistInstalledSources(context: common.UIAbilityContext, excludedSourc
   }
 }
 
+/** @throws 所选书源包的序列化失败时向备份流程传播。 */
 export function exportInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[] =
   appSourceRuntimeRegistry.list()): SourcePackageBackupEntry[] {
   const packages: SourcePackageBackupEntry[] = []
@@ -833,6 +834,7 @@ export async function restoreSourcePackagesFromBackup(
   })
 }
 
+/** @throws 暂存目录准备或清理失败时向恢复流程传播；单包校验失败返回失败结果。 */
 export async function prepareSourcePackagesFromBackup(
   context: common.UIAbilityContext,
   packages: SourcePackageBackupEntry[],
