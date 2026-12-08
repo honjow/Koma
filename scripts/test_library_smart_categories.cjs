@@ -37,6 +37,57 @@ const {InMemoryLibraryStore}=load('model/LibraryStore'),{InMemoryReaderSessionSt
 const backupExport=load('model/BusinessBackupExport'),persistence=load('model/LibraryPersistence'),{TrackerPreferencesStore}=load('model/TrackerModels')
 const { privateLibraryCategoryIds, showLibraryComic } = load('model/LibraryPrivacyVisibility')
 const { LibraryPageUpdateState } = load('state/LibraryPageUpdateState')
+test('privacy authentication completes when removing its result listener fails', async () => {
+ const file=path.join(root,'state/LibraryPrivacyState.ets'),source=fs.readFileSync(file,'utf8')
+ const tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true)
+ const owner=tree.statements.find(node=>ts.isClassDeclaration(node)&&node.name?.text==='LibraryPrivacyState')
+ const method=owner.members.find(node=>ts.isMethodDeclaration(node)&&node.name?.getText(tree)==='startAuthentication')
+ const js=ts.transpileModule('class Harness { '+method.getText(tree)+' }\nexports.Harness=Harness',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
+ let callback,offCalls=0
+ const instance={on(_event,value){callback=value},start(){},off(){offCalls++;throw Error('off failed')}}
+ const exports={}
+ new Function('exports','userAuth','cryptoFramework','AppStrings','DiagnosticLogger',js)(exports,
+  {getUserAuthInstance:()=>instance,UserAuthType:{PIN:1}},
+  {createRandom:()=>({generateRandomSync:()=>({data:new Uint8Array(16)})})},
+  {get:key=>key},{warn(){}})
+ const host=new exports.Harness(),result=host.startAuthentication([1],3,false)
+ assert.equal(host.authInstance,instance)
+ assert.doesNotThrow(()=>callback.onResult({result:7}))
+ assert.equal(await result,7)
+ assert.equal(host.authInstance,undefined)
+ assert.equal(offCalls,1)
+})
+test('privacy authentication still rejects canceled or stale results when listener cleanup fails', async () => {
+ const file=path.join(root,'state/LibraryPrivacyState.ets'),source=fs.readFileSync(file,'utf8')
+ const tree=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true)
+ const owner=tree.statements.find(node=>ts.isClassDeclaration(node)&&node.name?.text==='LibraryPrivacyState')
+ const methods=['verify','startAuthentication'].map(name=>owner.members.find(node=>
+  ts.isMethodDeclaration(node)&&node.name?.getText(tree)===name).getText(tree))
+ const js=ts.transpileModule('class Harness { constructor(){this.generation=0;this.backgroundSince=-1;this.authenticating=false} '+
+  methods.join('\n')+' }\nexports.Harness=Harness',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
+ const results={SUCCESS:0,CANCELED:1,UNAVAILABLE:2,FAILED:3},codes={SUCCESS:10,CANCELED:11,CANCELED_FROM_WIDGET:12}
+ for (const scenario of [{code:10,expected:0},{code:11,expected:1},{code:10,expected:1,stale:true}]) {
+  let callback
+  const instance={on(_event,value){callback=value},start(){},off(){throw Error('off failed')}}
+  const exports={}
+  new Function('exports','userAuth','cryptoFramework','AppStrings','DiagnosticLogger','abilityAccessCtrl',
+   'authTypeAvailable','LibraryPrivacyAuthResult',js)(exports,
+   {getUserAuthInstance:()=>instance,UserAuthType:{PIN:1,FINGERPRINT:2,FACE:3},
+    AuthTrustLevel:{ATL3:3,ATL1:1},UserAuthResultCode:codes},
+   {createRandom:()=>({generateRandomSync:()=>({data:new Uint8Array(16)})})},
+   {get:key=>key},{warn(){}},{createAtManager:()=>({requestPermissionsFromUser:async()=>({authResults:[0]})})},
+   ()=>true,results)
+  const host=new exports.Harness(),result=host.verify({})
+  await Promise.resolve()
+  assert.ok(callback)
+  if (scenario.stale) host.generation++
+  assert.doesNotThrow(()=>callback.onResult({result:scenario.code}))
+  assert.equal(await result,scenario.expected)
+  assert.equal(host.authenticating,false)
+ }
+})
 function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.ComicSourceKind.PRIVATE_LIBRARY,sourceRuntimeId:source,
  sourcePath:'https://owned.invalid/'+id,preferredDirection:'right_to_left',chapterCount:2,pageCount:2,createdAt:1,updatedAt:1,lastImportedAt:1,
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}

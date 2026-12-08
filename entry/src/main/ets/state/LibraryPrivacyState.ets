@@ -267,7 +267,12 @@ export class LibraryPrivacyState {
     return new Promise<number>((resolve, reject): void => {
       const callback: userAuth.IAuthCallback = {
         onResult: (result: userAuth.UserAuthResult): void => {
-          instance.off('result', callback)
+          try {
+            instance.off('result', callback)
+          } catch (_) {
+            // A listener cleanup failure must not strand a completed authentication.
+            try { DiagnosticLogger.warn('library_privacy', 'auth_listener_cleanup_failed', '') } catch (_logError) {}
+          }
           if (this.authInstance === instance) this.authInstance = undefined
           resolve(result.result)
         }
