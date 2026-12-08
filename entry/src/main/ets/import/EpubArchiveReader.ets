@@ -120,7 +120,7 @@ async function zipEpubCover(archive: number): Promise<EpubCover | undefined> {
 }
 
 /** Read just the optional cover entry; folder chapter pages remain deferred.
- * @throws 归档打开或关闭失败时向调用流程传播。 */
+ * @throws 归档打开、封面解析或关闭失败时向调用流程传播。 */
 export async function readFolderEpubCover(sourceUri: string): Promise<EpubCover | undefined> {
   const archive = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
   try {

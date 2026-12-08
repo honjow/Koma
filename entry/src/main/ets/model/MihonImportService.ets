@@ -65,6 +65,7 @@ export class MihonImportService {
     return { bytes, summary: await taskpool.execute(task) as MihonImportSummary }
   }
 
+  /** @throws 备份准备或导入提交失败时向备份流程传播。 */
   importBackup(bytes: ArrayBuffer, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<MihonImportResult> {
     return this.commit(undefined, bytes, undefined, isCurrent, undefined, observe)
   }
@@ -78,7 +79,8 @@ export class MihonImportService {
   }
 
   /** The source and the verified edition have independent lifetimes. Keep the
-   * source choice even when a request for this particular work fails. */
+   * source choice even when a request for this particular work fails.
+   * @throws 源匹配提交失败时向调用方传播。 */
   private async rememberSources(matchSource: (record: MihonImportWork) => MihonSourceSummary | undefined,
     sourceIds?: string[], workId?: string, isCurrent?: () => boolean): Promise<boolean> {
     const matches: MihonSourceMatch[] = []
@@ -134,7 +136,8 @@ export class MihonImportService {
   }
 
   /** The normal detail request may recover a chapter catalog after the initial
-   * source lookup failed. Use those rows to restore progress before showing it. */
+   * source lookup failed. Use those rows to restore progress before showing it.
+   * @throws 目录关联提交失败时向详情流程传播。 */
   async linkOpenedCatalog(id: string, snapshot: SourceMangaDetailSnapshot, settingsFingerprint: string,
     isCurrent: () => boolean): Promise<boolean> {
     if (!isCurrent() || !snapshot.chaptersResolved || snapshot.chapters.length === 0) return false
@@ -216,7 +219,8 @@ export class MihonImportService {
     }
   }
 
-  /** Retry only this work before the history entry falls back to source selection. */
+  /** Retry only this work before the history entry falls back to source selection.
+   * @throws 源匹配或关联提交失败时向历史重试流程传播。 */
   async retryFromHistory(id: string, isCurrent: () => boolean): Promise<void> {
     const matchSource = mihonSourceMatcher(appSourceRuntimeRegistry.listInstalledSourceSummaries(), this.sourceIdentities())
     if (!isCurrent()) return
@@ -271,7 +275,8 @@ export class MihonImportService {
   }
 
   /** Discovery continues after the local import has finished and its Dialog has
-   * closed. Opening a book never waits behind the search for other books. */
+   * closed. Opening a book never waits behind the search for other books.
+   * @throws 源匹配或关联提交失败时向后台匹配流程传播。 */
   async matchUnresolved(sourceIds?: string[], directOnly: boolean = false): Promise<boolean> {
     const matchSource = mihonSourceMatcher(appSourceRuntimeRegistry.listInstalledSourceSummaries(), this.sourceIdentities())
     const remembered = await this.rememberSources(matchSource, sourceIds)
@@ -375,6 +380,7 @@ export class MihonImportService {
     return found
   }
 
+  /** @throws 作品关联提交失败时向迁移流程传播。 */
   link(id: string, selection: Comic | string): Promise<MihonImportResult> {
     return this.commit([{ id, target: selection }])
   }
@@ -407,6 +413,7 @@ export class MihonImportService {
     return result
   }
 
+  /** @throws 备份导入、源匹配或章节关联提交失败时向对应调用方传播。 */
   private async commit(links?: MihonLinkRequest[], bytes?: ArrayBuffer,
     sourceMatches?: MihonSourceMatch[], isCurrent?: () => boolean, catalogLink?: MihonCatalogLink,
     observe?: BackupRestoreWriteObserver): Promise<MihonImportResult> {
