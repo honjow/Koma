@@ -1813,6 +1813,7 @@ async function runSourceRuntimeRegistrySmoke(
     result.sourceRuntimeRunRequestByIdOk === true
 }
 
+/** @throws 测试归档导入或验证失败时交给测试入口记录。 */
 async function runSourceRuntimeArchiveIngestionSmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -1849,6 +1850,7 @@ function runSourceRuntimePersistedInventoryReloadSmoke(
   applyPersistedInventoryReloadEvidence(result, summary)
 }
 
+/** @throws 测试归档准备或缺失验证失败时交给测试入口记录。 */
 async function runSourceRuntimePersistedPayloadMissingSmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,

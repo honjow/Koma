@@ -859,6 +859,7 @@ export function persistReloadAndRunRegisteredSourcesById(
   }
 }
 
+/** @throws 测试归档准备或注册失败时向验证流程传播。 */
 export async function importRegisterPersistReloadAndRunLocalSourceArchiveRequest(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -986,6 +987,7 @@ export async function importRegisterPersistReloadAndRunLocalSourceArchiveRequest
   }
 }
 
+/** @throws 测试归档准备、删除或检查失败时向验证流程传播。 */
 export async function importRegisterPersistRemovePayloadReloadAndRunLocalSourceArchiveRequest(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
