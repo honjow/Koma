@@ -152,6 +152,7 @@ export class ReaderOutboxRows {
     })
   }
 
+  /** @throws 待同步阅读数据写入失败时向迁移事务所有者传播。 */
   async importRows(transaction: relationalStore.Transaction): Promise<void> {
     await positionCaptures.importRows(transaction, this.positions)
     await positionVersions.importRows(transaction, this.positionVersions)
@@ -161,6 +162,7 @@ export class ReaderOutboxRows {
     await actionVersions.importRows(transaction, this.actionVersions)
   }
 
+  /** @throws 待同步阅读数据替换失败时向调用者传播。 */
   replace(store: relationalStore.RdbStore): void {
     positionCaptures.replace(store, this.positions)
     positionVersions.replace(store, this.positionVersions)
@@ -171,6 +173,7 @@ export class ReaderOutboxRows {
   }
 }
 
+/** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
 export function readPositionOutbox(store: relationalStore.RdbStore): SyncReadingCapture[] {
   const captures = positionCaptures.read(store).map((record: OrderedCapture<SyncReadingCapture>): SyncReadingCapture => record.capture)
   const byId = new Map<string, SyncReadingCapture>()
@@ -188,6 +191,7 @@ export function readPositionOutbox(store: relationalStore.RdbStore): SyncReading
   return captures
 }
 
+/** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
 export function readActionOutbox(store: relationalStore.RdbStore): SyncReadingActionCapture[] {
   const captures = actionCaptures.read(store).map((record: OrderedCapture<SyncReadingActionCapture>): SyncReadingActionCapture => record.capture)
   const byId = new Map<string, SyncReadingActionCapture>()

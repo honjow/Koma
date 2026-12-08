@@ -193,7 +193,8 @@ interface StoredSearchHistoryEntry {
 }
 
 /** WebDAV also reads search history while the reader is moving. Keep the
- * ResultSet iteration and native completion callback off the UI thread. */
+ * ResultSet iteration and native completion callback off the UI thread.
+ * @throws 查询或关闭游标失败时向任务调用者传播。 */
 @Concurrent
 async function readSearchHistoryRows(context: common.UIAbilityContext): Promise<StoredSearchHistoryEntry[]> {
   const store = await openUserDataSnapshotDatabase(context)
@@ -246,6 +247,7 @@ export class SearchHistoryStore {
     await this.ordered(() => this.historyStore())
   }
 
+  /** @throws 打开或迁移搜索历史失败时向调用者传播。 */
   private async historyStore(): Promise<relationalStore.RdbStore> {
     const store = await openUserDataDatabase(this.context)
     if (hasUserDataMigration(store, SHARED_HISTORY_MIGRATION)) return store
@@ -260,6 +262,7 @@ export class SearchHistoryStore {
     return store
   }
 
+  /** @throws 历史读取任务失败时向调用者传播。 */
   private async readRows(): Promise<StoredSearchHistoryEntry[]> {
     const rows = await taskpool.execute(readSearchHistoryRows, this.context) as StoredSearchHistoryEntry[]
     for (const row of rows) {
@@ -426,6 +429,7 @@ export class SearchHistoryStore {
     }))
   }
 
+  /** @throws 写入或回滚偏好失败时向调用者传播。 */
   private async commit(store: preferences.Preferences, key: string, value: string): Promise<void> {
     const existed = await store.has(key)
     const previous = await store.get(key, '')
@@ -440,6 +444,7 @@ export class SearchHistoryStore {
     }
   }
 
+  /** @throws 打开搜索偏好失败时向调用者传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, SEARCH_HISTORY_STORE_NAME)
   }

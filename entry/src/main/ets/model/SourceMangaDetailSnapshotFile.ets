@@ -10,6 +10,7 @@ interface SourceMangaDetailSnapshotCacheDocument {
   records: SourceMangaDetailSnapshotRecord[]
 }
 
+/** @throws 缓存文件读取或解析失败时交由快照持久化层处理。 */
 @Concurrent
 export function readDetailCache(path: string): SourceMangaDetailSnapshotRecord[] {
   if (!fs.accessSync(path)) return []
@@ -21,6 +22,7 @@ export function readDetailCache(path: string): SourceMangaDetailSnapshotRecord[]
     .slice(0, SOURCE_DETAIL_CACHE_MAX_RECORDS)
 }
 
+/** @throws 缓存写入、同步或发布失败时交由快照持久化层记录。 */
 @Concurrent
 export async function writeDetailCache(root: string, path: string, records: SourceMangaDetailSnapshotRecord[]): Promise<void> {
   if (!await fs.access(root)) {

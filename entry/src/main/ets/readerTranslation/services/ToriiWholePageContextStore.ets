@@ -118,6 +118,7 @@ export class ToriiWholePageContextStore {
     }
   }
 
+  /** @throws 缓存目录检查或列表读取失败时向调用者传播。 */
   async stat(): Promise<CacheStat> {
     const stat: CacheStat = new CacheStat()
     const dir: string = this.cacheDir()
@@ -141,6 +142,7 @@ export class ToriiWholePageContextStore {
     return stat
   }
 
+  /** @throws 缓存目录检查或列表读取失败时向调用者传播。 */
   async clear(): Promise<void> {
     const dir: string = this.cacheDir()
     if (!fileIo.accessSync(dir)) {
@@ -154,6 +156,7 @@ export class ToriiWholePageContextStore {
     }
   }
 
+  /** @throws 缓存目录检查或列表读取失败时向调用者传播。 */
   private records(): ToriiWholePageContextRecord[] {
     const output: ToriiWholePageContextRecord[] = []
     const dir: string = this.cacheDir()
@@ -250,6 +253,7 @@ export class ToriiWholePageContextStore {
     }
   }
 
+  /** @throws 上下文文件无效、读取或关闭失败时向调用者传播。 */
   private static readText(path: string): string {
     const stat: fileIo.Stat = fileIo.statSync(path)
     const length: number = Math.floor(stat.size)
@@ -272,6 +276,7 @@ export class ToriiWholePageContextStore {
     }
   }
 
+  /** @throws 上下文文件写入或关闭失败时向调用者传播。 */
   private static writeText(path: string, text: string): void {
     const bytes: Uint8Array = new util.TextEncoder().encodeInto(text)
     let file: fileIo.File | null = null
@@ -291,6 +296,7 @@ export class ToriiWholePageContextStore {
     }
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
@@ -323,6 +329,7 @@ export class ToriiWholePageContextStore {
     return value > 0 && ToriiWholePageContextStore.nonNegativeInteger(value)
   }
 
+  /** @throws 上下文标识摘要计算失败时向调用者传播。 */
   private static sha256Text(value: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(value) })

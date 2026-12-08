@@ -620,6 +620,7 @@ export class ComicTranslationRuntimeService {
       ComicTranslationRuntimeService.nonNegativeSafeInteger(value)
   }
 
+  /** @throws 图片无效、读取或计算摘要失败时向翻译流程传播。 */
   private static async fileMetadata(path: string): Promise<ComicTranslationReaderFileMetadata> {
     const stat: fileIo.Stat = fileIo.statSync(path)
     if (stat.size <= 0 || stat.size > COMIC_READER_MAX_IMAGE_BYTES) {
@@ -683,6 +684,7 @@ export class ComicTranslationRuntimeService {
     throw new Error('Comic provider image MIME type is unsupported')
   }
 
+  /** @throws 翻译请求身份摘要计算失败时向调用者传播。 */
   private static digest(value: string): string {
     const encoded: Uint8Array = new util.TextEncoder().encodeInto(value)
     const md = cryptoFramework.createMd('SHA256')

@@ -39,11 +39,13 @@ import { LIBRARY_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID, MAINTENANCE_CONF
   BackgroundLibraryChange, BackgroundLibraryJournal, BackgroundUpdateCursor,
   BACKUP_BACKGROUND_RESULT, BackgroundBackupResult } from './BackgroundMaintenanceContract'
 
+/** @throws 配置读取或解析失败时向后台任务传播。 */
 function readConfiguration(context: common.Context): BackgroundMaintenanceConfiguration | undefined {
   const path = `${context.filesDir}/${MAINTENANCE_CONFIG_FILE}`
   return fs.accessSync(path) ? JSON.parse(fs.readTextSync(path)) as BackgroundMaintenanceConfiguration : undefined
 }
 
+/** @throws 进程状态读取失败时向后台任务传播，不将失败视为应用不在前台。 */
 export async function foregroundKomaIsRunning(): Promise<boolean> {
   const processes = await appManager.getRunningProcessInformation()
   return processes.some((process: appManager.ProcessInformation): boolean => process.processName === KOMA_BUNDLE_NAME &&
@@ -59,6 +61,7 @@ class SnapshotRemoteServerStore extends RemoteServerStore {
   async loadOpds(): Promise<OpdsServerRecord | undefined> { return this.snapshot.opds }
 }
 
+/** @throws 后台检查、数据读取或维护操作失败时由维护 Ability 的失败路径记录。 */
 export async function executeBackgroundMaintenance(context: common.Context, workId: number,
   registry: SourceRuntimeRegistry, cancelled: () => boolean): Promise<void> {
   const epoch = automationEpoch(context)

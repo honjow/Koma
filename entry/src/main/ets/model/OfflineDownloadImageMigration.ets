@@ -17,6 +17,7 @@ function safeName(name: string): boolean {
   return name.length > 0 && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\\')
 }
 
+/** @throws 图片头读取或文件关闭失败时向迁移流程传播。 */
 function imageHeaderPath(path: string): string {
   const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
   const header = new ArrayBuffer(32)
@@ -26,7 +27,8 @@ function imageHeaderPath(path: string): string {
   } finally { fs.closeSync(file) }
 }
 
-/** Resolve a rename interrupted before or after the atomic manifest commit. */
+/** Resolve a rename interrupted before or after the atomic manifest commit.
+ * @throws 读取或恢复迁移记录失败时向调用者传播。 */
 function recoverChapter(store: OfflineDownloadStore, comicId: string, chapterId: string, chapterDir: string): boolean {
   const path = chapterDir + '/.koma/image-suffix-migration.json'
   if (!fs.accessSync(path)) return true
@@ -53,6 +55,7 @@ function recoverChapter(store: OfflineDownloadStore, comicId: string, chapterId:
 
 // Older download layouts can leave unreferenced image files beside the current
 // pages. Keep their contents and readable names too, without deleting duplicates.
+/** @throws 检查或重命名图片失败时向迁移流程传播。 */
 function migrateUnreferencedImages(chapterDir: string, referencedPaths: string[]): number {
   let count = 0
   for (const name of fs.listFileSync(chapterDir)) {
@@ -67,7 +70,8 @@ function migrateUnreferencedImages(chapterDir: string, referencedPaths: string[]
   return count
 }
 
-/** Migrate a single chapter. Originals are renamed only after a recovery journal is durable. */
+/** Migrate a single chapter. Originals are renamed only after a recovery journal is durable.
+ * @throws 恢复、检查或重命名失败时向调用者传播。 */
 export function migrateOfflineChapterImageSuffixes(store: OfflineDownloadStore, comicId: string, chapterId: string): number {
   const chapterDir = store.chapterDir(comicId, chapterId)
   if (!recoverChapter(store, comicId, chapterId, chapterDir)) throw new Error('image_suffix_recovery_pending')

@@ -382,6 +382,7 @@ function closeFileQuietly(file: fs.File | undefined): void {
   }
 }
 
+/** @throws 下载文件读取失败时向调用者传播。 */
 function readBytesSync(path: string): Uint8Array {
   let file: fs.File | undefined = undefined
   try {
@@ -399,6 +400,7 @@ export function createOfflineDownloadFileContentHash(path: string): string {
   return createOfflineDownloadStableByteHash(readBytesSync(path))
 }
 
+/** @throws 下载目录检查或创建失败时向调用者传播。 */
 function ensureDirSync(path: string): void {
   if (!fs.accessSync(path)) {
     fs.mkdirSync(path, true)
@@ -1224,6 +1226,7 @@ export class OfflineDownloadStore {
     return fs.accessSync(page.localPath) ? downloadedPageReference(page) : undefined
   }
 
+  /** @throws 路径不安全或章节文件、索引删除失败时向调用者传播。 */
   async deleteChapterDownload(comicId: ComicId, chapterId: string): Promise<void> {
     this.directoryIndex = this.latestDirectoryIndex()
     const chapterDir = this.chapterDir(comicId, chapterId)
@@ -1256,6 +1259,7 @@ export class OfflineDownloadStore {
     }
   }
 
+  /** @throws 路径不安全或作品下载、索引删除失败时向调用者传播。 */
   async deleteComicDownloads(comicId: ComicId): Promise<void> {
     this.directoryIndex = this.latestDirectoryIndex()
     const comicDir = this.comicDir(comicId)
@@ -1277,6 +1281,7 @@ export class OfflineDownloadStore {
     return loadDownloadDirectoryIndex(this.indexDir) ?? loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
   }
 
+  /** @throws 路径不安全或目录清理失败时向调用者传播。 */
   private async deleteDownloadDir(targetDir: string): Promise<void> {
     assertSafeOfflineDownloadRoot(this.filesDir, targetDir)
     if (!(await pathExists(targetDir))) {
@@ -1303,6 +1308,7 @@ export class OfflineDownloadStore {
     await fs.rmdir(targetDir)
   }
 
+  /** @throws 下载根路径不安全或目录创建失败时向调用者传播。 */
   private ensureRoot(): void {
     const root = this.rootDir
     if (this.filesDir.length === 0 || !this.filesDir.startsWith('/') || hasTraversalSegment(this.filesDir)) {

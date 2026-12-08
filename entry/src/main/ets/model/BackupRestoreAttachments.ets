@@ -18,6 +18,7 @@ export class BackupRestoredAssetDirectories {
     this.covers = `${filesDir}/comic-custom-covers/restore-${id}`
   }
 
+  /** @throws 恢复素材目录检查或清理失败时向调用者传播。 */
   async discard(): Promise<void> {
     for (const directory of [this.sources, this.covers]) {
       if (await fs.access(directory)) await fs.rmdir(directory)
@@ -34,6 +35,7 @@ export class BackupRestoreItems<T> {
     this.count = paths.length
   }
 
+  /** @throws 备份附件读取或解析失败时向恢复流程传播。 */
   async read(index: number): Promise<T> {
     return JSON.parse(await fs.readText(this.paths[index])) as T
   }
@@ -55,6 +57,7 @@ export class BackupRestoreAttachments implements BackupAttachmentSink {
     this.paths.delete(field)
   }
 
+  /** @throws 附件暂存或文件关闭失败时向恢复流程传播。 */
   async write(field: string, chunks: string[]): Promise<void> {
     if (this.directory === undefined) {
       const parent = `${this.cacheDir}/${RESTORE_CACHE_DIRECTORY}`
@@ -90,10 +93,12 @@ export class BackupRestoreAttachments implements BackupAttachmentSink {
     return paths === undefined ? undefined : new BackupRestoreItems<T>(paths)
   }
 
+  /** @throws 附件暂存目录清理失败时向调用者传播。 */
   async discard(): Promise<void> {
     if (this.directory !== undefined) await fs.rmdir(this.directory)
   }
 
+  /** @throws 中断附件目录检查或清理失败时向调用者传播。 */
   static async discardInterrupted(cacheDir: string): Promise<void> {
     const parent = `${cacheDir}/${RESTORE_CACHE_DIRECTORY}`
     if (await fs.access(parent)) await fs.rmdir(parent)

@@ -15,6 +15,7 @@ interface DeletedWorkKey {
   chapterId: string
 }
 
+/** @throws 删除日志表或触发器准备失败时向同步流程传播。 */
 export async function prepareCloudWorkDeletions(store: relationalStore.RdbStore): Promise<void> {
   // ArkData reports a composite key as a rowid even when it has already
   // removed that row. Capture the business key in the very same transaction.
@@ -33,6 +34,7 @@ export async function prepareCloudWorkDeletions(store: relationalStore.RdbStore)
   await store.execute('DELETE FROM ' + DELETIONS)
 }
 
+/** @throws 启用删除记录失败时向同步流程传播。 */
 export async function startCloudWorkDeletions(store: relationalStore.RdbStore, comicId: string = ''): Promise<void> {
   // The zero row enables capture during the transfer. Outside this interval
   // local membership writes perform no journal inserts.
@@ -40,14 +42,17 @@ export async function startCloudWorkDeletions(store: relationalStore.RdbStore, c
     " (serial, table_name, comic_id, chapter_id) VALUES (0, '', ?, '')", [comicId])
 }
 
+/** @throws 停止删除记录失败时向同步流程传播。 */
 export async function stopCloudWorkDeletions(store: relationalStore.RdbStore): Promise<void> {
   await store.execute('DELETE FROM ' + DELETIONS + ' WHERE serial = 0')
 }
 
+/** @throws 删除回执清理失败时向同步流程传播。 */
 export async function acknowledgeCloudWorkDeletions(store: relationalStore.RdbStore, serial: number): Promise<void> {
   if (serial > 0) await store.execute('DELETE FROM ' + DELETIONS + ' WHERE serial > 0 AND serial <= ?', [serial])
 }
 
+/** @throws 查询或关闭游标失败时向同步流程传播，不把失败视为无删除记录。 */
 async function readCloudWorkDeletions(store: relationalStore.RdbStore): Promise<DeletedWorkKey[]> {
   const keys: DeletedWorkKey[] = []
   const rows = await store.querySql('SELECT serial, table_name, comic_id, chapter_id FROM ' +
@@ -109,6 +114,7 @@ export class CloudBusinessChanges {
   }
 }
 
+/** @throws 查询变更作品或关闭游标失败时向同步流程传播。 */
 async function accountForComicIds(store: relationalStore.RdbStore, effects: CloudBusinessChanges, table: string,
   keys: Array<string> | Array<number>): Promise<void> {
   const group: SyncGroup = READING_TABLES.includes(table) ? 'reading' : 'shelf'

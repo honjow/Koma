@@ -9,6 +9,7 @@ export interface ReadingStatisticsSnapshot {
   libraryStatistics: ReadingLibraryStatistics
 }
 
+/** @throws 快照查询或关闭失败时由 loadReadingStatisticsFromRdb 记录并回退。 */
 @Concurrent
 async function queryReadingStatisticsSnapshot(
   context: common.UIAbilityContext,

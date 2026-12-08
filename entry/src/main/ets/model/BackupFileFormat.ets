@@ -52,6 +52,7 @@ function backupUtf8Bytes(text: string): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)
 }
 
+/** @throws 内容无效或压缩失败时向备份流程传播。 */
 export async function compressBackupJson(text: string | BackupJsonStringChunks): Promise<ArrayBuffer> {
   if (typeof text !== 'string' || text.length > 64 * 1024) return compressBackupGzip(text)
   const input = backupUtf8Bytes(text)
@@ -78,10 +79,12 @@ export async function compressBackupJson(text: string | BackupJsonStringChunks):
   }
 }
 
+/** @throws 备份解压失败时向恢复流程传播。 */
 export async function decompressBackupJson(input: ArrayBuffer): Promise<string> {
   return buffer.from(await inflateBackupGzip(input)).toString('utf-8')
 }
 
+/** @throws 备份格式无效或解压失败时向恢复流程传播。 */
 export async function inflateBackupGzip(input: ArrayBuffer): Promise<ArrayBuffer> {
   const bytes = new Uint8Array(input)
   if (bytes.byteLength < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error('backup_invalid_gzip')
@@ -122,6 +125,7 @@ export function allocateBackupFile(summary: BackupFileSummary, bodySize: number,
   return output
 }
 
+/** @throws 备份格式无效或解码失败时向恢复流程传播。 */
 export async function decodeBackupFile(bytes: ArrayBuffer): Promise<string> {
   const summary = readBackupFileHeader(bytes)
   if (summary === undefined) return buffer.from(bytes).toString('utf-8')
@@ -157,7 +161,8 @@ export function backupTextFromBytes(bytes: ArrayBuffer): () => Promise<string | 
   }
 }
 
-/** Share the file identity and decoded stream between full restore and projected preview. */
+/** Share the file identity and decoded stream between full restore and projected preview.
+ * @throws 文件读取、摘要、解码或关闭失败时向调用者传播。 */
 export async function readBackupFileText<T>(path: string,
   consume: (next: () => Promise<string | undefined>) => Promise<T>, blockBytes: number = 128 * 1024): Promise<BackupReadFile<T>> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
@@ -229,6 +234,7 @@ export async function readBackupFileText<T>(path: string,
   }
 }
 
+/** @throws 文件读取不完整或关闭失败时向调用者传播。 */
 export async function readBackupBytes(path: string, limit?: number): Promise<ArrayBuffer> {
   // Opening the descriptor also works for a persisted DocumentViewPicker URI.
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
@@ -252,6 +258,7 @@ export async function readBackupBytes(path: string, limit?: number): Promise<Arr
   }
 }
 
+/** @throws 文件写入不完整、同步或关闭失败时向调用者传播。 */
 export async function writeBackupBytes(path: string, bytes: ArrayBuffer): Promise<void> {
   const file = await fs.open(path, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
   try {

@@ -98,10 +98,12 @@ interface SyncParsedLibrary {
   catalogs?: Record<string, SyncLocalValue[]>
 }
 
+/** @throws 同步文件检查或读取失败时向调用者传播。 */
 function readFile(path: string): string | undefined {
   return fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : undefined
 }
 
+/** @throws 快照文件检查或读取失败时向调用者传播。 */
 async function readSnapshotFile(path: string): Promise<string | undefined> {
   return await fs.access(path) ? await fs.readText(path, { encoding: 'utf-8' }) : undefined
 }
@@ -137,6 +139,7 @@ function projectReadingSnapshot(directory: string, projectionName: string, archi
   return buildSyncReadingSnapshot(directory, input[1], input[2], input[0] ?? '', archive, facts)
 }
 
+/** @throws 数据库快照或投影文件读取失败时向任务调用者传播。 */
 @Concurrent
 async function projectDatabaseReadingSnapshot(context: common.UIAbilityContext, projectionName: string, archive: string,
   facts: string[]): Promise<SyncProjectedReadingSnapshot> {

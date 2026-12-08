@@ -24,6 +24,7 @@ export function restoreJmStripePixels(pixels: ArrayBuffer, width: number, height
   return output.buffer as ArrayBuffer
 }
 
+/** @throws 数据无效或解压失败时向源图片处理流程传播，不使用未还原的输入。 */
 export async function inflateSourceGzip(bytes: ArrayBuffer): Promise<ArrayBuffer> {
   const raw = new Uint8Array(bytes)
   if (raw.length < 18) throw new Error('source_required_decode_gzip')
@@ -45,6 +46,7 @@ export async function inflateSourceGzip(bytes: ArrayBuffer): Promise<ArrayBuffer
   } finally { await zip.inflateEnd(stream) }
 }
 
+/** @throws 图片读取、大小校验或关闭文件失败时向任务调用者传播。 */
 @Concurrent
 export function readSourceImageBytesTask(path: string): ArrayBuffer {
   const file = fs.openSync(path, fs.OpenMode.READ_ONLY)

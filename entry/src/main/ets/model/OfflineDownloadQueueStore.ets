@@ -259,15 +259,18 @@ class OfflineQueueRdbStorage {
     return this.queueId
   }
 
+  /** @throws 迁移标记查询失败时向调用者传播。 */
   isMigrated(reader: LocalDataReader = this.database): boolean {
     if (!this.migrated) this.migrated = hasUserDataMigration(reader, this.marker)
     return this.migrated
   }
 
+  /** @throws 旧队列迁移标记读取失败时传播，不能将其视为不存在。 */
   usesPreviousDatabase(): boolean {
     return this.previous.isMigrated()
   }
 
+  /** @throws 旧队列读取或迁移事务失败时传播，不标记迁移完成。 */
   migrate(document: OfflineDownloadQueueDocument | undefined): void {
     writeUserRecords(this.database, (): void => {
       if (hasUserDataMigration(this.database, this.marker)) return
@@ -291,10 +294,12 @@ class OfflineQueueRdbStorage {
     this.migrated = true
   }
 
+  /** @throws 队列状态查询失败时向调用者传播。 */
   private state(reader: LocalDataReader = this.database): QueueStateRow | undefined {
     return offlineQueueState.read(reader, 'queue_id = ?', [this.queueId])[0]
   }
 
+  /** @throws 队列查询失败时向调用者传播，不把失败视为空队列。 */
   read(reader: LocalDataReader = this.database): OfflineDownloadQueueDocument | undefined {
     const state = this.state(reader)
     if (state === undefined) return undefined
@@ -302,6 +307,7 @@ class OfflineQueueRdbStorage {
       entries: offlineTasks.read(reader, 'queue_id = ?', [this.queueId]).map((row: OfflineTaskRow) => row.entry) }
   }
 
+  /** @throws 未完成任务查询失败时向调用者传播。 */
   incompleteEntries(automaticOnly: boolean, includePaused: boolean): OfflineDownloadQueueEntry[] {
     let filter = INCOMPLETE_DOWNLOAD_SQL
     if (automaticOnly) filter += ' AND is_automatic = 1' + PENDING_DOWNLOAD_SQL
@@ -310,16 +316,19 @@ class OfflineQueueRdbStorage {
       .map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
+  /** @throws 待执行任务查询失败时向调用者传播。 */
   findRunnableEntry(matches: (entry: OfflineDownloadQueueEntry) => boolean): OfflineDownloadQueueEntry | undefined {
     return offlineTasks.find(this.database, INCOMPLETE_DOWNLOAD_SQL + UNPAUSED_DOWNLOAD_SQL,
       [this.queueId, OfflineDownloadStatus.DOWNLOADED], (row: OfflineTaskRow): boolean => matches(row.entry))?.entry
   }
 
+  /** @throws 下载任务查询失败时向调用者传播。 */
   private taskRow(task: OfflineDownloadTaskId): OfflineTaskRow | undefined {
     return offlineTasks.read(this.database, 'queue_id = ? AND comic_id = ? AND chapter_id = ? AND task_occurrence = 0',
       [this.queueId, task.comicId, task.chapterId])[0]
   }
 
+  /** @throws 下载任务查询失败时向调用者传播。 */
   entry(task: OfflineDownloadTaskId): OfflineDownloadQueueEntry | undefined {
     return this.taskRow(task)?.entry
   }
@@ -349,13 +358,15 @@ class OfflineQueueRdbStorage {
     return this.taskRows(tasks).map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
+  /** @throws 已完成任务查询失败时向调用者传播。 */
   completedEntries(): OfflineDownloadQueueEntry[] {
     return offlineTasks.read(this.database, 'queue_id = ? AND task_occurrence = 0 AND status = ?',
       [this.queueId, OfflineDownloadStatus.DOWNLOADED]).map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
   /** Interrupted writers after a cold start: the only status whose meaning
-   * depends on the previous process having finished its own work. */
+   * depends on the previous process having finished its own work.
+   * @throws 中断任务查询失败时向调用者传播。 */
   interruptedEntries(): OfflineDownloadQueueEntry[] {
     return offlineTasks.read(this.database, INCOMPLETE_DOWNLOAD_SQL + ' AND status = ?',
       [this.queueId, OfflineDownloadStatus.DOWNLOADED, OfflineDownloadStatus.DOWNLOADING])
@@ -363,11 +374,13 @@ class OfflineQueueRdbStorage {
       .filter((entry: OfflineDownloadQueueEntry): boolean => !entry.canceling)
   }
 
+  /** @throws 作品下载任务查询失败时向调用者传播。 */
   entriesForComic(comicId: ComicId): OfflineDownloadQueueEntry[] {
     return offlineTasks.read(this.database, 'queue_id = ? AND comic_id = ?', [this.queueId, comicId])
       .map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
+  /** @throws 作品下载任务查询失败时向调用者传播。 */
   entriesForComics(comicIds: ComicId[]): OfflineDownloadQueueEntry[] {
     const entries: OfflineDownloadQueueEntry[] = []
     const ids = Array.from(new Set(comicIds))
@@ -380,7 +393,8 @@ class OfflineQueueRdbStorage {
     return entries
   }
 
-  /** Staged rows keep the same eligibility as the document fallback. */
+  /** Staged rows keep the same eligibility as the document fallback.
+   * @throws 暂存任务查询失败时向调用者传播。 */
   stagedEntries(): OfflineDownloadQueueEntry[] {
     return offlineTasks.read(this.database, INCOMPLETE_DOWNLOAD_SQL +
       UNPAUSED_DOWNLOAD_SQL + PENDING_DOWNLOAD_SQL + ' AND (is_automatic IS NULL OR is_automatic = 0) AND status <> ?',
@@ -388,21 +402,25 @@ class OfflineQueueRdbStorage {
       .map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
+  /** @throws 取消中任务查询失败时向调用者传播。 */
   cancelingEntries(): OfflineDownloadQueueEntry[] {
     return offlineTasks.read(this.database, 'queue_id = ? AND is_canceling = 1', [this.queueId])
       .map((row: OfflineTaskRow): OfflineDownloadQueueEntry => row.entry)
   }
 
+  /** @throws 队列偏好读取失败时向调用者传播。 */
   preferences(): OfflineDownloadQueuePreferences {
     return normalizePreferences(this.state()?.preferences)
   }
 
+  /** @throws 队列偏好事务失败时向调用者传播。 */
   savePreferences(value: OfflineDownloadQueuePreferences): void {
     writeUserRecords(this.database, (): void => {
       offlineQueueState.put(this.database, { queueId: this.queueId, nextOrder: this.state()?.nextOrder ?? 0, preferences: value })
     })
   }
 
+  /** @throws 下载任务写入事务失败时向调用者传播。 */
   saveEntry(entry: OfflineDownloadQueueEntry): void {
     writeUserRecords(this.database, (): void => {
       const previous = this.taskRow(entry)
@@ -417,7 +435,8 @@ class OfflineQueueRdbStorage {
   }
 
   /** Commit only the supplied rows. Structural queue edits must not rewrite every
-   * historical chapter just to change one selection. */
+   * historical chapter just to change one selection.
+   * @throws 下载任务批量写入事务失败时向调用者传播。 */
   saveEntries(entries: OfflineDownloadQueueEntry[], prependNew: boolean = false): void {
     if (entries.length === 0) return
     writeUserRecords(this.database, (): void => {
@@ -440,12 +459,14 @@ class OfflineQueueRdbStorage {
     })
   }
 
+  /** @throws 排序查询或关闭游标失败时向调用者传播。 */
   private firstOrder(): number {
     const rows = this.database.querySqlSync('SELECT list_order FROM offline_download_tasks ' +
       'WHERE queue_id = ? ORDER BY list_order LIMIT 1', [this.queueId])
     try { return rows.goToNextRow() ? rows.getLong(0) : 0 } finally { rows.close() }
   }
 
+  /** @throws 下载任务批量删除事务失败时向调用者传播。 */
   removeEntries(entries: OfflineDownloadTaskId[]): void {
     if (entries.length === 0) return
     writeUserRecords(this.database, (): void => {
@@ -455,10 +476,12 @@ class OfflineQueueRdbStorage {
     })
   }
 
+  /** @throws 删除下载任务失败时向调用者传播。 */
   removeEntryRow(entry: OfflineDownloadTaskId): void {
     offlineTasks.remove(this.database, [this.queueId, entry.comicId, entry.chapterId, 0])
   }
 
+  /** @throws 查询或删除作品任务失败时向调用者传播。 */
   removeComicEntries(comicId: ComicId): number {
     const previous = offlineTasks.read(this.database, 'queue_id = ? AND comic_id = ?', [this.queueId, comicId])
     if (previous.length === 0) return 0
@@ -468,7 +491,8 @@ class OfflineQueueRdbStorage {
     return previous.length
   }
 
-  /** Move the selected rows outside the existing rank range, keeping every other rank. */
+  /** Move the selected rows outside the existing rank range, keeping every other rank.
+   * @throws 队列排序事务失败时向调用者传播。 */
   moveEntries(entries: OfflineDownloadQueueEntry[], toTop: boolean): void {
     writeUserRecords(this.database, (): void => {
       const current = this.state()
@@ -484,10 +508,12 @@ class OfflineQueueRdbStorage {
     })
   }
 
+  /** @throws 队列快照替换事务失败时向调用者传播。 */
   save(document: OfflineDownloadQueueDocument | undefined): void {
     writeUserRecords(this.database, (): void => this.replaceDocument(document))
   }
 
+  /** @throws 替换队列失败时向调用方事务传播。 */
   private replaceDocument(document: OfflineDownloadQueueDocument | undefined): void {
     if (document === undefined) {
       offlineTasks.replace(this.database, [], 'queue_id', this.queueId)
@@ -499,6 +525,7 @@ class OfflineQueueRdbStorage {
     this.replaceRows(rows, normalizePreferences(document.preferences), rows.length)
   }
 
+  /** @throws 队列状态或任务写入失败时向调用方事务传播。 */
   private replaceRows(rows: OfflineQueueRow[], preferences: OfflineDownloadQueuePreferences, nextOrder: number): void {
     offlineQueueState.put(this.database, { queueId: this.queueId, nextOrder, preferences })
     const occurrences = new Map<string, number>()
@@ -512,6 +539,7 @@ class OfflineQueueRdbStorage {
   }
 }
 
+/** @throws 打开或迁移下载队列失败时向调用者传播。 */
 export async function prepareOfflineQueueDatabase(context: common.Context): Promise<void> {
   const database = await openUserDataDatabase(context)
   for (const path of [SANDBOX_CONTENT_QUEUE_PATH, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH]) {
@@ -522,16 +550,19 @@ export async function prepareOfflineQueueDatabase(context: common.Context): Prom
   }
 }
 
+/** @throws 检查迁移标记失败时向调用者传播。 */
 export function usesOfflineQueueDatabase(filesDir: string, path: string): boolean {
   return sqliteQueues.get(filesDir + '/' + path)?.isMigrated() === true
 }
 
+/** @throws 读取队列快照失败时向调用者传播。 */
 export function readOfflineQueueDatabaseSnapshot(filesDir: string, path: string): string | undefined {
   const value = sqliteQueues.get(filesDir + '/' + path)?.read()
   return value === undefined ? undefined : JSON.stringify(value)
 }
 
 /** Backup readers use a read-only connection without initializing or migrating the queue. */
+/** @throws 导出队列查询失败时向调用者传播，不把失败视为空快照。 */
 export function exportOfflineQueueSnapshot(database: relationalStore.RdbStore, reader: LocalDataReader,
   filesDir: string, contentBase: string): string | undefined {
   const relativePath = offlineDownloadQueuePath(contentBase, filesDir).substring(filesDir.length + 1)
@@ -544,6 +575,7 @@ export function exportOfflineQueueSnapshot(database: relationalStore.RdbStore, r
   return fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : undefined
 }
 
+/** @throws 队列快照解析或恢复失败时向调用者传播。 */
 export function restoreOfflineQueueDatabaseSnapshot(filesDir: string, path: string, content: string | undefined): void {
   const storage = sqliteQueues.get(filesDir + '/' + path)
   if (storage === undefined || !storage.isMigrated()) throw new Error('offline_download_queue_not_migrated')
@@ -590,6 +622,7 @@ export function readableOfflineDownloadQueuePath(contentBase: string, appFilesDi
 }
 
 
+/** @throws 队列目录检查或创建失败时向调用者传播。 */
 function ensureDirSync(path: string): void {
   if (!fs.accessSync(path)) {
     fs.mkdirSync(path, true)
@@ -828,6 +861,7 @@ export class OfflineDownloadQueueStore {
     return this.runtimeKeyValue
   }
 
+  /** @throws 队列数据库检查失败时向调用者传播。 */
   rdbQueueId(): string | undefined {
     const storage = this.database()
     return storage !== undefined && storage.isMigrated() ? storage.queueIdValue() : undefined
@@ -853,10 +887,12 @@ export class OfflineDownloadQueueStore {
     return normalizeEntry(entry)
   }
 
+  /** @throws 队列读取失败时向调用者传播，不能当作空队列。 */
   load(): OfflineDownloadQueueEntry[] {
     return this.loadDocument().entries
   }
 
+  /** @throws 自动下载队列读取失败时向调用者传播。 */
   loadAutomaticPendingEntries(includePaused: boolean = false): OfflineDownloadQueueEntry[] {
     const database = this.database()
     if (database !== undefined) return database.incompleteEntries(true, includePaused).filter(isOfflineDownloadTaskPending)
@@ -864,6 +900,7 @@ export class OfflineDownloadQueueStore {
       entry.automatic === true && (includePaused || !entry.pausedByUser) && isOfflineDownloadTaskPending(entry))
   }
 
+  /** @throws 待执行队列读取失败时向调用者传播。 */
   loadRunnableEntries(): OfflineDownloadQueueEntry[] {
     const database = this.database()
     if (database !== undefined) return database.incompleteEntries(false, false)
@@ -871,6 +908,7 @@ export class OfflineDownloadQueueStore {
       !entry.pausedByUser && !entry.canceling && entry.status !== OfflineDownloadStatus.DOWNLOADED)
   }
 
+  /** @throws 待执行任务查询失败时向调用者传播。 */
   findRunnableEntry(matches: (entry: OfflineDownloadQueueEntry) => boolean): OfflineDownloadQueueEntry | undefined {
     const database = this.database()
     if (database !== undefined) return database.findRunnableEntry(matches)
@@ -878,6 +916,7 @@ export class OfflineDownloadQueueStore {
       !entry.pausedByUser && !entry.canceling && entry.status !== OfflineDownloadStatus.DOWNLOADED && matches(entry))
   }
 
+  /** @throws 队列查询失败时向调用者传播，不能当作任务不存在。 */
   loadTask(task: OfflineDownloadTaskId): OfflineDownloadQueueEntry | undefined {
     const database = this.database()
     if (database !== undefined) return database.entry(task)
@@ -885,10 +924,12 @@ export class OfflineDownloadQueueStore {
       entry.comicId === task.comicId && entry.chapterId === task.chapterId)
   }
 
+  /** @throws 队列数据库准备失败时向调用者传播。 */
   prepareDatabase(): void {
     this.database()
   }
 
+  /** @throws 队列查询失败时向调用者传播，不能当作未找到任务。 */
   loadTasks(tasks: OfflineDownloadTaskId[]): OfflineDownloadQueueEntry[] {
     if (tasks.length === 0) return []
     const database = this.database()
@@ -898,6 +939,7 @@ export class OfflineDownloadQueueStore {
       keys.has(offlineDownloadTaskKey(entry)))
   }
 
+  /** @throws 作品任务查询失败时向调用者传播。 */
   loadTasksForComics(comicIds: ComicId[]): OfflineDownloadQueueEntry[] {
     if (comicIds.length === 0) return []
     const database = this.database()
@@ -906,13 +948,15 @@ export class OfflineDownloadQueueStore {
     return this.loadDocument(false).entries.filter((entry: OfflineDownloadQueueEntry): boolean => ids.has(entry.comicId))
   }
 
+  /** @throws 队列快照读取失败时向调用者传播。 */
   loadSnapshot(): OfflineDownloadQueueSnapshot {
     const document = this.loadDocument(false)
     return { entries: document.entries.slice(), preferences: normalizePreferences(document.preferences) }
   }
 
   /** One work's rows plus the queue preferences. Works with thousands of
-   * chapters must not read every other work's queue history to paint state. */
+   * chapters must not read every other work's queue history to paint state.
+   * @throws 作品任务或偏好读取失败时向调用者传播。 */
   loadComicSnapshot(comicId: ComicId): OfflineDownloadQueueSnapshot {
     const storage = this.database()
     if (storage === undefined) {
@@ -925,6 +969,7 @@ export class OfflineDownloadQueueStore {
     return { entries: storage.entriesForComic(comicId), preferences: storage.preferences() }
   }
 
+  /** @throws 队列数据库或旧快照读取失败时向调用者传播。 */
   exportSnapshotText(): string | undefined {
     const storage = this.database()
     if (storage !== undefined) {
@@ -967,7 +1012,8 @@ export class OfflineDownloadQueueStore {
     return changed ? JSON.stringify(document) : undefined
   }
 
-  /** Merge the old sandbox queue without allowing an older legacy row to replace current progress. */
+  /** Merge the old sandbox queue without allowing an older legacy row to replace current progress.
+   * @throws 队列读取或写入失败时向调用者传播。 */
   mergeFromLegacy(legacy: OfflineDownloadQueueStore): void {
     const current = this.loadDocument()
     const storage = this.database()
@@ -990,6 +1036,7 @@ export class OfflineDownloadQueueStore {
     })
   }
 
+  /** @throws 队列读取或已下载文件检查失败时向调用者传播。 */
   loadReconciledSnapshot(): OfflineDownloadQueueEntry[] {
     // Library filtering only needs file availability; do not scan every image on the UI thread.
     return this.reconciledEntries(this.loadDocument(), false, { validateContentHash: false }).entries
@@ -997,7 +1044,8 @@ export class OfflineDownloadQueueStore {
 
   /** Startup only restores interrupted work. Finished chapters are validated
    * again when they are opened and by the explicit rescan, so reconciling the
-   * whole history on every launch would add IO without changing the result. */
+   * whole history on every launch would add IO without changing the result.
+   * @throws 中断任务读取失败时向调用者传播。 */
   entriesNeedingReconcile(): OfflineDownloadQueueEntry[] {
     const database = this.database()
     if (database !== undefined) {
@@ -1009,7 +1057,8 @@ export class OfflineDownloadQueueStore {
   }
 
   /** Apply file observations to the same request only. Keep live pause and order;
-   * a canceled, deleted or restarted task must never be revived by the worker. */
+   * a canceled, deleted or restarted task must never be revived by the worker.
+   * @throws 当前队列读取或校对结果写入失败时向调用者传播。 */
   applyReconciledEntries(original: OfflineDownloadQueueEntry[], entries: OfflineDownloadQueueEntry[]): number {
     if (entries.length === 0 || BackupRestoreActivity.isRestoring()) return 0
     const originalByKey = new Map<string, OfflineDownloadQueueEntry>()
@@ -1076,6 +1125,7 @@ export class OfflineDownloadQueueStore {
     return changed.length === 0 ? undefined : JSON.stringify(changed)
   }
 
+  /** @throws 队列、清单读取或校对结果写入失败时向调用者传播。 */
   reconcileWithManifests(options?: OfflineDownloadValidationOptions): OfflineDownloadQueueEntry[] {
     const document = this.loadDocument()
     const result = this.reconciledEntries(document, true, options)
@@ -1110,6 +1160,7 @@ export class OfflineDownloadQueueStore {
     return { entries, changed }
   }
 
+  /** @throws 恢复期间状态变化、扫描或队列读写失败时向恢复流程传播。 */
   async recoverFromManifests(): Promise<OfflineDownloadQueueRecoverySummary> {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const restoreRevision = BackupRestoreActivity.revision()
@@ -1219,6 +1270,7 @@ export class OfflineDownloadQueueStore {
     return summarizeOfflineDownloadQueue(this.load())
   }
 
+  /** @throws 队列偏好读取失败时向调用者传播，不能用默认值掩盖失败。 */
   loadPreferences(): OfflineDownloadQueuePreferences {
     const storage = this.database()
     if (storage !== undefined) return storage.preferences()
@@ -1235,6 +1287,7 @@ export class OfflineDownloadQueueStore {
     return this.persistPreferences(preferences)
   }
 
+  /** @throws 队列偏好读取或写入失败时向调用者传播。 */
   private persistPreferences(preferences: OfflineDownloadQueuePreferences): OfflineDownloadQueuePreferences {
     const normalized = normalizePreferences(preferences)
     const storage = this.database()
@@ -1278,6 +1331,7 @@ export class OfflineDownloadQueueStore {
     return this.savePreferences(preferences)
   }
 
+  /** @throws 旧队列检查、读取或迁移失败时向调用者传播；旧文件清理失败单独记录。 */
   migratePublicQueue(): void {
     if (this.queuePath === this.legacyQueuePath || !fs.accessSync(this.legacyQueuePath)) return
     const storage = this.database()
@@ -1300,6 +1354,7 @@ export class OfflineDownloadQueueStore {
     }
   }
 
+  /** @throws 队列读取或迁移失败时向调用者传播，不把失败视为空队列。 */
   private loadDocument(mutable: boolean = true): OfflineDownloadQueueDocument {
     const rows = this.database()
     if (rows !== undefined) return rows.read() ?? this.emptyQueue()
@@ -1338,6 +1393,7 @@ export class OfflineDownloadQueueStore {
     return { schemaVersion: OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION, preferences: normalizePreferences(), entries: [] }
   }
 
+  /** @throws 数据库迁移或旧队列检查失败时向调用者传播。 */
   private database(): OfflineQueueRdbStorage | undefined {
     const storage = sqliteQueues.get(this.queuePath)
     if (storage !== undefined && !storage.isMigrated()) {
@@ -1351,6 +1407,7 @@ export class OfflineDownloadQueueStore {
     return this.writeEntry(entry)
   }
 
+  /** @throws 队列读取或任务写入失败时向调用者传播。 */
   private writeEntry(entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry {
     const storage = this.database()
     const document = storage === undefined ? this.loadDocument() : undefined
@@ -1397,6 +1454,7 @@ export class OfflineDownloadQueueStore {
     return normalized
   }
 
+  /** @throws 恢复期间或队列读取、排序写入失败时向调用者传播。 */
   move(comicId: ComicId, chapterId: string, toTop: boolean, wholeComic: boolean = false): void {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const database = this.database()
@@ -1421,6 +1479,7 @@ export class OfflineDownloadQueueStore {
       entries: ordered })
   }
 
+  /** @throws 队列读取或新增任务写入失败时向调用者传播。 */
   addNewEntries(entries: OfflineDownloadQueueEntry[]): number {
     const database = this.database()
     if (database !== undefined) {
@@ -1468,7 +1527,8 @@ export class OfflineDownloadQueueStore {
     return this.requestChapterBatches([{ comic, chapterIds, standalone, sourceMangaUrl }])
   }
 
-  /** A selection across multiple works is published as one queue change. */
+  /** A selection across multiple works is published as one queue change.
+   * @throws 恢复期间或队列读取、批量写入失败时向调用者传播。 */
   requestChapterBatches(batches: OfflineDownloadChapterBatch[]): number {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     // Queue rows and the storage backend are chosen separately: the RDB owner
@@ -1545,6 +1605,7 @@ export class OfflineDownloadQueueStore {
     return count
   }
 
+  /** @throws 暂存任务读取或启动状态写入失败时向调用者传播。 */
   startStagedWork(): void {
     const database = this.database()
     if (database !== undefined) {
@@ -1567,6 +1628,7 @@ export class OfflineDownloadQueueStore {
     if (changed) this.saveDocument(document)
   }
 
+  /** @throws 恢复期间或队列读取、暂停状态写入失败时向调用者传播。 */
   setTasksPaused(targets: OfflineDownloadTaskId[], paused: boolean): number {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const keys = new Set<string>(targets.map(offlineDownloadTaskKey))
@@ -1612,6 +1674,7 @@ export class OfflineDownloadQueueStore {
     return changed.length
   }
 
+  /** @throws 恢复期间或队列读取、重试状态写入失败时向调用者传播。 */
   retryTasks(targets: OfflineDownloadTaskId[]): number {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const keys = new Set<string>(targets.map(offlineDownloadTaskKey))
@@ -1649,6 +1712,7 @@ export class OfflineDownloadQueueStore {
     return count
   }
 
+  /** @throws 恢复期间或队列取消状态持久化失败时向调用者传播。 */
   async cancelTasks(targets: OfflineDownloadTaskId[]): Promise<number> {
     if (BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_busy')
     const keys = new Set<string>(targets.map(offlineDownloadTaskKey))
@@ -1681,6 +1745,7 @@ export class OfflineDownloadQueueStore {
     return await this.finishCanceledTasks(entries)
   }
 
+  /** @throws 取消任务读取或结果写入失败时向调用者传播。 */
   async finishCanceledTasks(entries?: OfflineDownloadQueueEntry[]): Promise<number> {
     const database = this.database()
     if (database !== undefined) {
@@ -1693,6 +1758,8 @@ export class OfflineDownloadQueueStore {
     return this.finishCanceledEntries(targets)
   }
 
+  /** 单章文件清理失败会标记为失败；队列读写失败须向调用者传播。
+   * @throws 取消结果读取或持久化失败。 */
   private async finishCanceledEntries(entries: OfflineDownloadQueueEntry[]): Promise<number> {
     if (entries.length === 0) return 0
     const removed = new Set<string>()
@@ -1747,6 +1814,7 @@ export class OfflineDownloadQueueStore {
     return removed.size
   }
 
+  /** @throws 队列读取或任务删除失败时向调用者传播。 */
   remove(comicId: ComicId, chapterId: string): void {
     const database = this.database()
     if (database !== undefined) {
@@ -1765,6 +1833,7 @@ export class OfflineDownloadQueueStore {
     })
   }
 
+  /** @throws 队列读取或作品任务删除失败时向调用者传播。 */
   removeComic(comicId: ComicId): number {
     const database = this.database()
     if (database !== undefined) {

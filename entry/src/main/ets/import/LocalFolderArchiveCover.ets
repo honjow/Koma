@@ -11,6 +11,7 @@ import { getExtension, isComicZip, isPdfArchivePath, sortImageEntryPaths } from 
 import { ComicZipEntry, nativeComicArchive } from './NativeArchiveExtraction'
 import { parsePdfPageUri, renderPdfPage } from './PdfPageService'
 
+/** @throws 封面目录创建失败且目录不可用时向调用者传播。 */
 async function ensureCoverDirectory(directory: string): Promise<void> {
   try {
     await fs.mkdir(directory, true)
@@ -27,7 +28,8 @@ function coverFileUri(path: string): string {
   return 'file://' + path.split('/').map((segment: string): string => encodeURIComponent(segment)).join('/')
 }
 
-/** The PDF catalog is already readable. A failed cover render leaves it intact. */
+/** The PDF catalog is already readable. A failed cover render leaves it intact.
+ * @throws 封面渲染或写入失败时向调用者传播。 */
 export async function repairLocalPdfCover(comic: Comic): Promise<string | undefined> {
   const firstPage = parsePdfPageUri(comic.chapters[0]?.pages[0]?.uri ?? '')
   if (firstPage === undefined) return undefined
@@ -54,7 +56,8 @@ export async function repairLocalPdfCover(comic: Comic): Promise<string | undefi
 
 /** Keep the original image ordering, bytes and content address. Stream the
  * selected entry to disk so each ZIP cover releases its native read buffers
- * before the next archive and never delivers the image bytes to ArkTS. */
+ * before the next archive and never delivers the image bytes to ArkTS.
+ * @throws 压缩包读取、封面写入或摘要计算失败时向调用者传播。 */
 async function saveFolderZipCover(sourceUri: string, directory: string): Promise<string | undefined> {
   const temporary = `${directory}/.${util.generateRandomUUID()}.tmp`
   try {
@@ -81,7 +84,8 @@ async function saveFolderZipCover(sourceUri: string, directory: string): Promise
 }
 
 /** PDFKit reads a document by path. Stage the granted PDF only for rendering;
- * the selected folder remains the source for reading and rescanning. */
+ * the selected folder remains the source for reading and rescanning.
+ * @throws 源文件暂存或渲染失败时向调用者传播。 */
 async function readFolderPdfCover(sourceUri: string, cacheDir: string): Promise<ArrayBuffer> {
   const temporary = `${cacheDir}/folder-cover-${util.generateRandomUUID()}.pdf`
   const source = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
@@ -94,7 +98,8 @@ async function readFolderPdfCover(sourceUri: string, cacheDir: string): Promise<
 }
 
 /** Keep the cover independent of reader cache. Content-addressed paths keep
- * rescans idempotent and invalidate thumbnails only when the image changes. */
+ * rescans idempotent and invalidate thumbnails only when the image changes.
+ * @throws 封面读取、摘要或写入失败时向调用者传播。 */
 export async function saveFolderArchiveCover(sourceUri: string, filesDir: string, cacheDir: string): Promise<string | undefined> {
   if (isComicZip(sourceUri)) return saveFolderZipCover(sourceUri, `${filesDir}/${FOLDER_ZIP_COVER_DIRECTORY}`)
   const pdf = isPdfArchivePath(sourceUri)

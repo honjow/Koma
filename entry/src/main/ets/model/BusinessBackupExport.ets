@@ -13,6 +13,7 @@ export function exportLibraryBackup(filesDir: string): string | undefined {
   return document === undefined ? undefined : JSON.stringify(document)
 }
 
+/** @throws 阅读记录读取失败时终止导出，不能把读取失败当作无记录。 */
 export function exportReaderBackup(filesDir: string): string | undefined {
   const document = readReaderBackupDocument(filesDir)
   return document === undefined ? undefined : serializeReaderSessionForBackup(document)

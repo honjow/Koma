@@ -18,7 +18,8 @@ import { SourceRuntimeRegistry, SourceRuntimeRegistryPersistedMetadata } from '.
 import { readSourceRegistrySnapshot, SOURCE_REGISTRY_PATH } from '../sourceRuntime/SourceRegistryDatabase'
 
 /** Keep full RDB reads, package encoding and compression in the same worker.
- * Read committed source membership and assets here instead of transferring the live WASM buffers. */
+ * Read committed source membership and assets here instead of transferring the live WASM buffers.
+ * @throws 快照读取、事务结束、素材导出或编码失败时向备份任务调用者传播。 */
 @Concurrent
 export async function exportBackupTask(context: common.UIAbilityContext, contentBase: string, settingsJson: string,
   passphrase: string, plainJson: boolean, reportSnapshotReady: boolean = false): Promise<ArrayBuffer | string> {

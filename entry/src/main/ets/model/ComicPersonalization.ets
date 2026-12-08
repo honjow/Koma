@@ -13,6 +13,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 export interface ComicCoverBackup { comicId: string; base64: string }
 
+/** @throws 选择、读取或校验封面失败时向调用者传播。 */
 export async function selectComicCover(context: common.UIAbilityContext): Promise<string | undefined> {
   const result = await new photoAccessHelper.PhotoViewPicker().select({
     MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE, maxSelectNumber: 1,
@@ -77,7 +78,8 @@ export function saveComicCoverEnhancement(library: LibraryStore, persistence: Li
   return next
 }
 
-/** Keep the source bytes for smaller covers. Downsample only a private inference input. */
+/** Keep the source bytes for smaller covers. Downsample only a private inference input.
+ * @throws 封面读取、降采样或文件关闭失败时向调用者传播。 */
 export async function prepareComicCoverEnhancementInput(uri: string, target: string, maxEdge: number): Promise<void> {
   const file = await fs.open(uri, fs.OpenMode.READ_ONLY)
   let source: image.ImageSource | undefined
@@ -117,7 +119,8 @@ export async function prepareComicCoverEnhancementInput(uri: string, target: str
   }
 }
 
-/** Use an immutable file so different cover versions never alias a decoded image. */
+/** Use an immutable file so different cover versions never alias a decoded image.
+ * @throws 准备或校验封面失败时清理候选并向调用者传播。 */
 export async function stageEnhancedComicCover(context: common.Context, sourcePath: string): Promise<string> {
   const directory = `${context.filesDir}/comic-custom-covers`
   if (!await fs.access(directory)) await fs.mkdir(directory)
@@ -135,6 +138,7 @@ export async function stageEnhancedComicCover(context: common.Context, sourcePat
   }
 }
 
+/** @throws 自定义封面路径无效或读取失败时向备份任务传播。 */
 @Concurrent
 export function readComicCoversForBackup(filesDir: string, comics: PersistedComic[], enhanced: boolean): ComicCoverBackup[] {
   const covers: ComicCoverBackup[] = []
@@ -154,6 +158,7 @@ export function readComicCoversForBackup(filesDir: string, comics: PersistedComi
   return covers
 }
 
+/** @throws 读取封面备份任务失败时向调用者传播。 */
 export async function exportComicCovers(context: common.Context, libraryJson: string,
   enhanced: boolean = false): Promise<ComicCoverBackup[]> {
   const document = JSON.parse(libraryJson) as Record<string, Object>
@@ -169,6 +174,7 @@ export async function prepareRestoredComicCovers(directory: string, comics: Pers
   await restoreComicCoverFiles(directory, comics, enhancements, true, enhancementItems)
 }
 
+/** @throws 备份封面无效或文件准备失败时向恢复流程传播。 */
 async function restoreComicCoverFiles(directory: string, comics: PersistedComic[],
   covers: ComicCoverBackup[] | undefined, enhanced: boolean,
   items?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {

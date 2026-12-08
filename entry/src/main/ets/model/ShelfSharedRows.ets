@@ -43,6 +43,7 @@ export function sharedShelfWork(comic: PersistedComic): ShelfSharedWork | undefi
     hasSharedChapters: shareCatalog ? 1 : undefined }
 }
 
+/** @throws 游标读取失败时向查询调用者传播。 */
 function sharedWorkFromRow(row: relationalStore.ResultSet): ShelfSharedWork {
   return { comicId: row.getString(0), source: row.getString(1), workId: row.getString(2), title: textColumn(row, 3),
     sourceName: textColumn(row, 4), workUrl: textColumn(row, 5), coverUri: textColumn(row, 6),
@@ -56,6 +57,7 @@ export const shelfSharedWorks = new LocalDataRows<ShelfSharedWork>('shelf_works'
     row.sourceName ?? null, row.workUrl ?? null, row.coverUri ?? null, row.sourceCoverUri ?? null, row.catalogUpdatedAt ?? null,
     row.hasSharedChapters ?? null], sharedWorkFromRow)
 
+/** @throws 书架表读取或拆分失败时向迁移事务所有者传播。 */
 export async function splitShelfScope(transaction: relationalStore.Transaction): Promise<void> {
   const legacy = await transaction.querySql('PRAGMA table_info(shelf_works)')
   const workColumns: string[] = []
@@ -129,6 +131,7 @@ export async function splitShelfScope(transaction: relationalStore.Transaction):
     'UNION ALL SELECT * FROM shelf_shared_chapters_local')
 }
 
+/** @throws 创建书架视图失败时向迁移事务所有者传播。 */
 async function createShelfWorkView(transaction: relationalStore.Transaction, workColumns: string[]): Promise<void> {
   const projection = workColumns.map((column: string): string => {
     if (MOVED_COLUMNS.includes(column) || column === 'has_shared_chapters') {
@@ -144,6 +147,7 @@ async function createShelfWorkView(transaction: relationalStore.Transaction, wor
 }
 
 /** Local personalization columns must never enter the shared shelf table. */
+/** @throws 读取或调整书架表结构失败时向迁移事务所有者传播。 */
 export async function addShelfCoverEnhancement(transaction: relationalStore.Transaction): Promise<void> {
   const columns = await transaction.querySql('PRAGMA table_info(shelf_work_details)')
   const workColumns: string[] = []
@@ -162,6 +166,7 @@ export async function addShelfCoverEnhancement(transaction: relationalStore.Tran
   await createShelfWorkView(transaction, workColumns)
 }
 
+/** @throws 地址读取或迁移失败时向事务所有者传播。 */
 export async function movePublicReadingAddresses(transaction: relationalStore.Transaction, table: string): Promise<void> {
   const columns = await transaction.querySql('PRAGMA table_info(' + table + ')')
   try {

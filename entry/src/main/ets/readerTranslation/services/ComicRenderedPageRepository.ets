@@ -475,6 +475,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 元数据无效、读取或关闭失败时向调用者传播。 */
   private readText(path: string): string {
     const stat: fileIo.Stat = fileIo.statSync(path)
     const length: number = Math.floor(stat.size)
@@ -497,6 +498,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 元数据写入或关闭失败时向调用者传播。 */
   private writeText(path: string, text: string): void {
     const bytes: Uint8Array = new util.TextEncoder().encodeInto(text)
     let file: fileIo.File | null = null
@@ -516,6 +518,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 文件读取不完整、摘要计算或关闭失败时向调用者传播。 */
   private hashFile(path: string, expectedLength: number): string {
     const md = cryptoFramework.createMd('SHA256')
     let file: fileIo.File | null = null
@@ -543,6 +546,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     }
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)
@@ -567,6 +571,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
     return task
   }
 
+  /** @throws 摘要计算失败时向调用者传播。 */
   private static sha256Text(value: string): string {
     const md = cryptoFramework.createMd('SHA256')
     md.updateSync({ data: new util.TextEncoder().encodeInto(value) })

@@ -4,6 +4,7 @@ import type { ImagePluginCollection, ImageRuleSubscription } from './ImageBanner
 import type { SettingsFieldValue, SettingsFieldValues } from './SettingsFormFields'
 import { booleanColumn, booleanValue, collectLocalRows, integerColumn, textColumn } from './LocalDataRows'
 
+/** @throws 查询、读取或关闭游标失败时向调用者传播，不把失败视为无规则。 */
 export function readImageRuleStoreRows(store: relationalStore.RdbStore): ImageRuleDatabaseRow[] | undefined {
   const state = store.querySqlSync('SELECT id FROM image_rule_state WHERE id = 1')
   try {
@@ -61,6 +62,7 @@ export function readImageRuleStoreRows(store: relationalStore.RdbStore): ImageRu
   return subscriptions.concat(installations)
 }
 
+/** @throws 插件字段读取或游标关闭失败时向调用者传播。 */
 function readPluginFields(store: relationalStore.RdbStore, installations: Map<string, ImagePluginCollection>): void {
   const rows = store.querySqlSync('SELECT g.origin, g.plugin_id, f.field_id, f.value_kind, f.value_text, f.value_number, ' +
     'f.value_boolean, i.item_text FROM image_rule_plugin_groups g LEFT JOIN image_rule_plugin_fields f ' +
@@ -92,6 +94,7 @@ function readPluginFields(store: relationalStore.RdbStore, installations: Map<st
   }
 }
 
+/** @throws 规则替换失败时向调用方的事务传播，以便回滚。 */
 export function replaceImageRuleStoreRows(store: relationalStore.RdbStore, rows: ImageRuleDatabaseRow[] | undefined): void {
   for (const table of ['image_rule_plugin_field_items', 'image_rule_plugin_fields', 'image_rule_plugin_groups',
     'image_rule_installation_items', 'image_rule_manifest_hashes', 'image_rule_subscriptions', 'image_rule_installations']) {
@@ -110,6 +113,7 @@ export function replaceImageRuleStoreRows(store: relationalStore.RdbStore, rows:
   store.executeSync('INSERT OR IGNORE INTO image_rule_state (id) VALUES (1)')
 }
 
+/** @throws 写入订阅失败时向规则替换事务传播。 */
 function insertSubscription(store: relationalStore.RdbStore, row: ImageRuleDatabaseRow, subscription: ImageRuleSubscription): void {
   const hashes = subscription.manifestHashes
   store.executeSync('INSERT INTO image_rule_subscriptions (url, list_order, asset_digest, name, custom_name, description, ' +
@@ -125,6 +129,7 @@ function insertSubscription(store: relationalStore.RdbStore, row: ImageRuleDatab
   }
 }
 
+/** @throws 写入安装配置失败时向规则替换事务传播。 */
 function insertInstallation(store: relationalStore.RdbStore, row: ImageRuleDatabaseRow, installation: ImagePluginCollection): void {
   store.executeSync('INSERT INTO image_rule_installations (origin, list_order, asset_digest, name, has_conflicts) VALUES (?, ?, ?, ?, ?)',
     [installation.origin, row.order, row.asset, installation.name, installation.conflicts === undefined ? 0 : 1])
@@ -141,6 +146,7 @@ function insertInstallation(store: relationalStore.RdbStore, row: ImageRuleDatab
   })
 }
 
+/** @throws 写入规则标识失败时向规则替换事务传播。 */
 function insertRuleIds(store: relationalStore.RdbStore, origin: string, kind: string, ids: string[]): void {
   ids.forEach((id: string, order: number): void => {
     store.executeSync('INSERT INTO image_rule_installation_items (origin, item_kind, item_order, rule_id) VALUES (?, ?, ?, ?)',
@@ -148,6 +154,7 @@ function insertRuleIds(store: relationalStore.RdbStore, origin: string, kind: st
   })
 }
 
+/** @throws 写入插件配置失败时向规则替换事务传播。 */
 function insertPluginSetting(store: relationalStore.RdbStore, origin: string, plugin: string, field: string, order: number,
   value: SettingsFieldValue): void {
   const kind = Array.isArray(value) ? 'list' : typeof value

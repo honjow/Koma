@@ -40,6 +40,7 @@ export class HuaweiPurchaseSignature {
   private codec: util.Base64Helper = new util.Base64Helper()
   private encoder: util.TextEncoder = util.TextEncoder.create()
 
+  /** @throws 签名、证书或校验组件失败时向购买校验流程传播，不接受未验证的权益。 */
   async verify<T>(context: common.Context, jws: string): Promise<T> {
     if (typeof jws !== 'string' || jws.length > 131072) throw new Error('invalid_iap_signature')
     const pieces = jws.split('.')

@@ -2,6 +2,7 @@ import { relationalStore } from '@kit.ArkData'
 
 export type UserRecordValues = Map<string, string>
 
+/** @throws 开启、执行、提交或回滚事务失败时向调用者传播。 */
 export function writeUserRecords(store: relationalStore.RdbStore, write: () => void): void {
   store.beginTransaction()
   try {
@@ -24,6 +25,7 @@ export class UserKeyedRecords {
     this.domain = domain
   }
 
+  /** @throws 查询迁移标记或关闭游标失败时向调用者传播。 */
   isMigrated(): boolean {
     if (this.migrationCommitted) return true
     const rows = this.store.querySqlSync('SELECT name FROM local_data_migrations WHERE name = ?', [this.domain])
@@ -33,6 +35,7 @@ export class UserKeyedRecords {
     } finally { rows.close() }
   }
 
+  /** @throws 查询旧记录或关闭游标失败时向调用者传播，不将失败视为无记录。 */
   entries(): UserRecordValues | undefined {
     // Use one read snapshot. The collection row distinguishes a saved empty map from an absent legacy field.
     const rows = this.store.querySqlSync('SELECT r.record_key, r.value FROM user_record_collections c ' +

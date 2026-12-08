@@ -150,6 +150,7 @@ function publishPreparedCbz(store: OfflineDownloadStore, manifest: OfflineChapte
   })
 }
 
+/** @throws 检查、打包或发布失败时向后台任务传播；原始章节仍可重试。 */
 export async function prepareBackgroundDownloadCbz(store: OfflineDownloadStore, comicId: string, chapterId: string,
   cacheDir: string, idle: () => boolean, allowSpace: (bytes: number) => boolean = () => true): Promise<void> {
   const manifest = store.loadLegacyManifest(comicId, chapterId)
@@ -183,6 +184,7 @@ function publishFlatCbz(store: OfflineDownloadStore, manifest: OfflineChapterDow
   return publication
 }
 
+/** @throws 写入、校验或发布 CBZ 失败时向调用者传播。 */
 async function writeFlatCbz(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest,
   pages: OfflineDownloadedPage[], payloadBytes: number,
   write: (temp: string) => Promise<void>): Promise<OfflineDownloadedPage[]> {
@@ -222,6 +224,7 @@ async function writeFlatCbz(store: OfflineDownloadStore, manifest: OfflineChapte
   }
 }
 
+/** @throws 复制或校验页面失败时向下载完成流程传播。 */
 async function finishLoosePages(store: OfflineDownloadStore, manifest: OfflineChapterDownloadManifest):
   Promise<OfflineDownloadedPage[]> {
   const directory = store.chapterDir(manifest.comicId, manifest.chapterId)
@@ -278,6 +281,7 @@ function verifyLoosePage(path: string, size: number, hash: string): boolean {
   return fs.statSync(path).size === size && createOfflineDownloadFileContentHash(path) === hash
 }
 
+/** @throws 页面检查任务失败时向调用者传播。 */
 async function matchesLoosePage(path: string, page: OfflineDownloadedPage): Promise<boolean> {
   if (page.contentHash === undefined) return false
   return await taskpool.execute(verifyLoosePage, path, page.size, page.contentHash) as boolean

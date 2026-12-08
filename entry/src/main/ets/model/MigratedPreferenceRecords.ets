@@ -126,6 +126,7 @@ export class MigratedPreferenceRecords {
     return opening
   }
 
+  /** @throws 旧偏好读取或迁移失败时向 prepare 传播，并允许下次重试。 */
   private async migrate(context: common.Context): Promise<PreferenceColumnRows> {
     const records = await this.open(context)
     if (!records.isMigrated()) {
@@ -148,6 +149,7 @@ export class MigratedPreferenceRecords {
     return this.readPreparedValue(await this.prepare(context))
   }
 
+  /** @throws 读取偏好记录失败时向调用者传播。 */
   readPreparedValue(records: PreferenceColumnRows): string | undefined {
     return this.codec.encode(records.entries())
   }
@@ -161,6 +163,7 @@ export class MigratedPreferenceRecords {
     records.putEntries(entries, deletedKeys)
   }
 
+  /** @throws 恢复或读回校验失败时向恢复流程传播。 */
   async recoverMigratedValue(context: common.Context, value: LegacyPreferenceValue | undefined): Promise<boolean> {
     const records = await this.open(context)
     if (!records.isMigrated() && records.usesPreviousDatabase()) records.migrate(undefined)
@@ -183,6 +186,7 @@ export class MigratedPreferenceRecords {
     return records
   }
 
+  /** @throws 检查点偏好读取或解析失败时向备份流程传播。 */
   async overlayFlatCheckpoint(context: common.Context,
     values: Record<string, LegacyPreferenceValue>): Promise<Record<string, LegacyPreferenceValue>> {
     const records = (await this.prepare(context)).entries()
@@ -194,6 +198,7 @@ export class MigratedPreferenceRecords {
     return merged
   }
 
+  /** @throws 检查点偏好恢复或读回校验失败时向恢复流程传播。 */
   async recoverFlatCheckpoint(context: common.Context, values: Record<string, LegacyPreferenceValue>,
     legacyKeys: string[], recovered: Set<string>): Promise<void> {
     const records = await this.open(context)

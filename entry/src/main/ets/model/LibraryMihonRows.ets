@@ -43,6 +43,7 @@ function linkedWorkValues(work?: SourceManga): LocalColumnValue[] {
   ]
 }
 
+/** @throws 游标读取失败时向导入记录查询调用者传播。 */
 function readOriginalWork(row: relationalStore.ResultSet, offset: number): MihonBackupWorkSummary {
   return {
     sourceId: textColumn(row, 0 + offset) as string,
@@ -62,6 +63,7 @@ function readOriginalWork(row: relationalStore.ResultSet, offset: number): Mihon
   }
 }
 
+/** @throws 游标读取失败时向导入记录查询调用者传播。 */
 function readLinkedWork(row: relationalStore.ResultSet, offset: number): SourceManga {
   return {
     id: textColumn(row, 0 + offset) as string,
@@ -235,6 +237,7 @@ export class ShelfMihonImports {
     values.forEach((text: string, order: number): void => { this.text.push({ importId, kind, order, text }) })
   }
 
+  /** @throws 导入记录写入失败时向事务所有者传播。 */
   async importRows(transaction: relationalStore.Transaction): Promise<void> {
     await importedWorks.importRows(transaction, this.roots)
     await importChapters.importRows(transaction, this.chapters)
@@ -244,6 +247,7 @@ export class ShelfMihonImports {
     await importHeaders.importRows(transaction, this.headers)
   }
 
+  /** @throws 导入记录替换失败时向事务所有者传播。 */
   async replaceImport(transaction: relationalStore.Transaction, id: string): Promise<void> {
     await importedWorks.importRows(transaction, this.roots)
     await importChapters.replaceWorkRows(transaction, this.chapters, id, 'import_id')
@@ -253,6 +257,7 @@ export class ShelfMihonImports {
     await importHeaders.replaceWorkRows(transaction, this.headers, id, 'import_id')
   }
 
+  /** @throws 导入记录替换失败时向调用者传播。 */
   replace(store: relationalStore.RdbStore): void {
     importedWorks.replace(store, this.roots)
     importChapters.replace(store, this.chapters)
@@ -274,6 +279,7 @@ function mihonLinkedHeaders(record: MihonImportWork): MihonLinkedHeader[] {
     ({ importId: record.id, name, order, value: headers[name] }))
 }
 
+/** @throws 匹配记录不存在或数据库操作失败时向事务所有者传播。 */
 export async function stageMihonCatalogLink(transaction: relationalStore.Transaction, record: MihonImportWork): Promise<void> {
   const rows = await transaction.querySql('SELECT list_order FROM shelf_mihon_imports WHERE import_id = ?', [record.id])
   let order: number
@@ -291,7 +297,8 @@ export async function stageMihonCatalogLink(transaction: relationalStore.Transac
 }
 
 /** Shelf restore and source discovery use the work information. Original
- * reading rows are only needed for a chapter match, a fallback detail or export. */
+ * reading rows are only needed for a chapter match, a fallback detail or export.
+ * @throws 查询导入记录失败时向调用者传播，不将失败视为空结果。 */
 export function readMihonImportWorks(store: LocalDataReader, importId?: string): MihonImportWork[] {
   const where = importId === undefined ? undefined : 'import_id = ?'
   const args = importId === undefined ? undefined : [importId]
@@ -317,6 +324,7 @@ export function readMihonImportWorks(store: LocalDataReader, importId?: string):
   return records
 }
 
+/** @throws 查询导入记录失败时向调用者传播。 */
 export function readMihonImports(store: LocalDataReader, importId?: string): MihonImportRecord[] {
   const where = importId === undefined ? undefined : 'import_id = ?'
   const args = importId === undefined ? undefined : [importId]

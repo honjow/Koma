@@ -306,7 +306,8 @@ interface ReaderSessionPersistPlan {
 export const READER_PROGRESS_PERSISTENCE_FILE_NAME: string = 'reader-sessions.v1.json'
 const liveReaderStorage = new Map<string, ReaderRdbStorage>()
 
-/** Open current data before recovery, but import the old file only after replaying old recovery logs. */
+/** Open current data before recovery, but import the old file only after replaying old recovery logs.
+ * @throws 数据库打开、迁移检查或迁移失败时向启动恢复流程传播，不能当作空阅读记录。 */
 export async function prepareLiveReaderStorage(context: common.Context, migrate: boolean): Promise<void> {
   if (liveReaderStorage.has(context.filesDir)) return
   const storage = new ReaderRdbStorage(await openUserDataDatabase(context))
@@ -332,30 +333,35 @@ export function usesReaderDatabase(filesDir: string): boolean {
   return liveReaderStorage.has(filesDir)
 }
 
+/** @throws 阅读记录数据库不可用或读取失败时向同步流程传播。 */
 export function readLiveReadingWork(filesDir: string, comicId: string): ReaderSessionDocumentSnapshot {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
   return storage.readWorkForSync(comicId)
 }
 
+/** @throws 阅读记录数据库不可用或读取失败时向同步流程传播。 */
 export function readLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScope[]): ReaderSessionDocumentSnapshot {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
   return storage.readSyncEdits(scope)
 }
 
+/** @throws 阅读记录数据库不可用或查询失败时向调用者传播。 */
 export function liveReadingProgressIds(filesDir: string): string[] {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
   return storage.progressIds()
 }
 
+/** @throws 阅读记录数据库不可用或查询失败时向导入流程传播。 */
 export function readLiveMihonReading(filesDir: string, comicIds: string[]): ReaderSessionDocumentSnapshot {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
   return storage.readCatalogLinkReading(comicIds)
 }
 
+/** @throws 阅读记录数据库不可用或暂存失败时向调用方事务传播。 */
 export function stageLiveMihonReading(filesDir: string, transaction: relationalStore.Transaction, comicIds: string[],
   reading: ReaderSessionDocumentSnapshot): Promise<void> {
   const storage = liveReaderStorage.get(filesDir)
@@ -375,6 +381,7 @@ export function publishLiveCloudReading(filesDir: string, scope: ReaderSyncWorkS
   appReaderSessionStore(filesDir).applyCloudReading(storage, scope)
 }
 
+/** @throws 阅读记录或旧文件读取失败时向备份流程传播，不能当作没有记录。 */
 export function readReaderBackupDocument(filesDir: string): ReaderSessionDocumentSnapshot | undefined {
   const storage = liveReaderStorage.get(filesDir)
   if (storage !== undefined) return storage.read()
@@ -382,6 +389,7 @@ export function readReaderBackupDocument(filesDir: string): ReaderSessionDocumen
   return fs.accessSync(path) ? new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(fs.readTextSync(path)) : undefined
 }
 
+/** @throws 阅读记录写入或删除失败时向恢复流程传播。 */
 export function writeLiveReaderSnapshot(filesDir: string, payload?: string | ReaderSessionDocumentSnapshot): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage !== undefined) {

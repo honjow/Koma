@@ -29,6 +29,7 @@ export class SubscriptionReadError extends Error {
   }
 }
 
+/** @throws 规则文件读取或校验失败时向任务调用者传播。 */
 @Concurrent
 function readImageRules(path: string): string {
   if (!fs.accessSync(path)) return ''
@@ -41,6 +42,7 @@ function commitImageRules(path: string, payload: string): void {
   validateImageRuleConfiguration(JSON.parse(payload) as Object)
   writeAppTextFile(path, payload)
 }
+/** @throws 资源摘要、内容或身份校验失败时向任务调用者传播。 */
 @Concurrent
 function validateImageRuleResource(bytes: ArrayBuffer, referenceJson: string): string {
   const reference = JSON.parse(referenceJson) as ImageRulePackReference
@@ -63,6 +65,7 @@ function validateImageRuleResource(bytes: ArrayBuffer, referenceJson: string): s
     throw new Error('invalid_image_rule_details')
   return JSON.stringify(pack)
 }
+/** @throws 插件摘要或模块校验失败时向任务调用者传播。 */
 @Concurrent
 function validateImageProcessorModule(bytes: ArrayBuffer, expected: string): string {
   if (bytes.byteLength < 8 || bytes.byteLength > 2 * 1024 * 1024) throw new Error('image_processor_size')

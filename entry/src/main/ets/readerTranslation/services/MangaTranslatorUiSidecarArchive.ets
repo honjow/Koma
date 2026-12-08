@@ -40,6 +40,7 @@ export class MangaTranslatorUiExportFiles {
  * local ZIP records. zlib never sees an unchecked filename or unbounded entry.
  */
 export class MangaTranslatorUiSidecarArchive {
+  /** @throws 导出压缩包无效、解压或读取失败时向翻译流程传播。 */
   static async extract(
     context: common.UIAbilityContext,
     archive: Uint8Array,
@@ -231,6 +232,7 @@ export class MangaTranslatorUiSidecarArchive {
     return output
   }
 
+  /** @throws 提取文件大小无效、读取不完整或关闭失败时向调用者传播。 */
   private static readBounded(path: string, maxBytes: number): Uint8Array {
     const stat: fileIo.Stat = fileIo.statSync(path)
     const length: number = Math.floor(stat.size)
@@ -259,6 +261,7 @@ export class MangaTranslatorUiSidecarArchive {
     }
   }
 
+  /** @throws 临时压缩包写入或关闭失败时向调用者传播。 */
   private static writeExact(path: string, bytes: Uint8Array): void {
     let file: fileIo.File | null = null
     let offset: number = 0
@@ -289,6 +292,7 @@ export class MangaTranslatorUiSidecarArchive {
     }
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)

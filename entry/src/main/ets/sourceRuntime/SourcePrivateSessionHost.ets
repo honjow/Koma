@@ -362,9 +362,12 @@ export class SourcePrivateSessionHost {
     // https://github.com/openharmony/commonlibrary_ets_utils/blob/master/js_api_module/buffer/native_module_buffer.cpp#L705
     return new Uint8Array(buffer.from(s, 'utf8').buffer)
   }
+  /** @throws 私有会话文本解码失败时向调用者传播。 */
   private static text(b: Uint8Array): string { return buffer.from(b).toString('utf8') }
   private static hex(b: Uint8Array): string { return Array.from(b).map((v: number): string => v.toString(16).padStart(2, '0')).join('') }
+  /** @throws 安全随机数生成失败时向调用者传播，不使用替代值。 */
   private static async random(n: number): Promise<string> { return SourcePrivateSessionHost.hex((await cryptoFramework.createRandom().generateRandom(n)).data) }
+  /** @throws 私有会话摘要计算失败时向调用者传播。 */
   private static async hash(b: Uint8Array): Promise<string> {
     const md = cryptoFramework.createMd('SHA256')
     await md.update({ data: b })
@@ -396,6 +399,7 @@ export class SourcePrivateSessionHost {
     }
     return bytes
   }
+  /** @throws 私有数据无效或安全存储写入失败时向调用者传播。 */
   private static async write(alias: string, bytes: Uint8Array): Promise<void> {
     if (bytes.byteLength === 0 || bytes.byteLength > CHUNK_BYTES) throw new Error('invalid')
     const attrs = SourcePrivateSessionHost.identity(alias)
@@ -531,6 +535,7 @@ export class SourcePrivateSessionHost {
     return !SourcePrivateSessionHost.retiredWebCalls.has(callId) && (pin === undefined || SourcePrivateSessionHost.pinIsCurrent(pin))
   }
 
+  /** @throws 会话读取或派生图片密钥失败时向私有请求的失败处理路径传播。 */
   private static async webTokenReply(req: PrivateRequest, scope: SourcePrivateSessionScope,
     isCurrent: () => boolean): Promise<string> {
     const call = SourcePrivateSessionHost.calls.get(scope.callId)

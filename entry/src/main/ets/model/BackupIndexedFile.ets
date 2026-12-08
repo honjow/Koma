@@ -56,6 +56,7 @@ function slotOffset(slot: number): number {
   return TABLE_OFFSET + slot * SLOT_BYTES
 }
 
+/** @throws 摘要计算失败时向备份校验流程传播。 */
 function digest(bytes: ArrayBuffer): Uint8Array {
   const sha = cryptoFramework.createMd('SHA256')
   sha.updateSync({ data: new Uint8Array(bytes) })
@@ -83,7 +84,8 @@ function sectionAad(index: ArrayBuffer, slot: number): Uint8Array {
 }
 
 /** Keep the business document schema and restoration rules independent of the
- * container. Preview IDs and counts stay in a small, separately readable section. */
+ * container. Preview IDs and counts stay in a small, separately readable section.
+ * @throws 数据验证、压缩或加密失败时向备份流程传播。 */
 export async function writeIndexedBackup(document: Record<string, Object>, exportedAt: number,
   passphrase?: string): Promise<ArrayBuffer> {
   const encrypted = passphrase !== undefined
@@ -151,6 +153,7 @@ export async function writeIndexedBackup(document: Record<string, Object>, expor
   return output
 }
 
+/** @throws 定位失败或分段读取不完整时向调用者传播。 */
 async function readSectionBytes(fd: number, offset: number, length: number): Promise<ArrayBuffer> {
   fs.lseek(fd, offset, fs.WhenceType.SEEK_SET)
   const bytes = new ArrayBuffer(length)
@@ -172,6 +175,7 @@ function sectionSizeIsValid(size: number, slot: number): boolean {
   return size >= 18 && size <= limit + 256 * 1024
 }
 
+/** @throws 文件读取、索引校验或关闭失败时向恢复流程传播。 */
 export async function readIndexedBackupReference(path: string): Promise<IndexedBackupReference> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
@@ -194,6 +198,7 @@ export async function readIndexedBackupReference(path: string): Promise<IndexedB
   }
 }
 
+/** @throws 文件被替换、读取或关闭失败时向调用者传播。 */
 async function withIndexedFile<T>(reference: IndexedBackupReference, action: (fd: number) => Promise<T>): Promise<T> {
   const file = await fs.open(reference.path, fs.OpenMode.READ_ONLY)
   try {
@@ -257,6 +262,7 @@ export async function readIndexedBackupPreview(reference: IndexedBackupReference
   return { reference: unlocked, details }
 }
 
+/** @throws 分段读取、验证、解密或解压失败时向恢复流程传播。 */
 async function readIndexedRestoreSection(fd: number, reference: IndexedBackupReference, slot: number,
   attachments: BackupAttachmentSink): Promise<BackupJsonStringChunks> {
   const index = new DataView(reference.index)

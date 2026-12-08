@@ -119,6 +119,7 @@ function publishRestoreCheckpoint(path: string, payload: string): void {
   writeAppTextFile(path, payload)
 }
 
+/** @throws 复制、校验或同步检查点失败时向恢复流程传播。 */
 async function copyCheckpointFile(source: string, destination: string, byteSize: number): Promise<void> {
   await fs.copyFile(source, destination)
   const file = fs.openSync(destination, fs.OpenMode.READ_WRITE)
@@ -189,6 +190,7 @@ export class BackupRestoreCheckpoint {
     return checkpointFilesPath(this.context.filesDir)
   }
 
+  /** @throws 保存检查点输入失败时向恢复流程传播；未完整准备时不发布标记。 */
   static async prepare(context: common.UIAbilityContext, backgroundMarker: boolean = false,
     assetRunId?: string): Promise<BackupRestoreCheckpoint> {
     const filesDir = context.filesDir
@@ -259,6 +261,7 @@ export class BackupRestoreCheckpoint {
     }
   }
 
+  /** @throws 检查点校验或恢复失败时向恢复流程传播，保留未完成状态。 */
   async rollback(): Promise<void> {
     const filesDir = this.context.filesDir
     const assets = this.document.assetRunId === undefined ? undefined :
@@ -345,6 +348,7 @@ export class BackupRestoreCheckpoint {
     console.info('[BackupRecovery] step=original_state_restored')
   }
 
+  /** @throws 移除恢复标记失败时向调用者传播。 */
   completeRollback(): void {
     // Call only after the existing in-process readers have reloaded old state.
     fs.unlinkSync(`${this.context.filesDir}/${CHECKPOINT_FILE}`)
@@ -358,7 +362,8 @@ export class BackupRestoreCheckpoint {
     console.info('[BackupRecovery] step=committed')
   }
 
-  /** The live restore lock stays held until the worker verifies the committed marker. */
+  /** The live restore lock stays held until the worker verifies the committed marker.
+   * @throws 发布提交标记失败时向调用者传播；完成后的副本清理失败不影响提交。 */
   async commitAsync(): Promise<void> {
     const filesDir = this.context.filesDir
     const marker = `${filesDir}/${CHECKPOINT_FILE}`

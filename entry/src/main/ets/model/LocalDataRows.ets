@@ -3,18 +3,22 @@ import { relationalStore } from '@kit.ArkData'
 export type LocalColumnValue = string | number | null
 export type LocalDataReader = relationalStore.RdbStore | relationalStore.Transaction
 
+/** @throws 数据库游标读取失败时向调用者传播，不将失败解释为数据库空值。 */
 export function textColumn(rows: relationalStore.ResultSet, index: number): string | undefined {
   return rows.isColumnNull(index) ? undefined : rows.getString(index)
 }
 
+/** @throws 游标读取失败时向调用者传播，不将失败解释为数据库空值。 */
 export function integerColumn(rows: relationalStore.ResultSet, index: number): number | undefined {
   return rows.isColumnNull(index) ? undefined : rows.getLong(index)
 }
 
+/** @throws 游标读取失败时向调用者传播，不将失败解释为数据库空值。 */
 export function realColumn(rows: relationalStore.ResultSet, index: number): number | undefined {
   return rows.isColumnNull(index) ? undefined : rows.getDouble(index)
 }
 
+/** @throws 游标读取失败时向调用者传播。 */
 export function booleanColumn(rows: relationalStore.ResultSet, index: number): boolean | undefined {
   const value = integerColumn(rows, index)
   return value === undefined ? undefined : value !== 0
@@ -30,29 +34,35 @@ export class LocalRecord {
   private readonly values: relationalStore.RowData
   private readonly row: relationalStore.ResultSet
 
+  /** @throws 当前行读取失败时向调用者传播。 */
   constructor(row: relationalStore.ResultSet) {
     this.row = row
     this.values = row.getCurrentRowData()
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   string(index: number): string {
     const value = this.values[index]
     return typeof value === 'string' ? value : this.row.getString(index)
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   text(index: number): string | undefined {
     return this.values[index] === null ? undefined : this.string(index)
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   long(index: number): number {
     const value = this.values[index]
     return typeof value === 'number' && Number.isSafeInteger(value) ? value : this.row.getLong(index)
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   integer(index: number): number | undefined {
     return this.values[index] === null ? undefined : this.long(index)
   }
 
+  /** @throws 旧类型回退读取失败时向调用者传播。 */
   real(index: number): number | undefined {
     const value = this.values[index]
     return value === null ? undefined : typeof value === 'number' ? value : this.row.getDouble(index)
@@ -64,6 +74,7 @@ export class LocalRecord {
   }
 }
 
+/** @throws 读取、解码或关闭游标失败时向调用者传播；不把失败当作空结果。 */
 export function collectLocalRows<T>(rows: relationalStore.ResultSet, decode: (row: relationalStore.ResultSet) => T): T[] {
   const result: T[] = []
   try {
@@ -113,18 +124,21 @@ export class LocalDataRows<T> {
     this.decode = decode
   }
 
+  /** @throws 查询及游标读取失败时向调用者传播。 */
   read(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
     const where = filter === undefined ? '' : ' WHERE ' + filter
     return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode)
   }
 
+  /** @throws 查询及游标读取失败时使调用方的 Promise 失败。 */
   async readAsync(store: relationalStore.RdbStore, filter?: string, args?: LocalColumnValue[]): Promise<T[]> {
     const where = filter === undefined ? '' : ' WHERE ' + filter
     const rows = await store.querySql(this.select + where + this.orderBy, args)
     return collectLocalRows(rows, this.decode)
   }
 
-  /** A scheduler consumes the first eligible row in live storage order. */
+  /** A scheduler consumes the first eligible row in live storage order.
+   * @throws 查询、筛选或关闭游标失败时向调用者传播。 */
   find(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[],
     predicate: (row: T) => boolean): T | undefined {
     const rows = store.querySqlSync(this.select + ' WHERE ' + filter + this.orderBy, args)
@@ -139,11 +153,13 @@ export class LocalDataRows<T> {
     }
   }
 
+  /** @throws 编码或写入失败时向调用者传播。 */
   put(store: relationalStore.RdbStore, record: T): void {
     store.executeSync(this.upsert, this.encode(record))
   }
 
-  /** Upsert only the given rows; callers that already know the affected scope avoid replacing an owner snapshot. */
+  /** Upsert only the given rows; callers that already know the affected scope avoid replacing an owner snapshot.
+   * @throws 编码或批量写入失败时向调用者传播。 */
   putMany(store: relationalStore.RdbStore, records: T[]): void {
     const maxRows = Math.floor(900 / this.columnCount)
     for (let start = 0; start < records.length; start += maxRows) {
@@ -154,11 +170,13 @@ export class LocalDataRows<T> {
     }
   }
 
+  /** @throws 删除失败时向调用者传播。 */
   remove(store: relationalStore.RdbStore, key: LocalColumnValue[]): void {
     store.executeSync(this.deleteKey, key)
   }
 
-  /** Delete rows inside one owner scope without reading the previous key set. */
+  /** Delete rows inside one owner scope without reading the previous key set.
+   * @throws 删除失败时向调用者传播。 */
   removeByColumn(store: relationalStore.RdbStore, scopeColumn: string, scope: string,
     filter: string, args: LocalColumnValue[]): void {
     const predicate = ' WHERE ' + scopeColumn + ' = ?' + (filter.length > 0 ? ' AND ' + filter : '')
@@ -167,6 +185,7 @@ export class LocalDataRows<T> {
     store.executeSync(this.deleteRows + predicate, values)
   }
 
+  /** @throws 编码或事务写入失败时向事务所有者传播。 */
   async importRows(transaction: relationalStore.Transaction, records: T[], rowIds?: number[]): Promise<void> {
     const maxRows = Math.floor(900 / (this.columnCount + (rowIds === undefined ? 0 : 1)))
     for (let start = 0; start < records.length; start += maxRows) {
@@ -180,6 +199,7 @@ export class LocalDataRows<T> {
     }
   }
 
+  /** @throws 查询、编码或事务写入失败时向事务所有者传播。 */
   async replaceWorkRows(transaction: relationalStore.Transaction, records: T[], comicId: string,
     column: string = 'comic_id', filter?: string): Promise<void> {
     const predicate = ' WHERE ' + column + ' = ?' + (filter === undefined ? '' : ' AND ' + filter)
@@ -194,6 +214,7 @@ export class LocalDataRows<T> {
     for (const key of previous.values()) await transaction.execute(this.deleteKey, key)
   }
 
+  /** @throws 查询、编码或写入失败时向调用者传播。 */
   replace(store: relationalStore.RdbStore, records: T[], scopeColumn?: string, scope?: string): void {
     const predicate = scopeColumn === undefined ? '' : ' WHERE ' + scopeColumn + ' = ?'
     const scopeArgs: LocalColumnValue[] = scopeColumn === undefined ? [] : [scope ?? null]
@@ -220,6 +241,7 @@ export class LocalDataRows<T> {
     return JSON.stringify(values.slice(0, this.keyCount).map((value: LocalColumnValue): string => String(value)))
   }
 
+  /** @throws 读取或关闭游标失败时向调用者传播。 */
   private previousKeys(keyRows: relationalStore.ResultSet): Map<string, string[]> {
     const keys = collectLocalRows(keyRows, (row: relationalStore.ResultSet): string[] => {
       const key: string[] = []

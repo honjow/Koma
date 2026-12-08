@@ -72,6 +72,7 @@ interface EncodedPreference {
   value: string
 }
 
+/** @throws 游标字段读取失败时向调用者传播。 */
 function scalarFromRow(row: relationalStore.ResultSet, lists: Map<string, string[]>): string {
   const type = row.getString(1)
   if (type === 'string') return JSON.stringify(row.getString(2))
@@ -105,6 +106,7 @@ export class PreferenceColumnRows {
     this.previous = new UserKeyedRecords(store, this.domain)
   }
 
+  /** @throws 检查迁移标记失败时向调用者传播。 */
   isMigrated(): boolean {
     return hasUserDataMigration(this.store, this.marker)
   }
@@ -121,6 +123,7 @@ export class PreferenceColumnRows {
     })
   }
 
+  /** @throws 查询或关闭游标失败时向调用者传播，不把失败视为集合不存在。 */
   private collectionExists(): boolean {
     const rows = this.store.querySqlSync('SELECT domain FROM typed_preference_collections WHERE domain = ?', [this.domain])
     try {
@@ -130,14 +133,17 @@ export class PreferenceColumnRows {
     }
   }
 
+  /** @throws 写入集合标记失败时向调用者传播。 */
   private ensureCollection(): void {
     this.store.executeSync('INSERT OR IGNORE INTO typed_preference_collections (domain) VALUES (?)', [this.domain])
   }
 
+  /** @throws 写入集合标记失败时向事务所有者传播。 */
   ensureCollectionInTransaction(): void {
     this.ensureCollection()
   }
 
+  /** @throws 排序查询或关闭游标失败时向调用者传播。 */
   minOrderedRank(fallback: number = 0): number {
     const layout = this.layout
     if (layout?.ordered !== true) return fallback
@@ -172,6 +178,7 @@ export class PreferenceColumnRows {
     return undefined
   }
 
+  /** @throws 写入结构化报告失败时向事务所有者传播。 */
   writeStructuredReportInTransaction(key: string, value: Object | undefined): void {
     if (this.domain !== 'preferences/koma_library_update_results_v1/') return
     if (value !== undefined) this.ensureCollection()
@@ -179,6 +186,7 @@ export class PreferenceColumnRows {
     else if (key === REPORT_RESULT_KEY) writeLibraryUpdateSummaryRow(this.store, value as PersistedLibraryUpdateSummary | undefined)
   }
 
+  /** @throws 偏好查询或游标读取失败时向调用者传播，不把失败视为无数据。 */
   private rows(key?: string): EncodedPreference[] {
     const bookScalar = this.bookScalar
     if (bookScalar !== undefined) {
@@ -239,6 +247,7 @@ export class PreferenceColumnRows {
     })
   }
 
+  /** @throws 偏好列表查询或关闭游标失败时向调用者传播。 */
   private preferenceLists(key?: string): Map<string, string[]> {
     const args = key === undefined ? [this.domain] : [this.domain, key]
     const predicate = key === undefined ? '' : ' AND preference_id = ?'
@@ -258,6 +267,7 @@ export class PreferenceColumnRows {
     return lists
   }
 
+  /** @throws 章节标识查询或关闭游标失败时向调用者传播。 */
   private chapterIds(key?: string): Map<string, string[]> {
     const rows = this.store.querySqlSync('SELECT operation_key, chapter_id FROM tracker_outbox_chapters' +
       (key === undefined ? '' : ' WHERE operation_key = ?') + ' ORDER BY chapter_order', key === undefined ? undefined : [key])
@@ -275,10 +285,12 @@ export class PreferenceColumnRows {
     return ids
   }
 
+  /** @throws 查询偏好失败时向调用者传播。 */
   get(key: string): string | undefined {
     return this.rows(key)[0]?.value
   }
 
+  /** @throws 查询偏好失败时向调用者传播。 */
   entries(): UserRecordValues | undefined {
     const present = this.collectionExists()
     // Rows received from the cloud have no device-local collection marker.
@@ -294,6 +306,7 @@ export class PreferenceColumnRows {
   }
 
   /** Insert a batch at the front of an ordered collection, preserving the first value for existing keys. */
+  /** @throws 排序查询或关闭游标失败时向调用者传播。 */
   prependNewOrderedRecords(records: UserRecordValues): Set<string> {
     const layout = this.layout
     if (layout?.ordered !== true) throw new Error('ordered_preference_required')
@@ -317,6 +330,7 @@ export class PreferenceColumnRows {
     return inserted
   }
 
+  /** @throws 偏好写入失败时向事务所有者传播。 */
   putInTransaction(key: string, raw: string | undefined): void {
     const layout = this.layout
     const bookScalar = this.bookScalar
@@ -373,11 +387,13 @@ export class PreferenceColumnRows {
     else this.putRecord(layout, key, raw)
   }
 
+  /** @throws 清理失败时向调用者传播。 */
   private deleteEmptyBookPreferences(key: string): void {
     this.store.executeSync('DELETE FROM book_preferences WHERE comic_id=? AND has_chapter_settings=0 AND ' +
       'banner_filter IS NULL AND synopsis_expanded IS NULL', [key])
   }
 
+  /** @throws 查询、游标关闭或写入失败时向调用者传播。 */
   private putBookMode(layout: PreferenceLayout, key: string, raw: string | undefined): void {
     if (raw === undefined) {
       this.store.executeSync('DELETE FROM book_reader_modes WHERE comic_id = ?', [key])
@@ -399,6 +415,7 @@ export class PreferenceColumnRows {
     this.store.executeSync('DELETE FROM ' + previous + ' WHERE comic_id = ?', [key])
   }
 
+  /** @throws 偏好写入失败时向调用者传播。 */
   private putScalar(key: string, raw: string): void {
     const value = JSON.parse(raw) as Object
     const type = value === null ? 'null' : Array.isArray(value) ? 'list' : typeof value
@@ -419,6 +436,7 @@ export class PreferenceColumnRows {
     }
   }
 
+  /** @throws 偏好记录写入失败时向调用者传播。 */
   private putRecord(layout: PreferenceLayout, key: string, raw: string, table: string = layout.table): void {
     const parsed = JSON.parse(raw) as Object
     const value = layout.ordered ? (parsed as OrderedRecord).value : parsed as Record<string, Object>
@@ -466,6 +484,7 @@ export class PreferenceColumnRows {
     })
   }
 
+  /** @throws 偏好替换失败时向事务所有者传播。 */
   replaceInTransaction(values: UserRecordValues | undefined): void {
     const previous = this.entries()
     previous?.forEach((_value: string, key: string): void => {
@@ -479,6 +498,7 @@ export class PreferenceColumnRows {
     }
   }
 
+  /** @throws 读取或合并偏好失败时向事务所有者传播。 */
   mergeInTransaction(values: UserRecordValues, previous: UserRecordValues | undefined = this.entries()): void {
     this.ensureCollection()
     values.forEach((value: string, key: string): void => {

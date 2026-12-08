@@ -19,6 +19,7 @@ function databaseFor(filesDir: string): relationalStore.RdbStore {
   return database
 }
 
+/** @throws 打开或迁移图片规则失败时向调用者传播。 */
 export async function prepareImageRuleDatabase(context: common.Context): Promise<void> {
   const directory = context.filesDir
   if (opened.has(directory)) return
@@ -36,11 +37,13 @@ export async function prepareImageRuleDatabase(context: common.Context): Promise
   opened.set(directory, store)
 }
 
+/** @throws 查询图片规则迁移标记失败时向调用者传播。 */
 export function usesImageRuleDatabase(filesDir: string): boolean {
   const store = opened.get(filesDir)
   return store !== undefined && hasUserDataMigration(store, MIGRATION)
 }
 
+/** @throws 规则查询或素材读取失败时向调用者传播。 */
 export async function readImageRuleDatabaseSnapshot(filesDir: string): Promise<string | undefined> {
   const rows = readImageRuleStoreRows(databaseFor(filesDir))
   if (rows === undefined) return undefined
@@ -51,6 +54,7 @@ interface ImageRuleDatabaseCheckpoint {
   databaseRows: string[]
 }
 
+/** @throws 规则检查点查询失败时向调用者传播。 */
 export function readImageRuleDatabaseCheckpoint(filesDir: string): string | undefined {
   const rows = readImageRuleStoreRows(databaseFor(filesDir))
   if (rows === undefined) return undefined
@@ -58,6 +62,7 @@ export function readImageRuleDatabaseCheckpoint(filesDir: string): string | unde
   return JSON.stringify(checkpoint)
 }
 
+/** @throws 检查点无效或恢复失败时向备份恢复流程传播。 */
 export async function restoreImageRuleDatabaseCheckpoint(filesDir: string, payload: string | undefined): Promise<void> {
   const store = databaseFor(filesDir)
   if (payload === undefined) {
@@ -77,6 +82,7 @@ export async function restoreImageRuleDatabaseCheckpoint(filesDir: string, paylo
   writeUserRecords(store, (): void => replaceImageRuleStoreRows(store, rows))
 }
 
+/** @throws 规则素材准备或事务写入失败时向调用者传播。 */
 export async function writeImageRuleDatabaseSnapshot(filesDir: string, payload: string | undefined, migrate: boolean = false): Promise<void> {
   const directory = filesDir + '/image-rule-assets'
   let rows: ImageRuleDatabaseRow[] | undefined

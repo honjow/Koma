@@ -18,12 +18,14 @@ interface ImageRuleAsset {
   plugins?: ImageProcessingPlugin[]
 }
 
+/** @throws 规则素材摘要计算失败时向调用者传播。 */
 function assetDigest(payload: string): string {
   const digest = cryptoFramework.createMd('SHA256')
   digest.updateSync({ data: new util.TextEncoder().encodeInto(payload) })
   return Array.from(digest.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
 }
 
+/** @throws 规则素材检查或写入失败时向调用者传播。 */
 function stageAsset(directory: string, value: ImageRuleAsset): string {
   const payload = JSON.stringify(value)
   const digest = assetDigest(payload)
@@ -32,6 +34,7 @@ function stageAsset(directory: string, value: ImageRuleAsset): string {
   return digest
 }
 
+/** @throws 规则素材读取或摘要校验失败时向调用者传播。 */
 function readAsset(directory: string, digest: string): ImageRuleAsset {
   if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error('invalid_image_rule_asset')
   const payload = fs.readTextSync(directory + '/' + digest + '.json')
@@ -40,6 +43,7 @@ function readAsset(directory: string, digest: string): ImageRuleAsset {
 }
 
 // A database commit only publishes references to completely written immutable assets.
+/** @throws 规则素材准备失败时向调用者传播，不发布不完整引用。 */
 export function stageImageRuleFiles(directory: string, payload: string): string {
   if (payload.length > 16 * 1024 * 1024) throw new Error('image_rule_snapshot_too_large')
   if (!fs.accessSync(directory)) fs.mkdirSync(directory, true)
@@ -79,6 +83,7 @@ export function materializeImageRuleFiles(directory: string, payload: string): s
   return JSON.stringify(config)
 }
 
+/** @throws 规则素材目录检查或清理失败时向调用者传播。 */
 export function cleanImageRuleFiles(directory: string, retainedDigests: string[]): void {
   if (!fs.accessSync(directory)) return
   const retained = new Set<string>(retainedDigests)

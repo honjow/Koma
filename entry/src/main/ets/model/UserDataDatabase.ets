@@ -204,7 +204,8 @@ export function openUserDataDatabase(context: common.Context): Promise<relationa
   return opening
 }
 
-/** Snapshot workers read the already prepared database; they never migrate or rebuild it. */
+/** Snapshot workers read the already prepared database; they never migrate or rebuild it.
+ * @throws 只读数据库打开失败时向快照调用者传播。 */
 export function openUserDataSnapshotDatabase(context: common.Context): Promise<relationalStore.RdbStore> {
   return relationalStore.getRdbStore(context, {
     name: DATABASE_NAME, securityLevel: relationalStore.SecurityLevel.S3, isReadOnly: true, allowRebuild: false,
@@ -213,11 +214,13 @@ export function openUserDataSnapshotDatabase(context: common.Context): Promise<r
 
 /** Recovery checkpoints use ArkData's native database image, never a JSON copy
  * of the shelf/reading domains. Keep the live connection and upgrade restored
- * schemas before releasing the restore lock. */
+ * schemas before releasing the restore lock.
+ * @throws 数据库备份失败时向调用者传播。 */
 export async function backupUserDataDatabase(context: common.Context, path: string): Promise<void> {
   await (await openUserDataDatabase(context)).backup(path)
 }
 
+/** @throws 数据库恢复或升级失败时向调用者传播。 */
 export async function restoreUserDataDatabase(context: common.Context, path: string): Promise<void> {
   const store = await openUserDataDatabase(context)
   await store.restore(path)
@@ -401,11 +404,13 @@ const OLD_WORK_METADATA_COLUMNS = 'm.update_interval_days, m.next_check_at, COAL
     'm.source_status, m.web_url, m.settings_fingerprint, m.chapter_catalog_updated_at, ' +
     'COALESCE(m.has_source_tags, 0), COALESCE(m.has_excluded_chapters, 0), COALESCE(m.has_shared_chapters, 0)'
 
+/** @throws 旧书架读取或复制失败时向迁移事务所有者传播。 */
 async function copyShelfWorks(source: relationalStore.RdbStore, transaction: relationalStore.Transaction): Promise<void> {
   await transferTable(source, transaction, 'INSERT INTO shelf_works', 'SELECT ' + OLD_WORK_COLUMNS + ', ' + OLD_WORK_METADATA_COLUMNS +
     ' FROM shelf_works w LEFT JOIN shelf_work_metadata m ON m.comic_id = w.comic_id ORDER BY w.rowid')
 }
 
+/** @throws 旧导入记录读取或复制失败时向迁移事务所有者传播。 */
 async function copyMihonImports(source: relationalStore.RdbStore, transaction: relationalStore.Transaction): Promise<void> {
   await transferTable(source, transaction, 'INSERT INTO shelf_mihon_imports', 'SELECT ' +
     'r.*, w.source_id, w.url, w.title, w.artist, w.author, w.description, w.status, w.cover_url, w.added_at, ' +
@@ -416,6 +421,7 @@ async function copyMihonImports(source: relationalStore.RdbStore, transaction: r
     'LEFT JOIN shelf_mihon_linked_works l ON l.import_id = r.import_id ORDER BY r.rowid')
 }
 
+/** @throws 旧库读取或写入失败时向迁移事务传播，避免提交不完整数据。 */
 async function copyBookPreferences(source: relationalStore.RdbStore, transaction: relationalStore.Transaction,
   existing: Set<string>): Promise<void> {
   if (existing.has('chapter_list_settings')) {
@@ -444,6 +450,7 @@ async function copyBookPreferences(source: relationalStore.RdbStore, transaction
 /** The previous and current stores are opened separately. Bind values in
  * bounded batches so a large shelf does not create a whole-library JS copy.
  */
+/** @throws 旧库读取、游标关闭或写入失败时向迁移事务传播。 */
 async function transferTable(source: relationalStore.RdbStore, target: relationalStore.Transaction,
   insert: string, query: string, conflict: string = ''): Promise<void> {
   const rows = await source.querySql(query)
@@ -471,6 +478,7 @@ async function transferTable(source: relationalStore.RdbStore, target: relationa
   }
 }
 
+/** @throws 枚举旧库表或关闭游标失败时向调用者传播，不将失败视为无表。 */
 async function schemaNames(source: relationalStore.RdbStore): Promise<Set<string>> {
   const rows = await source.querySql("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
   const names = new Set<string>()
@@ -486,6 +494,7 @@ function tableName(ddl: string): string | undefined {
   return /^CREATE TABLE (?:IF NOT EXISTS )?([a-z_]+) /.exec(ddl)?.[1]
 }
 
+/** @throws 迁移查询或写入失败时向事务所有者传播。 */
 async function splitSharedBusinessData(transaction: relationalStore.Transaction): Promise<void> {
   const marker = await transaction.querySql('SELECT name FROM local_data_migrations WHERE name = ?', [SHARED_DATA_SPLIT])
   try {
@@ -518,6 +527,7 @@ async function splitSharedBusinessData(transaction: relationalStore.Transaction)
   await transaction.execute('INSERT INTO local_data_migrations (name) VALUES (?)', [SHARED_DATA_SPLIT])
 }
 
+/** @throws 分类表检查或迁移失败时向事务所有者传播。 */
 async function updateCategoryConstraints(transaction: relationalStore.Transaction): Promise<void> {
   const columns = await transaction.querySql('PRAGMA table_info(shelf_categories)')
   let needsUpgrade = false
@@ -553,6 +563,7 @@ function readerScopeIdentity(source: string, work: string, comic: string): strin
     source + " || ':' || " + work + ' END'
 }
 
+/** @throws 阅读数据查询或迁移失败时向事务所有者传播。 */
 async function splitReaderScopes(transaction: relationalStore.Transaction): Promise<void> {
   const marker = await transaction.querySql('SELECT name FROM local_data_migrations WHERE name = ?', [READER_SCOPE_SPLIT])
   try {
@@ -600,6 +611,7 @@ async function splitReaderScopes(transaction: relationalStore.Transaction): Prom
   await transaction.execute('INSERT INTO local_data_migrations (name) VALUES (?)', [READER_SCOPE_SPLIT])
 }
 
+/** @throws 作品阅读模式迁移失败时向事务所有者传播。 */
 async function splitBookReaderModes(transaction: relationalStore.Transaction): Promise<void> {
   const marker = await transaction.querySql('SELECT name FROM local_data_migrations WHERE name = ?', [BOOK_MODE_SCOPE_SPLIT])
   try {
@@ -624,6 +636,7 @@ interface DatabaseDefinition {
 /** Rebuild tables made by the v8 development build in one transaction.
  * Keep row identities, indexes, view definitions and parent-child keys.
  */
+/** @throws 云表结构读取或迁移失败时向事务所有者传播。 */
 async function upgradeCloudTableConstraints(transaction: relationalStore.Transaction): Promise<void> {
   const names = ['shelf_works', 'shelf_categories', 'shelf_smart_categories', 'shelf_memberships',
     'shelf_shared_chapters', 'shelf_smart_category_filters', 'reader_shared_preferences'].concat(READER_SCOPE_TABLES)
@@ -672,6 +685,7 @@ async function upgradeCloudTableConstraints(transaction: relationalStore.Transac
 /** This copy is a single startup transaction. Only tables owned by this store
  * are copied. Old RDB tables needed by a domain's migration remain available,
  * and all remote transport tables stay outside the new business store.
+ * @throws 创建、迁移、提交或回滚事务失败时向数据库打开路径传播。
  */
 async function initializeTables(store: relationalStore.RdbStore, previous?: relationalStore.RdbStore): Promise<void> {
   const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
@@ -737,6 +751,7 @@ async function initializeTables(store: relationalStore.RdbStore, previous?: rela
   }
 }
 
+/** @throws 打开或升级失败时向 openUserDataDatabase 传播，以清除缓存并允许重试。 */
 async function initializeUserDataDatabase(context: common.Context): Promise<relationalStore.RdbStore> {
   const store = await relationalStore.getRdbStore(context, {
     name: DATABASE_NAME, securityLevel: relationalStore.SecurityLevel.S3, allowRebuild: false,
@@ -744,6 +759,7 @@ async function initializeUserDataDatabase(context: common.Context): Promise<rela
   return upgradeUserDataDatabase(context, store)
 }
 
+/** @throws 旧库打开、迁移或关闭失败时向数据库打开路径传播。 */
 async function upgradeUserDataDatabase(context: common.Context, store: relationalStore.RdbStore): Promise<relationalStore.RdbStore> {
   if (store.version > DATABASE_VERSION) throw new Error('user_data_newer_schema')
   if (store.version === DATABASE_VERSION) return store
@@ -772,6 +788,7 @@ async function upgradeUserDataDatabase(context: common.Context, store: relationa
   return store
 }
 
+/** @throws 查询或关闭游标失败时向调用者传播，不将失败视为未迁移。 */
 export function hasUserDataMigration(store: LocalDataReader, name: string): boolean {
   const result = store.querySqlSync('SELECT name FROM local_data_migrations WHERE name = ?', [name])
   try {
@@ -781,6 +798,7 @@ export function hasUserDataMigration(store: LocalDataReader, name: string): bool
   }
 }
 
+/** @throws 写入迁移标记失败时向调用者传播。 */
 export function markUserDataMigration(store: relationalStore.RdbStore, name: string): void {
   store.executeSync('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [name])
 }

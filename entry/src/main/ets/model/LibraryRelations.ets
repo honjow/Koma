@@ -38,6 +38,7 @@ export function shelfMetadataValues(entry: ShelfWorkMetadata): LocalColumnValue[
   ]
 }
 
+/** @throws 书架元数据的游标读取失败时向调用者传播。 */
 export function readShelfMetadata(row: relationalStore.ResultSet, offset: number, comicId: string): ShelfWorkMetadata {
   return {
     comicId,

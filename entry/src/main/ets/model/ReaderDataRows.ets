@@ -16,6 +16,7 @@ function positionValues(position: ReadingProgress | undefined): LocalColumnValue
     position?.columnMode ?? null]
 }
 
+/** @throws 游标读取失败时向查询调用者传播，不以缺省进度替代。 */
 function positionFromRow(row: relationalStore.ResultSet, offset: number, comicId: string, chapterId: string): ReadingProgress {
   return {
     comicId,
@@ -46,20 +47,24 @@ class ScopedReaderRows<T> {
     this.key = key
   }
 
+  /** @throws 查询失败时向调用者传播。 */
   read(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
     return this.combined.read(store, filter, args)
   }
 
+  /** @throws 查询失败时向调用者传播。 */
   readAsync(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[]): Promise<T[]> {
     return this.combined.readAsync(store, filter, args)
   }
 
+  /** @throws 查询失败时向调用者传播。 */
   readShared(store: relationalStore.RdbStore): T[] {
     return this.shared.read(store)
   }
 
   /** Scope is already established for this exact work and chapter, even
-   * after history is removed and the cloud row has no local source metadata. */
+   * after history is removed and the cloud row has no local source metadata.
+   * @throws 查询或游标关闭失败时向调用者传播。 */
   hasSharedChapter(store: relationalStore.RdbStore, comicId: string, chapterId: string): boolean {
     const result = store.querySqlSync('SELECT 1 FROM ' + this.table +
       ' WHERE comic_id = ? AND chapter_id = ? LIMIT 1', [comicId, chapterId])
@@ -70,6 +75,7 @@ class ScopedReaderRows<T> {
     }
   }
 
+  /** @throws 写入或移除旧作用域记录失败时向调用者传播。 */
   put(store: relationalStore.RdbStore, row: T, share: boolean): void {
     const target = share ? this.shared : this.local
     const previous = share ? this.local : this.shared
@@ -77,11 +83,13 @@ class ScopedReaderRows<T> {
     previous.remove(store, this.key(row))
   }
 
+  /** @throws 删除记录失败时向调用者传播。 */
   remove(store: relationalStore.RdbStore, key: LocalColumnValue[]): void {
     this.shared.remove(store, key)
     this.local.remove(store, key)
   }
 
+  /** @throws 导入记录失败时向事务所有者传播。 */
   async importRows(transaction: relationalStore.Transaction, rows: T[], share: (row: T) => boolean): Promise<void> {
     const shared: T[] = []
     const local: T[] = []
@@ -102,6 +110,7 @@ class ScopedReaderRows<T> {
     await this.local.importRows(transaction, local, localOrder)
   }
 
+  /** @throws 替换记录失败时向调用者传播。 */
   replace(store: relationalStore.RdbStore, rows: T[], share: (row: T) => boolean): void {
     const shared: T[] = []
     const local: T[] = []
@@ -110,6 +119,7 @@ class ScopedReaderRows<T> {
     this.local.replace(store, local)
   }
 
+  /** @throws 替换作品阅读数据失败时向事务所有者传播。 */
   async replaceWork(transaction: relationalStore.Transaction, comicId: string, rows: T[],
     share: (row: T) => boolean): Promise<void> {
     const shared: T[] = []
@@ -119,6 +129,7 @@ class ScopedReaderRows<T> {
     await this.local.replaceWorkRows(transaction, local, comicId)
   }
 
+  /** @throws 查询章节或关闭游标失败时向事务所有者传播。 */
   async sharedChapterIds(transaction: relationalStore.Transaction, comicId: string): Promise<Set<string>> {
     return new Set(collectLocalRows(await transaction.querySql('SELECT chapter_id FROM ' + this.table +
       ' WHERE comic_id = ?', [comicId]), (row: relationalStore.ResultSet): string => row.getString(0)))
@@ -134,6 +145,7 @@ function positionRows(table: string, order: string): LocalDataRows<ReadingProgre
     (row: relationalStore.ResultSet): ReadingProgress => positionFromRow(row, 2, row.getString(0), row.getString(1)))
 }
 
+/** @throws 读取或关闭游标失败时向调用者传播，不把失败视为空历史。 */
 export function readRecentReaderPositions(store: relationalStore.RdbStore, limit: number, offset: number): ReadingProgress[] {
   return collectLocalRows(store.querySqlSync(
     'SELECT comic_id, chapter_id, ' + POSITION_FIELDS.join(', ') + ' FROM reader_current_positions_all ' +
@@ -255,6 +267,7 @@ export function remotePathRows(entries: RemoteReadHistoryEntry[]): ReaderRemoteP
   return parts
 }
 
+/** @throws 读取远程历史失败时向调用者传播。 */
 export function readRemoteHistory(store: LocalDataReader, comicId?: string): RemoteReadHistoryEntry[] {
   const filter = comicId === undefined ? undefined : 'comic_id = ?'
   const args = comicId === undefined ? undefined : [comicId]
@@ -301,6 +314,7 @@ export function orderedReaderSessions(rows: ReadingSessionRecord[]): OrderedRead
 
 /** Session statistics append alongside pending page turns. Preserve older
  * duplicate timestamps without rebuilding chapter state or the session list. */
+/** @throws 读取或追加阅读会话失败时向调用者传播。 */
 export function appendReaderSessions(store: relationalStore.RdbStore, sessions: ReadingSessionRecord[]): void {
   if (sessions.length === 0) return
   const orderRows = store.querySqlSync('SELECT COALESCE(MAX(session_order), -1) + 1 FROM reader_sessions')

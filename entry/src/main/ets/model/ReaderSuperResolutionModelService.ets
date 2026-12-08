@@ -735,6 +735,7 @@ export class ReaderSuperResolutionModelService {
     return sign | (halfExponent << 10) | (significand >>> 13)
   }
 
+  /** @throws 模型读取不完整或文件关闭失败时向安装流程传播。 */
   private static readExactFile(path: string, expectedBytes: number): ArrayBuffer {
     const buffer: ArrayBuffer = new ArrayBuffer(expectedBytes)
     const output: Uint8Array = new Uint8Array(buffer)
@@ -763,6 +764,7 @@ export class ReaderSuperResolutionModelService {
     }
   }
 
+  /** @throws 模型写入不完整或文件关闭失败时向安装流程传播。 */
   private static writeFile(path: string, buffer: ArrayBuffer): void {
     let file: fileIo.File | null = null
     let offset: number = 0
@@ -991,6 +993,7 @@ export class ReaderSuperResolutionModelService {
    * The source graph expands PixelUnshuffle into dynamic shape operators that the HarmonyOS ncnn
    * build cannot load. Reorg(stride=2, mode=0) is the same space-to-depth channel order, so the
    * compatible graph replaces only that prelude and leaves every learned layer untouched.
+   * @throws 源模型格式无效或运行时参数文件读写失败时向安装流程传播。
    */
   private static createRealEsrganRuntimeParam(sourcePath: string, targetPath: string): void {
     const source: string = fileIo.readTextSync(sourcePath)
@@ -1038,6 +1041,7 @@ export class ReaderSuperResolutionModelService {
    * The pinned model bin starts with five int64 values used only by the removed dynamic-shape
    * prelude. They are verified as part of the immutable source hash, then omitted while writing a
    * temporary runtime file. The verified runtime file atomically replaces the source file.
+   * @throws 模型校验、转换或文件操作失败时向安装流程传播。
    */
   private static async createRealEsrganRuntimeModel(path: string): Promise<void> {
     if (fileIo.statSync(path).size !== REAL_ESRGAN_SOURCE_MODEL_BYTES) {
@@ -1303,6 +1307,7 @@ export class ReaderSuperResolutionModelService {
     return paths
   }
 
+  /** @throws 目录创建失败且路径不可访问时向调用者传播。 */
   private static ensureDir(path: string): void {
     try {
       fileIo.mkdirSync(path, true)

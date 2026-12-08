@@ -253,6 +253,7 @@ function bytesToExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return exact.buffer
 }
 
+/** @throws 写入文件失败时向书源导入调用者传播。 */
 function writeBytesSync(path: string, bytes: Uint8Array): void {
   let file: fs.File | undefined = undefined
   try {
@@ -263,6 +264,7 @@ function writeBytesSync(path: string, bytes: Uint8Array): void {
   }
 }
 
+/** @throws 写入文件失败时向书源导入调用者传播。 */
 function writeTextSync(path: string, payload: string): void {
   let file: fs.File | undefined = undefined
   try {
@@ -273,6 +275,7 @@ function writeTextSync(path: string, payload: string): void {
   }
 }
 
+/** @throws 检查或创建目录失败时向书源导入调用者传播。 */
 function ensureDirSync(path: string): void {
   if (fs.accessSync(path)) {
     return
@@ -280,6 +283,7 @@ function ensureDirSync(path: string): void {
   fs.mkdirSync(path, true)
 }
 
+/** @throws 读取文件失败时向书源导入调用者传播。 */
 function readBytesSync(path: string): Uint8Array {
   let file: fs.File | undefined = undefined
   try {
@@ -296,6 +300,7 @@ function readBytesSync(path: string): Uint8Array {
 // Import owns these temporary files until extraction and validation finish.
 // Keep full archive reads/writes and WASM reads off the UI thread without changing
 // the synchronous helpers used by restore and rawfile consumers.
+/** @throws 暂存文件写入失败或不完整时向导入流程传播。 */
 async function writeImportBytes(path: string, bytes: Uint8Array): Promise<void> {
   let file: fs.File | undefined = undefined
   try {
@@ -309,6 +314,7 @@ async function writeImportBytes(path: string, bytes: Uint8Array): Promise<void> 
   }
 }
 
+/** @throws 导入文件读取失败时向调用者传播。 */
 export async function readImportBytes(path: string): Promise<Uint8Array> {
   let file: fs.File | undefined = undefined
   try {
@@ -324,6 +330,7 @@ export async function readImportBytes(path: string): Promise<Uint8Array> {
   }
 }
 
+/** @throws 文本读取失败时向书源导入调用者传播。 */
 function readTextSync(path: string): string {
   return fs.readTextSync(path, { encoding: 'utf-8' })
 }
@@ -439,6 +446,7 @@ function validateArchiveEntries(archiveBytes: Uint8Array): SourceArchiveValidati
   return validateSourceArchiveDirectory(entries)
 }
 
+/** @throws 压缩包目录读取失败或不完整时向校验流程传播。 */
 async function readSourceArchiveRange(fd: number, offset: number, length: number): Promise<Uint8Array> {
   const bytes = new Uint8Array(length)
   fs.lseek(fd, offset, fs.WhenceType.SEEK_SET)
@@ -454,7 +462,8 @@ async function readSourceArchiveRange(fd: number, offset: number, length: number
 }
 
 /** A picker has already copied the package to disk. Inspect only its ZIP
- * directory before extracting, with the same name and entry rules as downloads. */
+ * directory before extracting, with the same name and entry rules as downloads.
+ * @throws 文件打开或关闭失败时向调用者传播；目录解析失败返回无效压缩包。 */
 async function validateStagedSourceArchive(path: string): Promise<SourceArchiveValidationReason | undefined> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
@@ -801,6 +810,7 @@ function parseSourceRepoPackageManifest(raw: string, wasmSize: number): LocalSou
   }
 }
 
+/** @throws 清单读取或解析失败时由导入流程判定为无效清单。 */
 function readSourcePackageManifest(manifestPath: string, sourceRepoLayout: boolean,
   wasmSize: number): LocalSourcePackageManifest | undefined {
   const raw = readTextSync(manifestPath)
@@ -872,6 +882,7 @@ function importedWasmDigestMatches(
   return sizeOk && (declaredHash.length === 0 || importedHash === declaredHash)
 }
 
+/** @throws 摘要任务失败时向导入流程传播，不把失败视为校验成功。 */
 export async function validateImportedWasmBytesAsync(
   manifest: LocalSourcePackageManifest, importedWasmBytes: Uint8Array,
 ): Promise<boolean> {
@@ -967,6 +978,7 @@ function buildLocalSourcePackageManifest(wasmSize: number): LocalSourcePackageMa
   }
 }
 
+/** @throws 测试包读取、写入或校验失败时向测试调用者传播。 */
 export function stageRawfileSourcePackage(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
@@ -1003,6 +1015,8 @@ export function stageRawfileSourcePackage(
   }
 }
 
+/** @throws 暂存、解压、文件读取或完整性计算失败时向安装流程传播，以便清理暂存目录。
+ *  可识别的清单和内容校验失败仍返回对应 reasonCode。 */
 export async function importLocalSourceArchive(
   archiveBytes: Uint8Array | undefined,
   archivePath: string,
@@ -1112,6 +1126,7 @@ export async function importLocalSourceArchive(
   }
 }
 
+/** @throws 测试素材读取或暂存失败时向测试调用者传播。 */
 export async function importArchiveNegativeFixtures(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,

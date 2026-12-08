@@ -216,6 +216,7 @@ function normalizeRemoteServerEndpoint(kind: RemoteServerCredentialKind, endpoin
   return normalizeOpdsRootUrl(endpoint)
 }
 
+/** @throws 服务地址身份摘要计算失败时向调用者传播。 */
 function remoteServerEndpointKey(kind: RemoteServerCredentialKind, endpoint: string): string {
   const md = cryptoFramework.createMd('SHA256')
   md.updateSync({ data: remoteCredentialUtf8Encode(normalizeRemoteServerEndpoint(kind, endpoint)) })
@@ -451,6 +452,7 @@ export class RemoteServerStore {
 
   // Run inside ordered() so two protocol forms cannot reserve the same first connection.
   // Existing slots can be edited after expiry, and backup restoration retains its own restore contract.
+  /** @throws 偏好读取失败或连接数量受限时向调用者传播。 */
   private async requireAvailableSlot(store: preferences.Preferences, key: string): Promise<void> {
     if (appMembership.hasProAccess() || (await store.get(key, '') as string).length > 0) return
     const hasConnection = (await store.get(KOMGA_SERVER_KEY, '') as string).length > 0 ||
@@ -1209,6 +1211,7 @@ export class RemoteServerStore {
     return { id: selected.id, payload: JSON.stringify(identities) }
   }
 
+  /** @throws 打开远程服务配置失败时向调用者传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, REMOTE_SERVER_STORE_NAME)
   }

@@ -79,6 +79,7 @@ export class SourcePreferenceRows<T> {
     this.previous = new UserKeyedRecords(store, path)
   }
 
+  /** @throws 查询迁移标记失败时向调用者传播。 */
   isMigrated(): boolean {
     return hasUserDataMigration(this.store, this.marker)
   }
@@ -105,6 +106,7 @@ export class SourcePreferenceRows<T> {
     })
   }
 
+  /** @throws 书源偏好查询或游标关闭失败时向调用者传播，不把失败视为无配置。 */
   read(sourceId?: string): Record<string, T> | undefined {
     const predicate = sourceId === undefined ? ' WHERE d.scope = ?' : ' WHERE d.scope = ? AND s.source_id = ?'
     const rows = this.store.querySqlSync(PREFERENCE_QUERY + predicate + PREFERENCE_ORDER,
@@ -138,6 +140,7 @@ export class SourcePreferenceRows<T> {
     return result
   }
 
+  /** @throws 字段读取失败或类型未知时向调用者传播。 */
   private readField(rows: relationalStore.ResultSet, fields: SettingsFieldValues): void {
     const id = rows.getString(5)
     const kind = rows.getString(6)
@@ -164,6 +167,7 @@ export class SourcePreferenceRows<T> {
     writeUserRecords(this.store, (): void => this.replaceInTransaction(sources))
   }
 
+  /** @throws 书源偏好替换失败时向事务所有者传播。 */
   private replaceInTransaction(sources: Record<string, T> | undefined): void {
     this.delete()
     if (sources === undefined) {
@@ -174,6 +178,7 @@ export class SourcePreferenceRows<T> {
     Object.keys(sources).forEach((id: string, order: number): void => this.insertSource(id, order, sources[id]))
   }
 
+  /** @throws 书源偏好删除失败时向调用者传播。 */
   private delete(sourceId?: string): void {
     const predicate = sourceId === undefined ? ' WHERE scope = ?' : ' WHERE scope = ? AND source_id = ?'
     const args = sourceId === undefined ? [this.scope] : [this.scope, sourceId]
@@ -181,6 +186,7 @@ export class SourcePreferenceRows<T> {
       'source_preference_sources']) this.store.executeSync('DELETE FROM ' + table + predicate, args)
   }
 
+  /** @throws 排序查询或关闭游标失败时向调用者传播。 */
   private sourceOrder(sourceId: string): number {
     const rows = this.store.querySqlSync('SELECT COALESCE((SELECT list_order FROM source_preference_sources ' +
       'WHERE scope = ? AND source_id = ?), (SELECT MAX(list_order)+1 FROM source_preference_sources WHERE scope = ?), 0)',
@@ -192,6 +198,7 @@ export class SourcePreferenceRows<T> {
     }
   }
 
+  /** @throws 书源偏好写入失败时向调用者传播。 */
   private insertSource(sourceId: string, order: number, value: T): void {
     this.store.executeSync('INSERT OR IGNORE INTO source_preference_documents (scope) VALUES (?)', [this.scope])
     this.store.executeSync('INSERT INTO source_preference_sources (scope, source_id, list_order) VALUES (?, ?, ?)',
@@ -206,6 +213,7 @@ export class SourcePreferenceRows<T> {
     }
   }
 
+  /** @throws 字段类型不受支持或写入失败时向调用者传播。 */
   private insertField(sourceId: string, group: SourcePreferenceGroup, key: string, index: number, value: SettingsFieldValue): void {
     const kind = Array.isArray(value) ? 'list' : typeof value
     if (kind !== 'list' && kind !== 'string' && kind !== 'number' && kind !== 'boolean') {

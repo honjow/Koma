@@ -119,6 +119,7 @@ function createState(rootPath: string, rootUri: string, migrationComplete: boole
   }
 }
 
+/** @throws 创建目录失败且路径不可访问时向调用者传播。 */
 function ensureDirectory(path: string): void {
   try {
     fs.mkdirSync(path, true)
@@ -165,6 +166,7 @@ function isDirectory(path: string): boolean {
   }
 }
 
+/** @throws 旧下载目录检查或清理失败时向任务调用者传播。 */
 @Concurrent
 function deleteLegacyDownloadTree(path: string): void {
   if (!fs.accessSync(path)) return
@@ -179,6 +181,7 @@ function deleteLegacyDownloadTree(path: string): void {
   remove(path)
 }
 
+/** @throws 写入、校验或发布迁移清单失败时向调用者传播。 */
 function writeTextFileSync(path: string, payload: string): void {
   const temp = `${path}.migrating`
   let file: fs.File | undefined = undefined
@@ -202,6 +205,7 @@ function writeTextFileSync(path: string, payload: string): void {
   }
 }
 
+/** @throws 枚举下载目录或准备迁移目标失败时向任务调用者传播；单章失败单独计数。 */
 @Concurrent
 function copyLegacyDownloadTree(legacyBase: string, publicBase: string): LegacyChapterCopySummary {
   const normalize = (value: string): string => value.trim().replace(/\\/g, '/')
@@ -395,6 +399,7 @@ function mergeQueueRoots(legacyBase: string, publicBase: string): void {
   publicQueue.mergeFromLegacy(legacyQueue)
 }
 
+/** @throws 旧目录检查失败时向调用者传播；迁移阶段的失败按现有恢复路径处理。 */
 async function migrateLegacyDownloads(context: common.UIAbilityContext, rootPath: string,
   rootUri: string): Promise<boolean> {
   const legacyBase = context.filesDir
@@ -445,7 +450,8 @@ async function cleanupLegacyDownloads(context: common.Context, state: PublicCont
 }
 
 /** Only a previously selected root or existing sandbox downloads can affect the
- * first page. Resolving the system picker for a fresh installation can wait for foreground. */
+ * first page. Resolving the system picker for a fresh installation can wait for foreground.
+ * @throws 启动时内容目录检查失败时向调用者传播。 */
 export function restoreKomaContentStorageForLaunch(context: common.UIAbilityContext): Promise<void> {
   const state = readState(context)
   if ((state?.migrationComplete && isDirectory(state.rootPath)) ||

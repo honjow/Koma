@@ -34,6 +34,7 @@ export function hasPreparedOfflineDownloadLayout(storageBase: string, appFilesDi
   }
 }
 
+/** @throws 清理布局标记失败时向调用者传播。 */
 export function invalidatePreparedOfflineDownloadLayout(appFilesDir: string): void {
   const marker = offlineDownloadLayoutCompletionPath(appFilesDir)
   if (fs.accessSync(marker)) fs.unlinkSync(marker)
@@ -70,6 +71,7 @@ function isDirectory(path: string): boolean {
   }
 }
 
+/** @throws 创建目录失败且目录不可访问时向调用者传播。 */
 function ensureDirectory(path: string): void {
   try {
     fs.mkdirSync(path, true)
@@ -87,6 +89,7 @@ function fileExtension(name: string): string {
   return dot >= 0 && dot < name.length - 1 ? name.substring(dot + 1) : 'jpg'
 }
 
+/** @throws 检查清单路径失败时向调用者传播；清单读取或解析失败返回无清单。 */
 function readManifest(chapterDir: string): LayoutManifest | undefined {
   const paths: string[] = [downloadManifestPath(chapterDir), previousDownloadManifestPath(chapterDir),
     legacyDownloadManifestPath(chapterDir)]
@@ -101,6 +104,7 @@ function readManifest(chapterDir: string): LayoutManifest | undefined {
   return undefined
 }
 
+/** @throws 写入、同步或发布清单失败时向调用者传播。 */
 function writeManifest(chapterDir: string, manifest: LayoutManifest): void {
   ensureDirectory(joinPath(chapterDir, '.koma'))
   const path = downloadManifestPath(chapterDir)
@@ -120,6 +124,7 @@ function writeManifest(chapterDir: string, manifest: LayoutManifest): void {
   try { if (fs.accessSync(legacyPath)) fs.unlinkSync(legacyPath) } catch (_error) {}
 }
 
+/** @throws 检查或重命名章节页面失败时向调用者传播。 */
 function normalizeChapterPages(chapterDir: string, manifest: LayoutManifest): boolean {
   if (!Array.isArray(manifest.pages)) return false
   let changed = false
@@ -177,6 +182,7 @@ function sourceNameForDirectory(comic: DownloadComicIndexEntry,
 /**
  * Rename legacy hash folders to readable work/chapter names and rewrite page paths.
  * User-visible Download layout is data: keep this conservative and idempotent.
+ * @throws 布局迁移的文件操作失败时向调用者传播；初始索引扫描失败返回 false。
  */
 export function normalizeDownloadLayout(rootDir: string, indexDir: string,
   sourceNameResolver?: DownloadSourceNameResolver): boolean {

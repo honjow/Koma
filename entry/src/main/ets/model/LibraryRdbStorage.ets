@@ -113,6 +113,7 @@ function addToGroup<T>(groups: Map<string, T[]>, key: string, record: T): void {
   else rows.push(record)
 }
 
+/** @throws 读取或关闭旧库游标失败时向迁移事务传播。 */
 function legacyGroup(rows: relationalStore.ResultSet): Map<string, string[]> {
   const groups = new Map<string, string[]>()
   try {
@@ -127,6 +128,7 @@ function decodeLegacyList<T>(values: string[] | undefined): T[] {
   return (values ?? []).map((value: string): T => JSON.parse(value) as T)
 }
 
+/** @throws 旧书架读取或解码失败时向迁移事务传播。 */
 async function oldShelf(transaction: relationalStore.Transaction): Promise<PersistedLibraryStoreDocument | undefined> {
   const header = await transaction.querySql('SELECT list_mask FROM library_document WHERE id = 1')
   let mask = -1
@@ -223,6 +225,7 @@ class ShelfWorkRows {
     })
   }
 
+  /** @throws 书架行写入失败时向迁移事务所有者传播。 */
   async importRows(transaction: relationalStore.Transaction): Promise<void> {
     await shelfWorkDetails.importRows(transaction, this.works)
     await shelfSharedWorks.importRows(transaction, this.sharedWorks)
@@ -237,6 +240,7 @@ class ShelfWorkRows {
     await shelfPageBalloons.importRows(transaction, this.balloons)
   }
 
+  /** @throws 作品行替换失败时向事务所有者传播。 */
   async replaceWork(transaction: relationalStore.Transaction, id: string): Promise<void> {
     if (this.works.length !== 0) await shelfWorkDetails.importRows(transaction, this.works)
     await shelfSharedWorks.replaceWorkRows(transaction, this.sharedWorks, id)
@@ -252,6 +256,7 @@ class ShelfWorkRows {
     if (this.works.length === 0) await shelfWorkDetails.replaceWorkRows(transaction, [], id)
   }
 
+  /** @throws 书架行替换失败时向调用者传播。 */
   replace(store: relationalStore.RdbStore, comicId?: string, replaceCatalog: boolean = true): void {
     const scope = comicId === undefined ? undefined : 'comic_id'
     shelfWorkDetails.replace(store, this.works, scope, comicId)
@@ -269,6 +274,7 @@ class ShelfWorkRows {
   }
 }
 
+/** @throws 章节目录查询失败时向调用者传播。 */
 function readWorkCatalogs(store: LocalDataReader, where?: string, args?: string[]): Map<string, PersistedChapter[]> {
   const pages = new Map<string, PersistedPage[]>()
   const byPage = new Map<string, PersistedPage>()
@@ -293,6 +299,7 @@ function readWorkCatalogs(store: LocalDataReader, where?: string, args?: string[
   return chapters
 }
 
+/** @throws 作品或关联数据查询失败时向调用者传播。 */
 function readWorks(store: LocalDataReader, comicId?: string, catalog: boolean = true,
   query?: ShelfWorkQuery): PersistedComic[] {
   const where = comicId === undefined ? query?.where : 'comic_id = ?'
@@ -331,6 +338,7 @@ function assembleShelfWorks(workRows: ShelfWorkRow[], membershipRows: ShelfMembe
   })
 }
 
+/** @throws 标记查询或关闭游标失败时向迁移事务传播。 */
 async function hasMarker(transaction: relationalStore.Transaction, marker: string): Promise<boolean> {
   const rows = await transaction.querySql('SELECT name FROM local_data_migrations WHERE name = ?', [marker])
   try {
@@ -361,6 +369,7 @@ export class LibraryRdbStorage {
     return hasUserDataMigration(this.store, OLD_MIGRATION)
   }
 
+  /** @throws 创建、迁移、提交或回滚事务失败时向调用者传播。 */
   async migrate(legacy?: PersistedLibraryStoreDocument): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
@@ -390,11 +399,13 @@ export class LibraryRdbStorage {
     return this.readDocument(true, true, undefined, undefined, reader)
   }
 
+  /** @throws 查询或关闭游标失败时向调用者传播。 */
   workIds(): string[] {
     return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM shelf_works_all'),
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
+  /** @throws 查询导入目录引用失败时向调用者传播，不能把失败视为空引用。 */
   async referencedImportDirectoryNames(): Promise<Set<string>> {
     // ZIP/PDF references encode the backing path. Reduce the catalog to distinct
     // directory names in SQLite, without hydrating any chapter or page models.
@@ -425,6 +436,7 @@ export class LibraryRdbStorage {
     return readWorks(this.store, undefined, false, workCategoryQuery(category))
   }
 
+  /** @throws 查询作品或关联数据失败时向调用者传播。 */
   async readWorkSummariesAsync(category: string): Promise<PersistedComic[]> {
     const query = workCategoryQuery(category)
     const works = await shelfWorks.readAsync(this.store, query?.where, query?.args)
@@ -445,6 +457,7 @@ export class LibraryRdbStorage {
       'WHERE source_runtime_id = ?)', args: [sourceId] })
   }
 
+  /** @throws 分类计数查询或关闭游标失败时向调用者传播。 */
   readCategoryUsageCounts(): Map<string, number> {
     const counts = new Map<string, number>()
     const result = this.store.querySqlSync(
@@ -458,6 +471,7 @@ export class LibraryRdbStorage {
     return counts
   }
 
+  /** @throws 书源筛选查询失败时向调用者传播。 */
   readSourceFacets(): LibraryShelfSourceFacet[] {
     return collectLocalRows(this.store.querySqlSync(
       'SELECT DISTINCT source_kind, remote_server_id, source_runtime_id, content_rating FROM shelf_works_all'),
@@ -469,6 +483,7 @@ export class LibraryRdbStorage {
       }))
   }
 
+  /** @throws 章节查询或关闭游标失败时向调用者传播。 */
   readChapterIdsByComics(comicIds: string[]): Map<string, string[]> {
     const result = new Map<string, string[]>()
     const ids = Array.from(new Set(comicIds))
@@ -498,6 +513,7 @@ export class LibraryRdbStorage {
       'WHERE ' + ownerColumn + ' = ? AND remote_resource_id = ?)', args: [owner, work] })
   }
 
+  /** @throws 查询或关闭游标失败时向调用者传播，不将失败视为无作品。 */
   hasWorks(reader: LocalDataReader = this.store): boolean {
     const result = reader.querySqlSync('SELECT 1 FROM shelf_works_all LIMIT 1')
     try { return result.goToNextRow() } finally { result.close() }
@@ -509,16 +525,19 @@ export class LibraryRdbStorage {
     return readWorkCatalogs(this.store, where, args).get(comicId) ?? []
   }
 
+  /** @throws 章节查询失败时向调用者传播。 */
   readChapterSummaries(comicId: string): PersistedChapter[] {
     return shelfChapters.read(this.store, 'comic_id = ?', [comicId]).map((row: ShelfChapterRow): PersistedChapter =>
       row.chapter)
   }
 
+  /** @throws 章节查询失败时向调用者传播。 */
   async readChapterSummariesAsync(comicId: string): Promise<PersistedChapter[]> {
     const rows = await shelfChapters.readAsync(this.store, 'comic_id = ?', [comicId])
     return rows.map((row: ShelfChapterRow): PersistedChapter => row.chapter)
   }
 
+  /** @throws 章节标题查询或关闭游标失败时向调用者传播。 */
   readChapterTitle(comicId: string, chapterId?: string): string | undefined {
     const where = chapterId === undefined ? 'comic_id = ?' : 'comic_id = ? AND chapter_id = ?'
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
@@ -530,6 +549,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 章节查询或关闭游标失败时向调用者传播。 */
   readChapterIds(comicId: string): string[] {
     return collectLocalRows(this.store.querySqlSync(
       'SELECT chapter_id FROM shelf_chapters WHERE comic_id = ? ORDER BY list_order', [comicId]),
@@ -553,6 +573,7 @@ export class LibraryRdbStorage {
     return document
   }
 
+  /** @throws 书架及关联数据查询失败时向调用者传播。 */
   private readDocument(catalog: boolean, includeMihonOriginals: boolean,
     incompleteSmartCategoryIds?: string[], query?: ShelfWorkQuery,
     reader: LocalDataReader = this.store): LibraryShelfSyncDocument | undefined {
@@ -577,7 +598,8 @@ export class LibraryRdbStorage {
   }
 
   /** A first online catalog replaces only the imported/linked works. Keep the
-   * library and reading positions atomic without export or restore checkpoints. */
+   * library and reading positions atomic without export or restore checkpoints.
+   * @throws 目录关联、阅读状态或事务提交与回滚失败时向调用者传播。 */
   async commitCatalogLink(record: MihonImportRecord, work: PersistedComic | undefined,
     stageReading: (transaction: relationalStore.Transaction) => Promise<void>): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
@@ -604,6 +626,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 图源匹配事务创建、写入、提交或回滚失败时向调用者传播。 */
   async saveMihonSourceMatches(records: MihonImportWork[]): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
@@ -617,7 +640,8 @@ export class LibraryRdbStorage {
   }
 
   /** An additive backup import commits its affected works, original facts and
-   * reading links together. Unrelated catalogs are never exported or rewritten. */
+   * reading links together. Unrelated catalogs are never exported or rewritten.
+   * @throws 导入事务创建、写入、提交或回滚失败时向调用者传播。 */
   async commitMihonImport(records: MihonImportRecord[], works: PersistedComic[], removed: string[],
     categories: PersistedLibraryCategory[], stageReading: (transaction: relationalStore.Transaction) => Promise<void>): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
@@ -732,6 +756,7 @@ export class LibraryRdbStorage {
 
   /** Reading sync joins only its work identifiers and the saved chapter's label.
    * Opening the reader or recording progress must never reconstruct the shelf. */
+  /** @throws 阅读元数据查询或关闭游标失败时向调用者传播。 */
   readReadingMetadata(comicId?: string, chapterId?: string): LibraryReadingMetadata[] {
     const scope = comicId === undefined
       ? '(SELECT comic_id FROM reader_current_positions_all UNION SELECT comic_id FROM reader_chapter_states_all)'
@@ -773,6 +798,7 @@ export class LibraryRdbStorage {
     this.writeRevision += 1
   }
 
+  /** @throws 作品缺失、查询或关闭游标失败时向调用者传播。 */
   private existingWorkOrder(comicId: string): number {
     const result = this.store.querySqlSync('SELECT list_order FROM shelf_work_details WHERE comic_id = ?', [comicId])
     try {
@@ -792,6 +818,7 @@ export class LibraryRdbStorage {
     this.writeRevision += 1
   }
 
+  /** @throws 查询或写入页数据失败时向调用者传播。 */
   saveChapterPages(comicId: string, chapter: PersistedChapter, comicPageCount: number, updatedAt: number): boolean {
     const result = this.store.querySqlSync(
       'SELECT chapter_occurrence FROM shelf_chapters WHERE comic_id = ? AND chapter_id = ? ORDER BY list_order LIMIT 1',
@@ -834,6 +861,7 @@ export class LibraryRdbStorage {
     return true
   }
 
+  /** @throws 文件夹分类查询失败时向调用者传播。 */
   localFolderCategoryLinks(): LocalFolderCategoryLink[] {
     // The picker grant and the URI identify a folder on this device. Keep this
     // link out of the synchronized category rows and ignore missing categories.
@@ -842,16 +870,19 @@ export class LibraryRdbStorage {
       ({ rootUri: row.getString(0), categoryId: row.getString(1) }))
   }
 
+  /** @throws 文件夹排除项查询失败时向调用者传播。 */
   excludedLocalFolderPaths(rootUri: string): Set<string> {
     return new Set(collectLocalRows(this.store.querySqlSync('SELECT source_path FROM shelf_local_folder_exclusions WHERE root_uri = ?',
       [rootUri]), (row: relationalStore.ResultSet): string => row.getString(0)))
   }
 
+  /** @throws 缺失作品查询失败时向调用者传播。 */
   readLocalFolderMissingWorkIds(): string[] {
     return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM shelf_local_missing_works'),
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
+  /** @throws 文件夹状态写入失败时向事务所有者传播。 */
   private async stageLocalFolderAvailability(transaction: relationalStore.Transaction,
     changes: LocalFolderAvailabilityChanges): Promise<void> {
     for (let start = 0; start < changes.missing.length; start += 200) {
@@ -866,6 +897,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 分类状态已变或数据库操作失败时向事务所有者传播。 */
   private async stageLocalFolderCategory(transaction: relationalStore.Transaction, link: LocalFolderCategoryWrite): Promise<void> {
     if (link.category === undefined) {
       const rows = await transaction.querySql('SELECT l.category_id FROM shelf_local_folder_categories l ' +
@@ -899,7 +931,8 @@ export class LibraryRdbStorage {
   }
 
   /** Folder imports can add and refresh works in one atomic batch. Existing
-   * order and all unrelated rows remain owned by their original records. */
+   * order and all unrelated rows remain owned by their original records.
+   * @throws 创建、写入、提交或回滚事务失败时向调用者传播。 */
   async saveImportedWorks(comics: PersistedComic[], newWorks: boolean, folderCategory?: LocalFolderCategoryWrite,
     availability?: LocalFolderAvailabilityChanges): Promise<void> {
     if (comics.length === 0 && folderCategory?.category === undefined && availability === undefined) return
@@ -945,7 +978,8 @@ export class LibraryRdbStorage {
   }
 
   /** Only the automatic cover belongs to this background operation. Keep any
-   * concurrent manual cover, catalog, or category edit on the existing row. */
+   * concurrent manual cover, catalog, or category edit on the existing row.
+   * @throws 封面更新失败时向调用者传播。 */
   async saveImportedCover(previous: Comic, next: Comic): Promise<boolean> {
     const match = new relationalStore.RdbPredicates('shelf_work_details')
       .equalTo('comic_id', previous.id).equalTo('shared_scope', 0).equalTo('source_path', previous.sourcePath)
@@ -969,6 +1003,7 @@ export class LibraryRdbStorage {
     this.writeRevision += 1
   }
 
+  /** @throws 作品缺失或分类写入失败时向调用方事务传播。 */
   private writeMemberships(edits: LibraryMembershipEdit[]): void {
     for (const edit of edits) {
       const result = this.store.querySqlSync('SELECT s.comic_id FROM shelf_work_details d LEFT JOIN shelf_works s ' +
@@ -988,11 +1023,13 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 分类成员查询失败时向调用者传播。 */
   categoryMemberIds(categoryId: string): string[] {
     return Array.from(new Set(shelfMembershipsAll.read(this.store, 'category_id = ?', [categoryId])
       .map((row: ShelfMembershipRow): string => row.comicId)))
   }
 
+  /** @throws 创建、删除、提交或回滚事务失败时向调用者传播。 */
   async removeLocalWorks(ids: string[], excludedFolders: LocalFolderExcludedWork[] = []): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
@@ -1062,6 +1099,7 @@ export class LibraryRdbStorage {
     this.writeRevision += 1
   }
 
+  /** @throws 同步排序写入失败时向调用方事务传播。 */
   private saveSyncWorkOrder(order: string[]): void {
     // Only ordinal columns are involved when an insert or delete shifts ranks.
     for (let start = 0; start < order.length; start += 180) {
@@ -1075,6 +1113,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 同步分类查询或写入失败时向调用方事务传播。 */
   private saveSyncCollections(image: LibraryShelfSyncImage): void {
     const current = shelfCollections.read(this.store)[0] ?? shelfCollectionRow({ schemaVersion: 1, comics: [] })
     if (image.categories !== undefined) {

@@ -58,6 +58,7 @@
 **未经用户明确允许，禁止更改样式；修 bug 也不例外。**
 
 - 界面复用能满足需求的现有组件和页面结构，公共容器统一负责布局、关闭和材质。改动权限按[改动范围与决定权](#改动范围与决定权)执行。
+- `@throws` 只用于记录核实过的异常传播合同，必须检查实际调用方的恢复或失败路径；它不会强制调用方捕获异常，不得用标注或吞错掩盖未处理的失败。依据见华为[错误处理](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-language-guide-error-handling)。
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；不能等待调用结束后的所有者清理。实现见 `SourceBodyHost.create`。
 - 书源登录打开失败时，原有 Toast 仍用于提示；系统无法显示 Toast 时记录失败，仍须取消并关闭本次登录，不能留下阻塞的打开状态。书源设置保存或清除已成功时，Toast 失败也不能阻断刷新和关闭。实现与原请求生命周期见 `SourceAuthenticationSheetHost` 和 `SourceSettingsSheetContent`。

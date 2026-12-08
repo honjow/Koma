@@ -16,6 +16,7 @@ interface LegacyRegistryRow {
   entry: SourceRuntimeRegistryPersistedEntry
 }
 
+/** @throws 旧书源注册记录读取或解析失败时向迁移事务传播。 */
 function oldRegistry(previous: UserKeyedRecords): SourceRuntimeRegistryPersistedMetadata | undefined {
   const values = previous.entries()
   if (values === undefined) return undefined
@@ -24,6 +25,7 @@ function oldRegistry(previous: UserKeyedRecords): SourceRuntimeRegistryPersisted
   return { schemaVersion: 1, entries: rows.map((row: LegacyRegistryRow): SourceRuntimeRegistryPersistedEntry => row.entry) }
 }
 
+/** @throws 记录无效或写入失败时向事务所有者传播。 */
 function replaceRegistry(store: relationalStore.RdbStore, metadata: SourceRuntimeRegistryPersistedMetadata | undefined): void {
   if (metadata === undefined) {
     replaceSourceRegistryRows(store, [])
@@ -35,6 +37,7 @@ function replaceRegistry(store: relationalStore.RdbStore, metadata: SourceRuntim
   store.executeSync('INSERT OR IGNORE INTO source_registry_state (id) VALUES (1)')
 }
 
+/** @throws 打开、读取或迁移注册表失败时向调用者传播。 */
 export async function prepareSourceRegistryDatabase(context: common.Context, migrate: boolean): Promise<void> {
   const path = context.filesDir + '/' + SOURCE_REGISTRY_PATH
   const store = opened.get(path) ?? await openUserDataDatabase(context)
@@ -53,6 +56,7 @@ export async function prepareSourceRegistryDatabase(context: common.Context, mig
   opened.set(path, store)
 }
 
+/** @throws 迁移标记查询失败时向调用者传播。 */
 export function usesSourceRegistryDatabase(path: string): boolean {
   const store = opened.get(path)
   return store !== undefined && hasUserDataMigration(store, MIGRATION)
@@ -64,11 +68,13 @@ export function readSourceRegistryMetadata(path: string): SourceRuntimeRegistryP
   return readSourceRegistryDatabaseRows(store)
 }
 
+/** @throws 数据库或旧注册表文件读取失败时向调用者传播。 */
 export function readSourceRegistrySnapshot(store: LocalDataReader, path: string): SourceRuntimeRegistryPersistedMetadata | undefined {
   if (hasUserDataMigration(store, MIGRATION)) return readSourceRegistryDatabaseRows(store)
   return fs.accessSync(path) ? JSON.parse(fs.readTextSync(path)) as SourceRuntimeRegistryPersistedMetadata : undefined
 }
 
+/** @throws 注册表查询或游标关闭失败时向调用者传播，不把失败视为无书源。 */
 function readSourceRegistryDatabaseRows(store: LocalDataReader): SourceRuntimeRegistryPersistedMetadata | undefined {
   const state = store.querySqlSync('SELECT id FROM source_registry_state WHERE id = 1')
   try {
@@ -79,6 +85,7 @@ function readSourceRegistryDatabaseRows(store: LocalDataReader): SourceRuntimeRe
   return { schemaVersion: 1, entries: readSourceRegistryRows(store) }
 }
 
+/** @throws 注册表未迁移或写入失败时向调用者传播。 */
 export function writeSourceRegistryMetadata(path: string, metadata: SourceRuntimeRegistryPersistedMetadata | undefined): void {
   const store = opened.get(path)
   if (store === undefined || !hasUserDataMigration(store, MIGRATION)) throw new Error('source_registry_database_not_migrated')

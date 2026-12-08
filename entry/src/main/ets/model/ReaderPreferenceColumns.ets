@@ -98,6 +98,7 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
   'comic_id TEXT PRIMARY KEY NOT NULL, ' + BOOK_READER_FIELDS.map((field: ReaderPreferenceField): string =>
     field.column + ' ' + sqlType(field.type)).join(', ') + ')'
 
+/** @throws 读取或扩展偏好表失败时向迁移事务所有者传播。 */
 export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
@@ -187,6 +188,7 @@ export function readerPreferenceWrites(key: string, raw?: string): ReaderPrefere
   ] }]
 }
 
+/** @throws 查询、读取或关闭游标失败时向调用者传播，不把失败视为默认偏好。 */
 export function readReaderPreferenceColumns(store: relationalStore.RdbStore, key?: string): Map<string, string> {
   const values = new Map<string, string>()
   const selected = key === undefined ? fields : fields.filter((field: ReaderPreferenceField): boolean => field.key === key)
@@ -229,6 +231,7 @@ export function readReaderPreferenceColumns(store: relationalStore.RdbStore, key
   } finally { row.close() }
 }
 
+/** @throws 查询或迁移阅读偏好失败时向事务所有者传播。 */
 export async function migrateSharedReaderPreferences(transaction: relationalStore.Transaction): Promise<void> {
   const result = await transaction.querySql('PRAGMA table_info(reader_preferences)')
   let previousLayout = false
@@ -252,6 +255,7 @@ export async function migrateSharedReaderPreferences(transaction: relationalStor
 }
 
 /** Convert version 5 reader settings inside the rename transaction. */
+/** @throws 读取或复制阅读偏好失败时向迁移事务所有者传播。 */
 export async function copyReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const result = await transaction.querySql('SELECT preference_id, value_kind, value_text, value_number, value_boolean ' +
     'FROM typed_local_preferences WHERE domain = ?', [READER_GLOBAL_DOMAIN])

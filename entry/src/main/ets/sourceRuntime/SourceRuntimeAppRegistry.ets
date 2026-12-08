@@ -243,6 +243,7 @@ function appSourceMetadataPath(context: common.Context): string {
   return joinSourceRuntimePath(appSourceRoot(context), APP_SOURCE_METADATA_FILE_NAME)
 }
 
+/** @throws 书源目录检查或创建失败时向调用者传播。 */
 function ensureDirSync(path: string): void {
   if (fs.accessSync(path)) {
     return
@@ -260,6 +261,7 @@ function closeFileQuietly(file: fs.File | undefined): void {
   }
 }
 
+/** @throws 书源文件读取失败时向调用者传播。 */
 function readBytesSync(path: string): Uint8Array {
   let file: fs.File | undefined = undefined
   try {
@@ -279,6 +281,7 @@ function bytesToExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return exact.buffer
 }
 
+/** @throws 书源文件写入失败或不完整时向调用者传播。 */
 function writeBytesSync(path: string, bytes: Uint8Array): void {
   let file: fs.File | undefined = undefined
   try {
@@ -291,6 +294,7 @@ function writeBytesSync(path: string, bytes: Uint8Array): void {
   }
 }
 
+/** @throws 书源文本文件写入失败时向调用者传播。 */
 function writeTextSync(path: string, payload: string): void {
   let file: fs.File | undefined = undefined
   try {
@@ -318,6 +322,7 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+/** @throws 路径越界或书源包清理失败时向调用者传播。 */
 async function removeAppSourcePackageDir(context: common.UIAbilityContext, packageDir: string): Promise<void> {
   const packagesRoot = appSourcePackagesRoot(context)
   const normalizedRoot = packagesRoot.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -348,6 +353,7 @@ async function removeAppSourcePackageDir(context: common.UIAbilityContext, packa
   await fs.rmdir(normalizedPackage)
 }
 
+/** @throws 选中文件打开或复制失败时向导入流程传播。 */
 async function copyPickedArchiveUriToSandbox(sourceUri: string, sandboxPath: string): Promise<void> {
   let sourceFile: fs.File | undefined = undefined
   let targetFile: fs.File | undefined = undefined
@@ -715,6 +721,7 @@ function restoreRuntimeRegistryEntry(entry: SourceRuntimeRegistryEntry | undefin
   }, insertionIndex)
 }
 
+/** @throws 字节编码失败时向调用者传播。 */
 function bytesToBase64(bytes: Uint8Array): string {
   return buffer.from(bytesToExactArrayBuffer(bytes)).toString('base64')
 }
@@ -724,6 +731,7 @@ function base64ToBytes(payload: string): Uint8Array {
   return helper.decodeSync(payload)
 }
 
+/** @throws 摘要计算失败时向调用者传播，不生成替代校验值。 */
 function sha256Hex(bytes: Uint8Array): string {
   const md = cryptoFramework.createMd('SHA256')
   md.updateSync({ data: bytes })
@@ -1261,6 +1269,7 @@ function sourceLoginScope(authentication: SourceAuthenticationDescriptor | undef
     authentication?.webToken ?? null])
 }
 
+/** @throws 文件读取、摘要计算或关闭失败时向调用者传播。 */
 async function sourceArchiveDigest(path: string): Promise<string> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
@@ -1284,6 +1293,7 @@ async function sourceArchiveMatches(path: string, stagedPath: string): Promise<b
   } catch (_error) { return false }
 }
 
+/** @throws 安装文件检查失败时向调用者传播。 */
 function installedSourceManifestMatches(entry: SourceRuntimeRegistryEntry,
   imported: LocalSourcePackageManifest): boolean {
   if (entry.packageManifestUnavailable === true || entry.manifestPath === undefined || entry.wasmPath === undefined ||

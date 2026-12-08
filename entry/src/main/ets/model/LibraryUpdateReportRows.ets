@@ -7,6 +7,7 @@ import { collectLocalRows, integerColumn, textColumn } from './LocalDataRows'
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'
 export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
 
+/** @throws 更新报告查询或关闭游标失败时向调用者传播。 */
 function readProviders(store: relationalStore.RdbStore, kind: string): PersistedLibraryUpdateProviderSummary[] {
   const codes = new Map<number, string[]>()
   const rows = store.querySqlSync('SELECT provider_order, failure_code FROM library_update_provider_failures ' +
@@ -31,6 +32,7 @@ function readProviders(store: relationalStore.RdbStore, kind: string): Persisted
     }))
 }
 
+/** @throws 更新摘要查询或关闭游标失败时向调用者传播。 */
 function readSummary(store: relationalStore.RdbStore, kind: string): PersistedLibraryUpdateSummary | undefined {
   const row = store.querySqlSync('SELECT checked_at, total_count, updated_count, unchanged_count, skipped_count, failed_count ' +
     'FROM library_update_summaries WHERE report_kind = ?', [kind])
@@ -53,6 +55,7 @@ function readSummary(store: relationalStore.RdbStore, kind: string): PersistedLi
   return summary
 }
 
+/** @throws 更新任务查询或关闭游标失败时向调用者传播。 */
 function readJob(store: relationalStore.RdbStore): PersistedLibraryUpdateJobSnapshot | undefined {
   const rows = store.querySqlSync('SELECT state, updated_at, started_at, finished_at, next_due_at, failure_code ' +
     'FROM library_update_job WHERE id = 1')
@@ -83,6 +86,7 @@ export function writeLibraryUpdateSummaryRow(store: relationalStore.RdbStore, su
   if (summary !== undefined) insertSummary(store, 'latest', summary)
 }
 
+/** @throws 更新任务报告写入失败时向调用方事务传播。 */
 export function writeLibraryUpdateJobRow(store: relationalStore.RdbStore, job: PersistedLibraryUpdateJobSnapshot | undefined): void {
   clearReport(store, 'job')
   clearReport(store, 'job_summary')
@@ -100,6 +104,7 @@ export function readLibraryUpdateReport(store: relationalStore.RdbStore, key: st
   return value === undefined ? undefined : JSON.stringify(JSON.stringify(value))
 }
 
+/** @throws 清除报告失败时向调用者传播。 */
 function clearReport(store: relationalStore.RdbStore, kind: string): void {
   for (const table of ['library_update_provider_failures', 'library_update_provider_results',
     'library_update_results', 'library_update_summaries']) {
@@ -120,6 +125,7 @@ function insertProviders(store: relationalStore.RdbStore, kind: string, provider
   })
 }
 
+/** @throws 写入报告摘要失败时向调用者传播。 */
 function insertSummary(store: relationalStore.RdbStore, kind: string, summary: PersistedLibraryUpdateSummary): void {
   store.executeSync('INSERT INTO library_update_summaries (report_kind, checked_at, total_count, updated_count, unchanged_count, ' +
     'skipped_count, failed_count) VALUES (?, ?, ?, ?, ?, ?, ?)',

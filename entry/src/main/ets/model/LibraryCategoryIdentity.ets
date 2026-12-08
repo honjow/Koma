@@ -19,6 +19,7 @@ export interface ShelfCategoryIdentityChanges {
   comicIds: Set<string>
 }
 
+/** @throws 查询或关闭游标失败时向调用者传播，不将失败视为无别名。 */
 export function readShelfCategoryAliases(store: relationalStore.RdbStore): Map<string, string> {
   const aliases = new Map<string, string>()
   const table = store.querySqlSync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [ALIASES])
@@ -36,6 +37,7 @@ export function readShelfCategoryAliases(store: relationalStore.RdbStore): Map<s
   return aliases
 }
 
+/** @throws 查询引用或关闭游标失败时向调用者传播。 */
 function categoryAliasesWithReferences(store: relationalStore.RdbStore): Map<string, string> {
   const affected = new Map<string, string>()
   const rows = store.querySqlSync('SELECT old_id, category_id FROM ' + ALIASES + ' a WHERE ' +
@@ -62,6 +64,7 @@ function sharedCategoryId(id: string): string | undefined {
   return isSyncReplica(original) && (suffix === '' || /^_[0-9]+$/.test(suffix)) ? original : undefined
 }
 
+/** @throws 读取或迁移排序策略失败时向调用者传播。 */
 function moveDisplayStrategy(store: relationalStore.RdbStore, oldId: string, id: string): void {
   const oldStyle = shelfDisplayStrategies.read(store, 'category_id = ?', [oldId])[0]
   if (oldStyle === undefined) return
@@ -74,7 +77,8 @@ function moveDisplayStrategy(store: relationalStore.RdbStore, oldId: string, id:
 }
 
 /** Reuse the existing WebDAV identity for the RDB definition and its rules.
- * A cloud batch may have delivered the parent alone. Wait for its rules before changing the ID. */
+ * A cloud batch may have delivered the parent alone. Wait for its rules before changing the ID.
+ * @throws 查询或迁移失败时向调用者传播。 */
 export function reconcileSmartCategoryIds(store: relationalStore.RdbStore): boolean {
   let changed = false
   for (const legacy of shelfSmartCategories.read(store)) {
@@ -99,6 +103,7 @@ export function reconcileSmartCategoryIds(store: relationalStore.RdbStore): bool
   return changed
 }
 
+/** @throws 查询或重写分类引用失败时向调用者传播。 */
 function rewriteCategoryReferences(store: relationalStore.RdbStore, oldId: string, id: string, affected: Set<string>): void {
   for (const table of MEMBERSHIPS) {
     const rows = store.querySqlSync('SELECT DISTINCT comic_id FROM ' + table + ' WHERE category_id = ?', [oldId])
@@ -125,7 +130,8 @@ function rewriteCategoryReferences(store: relationalStore.RdbStore, oldId: strin
   store.executeSync("UPDATE shelf_mihon_text_items SET item_text = ? WHERE item_kind = 'local_category' AND item_text = ?", [id, oldId])
 }
 
-/** Runs inside the existing shelf write transaction. Only category rows and their references change. */
+/** Runs inside the existing shelf write transaction. Only category rows and their references change.
+ * @throws 查询或写入失败时向事务所有者传播。 */
 export function reconcileShelfCategoryIds(store: relationalStore.RdbStore, migrateLegacy: boolean): ShelfCategoryIdentityChanges {
   const aliases = readShelfCategoryAliases(store)
   // A cloud membership can arrive after its category. Read committed aliases

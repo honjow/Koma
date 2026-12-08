@@ -60,6 +60,7 @@ function isDirectory(path: string): boolean {
   }
 }
 
+/** @throws 创建目录失败且路径不可访问时向调用者传播。 */
 function ensureDirectory(path: string): void {
   try {
     fs.mkdirSync(path, true)
@@ -91,6 +92,7 @@ export function downloadComicDirectoryName(comicTitle: string, sourceName: strin
   return sanitizeDownloadSegment((boundedTitle.length > 0 ? boundedTitle : '作品') + suffix, '作品')
 }
 
+/** @throws 目标目录检查失败时向调用者传播。 */
 export function uniqueDownloadDirectory(parent: string, requested: string): string {
   let candidate = requested
   let suffix = 2
@@ -137,6 +139,7 @@ export function flatDownloadManifestPath(chapterDir: string): string {
   return joinPath(flatDownloadMetadataDirectory(chapterDir), DOWNLOAD_MANIFEST_FILE_NAME)
 }
 
+/** @throws 目标章节路径检查失败时向调用者传播。 */
 export function uniqueDownloadChapterDirectory(comicDir: string, requested: string): string {
   let directory = requested
   let suffix = 2
@@ -148,6 +151,7 @@ export function uniqueDownloadChapterDirectory(comicDir: string, requested: stri
   return directory
 }
 
+/** @throws 章节目录列举或清单路径检查失败时向调用者传播。 */
 export function indexedDownloadChapterNames(comicDir: string): string[] {
   const entries = fs.listFileSync(comicDir).filter((name: string): boolean =>
     !name.startsWith('.') && isDirectory(joinPath(comicDir, name)))
@@ -160,6 +164,7 @@ export function indexedDownloadChapterNames(comicDir: string): string[] {
   return entries
 }
 
+/** @throws 章节清单路径检查失败时向调用者传播。 */
 function hasIndexedDownloadChapter(chapterDir: string): boolean {
   return isDirectory(chapterDir) || fs.accessSync(flatDownloadManifestPath(chapterDir))
 }
@@ -236,6 +241,7 @@ function cachedIndexKey(rootDir: string, indexDir: string): string {
   return `${normalize(rootDir)}\u0000${normalize(indexDir)}`
 }
 
+/** @throws 索引路径检查失败时向调用者传播；缓存不匹配返回空值。 */
 function readCachedDirectoryIndex(rootDir: string, indexDir: string): DownloadDirectoryIndexFile | undefined {
   const path = downloadIndexPath(indexDir)
   if (!fs.accessSync(path)) return undefined
@@ -282,6 +288,7 @@ function updateCachedDirectoryIndex(rootDir: string, indexDir: string, index: Do
   }
 }
 
+/** @throws 索引路径检查失败时向调用者传播；读取或解析失败返回空值。 */
 export function loadDownloadDirectoryIndex(indexDir: string): DownloadDirectoryIndexFile | undefined {
   const path = downloadIndexPath(indexDir)
   if (!fs.accessSync(path)) return undefined
@@ -379,6 +386,7 @@ function rootNeedsDirectoryScan(rootDir: string, index: DownloadDirectoryIndexFi
   })
 }
 
+/** @throws 目录检查或扫描失败时向调用者传播。 */
 export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: string,
   forceScan: boolean = false): DownloadDirectoryIndexFile {
   const legacyPath = downloadIndexPath(rootDir)

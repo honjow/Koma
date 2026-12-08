@@ -18,6 +18,7 @@ import { createOfflineDownloadStableHash, OfflineDownloadStore } from './Offline
 const SLICE_MS: number = 105000
 const STAGING_BUDGET: number = 256 * 1024 * 1024
 
+/** @throws 暂存目录检查或列举失败时向后台迁移任务传播。 */
 async function stagingSpace(cacheDir: string): Promise<(bytes: number) => boolean> {
   let used = 0
   const stale = Date.now() / 1000 - 24 * 3600
@@ -45,6 +46,7 @@ async function stagingSpace(cacheDir: string): Promise<(bytes: number) => boolea
   }
 }
 
+/** @throws 迁移准备或任务级操作失败时由维护 Ability 的失败路径记录。 */
 export async function runBackgroundArchiveMigration(context: common.Context, cancelled: () => boolean): Promise<boolean> {
   const deadline = Date.now() + SLICE_MS
   const path = `${context.filesDir}/${ARCHIVE_MIGRATION_PLAN}`
@@ -96,6 +98,7 @@ export async function runBackgroundArchiveMigration(context: common.Context, can
   }
 }
 
+/** @throws 本地导入迁移失败时向后台迁移任务传播。 */
 async function runImportMigration(context: common.Context, root: string, idle: () => boolean,
   stageSpace?: (bytes: number) => boolean): Promise<boolean> {
   if (!idle()) return false
@@ -107,6 +110,7 @@ async function runImportMigration(context: common.Context, root: string, idle: (
   return await new LegacyZipImportMigration(library, persistence, imports).run(context, idle, () => {}, root, stageSpace)
 }
 
+/** @throws 迁移清单或完成标记操作失败时向后台任务传播；单章失败独立记录并保留重试。 */
 async function runDownloadMigration(context: common.Context, plan: BackgroundArchiveMigrationPlan, idle: () => boolean,
   stageSpace?: (bytes: number) => boolean): Promise<boolean> {
   const prepareOnly = stageSpace !== undefined

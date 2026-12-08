@@ -85,6 +85,7 @@ async function statIfPresent(path: string): Promise<fs.Stat | undefined> {
   }
 }
 
+/** @throws 路径不可访问或不是受管目录时向调用者传播，不视为不存在。 */
 async function checkedDirectory(path: string): Promise<boolean> {
   const stat = await statIfPresent(path)
   if (stat === undefined) return false
@@ -92,11 +93,13 @@ async function checkedDirectory(path: string): Promise<boolean> {
   return true
 }
 
+/** @throws 受管目录检查或清理失败时向调用者传播。 */
 async function removeGeneration(root: string): Promise<void> {
   const parent = root.substring(0, root.lastIndexOf('/'))
   if (await checkedDirectory(parent) && await checkedDirectory(root)) await fs.rmdir(root)
 }
 
+/** @throws 检查或清理旧导入文件失败时向调用者传播。 */
 async function removeLegacyFiles(root: string, canRemove: () => boolean): Promise<boolean> {
   const parent = root.substring(0, root.lastIndexOf('/'))
   if (!await checkedDirectory(parent) || !await checkedDirectory(root)) return true
@@ -123,7 +126,8 @@ async function removeLegacyFiles(root: string, canRemove: () => boolean): Promis
 
 /** Only generated import copies are eligible. Folder imports and user-selected
  * originals can point into the public storage tree, so preserve their references
- * and leave unrelated files even inside a formerly managed directory. */
+ * and leave unrelated files even inside a formerly managed directory.
+ * @throws 检查或清理受管文件失败时向调用者传播。 */
 export async function reclaimUnusedImportArchives(parent: string, legacyCache: boolean, referencedNames: Set<string>,
   claimedFolders: string[], canRemove: () => boolean): Promise<number> {
   if (!await checkedDirectory(parent)) return 0
@@ -176,6 +180,7 @@ function oldGeneration(comic: Comic, context: common.Context, bases: string[], o
   return needsMigration ? root : undefined
 }
 
+/** @throws 原件缺失、复制或校验失败时向迁移流程传播。 */
 async function copyVerifiedArchive(source: string, target: string): Promise<void> {
   if (!(await fs.lstat(source)).isFile()) throw new Error('zip_migration_original_missing')
   await fs.copyFile(source, target)
@@ -191,6 +196,7 @@ function stagedArchive(cacheDir: string, source: string, stat: fs.Stat): string 
     stat.mtimeNs?.toString() ?? stat.mtime, stat.ctimeNs?.toString() ?? stat.ctime]))}.zip`
 }
 
+/** @throws 准备或校验副本失败时向迁移流程传播。 */
 async function prepareOriginal(cacheDir: string, source: string, stat: fs.Stat, idle: () => boolean,
   allowSpace: (bytes: number) => boolean): Promise<void> {
   const candidate = stagedArchive(cacheDir, source, stat)

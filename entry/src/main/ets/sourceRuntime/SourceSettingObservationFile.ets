@@ -3,6 +3,7 @@ import { SourceSettingObservationSources, checkedSourceSettingObservationSources
 
 // Native-only transitive imports: loading this TaskPool module must never
 // evaluate UI decorators, the registry, settings owners or DiagnosticLogger.
+/** @throws 观测文件读取或校验失败时向任务调用者传播，不将失败视为无记录。 */
 @Concurrent
 export function readSourceSettingObservationFile(path: string): SourceSettingObservationSources {
   if (!fs.accessSync(path)) return {}
@@ -12,6 +13,7 @@ export function readSourceSettingObservationFile(path: string): SourceSettingObs
   return checkedSourceSettingObservationSources(document['sources'])
 }
 
+/** @throws 观测文件写入、校验或发布失败时向任务调用者传播。 */
 @Concurrent
 export function writeSourceSettingObservationFile(path: string, sources: SourceSettingObservationSources): void {
   const temp = `${path}.tmp`

@@ -81,11 +81,13 @@ export interface ShelfChapterFacts {
   resumeChapterTitle?: string
 }
 
+/** @throws 旧阅读记录查询或解析失败时向迁移事务传播。 */
 async function legacyRows<T>(transaction: relationalStore.Transaction, sql: string, args?: string[]): Promise<T[]> {
   return collectLocalRows(await transaction.querySql(sql, args),
     (row: relationalStore.ResultSet): T => JSON.parse(row.getString(0)) as T)
 }
 
+/** @throws 旧阅读记录任一部分读取失败时向迁移事务传播，不能生成不完整快照。 */
 async function readPreviousDatabase(transaction: relationalStore.Transaction): Promise<ReaderSessionDocumentSnapshot> {
   const work = 'SELECT payload FROM reading_works WHERE kind = ? ORDER BY rowid'
   const local = 'SELECT payload FROM reading_local_records WHERE kind = ? ORDER BY list_order'
@@ -100,6 +102,7 @@ async function readPreviousDatabase(transaction: relationalStore.Transaction): P
   }
 }
 
+/** @throws 迁移标记查询或游标关闭失败时向事务所有者传播。 */
 async function hasMarker(transaction: relationalStore.Transaction, name: string): Promise<boolean> {
   const result = await transaction.querySql('SELECT name FROM local_data_migrations WHERE name = ?', [name])
   try {
@@ -116,14 +119,17 @@ export class ReaderRdbStorage {
     this.store = store
   }
 
+  /** @throws 查询迁移标记失败时向调用者传播。 */
   migrated(reader: LocalDataReader = this.store): boolean {
     return hasUserDataMigration(reader, READER_MIGRATION)
   }
 
+  /** @throws 查询迁移标记失败时向调用者传播。 */
   usesPreviousDatabase(): boolean {
     return hasUserDataMigration(this.store, OLD_READER_MIGRATION)
   }
 
+  /** @throws 创建、迁移、提交或回滚事务失败时向调用者传播。 */
   async migrate(legacy?: ReaderSessionDocumentSnapshot): Promise<void> {
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
@@ -153,6 +159,7 @@ export class ReaderRdbStorage {
     }
   }
 
+  /** @throws 读取同步数据失败时向调用者传播。 */
   readForSync(includeChapters: boolean = true): ReaderSessionDocumentSnapshot {
     const outbox = this.readOutbox()
     return {
@@ -164,6 +171,7 @@ export class ReaderRdbStorage {
     }
   }
 
+  /** @throws 阅读进度、远程历史或会话读取失败时向调用者传播。 */
   read(includeChapters: boolean = true): ReaderSessionDocumentSnapshot {
     const reading = this.readForSync(includeChapters)
     reading.remoteHistory = this.readRemoteHistory()
@@ -171,12 +179,14 @@ export class ReaderRdbStorage {
     return reading
   }
 
+  /** @throws 读取备份数据失败时向调用者传播，不把失败视为空记录。 */
   readForBackup(reader: LocalDataReader): ReaderSessionDocumentSnapshot {
     return { progress: readerPositions.read(reader), sourceHistory: readerSourceHistory.read(reader),
       chapters: readerChapterStates.read(reader), remoteHistory: readRemoteHistory(reader),
       readingSessions: readerSessions.read(reader).map(row => row.session) }
   }
 
+  /** @throws 读取阅读进度失败时向调用者传播。 */
   readPositions(comicIds?: string[]): ReadingProgress[] {
     if (comicIds === undefined) return readerPositions.read(this.store)
     const progress: ReadingProgress[] = []
@@ -187,6 +197,7 @@ export class ReaderRdbStorage {
     return progress
   }
 
+  /** @throws 查询书架进度失败时向调用者传播。 */
   async readShelfPositionsAsync(comicIds: string[], isCurrent: () => boolean): Promise<ReadingProgress[]> {
     const positions: ReadingProgress[] = []
     for (let index = 0; index < comicIds.length && isCurrent(); index += 200) {
@@ -197,25 +208,30 @@ export class ReaderRdbStorage {
     return positions
   }
 
+  /** @throws 查询最近进度失败时向调用者传播。 */
   readRecentPositions(limit: number, offset: number): ReadingProgress[] {
     return readRecentReaderPositions(this.store, limit, offset)
   }
 
+  /** @throws 查询书源历史失败时向调用者传播。 */
   readSourceHistory(comicId?: string): SourceReadHistoryEntry[] {
     return comicId === undefined ? readerSourceHistory.read(this.store) :
       readerSourceHistory.read(this.store, 'comic_id = ?', [comicId])
   }
 
+  /** @throws 查询远程历史失败时向调用者传播。 */
   readRemoteHistory(comicId?: string): RemoteReadHistoryEntry[] {
     return readRemoteHistory(this.store, comicId)
   }
 
+  /** @throws 查询阅读会话失败时向调用者传播。 */
   readReadingSessions(comicId?: string): ReadingSessionRecord[] {
     const rows = comicId === undefined ? readerSessions.read(this.store) :
       readerSessions.read(this.store, 'comic_id = ?', [comicId])
     return rows.map(record => record.session)
   }
 
+  /** @throws 阅读同步待发送记录读取失败时向调用者传播，不能误判为空。 */
   readOutbox(): ReaderSyncOutbox {
     const syncPositions = readPositionOutbox(this.store)
     const syncActions = readActionOutbox(this.store)
@@ -225,12 +241,14 @@ export class ReaderRdbStorage {
     }
   }
 
+  /** @throws 查询章节阅读状态失败时向调用者传播。 */
   readChapters(comicId?: string, chapterId?: string): ChapterReadingState[] {
     if (comicId === undefined) return readerChapterStates.read(this.store)
     if (chapterId === undefined) return readerChapterStates.read(this.store, 'comic_id = ?', [comicId])
     return readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?', [comicId, chapterId])
   }
 
+  /** @throws 查询或关闭游标失败时向调用者传播。 */
   readChapterDisplayFlags(comicId: string): Map<string, ChapterReadingFlags> {
     // Match the ordered merge in readChapters, without materializing saved positions.
     const rows = this.store.querySqlSync('SELECT chapter_id, is_read, bookmarked FROM reader_chapter_states_all ' +
@@ -246,12 +264,14 @@ export class ReaderRdbStorage {
     return flags
   }
 
+  /** @throws 查询共享章节失败时向调用者传播。 */
   readSharedChapters(): ChapterReadingState[] {
     return readerChapterStates.readShared(this.store)
   }
 
   /** Return one display record per work in the selected shelf. Use the merged
    * work flag so a cloud catalog counts even before local chapter rows arrive. */
+  /** @throws 查询书架章节状态失败时向调用者传播。 */
   readShelfChapterFacts(comicIds: string[]): ShelfChapterFacts[] {
     const facts: ShelfChapterFacts[] = []
     for (let index = 0; index < comicIds.length; index += 200) {
@@ -262,6 +282,7 @@ export class ReaderRdbStorage {
     return facts
   }
 
+  /** @throws 查询书架章节状态失败时向调用者传播。 */
   async readShelfChapterFactsAsync(comicIds: string[], isCurrent: () => boolean): Promise<ShelfChapterFacts[]> {
     const facts: ShelfChapterFacts[] = []
     for (let index = 0; index < comicIds.length && isCurrent(); index += 200) {
@@ -310,6 +331,7 @@ export class ReaderRdbStorage {
       'LEFT JOIN started s ON s.comic_id = w.comic_id LEFT JOIN resume p ON p.comic_id = w.comic_id'
   }
 
+  /** @throws 读取或关闭游标失败时向调用者传播。 */
   private collectShelfFacts(rows: relationalStore.ResultSet): ShelfChapterFacts[] {
     return collectLocalRows(rows, (r: relationalStore.ResultSet): ShelfChapterFacts => ({
       comicId: r.getString(0), storedRows: r.getLong(1), chapterCount: r.getLong(2), readCount: r.getLong(3),
@@ -319,6 +341,7 @@ export class ReaderRdbStorage {
     }))
   }
 
+  /** @throws 读取作品同步数据失败时向调用者传播。 */
   readWorkForSync(comicId: string): ReaderSessionDocumentSnapshot {
     return {
       progress: [],
@@ -327,6 +350,7 @@ export class ReaderRdbStorage {
     }
   }
 
+  /** @throws 读取目录关联的阅读数据失败时向调用者传播。 */
   readCatalogLinkReading(comicIds: string[]): ReaderSessionDocumentSnapshot {
     const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
     for (const id of comicIds) {
@@ -337,6 +361,7 @@ export class ReaderRdbStorage {
     return reading
   }
 
+  /** @throws 迁移目录关联的阅读数据失败时向事务所有者传播。 */
   async stageCatalogLink(transaction: relationalStore.Transaction, comicIds: string[],
     reading: ReaderSessionDocumentSnapshot): Promise<void> {
     const scope = new ReadingScope(reading)
@@ -356,6 +381,7 @@ export class ReaderRdbStorage {
 
   /** WebDAV receipts only touch the works and chapters mentioned by remote edits.
    * Remote server history and local reading statistics have separate owners. */
+  /** @throws 读取同步变更失败时向调用者传播。 */
   readSyncEdits(scope: ReaderSyncWorkScope[]): ReaderSessionDocumentSnapshot {
     const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
     for (const work of scope) {
@@ -519,28 +545,34 @@ export class ReaderRdbStorage {
     })
   }
 
+  /** @throws 共享章节查询失败时向调用者传播。 */
   private sharesPosition(row: ReadingProgress, scope: ReadingScope): boolean {
     return scope.shares(row.comicId, row.chapterId) ||
       readerPositions.hasSharedChapter(this.store, row.comicId, row.chapterId)
   }
 
+  /** @throws 共享章节查询失败时向调用者传播。 */
   private sharesChapter(row: ChapterReadingState, scope: ReadingScope): boolean {
     return scope.shares(row.comicId, row.chapterId) ||
       readerChapterStates.hasSharedChapter(this.store, row.comicId, row.chapterId)
   }
 
+  /** @throws 写入进度失败时向调用者传播。 */
   private putPosition(position: ReadingProgress, scope: ReadingScope): void {
     readerPositions.put(this.store, position, this.sharesPosition(position, scope))
   }
 
+  /** @throws 写入章节状态失败时向调用者传播。 */
   private putChapter(chapter: ChapterReadingState, scope: ReadingScope): void {
     readerChapterStates.put(this.store, chapter, this.sharesChapter(chapter, scope))
   }
+  /** @throws 查询进度标识失败时向调用者传播。 */
   progressIds(): string[] {
     return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM reader_current_positions_all'),
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
+  /** @throws 查询历史作品标识失败时向调用者传播。 */
   allHistoryComicIds(): string[] {
     return collectLocalRows(this.store.querySqlSync(
       'SELECT comic_id FROM reader_current_positions_all UNION ' +

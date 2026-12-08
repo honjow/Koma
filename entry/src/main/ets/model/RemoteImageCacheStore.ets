@@ -75,6 +75,7 @@ interface ReaderCacheFileAvailability {
   metadataText?: string
 }
 
+/** @throws 同步缓存检查失败时交由 readerCacheFileAvailability 尝试异步路径。 */
 @Concurrent
 function checkReaderCacheFiles(imagePath: string, metadataPath: string): ReaderCacheFileAvailability {
   const image = fs.accessSync(imagePath)
@@ -82,6 +83,7 @@ function checkReaderCacheFiles(imagePath: string, metadataPath: string): ReaderC
   return { image, metadata, metadataText: metadata ? fs.readTextSync(metadataPath, { encoding: 'utf-8' }) : undefined }
 }
 
+/** @throws 同步和异步缓存检查均失败时向调用者传播。 */
 async function readerCacheFileAvailability(imagePath: string, metadataPath: string): Promise<ReaderCacheFileAvailability> {
   try {
     return await taskpool.execute(checkReaderCacheFiles, imagePath, metadataPath) as ReaderCacheFileAvailability
@@ -115,6 +117,7 @@ interface ExtractedImageInfo {
   avif: boolean
 }
 
+/** @throws 图片检查、关闭或发布失败时向任务调用者传播。 */
 @Concurrent
 async function publishExtractedImage(tempPath: string, path: string): Promise<ExtractedImageInfo> {
   const file = await fs.open(tempPath, fs.OpenMode.READ_ONLY)

@@ -26,7 +26,8 @@ export function automaticLocalBackupFileName(encrypted: boolean, timestamp: numb
 }
 
 /** The dedicated automatic name admits encrypted automatic snapshots to the
- * same retention count. Manually encrypted, renamed and unreadable files stay protected. */
+ * same retention count. Manually encrypted, renamed and unreadable files stay protected.
+ * @throws 列举目录失败时向调用者传播；单个文件检查或删除失败会记录并继续。 */
 export async function pruneLocalBackupHistory(directory: string, keepCount: number): Promise<number> {
   const candidates: LocalBackupRetentionCandidate[] = []
   for (const name of await fs.listFile(directory)) {
@@ -66,8 +67,9 @@ export async function pruneLocalBackupHistory(directory: string, keepCount: numb
   return deletedCount
 }
 
-/** Copy and verify every legacy file before removing any original. On failure the
- * private directory remains complete and the next attempt can resume safely. */
+/** Copy and verify every legacy file before removing any original. A failure before
+ * cleanup leaves the private directory intact; cleanup can stop after partial removal.
+ * @throws 目录、复制或校验失败时向调用者传播；所有副本校验后才开始移除原件。 */
 export async function migrateLocalBackups(privateBase: string, publicBase: string): Promise<string> {
   const source = `${privateBase}/backups`
   const target = `${publicBase}/backups`

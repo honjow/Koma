@@ -326,10 +326,12 @@ export class BackupEncryptionService {
     return output.subarray(0, offset)
   }
 
+  /** @throws 安全随机数生成失败时向调用者传播，不使用替代值。 */
   private randomBytes(length: number): Uint8Array {
     return cryptoFramework.createRandom().generateRandomSync(length).data
   }
 
+  /** @throws 密钥派生失败时向备份加解密流程传播。 */
   private async deriveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<cryptoFramework.SymKey> {
     const kdf = cryptoFramework.createKdf(BACKUP_KDF_NATIVE_NAME)
     const spec: cryptoFramework.PBKDF2Spec = {
@@ -343,6 +345,7 @@ export class BackupEncryptionService {
     return await cryptoFramework.createSymKeyGenerator(BACKUP_ENCRYPTION_KEY_ALGORITHM).convertKey({ data: secret.data })
   }
 
+  /** @throws 初始化或加密失败时向备份流程传播。 */
   private async encryptBytes(
     key: cryptoFramework.SymKey,
     nonce: Uint8Array,
@@ -360,6 +363,7 @@ export class BackupEncryptionService {
     return (await cipher.doFinal({ data: plaintext })).data
   }
 
+  /** @throws 初始化、解密或认证失败时向恢复流程传播。 */
   private async decryptBytes(
     key: cryptoFramework.SymKey,
     nonce: Uint8Array,

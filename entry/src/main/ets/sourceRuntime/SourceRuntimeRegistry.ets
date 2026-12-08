@@ -322,10 +322,12 @@ function writeTextSync(path: string, payload: string): void {
   writeAppTextFile(path, payload)
 }
 
+/** @throws 注册文件读取失败时向调用者传播。 */
 function readTextSync(path: string): string {
   return fs.readTextSync(path, { encoding: 'utf-8' })
 }
 
+/** @throws 书源文件读取失败时向调用者传播。 */
 function readBytesSync(path: string): Uint8Array {
   let file: fs.File | undefined = undefined
   try {
@@ -341,6 +343,7 @@ function readBytesSync(path: string): Uint8Array {
 
 // Metadata commits need a readable, regular file of the admitted size, not
 // another copy of every installed WASM. Import and cold reload still read bytes.
+/** @throws 文件不可读或不是普通文件时向调用者传播。 */
 function readableFileSizeSync(path: string): number {
   let file: fs.File | undefined = undefined
   try {
@@ -353,6 +356,7 @@ function readableFileSizeSync(path: string): number {
   }
 }
 
+/** @throws 注册目录检查或创建失败时向调用者传播。 */
 function ensureDirSync(path: string): void {
   if (fs.accessSync(path)) {
     return
@@ -373,6 +377,7 @@ function ensureParentDirSync(path: string): void {
   }
 }
 
+/** @throws 安装清单路径检查失败时向调用者传播。 */
 function installedManifestPath(entry: SourceRuntimeRegistryPersistedEntry, wasmPath: string): string | undefined {
   if (entry.manifestPath !== undefined) return entry.manifestPath
   const packageDir = parentPath(entry.archivePath ?? '') + '/package/'
@@ -752,6 +757,7 @@ export class SourceRuntimeRegistry {
     return this.persistEntriesToAppLocalMetadata(metadataPath, entries)
   }
 
+  /** @throws 文件不可读或持久化失败时向调用者传播，保留原有回滚路径。 */
   private persistEntriesToAppLocalMetadata(metadataPath: string, entries: SourceRuntimeRegistryEntry[]): SourceRuntimeRegistryPersistResult {
     const paths = entries.map((entry: SourceRuntimeRegistryEntry): string => {
       const path = entry.wasmPath
@@ -816,6 +822,7 @@ export class SourceRuntimeRegistry {
     }
   }
 
+  /** @throws 数据库或注册文件读取失败时向调用者传播。 */
   static readAppLocalMetadata(metadataPath: string): SourceRuntimeRegistryPersistedMetadata | undefined {
     if (usesSourceRegistryDatabase(metadataPath)) return readSourceRegistryMetadata(metadataPath)
     return fs.accessSync(metadataPath) ? JSON.parse(readTextSync(metadataPath)) as SourceRuntimeRegistryPersistedMetadata : undefined

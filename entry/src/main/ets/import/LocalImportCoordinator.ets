@@ -233,6 +233,7 @@ export async function pickFolderUris(context: common.UIAbilityContext, maxSelect
   return documentPicker.select(createFolderDocumentSelectOptions(maxSelectNumber))
 }
 
+/** @throws 压缩包类型无效或复制失败时向导入流程传播。 */
 export async function copyPickedArchiveUriToSandbox(sourceUri: string, sandboxZipPath: string): Promise<void> {
   assertSupportedPickedArchive(sourceUri)
   let sourceFile: fs.File | undefined = undefined
@@ -298,7 +299,8 @@ function createPickedFolderRootName(rootUri: string): string {
 }
 
 /** A scan describes the selected directory. Archive decoding and cover writes
- * belong after the resulting catalog is committed. */
+ * belong after the resulting catalog is committed.
+ * @throws 文件夹扫描任务失败时向调用者传播。 */
 export async function scanPickedFolderUri(rootUri: string): Promise<LocalLibraryFolderScanResult> {
   return await taskpool.execute(new taskpool.Task(scanPickedFolderOnWorker, rootUri,
     createPickedFolderRootName(rootUri))) as LocalLibraryFolderScanResult
@@ -309,6 +311,7 @@ async function scanPickedFolderOnWorker(rootUri: string, rootName: string): Prom
   return await discoverLocalLibraryFolder(rootUri, rootName)
 }
 
+/** @throws 选择图片打开或复制失败时向导入流程传播。 */
 export async function copyPickedImageUriToSandbox(sourceUri: string, sandboxPath: string): Promise<void> {
   let sourceFile: fs.File | undefined = undefined
   let targetFile: fs.File | undefined = undefined
@@ -334,6 +337,7 @@ export function createManagedImportPaths(filesDir: string, sourceUri?: string): 
   }
 }
 
+/** @throws 无法准备或创建导入目录时向调用者传播。 */
 export async function createManagedImportRoot(filesDir: string, rootDir: string): Promise<void> {
   const parentDir = joinImportCachePath(filesDir, 'import')
   try {
@@ -524,6 +528,7 @@ export class LocalImportCoordinator {
     return result
   }
 
+  /** @throws 图片导入目录准备或复制失败时向调用者传播。 */
   async preparePickedImages(request: LocalImageImportRequest): Promise<LocalImageImportSelection> {
     const supportedSourceUris = request.sourceUris.filter((sourceUri: string) => isSupportedImagePath(sourceUri))
     const storageBase = request.storageBase ?? request.context.filesDir

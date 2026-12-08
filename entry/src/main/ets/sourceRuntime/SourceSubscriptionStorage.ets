@@ -56,6 +56,7 @@ class SourceSubscriptionRows {
     this.store = store
   }
 
+  /** @throws 查询、读取或关闭游标失败时向调用者传播，不把失败视为空订阅。 */
   read(previousLayout: boolean = false): SourceSubscriptionPreferences {
     // One query keeps the active fallback address and explicit empty list in
     // the same read snapshot, including during backup or a concurrent write.
@@ -92,6 +93,7 @@ class SourceSubscriptionRows {
     }
   }
 
+  /** @throws 订阅迁移失败时向事务所有者传播。 */
   migrateSharedInTransaction(): void {
     if (hasUserDataMigration(this.store, SHARED_SUBSCRIPTIONS_MIGRATION)) return
     const previous = this.read(true)
@@ -102,6 +104,7 @@ class SourceSubscriptionRows {
     markUserDataMigration(this.store, SHARED_SUBSCRIPTIONS_MIGRATION)
   }
 
+  /** @throws 订阅查询或写入失败时向事务所有者传播。 */
   replaceInTransaction(value: SourceSubscriptionPreferences): void {
     const repositories = value.repositories === undefined ? undefined :
       normalizeSourceIndexRepositories(value.repositories as Object[])
@@ -199,6 +202,7 @@ class SourceSubscriptionRows {
 
 const openings = new Map<string, Promise<SourceSubscriptionRows>>()
 
+/** @throws 读取旧订阅或迁移失败时向 subscriptionRecords 传播，以清除打开缓存并允许重试。 */
 async function migrateRecords(context: common.Context): Promise<SourceSubscriptionRows> {
   const store = await openUserDataDatabase(context)
   const records = new SourceSubscriptionRows(store)
