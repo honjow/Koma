@@ -216,6 +216,7 @@ async function reserveLegacyAttempt(store: SyncLegacyArchiveStore, directory: st
 
 // Discover once per bucket, not once per original. Only two independently
 // validated physical packs make an original eligible for resumed deletion.
+/** @throws Storage, verification or cancellation failures stop the coverage check. */
 async function coveredLegacyEntries(store: SyncLegacyArchiveStore, directory: string, wanted: Set<string>,
   guard: () => void, session: SyncLegacyArchiveSession): Promise<Set<string>> {
   await reconcileLegacyAttempts(store, directory, guard)
@@ -308,7 +309,10 @@ async function removeLegacyOriginals(store: SyncLegacyArchiveStore, paths: strin
   }
 }
 
-/** Process at most 128 names / 4 MiB; the caller schedules remaining work in the background. */
+/**
+ * Process at most 128 names / 4 MiB; the caller schedules remaining work in the background.
+ * @throws Storage, verification or cancellation failures stop archiving and propagate to the caller.
+ */
 export async function archiveLegacyV3(store: SyncLegacyArchiveStore, originals: string[], guard: () => void = (): void => {},
   session: SyncLegacyArchiveSession = new SyncLegacyArchiveSession()): Promise<SyncLegacyArchiveResult> {
   const unique = Array.from(new Set<string>(originals))
@@ -519,6 +523,7 @@ export class SyncLegacyArchiveReader {
     this.bytes += bytes
   }
 
+  /** @throws Read and verification failures reach the caller, which may try another damaged copy. */
   private async pack(store: SyncLegacyArchiveStore, directory: string, name: string,
     guard: () => void): Promise<LegacyPack | undefined> {
     const path = directory + name

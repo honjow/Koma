@@ -245,6 +245,7 @@ function buildPackBatches(writer: string, sources: SyncPackSource[]): SyncPackBu
 
 // Inputs are bare names in this writer's own objects directory, never remote
 // paths supplied by a listing. Every attempt gets a fresh caller-generated UUID.
+/** @throws Verification, storage or cancellation failures abort archiving before unverified originals are removed. */
 export async function archiveSyncObjects(store: SyncPackStore, writer: string, names: string[],
   attempt: string, guard: () => void = (): void => {}, startIndex: number = 0,
   archiveIndex: SyncPackArchiveIndex = new SyncPackArchiveIndex(), maxItems: number = 128): Promise<SyncPackArchiveResult> {
