@@ -63,7 +63,7 @@
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 阅读器缓存的后台容量维护失败须记录错误并让后续缓存访问可再次触发，不能向阅读流程留下未处理的异步拒绝；显式清理仍向调用方报告失败。实现见 `RemoteImageCacheStore.startPendingEviction`。
 - 超分模型转换写入或关闭失败时，仍须关闭另一文件并尝试删除未完成的运行时文件；图像处理阶段的释放失败不能跳过其余图片资源。实现见 `ReaderSuperResolutionModelService.createRealEsrganRuntimeModel` 和 `ReaderSuperResolutionService.processNow`。
-- 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；不能等待调用结束后的所有者清理。实现见 `SourceBodyHost.create`。
+- 书源数据文件尚未登记所有权时，创建过程中关闭句柄失败须尝试删除临时文件，并报告原 I/O 失败；读取时短读须从请求位置继续，提前到达文件末尾须报错，不得返回不完整数据。实现见 `SourceBodyHost.create` 和 `SourceBodyHost.readEntry`。
 - 书源流式请求注册或解除数据监听失败时仍须尝试解除其他已注册的数据监听并回收未交付的数据引用；收尾保留已有网络失败的原因，外层请求必须尝试销毁。实现见 `requestSourceBodyStream` 和 `SourceRuntimeHttpTransport`。
 - 书源登录打开失败时，原有 Toast 仍用于提示；系统无法显示 Toast 时记录失败，仍须取消并关闭本次登录，不能留下阻塞的打开状态。书源设置保存或清除已成功时，Toast 失败也不能阻断刷新和关闭。实现与原请求生命周期见 `SourceAuthenticationSheetHost` 和 `SourceSettingsSheetContent`。
 - 书架手动更新的开始提示失败不能阻止检查，更新列表批量下载成功入队后的提示失败不能归因于入队失败，也不能触发重复提交；保留已有提示与选择状态处理。实现见 `Index.checkLibraryUpdatesNow` 和 `LibraryUpdatesPage`。

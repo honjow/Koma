@@ -49,6 +49,24 @@ test('a failed close while creating a body removes the unregistered temporary fi
   assert.equal(reply.error.code, 'body_io_failed')
   assert.deepEqual(fs.readdirSync(root + '/source-bodies-v1'), [])
 })
+test('body reads continue partial reads at the requested offset and reject early EOF', t => {
+  const { host, scope, io } = fixture(t)
+  const body = host.create(scope)
+  host.append(scope, body.id, Uint8Array.from([1, 2, 3, 4, 5, 6]).buffer)
+  const original = io.readSync
+  let calls = 0
+  io.readSync = (fd, target, options) => {
+    calls++
+    return fs.readSync(fd, Buffer.from(target), 0, Math.min(2, options.length), options.offset)
+  }
+  assert.deepEqual(Buffer.from(host.read(scope, body.id, 1, 5)), Buffer.from([2, 3, 4, 5, 6]))
+  assert.equal(calls, 3)
+  calls = 0
+  io.readSync = (fd, target, options) => ++calls === 1 ?
+    fs.readSync(fd, Buffer.from(target), 0, 2, options.offset) : 0
+  assert.throws(() => host.read(scope, body.id, 1, 5), /body_read_failed/)
+  io.readSync = original
+})
 test('cold start reuses its directory and clears data abandoned by a departed process', t => {
   const f = fixture(t), input = f.host.create(f.scope)
   f.host.append(f.scope, input.id, new ArrayBuffer(3))

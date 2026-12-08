@@ -119,7 +119,17 @@ export class SourceBodyHost {
     if (length === 0) return result
     const file = fs.openSync(entry.path, fs.OpenMode.READ_ONLY)
     try {
-      if (fs.readSync(file.fd, result, { offset, length }) !== length) throw new Error('body_read_failed')
+      let read = fs.readSync(file.fd, result, { offset, length })
+      if (read <= 0 || read > length) throw new Error('body_read_failed')
+      // A regular-file read can be short. Continue from the requested file
+      // offset, and never return an incomplete body as valid data.
+      while (read < length) {
+        const chunk = new ArrayBuffer(Math.min(128 * 1024, length - read))
+        const count = fs.readSync(file.fd, chunk, { offset: offset + read, length: chunk.byteLength })
+        if (count <= 0 || count > chunk.byteLength) throw new Error('body_read_failed')
+        new Uint8Array(result, read, count).set(new Uint8Array(chunk, 0, count))
+        read += count
+      }
     } finally { fs.closeSync(file) }
     return result
   }
