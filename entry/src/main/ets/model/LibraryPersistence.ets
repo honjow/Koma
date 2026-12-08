@@ -123,6 +123,7 @@ export function usesLibraryDatabase(filesDir: string): boolean {
   return liveLibraryStorage.has(filesDir)
 }
 
+/** @throws 数据库不可用或读取失败时向备份恢复流程传播。 */
 export function liveLibraryWorkIds(filesDir: string): string[] {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage === undefined) throw new Error('library_database_unavailable')
@@ -157,6 +158,7 @@ export function readLiveShelfSyncWork(filesDir: string, comicId: string): Persis
   return liveLibraryStorage.get(filesDir)?.readWork(comicId, false)
 }
 
+/** @throws 目录或阅读记录事务失败时交给 Mihon 导入流程处理。 */
 export function commitLiveMihonCatalog(filesDir: string, record: MihonImportRecord, comic: Comic | undefined,
   stageReading: (transaction: relationalStore.Transaction) => Promise<void>): Promise<void> {
   const storage = liveLibraryStorage.get(filesDir)
@@ -164,6 +166,7 @@ export function commitLiveMihonCatalog(filesDir: string, record: MihonImportReco
   return storage.commitCatalogLink(record, comic === undefined ? undefined : persistComic(comic), stageReading)
 }
 
+/** @throws 作品、分类和阅读记录事务失败时交给 Mihon 导入流程处理。 */
 export function commitLiveMihonImport(filesDir: string, records: MihonImportRecord[], comics: Comic[],
   removed: string[], categories: CustomLibraryCategory[],
   stageReading: (transaction: relationalStore.Transaction) => Promise<void>): Promise<void> {
@@ -173,6 +176,7 @@ export function commitLiveMihonImport(filesDir: string, records: MihonImportReco
     categories.map((category: CustomLibraryCategory): PersistedLibraryCategory => persistLibraryCategory(category)), stageReading)
 }
 
+/** @throws 数据库不可用或匹配结果写入失败时向导入流程传播。 */
 export function saveLiveMihonSourceMatches(filesDir: string, records: MihonImportWork[]): Promise<void> {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage === undefined) throw new Error('shelf_database_unavailable')
@@ -214,7 +218,8 @@ export function applyLibraryShelfSyncEdits(filesDir: string, library: LibrarySto
   if (image.order !== undefined) library.orderComics(image.order)
 }
 
-/** The backup exporter is the sole whole-library reader. Normal owners use scoped rows. */
+/** The backup exporter is the sole whole-library reader. Normal owners use scoped rows.
+ * @throws 数据库或旧文件读取失败时中止备份，不能当作空书库。 */
 export function readLibraryBackupDocument(filesDir: string): PersistedLibraryStoreDocument | undefined {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage !== undefined) return storage.read()
