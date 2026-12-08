@@ -121,6 +121,7 @@ export class ImageBannerService {
       return originalPath
     }
   }
+  /** @throws 图片处理或缓存写入失败时向外层流程传播，由其回退原图。 */
   private static async transform(originalPath: string, plansJson: string, contentHash: string,
     store: RemoteImageCacheStore, key: string): Promise<string | undefined> {
     const cached = await store.get('image-banner.jpg', undefined, key)

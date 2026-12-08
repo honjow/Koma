@@ -23,6 +23,7 @@ export function readerImageFileSha256Worker(path: string): string {
   }
 }
 
+/** @throws 后台图片摘要任务失败时向处理调用方传播。 */
 export function readerImageFileSha256(path: string): Promise<string> {
   return taskpool.execute(readerImageFileSha256Worker, path) as Promise<string>
 }

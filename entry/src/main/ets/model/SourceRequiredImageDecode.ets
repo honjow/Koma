@@ -59,7 +59,8 @@ function requiredProcessor(hint: SourceRequiredImageDecode, owner?: SourceRuntim
   return new Uint8Array(sourceImageProcessorModule(owner.wasmBytes))
 }
 
-/** Shared background file reader for downloads; never performs full image I/O on the UI thread. */
+/** Shared background file reader for downloads; never performs full image I/O on the UI thread.
+ * @throws 后台读取失败时向调用方传播，不返回不完整图片。 */
 export async function readSourceImageBytes(path: string): Promise<ArrayBuffer> {
   return taskpool.execute<[string], ArrayBuffer>(readSourceImageBytesTask, path)
 }

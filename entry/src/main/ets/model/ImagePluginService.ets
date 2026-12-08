@@ -204,6 +204,7 @@ export class ImagePluginService {
       return path
     }
   }
+  /** @throws 插件处理或缓存写入失败时向外层流程传播，由其回退原图。 */
   private static async transform(path: string, plans: ImagePluginPlan[], content: string, key: string,
     cache: RemoteImageCacheStore): Promise<string | undefined> {
     // The nonempty seed identifies the cached result independently of its
