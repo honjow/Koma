@@ -305,6 +305,7 @@ export class TrackerPendingSyncStore {
     })
   }
 
+  /** @throws 队列查询或删除失败时向同步流程传播。 */
   private removeOrderedSql(predicate: string, args: Array<string | number | null>,
     fallbackMatch: (entry: TrackerPendingProgressSyncEntry) => boolean): Promise<number> {
     return this.mutate(async (): Promise<number> => {
@@ -319,6 +320,7 @@ export class TrackerPendingSyncStore {
     })
   }
 
+  /** @throws 队列删除失败时向同步流程传播。 */
   removeProgress(providerId: TrackerProviderId, comicId: ComicId, chapterId: ChapterId): Promise<number> {
     return this.removeOrderedSql('provider_id = ? AND comic_id = ? AND chapter_id = ?',
       [providerId, comicId, chapterId],
@@ -326,6 +328,7 @@ export class TrackerPendingSyncStore {
         entry.providerId === providerId && entry.comicId === comicId && entry.chapterId === chapterId)
   }
 
+  /** @throws 队列删除失败时向同步流程传播。 */
   removeProgressThrough(providerId: TrackerProviderId, comicId: ComicId, count: number): Promise<number> {
     return this.removeOrderedSql('provider_id = ? AND comic_id = ? AND provider_progress <= ?',
       [providerId, comicId, count],
@@ -333,6 +336,7 @@ export class TrackerPendingSyncStore {
         entry.providerId === providerId && entry.comicId === comicId && entry.providerProgress <= count)
   }
 
+  /** @throws 队列删除失败时向解绑或同步流程传播。 */
   removeProgressForComic(providerId: TrackerProviderId, comicId: ComicId): Promise<number> {
     return this.removeOrderedSql('provider_id = ? AND comic_id = ?',
       [providerId, comicId],
@@ -340,11 +344,13 @@ export class TrackerPendingSyncStore {
         entry.providerId === providerId && entry.comicId === comicId)
   }
 
+  /** @throws 队列删除失败时向账户操作传播。 */
   removeProgressForProvider(providerId: TrackerProviderId): Promise<number> {
     return this.removeOrderedSql('provider_id = ?', [providerId],
       (entry: TrackerPendingProgressSyncEntry): boolean => entry.providerId === providerId)
   }
 
+  /** @throws 队列清空失败时向设置入口传播。 */
   clear(): Promise<void> {
     return this.mutate(async (): Promise<void> => {
       const records = await pendingRecords.prepare(this.context)

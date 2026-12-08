@@ -125,6 +125,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     this.pendingStore = options.pendingStore ?? new TrackerPendingSyncStore(context)
   }
 
+  /** @throws 同步或待重试队列操作失败时向调用入口传播。 */
   async pushReadingProgress(
     progress: ReadingProgress,
     chapterIds: string[],
@@ -153,6 +154,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     }))
   }
 
+  /** @throws 账户、同步或队列操作异常时向同步流程传播。 */
   private async pushReadingProgressNow(
     progress: ReadingProgress, chapterIds: string[], trigger: TrackerUpdateStrategy,
     now: number, preferredProviderId?: TrackerProviderId, count?: number | null,
@@ -289,6 +291,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     }))
   }
 
+  /** @throws 同步或待重试队列操作失败时向调用入口传播。 */
   async retryPendingProgress(
     limit: number = 20,
     now: number = Date.now(),
