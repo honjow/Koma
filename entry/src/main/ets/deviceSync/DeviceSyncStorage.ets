@@ -485,6 +485,7 @@ export class DeviceSyncStorage {
     this.backgroundWrite = write.catch((): void => {})
   }
 
+  /** @throws 延迟暂存或发布失败时向后台写入队列传播，由队列按既有策略处理。 */
   private async flushDeferredTarget(target: SyncLocalDocument): Promise<void> {
     if (this.current !== target) return
     const stagedPath = this.path + '.background'
@@ -498,7 +499,8 @@ export class DeviceSyncStorage {
   }
 
   /** Prepare the receipt before the owner enters its synchronous file phase.
-   * Only publishing it after the owner writes can authorize journal recovery. */
+   * Only publishing it after the owner writes can authorize journal recovery.
+   * @throws 收据暂存失败时向同步事务传播，不能发布不完整收据。 */
   async prepareReceipt(change: (state: SyncLocalDocument) => void,
     guard: () => void): Promise<SyncPreparedReceipt> {
     if (this.receiptPreparing) throw new Error('sync_local_busy')
@@ -596,6 +598,7 @@ export class DeviceSyncStorage {
     }
   }
 
+  /** @throws 状态编码或暂存失败时向提交准备流程传播。 */
   private async stageWrite(path: string, original: SyncLocalDocument, next: SyncLocalDocument,
     guard: () => void): Promise<SyncStateWrite | undefined> {
     const base = this.durable
@@ -644,6 +647,7 @@ export class DeviceSyncStorage {
     this.current = next
   }
 
+  /** @throws 状态编码或暂存失败时向提交准备流程传播。 */
   private async stageDocument(path: string, original: SyncLocalDocument, next: SyncLocalDocument,
     guard: () => void, generation?: string): Promise<boolean> {
     const budget = new DeviceSyncSliceBudget(guard)
