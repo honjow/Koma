@@ -11,6 +11,7 @@ import {
   scanDownloadManifestObservations,
 } from './OfflineDownloadStore'
 
+/** @throws 清单扫描失败时向恢复任务传播。 */
 @Concurrent
 function scanDownloadManifests(filesDir: string, runtimeKey: string,
   completed: OfflineDownloadManifestScanTarget[]): OfflineDownloadManifestScan {

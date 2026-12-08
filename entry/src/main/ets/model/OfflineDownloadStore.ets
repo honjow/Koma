@@ -301,7 +301,8 @@ function isChapterPagePath(filesDir: string, chapterDir: string, staging: string
 }
 
 /** Keep one chapter's pages in the worker at a time. The caller receives
- * only the directory mapping, identity and file availability. */
+ * only the directory mapping, identity and file availability.
+ * @throws 扫描或索引读取失败时向恢复任务传播，不作为空结果。 */
 export function scanDownloadManifestObservations(filesDir: string, runtimeKey: string,
   completed: OfflineDownloadManifestScanTarget[]): OfflineDownloadManifestScan {
   const root = joinOfflineDownloadPath(filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME)

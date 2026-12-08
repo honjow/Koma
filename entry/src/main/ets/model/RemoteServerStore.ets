@@ -265,6 +265,7 @@ function remoteCredentialUtf8Encode(value: string): Uint8Array {
   return new Uint8Array(buffer.from(value, 'utf8').buffer)
 }
 
+/** @throws 凭据解码失败时交由安全存储读取流程报告。 */
 function remoteCredentialUtf8Decode(bytes: Uint8Array): string {
   const exact = new Uint8Array(bytes.byteLength)
   exact.set(bytes)
