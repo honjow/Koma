@@ -821,6 +821,33 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.deepEqual(JSON.parse(await service.exportBackgroundTemplate()).applicationSettings, document.applicationSettings)
 
   const automaticStore = 'koma_backup_automatic_v1'
+  stores.set(automaticStore, {})
+  const defaults = await service.loadAutomaticPreferences()
+  assert.equal(defaults.enabled, true)
+  assert.equal(defaults.intervalHours, 24)
+  assert.equal(defaults.retentionCount, 5)
+  // The user changed the default to enable system-scheduled backups as well.
+  assert.equal(defaults.backgroundEnabled, true)
+  assert.equal(defaults.cloudEnabled, false)
+  const originalAutomaticRun = service.runAutomaticLocalBackupWithPreferences
+  let dueRuns = 0
+  service.runAutomaticLocalBackupWithPreferences = async () => {
+    dueRuns++
+    return { ran: true, deletedCount: 0, preferences: defaults }
+  }
+  assert.equal((await service.runAutomaticLocalBackupIfDue(1)).ran, true)
+  stores.set(automaticStore, {
+    'backup.automatic.enabled': false, 'backup.automatic.backgroundEnabled': false, 'backup.automatic.intervalHours': 72,
+    'backup.automatic.retentionCount': 3,
+  })
+  const saved = await service.loadAutomaticPreferences()
+  assert.equal(saved.enabled, false)
+  assert.equal(saved.backgroundEnabled, false)
+  assert.equal(saved.intervalHours, 72)
+  assert.equal(saved.retentionCount, 3)
+  assert.equal((await service.runAutomaticLocalBackupIfDue(1)).skippedReason, 'disabled')
+  assert.equal(dueRuns, 1)
+  service.runAutomaticLocalBackupWithPreferences = originalAutomaticRun
   stores.set(automaticStore, { 'backup.automatic.directoryUri': 'koma:cloud-backups' })
   const migrated = await service.loadAutomaticPreferences()
   assert.equal(migrated.directoryUri, '')

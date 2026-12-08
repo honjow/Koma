@@ -383,9 +383,10 @@ export interface BackupAutomaticRunResult {
   warningCode?: string
 }
 
+// Defaults apply only to missing preference keys; saved choices must continue to win.
 export const DEFAULT_BACKUP_AUTOMATIC_PREFERENCES: BackupAutomaticPreferences = {
-  directoryUri: '', directoryOwnedModes: 0, cloudEnabled: false, backgroundEnabled: false,
-  enabled: false,
+  directoryUri: '', directoryOwnedModes: 0, cloudEnabled: false, backgroundEnabled: true,
+  enabled: true,
   intervalHours: 24,
   retentionCount: 5,
   lastRunAt: 0,
@@ -873,7 +874,8 @@ export class BackupService {
     const directoryOwnedModes = await store.get(BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, 0) as number
     const directoryUri = await store.get(BACKUP_AUTOMATIC_DIRECTORY_KEY, '') as string
     const cloudEnabled = await store.get(BACKUP_AUTOMATIC_CLOUD_KEY, directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY) as boolean
-    const backgroundEnabled = await store.get(BACKUP_AUTOMATIC_BACKGROUND_KEY, false) as boolean
+    const backgroundEnabled = await store.get(BACKUP_AUTOMATIC_BACKGROUND_KEY,
+      DEFAULT_BACKUP_AUTOMATIC_PREFERENCES.backgroundEnabled === true) as boolean
     return normalizeBackupAutomaticPreferences({
       directoryUri, directoryOwnedModes, cloudEnabled, backgroundEnabled,
       enabled,

@@ -196,6 +196,41 @@ async function main() {
   assert.equal(epoch.currentAutomationEpoch(context, nextGeneration), true)
 
   const contract = load('BackgroundMaintenanceContract')
+  const scheduled = []
+  let backupSettings = { enabled: true, backgroundEnabled: true, intervalHours: 24, retentionCount: 5 }
+  const maintenance = load('BackgroundMaintenance', {
+    '@kit.BackgroundTasksKit': { workScheduler: {
+      StorageRequest: { STORAGE_LEVEL_OKAY: 1 },
+      obtainAllWorks: async () => [...scheduled],
+      startWork: work => scheduled.push(work),
+      stopWork: work => scheduled.splice(scheduled.findIndex(item => item.workId === work.workId), 1),
+    } },
+    '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8') } },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {} } },
+    '../common/Constants': { KOMA_BUNDLE_NAME: 'test.bundle' },
+    './LibraryUpdatePreferencesStore': { LibraryUpdatePreferencesStore: class { async load() { return { autoCheckEnabled: false } } } },
+    './LibraryAutomationPreferencesStore': { LibraryAutomationPreferencesStore: class { async load() { return {} } } },
+    './BackupService': { BackupService: class {
+      async loadAutomaticPreferences() { return backupSettings }
+      async exportBackgroundTemplate() { return 'template' }
+    } },
+    './ReaderSessionStore': { appReaderSessionStore: () => ({ flush: () => true }) },
+    './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
+    '../membership/MembershipService': { appMembership: { hasProAccess: () => true } },
+    './BackgroundMaintenanceContract': contract,
+    './RemoteServerStore': {}, './LibraryUpdateResultStore': {}, './LibraryUpdateState': {},
+    '../state/LibraryUpdateState': {}, './LibraryAutomaticDownload': {}, './LibraryChapterUpdates': {},
+    './LibraryUpdateCoordinator': {}, './LibraryUpdateService': {}, './BackupRestoreActivity': {},
+    './AutomationStateEpoch': {}, './ComicModels': {},
+  })
+  await maintenance.synchronizeBackgroundMaintenance(context, true)
+  assert.equal(fs.readFileSync(path.join(directory, contract.BACKUP_SNAPSHOT), 'utf8'), 'template')
+  assert.equal(scheduled.length, 1)
+  assert.equal(scheduled[0].workId, contract.BACKUP_BACKGROUND_WORK_ID)
+  assert.equal(scheduled[0].repeatCycleTime, 24 * 3600000)
+  backupSettings = { ...backupSettings, backgroundEnabled: false }
+  await maintenance.synchronizeBackgroundMaintenance(context)
+  assert.equal(scheduled.length, 0, 'A saved opt-out removes the background job')
   const oldChange = { before: { id: 'book', updatedAt: 1 }, after: { id: 'book', updatedAt: 2 } }
   const newChange = { before: { id: 'book', updatedAt: 1 }, after: { id: 'book', updatedAt: 3 } }
   const older = { generation: 1, summary: { checkedAt: 10, results: [{ comicId: 'book', status: 'updated' }] }, changes: [oldChange] }
@@ -248,6 +283,7 @@ async function main() {
     './SourceChapterIdentityGuard': {}, './LibraryAutomationPolicy': policy,
     './AutomaticUpdateConditions': {}, './LibraryUpdateService': {}, './LibraryUpdateResultStore': {},
     './BackupFileFormat': {},
+    './BackupCloudStorage': { LEGACY_BACKUP_CLOUD_DIRECTORY: 'koma:cloud-backups' },
     './BackupAutomaticEncryption': { readAutomaticBackupPassphrase: async () => undefined },
     './BackupEncryptionService': {}, './BackupSensitiveData': {},
     './BackupIndexedFile': { writeIndexedBackup: async document => Buffer.from(JSON.stringify(document)) },
