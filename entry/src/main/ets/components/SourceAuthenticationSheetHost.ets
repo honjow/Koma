@@ -223,11 +223,13 @@ export struct SourceAuthenticationSheetHost {
     return `source-login-${this.presented?.sourceId}-${this.inSettings ? 'settings' : 'access'}-${field}`
   }
 
+  /** @throws 输入框坐标不可用时向密码填充或保存流程传播。 */
   private credentialInputRect(field: 'username' | 'password'): autoFillManager.AutoFillRect {
     const info = this.getUIContext().getComponentUtils().getRectangleById(this.credentialInputId(field))
     return { left: info.windowOffset.x, top: info.windowOffset.y, width: info.size.width, height: info.size.height }
   }
 
+  /** @throws 坐标读取失败时由密码填充或保存流程回退，保留普通输入。 */
   private credentialViewData(username: string, password: string,
     focused?: 'username' | 'password'): autoFillManager.ViewData {
     const usernameRect = this.credentialInputRect('username')
