@@ -386,6 +386,7 @@ export class LegacyZipImportMigration {
     }
   }
 
+  /** @throws 迁移失败时向调度流程传播，未提交的临时产物由清理流程处理。 */
   private async migrate(context: common.Context, directory: string, previous: Comic, origin: string,
     oldRoot: string, idle: () => boolean): Promise<boolean> {
     return await BackupRestoreActivity.runWrite(async (): Promise<boolean> => {
@@ -456,6 +457,7 @@ export class LegacyZipImportMigration {
     })
   }
 
+  /** @throws 旧封面替换失败时向迁移流程传播。 */
   private async replaceCover(uri: string | undefined, oldRoot: string, replacements: MigratedArchivePages): Promise<string | undefined> {
     if (uri === undefined || !within(referencePath(uri), oldRoot)) return uri
     return await replacements.replace(uri)
@@ -509,6 +511,7 @@ export class LegacyZipImportMigration {
     })
   }
 
+  /** @throws 迁移日志检查或恢复失败时交由调度流程记录，待后续重试。 */
   private async recover(context: common.Context, bases: string[], directory: string, idle: () => boolean): Promise<void> {
     if (!idle() || !this.mayHaveJournal) return
     if (!await checkedDirectory(directory)) {
