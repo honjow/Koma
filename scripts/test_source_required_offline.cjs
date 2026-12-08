@@ -58,6 +58,40 @@ try {
     console.log('CBZ page preparation recognizes signatures across partial reads')
   }
   {
+    const serviceSource = fs.readFileSync(base + 'OfflineDownloadService.ets', 'utf8')
+    const tree = ts.createSourceFile('download.ets', serviceSource, ts.ScriptTarget.Latest, true)
+    const node = tree.statements.find(item => item.name?.text === 'copyDownloadPageFileWorker')
+    const source = 'export ' + node.getText(tree).replace(/@Concurrent\s*/g, '')
+    const format = load(fs.readFileSync(base + 'DownloadImageFormat.ets', 'utf8'), {})
+    const { copyDownloadPageFileWorker } = load(source, {
+      fs: io, ...format, createOfflineDownloadFileContentHash: () => 'known',
+    })
+    const input = path.join(tmp, 'source.img')
+    const output = path.join(tmp, 'copied.img')
+    const image = Buffer.from('89504e470d0a1a0a1011', 'hex')
+    fs.writeFileSync(input, image)
+    const originalRead = io.readSync
+    const originalCopy = io.copyFileSync
+    const originalClose = io.closeSync
+    let closed = 0
+    try {
+      io.readSync = (fd, buffer) => fs.readSync(fd, Buffer.from(buffer), 0, Math.min(2, buffer.byteLength), null)
+      io.copyFileSync = fs.copyFileSync
+      io.closeSync = handle => { closed++; originalClose(handle) }
+      const result = copyDownloadPageFileWorker(input, output)
+      assert.equal(result.localPath, path.join(tmp, 'copied.png'))
+      assert.deepEqual(fs.readFileSync(result.localPath), image)
+      assert.deepEqual(fs.readFileSync(input), image)
+      assert.equal(closed, 1)
+      io.readSync = () => { throw Error('fixture read failure') }
+      const failedOutput = path.join(tmp, 'failure.img')
+      assert.throws(() => copyDownloadPageFileWorker(input, failedOutput), /fixture read failure/)
+      assert.equal(fs.existsSync(failedOutput), false)
+      assert.equal(closed, 2)
+    } finally { io.readSync = originalRead; io.copyFileSync = originalCopy; io.closeSync = originalClose }
+    console.log('Downloaded local page copy recognizes signatures across partial reads')
+  }
+  {
     const target = path.join(tmp, 'short-read.img')
     const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
     fs.writeFileSync(target, bytes)

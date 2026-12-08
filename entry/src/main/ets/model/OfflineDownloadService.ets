@@ -119,7 +119,19 @@ function copyDownloadPageFileWorker(sourcePath: string, targetPath: string): Off
   const source = fs.openSync(sourcePath, fs.OpenMode.READ_ONLY)
   const header = new ArrayBuffer(32)
   let count: number = 0
-  try { count = fs.readSync(source.fd, header) } finally { fs.closeSync(source) }
+  try {
+    count = fs.readSync(source.fd, header)
+    if (count < 0 || count > header.byteLength) throw new Error('download_image_header_read_failed')
+    // A signature can span short reads; EOF is valid for a short image.
+    while (count > 0 && count < header.byteLength) {
+      const chunk = new ArrayBuffer(header.byteLength - count)
+      const next = fs.readSync(source.fd, chunk)
+      if (next < 0 || next > chunk.byteLength) throw new Error('download_image_header_read_failed')
+      if (next === 0) break
+      new Uint8Array(header, count, next).set(new Uint8Array(chunk, 0, next))
+      count += next
+    }
+  } finally { fs.closeSync(source) }
   targetPath = downloadImagePathForBytes(targetPath, new Uint8Array(header, 0, count))
   if (sourcePath !== targetPath) {
     fs.copyFileSync(sourcePath, targetPath, 0)
