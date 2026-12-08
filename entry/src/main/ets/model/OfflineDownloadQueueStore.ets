@@ -616,6 +616,7 @@ export function offlineDownloadQueuePath(contentBase: string, appFilesDir: strin
     joinPath(appFilesDir, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
 }
 
+/** @throws 队列路径检查失败时向备份或迁移流程传播，不按缺失处理。 */
 export function readableOfflineDownloadQueuePath(contentBase: string, appFilesDir: string): string {
   const privatePath = offlineDownloadQueuePath(contentBase, appFilesDir)
   return fs.accessSync(privatePath) ? privatePath : legacyDownloadQueuePath(contentBase)

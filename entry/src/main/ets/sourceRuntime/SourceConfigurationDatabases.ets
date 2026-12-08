@@ -29,6 +29,7 @@ export function usesSourceConfigurationDatabase(filesDir: string, path: string):
   return false
 }
 
+/** @throws 配置快照读取失败时向书源移除流程传播，不用空快照覆盖已有数据。 */
 export function readSourceConfigurationSnapshot(filesDir: string, path: string): string | undefined {
   const absolute = filesDir + '/' + path
   if (path === SOURCE_SETTINGS_PATH) return sourceSettingsPersistence.readSnapshot(absolute)

@@ -62,6 +62,7 @@ export function usesSourceRegistryDatabase(path: string): boolean {
   return store !== undefined && hasUserDataMigration(store, MIGRATION)
 }
 
+/** @throws 注册表查询失败时向调用方传播，不作为无记录处理。 */
 export function readSourceRegistryMetadata(path: string): SourceRuntimeRegistryPersistedMetadata | undefined {
   const store = opened.get(path)
   if (store === undefined) return undefined
