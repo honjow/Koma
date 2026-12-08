@@ -121,6 +121,7 @@ export class SourceRequiredImageDecodeService {
     return pending
   }
 
+  /** @throws 图片读取、还原或缓存失败时向阅读流程传播，不返回未经还原的图片。 */
   private static async process(path: string, hint: JmRequiredImageDecode, store: RemoteImageCacheStore,
     identity: string): Promise<string> {
     const hash = await taskpool.execute<[string], string>(imageFileContentHash, path)

@@ -1270,6 +1270,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('sync_local_recovery_required')
   }
 
+  /** @throws 同步日志无效或恢复失败时向启动或回滚流程传播，不把恢复失败当作完成。 */
   async recoverBeforeStartup(): Promise<void> {
     const raw = readFile(this.path(this.journalName))
     if (raw === undefined) return
