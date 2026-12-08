@@ -815,6 +815,7 @@ function smokeFileName(value: string): string {
   return value.replace(/\\/g, '/').split('/').pop() ?? ''
 }
 
+/** @throws 测试文件关闭失败时交由测试入口记录；读取失败沿原流程返回无数据。 */
 function readSmokeFileBytes(filesDir: string, packageFile: string): Uint8Array | undefined {
   const safeName = smokeFileName(packageFile)
   if (safeName.length === 0 || packageFile.indexOf('..') >= 0) {
@@ -1029,6 +1030,7 @@ function packageIconSmokeMarkerPath(filesDir: string): string {
   return joinSourceRuntimeSmokePath(filesDir, PACKAGE_ICON_SMOKE_MARKER_FILE_NAME)
 }
 
+/** @throws 标记文件关闭失败时向测试流程传播。 */
 function writePackageIconSmokeMarker(filesDir: string): boolean {
   let file: fs.File | undefined = undefined
   try {
@@ -1325,6 +1327,7 @@ function bytesToExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return exact.buffer
 }
 
+/** @throws 测试素材写入或关闭失败时向测试流程传播。 */
 function writeSourceRuntimeSmokeBytes(path: string, bytes: Uint8Array): void {
   let file: fs.File | undefined = undefined
   try {
@@ -1337,6 +1340,7 @@ function writeSourceRuntimeSmokeBytes(path: string, bytes: Uint8Array): void {
   }
 }
 
+/** @throws 测试目录检查或创建失败时向测试流程传播。 */
 function ensureSourceRuntimeSmokeDir(path: string): void {
   if (fs.accessSync(path)) {
     return
@@ -1372,6 +1376,7 @@ function materializeLocalLibraryFolderSmokeImages(filesDir: string): boolean {
   }
 }
 
+/** @throws 资源读取或测试图片落盘失败时向测试入口传播。 */
 function materializeReaderWideSplitRawfileImage(
   resourceMgr: resourceManager.ResourceManager,
   filesDir: string,
@@ -2060,6 +2065,7 @@ function sourceRuntimeInventoryContainsPackageIcon(
   )
 }
 
+/** @throws 测试归档读取或图标标记关闭失败时向测试入口传播。 */
 async function runPackageIconInstallRetainSmoke(
   context: common.UIAbilityContext,
   resourceMgr: resourceManager.ResourceManager,
