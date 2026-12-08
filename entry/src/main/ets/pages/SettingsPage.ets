@@ -50,7 +50,7 @@ import { supportsReaderSmartKeyNavigation } from '../model/ReaderSmartKeyNavigat
 import { DiagnosticsSettingsContent } from './DiagnosticsSettingsContent'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { bundleManager, common } from '@kit.AbilityKit'
-import { ColorMetrics, SymbolGlyphModifier } from '@kit.ArkUI'
+import { ColorMetrics, FrameCallback, SymbolGlyphModifier } from '@kit.ArkUI'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaSearchField } from '../components/KomaSearchField'
 import { ConciseListRow, ConciseSymbolLink } from '../components/ui/ConciseListRow'
@@ -264,6 +264,7 @@ interface SettingsPaneSection {
 
 const SETTINGS_LIST_HORIZONTAL_PADDING: number = ThemeConstants.SPACE_MD
 const SETTINGS_APP_ICON_PREVIEW_SIZE: number = 28
+const SETTINGS_ROOT_QUICK_SECTION_COUNT: number = 2
 
 // Index uses this name for the settings modal width. The shared threshold lives
 // in WideTwoColumn so Browse and the source manager pair rows at the same width.
@@ -655,6 +656,21 @@ function createSettingsRootSections(): SettingsPaneSection[] {
 let settingsSectionsCache: SettingsSection[] | undefined = undefined
 let settingsRootSectionsCache: SettingsPaneSection[] | undefined = undefined
 
+class SettingsSectionFrameCallback extends FrameCallback {
+  private readonly appendSection: () => void
+
+  constructor(appendSection: () => void) {
+    super()
+    this.appendSection = appendSection
+  }
+
+  onFrame(_frameTimeInNano: number): void {
+    this.appendSection()
+  }
+
+  onIdle(_timeLeftInNano: number): void {}
+}
+
 function settingsSections(): SettingsSection[] {
   if (settingsSectionsCache === undefined) settingsSectionsCache = createSettingsSections()
   return settingsSectionsCache
@@ -753,6 +769,8 @@ struct DownloadConcurrencySlider {
 @ComponentV2
 export struct SettingsPage {
   @Param active: boolean = true
+  @Local private rootSectionCount: number = SETTINGS_ROOT_QUICK_SECTION_COUNT
+  private rootSectionFrame?: SettingsSectionFrameCallback
   @Event onOpenMembershipAccount: () => void = () => {}
   @Local private membershipSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private membershipNavigation: KomaModalNavigation = new KomaModalNavigation()
@@ -3499,13 +3517,32 @@ export struct SettingsPage {
 
   @Builder
   private RootSettings(sections: SettingsPaneSection[]) {
-    Column({ space: ThemeConstants.SPACE_LG }) {
+    ListItem() {
       this.RootQuickActions(sections[0].items[0], sections[1].items[0])
-      ForEach(sections.slice(2), (section: SettingsPaneSection) => {
-        this.RootSection(section)
-      }, (section: SettingsPaneSection) => section.key)
     }
-    .width('100%')
+    .onAppear(() => { this.scheduleRootSection() })
+    ForEach(sections.slice(SETTINGS_ROOT_QUICK_SECTION_COUNT, this.rootSectionCount), (section: SettingsPaneSection) => {
+      ListItem() {
+        this.RootSection(section)
+      }
+    }, (section: SettingsPaneSection) => section.key)
+  }
+
+  @Monitor('active')
+  private scheduleRootSection(): void {
+    if (!this.active || this.pane !== 'root' || this.rootSectionFrame !== undefined ||
+      this.rootSectionCount >= settingsRootSections().length) return
+    // The quick actions keep their own list item. Append a card after each layout frame,
+    // independent of scroll input, so a swipe does not trigger the remaining setup.
+    const frame = new SettingsSectionFrameCallback(() => {
+      if (this.rootSectionFrame !== frame) return
+      this.rootSectionFrame = undefined
+      if (!this.active || this.pane !== 'root') return
+      this.rootSectionCount++
+      this.scheduleRootSection()
+    })
+    this.rootSectionFrame = frame
+    this.getUIContext().postFrameCallback(frame)
   }
 
   @Builder
@@ -3621,8 +3658,6 @@ export struct SettingsPage {
       }
     } else if (this.pane === 'about') {
       KomaAboutContent()
-    } else if (this.pane === 'root') {
-      this.RootSettings(settingsRootSections())
     } else if (this.pane !== 'reader' || this.searchTarget.length === 0 ||
       this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
       // A search destination must measure the row after the image and mode groups are ready.
@@ -3731,6 +3766,7 @@ export struct SettingsPage {
   }
 
   aboutToDisappear(): void {
+    this.rootSectionFrame = undefined
     this.downloadNotificationRefreshEpoch++
   }
 
@@ -3784,8 +3820,12 @@ export struct SettingsPage {
               }
             }
           }
-          ListItem() {
-            this.SettingsContent()
+          if (this.pane === 'root' && !this.isSettingsSearchActive()) {
+            this.RootSettings(settingsRootSections())
+          } else {
+            ListItem() {
+              this.SettingsContent()
+            }
           }
         }
       }

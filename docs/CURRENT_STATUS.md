@@ -93,9 +93,9 @@
       "kind": "active",
       "reportedDate": "2026-12-08",
       "reportedAtSource": "本会话用户反馈，从其他底部标签进入设置并上下滑会卡，冷启动后第一次进入尤其明显。",
-      "status": "197 冷进设置首帧已缩短，首帧仍超预算",
-      "result": "197 竖屏 120Hz 同手势对照。原包冷进设置连续两帧 90.87、57.74 ms，最大设置项测量约 56.62 ms，后续一帧同时触发书架与 45 张封面更新。d2d28d99 把标签活跃度独立为状态信号，第一组候选暖切回设置由 76.67 降至 10.02 ms，设置切回书架由 49.69 降至 9.62 ms，三次切换均无封面更新。设置停稳后惯性阶段的实际送显间隔约 8.33 ms。关闭设置屏外预建的候选冷开少建两行，但第一次向上甩动新建这两行并产生 19.82 ms 帧，已撤回设置列表候选。 撤回设置实验后的最终同签包，首进前两帧为 106.11、10.37 ms，暖切到设置 8.95 ms，回书架 9.59 ms，切换均无批量封面更新。 减少普通导航入口的状态和构造开销后，原 Tab 修复包与候选 HAP 在 197 同手势比较，冷开首帧 106.11 降至 88.40 ms，整块设置项测量 68.93 降至 52.46 ms。稳定后 6 次甩动的应用帧最高 2.85 ms。设置页主体截图逐像素一致，外观页进入和返回正常。",
-      "remaining": "冷开仍需同步创建首屏 HDS 行，197 候选样本首帧 88.40 ms。继续保留首帧完整内容和首次滑动的顺滑度。",
+      "status": "197 与 201 已验证设置首页分帧，冷开长帧缩短",
+      "result": "197 竖屏 120Hz 同手势对照。原包冷进设置连续两帧 90.87、57.74 ms，最大设置项测量约 56.62 ms，后续一帧同时触发书架与 45 张封面更新。d2d28d99 把标签活跃度独立为状态信号，第一组候选暖切回设置由 76.67 降至 10.02 ms，设置切回书架由 49.69 降至 9.62 ms，三次切换均无封面更新。设置停稳后惯性阶段的实际送显间隔约 8.33 ms。关闭设置屏外预建的候选冷开少建两行，但第一次向上甩动新建这两行并产生 19.82 ms 帧，已撤回设置列表候选。 撤回设置实验后的最终同签包，首进前两帧为 106.11、10.37 ms，暖切到设置 8.95 ms，回书架 9.59 ms，切换均无批量封面更新。 减少普通导航入口的状态和构造开销后，原 Tab 修复包与候选 HAP 在 197 同手势比较，冷开首帧 106.11 降至 88.40 ms，整块设置项测量 68.93 降至 52.46 ms。稳定后 6 次甩动的应用帧最高 2.85 ms。设置页主体截图逐像素一致，外观页进入和返回正常。 对 197 的 52.46 ms 样本拆分，11 个普通 HDS 行构建 14.78 ms，6 个配对布局构建 8.66 ms，5 个分组构建 5.68 ms，无痕开关行 4.94 ms，其余约 18.4 ms 由文字、分隔线和布局承担。搜索独立测量 8.01 ms。保留原样式，首帧显示搜索与快捷项，后续两组由页面帧回调按顺序补齐。用同签的此前候选对比，197 最慢首帧 85.63 ms 降至两次的 44.11 和 44.59 ms，201 由 57.65 ms 降至 27.50 和 28.30 ms。197 最后一组于点下后 125–129 ms 排完，此前为约 90 ms；201 为 73–78 ms，此前约 61 ms。第一次甩动的峰值分别由 2.21 到 2.88–3.31 ms、由 6.39 到 1.90–2.07 ms，均无设置行构建；两台最终正文的文字及布局坐标一致。",
+      "remaining": "197 仍有约 44 ms 首帧及约 24–34 ms 的后续组挂载帧；201 后续组约 13–21 ms。UItest 无额外停顿发出惯性手势，候选实测触点约在点击后 283–312 ms，未覆盖挂载中已有触点的情况。",
       "relatedItems": [
         "LIBRARY_MODERN_SCROLL_JANK"
       ],
@@ -105,9 +105,15 @@
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/baseline-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-v2-ab/performance.json",
         ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/candidate-defer-ab/performance.json",
-        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/tab-fix-ab/performance.json"
+        ".hvigor/outputs/settings-shelf-scroll-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-shelf/tab-fix-ab/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-cold/baseline-settled/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-cold/split-frame-settled/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-cold/split-frame-repeat/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings-cold/baseline-settled/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings-cold/split-frame-settled/performance.json",
+        ".hvigor/outputs/settings-cold-20261208/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings-cold/split-frame-repeat/performance.json"
       ],
-      "updatedAt": "2026-12-08T22:35:26+08:00"
+      "updatedAt": "2026-12-08T23:06:33+08:00"
     },
     {
       "id": "BROWSE_ROOT_SECTION_TITLE_BAR",
