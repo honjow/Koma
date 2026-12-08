@@ -381,6 +381,7 @@ function parentPath(path: string): string {
   return marker < 0 ? '' : normalized.substring(0, marker)
 }
 
+/** @throws 注册表目录创建失败时向持久化流程传播。 */
 function ensureParentDirSync(path: string): void {
   const parent = parentPath(path)
   if (parent.length > 0) {

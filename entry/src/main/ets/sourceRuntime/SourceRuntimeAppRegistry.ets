@@ -1322,6 +1322,7 @@ function installedSourceManifestMatches(entry: SourceRuntimeRegistryEntry,
     JSON.stringify(entry.comments) === JSON.stringify(imported.package.comments)
 }
 
+/** @throws 源包根目录准备失败时向安装入口传播；进入暂存后的失败沿原流程处理。 */
 async function registerSourcePackageArchive(
   context: common.UIAbilityContext,
   archiveBytes: Uint8Array | undefined,
