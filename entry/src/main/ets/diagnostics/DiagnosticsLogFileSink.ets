@@ -296,6 +296,7 @@ export class DiagnosticsLogFileSink {
     return bytes
   }
 
+  /** @throws 新日志文件创建失败时交由 append 降级为内存日志。 */
   private static rotate(): void {
     DiagnosticsLogFileSink.closeCurrentFile()
     DiagnosticsLogFileSink.currentFileName = DiagnosticsLogFileSink.createUniqueFileName(DiagnosticsLogFileSink.directory, new Date())
@@ -306,6 +307,7 @@ export class DiagnosticsLogFileSink {
     DiagnosticsLogFileSink.pruneRetainedLogs()
   }
 
+  /** @throws 无法创建或访问目录时交由 initialize 降级为内存日志。 */
   private static ensureDirectory(directory: string): void {
     try {
       fileIo.mkdirSync(directory, true)

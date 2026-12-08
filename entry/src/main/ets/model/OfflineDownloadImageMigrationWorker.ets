@@ -6,7 +6,8 @@ import { hasPreparedOfflineDownloadLayout, normalizeDownloadLayout, offlineDownl
 import { migrateOfflineChapterImageSuffixes } from './OfflineDownloadImageMigration'
 import { OfflineDownloadStore, OFFLINE_DOWNLOAD_ROOT_DIR_NAME, offlineDownloadIndexDirectory } from './OfflineDownloadStore'
 
-/** Files and their paths must settle before the destination is used by readers. */
+/** Files and their paths must settle before the destination is used by readers.
+ * @throws 布局或索引迁移失败时交由调用方记录，保留恢复日志以供下次重试。 */
 @Concurrent
 export function prepareOfflineDownloadLayout(storageBase: string, appFilesDir: string, encodedSourceNames: string): string {
   if (hasPreparedOfflineDownloadLayout(storageBase, appFilesDir)) return 'already_complete'
