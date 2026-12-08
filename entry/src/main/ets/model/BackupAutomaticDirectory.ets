@@ -62,20 +62,24 @@ export async function selectAutomaticBackupDirectory(context: common.UIAbilityCo
   const previous = await fileShare.checkPersistentPermission([read, write])
   const newlyPersistedModes = (previous[0] ? 0 : fileShare.OperationMode.READ_MODE) |
     (previous[1] ? 0 : fileShare.OperationMode.WRITE_MODE)
-  for (const policy of policyList(uri, newlyPersistedModes)) {
-    await fileShare.persistPermission([policy])
-  }
-  // A fresh picker selection adopts the grant even when it was already persisted. Otherwise
-  // switching away would forget the grant and the next selection would treat it as foreign.
-  const effective = await fileShare.checkPersistentPermission([read, write])
-  const ownedModes = (effective[0] ? fileShare.OperationMode.READ_MODE : 0) |
-    (effective[1] ? fileShare.OperationMode.WRITE_MODE : 0)
-  try { await activateBackupDirectory(uri) }
-  catch (error) {
-    if (newlyPersistedModes !== 0) await releaseAutomaticBackupDirectory(uri, newlyPersistedModes, [])
+  let acquiredModes = 0
+  try {
+    for (const policy of policyList(uri, newlyPersistedModes)) {
+      await fileShare.persistPermission([policy])
+      acquiredModes |= policy.operationMode
+    }
+    // A fresh picker selection adopts the grant even when it was already persisted. Otherwise
+    // switching away would forget the grant and the next selection would treat it as foreign.
+    const effective = await fileShare.checkPersistentPermission([read, write])
+    const ownedModes = (effective[0] ? fileShare.OperationMode.READ_MODE : 0) |
+      (effective[1] ? fileShare.OperationMode.WRITE_MODE : 0)
+    await activateBackupDirectory(uri)
+    return { uri, ownedModes }
+  } catch (error) {
+    // Never revoke a grant that existed before this selection.
+    if (acquiredModes !== 0) await releaseAutomaticBackupDirectory(uri, acquiredModes, [])
     throw error as Error
   }
-  return { uri, ownedModes }
 }
 
 export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[]): Promise<void> {

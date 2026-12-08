@@ -1228,6 +1228,84 @@ test('automatic encryption configuration rotates one local Asset and distinguish
  await saveAutomaticBackupPassphrase()
  assert.equal(await readAutomaticBackupPassphrase(), undefined)
 })
+test('automatic directory selection releases only newly acquired grants when a later grant fails', async () => {
+ for (const initial of [0, 1]) {
+  let grants = initial
+  const revoked = []
+  const fileShare = { OperationMode: { READ_MODE: 1, WRITE_MODE: 2 },
+   checkPersistentPermission: async policies => policies.map(policy => (grants & policy.operationMode) !== 0),
+   persistPermission: async ([policy]) => {
+    if (policy.operationMode === 2) throw new Error('write grant failed')
+    grants |= policy.operationMode
+   },
+   revokePermission: async ([policy]) => { revoked.push(policy.operationMode); grants &= ~policy.operationMode },
+  }
+  const automatic = evaluate('BackupAutomaticDirectory', name => ({
+   '@kit.CoreFileKit': { fileIo: {}, fileShare, fileUri: {}, picker: {
+    DocumentViewPicker: class { async select() { return ['directory-uri'] } },
+    DocumentSelectMode: { FOLDER: 1 },
+   } },
+   './BackupFileFormat': format,
+   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, info() {} } },
+  })[name])
+  await assert.rejects(automatic.selectAutomaticBackupDirectory({}), /write grant failed/)
+  assert.equal(grants, initial)
+  assert.deepEqual(revoked, initial === 0 ? [1] : [])
+ }
+})
+test('automatic directory selection keeps successful grants and releases new ones if activation fails', async () => {
+ for (const failed of [false, true]) {
+  let grants = 1
+  const revoked = []
+  const fileShare = { OperationMode: { READ_MODE: 1, WRITE_MODE: 2 },
+   checkPersistentPermission: async policies => policies.map(policy => (grants & policy.operationMode) !== 0),
+   persistPermission: async ([policy]) => { grants |= policy.operationMode },
+   revokePermission: async ([policy]) => { revoked.push(policy.operationMode); grants &= ~policy.operationMode },
+   activatePermission: async () => { if (failed) throw new Error('activate failed') },
+  }
+  const automatic = evaluate('BackupAutomaticDirectory', name => ({
+   '@kit.CoreFileKit': { fileIo: { access: async () => { throw new Error('probe failed') } }, fileShare,
+    fileUri: { FileUri: class { constructor(uri) { this.path = uri } } }, picker: {
+     DocumentViewPicker: class { async select() { return ['directory-uri'] } },
+     DocumentSelectMode: { FOLDER: 1 },
+    } },
+   './BackupFileFormat': format,
+   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, info() {} } },
+  })[name])
+  if (failed) {
+   await assert.rejects(automatic.selectAutomaticBackupDirectory({}), /backup_directory_permission_revoked/)
+   assert.equal(grants, 1)
+   assert.deepEqual(revoked, [2])
+  } else {
+   assert.deepEqual(await automatic.selectAutomaticBackupDirectory({}), { uri: 'directory-uri', ownedModes: 3 })
+   assert.equal(grants, 3)
+   assert.deepEqual(revoked, [])
+  }
+ }
+})
+test('automatic directory selection releases new grants when permission readback fails', async () => {
+ let grants = 0, checks = 0
+ const revoked = []
+ const fileShare = { OperationMode: { READ_MODE: 1, WRITE_MODE: 2 },
+  checkPersistentPermission: async policies => {
+   if (++checks === 2) throw new Error('readback failed')
+   return policies.map(policy => (grants & policy.operationMode) !== 0)
+  },
+  persistPermission: async ([policy]) => { grants |= policy.operationMode },
+  revokePermission: async ([policy]) => { revoked.push(policy.operationMode); grants &= ~policy.operationMode },
+ }
+ const automatic = evaluate('BackupAutomaticDirectory', name => ({
+  '@kit.CoreFileKit': { fileIo: {}, fileShare, fileUri: {}, picker: {
+   DocumentViewPicker: class { async select() { return ['directory-uri'] } },
+   DocumentSelectMode: { FOLDER: 1 },
+  } },
+  './BackupFileFormat': format,
+  '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, info() {} } },
+ })[name])
+ await assert.rejects(automatic.selectAutomaticBackupDirectory({}), /readback failed/)
+ assert.equal(grants, 0)
+ assert.deepEqual(revoked, [1, 2])
+})
 test('automatic directory retains one mixed-format history and leaves other files alone', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-backup-external-'))
  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
