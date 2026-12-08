@@ -12,7 +12,8 @@ interface OfflineDownloadSourceWork {
   readyForNextChapter: boolean
 }
 
-/** Admit distinct sources in queue order. Each source takes its earliest eligible chapter. */
+/** Admit distinct sources in queue order. Each source takes its earliest eligible chapter.
+ * @throws 队列读取或章节执行失败时向调用者传播；清理流程等待活动任务。 */
 export async function runOrderedDownloadQueueBatch(queue: OfflineDownloadQueueStore,
   execute: (entry: OfflineDownloadQueueEntry, pagesStarted: () => void) => Promise<void>,
   options: OfflineDownloadQueueRunOptions): Promise<void> {

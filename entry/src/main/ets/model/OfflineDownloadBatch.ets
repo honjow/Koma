@@ -69,7 +69,8 @@ function queuedSourceKey(library: LibraryStore, entry: OfflineDownloadQueueEntry
     comic?.sourceRuntimeId ?? comic?.remoteServerId ?? entry.sourceId)
 }
 
-/** Page actions and automatic updates use the same live queue and chapter ownership checks. */
+/** Page actions and automatic updates use the same live queue and chapter ownership checks.
+ * @throws 队列调度失败时向自动下载流程传播。 */
 async function executeBatch(request: OfflineDownloadBatchRequest, queue: OfflineDownloadQueueStore,
   storageBase: string, runtimeKey: string): Promise<OfflineDownloadQueueEntry[]> {
   const service = new OfflineDownloadService(new OfflineDownloadStore(storageBase, runtimeKey), queue, request.context)

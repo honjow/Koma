@@ -224,6 +224,7 @@ export class AppearancePreferencesStore {
     }
   }
 
+  /** @throws 外观偏好存储打开失败时向读取或保存流程传播。 */
   private async preferences(): Promise<preferences.Preferences> {
     return preferences.getPreferences(this.context, APPEARANCE_PREFERENCES_STORE_NAME)
   }
