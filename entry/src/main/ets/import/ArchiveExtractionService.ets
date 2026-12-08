@@ -403,6 +403,7 @@ export class ArchiveExtractionService {
   }
 }
 
+/** @throws 压缩包提取失败时向导入调用方传播。 */
 export function extractArchive(request: ArchiveExtractionRequest): Promise<ArchiveExtractionResult> {
   return new ArchiveExtractionService().extractArchive(request)
 }

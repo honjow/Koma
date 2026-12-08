@@ -128,7 +128,8 @@ export async function readFolderEpubCover(sourceUri: string): Promise<EpubCover 
   }
 }
 
-/** Repair one standalone EPUB using its retained assets. */
+/** Repair one standalone EPUB using its retained assets.
+ * @throws 保留资源读取或封面查找失败时向详情页修复流程传播。 */
 export async function repairLocalEpubCover(comic: Comic): Promise<string | undefined> {
   const storedCover = comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri
   const firstPage = comic.chapters[0]?.pages[0]?.uri

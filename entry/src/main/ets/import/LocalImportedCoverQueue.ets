@@ -63,6 +63,7 @@ export class LocalImportedCoverQueue {
     }
   }
 
+  /** @throws 封面生成或保存失败时向队列传播，由队列记录失败并继续处理其他作品。 */
   private async updateOne(id: string, library: LibraryStore, persistence: LibraryStorePersistenceService,
     filesDir: string, cacheDir: string): Promise<ImportedCoverUpdate> {
     const comic = library.getComic(id)

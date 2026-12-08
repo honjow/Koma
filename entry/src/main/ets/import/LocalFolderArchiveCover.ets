@@ -140,7 +140,8 @@ export function localFolderArchiveCoverChapter(comic: Comic): Chapter | undefine
 }
 
 /** Opening one existing work can repair its missing automatic cover without
- * rescanning the folder or changing its chosen cover and reading records. */
+ * rescanning the folder or changing its chosen cover and reading records.
+ * @throws 封面提取或保存失败时向详情页修复流程传播。 */
 export async function repairLocalFolderArchiveCover(comic: Comic, chapter: Chapter,
   filesDir: string, cacheDir: string): Promise<string | undefined> {
   const storedCover = comic.customCoverUri ? comic.sourceCoverUri : comic.coverUri

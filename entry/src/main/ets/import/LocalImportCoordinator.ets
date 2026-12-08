@@ -373,6 +373,7 @@ export class LocalImportCoordinator {
     this.debugSink(event)
   }
 
+  /** @throws 导入目录创建或源文件复制失败时向导入流程传播。 */
   async preparePickedArchive(request: LocalArchiveImportRequest): Promise<LocalArchiveImportSelection> {
     assertSupportedPickedArchive(request.sourceUri)
     const storageBase = isComicZip(request.sourceUri) ? request.context.filesDir :
