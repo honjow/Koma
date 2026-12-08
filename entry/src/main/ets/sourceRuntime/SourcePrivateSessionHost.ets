@@ -470,7 +470,8 @@ export class SourcePrivateSessionHost {
     return SourcePrivateSessionHost.webTokenRevision(sourceId, storageIdentity)
   }
 
-  /** Only the native login presenter can publish a verified token. Guest RPCs have no write path. */
+  /** Only the native login presenter can publish a verified token. Guest RPCs have no write path.
+   * @throws 令牌状态或提交发生异常时向授权流程传播。 */
   static async installWebToken(sourceId: string, storageIdentity: string, token: SourceWebTokenValue,
     current: () => boolean): Promise<boolean> {
     const state = await SourcePrivateSessionHost.webTokenState(sourceId, storageIdentity)
