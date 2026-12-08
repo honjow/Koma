@@ -1584,7 +1584,11 @@ export class BrowseViewModel {
   private async sampleSourceBrowsePage(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean,
     guardId: string, limit: number): Promise<SourceManga[] | undefined> {
     const listings = await this.loadSourceListings(source, true, current, guardId)
-    const schema = await this.loadSourceFilters(source, true, current, guardId)
+    // Keep validating declared filters as the ordinary browse route does.
+    // Legacy sources without that capability get a speculative lookup only
+    // when a listing will actually use the returned filters.
+    const declaredSchema = source.capabilities.includes('filters') ?
+      await this.loadSourceFilters(source, true, current, guardId) : undefined
     const remembered = appSourceBrowseDestinationPreferences.load(source.sourceId)
     let listing = listings.find((item: SourceListingDescriptor): boolean => item.id === remembered)
     if (listing === undefined && this.sourceSupportsOperation(source, 'home')) {
@@ -1603,10 +1607,11 @@ export class BrowseViewModel {
     }
     listing = listing ?? this.defaultListingForBrowse(listings)
     if (listing === undefined) return undefined
-    const filters: SourceMangaListFilters = schema.useSearchForFilters === true ? {} : this.mergeSavedSourceFilterValues(
+    const useFilters = listing.supportsFilters !== false
+    const schema = declaredSchema ?? (useFilters ? await this.loadSourceFilters(source, true, current, guardId) : undefined)
+    const filters: SourceMangaListFilters = schema === undefined || schema.useSearchForFilters === true ? {} : this.mergeSavedSourceFilterValues(
       source.sourceId, 'browse', this.defaultSourceFilterValues(schema.filters, ''), schema.filters)
-    const result = await this.loadMangaListing(source, listing.id, 1, '', filters, schema.filters, current, guardId,
-      listing.supportsFilters !== false)
+    const result = await this.loadMangaListing(source, listing.id, 1, '', filters, schema?.filters ?? [], current, guardId, useFilters)
     return this.collectBrowseSamples([result.manga], limit)
   }
 

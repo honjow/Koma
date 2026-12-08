@@ -2173,6 +2173,17 @@ test('a captured page turn updates one verified leaf and a peer edit restores fu
   assert.equal(previous.pending.length, 1)
   let snapshots = 0
   a.snapshotExtras.set('reading', { get skipped() { snapshots++; return 0 } })
+  await a.engine.syncNow(true)
+  assert.equal(snapshots, 0)
+  assert.deepEqual(a.engine.active().groups.find(row => row.id === 'reading').pending, previous.pending)
+
+  f.responseStatus(method => method === 'PROPFIND' ? 503 : undefined)
+  await assert.rejects(a.engine.syncNow(), /sync_server_http_503/)
+  f.responseStatus(() => undefined)
+  await a.engine.syncNow(true)
+  assert.ok(snapshots > 0)
+  assert.deepEqual(a.engine.active().groups.find(row => row.id === 'reading').pending, previous.pending)
+  snapshots = 0
   const provider = new f.SharedWebDav(f.draft, [], undefined, A)
   const before = await provider.readSharedHead(noop)
   const traceStart = f.trace.length
@@ -2307,6 +2318,46 @@ test('reconciliation splits a repeatedly written reading leaf and the next page 
   assert.equal(b.values.get('reading').size, reading.size)
   assert.equal(b.values.get('reading').get(position), page(8))
   assert.equal(b.values.get('reading').get(untouched), page(7))
+})
+
+test('idle probes skip local snapshots after publishing an exact shared receipt', async () => {
+  const f = transportFixture('https://local-fixture.invalid/applied-receipt')
+  const { replica } = engineFixture(f.SharedWebDav)
+  const source = 'org.example.source'
+  const key = data.syncKey(['position', source, 'work', 'chapter'])
+  const otherKey = data.syncKey(['position', source, 'other-work', 'chapter'])
+  const value = JSON.stringify({ page: 2, total: 8, date: 2000 })
+  const a = replica(A, [['reading', new Map([[key, value]])]])
+  const b = replica(B)
+  for (const device of [a, b]) {
+    device.engine.setSelection(['reading'])
+    await device.engine.saveConfiguration(f.draft)
+    device.engine.setEnabled(true)
+  }
+  await a.engine.syncNow()
+  let snapshots = 0
+  a.snapshotExtras.set('reading', { get skipped() { snapshots++; return 0 } })
+  await a.engine.syncNow(true)
+  assert.equal(snapshots, 0)
+  await a.engine.syncNow()
+  assert.ok(snapshots > 0)
+  snapshots = 0
+  await b.engine.syncNow()
+  b.values.get('reading').set(otherKey, value)
+  b.engine.recordEdits('reading', [{ key: otherKey, kind: 'set', value }])
+  await b.engine.syncNow()
+  await a.engine.syncNow(true)
+  assert.ok(snapshots > 0)
+  assert.equal(a.values.get('reading').get(otherKey), value)
+
+  snapshots = 0
+  const newPosition = JSON.stringify({ page: 3, total: 8, date: 3000 })
+  a.values.get('reading').set(otherKey, newPosition)
+  a.engine.recordEdits('reading', [{ key: otherKey, kind: 'set', value: newPosition }])
+  await a.engine.syncNow(true)
+  assert.ok(snapshots > 0)
+  await b.engine.syncNow()
+  assert.equal(b.values.get('reading').get(otherKey), newPosition)
 })
 
 test('automatic shared sync repairs missing and damaged objects from exact cached bytes', async () => {

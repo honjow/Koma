@@ -602,11 +602,15 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户在 201 持续阅读时感到发热，切页、滚动和刷新时也曾感觉变烫。按用户指定改用 199 做温度与资源对照。",
-      "updatedAt": "2026-12-08T02:24:20+08:00",
-      "status": "199 已验证图片插件连续阅读复用 WASM 模块，WebDAV 高频阅读分片已验。长读发热仍开放",
-      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。",
-      "remaining": "199 同包同章实测，自动完整对账拆分一次后，普通翻页上传和校验读回的分片开支减少约 87%。首次拆分需要额外写入并校验子分片，完整对账仍可能全量编码本机状态。此前双同步正常阅读后壳超过 45°C。当前已有短时资源对照，长读温升及冷机条件下单独长时间切页、滚动和刷新仍待核对。",
+      "updatedAt": "2026-12-09T00:23:51+08:00",
+      "status": "199 已去掉书架和历史切换时对已暂缓阅读冲突的重复同步计算。201 再次报告使用中容易发热",
+      "result": "199 未充电时从《海怪獄卒》第 16 话第 1 页读至第 13 页。高频 WebDAV 同步直接使用已落盘的页位和最近阅读变更，完整阅读快照从 21 次降至 2 次，应用平均 CPU 从 0.942 降至 0.255 个逻辑核。12 次翻页进入分片增量，11 次在追踪窗口内保存了回执。旧章节冲突继续保留，远端变动和手动同步沿用完整合并。201 的本机状态增量和水印 v6 对照保留在时间线。 199 在原同步配置下用相同手势冷开书架、往返历史和打开阅读统计。四次探测看见同一远端版本，却因 57 条已暂缓的阅读冲突每次编码 6,804 条本地阅读记录。保留这些冲突，全量计算 4 次降为 0。原包有耗时日志的四轮为 2.905–3.585 秒，修复包有耗时日志的三轮为 0.250–0.287 秒。显式同步、新编辑、远端更新或失败后重新走对账。旧书源健康抽查只在确实使用筛选的列表试探未声明的筛选能力。",
+      "remaining": "短测中 199 修复包前面板传感器从 34.764°C 升至 37.678°C。两个包起始温度不同，不能据此认定整体发热已解决。201 上次原包前面板一度达到约 42.2°C。本次用户正在使用 201，未操作该机，未测到此次实时温度。此前双同步长读后壳曾超过 45°C。201 当前正常使用的各项负载和新版长读温升仍待具名核对。",
       "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-base-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-fixed-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/held-reading-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/settled-conflicts-199/receipt-result.json",
         ".hvigor/outputs/koma-448-delta/hot-shard-results.json",
         ".hvigor/outputs/koma-448-delta/199-hot-shard-device.log",
         ".hvigor/outputs/koma-448-delta/page-delta-results.json",
@@ -17034,6 +17038,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-448-unchanged-reading-conflicts-20261209",
+      "at": "2026-12-09T00:23:51+08:00",
+      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
+      "kind": "verification",
+      "title": "199 自动探测保留 57 条暂缓冲突，消除重复全库快照",
+      "detail": "原包四次仅 WebDAV 目录请求仍各编码 6,804 条阅读记录和 1,031,221 字符。诊断包确认四次远端版本完全相同，待发始终 57 条。修复包追踪四次只检查远端，保持 57 条冲突，全量编码、合并和落盘回执均未再出现。原包单次 2.905–3.585 秒，修复包有网络日志的三次 0.250–0.287 秒。前面板原包 32.265→35.968°C，修复包 34.764→37.678°C。未据起温不同的短测推断 201 的温升改善。最终包增加失败后重新对账，199 再次确认四轮保留相同冲突且零次全量快照。",
+      "evidence": [
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-base-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/receipt-fixed-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/held-reading-199/receipt-result.json",
+        ".hvigor/outputs/library-history-heat-20261208/device199__ACO-AL00/unfolded/portrait-1320x2232/shelf-history-stats/settled-conflicts-199/receipt-result.json"
+      ]
+    },
     {
       "id": "source-smoke-result-close-failure-20261208",
       "at": "2026-12-08T23:53:24+08:00",

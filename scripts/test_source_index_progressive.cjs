@@ -161,6 +161,50 @@ test('source health samples across home sections and skips title-level unavailab
   assert.deepEqual(detailCalls, ['blocked'])
 })
 
+test('source health fetches legacy filter metadata only when the sampled listing uses it', async () => {
+  const sample = { id: 'sample' }
+  let remembered = ''
+  const browse = subject('viewmodel/BrowseViewModel.ets', 'BrowseViewModel',
+    ['sampleSourceBrowsePage', 'collectBrowseSamples'], {
+      appSourceBrowseDestinationPreferences: { load: () => remembered },
+    })
+  const fixed = { id: 'fixed', supportsFilters: false }
+  const filtered = { id: 'filtered', supportsFilters: true }
+  browse.loadSourceListings = async () => [fixed, filtered]
+  browse.sourceSupportsOperation = () => true
+  browse.loadSourceHomeSections = async () => [{ manga: [sample] }]
+  let schemaCalls = 0
+  const field = { id: 'genre' }
+  const preferences = { genre: 'saved' }
+  browse.loadSourceFilters = async () => { schemaCalls++; return { filters: [field] } }
+  browse.defaultSourceFilterValues = () => ({})
+  browse.mergeSavedSourceFilterValues = () => preferences
+  const callSamples = capabilities => browse.sampleSourceBrowsePage({ sourceId: 'sample-source', capabilities },
+    () => true, 'guard', 5)
+  browse.loadMangaListing = async (_source, id, _page, _cursor, values, fields, _current, _guard, useFilters) => {
+    assert.equal(id, remembered)
+    assert.equal(useFilters, id === filtered.id)
+    if (useFilters) {
+      assert.equal(values, preferences)
+      assert.equal(fields[0], field)
+    } else {
+      assert.equal(fields.length, 0)
+      assert.equal(Object.keys(values).length, 0)
+    }
+    return { manga: [sample] }
+  }
+  assert.equal((await callSamples([]))[0], sample)
+  remembered = fixed.id
+  assert.equal((await callSamples([]))[0], sample)
+  assert.equal(schemaCalls, 0)
+  remembered = filtered.id
+  assert.equal((await callSamples([]))[0], sample)
+  assert.equal(schemaCalls, 1)
+  remembered = ''
+  browse.loadSourceFilters = async () => { throw new Error('declared schema failure') }
+  await assert.rejects(callSamples(['filters']), /declared schema failure/)
+})
+
 test('source health keeps saved list results in the queue and starts only due automatic probes', async () => {
   const ids = Array.from({ length: 8 }, (_, index) => `source-${index}`)
   const entries = new Map(ids.map(sourceId => [sourceId, { sourceId, enabled: true }]))
@@ -208,6 +252,8 @@ test('source health keeps saved list results in the queue and starts only due au
   }
   holdProbes()
   batch.toggle(ids)
+  await new Promise(setImmediate)
+  assert.deepEqual(probes, ids.slice(0, 5))
   assert.deepEqual(cached.listStatus(), lastResult)
   assert.equal(unknown.listStatus().text, 'source_health_queued')
   batch.toggle(ids)
@@ -216,10 +262,13 @@ test('source health keeps saved list results in the queue and starts only due au
   assert.deepEqual(cached.listStatus(), lastResult)
   assert.equal(unknown.listStatus(), undefined)
 
+  probes.length = 0
   holdProbes()
   batch.startAutomatic(ids, hour, () => true)
   await new Promise(setImmediate)
-  assert.deepEqual(probes, ids.slice(0, 5))
+  // The due checks still finish in the same order, with at most one
+  // automatic probe active to leave the other slots available to readers.
+  assert.deepEqual(probes, ids.slice(0, 1))
   assert.equal(checks[0].listStatus().text, 'source_health_row_checking')
   assert.deepEqual(cached.listStatus(), lastResult)
   assert.equal(unknown.listStatus(), undefined)

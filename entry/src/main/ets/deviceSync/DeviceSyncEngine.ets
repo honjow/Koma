@@ -900,7 +900,10 @@ export class DeviceSyncEngine {
   private async runActive(probeOnly: boolean, pageDelta?: SyncPageDelta): Promise<void> {
     const metrics = new DeviceSyncMetrics(syncMetricUptime())
     this.roundMetrics = metrics
-    try { await this.runActiveCore(probeOnly, pageDelta) } finally {
+    try { await this.runActiveCore(probeOnly, pageDelta) } catch (error) {
+      this.appliedRemoteTag = ''
+      throw error as Error
+    } finally {
       this.roundMetrics = undefined
       try {
         const report: SyncRoundLog = { mode: this.lastRoundWasPageDelta ? 'page-delta' : probeOnly ? 'probe' : 'full',
@@ -910,11 +913,19 @@ export class DeviceSyncEngine {
     }
   }
 
+  private remoteTag(configured: SyncSavedConfiguration | SyncSavedConnection, remote: SyncRemoteManifest,
+    counter: number): string {
+    return JSON.stringify([this.generation, configured.endpointIdentity, configured.selected, remote.etag, remote.hash, counter])
+  }
+
   private async runActiveCore(probeOnly: boolean, pageDelta?: SyncPageDelta): Promise<void> {
     this.lastRoundReadingPending = undefined
     this.lastRoundWasPageDelta = false
     this.requireEnabled()
-    if (this.storage.load().intent !== undefined) this.reconciledSharedHash = ''
+    if (this.storage.load().intent !== undefined) {
+      this.reconciledSharedHash = ''
+      this.appliedRemoteTag = ''
+    }
     await this.recoverIntent()
     const configured = this.configuration()
     if (configured === undefined || configured.selected.length === 0) throw new Error('sync_select_contents')
@@ -947,13 +958,32 @@ export class DeviceSyncEngine {
           this.readingShardWrites.clear()
         }
         const reconciledHead = remote.hash === this.reconciledSharedHash && this.reconciledGeneration === this.generation
-        const appliedTag = JSON.stringify([configured.endpointIdentity, configured.selected, remote.etag, remote.hash])
-        if (probeOnly && active !== undefined && !remote.warning && appliedTag === this.appliedRemoteTag &&
-          !active.groups.some((group: SyncGroupState): boolean => configured.selected.includes(group.id) && group.pending.length > 0)) {
-          if (remote.manifest !== undefined) this.retireLegacy(draft, remote.manifest, guard)
-          if (remote.sharedHeads !== undefined) provider.scheduleSharedCollection(guard)
-          this.scheduleSharedRepair(provider, remote, configured.selected, guard)
-          return
+        const appliedTag = this.remoteTag(configured, remote, this.storage.load().counter)
+        if (probeOnly && active !== undefined && !remote.warning) {
+          const matches = appliedTag === this.appliedRemoteTag
+          let pending = 0
+          let heldReading = 0
+          for (const group of active.groups) {
+            if (!configured.selected.includes(group.id)) continue
+            pending += group.pending.length
+            if (matches && remote.sharedHeads !== undefined && group.id === 'reading' && group.pending.length > 0) {
+              // The successful plan held these reading conflicts. Repeating
+              // the same merge cannot resolve them until an input changes.
+              const held = new Set<string>(group.deferred ?? [])
+              heldReading += group.pending.filter((edit: SyncPendingEdit): boolean => held.has(edit.key)).length
+            }
+          }
+          if (matches && pending === heldReading) {
+            if (remote.manifest !== undefined) this.retireLegacy(draft, remote.manifest, guard)
+            if (remote.sharedHeads !== undefined) provider.scheduleSharedCollection(guard)
+            this.scheduleSharedRepair(provider, remote, configured.selected, guard)
+            hiTraceMeter.traceByValue('KomaDeviceSyncUnchangedProbe', 1)
+            if (heldReading > 0) hiTraceMeter.traceByValue('KomaDeviceSyncProbeHeldReadingEdits', heldReading)
+            return
+          }
+          hiTraceMeter.traceByValue('KomaDeviceSyncProbePendingEdits', pending)
+          hiTraceMeter.traceByValue('KomaDeviceSyncProbeHeldReadingEdits', heldReading)
+          hiTraceMeter.traceByValue('KomaDeviceSyncProbeReceiptMatched', matches ? 1 : 0)
         }
         this.checkHighWater(this.active(), remote)
         if (attempt === 0 && pageDelta !== undefined) {
@@ -1027,8 +1057,9 @@ export class DeviceSyncEngine {
         if (groups.length === 0 && groupError !== undefined) throw groupError
         try {
           const publishStarted = syncMetricUptime()
-          await this.execute(provider, this.active() ?? connection, configured.credential, configured.selected, remote,
+          const receipt = await this.execute(provider, this.active() ?? connection, configured.credential, configured.selected, remote,
             proposal, guard, false, configured.endpointIdentity, [], active === undefined)
+          guard()
           if (hot !== undefined && rejected.size === 0) {
             const prefix = hot.bucket + (hot.bucket.split('-').length === 2 ? '-' : '')
             const split = proposal.objects.filter((object: SyncObject): boolean => object.dataset === writeDatasetId('reading') &&
@@ -1044,8 +1075,13 @@ export class DeviceSyncEngine {
           if (remote.warning) throw new Error(remote.warning)
           if (groupError !== undefined) throw new SyncGroupError(groupError.group, 'sync_partial:' + groupError.message)
           const changed = appliedTag !== this.appliedRemoteTag
-          this.appliedRemoteTag = proposal.publish || groups.some((group: PreparedGroup): boolean =>
-            group.coverUnavailable === true) ? '' : appliedTag
+          // The shared write verified its exact head and committed the owner
+          // receipt. A later probe still reads the remote head before reusing
+          // it. Concurrent heads and changes to the local owner need a full round.
+          const coverUnavailable = groups.some((group: PreparedGroup): boolean => group.coverUnavailable === true)
+          if (coverUnavailable) hiTraceMeter.traceByValue('KomaDeviceSyncProbeCoverUnavailable', 1)
+          this.appliedRemoteTag = coverUnavailable ||
+            (proposal.publish && receipt.sharedHeads === undefined) ? '' : this.remoteTag(configured, receipt, proposal.counter)
           if (remote.sharedHeads !== undefined && groups.every((group: PreparedGroup): boolean =>
             group.coverUnavailable !== true && group.degraded !== true)) {
             const reconciled = this.active()
