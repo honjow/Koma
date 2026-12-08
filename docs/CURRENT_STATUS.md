@@ -11396,7 +11396,7 @@
       ],
       "kind": "done",
       "status": "具名普通安装更新及返回已验，正式CI成功",
-      "result": "197本地导入及公开更新普通路径已核，返回浏览列表保留并显示最新版本；正式提交和精确CI成功。",
+      "result": "安装、恢复和注册表重载读取包文件现补足短读，提前结束报错；主机故障注入通过，未做真机安装复测，也不代表性能验收。 197本地导入及公开更新普通路径已核，返回浏览列表保留并显示最新版本；正式提交和精确CI成功。",
       "evidencePoints": [
         "直接产物索引：https://github.com/honjow/Koma/releases/tag/v0.1.3-pre；230/audit/frequency-comparison-224-230.json；build.log；diagnostics-redaction-reuse-review/txt-suffix-unadopted-candidate.patch；300/audit/callback6739-scheduler-frequency.json；koma-log-export-20261026-003924.log；307/audit/aligned-existing-cpu.json；audit/aligned-existing-cpu.json；/tmp/koma-computed-fresh-result-before.txt；test_source_index_progressive.cjs；receipt.json；Koma-source-current-result-fixed-signed.hap；manhuagui-network-phase-review/source-head-current.json；manager-after-real-update.png；browse-name-projection197-session-513/result.json；offline-window-review.json；mh160-web-entry-chain-review/browse-name-projection-ci-detail.json；scripts/test_source_install_worker.cjs；temporary-browse-row-count.patch；pre2-browse-source.png；restored-library.png；pre2-batch-update-before.log；pre2-batch-update-after.log；candidate2-manager-details.png；pre2-candidate2-ci-detail.json；index.json；pre2-current-source-index.json；pre2-current-source-update-comparison.json；manager-cache-url-before.log；manager-cache-reader-relevant-final-tests.log；manager-cache-url-final-build.log；registry-update-review.json"
       ],
@@ -17024,6 +17024,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "source-package-short-read-20261208",
+      "at": "2026-12-08T23:27:28+08:00",
+      "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
+      "kind": "fix",
+      "title": "书源包读取补足短读",
+      "detail": "安装、恢复和注册表重载的三个文件读取助手原先会将短读前缀当作完整内容。现从同一文件句柄读取至完整，提前结束报错。主机故障注入通过；完整安装脚本另有 19 项失败，修复前基线相同；未做真机重放或性能验收。",
+      "evidence": "scripts/test_source_install_worker.cjs"
+    },
     {
       "id": "source-body-short-read-20261208",
       "at": "2026-12-08T23:24:08+08:00",

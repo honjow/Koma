@@ -32,6 +32,40 @@ function evaluate(file, requireModule, globals = {}) {
 const registryFile = 'sourceRuntime/SourceRuntimeAppRegistry.ets'
 const response = { ok: true, operation: 'source_info', data: { capabilities: { search: true, pages: true } } }
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b }); return {promise,resolve,reject} }
+test('source package readers finish partial reads and reject a premature end', t => {
+  const os = require('node:os')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-source-short-read-'))
+  const filePath = path.join(directory, 'source.wasm')
+  const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
+  fs.writeFileSync(filePath, bytes)
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  for (const source of [registryFile, 'sourceRuntime/SourceRuntimeRegistry.ets', 'sourceRuntime/SourcePackageImporter.ets']) {
+    let calls = 0
+    let closed = 0
+    let truncate = false
+    let statSource
+    const io = {
+      OpenMode: { READ_ONLY: 0 },
+      openSync: file => ({ fd: fs.openSync(file, 'r') }),
+      statSync: source => { statSource = source; return typeof source === 'number' ? fs.fstatSync(source) : fs.statSync(source) },
+      readSync: (fd, target) => {
+        calls++
+        if (truncate && calls > 1) return 0
+        return fs.readSync(fd, Buffer.from(target), 0, Math.min(2, target.byteLength), null)
+      },
+    }
+    const { readBytesSync } = functions(source, ['readBytesSync'], {
+      fs: io, closeFileQuietly: file => { if (file) { closed++; fs.closeSync(file.fd) } },
+    })
+    assert.deepEqual(Buffer.from(readBytesSync(filePath)), bytes, source)
+    assert.equal(calls, 3, source)
+    assert.equal(typeof statSource, 'number', source)
+    calls = 0
+    truncate = true
+    assert.throws(() => readBytesSync(filePath), /source_file_read_incomplete/, source)
+    assert.equal(closed, 2, source)
+  }
+})
 test('a late invalid backup source discards earlier staged packages before the registry can change', async () => {
   const written = new Map()
   const directories = new Set()

@@ -265,11 +265,22 @@ function closeFileQuietly(file: fs.File | undefined): void {
 function readBytesSync(path: string): Uint8Array {
   let file: fs.File | undefined = undefined
   try {
-    const stat = fs.statSync(path)
-    const buffer = new ArrayBuffer(stat.size)
     file = fs.openSync(path, fs.OpenMode.READ_ONLY)
-    const readBytes = fs.readSync(file.fd, buffer)
-    return new Uint8Array(buffer, 0, readBytes)
+    const stat = fs.statSync(file.fd)
+    const buffer = new ArrayBuffer(stat.size)
+    let read = fs.readSync(file.fd, buffer)
+    // A short read is not a complete source package or icon.
+    if (read < 0 || read > stat.size || (read === 0 && stat.size > 0)) {
+      throw new Error('source_file_read_incomplete')
+    }
+    while (read < stat.size) {
+      const chunk = new ArrayBuffer(Math.min(128 * 1024, stat.size - read))
+      const count = fs.readSync(file.fd, chunk)
+      if (count <= 0 || count > chunk.byteLength) throw new Error('source_file_read_incomplete')
+      new Uint8Array(buffer, read, count).set(new Uint8Array(chunk, 0, count))
+      read += count
+    }
+    return new Uint8Array(buffer)
   } finally {
     closeFileQuietly(file)
   }
