@@ -1,27 +1,138 @@
 import { batteryInfo, commonEventManager } from '@kit.BasicServicesKit'
-import { display } from '@kit.ArkUI'
+import { display, RectShape } from '@kit.ArkUI'
 import { i18n } from '@kit.LocalizationKit'
-import { ReaderStatusText, READER_STATUS_INK, READER_STATUS_OUTLINE } from '@reader-kit/ui'
+import { ReaderStatusText, READER_PERSISTENT_STATUS_BOTTOM_MARGIN_VP, READER_STATUS_INK,
+  READER_STATUS_OUTLINE } from '@reader-kit/ui'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { bottomRightCornerClearance, screenCornerRadii } from '../utils/ScreenCorners'
 
-// Match the page number and the corner labels at the Koma reader entry.
+// The centered status and corner labels share the same text size and center line.
 export const KOMA_READER_STATUS_FONT_SIZE = 12
+export const KOMA_READER_STATUS_HEIGHT_VP = 16
 const CORNER_INSET_VP: number = 8
-const INDICATOR_HEIGHT_VP: number = 16
 const INDICATOR_GAP_VP: number = 6
-const BATTERY_LABEL_GAP_VP: number = 3
 const MINUTE_MS: number = 60_000
-const BATTERY_ICON_WIDTH_VP = 15
-const BATTERY_ICON_HEIGHT_VP = 10
-const BATTERY_ICON_VIEWPORT_WIDTH = '12px'
-const BATTERY_ICON_VIEWPORT_HEIGHT = '8px'
-const BATTERY_OUTLINE_WIDTH = '0.6px'
-// The case, the cutout through the case, the fill and the positive terminal.
-const BATTERY_ICON_PATH = 'M2 1.1 H9.1 Q10.3 1.1 10.3 2.3 V5.7 Q10.3 6.9 9.1 6.9 H2 ' +
-  'Q0.8 6.9 0.8 5.7 V2.3 Q0.8 1.1 2 1.1 Z ' +
-  'M2 2 Q1.7 2 1.7 2.3 V5.7 Q1.7 6 2 6 H9.1 Q9.4 6 9.4 5.7 V2.3 Q9.4 2 9.1 2 Z ' +
-  'M2.6 2.8 H8.5 V5.2 H2.6 Z M11.1 2.8 H11.5 V5.2 H11.1 Z'
+// Keep the visible glyph at the clock's ink height.
+const BATTERY_ICON_SIZE_VP = 17.5
+const BATTERY_ICON_CENTER_OFFSET_VP = -1
+const BATTERY_SHADOW_BLUR_PX = 3
+const BATTERY_SHADOW_PADDING_VP = 4
+const BATTERY_SHADOW_WIDTH_VP = BATTERY_ICON_SIZE_VP + 2 * BATTERY_SHADOW_PADDING_VP
+const BATTERY_SHADOW_HEIGHT_VP = KOMA_READER_STATUS_HEIGHT_VP + 2 * BATTERY_SHADOW_PADDING_VP
+const BATTERY_NUMBER_FONT_SIZE = '6vp'
+const BATTERY_FULL_NUMBER_FONT_SIZE = '5.25vp'
+const BATTERY_NUMBER_WIDTH_VP = 12
+const BATTERY_NUMBER_HEIGHT_VP = 8
+const BATTERY_FILLED_NUMBER_INK = '#D9000000'
+// The system symbol's glyph box includes the terminal and has extra padding above the visible body.
+const BATTERY_BODY_CENTER_X_VP = -1.375
+const BATTERY_BODY_CENTER_Y_VP = 0.7
+const BATTERY_BODY_WIDTH_VP = BATTERY_ICON_SIZE_VP + 2 * BATTERY_BODY_CENTER_X_VP
+// The progress edge travels between the inner edges of the shell, excluding the terminal.
+const BATTERY_FILL_START_VP = 1.5
+const BATTERY_FILL_END_VP = BATTERY_BODY_WIDTH_VP - 1.25
+const BATTERY_INK_OPACITY = Number.parseInt(READER_STATUS_INK.slice(1, 3), 16) / 255
+const EMPTY_BATTERY_ICON = $r('sys.symbol.battery')
+const SOLID_BATTERY_ICON = $r('sys.symbol.battery_fill')
+
+// Descending thresholds keep the icon at or below the exact displayed percent.
+const BATTERY_FILL_LEVELS = [100, 95, 90, 80, 75, 70, 60, 50, 40, 30, 20, 15, 10, 5]
+
+@ComponentV2
+struct BatteryNumber {
+  @Require @Param charge: number
+  @Param overFill: boolean = false
+  @Param accessible: boolean = true
+  private readonly context = new CanvasRenderingContext2D(new RenderingContextSettings(true))
+
+  @Monitor('charge', 'overFill')
+  private draw(): void {
+    const context = this.context
+    if (context.width === 0 || context.height === 0) return
+    const value = `${this.charge}`
+    const size = this.charge === 100 ? BATTERY_FULL_NUMBER_FONT_SIZE : BATTERY_NUMBER_FONT_SIZE
+    context.clearRect(0, 0, context.width, context.height)
+    context.font = `500 ${size} sans-serif`
+    context.textAlign = 'left'
+    context.textBaseline = 'alphabetic'
+    const ink = context.measureText(value)
+    // Align the actual glyphs, since the typographic box includes unused space.
+    const left = (context.width + ink.actualBoundingBoxLeft - ink.actualBoundingBoxRight) / 2
+    const baseline = (context.height + ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
+    const color = this.overFill ? BATTERY_FILLED_NUMBER_INK : READER_STATUS_INK
+    context.fillStyle = '#' + color.slice(3)
+    context.globalAlpha = Number.parseInt(color.slice(1, 3), 16) / 255
+    context.fillText(value, left, baseline)
+  }
+
+  build() {
+    Canvas(this.context)
+      .width(BATTERY_NUMBER_WIDTH_VP)
+      .height(BATTERY_NUMBER_HEIGHT_VP)
+      .onReady(() => this.draw())
+      .translate({ x: BATTERY_BODY_CENTER_X_VP, y: BATTERY_BODY_CENTER_Y_VP })
+      .accessibilityText(`${this.charge}%`)
+      .accessibilityLevel(this.accessible ? 'yes' : 'no')
+      .id(this.accessible ? 'koma-reader-battery-text' : '')
+  }
+}
+
+@ComponentV2
+struct ReaderBatteryIndicator {
+  @Require @Param charge: number
+
+  @Computed private get fillLevel(): number {
+    return BATTERY_FILL_LEVELS.find((level: number): boolean => this.charge >= level) ?? 0
+  }
+
+  private fillClip(): RectShape {
+    return new RectShape({
+      width: this.fillLevel === 100 ? BATTERY_ICON_SIZE_VP :
+        BATTERY_FILL_START_VP + (BATTERY_FILL_END_VP - BATTERY_FILL_START_VP) * this.fillLevel / 100,
+      height: KOMA_READER_STATUS_HEIGHT_VP,
+    })
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      Stack({ alignContent: Alignment.Center }) {
+        if (this.fillLevel < 100) {
+          SymbolGlyph(EMPTY_BATTERY_ICON)
+            .fontSize(BATTERY_ICON_SIZE_VP)
+            .fontColor([Color.White])
+        }
+        if (this.fillLevel > 0) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph(SOLID_BATTERY_ICON)
+              .fontSize(BATTERY_ICON_SIZE_VP)
+              .fontColor([Color.White])
+            BatteryNumber({ charge: this.charge, overFill: true, accessible: this.fillLevel === 100 })
+          }.clipShape(this.fillClip())
+        }
+      }
+      // Apply the opacity once across the shared contour and fill.
+      .opacity(BATTERY_INK_OPACITY)
+      .renderGroup(true)
+      if (this.fillLevel < 100) {
+        Stack({ alignContent: Alignment.Center }) {
+          BatteryNumber({ charge: this.charge })
+          if (this.fillLevel > 0) {
+            SymbolGlyph(SOLID_BATTERY_ICON)
+              .fontSize(BATTERY_ICON_SIZE_VP)
+              .fontColor([Color.White])
+              .clipShape(this.fillClip())
+              .blendMode(BlendMode.DST_OUT, BlendApplyType.OFFSCREEN)
+          }
+        }.blendMode(BlendMode.DIFFERENCE, BlendApplyType.OFFSCREEN)
+      }
+    }
+    .width(BATTERY_ICON_SIZE_VP)
+    .height(KOMA_READER_STATUS_HEIGHT_VP)
+    .translate({ y: BATTERY_ICON_CENTER_OFFSET_VP })
+    .id('koma-reader-battery')
+    .hitTestBehavior(HitTestMode.None)
+  }
+}
 
 /** Mounted only while the host's reading chrome and system status bar are hidden. */
 @ComponentV2
@@ -108,52 +219,50 @@ export struct ReaderCornerIndicators {
   }
 
   private bottomInset(): number {
-    return this.safeArea.bottomAvoidHeight + CORNER_INSET_VP
+    return this.safeArea.bottomAvoidHeight + READER_PERSISTENT_STATUS_BOTTOM_MARGIN_VP
   }
 
   private rightInset(): number {
     const window = this.safeArea.cutoutLayout?.window
     const bottom = this.bottomInset()
     const cutoutInset = this.safeArea.sidePadding(CORNER_INSET_VP, window === undefined ? undefined : {
-      left: window.left, width: window.width, height: INDICATOR_HEIGHT_VP,
-      top: window.top + window.height - bottom - INDICATOR_HEIGHT_VP,
+      left: window.left, width: window.width, height: KOMA_READER_STATUS_HEIGHT_VP,
+      top: window.top + window.height - bottom - KOMA_READER_STATUS_HEIGHT_VP,
     }, false).right
     return Math.max(cutoutInset, CORNER_INSET_VP + bottomRightCornerClearance(this.cornerRadius, bottom))
   }
 
-  @Builder
-  private BatteryIcon() {
-    Shape() {
-      Path().commands(BATTERY_ICON_PATH)
-    }
-    // Path commands and stroke share pixel units inside the viewport, then scale to the vp layout.
-    .viewPort({ x: 0, y: 0, width: BATTERY_ICON_VIEWPORT_WIDTH, height: BATTERY_ICON_VIEWPORT_HEIGHT })
-    .width(BATTERY_ICON_WIDTH_VP)
-    .height(BATTERY_ICON_HEIGHT_VP)
-    .fill(READER_STATUS_INK)
-    .stroke(READER_STATUS_OUTLINE)
-    .strokeWidth(BATTERY_OUTLINE_WIDTH)
-  }
-
   build() {
     Stack({ alignContent: Alignment.BottomEnd }) {
+      if (this.showBattery && this.charge >= 0) {
+        // Give the shadow a larger drawing area outside the clock and battery row.
+        Stack({ alignContent: Alignment.Center }) {
+          SymbolGlyph(EMPTY_BATTERY_ICON)
+            .fontSize(BATTERY_ICON_SIZE_VP)
+            .height(KOMA_READER_STATUS_HEIGHT_VP)
+            .fontWeight(FontWeight.Bold)
+            .fontColor([READER_STATUS_OUTLINE])
+        }
+        .size({ width: BATTERY_SHADOW_WIDTH_VP, height: BATTERY_SHADOW_HEIGHT_VP })
+        .margin({
+          right: this.rightInset() - BATTERY_SHADOW_PADDING_VP,
+          bottom: this.bottomInset() - BATTERY_SHADOW_PADDING_VP,
+        })
+        .translate({ y: BATTERY_ICON_CENTER_OFFSET_VP })
+        .blur(BATTERY_SHADOW_BLUR_PX)
+        .hitTestBehavior(HitTestMode.None)
+      }
       Row({ space: INDICATOR_GAP_VP }) {
         if (this.showClock) {
           ReaderStatusText({ value: this.timeText, fontSize: KOMA_READER_STATUS_FONT_SIZE,
             textId: 'koma-reader-clock-text' })
         }
         if (this.showBattery && this.charge >= 0) {
-          Row({ space: BATTERY_LABEL_GAP_VP }) {
-            this.BatteryIcon()
-            ReaderStatusText({ value: `${this.charge}%`, fontSize: KOMA_READER_STATUS_FONT_SIZE,
-              textId: 'koma-reader-battery-text' })
-          }
-          .id('koma-reader-battery')
-          .hitTestBehavior(HitTestMode.None)
+          ReaderBatteryIndicator({ charge: this.charge })
         }
       }
       .id('koma-reader-corner-indicators')
-      .height(INDICATOR_HEIGHT_VP)
+      .height(KOMA_READER_STATUS_HEIGHT_VP)
       .margin({ right: this.rightInset(), bottom: this.bottomInset() })
       .hitTestBehavior(HitTestMode.None)
     }

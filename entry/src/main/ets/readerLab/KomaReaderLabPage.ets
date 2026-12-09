@@ -1,4 +1,4 @@
-import { KOMA_READER_STATUS_FONT_SIZE, ReaderCornerIndicators } from './ReaderCornerIndicators'
+import { KOMA_READER_STATUS_FONT_SIZE, KOMA_READER_STATUS_HEIGHT_VP, ReaderCornerIndicators } from './ReaderCornerIndicators'
 import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
@@ -2175,6 +2175,7 @@ export struct KomaReaderLabPage {
                   }) : null,
               showPageNumber: this.hostPreferences?.showPageNumber ?? this.readerMode.showPageNumber,
               pageNumberFontSize: KOMA_READER_STATUS_FONT_SIZE,
+              pageStatusAlignmentHeight: KOMA_READER_STATUS_HEIGHT_VP,
               showPersistentEnhancement: this.hostPreferences?.showEnhancementIndicator ??
                 this.readerMode.showEnhancementIndicator,
               observation: new ReaderObservationSink(null,

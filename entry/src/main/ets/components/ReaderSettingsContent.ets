@@ -640,7 +640,8 @@ export struct ReaderSettingsContent {
 
   @Builder
   private IndicatorRow(option: ReaderIndicatorOption) {
-    ConciseListRow({ title: s(option.titleKey), subtitle: s(option.detailKey), hasSwitch: true,
+    ConciseListRow({ title: s(option.titleKey), subtitle: option.detailKey.length > 0 ? s(option.detailKey) : '',
+      hasSwitch: true,
       checked: option.read(this.preferences), showChevron: false,
       switchAction: (value: boolean): void => { this.setIndicator(option, value) } })
       .id(option.rowKey)

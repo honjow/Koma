@@ -17097,6 +17097,177 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "reader-battery-connected-fill-197-20261209",
+      "at": "2026-12-09T22:27:20+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对各档电量填充与外框接合",
+      "detail": "沿用系统电池轮廓和原有档位，按外框内侧宽度从左裁出实心填充。197 从书架续读进入普通阅读器，在原 16 vp 行高用同一组件核对黑白底上的 2、5、10、50、75、95、100，另有设备实际电量 81。黑底横向取样确认 5 和 10 的填充露出左框，50 和 75 没有围边黑缝，95 右侧保留空隙，100 填满电池主体。测试值仅用于截图。普通签名候选已装回，已恢复书架、休眠和超时并释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-142608-c0ed12fb/battery-samples-white-and-black-2x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-142608-c0ed12fb/palette/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-142608-c0ed12fb/connected-battery-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-142608-c0ed12fb/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-solid-full-197-20261209",
+      "at": "2026-12-09T21:07:03+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对满电实心图标和三位数字留白",
+      "detail": "满电改用系统 battery_fill 实心符号，去除 100% 填充和外壳之间的黑缝。100 的字号从 5.75 vp 调到 5.25 vp。197 使用正式 16 vp 布局比较改前改后，100 字形宽度由 34 降到 28 个原图像素，上部内侧 25 个点从未连填充变为连续实色，图标外沿高度一致。测试值仅用于截图，随后装回普通候选。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-130707-fe3ad2b8/full-charge-before-after-4x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-130707-fe3ad2b8/full-charge-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-130707-fe3ad2b8/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-production-height-proof-197-20261209",
+      "at": "2026-12-09T20:57:03+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 按普通阅读器行高重拍电池数字",
+      "detail": "上一张同色证据使用了 24 vp 测试行，三个数字在图中偏低，只能保留其颜色取样。重拍在普通阅读器入口复用 16 vp 行高和正式电池绘制代码。197 黑底 2、50、100 的字形中心相对电池主体中心分别低 0、0.5、0.5 个原图像素。换回普通候选后另从书架续读，实机电量 43 的字形中心与外壳中心相差约 0.5 个原图像素，第二位检查者独立核对了原图。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-125703-273c9c71/matched-layout-black-2x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-125703-273c9c71/matched-layout-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-125703-273c9c71/result.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-125940-cb082c4f/portrait-original/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-125940-cb082c4f/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-matched-fill-197-20261209",
+      "at": "2026-12-09T20:43:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对电量进度与电池轮廓同色",
+      "detail": "按用户指定，电量进度与电池轮廓共用 #99FFFFFF，数字在填充区与画面露出区分别处理对比。197 用同一组件测试 2、50、100 的纯白、纯黑和放大漫画背景。黑底半电及满电的轮廓和填充均取样到 #999999，数字可辨。测试完成已装回普通候选包，恢复书架、竖屏和休眠并释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-124216-e8c7b6f3/matched-charge-1x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-124216-e8c7b6f3/matched-charge-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-124216-e8c7b6f3/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-white-fill-197-20261209",
+      "at": "2026-12-09T20:36:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对电量分档纯白填充和数字反色",
+      "detail": "进度填充独立画为纯白，反色只作用于数字。197 普通阅读器内横屏放大漫画，同屏核对纯白、纯黑和漫画底色的 2、50、100 固定样本，黑底与漫画底的半电及满电填充读到 #FFFFFF，数字可读。纯白底上进度与底色相融。样本未修改设备电量，普通签名候选、书架、竖屏和休眠已恢复并释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-123523-b58fc20b/white-charge-1x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-123523-b58fc20b/white-charge-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-123523-b58fc20b/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-shadow-bounds-197-20261209",
+      "at": "2026-12-09T20:30:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 同页确认电池阴影在图标外自然衰减",
+      "detail": "197 横屏放大《坐擁星球》同一页。旧版的软阴影在符号左右边界被裁切，放大后可见直线。扩大电池内部容器的试版会撑宽标识行，最终由独立覆盖层提供阴影留白。电池、数字和时间的竖横屏界面坐标与旧包一致，同一红底取样中电池左边界三行的红通道跳差由 28、102、50 降为 7、15、14。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-122823-8b7a89bd/battery-shadow-crop-before-after-4x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-122823-8b7a89bd/shadow-edge-pixels.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-122823-8b7a89bd/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-soft-rim-197-20261209",
+      "at": "2026-12-09T20:19:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 对照漫画红底和纯白底的电池柔边",
+      "detail": "横屏放大《坐擁星球》同页复现。原深色加粗轮廓经过纵向拉伸后呈现双道硬边，改为未拉伸的前景模糊对比层。对照用同一真机原图等比例裁切。新版纯白底和横屏漫画上的实际电量 14 可读，纯黑底也能辨识。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-121531-6a6c2293/battery-rim-before-after-2x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-121531-6a6c2293/landscape-zoom/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-121531-6a6c2293/portrait-white/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-121531-6a6c2293/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-full-artwork-197-20261209",
+      "at": "2026-12-09T20:11:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 普通包核对漫画放大后的整屏阅读标识",
+      "detail": "使用普通签名候选从书架续读《坐擁星球》，拍摄竖屏原始大小及转横屏后双击放大的整屏。横屏原图为 2720 × 1260，漫画铺过右下标识区域，显示系统报告的实际电量 8，数字位于电池主体内。整屏证据保留原尺寸。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120941-aa941d27/landscape-zoom/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120941-aa941d27/portrait-original/view.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120941-aa941d27/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-glyph-center-197-20261209",
+      "at": "2026-12-09T20:06:05+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 同屏核对三档电量、字形居中和时间对齐",
+      "detail": "从书架续读进入正常阅读器，以相同组件和正式布局高度在黑白底上显示 2、50、100 三个固定测试值，未修改系统电量。按红线标注的可见边界计算，数字与电池主体上下中心差均不超过 1 px。白底时间和电池高度为 37、35 px，黑底为 29、30 px。数字和分档填充在一次反色内合成，已核对满电三位数可读。普通签名候选已装回，书架和休眠状态已恢复并释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120605-bb7d603d/battery-samples-horizontal-guides.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120605-bb7d603d/battery-samples-1x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-120605-bb7d603d/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-proportion-197-20261209",
+      "at": "2026-12-09T19:45:42+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 对照黑白底的电池与时间大小",
+      "detail": "电池系统符号从 17.5 vp 调至 19 vp。使用同一作品页面、相同裁切范围和原尺寸对照。白底电池外框由 32 增至 34 px，带描边的时间为 37 px。黑底外框为 32 px，时间为 29 px。纯白底的电池未填充区为 #FFFFFF，纯黑底为 #000000。2% 样本仍采用与时间相同的字色和无描边数字。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-114156-fe6cbe1f/battery-size-before-after-1x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-114156-fe6cbe1f/pixel-reads.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-114156-fe6cbe1f/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-aligned-197-20261209",
+      "at": "2026-12-09T19:29:09+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对电池外框对齐和数字字色",
+      "detail": "对照同一页纯黑和纯白阅读背景。原黑底样本电池顶边比时间低 3 px，修正后两者顶边同在 2561 px，外框可见高度与时间相差 1 px。黑底电量数字和时间实笔画同为 #999999。数字在电池主体内，无描边和百分号，未填充处透出真实黑白底色。真机样本为 6%。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-112546-e618a2c6/battery-white-black-1x.png",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-112546-e618a2c6/pixel-reads.json",
+        ".hvigor/outputs/reader-battery-inner-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-112546-e618a2c6/result.json"
+      ]
+    },
+    {
+      "id": "reader-battery-levels-197-20261209",
+      "at": "2026-12-09T19:01:02+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 复测系统分档电池图标和亮底轮廓",
+      "detail": "阅读器按实际电量选鸿蒙系统分档符号，百分比保留准确读数。16 vp 的系统符号在 197 黑底样本可见尺寸为 50 × 27 px，原图标为 44 × 23 px。最终签名包在同一作品第 1/103 页核对竖屏和横屏放大亮底，20% 档正常显示，亮底可分辨外框和左侧电量填充。",
+      "evidence": [
+        ".hvigor/outputs/reader-battery-levels-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-105852-913beb2b/battery-level-comparison.png",
+        ".hvigor/outputs/reader-battery-levels-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-105852-913beb2b/landscape-zoom/view.png"
+      ]
+    },
+    {
+      "id": "reader-indicator-alignment-197-20261209",
+      "at": "2026-12-09T18:37:00+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对阅读标识对齐和开关副标题",
+      "detail": "197 USB 实测，页码下移后在 HD 显示和隐藏时的中心均为 2578 px，时间和电量为 2577 px。阅读器设置仅显示「显示图像增强标识」标题，时间和电量的短说明省略句号。签名构建使用已在公共远端确认的 reader-kit 2198aeb。",
+      "evidence": [
+        ".hvigor/outputs/reader-indicator-alignment-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-103340-5cb0d755/aligned-status.png",
+        ".hvigor/outputs/reader-indicator-alignment-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-103340-5cb0d755/indicator-settings.png"
+      ]
+    },
+    {
       "id": "reader-enhancement-label-197-20261209",
       "at": "2026-12-09T12:54:23+08:00",
       "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
