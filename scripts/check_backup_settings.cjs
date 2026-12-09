@@ -607,6 +607,15 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   readerSettings.webtoonWidth = 60
   readerSettings.tapZonePreset = 'menu_only'
   readerSettings.webtoonTurnDistance = 85
+  // Exercise saved values that differ from the defaults used for older backups.
+  readerSettings.showEnhancementIndicator = false
+  readerSettings.showReaderClock = true
+  readerSettings.showReaderBattery = true
+  const legacyIndicatorDefaults = {
+    showEnhancementIndicator: true,
+    showReaderClock: false,
+    showReaderBattery: false,
+  }
   const { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } =
     evaluate(read('model/ReaderWebtoonSettings.ets'), {})
   let restoredReader
@@ -721,6 +730,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries() {},
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
+      ...legacyIndicatorDefaults,
       webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
     }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
@@ -804,9 +814,11 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const legacySettings = { ...document.settings }
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
+  for (const key of Object.keys(legacyIndicatorDefaults)) delete legacySettings[key]
   await service.import(JSON.stringify({ ...document, settings: legacySettings }))
   assert.deepEqual(restoredReader, {
-    ...legacySettings, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+    ...legacySettings, ...legacyIndicatorDefaults,
+    webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   sourceConstructionFailure = true
   await assert.rejects(service.import(raw), /fixture_cache_directory_failed/)

@@ -539,6 +539,7 @@ test('retaining a newer page does not restore deleted source history', async () 
 test('cloud publication drains late and partially successful changes without another transfer', async t => {
   const env = fixture(new Map(), new Map([
     ['@kit.AbilityKit', {}],
+    ['@kit.BasicServicesKit', { deviceInfo: { sdkApiVersion: 26, apiAvailable: version => version === '26.0.0' } }],
     ['./DeviceSyncOwners', {}],
     ['./DeviceSyncStorage', {}],
     ['../model/ReaderSessionStore', {}],
@@ -1390,6 +1391,7 @@ test('large download batches keep unrelated ranks and interrupted recovery keeps
 test('missing bytes update only the affected download and make it eligible for a new request', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-download-availability-'))
   const fileIo = { ...fs, accessSync: fs.existsSync, access: async file => fs.existsSync(file),
+    statSync: file => typeof file === 'number' ? fs.fstatSync(file) : fs.statSync(file),
     readTextSync: file => fs.readFileSync(file, 'utf8'), listFileSync: file => fs.readdirSync(file),
     listFile: (file, options) => fs.promises.readdir(file, { recursive: options?.recursion }),
     mkdirSync: file => fs.mkdirSync(file, { recursive: true }),

@@ -1,6 +1,6 @@
 {
   "name": "entry",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "description": "Koma entry module",
   "dependencies": {
     "libkoma_source_runtime.so": "file:./src/main/cpp/types/libkoma_source_runtime",
