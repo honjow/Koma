@@ -2920,8 +2920,8 @@
       "title": "阅读器作品设置、常用与当次超分",
       "priority": "P1（用户已采用）",
       "kind": "open",
-      "status": "201 已复验作品超分和独立亮度",
-      "stage": "修复已提交，201 真机验证通过",
+      "status": "197 已核对阅读标识开关、作品继承和满屏辨识度",
+      "stage": "阅读标识签名验证包已安装至 197",
       "owner": "Koma 阅读器与 reader-kit",
       "dependencies": [],
       "relatedItems": [
@@ -2937,6 +2937,8 @@
         "超分和窗口亮度消费当前作品解析结果。作品超分未开启时隐藏 HD，长按临时关闭仍可从 HD 恢复。"
       ],
       "evidence": [
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-024958-fceeec12/result.json",
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-025643-c0e12481/minute-tick/view.png",
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/pin-enhancement-and-show-favorites/screen.png",
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/chapter-two-stays-disabled/screen.png",
         ".hvigor/outputs/reader-book-settings-20261128/device197__ALN-AL80/not-applicable/portrait-1260x2720/reopen-recovers-book-enhancement/screen.png",
@@ -2952,7 +2954,7 @@
         ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/brightness-reopened/run-metadata.json",
         ".hvigor/outputs/reader-work-sr-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/restore-device/run-metadata.json"
       ],
-      "updatedAt": "2026-11-29T20:33:23+08:00"
+      "updatedAt": "2026-12-09T12:54:23+08:00"
     },
     {
       "id": "LIBRARY_UPDATE_PROVIDER_CONCURRENCY",
@@ -17094,6 +17096,69 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-enhancement-label-197-20261209",
+      "at": "2026-12-09T12:54:23+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对「显示图像增强标识」",
+      "detail": "全局和阅读器内的开关共用文案，沿用现有「图像增强」的各语言译法。签名编译通过，197 实拍全局阅读设置确认最新名称，开关逻辑沿用此前已验证的行为。",
+      "evidence": [
+        ".hvigor/outputs/reader-enhancement-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-045239-e3ab9509/settings.png"
+      ]
+    },
+    {
+      "id": "reader-hd-label-and-battery-size-197-20261209",
+      "at": "2026-12-09T12:49:44+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对「显示超分标识」和放大的电池图标",
+      "detail": "全局和作品设置统一显示「显示超分标识」。在全局关闭后，197 普通续读画面隐藏 HD，呼出工具栏仍可看到 HD，作品设置回显关闭。电池图标保留描边并放大为 15 × 10 vp，197 黑底样本的可见像素从约 34 × 18 增至 44 × 23。",
+      "evidence": [
+        ".hvigor/outputs/reader-hd-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-044559-d345905e/settings.png",
+        ".hvigor/outputs/reader-hd-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-044559-d345905e/reader-hd-setting/view.png",
+        ".hvigor/outputs/reader-hd-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-044559-d345905e/toolbar-hd-visible/view.png",
+        ".hvigor/outputs/reader-hd-label-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-044559-d345905e/battery-size-comparison.png"
+      ]
+    },
+    {
+      "id": "reader-status-contrast-197-20261209",
+      "at": "2026-12-09T12:20:16+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 复测统一字号与描边后的满屏阅读标识",
+      "detail": "Koma 将页码、时间和电量数字统一为 12 vp，共用页码的字色和描边。电池形状的描边与图标按照同一视口缩放。197 用 reader-kit 本地 d534a90 的签名候选，在同一漫画第 6/19 页复测双击放大，深色画面、白色对白框和斜线网点上均可分辨电池与数字。全局和作品设置截图核对四个开关，保持原默认值与布局。两轮验证均恢复临时设置和电源并释租，最终候选保留在 197。",
+      "evidence": [
+        ".hvigor/outputs/reader-status-contrast-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-041726-75a42e94/result.json",
+        ".hvigor/outputs/reader-status-contrast-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-041726-75a42e94/full-screen-comparison.png",
+        ".hvigor/outputs/reader-status-contrast-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-041220-2128f427/indicator-switches.png"
+      ]
+    },
+    {
+      "id": "reader-corner-indicators-full-frame-197-20261209",
+      "at": "2026-12-09T11:15:35+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对放大铺满画面时的阅读标识辨识度",
+      "detail": "197 保留 1.7.5 (36) 签名候选。由书架续读黑白漫画第 6/19 页，双击放大到铺满屏幕后在同页平移。时间和电量位置固定，无裁切。深色画面上数字和图标清晰，白色对白框上数字只靠淡阴影可见，电池图标几乎消失，斜线网点降低数字辨识度。临时显示设置、原页面与电源状态已恢复，设备已释租。",
+      "evidence": [
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-031228-15764196/result.json",
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-031228-15764196/full-screen-comparison.png"
+      ]
+    },
+    {
+      "id": "reader-corner-indicators-197-20261209",
+      "at": "2026-12-09T11:00:35+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "197 核对阅读标识的开关、圆角避让和跨分钟更新",
+      "detail": "全局阅读设置与作品常规共用阅读标识一组。197 实测时间和电量在全屏右下角显示，横屏窗口为 2720 × 1260 px，标识右缘保留 26 px，画面未截断。非全屏系统栏出现后两项隐藏。隐藏常驻 HD 后仍可看到工具栏中的 HD。全局开启后，无单独设置的作品显示两项，停留画面时钟从 10:58 更新到 11:00。旧库迁移和圆角边距计算回归通过。197 使用本地 reader-kit c862fd2 编译的签名验证包。",
+      "evidence": [
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-024958-fceeec12/result.json",
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-024958-fceeec12/reader-orientation-1/view.png",
+        ".hvigor/outputs/reader-corner-indicators-20261209/device197__ALN-AL80-portrait-1260x2720-20261209-025643-c0e12481/minute-tick/view.png"
+      ]
+    },
     {
       "id": "koma-448-201-full-battery-plugged-30min-20261209",
       "at": "2026-12-09T09:03:53+08:00",

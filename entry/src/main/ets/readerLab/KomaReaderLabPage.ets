@@ -1,3 +1,4 @@
+import { KOMA_READER_STATUS_FONT_SIZE, ReaderCornerIndicators } from './ReaderCornerIndicators'
 import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
@@ -741,6 +742,16 @@ export struct KomaReaderLabPage {
       // Re-admit that same lease; replay alone would remain blocked by it.
       this.trialWindow.open(this.getUIContext().getHostContext() as common.UIAbilityContext)
     }
+  }
+
+  private showsCornerIndicators(): boolean {
+    return this.productionEntry && this.request.readingChrome && !this.readerClosed &&
+      this.routeActive && this.labVisibility.foreground && this.routeTransition.ready() && this.session !== null &&
+      !this.trialWindow.statusBarVisible() && this.safeArea.systemTopAvoidHeight === 0 && !this.readerChromeVisible &&
+      !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
+      !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null &&
+      ((this.hostPreferences?.showReaderClock ?? this.readerMode.showReaderClock) ||
+        (this.hostPreferences?.showReaderBattery ?? this.readerMode.showReaderBattery))
   }
 
   private ownsReadingStatusBar(): boolean {
@@ -2163,6 +2174,9 @@ export struct KomaReaderLabPage {
                     this.openChapterPicker(sourceUnit, navigation)
                   }) : null,
               showPageNumber: this.hostPreferences?.showPageNumber ?? this.readerMode.showPageNumber,
+              pageNumberFontSize: KOMA_READER_STATUS_FONT_SIZE,
+              showPersistentEnhancement: this.hostPreferences?.showEnhancementIndicator ??
+                this.readerMode.showEnhancementIndicator,
               observation: new ReaderObservationSink(null,
                 (position: ReaderObservedPosition): void => { this.onObservedPosition(position) }),
               preferenceSink: new ReaderPreferenceSink(
@@ -2255,6 +2269,10 @@ export struct KomaReaderLabPage {
     HdsNavDestination() {
       Stack() {
         this.ReaderContent()
+        if (this.showsCornerIndicators()) {
+          ReaderCornerIndicators({ showClock: this.hostPreferences?.showReaderClock ?? this.readerMode.showReaderClock,
+            showBattery: this.hostPreferences?.showReaderBattery ?? this.readerMode.showReaderBattery })
+        }
         if (this.manualCropTarget !== null && !this.readerSettingsSheetShown) {
           this.ManualCropOverlay(this.manualCropTarget)
         }

@@ -9,6 +9,10 @@ const output = ts.transpileModule(source, { compilerOptions: { module: ts.Module
 const compiled = {}
 new Function('exports', output)(compiled)
 const { CUTOUT_BOUNDARY_TOLERANCE_PX, contentSidePadding } = compiled
+const cornerSource = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/utils/ScreenCorners.ets'), 'utf8')
+const cornerModule = ts.transpileModule(cornerSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
+const cornerExports = {}
+new Function('exports', 'require', cornerModule)(cornerExports, () => ({}))
 
 const rect = (left, top, width, height) => ({ left, top, width, height })
 const empty = rect(0, 0, 0, 0)
@@ -20,6 +24,14 @@ const landscape = {
   bottomInset: 24,
   boundaryTolerance: CUTOUT_BOUNDARY_TOLERANCE_PX,
 }
+
+test('a bottom inset reduces the extra clearance needed at a physical rounded corner', () => {
+  const clearance = cornerExports.bottomRightCornerClearance
+  assert.equal(clearance(0, 8), 0)
+  assert.equal(clearance(40, 40), 0)
+  assert.equal(clearance(40, 0), 40)
+  assert.ok(Math.abs(clearance(40, 16) - 8) < 0.001)
+})
 
 test('switching rotation moves the extra margin to the actual cutout side', () => {
   const left = { ...landscape, left: rect(8, 190, 24, 40) }

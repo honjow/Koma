@@ -24,6 +24,9 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.imageFitMode', column: 'image_fit_mode', type: 'string' },
   { key: 'reader.imageScalingQuality', column: 'image_scaling_quality', type: 'string' },
   { key: 'reader.showPageNumber', column: 'show_page_number', type: 'boolean' },
+  { key: 'reader.showEnhancementIndicator', column: 'show_enhancement_indicator', type: 'boolean' },
+  { key: 'reader.showReaderClock', column: 'show_reader_clock', type: 'boolean' },
+  { key: 'reader.showReaderBattery', column: 'show_reader_battery', type: 'boolean' },
   { key: 'reader.pageTurnAnimation', column: 'page_turn_animation', type: 'boolean' },
   { key: 'reader.doubleTapZoomEnabled', column: 'double_tap_zoom_enabled', type: 'boolean' },
   { key: 'reader.doubleTapIntervalMs', column: 'double_tap_interval_ms', type: 'number' },
@@ -102,7 +105,9 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
 export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
-    field.key === 'reader.superResolutionInputPercent')
+    field.key === 'reader.superResolutionInputPercent' ||
+    field.key === 'reader.showEnhancementIndicator' || field.key === 'reader.showReaderClock' ||
+    field.key === 'reader.showReaderBattery')
     .concat(PAPER_TEXTURE_FIELDS)
   for (const table of ['reader_preferences', 'book_reader_preferences']) {
     const existing = new Set<string>()

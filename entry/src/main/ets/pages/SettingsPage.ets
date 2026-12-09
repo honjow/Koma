@@ -1,3 +1,4 @@
+import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption, ReaderIndicatorValues, readerIndicatorValues } from '../model/ReaderIndicatorSettings'
 import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_MIN, DOWNLOAD_PAGE_CONCURRENCY_MAX,
   loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
   saveDownloadPageConcurrency, saveDownloadSaveAsCbz } from '../model/DownloadFormatPreferences'
@@ -339,8 +340,9 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.paintpalette') },
         { key: 'reader-image-scaling', titleKey: 'reader_image_scaling_quality_title', detailKey: 'reader_image_scaling_quality_detail',
           leadingIcon: $r('sys.symbol.picture') },
-        { key: 'reader-show-page-number', titleKey: 'reader_show_page_number_title', detailKey: 'reader_show_page_number_detail',
-          leadingIcon: $r('sys.symbol.list_number') },
+        ...READER_INDICATOR_OPTIONS.map((option: ReaderIndicatorOption): SettingsRow => ({
+          key: option.rowKey, titleKey: option.titleKey, detailKey: option.detailKey, leadingIcon: option.leadingIcon,
+        })),
         { key: 'reader-screen-orientation', titleKey: 'reader_screen_orientation_title', detailKey: 'reader_screen_orientation_detail',
           leadingIcon: $r('sys.symbol.rectangle_rotate') },
         { key: 'reader-fullscreen', titleKey: 'reader_fullscreen_title', detailKey: 'reader_fullscreen_detail',
@@ -828,7 +830,7 @@ export struct SettingsPage {
   @Local private readerBackgroundMode: ReaderBackgroundMode = 'black'
   @Local private readerImageScalingQuality: ReaderImageScalingQuality = 'medium'
   @Local private readerDisplaySheetShown: boolean = false
-  @Local private readerShowPageNumber: boolean = true
+  @Local private readerIndicators: ReaderIndicatorValues = readerIndicatorValues(DEFAULT_READER_PREFERENCES)
   @Local private readerFullscreen: boolean = true
   @Local private readerPageTurnAnimation: boolean = true
   @Local private readerDoubleTapZoomEnabled: boolean = true
@@ -1006,8 +1008,9 @@ export struct SettingsPage {
         ? this.t('reader_image_scaling_quality_low')
         : (this.readerImageScalingQuality === 'high' ? this.t('reader_image_scaling_quality_high') : this.t('reader_image_scaling_quality_medium'))
     }
-    if (row.key === 'reader-show-page-number') {
-      return this.readerShowPageNumber ? this.t('common_on') : this.t('common_off')
+    const indicator = READER_INDICATOR_OPTIONS.find((option: ReaderIndicatorOption): boolean => option.rowKey === row.key)
+    if (indicator !== undefined) {
+      return indicator.read(this.readerIndicators) ? this.t('common_on') : this.t('common_off')
     }
     if (row.key === 'reader-fullscreen') {
       return this.readerFullscreen ? this.t('common_on') : this.t('common_off')
@@ -1194,7 +1197,9 @@ export struct SettingsPage {
         { key: 'reader-webtoon', titleKey: 'reader_webtoon_settings', rows: this.rowsByKeys([
           'reader-webtoon-width', 'reader-webtoon-turn-distance']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
-          'reader-display-effects', 'reader-background', 'reader-image-scaling', 'reader-show-page-number', 'reader-screen-orientation', 'reader-fullscreen', 'reader-keep-screen-awake']) },
+          'reader-display-effects', 'reader-background', 'reader-image-scaling', 'reader-screen-orientation', 'reader-fullscreen', 'reader-keep-screen-awake']) },
+        { key: 'reader-indicators', titleKey: READER_INDICATOR_GROUP_TITLE, rows: this.rowsByKeys(
+          READER_INDICATOR_OPTIONS.map((option: ReaderIndicatorOption): string => option.rowKey)) },
         { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', rows: this.rowsByKeys(['image-plugins', 'reader-trim-margins', 'reader-crop-strength', 'reader-images', 'reader-super-resolution', 'reader-super-resolution-model', 'reader-super-resolution-max-height', 'reader-super-resolution-input-percent', 'enhancement-models']) },
         { key: 'reader-operation', titleKey: 'settings_reader_group_navigation', rows: this.rowsByKeys([
           'reader-tap-zone-preset', 'reader-tap-zone-invert', 'reader-double-tap-zoom', 'reader-double-tap-interval', 'reader-auto-page', 'reader-eye-gaze-page-turn', 'reader-volume-key-navigation', 'reader-volume-key-behavior', 'reader-smart-key']) },
@@ -1545,7 +1550,7 @@ export struct SettingsPage {
     this.themeMode = preferences.themeMode
     this.readerBackgroundMode = preferences.backgroundMode
     this.readerImageScalingQuality = preferences.imageScalingQuality
-    this.readerShowPageNumber = preferences.showPageNumber
+    this.readerIndicators = readerIndicatorValues(preferences)
     this.readerFullscreen = preferences.fullscreen
     this.readerPageTurnAnimation = preferences.pageTurnAnimation
     this.readerDoubleTapZoomEnabled = preferences.doubleTapZoomEnabled
@@ -1945,15 +1950,14 @@ export struct SettingsPage {
       })
   }
 
-  private saveReaderShowPageNumber(showPageNumber: boolean): void {
-    this.readerShowPageNumber = showPageNumber
-    void this.preferencesStore().saveShowPageNumber(showPageNumber)
-      .then(() => {
-        console.info('[Settings] step=save_reader_show_page_number value=' + showPageNumber)
-      })
-      .catch((error: Error) => {
-        DiagnosticLogger.warn('settings_page', 'save_reader_show_page_number_failed', '[Settings] step=save_reader_show_page_number_failed code=' + safeSettingsErrorCode(error))
-      })
+  private saveReaderIndicator(option: ReaderIndicatorOption, value: boolean): void {
+    const updated = readerIndicatorValues(this.readerIndicators)
+    option.write(updated, value)
+    this.readerIndicators = updated
+    void this.preferencesStore().saveIndicator(option, value).catch((error: Error): void => {
+      DiagnosticLogger.warn('settings_page', 'save_reader_indicator_failed', 'code=' + safeSettingsErrorCode(error))
+      this.loadPreferences()
+    })
   }
 
   private saveReaderFullscreen(fullscreen: boolean): void {
@@ -2693,7 +2697,7 @@ export struct SettingsPage {
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
       row.key === 'tracker-auto-sync' ||
-      row.key === 'reader-show-page-number' ||
+      READER_INDICATOR_OPTIONS.some((option: ReaderIndicatorOption): boolean => option.rowKey === row.key) ||
       row.key === 'reader-fullscreen' ||
       row.key === 'reader-page-animation' ||
       row.key === 'reader-double-tap-zoom' ||
@@ -2747,9 +2751,8 @@ export struct SettingsPage {
     if (row.key === 'tracker-auto-sync') {
       return this.trackerAutoSyncEnabled
     }
-    if (row.key === 'reader-show-page-number') {
-      return this.readerShowPageNumber
-    }
+    const indicator = READER_INDICATOR_OPTIONS.find((option: ReaderIndicatorOption): boolean => option.rowKey === row.key)
+    if (indicator !== undefined) return indicator.read(this.readerIndicators)
     if (row.key === 'reader-fullscreen') {
       return this.readerFullscreen
     }
@@ -2762,6 +2765,11 @@ export struct SettingsPage {
   }
 
   private setSwitchRowValue(row: SettingsRow, value: boolean): void {
+    const indicator = READER_INDICATOR_OPTIONS.find((option: ReaderIndicatorOption): boolean => option.rowKey === row.key)
+    if (indicator !== undefined) {
+      this.saveReaderIndicator(indicator, value)
+      return
+    }
     if (row.key === 'source-auto-health') {
       void new SourceBrowsePreferencesStore(this.context()).saveAutoHealthEnabled(value).catch((): void => {
         this.showToast(s('source_hide_in_library_save_failed'))
@@ -2844,8 +2852,6 @@ export struct SettingsPage {
       this.saveDownloadWifiOnly(value)
     } else if (row.key === 'tracker-auto-sync') {
       this.saveTrackerAutoSyncEnabled(value)
-    } else if (row.key === 'reader-show-page-number') {
-      this.saveReaderShowPageNumber(value)
     } else if (row.key === 'reader-fullscreen') {
       this.saveReaderFullscreen(value)
     } else if (row.key === 'reader-page-animation') {

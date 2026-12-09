@@ -522,10 +522,8 @@ export default class EntryAbility extends UIAbility {
   private publishAvoidHeights(win: window.Window): void {
     try {
       const uiContext = win.getUIContext()
-      const top: number = Math.max(
-        this.topHeight(win, uiContext, window.AvoidAreaType.TYPE_SYSTEM),
-        this.topHeight(win, uiContext, window.AvoidAreaType.TYPE_CUTOUT),
-      )
+      const systemTop = this.topHeight(win, uiContext, window.AvoidAreaType.TYPE_SYSTEM)
+      const top = Math.max(systemTop, this.topHeight(win, uiContext, window.AvoidAreaType.TYPE_CUTOUT))
       const bottom: number = Math.max(
         this.bottomHeight(win, uiContext, window.AvoidAreaType.TYPE_SYSTEM),
         this.bottomHeight(win, uiContext, window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR),
@@ -535,7 +533,7 @@ export default class EntryAbility extends UIAbility {
       const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT)
       const cutoutRect = cutout.topRect
       this.publishContentCutout(win, uiContext, cutout, top, bottom)
-      LayoutSafeAreaBridge.publishInsets(top, bottom)
+      LayoutSafeAreaBridge.publishInsets(top, bottom, systemTop)
       LayoutSafeAreaBridge.publishTopCutout(
         uiContext.px2vp(cutoutRect.left),
         uiContext.px2vp(cutoutRect.left + cutoutRect.width),

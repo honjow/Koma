@@ -892,6 +892,30 @@
       "value": "페이지 번호 표시"
     },
     {
+      "name": "reader_indicators_title",
+      "value": "읽기 표시"
+    },
+    {
+      "name": "reader_show_enhancement_indicator_title",
+      "value": "이미지 향상 배지 표시"
+    },
+    {
+      "name": "reader_show_enhancement_indicator_detail",
+      "value": "읽기 화면에만 적용됩니다."
+    },
+    {
+      "name": "reader_show_clock_title",
+      "value": "시간 표시"
+    },
+    {
+      "name": "reader_show_battery_title",
+      "value": "배터리 잔량 표시"
+    },
+    {
+      "name": "reader_indicator_immersive_detail",
+      "value": "시스템 상태 표시줄과 읽기 도구 모음이 모두 숨겨졌을 때 표시합니다."
+    },
+    {
       "name": "reader_fullscreen_title",
       "value": "전체 화면"
     },

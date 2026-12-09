@@ -18,6 +18,9 @@ export class KomaReaderPreferenceBridge {
       imageFitMode: current.imageFitMode,
       imageScalingQuality: current.imageScalingQuality,
       showPageNumber: current.showPageNumber,
+      showEnhancementIndicator: current.showEnhancementIndicator,
+      showReaderClock: current.showReaderClock,
+      showReaderBattery: current.showReaderBattery,
       pageTurnAnimation: current.pageTurnAnimation,
       doubleTapZoomEnabled: current.doubleTapZoomEnabled,
       doubleTapIntervalMs: current.doubleTapIntervalMs,
@@ -60,6 +63,9 @@ export class KomaReaderPreferenceBridge {
       left.imageFitMode === right.imageFitMode &&
       left.imageScalingQuality === right.imageScalingQuality &&
       left.showPageNumber === right.showPageNumber &&
+      left.showEnhancementIndicator === right.showEnhancementIndicator &&
+      left.showReaderClock === right.showReaderClock &&
+      left.showReaderBattery === right.showReaderBattery &&
       left.pageTurnAnimation === right.pageTurnAnimation &&
       left.doubleTapZoomEnabled === right.doubleTapZoomEnabled &&
       left.doubleTapIntervalMs === right.doubleTapIntervalMs &&

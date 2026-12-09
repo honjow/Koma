@@ -15,6 +15,7 @@ interface LayoutWindowSizeVp {
 @ObservedV2
 export class LayoutSafeAreaState {
   @Trace topAvoidHeight: number = 0
+  @Trace systemTopAvoidHeight: number = 0
   @Trace bottomAvoidHeight: number = 0
   @Trace keyboardHeight: number = 0
   @Trace windowSizeVp: LayoutWindowSizeVp = { width: 0, height: 0 }
@@ -59,10 +60,13 @@ export class LayoutSafeAreaBridge {
     if (current.width !== widthVp || current.height !== heightVp) state.windowSizeVp = { width: widthVp, height: heightVp }
   }
 
-  static publishInsets(topAvoidHeight: number, bottomAvoidHeight: number): void {
+  static publishInsets(topAvoidHeight: number, bottomAvoidHeight: number, systemTopAvoidHeight: number = topAvoidHeight): void {
     const state = connectLayoutSafeArea()
     if (state.topAvoidHeight !== topAvoidHeight) {
       state.topAvoidHeight = topAvoidHeight
+    }
+    if (state.systemTopAvoidHeight !== systemTopAvoidHeight) {
+      state.systemTopAvoidHeight = systemTopAvoidHeight
     }
     if (state.bottomAvoidHeight !== bottomAvoidHeight) {
       state.bottomAvoidHeight = bottomAvoidHeight

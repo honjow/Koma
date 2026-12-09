@@ -54,6 +54,9 @@ export class ReaderModeSnapshot {
   imageFitMode: string
   imageScalingQuality: string
   showPageNumber: boolean
+  showEnhancementIndicator: boolean
+  showReaderClock: boolean
+  showReaderBattery: boolean
   pageTurnAnimation: boolean
   doubleTapZoomEnabled: boolean
   doubleTapIntervalMs: number
@@ -118,6 +121,9 @@ export class ReaderModeSnapshot {
     webtoonWidth: number = DEFAULT_WEBTOON_WIDTH,
     webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE,
     superResolutionInputPercent: number = READER_SUPER_RESOLUTION_AUTO_INPUT,
+    showEnhancementIndicator: boolean = true,
+    showReaderClock: boolean = false,
+    showReaderBattery: boolean = false,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -130,6 +136,9 @@ export class ReaderModeSnapshot {
     this.imageFitMode = imageFitMode
     this.imageScalingQuality = imageScalingQuality
     this.showPageNumber = showPageNumber
+    this.showEnhancementIndicator = showEnhancementIndicator
+    this.showReaderClock = showReaderClock
+    this.showReaderBattery = showReaderBattery
     this.pageTurnAnimation = pageTurnAnimation
     this.doubleTapZoomEnabled = doubleTapZoomEnabled
     this.doubleTapIntervalMs = doubleTapIntervalMs
@@ -175,6 +184,9 @@ export class ReaderModeState {
   @Trace imageFitMode: string = 'fit_width'
   @Trace imageScalingQuality: string = 'medium'
   @Trace showPageNumber: boolean = true
+  @Trace showEnhancementIndicator: boolean = true
+  @Trace showReaderClock: boolean = false
+  @Trace showReaderBattery: boolean = false
   @Trace pageTurnAnimation: boolean = true
   @Trace doubleTapZoomEnabled: boolean = true
   @Trace doubleTapIntervalMs: number = 300
@@ -229,6 +241,9 @@ export class ReaderModeStateBridge {
       state.imageFitMode !== next.imageFitMode ||
       state.imageScalingQuality !== next.imageScalingQuality ||
       state.showPageNumber !== next.showPageNumber ||
+      state.showEnhancementIndicator !== next.showEnhancementIndicator ||
+      state.showReaderClock !== next.showReaderClock ||
+      state.showReaderBattery !== next.showReaderBattery ||
       state.pageTurnAnimation !== next.pageTurnAnimation ||
       state.doubleTapZoomEnabled !== next.doubleTapZoomEnabled ||
       state.doubleTapIntervalMs !== next.doubleTapIntervalMs ||
@@ -266,6 +281,9 @@ export class ReaderModeStateBridge {
     state.imageFitMode = next.imageFitMode
     state.imageScalingQuality = next.imageScalingQuality
     state.showPageNumber = next.showPageNumber
+    state.showEnhancementIndicator = next.showEnhancementIndicator
+    state.showReaderClock = next.showReaderClock
+    state.showReaderBattery = next.showReaderBattery
     state.pageTurnAnimation = next.pageTurnAnimation
     state.doubleTapZoomEnabled = next.doubleTapZoomEnabled
     state.doubleTapIntervalMs = next.doubleTapIntervalMs
@@ -337,6 +355,9 @@ export class ReaderModeStateBridge {
       state.webtoonWidth,
       state.webtoonTurnDistance,
       state.superResolutionInputPercent,
+      state.showEnhancementIndicator,
+      state.showReaderClock,
+      state.showReaderBattery,
     )
   }
 }

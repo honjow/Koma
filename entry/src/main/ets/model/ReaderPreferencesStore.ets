@@ -1,3 +1,4 @@
+import { ReaderIndicatorOption, ReaderIndicatorValues } from './ReaderIndicatorSettings'
 import { signalDeviceSyncBookMode, signalDeviceSyncChange } from '../deviceSync/DeviceSyncSignals'
 import { BannerFilterMode, normalizeBannerFilter } from './ImageBannerRules'
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings, parseReaderDisplaySettings, rebaseReaderDisplaySettings } from './ReaderDisplaySettings'
@@ -48,7 +49,7 @@ export const READER_TAP_ZONE_INVERT_OPTIONS: ReaderTapZoneInvert[] = ['none', 'h
 export const READER_PAGE_GAP_OPTIONS: ReaderPageGapMode[] = ['compact', 'normal', 'wide']
 export const READER_WIDE_IMAGE_OPTIONS: ReaderWideImageMode[] = ['keep_single', 'split_wide_pages', 'rotate_wide_pages']
 
-export interface ReaderPreferences {
+export interface ReaderPreferences extends ReaderIndicatorValues {
   bannerFilter?: BannerFilterMode
   /** Runtime-only book choice; global preferences never persist this field. */
   bannerFilterOverride?: string
@@ -63,7 +64,6 @@ export interface ReaderPreferences {
   screenOrientation: ReaderScreenOrientation
   imageFitMode: ReaderImageFitMode
   imageScalingQuality: ReaderImageScalingQuality
-  showPageNumber: boolean
   pageTurnAnimation: boolean
   doubleTapZoomEnabled: boolean
   doubleTapIntervalMs: number
@@ -165,6 +165,9 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   imageFitMode: 'fit_width',
   imageScalingQuality: 'medium',
   showPageNumber: true,
+  showEnhancementIndicator: true,
+  showReaderClock: false,
+  showReaderBattery: false,
   pageTurnAnimation: true,
   doubleTapZoomEnabled: true,
   doubleTapIntervalMs: 300,
@@ -377,6 +380,9 @@ export function normalizeReaderPreferences(value: ReaderPreferences): ReaderPref
     imageFitMode: normalizeReaderImageFitMode(value.imageFitMode),
     imageScalingQuality: normalizeReaderImageScalingQuality(value.imageScalingQuality),
     showPageNumber: value.showPageNumber !== false,
+    showEnhancementIndicator: value.showEnhancementIndicator !== false,
+    showReaderClock: value.showReaderClock === true,
+    showReaderBattery: value.showReaderBattery === true,
     pageTurnAnimation: value.pageTurnAnimation !== false,
     doubleTapZoomEnabled: value.doubleTapZoomEnabled !== false,
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(value.doubleTapIntervalMs),
@@ -429,6 +435,9 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
     imageFitMode: normalizeReaderImageFitMode(runtime.imageFitMode),
     imageScalingQuality: normalizeReaderImageScalingQuality(runtime.imageScalingQuality),
     showPageNumber: runtime.showPageNumber,
+    showEnhancementIndicator: runtime.showEnhancementIndicator,
+    showReaderClock: runtime.showReaderClock,
+    showReaderBattery: runtime.showReaderBattery,
     pageTurnAnimation: runtime.pageTurnAnimation,
     doubleTapZoomEnabled: runtime.doubleTapZoomEnabled,
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(runtime.doubleTapIntervalMs),
@@ -499,6 +508,9 @@ function publishReaderModeState(preferences: ReaderPreferences): void {
     preferences.webtoonWidth,
     preferences.webtoonTurnDistance,
     preferences.superResolutionInputPercent,
+    preferences.showEnhancementIndicator,
+    preferences.showReaderClock,
+    preferences.showReaderBattery,
   ))
 }
 
@@ -538,6 +550,9 @@ function preferencesFromRecord(record: Record<string, Object>, fallback: ReaderP
     imageFitMode: normalizeReaderImageFitMode(stringField(record, 'imageFitMode', fallback.imageFitMode)),
     imageScalingQuality: normalizeReaderImageScalingQuality(stringField(record, 'imageScalingQuality', fallback.imageScalingQuality)),
     showPageNumber: booleanField(record, 'showPageNumber', fallback.showPageNumber),
+    showEnhancementIndicator: booleanField(record, 'showEnhancementIndicator', fallback.showEnhancementIndicator),
+    showReaderClock: booleanField(record, 'showReaderClock', fallback.showReaderClock),
+    showReaderBattery: booleanField(record, 'showReaderBattery', fallback.showReaderBattery),
     pageTurnAnimation: booleanField(record, 'pageTurnAnimation', fallback.pageTurnAnimation),
     doubleTapZoomEnabled: booleanField(record, 'doubleTapZoomEnabled', fallback.doubleTapZoomEnabled),
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(Number(record['doubleTapIntervalMs'] ?? fallback.doubleTapIntervalMs)),
@@ -663,6 +678,9 @@ export function applyReaderSeriesModeOverride(
     imageFitMode: preferences.imageFitMode,
     imageScalingQuality: preferences.imageScalingQuality,
     showPageNumber: preferences.showPageNumber,
+    showEnhancementIndicator: preferences.showEnhancementIndicator,
+    showReaderClock: preferences.showReaderClock,
+    showReaderBattery: preferences.showReaderBattery,
     pageTurnAnimation: preferences.pageTurnAnimation,
     doubleTapZoomEnabled: preferences.doubleTapZoomEnabled,
     doubleTapIntervalMs: preferences.doubleTapIntervalMs,
@@ -877,6 +895,9 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
   if (previous.imageFitMode !== next.imageFitMode) rebased.imageFitMode = next.imageFitMode
   if (previous.imageScalingQuality !== next.imageScalingQuality) rebased.imageScalingQuality = next.imageScalingQuality
   if (previous.showPageNumber !== next.showPageNumber) rebased.showPageNumber = next.showPageNumber
+  if (previous.showEnhancementIndicator !== next.showEnhancementIndicator) rebased.showEnhancementIndicator = next.showEnhancementIndicator
+  if (previous.showReaderClock !== next.showReaderClock) rebased.showReaderClock = next.showReaderClock
+  if (previous.showReaderBattery !== next.showReaderBattery) rebased.showReaderBattery = next.showReaderBattery
   if (previous.pageTurnAnimation !== next.pageTurnAnimation) rebased.pageTurnAnimation = next.pageTurnAnimation
   if (previous.doubleTapZoomEnabled !== next.doubleTapZoomEnabled) rebased.doubleTapZoomEnabled = next.doubleTapZoomEnabled
   if (previous.doubleTapIntervalMs !== next.doubleTapIntervalMs) rebased.doubleTapIntervalMs = next.doubleTapIntervalMs
@@ -1071,6 +1092,9 @@ export class ReaderPreferencesStore {
       imageFitMode: normalizeReaderImageFitMode(imageFitMode),
       imageScalingQuality: normalizeReaderImageScalingQuality(imageScalingQuality),
       showPageNumber,
+      showEnhancementIndicator: field('reader.showEnhancementIndicator', true) !== false,
+      showReaderClock: field('reader.showReaderClock', false) === true,
+      showReaderBattery: field('reader.showReaderBattery', false) === true,
       pageTurnAnimation,
       doubleTapZoomEnabled,
       doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(doubleTapIntervalMs),
@@ -1210,6 +1234,9 @@ export class ReaderPreferencesStore {
     values.set('reader.imageFitMode', JSON.stringify(normalized.imageFitMode))
     values.set('reader.imageScalingQuality', JSON.stringify(normalized.imageScalingQuality))
     values.set('reader.showPageNumber', JSON.stringify(normalized.showPageNumber))
+    values.set('reader.showEnhancementIndicator', JSON.stringify(normalized.showEnhancementIndicator))
+    values.set('reader.showReaderClock', JSON.stringify(normalized.showReaderClock))
+    values.set('reader.showReaderBattery', JSON.stringify(normalized.showReaderBattery))
     values.set('reader.pageTurnAnimation', JSON.stringify(normalized.pageTurnAnimation))
     values.set('reader.doubleTapZoomEnabled', JSON.stringify(normalized.doubleTapZoomEnabled))
     values.set('reader.doubleTapIntervalMs', JSON.stringify(normalized.doubleTapIntervalMs))
@@ -1497,9 +1524,9 @@ export class ReaderPreferencesStore {
     })
   }
 
-  async saveShowPageNumber(showPageNumber: boolean): Promise<ReaderPreferences> {
+  async saveIndicator(option: ReaderIndicatorOption, value: boolean): Promise<ReaderPreferences> {
     return this.mutatePreferences((next: ReaderPreferences): void => {
-      next.showPageNumber = showPageNumber
+      option.write(next, value)
     })
   }
 

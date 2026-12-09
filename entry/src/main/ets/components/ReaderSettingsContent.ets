@@ -1,3 +1,4 @@
+import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption } from '../model/ReaderIndicatorSettings'
 import { common } from '@kit.AbilityKit'
 import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { ReaderWebtoonSlider } from './ReaderWebtoonSlider'
@@ -95,10 +96,11 @@ const DISPLAY_SETTINGS: string[] = [
   'reader_screen_orientation_title',
   'settings_row_reader_background_title',
   'reader_image_scaling_quality_title',
-  'reader_show_page_number_title',
   'reader_fullscreen_title',
   'settings_row_reader_keep_screen_awake_title',
 ]
+
+const INDICATOR_SETTINGS: string[] = READER_INDICATOR_OPTIONS.map((option: ReaderIndicatorOption): string => option.titleKey)
 
 const NAVIGATION_SETTINGS: string[] = [
   'reader_auto_page_title',
@@ -210,6 +212,9 @@ export struct ReaderSettingsContent {
       imageFitMode: p.imageFitMode,
       imageScalingQuality: p.imageScalingQuality,
       showPageNumber: p.showPageNumber,
+      showEnhancementIndicator: p.showEnhancementIndicator,
+      showReaderClock: p.showReaderClock,
+      showReaderBattery: p.showReaderBattery,
       pageTurnAnimation: p.pageTurnAnimation,
       doubleTapZoomEnabled: p.doubleTapZoomEnabled,
       doubleTapIntervalMs: p.doubleTapIntervalMs,
@@ -354,7 +359,6 @@ export struct ReaderSettingsContent {
     }
     const next = this.copyPreferences()
     if (key === 'fullscreen') next.fullscreen = value
-    if (key === 'page-number') next.showPageNumber = value
     if (key === 'page-animation') next.pageTurnAnimation = value
     if (key === 'double-tap-zoom') next.doubleTapZoomEnabled = value
     if (key === 'awake') next.keepScreenAwake = value
@@ -628,6 +632,20 @@ export struct ReaderSettingsContent {
     }
   }
 
+  private setIndicator(option: ReaderIndicatorOption, value: boolean): void {
+    const next = this.copyPreferences()
+    option.write(next, value)
+    this.update(next)
+  }
+
+  @Builder
+  private IndicatorRow(option: ReaderIndicatorOption) {
+    ConciseListRow({ title: s(option.titleKey), subtitle: s(option.detailKey), hasSwitch: true,
+      checked: option.read(this.preferences), showChevron: false,
+      switchAction: (value: boolean): void => { this.setIndicator(option, value) } })
+      .id(option.rowKey)
+  }
+
   @Builder
   private PreferenceRow(key: string) {
     if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
@@ -675,8 +693,8 @@ export struct ReaderSettingsContent {
       ConciseListRow({ title: s('settings_row_reader_background_title'), trailingText: getReaderBackgroundModeLabel(this.preferences.backgroundMode), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.BackgroundMenu(select) } })
     } else if (key === 'reader_image_scaling_quality_title') {
       ConciseListRow({ title: s('reader_image_scaling_quality_title'), trailingText: this.scalingQualityLabel(), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ScalingQualityMenu(select) } })
-    } else if (key === 'reader_show_page_number_title') {
-      ConciseListRow({ title: s('reader_show_page_number_title'), hasSwitch: true, checked: this.preferences.showPageNumber, showChevron: false, switchAction: (value: boolean) => { this.setToggle('page-number', value) } })
+    } else if (INDICATOR_SETTINGS.includes(key)) {
+      this.IndicatorRow(READER_INDICATOR_OPTIONS.find((option: ReaderIndicatorOption): boolean => option.titleKey === key)!)
     } else if (key === 'reader_fullscreen_title') {
       ConciseListRow({ title: s('reader_fullscreen_title'), hasSwitch: true, checked: this.preferences.fullscreen, showChevron: false, switchAction: (value: boolean) => { this.setToggle('fullscreen', value) } })
     } else if (key === 'settings_row_reader_keep_screen_awake_title') {
@@ -749,6 +767,7 @@ export struct ReaderSettingsContent {
       this.PreferenceSection('settings_row_reader_page_gap_title', () => PAGE_GAP_SETTINGS, true)
       this.ImageSettings('enhancement', true)
       this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS, true)
+      this.PreferenceSection(READER_INDICATOR_GROUP_TITLE, () => INDICATOR_SETTINGS, true)
       this.PreferenceSection('settings_reader_group_navigation', () => this.navigationSettingKeys(), true)
       this.ImageSettings('plugins', true)
       this.DisplaySettings(true)
@@ -779,6 +798,7 @@ export struct ReaderSettingsContent {
           } else if (index === 1) {
             this.ImageSettings('enhancement')
             this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS)
+            this.PreferenceSection(READER_INDICATOR_GROUP_TITLE, () => INDICATOR_SETTINGS)
             this.PreferenceSection('settings_reader_group_navigation', () => this.navigationSettingKeys())
             this.ImageSettings('plugins')
           } else if (index === 2) {
