@@ -46,8 +46,15 @@ export struct ReadingStatisticsPage {
     this.pageActive = true
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const queueStore = new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
-    const queueId = queueStore.rdbQueueId()
-    void this.loadStatistics(context, queueStore, queueId)
+    try {
+      const queueId = queueStore.rdbQueueId()
+      void this.loadStatistics(context, queueStore, queueId)
+    } catch (error) {
+      // An unknown queue is not the same as an absent queue: the database
+      // snapshot would otherwise silently omit downloaded chapters.
+      DiagnosticLogger.exception('reading_statistics', 'queue_identity_failed', error as Error)
+      void this.loadStatistics(context, queueStore, undefined, false)
+    }
   }
 
   aboutToDisappear(): void {
@@ -57,9 +64,11 @@ export struct ReadingStatisticsPage {
   private async loadStatistics(
     context: common.UIAbilityContext,
     queueStore: OfflineDownloadQueueStore,
-    queueId?: string
+    queueId?: string,
+    useSnapshot: boolean = true
   ): Promise<void> {
-    const rdbSnapshot: ReadingStatisticsSnapshot | undefined = await loadReadingStatisticsFromRdb(context, queueId)
+    const rdbSnapshot: ReadingStatisticsSnapshot | undefined = useSnapshot ?
+      await loadReadingStatisticsFromRdb(context, queueId) : undefined
     if (!this.pageActive) return
     if (rdbSnapshot !== undefined) {
       this.records = rdbSnapshot.records

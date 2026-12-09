@@ -62,6 +62,7 @@
 - `@throws` 只用于记录核实过的异常传播合同，必须检查实际调用方的恢复或失败路径；它不会强制调用方捕获异常，不得用标注或吞错掩盖未处理的失败。依据见华为[错误处理](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-language-guide-error-handling)。
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 阅读器缓存的后台容量维护失败须记录错误并让后续缓存访问可再次触发，不能向阅读流程留下未处理的异步拒绝；显式清理仍向调用方报告失败。实现见 `RemoteImageCacheStore.startPendingEviction`。
+- 阅读统计无法确定下载队列身份时不得当作没有队列读取数据库快照；记录失败并沿既有统计回退路径处理。实现见 `ReadingStatisticsPage.aboutToAppear`。
 - 图片边缘规则所需的区域读取在系统不支持或失败时沿用原图，不把失败记成规则未命中；实现见 `SourceBannerImageReader.readRegion` 和 `ImageBannerService.process`。
 - 提示显示失败不能中断已经处理的操作或其收尾；需要继续执行的调用保留原提示选项，并通过 `komaShowToast` 记录系统提示失败。
 - 设置与备份信息弹窗、书源订阅编辑弹窗无法打开时记录失败，原弹窗内容和成功路径不变；不得把系统弹窗失败误当作先前操作失败。

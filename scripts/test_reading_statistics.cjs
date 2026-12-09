@@ -226,3 +226,36 @@ test('history clear stops before deletion when reading or filtering history fail
   assert.equal(failed, true)
   assert.equal(removed, false)
 })
+
+test('statistics uses the existing fallback when queue identity cannot be read', async () => {
+  const source = fs.readFileSync(path.join(root, 'pages/ReadingStatisticsPage.ets'), 'utf8')
+    .replace(/\bstruct\s+(\w+)\s*\{/g, 'class $1 {')
+  const tree = ts.createSourceFile('ReadingStatisticsPage.ets', source, ts.ScriptTarget.Latest, true)
+  const component = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ReadingStatisticsPage')
+  const methods = ['aboutToAppear', 'loadStatistics'].map(name =>
+    component.members.find(node => ts.isMethodDeclaration(node) && node.name?.getText(tree) === name).getText(tree))
+  const code = ts.transpileModule(`class Page { ${methods.join('\n')} } exports.Page = Page`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  let snapshots = 0, logged = false, downloaded
+  class Queue {
+    rdbQueueId() { throw new Error('unavailable') }
+    load() { return [{ status: 'downloaded', comicId: 'work', chapterId: 'chapter' }] }
+  }
+  const module = { exports: {} }
+  new Function('exports', 'OfflineDownloadQueueStore', 'komaContentStorageBase', 'komaRuntimeStorageKey',
+    'loadReadingStatisticsFromRdb', 'DiagnosticLogger', 'OfflineDownloadStatus', 'summarizeReadingLibrary', code)(
+    module.exports, Queue, () => '', () => '', async () => { snapshots++; return undefined },
+    { exception(_scope, event) { logged ||= event === 'queue_identity_failed' }, info() {} },
+    { DOWNLOADED: 'downloaded' }, (_books, _sessions, entries) => { downloaded = entries; return {} })
+  const page = new module.exports.Page()
+  page.getUIContext = () => ({ getHostContext: () => ({}) })
+  page.sessionStore = { listReadingSessions: () => [] }
+  page.libraryStore = { listComicSummaries: () => [] }
+  page.refreshPeriod = () => {}
+  page.aboutToAppear()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(logged, true)
+  assert.equal(snapshots, 0)
+  assert.equal(downloaded.has(JSON.stringify(['work', 'chapter'])), true)
+})
