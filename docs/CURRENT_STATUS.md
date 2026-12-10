@@ -17097,6 +17097,28 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "keiyoushi-20261210-ikmmh-reader-token",
+      "at": "2026-12-10T15:39:03+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "checkpoint",
+      "title": "上游周检：爱看漫正文接口新增章节令牌",
+      "detail": "对照 NOTICE 固定的 1319949c 与最新 63529618。上游 Ikmmh.kt 从本章网页响应读取站点生成的章节令牌，各批页表请求携带令牌，Referer 使用该章地址。Dto.kt 使用站点返回的章节 num。Koma 目前仍直接请求旧页表端点，表单缺少令牌。在可访问地区，正文可能因页表请求格式变化而无法加载。已在本机完成源码对照，实网与真机行为待验证，未同步书源。",
+      "evidence": [
+        "https://github.com/keiyoushi/extensions-source/pull/21817"
+      ]
+    },
+    {
+      "id": "keiyoushi-20261210-xipimanhua-cache-freshness",
+      "at": "2026-12-10T15:39:03+08:00",
+      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
+      "kind": "checkpoint",
+      "title": "上游周检：嬉皮漫画最新列表和目录绕开旧缓存",
+      "detail": "对照 README 固定的 f1d882a9 与最新 63529618。上游 XipiManhua.kt 给非热门列表及章节目录请求附上时间戳，同次章节翻页复用该时间戳。Koma 的对应请求仍使用固定地址，刷新时可能拿到旧列表。Dto.kt 也补入详情别名及站点 tags，Koma 目前使用 categories 和 genres 作为详情标签。已在本机完成源码对照，实网与真机行为待验证，未同步书源。",
+      "evidence": [
+        "https://github.com/keiyoushi/extensions-source/pull/21774"
+      ]
+    },
+    {
       "id": "reader-battery-connected-fill-197-20261209",
       "at": "2026-12-09T22:27:20+08:00",
       "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
