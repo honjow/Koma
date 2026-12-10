@@ -5,7 +5,7 @@ import { allowDeviceSyncReaderProgress, deviceSyncReadingAcknowledged, deviceSyn
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { SourceTextOverlay, sourceTextOverlay } from './SourceTextOverlay'
 import { SourceRequiredImageDecode, sourceRequiredImageDecode } from './SourceRequiredImageDecode'
-import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceTextPage, sourceTextPage, SourceTextPageRequest, sourceTextPageRequest } from './SourceTextPageDescriptor'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { writeAppTextFile } from './AppFileTextPersistence'

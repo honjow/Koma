@@ -39,7 +39,7 @@ test('source package readers finish partial reads and reject a premature end', t
   const bytes = Buffer.from([1, 2, 3, 4, 5, 6])
   fs.writeFileSync(filePath, bytes)
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-  for (const source of [registryFile, 'sourceRuntime/SourceRuntimeRegistry.ets', 'sourceRuntime/SourcePackageImporter.ets']) {
+  for (const source of ['sourceRuntime/SourcePackageBackupExport.ets', 'sourceRuntime/SourceRuntimeRegistry.ets', 'sourceRuntime/SourcePackageImporter.ets']) {
     let calls = 0
     let closed = 0
     let truncate = false
@@ -47,6 +47,7 @@ test('source package readers finish partial reads and reject a premature end', t
     const io = {
       OpenMode: { READ_ONLY: 0 },
       openSync: file => ({ fd: fs.openSync(file, 'r') }),
+      closeSync: file => { closed++; fs.closeSync(file.fd) },
       statSync: source => { statSource = source; return typeof source === 'number' ? fs.fstatSync(source) : fs.statSync(source) },
       readSync: (fd, target) => {
         calls++
@@ -55,7 +56,7 @@ test('source package readers finish partial reads and reject a premature end', t
       },
     }
     const { readBytesSync } = functions(source, ['readBytesSync'], {
-      fs: io, closeFileQuietly: file => { if (file) { closed++; fs.closeSync(file.fd) } },
+      fs: io, closeFileQuietly: file => { if (file) io.closeSync(file) },
     })
     assert.deepEqual(Buffer.from(readBytesSync(filePath)), bytes, source)
     assert.equal(calls, 3, source)
@@ -766,7 +767,7 @@ test('flat package homepage survives import normalization and backup projection 
  }
  const input=f.add('one');f.registry.remove('one');input.manifest=manifest
  assert.equal(f.registry.register(input).ok,true)
- const backup=functions(registryFile,['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
+ const backup=functions('sourceRuntime/SourcePackageBackupExport.ets',['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
   ...f.guards,...f.names,SOURCE_REPO_PACKAGE_WASM_FILE:'source.wasm',SOURCE_PACKAGE_WASM_FILE:'fixture.wasm',sha256Hex:()=>''})
  const restored=backup.manifestFromRegistryEntry(f.registry.lookup('one').entry)
  assert.equal(restored.package.homepage,raw.homepage);assert.deepEqual(restored.permissions.webSessionOrigins,[])
@@ -789,7 +790,7 @@ test('explicit chapter chronology survives normalized import, metadata cold relo
  assert.equal(cold.ok,true);assert.equal(cold.registry.lookup('one').entry.chapterOrder,'newest_first')
  const admitted=functions(registryFile,['sourceChapterOrderFor'],{appSourceRuntimeRegistry:cold.registry})
  assert.equal(admitted.sourceChapterOrderFor('one'),'newest_first');assert.equal(admitted.sourceChapterOrderFor('missing'),undefined)
- const backup=functions(registryFile,['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
+ const backup=functions('sourceRuntime/SourcePackageBackupExport.ets',['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
   ...f.guards,...f.names,SOURCE_REPO_PACKAGE_WASM_FILE:'source.wasm',SOURCE_PACKAGE_WASM_FILE:'fixture.wasm',sha256Hex:()=>''})
  assert.equal(backup.manifestFromRegistryEntry(cold.registry.lookup('one').entry).package.chapterOrder,'newest_first')
  for(const chapterOrder of ['oldest_first',undefined]){

@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { fileIo as fs, hash } from '@kit.CoreFileKit'
-import { ensureKomaContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
+import { activateKomaPublicStorageGrant, ensureKomaContentStorageBase, hasKomaPublicContentStorage,
+  komaContentStorageUri } from './KomaContentStorage'
 import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
-import { readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import { readLegacyBackupPreviewTask } from './LegacyBackupPreviewWorker'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 const activeDirectories = new Map<string, string>()
@@ -122,6 +123,7 @@ export function ensureLocalBackupDirectory(context: common.UIAbilityContext): Pr
     const base = await ensureKomaContentStorageBase(context)
     // Do not mistake a temporary loss of the migrated public root for an empty backup list.
     if (base === key && hasKomaPublicContentStorage(context)) throw new Error('backup_public_storage_unavailable')
+    if (base !== key) await activateKomaPublicStorageGrant(komaContentStorageUri())
     const directory = await migrateLocalBackups(key, base)
     activeDirectories.set(key, directory)
     return directory
@@ -133,4 +135,12 @@ export function ensureLocalBackupDirectory(context: common.UIAbilityContext): Pr
 
 export function resolvedLocalBackupDirectory(context: common.Context): string {
   return activeDirectories.get(context.filesDir) ?? `${context.filesDir}/backups`
+}
+
+/** A readable existing directory can lose write access independently. Keep its
+ * records readable and check writes before allocating a backup snapshot. */
+export async function checkLocalBackupDirectoryWritable(directory: string): Promise<void> {
+  if (await fs.access(directory) && !await fs.access(directory, fs.AccessModeType.WRITE)) {
+    throw new Error('backup_local_directory_not_writable')
+  }
 }

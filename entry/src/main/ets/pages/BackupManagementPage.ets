@@ -8,6 +8,7 @@ import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSur
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { Binding, CustomContentDialogV2, LengthMetrics, LoadingDialogV2, UIUtils } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
+import { BusinessError } from '@kit.BasicServicesKit'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
@@ -274,7 +275,11 @@ export struct BackupManagementPage {
     DiagnosticLogger.exception('backup_management_page', stage, error)
     if (!this.active) return
     let explanation = ''
-    if (reason === 'backup_recovery_pending' || reason === 'backup_checkpoint_recovery_pending') {
+    const code = (error as BusinessError)?.code
+    if ((stage === 'local_export_failed' || stage === 'file_export_failed') &&
+      (code === 13900001 || code === 13900012 || reason === 'backup_local_directory_not_writable')) {
+      explanation = 'backup_export_access_denied_message'
+    } else if (reason === 'backup_recovery_pending' || reason === 'backup_checkpoint_recovery_pending') {
       explanation = 'backup_restore_recovery_needed'
     } else if (reason === 'backup_restore_busy') {
       explanation = 'backup_data_busy'

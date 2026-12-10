@@ -3,15 +3,14 @@ import { appMembership } from '../membership/MembershipService'
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { photoAccessHelper } from '@kit.MediaLibraryKit'
 import { image } from '@kit.ImageKit'
-import { taskpool, buffer, util } from '@kit.ArkTS'
+import { util } from '@kit.ArkTS'
 import { Comic, copyComicShell, sameComicIdentity } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
 import { LibraryStorePersistenceService, PersistedComic, upsertComicAndPersistLibraryStore } from './LibraryPersistence'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import type { BackupRestoreItems } from './BackupRestoreAttachments'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-
-export interface ComicCoverBackup { comicId: string; base64: string }
+import type { ComicCoverBackup } from './ComicCoverBackupExport'
 
 /** @throws 选择、读取或校验封面失败时向调用者传播。 */
 export async function selectComicCover(context: common.UIAbilityContext): Promise<string | undefined> {
@@ -136,45 +135,6 @@ export async function stageEnhancedComicCover(context: common.Context, sourcePat
     await discardPreparedComicCovers([path])
     throw error as Error
   }
-}
-
-/** @throws 自定义封面路径无效或读取失败时向备份任务传播。 */
-@Concurrent
-export function readComicCoversForBackup(filesDir: string, comics: PersistedComic[], enhanced: boolean): ComicCoverBackup[] {
-  const covers: ComicCoverBackup[] = []
-  for (const comic of comics) {
-    const uri = enhanced ? comic.enhancedCoverUri : comic.customCoverUri
-    if (!uri) continue
-    const path = new fileUri.FileUri(uri).path
-    // Only assets owned by this feature can enter a portable backup.
-    if (!path.startsWith(`${filesDir}/comic-custom-covers/`) || path.includes('/../')) throw new Error('custom_cover_path_invalid')
-    const file = fs.openSync(path, fs.OpenMode.READ_ONLY)
-    try {
-      const bytes = new ArrayBuffer(fs.statSync(file.fd).size)
-      let read = fs.readSync(file.fd, bytes)
-      if (read < 0 || read > bytes.byteLength || (read === 0 && bytes.byteLength > 0)) {
-        throw new Error('custom_cover_read_incomplete')
-      }
-      // A partial read must not turn a valid cover into a failed backup.
-      while (read < bytes.byteLength) {
-        const chunk = new ArrayBuffer(Math.min(128 * 1024, bytes.byteLength - read))
-        const count = fs.readSync(file.fd, chunk)
-        if (count <= 0 || count > chunk.byteLength) throw new Error('custom_cover_read_incomplete')
-        new Uint8Array(bytes, read, count).set(new Uint8Array(chunk, 0, count))
-        read += count
-      }
-      covers.push({ comicId: comic.id, base64: buffer.from(bytes).toString('base64') })
-    } finally { fs.closeSync(file) }
-  }
-  return covers
-}
-
-/** @throws 读取封面备份任务失败时向调用者传播。 */
-export async function exportComicCovers(context: common.Context, libraryJson: string,
-  enhanced: boolean = false): Promise<ComicCoverBackup[]> {
-  const document = JSON.parse(libraryJson) as Record<string, Object>
-  return await taskpool.execute(readComicCoversForBackup, context.filesDir, document['comics'] as PersistedComic[],
-    enhanced) as ComicCoverBackup[]
 }
 
 /** Build new immutable files before replacing any live library record. Rollback keeps the old files.

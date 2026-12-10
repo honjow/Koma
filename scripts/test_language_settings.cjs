@@ -41,7 +41,7 @@ test('app strings share resource reads and reload after language or system confi
     getOverrideConfiguration: () => ({}),
     getOverrideResourceManager: config => ({ getStringByNameSync: () => `${config.locale} Shelf` }),
   } }
-  AppStrings.init(context)
+  AppStrings.init(context, () => state.effectiveLocale)
   assert.equal(AppStrings.get('library'), '书架')
   assert.equal(AppStrings.get('library'), '书架')
   assert.equal(reads, 1)

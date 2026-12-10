@@ -931,3 +931,10 @@ export class SourceRuntimeRegistry {
     }
   }
 }
+
+export const appSourceRuntimeRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
+
+/** Read the admitted package declaration; never guess chronology from IDs or titles. */
+export function sourceChapterOrderFor(sourceId: string | undefined): SourceChapterOrder | undefined {
+  return sourceId === undefined ? undefined : appSourceRuntimeRegistry.lookup(sourceId).entry?.chapterOrder
+}

@@ -273,13 +273,18 @@ async function verifyRoundTrip() {
   ports['./LibraryGridPreferences'] = evaluate(read('model/LibraryGridPreferences.ets'), ports)
   ports['./DownloadFormatPreferences'] = evaluate(read('model/DownloadFormatPreferences.ets'), ports)
   ports['./BottomBarDisplayMode'] = evaluate(read('model/BottomBarDisplayMode.ets'), ports)
+  ports['./AppearancePreferenceValues'] = ports['../model/AppearancePreferenceValues'] =
+    evaluate(read('model/AppearancePreferenceValues.ets'), ports)
   ports['./MangaDetailReadPosition'] = evaluate(read('model/MangaDetailReadPosition.ets'), ports)
   ports['../state/AppearanceState'] = evaluate(read('state/AppearanceState.ets'), ports)
   ports['./AppearancePreferencesStore'] = evaluate(read('model/AppearancePreferencesStore.ets'), ports)
   ports['./SearchMatchMode'] = evaluate(read('model/SearchMatchMode.ets'), ports)
+  ports['./SourceBrowsePreferenceValues'] = evaluate(read('model/SourceBrowsePreferenceValues.ets'), ports)
   ports['./SourceBrowsePreferencesStore'] = evaluate(read('model/SourceBrowsePreferencesStore.ets'), ports)
-  const backup = evaluate(read(applicationSettingsModule) + '\nexport { PORTABLE_FIELDS }', ports)
-  const count = checkInventory(backup.PORTABLE_FIELDS)
+  const schema = evaluate(read('model/ApplicationSettingsBackupSchema.ets'), ports)
+  ports['./ApplicationSettingsBackupSchema'] = schema
+  const backup = { ...schema, ...evaluate(read(applicationSettingsModule), ports) }
+  const count = checkInventory(schema.PORTABLE_FIELDS)
   const valuesForStore = {}
   const structuredValues = {
     'chapterList.overrides.v1': '{"work":{"sortBasis":"name"}}',
@@ -665,9 +670,9 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './LibraryRdbStorage': { LibraryRdbStorage: class { migrated() { return false } } },
     './ReaderRdbStorage': { ReaderRdbStorage: class { migrated() { return false } } },
     './ReaderSessionStore': { normalizeReaderSessionBackupPayload: value => value },
-    './ComicPersonalization': { readComicCoversForBackup: () => [] },
+    './ComicCoverBackupExport': { readComicCoversForBackup: () => [] },
     './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
-    '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
+    '../sourceRuntime/SourcePackageBackupExport': { exportSourcePackageSnapshot: () => [] },
     '../sourceRuntime/SourceRegistryDatabase': { readSourceRegistrySnapshot: () => undefined },
     '../sourceRuntime/SourceRuntimeRegistry': { SourceRuntimeRegistry: { reloadFromMetadata: () => ({
       ok: false, reasonCode: 'metadata_missing', registry: { list: () => [] },
@@ -677,6 +682,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const backupCopies = []
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     ...ports,
+    '../state/AppForegroundState': { connectAppForegroundState: () => ({ active: true }) },
     './BackupDocumentJson': backupDocumentJson,
     './BackupIndexedFile': evaluate(read('model/BackupIndexedFile.ets'), {}),
     './BackupAutomaticEncryption': { readAutomaticBackupPassphrase: async () => undefined },
@@ -688,7 +694,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       },
     },
     '../membership/MembershipService': { appMembership: { hasProAccess: () => proActive } },
-    './BackupLocalStorage': { ensureLocalBackupDirectory: async () => {}, automaticLocalBackupFileName: () => 'fixture.komabk' },
+    './BackupLocalStorage': { ensureLocalBackupDirectory: async () => {}, checkLocalBackupDirectoryWritable: async () => {},
+      automaticLocalBackupFileName: () => 'fixture.komabk' },
     './BackupRestoreAttachments': evaluate(read('model/BackupRestoreAttachments.ets'), {}),
     './BackupExportWorker': snapshotWorker,
     './KomaContentStorage': { ...ports['./KomaContentStorage'], komaContentStorageBase: ctx => ctx.filesDir },
@@ -724,8 +731,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       normalizeReaderSessionBackupPayload: value => value, parseReaderBackupSnapshot: value => JSON.parse(value),
       readLiveReaderSnapshot: () => undefined, writeLiveReaderSnapshot: (_directory, value) => { restoredReadingSnapshot = value },
     },
-    './ComicPersonalization': { exportComicCovers: async () => [],
-      prepareRestoredComicCovers: async () => ({ files: [] }), discardPreparedComicCovers: async () => {} },
+    './ComicPersonalization': { prepareRestoredComicCovers: async () => ({ files: [] }), discardPreparedComicCovers: async () => {} },
     './LocalLibraryMetadataService': {
       exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries() {},
     },
@@ -902,6 +908,35 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   service.loadAutomaticPreferences = async () => automaticPreferences
   assert.equal((await service.runAutomaticLocalBackupIfDue(1, false, () => !readerOpen)).ran, true)
   assert.equal(automaticRuns, 1)
+
+  const attemptKey = 'backup.automatic.foregroundAttemptAt'
+  const previousAttempt = Date.UTC(2026, 11, 9, 14, 33)
+  const interval = 24 * 60 * 60 * 1000
+  const automaticValues = stores.get(automaticStore)
+  // This is the on-disk state left when the old process dies before its cleanup runs.
+  automaticValues[attemptKey] = previousAttempt
+  const reopenedAt = previousAttempt + 5000
+  const reopened = await service.runAutomaticLocalBackupIfDue(reopenedAt, true, () => true)
+  assert.equal(reopened.skippedReason, 'interrupted_attempt')
+  assert.equal(reopened.preferences.lastRunAt, 0)
+  assert.equal(automaticRuns, 1)
+  assert.equal((await service.runAutomaticLocalBackupNow(reopenedAt)).ran, true)
+  assert.equal(automaticRuns, 2)
+
+  const temporaryFailure = new Error('fixture_file_write_failed')
+  service.runAutomaticLocalBackupWithPreferences = async now => {
+    assert.equal(automaticValues[attemptKey], now)
+    throw temporaryFailure
+  }
+  await assert.rejects(service.runAutomaticLocalBackupIfDue(previousAttempt + interval, true), temporaryFailure)
+  assert.equal(automaticValues[attemptKey], 0)
+  const retryAt = previousAttempt + interval + 1000
+  service.runAutomaticLocalBackupWithPreferences = async now => {
+    assert.equal(automaticValues[attemptKey], now)
+    return { ran: true, deletedCount: 0, preferences: automaticPreferences }
+  }
+  assert.equal((await service.runAutomaticLocalBackupIfDue(retryAt, true)).ran, true)
+  assert.equal(automaticValues[attemptKey], 0)
 }
 
 verifyRoundTrip().catch(error => { console.error(error); process.exitCode = 1 })

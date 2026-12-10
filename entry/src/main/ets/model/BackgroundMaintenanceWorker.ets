@@ -1,6 +1,6 @@
 import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
 import { common, appManager } from '@kit.AbilityKit'
-import { exportComicCovers } from './ComicPersonalization'
+import { exportComicCovers } from './ComicCoverBackupExport'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { Comic } from './ComicModels'
@@ -26,7 +26,8 @@ import { exportBackupSensitiveData } from './BackupSensitiveData'
 import { writeIndexedBackup } from './BackupIndexedFile'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
-import { automaticLocalBackupFileName, migrateLocalBackups, pruneLocalBackupHistory } from './BackupLocalStorage'
+import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, migrateLocalBackups,
+  pruneLocalBackupHistory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, publishCloudBackup } from './BackupCloudStorage'
 import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsServerRecord } from './RemoteServerStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
@@ -116,6 +117,14 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (stopped()) return
     // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
     try {
+      const legacyCloud = config.backup.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
+      const externalDirectory = legacyCloud ? '' : config.backup.directoryUri
+      if (!externalDirectory) {
+        if (contentBase === context.filesDir && hasKomaPublicContentStorage(context)) {
+          throw new Error('backup_public_storage_unavailable')
+        }
+        await checkLocalBackupDirectoryWritable(`${contentBase}/backups`)
+      }
       const passphrase = await readAutomaticBackupPassphrase()
       if (passphrase !== undefined) {
         document.schemaVersion = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
@@ -124,15 +133,11 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt, passphrase)
       if (stopped() || await foregroundKomaIsRunning()) return
       if (await readAutomaticBackupPassphrase() !== passphrase) throw new Error('backup_auto_passphrase_changed')
-      const legacyCloud = config.backup.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
       let warningCode = ''
       let localPath: string
-      if (config.backup.directoryUri && !legacyCloud) {
-        localPath = await writeAutomaticBackupToDirectory(config.backup.directoryUri, payload, config.backup.retentionCount, exportedAt)
+      if (externalDirectory) {
+        localPath = await writeAutomaticBackupToDirectory(externalDirectory, payload, config.backup.retentionCount, exportedAt)
       } else {
-        if (contentBase === context.filesDir && hasKomaPublicContentStorage(context)) {
-          throw new Error('backup_public_storage_unavailable')
-        }
         const directory = await migrateLocalBackups(context.filesDir, contentBase)
         if (!await fs.access(directory)) await fs.mkdir(directory)
         localPath = `${directory}/${automaticLocalBackupFileName(passphrase !== undefined, exportedAt)}`

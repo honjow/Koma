@@ -3,14 +3,7 @@ import { parseBackupPreviewObject } from './BackupDocumentJson'
 import { backupTextFromBytes, readBackupFileText } from './BackupFileFormat'
 import { BACKUP_ENCRYPTED_KIND, BACKUP_ENCRYPTED_KIND_V1, BACKUP_ENVELOPE_FAILURE_CODE,
   BackupEncryptedEnvelopeV1, BackupEncryptedPublicPreview, encryptedBackupPublicPreview } from './BackupEncryptionService'
-import { projectBackupPreviewJson, readLegacyBackupPreviewJson } from './LegacyBackupPreview'
-
-/** @throws 旧备份读取或预览失败时向备份预览流程传播。 */
-@Concurrent
-export async function readLegacyBackupPreviewTask(path: string): Promise<string> {
-  // TaskPool rejects a pending Promise returned directly from an async @Concurrent worker.
-  return await readLegacyBackupPreviewJson(path)
-}
+import { projectBackupPreviewJson } from './LegacyBackupPreview'
 
 @Concurrent
 export async function analyzeDecryptedBackupPreviewTask(plaintext: ArrayBuffer): Promise<AnalyzedBackupPreview> {

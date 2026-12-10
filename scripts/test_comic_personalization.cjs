@@ -59,6 +59,7 @@ function load(file) {
 async function main() {
   const model = load('model/ComicModels'), { InMemoryLibraryStore } = load('model/LibraryStore')
   const backupExport = load('model/BusinessBackupExport'), persistence = load('model/LibraryPersistence'), personal = load('model/ComicPersonalization')
+  const { readComicCoversForBackup } = load('model/ComicCoverBackupExport')
   const dir = fs.mkdtempSync('/private/tmp/koma-personal-data-')
   try {
     const coverDir = path.join(dir, 'comic-custom-covers'); fs.mkdirSync(coverDir)
@@ -99,14 +100,14 @@ async function main() {
     let reads = 0
     try {
       io.readSync = (fd, target) => { reads++; return fs.readSync(fd, Buffer.from(target), 0, Math.min(7, target.byteLength), null) }
-      const partial = personal.readComicCoversForBackup(dir, restoredComics, false)
+      const partial = readComicCoversForBackup(dir, restoredComics, false)
       assert.ok(Buffer.from(partial[0].base64, 'base64').equals(bytes))
       assert.ok(reads > 1)
       reads = 0
       io.readSync = (fd, target) => ++reads === 1 ? fs.readSync(fd, Buffer.from(target), 0, 7, null) : 0
-      assert.throws(() => personal.readComicCoversForBackup(dir, restoredComics, false), /custom_cover_read_incomplete/)
+      assert.throws(() => readComicCoversForBackup(dir, restoredComics, false), /custom_cover_read_incomplete/)
     } finally { io.readSync = originalRead }
-    const covers = personal.readComicCoversForBackup(dir, restoredComics, false)
+    const covers = readComicCoversForBackup(dir, restoredComics, false)
     assert.equal(covers.length, 1)
     assert.ok(Buffer.from(covers[0].base64, 'base64').equals(bytes))
     await personal.prepareRestoredComicCovers(path.join(coverDir, 'restore-test'), restoredComics, covers)
@@ -127,8 +128,8 @@ async function main() {
     assert.equal(enhanced.sourceCoverUri, saved.sourceCoverUri)
     const snapshot = disk
     const restoredPair = JSON.parse(snapshot).comics
-    const customAssets = personal.readComicCoversForBackup(dir, restoredPair, false)
-    const enhancedAssets = personal.readComicCoversForBackup(dir, restoredPair, true)
+    const customAssets = readComicCoversForBackup(dir, restoredPair, false)
+    const enhancedAssets = readComicCoversForBackup(dir, restoredPair, true)
     await personal.prepareRestoredComicCovers(path.join(coverDir, 'restore-test'), restoredPair, customAssets, enhancedAssets)
     const roundTrip = persistence.hydrateComic(restoredPair[0])
     assert.notEqual(roundTrip.enhancedCoverUri, enhancedUri)

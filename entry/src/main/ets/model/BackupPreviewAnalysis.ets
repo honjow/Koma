@@ -1,11 +1,11 @@
 import { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION } from './BackupEncryptionService'
-import { checkedApplicationSettingsBackup, countApplicationSettings } from './ApplicationSettingsBackup'
-import { validateImageRuleConfiguration } from './ImageBannerRules'
+import { checkedApplicationSettingsBackup, countApplicationSettings } from './ApplicationSettingsBackupSchema'
+import { normalizeBannerOverrides, validateImageRuleConfiguration } from './ImageBannerRules'
 import {
   PersistedLibraryStoreDocument,
   validateLibraryStoreDocument,
 } from './LibraryPersistence'
-import { normalizeBannerOverrides, ReaderPreferences } from './ReaderPreferencesStore'
+import type { ReaderPreferences } from './ReaderPreferencesStore'
 import { ComicTrackerMapping, normalizeComicTrackerMappings } from './TrackerModels'
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import {

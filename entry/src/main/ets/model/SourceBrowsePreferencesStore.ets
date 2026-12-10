@@ -4,12 +4,12 @@ import { BrowseRootSection, connectSourceBrowseState, DEFAULT_SOURCE_AUTO_HEALTH
   DEFAULT_SOURCE_AUTO_HEALTH_INTERVAL_MINUTES } from '../state/SourceBrowseState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 
-export const SOURCE_BROWSE_PREFERENCES = 'koma_source_browse_preferences_v1'
-export const SOURCE_BROWSE_HIDE_IN_LIBRARY = 'sourceBrowse.hideInLibrary'
-export const SOURCE_AUTO_HEALTH_ENABLED = 'sourceBrowse.autoHealthEnabled'
-export const SOURCE_AUTO_HEALTH_INTERVAL = 'sourceBrowse.autoHealthIntervalMinutes'
+import { SOURCE_BROWSE_PREFERENCES, SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_AUTO_HEALTH_ENABLED,
+  SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS } from './SourceBrowsePreferenceValues'
+export { SOURCE_BROWSE_PREFERENCES, SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_AUTO_HEALTH_ENABLED,
+  SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS } from './SourceBrowsePreferenceValues'
+
 const BROWSE_ROOT_SECTION = 'sourceBrowse.rootSection'
-export const SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS: number[] = [15, 30, 60]
 const operations: Map<string, Promise<void>> = new Map()
 
 /** A global user choice, independent of each source's device-local grid/list layout. */

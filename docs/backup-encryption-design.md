@@ -20,7 +20,7 @@ The filename extension remains `.komabk`. The format uses three independent [RFC
 
 The attachment section encodes a JSON object, including when all attachment lists are empty. Some earlier v2 files stored an empty gzip member there. Restore treats that exact member as an empty attachment object after checking the digest or authenticating the encrypted section.
 
-The streaming writer feeds all input blocks before finalizing with an empty buffer. It checks the gzip trailer against the full input byte count before publishing the backup. This prevents a successful compression call from publishing an empty or truncated data section.
+The streaming writer serializes data and attachments in bounded UTF-16 chunks, including individual source packages and covers with large Base64 fields. Each chunk goes directly to gzip to avoid duplicating attachments as full JSON strings in the Ark shared heap. The writer feeds all input before finalizing with an empty buffer and checks the gzip trailer against the input byte count before publishing the backup.
 
 All integers in the index use network byte order. The file begins with a 164-byte index. It contains the original 16-byte `KOMA` header with byte 4 set to 2, a 32-byte salt at offset 16, an 8-byte nonce seed at offset 48 and three contiguous 36-byte entries starting at offset 56. Each entry contains a four-byte stored length followed by a 32-byte SHA-256 digest for an ordinary file. Sections follow the index in table order without gaps or trailing data. Readers bound lengths before allocation and check that their sum matches the file size. The decompressed summary is capped at 8 MiB.
 
@@ -124,6 +124,12 @@ This change adds an export domain. The restore path continues to handle its exis
 ## Foreground and Scheduled Export
 
 The foreground owner captures committed settings and flushes pending reading progress. A low-priority TaskPool job reads the persisted shelf, reading and selected download rows in a deferred RDB snapshot, then prepares attachments and encodes the file. The deferred transaction only covers reads. The worker releases it before processing file attachments and compression. Foreground automatic catch-up defers while the reader is open or entering or leaving it, and checks again when the reader closes. An export already admitted can finish on the worker.
+
+Foreground automatic catch-up persists its start time before admitting the export. It clears the marker after an ordinary success, failure, or admission cancellation. When a previous process left the marker behind, foreground catch-up skips reentry until the configured backup interval has elapsed since that attempt. A scheduled background backup and explicit retry remain available. The marker does not advance the time of the last successful backup or travel in backup data. See issue #466 for the cold-start crash evidence.
+
+Export and preview TaskPool jobs share the portable settings validators and source package snapshot code. Those modules work on saved data without loading ArkUI state. The foreground owner attaches the observable locale reader to `AppStrings`; a worker can load its resource code without loading that state. Cover selection and editing stay with the foreground owner, and legacy metadata checks for listings and retention use the file reader directly.
+
+App-managed public backups reactivate the existing directory grant where supported. Creating a backup checks an existing destination for write access before encoding, while reads of existing backups continue with the retained read grant. Atomic publication opens a unique sibling with create and read/write access before renaming it. Saving to a file explicitly selected in the system picker uses the permission on that file. See issue #471 for the read-only directory observed on device.
 
 The scheduler receives the settings template and reads current business data on its own run. The template carries the download-queue inclusion choice without serializing queue rows or reading history as the UI moves to the background. The scheduled backup checks foreground state before preparing source services and before publication.
 

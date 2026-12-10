@@ -24,7 +24,7 @@ const models = compile('model/ComicModels', { '../i18n/AppStrings': strings })
 const stores = compile('model/ReaderSessionStore', {
   '../deviceSync/DeviceSyncSignals': compile('deviceSync/DeviceSyncSignals', {}),
   './BackupRestoreActivity': compile('model/BackupRestoreActivity', {}),
-  '../sourceRuntime/SourceRuntimeAppRegistry': { sourceChapterOrderFor: () => undefined },
+  '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => undefined },
   './SourceTextPageDescriptor': compile('model/SourceTextPageDescriptor', {}),
   './SourceTextOverlay': compile('model/SourceTextOverlay', {}),
   './SourceRequiredImageDecode': {},

@@ -3,7 +3,7 @@ import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import type { KomaBackupDocument } from './BackupService'
 import { exportLibraryBackup, exportReaderBackup, serializeReaderSessionForBackup } from './BusinessBackupExport'
-import { readComicCoversForBackup } from './ComicPersonalization'
+import { readComicCoversForBackup } from './ComicCoverBackupExport'
 import { libraryStoreBackupPayload, PersistedLibraryStoreDocument } from './LibraryPersistence'
 import { LibraryRdbStorage } from './LibraryRdbStorage'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
@@ -13,7 +13,7 @@ import { normalizeBackupDownloadQueuePayload } from './BackupPreviewAnalysis'
 import { exportLocalLibraryMetadataBackupEntries } from './LocalLibraryMetadataService'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeIndexedBackup } from './BackupIndexedFile'
-import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { exportSourcePackageSnapshot } from '../sourceRuntime/SourcePackageBackupExport'
 import { SourceRuntimeRegistry, SourceRuntimeRegistryPersistedMetadata } from '../sourceRuntime/SourceRuntimeRegistry'
 import { readSourceRegistrySnapshot, SOURCE_REGISTRY_PATH } from '../sourceRuntime/SourceRegistryDatabase'
 
@@ -61,7 +61,7 @@ export async function exportBackupTask(context: common.UIAbilityContext, content
   document.enhancedCovers = readComicCoversForBackup(context.filesDir, shelf.comics, true)
   const sourceRegistry = SourceRuntimeRegistry.reloadFromMetadata(metadataPath, sourceMetadata)
   if (!sourceRegistry.ok && sourceRegistry.reasonCode !== 'metadata_missing') throw new Error('backup_source_snapshot_unavailable')
-  document.sourcePackages = exportInstalledSourcePackages(sourceRegistry.registry.list())
+  document.sourcePackages = exportSourcePackageSnapshot(sourceRegistry.registry.list())
   document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
   // From here on the worker owns all rows and asset bytes. Restore can
   // replace live files while this snapshot is being compressed or encrypted.

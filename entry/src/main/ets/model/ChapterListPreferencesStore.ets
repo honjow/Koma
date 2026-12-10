@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { ChapterSortBasis, ChapterSortDirection } from './MangaDetailModels'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { ChapterSortPolicy } from './ChapterSortOrder'
-import { connectLanguageState } from '../state/LanguageState'
+import { AppStrings } from '../i18n/AppStrings'
 import { chapterListRecords } from './MigratedPreferenceRecords'
 import { ChapterMetadataFilter, filterChapterMetadata, ReaderChapterDescriptor } from './ReaderChapterSequence'
 
@@ -66,7 +66,7 @@ export function chapterReadingSortFor(comicId: string): ChapterSortPolicy | unde
   const basis = value?.sortBasis
   if (basis !== ChapterSortBasis.CHAPTER_NUMBER && basis !== ChapterSortBasis.UPLOAD_DATE &&
     basis !== ChapterSortBasis.NAME) return undefined
-  return { basis, locale: basis === ChapterSortBasis.NAME ? connectLanguageState().effectiveLocale || undefined : undefined }
+  return { basis, locale: basis === ChapterSortBasis.NAME ? AppStrings.effectiveLocale() || undefined : undefined }
 }
 
 /** View preferences belong to the stable comic ID, never to chapter order or reading progress. */

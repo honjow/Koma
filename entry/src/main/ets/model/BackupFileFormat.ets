@@ -263,6 +263,10 @@ export async function readBackupBytes(path: string, limit?: number): Promise<Arr
 /** @throws 文件写入不完整、同步或关闭失败时向调用者传播。 */
 export async function writeBackupBytes(path: string, bytes: ArrayBuffer): Promise<void> {
   const file = await fs.open(path, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
+  await writeOpenedBackup(file, bytes)
+}
+
+async function writeOpenedBackup(file: fs.File, bytes: ArrayBuffer): Promise<void> {
   try {
     if (await fs.write(file.fd, bytes) !== bytes.byteLength) throw new Error('backup_file_write_incomplete')
     await fs.fsync(file.fd)
@@ -273,8 +277,10 @@ export async function writeBackupBytes(path: string, bytes: ArrayBuffer): Promis
 
 export async function publishBackupFile(path: string, bytes: ArrayBuffer): Promise<void> {
   const temporary = `${path}.${util.generateRandomUUID(true)}.tmp`
+  // The live backup changes only at rename, and cleanup owns only files created here.
+  const file = await fs.open(temporary, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE)
   try {
-    await writeBackupBytes(temporary, bytes)
+    await writeOpenedBackup(file, bytes)
     await fs.rename(temporary, path)
   } catch (error) {
     try { await fs.unlink(temporary) } catch (_error) {}

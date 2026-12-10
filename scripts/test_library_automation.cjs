@@ -258,7 +258,7 @@ async function main() {
       exportLibraryBackup: filesDir => { assert.ok(prepared.has('library')); assert.equal(filesDir, directory); return liveLibrary },
       exportReaderBackup: filesDir => { assert.ok(prepared.has('reader')); assert.equal(filesDir, directory); return liveProgress },
     },
-    './ComicPersonalization': { exportComicCovers: async () => [] },
+    './ComicCoverBackupExport': { exportComicCovers: async () => [] },
     '@kit.AbilityKit': { appManager: { getRunningProcessInformation: async () => [] } },
     '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, readTextSync: p => fs.readFileSync(p, 'utf8'),
       access: async p => fs.existsSync(p), readText: p => fs.promises.readFile(p, 'utf8') } },

@@ -1,24 +1,14 @@
 import { AppStorageV2 } from '@kit.ArkUI'
-import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
+import { MangaDetailEntryMode, MangaDetailTransitionMode, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
 import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
+
+export { MangaDetailEntryMode, MangaDetailTransitionMode } from '../model/AppearancePreferenceValues'
 
 export const MAX_APPEARANCE_COLOR_FAVORITES: number = 36
 export const DEFAULT_APPEARANCE_COLOR_FAVORITES: string[] = [
   '#F44336', '#E91E63', '#9C27B0', '#673AB7', '#3F51B5', '#2196F3', '#03A9F4', '#00BCD4', '#009688',
   '#4CAF50', '#8BC34A', '#CDDC39', '#FFEB3B', '#FFC107', '#FF9800', '#FF5722', '#795548', '#607D8B', '#9E9E9E',
 ]
-
-export enum MangaDetailTransitionMode {
-  SYSTEM = 'system',
-  SEAMLESS = 'seamless',
-  COVER_EXPAND = 'coverExpand',
-}
-
-export enum MangaDetailEntryMode {
-  AUTO = 'auto',
-  STANDARD = 'standard',
-  SMOOTH = 'smooth',
-}
 
 export function normalizeAppearanceDetailEntryMode(mode: string): MangaDetailEntryMode {
   if (mode === MangaDetailEntryMode.STANDARD) return MangaDetailEntryMode.STANDARD

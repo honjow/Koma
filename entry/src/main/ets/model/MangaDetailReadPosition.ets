@@ -1,23 +1,13 @@
 import { motion } from '@kit.MultimodalAwarenessKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-
-export enum MangaDetailReadPosition {
-  SMART_GRIP = 'smartGrip',
-  FOLLOW_OPERATION = 'followOperation',
-  FIXED_LEFT = 'fixedLeft',
-  FIXED_RIGHT = 'fixedRight',
-}
+import { MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
+export { MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
 
 export const MANGA_DETAIL_READ_POSITION_LABELS: Record<MangaDetailReadPosition, string> = {
   [MangaDetailReadPosition.SMART_GRIP]: 'appearance_read_position_smart_grip',
   [MangaDetailReadPosition.FOLLOW_OPERATION]: 'appearance_read_position_follow_operation',
   [MangaDetailReadPosition.FIXED_LEFT]: 'appearance_read_position_fixed_left',
   [MangaDetailReadPosition.FIXED_RIGHT]: 'appearance_read_position_fixed_right',
-}
-
-export function isMangaDetailReadPosition(value: Object): boolean {
-  return value === MangaDetailReadPosition.SMART_GRIP || value === MangaDetailReadPosition.FOLLOW_OPERATION ||
-    value === MangaDetailReadPosition.FIXED_LEFT || value === MangaDetailReadPosition.FIXED_RIGHT
 }
 
 export function normalizeMangaDetailReadPosition(value: Object): MangaDetailReadPosition {

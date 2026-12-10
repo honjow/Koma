@@ -224,6 +224,13 @@ async function run() {
   page.closeBackupDialog()
   service.exportEncryptedLocal = exportEncryptedLocal
 
+  const titleOnly = page.showInfoDialog
+  page.showInfoDialog = (title, message) => calls.push([title, message])
+  page.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message',
+    'local_export_failed', Object.assign(new Error('Operation not permitted'), { code: 13900001 }))
+  assert.deepEqual(calls.splice(0), [['backup_dialog_export_failed_title', 'backup_export_access_denied_message']])
+  page.showInfoDialog = titleOnly
+
   page.openSaveDialog()
   page.saveToFile = true
   page.submitBackupSave()

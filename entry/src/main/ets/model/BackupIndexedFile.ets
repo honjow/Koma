@@ -1,14 +1,14 @@
 import { buffer, util } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
-import { BackupJsonStringChunks, encodeBackupDocumentChunks } from './BackupDocumentJson'
+import { BackupJsonStringChunks, writeBackupDocumentJson } from './BackupDocumentJson'
 import { AnalyzedBackupPreview, analyzeBackupPreview, isAcceptedDecryptedSchemaVersion,
   isAcceptedPlaintextSchemaVersion } from './BackupPreviewAnalysis'
 import { BACKUP_GCM_TAG_BYTES, BACKUP_KDF_SALT_BYTES, BackupEncryptionService } from './BackupEncryptionService'
 import { BACKUP_FILE_HEADER_BYTES, BACKUP_INDEXED_FILE_VERSION, allocateBackupFile, BackupFileSummary,
   backupTextFromBytes, collectBackupText, compressBackupJson, inflateBackupGzip, isIndexedBackupFile,
   readBackupFileHeader } from './BackupFileFormat'
-import { BackupGzipReader, MAX_BACKUP_GZIP_BYTES } from './BackupGzipStream'
+import { BackupGzipReader, compressBackupGzipFromText, MAX_BACKUP_GZIP_BYTES } from './BackupGzipStream'
 import { BACKUP_ATTACHMENT_FIELDS, BackupAttachmentSink, readBackupRestoreJson } from './LegacyBackupPreview'
 
 const SUMMARY_SLOT = 0
@@ -114,10 +114,12 @@ export async function writeIndexedBackup(document: Record<string, Object>, expor
   if (new DataView(summary).getUint32(summary.byteLength - 4, true) > MAX_SUMMARY_BYTES) {
     throw new Error('backup_invalid_content_size')
   }
-  const compressedAttachments = hasAttachmentItems ? await compressBackupJson(encodeBackupDocumentChunks(attachments)) :
+  const compressedAttachments = hasAttachmentItems ? await compressBackupGzipFromText(
+    (write: (part: string) => Promise<void>): Promise<void> => writeBackupDocumentJson(attachments, write)) :
     EMPTY_ATTACHMENT_OBJECT.buffer.slice(0)
-  const sections: ArrayBuffer[] = [summary, await compressBackupJson(encodeBackupDocumentChunks(data)),
-    compressedAttachments]
+  const compressedData = await compressBackupGzipFromText(
+    (write: (part: string) => Promise<void>): Promise<void> => writeBackupDocumentJson(data, write))
+  const sections: ArrayBuffer[] = [summary, compressedData, compressedAttachments]
   const tagBytes = encrypted ? BACKUP_GCM_TAG_BYTES : 0
   let bodySize = INDEX_BYTES - BACKUP_FILE_HEADER_BYTES
   for (let slot = 0; slot < sections.length; slot++) {

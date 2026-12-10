@@ -1666,6 +1666,7 @@
     { "name": "backup_mihon_refresh_failed", "value": "Mihon 备份已导入，请重新打开 Koma 加载书库" },
     { "name": "backup_export_file_failed_message", "value": "无法将备份写入所选位置。请检查目标位置是否可写、空间是否充足" },
     { "name": "backup_export_local_failed_message", "value": "无法在本机保存备份。请检查本机存储空间" },
+    { "name": "backup_export_access_denied_message", "value": "系统拒绝访问文件。请检查权限，或选择其他保存位置后重试。" },
     { "name": "backup_passphrase_too_short", "value": "加密备份口令至少 8 个字符" },
     { "name": "backup_passphrase_mismatch", "value": "两次输入的口令不一致" },
     { "name": "backup_preview_loaded_toast", "value": "已读取备份预览，请确认后恢复" },

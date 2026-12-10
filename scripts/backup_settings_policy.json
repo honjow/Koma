@@ -124,6 +124,7 @@
       "backup.automatic.defaultPathApplied",
       "backup.automatic.lastRunAt",
       "backup.automatic.lastFailureCode",
+      "backup.automatic.foregroundAttemptAt",
       "backup.automatic.directoryOwnedModes",
       "backup.automatic.directoryUri",
       "backup.automatic.cloudEnabled"

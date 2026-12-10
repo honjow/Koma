@@ -28,38 +28,86 @@ export async function parseBackupPreviewObject(json: BackupJsonStringChunks, yie
   return value
 }
 
-/** Keep the existing JSON schema, but serialize large strings and array items
- * separately so the file writer never needs a second whole-document string. */
-export function encodeBackupDocumentChunks(document: Record<string, Object>): BackupJsonStringChunks {
-  const parts: string[] = ['{']
-  let first = true
-  for (const key of Object.keys(document)) {
-    const value = document[key]
-    if (value === undefined) continue
-    if (!first) parts.push(',')
-    first = false
-    parts.push(JSON.stringify(key), ':')
+const BACKUP_JSON_WRITE_CHUNK: number = 32 * 1024
+// A UTF-16 code unit can expand to six JSON characters after escaping.
+const BACKUP_JSON_QUOTE_CHUNK: number = 4 * 1024
+
+/** Backup snapshots contain plain JSON data. Stream nested attachment strings
+ * directly into compression so large source packages and covers never need a
+ * second full JSON string in the Ark shared heap. */
+export async function writeBackupDocumentJson(document: Record<string, Object>,
+  emit: (part: string) => Promise<void>): Promise<void> {
+  const writer = new BackupDocumentJsonWriter(emit)
+  await writer.writeValue(document)
+  await writer.flush()
+}
+
+class BackupDocumentJsonWriter {
+  private pending: string = ''
+  private readonly emit: (part: string) => Promise<void>
+
+  constructor(emit: (part: string) => Promise<void>) {
+    this.emit = emit
+  }
+
+  async flush(): Promise<void> {
+    if (this.pending.length === 0) return
+    await this.emit(this.pending)
+    this.pending = ''
+  }
+
+  private async append(part: string): Promise<void> {
+    if (this.pending.length + part.length > BACKUP_JSON_WRITE_CHUNK) await this.flush()
+    this.pending += part
+  }
+
+  private async writeString(value: string): Promise<void> {
+    if (value.length <= BACKUP_JSON_QUOTE_CHUNK) {
+      await this.append(JSON.stringify(value))
+      return
+    }
+    await this.append('"')
+    let start = 0
+    while (start < value.length) {
+      let end = Math.min(start + BACKUP_JSON_QUOTE_CHUNK, value.length)
+      const boundary = value.charCodeAt(end - 1)
+      if (end < value.length && boundary >= 0xd800 && boundary <= 0xdbff) end--
+      const quoted = JSON.stringify(value.slice(start, end))
+      await this.append(quoted.slice(1, -1))
+      start = end
+    }
+    await this.append('"')
+  }
+
+  async writeValue(value: Object | undefined): Promise<void> {
     if (typeof value === 'string') {
-      parts.push('"')
-      for (let start = 0; start < value.length; start += BACKUP_JSON_STRING_CHUNK) {
-        const quoted = JSON.stringify(value.slice(start, start + BACKUP_JSON_STRING_CHUNK))
-        parts.push(quoted.slice(1, -1))
-      }
-      parts.push('"')
+      await this.writeString(value)
     } else if (Array.isArray(value)) {
       const items = value as Object[]
-      parts.push('[')
-      for (let index = 0; index < items.length; index += 1) {
-        if (index > 0) parts.push(',')
-        parts.push(JSON.stringify(items[index]) ?? 'null')
+      await this.append('[')
+      for (let index = 0; index < items.length; index++) {
+        if (index > 0) await this.append(',')
+        await this.writeValue(items[index])
       }
-      parts.push(']')
+      await this.append(']')
+    } else if (value !== null && typeof value === 'object') {
+      const fields = value as Record<string, Object>
+      await this.append('{')
+      let first = true
+      for (const key of Object.keys(fields)) {
+        const field = fields[key]
+        if (field === undefined) continue
+        if (!first) await this.append(',')
+        first = false
+        await this.writeString(key)
+        await this.append(':')
+        await this.writeValue(field)
+      }
+      await this.append('}')
     } else {
-      parts.push(JSON.stringify(value))
+      await this.append(JSON.stringify(value) ?? 'null')
     }
   }
-  parts.push('}')
-  return new BackupJsonStringChunks(parts)
 }
 
 /** Nested library and progress JSON stays segmented. Reading a joined Ark string

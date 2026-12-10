@@ -201,3 +201,15 @@ export function validateImageRuleSnapshot(raw: Object): ImageRuleSnapshot {
   }
   return snapshot
 }
+
+export function normalizeBannerOverrides(raw: string): Record<string, BannerFilterMode> {
+  const result: Record<string, BannerFilterMode> = {}
+  if (!raw) return result
+  const value = JSON.parse(raw) as Record<string, Object>
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_banner_overrides')
+  for (const id of Object.keys(value)) {
+    if (value[id] !== 'source' && value[id] !== 'auto' && value[id] !== 'off') throw new Error('invalid_banner_override')
+    result[id] = normalizeBannerFilter(value[id])
+  }
+  return result
+}

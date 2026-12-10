@@ -1,3 +1,6 @@
+import { APPEARANCE_PREFERENCES_STORE_NAME, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+  DETAIL_READ_POSITION_KEY, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
+  AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY, SHOW_RESUME_MINI_BAR_KEY } from './AppearancePreferenceValues'
 import {
   DEFAULT_DETAIL_TRANSITION_MODE,
   appearanceAccentValue,
@@ -19,17 +22,6 @@ import { AppStrings } from '../i18n/AppStrings'
 export interface AppearancePreferences {
   accentColor: string
 }
-
-export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
-export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
-export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
-export const DETAIL_READ_POSITION_KEY: string = 'appearance.detailReadPosition'
-export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
-export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
-export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
-export const BOTTOM_BAR_DISPLAY_MODE_KEY: string = 'appearance.bottomBarDisplayMode'
-const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
-export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
 
 export const DEFAULT_APPEARANCE_PREFERENCES: AppearancePreferences = {
   accentColor: 'emerald',
@@ -229,3 +221,7 @@ export class AppearancePreferencesStore {
     return preferences.getPreferences(this.context, APPEARANCE_PREFERENCES_STORE_NAME)
   }
 }
+
+export { APPEARANCE_PREFERENCES_STORE_NAME, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+  DETAIL_READ_POSITION_KEY, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
+  AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY } from './AppearancePreferenceValues'

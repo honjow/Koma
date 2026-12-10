@@ -1,6 +1,6 @@
 import { ReaderIndicatorOption, ReaderIndicatorValues } from './ReaderIndicatorSettings'
 import { signalDeviceSyncBookMode, signalDeviceSyncChange } from '../deviceSync/DeviceSyncSignals'
-import { BannerFilterMode, normalizeBannerFilter } from './ImageBannerRules'
+import { BannerFilterMode, normalizeBannerFilter, normalizeBannerOverrides } from './ImageBannerRules'
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings, parseReaderDisplaySettings, rebaseReaderDisplaySettings } from './ReaderDisplaySettings'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
@@ -19,6 +19,8 @@ import {
   DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE,
   normalizeWebtoonWidth, normalizeWebtoonTurnDistance,
 } from './ReaderWebtoonSettings'
+
+export { normalizeBannerOverrides } from './ImageBannerRules'
 
 export type ReaderPageMode = 'single_page' | 'double_page' | 'auto_page' | 'continuous_scroll' |
   'horizontal_continuous_scroll' | 'vertical_page'
@@ -90,18 +92,6 @@ export interface ReaderPreferences extends ReaderIndicatorValues {
   smartKeyPageTurnEnabled: boolean
   volumeKeyBehavior: ReaderVolumeKeyBehavior
   readerImplementation: ReaderImplementation
-}
-
-export function normalizeBannerOverrides(raw: string): Record<string, BannerFilterMode> {
-  const result: Record<string, BannerFilterMode> = {}
-  if (!raw) return result
-  const value = JSON.parse(raw) as Record<string, Object>
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_banner_overrides')
-  for (const id of Object.keys(value)) {
-    if (value[id] !== 'source' && value[id] !== 'auto' && value[id] !== 'off') throw new Error('invalid_banner_override')
-    result[id] = normalizeBannerFilter(value[id])
-  }
-  return result
 }
 
 export const SERIES_OVERRIDES_KEY: string = 'reader.seriesOverrides.v1'

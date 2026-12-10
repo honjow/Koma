@@ -6366,6 +6366,10 @@
       "value": "이 기기에 백업을 저장할 수 없습니다. 여유 저장 공간을 확인해 주세요"
     },
     {
+      "name": "backup_export_access_denied_message",
+      "value": "시스템에서 파일 접근을 거부했습니다. 권한을 확인하거나 다른 저장 위치를 선택해 다시 시도하세요."
+    },
+    {
       "name": "backup_passphrase_too_short",
       "value": "암호화된 백업의 암호는 8자 이상이어야 합니다"
     },

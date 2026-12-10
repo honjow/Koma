@@ -1,20 +1,25 @@
 import { common } from '@kit.AbilityKit'
 import { resourceManager } from '@kit.LocalizationKit'
-import { connectLanguageState } from '../state/LanguageState'
 
 export class AppStrings {
   private static context: common.Context | null = null
   private static overrideResMgr: resourceManager.ResourceManager | null = null
   private static readonly resolvedStrings = new Map<string, string>()
   private static cachedLocale: string = ''
+  private static observedLocale?: () => string
 
-  static init(context: common.Context): void {
+  static init(context: common.Context, observedLocale?: () => string): void {
     AppStrings.context = context
+    if (observedLocale !== undefined) AppStrings.observedLocale = observedLocale
     AppStrings.invalidateResources()
   }
 
   static invalidateResources(): void {
     AppStrings.resolvedStrings.clear()
+  }
+
+  static effectiveLocale(): string {
+    return AppStrings.observedLocale?.() ?? ''
   }
 
   static setOverrideLocale(locale: string): string {
@@ -35,7 +40,7 @@ export class AppStrings {
 
   static get(name: string): string {
     // Read the locale signal so computed labels repaint on in-app language switches.
-    const locale: string = connectLanguageState().effectiveLocale
+    const locale: string = AppStrings.effectiveLocale()
     if (AppStrings.cachedLocale !== locale) {
       AppStrings.cachedLocale = locale
       AppStrings.invalidateResources()

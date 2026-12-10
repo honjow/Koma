@@ -50,6 +50,7 @@ import {
 } from '../state/KomaDeviceVerificationIsolation'
 import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
+import { connectLanguageState } from '../state/LanguageState'
 import { BackupRestoreCheckpoint } from '../model/BackupRestoreCheckpoint'
 import { BackupRestoreAttachments } from '../model/BackupRestoreAttachments'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
@@ -87,7 +88,7 @@ export default class EntryAbility extends UIAbility {
     appReaderContinuation.attachContext(this.context)
     captureReaderLabWant(want, this.context.applicationInfo.debug)
     captureKomaDeviceVerificationIsolation(want, this.context.applicationInfo.debug)
-    AppStrings.init(this.context)
+    AppStrings.init(this.context, (): string => connectLanguageState().effectiveLocale)
     this.startupPromise = this.prepareStartup(want).catch((error: Error): void => {
       DiagnosticLogger.exception('app', 'startup_cause', error)
       BackupRestoreActivity.blockUntilRestart()

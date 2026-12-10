@@ -6,7 +6,8 @@ import { signalDeviceSyncRestoreFinish, signalDeviceSyncRestoreStart } from '../
 import { ImageRuleStore } from './ImageRuleStore'
 import { ImageRuleConfiguration, BannerFilterMode } from './ImageBannerRules'
 import { BACKUP_BACKGROUND_RESULT, BackgroundBackupResult } from './BackgroundMaintenanceContract'
-import { ComicCoverBackup, prepareRestoredComicCovers } from './ComicPersonalization'
+import type { ComicCoverBackup } from './ComicCoverBackupExport'
+import { prepareRestoredComicCovers } from './ComicPersonalization'
 import { localLibraryFolderRootUrisFromComics } from './LocalLibraryFolderContract'
 import { InMemoryLibraryStore } from './LibraryStore'
 import { hydrateLibraryStoreFromJson } from './LibraryPersistence'
@@ -91,13 +92,13 @@ import {
 } from './BackupEncryptionService'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
-import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
-import { automaticLocalBackupFileName, ensureLocalBackupDirectory, pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
+import { ensureKomaContentStorageBase, komaContentStorageBase, komaPublicContentStorageGrantUri } from './KomaContentStorage'
+import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, ensureLocalBackupDirectory,
+  pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, cloudBackupPath, publishCloudBackup } from './BackupCloudStorage'
 import { appMembership } from '../membership/MembershipService'
 import { readAutomaticBackupPassphrase, saveAutomaticBackupPassphrase } from './BackupAutomaticEncryption'
-import { analyzeBackupFilePreviewTask, analyzeDecryptedBackupPreviewTask, BackupFilePreviewDetails,
-  readLegacyBackupPreviewTask } from './BackupPreviewWorker'
+import { analyzeBackupFilePreviewTask, analyzeDecryptedBackupPreviewTask, BackupFilePreviewDetails } from './BackupPreviewWorker'
 import {
   BACKUP_SCHEMA_VERSION,
   BACKUP_ENCRYPTED_SCHEMA_VERSION,
@@ -113,6 +114,7 @@ import {
 } from './BackupPreviewAnalysis'
 import { BackupJsonStringChunks, parseBackupDocumentJson } from './BackupDocumentJson'
 import { readBackupRestoreJson } from './LegacyBackupPreview'
+import { readLegacyBackupPreviewTask } from './LegacyBackupPreviewWorker'
 import { BackupRestoreAttachments, BackupRestoredAssetDirectories } from './BackupRestoreAttachments'
 import { IndexedBackupReference, readIndexedBackupDocument, readIndexedBackupPreview, readIndexedBackupReference,
   writeIndexedBackup } from './BackupIndexedFile'
@@ -171,6 +173,7 @@ const BACKUP_AUTOMATIC_INTERVAL_HOURS_KEY: string = 'backup.automatic.intervalHo
 const BACKUP_AUTOMATIC_RETENTION_COUNT_KEY: string = 'backup.automatic.retentionCount'
 const BACKUP_AUTOMATIC_LAST_RUN_AT_KEY: string = 'backup.automatic.lastRunAt'
 const BACKUP_AUTOMATIC_LAST_FAILURE_CODE_KEY: string = 'backup.automatic.lastFailureCode'
+const BACKUP_FOREGROUND_ATTEMPT_KEY: string = 'backup.automatic.foregroundAttemptAt'
 const BACKUP_CONTENT_INCLUDE_SETTINGS_KEY: string = 'backup.content.includeSettings'
 const BACKUP_CONTENT_INCLUDE_DOWNLOAD_QUEUE_KEY: string = 'backup.content.includeDownloadQueue'
 const BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY: string = 'backup.content.includeTrackerMappings'
@@ -829,7 +832,7 @@ export class BackupService {
 
   /** @throws 备份生成或本地文件写入失败时向调用方传播。 */
   async exportLocal(content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
-    await ensureLocalBackupDirectory(this.context)
+    await checkLocalBackupDirectoryWritable(await ensureLocalBackupDirectory(this.context))
     const backup = await this.encodePlainBackup(content)
     const fileName = `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`
     const record = await this.writeLocalBackup(fileName, backup.bytes, backup.preview)
@@ -839,7 +842,7 @@ export class BackupService {
 
   /** @throws 备份加密或本地文件写入失败时向调用方传播。 */
   async exportEncryptedLocal(passphrase: string, content?: BackupContentPreferences): Promise<BackupLocalFileRecord> {
-    await ensureLocalBackupDirectory(this.context)
+    await checkLocalBackupDirectoryWritable(await ensureLocalBackupDirectory(this.context))
     const backup = await this.encodeEncryptedBackup(passphrase, content)
     const fileName = `koma-backup-${Date.now()}${BACKUP_FILE_EXTENSION}`
     const record = await this.writeLocalBackup(fileName, backup.bytes, backup.preview)
@@ -929,7 +932,8 @@ export class BackupService {
 
   /** @throws 目录权限释放或核验失败时向偏好保存流程传播。 */
   private async releaseOwnedBackupDirectory(uri: string, ownedModes: number): Promise<void> {
-    await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir))
+    await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir),
+      komaPublicContentStorageGrantUri(this.context))
   }
 
   /** @throws 保存或回滚自动备份偏好失败时向调用者传播。 */
@@ -1086,8 +1090,46 @@ export class BackupService {
     if (reason === 'due' && canStart !== undefined && !canStart()) {
       return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'reader_active' }
     }
+    if (reason === 'due' && requireForeground) {
+      return this.runGuardedForegroundBackup(now, intervalMs, preferencesValue, canStart)
+    }
     DiagnosticLogger.info('backup', 'auto_started', '[Backup] step=auto_started reason=' + reason)
     return this.runAutomaticLocalBackupWithPreferences(now)
+  }
+
+  private async runGuardedForegroundBackup(now: number, intervalMs: number, preferencesValue: BackupAutomaticPreferences,
+    canStart?: () => boolean): Promise<BackupAutomaticRunResult> {
+    const admitted = await queueBackupPreferences(async (): Promise<boolean> => {
+      const store = await this.automaticPreferences()
+      const previous = normalizeBackupAutomaticLastRunAt(await store.get(BACKUP_FOREGROUND_ATTEMPT_KEY, 0) as number)
+      // A process can die during encoding before either the success or failure handler runs.
+      // Do not launch the same due backup on every reopen. An explicit retry and scheduled backup are independent.
+      if (previous > 0 && now >= previous && now - previous < intervalMs) return false
+      await this.writeBackupPreferenceValues(store, [BACKUP_FOREGROUND_ATTEMPT_KEY], [now],
+        'backup_foreground_attempt_write_failed')
+      return true
+    })
+    if (!admitted) return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'interrupted_attempt' }
+    try {
+      if (!connectAppForegroundState().active) {
+        return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'background' }
+      }
+      if (canStart !== undefined && !canStart()) {
+        return { ran: false, deletedCount: 0, preferences: preferencesValue, skippedReason: 'reader_active' }
+      }
+      DiagnosticLogger.info('backup', 'auto_started', '[Backup] step=auto_started reason=due')
+      return await this.runAutomaticLocalBackupWithPreferences(now)
+    } finally {
+      try {
+        await queueBackupPreferences(async (): Promise<void> => {
+          const store = await this.automaticPreferences()
+          await this.writeBackupPreferenceValues(store, [BACKUP_FOREGROUND_ATTEMPT_KEY], [0],
+            'backup_foreground_attempt_clear_failed')
+        })
+      } catch (error) {
+        DiagnosticLogger.exception('backup', 'foreground_attempt_clear_failed', error as Error)
+      }
+    }
   }
 
   /** @throws 备份目录访问或清理失败时向调用方传播。 */
@@ -1977,7 +2019,7 @@ export class BackupService {
     let deletedCount = 0
     try {
       const passphrase = await readAutomaticBackupPassphrase()
-      await ensureLocalBackupDirectory(this.context)
+      await checkLocalBackupDirectoryWritable(await ensureLocalBackupDirectory(this.context))
       const backup = passphrase === undefined ? await this.encodePlainBackup() : await this.encodeEncryptedBackup(passphrase)
       // A settings edit during export must survive. Only the completion fields belong to this job.
       let warningCode: string | undefined = undefined

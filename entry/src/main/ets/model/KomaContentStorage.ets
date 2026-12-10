@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit'
+import { fileIo as fs, fileShare, fileUri, picker } from '@kit.CoreFileKit'
 import { taskpool } from '@kit.ArkTS'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -541,10 +541,21 @@ export function hasKomaPublicContentStorage(context: common.Context): boolean {
   return state !== undefined && state.migrationComplete && state.rootPath !== context.filesDir
 }
 
+/** Reactivate the grant that the user already selected. DOWNLOAD-mode roots
+ * may already be usable even when the explicit file-share API has no policy. */
+export async function activateKomaPublicStorageGrant(uri: string): Promise<void> {
+  if (uri.length === 0) return
+  try {
+    await fileShare.activatePermission([{ uri,
+      operationMode: fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE }])
+  } catch (_error) {}
+}
+
 /** Background entry points activate the persisted public grant before reading the completed root. */
 export async function ensureKomaBackgroundContentStorageBase(context: common.Context): Promise<string> {
   const state = readState(context)
   if (state !== undefined && state.migrationComplete) {
+    await activateKomaPublicStorageGrant(state.rootUri ?? '')
     try {
       if (fs.statSync(state.rootPath).isDirectory()) return state.rootPath
     } catch (error) {
@@ -557,6 +568,11 @@ export async function ensureKomaBackgroundContentStorageBase(context: common.Con
 
 export function komaContentStorageUri(): string {
   return activeStorageUri
+}
+
+/** Directory ownership survives a process restart and temporary unavailability. */
+export function komaPublicContentStorageGrantUri(context: common.Context): string {
+  return readState(context)?.rootUri || activeStorageUri
 }
 
 export function komaRuntimeStorageKey(context: common.Context): string {

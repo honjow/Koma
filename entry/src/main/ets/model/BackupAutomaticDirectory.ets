@@ -84,8 +84,12 @@ export async function selectAutomaticBackupDirectory(context: common.UIAbilityCo
 }
 
 /** @throws 权限撤销或核验失败时向调用者传播，系统已释放的权限除外。 */
-export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[]): Promise<void> {
-  const prefix = uri.replace(/\/+$/, '') + '/'
+export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[],
+  contentRootGrant: string = ''): Promise<void> {
+  const directory = uri.replace(/\/+$/, '')
+  // The DOWNLOAD grant still serves Koma's own backups and downloads when the optional copy moves.
+  if (directory === contentRootGrant.replace(/\/+$/, '')) return
+  const prefix = directory + '/'
   const keepRead = retainedReadRoots.some((root: string): boolean => root === uri || root.startsWith(prefix))
   const release = keepRead ? ownedModes & ~fileShare.OperationMode.READ_MODE : ownedModes
   if (release !== 0) {

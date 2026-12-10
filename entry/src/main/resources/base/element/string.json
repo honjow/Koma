@@ -1666,6 +1666,7 @@
     { "name": "backup_mihon_refresh_failed", "value": "Mihon backup imported. Reopen Koma to reload the library" },
     { "name": "backup_export_file_failed_message", "value": "The backup could not be written to the selected location. Check that the location is writable and has free space" },
     { "name": "backup_export_local_failed_message", "value": "Koma could not save the backup on this device. Check that there is free space" },
+    { "name": "backup_export_access_denied_message", "value": "The system denied file access. Check permissions or try another save location." },
     { "name": "backup_passphrase_too_short", "value": "Backup passphrase must be at least 8 characters" },
     { "name": "backup_passphrase_mismatch", "value": "Passphrases do not match" },
     { "name": "backup_preview_loaded_toast", "value": "Backup preview loaded. Confirm before restoring" },

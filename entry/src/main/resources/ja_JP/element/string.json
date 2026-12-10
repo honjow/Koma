@@ -6366,6 +6366,10 @@
       "value": "端末にバックアップを保存できませんでした。空き容量を確認してください"
     },
     {
+      "name": "backup_export_access_denied_message",
+      "value": "システムによってファイルへのアクセスが拒否されました。権限を確認するか、別の保存先を選んでください。"
+    },
+    {
       "name": "backup_passphrase_too_short",
       "value": "バックアップパスフレーズは最低8文字以上でなければなりません"
     },
