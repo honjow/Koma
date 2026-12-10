@@ -3544,10 +3544,10 @@ export struct MangaDetailPage {
     let pageLabel = ''
     const comicId = this.currentComicId()
     const progress = this.readerSessionStore.getChapterProgress(comicId, chapterId)
-    const comic = this.libraryStore?.getComic(comicId)
-    const comicChapter = comic?.chapters.find((item: Chapter): boolean => item.id === chapterId)
-    // The button needs only the target chapter's page count and saved image
-    // identity. Building a reader session here would traverse the full catalog.
+    const comic = this.libraryStore?.getComicSummary(comicId)
+    // This projection runs as the detail page enters. Read just the resume
+    // chapter and keep the rest of the work's pages deferred for actual reading.
+    const comicChapter = this.libraryStore?.readComicChapter(comicId, chapterId)
     const catalogChapter = comic !== undefined && comicChapter !== undefined &&
       (comicChapter.pages.length > 0 || chapterPagesAreLocalOffline(comic.sourceKind)) ? comicChapter : undefined
     const totalPages = catalogChapter?.pageCount ?? progress?.totalPages ?? 0

@@ -701,9 +701,7 @@ export class BrowseViewModel {
     if (normalized.length === 0) {
       return undefined
     }
-    const current = this.registry.listInstalledSourceSummaries().find((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => {
-      return source.sourceId === normalized
-    })
+    const current = this.registry.installedSourceSummaryForId(normalized)
     if (current !== undefined) {
       return current
     }

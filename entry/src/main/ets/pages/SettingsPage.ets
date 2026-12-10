@@ -793,6 +793,8 @@ export struct SettingsPage {
   @Local private sourceBrowseState: SourceBrowseState = connectSourceBrowseState()
   @Local private continuationState: ContinuationState = connectContinuationState()
   private positionedSearchTarget: boolean = false
+  private readerSearchGroupRequested: boolean = false
+  private readerSearchGroupFrame?: SettingsSectionFrameCallback = undefined
   @Event onOpenKomgaSettings: () => void = () => {}
   @Event onOpenKavitaSettings: () => void = () => {}
   @Event onOpenOpdsSettings: () => void = () => {}
@@ -3577,25 +3579,69 @@ export struct SettingsPage {
   }
 
   @Builder
+  private PaneSection(section: SettingsSection) {
+    if (section.key === 'reader-images') {
+      if (this.readerPreferencesReady) {
+        ReaderImageSettingsContent({ preferences: this.readerPreferences, modelsRevision: this.enhancementModelsRevision,
+          searchTarget: this.searchTarget,
+          onSearchTargetArea: (area: Area) => { this.positionSearchResult(area) },
+          onPreferencesChange: (next: ReaderPreferences) => { this.saveImagePreferences(next) },
+          onOpenPlugins: (): void => { this.onOpenImagePlugins(new ImagePluginsRequest(this.readerPreferences, false,
+            (next: ReaderPreferences): void => { this.saveImagePreferences(next) })) },
+          onOpenModels: () => { this.onOpenSettingsPane('enhancement-models') } })
+      }
+    } else {
+      this.Section(section)
+    }
+  }
+
+  @Builder
   private PaneSettings() {
     Column({ space: ThemeConstants.SPACE_LG }) {
       ForEach(this.paneSections(), (section: SettingsSection) => {
-        if (section.key === 'reader-images') {
-          if (this.readerPreferencesReady) {
-            ReaderImageSettingsContent({ preferences: this.readerPreferences, modelsRevision: this.enhancementModelsRevision,
-              searchTarget: this.searchTarget,
-              onSearchTargetArea: (area: Area) => { this.positionSearchResult(area) },
-              onPreferencesChange: (next: ReaderPreferences) => { this.saveImagePreferences(next) },
-              onOpenPlugins: (): void => { this.onOpenImagePlugins(new ImagePluginsRequest(this.readerPreferences, false,
-                (next: ReaderPreferences): void => { this.saveImagePreferences(next) })) },
-              onOpenModels: () => { this.onOpenSettingsPane('enhancement-models') } })
-          }
-        } else {
-          this.Section(section)
-        }
+        this.PaneSection(section)
       }, (section: SettingsSection) => `${section.key}-${section.rows.length}`)
     }
     .width('100%')
+  }
+
+  private readerPaneSections(): SettingsSection[] {
+    return this.paneSections().filter((section: SettingsSection): boolean =>
+      section.key !== 'reader-images' || this.readerPreferencesReady)
+  }
+
+  private positionReaderSearchGroup(): void {
+    if (this.searchTarget.length === 0 || this.positionedSearchTarget || this.readerSearchGroupRequested) return
+    const sectionIndex = this.readerPaneSections().findIndex((section: SettingsSection): boolean =>
+      section.rows.some((row: SettingsRow): boolean => row.key === this.searchTarget))
+    if (sectionIndex < 0) return
+    this.readerSearchGroupRequested = true
+    // SecondaryListScaffold supplies the title reserve as the first item.
+    // First materialize the group, then align the specific row after it has a measured position.
+    const frame = new SettingsSectionFrameCallback((): void => {
+      if (this.readerSearchGroupFrame !== frame || this.positionedSearchTarget) return
+      this.readerSearchGroupFrame = undefined
+      this.scroller.scrollToIndex(sectionIndex + 1, false, ScrollAlign.START)
+    })
+    this.readerSearchGroupFrame = frame
+    this.getUIContext().postFrameCallback(frame)
+  }
+
+  @Builder
+  private ReaderPaneItems() {
+    if (this.searchTarget.length === 0 || this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
+      // Keep the existing cards and spacing. Giving the List each card separately lets ArkUI
+      // measure the visible groups and prepare adjacent cards while idle.
+      Repeat<SettingsSection>(this.readerPaneSections())
+        .each((section: RepeatItem<SettingsSection>) => {
+          ListItem() {
+            this.PaneSection(section.item)
+          }
+          .onAppear(() => { this.positionReaderSearchGroup() })
+        })
+        .key((section: SettingsSection) => `${section.key}-${section.rows.length}`)
+        .virtualScroll()
+    }
   }
 
   @Builder
@@ -3668,9 +3714,7 @@ export struct SettingsPage {
       }
     } else if (this.pane === 'about') {
       KomaAboutContent()
-    } else if (this.pane !== 'reader' || this.searchTarget.length === 0 ||
-      this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
-      // A search destination must measure the row after the image and mode groups are ready.
+    } else {
       this.PaneSettings()
     }
   }
@@ -3777,6 +3821,7 @@ export struct SettingsPage {
 
   aboutToDisappear(): void {
     this.rootSectionFrame = undefined
+    this.readerSearchGroupFrame = undefined
     this.downloadNotificationRefreshEpoch++
   }
 
@@ -3832,6 +3877,8 @@ export struct SettingsPage {
           }
           if (this.pane === 'root' && !this.isSettingsSearchActive()) {
             this.RootSettings(settingsRootSections())
+          } else if (this.pane === 'reader') {
+            this.ReaderPaneItems()
           } else {
             ListItem() {
               this.SettingsContent()

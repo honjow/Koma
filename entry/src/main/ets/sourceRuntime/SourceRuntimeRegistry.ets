@@ -724,37 +724,45 @@ export class SourceRuntimeRegistry {
       if (!entry.enabled) {
         continue
       }
-      const summary: SourceRuntimeRegistryInstalledSourceSummary = {
-        sourceId: entry.sourceId,
-        displayName: entry.manifestName,
-        localizedNames: normalizeSourceLocalizedNames(entry.localizedNames),
-        presentation: normalizeSourcePresentation(entry.presentation),
-        version: entry.manifestVersion,
-        wasmByteCount: entry.wasmByteCount,
-        importStatus: entry.importStatus,
-        networkEnabled: false,
-        httpEnabled: false,
-        webSessionOrigins: entry.webSessionOrigins ?? [],
-        authentication: sourceAuthenticationDescriptor(entry.authentication),
-        requiredImageDecodes: sourceRequiredImageDecodes(entry.requiredImageDecodes),
-        requestLimits: entry.requestLimits,
-        websitePolicy: entry.websitePolicy,
-        enabled: entry.enabled,
-        language: entry.language,
-        nsfw: entry.nsfw,
-        contentRating: entry.packageContentRating,
-        status: entry.importStatus,
-        capabilities: entry.capabilities,
-        homepage: normalizeSourceHomepage(entry.packageHomepage),
-        description: entry.presentationDescription,
-        // Only the host-created URI for a validated package asset reaches
-        // presentation. Index metadata remains descriptive and is never a
-        // network image request on this installed-source surface.
-        icon: sourceRuntimePackageIconUri(entry),
-      }
-      summaries.push(summary)
+      summaries.push(this.installedSourceSummary(entry))
     }
     return summaries
+  }
+
+  installedSourceSummaryForId(sourceId: string): SourceRuntimeRegistryInstalledSourceSummary | undefined {
+    const entry = this.lookup(sourceId).entry
+    return entry?.enabled ? this.installedSourceSummary(entry) : undefined
+  }
+
+  private installedSourceSummary(entry: SourceRuntimeRegistryEntry): SourceRuntimeRegistryInstalledSourceSummary {
+    return {
+      sourceId: entry.sourceId,
+      displayName: entry.manifestName,
+      localizedNames: normalizeSourceLocalizedNames(entry.localizedNames),
+      presentation: normalizeSourcePresentation(entry.presentation),
+      version: entry.manifestVersion,
+      wasmByteCount: entry.wasmByteCount,
+      importStatus: entry.importStatus,
+      networkEnabled: false,
+      httpEnabled: false,
+      webSessionOrigins: entry.webSessionOrigins ?? [],
+      authentication: sourceAuthenticationDescriptor(entry.authentication),
+      requiredImageDecodes: sourceRequiredImageDecodes(entry.requiredImageDecodes),
+      requestLimits: entry.requestLimits,
+      websitePolicy: entry.websitePolicy,
+      enabled: entry.enabled,
+      language: entry.language,
+      nsfw: entry.nsfw,
+      contentRating: entry.packageContentRating,
+      status: entry.importStatus,
+      capabilities: entry.capabilities,
+      homepage: normalizeSourceHomepage(entry.packageHomepage),
+      description: entry.presentationDescription,
+      // Only the host-created URI for a validated package asset reaches
+      // presentation. Index metadata remains descriptive and is never a
+      // network image request on this installed-source surface.
+      icon: sourceRuntimePackageIconUri(entry),
+    }
   }
 
   /** @throws 注册表文件读取或保存失败时向调用方传播。 */

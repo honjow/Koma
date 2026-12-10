@@ -43,7 +43,6 @@ import {
   SourceListingDescriptor,
 } from '../viewmodel/BrowseViewModel'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
-import { reloadInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { common } from '@kit.AbilityKit'
 
 import { LibraryStore } from '../model/LibraryStore'
@@ -390,7 +389,6 @@ export struct SourceBrowsePage {
     if (this.viewModel.loadingBrowse) {
       return
     }
-    this.viewModel.loadInstalledSources()
     try {
       await this.viewModel.loadBrowseHome(this.currentSource(), intent)
     } finally {
@@ -896,8 +894,8 @@ export struct SourceBrowsePage {
       // A failed local preference read keeps the route's default grid.
     }
     void new SourceBrowsePreferencesStore(context).load().catch(() => {})
-    reloadInstalledSourcePackages(context)
-    this.viewModel.loadInstalledSources()
+    // Startup validates the packages. Install, remove and restore publish their
+    // changes to the same registry before notifying this destination.
     this.syncTitleActions()
     if (this.shouldLoadBrowseOnAppear()) {
       this.reloadBrowse()
@@ -910,8 +908,6 @@ export struct SourceBrowsePage {
       this.pendingSourceRuntimeRevision = this.sourceRuntimeState.revision
       return
     }
-    reloadInstalledSourcePackages(this.getUIContext().getHostContext() as common.UIAbilityContext)
-    this.viewModel.loadInstalledSources()
     this.syncTitleActions()
     if (this.shouldLoadBrowseOnAppear()) {
       this.reloadBrowse()
