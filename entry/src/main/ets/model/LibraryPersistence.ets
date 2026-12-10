@@ -1158,7 +1158,8 @@ export class LibraryStorePersistenceService {
         }).catch((): void => {
           // The detail can still use the usual read if this prefetch fails.
         })
-      })
+      }, (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) =>
+        database.readResumeChapterPages(comicId, chapterId, needsIds))
     const summarize = (row: PersistedComic): Comic => {
       const comic = hydrateComic(row)
       comic.chapterCatalogDeferred = true

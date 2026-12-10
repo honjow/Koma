@@ -3545,15 +3545,15 @@ export struct MangaDetailPage {
     const comicId = this.currentComicId()
     const progress = this.readerSessionStore.getChapterProgress(comicId, chapterId)
     const comic = this.libraryStore?.getComicSummary(comicId)
-    // This projection runs as the detail page enters. Read just the resume
-    // chapter and keep the rest of the work's pages deferred for actual reading.
-    const comicChapter = this.libraryStore?.readComicChapter(comicId, chapterId)
-    const catalogChapter = comic !== undefined && comicChapter !== undefined &&
-      (comicChapter.pages.length > 0 || chapterPagesAreLocalOffline(comic.sourceKind)) ? comicChapter : undefined
+    // The label needs only the saved count and page identities. Leave image
+    // records, text overlays and other chapters to the reader.
+    const chapterPages = comic === undefined ? undefined :
+      this.libraryStore?.readResumeChapterPages(comic, chapterId, progress?.pageId !== undefined)
+    const catalogChapter = comic !== undefined && chapterPages !== undefined &&
+      (chapterPages.hasPages || chapterPagesAreLocalOffline(comic.sourceKind)) ? chapterPages : undefined
     const totalPages = catalogChapter?.pageCount ?? progress?.totalPages ?? 0
     if (totalPages > 0) {
-      const pageIds = progress?.pageId === undefined ? undefined : catalogChapter?.pages.map(page => page.id)
-      const pageIndex = progress === undefined ? 0 : readingProgressPageIndex(progress, totalPages, pageIds)
+      const pageIndex = progress === undefined ? 0 : readingProgressPageIndex(progress, totalPages, catalogChapter?.pageIds)
       pageLabel = this.formatString('manga_detail_resume_page', [
         pageIndex + 1, totalPages,
       ])

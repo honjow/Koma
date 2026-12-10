@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
-import type { LibraryShelfSourceFacet } from './LibraryStore'
+import type { LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
 import type { Comic, ComicSourceKind } from './ComicModels'
 import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
@@ -15,7 +15,7 @@ import { orderShelfRows, readShelfMoves, readSmartCategories, shelfCategories, s
   shelfDisplayStrategies, shelfMoveCategories, shelfMoveCategoryRows, shelfMoves, shelfSmartCategories, shelfSmartFilters,
   smartFilterRows } from './LibraryListRows'
 import { readMihonImports, readMihonImportWorks, ShelfMihonImports, stageMihonCatalogLink } from './LibraryMihonRows'
-import { collectLocalRows, LocalDataReader, textColumn } from './LocalDataRows'
+import { collectLocalRows, integerColumn, LocalDataReader, textColumn } from './LocalDataRows'
 import { hasUserDataMigration } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { sharedShelfIdentity, sharedShelfWork, ShelfSharedWork, shelfSharedWorks } from './ShelfSharedRows'
@@ -526,6 +526,31 @@ export class LibraryRdbStorage {
     const where = chapterId === undefined ? 'comic_id = ?' : 'comic_id = ? AND chapter_id = ?'
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
     return readWorkCatalogs(this.store, where, args).get(comicId) ?? []
+  }
+
+  /** @throws 续读页位查询或关闭游标失败时向调用方传播。 */
+  readResumeChapterPages(comicId: string, chapterId: string, needsIds: boolean): ResumeChapterPages | undefined {
+    // Match readCatalog's first occurrence and stored page order, without decoding page assets or overlays.
+    const rows = this.store.querySqlSync(
+      'SELECT c.page_count, p.page_id FROM (' +
+      'SELECT comic_id, chapter_id, chapter_occurrence, page_count FROM shelf_chapters ' +
+      'WHERE comic_id = ? AND chapter_id = ? ORDER BY list_order LIMIT 1' +
+      ') c LEFT JOIN shelf_pages p ON p.comic_id = c.comic_id AND p.chapter_id = c.chapter_id ' +
+      'AND p.chapter_occurrence = c.chapter_occurrence ORDER BY p.list_order' + (needsIds ? '' : ' LIMIT 1'),
+      [comicId, chapterId])
+    try {
+      if (!rows.goToNextRow()) return undefined
+      const pageCount = integerColumn(rows, 0)
+      const firstPage = textColumn(rows, 1)
+      const pageIds = needsIds ? new Array<string>() : undefined
+      if (pageIds !== undefined && firstPage !== undefined) {
+        pageIds.push(firstPage)
+        while (rows.goToNextRow()) pageIds.push(rows.getString(1))
+      }
+      return { pageCount, hasPages: firstPage !== undefined, pageIds }
+    } finally {
+      rows.close()
+    }
   }
 
   /** @throws 章节查询失败时向调用者传播。 */

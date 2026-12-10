@@ -88,6 +88,12 @@ export interface LibraryWorkSummaryReader {
   chapterIdsBatch?: (comicIds: ComicId[]) => Map<ComicId, ChapterId[]>
 }
 
+export interface ResumeChapterPages {
+  pageCount: number | undefined
+  hasPages: boolean
+  pageIds?: string[]
+}
+
 export interface LibraryStore {
   listMihonImportWorks(): MihonImportWork[]
   getMihonImportWork(id: string): MihonImportWork | undefined
@@ -114,6 +120,7 @@ export interface LibraryStore {
   shelfProgress(comic: Comic, progress?: ReadingProgress): ReadingProgress | undefined
   deferWorkSummaries(category: LibraryCategoryFilter, source: LibraryWorkSummaryReader): void
   readComicChapter(comicId: ComicId, chapterId: ChapterId): Chapter | undefined
+  readResumeChapterPages(comic: Comic, chapterId: ChapterId, needsIds: boolean): ResumeChapterPages | undefined
   listComicChapterSummaries(comic: Comic): Chapter[]
   warmComicChapterSummaries(comicId: ComicId): void
   readComicChapterTitle(comicId: ComicId, chapterId?: ChapterId): string | undefined
@@ -121,7 +128,8 @@ export interface LibraryStore {
   listComicsChapterIds(comicIds: ComicId[]): Map<ComicId, ChapterId[]>
   deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
     title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
-    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void): void
+    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void,
+    resumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined): void
   getComic(comicId: ComicId): Comic | undefined
   findByRemote(serverId: string, resourceId: string): Comic | undefined
   findBySourceManga(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
@@ -288,6 +296,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   private readonly removedSummaries = new Set<ComicId>()
   private readonly missingLocalFolderWorks = new Set<ComicId>()
   private readCatalog?: (comic: Comic, chapterId?: ChapterId) => Chapter[]
+  private readDeferredResumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined
   private readChapterTitle?: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
   private readChapterIds?: (comicId: ComicId) => ChapterId[]
   private readChapterSummaries?: (comic: Comic) => Chapter[]
@@ -438,6 +447,19 @@ export class InMemoryLibraryStore implements LibraryStore {
     return comic.chapters.find((chapter: Chapter): boolean => chapter.id === chapterId)
   }
 
+  readResumeChapterPages(comic: Comic, chapterId: ChapterId, needsIds: boolean): ResumeChapterPages | undefined {
+    if (comic.chapterCatalogDeferred === true && this.readDeferredResumePages !== undefined) {
+      return this.readDeferredResumePages(comic.id, chapterId, needsIds)
+    }
+    const chapter = this.readComicChapter(comic.id, chapterId)
+    if (chapter === undefined) return undefined
+    return {
+      pageCount: chapter.pageCount,
+      hasPages: chapter.pages.length > 0,
+      pageIds: needsIds ? chapter.pages.map(page => page.id) : undefined,
+    }
+  }
+
   /** Detail only needs chapter attributes. Leave page hydration to readers
    * and operations that actually consume or persist the full catalog. */
   listComicChapterSummaries(comic: Comic): Chapter[] {
@@ -502,8 +524,10 @@ export class InMemoryLibraryStore implements LibraryStore {
    * snapshot consumers use getComic/listComics, which resolve the rows. */
   deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
     title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
-    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void): void {
+    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void,
+    resumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined): void {
     this.readCatalog = read
+    this.readDeferredResumePages = resumePages
     this.readChapterTitle = title
     this.readChapterIds = ids
     this.readChapterSummaries = chapters
