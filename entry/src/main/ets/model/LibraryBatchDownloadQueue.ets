@@ -3,7 +3,8 @@ import { LibraryStore } from './LibraryStore'
 import { ReaderSessionStore } from './ReaderSessionStore'
 import { selectedChapterIdsInReadingOrder } from './ReaderChapterSequence'
 import { OfflineDownloadQueueEntry, OfflineDownloadQueueStore, offlineDownloadTaskKey } from './OfflineDownloadQueueStore'
-import { OfflineDownloadStatus, OfflineDownloadStore } from './OfflineDownloadStore'
+import { OfflineDownloadManifestScanTarget, OfflineDownloadStatus } from './OfflineDownloadStore'
+import { inspectIndexedChaptersAsync } from './OfflineDownloadManifestWorker'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { OfflineDownloadService } from './OfflineDownloadService'
 
@@ -27,7 +28,6 @@ export interface LibraryBatchDownloadPlan {
 // Creates only new queue entries. Execution/hydration stays with DownloadsPage and OfflineDownloadService.
 export class LibraryBatchDownloadQueue {
   private readonly queue: OfflineDownloadQueueStore
-  private readonly downloads: OfflineDownloadStore
   private readonly filesDir: string
   private readonly runtimeKeyValue: string
   private readonly library: LibraryStore
@@ -39,7 +39,6 @@ export class LibraryBatchDownloadQueue {
     this.library = library
     this.reader = reader
     this.queue = new OfflineDownloadQueueStore(filesDir, this.runtimeKeyValue)
-    this.downloads = new OfflineDownloadStore(filesDir, this.runtimeKeyValue)
   }
 
   private isRemoteComic(comic: Comic): boolean {
@@ -67,33 +66,31 @@ export class LibraryBatchDownloadQueue {
     return index
   }
 
-  /** Disk status is read once per work from the directory index. Asking the
-   * filesystem per chapter made a long catalogue look like a stalled tap. */
-  private diskStatuses(comicId: ComicId, targets: Set<string>, queued: Map<string, OfflineDownloadQueueEntry>,
-    downloads: OfflineDownloadStore): Map<string, OfflineDownloadStatus> {
-    try {
-      return downloads.indexedChapterStatuses(comicId,
-        (id: string): boolean => targets.has(id) && this.existingStatus(comicId, id, queued) === undefined)
-    } catch (_error) {
-      return new Map<string, OfflineDownloadStatus>()
-    }
+  private async diskStatuses(targets: LibraryBatchDownloadTarget[]): Promise<Map<string, OfflineDownloadStatus>> {
+    const requested = targets.map((target: LibraryBatchDownloadTarget): OfflineDownloadManifestScanTarget => ({
+      comicId: target.comicId, chapterId: target.chapterId,
+    }))
+    const rows = await inspectIndexedChaptersAsync(this.filesDir, this.runtimeKeyValue, requested)
+    const statuses = new Map<string, OfflineDownloadStatus>()
+    for (const row of rows) statuses.set(offlineDownloadTaskKey({ comicId: row.comicId, chapterId: row.chapterId }), row.status)
+    return statuses
   }
 
   private planStatus(comicId: ComicId, chapterId: string, queued: Map<string, OfflineDownloadQueueEntry>,
     disk: Map<string, OfflineDownloadStatus>): OfflineDownloadStatus | undefined {
     const status = this.existingStatus(comicId, chapterId, queued)
     if (status !== undefined) return status
-    return disk.get(chapterId)
+    return disk.get(offlineDownloadTaskKey({ comicId, chapterId }))
   }
 
   /** @throws 队列读取失败时向批量下载入口传播，不生成不完整计划。 */
-  prepare(comicIds: ComicId[], unreadOnly: boolean): LibraryBatchDownloadPlan {
+  async prepare(comicIds: ComicId[], unreadOnly: boolean): Promise<LibraryBatchDownloadPlan> {
     const ids = Array.from(new Set<ComicId>(comicIds))
-    const entries = this.queueIndex(this.queue.loadTasksForComics(ids))
     const plan: LibraryBatchDownloadPlan = {
       comicCount: ids.length, matchedChapterCount: 0, downloadedCount: 0,
       existingCount: 0, unavailableComicCount: 0, targets: [],
     }
+    const candidates: LibraryBatchDownloadTarget[] = []
     ids.forEach((comicId: ComicId) => {
       const comic = this.library.getComic(comicId)
       if (comic === undefined || !this.isRemoteComic(comic) || comic.chapters.length === 0) {
@@ -105,7 +102,6 @@ export class LibraryBatchDownloadQueue {
         if (!chapters.has(chapter.id)) chapters.set(chapter.id, chapter)
       })
       const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(chapters.keys()))
-      const disk = this.diskStatuses(comicId, new Set<string>(chapterIds), entries, this.downloads)
       chapterIds.forEach((chapterId: string): void => {
         const chapter = chapters.get(chapterId)
         if (chapter === undefined || chapter.id.length === 0 ||
@@ -113,17 +109,23 @@ export class LibraryBatchDownloadQueue {
           return
         }
         plan.matchedChapterCount += 1
-        const status = this.planStatus(comicId, chapter.id, entries, disk)
-        if (status === OfflineDownloadStatus.DOWNLOADED) {
-          plan.downloadedCount += 1
-        } else if (status !== undefined) {
-          plan.existingCount += 1
-        } else {
-          plan.targets.push({ comicId, chapterId: chapter.id, comicTitle: comic.title,
-            chapterTitle: chapter.title, pageCount: Math.max(chapter.pages.length, chapter.pageCount) })
-        }
+        candidates.push({ comicId, chapterId: chapter.id, comicTitle: comic.title,
+          chapterTitle: chapter.title, pageCount: Math.max(chapter.pages.length, chapter.pageCount) })
       })
     })
+    const disk = await this.diskStatuses(candidates)
+    // Work can be started or canceled while the worker is reading files.
+    const entries = this.queueIndex(this.queue.loadTasks(candidates))
+    for (const candidate of candidates) {
+      const status = this.planStatus(candidate.comicId, candidate.chapterId, entries, disk)
+      if (status === OfflineDownloadStatus.DOWNLOADED) {
+        plan.downloadedCount += 1
+      } else if (status !== undefined) {
+        plan.existingCount += 1
+      } else {
+        plan.targets.push(candidate)
+      }
+    }
     return plan
   }
 
@@ -134,8 +136,8 @@ export class LibraryBatchDownloadQueue {
       chapterTitle: target.chapterTitle, pageCount: target.pageCount,
     }))
     await OfflineDownloadService.ensureQueueInitialized(this.filesDir, this.runtimeKeyValue)
+    const disk = await this.diskStatuses(snapshot)
     const entries = this.queueIndex(this.queue.loadTasks(snapshot))
-    const downloads = new OfflineDownloadStore(this.filesDir, this.runtimeKeyValue)
     const additions: OfflineDownloadQueueEntry[] = []
     // Preserve the first requested book's batch position. Recheck chapter order
     // against current metadata after initialization, including automatic requests.
@@ -154,7 +156,6 @@ export class LibraryBatchDownloadQueue {
       })
       const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(byChapter.keys()))
       const catalogIds = new Set<string>(comic.chapters.map((chapter: Chapter): string => chapter.id))
-      const disk = this.diskStatuses(comicId, new Set<string>(chapterIds), entries, downloads)
       chapterIds.forEach((chapterId: string): void => {
         const target = byChapter.get(chapterId)
         if (target === undefined || !catalogIds.has(chapterId) ||

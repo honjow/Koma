@@ -55,6 +55,8 @@ const deps = {
  './OfflineDownloadService': { OfflineDownloadService: Service, canRunOfflineDownloadQueueNow: () => runnable,
    publicSourceWorkUri: (_source, value) => value },
  './OfflineDownloadStore': { OfflineDownloadStore: class {}, OfflineDownloadStatus: statuses },
+ './OfflineDownloadManifestWorker': { openLiveDownloadStore: async (_storage, _runtime, current) => current() ? {} : undefined },
+ './BackupRestoreActivity': load('BackupRestoreActivity', {}),
  './BackgroundDownloadOwner': { BackgroundDownloadOwner: { run: async (_c, op) => op() } },
  './OfflineDownloadNotificationStore': { publishOfflineDownloadSummary: async (_c, ok, failed) => { published.push([ok, failed]) } },
  './OfflineDownloadRuntime': { OfflineDownloadRuntime: {

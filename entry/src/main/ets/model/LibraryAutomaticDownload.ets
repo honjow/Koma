@@ -47,8 +47,9 @@ export function drainPendingAutomaticChapters(context: common.UIAbilityContext,
         policy.downloadExcludedCategories)) continue
       const ids = pending.filter((item: GeneratedDownloadChapter): boolean => item.comicId === comicId)
         .map((item: GeneratedDownloadChapter): string => item.chapterId)
-      const targets = batch.prepare([comicId], policy.downloadUnreadOnly).targets
+      const targets = (await batch.prepare([comicId], policy.downloadUnreadOnly)).targets
         .filter((target: LibraryBatchDownloadTarget): boolean => ids.includes(target.chapterId))
+      if (!appMembership.hasProAccess()) return
       await batch.enqueue(targets, policy.downloadUnreadOnly, true)
     }
     // Preserve newer additions recorded while queue initialization was awaiting its worker.

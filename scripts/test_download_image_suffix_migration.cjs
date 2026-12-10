@@ -136,6 +136,31 @@ async function main() {
   fs.rmSync(visible, { recursive: true })
   const rebuilt = index.loadOrScanDownloadDirectoryIndex(path.join(storage, 'downloads'), path.join(tmp, 'index-copy'))
   assert.equal(rebuilt.comics.book.chapters[flat.chapterId].directory, 'flat chapter')
+  const legacyIndex = path.join(storage, 'downloads', index.DOWNLOAD_INDEX_FILE_NAME)
+  const oldIndexBytes = JSON.stringify(rebuilt)
+  fs.writeFileSync(legacyIndex, oldIndexBytes)
+  const inspections = load('OfflineDownloadManifestWorker', {
+    '@kit.ArkTS': { taskpool: { execute: async (work, ...args) => work(...args) } },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger }, './OfflineDownloadStore': storeModule,
+    './DownloadDirectoryIndex': index,
+  })
+  const newRuntime = path.join(tmp, 'inspection-only')
+  assert.deepEqual(await inspections.inspectIndexedChaptersAsync(storage, newRuntime, [
+    { comicId: 'book', chapterId: 'success' }, { comicId: 'book', chapterId: 'never-downloaded' },
+  ]), [{ comicId: 'book', chapterId: 'success', status: storeModule.OfflineDownloadStatus.DOWNLOADED }])
+  assert.equal(fs.readFileSync(legacyIndex, 'utf8'), oldIndexBytes, 'observers cannot consume the legacy index')
+  assert.equal(fs.existsSync(newRuntime), false, 'observers cannot create a replacement index')
+  const downloadRoot = path.join(storage, 'downloads')
+  const liveIndexDir = storeModule.offlineDownloadIndexDirectory(storage, app)
+  const stale = index.prepareDownloadDirectoryIndex(downloadRoot, liveIndexDir)
+  fs.appendFileSync(legacyIndex, ' ')
+  assert.equal(index.adoptDownloadDirectoryIndex(downloadRoot, liveIndexDir, stale), false)
+  assert.equal(fs.readFileSync(legacyIndex, 'utf8'), oldIndexBytes + ' ')
+  assert.equal(await inspections.openLiveDownloadStore(storage, app, () => false), undefined)
+  assert.equal(fs.existsSync(legacyIndex), true, 'a restore or pause can invalidate the waiting batch')
+  const live = await inspections.openLiveDownloadStore(storage, app, () => true)
+  assert.equal(live.loadManifest('book', 'success').status, storeModule.OfflineDownloadStatus.DOWNLOADED)
+  assert.equal(fs.existsSync(legacyIndex), false, 'only the live owner retires the legacy mapping')
   const next = store.createManifest('book', 'another chapter', 1, 'queued', undefined,
     { comicTitle: 'Test', chapterTitle: 'flat chapter' })
   assert.equal(path.basename(store.chapterDir('book', next.chapterId)), 'flat chapter (2)')

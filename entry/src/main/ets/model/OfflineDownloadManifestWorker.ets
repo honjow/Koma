@@ -1,15 +1,84 @@
 import { taskpool } from '@kit.ArkTS'
 import { ComicId } from './ComicModels'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { adoptDownloadDirectoryIndex, prepareDownloadDirectoryIndex,
+  PreparedDownloadDirectoryIndex } from './DownloadDirectoryIndex'
 import {
+  OFFLINE_DOWNLOAD_ROOT_DIR_NAME,
   OfflineChapterDownloadManifest,
   OfflineDownloadManifestScan,
   OfflineDownloadManifestScanTarget,
   OfflineDownloadManifestValidation,
   OfflineDownloadStore,
+  OfflineDownloadStatus,
   OfflineDownloadValidationOptions,
+  offlineDownloadIndexDirectory,
   persistDownloadManifest,
   scanDownloadManifestObservations,
 } from './OfflineDownloadStore'
+
+export interface OfflineIndexedChapterStatus {
+  comicId: ComicId
+  chapterId: string
+  status: OfflineDownloadStatus
+}
+
+@Concurrent
+function prepareLiveDownloadIndex(root: string, indexDir: string): PreparedDownloadDirectoryIndex {
+  return prepareDownloadDirectoryIndex(root, indexDir)
+}
+
+/** Resume a live batch without traversing its existing chapter tree on the UI
+ * thread. Recheck after the worker returns so restore and newer index writes win. */
+export async function openLiveDownloadStore(filesDir: string, runtimeKey: string,
+  isCurrent: () => boolean): Promise<OfflineDownloadStore | undefined> {
+  const root = `${filesDir.replace(/\/+$/, '')}/${OFFLINE_DOWNLOAD_ROOT_DIR_NAME}`
+  const indexDir = offlineDownloadIndexDirectory(filesDir, runtimeKey)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prepared = await taskpool.execute(prepareLiveDownloadIndex, root, indexDir) as PreparedDownloadDirectoryIndex
+    if (!isCurrent()) return undefined
+    if (adoptDownloadDirectoryIndex(root, indexDir, prepared)) {
+      return new OfflineDownloadStore(filesDir, runtimeKey, prepared.index)
+    }
+  }
+  throw new Error('download_directory_index_changed')
+}
+
+/** A cold directory scan and its manifest lookups can hold the UI thread
+ * for seconds. Only the requested status rows cross back to the batch planner. */
+@Concurrent
+function inspectIndexedChapters(filesDir: string, runtimeKey: string,
+  targets: OfflineDownloadManifestScanTarget[]): OfflineIndexedChapterStatus[] {
+  const store = OfflineDownloadStore.openForInspection(filesDir, runtimeKey)
+  const byComic = new Map<ComicId, Set<string>>()
+  for (const target of targets) {
+    let chapterIds = byComic.get(target.comicId)
+    if (chapterIds === undefined) {
+      chapterIds = new Set<string>()
+      byComic.set(target.comicId, chapterIds)
+    }
+    chapterIds.add(target.chapterId)
+  }
+  const rows: OfflineIndexedChapterStatus[] = []
+  byComic.forEach((chapterIds: Set<string>, comicId: ComicId): void => {
+    try {
+      const statuses = store.indexedChapterStatuses(comicId, (chapterId: string): boolean => chapterIds.has(chapterId))
+      statuses.forEach((status: OfflineDownloadStatus, chapterId: string): void => {
+        rows.push({ comicId, chapterId, status })
+      })
+    } catch (error) {
+      // Keep the queue status authoritative even if one work's manifests are unreadable.
+      DiagnosticLogger.exception('download_batch', 'manifest_status_read_failed', error as Error)
+    }
+  })
+  return rows
+}
+
+export async function inspectIndexedChaptersAsync(filesDir: string, runtimeKey: string,
+  targets: OfflineDownloadManifestScanTarget[]): Promise<OfflineIndexedChapterStatus[]> {
+  if (targets.length === 0) return []
+  return await taskpool.execute(inspectIndexedChapters, filesDir, runtimeKey, targets) as OfflineIndexedChapterStatus[]
+}
 
 /** @throws 清单扫描失败时向恢复任务传播。 */
 @Concurrent

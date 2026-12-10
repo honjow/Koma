@@ -2740,7 +2740,9 @@ export struct LibraryPage {
       const storageBase = await ensureKomaContentStorageBase(context)
       const queue = new LibraryBatchDownloadQueue(storageBase, this.libraryStore, this.readerSessionStore,
         komaRuntimeStorageKey(context))
-      const plan = queue.prepare(Array.from(this.selectedIds), unreadOnly)
+      const selection = this.selectedIds
+      const plan = await queue.prepare(Array.from(selection), unreadOnly)
+      if (this.selectedIds !== selection) return
       const title = s(unreadOnly ? 'library_download_unread' : 'library_download_all')
       const message = this.batchDownloadMessage(plan)
       if (plan.targets.length === 0) {

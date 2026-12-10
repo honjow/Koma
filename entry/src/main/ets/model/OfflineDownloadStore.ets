@@ -609,6 +609,15 @@ export class OfflineDownloadStore {
     this.directoryIndex = observedIndex ?? loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
   }
 
+  /** Read a directory snapshot for a worker. Only live download
+   * operations persist paths or consume the public legacy index. */
+  static openForInspection(filesDir: string, runtimeKey: string): OfflineDownloadStore {
+    const root = joinOfflineDownloadPath(filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME)
+    const indexDir = offlineDownloadIndexDirectory(filesDir, runtimeKey)
+    const observedIndex = loadOrScanDownloadDirectoryIndex(root, indexDir, false, false)
+    return new OfflineDownloadStore(filesDir, runtimeKey, observedIndex)
+  }
+
   filesRootDir(): string {
     return this.filesDir
   }

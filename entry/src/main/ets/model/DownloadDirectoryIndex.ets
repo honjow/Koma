@@ -28,6 +28,12 @@ export interface DownloadDirectoryIndexFile {
   comics: Record<string, DownloadComicIndexEntry>
 }
 
+export interface PreparedDownloadDirectoryIndex {
+  index: DownloadDirectoryIndexFile
+  revision: string
+  payload?: string
+}
+
 export interface EnsuredDownloadDirectory {
   chapterDir: string
   indexChanged: boolean
@@ -389,7 +395,7 @@ function rootNeedsDirectoryScan(rootDir: string, index: DownloadDirectoryIndexFi
 
 /** @throws 目录检查或扫描失败时向调用者传播。 */
 export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: string,
-  forceScan: boolean = false): DownloadDirectoryIndexFile {
+  forceScan: boolean = false, persistRefresh: boolean = true): DownloadDirectoryIndexFile {
   const legacyPath = downloadIndexPath(rootDir)
   const legacyExists = fs.accessSync(legacyPath)
   const legacyTempExists = fs.accessSync(legacyPath + '.tmp')
@@ -445,6 +451,9 @@ export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: stri
       }
     })
   })
+  // A background observer only reports what it found. It must not overwrite
+  // directory assignments that a download or conversion may be committing.
+  if (!persistRefresh) return merged
   // The public file was a cache. Keep it until the replacement in app storage
   // has been committed, so interruption during upgrade can retry safely.
   if (cached === undefined || JSON.stringify(cached) !== JSON.stringify(merged)) {
@@ -452,6 +461,11 @@ export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: stri
   } else {
     updateCachedDirectoryIndex(rootDir, indexDir, merged)
   }
+  removeLegacyDirectoryIndex(legacyPath)
+  return merged
+}
+
+function removeLegacyDirectoryIndex(legacyPath: string): void {
   for (const path of [legacyPath, legacyPath + '.tmp']) {
     try {
       if (fs.accessSync(path)) fs.unlinkSync(path)
@@ -459,7 +473,39 @@ export function loadOrScanDownloadDirectoryIndex(rootDir: string, indexDir: stri
       // File manager access may change while the app is running. Retry on reopen.
     }
   }
-  return merged
+}
+
+function directoryIndexRevision(rootDir: string, indexDir: string): string {
+  const legacy = downloadIndexPath(rootDir)
+  return [rootDir, downloadIndexPath(indexDir), legacy, legacy + '.tmp'].map((path: string): string => {
+    if (!fs.accessSync(path)) return ''
+    const stat = fs.statSync(path)
+    return `${stat.ino}:${stat.mtimeNs ?? stat.mtime}:${stat.size}`
+  }).join('|')
+}
+
+/** Traversal and JSON serialization are safe to repeat off-thread. Only the
+ * owner that still sees the same on-disk index can publish a scanned snapshot. */
+export function prepareDownloadDirectoryIndex(rootDir: string, indexDir: string): PreparedDownloadDirectoryIndex {
+  const revision = directoryIndexRevision(rootDir, indexDir)
+  const existing = loadDownloadDirectoryIndex(indexDir)
+  const index = loadOrScanDownloadDirectoryIndex(rootDir, indexDir, false, false)
+  const json = JSON.stringify(index)
+  const payload = existing === undefined || JSON.stringify(existing) !== json ? json : undefined
+  return { index, revision, payload }
+}
+
+export function adoptDownloadDirectoryIndex(rootDir: string, indexDir: string,
+  prepared: PreparedDownloadDirectoryIndex): boolean {
+  if (prepared.revision !== directoryIndexRevision(rootDir, indexDir)) return false
+  ensureDirectory(rootDir)
+  if (prepared.payload !== undefined) {
+    ensureDirectory(indexDir)
+    writeAppTextFile(downloadIndexPath(indexDir), prepared.payload)
+  }
+  removeLegacyDirectoryIndex(downloadIndexPath(rootDir))
+  updateCachedDirectoryIndex(rootDir, indexDir, prepared.index)
+  return true
 }
 
 /** Apply the worker's discoveries to the latest index, without replacing

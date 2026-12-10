@@ -102,6 +102,7 @@ interface DownloadListRow {
   last: boolean
   group?: DownloadComicGroup
   chapterKey?: string
+  chapterEntry?: OfflineDownloadQueueEntry
   disclosureRows?: DownloadListRow[]
 }
 
@@ -362,6 +363,17 @@ export struct DownloadsPage {
 
   private entryForKey(key: string): OfflineDownloadQueueEntry | undefined {
     return this.chapterRows.get(key)?.entry
+  }
+
+  private displayedChapterEntry(row: DownloadListRow): OfflineDownloadQueueEntry {
+    // ArkUI can update a mounted row while the queue is removing its key.
+    // Finish its render from the projected entry, while actions use the live queue.
+    return this.entryForKey(row.chapterKey!) ?? row.chapterEntry!
+  }
+
+  private canShowChapterActions(key: string): boolean {
+    const entry = this.entryForKey(key)
+    return entry !== undefined && !entry.canceling
   }
 
   private moveDownload(key: string, toTop: boolean, wholeComic: boolean): void {
@@ -1624,9 +1636,9 @@ export struct DownloadsPage {
   @Builder
   private DownloadStatusIcon(row: RepeatItem<DownloadListRow>) {
     if (this.entryForKey(row.item.chapterKey!) !== undefined) {
-      SymbolGlyph(this.entryStatusIcon(this.entryForKey(row.item.chapterKey!)!))
+      SymbolGlyph(this.entryStatusIcon(this.displayedChapterEntry(row.item)))
         .fontSize(ThemeConstants.FONT_SIZE_H3)
-        .fontColor([this.entryStatusColor(this.entryForKey(row.item.chapterKey!)!)])
+        .fontColor([this.entryStatusColor(this.displayedChapterEntry(row.item))])
     }
   }
 
@@ -1638,22 +1650,22 @@ export struct DownloadsPage {
           this.DownloadStatusIcon(row)
 
           Column({ space: ThemeConstants.SPACE_XS }) {
-            Text(this.rowTitle(this.entryForKey(row.item.chapterKey!)!))
+            Text(this.rowTitle(this.displayedChapterEntry(row.item)))
               .fontSize(ThemeConstants.FONT_SIZE_BODY)
               .fontWeight(FontWeight.Medium)
               .fontColor(ThemeConstants.TEXT_PRIMARY)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.rowDetailSubtitle(this.entryForKey(row.item.chapterKey!)!))
+            Text(this.rowDetailSubtitle(this.displayedChapterEntry(row.item)))
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-              .fontColor(this.entryStatusColor(this.entryForKey(row.item.chapterKey!)!))
-              .maxLines(this.blockedHelpText(this.entryForKey(row.item.chapterKey!)!).length > 0 ? 2 : 1)
+              .fontColor(this.entryStatusColor(this.displayedChapterEntry(row.item)))
+              .maxLines(this.blockedHelpText(this.displayedChapterEntry(row.item)).length > 0 ? 2 : 1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.shouldShowEntryProgress(this.entryForKey(row.item.chapterKey!)!)) {
-              Progress({ value: this.entryProgressValue(this.entryForKey(row.item.chapterKey!)!), total: 100, type: ProgressType.Linear })
+            if (this.shouldShowEntryProgress(this.displayedChapterEntry(row.item))) {
+              Progress({ value: this.entryProgressValue(this.displayedChapterEntry(row.item)), total: 100, type: ProgressType.Linear })
                 .width('100%')
                 .height(3)
-                .color(this.entryStatusColor(this.entryForKey(row.item.chapterKey!)!))
+                .color(this.entryStatusColor(this.displayedChapterEntry(row.item)))
                 .backgroundColor(ThemeConstants.SOFT_TINT)
             }
           }
@@ -1674,7 +1686,7 @@ export struct DownloadsPage {
             .fontSize(ThemeConstants.FONT_SIZE_H3)
             .fontColor([this.selection.has(row.item.chapterKey!) ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_TERTIARY])
             .onClick(() => { this.toggleSelected(row.item.chapterKey!) })
-        } else if (!this.entryForKey(row.item.chapterKey!)!.canceling) {
+        } else if (this.canShowChapterActions(row.item.chapterKey!)) {
           KomaIconButton({
             icon: $r('sys.symbol.ellipsis_circle'),
             kind: 'ghost',
@@ -1826,6 +1838,7 @@ export struct DownloadsPage {
         kind: DownloadListRowKind.CHAPTER,
         completed,
         chapterKey,
+        chapterEntry: group.entries[index],
         first: index === 0,
         last: index === group.entries.length - 1,
       })

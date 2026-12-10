@@ -233,7 +233,9 @@ export struct LibraryModernHeader {
   }
 
   private chipRailOffset(): number {
-    return this.railViewportWidth > 0 ? this.scroller.currentOffset().xOffset : 0
+    // A layout callback can arrive while the measured rail is unbound. Without
+    // its offset, refresh chip appearances without culling to a guessed viewport.
+    return this.railViewportWidth > 0 ? (this.scroller.offset()?.xOffset ?? Number.NaN) : 0
   }
 
   private updateChipAppearances(offset: number): void {

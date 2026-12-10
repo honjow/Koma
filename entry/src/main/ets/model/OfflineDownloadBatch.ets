@@ -11,7 +11,8 @@ import { sourceMangaDetailSnapshotCache } from './SourceMangaDetailSnapshotCache
 import { appSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
 import { canRunOfflineDownloadQueueNow, OfflineDownloadService, publicSourceWorkUri } from './OfflineDownloadService'
-import { OfflineDownloadStatus, OfflineDownloadStore } from './OfflineDownloadStore'
+import { OfflineDownloadStatus } from './OfflineDownloadStore'
+import { openLiveDownloadStore } from './OfflineDownloadManifestWorker'
 import { BackgroundDownloadOwner } from './BackgroundDownloadOwner'
 import { publishOfflineDownloadSummary } from './OfflineDownloadNotificationStore'
 import { runOrderedDownloadQueueBatch } from './OfflineDownloadQueueExecution'
@@ -73,12 +74,14 @@ function queuedSourceKey(library: LibraryStore, entry: OfflineDownloadQueueEntry
  * @throws 队列调度失败时向自动下载流程传播。 */
 async function executeBatch(request: OfflineDownloadBatchRequest, queue: OfflineDownloadQueueStore,
   storageBase: string, runtimeKey: string): Promise<OfflineDownloadQueueEntry[]> {
-  const service = new OfflineDownloadService(new OfflineDownloadStore(storageBase, runtimeKey), queue, request.context)
-  const attempted = new Map<string, OfflineDownloadQueueEntry>()
   const restoreRevision = BackupRestoreActivity.revision()
   const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() && !BackupRestoreActivity.isRestoring()
   const canStartChapter = (): boolean => isCurrent() && !BackupRestoreActivity.isRestoreWaiting() &&
     canRunOfflineDownloadQueueNow(queue.loadPreferences())
+  const store = await openLiveDownloadStore(storageBase, runtimeKey, canStartChapter)
+  if (store === undefined) return []
+  const service = new OfflineDownloadService(store, queue, request.context)
+  const attempted = new Map<string, OfflineDownloadQueueEntry>()
   await runOrderedDownloadQueueBatch(queue, async (entry: OfflineDownloadQueueEntry,
     pagesStarted: () => void): Promise<void> => {
       attempted.set(offlineDownloadTaskKey(entry), entry)
