@@ -19,7 +19,7 @@
     { "name": "koma_membership_subtle_surface", "value": "#312D28" },
     { "name": "koma_membership_comparison_fill", "value": "#443524" },
     { "name": "koma_danger", "value": "#F2B8B5" },
-    { "name": "koma_detail_skeleton_highlight", "value": "#1AFFFFFF" },
+    { "name": "koma_detail_skeleton_highlight", "value": "#2EFFFFFF" },
     { "name": "koma_cover_placeholder", "value": "#252927" }
   ]
 }

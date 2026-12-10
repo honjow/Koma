@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "name": "koma-detail-skeleton-highlight-contrast-201",
+  "target": "192.168.50.201:12345",
+  "authorizedTarget": "192.168.50.201:12345",
+  "hdc": "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc",
+  "artifactDir": "/Users/honjow/git/Koma/.hvigor/outputs/user-flow-audit/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-skeleton-highlight-contrast",
+  "runId": "run-012",
+  "display": {
+    "widthPx": 1276,
+    "heightPx": 2848
+  },
+  "context": {
+    "project": "Koma",
+    "codeIdentity": "02e453bc+skeleton-highlight-candidate(base #4DFFFFFF / dark #2EFFFFFF)",
+    "page": "安装时序改动包并唤醒解锁，链式冷启动录屏复测扫光进场",
+    "deviceAlias": "device201",
+    "deviceModel": "LMR-AL00",
+    "foldState": "not-applicable",
+    "orientation": "portrait",
+    "resolution": "1276x2848",
+    "notes": "扫光延迟 220→60ms（进场瓶颈在延迟吞掉快加载窗口）。run-012 force-stop、安装新包、解锁置于末尾，链式冷启动录屏；postflight restore 恢复当前原值 10000。"
+  },
+  "preflight": [
+    {
+      "name": "initial-power",
+      "hdcArgs": [
+        "shell",
+        "hidumper",
+        "-s",
+        "PowerManagerService",
+        "-a",
+        "-s"
+      ]
+    },
+    {
+      "name": "stop-running-app",
+      "hdcArgs": [
+        "shell",
+        "aa",
+        "force-stop",
+        "com.honjow.koma"
+      ]
+    },
+    {
+      "name": "install-candidate-hap",
+      "hdcArgs": [
+        "install",
+        "/Users/honjow/git/Koma/entry/build/default/outputs/default/entry-default-signed.hap"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "wake-and-unlock",
+      "screenUnlock": {
+        "swipe": [
+          "638",
+          "2180",
+          "638",
+          "800",
+          "1800"
+        ]
+      }
+    }
+  ],
+  "measurement": {
+    "actions": []
+  },
+  "postflight": [
+    {
+      "name": "restore-timeout",
+      "restoreScreenTimeout": true
+    },
+    {
+      "name": "final-power",
+      "hdcArgs": [
+        "shell",
+        "hidumper",
+        "-s",
+        "PowerManagerService",
+        "-a",
+        "-s"
+      ]
+    }
+  ]
+}

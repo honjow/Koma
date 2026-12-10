@@ -288,7 +288,11 @@ const DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS: string[] = ['52%', '46%', '57%']
 const DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_MD
 const DETAIL_ENTRY_SKELETON_EXPAND_WIDTH: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_LG
 const DETAIL_ENTRY_SKELETON_HANDOFF_MS: number = 110
-const DETAIL_ENTRY_SKELETON_SWEEP_DELAY_MS: number = 220
+// The rotated band stays off-screen at -travel and its glow first enters the
+// clipped viewport ~20ms into the cycle. With the previous 220ms delay, devices
+// whose detail resolves in ~300ms lost the skeleton before any light swept, so
+// the entry delay is kept short enough for the fast-load window to show it.
+const DETAIL_ENTRY_SKELETON_SWEEP_DELAY_MS: number = 60
 const DETAIL_ENTRY_SKELETON_SWEEP_MS: number = 1500
 const DETAIL_ENTRY_SKELETON_SWEEP_ANGLE: number = 20
 const DETAIL_ENTRY_SKELETON_SWEEP_SLOPE: number = Math.tan(DETAIL_ENTRY_SKELETON_SWEEP_ANGLE * Math.PI / 180)

@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "name": "koma-detail-skeleton-sweep-recording-201",
+  "target": "192.168.50.201:12345",
+  "authorizedTarget": "192.168.50.201:12345",
+  "hdc": "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc",
+  "artifactDir": "/Users/honjow/git/Koma/.hvigor/outputs/user-flow-audit/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-skeleton-highlight-contrast/sweep-recording-delay060-01",
+  "recordingFileName": "koma_detail_skeleton_sweep_highlight_201_delay060.mp4",
+  "timeoutMs": 600000,
+  "warmupMs": 500,
+  "idleRecordMs": 0,
+  "display": {
+    "widthPx": 1276,
+    "heightPx": 2848
+  },
+  "context": {
+    "project": "Koma",
+    "codeIdentity": "02e453bc+skeleton-highlight-candidate(base #4DFFFFFF / dark #2EFFFFFF)",
+    "page": "Komiic 目录打开作品详情，连续录制骨架屏扫光",
+    "deviceAlias": "device201",
+    "deviceModel": "LMR-AL00",
+    "foldState": "not-applicable",
+    "orientation": "portrait",
+    "resolution": "1276x2848",
+    "notes": "延迟 60ms 复测：冷启动后浏览→Komiic→三次打开详情，验证 ~300ms 骨架窗口内扫光光带是否进场。"
+  },
+  "actions": [
+    {
+      "name": "tap-browse-tab",
+      "uiInput": [
+        "click",
+        "420",
+        "2716"
+      ],
+      "pauseAfterMs": 1500
+    },
+    {
+      "name": "tap-komiic-row",
+      "uiInput": [
+        "click",
+        "400",
+        "1980"
+      ],
+      "pauseAfterMs": 2000
+    },
+    {
+      "name": "open-work-1",
+      "uiInput": [
+        "click",
+        "226",
+        "970"
+      ],
+      "pauseAfterMs": 3500
+    },
+    {
+      "name": "back-1",
+      "uiInput": [
+        "keyEvent",
+        "Back"
+      ],
+      "pauseAfterMs": 1200
+    },
+    {
+      "name": "open-work-2",
+      "uiInput": [
+        "click",
+        "1050",
+        "970"
+      ],
+      "pauseAfterMs": 3500
+    },
+    {
+      "name": "back-2",
+      "uiInput": [
+        "keyEvent",
+        "Back"
+      ],
+      "pauseAfterMs": 1200
+    },
+    {
+      "name": "open-work-3",
+      "uiInput": [
+        "click",
+        "226",
+        "1720"
+      ],
+      "pauseAfterMs": 3500
+    },
+    {
+      "name": "back-3",
+      "uiInput": [
+        "keyEvent",
+        "Back"
+      ],
+      "pauseAfterMs": 1000
+    }
+  ],
+  "launchAbility": {
+    "name": "cold-launch-koma",
+    "bundleName": "com.honjow.koma",
+    "abilityName": "EntryAbility",
+    "pauseAfterMs": 4000
+  }
+}
