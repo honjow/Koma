@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { createHash } = require('node:crypto')
 const { createRdbPort } = require('./user_data_rdb_fixture.cjs')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
@@ -17,7 +18,13 @@ function load(name) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
   } }).outputText
   vm.runInNewContext(code, { exports, ObservedV2: value => value, Trace() {}, require: dependency => {
-    if (dependency === '@kit.ArkTS') return { taskpool: { execute: async (worker, ...args) => worker(...args) } }
+    if (dependency === '@kit.ArkTS') return {
+      taskpool: { execute: async (worker, ...args) => worker(...args) },
+      util: { TextEncoder: class { encodeInto(text) { return Buffer.from(text) } } },
+    }
+    if (dependency === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: {
+      HiTraceOutputLevel: { COMMERCIAL: 0 }, startSyncTrace() {}, finishSyncTrace() {},
+    } }
     if (dependency === '@kit.LocalizationKit') return {
       i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator },
     }
@@ -26,7 +33,12 @@ function load(name) {
       relationalStore: historyRdb.relationalStore,
     }
     if (dependency === '../deviceSync/DeviceSyncSignals') return { signalDeviceSyncChange() {}, signalDeviceSyncSearchRemoved() {} }
-    if (dependency === '@kit.CryptoArchitectureKit') return {}
+    if (dependency === '@kit.CryptoArchitectureKit') return {
+      cryptoFramework: { createMd: () => {
+        const hash = createHash('sha256')
+        return { updateSync: ({ data }) => hash.update(data), digestSync: () => ({ data: hash.digest() }) }
+      } },
+    }
     return load(path.posix.normalize(path.posix.join(path.posix.dirname(name), dependency)))
   } })
   modules.set(name, exports)
@@ -127,8 +139,10 @@ const prefs = {
   delete: async key => persisted.delete(key),
 }
 async function historyScope() {
-  const { SearchHistoryStore, SEARCH_HISTORY_QUERIES_KEY, SEARCH_SOURCE_FILTER_KEY, recentSearchHistoryEntries } =
+  const { SearchHistoryStore, SEARCH_HISTORY_QUERIES_KEY, SEARCH_SOURCE_FILTER_KEY, recentSearchHistoryEntries,
+    parseStoredSearchHistory } =
     load('SearchHistoryStore')
+  const { projectDatabaseSearchSnapshot } = load('../deviceSync/DeviceSyncSearchSnapshot')
   persisted.set(SEARCH_HISTORY_QUERIES_KEY, JSON.stringify([{ query: 'legacy', updatedAt: 1 }]))
   persisted.set(SEARCH_SOURCE_FILTER_KEY, 'private')
   const context = { filesDir: '/fixture/library-search' }
@@ -161,13 +175,18 @@ async function historyScope() {
   const removed = entries.find(e => e.query === '' && e.librarySource?.key === 'source:b')
   await fresh.remove(removed.query, removed)
   assert.deepEqual(plain((await fresh.load()).filter(e => e.query === '').map(e => e.librarySource.key)), ['source:a'])
-  const beforeFailure = await fresh.captureDeviceSyncPayload()
+  const beforeFailure = plain(await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot))
+  const originalSnapshot = parseStoredSearchHistory(JSON.stringify(await fresh.load()))
+  assert.equal(beforeFailure.revision, createHash('sha256').update(JSON.stringify(originalSnapshot)).digest('hex'))
+  assert.deepEqual(beforeFailure.values.map(row => JSON.parse(row.key)[1]).sort(), ['alpha', 'legacy'])
   historyRdb.failNextCommit('fixture save failure')
   await assert.rejects(fresh.record('failed', { sourceFilter: 'local' }))
-  assert.equal(await fresh.captureDeviceSyncPayload(), beforeFailure)
+  assert.deepEqual(plain(await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)), beforeFailure)
   await fresh.clear()
   assert.deepEqual(plain(await store.load()), [])
-  assert.equal(await store.captureDeviceSyncPayload(), '[]')
+  const cleared = await store.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
+  assert.deepEqual(plain(cleared.values), [])
+  assert.equal(cleared.revision, createHash('sha256').update('[]').digest('hex'))
   assert.equal(persisted.get(SEARCH_HISTORY_QUERIES_KEY), JSON.stringify([{ query: 'legacy', updatedAt: 1 }]))
   for (let index = 0; index < 22; index += 1) {
     await database.execute('INSERT INTO search_history (entry_key, query, updated_at) VALUES (?, ?, ?)',

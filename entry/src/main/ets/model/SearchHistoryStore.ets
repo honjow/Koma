@@ -4,6 +4,7 @@ import { signalDeviceSyncChange, signalDeviceSyncSearchRemoved } from '../device
 import { common } from '@kit.AbilityKit'
 import { preferences, relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { CrossSearchSourceFilter } from './CrossSearchService'
 import { DEFAULT_SEARCH_MATCH_MODE, normalizeSearchMatchMode, SearchMatchMode } from './SearchMatchMode'
 import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from './LibrarySearchQuery'
@@ -37,6 +38,11 @@ export interface SearchHistoryRecord {
 
 export function parseStoredSearchHistory(payload: string): SearchHistoryEntry[] {
   const parsed = JSON.parse(payload) as SearchHistoryRecord[]
+  checkSearchHistoryRecords(parsed)
+  return normalizeSearchHistoryEntries(parsed)
+}
+
+function checkSearchHistoryRecords(parsed: SearchHistoryRecord[]): void {
   if (!Array.isArray(parsed)) {
     throw new Error('search_history_invalid')
   }
@@ -52,7 +58,6 @@ export function parseStoredSearchHistory(payload: string): SearchHistoryEntry[] 
       throw new Error('search_history_invalid')
     }
   })
-  return normalizeSearchHistoryEntries(parsed)
 }
 
 export function searchHistoryEntryKey(query: string, scope?: SearchHistoryScope): string {
@@ -220,6 +225,26 @@ async function readSearchHistoryRows(context: common.UIAbilityContext): Promise<
   }
 }
 
+function restoreSearchHistoryScopes(rows: StoredSearchHistoryEntry[]): void {
+  for (const row of rows) {
+    if (row.value.sourceFilter !== undefined) row.value.sourceFilter = normalizeSearchSourceFilter(row.value.sourceFilter)
+  }
+}
+
+/** Called in the sync worker after the ordered store has completed migration. */
+export async function readSearchHistoryForSync(context: common.UIAbilityContext): Promise<SearchHistoryEntry[]> {
+  const rows = await readSearchHistoryRows(context)
+  hiTraceMeter.startSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaSearchHistoryNormalizeSnapshot')
+  try {
+    restoreSearchHistoryScopes(rows)
+    const entries = normalizeSearchHistoryEntries(rows.map((row: StoredSearchHistoryEntry): SearchHistoryEntry => row.value))
+    checkSearchHistoryRecords(entries)
+    return entries
+  } finally {
+    hiTraceMeter.finishSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL)
+  }
+}
+
 // Search pages and WebDAV share one write order, including the first migration.
 const searchHistoryOperations: Map<string, Promise<void>> = new Map()
 
@@ -265,9 +290,7 @@ export class SearchHistoryStore {
   /** @throws 历史读取任务失败时向调用者传播。 */
   private async readRows(): Promise<StoredSearchHistoryEntry[]> {
     const rows = await taskpool.execute(readSearchHistoryRows, this.context) as StoredSearchHistoryEntry[]
-    for (const row of rows) {
-      if (row.value.sourceFilter !== undefined) row.value.sourceFilter = normalizeSearchSourceFilter(row.value.sourceFilter)
-    }
+    restoreSearchHistoryScopes(rows)
     return rows
   }
 
@@ -320,9 +343,13 @@ export class SearchHistoryStore {
     })
   }
 
-  /** Capture the persisted value under the same ordering as UI reads and edits. */
-  captureDeviceSyncPayload(): Promise<string> {
-    return this.ordered(async (): Promise<string> => JSON.stringify(await this.listEntries()))
+  /** Keep snapshot reads ordered with migration and edits. The worker returns
+   * the projection directly so the caller never assembles a history payload. */
+  captureDeviceSyncSnapshot<T>(project: (context: common.UIAbilityContext) => Promise<T>): Promise<T> {
+    return this.ordered(async (): Promise<T> => {
+      await this.historyStore()
+      return taskpool.execute(project, this.context) as Promise<T>
+    })
   }
 
   async record(query: string, scope?: SearchHistoryScope): Promise<SearchHistoryEntry[]> {

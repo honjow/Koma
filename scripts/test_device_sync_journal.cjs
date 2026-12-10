@@ -721,6 +721,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     },
     '../model/ReaderPreferencesStore': {}, '../model/ComicModels': comics,
     '../model/SearchHistoryStore': {}, '../model/SourceLibraryComic': sourceComic,
+    './DeviceSyncSearchSnapshot': {},
     '../sourceRuntime/SourceIndexService': {}, '../sourceRuntime/SourceIndexMetadata': {},
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncSignals': signals, './DeviceSyncWire': wire,
     './DeviceSyncShelfApply': shelfApply, './DeviceSyncReadingSnapshot': readingSnapshot, './DeviceSyncPlanner': planner,

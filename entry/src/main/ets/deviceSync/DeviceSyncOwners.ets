@@ -24,7 +24,7 @@ import {
 } from '../model/ReaderPreferencesStore'
 import { ReadingDirection, ReadingProgress } from '../model/ComicModels'
 import { SourceReadHistoryEntry } from '../model/SourceReaderSession'
-import { normalizeSearchHistoryEntries, parseStoredSearchHistory, SearchHistoryEntry, SearchHistoryStore } from '../model/SearchHistoryStore'
+import { normalizeSearchHistoryEntries, SearchHistoryEntry, SearchHistoryStore } from '../model/SearchHistoryStore'
 import { sourceLibraryComicId } from '../model/SourceLibraryComic'
 import type { LibrarySmartCategory, LibrarySmartFilter } from '../model/LibrarySmartCategory'
 import { SourceIndexDeviceSyncSnapshot, SourceIndexService } from '../sourceRuntime/SourceIndexService'
@@ -32,7 +32,7 @@ import { isValidHttpUrl, normalizeIndexUrl, SourceIndexRepository, subscriptionI
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { isSyncReplica, SyncEdit, SyncFact, SyncGroup } from './DeviceSyncFacts'
 import {
-  CATEGORY_SYNC_PREFIX, safeSyncSearch, smartCategoryStorageId, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
+  CATEGORY_SYNC_PREFIX, smartCategoryStorageId, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
   SyncWorkLabel, syncKey, syncKeyParts, syncPublicLabel, syncReadingIdentity, syncReadingPosition,
   syncSearchIdentity, syncShelfLabel, syncShelfMove, syncShelfMoveDestination,
   syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory, SyncWorkSlice,
@@ -43,6 +43,7 @@ import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEd
   SyncReadingCapture, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
+import { projectDatabaseSearchSnapshot } from './DeviceSyncSearchSnapshot'
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
   databaseReadingRevision, databaseReadingShelfRevision, readingRowsRevision,
@@ -174,26 +175,6 @@ function prepareDatabaseSyncShelf(library: PersistedLibraryStoreDocument | undef
 @Concurrent
 function parseSyncLibrary(raw: string): PersistedLibraryStoreDocument {
   return readLibraryStoreDocument(raw)
-}
-
-@Concurrent
-function projectSearchHistorySnapshot(payload: string): SyncLocalSnapshot {
-  const entries = parseStoredSearchHistory(payload)
-  const terms = new Map<string, SearchHistoryEntry>()
-  for (const item of entries) {
-    if (!safeSyncSearch(item.query)) continue
-    const key = syncSearchIdentity(item.query)
-    if ((terms.get(key)?.updatedAt ?? 0) <= item.updatedAt) terms.set(key, item)
-  }
-  const values: SyncLocalValue[] = []
-  const labels: Record<string, string> = {}
-  terms.forEach((item: SearchHistoryEntry, term: string): void => {
-    const key = syncKey(['query', term])
-    const value: SyncSearchValue = { text: item.query, date: item.updatedAt }
-    values.push({ key, value: JSON.stringify(value) })
-    labels[key] = item.query
-  })
-  return { values, labels, revision: syncDigest(JSON.stringify(entries)), skipped: 0 }
 }
 
 function clonePrefs(prefs: ReaderDeviceSyncPreferences): ReaderDeviceSyncPreferences {
@@ -462,9 +443,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const labels: Record<string, string> = {}
     let skipped = 0
     if (group === 'search-history') {
-      const payload = await new SearchHistoryStore(this.context).captureDeviceSyncPayload()
-      guard?.()
-      const snapshot = await taskpool.execute(projectSearchHistorySnapshot, payload) as SyncLocalSnapshot
+      const snapshot = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
       guard?.()
       hiTraceMeter.traceByValue('KomaDeviceSyncSearchSnapshotRows', snapshot.values.length)
       return snapshot
