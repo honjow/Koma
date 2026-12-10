@@ -17097,6 +17097,31 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "keiyoushi-20261210-xipimanhua-synced",
+      "at": "2026-12-10T16:17:28+08:00",
+      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
+      "kind": "verification",
+      "title": "嬉皮漫画 0.1.11 已同步刷新逻辑并在 237 验证",
+      "detail": "源库提交 dfc40a95。实网对照中，原固定地址命中约 21 小时前的最新列表缓存及约 19 小时前的目录缓存，加时间戳后均直接获得新响应。WASM 使用真实响应回放 18 条最新作品与两页共 77 章。237 在 Koma 1.7.5 从最近更新打开《这个婚绝对会成功》，确认详情显示别名、章节列表 77/77。已读回正式订阅 0.1.11，下载的源包 SHA-256、清单和图标与索引一致。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/15-xipi-recent/layout.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/16-xipi-detail/layout.json",
+        "https://github.com/erosTeam/koma-sources/actions/runs/48500902857"
+      ]
+    },
+    {
+      "id": "keiyoushi-20261210-ikmmh-synced-candidate",
+      "at": "2026-12-10T16:17:28+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "checkpoint",
+      "title": "爱看漫 0.1.11 已同步源码，真实正文待验证",
+      "detail": "源库本地提交 9264c342。候选 WASM 回放确认取得章节令牌后可请求两批共 12 页并定位末页，旧宿主兼容分支、令牌缺失与地区限制均有明确结果。237 上正式 0.1.10 从普通浏览入口收到原站地区限制，本机原站首页 HTTP 403，无法取得真实正文用于验收。候选保留本地。237 返回书架，临时文件已清除，屏幕超时已恢复并释租。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/21-ikmmh-browse/layout.json",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/26-return-shelf/run-metadata.json"
+      ]
+    },
+    {
       "id": "keiyoushi-20261210-ikmmh-reader-token",
       "at": "2026-12-10T15:39:03+08:00",
       "itemId": "SOURCE_IKMMH_REGION_DENIAL",
