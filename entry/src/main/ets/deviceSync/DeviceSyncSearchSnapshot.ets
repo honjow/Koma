@@ -1,15 +1,26 @@
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
-import { readSearchHistoryForSync, SearchHistoryEntry } from '../model/SearchHistoryStore'
+import {
+  fingerprintSearchHistoryRows, normalizeSearchHistoryForSync, readSearchHistoryRows, searchHistorySyncLocale,
+  SearchHistoryEntry, SearchHistorySyncRevision,
+} from '../model/SearchHistoryStore'
 import { safeSyncSearch, syncKey, syncSearchIdentity, SyncSearchValue } from './DeviceSyncData'
 import type { SyncLocalSnapshot, SyncLocalValue } from './DeviceSyncStorage'
 import { syncDigest } from './DeviceSyncWire'
 
+export interface DatabaseSearchSnapshot {
+  snapshot: SyncLocalSnapshot
+  hint?: SearchHistorySyncRevision
+}
+
 /** Read, normalize and project in one task. The revision still covers the
  * complete local history so an edit to a local-only entry can fence a commit. */
 @Concurrent
-export async function projectDatabaseSearchSnapshot(context: common.UIAbilityContext): Promise<SyncLocalSnapshot> {
-  const entries = await readSearchHistoryForSync(context)
+export async function projectDatabaseSearchSnapshot(context: common.UIAbilityContext): Promise<DatabaseSearchSnapshot> {
+  const rows = await readSearchHistoryRows(context)
+  const locale = searchHistorySyncLocale()
+  const fingerprint = fingerprintSearchHistoryRows(rows, locale)
+  const entries = normalizeSearchHistoryForSync(rows)
   hiTraceMeter.startSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDeviceSyncProjectSearchSnapshot')
   try {
     const terms = new Map<string, SearchHistoryEntry>()
@@ -26,8 +37,26 @@ export async function projectDatabaseSearchSnapshot(context: common.UIAbilityCon
       values.push({ key, value: JSON.stringify(value) })
       labels[key] = item.query
     })
-    return { values, labels, revision: syncDigest(JSON.stringify(entries)), skipped: 0 }
+    const revision = syncDigest(JSON.stringify(entries))
+    const snapshot: SyncLocalSnapshot = { values, labels, revision, skipped: 0 }
+    const hint: SearchHistorySyncRevision | undefined = fingerprint !== undefined && locale === searchHistorySyncLocale() ?
+      { fingerprint, revision } : undefined
+    return { snapshot, hint }
   } finally {
     hiTraceMeter.finishSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL)
   }
+}
+
+/** A commit still rereads both tables. Reuse only the revision of the exact
+ * input already normalized for this plan. Recovered plans and changed inputs
+ * use the same canonical revision calculation as before. */
+@Concurrent
+export async function verifyDatabaseSearchRevision(context: common.UIAbilityContext,
+  hint?: SearchHistorySyncRevision): Promise<string> {
+  const rows = await readSearchHistoryRows(context)
+  if (hint !== undefined && fingerprintSearchHistoryRows(rows, searchHistorySyncLocale()) === hint.fingerprint) {
+    hiTraceMeter.traceByValue('KomaDeviceSyncSearchRevisionReused', 1)
+    return hint.revision
+  }
+  return syncDigest(JSON.stringify(normalizeSearchHistoryForSync(rows)))
 }

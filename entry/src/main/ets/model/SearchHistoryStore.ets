@@ -5,11 +5,13 @@ import { common } from '@kit.AbilityKit'
 import { preferences, relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
+import { i18n } from '@kit.LocalizationKit'
 import { CrossSearchSourceFilter } from './CrossSearchService'
 import { DEFAULT_SEARCH_MATCH_MODE, normalizeSearchMatchMode, SearchMatchMode } from './SearchMatchMode'
 import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from './LibrarySearchQuery'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
+import { syncDigest } from '../deviceSync/DeviceSyncWire'
 
 export interface SearchHistoryScope {
   syncSourceSet?: string
@@ -190,18 +192,23 @@ const SAVE_HISTORY_ROW = ' (' + HISTORY_COLUMNS + ') VALUES (?, ?, ?, ?, ?, ?, ?
   'source_filter=excluded.source_filter, library_source_key=excluded.library_source_key, ' +
   'library_source_name=excluded.library_source_name, sync_source_set=excluded.sync_source_set'
 
-interface StoredSearchHistoryEntry {
+export interface StoredSearchHistoryEntry {
   key: string
   table: string
   order: number
   value: SearchHistoryEntry
 }
 
+export interface SearchHistorySyncRevision {
+  fingerprint: string
+  revision: string
+}
+
 /** WebDAV also reads search history while the reader is moving. Keep the
  * ResultSet iteration and native completion callback off the UI thread.
  * @throws 查询或关闭游标失败时向任务调用者传播。 */
 @Concurrent
-async function readSearchHistoryRows(context: common.UIAbilityContext): Promise<StoredSearchHistoryEntry[]> {
+export async function readSearchHistoryRows(context: common.UIAbilityContext): Promise<StoredSearchHistoryEntry[]> {
   const store = await openUserDataSnapshotDatabase(context)
   try {
     const columns = 'entry_key, query, updated_at, list_order, source_filter, library_source_key, library_source_name, sync_source_set'
@@ -231,9 +238,24 @@ function restoreSearchHistoryScopes(rows: StoredSearchHistoryEntry[]): void {
   }
 }
 
+export function searchHistorySyncLocale(): string {
+  try {
+    return JSON.stringify([i18n.System.getSystemLocale(), i18n.System.getAppPreferredLanguage()])
+  } catch (_error) {
+    return ''
+  }
+}
+
+export function fingerprintSearchHistoryRows(rows: StoredSearchHistoryEntry[], locale: string): string | undefined {
+  // Legacy invalid dates use the current time when normalized. They cannot
+  // reuse a revision based on persisted rows alone.
+  if (locale === '' || rows.some((row: StoredSearchHistoryEntry): boolean =>
+    !Number.isSafeInteger(row.value.updatedAt) || row.value.updatedAt <= 0)) return undefined
+  return syncDigest(JSON.stringify([locale, rows]))
+}
+
 /** Called in the sync worker after the ordered store has completed migration. */
-export async function readSearchHistoryForSync(context: common.UIAbilityContext): Promise<SearchHistoryEntry[]> {
-  const rows = await readSearchHistoryRows(context)
+export function normalizeSearchHistoryForSync(rows: StoredSearchHistoryEntry[]): SearchHistoryEntry[] {
   hiTraceMeter.startSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaSearchHistoryNormalizeSnapshot')
   try {
     restoreSearchHistoryScopes(rows)
@@ -345,10 +367,11 @@ export class SearchHistoryStore {
 
   /** Keep snapshot reads ordered with migration and edits. The worker returns
    * the projection directly so the caller never assembles a history payload. */
-  captureDeviceSyncSnapshot<T>(project: (context: common.UIAbilityContext) => Promise<T>): Promise<T> {
+  captureDeviceSyncSnapshot<T>(project: (context: common.UIAbilityContext, hint?: SearchHistorySyncRevision) => Promise<T>,
+    hint?: SearchHistorySyncRevision): Promise<T> {
     return this.ordered(async (): Promise<T> => {
       await this.historyStore()
-      return taskpool.execute(project, this.context) as Promise<T>
+      return taskpool.execute(project, this.context, hint) as Promise<T>
     })
   }
 

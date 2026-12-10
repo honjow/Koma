@@ -24,7 +24,7 @@ import {
 } from '../model/ReaderPreferencesStore'
 import { ReadingDirection, ReadingProgress } from '../model/ComicModels'
 import { SourceReadHistoryEntry } from '../model/SourceReaderSession'
-import { normalizeSearchHistoryEntries, SearchHistoryEntry, SearchHistoryStore } from '../model/SearchHistoryStore'
+import { normalizeSearchHistoryEntries, SearchHistoryEntry, SearchHistoryStore, SearchHistorySyncRevision } from '../model/SearchHistoryStore'
 import { sourceLibraryComicId } from '../model/SourceLibraryComic'
 import type { LibrarySmartCategory, LibrarySmartFilter } from '../model/LibrarySmartCategory'
 import { SourceIndexDeviceSyncSnapshot, SourceIndexService } from '../sourceRuntime/SourceIndexService'
@@ -43,7 +43,7 @@ import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEd
   SyncReadingCapture, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
-import { projectDatabaseSearchSnapshot } from './DeviceSyncSearchSnapshot'
+import { projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } from './DeviceSyncSearchSnapshot'
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
   databaseReadingRevision, databaseReadingShelfRevision, readingRowsRevision,
@@ -247,6 +247,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   private publisher?: (groups: SyncGroup[], readingComicIds?: string[], shelfEdits?: LibraryShelfSyncEdits) => void
   private snapshotLibraryRaw: string | undefined
   private snapshotLibrary: SyncParsedLibrary | undefined
+  private searchHistoryRevision?: SearchHistorySyncRevision
 
   constructor(context: common.UIAbilityContext, storage: DeviceSyncStorage, cloud: boolean = false) {
     this.context = context
@@ -443,10 +444,11 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const labels: Record<string, string> = {}
     let skipped = 0
     if (group === 'search-history') {
-      const snapshot = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
+      const result = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
       guard?.()
-      hiTraceMeter.traceByValue('KomaDeviceSyncSearchSnapshotRows', snapshot.values.length)
-      return snapshot
+      this.searchHistoryRevision = result.hint
+      hiTraceMeter.traceByValue('KomaDeviceSyncSearchSnapshotRows', result.snapshot.values.length)
+      return result.snapshot
     }
     if (group === 'source-subscriptions') {
       const snapshot = await new SourceIndexService(this.context).captureDeviceSyncSnapshot()
@@ -1099,6 +1101,9 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
             ? await taskpool.execute(hashDatabaseReadingSnapshot, this.context, admittedFiles[2] ?? '', archive) as string
             : await taskpool.execute(hashReadingSyncSnapshot, this.context.filesDir, legacyReadingLibrary ?? null,
               admittedFiles[1] ?? null, admittedFiles[2] ?? '', archive) as string
+        } else if (target.group === 'search-history') {
+          const hint = this.searchHistoryRevision?.revision === target.revision ? this.searchHistoryRevision : undefined
+          current = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint)
         } else {
           current = (await this.snapshot(target.group, false)).revision
         }

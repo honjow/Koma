@@ -10,6 +10,8 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
 const root = path.resolve(__dirname, '../entry/src/main/ets/model')
 const modules = new Map()
 const historyRdb = createRdbPort()
+let appPreferredLanguage = 'zh-CN'
+let reusedSearchRevisions = 0
 function load(name) {
   if (modules.has(name)) return modules.get(name)
   const exports = {}
@@ -24,9 +26,11 @@ function load(name) {
     }
     if (dependency === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: {
       HiTraceOutputLevel: { COMMERCIAL: 0 }, startSyncTrace() {}, finishSyncTrace() {},
+      traceByValue(name, value) { if (name === 'KomaDeviceSyncSearchRevisionReused') reusedSearchRevisions += value },
     } }
     if (dependency === '@kit.LocalizationKit') return {
-      i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator },
+      i18n: { System: { getSystemLocale: () => 'zh-CN', getAppPreferredLanguage: () => appPreferredLanguage } },
+      intl: { Collator: Intl.Collator },
     }
     if (dependency === '@kit.ArkData') return {
       preferences: { getPreferences: async () => prefs },
@@ -142,7 +146,7 @@ async function historyScope() {
   const { SearchHistoryStore, SEARCH_HISTORY_QUERIES_KEY, SEARCH_SOURCE_FILTER_KEY, recentSearchHistoryEntries,
     parseStoredSearchHistory } =
     load('SearchHistoryStore')
-  const { projectDatabaseSearchSnapshot } = load('../deviceSync/DeviceSyncSearchSnapshot')
+  const { projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } = load('../deviceSync/DeviceSyncSearchSnapshot')
   persisted.set(SEARCH_HISTORY_QUERIES_KEY, JSON.stringify([{ query: 'legacy', updatedAt: 1 }]))
   persisted.set(SEARCH_SOURCE_FILTER_KEY, 'private')
   const context = { filesDir: '/fixture/library-search' }
@@ -175,16 +179,27 @@ async function historyScope() {
   const removed = entries.find(e => e.query === '' && e.librarySource?.key === 'source:b')
   await fresh.remove(removed.query, removed)
   assert.deepEqual(plain((await fresh.load()).filter(e => e.query === '').map(e => e.librarySource.key)), ['source:a'])
-  const beforeFailure = plain(await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot))
+  const { snapshot: beforeFailure, hint } = plain(await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot))
   const originalSnapshot = parseStoredSearchHistory(JSON.stringify(await fresh.load()))
   assert.equal(beforeFailure.revision, createHash('sha256').update(JSON.stringify(originalSnapshot)).digest('hex'))
   assert.deepEqual(beforeFailure.values.map(row => JSON.parse(row.key)[1]).sort(), ['alpha', 'legacy'])
   historyRdb.failNextCommit('fixture save failure')
   await assert.rejects(fresh.record('failed', { sourceFilter: 'local' }))
-  assert.deepEqual(plain(await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)), beforeFailure)
+  assert.deepEqual(plain((await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)).snapshot), beforeFailure)
+  assert.equal(await fresh.captureDeviceSyncSnapshot(verifyDatabaseSearchRevision), beforeFailure.revision)
+  assert.equal(await fresh.captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint), beforeFailure.revision)
+  assert.equal(reusedSearchRevisions, 1)
+  appPreferredLanguage = 'ja-JP'
+  assert.equal(await fresh.captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint), beforeFailure.revision)
+  assert.equal(reusedSearchRevisions, 1)
+  appPreferredLanguage = 'zh-CN'
+  await fresh.record('token=another-local-only')
+  assert.notEqual(await fresh.captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint), beforeFailure.revision)
+  assert.equal(reusedSearchRevisions, 1)
+  assert.deepEqual(plain((await fresh.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)).snapshot.values), beforeFailure.values)
   await fresh.clear()
   assert.deepEqual(plain(await store.load()), [])
-  const cleared = await store.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
+  const { snapshot: cleared } = await store.captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
   assert.deepEqual(plain(cleared.values), [])
   assert.equal(cleared.revision, createHash('sha256').update('[]').digest('hex'))
   assert.equal(persisted.get(SEARCH_HISTORY_QUERIES_KEY), JSON.stringify([{ query: 'legacy', updatedAt: 1 }]))
