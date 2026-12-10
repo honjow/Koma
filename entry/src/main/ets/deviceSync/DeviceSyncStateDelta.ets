@@ -68,9 +68,17 @@ function sameValue(a?: Object, b?: Object): boolean {
   }
   if (Array.isArray(b)) return false
   const left = asRecord(a), right = asRecord(b)
-  const keys = Object.keys(left).filter((key: string): boolean => left[key] !== undefined)
-  return keys.length === Object.keys(right).filter((key: string): boolean => right[key] !== undefined).length &&
-    keys.every((key: string): boolean => sameValue(left[key], right[key]))
+  let defined = 0
+  for (const key of Object.keys(left)) {
+    const value = left[key]
+    if (value === undefined) continue
+    if (!sameValue(value, right[key])) return false
+    defined++
+  }
+  for (const key of Object.keys(right)) {
+    if (right[key] !== undefined) defined--
+  }
+  return defined === 0
 }
 
 function keyFieldFor(field: string): string {

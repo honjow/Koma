@@ -606,6 +606,8 @@ export class DeviceSyncStorage {
     if (this.incremental && base !== undefined && cursor !== undefined && cursor.sequence < SYNC_STATE_JOURNAL_RECORDS) {
       const budget = new DeviceSyncSliceBudget(guard)
       const change = await createSyncStateDelta(base, next, budget)
+      hiTraceMeter.traceByValue('KomaDeviceSyncStateCompareSliceMs', budget.peak())
+      if (budget.motionYields > 0) hiTraceMeter.traceByValue('KomaDeviceSyncStateCompareMotionYields', budget.motionYields)
       guard()
       if (this.current !== original || this.durable !== base) return undefined
       if (change === undefined) return { base, cursor }

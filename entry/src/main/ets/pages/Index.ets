@@ -4,6 +4,7 @@ import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID,
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
+import { noteDeviceSyncRootScroll } from '../deviceSync/DeviceSyncMetrics'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
 import { SyncReadingWorkConflict } from '../deviceSync/DeviceSyncEngine'
 import { continuationResumeResolution, SyncReadingWorkProgress } from '../deviceSync/DeviceSyncData'
@@ -954,6 +955,7 @@ struct Index {
   }
 
   private onRootTabScroll(index: number, offset: number, state: ScrollState): void {
+    if (index === this.selectedTab && state !== ScrollState.Idle) noteDeviceSyncRootScroll()
     // Accumulate small scroll updates so a slow reverse gesture also restores the bar.
     const previous = this.bottomBarOffsets[index]
     if (index !== this.selectedTab || !this.bottomBarScrollHideEnabled || this.tabBarHiddenForKeyboard) {

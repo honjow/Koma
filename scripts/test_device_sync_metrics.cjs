@@ -35,13 +35,37 @@ test('sync slices leave a frame during reader motion and recheck cancellation wh
     clock.now += 4
     const cancelledResume = budget.yieldIfNeeded()
     const idleTimer = clock.timers.shift()
-    assert.equal(idleTimer.delay, 0)
+    // The status journal can otherwise run consecutive zero-delay timers
+    // before the native event loop gets to the first touch.
+    assert.ok(idleTimer.delay > 0)
     cancelled = true
     idleTimer.callback()
     await assert.rejects(cancelledResume, /sync_cancelled/)
   } finally {
     moduleExports.setDeviceSyncReaderMoving(false)
   }
+})
+
+test('root-list scrolls give sync the same frame pause as reader motion and expire after scrolling', async () => {
+  clock.now = 1000
+  const budget = new moduleExports.DeviceSyncSliceBudget(() => {})
+  clock.now += 2
+  moduleExports.noteDeviceSyncRootScroll()
+  const resume = budget.yieldIfNeeded()
+  const scrollTimer = clock.timers.shift()
+  assert.ok(scrollTimer.delay >= 1000 / 120)
+  clock.now += scrollTimer.delay
+  scrollTimer.callback()
+  await resume
+  assert.equal(budget.motionYields, 1)
+
+  clock.now += 300
+  const idle = budget.yieldIfNeeded()
+  const idleTimer = clock.timers.shift()
+  assert.ok(idleTimer.delay > 0 && idleTimer.delay < scrollTimer.delay)
+  idleTimer.callback()
+  await idle
+  assert.equal(budget.motionYields, 1)
 })
 
 test('round metrics distinguish attempts, retries, success and overlapping elapsed time', () => {

@@ -6,12 +6,19 @@ export function syncMetricUptime(): number {
 }
 
 const SYNC_SLICE_MS: number = 4
-const READER_MOTION_SLICE_MS: number = 2
-const READER_MOTION_YIELD_MS: number = 9
+const SYNC_IDLE_YIELD_MS: number = 1
+const INTERACTIVE_SYNC_SLICE_MS: number = 2
+const INTERACTIVE_SYNC_YIELD_MS: number = 9
+const ROOT_SCROLL_SETTLE_MS: number = 120
 let readerMoving = false
+let rootScrollUntil = 0
 
 export function setDeviceSyncReaderMoving(moving: boolean): void {
   readerMoving = moving
+}
+
+export function noteDeviceSyncRootScroll(): void {
+  rootScrollUntil = syncMetricUptime() + ROOT_SCROLL_SETTLE_MS
 }
 
 export class DeviceSyncSliceBudget {
@@ -27,16 +34,18 @@ export class DeviceSyncSliceBudget {
   }
 
   yieldIfNeeded(): Promise<void> | undefined {
-    const moving = readerMoving
-    const elapsed = syncMetricUptime() - this.sliceStarted
-    if (elapsed < (moving ? READER_MOTION_SLICE_MS : SYNC_SLICE_MS)) return undefined
+    const now = syncMetricUptime()
+    const moving = readerMoving || now < rootScrollUntil
+    const elapsed = now - this.sliceStarted
+    if (elapsed < (moving ? INTERACTIVE_SYNC_SLICE_MS : SYNC_SLICE_MS)) return undefined
     this.longestSlice = Math.max(this.longestSlice, elapsed)
     this.yields++
     if (moving) this.motionYields++
-    // A zero-delay yield can immediately run the next serialization slice.
-    // During reader motion, leave one 120 Hz frame for input and layout.
+    // Several zero-delay continuations can keep the same native event loop
+    // busy. Leave it time to deliver the first touch, and leave a full 120 Hz
+    // frame during Reader or root-list motion.
     return new Promise<void>((resume: () => void): void => {
-      setTimeout(resume, moving ? READER_MOTION_YIELD_MS : 0)
+      setTimeout(resume, moving ? INTERACTIVE_SYNC_YIELD_MS : SYNC_IDLE_YIELD_MS)
     }).then((): void => {
       this.guard()
       this.sliceStarted = syncMetricUptime()
