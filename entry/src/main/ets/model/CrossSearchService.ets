@@ -1,5 +1,6 @@
 import { taskpool } from '@kit.ArkTS'
-import { normalizeSearchText } from './CrossSearchText'
+import { normalizedTitleMatchQuality, normalizeSearchText } from './CrossSearchText'
+import { matchWebDavTitles, WebDavTitleMatch } from './WebDavSearchTask'
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { sourceCatalogRating } from './SourceCatalogPresentation'
 import {
@@ -602,42 +603,57 @@ export class CrossSearchService {
       run.resources = Array.from(uniqueRoot.values())
       await this.collectWebDavSearchResources(client, rootResources, run)
       this.ensureWebDavSearchActive(run)
-      return { section: this.webDavSearchSection(query, run) }
     } catch (error) {
       run.diagnostic = safeSearchDiagnostic(error as Error)
       DiagnosticLogger.error('cross_search_service', 'webdav_failed', '[Search] step=webdav_failed code=' + run.diagnostic.code)
-      return { section: this.webDavSearchSection(query, run) }
     }
+    return { section: await this.webDavSearchSection(query, run) }
   }
 
-  private webDavSearchSection(query: string, run: WebDavSearchRun): CrossSearchSection {
+  private async webDavSearchSection(query: string, run: WebDavSearchRun): Promise<CrossSearchSection> {
     const client = run.client
-    const normalizedQuery = this.normalizeSearchText(query)
-    const compactQuery = this.compactSearchText(query)
-    const matchedItems: CrossSearchResultItem[] = client === undefined ? [] : run.resources.filter((resource: DavResource): boolean => {
-      if (this.isCurrentWebDavResource(client, [], resource)) return false
-      const supported = resource.isCollection || resource.candidateKind === DavComicCandidateKind.IMAGE_FILE
-      return supported && this.textMatchesQuery(this.davResourceName(resource), normalizedQuery, compactQuery)
-    }).map((resource: DavResource): CrossSearchResultItem => {
-      return {
-        id: `webdav:${resource.href}`,
-        title: this.davResourceName(resource),
-        subtitle: AppStrings.get(resource.isCollection ? 'search_webdav_folder' : 'search_webdav_image'),
-        sourceKind: 'webdav',
-        sourceLabel: AppStrings.get('route_webdav_title'),
-        remoteServerId: run.serverId,
-        webDavRootUrl: client.buildUrl([]),
-        webDavHref: resource.href,
-        webDavPathSegments: resource.isCollection ?
-          this.webDavRelativeSegments(client, resource.href) :
-          this.webDavParentSegments(client, resource.href),
-        webDavIsCollection: resource.isCollection,
+    const sourceLabel = AppStrings.get('route_webdav_title')
+    let items: CrossSearchResultItem[] = []
+    if (client !== undefined && !run.cancelled) {
+      const rootUrl = client.buildUrl([])
+      const rootKey = this.normalizeUrl(rootUrl)
+      const candidates = run.resources.filter((resource: DavResource): boolean =>
+        this.normalizeUrl(resource.href) !== rootKey &&
+        (resource.isCollection || resource.candidateKind === DavComicCandidateKind.IMAGE_FILE))
+      const titles = candidates.map((resource: DavResource): string => this.davResourceName(resource))
+      if (candidates.length > 0) {
+        try {
+          const matches = await taskpool.execute(matchWebDavTitles, titles, query, run.matchMode) as WebDavTitleMatch[]
+          this.ensureWebDavSearchActive(run)
+          const folderLabel = AppStrings.get('search_webdav_folder')
+          const imageLabel = AppStrings.get('search_webdav_image')
+          items = matches.map((match: WebDavTitleMatch): CrossSearchResultItem => {
+            const resource = candidates[match.index]
+            return {
+              id: `webdav:${resource.href}`,
+              title: titles[match.index],
+              subtitle: resource.isCollection ? folderLabel : imageLabel,
+              sourceKind: 'webdav',
+              sourceLabel,
+              remoteServerId: run.serverId,
+              webDavRootUrl: rootUrl,
+              webDavHref: resource.href,
+              webDavPathSegments: resource.isCollection ? this.webDavRelativeSegments(client, resource.href) :
+                this.webDavParentSegments(client, resource.href),
+              webDavIsCollection: resource.isCollection,
+              matchQuality: match.quality,
+              matchScore: match.score,
+            }
+          })
+        } catch (error) {
+          run.diagnostic = safeSearchDiagnostic(error as Error)
+          DiagnosticLogger.exception('cross_search_service', 'webdav_match_failed', error as Error)
+        }
       }
-    })
-    const items = this.sortSearchResultItems(query, matchedItems, run.matchMode)
+    }
     const section = run.diagnostic !== undefined ?
-      this.errorSection('webdav', AppStrings.get('route_webdav_title'), 'webdav', run.diagnostic) :
-      this.section('webdav', AppStrings.get('route_webdav_title'), 'webdav', items)
+      this.errorSection('webdav', sourceLabel, 'webdav', run.diagnostic) :
+      this.section('webdav', sourceLabel, 'webdav', items)
     section.items = items
     section.resultCount = items.length
     DiagnosticLogger.info('search', 'webdav_done', `[Search] step=webdav_done count=${items.length} state=${section.state}`)
@@ -982,19 +998,10 @@ export class CrossSearchService {
   }
 
   private searchResultMatchQuality(item: CrossSearchResultItem, normalizedQuery: string, compactQuery: string): CrossSearchMatchQuality {
-    const title = this.normalizeSearchText(item.title)
-    const titleCompact = this.compactSearchText(item.title)
+    const titleQuality = normalizedTitleMatchQuality(this.normalizeSearchText(item.title), normalizedQuery, compactQuery)
+    if (titleQuality !== undefined) return titleQuality
     const subtitle = this.normalizeSearchText(item.subtitle)
-    const subtitleCompact = this.compactSearchText(item.subtitle)
-    if (title === normalizedQuery || titleCompact === compactQuery) {
-      return 'title_exact'
-    }
-    if (title.startsWith(normalizedQuery) || titleCompact.startsWith(compactQuery)) {
-      return 'title_prefix'
-    }
-    if (title.indexOf(normalizedQuery) >= 0 || titleCompact.indexOf(compactQuery) >= 0) {
-      return 'title_contains'
-    }
+    const subtitleCompact = subtitle.replace(/ /g, '')
     if (subtitle.startsWith(normalizedQuery) || subtitleCompact.startsWith(compactQuery)) {
       return 'metadata_prefix'
     }

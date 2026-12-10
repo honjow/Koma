@@ -1,4 +1,5 @@
 import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
+import { taskpool } from '@kit.ArkTS'
 import { Chapter, Page, ReadingDirection, normalizeSortKey } from '../model/ComicModels'
 import { ComicZipEntry, extractNativeComicArchive, nativeComicArchive } from './NativeArchiveExtraction'
 import { isComicZip, readComicZipInfo } from './ComicZipPage'
@@ -8,9 +9,10 @@ import { ArchiveImageChapter, archiveImageChapters } from './ArchiveImageChapter
 import { parseLocalLibrarySidecarMetadata } from '../model/LocalLibraryMetadataService'
 import {
   ArchiveEntryCandidate,
+  ArchiveImportRequest,
   ArchiveImportResult,
-  buildComicFromArchive,
 } from './ArchiveImportService'
+import { buildArchiveImportTask } from './ArchiveImportWorker'
 import {
   getBaseName,
   isEpubArchivePath,
@@ -20,6 +22,14 @@ import {
   stripExtension,
   compareNaturalPath,
 } from './ImageSortUtils'
+
+/** Page order and model generation are independent of the live import state. */
+async function buildArchivePages(request: ArchiveImportRequest, cancelToken?: ArchiveExtractionCancelToken): Promise<ArchiveImportResult> {
+  assertNotCancelled(cancelToken)
+  const result = await taskpool.execute(buildArchiveImportTask, request) as ArchiveImportResult
+  assertNotCancelled(cancelToken)
+  return result
+}
 
 export interface ArchiveExtractionCachePaths {
   rootDir: string
@@ -196,9 +206,9 @@ export class ArchiveExtractionService {
       assertNotCancelled(request.cancelToken)
       const entries: ArchiveEntryCandidate[] = []
       for (let index = 0; index < count; index += 1) entries.push({ path: `${String(index + 1).padStart(8, '0')}.jpg` })
-      const importResult = buildComicFromArchive({ archivePath: request.archivePath, entries,
+      const importResult = await buildArchivePages({ archivePath: request.archivePath, entries,
         comicId: request.comicId, title: request.title, importedAt: request.importedAt,
-        readingDirection: request.readingDirection, extractionDir: request.extractionDir })
+        readingDirection: request.readingDirection, extractionDir: request.extractionDir }, request.cancelToken)
       importResult.comic.chapters[0].pages.forEach((page: Page, index: number): void => {
         page.uri = pdfPageUri(request.sandboxZipPath, index)
       })
@@ -242,7 +252,7 @@ export class ArchiveExtractionService {
       throw new Error(`Archive contains no supported image pages: ${request.archivePath}`)
     }
     const epubPaths = isEpub ? await readOrderedEpubImages(request.extractionDir) : undefined
-    const importResult = buildComicFromArchive({
+    const importResult = await buildArchivePages({
       orderedImagePaths: epubPaths,
       archivePath: request.archivePath,
       entries,
@@ -252,7 +262,7 @@ export class ArchiveExtractionService {
       title: request.title,
       importedAt: request.importedAt,
       readingDirection: request.readingDirection,
-    })
+    }, request.cancelToken)
     if (epubPaths !== undefined && request.skipEpubCover !== true) {
       importResult.comic.coverUri = await findExtractedEpubCover(request.extractionDir, epubPaths)
     }
@@ -278,14 +288,14 @@ export class ArchiveExtractionService {
       const imagesAreCoverOnly = entries.length === 1 && stripExtension(getBaseName(entries[0].path)).toLowerCase() === 'cover'
       const chapters: Chapter[] = []
       if (imageGroups.length > 0) {
-        imageGroups.forEach((group: ArchiveImageChapter): void => {
+        for (const group of imageGroups) {
           const selected = new Set<string>(group.paths)
-          const groupResult = buildComicFromArchive({ archivePath: request.archivePath, extractionDir: request.extractionDir,
+          const groupResult = await buildArchivePages({ archivePath: request.archivePath, extractionDir: request.extractionDir,
             zipPageArchive: pageArchive,
             comicId: comic.id, title: group.title, importedAt: request.importedAt, readingDirection: request.readingDirection,
-            entries: entries.filter((entry: ArchiveEntryCandidate): boolean => selected.has(entry.path)) })
+            entries: entries.filter((entry: ArchiveEntryCandidate): boolean => selected.has(entry.path)) }, request.cancelToken)
           chapters.push(groupResult.comic.chapters[0])
-        })
+        }
         const grouped = new Set<string>()
         imageGroups.forEach((group: ArchiveImageChapter): void => group.paths.forEach((path: string): void => { grouped.add(path) }))
         const cover = entries.find((entry: ArchiveEntryCandidate): boolean => !grouped.has(entry.path))

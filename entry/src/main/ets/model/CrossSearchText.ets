@@ -26,3 +26,14 @@ export function searchTextMatchesQuery(value: string | undefined, query: string,
   const text = normalizeSearchText(value)
   return text.includes(query) || text.replace(/ /g, '').includes(compact)
 }
+
+export type TitleMatchQuality = 'title_exact' | 'title_prefix' | 'title_contains'
+
+/** Both before and after ranking, the existing loose match ignores spaces. */
+export function normalizedTitleMatchQuality(title: string, query: string, compactQuery: string): TitleMatchQuality | undefined {
+  const compactTitle = title.replace(/ /g, '')
+  if (title === query || compactTitle === compactQuery) return 'title_exact'
+  if (title.startsWith(query) || compactTitle.startsWith(compactQuery)) return 'title_prefix'
+  if (title.includes(query) || compactTitle.includes(compactQuery)) return 'title_contains'
+  return undefined
+}

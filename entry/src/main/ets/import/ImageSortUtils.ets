@@ -110,8 +110,10 @@ export function naturalSortTokens(value: string): NaturalSortToken[] {
 }
 
 export function compareNaturalPath(a: string, b: string): number {
-  const aTokens = naturalSortTokens(a)
-  const bTokens = naturalSortTokens(b)
+  return compareNaturalPathTokens(a, b, naturalSortTokens(a), naturalSortTokens(b))
+}
+
+function compareNaturalPathTokens(a: string, b: string, aTokens: NaturalSortToken[], bTokens: NaturalSortToken[]): number {
   const count = Math.min(aTokens.length, bTokens.length)
 
   for (let index = 0; index < count; index += 1) {
@@ -141,14 +143,17 @@ export function compareNaturalPath(a: string, b: string): number {
 
 export function sortImageEntryPaths(paths: string[]): string[] {
   const seenPaths = new Set<string>()
-  return paths
+  const tokens = new Map<string, NaturalSortToken[]>()
+  const images = paths
     .filter((path: string) => isSafeArchiveEntryPath(path) && isSupportedImagePath(path))
     .filter((path: string) => {
       if (seenPaths.has(path)) {
         return false
       }
       seenPaths.add(path)
+      tokens.set(path, naturalSortTokens(path))
       return true
     })
-    .sort((a: string, b: string) => compareNaturalPath(a, b))
+  // Tokenize each accepted path once. Numeric widths, collation and stable ties are unchanged.
+  return images.sort((a: string, b: string): number => compareNaturalPathTokens(a, b, tokens.get(a)!, tokens.get(b)!))
 }

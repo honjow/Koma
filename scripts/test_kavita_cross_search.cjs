@@ -40,6 +40,7 @@ const sectionExports = {}
 vm.runInNewContext(compile(normalizer.getText(tree) + '\nexport class Subject {' + members.join('\n') + '}'), {
   exports: sectionExports, SOURCE_PAGE_SIZE: 20,
   normalizeSearchText: searchText.normalizeSearchText,
+  normalizedTitleMatchQuality: searchText.normalizedTitleMatchQuality,
   DEFAULT_SEARCH_MATCH_MODE: matchMode.DEFAULT_SEARCH_MATCH_MODE, searchTitleMatcher: matchMode.searchTitleMatcher,
   AppStrings: { get: key => key === 'kavita_series_pages_progress' ? '%s/%s' : key },
   safeSearchDiagnostic: error => ({ code: error.message, userText: error.message }),

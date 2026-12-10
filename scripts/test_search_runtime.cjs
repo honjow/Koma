@@ -289,13 +289,16 @@ async function historyScope() {
   const installedIds = ['ordinary', 'first-pin', 'empty-pin', 'second-pin']
   const adultSource = { sourceId: 'adult-source', displayName: 'adult-source', contentRating: '18+' }
   const catalogFilters = { showAdult: false }
+  const { matchWebDavTitles } = load('WebDavSearchTask')
+  let executeSearchTask = async (worker, ...args) => worker(...args)
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
+    matchWebDavTitles, taskpool: { execute: (...args) => executeSearchTask(...args) },
     appSourceCatalogFilters: catalogFilters, sourceCatalogRating: load('SourceCatalogPresentation').sourceCatalogRating,
     appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => [
       ...installedIds.map(sourceId => ({ sourceId, displayName: sourceId })), adultSource,
     ] },
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,
-    DiagnosticLogger: { info() {}, error() {}, begin: () => ({ finish() {}, fail() {} }) },
+    DiagnosticLogger: { info() {}, error() {}, exception() {}, begin: () => ({ finish() {}, fail() {} }) },
     safeSearchDiagnostic: error => ({ code: 'timeout', userText: error.message }),
     searchStateUserText: state => state,
     AppStrings: { get: key => key }, Promise,
@@ -390,7 +393,21 @@ async function historyScope() {
   const [partial] = await subject.search('owned', 'private')
   assert.equal(partial.state, 'timeout')
   assert.deepEqual(plain(partial.items.map(item => item.title)), ['owned-broken', 'owned-intact'])
+  assert.deepEqual(plain(partial.items.map(item => item.matchQuality)), ['title_prefix', 'title_prefix'])
   assert.deepEqual(requests, ['', 'owned-broken', 'later', 'later/owned-intact'])
   console.log('PASS: a timed-out WebDAV directory preserves matches and search continues in other directories')
+  const titles = ['My SPACE Book', 'Space Book 2', 'SpaceBook', 'SPACE BOOK', 'unrelated']
+  assert.deepEqual(plain(matchWebDavTitles(titles, 'SPACE book', 'loose').map(hit => hit.score)), [0, 0, 1, 2])
+  assert.deepEqual(plain(matchWebDavTitles(titles, 'SPACE book', 'exact').map(hit => hit.index)).sort(), [2, 3])
+  let startedMatching
+  const matching = new Promise(resolve => { startedMatching = resolve })
+  executeSearchTask = (worker, ...args) => new Promise(resolve => {
+    startedMatching(() => resolve(worker(...args)))
+  })
+  const canceledSearch = subject.search('owned', 'private')
+  const completeWorker = await matching
+  subject.webDavSearchRun.cancelled = true
+  completeWorker()
+  assert.equal((await canceledSearch)[0].resultCount, 0)
 }
 historyScope().catch(error => { console.error(error); process.exitCode = 1 })

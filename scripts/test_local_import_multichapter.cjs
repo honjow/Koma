@@ -381,7 +381,12 @@ const realImports = load('import/LocalImportCommitService', {
   './ComicZipPage': migrationZip,
   './ImageSortUtils': imageSort,
 })
+const archiveModel = load('import/ArchiveImportService', {
+  '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
+  '../model/ComicModels': models, './ImageSortUtils': imageSort, './ComicZipPage': migrationZip,
+})
 const archiveExtraction = load('import/ArchiveExtractionService', {
+  '@kit.ArkTS': { taskpool: { execute: async (build, request) => build(request) } },
   '@kit.CoreFileKit': { fileIo: nodeFiles },
   '../model/ComicModels': models,
   './NativeArchiveExtraction': { nativeComicArchive: zipNative },
@@ -393,10 +398,7 @@ const archiveExtraction = load('import/ArchiveExtractionService', {
     '../model/LocalLibraryFolderContract': { scanLocalLibraryFolderEntries: () => ({ series: [] }) },
   }),
   '../model/LocalLibraryMetadataService': { parseLocalLibrarySidecarMetadata: () => ({ status: 'missing' }) },
-  './ArchiveImportService': load('import/ArchiveImportService', {
-    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
-    '../model/ComicModels': models, './ImageSortUtils': imageSort, './ComicZipPage': migrationZip,
-  }),
+  './ArchiveImportWorker': load('import/ArchiveImportWorker', { './ArchiveImportService': archiveModel }),
   './ImageSortUtils': imageSort,
 })
 
