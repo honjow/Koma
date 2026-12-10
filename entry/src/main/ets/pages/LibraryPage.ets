@@ -1113,7 +1113,11 @@ export struct LibraryPage {
   private syncDisplayedSnapshotFromProps(): void {
     this.shelfFactsTabActive = this.active
     if (!this.active || !this.rootNavigation.visible) return
-    this.syncDisplayedSnapshot()
+    // Initial grid presentation uses the same visible-work batches as the
+    // modern category pager. Keep using them on the startup snapshot refresh.
+    const preferVisibleFacts = this.viewMode !== 'list' &&
+      (this.displayedLibraryStore === undefined || this.shelfFactsDeferred)
+    this.syncDisplayedSnapshot(preferVisibleFacts)
   }
 
   private syncDisplayedSnapshot(deferReturnFacts: boolean = false): void {

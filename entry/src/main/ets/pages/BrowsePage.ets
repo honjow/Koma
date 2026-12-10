@@ -626,7 +626,8 @@ export struct BrowsePage {
   }
 
   aboutToAppear(): void {
-    reloadInstalledSourcePackages(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    // EntryAbility validates installed packages before the root page opens.
+    // The initial catalog and subsequent revisions share that live registry.
     this.viewModel = new BrowseViewModel(this.sourceRegistry)
     this.reloadInstalledSources()
     this.publishLanguageRows()
