@@ -6,7 +6,7 @@ import { SourceInteractionResume, SourceWebChallengeGate, SourceWebChallengeRece
 import { appSourceWebSessionStore, sourceHttpIdentityJson, sourceWebPackageIdentity } from '../sourceRuntime/SourceWebSessionStore'
 import { SourcePrivateSessionHost } from '../sourceRuntime/SourcePrivateSessionHost'
 import { clearSourceRejectedRequest, selectSourceRejectedRequest } from '../sourceRuntime/SourceRuntimeHttpTransport'
-import { newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
+import { markAutomaticSourceProbe, newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
   trackSourceRuntimeChallenge } from '../sourceRuntime/SourceRuntimeOperationGuard'
 import { diagnoseSourceOperation } from '../sourceRuntime/SourceRuntimeRunner'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -1564,18 +1564,20 @@ export class BrowseViewModel {
   }
 
   /** Read one live browse destination without changing browse UI, preferences, or verification state. */
-  async sampleSourceBrowse(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean, limit: number):
-    Promise<SourceManga[] | undefined> {
+  async sampleSourceBrowse(source: SourceRuntimeRegistryInstalledSourceSummary, current: () => boolean, limit: number,
+    automatic: boolean = false): Promise<SourceManga[] | undefined> {
     if (!this.sourceCanBrowse(source)) return undefined
     // Browse installs and releases the guard around each call. Keep it
     // separate from the caller's longer-lived detail and reading guard.
     const guardId = newSourceRuntimeOperationGuardId()
+    const releaseAutomaticProbe = markAutomaticSourceProbe(guardId, automatic)
     const releaseChallenge = trackSourceRuntimeChallenge(guardId)
     try {
       return await this.sampleSourceBrowsePage(source, current, guardId, limit)
     } finally {
       clearSourceRejectedRequest(source.sourceId, guardId)
       releaseChallenge()
+      releaseAutomaticProbe()
     }
   }
 

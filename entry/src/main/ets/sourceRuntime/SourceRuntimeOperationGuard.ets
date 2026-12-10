@@ -4,6 +4,7 @@
 let sequence: number = 0
 const guards: Map<string, () => boolean> = new Map<string, () => boolean>()
 const observedChallenges: Map<string, number> = new Map<string, number>()
+const automaticProbes: Set<string> = new Set<string>()
 
 export function newSourceRuntimeOperationGuardId(): string {
   sequence += 1
@@ -22,6 +23,16 @@ export function sourceRuntimeOperationIsCurrent(id: string | undefined): boolean
   const current = guards.get(id)
   if (current === undefined) return false
   try { return current() } catch (_error) { return false }
+}
+
+/** Lives across the individual HTTP guards installed by the probe's WASM calls. */
+export function markAutomaticSourceProbe(id: string, automatic: boolean): () => void {
+  if (automatic) automaticProbes.add(id)
+  return (): void => { automaticProbes.delete(id) }
+}
+
+export function isAutomaticSourceProbe(id: string | undefined): boolean {
+  return id !== undefined && automaticProbes.has(id)
 }
 
 /** Opt-in evidence for a health probe, even if its WASM returns a generic error. */

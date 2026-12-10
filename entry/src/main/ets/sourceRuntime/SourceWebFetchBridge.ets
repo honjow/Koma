@@ -1,6 +1,8 @@
 import { webview } from '@kit.ArkWeb'
 import { util } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { rootColdWorkRemainingMs } from '../state/RootScrollActivity'
 import { sourceWebOrigin } from './SourceWebSessionStore'
 
 export interface SourceWebFetchResult {
@@ -214,6 +216,20 @@ export class SourceWebFetchBridge {
       this.origin.length > 0 && sourceWebOrigin(url) === this.origin &&
       userAgent.length > 0 && userAgent === this.userAgent && authorizationRevision > 0 &&
       authorizationRevision === this.authorizationRevision
+  }
+
+  /** Cold ArkWeb creation binds a render surface on the UI thread. Admit only
+   * scheduled probes here, before they start the actual transport timeout. */
+  async waitForAutomaticHost(current: () => boolean): Promise<void> {
+    if (this.idleHost !== undefined || !current()) return
+    let remaining = rootColdWorkRemainingMs()
+    if (remaining <= 0) return
+    const started = Date.now()
+    do {
+      await this.delay(remaining)
+      remaining = rootColdWorkRemainingMs()
+    } while (remaining > 0 && this.idleHost === undefined && current())
+    hiTraceMeter.traceByValue('KomaAutomaticWebBridgeIdleWaitMs', Date.now() - started)
   }
 
   /**

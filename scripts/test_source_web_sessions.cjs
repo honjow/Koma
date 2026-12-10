@@ -306,6 +306,8 @@ function fetchBridgeFixture(fetchRequest, runtimeDate = Date, idleTimers = { set
   const { SourceWebFetchBridge } = moduleFrom('SourceWebFetchBridge', name => {
     if (name === './SourceWebSessionStore') return f.api
     if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {} } }
+    if (name === '../state/RootScrollActivity') return { rootColdWorkRemainingMs: () => 0 }
+    if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { traceByValue() {} } }
     if (name === '@kit.ArkWeb') return {}
     if (name === '@kit.ArkTS') return { util: { Base64Helper: class {
       encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64') }
@@ -932,6 +934,72 @@ test('declared document readiness completes before subresources but retires on n
   assert.equal(login.completed.length, 0)
 })
 
+test('automatic health traffic waits before a cold Web request and leaves direct requests immediate', async () => {
+  const f = fixture()
+  f.changeEntry(entry => ({ ...entry, websitePolicy: { webFetchBridge: true } }))
+  f.grant()
+  let now = 100
+  const clock = { now: () => now }
+  const scroll = moduleFrom('../state/RootScrollActivity', () => ({ systemDateTime: {
+    TimeType: { STARTUP: 0 }, getUptime: clock.now,
+  } }))
+  const timers = []
+  const trace = []
+  const { SourceWebFetchBridge } = moduleFrom('SourceWebFetchBridge', name => {
+    if (name === '../state/RootScrollActivity') return scroll
+    if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: {
+      traceByValue: (_name, value) => trace.push(value),
+    } }
+    if (name === './SourceWebSessionStore') return f.api
+    return {}
+  }, { Date: clock, setTimeout: (callback, delay) => { timers.push({ callback, delay }) } })
+  const bridge = new SourceWebFetchBridge()
+  const prepares = []
+  bridge.prepare = async (_id, _url, _agent, _revision, current) => {
+    if (current()) prepares.push(now)
+    return false
+  }
+  const send = context => f.http([response(200)], JSON.stringify(context), {
+    method: 'POST', body: 'test=one', webFetch: { version: 1 },
+  }, { bridge, clock })
+  scroll.noteRootScroll()
+  await send(f.identity())
+  assert.deepEqual(prepares, [100])
+  const guardId = f.guards.newSourceRuntimeOperationGuardId()
+  let current = true
+  const release = f.guards.registerSourceRuntimeOperationGuard(guardId, () => current)
+  const unmark = f.guards.markAutomaticSourceProbe(guardId, true)
+  const automatic = send({ ...f.identity(), operationGuardId: guardId })
+  await new Promise(setImmediate)
+  assert.deepEqual(prepares, [100])
+  now += 60
+  scroll.noteRootTouch()
+  const first = timers.shift()
+  now = 100 + first.delay
+  first.callback()
+  await new Promise(setImmediate)
+  assert.deepEqual(prepares, [100])
+  const next = timers.shift()
+  now += next.delay
+  next.callback()
+  await automatic
+  assert.deepEqual(prepares, [100, now])
+  assert.deepEqual(trace, [now - 100])
+  scroll.noteRootScroll()
+  const cancelled = send({ ...f.identity(), operationGuardId: guardId })
+  await new Promise(setImmediate)
+  current = false
+  const pending = timers.shift()
+  now += pending.delay
+  pending.callback()
+  const stopped = await cancelled
+  assert.equal(stopped.result.error.code, 'source_request_cancelled')
+  assert.equal(stopped.calls.length, 0)
+  assert.equal(prepares.length, 2)
+  unmark()
+  release()
+})
+
 test('bridge preparation rechecks authorization before issuing a page fetch', async () => {
   for (const action of ['revoke', 'replace']) {
     const f = fixture()
@@ -1316,7 +1384,7 @@ test('authentication service keeps input outside source requests and retires que
 })
 function fixture(sdkApiVersion = 23, available = sdkApiVersion >= 26) {
   const disk = new Map(), writes = [], fetched = [], diagnostics = [], configured = []
-  const extraEntries = new Map(), cookieReads = []
+  const extraEntries = new Map(), cookieReads = [], cookieActions = []
   const guards = moduleFrom('SourceRuntimeOperationGuard', () => ({}))
   let uuid = 0, cookie = 'private-cookie-value', failWrite = false
   let entry = { sourceId: 'source.one', manifestVersion: '1', enabled: true,
@@ -1327,7 +1395,10 @@ function fixture(sdkApiVersion = 23, available = sdkApiVersion >= 26) {
     if (name === '@kit.ArkTS') return { buffer: { from: (...args) => Buffer.from(...args) }, url: { URL }, util: { generateRandomUUID: () => String(++uuid) } }
     if (name === '@kit.BasicServicesKit') return { deviceInfo: { sdkApiVersion,
       apiAvailable: version => { assert.equal(version, '26.0.0'); return available } } }
-    if (name === '@kit.ArkWeb') return { webview: { WebCookieManager: { fetchCookieSync: (...args) => {
+    if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { traceByValue() {} } }
+    if (name === '@kit.ArkWeb') return { webview: { WebCookieManager: {
+      setLazyInitializeWebEngine: lazy => cookieActions.push(lazy ? 'enable-lazy' : 'disable-lazy'), fetchCookieSync: (...args) => {
+      cookieActions.push('read')
       cookieReads.push(args);fetched.push(args[0]); return cookie
     }, configCookieSync: (fullUrl, value, incognito, includeHttpOnly) => {
       configured.push({ fullUrl, value, incognito, includeHttpOnly }); cookie = value.split(';')[0]
@@ -1462,7 +1533,7 @@ function fixture(sdkApiVersion = 23, available = sdkApiVersion >= 26) {
       await network.afterInitial({ transport, execute: callback, initial: JSON.parse(result) })
     return { calls, instances, intercepts, result: JSON.parse(result), after }
   }
-  return { privateHost, api, store, registry, writes, fetched, cookieReads, diagnostics, configured, identity, grant, http, guards,
+  return { privateHost, api, store, registry, writes, fetched, cookieReads, cookieActions, diagnostics, configured, identity, grant, http, guards,
     addSource: e => extraEntries.set(e.sourceId, e), setWriteFailure: value => { failWrite = value },
     changeEntry: fn => { entry = fn(entry) }, setCookie: value => { cookie = value },
     reload: () => { const next = new api.SourceWebSessionStore(); next.configure({ filesDir: '/files' }, registry); return next } }
@@ -2487,6 +2558,8 @@ test('API26 includes only the requested first-party partition while API23-25 kee
     assert.deepEqual(f.cookieReads,[version>=26?['https://site.invalid/a?original=query',false,true]:['https://site.invalid/a?original=query',false]])
     assert.equal(f.store.requestSession(f.identity(),'https://other.invalid/'),undefined)
     assert.equal(f.cookieReads.length,1,'an ungranted origin cannot read any cookie partition')
+    f.reload()
+    assert.deepEqual(f.cookieActions, ['enable-lazy', 'read'], 'only configure ArkWeb once, before the first cookie read')
     assert.equal(JSON.stringify(f.diagnostics).includes('private-cookie-value'),false)
   }
   const unavailable = fixture(26, false); unavailable.grant()

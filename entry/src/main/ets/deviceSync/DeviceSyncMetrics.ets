@@ -1,4 +1,5 @@
 import { systemDateTime } from '@kit.BasicServicesKit'
+import { rootScrollRemainingMs } from '../state/RootScrollActivity'
 
 // One in-memory round, with only fixed protocol labels; no remote paths or data.
 export function syncMetricUptime(): number {
@@ -9,16 +10,10 @@ const SYNC_SLICE_MS: number = 4
 const SYNC_IDLE_YIELD_MS: number = 1
 const INTERACTIVE_SYNC_SLICE_MS: number = 2
 const INTERACTIVE_SYNC_YIELD_MS: number = 9
-const ROOT_SCROLL_SETTLE_MS: number = 120
 let readerMoving = false
-let rootScrollUntil = 0
 
 export function setDeviceSyncReaderMoving(moving: boolean): void {
   readerMoving = moving
-}
-
-export function noteDeviceSyncRootScroll(): void {
-  rootScrollUntil = syncMetricUptime() + ROOT_SCROLL_SETTLE_MS
 }
 
 export class DeviceSyncSliceBudget {
@@ -35,7 +30,7 @@ export class DeviceSyncSliceBudget {
 
   yieldIfNeeded(): Promise<void> | undefined {
     const now = syncMetricUptime()
-    const moving = readerMoving || now < rootScrollUntil
+    const moving = readerMoving || rootScrollRemainingMs(now) > 0
     const elapsed = now - this.sliceStarted
     if (elapsed < (moving ? INTERACTIVE_SYNC_SLICE_MS : SYNC_SLICE_MS)) return undefined
     this.longestSlice = Math.max(this.longestSlice, elapsed)

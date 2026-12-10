@@ -4,7 +4,7 @@ import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID,
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
-import { noteDeviceSyncRootScroll } from '../deviceSync/DeviceSyncMetrics'
+import { noteRootScroll, noteRootTouch } from '../state/RootScrollActivity'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
 import { SyncReadingWorkConflict } from '../deviceSync/DeviceSyncEngine'
 import { continuationResumeResolution, SyncReadingWorkProgress } from '../deviceSync/DeviceSyncData'
@@ -955,7 +955,7 @@ struct Index {
   }
 
   private onRootTabScroll(index: number, offset: number, state: ScrollState): void {
-    if (index === this.selectedTab && state !== ScrollState.Idle) noteDeviceSyncRootScroll()
+    if (index === this.selectedTab && state !== ScrollState.Idle) noteRootScroll()
     // Accumulate small scroll updates so a slow reverse gesture also restores the bar.
     const previous = this.bottomBarOffsets[index]
     if (index !== this.selectedTab || !this.bottomBarScrollHideEnabled || this.tabBarHiddenForKeyboard) {
@@ -6337,6 +6337,9 @@ struct Index {
             }.tabBar(this.TabIcon(tabLabel(TabIndex.SETTINGS), TabIndex.SETTINGS))
           }
           .id(MANGA_DETAIL_ROOT_TABS_ID)
+          .onTouch((event: TouchEvent): void => {
+            if (event.type !== TouchType.Move) noteRootTouch()
+          })
           .visibility(this.reuseShelfSnapshotDuringDetailReturn() ? Visibility.Hidden : Visibility.Visible)
           .barOverlap(true)
           .barPosition(BarPosition.End)

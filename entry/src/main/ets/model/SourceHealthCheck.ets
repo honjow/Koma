@@ -6,7 +6,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { clearSourceRejectedRequest } from '../sourceRuntime/SourceRuntimeHttpTransport'
 import { SourcePrivateSessionHost } from '../sourceRuntime/SourcePrivateSessionHost'
-import { newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
+import { markAutomaticSourceProbe, newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
   trackSourceRuntimeChallenge } from '../sourceRuntime/SourceRuntimeOperationGuard'
 import { SourceRuntimeRegistryEntry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
@@ -300,6 +300,7 @@ export class SourceHealthCheck {
     let guardId: string | undefined
     let release: (() => void) | undefined
     let releaseChallenge: (() => void) | undefined
+    let releaseAutomaticProbe: (() => void) | undefined
     let environment = ''
     try {
       await healthStoreLoading
@@ -311,6 +312,7 @@ export class SourceHealthCheck {
         entry.enabled && environment === healthEnvironment(entry)
       if (!current()) return
       guardId = newSourceRuntimeOperationGuardId()
+      releaseAutomaticProbe = markAutomaticSourceProbe(guardId, automatic)
       release = registerSourceRuntimeOperationGuard(guardId, current)
       releaseChallenge = trackSourceRuntimeChallenge(guardId)
       const fresh = this.sample !== undefined && this.sample.environment === environment &&
@@ -318,7 +320,7 @@ export class SourceHealthCheck {
       if (!includeReading || !fresh) {
         // An interrupted probe may leave no new result to apply the interval to.
         if (automatic) this.lastAutomaticAttemptAt = Date.now()
-        await this.checkCatalog(entry, environment, current, guardId)
+        await this.checkCatalog(entry, environment, current, guardId, automatic)
       }
       if (!includeReading || !current() || this.sample === undefined) return
       this.stage = 'reading'
@@ -332,6 +334,7 @@ export class SourceHealthCheck {
     } finally {
       release?.()
       releaseChallenge?.()
+      releaseAutomaticProbe?.()
       if (guardId !== undefined) clearSourceRejectedRequest(this.sourceId, guardId)
       if (!requested() && previous !== undefined) {
         // A stopped probe may have finished just its list request. Keep the
@@ -360,12 +363,12 @@ export class SourceHealthCheck {
   }
 
   private async checkCatalog(entry: SourceRuntimeRegistryEntry, environment: string, current: () => boolean,
-    guardId: string): Promise<void> {
+    guardId: string, automatic: boolean): Promise<void> {
     this.stage = 'browse'
     this.sample = undefined
     const summary = appSourceRuntimeRegistry.listInstalledSourceSummaries().find((item): boolean => item.sourceId === this.sourceId)
     const items = summary === undefined ? undefined :
-      await new BrowseViewModel().sampleSourceBrowse(summary, current, MAX_CATALOG_SAMPLES)
+      await new BrowseViewModel().sampleSourceBrowse(summary, current, MAX_CATALOG_SAMPLES, automatic)
     if (!current()) return
     this.browse = this.result(items === undefined ? 'unsupported' : items.length === 0 ? 'no_sample' : 'available', environment)
     // Keep the last real directory result if this run did not reach that stage.

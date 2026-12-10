@@ -9,7 +9,8 @@ import { sourceRuntimeEntryEnabled } from './SourceRuntimeRegistry'
 import { SourcePrivateSessionHost, SourcePrivateSessionScope, SourceWebTokenHttpIdentity } from './SourcePrivateSessionHost'
 import { sourceAuthenticationOrigin } from './SourceAuthenticationDescriptor'
 import { sourceClearanceCookieState } from './SourceWebChallengeGate'
-import { hasSourceChallengeHeader, recordSourceRuntimeChallenge, sourceRuntimeOperationIsCurrent } from './SourceRuntimeOperationGuard'
+import { hasSourceChallengeHeader, isAutomaticSourceProbe, recordSourceRuntimeChallenge,
+  sourceRuntimeOperationIsCurrent } from './SourceRuntimeOperationGuard'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
@@ -1057,6 +1058,10 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
       await waitForSourceRequestSlot(installedEntry?.requestLimits, url, granted, envelope.headers, requestAdmission)
       requestSlotReserved = true
       if (!granted()) return transportError('source_request_cancelled', false)
+      if (isAutomaticSourceProbe(identity.operationGuardId) && !sourceWebFetchBridge.availableFor(identity.sourceId, url,
+        webHttpContext.userAgent, webHttpContext.authorizationRevision)) {
+        await sourceWebFetchBridge.waitForAutomaticHost(granted)
+      }
       const webStarted = Date.now()
       if (granted() && !sourceWebFetchBridge.availableFor(identity.sourceId, url,
         webHttpContext.userAgent, webHttpContext.authorizationRevision)) {
@@ -1155,7 +1160,11 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
       if (!sourceWebFetchBridge.availableFor(identity.sourceId, url, bridgeUserAgent, authorizationRevision)) {
         // Reader opened from history/shelf: no browse page exists to host the
         // granted session, so prepare the application-scoped WebView once.
-        await sourceWebFetchBridge.prepare(identity.sourceId, url, bridgeUserAgent, authorizationRevision)
+        const bridgeIsCurrent = (): boolean => current() && granted()
+        if (isAutomaticSourceProbe(identity.operationGuardId)) {
+          await sourceWebFetchBridge.waitForAutomaticHost(bridgeIsCurrent)
+        }
+        await sourceWebFetchBridge.prepare(identity.sourceId, url, bridgeUserAgent, authorizationRevision, bridgeIsCurrent)
       }
       if (!current()) {
         trace.finish('cancelled', 'reason=source_request_cancelled')

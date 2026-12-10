@@ -7,20 +7,28 @@ import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { url, util } from '@kit.ArkTS'
 import { webview } from '@kit.ArkWeb'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { SourceRuntimeRegistry, SourceRuntimeRegistryEntry } from './SourceRuntimeRegistry'
 import { SourcePrivateSessionHost } from './SourcePrivateSessionHost'
+
+let sourceWebCookieModeConfigured: boolean = false
+let firstSourceWebCookieRead: boolean = true
 
 /** Ask the engine for this URL's first-party partition; never enumerate the global jar.
  * @throws 读取失败时交由调用方处理，不能将备份读取失败当作空会话。 */
 export function readSourceWebCookies(fullUrl: string): string {
-  if (deviceInfo.sdkApiVersion >= 26) {
+  const started = firstSourceWebCookieRead ? Date.now() : 0
+  firstSourceWebCookieRead = false
+  try {
     // apiAvailable itself starts at 26. Keep the older overload on earlier
     // devices and only request this URL's first-party partition when supported.
-    if (deviceInfo.apiAvailable('26.0.0')) {
+    if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
       return webview.WebCookieManager.fetchCookieSync(fullUrl, false, true)
     }
+    return webview.WebCookieManager.fetchCookieSync(fullUrl, false)
+  } finally {
+    if (started !== 0) hiTraceMeter.traceByValue('KomaFirstSourceWebCookieReadMs', Date.now() - started)
   }
-  return webview.WebCookieManager.fetchCookieSync(fullUrl, false)
 }
 
 export interface SourceWebSessionStatus {
@@ -194,6 +202,16 @@ export class SourceWebSessionStore {
   }
 
   configure(context: common.Context, registry: SourceRuntimeRegistry): void {
+    if (!sourceWebCookieModeConfigured) {
+      sourceWebCookieModeConfigured = true
+      try {
+        // Native source HTTP can read the system Cookie jar before any Web view.
+        // Keep the same URL-scoped jar without cold-starting the renderer on that request.
+        webview.WebCookieManager.setLazyInitializeWebEngine(true)
+      } catch (_error) {
+        DiagnosticLogger.warn('source_web_session', 'cookie_mode_configure_failed', 'mode=lazy_web_engine')
+      }
+    }
     this.registry = registry
     this.authorizationRevisions.clear()
     const directory = context.filesDir + '/source-runtime'

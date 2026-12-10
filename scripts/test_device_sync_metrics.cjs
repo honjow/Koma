@@ -4,14 +4,21 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
-const source = fs.readFileSync(path.resolve(__dirname, '../entry/src/main/ets/deviceSync/DeviceSyncMetrics.ets'), 'utf8')
-const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020,
-  module: ts.ModuleKind.CommonJS } }).outputText
-const moduleExports = {}
 const clock = { now: 0, timers: [] }
-new Function('exports', 'require', 'setTimeout', code)(moduleExports, () => ({ systemDateTime: {
+const kit = { systemDateTime: {
   TimeType: { STARTUP: 0 }, getUptime: () => clock.now,
-} }), (callback, delay) => { clock.timers.push({ callback, delay }) })
+} }
+function load(file, imports) {
+  const source = fs.readFileSync(path.resolve(__dirname, '../entry/src/main/ets', file), 'utf8')
+  const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.CommonJS } }).outputText
+  const exports = {}
+  new Function('exports', 'require', 'setTimeout', code)(exports, name => imports[name] ?? kit,
+    (callback, delay) => { clock.timers.push({ callback, delay }) })
+  return exports
+}
+const scroll = load('state/RootScrollActivity.ets', {})
+const moduleExports = load('deviceSync/DeviceSyncMetrics.ets', { '../state/RootScrollActivity': scroll })
 
 test('sync slices leave a frame during reader motion and recheck cancellation when resuming', async () => {
   let cancelled = false
@@ -50,7 +57,7 @@ test('root-list scrolls give sync the same frame pause as reader motion and expi
   clock.now = 1000
   const budget = new moduleExports.DeviceSyncSliceBudget(() => {})
   clock.now += 2
-  moduleExports.noteDeviceSyncRootScroll()
+  scroll.noteRootScroll()
   const resume = budget.yieldIfNeeded()
   const scrollTimer = clock.timers.shift()
   assert.ok(scrollTimer.delay >= 1000 / 120)

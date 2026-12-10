@@ -221,6 +221,7 @@ test('source health keeps saved list results in the queue and starts only due au
       sourceWebPackageIdentity: entry => entry.sourceId,
       sourceWebTokenRevision: () => 0,
       loadSourceWebTokenRevision: async () => {},
+      markAutomaticSourceProbe: () => () => {},
       newSourceRuntimeOperationGuardId: () => 'guard',
       registerSourceRuntimeOperationGuard: () => () => {},
       trackSourceRuntimeChallenge: () => () => {},
