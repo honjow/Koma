@@ -195,10 +195,11 @@ function prepareSyncPlan(input: PackedPlanInput[], existing: SyncManifest | unde
   space: string, replica: string, counter: number, transport: SyncPlanTransport): CheckedPlan {
   try {
     const prepared = unpackSyncPlanInput(input)
-    const plan = packSyncPlan(planDeviceSync(prepared, existing, choices, space, false, replica, counter, transport))
+    const plan = packSyncPlan(planDeviceSync(prepared, existing, choices, space, false, replica, counter, transport), prepared)
     let chunks = 0
     for (const group of plan.groups) chunks += group.facts.length + group.baseline.length
     hiTraceMeter.traceByValue('KomaDeviceSyncPlanPackedChunks', chunks)
+    if (plan.reusedRows > 0) hiTraceMeter.traceByValue('KomaDeviceSyncPlanReusedRows', plan.reusedRows)
     return { plan }
   } catch (error) {
     return { error: (error as Error).message }
@@ -1949,7 +1950,7 @@ export class DeviceSyncEngine {
     guard()
     if (checked.plan === undefined) throw new Error(checked.error ?? 'sync_invalid_plan')
     const decode = new DeviceSyncSliceBudget(guard)
-    const plan = await unpackSyncPlan(checked.plan, () => decode.yieldIfNeeded())
+    const plan = await unpackSyncPlan(checked.plan, groups, () => decode.yieldIfNeeded())
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPlanDecodeSliceMs', decode.peak())
     hiTraceMeter.traceByValue('KomaDeviceSyncPlanDecodeYields', decode.yields)

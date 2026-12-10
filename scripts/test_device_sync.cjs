@@ -8,9 +8,11 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
 
 const root = path.resolve(__dirname, '../entry/src/main/ets/deviceSync')
 function compile(file, ports = {}, globals = {}) {
+  if (file === 'DeviceSyncPlanner' || file === 'DeviceSyncStorage') {
+    ports = { './DeviceSyncStateDelta': compile('DeviceSyncStateDelta'), ...ports }
+  }
   if (file === 'DeviceSyncStorage') {
     ports = { './DeviceSyncMetrics': metrics,
-      './DeviceSyncStateDelta': compile('DeviceSyncStateDelta'),
       '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports }
   }
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')
@@ -79,23 +81,29 @@ test('the worker plan preserves pending receipts and restores one shared fact ta
       'mdx:11111111-1111-1111-1111-111111111111', chapter])
     remote.push(edit(facts.emptySyncFact(remoteKey), dot(B, i), 'set', position(2)))
   }
+  const previouslyUnknown = facts.emptySyncFact(remote[1].key)
   const prepared = [{
     id: 'reading', local: { values: [{ key, value: position(3) }], skipped: 0, revision: 'local' },
     remote, published: [fact], migrating: [], requiresPreview: false, resetBaseline: false, removed: [],
-    previous: { id: 'reading', facts: [fact], baseline: [], pending: [] },
+    previous: { id: 'reading', facts: [fact, previouslyUnknown, ...remote.slice(2)], baseline: [], pending: [] },
   }]
   const input = await planner.packSyncPlanInput(prepared, () => undefined)
   const restored = planner.unpackSyncPlanInput(structuredClone(input))
   assert.deepEqual(JSON.parse(JSON.stringify(restored)), prepared)
   const plan = planner.planDeviceSync(restored, undefined, [], C, false, A, 1)
-  const payload = structuredClone(planner.packSyncPlan(plan))
+  const payload = structuredClone(planner.packSyncPlan(plan, restored))
   let yielded = false
-  const result = await planner.unpackSyncPlan(payload, () => yielded ? undefined :
+  const result = await planner.unpackSyncPlan(payload, prepared, () => yielded ? undefined :
     new Promise(resolve => setImmediate(() => { yielded = true; resolve() })))
   assert.ok(yielded)
   assert.deepEqual(JSON.parse(JSON.stringify(result)), JSON.parse(JSON.stringify(plan)))
+  assert.strictEqual(result.groups[0].facts.find(row => row.key === remote[320].key), remote[320])
+  const received = result.groups[0].facts.find(row => row.key === previouslyUnknown.key)
+  assert.notStrictEqual(received, previouslyUnknown)
+  assert.deepEqual(received, remote[1])
   assert.strictEqual(result.remaining[0].facts, result.groups[0].facts)
   assert.strictEqual(result.remaining[0].baseline, result.groups[0].baseline)
+  assert.strictEqual(result.groups[0].pending, prepared[0].previous.pending)
   assert.deepEqual(result.remaining[0].pending, plan.remaining[0].pending)
   assert.deepEqual(result.groups[0].pending, plan.groups[0].pending)
 })

@@ -15,6 +15,7 @@ import {
 import { SyncGroupState, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPendingEdit,
   SyncRestoreEdit } from './DeviceSyncStorage'
 import { SyncApplyGroup } from './DeviceSyncOwner'
+import { sameSyncStateValue } from './DeviceSyncStateDelta'
 
 export interface SyncMergeChoice {
   group: SyncGroup
@@ -52,7 +53,7 @@ export interface ProposedSync {
 }
 
 const PLAN_CHUNK_CHARS = 64 * 1024
-const PLAN_INPUT_ROWS = 64
+const PLAN_TRANSFER_ROWS = 64
 
 interface PackedPlanGroup {
   id: SyncGroup
@@ -82,10 +83,10 @@ export interface PackedPlanInput {
 export async function packInputRows<T>(rows: T[],
   yieldIfNeeded: () => Promise<void> | undefined): Promise<string[]> {
   const result: string[] = []
-  for (let start = 0; start < rows.length; start += PLAN_INPUT_ROWS) {
+  for (let start = 0; start < rows.length; start += PLAN_TRANSFER_ROWS) {
     const pause = yieldIfNeeded()
     if (pause !== undefined) await pause
-    result.push(JSON.stringify(rows.slice(start, start + PLAN_INPUT_ROWS)))
+    result.push(JSON.stringify(rows.slice(start, start + PLAN_TRANSFER_ROWS)))
   }
   return result
 }
@@ -161,15 +162,29 @@ export interface PackedSyncPlan {
   initialCounter: number
   publish: boolean
   writtenDatasets?: string[]
+  reusedRows: number
 }
 
-function packPlanRows<T>(rows: T[]): string[] {
+interface PlanRow {
+  key: string
+}
+
+function packPlanRows<T extends PlanRow>(rows: T[], previous?: T[], onReuse?: () => void): string[] {
   const chunks: string[] = []
+  const index = new Map<string, number>()
+  previous?.forEach((row: T, offset: number): void => { index.set(row.key, offset) })
   let part: string[] = []
   let chars = 2
   for (const row of rows) {
-    const item = JSON.stringify(row)
-    if (chars + item.length > PLAN_CHUNK_CHARS && part.length > 0) {
+    const offset = index.get(row.key)
+    let item: string
+    if (offset !== undefined && sameSyncStateValue(previous?.[offset], row)) {
+      item = offset.toString()
+      if (onReuse !== undefined) onReuse()
+    } else {
+      item = JSON.stringify(row)
+    }
+    if (part.length > 0 && (part.length >= PLAN_TRANSFER_ROWS || chars + item.length > PLAN_CHUNK_CHARS)) {
       chunks.push('[' + part.join(',') + ']')
       part = []
       chars = 2
@@ -181,57 +196,87 @@ function packPlanRows<T>(rows: T[]): string[] {
   return chunks
 }
 
-function packPlanGroup(group: SyncGroupState): PackedPlanGroup {
-  return { id: group.id, facts: packPlanRows(group.facts), baseline: packPlanRows(group.baseline),
-    pending: packPlanRows(group.pending), deferred: group.deferred, deferredRoots: group.deferredRoots }
+function packPlanGroup(group: SyncGroupState, previous: SyncGroupState | undefined, onReuse: () => void): PackedPlanGroup {
+  return { id: group.id, facts: packPlanRows(group.facts, previous?.facts, onReuse),
+    baseline: packPlanRows(group.baseline, previous?.baseline, onReuse),
+    pending: packPlanRows(group.pending, previous?.pending, onReuse),
+    deferred: group.deferred, deferredRoots: group.deferredRoots }
 }
 
-/** Only pending edits differ between the proposed and acknowledged group
- * states. Pass one copy of the facts and baseline as small JSON chunks. */
-export function packSyncPlan(plan: ProposedSync): PackedSyncPlan {
+/** Send unchanged rows by index into the exact snapshot this worker received.
+ * The caller reuses those immutable rows, so journaling skips the deep comparison.
+ * This representation is confined to the TaskPool round trip. */
+export function packSyncPlan(plan: ProposedSync, prepared: PreparedGroup[]): PackedSyncPlan {
+  const previous = new Map<SyncGroup, SyncGroupState>()
+  for (const entry of prepared) {
+    if (entry.previous !== undefined) previous.set(entry.id, entry.previous)
+  }
+  let reusedRows = 0
+  const reuse = (): void => { reusedRows++ }
   return {
     manifest: JSON.stringify(plan.manifest), objects: plan.objects,
-    groups: plan.groups.map(packPlanGroup), staged: plan.staged.map(packPlanGroup),
-    remainingPending: plan.remaining.map((group: SyncGroupState): string[] => packPlanRows(group.pending)),
+    groups: plan.groups.map((group: SyncGroupState): PackedPlanGroup => packPlanGroup(group, previous.get(group.id), reuse)),
+    staged: plan.staged.map((group: SyncGroupState): PackedPlanGroup => packPlanGroup(group, previous.get(group.id), reuse)),
+    remainingPending: plan.remaining.map((group: SyncGroupState): string[] =>
+      packPlanRows(group.pending, previous.get(group.id)?.pending, reuse)),
     applies: plan.applies.map((apply: SyncApplyGroup): PackedPlanApply =>
       ({ group: apply.group, changes: packPlanRows(apply.changes) })),
     revisions: JSON.stringify(plan.revisions), counter: plan.counter, initialCounter: plan.initialCounter,
-    publish: plan.publish, writtenDatasets: plan.writtenDatasets,
+    publish: plan.publish, writtenDatasets: plan.writtenDatasets, reusedRows,
   }
 }
 
-async function unpackPlanRows<T>(chunks: string[], yieldIfNeeded: () => Promise<void> | undefined): Promise<T[]> {
+async function unpackPlanRows<T>(chunks: string[], yieldIfNeeded: () => Promise<void> | undefined,
+  previous?: T[]): Promise<T[]> {
   const result: T[] = []
+  let sameOrder = previous !== undefined
   for (const chunk of chunks) {
     const pause = yieldIfNeeded()
     if (pause !== undefined) await pause
-    for (const row of JSON.parse(chunk) as T[]) result.push(row)
+    for (const row of JSON.parse(chunk) as (T | number)[]) {
+      if (typeof row !== 'number') {
+        result.push(row as T)
+        sameOrder = false
+      } else {
+        const retained = previous?.[row]
+        if (retained === undefined) throw new Error('sync_invalid_plan')
+        if (row !== result.length) sameOrder = false
+        result.push(retained)
+      }
+    }
   }
+  // A whole unchanged list also skips the journal's key and order indexing.
+  if (sameOrder && previous !== undefined && result.length === previous.length) return previous
   return result
 }
 
 async function unpackPlanGroup(group: PackedPlanGroup,
-  yieldIfNeeded: () => Promise<void> | undefined): Promise<SyncGroupState> {
-  return { id: group.id, facts: await unpackPlanRows<SyncFact>(group.facts, yieldIfNeeded),
-    baseline: await unpackPlanRows<SyncLocalValue>(group.baseline, yieldIfNeeded),
-    pending: await unpackPlanRows<SyncPendingEdit>(group.pending, yieldIfNeeded),
+  yieldIfNeeded: () => Promise<void> | undefined, previous?: SyncGroupState): Promise<SyncGroupState> {
+  return { id: group.id, facts: await unpackPlanRows<SyncFact>(group.facts, yieldIfNeeded, previous?.facts),
+    baseline: await unpackPlanRows<SyncLocalValue>(group.baseline, yieldIfNeeded, previous?.baseline),
+    pending: await unpackPlanRows<SyncPendingEdit>(group.pending, yieldIfNeeded, previous?.pending),
     deferred: group.deferred, deferredRoots: group.deferredRoots }
 }
 
-export async function unpackSyncPlan(packed: PackedSyncPlan,
+export async function unpackSyncPlan(packed: PackedSyncPlan, prepared: PreparedGroup[],
   yieldIfNeeded: () => Promise<void> | undefined): Promise<ProposedSync> {
   const groups: SyncGroupState[] = []
   const staged: SyncGroupState[] = []
   const remaining: SyncGroupState[] = []
   const applies: SyncApplyGroup[] = []
   for (const group of packed.groups) {
-    const decoded = await unpackPlanGroup(group, yieldIfNeeded)
-    const pending = await unpackPlanRows<SyncPendingEdit>(packed.remainingPending[groups.length], yieldIfNeeded)
+    const previous = prepared.find((entry: PreparedGroup): boolean => entry.id === group.id)?.previous
+    const decoded = await unpackPlanGroup(group, yieldIfNeeded, previous)
+    const pending = await unpackPlanRows<SyncPendingEdit>(packed.remainingPending[groups.length], yieldIfNeeded,
+      previous?.pending)
     groups.push(decoded)
     remaining.push({ id: decoded.id, facts: decoded.facts, baseline: decoded.baseline,
       pending, deferred: decoded.deferred, deferredRoots: decoded.deferredRoots })
   }
-  for (const group of packed.staged) staged.push(await unpackPlanGroup(group, yieldIfNeeded))
+  for (const group of packed.staged) {
+    const previous = prepared.find((entry: PreparedGroup): boolean => entry.id === group.id)?.previous
+    staged.push(await unpackPlanGroup(group, yieldIfNeeded, previous))
+  }
   for (const row of packed.applies) {
     applies.push({ group: row.group, changes: await unpackPlanRows<SyncLocalValue>(row.changes, yieldIfNeeded) })
   }

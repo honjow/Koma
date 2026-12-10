@@ -1,4 +1,4 @@
-import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
+import type { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
 import type { SyncGroup } from './DeviceSyncFacts'
 import type { SyncCommitIntent, SyncLocalDocument, SyncLocalValue, SyncSavedConnection, SyncStoredApplyGroup } from './DeviceSyncStorage'
 
@@ -58,13 +58,13 @@ function sameSpace(a?: Object, b?: Object): boolean {
   return left.space !== undefined && left.space === right.space && left.endpointIdentity === right.endpointIdentity
 }
 
-function sameValue(a?: Object, b?: Object): boolean {
+export function sameSyncStateValue(a?: Object, b?: Object): boolean {
   if (a === b) return true
   if (a === undefined || b === undefined || a === null || b === null ||
     typeof a !== 'object' || typeof b !== 'object') return false
   if (Array.isArray(a)) {
     if (!Array.isArray(b) || a.length !== b.length) return false
-    return a.every((item: Object, index: number): boolean => sameValue(item, b[index]))
+    return a.every((item: Object, index: number): boolean => sameSyncStateValue(item, b[index]))
   }
   if (Array.isArray(b)) return false
   const left = asRecord(a), right = asRecord(b)
@@ -72,7 +72,7 @@ function sameValue(a?: Object, b?: Object): boolean {
   for (const key of Object.keys(left)) {
     const value = left[key]
     if (value === undefined) continue
-    if (!sameValue(value, right[key])) return false
+    if (!sameSyncStateValue(value, right[key])) return false
     defined++
   }
   for (const key of Object.keys(right)) {
@@ -122,7 +122,7 @@ async function rowsDelta(oldRows: Object[], nextRows: Object[], field: string, r
     old = await indexRows(oldRows, keyField, budget, true)
     next = await indexRows(nextRows, keyField, budget, true)
   }
-  if (old === undefined || next === undefined) return sameValue(oldRows, nextRows) ? undefined : { value: nextRows }
+  if (old === undefined || next === undefined) return sameSyncStateValue(oldRows, nextRows) ? undefined : { value: nextRows }
   const changed: StateRowDelta[] = []
   const order = Array.from(next.keys())
   const removed: string[] = []
@@ -145,7 +145,7 @@ async function rowsDelta(oldRows: Object[], nextRows: Object[], field: string, r
     if (previous === undefined) added.push({ key, index })
     else if (retained[retainedIndex++] !== key) reordered = true
     const change: SyncStateDelta | undefined = keyField === 'id' ? await valueDelta(previous, value, 'group', root, budget) :
-      (sameValue(previous, value) ? undefined : { value })
+      (sameSyncStateValue(previous, value) ? undefined : { value })
     if (change !== undefined) changed.push({ key, change })
   }
   if (!reordered && changed.length === 0 && removed.length === 0) return undefined
@@ -227,7 +227,7 @@ async function valueDelta(previous: Object | undefined, next: Object | undefined
     let applications: StateIntentApplications[] | undefined
     for (const key of keys) {
       if (field === 'intent' && key === 'applies' && Array.isArray(desired[key])) {
-        if (current[key] !== desired[key] && !sameValue(current[key], desired[key])) {
+        if (current[key] !== desired[key] && !sameSyncStateValue(current[key], desired[key])) {
           applications = await packApplications(next as SyncCommitIntent, budget)
         }
         continue
@@ -238,7 +238,7 @@ async function valueDelta(previous: Object | undefined, next: Object | undefined
     if (previous === undefined || Object.keys(fields).length > 0 || applications !== undefined) {
       change = { fields, applications }
     }
-  } else if (!sameValue(previous, next)) {
+  } else if (!sameSyncStateValue(previous, next)) {
     change = { value: next }
   }
   if (from !== undefined) {
