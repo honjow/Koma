@@ -37,8 +37,17 @@ struct BrowseCatalogTitleBottom {
   @Builder
   private segmentControl() {
     Row() {
-      KomaSegmentedControl({ labels: this.labels(), selectedIndex: this.state.displayedRootSection === 'libraries' ? 0 : 1, immersiveTitle: true,
-        select: (index: number): void => { this.select(index === 0 ? 'libraries' : 'sources') } })
+      KomaSegmentedControl({
+        labels: this.labels(),
+        selectedIndex: this.state.displayedRootSection === 'libraries' ? 0 : 1,
+        immersiveTitle: true,
+        select: (index: number): void => {
+          // Like source management, commit the page state outside the native thumb animation.
+          this.getUIContext().animateToImmediately({ duration: 0 }, (): void => {
+            this.select(index === 0 ? 'libraries' : 'sources')
+          })
+        },
+      })
     }
     .width('100%')
     .height('100%')
