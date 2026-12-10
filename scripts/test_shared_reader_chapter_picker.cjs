@@ -321,7 +321,7 @@ const sharedProcessing = require('../third_party/reader-kit/tests/load-core.cjs'
 function loadHostModel(name, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, '../model', `${name}.ets`), 'utf8')
   const exports = {}
-  vm.runInNewContext(ts.transpileModule(source, {
+  vm.runInNewContext(ts.transpileModule(source.replace(/^@Sendable$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports, require: id => dependencies[id] ?? {} })
   return exports

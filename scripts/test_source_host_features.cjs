@@ -67,9 +67,9 @@ function fileCache(directory) {
   }
   const { RemoteImageCacheStore } = load('model/RemoteImageCacheStore.ets', {
     '@kit.CoreFileKit': { fileIo: io }, './ImageFileContent': imageFileContent,
-    '@kit.ArkTS': { buffer: Buffer, taskpool: { Task,
+    '@kit.ArkTS': { buffer: Buffer, collections: { Map }, taskpool: { Task,
       execute: async (work, ...args) => typeof work === 'function' ? work(...args) : work.run() } },
-  })
+  }, { Sendable: type => type })
   return { io, cache: new RemoteImageCacheStore(directory) }
 }
 

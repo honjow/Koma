@@ -27,7 +27,7 @@ function loadCache(directory, options = {}) {
     write: async (fd, bytes) => fs.writeSync(fd, typeof bytes === 'string' ? bytes : new Uint8Array(bytes)),
     read: async (fd, bytes) => fs.readSync(fd, new Uint8Array(bytes)),
     close: async file => fs.closeSync(file.fd),
-    rename: fs.promises.rename,
+    rename: options.rename || fs.promises.rename,
   }
   class Task {
     constructor(work, ...args) { this.run = () => work(...args) }
@@ -36,7 +36,7 @@ function loadCache(directory, options = {}) {
   const exports = {}
   const imports = {
     '@kit.CoreFileKit': { fileIo: io },
-    '@kit.ArkTS': { buffer: Buffer, taskpool: { Task,
+    '@kit.ArkTS': { buffer: Buffer, collections: { Map }, taskpool: { Task,
       execute: async (work, ...args) => typeof work === 'function' ? work(...args) : work.run() } },
   }
   const imageFileContent = {}
@@ -44,14 +44,74 @@ function loadCache(directory, options = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: imageFileContent, require: name => imports[name] })
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheStore.ets'), 'utf8')
-    .replace(/^@Concurrent$/gm, ''), {
+    .replace(/^@(?:Concurrent|Sendable)$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, {
     exports, require: name => name === './ImageFileContent' ? imageFileContent : imports[name],
-    console: { info() {}, error: options.onError || (() => {}) }, setTimeout, clearTimeout,
+    console: { info() {}, error: options.onError || (() => {}) }, JSON: options.json || JSON, setTimeout, clearTimeout,
   })
-  return new exports.RemoteImageCacheStore(directory)
+  return new exports.RemoteImageCacheStore(directory, options.directoryName, options.coalesceAccessWrites)
 }
+
+test('several cover cache hits return before one shared checkpoint', { timeout: 3000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-cover-checkpoint-'))
+  try {
+    const directoryName = 'cover-cache'
+    let resolveCheckpoint
+    const checkpoint = new Promise(resolve => { resolveCheckpoint = resolve })
+    let writes = 0
+    const cache = loadCache(directory, {
+      directoryName,
+      coalesceAccessWrites: true,
+      async rename(source, destination) {
+        await fs.promises.rename(source, destination)
+        if (destination.endsWith('/manifest.v1.json')) {
+          writes += 1
+          resolveCheckpoint(destination)
+        }
+      },
+    })
+    const urls = ['https://cache.invalid/a.jpg', 'https://cache.invalid/b.jpg']
+    const expectedFiles = await Promise.all(urls.map(url => cache.put(url, undefined, new ArrayBuffer(8))))
+    const results = await Promise.all([...urls, ...urls].map(url => cache.get(url, undefined)))
+    assert.deepEqual(results, [...expectedFiles, ...expectedFiles])
+    assert.equal(writes, 0)
+    const manifest = JSON.parse(fs.readFileSync(await checkpoint, 'utf8'))
+    assert.equal(writes, 1)
+    assert.deepEqual(manifest.entries.map(entry => entry.path).sort(), expectedFiles.sort())
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('a large image index remains readable when the whole manifest cannot be serialized at once', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-large-manifest-'))
+  try {
+    const root = path.join(directory, 'reader-remote-image-cache')
+    fs.mkdirSync(root)
+    const entries = Array.from({ length: 360 }, (_, i) => ({
+      key: 'fixture-' + i, url: 'https://cache.invalid/' + '漫画🧭'.repeat(80) + '/' + i,
+      path: path.join(root, 'fixture-' + i + '.jpg'), size: 42, lastAccessAt: i,
+    }))
+    const original = { schemaVersion: 1, entries }
+    const manifest = path.join(root, 'manifest.v1.json')
+    fs.writeFileSync(manifest, JSON.stringify(original))
+    for (const entry of entries) fs.writeFileSync(entry.path, Buffer.alloc(entry.size))
+    const cache = loadCache(directory, { json: {
+      parse: JSON.parse,
+      stringify(value) {
+        const result = JSON.stringify(value)
+        if (result?.length > 64 * 1024) throw new Error('fixture shared heap allocation failed')
+        return result
+      },
+    } })
+    assert.equal(await cache.invalidatePath(entries[0].path), true)
+    assert.deepEqual(JSON.parse(fs.readFileSync(manifest, 'utf8')), { schemaVersion: 1, entries: entries.slice(1) })
+    assert.equal((await loadCache(directory).stats()).entryCount, entries.length - 1)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('background eviction reports a directory failure and a later request can retry', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-eviction-failure-'))

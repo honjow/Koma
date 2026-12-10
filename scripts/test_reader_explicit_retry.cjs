@@ -171,7 +171,7 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     setCloneList() {}
   }
   const exports = {}
-  const imports = { '@kit.CoreFileKit': { fileIo: io }, '@kit.ArkTS': { buffer: Buffer,
+  const imports = { '@kit.CoreFileKit': { fileIo: io }, '@kit.ArkTS': { buffer: Buffer, collections: { Map },
     taskpool: { Task, execute: async (work, ...args) => typeof work === 'function' ? work(...args) : work.run() } } }
   const imageFileContent = {}
   const imageSource = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ImageFileContent.ets'), 'utf8')
@@ -179,11 +179,11 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: imageFileContent, require: name => imports[name] })
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheStore.ets'), 'utf8')
-  vm.runInNewContext(ts.transpileModule(source, {
+  vm.runInNewContext(ts.transpileModule(source.replace(/^@Sendable$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, {
     exports, require: name => name === './ImageFileContent' ? imageFileContent : imports[name],
-    Date: { now: () => now }, console: { info() {} },
+    Date: { now: () => now }, console: { info() {}, error() {} },
     setTimeout: callback => { writes.set(++timer, callback); return timer }, clearTimeout: id => writes.delete(id),
   })
   const cache = new exports.RemoteImageCacheStore(directory)

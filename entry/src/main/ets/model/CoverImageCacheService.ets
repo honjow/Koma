@@ -300,7 +300,9 @@ async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders
 
 function cacheStoreFor(context: common.UIAbilityContext): RemoteImageCacheStore {
   if (coverImageCacheStore === null) {
-    coverImageCacheStore = new RemoteImageCacheStore(context.cacheDir, COVER_IMAGE_CACHE_DIRECTORY_NAME)
+    // Touch the in-memory LRU on every hit. The cache can checkpoint several
+    // visible covers together once their reads settle, without blocking a hit.
+    coverImageCacheStore = new RemoteImageCacheStore(context.cacheDir, COVER_IMAGE_CACHE_DIRECTORY_NAME, true)
   }
   return coverImageCacheStore
 }

@@ -1,5 +1,5 @@
 import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
-import { buffer, taskpool } from '@kit.ArkTS'
+import { buffer, collections, taskpool } from '@kit.ArkTS'
 import { isAvifFileType } from './ImageFileContent'
 
 export type RemoteImageCacheHeaders = Record<string, string>
@@ -42,6 +42,7 @@ const REMOTE_IMAGE_CACHE_SCHEMA_VERSION: number = 1
 const REMOTE_IMAGE_CACHE_DIR_NAME: string = 'reader-remote-image-cache'
 const REMOTE_IMAGE_CACHE_MANIFEST_NAME: string = 'manifest.v1.json'
 const READER_CACHE_WRITE_SETTLE_MS: number = 400
+const MANIFEST_WRITE_CHARS: number = 32 * 1024
 const EVICT_UNLINK_BATCH: number = 8
 
 export interface RemoteImageCacheManifestEntry {
@@ -53,6 +54,25 @@ export interface RemoteImageCacheManifestEntry {
   avif?: boolean
 }
 
+@Sendable
+class RemoteImageCacheEntry {
+  readonly key: string
+  readonly url: string
+  readonly path: string
+  readonly size: number
+  lastAccessAt: number
+  readonly avif: boolean | undefined
+
+  constructor(key: string, url: string, path: string, size: number, lastAccessAt: number, avif: boolean | undefined) {
+    this.key = key
+    this.url = url
+    this.path = path
+    this.size = size
+    this.lastAccessAt = lastAccessAt
+    this.avif = avif
+  }
+}
+
 export interface RemoteImageCacheStats {
   totalBytes: number
   entryCount: number
@@ -61,6 +81,32 @@ export interface RemoteImageCacheStats {
 interface RemoteImageCacheManifestDocument {
   schemaVersion: number
   entries: RemoteImageCacheManifestEntry[]
+}
+
+/** @throws 短写或 I/O 错误时停止提交，保留磁盘上原有的索引。 */
+@Concurrent
+function writeRemoteImageManifest(fd: number, entries: collections.Map<string, RemoteImageCacheEntry>,
+  schemaVersion: number, writeChars: number): void {
+  const write = (part: string): void => {
+    if (fs.writeSync(fd, part, { encoding: 'utf-8' }) !== buffer.byteLength(part, 'utf-8')) {
+      throw new Error('Incomplete image cache access write')
+    }
+  }
+  let pending = `{"schemaVersion":${schemaVersion},"entries":[`
+  let first = true
+  for (const entry of entries.values()) {
+    const row: RemoteImageCacheManifestEntry = {
+      key: entry.key, url: entry.url, path: entry.path, size: entry.size, lastAccessAt: entry.lastAccessAt, avif: entry.avif,
+    }
+    const encoded = (first ? '' : ',') + JSON.stringify(row)
+    if (pending.length > 0 && pending.length + encoded.length > writeChars) {
+      write(pending)
+      pending = ''
+    }
+    pending += encoded
+    first = false
+  }
+  write(pending + ']}')
 }
 
 export interface ReaderCachedPageFiles {
@@ -255,7 +301,8 @@ export class RemoteImageCacheStore {
   private readonly manifestPath: string
   private readonly trackAvif: boolean
   private readonly coalesceAccessWrites: boolean
-  private entries: Map<string, RemoteImageCacheManifestEntry> = new Map<string, RemoteImageCacheManifestEntry>()
+  private readonly entries: collections.Map<string, RemoteImageCacheEntry> =
+    new collections.Map<string, RemoteImageCacheEntry>()
   private totalBytes: number = 0
   private accessWriteTimer: number = -1
   private accessDirty: boolean = false
@@ -278,7 +325,8 @@ export class RemoteImageCacheStore {
 
   private setEntry(entry: RemoteImageCacheManifestEntry): void {
     this.totalBytes += entry.size - (this.entries.get(entry.key)?.size ?? 0)
-    this.entries.set(entry.key, entry)
+    this.entries.set(entry.key,
+      new RemoteImageCacheEntry(entry.key, entry.url, entry.path, entry.size, entry.lastAccessAt, entry.avif))
   }
 
   private removeEntry(key: string): void {
@@ -349,18 +397,17 @@ export class RemoteImageCacheStore {
     const leaf = normalized.slice(prefix.length)
     if (leaf.length === 0 || leaf.includes('/') || leaf === '.' || leaf === '..' ||
       leaf === REMOTE_IMAGE_CACHE_MANIFEST_NAME) return false
-    let dirty = false
-    this.entries.forEach((entry: RemoteImageCacheManifestEntry, key: string): void => {
-      if (entry.path !== normalized) return
-      this.removeEntry(key)
-      dirty = true
+    const matchingKeys: string[] = []
+    this.entries.forEach((entry: RemoteImageCacheEntry, key: string): void => {
+      if (entry.path === normalized) matchingKeys.push(key)
     })
+    matchingKeys.forEach((key: string): void => this.removeEntry(key))
     try {
       if (await fs.access(normalized)) await fs.unlink(normalized)
     } catch (_error) {
       if (await fs.access(normalized)) return false
     }
-    if (dirty) await this.persist()
+    if (matchingKeys.length > 0) await this.persist()
     return true
   }
 
@@ -376,7 +423,7 @@ export class RemoteImageCacheStore {
     return this.finishLookup(key, entry, entry !== undefined && await fs.access(entry.path))
   }
 
-  private async finishLookup(key: string, entry: RemoteImageCacheManifestEntry | undefined,
+  private async finishLookup(key: string, entry: RemoteImageCacheEntry | undefined,
     exists: boolean): Promise<string | undefined> {
     if (entry === undefined) {
       console.info(`[ReaderCache] step=miss key=${key}`)
@@ -574,13 +621,15 @@ export class RemoteImageCacheStore {
     // A cache insert below quota doesn't need to touch any existing file.
     // Under pressure, reconcile once with the directory (including OS eviction).
     const files = new Set<string>(await fs.listFile(this.rootDir, { recursion: false, listNum: 0 }))
-    const rows: RemoteImageCacheManifestEntry[] = []
-    let dirty = false
+    const rows: RemoteImageCacheEntry[] = []
+    const staleKeys: string[] = []
     for (const entry of this.entries.values()) {
       if (files.has(entry.path.slice(this.rootDir.length + 1))) rows.push(entry)
-      else { this.removeEntry(entry.key); dirty = true }
+      else staleKeys.push(entry.key)
     }
-    rows.sort((left: RemoteImageCacheManifestEntry, right: RemoteImageCacheManifestEntry) => {
+    staleKeys.forEach((key: string): void => this.removeEntry(key))
+    let dirty = staleKeys.length > 0
+    rows.sort((left: RemoteImageCacheEntry, right: RemoteImageCacheEntry) => {
       return left.lastAccessAt - right.lastAccessAt
     })
     let removedSinceYield = 0
@@ -614,7 +663,7 @@ export class RemoteImageCacheStore {
     let totalBytes = 0
     let entryCount = 0
     const staleKeys: string[] = []
-    this.entries.forEach((entry: RemoteImageCacheManifestEntry) => {
+    this.entries.forEach((entry: RemoteImageCacheEntry) => {
       if (fs.accessSync(entry.path)) {
         totalBytes += entry.size
         entryCount += 1
@@ -642,7 +691,7 @@ export class RemoteImageCacheStore {
     this.cancelAccessWrite()
     this.accessDirty = false
     const paths: string[] = []
-    this.entries.forEach((entry: RemoteImageCacheManifestEntry) => {
+    this.entries.forEach((entry: RemoteImageCacheEntry) => {
       if (!paths.includes(entry.path)) {
         paths.push(entry.path)
       }
@@ -680,10 +729,12 @@ export class RemoteImageCacheStore {
         clearFailed = true
       }
     }
-    this.entries.forEach((entry: RemoteImageCacheManifestEntry, key: string) => {
-      if (!fs.accessSync(entry.path)) this.removeEntry(key)
-    })
     if (clearFailed) {
+      const staleKeys: string[] = []
+      this.entries.forEach((entry: RemoteImageCacheEntry, key: string): void => {
+        if (!fs.accessSync(entry.path)) staleKeys.push(key)
+      })
+      staleKeys.forEach((key: string): void => this.removeEntry(key))
       await this.persist()
       throw new Error('remote_image_cache_clear_failed')
     }
@@ -752,31 +803,24 @@ export class RemoteImageCacheStore {
       void this.enqueue(async (): Promise<void> => {
         if (!this.accessDirty || this.accessWriteTimer >= 0 || this.manifestWritePaused) return
         await this.persist()
-      }).catch((): void => {
+      }).catch((error: Error): void => {
         // A metadata failure must not fail a hit or a publication. Retry on
         // the next access, publication or structural write.
+        console.error(`[ReaderCache] step=manifest_checkpoint_failed error=${String(error)}`)
       })
     }, READER_CACHE_WRITE_SETTLE_MS)
-  }
-
-  private manifestPayload(): string {
-    const document: RemoteImageCacheManifestDocument = {
-      schemaVersion: REMOTE_IMAGE_CACHE_SCHEMA_VERSION,
-      entries: Array.from(this.entries.values()),
-    }
-    return JSON.stringify(document)
   }
 
   private async persist(): Promise<void> {
     this.cancelAccessWrite()
     const temporary = this.manifestPath + '.tmp'
-    const payload = this.manifestPayload()
     try {
       const file = await fs.open(temporary, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
       try {
-        if (await fs.write(file.fd, payload, { encoding: 'utf-8' }) !== buffer.byteLength(payload, 'utf-8')) {
-          throw new Error('Incomplete image cache access write')
-        }
+        // The serialized cache queue holds mutations until the worker finishes.
+        // Share the existing rows by reference to avoid cloning the index on the UI thread.
+        await taskpool.execute(writeRemoteImageManifest, file.fd, this.entries,
+          REMOTE_IMAGE_CACHE_SCHEMA_VERSION, MANIFEST_WRITE_CHARS)
       } finally {
         await fs.close(file)
       }
