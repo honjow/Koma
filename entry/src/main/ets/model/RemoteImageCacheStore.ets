@@ -1,5 +1,6 @@
 import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
 import { buffer, collections, taskpool } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { isAvifFileType } from './ImageFileContent'
 import { RemoteImageCacheEntry } from './RemoteImageCacheEntry'
 
@@ -257,9 +258,10 @@ function extensionForUrl(url: string): string {
 /** @throws 缓存路径检查失败时向初始化调用方传播。 */
 @Concurrent
 function restoreRemoteImageManifest(rootDir: string, manifestPath: string, schemaVersion: number,
-  entries: collections.Map<string, RemoteImageCacheEntry>): number {
+  entries: collections.Map<string, RemoteImageCacheEntry>, traceReaderManifest: boolean = false): number {
   if (!fs.accessSync(manifestPath)) return 0
   let totalBytes = 0
+  if (traceReaderManifest) hiTraceMeter.startTrace('KomaReaderCacheManifestRestore', 0)
   try {
     const prefix = rootDir + '/'
     const document = JSON.parse(fs.readTextSync(manifestPath, { encoding: 'utf-8' })) as RemoteImageCacheManifestDocument
@@ -277,6 +279,8 @@ function restoreRemoteImageManifest(rootDir: string, manifestPath: string, schem
   } catch (_error) {
     entries.clear()
     return 0
+  } finally {
+    if (traceReaderManifest) hiTraceMeter.finishTrace('KomaReaderCacheManifestRestore', 0)
   }
   return totalBytes
 }
@@ -309,7 +313,8 @@ export class RemoteImageCacheStore {
   private accessDirty: boolean = false
   private manifestWritePaused: boolean = false
 
-  private operationTail: Promise<void> = Promise.resolve()
+  private readonly manifestReady: Promise<void>
+  private operationTail: Promise<void>
   private imageRequests: Map<string, RemoteImageFileRequest> = new Map<string, RemoteImageFileRequest>()
   private reloadRequests: Map<string, RemoteImageFileRequest> = new Map<string, RemoteImageFileRequest>()
   private evictionPaused: boolean = false
@@ -345,11 +350,18 @@ export class RemoteImageCacheStore {
     if (restoreInBackground) {
       // Every cache hit, write and clear already serializes behind operationTail.
       // Share the restored index with the worker without cloning it back on UI.
-      this.operationTail = this.restoreOnWorker()
+      this.manifestReady = this.restoreOnWorker()
     } else {
       this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
         REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries)
+      this.manifestReady = Promise.resolve()
     }
+    this.operationTail = this.manifestReady
+  }
+
+  /** Startup policy can inspect the restored quota before scheduling maintenance. */
+  waitForManifest(): Promise<void> {
+    return this.manifestReady
   }
 
   /** Only the cache can identify the format of bytes it published at this path. */
@@ -767,13 +779,13 @@ export class RemoteImageCacheStore {
   private async restoreOnWorker(): Promise<void> {
     try {
       this.totalBytes = await taskpool.execute(restoreRemoteImageManifest,
-        this.rootDir, this.manifestPath, REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries) as number
+        this.rootDir, this.manifestPath, REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries, this.trackAvif) as number
     } catch (_error) {
       this.entries.clear()
       // Keep existing cached covers usable if TaskPool cannot run the restore.
       console.error('[ReaderCache] step=manifest_restore_worker_failed')
       this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
-        REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries)
+        REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries, this.trackAvif)
     }
   }
 

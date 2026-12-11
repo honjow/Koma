@@ -188,7 +188,7 @@ let readerImageCacheStore: RemoteImageCacheStore | null = null
 let readerImageCacheMaxBytes: number = DEFAULT_READER_REMOTE_IMAGE_CACHE_PREFERENCES.maxBytes
 let readerImageCacheAutoCleanEnabled: boolean = DEFAULT_READER_REMOTE_IMAGE_CACHE_PREFERENCES.autoCleanEnabled
 
-/** Restore before Index/cover/Reader consumers; this cache never owns downloads. */
+/** Restore cache policy before consumers. Cache operations wait for the worker index as needed. */
 export async function restoreReaderRemoteImageCache(context: common.UIAbilityContext): Promise<void> {
   let saved: ReaderRemoteImageCachePreferences = {
     maxBytes: DEFAULT_READER_REMOTE_IMAGE_CACHE_PREFERENCES.maxBytes,
@@ -202,7 +202,7 @@ export async function restoreReaderRemoteImageCache(context: common.UIAbilityCon
   }
   try {
     configureReaderRemoteImageCache(context.cacheDir, saved.maxBytes, saved.autoCleanEnabled)
-    console.info(`[ReaderCache] step=startup_ready maxBytes=${saved.maxBytes} autoClean=${saved.autoCleanEnabled}`)
+    console.info(`[ReaderCache] step=startup_policy_ready maxBytes=${saved.maxBytes} autoClean=${saved.autoCleanEnabled}`)
   } catch (_error) {
     DiagnosticLogger.warn('reader_page_source_adapter', 'cache_unavailable', '[ReaderCache] step=cache_unavailable')
   }
@@ -223,7 +223,18 @@ export function configureReaderRemoteImageCache(
     return
   }
   if (readerImageCacheStore === null) {
-    readerImageCacheStore = new RemoteImageCacheStore(cacheDir)
+    // Source-backed shelf covers share this cache with the reader. Start the
+    // restore here so a large page index cannot take over the UI thread at launch.
+    const cache = new RemoteImageCacheStore(cacheDir, undefined, false, true)
+    readerImageCacheStore = cache
+    void cache.waitForManifest().then((): void => {
+      // Preferences can change while the worker is running. Only the current
+      // policy may schedule cleanup once the restored byte count is available.
+      if (readerImageCacheAutoCleanEnabled) cache.maintainIfOver(readerImageCacheMaxBytes)
+    }, (): void => {
+      DiagnosticLogger.warn('reader_page_source_adapter', 'cache_unavailable', '[ReaderCache] step=cache_unavailable')
+    })
+    return
   }
   if (readerImageCacheAutoCleanEnabled) {
     readerImageCacheStore.maintainIfOver(readerImageCacheMaxBytes)

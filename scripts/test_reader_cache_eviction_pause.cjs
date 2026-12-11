@@ -36,6 +36,7 @@ function loadCache(directory, options = {}) {
   const exports = {}
   const imports = {
     '@kit.CoreFileKit': { fileIo: io },
+    '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
     '@kit.ArkTS': { buffer: Buffer, collections: { Map }, taskpool: { Task,
       execute: async (work, ...args) => {
         if (options.workerGate) await options.workerGate
@@ -61,6 +62,34 @@ function loadCache(directory, options = {}) {
   return new exports.RemoteImageCacheStore(directory, options.directoryName, options.coalesceAccessWrites,
     options.restoreInBackground)
 }
+
+test('startup can apply the saved quota after the reader manifest is ready', { timeout: 3000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-restore-quota-'))
+  try {
+    const root = path.join(directory, 'reader-remote-image-cache')
+    fs.mkdirSync(root)
+    const older = path.join(root, 'older.jpg')
+    const newer = path.join(root, 'newer.jpg')
+    fs.writeFileSync(older, Buffer.alloc(4))
+    fs.writeFileSync(newer, Buffer.alloc(4))
+    fs.writeFileSync(path.join(root, 'manifest.v1.json'), JSON.stringify({ schemaVersion: 1, entries: [
+      { key: 'older', url: 'https://cache.invalid/a.jpg', path: older, size: 4, lastAccessAt: 1 },
+      { key: 'newer', url: 'https://cache.invalid/b.jpg', path: newer, size: 4, lastAccessAt: 2 },
+    ] }))
+    let releaseWorker
+    const workerGate = new Promise(resolve => { releaseWorker = resolve })
+    const cache = loadCache(directory, { restoreInBackground: true, workerGate })
+    const applyPolicy = cache.waitForManifest().then(() => cache.maintainIfOver(4))
+    assert.equal(fs.existsSync(older), true)
+    releaseWorker()
+    await applyPolicy
+    await cache.stats()
+    assert.equal(fs.existsSync(older), false)
+    assert.equal(fs.existsSync(newer), true)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('a lookup and clear issued during cover index restore run in order', { timeout: 3000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-cover-restore-'))
