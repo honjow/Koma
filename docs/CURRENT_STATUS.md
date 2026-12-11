@@ -16270,7 +16270,7 @@
       "owner": "本会话整合、真机证据复核与本地交付；Terra 子代理分语言调查及 197 验证",
       "reportedAt": "2026-11-23T10:44:10+08:00",
       "reportedAtSource": "用户本会话要求列表利用封面右侧空间展示书源自定标签、最新章节等有效信息，标题适度缩小；精确消息时间未提供。",
-      "updatedAt": "2026-12-11T10:57:43+08:00",
+      "updatedAt": "2026-12-11T11:16:13+08:00",
       "relatedItems": [
         "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT"
       ],
@@ -17279,6 +17279,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "baozimh-0.1.43-published-20261211",
+      "at": "2026-12-11T11:16:13+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "delivery",
+      "title": "包子漫画 0.1.43 已发布到正式订阅",
+      "detail": "独立书源仓 3503bb0e 推送 master，Actions 48702688106 构建、增量发布成功。正式索引 418 个源，仅包子由 0.1.42 升到 0.1.43，其他安装包校验值一致。已读回正式包、图标及更新日志并核对 SHA-256。CI 的 WASM 与 237 候选字节有差异，正式包复查新旧宿主栏目与筛选数据等同候选，并实际请求热门名次、最新章节及日本与热血组合筛选。237 实机范围见前条。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/48702688106",
+        ".hvigor/outputs/source-release-baozi-20261211/verification.json"
+      ]
+    },
     {
       "id": "koma-library-rail-cold-layout-197-20261211",
       "at": "2026-12-11T11:02:12.355487+08:00",
