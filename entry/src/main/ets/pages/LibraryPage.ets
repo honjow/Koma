@@ -305,6 +305,10 @@ class LibraryGridCoverAdmission {
   @Trace ready: boolean = false
 }
 
+class LibraryGridCoverAdmissions {
+  readonly byIndex = new Map<number, LibraryGridCoverAdmission>()
+}
+
 @ObservedV2
 class LibraryCategoryPane {
   id: LibraryCategoryFilter
@@ -312,7 +316,7 @@ class LibraryCategoryPane {
   @Trace projection?: LibraryShelfProjection = undefined
   @Trace waiting: boolean = false
   cardLimit: number = 0
-  private readonly coverAdmissions = new Map<number, LibraryGridCoverAdmission>()
+  @Trace private coverAdmissions = new LibraryGridCoverAdmissions()
   @Trace factsRevision: number = 0
   @Trace offset: number = 0
   attached: boolean = false
@@ -326,23 +330,30 @@ class LibraryCategoryPane {
   constructor(id: LibraryCategoryFilter) { this.id = id }
 
   canRenderCover(index: number): boolean {
-    let admission = this.coverAdmissions.get(index)
+    const byIndex = this.coverAdmissions.byIndex
+    let admission = byIndex.get(index)
     if (admission !== undefined) return admission.ready
     if (this.cardLimit < 0 || index < this.cardLimit) return true
-    // A placeholder only observes its own admission. Advancing a neighboring
+    // Within this batch a placeholder observes its own slot. Advancing a neighboring
     // page's limit must not invalidate every mounted lazy item in that page.
     admission = new LibraryGridCoverAdmission()
-    this.coverAdmissions.set(index, admission)
+    byIndex.set(index, admission)
     return admission.ready
   }
 
   setCoverLimit(limit: number): void {
     this.cardLimit = limit
-    this.coverAdmissions.forEach((admission: LibraryGridCoverAdmission, index: number): void => {
+    const byIndex = this.coverAdmissions.byIndex
+    if (limit === 0) {
+      // A detached List can still have reusable Repeat items. Replace the
+      // observed owner so those placeholders reconnect to the current slots.
+      if (byIndex.size > 0) this.coverAdmissions = new LibraryGridCoverAdmissions()
+      return
+    }
+    byIndex.forEach((admission: LibraryGridCoverAdmission, index: number): void => {
       const ready = limit < 0 || index < limit
       if (admission.ready !== ready) admission.ready = ready
     })
-    if (limit === 0) this.coverAdmissions.clear()
   }
 }
 
