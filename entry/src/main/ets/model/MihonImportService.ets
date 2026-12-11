@@ -283,7 +283,7 @@ export class MihonImportService {
     const sourceRevision = sourceState.revision
     const sourceCurrent = (): boolean => sourceState.revision === sourceRevision
     let prepared: MihonImportWorkSnapshot | undefined
-    await this.library.prepareMihonImportWorks(async (): Promise<MihonImportWork[]> => {
+    const hasWorks = await this.library.prepareMihonImportWorks(async (): Promise<MihonImportWork[] | undefined> => {
       // The cold direct match uses only the registry fields that affect matches.
       // Prepare its paths with the snapshot, before returning to the UI thread.
       const direct: MihonDirectMatchInput | undefined = directOnly ? {
@@ -292,12 +292,15 @@ export class MihonImportService {
       prepared = await taskpool.execute(readMihonImportWorksTask, this.context, direct) as MihonImportWorkSnapshot
       return prepared.works
     })
+    if (!hasWorks) return sourceCurrent() ? false : this.matchUnresolved(sourceIds, directOnly)
     const works = this.library.listMihonImportWorks()
     if (!works.some((record: MihonImportWork): boolean => !record.targetComicId)) return false
     if (directOnly) {
       const snapshot = prepared
-      if (sourceCurrent() && snapshot?.matches !== undefined && snapshot.works.length === works.length &&
-        works.every((record: MihonImportWork, index: number): boolean => record === snapshot.works[index])) {
+      const snapshotWorks = snapshot?.works
+      if (sourceCurrent() && snapshot?.matches !== undefined && snapshotWorks !== undefined &&
+        snapshotWorks.length === works.length &&
+        works.every((record: MihonImportWork, index: number): boolean => record === snapshotWorks[index])) {
         if (snapshot.matches.length === 0) return false
         await this.commit(undefined, undefined, snapshot.matches, sourceCurrent)
         return sourceCurrent()

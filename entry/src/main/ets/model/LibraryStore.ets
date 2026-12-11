@@ -96,7 +96,7 @@ export interface ResumeChapterPages {
 
 export interface LibraryStore {
   listMihonImportWorks(): MihonImportWork[]
-  prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[]>): Promise<void>
+  prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[] | undefined>): Promise<boolean>
   getMihonImportWork(id: string): MihonImportWork | undefined
   readMihonImport(id: string): MihonImportRecord | undefined
   listMihonImports(): MihonImportRecord[]
@@ -204,20 +204,27 @@ export class InMemoryLibraryStore implements LibraryStore {
     return restored === undefined ? this.mihonImports.slice() : this.restoredImportWorks(restored).slice()
   }
 
-  async prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[]>): Promise<void> {
+  async prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[] | undefined>): Promise<boolean> {
     let restored = this.restoredMihonImports
     while (restored !== undefined && restored.works === undefined) {
       const snapshot = restored
       // Background matching must not hydrate the whole work index in a frame
       // callback. A foreground read or import may have populated it meanwhile.
-      if (snapshot.loadingWorks === undefined) {
-        snapshot.loadingWorks = readAsync().then((works: MihonImportWork[]): void => {
-          if (this.restoredMihonImports === snapshot && snapshot.works === undefined) snapshot.works = works
+      const ownsRead = snapshot.loadingWorks === undefined
+      if (ownsRead) {
+        snapshot.loadingWorks = readAsync().then((works: MihonImportWork[] | undefined): void => {
+          if (works !== undefined && this.restoredMihonImports === snapshot && snapshot.works === undefined) {
+            snapshot.works = works
+          }
         }).finally((): void => { snapshot.loadingWorks = undefined })
       }
       await snapshot.loadingWorks
       restored = this.restoredMihonImports
+      // A no-change direct match may omit the index. Only its own caller
+      // can use that result. Other waiters must still get their required data.
+      if (ownsRead && restored === snapshot && restored.works === undefined) return false
     }
+    return true
   }
 
   getMihonImportWork(id: string): MihonImportWork | undefined {

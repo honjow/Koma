@@ -96,76 +96,96 @@ function readPluginFields(store: relationalStore.RdbStore, installations: Map<st
 
 /** @throws 规则替换失败时向调用方的事务传播，以便回滚。 */
 export function replaceImageRuleStoreRows(store: relationalStore.RdbStore, rows: ImageRuleDatabaseRow[] | undefined): void {
+  writeImageRuleRows((sql: string, args?: relationalStore.ValueType[]): void => { store.executeSync(sql, args) }, rows)
+}
+
+interface ImageRuleWriteStatement {
+  sql: string
+  args?: relationalStore.ValueType[]
+}
+
+type WriteImageRuleSql = (sql: string, args?: relationalStore.ValueType[]) => void
+
+/** @throws 规则写入或校验失败时向调用方的事务传播。 */
+export async function replaceImageRuleRowsInTransaction(transaction: relationalStore.Transaction,
+  rows: ImageRuleDatabaseRow[] | undefined): Promise<void> {
+  const statements: ImageRuleWriteStatement[] = []
+  writeImageRuleRows((sql: string, args?: relationalStore.ValueType[]): void => { statements.push({ sql, args }) }, rows)
+  for (const statement of statements) await transaction.execute(statement.sql, statement.args)
+}
+
+/** @throws 无效规则数据向替换调用方传播。 */
+function writeImageRuleRows(write: WriteImageRuleSql, rows: ImageRuleDatabaseRow[] | undefined): void {
   for (const table of ['image_rule_plugin_field_items', 'image_rule_plugin_fields', 'image_rule_plugin_groups',
     'image_rule_installation_items', 'image_rule_manifest_hashes', 'image_rule_subscriptions', 'image_rule_installations']) {
-    store.executeSync('DELETE FROM ' + table)
+    write('DELETE FROM ' + table)
   }
   if (rows === undefined) {
-    store.executeSync('DELETE FROM image_rule_state')
+    write('DELETE FROM image_rule_state')
     return
   }
   for (const row of rows) {
     if (!/^[0-9a-f]{64}$/.test(row.asset)) throw new Error('invalid_image_rule_asset')
-    if (row.subscription !== undefined) insertSubscription(store, row, row.subscription)
-    else if (row.installation !== undefined) insertInstallation(store, row, row.installation)
+    if (row.subscription !== undefined) insertSubscription(write, row, row.subscription)
+    else if (row.installation !== undefined) insertInstallation(write, row, row.installation)
     else throw new Error('invalid_image_rule_row')
   }
-  store.executeSync('INSERT OR IGNORE INTO image_rule_state (id) VALUES (1)')
+  write('INSERT OR IGNORE INTO image_rule_state (id) VALUES (1)')
 }
 
 /** @throws 写入订阅失败时向规则替换事务传播。 */
-function insertSubscription(store: relationalStore.RdbStore, row: ImageRuleDatabaseRow, subscription: ImageRuleSubscription): void {
+function insertSubscription(write: WriteImageRuleSql, row: ImageRuleDatabaseRow, subscription: ImageRuleSubscription): void {
   const hashes = subscription.manifestHashes
-  store.executeSync('INSERT INTO image_rule_subscriptions (url, list_order, asset_digest, name, custom_name, description, ' +
+  write('INSERT INTO image_rule_subscriptions (url, list_order, asset_digest, name, custom_name, description, ' +
     'website, updated_at, revision, last_error, disabled, last_download_at, has_manifest_hashes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [subscription.url, row.order, row.asset, subscription.name, subscription.customName ?? null, subscription.description ?? null,
       subscription.website ?? null, subscription.updatedAt, subscription.revision, subscription.lastError ?? null,
       booleanValue(subscription.disabled), subscription.lastDownloadAt ?? null, hashes === undefined ? 0 : 1])
   if (hashes !== undefined) {
     Object.keys(hashes).forEach((id: string, order: number): void => {
-      store.executeSync('INSERT INTO image_rule_manifest_hashes (url, manifest_id, manifest_order, manifest_hash) VALUES (?, ?, ?, ?)',
+      write('INSERT INTO image_rule_manifest_hashes (url, manifest_id, manifest_order, manifest_hash) VALUES (?, ?, ?, ?)',
         [subscription.url, id, order, hashes[id]])
     })
   }
 }
 
 /** @throws 写入安装配置失败时向规则替换事务传播。 */
-function insertInstallation(store: relationalStore.RdbStore, row: ImageRuleDatabaseRow, installation: ImagePluginCollection): void {
-  store.executeSync('INSERT INTO image_rule_installations (origin, list_order, asset_digest, name, has_conflicts) VALUES (?, ?, ?, ?, ?)',
+function insertInstallation(write: WriteImageRuleSql, row: ImageRuleDatabaseRow, installation: ImagePluginCollection): void {
+  write('INSERT INTO image_rule_installations (origin, list_order, asset_digest, name, has_conflicts) VALUES (?, ?, ?, ?, ?)',
     [installation.origin, row.order, row.asset, installation.name, installation.conflicts === undefined ? 0 : 1])
-  insertRuleIds(store, installation.origin, 'disabled', installation.disabledRules)
-  insertRuleIds(store, installation.origin, 'conflict', installation.conflicts ?? [])
+  insertRuleIds(write, installation.origin, 'disabled', installation.disabledRules)
+  insertRuleIds(write, installation.origin, 'conflict', installation.conflicts ?? [])
   const settings = installation.pluginSettings
   Object.keys(settings).forEach((plugin: string, order: number): void => {
-    store.executeSync('INSERT INTO image_rule_plugin_groups (origin, plugin_id, plugin_order) VALUES (?, ?, ?)',
+    write('INSERT INTO image_rule_plugin_groups (origin, plugin_id, plugin_order) VALUES (?, ?, ?)',
       [installation.origin, plugin, order])
     const fields = settings[plugin]
     Object.keys(fields).forEach((field: string, index: number): void => {
-      insertPluginSetting(store, installation.origin, plugin, field, index, fields[field])
+      insertPluginSetting(write, installation.origin, plugin, field, index, fields[field])
     })
   })
 }
 
 /** @throws 写入规则标识失败时向规则替换事务传播。 */
-function insertRuleIds(store: relationalStore.RdbStore, origin: string, kind: string, ids: string[]): void {
+function insertRuleIds(write: WriteImageRuleSql, origin: string, kind: string, ids: string[]): void {
   ids.forEach((id: string, order: number): void => {
-    store.executeSync('INSERT INTO image_rule_installation_items (origin, item_kind, item_order, rule_id) VALUES (?, ?, ?, ?)',
+    write('INSERT INTO image_rule_installation_items (origin, item_kind, item_order, rule_id) VALUES (?, ?, ?, ?)',
       [origin, kind, order, id])
   })
 }
 
 /** @throws 写入插件配置失败时向规则替换事务传播。 */
-function insertPluginSetting(store: relationalStore.RdbStore, origin: string, plugin: string, field: string, order: number,
+function insertPluginSetting(write: WriteImageRuleSql, origin: string, plugin: string, field: string, order: number,
   value: SettingsFieldValue): void {
   const kind = Array.isArray(value) ? 'list' : typeof value
   if (!['string', 'number', 'boolean', 'list'].includes(kind)) throw new Error('unexpected_image_plugin_setting_type')
-  store.executeSync('INSERT INTO image_rule_plugin_fields (origin, plugin_id, field_id, field_order, value_kind, ' +
+  write('INSERT INTO image_rule_plugin_fields (origin, plugin_id, field_id, field_order, value_kind, ' +
     'value_text, value_number, value_boolean) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [origin, plugin, field, order, kind, typeof value === 'string' ? value : null,
       typeof value === 'number' ? value : null, typeof value === 'boolean' ? booleanValue(value) : null])
   if (Array.isArray(value)) {
     (value as string[]).forEach((item: string, index: number): void => {
-      store.executeSync('INSERT INTO image_rule_plugin_field_items (origin, plugin_id, field_id, item_order, item_text) ' +
+      write('INSERT INTO image_rule_plugin_field_items (origin, plugin_id, field_id, item_order, item_text) ' +
         'VALUES (?, ?, ?, ?, ?)', [origin, plugin, field, index, item])
     })
   }

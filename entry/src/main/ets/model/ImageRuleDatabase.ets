@@ -6,7 +6,7 @@ import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } fro
 import { UserKeyedRecords, writeUserRecords } from './UserKeyedRecords'
 import { pruneImageRuleAssets, readImageRuleRows, stageImageRuleRows } from './ImageRuleAssetWorker'
 import type { ImageRuleDatabaseRow } from './ImageRuleAssetFiles'
-import { readImageRuleStoreRows, replaceImageRuleStoreRows } from './ImageRuleRows'
+import { readImageRuleStoreRows, replaceImageRuleRowsInTransaction, replaceImageRuleStoreRows } from './ImageRuleRows'
 
 export const IMAGE_RULE_LEGACY_PATH = 'image-rules.v1.json'
 const OLD_MIGRATION = 'image-rule-configuration'
@@ -91,13 +91,30 @@ export async function writeImageRuleDatabaseSnapshot(filesDir: string, payload: 
     rows = JSON.parse(raw) as ImageRuleDatabaseRow[]
   }
   const store = databaseFor(filesDir)
-  writeUserRecords(store, (): void => {
-    if (migrate && hasUserDataMigration(store, MIGRATION)) return
-    replaceImageRuleStoreRows(store, rows)
-    if (migrate) markUserDataMigration(store, MIGRATION)
-  })
+  let committedRows = rows
+  if (migrate) {
+    writeUserRecords(store, (): void => {
+      if (hasUserDataMigration(store, MIGRATION)) {
+        committedRows = readImageRuleStoreRows(store)
+        return
+      }
+      replaceImageRuleStoreRows(store, rows)
+      markUserDataMigration(store, MIGRATION)
+    })
+  } else {
+    // Startup and manual checks share this path. SQLite must finish committing
+    // before publication, while its writes and checkpoint wait stay off UI.
+    const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
+    try {
+      await replaceImageRuleRowsInTransaction(transaction, rows)
+      await transaction.commit()
+    } catch (error) {
+      await transaction.rollback()
+      throw error as Error
+    }
+  }
   // A prepared rollback can still reference the previous committed assets.
   if (BackupRestoreActivity.isRestoring()) return
-  const retained = readImageRuleStoreRows(store)?.map((row: ImageRuleDatabaseRow): string => row.asset) ?? []
+  const retained = committedRows?.map((row: ImageRuleDatabaseRow): string => row.asset) ?? []
   await taskpool.execute(pruneImageRuleAssets, directory, retained).catch((_error: Error): void => {})
 }

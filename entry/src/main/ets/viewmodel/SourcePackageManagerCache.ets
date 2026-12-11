@@ -311,7 +311,6 @@ export class SourcePackageManagerCache {
       this.packageUpdateStatuses = Object.keys(cachedUpdates).map((id: string): SourcePackageUpdateStatus => cachedUpdates[id])
       this.revision += 1
       this.showIndexEntries(url, sorted ?? entries, revision, sorted !== undefined)
-      await this.warmCatalogIcons(context, revision, false)
     } catch (_error) {
       this.indexStatusText = tf('source_pkg_index_load_failed', t('source_pkg_reason_unknown'))
     }
@@ -345,15 +344,16 @@ export class SourcePackageManagerCache {
   async reloadSavedCatalog(context: common.UIAbilityContext, warmOnline: boolean = false): Promise<void> {
     this.retireCheck()
     await this.hydrate(context)
-    if (warmOnline) void this.warmCatalogIcons(context, this.indexLoadRevision, true).catch((): void => {})
+    if (warmOnline) void this.warmCatalogIcons(context, this.indexLoadRevision).catch((): void => {})
   }
 
-  private async warmCatalogIcons(context: common.UIAbilityContext, revision: number, online: boolean): Promise<void> {
+  private async warmCatalogIcons(context: common.UIAbilityContext, revision: number,
+    candidates: SourceIndexEntry[] = this.indexEntries): Promise<void> {
     const service = new SourceIndexService(context)
     const entries = this.indexEntries
     const installed = new Set(this.packages.map((source: InstalledSourcePackage): string => source.id))
     const offers = new Map<string, SourceIndexEntry[]>()
-    for (const entry of entries) {
+    for (const entry of candidates) {
       if (installed.has(entry.id)) continue
       const url = entry.repositoryUrl ?? this.sourceIndexUrl
       const rows = offers.get(url)
@@ -367,14 +367,14 @@ export class SourcePackageManagerCache {
           if (revision !== this.indexLoadRevision || entries !== this.indexEntries) return
           const icon = this.indexIconStates[entry.id]
           if (icon !== undefined) icon.uri = entry.iconUri ?? ''
-        }, (): boolean => revision === this.indexLoadRevision && entries === this.indexEntries, online)
+        }, (): boolean => revision === this.indexLoadRevision && entries === this.indexEntries)
     }
   }
 
   revalidateInBackground(context: common.UIAbilityContext): void {
     if (this.automaticStarted) return
     this.automaticStarted = true
-    void this.check(context)
+    void this.check(context, undefined, false)
   }
 
   // An installation may finish after the manager route has disappeared. Merge
@@ -719,12 +719,12 @@ export class SourcePackageManagerCache {
     }
   }
 
-  check(context: common.UIAbilityContext, requestedUrl?: string): Promise<void> {
+  check(context: common.UIAbilityContext, requestedUrl?: string, warmAllIcons: boolean = true): Promise<void> {
     const generation = this.generation
-    const key = `${generation}\n${requestedUrl !== undefined}\n${requestedUrl ?? this.sourceIndexUrl}`
+    const key = `${generation}\n${requestedUrl !== undefined}\n${requestedUrl ?? this.sourceIndexUrl}\n${warmAllIcons}`
     if (this.pendingCheck !== undefined && this.pendingCheckKey === key) return this.pendingCheck
     const result = this.checkTail.then((): Promise<void> => generation === this.generation
-      ? this.refresh(context, requestedUrl) : Promise.resolve())
+      ? this.refresh(context, requestedUrl, warmAllIcons) : Promise.resolve())
     this.checkTail = result.catch((): void => {})
     this.pendingCheck = result
     this.pendingCheckKey = key
@@ -737,7 +737,7 @@ export class SourcePackageManagerCache {
     return result
   }
 
-  private async refresh(context: common.UIAbilityContext, requestedUrl?: string): Promise<void> {
+  private async refresh(context: common.UIAbilityContext, requestedUrl?: string, warmAllIcons: boolean = true): Promise<void> {
     const revision = ++this.indexLoadRevision
     const packages = this.packages
     // Collect into a detached draft. No partially fetched repository or status
@@ -785,7 +785,16 @@ export class SourcePackageManagerCache {
     this.checkSummaryText = draft.checkSummaryText
     this.indexStatusText = draft.indexStatusText
     if (changed) this.revision += 1
-    void this.warmCatalogIcons(context, revision, true).catch((): void => {})
+    // Startup checks publish metadata and update badges. Only catalog rows or
+    // their detail sheets request artwork; refreshing an already requested row
+    // still replaces an old version and retries a failed load.
+    const icons = warmAllIcons ? this.indexEntries : this.indexEntries.filter((entry: SourceIndexEntry): boolean => {
+      const state = this.indexIconStates[entry.id]
+      return state !== undefined && state.automaticRequestKey.length > 0 &&
+        (state.uri.length === 0 || state.automaticRequestKey !==
+          `${entry.repositoryUrl ?? this.sourceIndexUrl}\n${entry.version}\n${entry.icon}`)
+    })
+    if (icons.length > 0) void this.warmCatalogIcons(context, revision, icons).catch((): void => {})
   }
 
   private async collectCheck(context: common.UIAbilityContext, saveRequestedUrl: boolean,

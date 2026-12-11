@@ -709,7 +709,12 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   constructor(records = []) { this.records = records }
   listMihonImports() { return this.records.slice() }
   listMihonImportWorks() { return this.records.slice() }
-  async prepareMihonImportWorks(read) { this.records = await read() }
+  async prepareMihonImportWorks(read) {
+   const works = await read()
+   if (works === undefined) return false
+   this.records = works
+   return true
+  }
   getMihonImportWork(id) { return this.records.find(record => record.id === id) }
   replaceMihonImports(records) { this.records = records.slice() }
   listComicSummaries() { return [] }
@@ -730,7 +735,7 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   './LibraryRdbStorage': { LibraryRdbStorage: class {
    readMihonImportWorks() { snapshotReads++; return structuredClone(stored) }
   } },
-  '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+  '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {}, traceByValue() {} } },
  })[name] || {})
  const { MihonImportService } = evaluate('MihonImportService', name => ({
   './LibraryStore': { InMemoryLibraryStore: Store,
@@ -784,6 +789,10 @@ test('a failed Mihon import lookup remembers its source and history retries the 
  assert.equal(stored[0].matchedSourceId, source.sourceId)
  assert.equal(live.listMihonImports()[0].matchedSourceId, source.sourceId)
  assert.equal(stored[0].targetComicId, undefined)
+ const unchanged = await worker.readMihonImportWorksTask({ filesDir: '/mock' }, {
+  sources: [source], identities: new Map([[source.sourceId, entry.mihonImport]]),
+ })
+ assert.deepEqual(unchanged, { matches: [] }, 'a cold match with no changes must not return the work index to UI')
  await service.retryFromHistory(record.id, () => true)
  assert.equal(stored[0].matchedSourceId, source.sourceId)
  assert.equal(stored[0].targetComicId, undefined)

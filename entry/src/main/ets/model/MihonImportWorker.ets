@@ -46,7 +46,7 @@ export interface MihonDirectMatchInput {
 }
 
 export interface MihonImportWorkSnapshot {
-  works: MihonImportWork[]
+  works?: MihonImportWork[]
   matches?: MihonSourceMatch[]
 }
 
@@ -142,7 +142,10 @@ export async function readMihonImportWorksTask(context: common.UIAbilityContext,
       const changed = changedMihonSourceMatch(record, source.sourceId, direct.identities.get(source.sourceId))
       if (changed !== undefined) matches.push(changed)
     }
-    return { works, matches }
+    // With no direct changes, keep the lazily restored index on disk.
+    // Returning it would deserialize every import into the UI heap at startup.
+    hiTraceMeter.traceByValue('KomaMihonDirectMatches', matches.length)
+    return matches.length > 0 ? { works, matches } : { matches }
   } finally {
     hiTraceMeter.finishTrace('KomaMihonWorkSnapshot', 0)
     await database.close()
