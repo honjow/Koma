@@ -476,6 +476,9 @@ export struct LibraryModernHeader {
         this.TitleActions(false)
       }
       Stack({ alignContent: Alignment.TopStart }) {
+        // The native title slot supplies the docked Chip material surface.
+        // Rendering the same rail directly preserves its bounds but loses
+        // the glass and selected fill on device (work item #376).
         Navigation() {}
           .title({ builder: this.Chips, height: LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM }, {
             backgroundColor: Color.Transparent, systemMaterial: this.emptyMaterial,

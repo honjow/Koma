@@ -4098,8 +4098,13 @@ export struct LibraryPage {
       .index(this.modernPagerIndex)
       .indicator(false).loop(false)
       .duration(LIBRARY_CATEGORY_PAGE_DURATION)
+      // The neighboring projection is already prepared in warmModernNeighbors.
+      // Retain the native list cache without pre-rendering its cover viewport
+      // during the active page's first paint or vertical scroll. A chip jump still
+      // lays out the explicit destination before its existing dock animation.
       .cachedCount(this.modernDockPage === undefined ? 1 :
-        Math.max(1, Math.abs(this.modernPagerIndex - this.modernCategoryIndex(this.modernDockPage.id))), true)
+        Math.max(1, Math.abs(this.modernPagerIndex - this.modernCategoryIndex(this.modernDockPage.id))),
+      this.modernDockPage !== undefined)
       .disableSwipe(this.selectionMode || this.movingToPrivatePane)
       .onAppear(() => { this.modernPagerMounted = true; this.warmModernNeighbors() })
       .onDisAppear(() => {
