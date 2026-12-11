@@ -3426,9 +3426,10 @@ export struct LibraryPage {
     }
     .width('100%')
     .id(this.viewMode === 'cover_grid' ? this.detailCardId('grid', readComic().id, pane) : '')
-    // A moving modern grid also feeds the live title material. Cache each
-    // composed cover so scrolling can reuse its image, caption and badges.
-    .renderGroup(pane !== undefined)
+    // The cover-only grid fades the whole card during a detail transition.
+    // Keep its grouped opacity. The regular grid draws directly so returning
+    // to the shelf does not rebuild an offscreen cache for every visible card.
+    .renderGroup(pane !== undefined && this.viewMode === 'cover_grid')
     .opacity(this.viewMode === 'cover_grid' &&
       this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
   }
