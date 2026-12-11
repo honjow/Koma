@@ -7798,7 +7798,7 @@
       "kind": "done",
       "priority": "全源覆盖发现",
       "owner": "具名源修复，Root 验收",
-      "status": "0.1.16 已发布，103 已验证原站分类筛选、榜单及阅读",
+      "status": "0.1.17 已发布，103 已核对完整榜单封面",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
@@ -7809,7 +7809,7 @@
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
       ],
-      "updatedAt": "2026-12-11T19:15:55+08:00"
+      "updatedAt": "2026-12-11T19:44:09+08:00"
     },
     {
       "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
@@ -17294,6 +17294,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "ikmmh-0.1.17-rank-covers-release-20261211",
+      "at": "2026-12-11T19:44:09+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "delivery",
+      "title": "爱看漫榜单直接读取完整封面",
+      "detail": "五个桌面榜单各有 30 张封面，与移动榜单的书号、标题和顺序一一对应。榜单用一页 HTML 返回封面 URL，宿主直接加载封面图片，省掉旧逐本详情路径。桌面模板返回 404 时回退原移动榜单，原站明确地区限制继续返回。103 实测总点击榜从第 1 到第 30 名封面完整，总收藏榜首屏封面正常；总收藏榜取证只有一次 get_manga_list，没有 get_manga 或 get_image_request。b2c17b06 已发布，正式索引与 0.1.17 安装包校验和一致。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/21-total-views-shown/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/22-total-views-below-podium/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/25-favorites-shown/rank-log.txt",
+        "https://github.com/erosTeam/koma-sources/actions/runs/48773353834",
+        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-a"
+      ]
+    },
     {
       "id": "ikmmh-0.1.16-catalog-filter-release-20261211",
       "at": "2026-12-11T19:15:55+08:00",
