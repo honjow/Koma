@@ -7,14 +7,52 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
 const root = path.resolve(__dirname, '../entry/src/main/ets/deviceSync')
+let deferredRows
 function compile(file, ports = {}, globals = {}) {
+  if (file === 'DeviceSyncStorage' || file === 'DeviceSyncStateDelta') {
+    deferredRows ??= compile('DeviceSyncDeferredRows', { './DeviceSyncMetrics': metrics })
+    ports = { './DeviceSyncDeferredRows': deferredRows, './DeviceSyncMetrics': metrics, ...ports }
+  }
   if (file === 'DeviceSyncPlanner' || file === 'DeviceSyncStorage') {
     ports = { './DeviceSyncStateDelta': compile('DeviceSyncStateDelta'), ...ports }
   }
   if (file === 'DeviceSyncStorage') {
+    const { fileIo } = ports['@kit.CoreFileKit']
+    const handles = new Map()
+    const identities = new Map()
+    let serial = 0
+    const { checkpointOutline } = ports['libkoma_sync_checkpoint.so']?.default ?? {}
+    const readBytes = (fd, offset, size) => handles.get(fd).subarray(offset, offset + size)
     ports = { './DeviceSyncMetrics': metrics,
-      'libkoma_sync_checkpoint.so': { default: { archiveGroupRanges: () => undefined } },
-      '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports }
+      '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports,
+      'libkoma_sync_checkpoint.so': { default: {
+        checkpointOutline: fd => checkpointOutline?.(handles.get(fd).toString()),
+        readCheckpointRange: (fd, offset, size) => readBytes(fd, offset, size).toString(),
+      } },
+      '@kit.ArkTS': { ...ports['@kit.ArkTS'], util: { ...ports['@kit.ArkTS'].util,
+        TextDecoder: { create: (_encoding, options) => {
+          const decoder = new TextDecoder('utf-8', options)
+          return { decodeToString: data => decoder.decode(data) }
+        } } } },
+      '@kit.CoreFileKit': { fileIo: { ...fileIo, OpenMode: { READ_ONLY: 0 },
+        async open(name) {
+          const raw = await fileIo.readText(name)
+          if (identities.get(name)?.raw !== raw) identities.set(name, { raw, ino: ++serial })
+          const fd = ++serial
+          const buffer = Buffer.from(raw)
+          buffer.ino = identities.get(name).ino
+          handles.set(fd, buffer)
+          return { fd }
+        },
+        async close(file) { handles.delete(file.fd) },
+        async stat(fd) { return { ino: handles.get(fd).ino, size: handles.get(fd).length, mtime: 0, ctime: 0 } },
+        async read(fd, buffer, { offset, length }) {
+          const bytes = readBytes(fd, offset, length)
+          new Uint8Array(buffer).set(bytes)
+          return bytes.length
+        },
+      } },
+    }
   }
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')
   const compiled = ts.transpileModule(source, {
@@ -420,6 +458,10 @@ function engineFixture(providerOverride, shardCache) {
     copySyncConnection: clone,
     openSyncArchive: async archive => archive === undefined ? undefined : clone(archive),
     syncArchiveGroups: async archive => archive?.groups ?? [],
+    prepareSyncGroup: async () => {},
+    prepareSyncIntent: async () => {},
+    syncGroupFacts: group => group?.facts ?? [],
+    syncGroupBaseline: group => group.baseline,
     writeSyncCredential: async (ref, draft) => { assets.set(ref, clone(draft)) },
     readSyncCredential: async ref => {
       if (!assets.has(ref)) throw new Error('sync_credential_read_failed')

@@ -27,6 +27,69 @@ async function publishReceipt(storage, change) {
   try { receipt.publish() } finally { await receipt.dispose() }
 }
 
+test('cold state restores receipts and keeps group patches deferred against the pinned checkpoint', async () => {
+  const directory = '/indexed-state'
+  const path = directory + '/device-sync-state.v1.json'
+  const group = { id: 'reading', facts: [facts.emptySyncFact('一')], baseline: [{ key: '一', value: '原件' }], pending: [] }
+  const connection = { credential: '', endpointIdentity: 'local', space: A, revision: 1, manifestHash: '',
+    selected: ['reading'], automatic: true, reviewRequired: false, lastSuccess: 0, lastError: '', groups: [group] }
+  const checkpoint = { schema: 1, replica: A, counter: 0, probes: [], active: connection, journalGeneration: B }
+  const files = new Map([[path, JSON.stringify(checkpoint)]])
+  let indexed = 0
+  const fileIo = {
+    accessSync: name => files.has(name), readText: async name => files.get(name),
+    renameSync: (from, to) => { files.set(to, files.get(from)); files.delete(from) },
+    unlink: async name => files.delete(name),
+  }
+  const { DeviceSyncStorage, prepareSyncGroup } = compile('DeviceSyncStorage', {
+    'libkoma_sync_checkpoint.so': { default: { checkpointOutline(raw) {
+      indexed++
+      const header = JSON.parse(raw)
+      const rows = header.active.groups[0]
+      const ranges = ['facts', 'baseline'].map((key, index) => {
+        const value = JSON.stringify(rows[key])
+        const start = raw.indexOf(value, raw.indexOf('"' + key + '":'))
+        const offset = Buffer.byteLength(raw.slice(0, start))
+        const end = offset + Buffer.byteLength(value)
+        rows[key] = [index]
+        return [0, offset, end, offset + 1, end - 1]
+      })
+      return { header: JSON.stringify(header), ranges }
+    } } },
+    '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID },
+      taskpool: { execute: async (fn, ...args) => fn(...args) } },
+    '../model/AppFileTextPersistence': { writeAppTextFile: (name, body) => files.set(name, body) },
+    './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
+  })
+  const writer = await openState(DeviceSyncStorage, directory)
+  await prepareSyncGroup(writer.load().active.groups[0], new metrics.DeviceSyncSliceBudget(() => {}))
+  await publishReceipt(writer, state => {
+    state.localReceipt = 'new-receipt'
+    state.active.groups[0] = { ...state.active.groups[0], baseline: [{ key: '一', value: '已修改' }] }
+  })
+  await writer.releaseCheckpointFile()
+  const saved = await openState(DeviceSyncStorage, directory)
+  assert.equal(indexed, 1)
+  assert.equal(saved.load().localReceipt, 'new-receipt')
+  const stored = saved.load().active.groups[0]
+  assert.equal(stored.facts.length, 0)
+  assert.equal(stored.baseline.length, 0)
+  files.set(path, JSON.stringify({ ...checkpoint, journalGeneration: C, active: { ...connection,
+    groups: [{ ...group, baseline: [{ key: '一', value: '替换后' }] }] } }))
+  await prepareSyncGroup(stored, new metrics.DeviceSyncSliceBudget(() => {}))
+  assert.deepEqual(stored.facts, group.facts)
+  assert.deepEqual(stored.baseline, [{ key: '一', value: '已修改' }])
+  await saved.releaseCheckpointFile()
+  const replacement = await openState(DeviceSyncStorage, directory)
+  assert.equal(indexed, 2)
+  assert.equal(replacement.load().localReceipt, undefined)
+  const replaced = replacement.load().active.groups[0]
+  await prepareSyncGroup(replaced, new metrics.DeviceSyncSliceBudget(() => {}))
+  assert.deepEqual(replaced.baseline, [{ key: '一', value: '替换后' }])
+  await replacement.releaseCheckpointFile()
+})
+
 test('old connection groups stay recoverable through cold load, checkpoint and journal replay', async () => {
   const directory = '/connection-archives'
   const file = directory + '/device-sync-state.v1.json'
@@ -44,20 +107,25 @@ test('old connection groups stay recoverable through cold load, checkpoint and j
     unlink: async file => files.delete(file),
   }
   const { DeviceSyncStorage, openSyncArchive } = compile('DeviceSyncStorage', {
-    'libkoma_sync_checkpoint.so': { default: { archiveGroupRanges(raw) {
+    'libkoma_sync_checkpoint.so': { default: { checkpointOutline(raw) {
       // The native scanner is checked separately. Supply its offsets for this
       // fixture's known serialization so the storage path exercises slicing.
       const records = JSON.parse(raw).archives
-      if (!records?.length) return []
+      if (!records?.length) return { header: raw, ranges: [] }
       let next = raw.indexOf('"archives":')
-      return records.flatMap(record => {
+      let origin = 0
+      let header = ''
+      const ranges = records.map((record, index) => {
         const body = JSON.stringify(record.groups)
         const group = raw.indexOf('"groups":', next)
         const from = group + '"groups":'.length
         assert.ok(group >= next && raw.startsWith(body, from))
         next = from + body.length
-        return [from, next]
+        header += raw.slice(origin, from) + JSON.stringify([index])
+        origin = next
+        return [1, Buffer.byteLength(raw.slice(0, from)), Buffer.byteLength(raw.slice(0, next))]
       })
+      return { header: header + raw.slice(origin), ranges }
     } } },
     '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID },
@@ -816,8 +884,10 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     '../sourceRuntime/SourceIndexService': {}, '../sourceRuntime/SourceIndexMetadata': {},
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncSignals': signals, './DeviceSyncWire': wire,
     './DeviceSyncShelfApply': shelfApply, './DeviceSyncReadingSnapshot': readingSnapshot, './DeviceSyncPlanner': planner,
+    './DeviceSyncMetrics': metrics,
     './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:',
-      syncArchiveGroups: async archive => archive?.groups ?? [] },
+      syncArchiveGroups: async archive => archive?.groups ?? [],
+      prepareSyncGroup: async () => {}, syncGroupFacts: group => group?.facts ?? [] },
   })
   let owner
   const replica = fixture.replica(id, [], store => { owner = new KomaDeviceSyncOwners(context, store); return owner })

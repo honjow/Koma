@@ -38,11 +38,12 @@ import {
   syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory, SyncWorkSlice,
 } from './DeviceSyncData'
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
-  SyncReadingRestoreCandidate, SyncRestoreEdit, syncArchiveGroups } from './DeviceSyncStorage'
+  SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, syncArchiveGroups, syncGroupFacts } from './DeviceSyncStorage'
 import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncReadingActionCapture,
   SyncReadingCapture, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
+import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
 import { projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } from './DeviceSyncSearchSnapshot'
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
@@ -400,7 +401,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   private readingFacts(): SyncFact[] {
-    return this.storage.load().active?.groups.find((item: SyncGroupState): boolean => item.id === 'reading')?.facts ?? []
+    return syncGroupFacts(this.storage.load().active?.groups.find((item: SyncGroupState): boolean => item.id === 'reading'))
   }
 
   localReadingRecent(capture: SyncReadingCapture): SyncRecentValue {
@@ -564,6 +565,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const groups = state.active !== undefined && state.active.space === space ? state.active.groups :
         await syncArchiveGroups(state.archives?.find((item: SyncSavedConnection): boolean => item.space === space))
       const staged = groups.find((item: SyncGroupState): boolean => item.id === 'shelf')
+      await prepareSyncGroup(staged, new DeviceSyncSliceBudget((): void => { guard?.() }))
+      guard?.()
       const previouslyStaged = new Map<string, SyncFact>((staged?.facts ?? []).map((fact: SyncFact): [string, SyncFact] => [fact.key, fact]))
       library.syncShelfMoves?.forEach((move: SyncLocalShelfMove): void => {
         if (move.space !== space) return
@@ -1336,7 +1339,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const active = this.storage.load().active
     if (!active?.selected.includes('shelf')) return undefined
     const shelf = active.groups.find((group: SyncGroupState): boolean => group.id === 'shelf')
-    const facts = new Map<string, SyncFact>((shelf?.facts ?? []).map((fact: SyncFact): [string, SyncFact] => [fact.key, fact]))
+    const facts = new Map<string, SyncFact>(syncGroupFacts(shelf).map((fact: SyncFact): [string, SyncFact] => [fact.key, fact]))
     const known = (key: string): boolean => facts.has(key) && shelf?.deferred?.includes(key) !== true
     const visible = (key: string): string | undefined => {
       const fact = facts.get(key)

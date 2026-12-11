@@ -1,5 +1,5 @@
 import { systemDateTime } from '@kit.BasicServicesKit'
-import { rootScrollRemainingMs } from '../state/RootScrollActivity'
+import { rootInteractionRemainingMs, rootScrollRemainingMs } from '../state/RootScrollActivity'
 
 // One in-memory round, with only fixed protocol labels; no remote paths or data.
 export function syncMetricUptime(): number {
@@ -23,10 +23,36 @@ export class DeviceSyncSliceBudget {
   private sliceStarted = this.started
   private longestSlice = 0
   private readonly guard: () => void
+  private readonly preserveRootMotion: boolean
+  private longestPayloadDecode = 0
+  payloadMotionWaitMs = 0
 
-  constructor(guard: () => void) {
+  constructor(guard: () => void, preserveRootMotion: boolean = false) {
     this.guard = guard
+    this.preserveRootMotion = preserveRootMotion
   }
+
+  beforePayload(): Promise<void> | undefined {
+    const remaining = this.preserveRootMotion ? rootInteractionRemainingMs() : 0
+    return remaining > 0 ? this.waitForRootIdle(remaining) : undefined
+  }
+
+  private async waitForRootIdle(remaining: number): Promise<void> {
+    const started = syncMetricUptime()
+    while (remaining > 0) {
+      await new Promise<void>((resume: () => void): void => { setTimeout(resume, remaining) })
+      this.guard()
+      remaining = rootInteractionRemainingMs()
+    }
+    this.payloadMotionWaitMs += syncMetricUptime() - started
+    this.sliceStarted = syncMetricUptime()
+  }
+
+  measurePayload(begin: number): void {
+    this.longestPayloadDecode = Math.max(this.longestPayloadDecode, syncMetricUptime() - begin)
+  }
+
+  payloadPeak(): number { return this.longestPayloadDecode }
 
   yieldIfNeeded(): Promise<void> | undefined {
     const now = syncMetricUptime()

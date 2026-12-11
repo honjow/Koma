@@ -18,6 +18,7 @@ import {
   DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncArchivePending, SyncArchiveSeen, SyncBlockedReading, SyncCommitIntent, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision,
   SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncReadingRestoreCandidate, SyncRestoreEdit, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
   readSyncCredential, writeSyncCredential, clearSyncCredential, openSyncArchive, syncArchiveGroups,
+  prepareSyncGroup, prepareSyncIntent, syncGroupFacts, syncGroupBaseline,
 } from './DeviceSyncStorage'
 import { DeviceSyncWebDav, SyncConnectionDraft, SyncRemoteManifest, SyncRequestGuard } from './DeviceSyncWebDav'
 import { DeviceSyncMetrics, DeviceSyncSliceBudget, SyncRoundMetrics, syncMetricUptime } from './DeviceSyncMetrics'
@@ -272,16 +273,16 @@ function mergeStagedGroup(previous: SyncGroupState | undefined, staged: SyncGrou
   })
   // Preserve the confirmed receipt itself, but use the staged observation for
   // planning its pending keys so the same local change does not get a new dot.
-  let baseline = previous.baseline.slice()
+  let baseline = syncGroupBaseline(previous).slice()
   staged.pending.forEach((item: SyncPendingEdit): void => {
     const newer = previous.pending.some((entry: SyncPendingEdit): boolean => entry.key === item.key &&
       entry.version.replica === item.version.replica && entry.version.sequence > item.version.sequence)
     if (newer) return
     baseline = baseline.filter((entry: SyncLocalValue): boolean => entry.key !== item.key)
-    const value = staged.baseline.find((entry: SyncLocalValue): boolean => entry.key === item.key)
+    const value = syncGroupBaseline(staged).find((entry: SyncLocalValue): boolean => entry.key === item.key)
     if (value !== undefined) baseline.push(value)
   })
-  return { id: previous.id, facts: mergeSyncFacts(previous.facts, staged.facts), baseline,
+  return { id: previous.id, facts: mergeSyncFacts(syncGroupFacts(previous), syncGroupFacts(staged)), baseline,
     pending, deferred: previous.deferred, deferredRoots: previous.deferredRoots }
 }
 
@@ -341,13 +342,14 @@ function preserveStaged(state: SyncLocalDocument, intent: SyncCommitIntent): voi
     staged = intent.connection.groups.filter((group: SyncGroupState): boolean => group.pending.length > 0)
       .map((group: SyncGroupState): SyncGroupState => {
         const pendingKeys = new Set<string>()
+        const facts = syncGroupFacts(group)
         group.pending.forEach((item: SyncPendingEdit): void => {
-          const fact = group.facts.find((entry: SyncFact): boolean => entry.key === item.key)
+          const fact = facts.find((entry: SyncFact): boolean => entry.key === item.key)
           if (fact === undefined || !syncObserves(fact.seen, item.version)) throw new Error('sync_recovery_required')
           pendingKeys.add(item.key)
         })
-        return { id: group.id, facts: group.facts.filter((fact: SyncFact): boolean => pendingKeys.has(fact.key)),
-          baseline: group.baseline.filter((item: SyncLocalValue): boolean => pendingKeys.has(item.key)),
+        return { id: group.id, facts: facts.filter((fact: SyncFact): boolean => pendingKeys.has(fact.key)),
+          baseline: syncGroupBaseline(group).filter((item: SyncLocalValue): boolean => pendingKeys.has(item.key)),
           pending: group.pending.slice() }
       })
   }
@@ -1178,6 +1180,9 @@ export class DeviceSyncEngine {
     const recent = edits.find((entry: SyncPendingEdit): boolean => entry.key.startsWith('["recent",'))
     if (edits.length !== 2 || position === undefined || recent === undefined ||
       syncBucketKey(position.key) !== syncBucketKey(recent.key)) return pageDeltaFallback('edit')
+    await prepareSyncGroup(reading, new DeviceSyncSliceBudget(guard))
+    guard()
+    if (this.storage.load() !== state) return pageDeltaFallback('capture')
     const pending = reading.pending.filter((entry: SyncPendingEdit): boolean => !currentCapture(entry))
     const editedKey = (key: string): boolean => key === position.key || key === recent.key
     // The full planner can hold one older chapter independently of the
@@ -1285,6 +1290,8 @@ export class DeviceSyncEngine {
     if (remoteFacts === undefined) throw new Error('sync_remote_changed')
     if (remoteFacts.length === 0) return { applied: false }
     const current = this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'reading')
+    await prepareSyncGroup(current, new DeviceSyncSliceBudget(guard))
+    guard()
     const localFacts = current?.facts ?? []
     const workKey = syncKey([source, work])
     const pending = (current?.pending ?? []).filter((item: SyncPendingEdit): boolean => {
@@ -1435,7 +1442,7 @@ export class DeviceSyncEngine {
       if (active === undefined || active.space !== space) return
       const current = active.groups.find((group: SyncGroupState): boolean => group.id === 'reading')
       if (current === undefined) return
-      active.groups = replaceGroup(active.groups, { id: 'reading', facts: mergeSyncFacts(current.facts, facts),
+      active.groups = replaceGroup(active.groups, { id: 'reading', facts: mergeSyncFacts(syncGroupFacts(current), facts),
         baseline: current.baseline, pending: current.pending, deferred: current.deferred, deferredRoots: current.deferredRoots })
     })
   }
@@ -1467,6 +1474,11 @@ export class DeviceSyncEngine {
     if (active === undefined) return
     const current = active.groups.find((group: SyncGroupState): boolean => group.id === 'reading')
     if (current === undefined) return
+    await prepareSyncGroup(current, new DeviceSyncSliceBudget(guard))
+    guard()
+    if (this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'reading') !== current) {
+      throw new Error('sync_local_changed')
+    }
     const merged = mergeSyncFacts(current.facts, facts)
     const local = await this.owner.snapshot('reading', true, guard, active.space, false)
     const localValues = byLocalValue(local.values)
@@ -1702,6 +1714,7 @@ export class DeviceSyncEngine {
     automatic: boolean = false, groupErrors?: SyncGroupError[], endpoint: string = ''): Promise<PreparedGroup[]> {
     provider.beginShardReadRound()
     let budget = SYNC_MAX_ROUND_BYTES
+    const decode = new DeviceSyncSliceBudget(guard, automatic)
     const groups: PreparedGroup[] = []
     for (const id of selected) {
       const load = (refs: SyncDatasetRef[]): Promise<SyncFact[]> => {
@@ -1712,15 +1725,26 @@ export class DeviceSyncEngine {
       }
       try {
         const refs = groupDatasets(manifest, id)
-        let previous = businessGroup(connection?.groups.find((row: SyncGroupState): boolean => row.id === id))
+        const persisted = connection?.groups.find((row: SyncGroupState): boolean => row.id === id)
+        await prepareSyncGroup(persisted, decode)
+        guard()
+        let previous = businessGroup(persisted)
         const staged = this.storage.load().stagedRecovery?.find((row: SyncStagedRecovery): boolean =>
           row.endpointIdentity === endpoint && row.space === provider.spaceId())?.groups.find((row: SyncGroupState): boolean => row.id === id)
-        if (staged !== undefined) previous = mergeStagedGroup(previous, businessGroup(staged) as SyncGroupState)
+        if (staged !== undefined) {
+          await prepareSyncGroup(staged, decode)
+          guard()
+          previous = mergeStagedGroup(previous, businessGroup(staged) as SyncGroupState)
+        }
         const intent = this.storage.load().intent
         if (intent !== undefined && !intent.sent && !intent.detached && intent.connection.endpointIdentity === endpoint &&
           intent.connection.space === provider.spaceId()) {
           const pending = intent.staged?.find((row: SyncGroupState): boolean => row.id === id)
-          if (pending !== undefined) previous = mergeStagedGroup(previous, businessGroup(pending) as SyncGroupState)
+          if (pending !== undefined) {
+            await prepareSyncGroup(pending, decode)
+            guard()
+            previous = mergeStagedGroup(previous, businessGroup(pending) as SyncGroupState)
+          }
         }
         const requiresPreview = !automatic && (previous === undefined || connection?.credential === '' ||
           syncRequiresExplicitReview(connection) || !connection?.selected.includes(id))
@@ -2487,8 +2511,8 @@ export class DeviceSyncEngine {
   }
 
   knownGroupKeys(group: SyncGroup): string[] {
-    return this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group)
-      ?.facts.map((fact: SyncFact): string => fact.key) ?? []
+    return syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+      .map((fact: SyncFact): string => fact.key)
   }
 
   readingScope(): string {
@@ -2496,31 +2520,31 @@ export class DeviceSyncEngine {
   }
 
   cleared(group: SyncGroup, key: string): SyncVersion[] {
-    return this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group)
-      ?.facts.find((fact: SyncFact): boolean => fact.key === key)?.cleared.slice() ?? []
+    return syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+      .find((fact: SyncFact): boolean => fact.key === key)?.cleared.slice() ?? []
   }
 
   hasUnseenBarrier(group: SyncGroup, key: string, observed: SyncVersion[], cleared: SyncVersion[] = []): boolean {
-    const fact = this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group)
-      ?.facts.find((entry: SyncFact): boolean => entry.key === key)
+    const fact = syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+      .find((entry: SyncFact): boolean => entry.key === key)
     return fact?.barriers.some((edit: SyncEdit): boolean => !syncObserves(observed, edit.version)) === true ||
       fact?.cleared.some((version: SyncVersion): boolean => !syncObserves(cleared, version)) === true
   }
 
   observed(group: SyncGroup, key: string): SyncVersion[] {
-    return this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group)
-      ?.facts.find((fact: SyncFact): boolean => fact.key === key)?.seen.slice() ?? []
+    return syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+      .find((fact: SyncFact): boolean => fact.key === key)?.seen.slice() ?? []
   }
 
   knownReadingValue(key: string): string | undefined {
-    const fact = this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'reading')
-      ?.facts.find((item: SyncFact): boolean => item.key === key)
+    const fact = syncGroupFacts(this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'reading'))
+      .find((item: SyncFact): boolean => item.key === key)
     return fact === undefined ? undefined : syncGroupVisibleValue('reading', fact)
   }
 
   hasShelfMove(key: string): boolean {
-    return this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'shelf')
-      ?.facts.find((fact: SyncFact): boolean => fact.key === key)
+    return syncGroupFacts(this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'shelf'))
+      .find((fact: SyncFact): boolean => fact.key === key)
       ?.barriers.some((edit: SyncEdit): boolean => syncShelfMove(edit.value) !== undefined) === true
   }
 
@@ -2548,6 +2572,9 @@ export class DeviceSyncEngine {
   async recordReadingEdits(actions: DeviceSyncLocalEdit[], receipt: SyncReadingReceipt, guard: () => void): Promise<SyncVersion | undefined> {
     let version: SyncVersion | undefined
     await this.storage.updateInBackground(async (state: SyncLocalDocument): Promise<boolean> => {
+      await prepareSyncGroup(state.active?.groups.find((group: SyncGroupState): boolean => group.id === 'reading'),
+        new DeviceSyncSliceBudget(guard))
+      guard()
       const toValidate: SyncFact[] = []
       const change = this.prepareEdits(state, 'reading', actions, receipt, toValidate)
       version = change?.version
@@ -2568,8 +2595,8 @@ export class DeviceSyncEngine {
     const previous = active.groups.find((item: SyncGroupState): boolean => item.id === group)
     if (previous === undefined || (actions.length === 0 && receipt === undefined) ||
       current.readingReceipts?.some((item: SyncReadingReceipt): boolean => item.key === receipt?.key && item.id === receipt?.id)) return
-    const facts = bySyncFact(previous.facts)
-    const baseline = byLocalValue(previous.baseline)
+    const facts = bySyncFact(syncGroupFacts(previous))
+    const baseline = byLocalValue(syncGroupBaseline(previous))
     const pending = previous.pending.slice()
     const version: SyncVersion = { replica: current.replica, sequence: current.counter + 1 }
     actions.forEach((action: DeviceSyncLocalEdit): void => {
@@ -2648,6 +2675,13 @@ export class DeviceSyncEngine {
     if (intent === undefined || intent.detached || this.restoreInProgress) return
     const generationGuard = allowDisabled ? this.guard(this.generation) : this.transferGuard(this.generation)
     const guard = (): void => { generationGuard(); requestGuard?.() }
+    const decode = new DeviceSyncSliceBudget(guard, true)
+    const staged = starting.stagedRecovery?.find((entry: SyncStagedRecovery): boolean =>
+      entry.endpointIdentity === intent.connection.endpointIdentity && entry.space === intent.connection.space)
+    if (staged !== undefined) {
+      for (const group of staged.groups) await prepareSyncGroup(group, decode)
+      for (const group of intent.staged ?? []) await prepareSyncGroup(group, decode)
+    }
     if (!intent.sent) {
       // Old clients did not save staged observations. Since this intent never
       // crossed the send boundary, re-snapshot the owner on the next plan;
@@ -2663,6 +2697,9 @@ export class DeviceSyncEngine {
       this.rememberRetired(intent.connection.credential)
       return
     }
+    await prepareSyncIntent(intent, decode)
+    guard()
+    if (this.storage.load().intent !== intent) throw new Error('sync_local_changed')
     const active = this.active()
     const connection = intent.connection
     // An explicit disable seals its intent when changing selection. An old
@@ -2767,7 +2804,7 @@ export class DeviceSyncEngine {
           pending.forEach((group: SyncGroupState): void => {
             const currentGroup = value.active?.groups.find((entry: SyncGroupState): boolean => entry.id === group.id)
             if (currentGroup === undefined || value.active === undefined) return
-            const combined: SyncGroupState = { id: group.id, facts: mergeSyncFacts(currentGroup.facts, group.facts),
+            const combined: SyncGroupState = { id: group.id, facts: mergeSyncFacts(syncGroupFacts(currentGroup), group.facts),
               baseline: currentGroup.baseline, pending: currentGroup.pending.concat(group.pending), deferred: currentGroup.deferred,
               deferredRoots: currentGroup.deferredRoots }
             value.active.groups = replaceGroup(value.active.groups, combined)

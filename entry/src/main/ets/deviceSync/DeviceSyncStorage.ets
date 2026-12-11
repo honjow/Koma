@@ -3,7 +3,7 @@ import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { taskpool, util } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
-import syncCheckpoint from 'libkoma_sync_checkpoint.so'
+import syncCheckpoint, { SyncCheckpointOutline } from 'libkoma_sync_checkpoint.so'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { isSyncReplica, SyncEditKind, SyncFact, SyncGroup, SyncVersion } from './DeviceSyncFacts'
 import { canonicalSyncDirectory, SyncConnectionDraft } from './DeviceSyncWebDav'
@@ -11,6 +11,8 @@ import { syncUtf8 } from './DeviceSyncWire'
 import { DeviceSyncSliceBudget, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncReadingActionCapture, SyncReadingCapture } from './DeviceSyncSignals'
 import { applySyncStateDelta, createSyncStateDelta, SyncStateDelta } from './DeviceSyncStateDelta'
+import { deferCheckpointRows, encodedSyncRows, isDeferredSyncRows, readSyncRowBatches, readSyncRows,
+  SyncCheckpointPayload } from './DeviceSyncDeferredRows'
 
 export interface SyncLocalValue {
   key: string
@@ -248,43 +250,135 @@ interface SyncStateCheckpoint extends SyncLocalDocument {
   journalGeneration?: string
 }
 
-interface SyncCheckpointRead {
-  checkpoint: SyncStateCheckpoint
-  archiveBodies: (string | null)[]
-}
-
 // Old connections are a recovery source. Keep their headers searchable on the
 // live state and keep the group JSON opaque until someone selects that archive.
 // Both the checkpoint and the journal still store the original groups array.
-const archivedGroupBodies: WeakMap<Object, string> = new WeakMap<Object, string>()
+const archivedGroupBodies: WeakMap<Object, string | (() => Promise<string>)> =
+  new WeakMap<Object, string | (() => Promise<string>)>()
 
-function decodeSyncCheckpoint(raw: string): SyncCheckpointRead {
-  const started = syncMetricUptime()
-  const ranges = raw.includes('"archives"') ? syncCheckpoint.archiveGroupRanges(raw) : undefined
-  const pieces: string[] = []
-  const archiveBodies: (string | null)[] = []
-  let archiveChars = 0
-  let offset = 0
-  for (let i = 0; ranges !== undefined && i < ranges.length; i += 2) {
-    const start = ranges[i]
-    const end = ranges[i + 1]
-    if (end === 0) {
-      archiveBodies.push(null)
-      continue
-    }
-    pieces.push(raw.slice(offset, start), '[]')
-    archiveBodies.push(raw.slice(start, end))
-    archiveChars += end - start
-    offset = end
+interface StoredSyncCheckpointOutline extends SyncCheckpointOutline {
+  schema: number
+  identity: string
+  tail: string
+}
+
+const SYNC_CHECKPOINT_OUTLINE_SCHEMA = 1
+const SYNC_CHECKPOINT_TAIL_BYTES = 128
+
+function isSyncLocalDocument(loaded: SyncLocalDocument): boolean {
+  return !!loaded && loaded.schema === 1 && isSyncReplica(loaded.replica) &&
+    Number.isSafeInteger(loaded.counter) && loaded.counter >= 0 && Array.isArray(loaded.probes) &&
+    (loaded.syncContents === undefined || Array.isArray(loaded.syncContents))
+}
+
+@Concurrent
+function readCheckpointOutline(fd: number): SyncCheckpointOutline | undefined {
+  return syncCheckpoint.checkpointOutline(fd)
+}
+
+@Concurrent
+function parseCompatibilityCheckpoint(raw: string): SyncStateCheckpoint {
+  return JSON.parse(raw) as SyncStateCheckpoint
+}
+
+function checkpointPayload(fd: number): SyncCheckpointPayload {
+  return {
+    read: (start: number, end: number): string => {
+      const text = syncCheckpoint.readCheckpointRange(fd, start, end - start)
+      if (text === undefined) throw new Error('sync_local_state_invalid')
+      return text
+    },
+    readAsync: async (start: number, end: number): Promise<string> => {
+      const bytes = new Uint8Array(end - start)
+      let received = 0
+      while (received < bytes.length) {
+        const chunk = received === 0 ? bytes.buffer : new ArrayBuffer(bytes.length - received)
+        const count = await fs.read(fd, chunk, { offset: start + received, length: chunk.byteLength })
+        if (count <= 0) throw new Error('sync_local_state_invalid')
+        if (received !== 0) bytes.set(new Uint8Array(chunk, 0, count), received)
+        received += count
+      }
+      return util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(bytes)
+    },
   }
-  if (offset !== 0) pieces.push(raw.slice(offset))
+}
+
+function decodeSyncCheckpoint(outline: SyncCheckpointOutline, payload: SyncCheckpointPayload): SyncStateCheckpoint {
+  const ranges = outline.ranges
+  let archiveChars = 0
+  let groupChars = 0
+  for (const range of ranges) {
+    if (range[0] === 1) archiveChars += range[2] - range[1]
+    else groupChars += range[2] - range[1]
+  }
   const parsedAt = syncMetricUptime()
-  const checkpoint = JSON.parse(offset === 0 ? raw : pieces.join('')) as SyncStateCheckpoint
-  hiTraceMeter.traceByValue('KomaSyncCheckpointArchiveMs', parsedAt - started)
-  hiTraceMeter.traceByValue('KomaSyncCheckpointArchiveGroupChars', archiveChars)
+  const header = outline.header
+  const checkpoint = JSON.parse(header) as SyncStateCheckpoint
+  hiTraceMeter.traceByValue('KomaSyncCheckpointArchiveGroupBytes', archiveChars)
   hiTraceMeter.traceByValue('KomaSyncCheckpointParseMs', syncMetricUptime() - parsedAt)
-  hiTraceMeter.traceByValue('KomaSyncCheckpointChars', raw.length)
-  return { checkpoint, archiveBodies }
+  hiTraceMeter.traceByValue('KomaSyncCheckpointHeaderChars', header.length)
+  hiTraceMeter.traceByValue('KomaSyncCheckpointDeferredGroupBytes', groupChars)
+  if (ranges.length === 0) return checkpoint
+
+  const rangeOf = (rows: Object[] | undefined, archive: boolean): number[] | undefined => {
+    if (!Array.isArray(rows) || rows.length !== 1 || typeof rows[0] !== 'number') return undefined
+    const range = ranges[rows[0] as number]
+    return range !== undefined && (range[0] === 1) === archive ? range : undefined
+  }
+  const attach = (groups: SyncGroupState[]): void => {
+    if (!Array.isArray(groups)) return
+    for (const group of groups) {
+      const facts = rangeOf(group?.facts, false)
+      const baseline = rangeOf(group?.baseline, false)
+      if (facts !== undefined) group.facts = deferCheckpointRows(payload, facts) as SyncFact[]
+      if (baseline !== undefined) group.baseline = deferCheckpointRows(payload, baseline) as SyncLocalValue[]
+    }
+  }
+  const attachIntent = (intent?: SyncCommitIntent): void => {
+    if (intent?.connection !== undefined) attach(intent.connection.groups)
+    if (intent?.staged !== undefined) attach(intent.staged)
+  }
+  if (checkpoint?.active !== undefined) attach(checkpoint.active.groups)
+  attachIntent(checkpoint?.intent)
+  checkpoint?.replanIntents?.forEach(attachIntent)
+  checkpoint?.archivedIntents?.forEach(attachIntent)
+  checkpoint?.stagedRecovery?.forEach((record: SyncStagedRecovery): void => { attach(record.groups) })
+  checkpoint?.archives?.forEach((archive: SyncSavedConnection): void => {
+    const range = rangeOf(archive?.groups, true)
+    if (range === undefined) return
+    archivedGroupBodies.set(archive, (): Promise<string> => payload.readAsync(range[1], range[2]))
+    archive.groups = []
+  })
+  return checkpoint
+}
+
+/** Synchronous readers of a specific business group, such as a checkpoint
+ * captured by the reader, recover only the array that they use. */
+export function syncGroupFacts(group?: SyncGroupState): SyncFact[] {
+  if (group === undefined) return []
+  group.facts = readSyncRows(group.facts) as SyncFact[]
+  return group.facts
+}
+
+export function syncGroupBaseline(group: SyncGroupState): SyncLocalValue[] {
+  group.baseline = readSyncRows(group.baseline) as SyncLocalValue[]
+  return group.baseline
+}
+
+export async function prepareSyncGroup(group: SyncGroupState | undefined, budget: DeviceSyncSliceBudget): Promise<void> {
+  if (group === undefined || (!isDeferredSyncRows(group.facts) && !isDeferredSyncRows(group.baseline))) return
+  const started = syncMetricUptime()
+  group.facts = await readSyncRowBatches(group.facts, budget) as SyncFact[]
+  group.baseline = await readSyncRowBatches(group.baseline, budget) as SyncLocalValue[]
+  hiTraceMeter.traceByValue('KomaSyncDeferredGroupMs', syncMetricUptime() - started)
+  hiTraceMeter.traceByValue('KomaSyncDeferredGroupDecodePeakMs', budget.payloadPeak())
+  hiTraceMeter.traceByValue('KomaSyncDeferredGroupMotionWaitMs', budget.payloadMotionWaitMs)
+}
+
+export async function prepareSyncIntent(intent: SyncCommitIntent, budget: DeviceSyncSliceBudget): Promise<void> {
+  for (const group of intent.connection.groups) await prepareSyncGroup(group, budget)
+  for (const group of intent.staged ?? []) await prepareSyncGroup(group, budget)
+  intent.applies = await readSyncRowBatches(intent.applies, budget) as SyncStoredApplyGroup[]
 }
 
 @Concurrent
@@ -292,10 +386,11 @@ function parseArchivedGroups(body: string): SyncGroupState[] {
   return JSON.parse(body) as SyncGroupState[]
 }
 
-export function syncArchiveGroups(archive?: SyncSavedConnection): Promise<SyncGroupState[]> {
+export async function syncArchiveGroups(archive?: SyncSavedConnection): Promise<SyncGroupState[]> {
   const body = archive === undefined ? undefined : archivedGroupBodies.get(archive)
-  return body === undefined ? Promise.resolve(archive?.groups ?? []) :
-    taskpool.execute(parseArchivedGroups, body) as Promise<SyncGroupState[]>
+  if (body === undefined) return archive?.groups ?? []
+  const text = typeof body === 'string' ? body : await body()
+  return taskpool.execute(parseArchivedGroups, text) as Promise<SyncGroupState[]>
 }
 
 export async function openSyncArchive(archive?: SyncSavedConnection): Promise<SyncSavedConnection | undefined> {
@@ -309,6 +404,8 @@ function retainEncodedArchives(state: SyncLocalDocument): void {
   if (!Array.isArray(state.archives)) return
   for (const archive of state.archives) {
     if (Array.isArray(archive?.groups) && archive.groups.length > 0 && !archivedGroupBodies.has(archive)) {
+      if (archive.groups.some((group: SyncGroupState): boolean =>
+        isDeferredSyncRows(group.facts) || isDeferredSyncRows(group.baseline))) continue
       archivedGroupBodies.set(archive, JSON.stringify(archive.groups))
       archive.groups = []
     }
@@ -384,11 +481,17 @@ class SyncStateJson {
       separator = ','
       const archived = name === 'groups' ? archivedGroupBodies.get(record) : undefined
       if (archived !== undefined) {
-        this.append(archived)
+        this.append(typeof archived === 'string' ? archived : await archived())
       } else if (Array.isArray(value)) {
-        const rows = value as Object[]
-        await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) ||
-          (this.limit !== undefined && rows[0] !== null && typeof rows[0] === 'object'), this.limitField)
+        const original = value as Object[]
+        const encoded = encodedSyncRows(original)
+        if (encoded !== undefined) {
+          this.append(await encoded)
+        } else {
+          const rows = await readSyncRowBatches(original, this.budget)
+          await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) ||
+            (this.limit !== undefined && rows[0] !== null && typeof rows[0] === 'object'), this.limitField)
+        }
       } else if (value !== null && typeof value === 'object' && (this.limit !== undefined || SYNC_STATE_RECORD_FIELDS.has(name))) {
         await this.writeRecord(value, this.limitField)
       } else {
@@ -476,6 +579,7 @@ export class DeviceSyncStorage {
   private durable?: SyncLocalDocument
   private cursor?: SyncStateJournalPosition
   private preparing?: Promise<void>
+  private checkpointFile?: fs.File
   private preparationError?: Error
   private backgroundWrite: Promise<void> = Promise.resolve()
   private receiptPreparing = false
@@ -498,22 +602,73 @@ export class DeviceSyncStorage {
         this.createEmptyState()
         return
       }
-      // All checkpoint and journal file reads finish before the shelf opens.
-      // Keep the old archive groups opaque unless a recovery actually needs one.
-      const raw = await fs.readText(this.path, { encoding: 'utf-8' })
+      // The file remains pinned to this generation while lazily held rows are
+      // referenced. Later compaction can atomically replace the live pathname.
+      const file = await fs.open(this.path, fs.OpenMode.READ_ONLY)
+      this.checkpointFile = file
+      const state = await fs.stat(file.fd)
+      const identity = [state.ino.toString(), state.size.toString(), state.mtime.toString(), state.ctime.toString()].join('/')
+      const outlinePath = this.path + '.outline'
+      const payload = checkpointPayload(file.fd)
+      const tail = payload.read(Math.max(0, state.size - SYNC_CHECKPOINT_TAIL_BYTES), state.size)
+      const cached = await this.readOutlineCache(outlinePath, identity, tail, state.size)
+      const outline = cached ?? await (taskpool.execute(readCheckpointOutline, file.fd) as Promise<SyncCheckpointOutline | undefined>)
+        .catch((): undefined => undefined)
+      hiTraceMeter.traceByValue('KomaSyncCheckpointOutlineHit', cached === undefined ? 0 : 1)
+      hiTraceMeter.traceByValue('KomaSyncCheckpointCompatibilityRead', outline === undefined ? 1 : 0)
+      hiTraceMeter.traceByValue('KomaSyncCheckpointFileBytes', state.size)
       hiTraceMeter.traceByValue('KomaSyncCheckpointReadFileMs', syncMetricUptime() - started)
-      const read = decodeSyncCheckpoint(raw)
-      read.archiveBodies.forEach((body: string | null, index: number): void => {
-        const archive = read.checkpoint?.archives?.[index]
-        if (body !== null && archive !== undefined) archivedGroupBodies.set(archive, body)
-      })
-      const loaded = read.checkpoint?.journalGeneration === undefined ? read.checkpoint : await this.replay(read.checkpoint)
+      const checkpoint = outline === undefined ?
+        await taskpool.execute(parseCompatibilityCheckpoint, await fs.readText(this.path, { encoding: 'utf-8' })) as SyncStateCheckpoint :
+        decodeSyncCheckpoint(outline, payload)
+      if (outline === undefined || outline.ranges.length === 0) await this.releaseCheckpointFile()
+      if (cached === undefined && outline !== undefined && outline.ranges.length > 0) {
+        const index: StoredSyncCheckpointOutline = { header: outline.header, ranges: outline.ranges,
+          schema: SYNC_CHECKPOINT_OUTLINE_SCHEMA, identity, tail }
+        // The index is derived from the immutable base and is safe to recreate.
+        await this.writeStaged(outlinePath, [JSON.stringify(index)]).catch((): void => {})
+      }
+      const loaded = checkpoint?.journalGeneration === undefined ? checkpoint : await this.replay(checkpoint)
       this.acceptLoadedState(loaded)
       hiTraceMeter.traceByValue('KomaDeviceSyncStateLoadMs', syncMetricUptime() - started)
     } catch (error) {
+      await this.releaseCheckpointFile()
       this.preparationError = error as Error
       throw error as Error
     }
+  }
+
+  private async readOutlineCache(path: string, identity: string, tail: string,
+    size: number): Promise<StoredSyncCheckpointOutline | undefined> {
+    try {
+      if (!fs.accessSync(path)) return undefined
+      const cached = JSON.parse(await fs.readText(path, { encoding: 'utf-8' })) as StoredSyncCheckpointOutline
+      if (cached?.schema !== SYNC_CHECKPOINT_OUTLINE_SCHEMA || cached.identity !== identity || cached.tail !== tail ||
+        typeof cached.header !== 'string' || !Array.isArray(cached.ranges)) return undefined
+      let previousEnd = 0
+      for (const range of cached.ranges) {
+        if (!Array.isArray(range) || range.length < 3 || range.length % 2 !== 1 ||
+          (range[0] !== 0 && range[0] !== 1) || range[1] < previousEnd || range[2] > size ||
+          range[1] >= range[2] || !range.every((value: number): boolean => Number.isSafeInteger(value))) return undefined
+        let batchEnd = range[1]
+        for (let index = 3; index < range.length; index += 2) {
+          if (range[index] < batchEnd || range[index] >= range[index + 1] ||
+            range[index + 1] >= range[2]) return undefined
+          batchEnd = range[index + 1]
+        }
+        previousEnd = range[2]
+      }
+      if (!isSyncLocalDocument(JSON.parse(cached.header) as SyncLocalDocument)) return undefined
+      // New files include a generation at the end. Older files also bind the
+      // derived index to the exact file identity and a short content sample.
+      return cached
+    } catch (_error) { return undefined }
+  }
+
+  async releaseCheckpointFile(): Promise<void> {
+    const file = this.checkpointFile
+    this.checkpointFile = undefined
+    if (file !== undefined) await fs.close(file).catch((): void => {})
   }
 
   load(): SyncLocalDocument {
@@ -534,9 +689,7 @@ export class DeviceSyncStorage {
   }
 
   private acceptLoadedState(loaded: SyncLocalDocument): SyncLocalDocument {
-    if (!loaded || loaded.schema !== 1 || !isSyncReplica(loaded.replica) ||
-      !Number.isSafeInteger(loaded.counter) || loaded.counter < 0 || !Array.isArray(loaded.probes) ||
-      (loaded.syncContents !== undefined && !Array.isArray(loaded.syncContents))) {
+    if (!isSyncLocalDocument(loaded)) {
       throw new Error('sync_local_state_invalid')
     }
     if (this.incremental) retainEncodedArchives(loaded)

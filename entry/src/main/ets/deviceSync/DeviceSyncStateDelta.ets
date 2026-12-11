@@ -1,6 +1,7 @@
-import type { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
-import type { SyncGroup } from './DeviceSyncFacts'
+import { DeviceSyncSliceBudget, syncMetricUptime } from './DeviceSyncMetrics'
+import type { SyncFact, SyncGroup } from './DeviceSyncFacts'
 import type { SyncCommitIntent, SyncLocalDocument, SyncLocalValue, SyncSavedConnection, SyncStoredApplyGroup } from './DeviceSyncStorage'
+import { deferSyncRows, isDeferredSyncRows, readSyncRows, readSyncRowBatches } from './DeviceSyncDeferredRows'
 
 type StateRecord = Record<string, Object | undefined>
 type StateBase = 'active' | 'active-groups' | 'intent-connection'
@@ -64,6 +65,7 @@ export function sameSyncStateValue(a?: Object, b?: Object): boolean {
     typeof a !== 'object' || typeof b !== 'object') return false
   if (Array.isArray(a)) {
     if (!Array.isArray(b) || a.length !== b.length) return false
+    if (isDeferredSyncRows(a as Object[]) || isDeferredSyncRows(b as Object[])) return false
     return a.every((item: Object, index: number): boolean => sameSyncStateValue(item, b[index]))
   }
   if (Array.isArray(b)) return false
@@ -168,7 +170,8 @@ async function rowsDelta(oldRows: Object[], nextRows: Object[], field: string, r
 async function packApplications(intent: SyncCommitIntent, budget: DeviceSyncSliceBudget): Promise<StateIntentApplications[]> {
   const result: StateIntentApplications[] = []
   for (const entry of intent.applies) {
-    const facts = intent.connection.groups.find(group => group.id === entry.group)?.facts ?? []
+    const persisted = intent.connection.groups.find(group => group.id === entry.group)?.facts ?? []
+    const facts = await readSyncRowBatches(persisted, budget) as SyncFact[]
     const indices = new Map<string, number>()
     for (let index = 0; index < facts.length; index++) {
       const pause = budget.yieldIfNeeded()
@@ -191,7 +194,7 @@ async function packApplications(intent: SyncCommitIntent, budget: DeviceSyncSlic
 
 function unpackApplications(applications: StateIntentApplications[], connection: SyncSavedConnection): SyncStoredApplyGroup[] {
   return applications.map((entry: StateIntentApplications): SyncStoredApplyGroup => {
-    const facts = connection.groups.find(group => group.id === entry.group)?.facts ?? []
+    const facts = readSyncRows(connection.groups.find(group => group.id === entry.group)?.facts ?? []) as SyncFact[]
     const changes = entry.changes.map((change: StateAppliedValue): SyncLocalValue => {
       if (typeof change !== 'number') return change
       // A negative reference encodes a deletion while keeping the key.
@@ -219,7 +222,11 @@ async function valueDelta(previous: Object | undefined, next: Object | undefined
   if (from !== undefined) previous = baseValue(root, from)
   let change: SyncStateDelta | undefined
   if (Array.isArray(previous) && Array.isArray(next) && keyFieldFor(field) !== '') {
-    change = await rowsDelta(previous, next, field, root, budget)
+    if (previous !== next) {
+      const before = await readSyncRowBatches(previous as Object[], budget)
+      const after = await readSyncRowBatches(next as Object[], budget)
+      change = await rowsDelta(before, after, field, root, budget)
+    }
   } else if (field === 'root' || field === 'active' || field === 'intent' || field === 'connection' || field === 'group') {
     const current = asRecord(previous), desired = asRecord(next)
     const fields: Record<string, SyncStateDelta> = {}
@@ -274,35 +281,52 @@ function rowOrder(values: Map<string, Object>, edits: StateRowsDelta): string[] 
   return order
 }
 
+function applyRows(previous: Object[], edits: StateRowsDelta, root: SyncLocalDocument): Object[] {
+  const values = new Map<string, Object>()
+  const counts = edits.occurrenceKeys ? new Map<string, number>() : undefined
+  for (const row of previous) {
+    values.set(indexedKey(asRecord(row)[edits.keyField] as string, counts), row)
+  }
+  for (const key of edits.removed) values.delete(key)
+  for (const entry of edits.changed) {
+    const row = applyValue(values.get(entry.key), entry.change, root)
+    const key = edits.occurrenceKeys ? entry.key.slice(entry.key.indexOf(':') + 1) : entry.key
+    if (row === undefined || asRecord(row)[edits.keyField] !== key) throw new Error('sync_local_state_invalid')
+    values.set(entry.key, row)
+  }
+  const order = rowOrder(values, edits)
+  if (order.length !== values.size ||
+    ((edits.order !== undefined || edits.positions !== undefined) && new Set<string>(order).size !== values.size)) {
+    throw new Error('sync_local_state_invalid')
+  }
+  return order.map((key: string): Object => {
+    const row = values.get(key)
+    if (row === undefined) throw new Error('sync_local_state_invalid')
+    return row
+  })
+}
+
 function applyValue(previous: Object | undefined, change: SyncStateDelta, root: SyncLocalDocument): Object | undefined {
   if (change.from !== undefined) previous = baseValue(root, change.from)
   if (change.remove) return undefined
   if (change.value !== undefined) return change.value
   if (change.rows !== undefined) {
-    const edits = change.rows
     if (!Array.isArray(previous)) throw new Error('sync_local_state_invalid')
-    const values = new Map<string, Object>()
-    const counts = edits.occurrenceKeys ? new Map<string, number>() : undefined
-    for (const row of previous as Object[]) {
-      values.set(indexedKey(asRecord(row)[edits.keyField] as string, counts), row)
-    }
-    for (const key of edits.removed) values.delete(key)
-    for (const entry of edits.changed) {
-      const row = applyValue(values.get(entry.key), entry.change, root)
-      const key = edits.occurrenceKeys ? entry.key.slice(entry.key.indexOf(':') + 1) : entry.key
-      if (row === undefined || asRecord(row)[edits.keyField] !== key) throw new Error('sync_local_state_invalid')
-      values.set(entry.key, row)
-    }
-    const order = rowOrder(values, edits)
-    if (order.length !== values.size ||
-      ((edits.order !== undefined || edits.positions !== undefined) && new Set<string>(order).size !== values.size)) {
-      throw new Error('sync_local_state_invalid')
-    }
-    return order.map((key: string): Object => {
-      const row = values.get(key)
-      if (row === undefined) throw new Error('sync_local_state_invalid')
-      return row
-    })
+    const edits = change.rows
+    const rows = previous as Object[]
+    if (!isDeferredSyncRows(rows)) return applyRows(rows, edits, root)
+    return deferSyncRows((): Object[] => applyRows(readSyncRows(rows), edits, root),
+      async (budget: DeviceSyncSliceBudget): Promise<Object[]> => {
+        const base = await readSyncRowBatches(rows, budget)
+        const pause = budget.yieldIfNeeded()
+        if (pause !== undefined) await pause
+        const available = budget.beforePayload()
+        if (available !== undefined) await available
+        const started = syncMetricUptime()
+        const result = applyRows(base, edits, root)
+        budget.measurePayload(started)
+        return result
+      })
   }
   if (change.fields !== undefined) {
     const current = asRecord(previous), result: StateRecord = {}
@@ -312,7 +336,19 @@ function applyValue(previous: Object | undefined, change: SyncStateDelta, root: 
       if (value !== undefined) result[key] = value
     }
     if (change.applications !== undefined) {
-      result.applies = unpackApplications(change.applications, result.connection as SyncSavedConnection)
+      const applications = change.applications
+      const connection = result.connection as SyncSavedConnection
+      result.applies = connection.groups.some(group => isDeferredSyncRows(group.facts)) ?
+        deferSyncRows((): Object[] => unpackApplications(applications, connection),
+          async (budget: DeviceSyncSliceBudget): Promise<Object[]> => {
+            for (const group of connection.groups) await readSyncRowBatches(group.facts, budget)
+            const available = budget.beforePayload()
+            if (available !== undefined) await available
+            const started = syncMetricUptime()
+            const unpacked = unpackApplications(applications, connection)
+            budget.measurePayload(started)
+            return unpacked
+          }) : unpackApplications(applications, connection)
     }
     return result
   }
