@@ -29,6 +29,7 @@ import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } fr
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
+import { rootInteractionRemainingMs } from '../state/RootScrollActivity'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
@@ -166,14 +167,14 @@ const LIBRARY_PANE_DARK_EDGE_FADE = 40
 const LIBRARY_PANE_EDGE_BLUR_PX = 12
 
 class LibraryGridFrame extends FrameCallback {
-  private publish: () => void
+  private publish: (timestamp: number) => void
 
-  constructor(publish: () => void) {
+  constructor(publish: (timestamp: number) => void) {
     super()
     this.publish = publish
   }
 
-  onFrame(_timestamp: number): void { this.publish() }
+  onFrame(timestamp: number): void { this.publish(timestamp) }
   onIdle(_timeLeft: number): void {}
 }
 
@@ -283,13 +284,19 @@ interface LibraryShelfProjection {
 }
 
 @ObservedV2
+class LibraryGridCoverAdmission {
+  @Trace ready: boolean = false
+}
+
+@ObservedV2
 class LibraryCategoryPane {
   id: LibraryCategoryFilter
   scroller = new ListScroller()
   rows = new LibraryGridRows()
   @Trace projection?: LibraryShelfProjection = undefined
   @Trace waiting: boolean = false
-  @Trace cardLimit: number = 0
+  cardLimit: number = 0
+  private readonly coverAdmissions = new Map<number, LibraryGridCoverAdmission>()
   @Trace factsRevision: number = 0
   @Trace offset: number = 0
   attached: boolean = false
@@ -305,6 +312,26 @@ class LibraryCategoryPane {
   present(projection: LibraryShelfProjection): void {
     this.rows.update(projection.comics)
     this.projection = projection
+  }
+
+  canRenderCover(index: number): boolean {
+    let admission = this.coverAdmissions.get(index)
+    if (admission !== undefined) return admission.ready
+    if (this.cardLimit < 0 || index < this.cardLimit) return true
+    // A placeholder only observes its own admission. Advancing a neighboring
+    // page's limit must not invalidate every mounted lazy item in that page.
+    admission = new LibraryGridCoverAdmission()
+    this.coverAdmissions.set(index, admission)
+    return admission.ready
+  }
+
+  setCoverLimit(limit: number): void {
+    this.cardLimit = limit
+    this.coverAdmissions.forEach((admission: LibraryGridCoverAdmission, index: number): void => {
+      const ready = limit < 0 || index < limit
+      if (admission.ready !== ready) admission.ready = ready
+    })
+    if (limit === 0) this.coverAdmissions.clear()
   }
 }
 
@@ -680,6 +707,7 @@ export struct LibraryPage {
   private shelfFactsQueued = new Map<ComicId, Comic>()
   private shelfFactsSeen = new Set<ComicId>()
   private shelfFactsBatchPending: boolean = false
+  private shelfRenderFrame: number = -1
   // The persisted layout may be restored before ArkUI attaches the list
   // controller on a cold launch. Start with its natural zero position.
 
@@ -797,7 +825,7 @@ export struct LibraryPage {
     }
     const pane = this.activeModernPane
     if (pane?.id === this.filterCategory && pane.projection?.comics !== this.displayedComics) {
-      pane.cardLimit = -1
+      pane.setCoverLimit(-1)
       pane.epoch = this.modernPaneEpoch
       pane.present({
         scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
@@ -834,7 +862,7 @@ export struct LibraryPage {
           void this.prepareModernPane(pane)
         } else if (!pane.waiting && !pane.attached) {
           pane.projection = undefined
-          pane.cardLimit = 0
+          pane.setCoverLimit(0)
           pane.rows.update([])
         }
       })
@@ -843,7 +871,9 @@ export struct LibraryPage {
 
   private prepareModernPane(pane: LibraryCategoryPane): Promise<void> {
     if (pane.load !== undefined) return pane.load
-    if (pane.projection !== undefined && pane.epoch === this.modernPaneEpoch) return Promise.resolve()
+    const projectionReady = pane.projection !== undefined && pane.epoch === this.modernPaneEpoch
+    if (projectionReady && (this.viewMode === 'list' || pane.cardLimit < 0 ||
+      pane.cardLimit >= this.modernGridWarmLimit(pane))) return Promise.resolve()
     if (this.privateCategoryIds.has(pane.id) && this.privacy.visibleCategoryId !== pane.id) return Promise.resolve()
     pane.waiting = true
     const epoch = this.modernPaneEpoch
@@ -853,7 +883,8 @@ export struct LibraryPage {
       epoch === this.modernPaneEpoch && store === this.libraryStore && session === this.readerSessionStore &&
       this.modernPanes.includes(pane) &&
       (!this.privateCategoryIds.has(pane.id) || this.privacy.visibleCategoryId === pane.id)
-    const operation = this.readModernPane(pane, isFresh).then((): void => {
+    const prepare = projectionReady ? this.prepareModernGridFrame(pane, isFresh) : this.readModernPane(pane, isFresh)
+    const operation = prepare.then((): void => {
       if (isFresh()) pane.epoch = epoch
     }).catch((): void => {
       console.info('[Library] step=modern_category_projection_failed')
@@ -890,7 +921,7 @@ export struct LibraryPage {
       const positions = this.readerSessionStore.shelfPositions(comics.map((comic: Comic): ComicId => comic.id))
       const ordered = this.shelfComicsForOptions(positions, this.currentListOptions(scope, sort.sortBy, sort.sortDirection))
       // A returning page needs its real row heights at the saved position.
-      if (pane.restoring) pane.cardLimit = -1
+      if (pane.restoring) pane.setCoverLimit(-1)
       pane.present(this.projectShelfWorks(scope, ordered, positions, !needsReadingFacts, group))
       this.restoreModernPaneScroll(pane)
     } finally {
@@ -898,8 +929,9 @@ export struct LibraryPage {
     }
     if (!needsReadingFacts && pane.projection !== undefined) {
       const visible = pane.projection.comics.slice(0, 18)
-      void this.readerSessionStore.prepareShelfReadingFactsAsync(visible, isFresh).then((prepared: boolean): void => {
-        if (prepared && isFresh()) {
+      void this.readerSessionStore.prepareShelfReadingFactsAsync(visible, isFresh,
+        (): Promise<void> => this.waitForShelfRender(isFresh, pane)).then(async (prepared: boolean): Promise<void> => {
+        if (prepared && await this.nextShelfRenderFrame(isFresh, pane)) {
           pane.factsRevision++
           if (this.viewMode === 'list') this.shelfFactsRevision++
         }
@@ -908,21 +940,68 @@ export struct LibraryPage {
     if (this.viewMode !== 'list' && pane.cardLimit >= 0) await this.prepareModernGridFrame(pane, isFresh)
   }
 
-  private async prepareModernGridFrame(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
+  private modernGridWarmLimit(pane: LibraryCategoryPane): number {
     const columns = this.libraryGridColumnCount()
     const rowHeight = this.modernCoverHeight() + this.libraryGridRowGap()
-    const viewportRows = Math.max(2, Math.ceil(this.containerHeight / Math.max(1, rowHeight)) + 1)
-    const limit = Math.min(pane.projection?.comics.length ?? 0, viewportRows * columns)
-    // Keep the whole virtual scroll extent from the start. Add real cover
-    // nodes one visible row at a time so a cold page cannot build an entire
-    // viewport in the frame that starts the Swiper animation.
-    while (pane.cardLimit >= 0 && pane.cardLimit < limit && isFresh()) {
-      await new Promise<void>((resolve: () => void): void => {
+    const height = this.modernPagerHeight || this.containerHeight || this.layoutSafeArea.windowSizeVp.height
+    const viewportRows = Math.max(2, Math.ceil(height / Math.max(1, rowHeight)) + 1)
+    return Math.min(pane.projection?.comics.length ?? 0, viewportRows * columns)
+  }
+
+  private async prepareModernGridFrame(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
+    // Keep the scroll extent from the start. Warm hidden covers individually;
+    // an explicit switch can still prepare a row at a time for the animation.
+    // The cold layout can report its actual height while warmup is waiting.
+    // Keep the limit on an inactive page so finishing warmup cannot unlock
+    // every other mounted placeholder in the same frame.
+    while (pane.cardLimit >= 0 && pane.cardLimit < this.modernGridWarmLimit(pane) && isFresh()) {
+      if (!await this.nextShelfRenderFrame(isFresh, pane)) return
+      if (pane.cardLimit < 0) break
+      const limit = this.modernGridWarmLimit(pane)
+      if (pane.cardLimit >= limit) break
+      const cover = pane.cardLimit
+      const count = this.modernPaneRequested(pane) ? this.libraryGridColumnCount() : 1
+      hiTraceMeter.startTrace('KomaModernWarmCover', cover)
+      pane.setCoverLimit(Math.min(limit, cover + count))
+      hiTraceMeter.finishTrace('KomaModernWarmCover', cover)
+    }
+  }
+
+  private modernPaneRequested(pane: LibraryCategoryPane): boolean {
+    return pane === this.modernDockPage || this.modernSwipeOrigin !== undefined || this.modernPageAnimating
+  }
+
+  private shelfRenderWaitMs(pane?: LibraryCategoryPane): number {
+    if (!this.active || !this.rootNavigation.visible || (pane !== undefined && this.modernPaneRequested(pane))) return 0
+    return rootInteractionRemainingMs()
+  }
+
+  private async waitForShelfRender(isCurrent: () => boolean, pane?: LibraryCategoryPane): Promise<void> {
+    // Keep the data prefetch independent of optional UI work. Only explicit
+    // category navigation needs the neighboring cover nodes during a gesture.
+    while (isCurrent()) {
+      const remaining = this.shelfRenderWaitMs(pane)
+      if (remaining <= 0) return
+      await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, remaining) })
+    }
+  }
+
+  private async nextShelfRenderFrame(isCurrent: () => boolean, pane?: LibraryCategoryPane): Promise<boolean> {
+    while (isCurrent()) {
+      await this.waitForShelfRender(isCurrent, pane)
+      if (!isCurrent()) return false
+      const frame = await new Promise<number>((resolve: (timestamp: number) => void): void => {
         this.getUIContext().postFrameCallback(new LibraryGridFrame(resolve))
       })
-      if (pane.cardLimit >= 0 && isFresh()) pane.cardLimit += columns
+      if (!isCurrent()) return false
+      // Independent callbacks can run in the same VSync. Admit one cover
+      // or badge update, even when several queries finish together.
+      if (frame !== this.shelfRenderFrame && this.shelfRenderWaitMs(pane) <= 0) {
+        this.shelfRenderFrame = frame
+        return true
+      }
     }
-    if (isFresh()) pane.cardLimit = -1
+    return false
   }
 
   private chooseModernCategory(id: string): void {
@@ -1025,6 +1104,7 @@ export struct LibraryPage {
     this.markFilterPreferencesMutation()
     this.filterCategory = pane.id
     this.activeModernPane = pane
+    pane.setCoverLimit(-1)
     this.modernHeader.setBodyOffset(pane.offset)
     this.applyCategorySort(this.libraryStore.getCategoryDisplayStrategy(pane.id))
     this.setShelfFactsDeferred(projection.deferredFacts)
@@ -1088,17 +1168,21 @@ export struct LibraryPage {
     const isCurrent = (): boolean => this.shelfFactsDeferred && revision === this.displayedRevision &&
       readingRevision === this.readerProgressRevision && session === this.readerSessionStore && layoutMode === this.layoutMode
     try {
-      const prepared = await session.prepareShelfReadingFactsAsync(comics, isCurrent)
+      const prepared = await session.prepareShelfReadingFactsAsync(comics, isCurrent,
+        (): Promise<void> => this.waitForShelfRender(isCurrent))
       if (!isCurrent()) return
       if (!prepared) this.prepareShelfReadingFacts(comics)
       if (this.viewMode === 'list') {
-        this.shelfFactsRevision++
+        if (await this.nextShelfRenderFrame(isCurrent)) this.shelfFactsRevision++
       } else {
-        // An unread count finishing for one cover must not rebuild every card
-        // in the active page while the user is flinging the grid.
-        for (const comic of comics) {
-          const facts = this.gridReadingFacts.get(comic.id)
-          if (facts !== undefined) facts.revision++
+        // Keep one database read, and publish each observed badge separately.
+        for (let i = 0; i < comics.length; i++) {
+          const facts = this.gridReadingFacts.get(comics[i].id)
+          if (facts === undefined) continue
+          if (!await this.nextShelfRenderFrame(isCurrent)) return
+          hiTraceMeter.startTrace('KomaShelfPublishBadge', i)
+          facts.revision++
+          hiTraceMeter.finishTrace('KomaShelfPublishBadge', i)
         }
       }
     } catch (_error) {
@@ -3518,7 +3602,7 @@ export struct LibraryPage {
     if (!(pane === undefined ? this.lockedCategoryWorks() : this.paneLocked(pane))) {
       LazyForEach(this.paneRows(pane), (index: number) => {
         ListItem() {
-          if (pane !== undefined && pane.cardLimit >= 0 && index >= pane.cardLimit) {
+          if (pane !== undefined && !pane.canRenderCover(index)) {
             Column().width('100%').height(this.modernCoverHeight())
           } else if (this.showGridPaneComic(this.paneRows(pane).comicAt(index), pane)) {
             this.LibraryGridCell(index, this.retainGridComic(index, this.paneRows(pane).comicAt(index) as Comic,

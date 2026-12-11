@@ -28,6 +28,14 @@ export function rootScrollRemainingMs(uptimeMs?: number): number {
   return now > 0 ? Math.max(0, lastRootScroll + ROOT_SCROLL_SETTLE_MS - now) : 0
 }
 
+/** Leave time for a new touch to reach the scroll callback before optional UI work. */
+export function rootInteractionRemainingMs(): number {
+  const lastActivity = Math.max(lastRootScroll, lastRootTouch)
+  if (lastActivity === 0) return 0
+  const now = uptime()
+  return now > 0 ? Math.max(0, lastActivity + ROOT_SCROLL_SETTLE_MS - now) : 0
+}
+
 export function rootColdWorkRemainingMs(): number {
   const lastActivity = Math.max(lastRootScroll, lastRootTouch)
   if (lastActivity === 0) return 0

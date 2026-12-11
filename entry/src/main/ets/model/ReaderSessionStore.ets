@@ -1009,7 +1009,8 @@ export abstract class ReaderSessionStore {
 
   prepareShelfReadingFacts(_comics: Comic[]): boolean { return false }
 
-  async prepareShelfReadingFactsAsync(_comics: Comic[], _isCurrent: () => boolean): Promise<boolean> { return false }
+  async prepareShelfReadingFactsAsync(_comics: Comic[], _isCurrent: () => boolean,
+    _beforePublish?: () => Promise<void>): Promise<boolean> { return false }
 
   async prepareShelfPositions(_comicIds: ComicId[], _isCurrent: () => boolean): Promise<void> {}
 
@@ -1346,12 +1347,14 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   /** @throws 阅读统计查询失败时交由书架加载流程处理。 */
-  async prepareShelfReadingFactsAsync(comics: Comic[], isCurrent: () => boolean): Promise<boolean> {
+  async prepareShelfReadingFactsAsync(comics: Comic[], isCurrent: () => boolean,
+    beforePublish?: () => Promise<void>): Promise<boolean> {
     const database = this.adapter.activityDatabase?.()
     if (database === undefined) return false
     const ids = comics.filter((comic: Comic): boolean => comic.chapterCatalogDeferred === true)
       .map((comic: Comic): ComicId => comic.id)
     const facts = await database.readShelfChapterFactsAsync(ids, isCurrent)
+    if (beforePublish !== undefined && isCurrent() && this.adapter.activityDatabase?.() === database) await beforePublish()
     if (isCurrent() && this.adapter.activityDatabase?.() === database) {
       for (const row of facts) this.shelfFacts.set(row.comicId, row)
     }
