@@ -289,11 +289,20 @@ export struct SourceSettingsSheetContent {
   }
 
 
+  @Computed
+  private get hasSettingsActions(): boolean {
+    return !this.authenticationAvailable || this.displayDescriptors.length > 0
+  }
+
   @Builder
   private SettingsContent() {
     KomaModalScaffold({
       title: t('source_pkg_settings_title'),
       subtitle: sourceDisplayName(this.settingsSourceId, this.settingsSourceName),
+      confirmLabel: this.hasSettingsActions ? t('source_pkg_save_settings') : undefined,
+      confirmPlacement: 'footer',
+      confirmEnabled: !this.hasInvalidSettings() && !this.regexCheckPending,
+      onConfirm: () => { this.saveSettings() },
       onClose: () => {
         this.regexCheckToken += 1
         this.regexCheckValue = ''
@@ -326,17 +335,7 @@ export struct SourceSettingsSheetContent {
         }
       }
 
-      if (!this.authenticationAvailable || this.displayDescriptors.length > 0) {
-      Column({ space: ThemeConstants.SPACE_MD }) {
-        KomaActionButton({
-          label: t('source_pkg_save_settings'),
-          kind: 'primary',
-          fullWidth: true,
-          isEnabled: !this.hasInvalidSettings() && !this.regexCheckPending,
-          action: () => {
-            this.saveSettings()
-          },
-        })
+      if (this.hasSettingsActions) {
         KomaActionButton({
           label: t('source_pkg_clear_settings'),
           kind: 'ghost',
@@ -347,8 +346,6 @@ export struct SourceSettingsSheetContent {
             this.confirmClearSavedSettings()
           },
         })
-      }
-      .width('100%')
       }
       Blank().height(ThemeConstants.SPACE_XL)
       }

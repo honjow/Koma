@@ -5,6 +5,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
+import { KomaActionButton } from './ui/KomaActionButton'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 export const KOMA_MODAL_TABS_HEADER_HEIGHT: number = ThemeConstants.BUTTON_HEIGHT +
@@ -80,6 +81,7 @@ export struct KomaModalScaffold {
   @Param keepScrollInContent: boolean = false
   @Param titleBottom: BottomBuilderParams | undefined = undefined
   @Param confirmLabel: ResourceStr | undefined = undefined
+  @Param confirmPlacement: 'title' | 'footer' = 'title'
   @Param confirmEnabled: boolean = true
   @Param additionalActions: HdsNavigationMenuItemOptions[] = []
   @Event onClose: () => void = () => {}
@@ -100,11 +102,10 @@ export struct KomaModalScaffold {
     return this.viewport === undefined ? { left: base, right: base } : this.layout.sidePadding(base, this.viewport)
   }
 
-  // Editors share the native modal title bar. Optional confirmation stays
-  // outside the scrolling form; existing read-only sheets retain only Close.
+  // Confirmation stays outside the scrolling form, in the title bar or footer.
   private titleBarActions(): HdsNavigationMenuItemOptions[] {
     const items: HdsNavigationMenuItemOptions[] = this.additionalActions.slice()
-    if (this.confirmLabel !== undefined) {
+    if (this.confirmLabel !== undefined && this.confirmPlacement === 'title') {
       items.push({ content: { label: this.confirmLabel, icon: $r('sys.symbol.checkmark'),
         isEnabled: this.confirmEnabled, action: (): void => { this.onConfirm() } } })
     }
@@ -180,12 +181,14 @@ export struct KomaModalScaffold {
             } else {
               List({ space: ThemeConstants.SPACE_SM, scroller: this.scroller }) {
                 this.content()
-                ListItem() {
-                  Column() {
-                    Blank()
-                      .height(this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD)
+                if (this.confirmLabel === undefined || this.confirmPlacement !== 'footer') {
+                  ListItem() {
+                    Column() {
+                      Blank()
+                        .height(this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD)
+                    }
+                    .width('100%')
                   }
-                  .width('100%')
                 }
               }
               .layoutWeight(1)
@@ -200,6 +203,16 @@ export struct KomaModalScaffold {
                 scrollForward: this.keepScrollInContent ? NestedScrollMode.SELF_ONLY : NestedScrollMode.SELF_FIRST,
                 scrollBackward: this.keepScrollInContent ? NestedScrollMode.SELF_ONLY : NestedScrollMode.SELF_FIRST,
               })
+            }
+            if (this.confirmLabel !== undefined && this.confirmPlacement === 'footer') {
+              // The action takes space inside the current sheet detent. Only the body scrolls.
+              Column() {
+                KomaActionButton({ label: this.confirmLabel, kind: 'primary', fullWidth: true,
+                  isEnabled: this.confirmEnabled, action: (): void => { this.onConfirm() } })
+              }
+                .width('100%')
+                .padding({ left: this.bodyPadding().left, right: this.bodyPadding().right,
+                  top: ThemeConstants.SPACE_SM, bottom: this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD })
             }
           }.width('100%').height('100%')
         }
