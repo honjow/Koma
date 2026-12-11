@@ -28,9 +28,14 @@ function compile(file, ports = {}, globals = {}) {
 }
 
 const facts = compile('DeviceSyncFacts')
-const metrics = compile('DeviceSyncMetrics', { '@kit.BasicServicesKit': {
+const clock = {
   systemDateTime: { TimeType: { STARTUP: 0 }, getUptime: () => performance.now() },
-} })
+}
+const rootScrollActivity = compile('../state/RootScrollActivity', { '@kit.BasicServicesKit': clock })
+const metrics = compile('DeviceSyncMetrics', {
+  '@kit.BasicServicesKit': clock,
+  '../state/RootScrollActivity': rootScrollActivity,
+})
 const wire = compile('DeviceSyncWire', {
   './DeviceSyncFacts': facts,
   '@kit.ArkTS': { util: { generateRandomUUID: randomUUID, TextEncoder: class { encodeInto(text) { return Buffer.from(text) } } } },
