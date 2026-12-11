@@ -21,7 +21,7 @@ export const READER_INDICATOR_OPTIONS: ReaderIndicatorOption[] = [
   { read: (values: ReaderIndicatorValues): boolean => values.showPageNumber,
     write: (values: ReaderIndicatorValues, enabled: boolean): void => { values.showPageNumber = enabled },
     rowKey: 'reader-show-page-number', titleKey: 'reader_show_page_number_title',
-    detailKey: 'reader_show_page_number_detail', leadingIcon: $r('sys.symbol.list_number') },
+    detailKey: '', leadingIcon: $r('sys.symbol.list_number') },
   { read: (values: ReaderIndicatorValues): boolean => values.showEnhancementIndicator,
     write: (values: ReaderIndicatorValues, enabled: boolean): void => { values.showEnhancementIndicator = enabled },
     rowKey: 'reader-show-enhancement-indicator', titleKey: 'reader_show_enhancement_indicator_title', detailKey: '',

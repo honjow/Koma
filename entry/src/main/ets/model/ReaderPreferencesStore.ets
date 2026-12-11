@@ -11,7 +11,8 @@ import { openUserDataDatabase } from './UserDataDatabase'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { AppStrings } from '../i18n/AppStrings'
 import { ReaderSeriesFormat, ReadingDirection } from './ComicModels'
-import { READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel, ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
+import { DEFAULT_READER_PRELOAD_PAGES, READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel,
+  ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode } from './ReaderPreferenceColumns'
 
@@ -162,7 +163,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   doubleTapZoomEnabled: true,
   doubleTapIntervalMs: 300,
   autoPageSeconds: 3,
-  preloadPages: 2,
+  preloadPages: DEFAULT_READER_PRELOAD_PAGES,
   preloadWifiOnly: false,
   spreadLayoutMode: 'joined',
   columnMode: 'odd_left',
@@ -283,17 +284,15 @@ export function normalizeReaderColumnMode(value: string): ReaderColumnMode {
   return value === 'even_left' ? 'even_left' : 'odd_left'
 }
 
-// Presets are the menu choices. Reading saved values still accepts every integer in range.
+// The auto-page menu selects presets. Previously saved values still accept every integer in range.
 const READER_AUTO_PAGE_MIN_SECONDS: number = 1
 const READER_AUTO_PAGE_MAX_SECONDS: number = 60
-const READER_PRELOAD_MIN_PAGES: number = 0
-const READER_PRELOAD_MAX_PAGES: number = 5
 export const READER_AUTO_PAGE_SECONDS_OPTIONS: number[] = [
   READER_AUTO_PAGE_MIN_SECONDS, 2, 3, 5, 8, 10, 15, 30, READER_AUTO_PAGE_MAX_SECONDS,
 ]
-export const READER_PRELOAD_PAGE_OPTIONS: number[] = [
-  READER_PRELOAD_MIN_PAGES, 1, 2, 3, 4, READER_PRELOAD_MAX_PAGES,
-]
+// Keep the slider within reader-kit's transport budget. Its native image window has a separate cap.
+export const READER_PRELOAD_MIN_PAGES: number = 0
+export const READER_PRELOAD_MAX_PAGES: number = 10
 
 export function clampReaderAutoPageSeconds(value: number): number {
   return Math.max(READER_AUTO_PAGE_MIN_SECONDS, Math.min(READER_AUTO_PAGE_MAX_SECONDS, Math.round(value)))

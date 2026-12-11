@@ -29,6 +29,8 @@ export enum ReaderSuperResolutionBackend {
   CPU = 'cpu',
 }
 
+export const DEFAULT_READER_PRELOAD_PAGES: number = 4
+
 export const READER_SUPER_RESOLUTION_AUTO_INPUT: number = -1
 export const READER_SUPER_RESOLUTION_MAX_SOURCE_HEIGHT: number = 2000
 
@@ -191,7 +193,7 @@ export class ReaderModeState {
   @Trace doubleTapZoomEnabled: boolean = true
   @Trace doubleTapIntervalMs: number = 300
   @Trace autoPageSeconds: number = 3
-  @Trace preloadPages: number = 2
+  @Trace preloadPages: number = DEFAULT_READER_PRELOAD_PAGES
   @Trace preloadWifiOnly: boolean = false
   @Trace spreadLayoutMode: string = 'joined'
   @Trace tapZonePreset: string = 'right_left'

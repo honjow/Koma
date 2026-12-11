@@ -39,9 +39,9 @@ import { clearAllImageCaches, getAllImageCacheStats } from '../model/ImageCacheA
 import { KomaTranslationSourcesContent, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { ReaderImageSettingsContent } from '../components/ReaderImageSettingsContent'
 import { ReaderSuperResolutionModelsContent } from '../components/ReaderSuperResolutionModelsContent'
-import { ReaderWebtoonSlider } from '../components/ReaderWebtoonSlider'
+import { SettingSlider } from '../components/ui/SettingSlider'
 import {
-  WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
+  WEBTOON_PERCENT_MAX, WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
 } from '../model/ReaderWebtoonSettings'
 import { readerModeSelection, readerDirectionSelection, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
 import { ReaderDirectionMenuItems } from '../components/ReaderDirectionMenu'
@@ -169,7 +169,8 @@ import {
   READER_PAGE_GAP_OPTIONS,
   READER_WIDE_IMAGE_OPTIONS,
   readerTapZoneDisplayPreset,
-  READER_PRELOAD_PAGE_OPTIONS,
+  READER_PRELOAD_MIN_PAGES,
+  READER_PRELOAD_MAX_PAGES,
   READER_DOUBLE_TAP_INTERVALS,
   clampReaderAutoPageSeconds,
   clampReaderPreloadPages,
@@ -355,7 +356,7 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.timer') },
         { key: 'reader-auto-page', titleKey: 'reader_auto_page_title', detailKey: 'reader_auto_page_detail',
           leadingIcon: $r('sys.symbol.clock') },
-        { key: 'reader-preload-pages', titleKey: 'reader_preload_pages_title', detailKey: 'reader_preload_pages_detail',
+        { key: 'reader-preload-pages', titleKey: 'reader_preload_pages_title', detailKey: '',
           leadingIcon: $r('sys.symbol.doc_text_on_doc_text') },
         { key: 'reader-preload-wifi-only', titleKey: 'reader_preload_wifi_title', detailKey: 'reader_preload_wifi_detail',
           leadingIcon: $r('sys.symbol.wifi') },
@@ -726,49 +727,6 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
 }
 
 @ComponentV2
-struct DownloadConcurrencySlider {
-  @Require @Param sliderId: string
-  @Require @Param title: string
-  @Require @Param subtitle: string
-  @Param leadingIcon: Resource | undefined = undefined
-  @Require @Param value: number
-  @Require @Param min: number
-  @Require @Param max: number
-  @Event onCommit: (value: number) => void = () => {}
-  @Local private preview: number | undefined = undefined
-
-  build() {
-    Column() {
-      ConciseListRow({ title: this.title, subtitle: this.subtitle, leadingIcon: this.leadingIcon,
-        trailingText: `${this.preview ?? this.value}`, showChevron: false })
-
-      // The native thumb handles movement. Only completed gestures update the download preference.
-      Slider({ value: this.value, min: this.min, max: this.max, step: 1, style: SliderStyle.InSet })
-        .width('100%')
-        .id(this.sliderId)
-        .accessibilityText(this.title)
-        .showSteps(true)
-        .enableHapticFeedback(true)
-        .selectedColor(ThemeConstants.BRAND_PRIMARY)
-        .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK_UP)
-        .padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_XS })
-        .onChange((value: number, mode: SliderChangeMode): void => {
-          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            this.preview = undefined
-            if (value !== this.value) this.onCommit(value)
-          } else {
-            this.preview = value
-          }
-        })
-        .onTouch((event: TouchEvent): void => {
-          if (event.type === TouchType.Cancel) this.preview = undefined
-        })
-    }
-    .width('100%')
-  }
-}
-
-@ComponentV2
 export struct SettingsPage {
   @Param active: boolean = true
   @Local private rootSectionCount: number = SETTINGS_ROOT_QUICK_SECTION_COUNT
@@ -975,6 +933,7 @@ export struct SettingsPage {
   }
 
   private rowDetail(row: SettingsRow): string {
+    if (row.key === 'reader-display-effects') return ''
     if (row.key === 'page-mode') {
       return getReaderPageModeLabel(this.horizontalPageMode())
     }
@@ -1024,9 +983,6 @@ export struct SettingsPage {
     if (row.key === 'reader-double-tap-interval') return `${this.readerDoubleTapIntervalMs} ms`
     if (row.key === 'reader-auto-page') {
       return `${this.readerAutoPageSeconds}s`
-    }
-    if (row.key === 'reader-preload-pages') {
-      return `${this.readerPreloadPages}`
     }
     if (row.key === 'reader-progress') {
       return getReaderProgressControlsLabel(this.showReaderProgressControls)
@@ -2675,7 +2631,6 @@ export struct SettingsPage {
       row.key === 'reader-background' ||
       row.key === 'reader-image-scaling' ||
       row.key === 'reader-auto-page' ||
-      row.key === 'reader-preload-pages' ||
       row.key === 'reader-double-tap-interval' ||
       row.key === 'reader-tap-zone-preset' ||
       row.key === 'reader-tap-zone-invert' ||
@@ -3056,10 +3011,6 @@ export struct SettingsPage {
         ForEach(READER_AUTO_PAGE_SECONDS_OPTIONS, (seconds: number) => {
           this.SelectionMenuItem(select, `${seconds}s`, this.readerAutoPageSeconds === seconds, () => { this.saveReaderAutoPageSeconds(seconds) })
         }, (seconds: number) => `${seconds}`)
-      } else if (row.key === 'reader-preload-pages') {
-        ForEach(READER_PRELOAD_PAGE_OPTIONS, (pages: number) => {
-          this.SelectionMenuItem(select, `${pages}`, this.readerPreloadPages === pages, () => { this.saveReaderPreloadPages(pages) })
-        }, (pages: number) => `${pages}`)
       } else if (row.key === 'reader-double-tap-interval') {
         ForEach(READER_DOUBLE_TAP_INTERVALS, (interval: number) => {
           this.SelectionMenuItem(select, `${interval} ms`, this.readerDoubleTapIntervalMs === interval, () => { this.saveReaderDoubleTapIntervalMs(interval) })
@@ -3216,7 +3167,8 @@ export struct SettingsPage {
   @Builder
   private SectionRow(row: SettingsRow) {
     if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
-      ReaderWebtoonSlider({ titleKey: row.titleKey,
+      SettingSlider({ sliderId: row.titleKey + '-slider', title: this.rowTitle(row),
+        header: 'plain', max: WEBTOON_PERCENT_MAX, unit: '%',
         value: row.key === 'reader-webtoon-width' ? this.readerPreferences.webtoonWidth : this.readerPreferences.webtoonTurnDistance,
         min: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,
         step: row.key === 'reader-webtoon-width' ? WEBTOON_WIDTH_STEP : WEBTOON_TURN_DISTANCE_STEP,
@@ -3226,13 +3178,18 @@ export struct SettingsPage {
           else next.webtoonTurnDistance = value
           this.saveImagePreferences(next)
         } })
+    } else if (row.key === 'reader-preload-pages') {
+      SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row),
+        header: 'aligned-list', leadingIcon: row.leadingIcon, value: this.readerPreloadPages,
+        min: READER_PRELOAD_MIN_PAGES, max: READER_PRELOAD_MAX_PAGES,
+        onCommit: (value: number): void => { this.saveReaderPreloadPages(value) } })
     } else if (row.key === 'download-concurrency') {
-      DownloadConcurrencySlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
+      SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
         leadingIcon: row.leadingIcon, value: this.downloadSourceConcurrencyPending ?? this.downloadSourceConcurrencyLimit,
         min: OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN, max: OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX,
         onCommit: (value: number) => { void this.saveDownloadSourceConcurrencyLimit(value) } })
     } else if (row.key === 'download-page-concurrency') {
-      DownloadConcurrencySlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
+      SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
         leadingIcon: row.leadingIcon, value: this.downloadPageConcurrency,
         min: DOWNLOAD_PAGE_CONCURRENCY_MIN, max: DOWNLOAD_PAGE_CONCURRENCY_MAX,
         onCommit: (value: number) => { void this.setDownloadPageConcurrency(value) } })

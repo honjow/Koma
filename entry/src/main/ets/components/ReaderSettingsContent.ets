@@ -1,9 +1,9 @@
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption } from '../model/ReaderIndicatorSettings'
 import { common } from '@kit.AbilityKit'
 import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
-import { ReaderWebtoonSlider } from './ReaderWebtoonSlider'
+import { SettingSlider } from './ui/SettingSlider'
 import {
-  WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
+  WEBTOON_PERCENT_MAX, WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
 } from '../model/ReaderWebtoonSettings'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { HdsNavigationMenuItemOptions, TextStyleMode } from '@kit.UIDesignKit'
@@ -55,7 +55,8 @@ import {
   READER_WIDE_IMAGE_OPTIONS,
   readerTapZoneDisplayPreset,
   READER_DOUBLE_TAP_INTERVALS,
-  READER_PRELOAD_PAGE_OPTIONS,
+  READER_PRELOAD_MIN_PAGES,
+  READER_PRELOAD_MAX_PAGES,
   getReaderBackgroundModeLabel,
   getReaderPageGapModeLabel,
   getReaderTapZoneInvertLabel,
@@ -534,15 +535,6 @@ export struct ReaderSettingsContent {
   }
 
   @Builder
-  private PreloadMenu(select: (action: () => void) => void) {
-    Menu() {
-      ForEach(READER_PRELOAD_PAGE_OPTIONS, (pages: number) => {
-        MenuItem({ content: `${pages}`, symbolEndIcon: this.preferences.preloadPages === pages ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined }).onClick(() => { select(() => { this.setPreloadPages(pages) }) })
-      }, (pages: number) => `preload-${pages}`)
-    }
-  }
-
-  @Builder
   private ModelManagementSheet() {
     KomaModalScaffold({ title: s('settings_reader_super_resolution_models'),
       onClose: (): void => { this.modelManagementShown = false } }) {
@@ -650,7 +642,8 @@ export struct ReaderSettingsContent {
   @Builder
   private PreferenceRow(key: string) {
     if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
-      ReaderWebtoonSlider({ titleKey: key,
+      SettingSlider({ sliderId: key + '-slider', title: s(key),
+        header: 'plain', max: WEBTOON_PERCENT_MAX, unit: '%',
         value: key === 'reader_webtoon_width' ? this.preferences.webtoonWidth : this.preferences.webtoonTurnDistance,
         min: key === 'reader_webtoon_width' ? WEBTOON_WIDTH_MIN : WEBTOON_TURN_DISTANCE_MIN,
         step: key === 'reader_webtoon_width' ? WEBTOON_WIDTH_STEP : WEBTOON_TURN_DISTANCE_STEP,
@@ -703,7 +696,9 @@ export struct ReaderSettingsContent {
     } else if (key === 'reader_auto_page_title') {
       ConciseListRow({ title: s('reader_auto_page_title'), trailingText: `${this.preferences.autoPageSeconds}s`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutoPageMenu(select) } })
     } else if (key === 'reader_preload_pages_title') {
-      ConciseListRow({ title: s('reader_preload_pages_title'), trailingText: `${this.preferences.preloadPages}`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.PreloadMenu(select) } })
+      SettingSlider({ sliderId: 'reader-preload-pages-slider', title: s(key), header: 'aligned-list',
+        value: this.preferences.preloadPages, min: READER_PRELOAD_MIN_PAGES, max: READER_PRELOAD_MAX_PAGES,
+        onCommit: (value: number): void => { this.setPreloadPages(value) } })
     } else if (key === 'reader_preload_wifi_title') {
       ConciseListRow({ title: s('reader_preload_wifi_title'), subtitle: s('reader_preload_wifi_detail'), hasSwitch: true,
         checked: this.preferences.preloadWifiOnly, showChevron: false,

@@ -948,10 +948,6 @@
       "value": "解凍ページの補間品質"
     },
     {
-      "name": "reader_show_page_number_detail",
-      "value": "現在のページ番号を表示"
-    },
-    {
       "name": "reader_fullscreen_detail",
       "value": "読書時にシステムステータスバーを隠す"
     },
@@ -962,10 +958,6 @@
     {
       "name": "reader_auto_page_detail",
       "value": "自動ページ遷移の間隔（秒)"
-    },
-    {
-      "name": "reader_preload_pages_detail",
-      "value": "現在のページ周辺のページを温存"
     },
     {
       "name": "library_update_auto_check_off",

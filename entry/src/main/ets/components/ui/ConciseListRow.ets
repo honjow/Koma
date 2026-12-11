@@ -169,6 +169,7 @@ export struct ConciseListRow {
   @Param trailingMaxLines: number = 1
   @Param selectionChecked?: boolean = undefined
   @Param trailingTextFontSize: Resource | number = ThemeConstants.FONT_SIZE_CAPTION
+  @Param trailingTextPaddingRight: number = 0
   @Param leadingImageUrl: string = ''
   @Param leadingImage: Resource | undefined = undefined
   @Param leadingImageSize: number = 0
@@ -485,11 +486,13 @@ export struct ConciseListRow {
   }
 
   private trailingTextModifier(): TextModifier {
-    return new TextModifier()
+    const modifier = new TextModifier()
       .fontSize(this.trailingTextFontSize)
       .fontColor(this.secondaryColor ?? $r('sys.color.font_secondary'))
       .maxLines(this.trailingMaxLines)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
+    if (this.trailingTextPaddingRight > 0) modifier.padding({ right: this.trailingTextPaddingRight })
+    return modifier
   }
 
   private normalizeImageUrl(path: string): string {

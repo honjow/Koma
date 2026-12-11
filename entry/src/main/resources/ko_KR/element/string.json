@@ -948,10 +948,6 @@
       "value": "디코딩된 페이지의 보간 품질"
     },
     {
-      "name": "reader_show_page_number_detail",
-      "value": "현재 페이지 번호 표시"
-    },
-    {
       "name": "reader_fullscreen_detail",
       "value": "리딩 시 시스템 상태바 숨김"
     },
@@ -962,10 +958,6 @@
     {
       "name": "reader_auto_page_detail",
       "value": "자동 페이지 전환 간격(초)"
-    },
-    {
-      "name": "reader_preload_pages_detail",
-      "value": "현재 페이지 주변에서 미리 불러올 페이지"
     },
     {
       "name": "library_update_auto_check_off",

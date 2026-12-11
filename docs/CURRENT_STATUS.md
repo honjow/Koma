@@ -2490,9 +2490,9 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户要求检查智控键之外阅读器内还有哪些缺少和应补的选项。",
-      "updatedAt": "2026-12-02T14:20:45+08:00",
-      "status": "197 验证全局和作品的预设菜单顺序一致",
-      "result": "导航组补上仅 Wi-Fi 预载，自动翻页间隔复用全局档位。237 勾选开关、加入常用并选择 15 秒，退出重进后读回，恢复全局后确认 3 秒及预载关闭、收藏仍在。原有宽边缘和边缘的点击区域相同，最终菜单只显示一个边缘，237 已确认兼容值正确勾选。移动网络策略通过主机回放，237 验证时保持原网络。原作品页码、收藏、超时和休眠状态均已恢复。 逐项对比两个入口的下拉菜单，有 9 组原先分别定义，其中点击区域预设的列表不同。已改为共用同一份选项值与顺序，旧宽边缘统一显示为边缘。197 从全局设置和作品阅读分别打开菜单，均显示左右分区、L 形、Kindle、边缘、仅菜单。作品仍使用全局默认，恢复到原第 67 话第 1 页。",
+      "updatedAt": "2026-12-11T09:48:33+08:00",
+      "status": "197 核对全局和作品的预加载滑动条",
+      "result": "导航组补上仅 Wi-Fi 预载，自动翻页间隔复用全局档位。237 勾选开关、加入常用并选择 15 秒，退出重进后读回，恢复全局后确认 3 秒及预载关闭、收藏仍在。原有宽边缘和边缘的点击区域相同，最终菜单只显示一个边缘，237 已确认兼容值正确勾选。移动网络策略通过主机回放，237 验证时保持原网络。原作品页码、收藏、超时和休眠状态均已恢复。 逐项对比两个入口的下拉菜单，有 9 组原先分别定义，其中点击区域预设的列表不同。已改为共用同一份选项值与顺序，旧宽边缘统一显示为边缘。197 从全局设置和作品阅读分别打开菜单，均显示左右分区、L 形、Kindle、边缘、仅菜单。作品仍使用全局默认，恢复到原第 67 话第 1 页。 12 月 11 日预加载页数改为共用整数滑动条，范围 0 至 10，未保存过值时默认 4，保留已存值。197 在两个入口分别拖到 10，全局还核对 0；调整作品值时原阅读页保持。共享阅读器验证了十个后续位置的文件请求及原生解码窗口上限。",
       "relatedItems": ["READER_SMART_KEY_SETTINGS_VISIBILITY", "READER_BOOK_SETTINGS_AND_FAVORITES"],
       "evidence": [
         ".hvigor/outputs/shelf-uncategorized-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/menu-global-options/global-menu.png",
@@ -17277,6 +17277,20 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "reader-setting-slider-alignment-197-20261211",
+      "at": "2026-12-11T10:15:16+08:00",
+      "itemId": "READER_SETTINGS_MISSING_OPTIONS",
+      "kind": "verification",
+      "title": "197 核对三个阅读设置滑动条的数值对齐",
+      "detail": "预加载页数、条漫显示宽度与条漫翻页距离共用滑动条的数值预览、档位反馈和松手提交。197 全局入口实测，预加载数值原先超出轨道右端 43 px，两个条漫百分比超出 18 px。修正后预加载从 2 调到 10，右端稳定在轨道内 2 px，两个百分比都在轨道内 1 px。作品设置内预加载同为 2 px，两个条漫百分比同为 1 px。",
+      "evidence": [
+        ".hvigor/outputs/reader-slider-alignment-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-020707-dc414a12/alignment.json",
+        ".hvigor/outputs/reader-slider-alignment-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-020707-dc414a12/aligned-sliders.png",
+        ".hvigor/outputs/reader-slider-alignment-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-021333-3e0f0c46/alignment.json",
+        ".hvigor/outputs/reader-slider-alignment-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-021333-3e0f0c46/result.json"
+      ]
+    },
+    {
       "id": "koma-shelf-visible-layout-201-20261211",
       "at": "2026-12-11T10:13:11.823259+08:00",
       "itemId": "LIBRARY_MODERN_SCROLL_JANK",
@@ -17288,6 +17302,20 @@
       ]
     },
     {
+      "id": "reader-settings-trim-redundant-subtitles-20261211",
+      "at": "2026-12-11T10:07:26+08:00",
+      "itemId": "READER_SETTINGS_MISSING_OPTIONS",
+      "kind": "verification",
+      "title": "197 核对阅读设置的三处重复文案已移除",
+      "detail": "删除预加载页数与显示页码的同义副标题。亮度与滤镜入口不再重复解释，颜色和图像效果仍可用于搜索。197 通过设置搜索进入预加载页数，通过普通阅读设置入口检查亮度与滤镜，从书架续读检查作品设置里的页码开关。",
+      "evidence": [
+        ".hvigor/outputs/reader-preload-subtitle-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-015745-535af660/preload-global/view.png",
+        ".hvigor/outputs/reader-preload-subtitle-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-015745-535af660/display-entry-global/view.png",
+        ".hvigor/outputs/reader-preload-subtitle-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-015745-535af660/target-page-number-1/view.png",
+        ".hvigor/outputs/reader-preload-subtitle-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-015745-535af660/result.json"
+      ]
+    },
+    {
       "id": "koma-entry-staged-201-20261211",
       "at": "2026-12-11T09:50:35.078237+08:00",
       "itemId": "LIBRARY_MODERN_SCROLL_JANK",
@@ -17296,6 +17324,20 @@
       "detail": "201 同路线的书架回退复核测得首帧 85.02→86.62 ms，首次甩动前的最长主线程帧 85.02→86.62 ms。首次进浏览含随后的立即甩动 102.33→46.11 ms，打开阅读统计含立即甩动 45.95→33.66 ms。候选的浏览首个甩动有真实惯性，最长送显间隔 8.36 ms。设备已恢复书架和原息屏。",
       "evidence": [
         ".hvigor/outputs/entry-staging-201-20261211/device201__LMR-AL00/not-applicable/portrait-1276x2848/201-entry-performance.md"
+      ]
+    },
+    {
+      "id": "reader-preload-slider-197-20261211",
+      "at": "2026-12-11T09:48:33+08:00",
+      "itemId": "READER_SETTINGS_MISSING_OPTIONS",
+      "kind": "verification",
+      "title": "预加载页数改用 0 至 10 的整数滑动条",
+      "detail": "复用下载设置的原生带档位滑动条。全局与作品都在手势完成后保存，默认 4、既有值照旧继承。197 普通路径全局从 2 拖到 10，点到 0 后恢复 2；作品继承 2，拖到 10，关闭设置后仍为第 1/103 页，恢复为继承全局。共享 reader-kit 原仓推送了文件预载上限，Koma 更新依赖并完成签名构建。阅读器核心用例验证十个后续位置进入文件预载调度，原生分页仍限制在原有解码窗口。真机重新打开全局设置读回 2，已恢复书架、10 秒超时及休眠并释租。此轮真机日志未提供逐页传输记录。",
+      "evidence": [
+        ".hvigor/outputs/reader-preload-slider-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-013916-cb5969cf/global-max/view.png",
+        ".hvigor/outputs/reader-preload-slider-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-013916-cb5969cf/global-zero/view.png",
+        ".hvigor/outputs/reader-preload-slider-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-013916-cb5969cf/work-max/view.png",
+        ".hvigor/outputs/reader-preload-slider-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-013916-cb5969cf/result.json"
       ]
     },
     {
