@@ -12,8 +12,10 @@ export function writeSourceIndexCacheTask(path: string, payload: string): void {
 
 // TaskPool entry points import their shared pure rules; no registry/UI imports.
 @Concurrent
-export function parseSourceIndexCacheTask(payload: Object): SourceIndexMetadataCacheRecord[] {
-  return parseMetadataCache(payload)
+export function parseSourceIndexCacheTask(payload: Object, url: string): SourceIndexEntry[] | undefined {
+  // The caller needs one subscription. Keep the rest of the parsed cache on
+  // this thread so TaskPool does not copy the complete document on every hit.
+  return parseMetadataCache(payload, url)[0]?.entries
 }
 
 export interface SourceIndexOrderLabel {

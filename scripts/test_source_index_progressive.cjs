@@ -470,6 +470,7 @@ test('usable index metadata returns without waiting for any icon download', asyn
   let iconFetches = 0, destroyed = false
   const service = subject('sourceRuntime/SourceIndexService.ets', 'SourceIndexService', ['fetchIndex'], {
     ...globals, isValidHttpUrl: () => true, parseIndexEntriesDocument: value => value,
+    hiTraceMeter: { traceByValue() {} },
     parseIndexEntry: value => value, safeResolveIndexAssetUrl: (_url, icon) => icon,
     http: { RequestMethod: { GET: 'GET' }, HttpDataType: { STRING: 'string' }, createHttp: () => ({
       async request() { return { responseCode: 200, result: JSON.stringify([entry('A'), entry('B')]) } },
@@ -1339,15 +1340,21 @@ test('update checks find a source in another enabled subscription after its old 
   assert.equal(cache.packageUpdateStatuses[0].remoteIndexUrl,next)
 })
 test('same repository update check shares the in-flight request', async () => {
-  let finish, calls = 0
+  let finish, calls = 0, saves = 0
   const active = 'https://a.test/index.json'
   const service = { loadSavedUrl: async () => active, loadSavedRepositories: async () => [],
-    loadCachedIndex: async () => undefined, loadIndexIcons: async () => {}, saveUrl: async () => {},
+    loadCachedIndex: async () => undefined, loadIndexIcons: async () => {}, saveUrl: async () => { saves++ },
     fetchIndex: async () => { calls++; return new Promise(resolve => { finish = resolve }) } }
   const cache = retainedCache(service, [installed('A', '1')]), context = { filesDir: 'data' }
   await cache.prepare(context, 'zh'); const first = cache.check(context); const second = cache.check(context)
   await new Promise(setImmediate); assert.equal(calls, 1); finish({ ok: true, entries: [{ ...entry('A'), version: '2' }] })
   await Promise.all([first, second]); assert.equal(cache.updateCount, 1)
+  assert.equal(saves, 0)
+  const explicit = cache.check(context, active)
+  await new Promise(setImmediate)
+  finish({ ok: true, entries: [{ ...entry('A'), version: '2' }] })
+  await explicit
+  assert.equal(saves, 1)
 })
 test('a failed repository retains its known update when another repository succeeds', async () => {
   const active = 'https://a.test/index.json', other = 'https://b.test/index.json'

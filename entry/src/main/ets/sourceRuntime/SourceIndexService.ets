@@ -10,6 +10,7 @@ import {
   safeResolveIndexAssetUrl, entryWithCachedIcon, subscriptionIdentity, SOURCE_INDEX_REPOSITORY_LIMIT,
 } from './SourceIndexMetadata'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { isInvalidSourceLocalizedNames, normalizeSourceLocalizedNames } from './SourceLocalizedNames'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { common } from '@kit.AbilityKit'
@@ -28,13 +29,14 @@ import {
 } from './SourceRuntimeAppRegistry'
 import { RemoteImageCacheStore } from '../model/RemoteImageCacheStore'
 import { SOURCE_INDEX_ICON_CACHE_DIRECTORY_NAME } from '../model/SourceIndexIconCache'
+import { decodeSourcePackageIcon } from './SourcePackageIconValidation'
 import {
   SOURCE_REPO_PACKAGE_ICON_MAX_BYTES,
+  SOURCE_REPO_PACKAGE_ICON_MAX_PIXELS,
   SOURCE_REPO_PACKAGE_ICON_FILES,
   isValidSourcePackageMinAppVersion,
   normalizeSourceHomepage,
   validateSourcePackageIconBytes,
-  validateSourcePackageIconFile,
   validateSourcePackageIconImage,
 } from './SourcePackageImporter'
 export { SourceIndexEntry, SourceIndexRepository } from './SourceIndexMetadata'
@@ -166,10 +168,25 @@ export class SourceIndexService {
     const directory = this.context.cacheDir
     let cache = sourceIndexIconStores.get(directory)
     if (cache === undefined) {
-      cache = new RemoteImageCacheStore(directory, SOURCE_INDEX_ICON_CACHE_DIRECTORY_NAME, true)
+      // Startup cache reads can reach this before the first shelf fling.
+      // Icon lookups keep waiting on the existing serialized cache queue.
+      cache = new RemoteImageCacheStore(directory, SOURCE_INDEX_ICON_CACHE_DIRECTORY_NAME, true, true)
       sourceIndexIconStores.set(directory, cache)
     }
     return cache
+  }
+
+  private async validateIndexIcon(icon: string | ArrayBuffer): Promise<boolean> {
+    try {
+      // Warming the catalog can validate many icons while the shelf is visible.
+      // Keep temporary ImageKit handles on the decoder thread and return a boolean.
+      const task = new taskpool.Task(decodeSourcePackageIcon, icon, SOURCE_REPO_PACKAGE_ICON_MAX_PIXELS)
+      if (typeof icon !== 'string') task.setCloneList([icon])
+      return await taskpool.execute(task) as boolean
+    } catch (_error) {
+      // Keep the original validity check if the worker cannot run the task.
+      return validateSourcePackageIconImage(icon)
+    }
   }
 
   private async cachedIconUriFor(indexUrl: string, entry: SourceIndexEntry, allowNetwork: boolean = true,
@@ -186,7 +203,7 @@ export class SourceIndexService {
       try {
         const cached = await cache.get(iconUrl, undefined, cacheKeySeed)
         if (cached !== undefined && cached.length > 0) {
-          if (await validateSourcePackageIconFile(cached)) {
+          if (await this.validateIndexIcon(cached)) {
             return fileUri.getUriFromPath(cached)
           }
         }
@@ -214,7 +231,7 @@ export class SourceIndexService {
         return ''
       }
       // A damaged response must never overwrite the last decodable icon.
-      if (!await validateSourcePackageIconImage(bytes)) return ''
+      if (!await this.validateIndexIcon(bytes)) return ''
       const cachedPath = await cache.put(iconUrl, undefined, bytes, cacheKeySeed)
       await cache.evictIfOver(SOURCE_INDEX_ICON_CACHE_MAX_BYTES, cachedPath)
       return fileUri.getUriFromPath(cachedPath)
@@ -325,8 +342,10 @@ export class SourceIndexService {
     if (!isValidHttpUrl(url)) return undefined
     return this.ordered(async (): Promise<SourceIndexEntry[] | undefined> => {
       try {
-        const records = await taskpool.execute(parseSourceIndexCacheTask, await this.readMetadataCache()) as SourceIndexMetadataCacheRecord[]
-        return records.find((record: SourceIndexMetadataCacheRecord): boolean => record.url === url)?.entries
+        const entries = await taskpool.execute(parseSourceIndexCacheTask, await this.readMetadataCache(), url) as
+          SourceIndexEntry[] | undefined
+        hiTraceMeter.traceByValue('KomaSourceIndexCachedRows', entries?.length ?? 0)
+        return entries
       } catch (_error) {
         return undefined
       }
@@ -342,6 +361,7 @@ export class SourceIndexService {
           if (sourceIndexMetadataRequests.get(key) !== revision) return
           const previous = await this.readMetadataCache()
           const payload = await taskpool.execute(encodeSourceIndexCacheTask, previous, cacheRecord, SOURCE_INDEX_REPOSITORY_LIMIT) as string
+          hiTraceMeter.traceByValue('KomaSourceIndexCachePayloadChars', payload.length)
           if (sourceIndexMetadataRequests.get(key) !== revision) return
           await taskpool.execute(writeSourceIndexCacheTask, this.metadataCachePath(), payload)
         })
@@ -598,6 +618,7 @@ export class SourceIndexService {
 
       const body = prefetchedBody ?? (typeof response!.result === 'string' ? response!.result : JSON.stringify(response!.result))
       const parsed = await taskpool.execute(parseSourceIndexDocumentTask, body, normalizedUrl) as SourceIndexMetadataParseResult
+      hiTraceMeter.traceByValue('KomaSourceIndexFetchedRows', parsed.entries.length)
       if (epoch !== this.subscriptionEpoch(key) || BackupRestoreActivity.isRestoring())
         return { ok: false, reasonCode: 'subscription_unavailable', entries: [] }
       if (!parsed.ok) return parsed

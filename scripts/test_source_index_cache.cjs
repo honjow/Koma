@@ -44,7 +44,7 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
    if(fn.name==='writeSourceIndexCacheTask'){flushes++;if(gate)await gate;if(failFlush)throw Error('disk')}
    return fn(...args)
   }},
-  RemoteImageCacheStore:class{}, DiagnosticLogger:{info(){},error(){}},
+  RemoteImageCacheStore:class{}, DiagnosticLogger:{info(){},error(){}}, hiTraceMeter:{traceByValue(){}},
   isInvalidSourceLocalizedNames:v=>v!==undefined && (v===null || typeof v!=='object' || Array.isArray(v)),
   normalizeSourceHomepage:homepageGuard(),
   normalizeSourceLocalizedNames:v=>v, isValidSourcePackageMinAppVersion:v=>v==='' || /^\d+\.\d+\.\d+$/.test(v),

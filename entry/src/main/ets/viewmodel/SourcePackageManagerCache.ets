@@ -721,7 +721,7 @@ export class SourcePackageManagerCache {
 
   check(context: common.UIAbilityContext, requestedUrl?: string): Promise<void> {
     const generation = this.generation
-    const key = `${generation}\n${requestedUrl ?? this.sourceIndexUrl}`
+    const key = `${generation}\n${requestedUrl !== undefined}\n${requestedUrl ?? this.sourceIndexUrl}`
     if (this.pendingCheck !== undefined && this.pendingCheckKey === key) return this.pendingCheck
     const result = this.checkTail.then((): Promise<void> => generation === this.generation
       ? this.refresh(context, requestedUrl) : Promise.resolve())
@@ -751,7 +751,8 @@ export class SourcePackageManagerCache {
     draft.displayedIndexUrl = this.displayedIndexUrl
     draft.packageUpdateStatuses = this.packageUpdateStatuses
     draft.locale = this.locale
-    await draft.collectCheck(context, (): boolean => revision === this.indexLoadRevision && packages === this.packages)
+    await draft.collectCheck(context, requestedUrl !== undefined,
+      (): boolean => revision === this.indexLoadRevision && packages === this.packages)
     if (revision !== this.indexLoadRevision || packages !== this.packages) return
     let changed = false
     if (draft.checkedSavedUrl !== undefined && this.sourceIndexUrl !== draft.checkedSavedUrl) {
@@ -787,7 +788,8 @@ export class SourcePackageManagerCache {
     void this.warmCatalogIcons(context, revision, true).catch((): void => {})
   }
 
-  private async collectCheck(context: common.UIAbilityContext, isCurrent: () => boolean): Promise<void> {
+  private async collectCheck(context: common.UIAbilityContext, saveRequestedUrl: boolean,
+    isCurrent: () => boolean): Promise<void> {
     if (this.updateCheckBusy) {
       return
     }
@@ -804,8 +806,12 @@ export class SourcePackageManagerCache {
     // The summary owns the in-flight indicator. Keep the last known per-source
     // results (and their groups) until this check has a replacement result.
     try {
-      await service.saveUrl(url)
-      this.checkedSavedUrl = url
+      // Background and ordinary refreshes use the committed subscription.
+      // Only an explicit URL choice changes its saved activity and order.
+      if (saveRequestedUrl) {
+        await service.saveUrl(url)
+        this.checkedSavedUrl = url
+      }
       const repositories = await service.loadSavedRepositories()
       if (revision !== this.indexLoadRevision || !isCurrent()) return
       this.sourceIndexRepositories = repositories

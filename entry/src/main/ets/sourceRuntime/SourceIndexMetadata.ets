@@ -400,7 +400,7 @@ export function parseCachedIndexEntries(raw: Object, url: string): SourceIndexEn
   return entries
 }
 
-export function parseMetadataCache(payload: Object): SourceIndexMetadataCacheRecord[] {
+export function parseMetadataCache(payload: Object, onlyUrl?: string): SourceIndexMetadataCacheRecord[] {
   if (typeof payload !== 'string' || payload.length === 0 || payload.length > SOURCE_INDEX_METADATA_CACHE_LIMIT) return []
   try {
     const document = JSON.parse(payload) as Record<string, Object>
@@ -412,10 +412,12 @@ export function parseMetadataCache(payload: Object): SourceIndexMetadataCacheRec
       if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
       const record = value as Record<string, Object>
       const url = safeString(record['url'])
+      if (onlyUrl !== undefined && onlyUrl !== url) continue
       if (!isValidHttpUrl(url) || resolveIndexDocumentUrl(url) !== url || JSON.stringify(value).length > SOURCE_INDEX_METADATA_RECORD_LIMIT) continue
       const entries = parseCachedIndexEntries(record['entries'], url)
       if (entries === undefined || records.some((item: SourceIndexMetadataCacheRecord): boolean => item.url === url)) continue
       records.push({ url, entries })
+      if (onlyUrl !== undefined) break
     }
     return records
   } catch (_error) {

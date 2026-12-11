@@ -24,7 +24,7 @@ import { isInvalidSourceLocalizedNames, normalizeSourceLocalizedNames } from './
 import { common } from '@kit.AbilityKit'
 import { zlib } from '@kit.BasicServicesKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { image } from '@kit.ImageKit'
+import { decodeSourcePackageIcon } from './SourcePackageIconValidation'
 import { resourceManager } from '@kit.LocalizationKit'
 export { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage } from './SourcePackageMetadata'
 
@@ -596,41 +596,8 @@ export function validateSourcePackageIconFile(iconPath: string): Promise<boolean
   return validateSourcePackageIconImage(iconPath)
 }
 
-export async function validateSourcePackageIconImage(icon: string | ArrayBuffer): Promise<boolean> {
-  let imageSource: image.ImageSource | undefined = undefined
-  let pixelMap: image.PixelMap | undefined = undefined
-  try {
-    imageSource = typeof icon === 'string' ? image.createImageSource(icon) : image.createImageSource(icon)
-    const info = await imageSource.getImageInfo()
-    const width = info.size.width
-    const height = info.size.height
-    if (width <= 0 || height <= 0 ||
-      width * height > SOURCE_REPO_PACKAGE_ICON_MAX_PIXELS) {
-      return false
-    }
-    pixelMap = await imageSource.createPixelMap({
-      desiredSize: {
-        width: 1,
-        height: 1,
-      },
-    })
-    return true
-  } catch (_err) {
-    return false
-  } finally {
-    if (pixelMap !== undefined) {
-      try {
-        await pixelMap.release()
-      } catch (_err) {
-      }
-    }
-    if (imageSource !== undefined) {
-      try {
-        await imageSource.release()
-      } catch (_err) {
-      }
-    }
-  }
+export function validateSourcePackageIconImage(icon: string | ArrayBuffer): Promise<boolean> {
+  return decodeSourcePackageIcon(icon, SOURCE_REPO_PACKAGE_ICON_MAX_PIXELS)
 }
 
 function isPlainObject(value: Object | null): boolean {
