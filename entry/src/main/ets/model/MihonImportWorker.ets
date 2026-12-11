@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { LibraryRdbStorage } from './LibraryRdbStorage'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
@@ -9,7 +10,7 @@ import { ReadOnlyLibraryStorePersistenceAdapter, LibraryStorePersistenceService 
 import { ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { MihonImportLabels, MihonImportSummary, importMihonWorks, mihonImportKey, linkMihonWork, mihonDeclaredWork,
   mihonSourceMatcher, ResolvedMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
-import { MihonBackupWork, MihonImportRecord, readMihonBackup } from './MihonBackupReader'
+import { MihonBackupWork, MihonImportRecord, MihonImportWork, readMihonBackup } from './MihonBackupReader'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { ComicTrackerMapping } from './TrackerModels'
@@ -115,6 +116,19 @@ export async function previewMihonBackupTask(bytes: ArrayBuffer): Promise<MihonI
 @Concurrent
 export function finishMihonAutomationRestoreTask(filesDir: string): void {
   finishAutomationRestoreInDirectory(filesDir)
+}
+
+/** @throws 数据库打开、读取或关闭失败时向匹配流程传播。 */
+@Concurrent
+export async function readMihonImportWorksTask(context: common.UIAbilityContext): Promise<MihonImportWork[]> {
+  const database = await openUserDataSnapshotDatabase(context)
+  hiTraceMeter.startTrace('KomaMihonWorkSnapshot', 0)
+  try {
+    return new LibraryRdbStorage(database).readMihonImportWorks()
+  } finally {
+    hiTraceMeter.finishTrace('KomaMihonWorkSnapshot', 0)
+    await database.close()
+  }
 }
 
 /** Only the prepared documents and their display data cross back to ArkUI.

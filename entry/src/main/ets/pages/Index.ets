@@ -151,7 +151,6 @@ import { SourceSearchPage } from './SourceSearchPage'
 import { SourceMangaGrid } from '../components/SourceMangaGrid'
 import { MangaGridItem } from '../components/MangaGridItem'
 import { MangaMigrationPage } from './MangaMigrationPage'
-import { MihonImportWork } from '../model/MihonBackupReader'
 import { MihonImportService } from '../model/MihonImportService'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
@@ -3364,7 +3363,6 @@ struct Index {
   }
 
   private queueMihonMatching(sourceIds?: string[], directOnly: boolean = false): void {
-    if (!this.libraryStore.listMihonImportWorks().some((record: MihonImportWork): boolean => !record.targetComicId)) return
     const service = new MihonImportService(this.getUIContext().getHostContext() as common.UIAbilityContext, this.libraryStore)
     this.mihonMatching = this.mihonMatching.then((): Promise<boolean> =>
       service.matchUnresolved(sourceIds, directOnly))
@@ -3378,12 +3376,13 @@ struct Index {
     if (!this.libraryPersistenceRestored) return
     const versions = new Map<string, string>()
     const changed: string[] = []
-    for (const source of this.sourceRegistry.listInstalledSourceSummaries()) {
-      const entry = this.sourceRegistry.lookup(source.sourceId).entry
-      if (!source.enabled || entry === undefined) continue
+    // These keys only track matching inputs. Source display summaries also
+    // normalize presentation and resolve package icons on the UI thread.
+    for (const entry of this.sourceRegistry.list()) {
+      if (!entry.enabled) continue
       const version = entry.manifestVersion + ':' + JSON.stringify(entry.mihonImport ?? null) + ':' + (entry.catalogOrigin ?? '')
-      versions.set(source.sourceId, version)
-      if (version !== this.mihonSourceVersions.get(source.sourceId)) changed.push(source.sourceId)
+      versions.set(entry.sourceId, version)
+      if (version !== this.mihonSourceVersions.get(entry.sourceId)) changed.push(entry.sourceId)
     }
     const firstLoad = !this.mihonSourceVersionsLoaded
     this.mihonSourceVersionsLoaded = true

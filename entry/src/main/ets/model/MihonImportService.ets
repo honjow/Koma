@@ -16,7 +16,7 @@ import { MihonImportLabels, MihonImportSummary, matchingMihonShelfWork, mihonDec
   mihonSourceMatcher, pickMihonSourceWork } from './MihonImportPlanning'
 import { MihonCatalogLink, MihonLinkRequest, MihonPreparedCatalog, MihonPreparedTransaction, MihonSingleLink, MihonSourceMatch,
   MihonTransactionRequest, finishMihonAutomationRestoreTask, prepareMihonLinkTask, prepareMihonTransactionTask,
-  previewMihonBackupTask } from './MihonImportWorker'
+  previewMihonBackupTask, readMihonImportWorksTask } from './MihonImportWorker'
 import { SourceRuntimeRegistryEntry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
@@ -279,6 +279,9 @@ export class MihonImportService {
    * closed. Opening a book never waits behind the search for other books.
    * @throws 源匹配或关联提交失败时向后台匹配流程传播。 */
   async matchUnresolved(sourceIds?: string[], directOnly: boolean = false): Promise<boolean> {
+    await this.library.prepareMihonImportWorks(async (): Promise<MihonImportWork[]> =>
+      await taskpool.execute(readMihonImportWorksTask, this.context) as MihonImportWork[])
+    if (!this.library.listMihonImportWorks().some((record: MihonImportWork): boolean => !record.targetComicId)) return false
     const matchSource = mihonSourceMatcher(appSourceRuntimeRegistry.listInstalledSourceSummaries(), this.sourceIdentities())
     const remembered = await this.rememberSources(matchSource, sourceIds)
     if (directOnly) return remembered

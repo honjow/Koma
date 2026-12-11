@@ -1182,7 +1182,7 @@ export class LibraryStorePersistenceService {
       sourceFacets: (): LibraryShelfSourceFacet[] => database.readSourceFacets(),
       chapterIdsBatch: (comicIds: ComicId[]): Map<ComicId, ChapterId[]> => database.readChapterIdsByComics(comicIds),
     })
-    this.libraryStore.restoreMihonImportWorks((): MihonImportWork[] => database.readMihonImportWorks(),
+    this.libraryStore.restoreMihonImportWorks((id?: string): MihonImportWork[] => database.readMihonImportWorks(id),
       (id?: string): MihonImportRecord[] => database.readMihonImports(id))
   }
 

@@ -584,8 +584,8 @@ export class LibraryRdbStorage {
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
-  readMihonImportWorks(): MihonImportWork[] {
-    return readMihonImportWorks(this.store)
+  readMihonImportWorks(id?: string): MihonImportWork[] {
+    return readMihonImportWorks(this.store, id)
   }
 
   readMihonImports(id?: string): MihonImportRecord[] {

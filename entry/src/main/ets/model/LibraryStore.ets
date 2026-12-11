@@ -96,10 +96,11 @@ export interface ResumeChapterPages {
 
 export interface LibraryStore {
   listMihonImportWorks(): MihonImportWork[]
+  prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[]>): Promise<void>
   getMihonImportWork(id: string): MihonImportWork | undefined
   readMihonImport(id: string): MihonImportRecord | undefined
   listMihonImports(): MihonImportRecord[]
-  restoreMihonImportWorks(readWorks: () => MihonImportWork[], readOriginals: (id?: string) => MihonImportRecord[]): void
+  restoreMihonImportWorks(readWorks: (id?: string) => MihonImportWork[], readOriginals: (id?: string) => MihonImportRecord[]): void
   replaceMihonImports(records: MihonImportRecord[]): void
   updateMihonImports(records: MihonImportRecord[]): void
   updateMihonSourceMatches(records: MihonImportWork[]): void
@@ -186,7 +187,8 @@ export function replaceLibraryContents(target: LibraryStore, source: LibraryCont
 
 interface RestoredMihonImports {
   works?: MihonImportWork[]
-  readWorks: () => MihonImportWork[]
+  loadingWorks?: Promise<void>
+  readWorks: (id?: string) => MihonImportWork[]
   readOriginals: (id?: string) => MihonImportRecord[]
 }
 
@@ -202,10 +204,28 @@ export class InMemoryLibraryStore implements LibraryStore {
     return restored === undefined ? this.mihonImports.slice() : this.restoredImportWorks(restored).slice()
   }
 
+  async prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[]>): Promise<void> {
+    let restored = this.restoredMihonImports
+    while (restored !== undefined && restored.works === undefined) {
+      const snapshot = restored
+      // Background matching must not hydrate the whole work index in a frame
+      // callback. A foreground read or import may have populated it meanwhile.
+      if (snapshot.loadingWorks === undefined) {
+        snapshot.loadingWorks = readAsync().then((works: MihonImportWork[]): void => {
+          if (this.restoredMihonImports === snapshot && snapshot.works === undefined) snapshot.works = works
+        }).finally((): void => { snapshot.loadingWorks = undefined })
+      }
+      await snapshot.loadingWorks
+      restored = this.restoredMihonImports
+    }
+  }
+
   getMihonImportWork(id: string): MihonImportWork | undefined {
     const restored = this.restoredMihonImports
-    const records = restored === undefined ? this.mihonImports : this.restoredImportWorks(restored)
-    return records.find(row => row.id === id)
+    if (restored === undefined) return this.mihonImports.find(row => row.id === id)
+    // A book opened before automatic matching has loaded the index needs
+    // only its own metadata.
+    return restored.works === undefined ? restored.readWorks(id)[0] : restored.works.find(row => row.id === id)
   }
 
   readMihonImport(id: string): MihonImportRecord | undefined {
@@ -220,7 +240,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     return Array.from(records.values())
   }
 
-  restoreMihonImportWorks(readWorks: () => MihonImportWork[], readOriginals: (id?: string) => MihonImportRecord[]): void {
+  restoreMihonImportWorks(readWorks: (id?: string) => MihonImportWork[], readOriginals: (id?: string) => MihonImportRecord[]): void {
     this.mihonImports = []
     this.changedMihonImports.clear()
     this.restoredMihonImports = { readWorks, readOriginals }
