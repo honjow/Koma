@@ -248,8 +248,10 @@ export class SourcePackageManagerCache {
         const entries = indexUrl === url ? cached : await service.loadCachedIndex(indexUrl)
         if (revision !== this.indexLoadRevision || scope !== this.scope) return
         if (entries !== undefined) records.push({ url: indexUrl, entries })
+        const installed = new Map(this.packages.map((source: InstalledSourcePackage): [string, InstalledSourcePackage] =>
+          [source.id, source]))
         entries?.forEach((entry: SourceIndexEntry): void => {
-          const source = this.installedPackage(entry.id)
+          const source = installed.get(entry.id)
           const previous = cachedUpdates[entry.id]
           if (source !== undefined && this.canUpdateFrom(source, entry) &&
             (previous === undefined || this.compareVersion(entry.version, previous.remoteVersion ?? '') > 0)) {
@@ -398,12 +400,13 @@ export class SourcePackageManagerCache {
     const previous = new Map<string, SourceIndexEntry>()
     if (url === this.displayedIndexUrl) this.indexEntries.forEach((entry: SourceIndexEntry): void => { previous.set(entry.id, entry) })
     const names = new Map<string, string>()
+    const collator = new Intl.Collator('zh-CN')
     const next = entries.map((entry: SourceIndexEntry): SourceIndexEntry => {
       names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, this.locale, entry.presentation))
       const old = previous.get(entry.id)
       return old !== undefined && JSON.stringify(old) === JSON.stringify(entry) ? old : entry
     }).sort((left: SourceIndexEntry, right: SourceIndexEntry): number =>
-      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id))
+      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
     const icons: Record<string, SourceIdentityIconState> = {}
     next.forEach((entry: SourceIndexEntry): void => { icons[entry.id] = this.indexIconStates[entry.id] ?? new SourceIdentityIconState() })
     this.indexIconStates = icons

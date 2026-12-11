@@ -408,7 +408,9 @@ export class LibraryRdbStorage {
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
-  /** @throws 查询导入目录引用失败时向调用者传播，不能把失败视为空引用。 */
+  /** The live archive cleanup calls this on a read-only worker. Consuming the
+   * async cursor can still execute the scan synchronously on its owner thread.
+   * @throws 查询导入目录引用失败时向调用者传播，不能把失败视为空引用。 */
   async referencedImportDirectoryNames(): Promise<Set<string>> {
     // ZIP/PDF references encode the backing path. Reduce the catalog to distinct
     // directory names in SQLite, without hydrating any chapter or page models.

@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, fileUri, hash, statfs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -9,7 +10,9 @@ import { komaContentStorageBase } from '../model/KomaContentStorage'
 import { createOfflineDownloadStableHash } from '../model/OfflineDownloadStore'
 import { LibraryStore } from '../model/LibraryStore'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
+import { LibraryRdbStorage } from '../model/LibraryRdbStorage'
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
+import { openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
 import { ArchiveExtractionService, createArchiveExtractionCachePaths } from './ArchiveExtractionService'
 import { comicZipPageUri, isComicZip, parseComicZipPage } from './ComicZipPage'
 import { createManagedImportPaths, createManagedImportRoot } from './LocalImportCoordinator'
@@ -20,6 +23,17 @@ const MANAGED_IMPORT_NAME = /^v1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const LEGACY_CACHE_IMPORT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{8}$/
 const EXTRACTED_ENTRY = /^((?:extract\.chapters\/[0-9]+\/)*)extract\/([\s\S]+)$/
 const NOT_FOUND = 13900002
+
+/** @throws 读取或关闭快照失败时中止归档清理。 */
+@Concurrent
+async function queryReferencedImportDirectoryNames(context: common.Context): Promise<Set<string>> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    return await new LibraryRdbStorage(store).referencedImportDirectoryNames()
+  } finally {
+    await store.close()
+  }
+}
 
 interface MigrationJournal {
   comicId: string
@@ -479,7 +493,9 @@ export class LegacyZipImportMigration {
         if ((await statIfPresent(base + '/import'))?.isDirectory() === true) importBases.push(base)
       }
       if (importBases.length === 0) return
-      const used = await database.referencedImportDirectoryNames()
+      // The first cursor read can run the full SQL scan on the caller's thread.
+      // The live write revision is still checked before any directory is removed.
+      const used = await taskpool.execute(queryReferencedImportDirectoryNames, context) as Set<string>
       const folders = this.library.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER])
         .map((comic: Comic): string => filePath(localLibraryFolderRootUriFromComic(comic) ?? '').replace(/\/+$/, ''))
         .filter((folder: string): boolean => folder.length > 0)

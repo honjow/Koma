@@ -13,10 +13,20 @@ import { migrationChapterMatch } from './SourceMangaMigration'
 import { AppStrings } from '../i18n/AppStrings'
 import { MihonSourceIdentity, mihonChapterPathIdentity, mihonPathIdentity,
   mihonTargetChapterId } from '../sourceRuntime/MihonSourceIdentity'
-import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { ComicTrackerMapping, TrackerProviderId } from './TrackerModels'
 
-type MihonSourceSummary = SourceRuntimeRegistryInstalledSourceSummary
+export interface MihonMatchingSource {
+  sourceId: string
+  displayName: string
+  localizedNames?: Record<string, string>
+  capabilities: string[]
+}
+
+export interface MihonSourceMatch {
+  id: string
+  sourceId: string
+  work?: SourceManga
+}
 
 export interface MihonImportSummary {
   works: number
@@ -500,10 +510,11 @@ export function mergeMihonReading(snapshot: ReaderSessionReadingSnapshot,
   return unmatched
 }
 
-export function mihonSourceMatcher(sources: MihonSourceSummary[], identities: Map<string, MihonSourceIdentity>): (record: MihonImportWork) => MihonSourceSummary | undefined {
-  const byId = new Map<string, MihonSourceSummary>()
-  const declared = new Map<string, MihonSourceSummary[]>()
-  const byName = new Map<string, MihonSourceSummary[]>()
+export function mihonSourceMatcher<T extends MihonMatchingSource>(sources: T[],
+  identities: Map<string, MihonSourceIdentity>): (record: MihonImportWork) => T | undefined {
+  const byId = new Map<string, T>()
+  const declared = new Map<string, T[]>()
+  const byName = new Map<string, T[]>()
   for (const source of sources) {
     const rule = identities.get(source.sourceId)
     for (const id of new Set<string>(rule?.sourceIds ?? [])) {
@@ -528,7 +539,7 @@ export function mihonSourceMatcher(sources: MihonSourceSummary[], identities: Ma
       byName.set(name, matches)
     }
   }
-  return (record: MihonImportWork): MihonSourceSummary | undefined => {
+  return (record: MihonImportWork): T | undefined => {
     const matches = declared.get(record.work.sourceId)
     if (matches !== undefined) return matches.length === 1 ? matches[0] : undefined
     const remembered = byId.get(record.matchedSourceId ?? '')
@@ -536,6 +547,14 @@ export function mihonSourceMatcher(sources: MihonSourceSummary[], identities: Ma
     const named = byName.get(mihonMatchText(record.sourceName))
     return named?.length === 1 ? named[0] : undefined
   }
+}
+
+export function changedMihonSourceMatch(record: MihonImportWork, sourceId: string,
+  identity?: MihonSourceIdentity): MihonSourceMatch | undefined {
+  const work = mihonDeclaredWork(record, sourceId, identity)
+  if (sourceId === record.matchedSourceId && (work === undefined ||
+    (work.sourceId === record.linkedWork?.sourceId && work.id === record.linkedWork?.id))) return undefined
+  return { id: record.id, sourceId, work: work ?? (record.linkedWork?.sourceId === sourceId ? record.linkedWork : undefined) }
 }
 
 function trackerProvider(serviceId: number): TrackerProviderId | undefined {

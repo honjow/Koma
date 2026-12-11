@@ -9,12 +9,12 @@ import { InMemoryLibraryStore, LibraryContents } from './LibraryStore'
 import { ReadOnlyLibraryStorePersistenceAdapter, LibraryStorePersistenceService } from './LibraryPersistence'
 import { ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { MihonImportLabels, MihonImportSummary, importMihonWorks, mihonImportKey, linkMihonWork, mihonDeclaredWork,
-  mihonSourceMatcher, ResolvedMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
+  changedMihonSourceMatch, mihonSourceMatcher, MihonMatchingSource, MihonSourceMatch,
+  ResolvedMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
 import { MihonBackupWork, MihonImportRecord, MihonImportWork, readMihonBackup } from './MihonBackupReader'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { ComicTrackerMapping } from './TrackerModels'
-import { SourceManga } from './SourceModels'
 import { MangaChapterItem, MangaDetail } from './MangaDetailModels'
 import { SourceChapterIdentityPolicy } from '../sourceRuntime/SourceWebsitePolicy'
 import { applyMihonSourceMatch, linkCatalog, mergeReading, verifyMihonEdition } from './MihonCatalogPlanning'
@@ -39,10 +39,15 @@ export interface MihonCatalogLink {
   chapterPolicy?: SourceChapterIdentityPolicy
 }
 
-export interface MihonSourceMatch {
-  id: string
-  sourceId: string
-  work?: SourceManga
+export interface MihonDirectMatchInput {
+  sources: MihonMatchingSource[]
+  identities: Map<string, MihonSourceIdentity>
+  sourceIds?: string[]
+}
+
+export interface MihonImportWorkSnapshot {
+  works: MihonImportWork[]
+  matches?: MihonSourceMatch[]
 }
 
 export interface MihonTransactionRequest {
@@ -120,11 +125,24 @@ export function finishMihonAutomationRestoreTask(filesDir: string): void {
 
 /** @throws 数据库打开、读取或关闭失败时向匹配流程传播。 */
 @Concurrent
-export async function readMihonImportWorksTask(context: common.UIAbilityContext): Promise<MihonImportWork[]> {
+export async function readMihonImportWorksTask(context: common.UIAbilityContext,
+  direct?: MihonDirectMatchInput): Promise<MihonImportWorkSnapshot> {
   const database = await openUserDataSnapshotDatabase(context)
   hiTraceMeter.startTrace('KomaMihonWorkSnapshot', 0)
   try {
-    return new LibraryRdbStorage(database).readMihonImportWorks()
+    const works = new LibraryRdbStorage(database).readMihonImportWorks()
+    if (direct === undefined) return { works }
+    const match = mihonSourceMatcher(direct.sources, direct.identities)
+    const selected = direct.sourceIds === undefined ? undefined : new Set(direct.sourceIds)
+    const matches: MihonSourceMatch[] = []
+    for (const record of works) {
+      if (record.targetComicId) continue
+      const source = match(record)
+      if (source === undefined || (selected !== undefined && !selected.has(source.sourceId))) continue
+      const changed = changedMihonSourceMatch(record, source.sourceId, direct.identities.get(source.sourceId))
+      if (changed !== undefined) matches.push(changed)
+    }
+    return { works, matches }
   } finally {
     hiTraceMeter.finishTrace('KomaMihonWorkSnapshot', 0)
     await database.close()

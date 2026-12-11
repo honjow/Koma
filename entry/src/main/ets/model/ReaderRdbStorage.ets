@@ -142,9 +142,11 @@ async function hasMarker(transaction: relationalStore.Transaction, name: string)
 
 export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
+  private readonly readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>
 
-  constructor(store: relationalStore.RdbStore) {
+  constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>) {
     this.store = store
+    this.readShelfFactsBatch = readShelfFactsBatch
   }
 
   /** @throws 查询迁移标记失败时向调用者传播。 */
@@ -315,8 +317,12 @@ export class ReaderRdbStorage {
     const facts: ShelfChapterFacts[] = []
     for (let index = 0; index < comicIds.length && isCurrent(); index += 200) {
       const ids = comicIds.slice(index, index + 200)
-      const rows = await this.store.querySql(this.shelfFactsQuery(ids.length), ids)
-      facts.push(...this.collectShelfFacts(rows))
+      // ArkData's async query returns a cursor. Its first read can still run
+      // SQLite on the caller, so consume it entirely on the live store's worker.
+      const batch = this.readShelfFactsBatch === undefined ?
+        this.collectShelfFacts(await this.store.querySql(this.shelfFactsQuery(ids.length), ids)) :
+        await this.readShelfFactsBatch(ids)
+      facts.push(...batch)
     }
     return facts
   }

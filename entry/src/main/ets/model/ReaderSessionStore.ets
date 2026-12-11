@@ -37,7 +37,7 @@ import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from './RemoteRead
 import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
 import { loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
-import { openUserDataDatabase } from './UserDataDatabase'
+import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 
 export interface ChapterReadingFlags {
   isRead: boolean
@@ -306,11 +306,23 @@ interface ReaderSessionPersistPlan {
 export const READER_PROGRESS_PERSISTENCE_FILE_NAME: string = 'reader-sessions.v1.json'
 const liveReaderStorage = new Map<string, ReaderRdbStorage>()
 
+/** @throws 查询或关闭快照失败时向书架加载流程传播。 */
+@Concurrent
+async function queryShelfChapterFacts(context: common.Context, ids: string[]): Promise<ShelfChapterFacts[]> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    return new ReaderRdbStorage(store).readShelfChapterFacts(ids)
+  } finally {
+    await store.close()
+  }
+}
+
 /** Open current data before recovery, but import the old file only after replaying old recovery logs.
  * @throws 数据库打开、迁移检查或迁移失败时向启动恢复流程传播，不能当作空阅读记录。 */
 export async function prepareLiveReaderStorage(context: common.Context, migrate: boolean): Promise<void> {
   if (liveReaderStorage.has(context.filesDir)) return
-  const storage = new ReaderRdbStorage(await openUserDataDatabase(context))
+  const storage = new ReaderRdbStorage(await openUserDataDatabase(context), async (ids: string[]): Promise<ShelfChapterFacts[]> =>
+    await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[])
   if (!storage.migrated()) {
     const previousDatabase = storage.usesPreviousDatabase()
     if (!previousDatabase && !migrate) return

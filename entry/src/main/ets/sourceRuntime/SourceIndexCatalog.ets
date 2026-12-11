@@ -9,12 +9,14 @@ export function mergeSourceIndexCatalog(records: SourceIndexMetadataCacheRecord[
   records.forEach((record: SourceIndexMetadataCacheRecord): void => {
     record.entries.forEach((entry: SourceIndexEntry): void => {
       const previous = chosen.get(entry.id)
-      const candidate = entryWithCachedIcon(entry, entry.iconUri ?? '')
-      candidate.repositoryUrl = record.url
       const order = previous === undefined ? 1 : Number(supported(entry)) - Number(supported(previous)) ||
         compareVersion(entry.version, previous.version)
       if (previous === undefined || order > 0 ||
         (order === 0 && entry.icon.trim().length > 0 && previous.icon.trim().length === 0)) {
+        // Cached and fetched entries have already been normalized by the index
+        // parser. Only attach the winning endpoint and icon for this projection.
+        const candidate = entryWithCachedIcon(entry, entry.iconUri ?? '')
+        candidate.repositoryUrl = record.url
         chosen.set(entry.id, candidate)
       }
     })

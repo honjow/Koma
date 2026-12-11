@@ -693,10 +693,14 @@ test('a failed Mihon import lookup remembers its source and history retries the 
  const record = { id: 'original', sourceName: 'Old label', categoryIds: [],
   work: { sourceId: '5183325399429659419', url: '/book/12/', title: 'Saved work' } }
  const source = { sourceId: 'confirmed-source', displayName: 'Current label', enabled: true, capabilities: ['search'] }
- const entry = { sourceId: source.sourceId, enabled: true, mihonImport: {
+ const entry = { sourceId: source.sourceId, manifestName: source.displayName, capabilities: source.capabilities,
+  enabled: true, mihonImport: {
   sourceIds: [record.work.sourceId], work: { pathPrefix: '/book/', pathSuffix: '/', idPrefix: 'book:' },
  } }
- const registry = { list: () => [entry], listInstalledSourceSummaries: () => [source], lookup: () => ({ entry }) }
+ let presentationReads = 0
+ const registry = { list: () => [entry], listInstalledSourceSummaries: () => {
+  presentationReads++; return [source]
+ }, lookup: () => ({ entry }) }
  let stored = [record]
  let available = false
  const requests = []
@@ -705,6 +709,7 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   constructor(records = []) { this.records = records }
   listMihonImports() { return this.records.slice() }
   listMihonImportWorks() { return this.records.slice() }
+  async prepareMihonImportWorks(read) { this.records = await read() }
   getMihonImportWork(id) { return this.records.find(record => record.id === id) }
   replaceMihonImports(records) { this.records = records.slice() }
   listComicSummaries() { return [] }
@@ -713,6 +718,20 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   constructor(library) { this.library = library }
   persist() { stored = JSON.parse(JSON.stringify(this.library.records)) }
  }
+ const identity = evaluate('../sourceRuntime/MihonSourceIdentity', () => ({}))
+ const planning = evaluate('MihonImportPlanning', name => ({
+  '../sourceRuntime/MihonSourceIdentity': identity,
+  './MangaWebLink': evaluate('MangaWebLink', () => ({})),
+ })[name] || {})
+ let snapshotReads = 0
+ const worker = evaluate('MihonImportWorker', name => ({
+  './MihonImportPlanning': planning,
+  './UserDataDatabase': { async openUserDataSnapshotDatabase() { return { async close() {} } } },
+  './LibraryRdbStorage': { LibraryRdbStorage: class {
+   readMihonImportWorks() { snapshotReads++; return structuredClone(stored) }
+  } },
+  '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+ })[name] || {})
  const { MihonImportService } = evaluate('MihonImportService', name => ({
   './LibraryStore': { InMemoryLibraryStore: Store,
    libraryContents: source => source.listMihonImports(),
@@ -720,11 +739,12 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   './LibraryPersistence': { LibraryStorePersistenceService: Persistence, AppFilesLibraryStorePersistenceAdapter: class {} },
   './BackupRestoreActivity': { BackupRestoreActivity: { runWrite: fn => fn() } },
   '../sourceRuntime/SourceRuntimeAppRegistry': { appSourceRuntimeRegistry: registry },
-  '../sourceRuntime/MihonSourceIdentity': evaluate('../sourceRuntime/MihonSourceIdentity', () => ({})),
-  './MihonImportPlanning': evaluate('MihonImportPlanning', name => ({
-   '../sourceRuntime/MihonSourceIdentity': evaluate('../sourceRuntime/MihonSourceIdentity', () => ({})),
-   './MangaWebLink': evaluate('MangaWebLink', () => ({})),
-  })[name] || {}),
+  '../sourceRuntime/MihonSourceIdentity': identity,
+  '../sourceRuntime/SourceLocalizedNames': { normalizeSourceLocalizedNames: names => names },
+  '../state/SourceRuntimeState': { connectSourceRuntimeState: () => ({ revision: 1 }) },
+  './MihonImportPlanning': planning,
+  './MihonImportWorker': worker,
+  '@kit.ArkTS': { taskpool: { execute: (task, ...args) => task(...args) } },
   './SourceMangaMigrationService': { async prepareMangaMigration(_registry, manga) {
    assert.equal(stored[0].matchedSourceId, source.sourceId)
    requests.push(manga)
@@ -759,6 +779,8 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   return { unmatchedChapters: 0, targetComicId }
  }
  assert.equal(await service.matchUnresolved(undefined, true), true)
+ assert.equal(snapshotReads, 1)
+ assert.equal(presentationReads, 0)
  assert.equal(stored[0].matchedSourceId, source.sourceId)
  assert.equal(live.listMihonImports()[0].matchedSourceId, source.sourceId)
  assert.equal(stored[0].targetComicId, undefined)

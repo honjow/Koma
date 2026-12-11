@@ -12,14 +12,17 @@ import { LibraryStore } from './LibraryStore'
 import { appReaderSessionStore, ChapterReadingState, readLiveMihonReading, stageLiveMihonReading, usesReaderDatabase } from './ReaderSessionStore'
 import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 import { Comic } from './ComicModels'
-import { MihonImportLabels, MihonImportSummary, matchingMihonShelfWork, mihonDeclaredWork, mihonMatchText,
-  mihonSourceMatcher, pickMihonSourceWork } from './MihonImportPlanning'
-import { MihonCatalogLink, MihonLinkRequest, MihonPreparedCatalog, MihonPreparedTransaction, MihonSingleLink, MihonSourceMatch,
+import { changedMihonSourceMatch, MihonImportLabels, MihonImportSummary, MihonMatchingSource, MihonSourceMatch,
+  matchingMihonShelfWork, mihonDeclaredWork, mihonMatchText, mihonSourceMatcher, pickMihonSourceWork } from './MihonImportPlanning'
+import { MihonCatalogLink, MihonDirectMatchInput, MihonImportWorkSnapshot, MihonLinkRequest, MihonPreparedCatalog,
+  MihonPreparedTransaction, MihonSingleLink,
   MihonTransactionRequest, finishMihonAutomationRestoreTask, prepareMihonLinkTask, prepareMihonTransactionTask,
   previewMihonBackupTask, readMihonImportWorksTask } from './MihonImportWorker'
 import { SourceRuntimeRegistryEntry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
+import { normalizeSourceLocalizedNames } from '../sourceRuntime/SourceLocalizedNames'
+import { connectSourceRuntimeState } from '../state/SourceRuntimeState'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
 import { prepareMangaMigration } from './SourceMangaMigrationService'
 import { SourceMangaDetailSnapshot } from './SourceMangaDetailSnapshotCache'
@@ -81,7 +84,7 @@ export class MihonImportService {
   /** The source and the verified edition have independent lifetimes. Keep the
    * source choice even when a request for this particular work fails.
    * @throws 源匹配提交失败时向调用方传播。 */
-  private async rememberSources(matchSource: (record: MihonImportWork) => MihonSourceSummary | undefined,
+  private async rememberSources(matchSource: (record: MihonImportWork) => MihonMatchingSource | undefined,
     sourceIds?: string[], workId?: string, isCurrent?: () => boolean): Promise<boolean> {
     const matches: MihonSourceMatch[] = []
     for (const record of this.library.listMihonImportWorks()) {
@@ -89,11 +92,8 @@ export class MihonImportService {
       const source = matchSource(record)
       if (source === undefined || (sourceIds !== undefined && !sourceIds.includes(source.sourceId))) continue
       const entry = appSourceRuntimeRegistry.lookup(source.sourceId).entry
-      const work = mihonDeclaredWork(record, source.sourceId, entry?.mihonImport)
-      if (source.sourceId === record.matchedSourceId && (work === undefined ||
-        (work.sourceId === record.linkedWork?.sourceId && work.id === record.linkedWork?.id))) continue
-      matches.push({ id: record.id, sourceId: source.sourceId,
-        work: work ?? (record.linkedWork?.sourceId === source.sourceId ? record.linkedWork : undefined) })
+      const changed = changedMihonSourceMatch(record, source.sourceId, entry?.mihonImport)
+      if (changed !== undefined) matches.push(changed)
     }
     if (matches.length === 0) return false
     await this.commit(undefined, undefined, matches, isCurrent)
@@ -279,12 +279,33 @@ export class MihonImportService {
    * closed. Opening a book never waits behind the search for other books.
    * @throws 源匹配或关联提交失败时向后台匹配流程传播。 */
   async matchUnresolved(sourceIds?: string[], directOnly: boolean = false): Promise<boolean> {
-    await this.library.prepareMihonImportWorks(async (): Promise<MihonImportWork[]> =>
-      await taskpool.execute(readMihonImportWorksTask, this.context) as MihonImportWork[])
-    if (!this.library.listMihonImportWorks().some((record: MihonImportWork): boolean => !record.targetComicId)) return false
+    const sourceState = connectSourceRuntimeState()
+    const sourceRevision = sourceState.revision
+    const sourceCurrent = (): boolean => sourceState.revision === sourceRevision
+    let prepared: MihonImportWorkSnapshot | undefined
+    await this.library.prepareMihonImportWorks(async (): Promise<MihonImportWork[]> => {
+      // The cold direct match uses only the registry fields that affect matches.
+      // Prepare its paths with the snapshot, before returning to the UI thread.
+      const direct: MihonDirectMatchInput | undefined = directOnly ? {
+        sources: this.matchingSources(), identities: this.sourceIdentities(), sourceIds,
+      } : undefined
+      prepared = await taskpool.execute(readMihonImportWorksTask, this.context, direct) as MihonImportWorkSnapshot
+      return prepared.works
+    })
+    const works = this.library.listMihonImportWorks()
+    if (!works.some((record: MihonImportWork): boolean => !record.targetComicId)) return false
+    if (directOnly) {
+      const snapshot = prepared
+      if (sourceCurrent() && snapshot?.matches !== undefined && snapshot.works.length === works.length &&
+        works.every((record: MihonImportWork, index: number): boolean => record === snapshot.works[index])) {
+        if (snapshot.matches.length === 0) return false
+        await this.commit(undefined, undefined, snapshot.matches, sourceCurrent)
+        return sourceCurrent()
+      }
+      return await this.rememberSources(mihonSourceMatcher(this.matchingSources(), this.sourceIdentities()), sourceIds)
+    }
     const matchSource = mihonSourceMatcher(appSourceRuntimeRegistry.listInstalledSourceSummaries(), this.sourceIdentities())
     const remembered = await this.rememberSources(matchSource, sourceIds)
-    if (directOnly) return remembered
     const discovered = await this.discoverWorks(this.library, matchSource, sourceIds)
     if (discovered.size === 0) {
       DiagnosticLogger.info('backup', 'mihon_match_finished', 'linked=0')
@@ -303,6 +324,14 @@ export class MihonImportService {
     await this.commit(links)
     DiagnosticLogger.info('backup', 'mihon_match_finished', 'linked=' + links.length)
     return true
+  }
+
+  private matchingSources(): MihonMatchingSource[] {
+    return appSourceRuntimeRegistry.list().filter((entry: SourceRuntimeRegistryEntry): boolean => entry.enabled)
+      .map((entry: SourceRuntimeRegistryEntry): MihonMatchingSource => ({
+        sourceId: entry.sourceId, displayName: entry.manifestName,
+        localizedNames: normalizeSourceLocalizedNames(entry.localizedNames), capabilities: entry.capabilities,
+      }))
   }
 
   private async discoverWorks(library: LibraryStore, matchSource: (record: MihonImportWork) => MihonSourceSummary | undefined,

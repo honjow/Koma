@@ -353,16 +353,17 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
 }
 
 export function entryWithCachedIcon(entry: SourceIndexEntry, iconUri: string): SourceIndexEntry {
+  // This copies an entry already normalized by the index parser.
   return {
     id: entry.id,
     repositoryUrl: entry.repositoryUrl,
     name: entry.name,
-    localizedNames: normalizeSourceLocalizedNames(entry.localizedNames),
-    presentation: normalizeSourcePresentation(entry.presentation),
+    localizedNames: entry.localizedNames,
+    presentation: entry.presentation,
     version: entry.version,
     lang: entry.lang,
     nsfw: entry.nsfw,
-    homepage: normalizeSourceHomepage(entry.homepage),
+    homepage: entry.homepage,
     author: entry.author,
     description: entry.description,
     contentRating: entry.contentRating,
