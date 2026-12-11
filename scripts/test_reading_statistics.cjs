@@ -19,10 +19,12 @@ const models = compile('model/ComicModels', { '../i18n/AppStrings': { AppStrings
 const owner = compile('model/ReaderSessionStore', {
   './BackupRestoreActivity': compile('model/BackupRestoreActivity'),
   '../deviceSync/DeviceSyncSignals': compile('deviceSync/DeviceSyncSignals'),
-  '../sourceRuntime/SourceRuntimeAppRegistry': {}, './SourceTextPageDescriptor': {},
+  '../deviceSync/DeviceSyncMetrics': {},
+  '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => undefined }, './SourceTextPageDescriptor': {},
   './SourceTextOverlay': {}, './SourceRequiredImageDecode': {},
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {} } }, './AppFileTextPersistence': {},
   '@kit.CoreFileKit': { fileIo: {} }, '@kit.ArkTS': {}, './ComicModels': models,
+  '@kit.PerformanceAnalysisKit': {},
   './ReaderChapterSequence': compile('model/ReaderChapterSequence', {
     './ChapterSortOrder': compile('model/ChapterSortOrder'),
   }), '../i18n/AppStrings': { AppStrings: {} },

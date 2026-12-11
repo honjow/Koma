@@ -23,6 +23,7 @@ const strings = { AppStrings: { get: key => ({
 const models = compile('model/ComicModels', { '../i18n/AppStrings': strings })
 const stores = compile('model/ReaderSessionStore', {
   '../deviceSync/DeviceSyncSignals': compile('deviceSync/DeviceSyncSignals', {}),
+  '../deviceSync/DeviceSyncMetrics': {},
   './BackupRestoreActivity': compile('model/BackupRestoreActivity', {}),
   '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => undefined },
   './SourceTextPageDescriptor': compile('model/SourceTextPageDescriptor', {}),
@@ -32,6 +33,7 @@ const stores = compile('model/ReaderSessionStore', {
   './AppFileTextPersistence': { writeAppTextFile() {} },
   '@kit.CoreFileKit': { fileIo: {} },
   '@kit.ArkTS': {},
+  '@kit.PerformanceAnalysisKit': {},
   './ComicModels': models,
   './ReaderChapterSequence': compile('model/ReaderChapterSequence', {
     './ChapterSortOrder': compile('model/ChapterSortOrder', {}),
@@ -81,7 +83,7 @@ test('retained shelf rows use edited metadata and reuse unaffected cards after a
       listCustomCategories: () => [],
     },
     libraryRevision: 1,
-    libraryPageUpdates: {},
+    libraryPageUpdates: { workCoverRevision: () => 0 },
     languageState: { effectiveLocale: 'zh-CN' },
     presentationByComicId: new Map(),
   })
