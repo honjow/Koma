@@ -54,6 +54,7 @@ export class CoverPixelMapMemoryCache {
   private readonly entriesByKey: Map<string, CoverPixelMapCacheEntry> = new Map<string, CoverPixelMapCacheEntry>()
   private readonly entriesByToken: Map<number, CoverPixelMapCacheEntry> = new Map<number, CoverPixelMapCacheEntry>()
   private readonly inFlightByKey: Map<string, Promise<CoverPixelMapLease>> = new Map<string, Promise<CoverPixelMapLease>>()
+  private indexedBytes: number = 0
   private nextToken: number = 1
   private readonly maxEntries: number
   private readonly maxBytes: number
@@ -97,6 +98,7 @@ export class CoverPixelMapMemoryCache {
     this.nextToken += 1
     entry.leaseCount = 1
     this.entriesByKey.set(key, entry)
+    this.indexedBytes += entry.byteSize
     this.entriesByToken.set(entry.token, entry)
     await this.evictIfNeeded()
     return new CoverPixelMapLease(entry.pixelMap, entry.key, entry.token)
@@ -156,6 +158,7 @@ export class CoverPixelMapMemoryCache {
   async clear(): Promise<void> {
     const entries = Array.from(this.entriesByKey.values())
     this.entriesByKey.clear()
+    this.indexedBytes = 0
     for (const entry of entries) {
       entry.indexed = false
       if (entry.leaseCount === 0) {
@@ -165,25 +168,17 @@ export class CoverPixelMapMemoryCache {
   }
 
   private async evictIfNeeded(): Promise<void> {
-    while (this.entriesByKey.size > this.maxEntries || this.indexedByteSize() > this.maxBytes) {
+    // Releasing a recycled card checks both limits before looking for an
+    // eviction candidate. Keep that check constant even with a full cache.
+    while (this.entriesByKey.size > this.maxEntries || this.indexedBytes > this.maxBytes) {
       const candidate = this.oldestUnleasedEntry()
       if (candidate === undefined) {
         // Visible components own the remaining maps. Keeping them until their
         // leases end is safer than releasing a PixelMap still bound to Image.
         return
       }
-      this.entriesByKey.delete(candidate.key)
-      candidate.indexed = false
       await this.destroyEntry(candidate)
     }
-  }
-
-  private indexedByteSize(): number {
-    let total = 0
-    this.entriesByKey.forEach((entry: CoverPixelMapCacheEntry) => {
-      total += entry.byteSize
-    })
-    return total
   }
 
   private oldestUnleasedEntry(): CoverPixelMapCacheEntry | undefined {
@@ -205,6 +200,7 @@ export class CoverPixelMapMemoryCache {
     }
     if (this.entriesByKey.get(entry.key) === entry) {
       this.entriesByKey.delete(entry.key)
+      this.indexedBytes -= entry.byteSize
     }
     this.entriesByToken.delete(entry.token)
     entry.indexed = false

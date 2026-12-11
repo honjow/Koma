@@ -37,12 +37,20 @@ function loadCache(directory, options = {}) {
   const imports = {
     '@kit.CoreFileKit': { fileIo: io },
     '@kit.ArkTS': { buffer: Buffer, collections: { Map }, taskpool: { Task,
-      execute: async (work, ...args) => typeof work === 'function' ? work(...args) : work.run() } },
+      execute: async (work, ...args) => {
+        if (options.workerGate) await options.workerGate
+        return typeof work === 'function' ? work(...args) : work.run()
+      } } },
   }
   const imageFileContent = {}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ImageFileContent.ets'), 'utf8').replace(/^@Concurrents*$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: imageFileContent, require: name => imports[name] })
+  const cacheEntry = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheEntry.ets'), 'utf8')
+  imports['./RemoteImageCacheEntry'] = {}
+  vm.runInNewContext(ts.transpileModule(cacheEntry.replace(/^@Sendable$/gm, ''), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: imports['./RemoteImageCacheEntry'] })
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheStore.ets'), 'utf8')
     .replace(/^@(?:Concurrent|Sendable)$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -50,8 +58,38 @@ function loadCache(directory, options = {}) {
     exports, require: name => name === './ImageFileContent' ? imageFileContent : imports[name],
     console: { info() {}, error: options.onError || (() => {}) }, JSON: options.json || JSON, setTimeout, clearTimeout,
   })
-  return new exports.RemoteImageCacheStore(directory, options.directoryName, options.coalesceAccessWrites)
+  return new exports.RemoteImageCacheStore(directory, options.directoryName, options.coalesceAccessWrites,
+    options.restoreInBackground)
 }
+
+test('a lookup and clear issued during cover index restore run in order', { timeout: 3000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-cover-restore-'))
+  try {
+    const url = 'https://cache.invalid/restored.jpg'
+    let finishCheckpoint
+    const checkpoint = new Promise(resolve => { finishCheckpoint = resolve })
+    const initial = loadCache(directory, {
+      async rename(source, destination) {
+        await fs.promises.rename(source, destination)
+        if (destination.endsWith('/manifest.v1.json')) finishCheckpoint()
+      },
+    })
+    const file = await initial.put(url, undefined, new ArrayBuffer(8))
+    await checkpoint
+    let releaseWorker
+    const workerGate = new Promise(resolve => { releaseWorker = resolve })
+    const restored = loadCache(directory, { restoreInBackground: true, workerGate })
+    const lookup = restored.get(url)
+    const clear = restored.clear()
+    releaseWorker()
+    assert.equal(await lookup, file)
+    await clear
+    assert.equal((await restored.stats()).entryCount, 0)
+    assert.equal(fs.existsSync(file), false)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('several cover cache hits return before one shared checkpoint', { timeout: 3000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-cover-checkpoint-'))

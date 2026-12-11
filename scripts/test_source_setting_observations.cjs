@@ -156,6 +156,49 @@ test('ordinary catalog learns real candidates and the async settings consumer re
   } finally { f.cleanup() }
 })
 
+test('typed source settings reuse one read and invalidate after a committed write or restore', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-source-settings-rdb-'))
+  try {
+    const sources = new Map([['source.A', { filters: ['first'] }]])
+    let reads = 0
+    let rejectWrite = false
+    const database = {
+      put(id, value) {
+        if (rejectWrite) throw Error('write failed')
+        if (value === undefined) sources.delete(id)
+        else sources.set(id, value)
+      },
+    }
+    class SourcePreferencePersistence {
+      database() { return database }
+      readSource(_database, id) { reads++; return sources.get(id) }
+    }
+    const { appSourceSettingsStore: store } = load('sourceRuntime/SourceSettingsStore.ets', {
+      '@kit.CoreFileKit': { fileIo: {
+        accessSync: fs.existsSync, mkdirSync: (dir, recursive) => fs.mkdirSync(dir, { recursive }),
+      } },
+      './SourceSettingObservationStore': { appSourceSettingObservationStore: { configure() {} } },
+      './SourcePreferencePersistence': { SourcePreferencePersistence },
+    })
+    store.configure({ filesDir: directory })
+    store.loadForSource('source.A').filters.push('local')
+    assert.deepEqual(store.loadForSource('source.A'), { filters: ['first'] })
+    assert.equal(reads, 1)
+    rejectWrite = true
+    assert.throws(() => store.saveForSource('source.A', { filters: ['failed'] }), /write failed/)
+    assert.deepEqual(store.loadForSource('source.A'), { filters: ['first'] })
+    assert.equal(reads, 1)
+    rejectWrite = false
+    store.saveForSource('source.A', { filters: ['saved'] })
+    assert.deepEqual(store.loadForSource('source.A'), { filters: ['saved'] })
+    sources.set('source.A', { filters: ['restored'] })
+    store.invalidateCachedDocument()
+    assert.deepEqual(store.loadForSource('source.A'), { filters: ['restored'] })
+    store.removeSource('source.A')
+    assert.deepEqual(store.loadForSource('source.A'), {})
+  } finally { fs.rmSync(directory, { recursive: true, force: true }) }
+})
+
 test('checkpoint recovery reads existing v1/v2 files and rolls back the added observation file in v3', async () => {
   const f = fixture()
   try {

@@ -309,7 +309,6 @@ class LibraryGridCoverAdmission {
 class LibraryCategoryPane {
   id: LibraryCategoryFilter
   scroller = new ListScroller()
-  rows = new LibraryGridRows()
   @Trace projection?: LibraryShelfProjection = undefined
   @Trace waiting: boolean = false
   cardLimit: number = 0
@@ -325,11 +324,6 @@ class LibraryCategoryPane {
   epoch: number = -1
 
   constructor(id: LibraryCategoryFilter) { this.id = id }
-
-  present(projection: LibraryShelfProjection): void {
-    this.rows.update(projection.comics)
-    this.projection = projection
-  }
 
   canRenderCover(index: number): boolean {
     let admission = this.coverAdmissions.get(index)
@@ -844,10 +838,10 @@ export struct LibraryPage {
     if (pane?.id === this.filterCategory && pane.projection?.comics !== this.displayedComics) {
       pane.setCoverLimit(-1)
       pane.epoch = this.modernPaneEpoch
-      pane.present({
+      pane.projection = {
         scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
         comics: this.displayedComics, positions: this.displayedReadingProgress, deferredFacts: this.shelfFactsDeferred,
-      })
+      }
       this.restoreModernPaneScroll(pane)
       this.warmModernNeighbors()
     }
@@ -880,7 +874,6 @@ export struct LibraryPage {
         } else if (!pane.waiting && !pane.attached) {
           pane.projection = undefined
           pane.setCoverLimit(0)
-          pane.rows.update([])
         }
       })
     }))
@@ -939,7 +932,7 @@ export struct LibraryPage {
       const ordered = this.shelfComicsForOptions(positions, this.currentListOptions(scope, sort.sortBy, sort.sortDirection))
       // A returning page needs its real row heights at the saved position.
       if (pane.restoring) pane.setCoverLimit(-1)
-      pane.present(this.projectShelfWorks(scope, ordered, positions, !needsReadingFacts, group))
+      pane.projection = this.projectShelfWorks(scope, ordered, positions, !needsReadingFacts, group)
       this.restoreModernPaneScroll(pane)
     } finally {
       hiTraceMeter.finishTrace('KomaModernPublishCategory', comics.length)
@@ -1128,7 +1121,6 @@ export struct LibraryPage {
     this.publishShelfProjection(projection)
     if (previous !== undefined && previous !== pane && this.privateCategoryIds.has(previous.id)) {
       previous.projection = undefined
-      previous.rows.update([])
     }
     if (!isPrivate) {
       this.privacy.leaveCategory()
@@ -2170,10 +2162,14 @@ export struct LibraryPage {
     return this.cardForComic(comic)
   }
 
-  private publishedGridComicId(index: number, pane?: LibraryCategoryPane): ComicId | undefined {
-    if (pane !== undefined && pane !== this.activeModernPane) return undefined
-    const rows = pane?.rows ?? this.gridRows
-    return rows.isPublished(index) ? rows.comicAt(index)?.id : undefined
+  private publishedGridComicId(slot: number | RepeatItem<Comic>, pane?: LibraryCategoryPane): ComicId | undefined {
+    if (typeof slot === 'number') {
+      return this.gridRows.isPublished(slot) ? this.gridRows.comicAt(slot)?.id : undefined
+    }
+    // Gestures can outlive an item moving through the reuse pool. Require a
+    // current row in the active category, including after a filter or reorder.
+    if (pane === undefined || pane !== this.activeModernPane || this.paneLocked(pane)) return undefined
+    return pane.projection?.comics[slot.index]?.id === slot.item.id ? slot.item.id : undefined
   }
 
   private retainGridComic(index: number, comic: Comic, rows: LibraryGridRows): () => Comic {
@@ -3364,7 +3360,7 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryGridCell(index: number, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
+  private LibraryGridCell(slot: number | RepeatItem<Comic>, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
     Stack({ alignContent: Alignment.TopEnd }) {
       ComicCoverCard({
         transitionCardId: this.detailCardId('grid', readComic().id, pane),
@@ -3382,18 +3378,18 @@ export struct LibraryPage {
         coverDecodeMaxEdge: this.libraryGridCoverDecodeEdge(),
       })
         .onTouch((event: TouchEvent) => {
-          const comicId = this.publishedGridComicId(index, pane)
+          const comicId = this.publishedGridComicId(slot, pane)
           if (comicId !== undefined) this.handleComicTouch(comicId, event)
         })
         .priorityGesture(GestureGroup(GestureMode.Exclusive,
           LongPressGesture({ fingers: 1, repeat: false, duration: 500 })
             .onAction(() => {
-              const comicId = this.publishedGridComicId(index, pane)
+              const comicId = this.publishedGridComicId(slot, pane)
               if (comicId !== undefined) this.enterSelectionMode(comicId, true)
             }),
           TapGesture()
             .onAction(() => {
-              const comicId = this.publishedGridComicId(index, pane)
+              const comicId = this.publishedGridComicId(slot, pane)
               if (comicId !== undefined) this.handleComicClick(comicId)
             })
         ))
@@ -3408,7 +3404,7 @@ export struct LibraryPage {
           iconSize: ThemeConstants.FONT_SIZE_H3,
           iconOffset: { x: LIBRARY_COVER_MENU_ICON_OFFSET, y: -LIBRARY_COVER_MENU_ICON_OFFSET },
           action: () => {
-            const comicId = this.publishedGridComicId(index, pane)
+            const comicId = this.publishedGridComicId(slot, pane)
             if (comicId !== undefined) this.comicActionMenuKey = this.detailCardId('grid', comicId, pane)
           },
         })
@@ -3548,10 +3544,6 @@ export struct LibraryPage {
     .width('100%')
   }
 
-  private paneRows(pane?: LibraryCategoryPane): LibraryGridRows {
-    return pane?.rows ?? this.gridRows
-  }
-
   private showGridPaneComic(comic?: Comic, pane?: LibraryCategoryPane): boolean {
     if (comic === undefined) return false
     if (pane === undefined) return this.canSelectComic(comic.id)
@@ -3616,22 +3608,47 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryGridItems(pane: LibraryCategoryPane | undefined) {
-    if (!(pane === undefined ? this.lockedCategoryWorks() : this.paneLocked(pane))) {
-      LazyForEach(this.paneRows(pane), (index: number) => {
+  private ClassicLibraryGridItems() {
+    if (!this.lockedCategoryWorks()) {
+      LazyForEach(this.gridRows, (index: number) => {
         ListItem() {
-          if (pane !== undefined && !pane.canRenderCover(index)) {
-            Column().width('100%').height(this.modernCoverHeight())
-          } else if (this.showGridPaneComic(this.paneRows(pane).comicAt(index), pane)) {
-            this.LibraryGridCell(index, this.retainGridComic(index, this.paneRows(pane).comicAt(index) as Comic,
-              this.paneRows(pane)), pane)
+          if (this.showGridPaneComic(this.gridRows.comicAt(index))) {
+            this.LibraryGridCell(index, this.retainGridComic(index, this.gridRows.comicAt(index) as Comic,
+              this.gridRows), undefined)
           }
         }
-        .visibility(this.paneRows(pane).isPublished(index) ? Visibility.Visible : Visibility.Hidden)
+        .visibility(this.gridRows.isPublished(index) ? Visibility.Visible : Visibility.Hidden)
         .padding({ bottom: this.libraryGridRowGap() })
         .clip(false)
       }, (index: number): string => `${index}`)
     }
+  }
+
+  @Builder
+  private ModernLibraryGridItems(pane: LibraryCategoryPane) {
+    if (!this.paneLocked(pane) && pane.projection !== undefined) {
+      // The pane already owns the visible projection and the native List
+      // owns preloading. Keep the glass header outside this reuse pool.
+      Repeat<Comic>(pane.projection.comics)
+        .each((row: RepeatItem<Comic>) => {
+          this.ModernLibraryGridItem(row, pane)
+        })
+        .key((comic: Comic): string => comic.id)
+        .virtualScroll()
+    }
+  }
+
+  @Builder
+  private ModernLibraryGridItem(row: RepeatItem<Comic>, pane: LibraryCategoryPane) {
+    ListItem() {
+      if (!pane.canRenderCover(row.index)) {
+        Column().width('100%').height(this.modernCoverHeight())
+      } else if (this.showGridPaneComic(row.item, pane)) {
+        this.LibraryGridCell(row, (): Comic => row.item, pane)
+      }
+    }
+    .padding({ bottom: this.libraryGridRowGap() })
+    .clip(false)
   }
 
   @Builder
@@ -3646,12 +3663,12 @@ export struct LibraryPage {
       // Keep the classic controls here and the modern controls outside the pager.
       if (pane === undefined) {
         ListItemGroup({ header: this.LibraryGridHeader(), footer: this.LibraryGridFooter(pane) }) {
-          this.LibraryGridItems(pane)
+          this.ClassicLibraryGridItems()
         }
         .clip(false)
       } else {
         ListItemGroup({ header: this.ModernPaneLeadSpace(), footer: this.LibraryGridFooter(pane) }) {
-          this.LibraryGridItems(pane)
+          this.ModernLibraryGridItems(pane)
         }
         .clip(false)
       }

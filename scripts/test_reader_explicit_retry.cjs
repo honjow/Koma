@@ -178,6 +178,11 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
   vm.runInNewContext(ts.transpileModule(imageSource.replace(/^@Concurrent\s*$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: imageFileContent, require: name => imports[name] })
+  const cacheEntry = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheEntry.ets'), 'utf8')
+  imports['./RemoteImageCacheEntry'] = {}
+  vm.runInNewContext(ts.transpileModule(cacheEntry.replace(/^@Sendable$/gm, ''), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: imports['./RemoteImageCacheEntry'] })
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheStore.ets'), 'utf8')
   vm.runInNewContext(ts.transpileModule(source.replace(/^@Sendable$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

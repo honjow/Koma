@@ -409,6 +409,7 @@ export class SourceSettingsStore {
   private storagePath: string = ''
   private scopeRevision: number = 0
   private readonly sourceRevisions: Map<string, number> = new Map<string, number>()
+  private readonly databaseValues: Map<string, SourceSettingsRecord> = new Map<string, SourceSettingsRecord>()
   private document: SourceSettingsDocument | undefined = undefined
 
   configure(context: common.Context): void {
@@ -440,6 +441,7 @@ export class SourceSettingsStore {
   }
 
   private sourceCommitted(sourceId: string): void {
+    this.databaseValues.delete(sourceId)
     this.sourceRevisions.set(sourceId, (this.sourceRevisions.get(sourceId) ?? 0) + 1)
   }
 
@@ -461,6 +463,7 @@ export class SourceSettingsStore {
    */
   invalidateCachedDocument(): void {
     this.document = undefined
+    this.databaseValues.clear()
     this.scopeRevision += 1
     this.sourceRevisions.clear()
   }
@@ -470,10 +473,15 @@ export class SourceSettingsStore {
     if (normalizedSourceId.length === 0 || !this.isConfigured()) {
       return {}
     }
+    // Covers and pages from one source use the same committed values. Reuse
+    // the RDB result before checking migration or rereading its typed rows.
+    const cached = this.databaseValues.get(normalizedSourceId)
+    if (cached !== undefined) return copySettingsRecord(cached)
     const database = sourceSettingsPersistence.database(this.storagePath)
-    const values = database === undefined ? this.readDocument().sources[normalizedSourceId]
-      : sourceSettingsPersistence.readSource(database, normalizedSourceId)
-    return copySettingsRecord(values ?? {})
+    if (database === undefined) return copySettingsRecord(this.readDocument().sources[normalizedSourceId] ?? {})
+    const values = sourceSettingsPersistence.readSource(database, normalizedSourceId) ?? {}
+    this.databaseValues.set(normalizedSourceId, values)
+    return copySettingsRecord(values)
   }
 
   descriptorValuesForSource(sourceId: string): SourceSettingsRecord | undefined {
@@ -555,6 +563,7 @@ export class SourceSettingsStore {
       schemaVersion: SOURCE_SETTINGS_SCHEMA_VERSION,
       sources: sanitized,
     })
+    this.databaseValues.clear()
     this.scopeRevision += 1
     this.sourceRevisions.clear()
   }

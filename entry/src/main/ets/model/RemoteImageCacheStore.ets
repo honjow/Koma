@@ -1,6 +1,7 @@
 import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
 import { buffer, collections, taskpool } from '@kit.ArkTS'
 import { isAvifFileType } from './ImageFileContent'
+import { RemoteImageCacheEntry } from './RemoteImageCacheEntry'
 
 export type RemoteImageCacheHeaders = Record<string, string>
 export type RemoteImageDownloadProgress = (loaded: number, total: number) => void
@@ -52,25 +53,6 @@ export interface RemoteImageCacheManifestEntry {
   size: number
   lastAccessAt: number
   avif?: boolean
-}
-
-@Sendable
-class RemoteImageCacheEntry {
-  readonly key: string
-  readonly url: string
-  readonly path: string
-  readonly size: number
-  lastAccessAt: number
-  readonly avif: boolean | undefined
-
-  constructor(key: string, url: string, path: string, size: number, lastAccessAt: number, avif: boolean | undefined) {
-    this.key = key
-    this.url = url
-    this.path = path
-    this.size = size
-    this.lastAccessAt = lastAccessAt
-    this.avif = avif
-  }
 }
 
 export interface RemoteImageCacheStats {
@@ -272,12 +254,31 @@ function extensionForUrl(url: string): string {
   return extension.length === 0 ? 'img' : extension
 }
 
-function safeParseManifest(payload: string): RemoteImageCacheManifestDocument {
-  const parsed = JSON.parse(payload) as RemoteImageCacheManifestDocument
-  if (parsed.schemaVersion !== REMOTE_IMAGE_CACHE_SCHEMA_VERSION || !Array.isArray(parsed.entries)) {
-    throw new Error('Unsupported remote image cache manifest')
+/** @throws 缓存路径检查失败时向初始化调用方传播。 */
+@Concurrent
+function restoreRemoteImageManifest(rootDir: string, manifestPath: string, schemaVersion: number,
+  entries: collections.Map<string, RemoteImageCacheEntry>): number {
+  if (!fs.accessSync(manifestPath)) return 0
+  let totalBytes = 0
+  try {
+    const prefix = rootDir + '/'
+    const document = JSON.parse(fs.readTextSync(manifestPath, { encoding: 'utf-8' })) as RemoteImageCacheManifestDocument
+    if (document.schemaVersion !== schemaVersion || !Array.isArray(document.entries)) return 0
+    for (const entry of document.entries) {
+      const leaf = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : ''
+      // A cache manifest never grants ownership of downloads or external files.
+      if (entry.key.length > 0 && entry.size > 0 && leaf.length > 0 &&
+        !leaf.includes('/') && leaf !== '.' && leaf !== '..' && entry.path !== manifestPath) {
+        totalBytes += entry.size - (entries.get(entry.key)?.size ?? 0)
+        entries.set(entry.key,
+          new RemoteImageCacheEntry(entry.key, entry.url, entry.path, entry.size, entry.lastAccessAt, entry.avif))
+      }
+    }
+  } catch (_error) {
+    entries.clear()
+    return 0
   }
-  return parsed
+  return totalBytes
 }
 
 export function formatRemoteImageCacheSize(totalBytes: number): string {
@@ -334,13 +335,21 @@ export class RemoteImageCacheStore {
     this.entries.delete(key)
   }
 
-  constructor(cacheDir: string, directoryName: string = REMOTE_IMAGE_CACHE_DIR_NAME, coalesceAccessWrites: boolean = false) {
+  constructor(cacheDir: string, directoryName: string = REMOTE_IMAGE_CACHE_DIR_NAME, coalesceAccessWrites: boolean = false,
+    restoreInBackground: boolean = false) {
     this.rootDir = joinSandboxPath(cacheDir, directoryName)
     this.manifestPath = joinSandboxPath(this.rootDir, REMOTE_IMAGE_CACHE_MANIFEST_NAME)
     this.trackAvif = directoryName === REMOTE_IMAGE_CACHE_DIR_NAME
     this.coalesceAccessWrites = this.trackAvif || coalesceAccessWrites
     this.ensureRoot()
-    this.restore()
+    if (restoreInBackground) {
+      // Every cache hit, write and clear already serializes behind operationTail.
+      // Share the restored index with the worker without cloning it back on UI.
+      this.operationTail = this.restoreOnWorker()
+    } else {
+      this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
+        REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries)
+    }
   }
 
   /** Only the cache can identify the format of bytes it published at this path. */
@@ -755,24 +764,16 @@ export class RemoteImageCacheStore {
     }
   }
 
-  private restore(): void {
-    if (!fs.accessSync(this.manifestPath)) {
-      return
-    }
+  private async restoreOnWorker(): Promise<void> {
     try {
-      const document = safeParseManifest(fs.readTextSync(this.manifestPath, { encoding: 'utf-8' }))
-      document.entries.forEach((entry: RemoteImageCacheManifestEntry) => {
-        const prefix = `${this.rootDir}/`
-        const leaf = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : ''
-        // A cache manifest never grants ownership of downloads or external files.
-        if (entry.key.length > 0 && entry.size > 0 && leaf.length > 0 &&
-          !leaf.includes('/') && leaf !== '.' && leaf !== '..' && leaf !== REMOTE_IMAGE_CACHE_MANIFEST_NAME) {
-          this.setEntry(entry)
-        }
-      })
-    } catch (_err) {
+      this.totalBytes = await taskpool.execute(restoreRemoteImageManifest,
+        this.rootDir, this.manifestPath, REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries) as number
+    } catch (_error) {
       this.entries.clear()
-      this.totalBytes = 0
+      // Keep existing cached covers usable if TaskPool cannot run the restore.
+      console.error('[ReaderCache] step=manifest_restore_worker_failed')
+      this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
+        REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries)
     }
   }
 

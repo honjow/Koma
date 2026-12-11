@@ -75,6 +75,24 @@ test('an extraction failure preserves the fallback and releases its lease', asyn
   await cache.release(lease); await cache.clear(); assert.equal(map.released, true)
 })
 
+test('cleared leases leave the byte quota of the replacement cover intact', async () => {
+  const { CoverPixelMapMemoryCache } = load('CoverPixelMapMemoryCache.ets', {})
+  const cache = new CoverPixelMapMemoryCache(8, 6)
+  const first = bitmap(), replacement = bitmap(), next = bitmap()
+  const old = await cache.acquireOrLoad('cover', async () => first)
+  await cache.clear()
+  const current = await cache.acquireOrLoad('cover', async () => replacement)
+  await cache.release(old)
+  assert.equal(first.released, true)
+  assert.equal(replacement.released, false)
+  await cache.release(current)
+  const later = await cache.acquireOrLoad('later', async () => next)
+  assert.equal(cache.acquire('cover'), undefined)
+  assert.equal(replacement.released, true)
+  await cache.release(later)
+  await cache.clear()
+})
+
 // Replaces the rejected blanket-dimming expectation: the user reported that
 // it turned every cover gray. Selection must preserve a real palette swatch.
 test('colored covers keep an actual colored swatch rather than scaled gray', () => {
