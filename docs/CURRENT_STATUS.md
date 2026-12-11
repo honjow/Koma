@@ -16269,7 +16269,7 @@
       "owner": "本会话整合、真机证据复核与本地交付；Terra 子代理分语言调查及 197 验证",
       "reportedAt": "2026-11-23T10:44:10+08:00",
       "reportedAtSource": "用户本会话要求列表利用封面右侧空间展示书源自定标签、最新章节等有效信息，标题适度缩小；精确消息时间未提供。",
-      "updatedAt": "2026-12-06T07:09:02+08:00",
+      "updatedAt": "2026-12-11T10:57:43+08:00",
       "relatedItems": [
         "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT"
       ],
@@ -17278,6 +17278,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "baozimh-browse-metadata-237-20261211",
+      "at": "2026-12-11T10:57:43+08:00",
+      "itemId": "SOURCE_BROWSE_LIST_INFO",
+      "kind": "validation",
+      "title": "包子漫画 0.1.43 的四个浏览栏目和列表资料通过 237 实测",
+      "detail": "默认网页镜像核对分类、热门、最近更新和最新上架。分类按地区、进度、题材和标题开头筛选，237 将地区切成日本后列表立即换成相应作品，重置回到初始列表。设备上分类与新上架实显作者及题材，热门与最近更新实显最新章节，热门另有名次。原站响应经实际 WASM 核对分类组合翻页与关键词搜索摘要。列表摘要沿用同卡资料，无逐作品请求。独立书源仓本地提交 3503bb0e，候选未发布。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/12b-classification-list/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/13-rank-list/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/14-recent-list/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/15-new-list/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/19-japan-selected/screen.png"
+      ]
+    },
     {
       "id": "koma-mihon-cold-read-197-20261211",
       "at": "2026-12-11T10:45:58.937639+08:00",
