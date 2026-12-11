@@ -278,7 +278,8 @@ class HuaweiCloudSync {
     const pending = this.registerTables(context).catch((error: Error): never => {
       this.readyStore = undefined
       DiagnosticLogger.exception('huawei-cloud-sync', 'table-setup-failed', error)
-      if ((error as BusinessError).code === 201 || error.message === 'verification_reading_scope') throw error
+      if ((error as BusinessError).code === 201 || error.message === 'verification_reading_scope' ||
+        error.message === 'sync_local_busy') throw error
       throw new Error('table_setup')
     })
     this.readyStore = pending
@@ -299,7 +300,13 @@ class HuaweiCloudSync {
     // Register with the database offline. ArkData can
     // independently queue a sync when a schema upgrade clears its watermark.
     // That task does not use the manual round's work predicate.
-    if (names.includes('reader_chapter_states')) appReaderSessionStore(context.filesDir).prepareCloudChapterStates()
+    if (names.includes('reader_chapter_states')) {
+      const generation = this.generation
+      await appReaderSessionStore(context.filesDir).prepareCloudChapterStates(context, (): void => {
+        if (this.generation !== generation || this.restoring || BackupRestoreActivity.isRestoring() ||
+          !this.verificationContextMatches()) throw new Error('sync_local_busy')
+      })
+    }
     await prepareCloudWorkDeletions(store)
     await this.configureCloudTables(store, names, false)
     store.on('dataChange', relationalStore.SubscribeType.SUBSCRIBE_TYPE_CLOUD_DETAILS,
@@ -488,7 +495,7 @@ class HuaweiCloudSync {
     if (selected.includes('reading')) {
       const reader = appReaderSessionStore(context.filesDir)
       if (!await reader.flushAsync()) throw new Error('sync_local_busy')
-      reader.prepareCloudChapterStates()
+      await reader.prepareCloudChapterStates(context, guard)
     }
     guard()
     await startCloudWorkDeletions(store, selectedWork)

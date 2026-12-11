@@ -793,6 +793,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const registry = { getInstalledSourcePackage: source => installed.get(source) }
   const sessions = compile('../model/ReaderSessionStore', {
     '@kit.CoreFileKit': nativeFs,
+    '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace: noop, finishTrace: noop } },
     '@kit.ArkTS': { taskpool: { execute: async (worker, ...args) => {
       const staged = worker(...structuredClone(args))
       await afterReaderStage()
@@ -800,6 +801,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     } } },
     './AppFileTextPersistence': { writeAppTextFile },
     './BackupRestoreActivity': backup, '../deviceSync/DeviceSyncSignals': signals, './ComicModels': comics,
+    '../deviceSync/DeviceSyncMetrics': metrics,
     './SourceTextOverlay': {}, './SourceRequiredImageDecode': {}, './SourceTextPageDescriptor': {},
     '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: id => installed.get(id)?.chapterOrder },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn: noop, info: noop, exception: noop } },

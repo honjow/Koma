@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { ReadingProgress } from './ComicModels'
 import type { ChapterReadingFlags, ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
@@ -47,6 +48,38 @@ async function queryReaderHistory(context: common.UIAbilityContext): Promise<Rea
 /** @throws 历史快照任务失败时向页面加载流程传播。 */
 export async function loadReaderHistorySnapshot(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
   return await taskpool.execute(queryReaderHistory, context) as ReaderHistorySnapshot
+}
+
+interface CloudReadingSnapshot {
+  progress: ReadingProgress[]
+  sourceHistory: SourceReadHistoryEntry[]
+  chapters: ChapterReadingState[]
+}
+
+/** @throws 读取云同步前置快照失败时中止同步准备。 */
+@Concurrent
+async function queryCloudReading(context: common.UIAbilityContext, positions: boolean,
+  sourceHistory: boolean, chapters: boolean): Promise<CloudReadingSnapshot> {
+  // An ArkData cursor can execute SQLite when stepped. The worker owns the
+  // read-only connection, cursor iteration, and row conversion.
+  const store = await openUserDataSnapshotDatabase(context)
+  hiTraceMeter.startTrace('KomaCloudReadReadingSnapshot', 0)
+  try {
+    return {
+      progress: positions ? readerPositions.read(store) : [],
+      sourceHistory: sourceHistory ? readerSourceHistory.read(store) : [],
+      chapters: chapters ? readerChapterStates.readShared(store) : [],
+    }
+  } finally {
+    hiTraceMeter.finishTrace('KomaCloudReadReadingSnapshot', 0)
+    await store.close()
+  }
+}
+
+/** @throws 云同步快照任务失败时向同步流程传播。 */
+export async function loadCloudReadingSnapshot(context: common.UIAbilityContext, positions: boolean,
+  sourceHistory: boolean, chapters: boolean): Promise<CloudReadingSnapshot> {
+  return await taskpool.execute(queryCloudReading, context, positions, sourceHistory, chapters) as CloudReadingSnapshot
 }
 
 function sameSourceWork(comicId: string, source: string, work: string, chapterId?: string): boolean {
@@ -292,11 +325,6 @@ export class ReaderRdbStorage {
       rows.close()
     }
     return flags
-  }
-
-  /** @throws 查询共享章节失败时向调用者传播。 */
-  readSharedChapters(): ChapterReadingState[] {
-    return readerChapterStates.readShared(this.store)
   }
 
   /** Return one display record per work in the selected shelf. Use the merged

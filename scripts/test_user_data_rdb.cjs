@@ -28,7 +28,12 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
       if (dependency === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (dependency === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, warn() {}, exception() {} } }
       if (dependency === './SourceRequiredImageDecode') return {}
+      if (dependency === './SourceTextOverlay' || dependency === '../sourceRuntime/SourceRuntimeRegistry') return {}
       if (dependency === 'libkoma_archive.so') return {}
+      if (dependency === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace() {}, finishTrace() {} } }
+      if (dependency === '@kit.BasicServicesKit') return { systemDateTime: {
+        TimeType: { STARTUP: 0 }, getUptime: () => Date.now(),
+      } }
       if (dependency === '@kit.ArkData') return {
         relationalStore: rdb.relationalStore,
         preferences: { getPreferences: async (_context, name) => {
@@ -46,7 +51,7 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
       if (dependency === '@kit.CryptoArchitectureKit') return {}
       if (dependency === '../sourceRuntime/SourceSubscriptionStorage') return {}
       if (dependency.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(name), dependency)))
-      throw new Error('Unexpected import ' + dependency)
+      throw new Error(name + ': unexpected import ' + dependency)
     })
     modules.set(name, exports)
     return exports
@@ -196,6 +201,62 @@ test('a queued history snapshot keeps positions and deletions made while loading
     assert.deepEqual(session.listSourceHistory(), [])
     assert.equal(session.prepareHistory(context), undefined)
     session.flush()
+  } finally {
+    env.close()
+  }
+})
+
+test('cloud reading retries a stale snapshot and keeps the local page after the cloud overwrites its row', async () => {
+  let resume
+  let captured
+  const capturedSnapshot = new Promise(resolve => { captured = resolve })
+  let hold = true
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}],
+    ['./ChapterListPreferencesStore', {}],
+    ['@kit.ArkTS', { taskpool: { execute: async (worker, ...args) => {
+      const result = await worker(...args)
+      if (hold) {
+        hold = false
+        await new Promise(resolve => {
+          resume = resolve
+          captured()
+        })
+      }
+      return result
+    } } }],
+  ]))
+  try {
+    const { openUserDataDatabase } = env.load('UserDataDatabase')
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const context = { filesDir: '/queued-cloud-reading' }
+    const store = await openUserDataDatabase(context)
+    const reader = new ReaderRdbStorage(store)
+    const comicId = 'com.rumanhua.koma:/book/'
+    const chapterId = 'c1'
+    const position = { comicId, chapterId, pageId: 'p3', pageIndex: 3, totalPages: 8, progressRatio: 0.5,
+      completed: false, updatedAt: 100 }
+    await reader.migrate({ progress: [position], sourceHistory: [{
+      comicId, chapterId, sourceId: 'com.rumanhua.koma', mangaId: '/book/', title: 'Book',
+    }], chapters: [{ comicId, chapterId, position, isRead: false, bookmarked: true, updatedAt: 100 }] })
+    const session = new PersistentReaderSessionStore({
+      load: () => { assert.fail('RDB must retain its own history') },
+      activityDatabase: () => reader,
+      supportsPageTurnWrites: () => true,
+      saveSnapshot: (snapshot, turns) => reader.save(snapshot, turns),
+    })
+    const pending = session.prepareCloudChapterStates(context, () => {})
+    await Promise.race([capturedSnapshot, pending])
+    session.saveProgress({ ...position, pageId: 'p6', pageIndex: 6, updatedAt: 200 })
+    resume()
+    await assert.rejects(pending, /sync_local_busy/)
+    assert.equal(session.flush(), true)
+    await session.prepareCloudChapterStates(context, () => {})
+    await store.execute('UPDATE reader_current_positions SET page_index = 1, saved_at = 50 WHERE comic_id = ?', [comicId])
+    session.applyCloudReading(reader, [{ comicId, chapterIds: [chapterId] }])
+    assert.equal(session.getProgress(comicId).pageIndex, 6)
+    assert.equal(session.isChapterBookmarked(comicId, chapterId), true)
   } finally {
     env.close()
   }

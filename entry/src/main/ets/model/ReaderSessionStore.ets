@@ -36,7 +36,10 @@ import { MangaMigrationReadPlan, MangaMigrationReadState } from './SourceMangaMi
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from './RemoteReaderSession'
 import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
-import { loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope,
+  ShelfChapterFacts } from './ReaderRdbStorage'
+import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 
 export interface ChapterReadingFlags {
@@ -1312,6 +1315,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly loadedChapterWorks = new Set<ComicId>()
   private readonly missingChapters = new Set<string>()
   private cloudChaptersReady: boolean = false
+  private committedReadingRevision: number = 0
   private needsFullSnapshot: boolean = false
   private pendingReadingSessions: ReadingSessionRecord[] = []
   private persistTimerId: number = -1
@@ -1455,15 +1459,43 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   /** Capture portable positions before ArkData starts overwriting the shared
    * table. Chapter rows of unrelated, device-only works stay on demand.
    * @throws 章节或阅读状态读取失败时中止云同步准备，不以空快照替代。 */
-  prepareCloudChapterStates(): void {
+  async prepareCloudChapterStates(context: common.UIAbilityContext, guard: () => void): Promise<void> {
     // The native transfer updates the shared rows in place. Take the local
     // comparison snapshot before that happens, including unread cached positions.
-    this.prepareAllPositions()
-    this.prepareSourceHistory()
-    const database = this.deferredChapterDatabase
-    if (database === undefined || this.cloudChaptersReady) return
-    this.loadChapterRows(database.readSharedChapters())
-    this.cloudChaptersReady = true
+    const positions = this.deferredReadingDatabase !== undefined && !this.positionsComplete
+    const sourceHistory = this.deferredReadingDatabase !== undefined && !this.sourceHistoryComplete
+    const chapters = this.deferredChapterDatabase !== undefined && !this.cloudChaptersReady
+    if (!positions && !sourceHistory && !chapters) return
+    const barrier = this.persistBarrier
+    const revision = this.persistRevision
+    const committedRevision = this.committedReadingRevision
+    const check = (): void => {
+      guard()
+      if (barrier !== this.persistBarrier || revision !== this.persistRevision ||
+        committedRevision !== this.committedReadingRevision) throw new Error('sync_local_busy')
+    }
+    const budget = new DeviceSyncSliceBudget(check, true)
+    await budget.beforePayload()
+    check()
+    const snapshot = await loadCloudReadingSnapshot(context, positions, sourceHistory, chapters)
+    await budget.beforePayload()
+    check()
+    hiTraceMeter.startTrace('KomaCloudAdoptReadingSnapshot', snapshot.chapters.length)
+    try {
+      if (positions) this.prepareAllPositions(snapshot.progress)
+      if (sourceHistory) this.prepareSourceHistory(snapshot.sourceHistory)
+      if (chapters && this.deferredChapterDatabase !== undefined && !this.cloudChaptersReady) {
+        // The shared table has a unique (comic_id, chapter_id) key. Merge with
+        // any chapters the reader loaded while the worker was active.
+        for (const row of snapshot.chapters) {
+          const key = chapterStateKey(row.comicId, row.chapterId)
+          if (!this.chapterStates.has(key) && !this.missingChapters.has(key)) this.chapterStates.set(key, row)
+        }
+        this.cloudChaptersReady = true
+      }
+    } finally {
+      hiTraceMeter.finishTrace('KomaCloudAdoptReadingSnapshot', snapshot.chapters.length)
+    }
   }
 
   private loadChapterRows(rows: ChapterReadingState[]): void {
@@ -1557,6 +1589,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   private applyCommittedReadingRows(comicIds: string[], snapshot: ReaderSessionDocumentSnapshot): void {
+    this.committedReadingRevision += 1
     if (this.recentChapterDisplayFlags !== undefined && comicIds.includes(this.recentChapterDisplayFlags.comicId)) {
       this.recentChapterDisplayFlags = undefined
     }
