@@ -246,11 +246,12 @@ const readerBannerCodec: PreferenceRecordCodec = {
 export const readerModeRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.seriesModeOverrides.v1', [], readerModeCodec)
 export const readerBannerRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.bannerFilterOverrides.v1', [], readerBannerCodec)
 export const readerBookRecords = new MigratedPreferenceRecords(READER_GROUP, BOOK_READER_PREFERENCES_KEY)
+export const readerEntryFormatRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.entryFormat.v1')
 export const readerManualCropRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.manualCrop.v1')
 export const readerFavoriteRecords = new MigratedPreferenceRecords(READER_GROUP, READER_FAVORITE_SETTINGS_KEY)
 export const readerGlobalRecords = new MigratedPreferenceRecords(READER_GROUP, '',
   [readerModeRecords.key, readerBannerRecords.key, readerBookRecords.key, readerManualCropRecords.key,
-    readerFavoriteRecords.key, 'reader.seriesOverrides.v1'])
+    readerFavoriteRecords.key, readerEntryFormatRecords.key, 'reader.seriesOverrides.v1'])
 export const trackerMappingRecords = new MigratedPreferenceRecords('koma_tracker_preferences_v1', 'tracker.comicMappings',
   [], orderedPreferenceRecords(['comicId', 'providerId']))
 const CATALOG_PIN_PREFIX = 'pin/'

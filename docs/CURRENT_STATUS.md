@@ -721,27 +721,31 @@
     {
       "id": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
       "number": 449,
-      "title": "阅读方向提示等待自动判定",
+      "title": "阅读方向只在作品入场时自动判定",
       "kind": "accepted",
       "priority": "用户当前需求",
       "owner": "Koma 阅读器宿主",
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户报告入场先提示从右到左，翻几页后切成条漫却没有提示。",
-      "updatedAt": "2026-12-05T19:32:21+08:00",
-      "closedAt": "2026-12-05T19:32:21+08:00",
-      "status": "197 普通分页与翻页后切换条漫均已实机核对",
-      "result": "方向提示等到实际会话模式确认后再显示。197 上《坐擁星球》在采样判定后显示一次「从右到左」。测试 PDF 保留默认预加载时直接确认条漫并提示一次。关闭该测试作品预加载后从第 1 页起使用原分页，前三次翻页无误提示，第四次翻页触发自动切换，显示一次「连续滚动（条漫）」。",
-      "stage": "签名候选已构建并在 197 验证，测试作品和历史已清理并释租",
+      "updatedAt": "2026-12-11T13:41:23+08:00",
+      "closedAt": "2026-12-11T13:41:23+08:00",
+      "status": "197 实测翻到长图保持分页，首屏条漫与重进均通过",
+      "result": "此前处理仅修正了方向提示，读到后续长图仍可能自动切换。用户于 12 月 11 日要求自动判定仅在作品首次进入时发生。宿主现在仅在入口章节、首次原图可见或导航前接受尺寸证据，并在本机按作品保留结果。197 分页样本从第 1 页按从右到左翻到第 8 页，经过长图及退出重进仍为第 8 页分页。全长图新样本在最终包首次进入及重进均为连续滚动，各提示一次。",
+      "stage": "签名包真机复测已核对首屏条漫与分页回退",
       "remainingActions": [],
       "boundaries": [
-        "保留自动判定阈值、图片加载和作品方向覆盖。图片尺寸证据不足时省略临时方向提示，自动切换完成后提示生效模式。"
+        "保留自动判定阈值、图片加载和作品方向覆盖。首屏证据不足时采用当时模式，并只提示已生效方向。按章隔离和迟到尺寸由主机回放核对，真机使用独立 CBZ 正文核对分页、条漫及重进。"
       ],
       "relatedItems": [
         "READER_HORIZONTAL_CONTINUOUS_ENTRY_20261125",
         "READER_FIRST_OPEN_FORMAT"
       ],
       "evidence": [
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053236-0fbd62c1/result.json",
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053236-0fbd62c1/late-reopened/view.png",
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053838-c71139e8/final-fresh-first/view.png",
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053838-c71139e8/direction-events/run-metadata.json",
         ".hvigor/outputs/reader-direction-toast-20261205/runtime-result.json",
         ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-first/view.png",
         ".hvigor/outputs/reader-direction-toast-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/late-pdf-reader-turn-4/view.json",
@@ -19345,6 +19349,19 @@
       "evidence": [
         ".hvigor/outputs/reader-thermal-20261205/compare201-resume.log",
         ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
+      ]
+    },
+    {
+      "id": "reader-entry-direction-lock-197-20261211",
+      "at": "2026-12-11T13:41:23+08:00",
+      "itemId": "READER_ENTRY_DIRECTION_FORMAT_TOAST",
+      "kind": "verification",
+      "title": "197 核对作品首次判定与翻页后方向保持",
+      "detail": "实际分页由第 1 页翻到第 8 页，跨过普通页和长页，重进仍为第 8 页分页。最终包从全局右到左默认打开新的全长图作品，首屏直接显示连续滚动，重进保持。两次条漫进场各有一次方向提示。主机执行旧版和候选回调，对照迟到的尺寸、下一章预载、尚未解码的跳页及本机首次判定持久化。",
+      "evidence": [
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053236-0fbd62c1/result.json",
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053838-c71139e8/final-fresh-reopened/view.png",
+        ".hvigor/outputs/reader-entry-direction-lock-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-053838-c71139e8/direction-events/run-metadata.json"
       ]
     },
     {

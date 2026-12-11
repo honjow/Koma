@@ -23,7 +23,7 @@ import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ReaderDirectionControl } from '../components/ReaderDirectionControl'
 import { ReaderDirectionChoice, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
-import { ReaderSeriesFormat, ReadingDirection } from '../model/ComicModels'
+import { ReadingDirection } from '../model/ComicModels'
 import { vibrator } from '@kit.SensorServiceKit'
 import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
@@ -43,8 +43,9 @@ import { KomaReaderLabImageShareHost } from './KomaReaderLabImageShareHost'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipService } from '../membership/MembershipService'
-import { ReaderColumnMode, ReaderPreferences, ReaderPreferencesStore,
-  normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert } from '../model/ReaderPreferencesStore'
+import { ReaderColumnMode, ReaderEntryFormat, ReaderPreferences, ReaderPreferencesStore,
+  normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
+  readerPreferencesAllowFormatDetection } from '../model/ReaderPreferencesStore'
 import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/ReaderTapZoneGeometry'
 import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
 import { KomaReaderInitialPolicy } from './KomaReaderInitialPolicy'
@@ -142,8 +143,7 @@ export struct KomaReaderLabPage {
   @Event onRouteDisappear: () => void = () => {}
   @Event onWorkDisplayChange: (settings: ReaderDisplaySettings | null) => void = () => {}
   @Local private seriesOverrideActive: boolean = false
-  private bookModeOverrideActive: boolean = false
-  private initialFormat?: ReaderSeriesFormat
+  private initialFormat?: ReaderEntryFormat
   private preferenceEditRevision: number = 0
   @Local private sessionEnhancement: boolean | null = null
   @Local private checkedEnhancementModel: string = ''
@@ -332,8 +332,7 @@ export struct KomaReaderLabPage {
   private adapter: KomaReaderLabAdapter | null = null
   @Local private enhancementWidthPx: number = 0
   @Local private enhancementHeightPx: number = 0
-  private measuredPageSizes: Map<string, ReaderImagePixelSize> = new Map()
-  private autoFormatApplied: boolean = false
+  private measuredPageSizes: Map<number, ReaderImagePixelSize> = new Map()
   private chapterRequest: ReaderCancellation | null = null
   private chapterProbeUsed: boolean = false
   private readerClosed: boolean = false
@@ -494,8 +493,6 @@ export struct KomaReaderLabPage {
     this.observedCloseRequestId = this.closeRequestId
     this.error = ''
     this.seriesOverrideActive = false
-    this.bookModeOverrideActive = false
-    this.autoFormatApplied = false
     this.measuredPageSizes.clear()
     this.preferenceEditRevision += 1
     this.initialFormat = undefined
@@ -604,18 +601,24 @@ export struct KomaReaderLabPage {
       if (cancellation.isCancelled() || this.readerClosed) return
       this.preparingEntryPreferences = true
       const preferencesStore = new ReaderPreferencesStore(context)
-      const initial = this.catalogHost?.initial(this.unitKey.work, this.unitKey.unit)
-      const initialFormat = this.productionEntry
-        ? await readerSessionFormatForOpen(initial ?? undefined) : undefined
+      const work = this.unitKey.work
+      const initial = this.catalogHost?.initial(work, this.unitKey.unit)
+      const savedFormat = this.productionEntry ? await preferencesStore.loadEntryFormatForComic(work)
+        .catch((): ReaderEntryFormat => {
+          DiagnosticLogger.warn('reader_format_auto', 'read_decision_failed', 'keep_default=true')
+          return 'default'
+        }) : undefined
+      if (cancellation.isCancelled() || this.readerClosed) return
+      const initialFormat = savedFormat ?? (this.productionEntry ? await readerSessionFormatForOpen(initial ?? undefined) : undefined)
       if (cancellation.isCancelled() || this.readerClosed) return
       const preferences = this.productionEntry
         ? await preferencesStore.loadForComic(this.unitKey.work, initialFormat) :
         await preferencesStore.load()
+      let bookModeOverride = false
       if (this.productionEntry) {
         this.initialFormat = initialFormat
-        this.seriesOverrideActive = await preferencesStore.hasBookOverride(this.unitKey.work)
-        this.bookModeOverrideActive = await preferencesStore.hasBookModeOverride(this.unitKey.work)
-        const work = this.unitKey.work
+        this.seriesOverrideActive = await preferencesStore.hasBookOverride(work)
+        bookModeOverride = await preferencesStore.hasBookModeOverride(work)
         const crop = await preferencesStore.loadManualCropForComic(work).catch((): KomaReaderManualCrop => {
           DiagnosticLogger.warn('reader', 'manual_crop_load_failed', '[KomaReader] manual_crop_load_failed')
           return new KomaReaderManualCrop()
@@ -637,7 +640,11 @@ export struct KomaReaderLabPage {
       }
       if (cancellation.isCancelled() || this.readerClosed) return
       session.setPolicy(KomaReaderInitialPolicy.resolve(preferences, column, this.request))
-      this.entryDirectionPending = this.canAutoDetectFormat(preferences)
+      this.entryDirectionPending = this.productionEntry && initialFormat === undefined && !bookModeOverride &&
+        readerPreferencesAllowFormatDetection(preferences)
+      if (this.productionEntry && savedFormat === undefined && initialFormat !== undefined && !bookModeOverride) {
+        this.rememberEntryFormat(initialFormat)
+      }
       this.session = session
       this.surfaceEntries = [new KomaReaderSessionEntry(++this.surfaceGeneration, session,
         this.unitKey.copy(), this.initialPageIndex)]
@@ -950,6 +957,7 @@ export struct KomaReaderLabPage {
     const current = session.snapshot()
     if (current.phase !== 'ready' || current.unit === null || !current.unit.key.equals(sourceUnit)) return
     if (target.scope !== sourceUnit.scope || target.work !== sourceUnit.work) return
+    if (this.entryDirectionPending) this.rememberEntryFormat('default')
     this.chapterRequest?.cancel()
     DiagnosticLogger.info('reader', 'chapter_boundary', `[KomaReaderLab] chapter_boundary direction=${reason}`)
     const source = sourceUnit.copy()
@@ -1129,6 +1137,8 @@ export struct KomaReaderLabPage {
     // Fractional scroll observations only need the current chapter and policy.
     const policy = session.displayPolicyForUnit(position.anchor.unit)
     if (policy === null) return
+    // Once a decoded original is on screen, the reader is already using this direction.
+    if (this.entryDirectionPending) this.rememberEntryFormat('default')
     const column = this.hostPreferences?.columnMode ?? 'odd_left'
     const signature = JSON.stringify([position.anchor.unit.scope, position.anchor.unit.work,
       position.anchor.unit.unit, position.anchor.pageKey, position.anchor.sourceIndexHint,
@@ -1181,10 +1191,10 @@ export struct KomaReaderLabPage {
     const revision = ++this.preferenceEditRevision
     this.hostPreferences = next
     if (previous?.pageMode !== next.pageMode || previous?.readingDirection !== next.readingDirection) {
-      this.autoFormatApplied = true
       if (this.entryDirectionPending) {
         this.entryDirectionShown = true
         this.entryDirectionPending = false
+        this.measuredPageSizes.clear()
       }
     }
     this.preferenceWrites = this.preferenceWrites.then(async (): Promise<void> => {
@@ -1848,49 +1858,51 @@ export struct KomaReaderLabPage {
     return ReaderMode.SINGLE_PAGE
   }
 
-  private canAutoDetectFormat(preferences: ReaderPreferences): boolean {
-    return this.productionEntry && !this.autoFormatApplied && !this.bookModeOverrideActive &&
-      preferences.pageMode !== 'continuous_scroll' && preferences.pageMode !== 'horizontal_continuous_scroll' &&
-      preferences.readingDirection !== ReadingDirection.WEBTOON
+  private rememberEntryFormat(format: ReaderEntryFormat): void {
+    this.initialFormat = format
+    this.entryDirectionPending = false
+    this.measuredPageSizes.clear()
+    if (!this.request.preferencesReadWrite) return
+    void this.preferencesStore?.rememberEntryFormatForComic(this.unitKey.work, format).catch((): void => {
+      DiagnosticLogger.warn('reader_format_auto', 'save_decision_failed', 'retry=next_entry')
+    })
   }
 
-  /**
-   * First-open format hint for the shared reader. Same evidence policy as the
-   * legacy page, applied to the session this page actually renders. The
-   * hint runs once and stays in the session until the reader chooses a layout.
-   */
+  /** Only the entry chapter can contribute size evidence, before any original is shown. */
   private onMeasuredPageSize(unit: ReaderUnitKey, pageCount: number, index: number, width: number, height: number): void {
+    if (!this.entryDirectionPending || !this.unitKey.equals(unit) || this.readerClosed) return
     const current = this.hostPreferences
     const session = this.session
-    if (current === null || session === null || this.readerClosed || !this.canAutoDetectFormat(current)) return
+    if (current === null || session === null) return
     const sampleCount = Math.min(pageCount, READER_RUNTIME_SHAPE_POLICY.sample)
     if (index >= sampleCount || width <= 0 || height <= 0) return
-    const unitId = JSON.stringify([unit.scope, unit.work, unit.unit])
-    this.measuredPageSizes.set(JSON.stringify([unitId, index]), { width, height })
+    this.measuredPageSizes.set(index, { width, height })
     const sizes: Array<ReaderImagePixelSize | undefined> = []
     let known = 0
     for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
-      const size = this.measuredPageSizes.get(JSON.stringify([unitId, sampleIndex]))
+      const size = this.measuredPageSizes.get(sampleIndex)
       if (size !== undefined) known += 1
       sizes.push(size)
     }
     const shape = readerReadingShape(sizes)
     DiagnosticLogger.info('reader_format_auto', 'evaluate_shared', 'known=' + known + ' shape=' + shape)
     if (shape !== 'webtoon') {
-      if (this.entryDirectionPending && this.unitKey.equals(unit) && !KomaReaderInitialPolicy.canStillDetectWebtoon(sizes)) {
-        this.entryDirectionPending = false
-      }
+      if (!KomaReaderInitialPolicy.canStillDetectWebtoon(sizes)) this.rememberEntryFormat('default')
       return
     }
-    this.autoFormatApplied = true
+    const snapshot = session.snapshot()
+    // A native page turn can be accepted before its original reports visibility.
+    const initial = Math.max(0, Math.min(Math.floor(this.initialPageIndex), pageCount - 1))
+    if (snapshot.anchor !== null && (!snapshot.anchor.unit.equals(unit) || snapshot.anchor.sourceIndexHint !== initial)) {
+      this.rememberEntryFormat('default')
+      return
+    }
     const next = normalizeReaderPreferences(current)
     next.pageMode = 'continuous_scroll'
     const policy = KomaReaderInitialPolicy.resolveHost(next, next.columnMode)
-    const previousDirection = KomaReaderPreferenceBridge.directionChoice(session.snapshot().policy)
+    this.rememberEntryFormat('measured_webtoon')
     session.setPolicy(policy)
     this.hostPreferences = KomaReaderPreferenceBridge.applyPolicy(current, policy)
-    if (previousDirection !== KomaReaderPreferenceBridge.directionChoice(policy)) this.entryDirectionShown = false
-    this.entryDirectionPending = false
     this.showEntryDirection()
   }
 
@@ -1987,7 +1999,6 @@ export struct KomaReaderLabPage {
       if (this.readerClosed || this.preferenceEditRevision !== revision) return
       effective.columnMode = this.hostPreferences?.columnMode ?? effective.columnMode
       this.seriesOverrideActive = false
-      this.bookModeOverrideActive = false
       this.sessionEnhancement = null
       this.manualCrop = new KomaReaderManualCrop()
       this.pausedCropChapters.clear()

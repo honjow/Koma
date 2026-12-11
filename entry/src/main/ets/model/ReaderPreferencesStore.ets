@@ -4,7 +4,7 @@ import { BannerFilterMode, normalizeBannerFilter, normalizeBannerOverrides } fro
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings, parseReaderDisplaySettings, rebaseReaderDisplaySettings } from './ReaderDisplaySettings'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
-import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerFavoriteRecords, readerGlobalRecords,
+import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerEntryFormatRecords, readerFavoriteRecords, readerGlobalRecords,
   readerManualCropRecords, readerModeRecords } from './MigratedPreferenceRecords'
 import { KomaReaderCropEdits, KomaReaderManualCrop } from './ReaderManualCrop'
 import { openUserDataDatabase } from './UserDataDatabase'
@@ -141,6 +141,14 @@ export interface ReaderDeviceSyncPreferences {
   imageFitMode: ReaderImageFitMode
   books: Record<string, ReaderSeriesModeOverride>
   unsetFields?: string[]
+}
+
+// The first-open result is a device-local hint, separate from explicit work settings.
+export type ReaderEntryFormat = ReaderSeriesFormat | 'default' | 'measured_webtoon'
+
+export function readerPreferencesAllowFormatDetection(preferences: ReaderPreferences): boolean {
+  return preferences.pageMode !== 'continuous_scroll' && preferences.pageMode !== 'horizontal_continuous_scroll' &&
+    preferences.readingDirection !== ReadingDirection.WEBTOON
 }
 
 export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
@@ -1116,22 +1124,23 @@ export class ReaderPreferencesStore {
     return normalized
   }
 
-  private formatDefaults(base: ReaderPreferences, format?: ReaderSeriesFormat): ReaderPreferences {
+  private formatDefaults(base: ReaderPreferences, format?: ReaderEntryFormat): ReaderPreferences {
     const next = normalizeReaderPreferences(base)
-    if (base.pageMode === DEFAULT_READER_PREFERENCES.pageMode &&
-      base.readingDirection === DEFAULT_READER_PREFERENCES.readingDirection) {
-      if (format === 'webtoon') {
-        next.pageMode = 'continuous_scroll'
-        next.readingDirection = ReadingDirection.WEBTOON
-      } else if (format === 'manga') {
-        next.readingDirection = ReadingDirection.RIGHT_TO_LEFT
-      }
+    const defaultPageMode = base.pageMode === DEFAULT_READER_PREFERENCES.pageMode
+    const defaultDirection = base.readingDirection === DEFAULT_READER_PREFERENCES.readingDirection
+    if (readerPreferencesAllowFormatDetection(base) &&
+      (format === 'measured_webtoon' || (format === 'webtoon' && defaultPageMode))) {
+      // A horizontal direction can remain dormant while a known strip opens continuously.
+      next.pageMode = 'continuous_scroll'
+      if (format === 'webtoon' && defaultDirection) next.readingDirection = ReadingDirection.WEBTOON
+    } else if (format === 'manga' && defaultPageMode && defaultDirection) {
+      next.readingDirection = ReadingDirection.RIGHT_TO_LEFT
     }
     return next
   }
 
   private effectiveForComic(base: ReaderPreferences, mode: ReaderSeriesModeOverride | undefined,
-    fields: Record<string, Object>, banner: BannerFilterMode | undefined, format?: ReaderSeriesFormat): ReaderPreferences {
+    fields: Record<string, Object>, banner: BannerFilterMode | undefined, format?: ReaderEntryFormat): ReaderPreferences {
     // Legacy and incoming mode pairs remain authoritative. Only a matching
     // local projection carries information about which half still inherits.
     const useInheritance = mode !== undefined && fields['projectedMode'] === mode.pageMode &&
@@ -1155,7 +1164,7 @@ export class ReaderPreferencesStore {
   }
 
   /** @throws 偏好读取或解析抛错时向阅读入口或图片处理流程传播。 */
-  async loadForComic(comicId: string, format?: ReaderSeriesFormat): Promise<ReaderPreferences> {
+  async loadForComic(comicId: string, format?: ReaderEntryFormat): Promise<ReaderPreferences> {
     return this.ordered(async (): Promise<ReaderPreferences> => {
       const key = comicId.trim()
       const base = await this.readPreferences()
@@ -1164,6 +1173,26 @@ export class ReaderPreferencesStore {
       const banner = await this.readBannerOverride(key)
       return this.effectiveForComic(base, mode, fields, banner, format)
     })
+  }
+
+  async loadEntryFormatForComic(comicId: string): Promise<ReaderEntryFormat | undefined> {
+    return this.ordered(async (): Promise<ReaderEntryFormat | undefined> => {
+      const raw = (await readerEntryFormatRecords.prepare(this.context)).get(comicId.trim())
+      if (raw === '"default"') return 'default'
+      if (raw === '"manga"') return 'manga'
+      if (raw === '"webtoon"') return 'webtoon'
+      return raw === '"measured_webtoon"' ? 'measured_webtoon' : undefined
+    })
+  }
+
+  /** Keep the first decision when entry requests overlap. */
+  async rememberEntryFormatForComic(comicId: string, format: ReaderEntryFormat): Promise<void> {
+    const key = comicId.trim()
+    if (key.length === 0) return
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      const records = await readerEntryFormatRecords.prepare(this.context)
+      if (records.get(key) === undefined) records.put(key, JSON.stringify(format))
+    }))
   }
 
   async favoriteSettingKeys(): Promise<string[]> {
@@ -1283,7 +1312,7 @@ export class ReaderPreferencesStore {
   /** Keep untouched values inherited. A single edit touches only this book's rows.
    * @throws 偏好读取或写入抛错时由阅读器保存流程处理。 */
   async saveChangesForComic(comicId: string, previous: ReaderPreferences,
-    next: ReaderPreferences, format?: ReaderSeriesFormat): Promise<ReaderPreferences> {
+    next: ReaderPreferences, format?: ReaderEntryFormat): Promise<ReaderPreferences> {
     const before = normalizeReaderPreferences(previous)
     const requested = normalizeReaderPreferences(next)
     const key = comicId.trim()
@@ -1398,7 +1427,7 @@ export class ReaderPreferencesStore {
   }
 
   /** Removing the book's choices returns it to current defaults, including the usual format hint. */
-  async clearSeriesOverride(comicId: string, format?: ReaderSeriesFormat): Promise<ReaderPreferences> {
+  async clearSeriesOverride(comicId: string, format?: ReaderEntryFormat): Promise<ReaderPreferences> {
     const key = comicId.trim()
     if (key.length === 0) throw new Error('reader_book_identity_required')
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<ReaderPreferences> => {
