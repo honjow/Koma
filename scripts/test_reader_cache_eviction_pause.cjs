@@ -33,11 +33,20 @@ function loadCache(directory, options = {}) {
     constructor(work, ...args) { this.run = () => work(...args) }
     setCloneList() {}
   }
+  // Reproduce a runtime that refuses the custom shared row used by 1.7.7.
+  class SharedManifestMap extends Map {
+    set(key, value) {
+      if (typeof key !== 'string' || typeof value !== 'string') {
+        throw Object.assign(new TypeError('Only accept sendable value'), { code: 401 })
+      }
+      return super.set(key, value)
+    }
+  }
   const exports = {}
   const imports = {
     '@kit.CoreFileKit': { fileIo: io },
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
-    '@kit.ArkTS': { buffer: Buffer, collections: { Map }, taskpool: { Task,
+    '@kit.ArkTS': { buffer: Buffer, collections: { Map: SharedManifestMap }, taskpool: { Task,
       execute: async (work, ...args) => {
         if (options.workerGate) await options.workerGate
         return typeof work === 'function' ? work(...args) : work.run()
@@ -47,11 +56,6 @@ function loadCache(directory, options = {}) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ImageFileContent.ets'), 'utf8').replace(/^@Concurrents*$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: imageFileContent, require: name => imports[name] })
-  const cacheEntry = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheEntry.ets'), 'utf8')
-  imports['./RemoteImageCacheEntry'] = {}
-  vm.runInNewContext(ts.transpileModule(cacheEntry.replace(/^@Sendable$/gm, ''), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports: imports['./RemoteImageCacheEntry'] })
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/RemoteImageCacheStore.ets'), 'utf8')
     .replace(/^@(?:Concurrent|Sendable)$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

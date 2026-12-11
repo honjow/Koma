@@ -2,7 +2,6 @@ import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
 import { buffer, collections, taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { isAvifFileType } from './ImageFileContent'
-import { RemoteImageCacheEntry } from './RemoteImageCacheEntry'
 
 export type RemoteImageCacheHeaders = Record<string, string>
 export type RemoteImageDownloadProgress = (loaded: number, total: number) => void
@@ -68,7 +67,7 @@ interface RemoteImageCacheManifestDocument {
 
 /** @throws 短写或 I/O 错误时停止提交，保留磁盘上原有的索引。 */
 @Concurrent
-function writeRemoteImageManifest(fd: number, entries: collections.Map<string, RemoteImageCacheEntry>,
+function writeRemoteImageManifest(fd: number, entries: collections.Map<string, string>,
   schemaVersion: number, writeChars: number): void {
   const write = (part: string): void => {
     if (fs.writeSync(fd, part, { encoding: 'utf-8' }) !== buffer.byteLength(part, 'utf-8')) {
@@ -77,11 +76,8 @@ function writeRemoteImageManifest(fd: number, entries: collections.Map<string, R
   }
   let pending = `{"schemaVersion":${schemaVersion},"entries":[`
   let first = true
-  for (const entry of entries.values()) {
-    const row: RemoteImageCacheManifestEntry = {
-      key: entry.key, url: entry.url, path: entry.path, size: entry.size, lastAccessAt: entry.lastAccessAt, avif: entry.avif,
-    }
-    const encoded = (first ? '' : ',') + JSON.stringify(row)
+  for (const row of entries.values()) {
+    const encoded = (first ? '' : ',') + row
     if (pending.length > 0 && pending.length + encoded.length > writeChars) {
       write(pending)
       pending = ''
@@ -258,7 +254,7 @@ function extensionForUrl(url: string): string {
 /** @throws 缓存路径检查失败时向初始化调用方传播。 */
 @Concurrent
 function restoreRemoteImageManifest(rootDir: string, manifestPath: string, schemaVersion: number,
-  entries: collections.Map<string, RemoteImageCacheEntry>, traceReaderManifest: boolean = false): number {
+  entries: collections.Map<string, string>, traceReaderManifest: boolean = false): number {
   if (!fs.accessSync(manifestPath)) return 0
   let totalBytes = 0
   if (traceReaderManifest) hiTraceMeter.startTrace('KomaReaderCacheManifestRestore', 0)
@@ -271,9 +267,14 @@ function restoreRemoteImageManifest(rootDir: string, manifestPath: string, schem
       // A cache manifest never grants ownership of downloads or external files.
       if (entry.key.length > 0 && entry.size > 0 && leaf.length > 0 &&
         !leaf.includes('/') && leaf !== '.' && leaf !== '..' && entry.path !== manifestPath) {
-        totalBytes += entry.size - (entries.get(entry.key)?.size ?? 0)
-        entries.set(entry.key,
-          new RemoteImageCacheEntry(entry.key, entry.url, entry.path, entry.size, entry.lastAccessAt, entry.avif))
+        const previous = entries.get(entry.key)
+        const previousSize = previous === undefined ? 0 : (JSON.parse(previous) as RemoteImageCacheManifestEntry).size
+        const row: RemoteImageCacheManifestEntry = {
+          key: entry.key, url: entry.url, path: entry.path, size: entry.size, lastAccessAt: entry.lastAccessAt,
+          avif: entry.avif,
+        }
+        entries.set(entry.key, JSON.stringify(row))
+        totalBytes += entry.size - previousSize
       }
     }
   } catch (_error) {
@@ -306,8 +307,10 @@ export class RemoteImageCacheStore {
   private readonly manifestPath: string
   private readonly trackAvif: boolean
   private readonly coalesceAccessWrites: boolean
-  private readonly entries: collections.Map<string, RemoteImageCacheEntry> =
-    new collections.Map<string, RemoteImageCacheEntry>()
+  // Only strings cross the main/worker boundary. The 1.7.7 device failure
+  // rejected the shared index insertion after the image was already on disk.
+  // Keep the existing v1 row format and encode only the row being changed.
+  private readonly entries: collections.Map<string, string> = new collections.Map<string, string>()
   private totalBytes: number = 0
   private accessWriteTimer: number = -1
   private accessDirty: boolean = false
@@ -330,14 +333,20 @@ export class RemoteImageCacheStore {
   }
 
   private setEntry(entry: RemoteImageCacheManifestEntry): void {
-    this.totalBytes += entry.size - (this.entries.get(entry.key)?.size ?? 0)
-    this.entries.set(entry.key,
-      new RemoteImageCacheEntry(entry.key, entry.url, entry.path, entry.size, entry.lastAccessAt, entry.avif))
+    const previousSize = this.entryForKey(entry.key)?.size ?? 0
+    this.entries.set(entry.key, JSON.stringify(entry))
+    this.totalBytes += entry.size - previousSize
+  }
+
+  private entryForKey(key: string): RemoteImageCacheManifestEntry | undefined {
+    const row = this.entries.get(key)
+    return row === undefined ? undefined : JSON.parse(row) as RemoteImageCacheManifestEntry
   }
 
   private removeEntry(key: string): void {
-    this.totalBytes -= this.entries.get(key)?.size ?? 0
+    const size = this.entryForKey(key)?.size ?? 0
     this.entries.delete(key)
+    this.totalBytes -= size
   }
 
   constructor(cacheDir: string, directoryName: string = REMOTE_IMAGE_CACHE_DIR_NAME, coalesceAccessWrites: boolean = false,
@@ -368,7 +377,7 @@ export class RemoteImageCacheStore {
   avifAtPath(path: string): boolean | undefined {
     if (!path.startsWith(this.rootDir + '/')) return undefined
     const leaf = path.slice(this.rootDir.length + 1)
-    const entry = this.entries.get(leaf.split('.')[0])
+    const entry = this.entryForKey(leaf.split('.')[0])
     return entry?.path === path && typeof entry.avif === 'boolean' ? entry.avif : undefined
   }
 
@@ -379,7 +388,7 @@ export class RemoteImageCacheStore {
   getText(seed: string): Promise<string | undefined> {
     return this.enqueue(async (): Promise<string | undefined> => {
       const key = cacheKeyFor('', undefined, seed)
-      const entry = this.entries.get(key)
+      const entry = this.entryForKey(key)
       if (entry === undefined) return undefined
       const availability = await readerCacheFileAvailability(entry.path, entry.path)
       await this.finishLookup(key, entry, availability.image)
@@ -392,11 +401,11 @@ export class RemoteImageCacheStore {
   getReaderPage(imageSeed: string, metadataSeed?: string): Promise<ReaderCachedPageFiles> {
     return this.enqueue(async (): Promise<ReaderCachedPageFiles> => {
       const imageKey = cacheKeyFor('', undefined, imageSeed)
-      const image = this.entries.get(imageKey)
+      const image = this.entryForKey(imageKey)
       if (image === undefined) return {}
       const metadataKey = metadataSeed === undefined ? '' : cacheKeyFor('source-image-processing.json', undefined,
         metadataSeed)
-      const metadata = this.entries.get(metadataKey)
+      const metadata = this.entryForKey(metadataKey)
       const availability = await readerCacheFileAvailability(image.path, metadata?.path ?? '')
       const imagePath = await this.finishLookup(imageKey, image, availability.image)
       if (imagePath === undefined || metadata === undefined) return { imagePath }
@@ -419,8 +428,8 @@ export class RemoteImageCacheStore {
     if (leaf.length === 0 || leaf.includes('/') || leaf === '.' || leaf === '..' ||
       leaf === REMOTE_IMAGE_CACHE_MANIFEST_NAME) return false
     const matchingKeys: string[] = []
-    this.entries.forEach((entry: RemoteImageCacheEntry, key: string): void => {
-      if (entry.path === normalized) matchingKeys.push(key)
+    this.entries.forEach((row: string, key: string): void => {
+      if ((JSON.parse(row) as RemoteImageCacheManifestEntry).path === normalized) matchingKeys.push(key)
     })
     matchingKeys.forEach((key: string): void => this.removeEntry(key))
     try {
@@ -434,7 +443,7 @@ export class RemoteImageCacheStore {
 
   /** @throws 文件检查或清单更新失败时向缓存读取调用方传播。 */
   private async getNow(key: string): Promise<string | undefined> {
-    const entry = this.entries.get(key)
+    const entry = this.entryForKey(key)
     if (entry !== undefined && this.trackAvif) {
       // Preload and processed readers also use single-file hits as a page
       // joins the visible window. Keep those checks on the same worker.
@@ -444,7 +453,7 @@ export class RemoteImageCacheStore {
     return this.finishLookup(key, entry, entry !== undefined && await fs.access(entry.path))
   }
 
-  private async finishLookup(key: string, entry: RemoteImageCacheEntry | undefined,
+  private async finishLookup(key: string, entry: RemoteImageCacheManifestEntry | undefined,
     exists: boolean): Promise<string | undefined> {
     if (entry === undefined) {
       console.info(`[ReaderCache] step=miss key=${key}`)
@@ -457,6 +466,7 @@ export class RemoteImageCacheStore {
       return Promise.resolve(undefined)
     }
     entry.lastAccessAt = Date.now()
+    this.entries.set(key, JSON.stringify(entry))
     if (this.coalesceAccessWrites) this.scheduleManifestWrite()
     else await this.persist()
     console.info(`[ReaderCache] step=hit key=${key} size=${entry.size}`)
@@ -642,15 +652,16 @@ export class RemoteImageCacheStore {
     // A cache insert below quota doesn't need to touch any existing file.
     // Under pressure, reconcile once with the directory (including OS eviction).
     const files = new Set<string>(await fs.listFile(this.rootDir, { recursion: false, listNum: 0 }))
-    const rows: RemoteImageCacheEntry[] = []
+    const rows: RemoteImageCacheManifestEntry[] = []
     const staleKeys: string[] = []
-    for (const entry of this.entries.values()) {
+    for (const row of this.entries.values()) {
+      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
       if (files.has(entry.path.slice(this.rootDir.length + 1))) rows.push(entry)
       else staleKeys.push(entry.key)
     }
     staleKeys.forEach((key: string): void => this.removeEntry(key))
     let dirty = staleKeys.length > 0
-    rows.sort((left: RemoteImageCacheEntry, right: RemoteImageCacheEntry) => {
+    rows.sort((left: RemoteImageCacheManifestEntry, right: RemoteImageCacheManifestEntry) => {
       return left.lastAccessAt - right.lastAccessAt
     })
     let removedSinceYield = 0
@@ -684,7 +695,8 @@ export class RemoteImageCacheStore {
     let totalBytes = 0
     let entryCount = 0
     const staleKeys: string[] = []
-    this.entries.forEach((entry: RemoteImageCacheEntry) => {
+    this.entries.forEach((row: string): void => {
+      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
       if (fs.accessSync(entry.path)) {
         totalBytes += entry.size
         entryCount += 1
@@ -712,7 +724,8 @@ export class RemoteImageCacheStore {
     this.cancelAccessWrite()
     this.accessDirty = false
     const paths: string[] = []
-    this.entries.forEach((entry: RemoteImageCacheEntry) => {
+    this.entries.forEach((row: string): void => {
+      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
       if (!paths.includes(entry.path)) {
         paths.push(entry.path)
       }
@@ -752,8 +765,8 @@ export class RemoteImageCacheStore {
     }
     if (clearFailed) {
       const staleKeys: string[] = []
-      this.entries.forEach((entry: RemoteImageCacheEntry, key: string): void => {
-        if (!fs.accessSync(entry.path)) staleKeys.push(key)
+      this.entries.forEach((row: string, key: string): void => {
+        if (!fs.accessSync((JSON.parse(row) as RemoteImageCacheManifestEntry).path)) staleKeys.push(key)
       })
       staleKeys.forEach((key: string): void => this.removeEntry(key))
       await this.persist()

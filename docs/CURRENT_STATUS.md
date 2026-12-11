@@ -86,6 +86,36 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "KOMA_177_SHARED_IMAGE_CACHE_WRITE_FAILURE",
+      "number": 479,
+      "title": "1.7.7 新封面和阅读图片下载成功后显示失败",
+      "kind": "pending_verification",
+      "reportedDate": "2026-12-12",
+      "reportedAtSource": "用户发布 1.7.7 后在多台设备自测反馈，指定 201 保留原故障现场。",
+      "status": "201 同机验收通过，Komiic 新图、重进和缓存统计已恢复",
+      "result": "201 原包的 Komiic 正文第 3、6、7 页收到 HTTP 200 和图片字节后，应用在共享缓存索引 setEntry 抛出 BusinessError 401，正文显示失败，图片缓存统计为 0 B、0 项。候选只在共享索引存单条记录的字符串，保留原文件键、v1 格式和后台读写。201 同签覆盖成功，书架与 Komiic 原先空白的封面恢复。同机打开《海怪獄卒》，第 11–15 页 5 张正文图从网络返回 HTTP 200，文件发布全部完成，实际显示第 13／31 页。退出重进后同 5 张图命中缓存，第 13／31 页再次显示。存储页读到 3.8 MB、56 项。",
+      "remaining": "验收覆盖 201 的 Komiic 封面、正文冷请求、重进缓存和存储统计。原故障日志及截图已留存。保留 201 现有图片缓存，旧文件是否仍可找回与真机清理未核验。用户报告的另一次安装失败暂无对应安装器回执，候选本次同签安装成功。候选未发布。",
+      "relatedItems": ["KOMA_176_IMAGE_CACHE_MANIFEST_OOM", "LIBRARY_MODERN_SCROLL_JANK"],
+      "evidence": [
+        ".hvigor/outputs/image-regression-177-20261212/scene201/pre-20261212-035400/original-app.log",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/active-20261212-035817/cache-statistics.png",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/active-20261212-035817/ordinary-source-runtime.log",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-live-validation-state-20261212-042018/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-install-report-20261212-043149/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-signing-profile-check-20261212-043503/signing-verification.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-cache-candidate-install-20261212-044214/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/komiic-reader-first-image-runtime-image-events.txt",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/komiic-reader-reopen-runtime-image-events.txt",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/image-cache-statistics.png",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/baseline-test-replay.log",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/primitive-cache-focused-v2.log",
+        ".hvigor/outputs/image-regression-177-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/primitive-cache-release-197/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/primitive-cache-release-197/reader-force-result.png"
+      ],
+      "updatedAt": "2026-12-12T04:46:16+08:00"
+    },
+    {
       "id": "READING_STATISTICS_CALENDAR_INITIAL_POSITION",
       "number": 478,
       "title": "每日阅读打开后显示最近日期",
@@ -17366,6 +17396,46 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "koma-177-image-cache-validation-201-20261212",
+      "at": "2026-12-12T04:46:16+08:00",
+      "itemId": "KOMA_177_SHARED_IMAGE_CACHE_WRITE_FAILURE",
+      "kind": "validation",
+      "title": "201 同机核对原故障后的新图和缓存读回",
+      "detail": "签名候选经系统安装器同签覆盖成功。Komiic 同一栏目前 9 张封面可见，旧包截图同屏有 8 个占位。《海怪獄卒》第 11–15 页各自真正发起网络请求，返回 HTTP 200，全部完成文件发布。退出重进命中相同 5 张缓存，前后实际显示第 13／31 页。图片缓存统计为 4029552 字节、56 项。",
+      "evidence": [
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-cache-candidate-install-20261212-044214/run-metadata.json",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/komiic-cover-result.png",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/komiic-reader-first-image.png",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/komiic-reader-reopen.png",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/201-candidate-real-komiic-044410/image-cache-statistics.png"
+      ]
+    },
+    {
+      "id": "koma-177-image-cache-candidate-197-20261212",
+      "at": "2026-12-12T04:11:26+08:00",
+      "itemId": "KOMA_177_SHARED_IMAGE_CACHE_WRITE_FAILURE",
+      "kind": "validation",
+      "title": "197 签名修复包读回旧缓存，并显示强制重拉后的图片",
+      "detail": "存储页图片缓存显示 2.0 GB、8596 项。漫画160浏览列表封面显示正常，打开《风起苍岚》第2季360话第1页。在阅读菜单执行「重新加载图片来源」后，新资源请求的原生图片节点替换原节点，截图确认第1页实际可见。恢复原书架分类、超时和休眠，保留修复包。201 未换包。",
+      "evidence": [
+        ".hvigor/outputs/image-regression-177-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/primitive-cache-release-197/storage-settled.png",
+        ".hvigor/outputs/image-regression-177-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/primitive-cache-release-197/force-new-image-request.json",
+        ".hvigor/outputs/image-regression-177-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/primitive-cache-release-197/reader-force-result.png"
+      ]
+    },
+    {
+      "id": "koma-177-image-cache-original-201-20261212",
+      "at": "2026-12-12T03:58:50+08:00",
+      "itemId": "KOMA_177_SHARED_IMAGE_CACHE_WRITE_FAILURE",
+      "kind": "investigation",
+      "title": "同一进程确认新图下载、缓存登记失败和零计数",
+      "detail": "201 的 1.7.7 进程 5107。Komiic 正文第 6 页接收 370863 字节后在缓存登记处报错，第 3、7 页同样失败。存储页显示图片缓存 0 B、0 项。保留故障包和进程，未触发清缓存。",
+      "evidence": [
+        ".hvigor/outputs/image-regression-177-20261212/scene201/pre-20261212-035400/original-app.log",
+        ".hvigor/outputs/image-regression-177-20261212/scene201/active-20261212-035817/run-metadata.json"
+      ]
+    },
     {
       "id": "reading-statistics-calendar-initial-position-197-20261212",
       "at": "2026-12-12T04:06:50+08:00",
