@@ -1,6 +1,6 @@
 import { signalDeviceSyncChange, signalDeviceSyncSubscriptionRemoved } from '../deviceSync/DeviceSyncSignals'
 import { encodeSourceIndexCacheTask, parseSourceIndexCacheTask, parseSourceIndexDocumentTask,
-  prepareSourceIndexCacheRecordTask, SourceIndexMetadataParseResult, writeSourceIndexCacheTask } from './SourceIndexMetadataWorker'
+  SourceIndexMetadataParseResult, writeSourceIndexCacheTask } from './SourceIndexMetadataWorker'
 import { assembleSourcePackageBytes, computeSourcePackageSha256 } from './SourcePackageHashWorker'
 import { taskpool } from '@kit.ArkTS'
 import {
@@ -333,19 +333,15 @@ export class SourceIndexService {
     })
   }
 
-  /** @throws 缓存投影任务失败时向调用方传播；可选缓存写入失败保持原有处理。 */
-  private async persistIndexMetadata(url: string, revision: number, entries: SourceIndexEntry[]): Promise<void> {
-    // Project before yielding so icon callbacks/callers cannot mutate the saved
-    // snapshot. A cache too large to retain leaves the old cache untouched.
-    const record = await taskpool.execute(prepareSourceIndexCacheRecordTask, url, entries) as SourceIndexMetadataCacheRecord | undefined
-    if (record === undefined) return
+  private async persistIndexMetadata(url: string, revision: number, cacheRecord: string | undefined): Promise<void> {
+    if (cacheRecord === undefined) return
     try {
       await BackupRestoreActivity.runWrite(async (): Promise<void> => {
         await this.ordered(async (): Promise<void> => {
           const key = this.metadataRequestKey(url)
           if (sourceIndexMetadataRequests.get(key) !== revision) return
           const previous = await this.readMetadataCache()
-          const payload = await taskpool.execute(encodeSourceIndexCacheTask, previous, record, SOURCE_INDEX_REPOSITORY_LIMIT) as string
+          const payload = await taskpool.execute(encodeSourceIndexCacheTask, previous, cacheRecord, SOURCE_INDEX_REPOSITORY_LIMIT) as string
           if (sourceIndexMetadataRequests.get(key) !== revision) return
           await taskpool.execute(writeSourceIndexCacheTask, this.metadataCachePath(), payload)
         })
@@ -608,7 +604,7 @@ export class SourceIndexService {
       const entries = parsed.entries
       DiagnosticLogger.info('source_index', 'fetch_ok', '[SourceIndex] step=fetch_ok count=' + entries.length)
       // Start persistence without awaiting disk IO before publishing metadata.
-      this.persistIndexMetadata(normalizedUrl, cacheRevision, entries).catch((): void => {})
+      this.persistIndexMetadata(normalizedUrl, cacheRevision, parsed.cacheRecord).catch((): void => {})
       return { ok: true, entries, metadata: parsed.metadata }
     } catch (error) {
       const e = error as BusinessError

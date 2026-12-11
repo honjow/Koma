@@ -1260,18 +1260,19 @@ test('older initial schema load cannot overwrite a newer installed package schem
 
 // The user rejected replaying cache hydration and automatic checks on every
 // destination creation. Exercise the retained production owner before navigation.
-function retainedCache(service, packages = [], registry = { revision: 0 }) {
+function retainedCache(service, packages = [], registry = { revision: 0 }, timing = {}) {
   const source=fs.readFileSync(path.join(root,'viewmodel/SourcePackageManagerCache.ets'),'utf8')
     .replace(/^import[\s\S]*?from '[^']+'\n/gm,'').replace(/@ObservedV2/g,'').replace(/@Trace /g,'')
   const exports={}
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{
-    exports,console,JSON,Map,Promise,Date,mergeSourceIndexCatalog,subscriptionIdentity,
+    exports,console,JSON,Map,Promise,Date,setTimeout,mergeSourceIndexCatalog,subscriptionIdentity,
     ...presentation,
     isSourcePackageMinAppVersionSatisfied:()=>true,
     AppStrings:{get:key=>key.startsWith('source_pkg_reason_')?key.slice('source_pkg_reason_'.length):key,format:(key,...values)=>JSON.stringify([key,...values])},
     listInstalled:()=>{registry.reads=(registry.reads??0)+1;return packages},connectSourceRuntimeState:()=>registry,
     resolveSourceLocalizedName:name=>name,compareSourceNames:(a,_id,b)=>a.localeCompare(b),
     SourceIdentityIconState:globals.SourceIdentityIconState,SourceIndexService:class{constructor(){return service}},
+    ...timing,
   })
   return new exports.SourcePackageManagerCache()
 }
@@ -1394,6 +1395,57 @@ test('cache is ready before navigation, revisits retain row/icon inputs and do n
   await new Promise(setImmediate);assert.equal(fetches,1);assert.equal(cache.revision,revision)
   assert.equal(registry.reads,1)
   assert.equal(cache.indexEntries,rows);assert.equal(cache.indexIconStates,icons)
+})
+test('catalog refresh retains an unchanged row while publishing translations and package digest changes', async () => {
+  const url = 'https://saved.test/index.json'
+  const cached = [entry('A'), { ...entry('B'), sha256: 'old-digest', localizedNames: { en: 'Old name' } }]
+  const remote = [
+    { ...cached[0] },
+    { ...cached[1], localizedNames: { en: 'New name' } },
+  ]
+  const context = { filesDir: 'data' }
+  const cache = retainedCache({
+    loadSavedUrl: async () => url, loadSavedRepositories: async () => [{ url }],
+    loadCachedIndex: async () => cached, loadIndexIcons: async () => {},
+    saveUrl: async () => {}, fetchIndex: async () => ({ ok: true, entries: remote }),
+  })
+  await cache.prepare(context, 'en')
+  const [a, b] = cache.indexEntries
+  const icons = cache.indexIconStates
+  await cache.check(context)
+  assert.equal(cache.indexEntries[0], a)
+  assert.notEqual(cache.indexEntries[1], b)
+  assert.equal(cache.indexEntries[1].localizedNames.en, 'New name')
+  assert.equal(cache.indexIconStates, icons)
+  const renamed = cache.indexEntries[1]
+  remote[1] = { ...remote[1], sha256: 'new-digest' }
+  await cache.check(context)
+  assert.equal(cache.indexEntries[0], a)
+  assert.notEqual(cache.indexEntries[1], renamed)
+  assert.equal(cache.indexEntries[1].sha256, 'new-digest')
+  assert.equal(cache.indexEntries[1].repositoryUrl, url)
+  assert.equal(cache.indexIconStates, icons)
+})
+test('retiring a check between comparison slices keeps the last complete catalog', async () => {
+  const url = 'https://saved.test/index.json'
+  const context = { filesDir: 'data' }
+  let now = 0
+  const pending = []
+  const cache = retainedCache({
+    loadSavedUrl: async () => url, loadSavedRepositories: async () => [{ url }],
+    loadCachedIndex: async () => [entry('A'), entry('B')], loadIndexIcons: async () => {},
+    saveUrl: async () => {}, fetchIndex: async () => ({ ok: true, entries: [entry('C'), entry('D')] }),
+  }, [], undefined, { Date: { now: () => { now += 10; return now } }, setTimeout: resume => pending.push(resume) })
+  await cache.prepare(context, 'en')
+  const catalog = cache.indexEntries
+  const check = cache.check(context)
+  await new Promise(setImmediate)
+  assert.equal(pending.length, 1)
+  assert.equal(cache.indexEntries, catalog)
+  cache.retireCheck()
+  pending.shift()()
+  await check
+  assert.equal(cache.indexEntries, catalog)
 })
 test('invalidated hydration cannot publish an old repository over the new cache',async()=>{
   let finish;let url='https://old.test/index.json'

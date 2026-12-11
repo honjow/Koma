@@ -7,6 +7,7 @@ import { SourceIndexEntry, SourceIndexRepository, SourceIndexService, SourceInde
 import { orderSourceIndexLabelsTask, SourceIndexOrderLabel } from '../sourceRuntime/SourceIndexMetadataWorker'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedNames'
+import { SourcePresentation } from '../sourceRuntime/SourcePresentation'
 import { SourceIdentityIconState } from '../components/ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectSourceRuntimeState } from '../state/SourceRuntimeState'
@@ -14,6 +15,42 @@ import { SourceCatalogFilters, sourceCatalogRating, sourceMatchesCatalogFilters 
 
 function t(name: string): string { return AppStrings.get(name) }
 function tf(name: string, ...args: Array<string | number>): string { return AppStrings.format(name, ...args) }
+const SOURCE_INDEX_COMPARE_SLICE_MS: number = 4
+
+function sameSourceTranslations(left?: Record<string, string>, right?: Record<string, string>): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  const tags = Object.keys(left)
+  return tags.length === Object.keys(right).length && tags.every((tag: string): boolean => left[tag] === right[tag])
+}
+
+function sameSourcePresentation(left?: SourcePresentation, right?: SourcePresentation): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined || left.version !== right.version ||
+    left.defaultLocale !== right.defaultLocale) return false
+  const roles = Object.keys(left.texts)
+  return roles.length === Object.keys(right.texts).length && roles.every((role: string): boolean =>
+    sameSourceTranslations(left.texts[role], right.texts[role]))
+}
+
+// Parsed index entries carry both display metadata and installation identity.
+// Compare scalar fields directly so an automatic check does not encode every
+// complete row twice on the UI thread just to retain unchanged row references.
+function sameSourceIndexEntry(left: SourceIndexEntry, right: SourceIndexEntry): boolean {
+  return left === right || (
+    left.id === right.id && left.repositoryUrl === right.repositoryUrl &&
+    left.version === right.version && left.minAppVersion === right.minAppVersion &&
+    left.pkg === right.pkg && left.sha256 === right.sha256 &&
+    left.icon === right.icon && left.iconUri === right.iconUri &&
+    left.changelog?.path === right.changelog?.path && left.changelog?.sha256 === right.changelog?.sha256 &&
+    left.changelog?.latestVersion === right.changelog?.latestVersion &&
+    left.name === right.name && left.lang === right.lang && left.nsfw === right.nsfw &&
+    left.homepage === right.homepage && left.author === right.author &&
+    left.description === right.description && left.contentRating === right.contentRating &&
+    sameSourceTranslations(left.localizedNames, right.localizedNames) &&
+    sameSourcePresentation(left.presentation, right.presentation)
+  )
+}
 
 export type SourcePackageUpdateState = 'unknown' | 'checking' | 'latest' | 'update' | 'missing' | 'failed' | 'incomplete'
 
@@ -283,9 +320,20 @@ export class SourcePackageManagerCache {
   private async orderIndexEntries(entries: SourceIndexEntry[]): Promise<SourceIndexEntry[] | undefined> {
     if (entries.length === 0) return entries
     const locale = this.locale
-    const labels = entries.map((entry: SourceIndexEntry): SourceIndexOrderLabel => ({
-      id: entry.id, name: entry.name, localizedNames: entry.localizedNames, presentation: entry.presentation,
-    }))
+    const labels = entries.map((entry: SourceIndexEntry): SourceIndexOrderLabel => {
+      // Only the name role can affect order. Descriptions and other translated
+      // text can be large, and TaskPool serializes arguments on this thread.
+      const presentation = entry.presentation
+      const names = presentation?.texts['name']
+      let namePresentation: SourcePresentation | undefined
+      if (presentation !== undefined && names !== undefined) {
+        const texts: Record<string, Record<string, string>> = {}
+        texts['name'] = names
+        namePresentation = { version: presentation.version, defaultLocale: presentation.defaultLocale, texts }
+      }
+      return { id: entry.id, name: entry.name, localizedNames: names === undefined ? entry.localizedNames : undefined,
+        presentation: namePresentation }
+    })
     try {
       const order = await taskpool.execute(orderSourceIndexLabelsTask, labels, locale) as number[]
       return locale === this.locale ? order.map((index: number): SourceIndexEntry => entries[index]) : undefined
@@ -418,29 +466,62 @@ export class SourcePackageManagerCache {
         status !== this.packageUpdateStatuses[index])) this.revision += 1
   }
 
-  private showIndexEntries(url: string, entries: SourceIndexEntry[], revision: number, sorted: boolean = false): void {
-    if (revision !== this.indexLoadRevision) return
+  private previousIndexEntries(url: string): Map<string, SourceIndexEntry> {
     const previous = new Map<string, SourceIndexEntry>()
     if (url === this.displayedIndexUrl) this.indexEntries.forEach((entry: SourceIndexEntry): void => { previous.set(entry.id, entry) })
-    const names = new Map<string, string>()
-    const next = entries.map((entry: SourceIndexEntry): SourceIndexEntry => {
-      if (!sorted) {
-        names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, this.locale, entry.presentation))
-      }
-      const old = previous.get(entry.id)
-      return old !== undefined && JSON.stringify(old) === JSON.stringify(entry) ? old : entry
-    })
+    return previous
+  }
+
+  private retainIndexEntry(previous: Map<string, SourceIndexEntry>, entry: SourceIndexEntry): SourceIndexEntry {
+    const old = previous.get(entry.id)
+    return old !== undefined && sameSourceIndexEntry(old, entry) ? old : entry
+  }
+
+  private showIndexEntries(url: string, entries: SourceIndexEntry[], revision: number, sorted: boolean = false): void {
+    if (revision !== this.indexLoadRevision) return
+    const previous = this.previousIndexEntries(url)
+    this.publishIndexEntries(url, entries.map((entry: SourceIndexEntry): SourceIndexEntry =>
+      this.retainIndexEntry(previous, entry)), sorted)
+  }
+
+  private async showCheckedIndexEntries(url: string, entries: SourceIndexEntry[], revision: number,
+    isCurrent: () => boolean, sorted: boolean): Promise<void> {
+    const previous = this.previousIndexEntries(url)
+    const next: SourceIndexEntry[] = []
+    let sliceStarted = Date.now()
+    for (let index = 0; index < entries.length; index += 1) {
+      next.push(this.retainIndexEntry(previous, entries[index]))
+      if (index + 1 === entries.length || Date.now() - sliceStarted < SOURCE_INDEX_COMPARE_SLICE_MS) continue
+      // Let queued frames run during both dragging and inertia. Keep the
+      // previous catalog visible until the still-current result is complete.
+      await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0) })
+      if (revision !== this.indexLoadRevision || !isCurrent()) return
+      sliceStarted = Date.now()
+    }
+    this.publishIndexEntries(url, next, sorted)
+  }
+
+  private publishIndexEntries(url: string, next: SourceIndexEntry[], sorted: boolean): void {
     if (!sorted) {
+      const names = new Map<string, string>()
+      next.forEach((entry: SourceIndexEntry): void => {
+        names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, this.locale, entry.presentation))
+      })
       const collator = new Intl.Collator('zh-CN')
       next.sort((left: SourceIndexEntry, right: SourceIndexEntry): number =>
         compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
     }
-    const icons: Record<string, SourceIdentityIconState> = {}
-    next.forEach((entry: SourceIndexEntry): void => { icons[entry.id] = this.indexIconStates[entry.id] ?? new SourceIdentityIconState() })
-    this.indexIconStates = icons
+    if (Object.keys(this.indexIconStates).length !== next.length ||
+      next.some((entry: SourceIndexEntry): boolean => this.indexIconStates[entry.id] === undefined)) {
+      const icons: Record<string, SourceIdentityIconState> = {}
+      next.forEach((entry: SourceIndexEntry): void => {
+        icons[entry.id] = this.indexIconStates[entry.id] ?? new SourceIdentityIconState()
+      })
+      this.indexIconStates = icons
+    }
     if (next.length !== this.indexEntries.length || next.some((entry: SourceIndexEntry, index: number): boolean => entry !== this.indexEntries[index])) this.indexEntries = next
     this.displayedIndexUrl = url
-    this.indexStatusText = tf('source_pkg_index_loaded', entries.length)
+    this.indexStatusText = tf('source_pkg_index_loaded', next.length)
   }
 
   private installedPackage(sourceId: string): InstalledSourcePackage | undefined {
@@ -759,22 +840,21 @@ export class SourcePackageManagerCache {
           continue
         }
         loadedIndexCount += 1
-        records.push({ url: indexUrl, entries: result.entries })
-        successfulRecords.push({ url: indexUrl, entries: result.entries })
+        const record: SourceIndexMetadataCacheRecord = { url: indexUrl, entries: result.entries }
+        records.push(record)
+        successfulRecords.push(record)
       }
-      records.sort((a: SourceIndexMetadataCacheRecord, b: SourceIndexMetadataCacheRecord): number =>
-        Number(indexFailures[a.url] !== undefined) - Number(indexFailures[b.url] !== undefined))
+      if (failedIndexCount > 0) {
+        records.sort((a: SourceIndexMetadataCacheRecord, b: SourceIndexMetadataCacheRecord): number =>
+          Number(indexFailures[a.url] !== undefined) - Number(indexFailures[b.url] !== undefined))
+      }
       const entries = mergeSourceIndexCatalog(records,
         (left: string, right: string): number => this.compareVersion(left, right),
         (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
       const sorted = await this.orderIndexEntries(entries)
       if (revision !== this.indexLoadRevision || packages !== this.packages || !isCurrent()) return
-      this.showIndexEntries(url, sorted ?? entries, revision, sorted !== undefined)
-      mergeSourceIndexCatalog(successfulRecords, (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
-        .forEach((entry: SourceIndexEntry): void => {
-          if (entry.repositoryUrl !== undefined) candidates[entry.id] = { entry, indexUrl: entry.repositoryUrl }
-        })
+      await this.showCheckedIndexEntries(url, sorted ?? entries, revision, isCurrent, sorted !== undefined)
+      if (revision !== this.indexLoadRevision || packages !== this.packages || !isCurrent()) return
       if (loadedIndexCount === 0) {
         this.sourceIndexFailures = indexFailures
         // No repository answered, so previously known updates remain usable.
@@ -784,6 +864,14 @@ export class SourcePackageManagerCache {
           ' failed=' + this.packageUpdateStatuses.filter((status: SourcePackageUpdateStatus): boolean => status.status === 'failed').length)
         return
       }
+      // Reuse the displayed catalog when every endpoint answered. On partial
+      // failure cached rows can stay visible, but cannot become fresh updates.
+      const available = failedIndexCount === 0 ? entries : mergeSourceIndexCatalog(successfulRecords,
+        (left: string, right: string): number => this.compareVersion(left, right),
+        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+      available.forEach((entry: SourceIndexEntry): void => {
+        if (entry.repositoryUrl !== undefined) candidates[entry.id] = { entry, indexUrl: entry.repositoryUrl }
+      })
 
       let updateCount = 0
       let latestCount = 0

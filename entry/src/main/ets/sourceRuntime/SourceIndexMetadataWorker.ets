@@ -34,16 +34,9 @@ export function orderSourceIndexLabelsTask(entries: SourceIndexOrderLabel[], loc
 }
 
 @Concurrent
-export function prepareSourceIndexCacheRecordTask(url: string, entries: SourceIndexEntry[]): SourceIndexMetadataCacheRecord | undefined {
-  const metadata = parseCachedIndexEntries(entries as Object[], url)
-  if (metadata === undefined) return undefined
-  const record: SourceIndexMetadataCacheRecord = { url, entries: metadata }
-  return JSON.stringify(record).length <= SOURCE_INDEX_METADATA_RECORD_LIMIT ? record : undefined
-}
-
-@Concurrent
-export function encodeSourceIndexCacheTask(previous: Object, record: SourceIndexMetadataCacheRecord,
+export function encodeSourceIndexCacheTask(previous: Object, recordPayload: string,
   repositoryLimit: number): string {
+  const record = JSON.parse(recordPayload) as SourceIndexMetadataCacheRecord
   const records = parseMetadataCache(previous).filter((item: SourceIndexMetadataCacheRecord): boolean => item.url !== record.url)
   records.unshift(record)
   const document: SourceIndexMetadataCacheDocument = { schemaVersion: 1, records: records.slice(0, repositoryLimit) }
@@ -74,7 +67,20 @@ export function parseSourceIndexDocumentTask(body: string, indexUrl: string): So
     if (safeResolveIndexAssetUrl(indexUrl, entry.icon).length === 0) return { ok: false, reasonCode: 'invalid_icon', entries: [] }
     entries.push(entry)
   }
-  return { ok: true, entries, metadata }
+  // The display result crosses to the UI once. Keep the optional cache
+  // projection as text so saving it never clones the entry tree on the UI.
+  let cacheRecord: string | undefined
+  try {
+    const cacheEntries = parseCachedIndexEntries(entries as Object[], indexUrl)
+    if (cacheEntries !== undefined) {
+      const record: SourceIndexMetadataCacheRecord = { url: indexUrl, entries: cacheEntries }
+      const payload = JSON.stringify(record)
+      if (payload.length <= SOURCE_INDEX_METADATA_RECORD_LIMIT) cacheRecord = payload
+    }
+  } catch (_error) {
+    // An optional cache failure must still publish the successful catalog.
+  }
+  return { ok: true, entries, metadata, cacheRecord }
 }
 
 export interface SourceIndexMetadataParseResult {
@@ -82,4 +88,5 @@ export interface SourceIndexMetadataParseResult {
   reasonCode?: string
   entries: SourceIndexEntry[]
   metadata?: SourceRepositoryMetadata
+  cacheRecord?: string
 }
