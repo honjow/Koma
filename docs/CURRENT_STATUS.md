@@ -16761,8 +16761,8 @@
       "reportedAt": null,
       "reportedDate": "2026-11-23",
       "reportedAtSource": "用户本会话要求将包子默认镜像改为tw.webmata.com，经问题回复确认实际指tw.webmota.com；随后补充部分镜像切换后CF难以通过，精确消息时刻未核实。",
-      "status": "包子 0.1.45 已发布，237 复测繁中镜像通过",
-      "updatedAt": "2026-12-11T13:35:12+08:00",
+      "status": "包子 0.1.45 已发布，237 逐个验证 17 个镜像",
+      "updatedAt": "2026-12-11T17:13:18+08:00",
       "result": "默认 tw.webmota.com 和 17 个镜像选项维持。正式 0.1.44 修复繁简镜像热门识别，237 复现 tw.baozimh.com 验证页显示站点内容后，App 请求仍返回 403。0.1.45 使用已有的网页正文交接和同源会话读取，237 验证热门、封面、两部作品的完整目录及首章前两页。正文通道继续沿用 AppCN 和 AppGB。 2026-11-23 的记录：包子0.1.32已正式发布，默认tw.webmota.com、17个原镜像值和已有显式选择保持，最低App1.4.1。237普通导入后，《劍尊歸來》第1話首/中/末195页及正常下一章、第2話正文通过；原设置、无痕false和阅读位置已读回恢复。正式119个源ID保持，优酷0.1.7完整pin及巴卡不可公开安装状态保持；正式包校验和、manifest、图标和4项关键执行输入已核。P2为正常漫画渐变，旧故障结论撤回，本次App reader对齐不能称P2修复。App验证入口接线修复仍仅本地1.6.1，暂不推送发布。用户忘记的其它镜像CF失败按明确要求留待下次复现。",
       "remainingActions": [
         "0.1.45 正式包最低 Koma 1.4.2。",
@@ -17290,6 +17290,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "baozimh-0.1.45-all-17-mirrors-237-20261211",
+      "at": "2026-12-11T17:13:18+08:00",
+      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
+      "kind": "validation",
+      "title": "237 逐个验证包子 0.1.45 全部 17 个镜像",
+      "detail": "237 从正式安装包导入 0.1.45，依次覆盖 15 个网页镜像以及 AppCN、AppGB。逐镜像真实操作看到列表封面、详情封面、目录和至少一页正文。WWW Baozimh 验证自动恢复热门，并由已授权网页会话读取目录。AppCN、AppGB 按各自的漫画目录入口和章页表主机验证。抽到的《我！天命大反派》第 1、2 话均被原站因数据缺失屏蔽，多个镜像表现一致。相关镜像更换作品实际出图。237 读回原镜像、分类、无痕与临时排序设置，临时安装文件清理并释租。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-0.1.45-all-17-mirrors-20261211/mirror-results.md",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-0.1.45-all-17-mirrors-20261211/results.jsonl"
+      ]
+    },
     {
       "id": "koma-197-cold-fling-source-catalog-native-20261211",
       "at": "2026-12-11T17:07:44.522774+08:00",
