@@ -137,6 +137,8 @@ import {
   getAppearanceAccentColorLabel,
   getAppearanceAccentColorValue,
 } from '../model/AppearancePreferencesStore'
+import { DETAIL_READ_STYLE_LABELS, DETAIL_READ_OPACITY_MIN, DETAIL_READ_OPACITY_MAX,
+  DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPosition, MANGA_DETAIL_READ_POSITION_LABELS, effectiveMangaDetailReadPosition,
   supportsMangaDetailReadGrip } from '../model/MangaDetailReadPosition'
 import {
@@ -304,6 +306,10 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.paintbrush') },
     { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail',
       leadingIcon: $r('sys.symbol.translate') },
+    { key: 'detail-read-style', titleKey: 'appearance_read_style', detailKey: '',
+      leadingIcon: $r('sys.symbol.play') },
+    { key: 'detail-read-opacity', titleKey: 'appearance_read_opacity', detailKey: '',
+      leadingIcon: $r('sys.symbol.drop') },
     { key: 'detail-read-position', titleKey: 'appearance_read_position', detailKey: 'appearance_read_position_hint',
       leadingIcon: $r('sys.symbol.arrow_left_arrow_right') },
     { key: 'detail-transition', titleKey: 'appearance_detail_transition', detailKey: 'appearance_detail_transition_hint',
@@ -959,6 +965,7 @@ export struct SettingsPage {
     }
     if (row.key === 'detail-transition') return this.detailTransitionModeLabel(this.appearanceState.detailTransitionMode)
     if (row.key === 'detail-entry-mode') return this.detailEntryModeLabel(this.appearanceState.detailEntryMode)
+    if (row.key === 'detail-read-style') return s(DETAIL_READ_STYLE_LABELS[this.appearanceState.detailReadStyle])
     if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
     if (row.key === 'auto-hide-bottom-bar') return s(BOTTOM_BAR_DISPLAY_LABELS[this.appearanceState.bottomBarDisplayMode])
     if (row.key === 'language') {
@@ -1101,7 +1108,7 @@ export struct SettingsPage {
         { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
           rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language']) },
         { key: 'appearance-detail', titleKey: 'appearance_group_detail',
-          rows: this.rowsByKeys(['detail-read-position', 'detail-transition', 'detail-entry-mode']) },
+          rows: this.rowsByKeys(['detail-read-style', 'detail-read-opacity', 'detail-read-position', 'detail-transition', 'detail-entry-mode']) },
         { key: 'appearance-bottom-bar', titleKey: 'appearance_group_bottom_bar',
           rows: this.rowsByKeys(['auto-hide-bottom-bar', 'show-resume-mini-bar']) },
       ]
@@ -2627,7 +2634,7 @@ export struct SettingsPage {
       row.key === 'reading-direction' ||
       row.key === 'theme' ||
       row.key === 'theme-color' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
-      row.key === 'detail-read-position' ||
+      row.key === 'detail-read-style' || row.key === 'detail-read-position' ||
       row.key === 'auto-hide-bottom-bar' ||
       row.key === 'language' ||
       row.key === 'reader-screen-orientation' ||
@@ -2954,6 +2961,16 @@ export struct SettingsPage {
           this.SelectionMenuItem(select, this.detailEntryModeLabel(mode), this.appearanceState.detailEntryMode === mode,
             (): void => { void this.saveDetailEntryMode(mode) })
         }, (mode: string): string => mode)
+      } else if (row.key === 'detail-read-style') {
+        ForEach([MangaDetailReadStyle.TINTED, MangaDetailReadStyle.THEMED], (style: MangaDetailReadStyle) => {
+          this.SelectionMenuItem(select, s(DETAIL_READ_STYLE_LABELS[style]), this.appearanceState.detailReadStyle === style,
+            (): void => {
+              void this.appearancePreferencesStore().saveDetailReadStyle(style).catch((error: Error): void => {
+                DiagnosticLogger.exception('settings_page', 'save_detail_read_style_failed', error)
+                this.showToast(s('appearance_read_style_save_failed'))
+              })
+            })
+        }, (style: MangaDetailReadStyle): string => style)
       } else if (row.key === 'detail-read-position') {
         ForEach(this.detailReadPositionOptions(), (position: MangaDetailReadPosition) => {
           this.SelectionMenuItem(select, s(MANGA_DETAIL_READ_POSITION_LABELS[position]),
@@ -3185,6 +3202,18 @@ export struct SettingsPage {
           if (row.key === 'reader-webtoon-width') next.webtoonWidth = value
           else next.webtoonTurnDistance = value
           this.saveImagePreferences(next)
+        } })
+    } else if (row.key === 'detail-read-opacity') {
+      SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row),
+        header: 'aligned-list', leadingIcon: row.leadingIcon, unit: '%',
+        isEnabled: this.appearanceState.detailReadStyle === MangaDetailReadStyle.THEMED,
+        value: this.appearanceState.detailReadOpacity, min: DETAIL_READ_OPACITY_MIN,
+        max: DETAIL_READ_OPACITY_MAX, step: DETAIL_READ_OPACITY_STEP,
+        onCommit: (percent: number): void => {
+          void this.appearancePreferencesStore().saveDetailReadOpacity(percent).catch((error: Error): void => {
+            DiagnosticLogger.exception('settings_page', 'save_detail_read_opacity_failed', error)
+            this.showToast(s('appearance_read_style_save_failed'))
+          })
         } })
     } else if (row.key === 'reader-preload-pages') {
       SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row),

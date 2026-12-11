@@ -1,8 +1,9 @@
 import { SOURCE_AUTO_HEALTH_ENABLED, SOURCE_AUTO_HEALTH_INTERVAL, SOURCE_AUTO_HEALTH_INTERVAL_OPTIONS,
   SOURCE_BROWSE_HIDE_IN_LIBRARY, SOURCE_BROWSE_PREFERENCES } from './SourceBrowsePreferenceValues'
 import { APPEARANCE_PREFERENCES_STORE_NAME, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY,
-  BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY, DETAIL_READ_POSITION_KEY,
-  MangaDetailEntryMode, MangaDetailTransitionMode, isMangaDetailReadPosition } from './AppearancePreferenceValues'
+  BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
+  DETAIL_READ_POSITION_KEY, DETAIL_READ_STYLE_KEY, DETAIL_READ_OPACITY_KEY, isDetailReadOpacity,
+  MangaDetailEntryMode, MangaDetailTransitionMode, MangaDetailReadStyle, isMangaDetailReadPosition } from './AppearancePreferenceValues'
 import { isBottomBarDisplayMode } from './BottomBarDisplayMode'
 import { SEARCH_MATCH_MODES, SearchMatchMode } from './SearchMatchMode'
 import { DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME, DOWNLOAD_SAVE_AS_CBZ_KEY,
@@ -41,7 +42,7 @@ export const PORTABLE_FIELDS: Record<string, string[]> = {
   'koma_download_notifications_v1': ['download.notifications.enabled', 'download.notifications.sound'],
   'koma_appearance_preferences_v1': [
     ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY, AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY,
-    DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY, DETAIL_READ_POSITION_KEY,
+    DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY, DETAIL_READ_POSITION_KEY, DETAIL_READ_STYLE_KEY, DETAIL_READ_OPACITY_KEY,
   ],
   'koma_library_filter_preferences': [
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.layoutMode', 'library.listDensity',
@@ -107,6 +108,12 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_ENTRY_MODE_KEY) {
     if (value !== MangaDetailEntryMode.AUTO && value !== MangaDetailEntryMode.STANDARD &&
       value !== MangaDetailEntryMode.SMOOTH) throw new Error('backup_application_settings_invalid')
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_READ_STYLE_KEY) {
+    if (value !== MangaDetailReadStyle.TINTED && value !== MangaDetailReadStyle.THEMED) {
+      throw new Error('backup_application_settings_invalid')
+    }
+  } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_READ_OPACITY_KEY) {
+    if (!isDetailReadOpacity(value)) throw new Error('backup_application_settings_invalid')
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === DETAIL_READ_POSITION_KEY) {
     if (!isMangaDetailReadPosition(value)) throw new Error('backup_application_settings_invalid')
   } else if (name === APPEARANCE_PREFERENCES_STORE_NAME && key === BOTTOM_BAR_DISPLAY_MODE_KEY) {

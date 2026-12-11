@@ -30,6 +30,7 @@ function fixture() {
         display: { getDisplayByIdSync: () => display },
       }
       if (name === '@kit.ArkData') return { preferences: { getPreferences: async () => preference } }
+      if (name === '@kit.MultimodalAwarenessKit') return { motion: {} }
       if (name === '@kit.BasicServicesKit') return { systemDateTime: {
         TimeType: { ACTIVE: 1 }, getUptime: () => uptimeNs,
       } }
@@ -207,6 +208,39 @@ test('automatic detail entry uses the Kirin cutoff and falls back to the OS clas
   assert.equal(pick('Kirin 9030', true), false)
   assert.equal(pick('Hi36A0', true), true)
   assert.equal(pick('', false), false)
+})
+
+test('read button defaults to tinted and keeps the saved theme after a failed write', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.detailReadStyle, 'tinted')
+  await store.saveDetailReadStyle('themed')
+  assert.equal(f.state.detailReadStyle, 'themed')
+  f.failNextFlush()
+  await assert.rejects(store.saveDetailReadStyle('tinted'), /disk full/)
+  assert.equal(f.state.detailReadStyle, 'themed')
+  await store.load()
+  assert.equal(f.state.detailReadStyle, 'themed')
+})
+
+test('themed button opacity survives style changes and rejects off-step values', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.detailReadOpacity, 60)
+  await store.saveDetailReadStyle('themed')
+  for (const percent of [30, 100, 70]) {
+    await store.saveDetailReadOpacity(percent)
+    assert.equal(f.state.detailReadOpacity, percent)
+  }
+  await store.saveDetailReadStyle('tinted')
+  await store.load()
+  await store.saveDetailReadStyle('themed')
+  for (const percent of [20, 75, 110]) await assert.rejects(store.saveDetailReadOpacity(percent))
+  assert.equal(f.state.detailReadOpacity, 70)
+  f.failNextFlush()
+  await assert.rejects(store.saveDetailReadOpacity(60), /disk full/)
+  await store.load()
+  assert.equal(f.state.detailReadOpacity, 70)
 })
 
 test('detail entry respects the saved override and rolls back a failed write', async () => {

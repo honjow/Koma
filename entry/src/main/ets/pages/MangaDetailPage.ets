@@ -4803,6 +4803,8 @@ export struct MangaDetailPage {
     if (this.showsFloatingReadAction()) {
       MangaDetailReadButton({
         motionState: this.readMotion,
+        readStyle: this.appearanceState.detailReadStyle,
+        themeOpacity: this.appearanceState.detailReadOpacity,
         alignmentMode: this.appearanceState.detailReadPosition,
         label: this.isDetailPending() ? s('manga_detail_loading_chapters') : this.readActionPresentation.label,
         chapter: this.isDetailPending() ? '' : this.readActionPresentation.chapterLabel,

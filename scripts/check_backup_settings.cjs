@@ -297,6 +297,8 @@ async function verifyRoundTrip() {
     'catalog.filters': '{"rating":"all","pinnedSourceIds":["source-a","source-b"]}',
     'appearance.autoHideBottomBar': false,
     'appearance.bottomBarDisplayMode': 'adaptive',
+    'appearance.detailReadOpacity': 70,
+    'appearance.detailReadStyle': 'themed',
     'appearance.detailReadPosition': 'smartGrip',
     'navigation.backGuardEnabled': false,
     'appearance.detailTransitionMode': 'coverExpand',
@@ -429,6 +431,8 @@ async function verifyRoundTrip() {
     { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 16 }, clearedKeys: [] },
     { name: 'koma_reader_preferences_v1', values: { 'reader.manualCrop.v1': '{"work":{}}' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
+    { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailReadOpacity': 75 }, clearedKeys: [] },
+    { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailReadStyle': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {
     const countBefore = mutations

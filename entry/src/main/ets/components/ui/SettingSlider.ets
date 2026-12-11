@@ -7,6 +7,7 @@ type SettingSliderHeader = 'list' | 'aligned-list' | 'plain'
 const INSET_SLIDER_TRACK_MARGIN: number = 6
 // HDS already insets the native text suffix by 8 vp inside its row.
 const HDS_TEXT_SUFFIX_MARGIN: number = ThemeConstants.SPACE_SM
+const DISABLED_SLIDER_OPACITY: number = 0.4
 
 @ComponentV2
 export struct SettingSlider {
@@ -16,6 +17,7 @@ export struct SettingSlider {
   @Param leadingIcon: Resource | undefined = undefined
   @Param header: SettingSliderHeader = 'list'
   @Param unit: string = ''
+  @Param isEnabled: boolean = true
   @Param step: number = 1
   @Require @Param value: number
   @Require @Param min: number
@@ -65,6 +67,7 @@ export struct SettingSlider {
       Slider({ value: this.value, min: this.min, max: this.max, step: this.step, style: SliderStyle.InSet })
         .width('100%')
         .id(this.sliderId)
+        .enabled(this.isEnabled)
         .accessibilityText(this.title)
         .showSteps(true)
         .enableHapticFeedback(true)
@@ -88,6 +91,7 @@ export struct SettingSlider {
         })
     }
     .width('100%')
+    .opacity(this.isEnabled ? 1 : DISABLED_SLIDER_OPACITY)
     .padding(this.header === 'plain' ? {
       left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
       top: ThemeConstants.SPACE_MD, bottom: ThemeConstants.SPACE_XS,

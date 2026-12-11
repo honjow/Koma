@@ -1,5 +1,6 @@
 import { AnimatorResult, ColorMetrics, RectShape, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPlacement, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -237,6 +238,15 @@ export class MangaDetailReadMotion {
   }
 }
 
+// Prefer white on mid-tone accents, including the first two picker favorites.
+// In light mode, keep white at 60% red / 50% pink and switch one step below.
+const READ_BUTTON_MAX_WHITE_LUMINANCE: number = 0.43
+
+function linearBlendedChannel(foreground: number, background: number, opacity: number): number {
+  const srgb = (foreground * opacity + background * (1 - opacity)) / 255
+  return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4)
+}
+
 function supportsReadButtonGlass(): boolean {
   if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.isImmersiveMaterialSupported()
   return false
@@ -251,6 +261,8 @@ function readButtonNeedsTintUnderlay(): boolean {
 
 @ComponentV2
 export struct MangaDetailReadButton {
+  @Param themeOpacity: number = DETAIL_READ_OPACITY_DEFAULT
+  @Param readStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
   @Param motionState: MangaDetailReadMotion = new MangaDetailReadMotion()
   @Param alignmentMode: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
   @Param label: string = ''
@@ -347,10 +359,42 @@ export struct MangaDetailReadButton {
   }
 
   @Computed
+  private get themed(): boolean {
+    return this.readStyle === MangaDetailReadStyle.THEMED
+  }
+
+  @Computed
+  private get themedForeground(): ResourceColor {
+    // Estimate the glass over the chapter card. Keep the foreground stable
+    // while scrolling, but refresh for app/system color mode and opacity.
+    void connectAppearanceState().colorMode
+    const tint = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
+    const card = ColorMetrics.resourceColor(ThemeConstants.CARD)
+    const alpha = this.themeOpacity / 100
+    const luminance = 0.2126 * linearBlendedChannel(tint.red, card.red, alpha) +
+      0.7152 * linearBlendedChannel(tint.green, card.green, alpha) +
+      0.0722 * linearBlendedChannel(tint.blue, card.blue, alpha)
+    return luminance <= READ_BUTTON_MAX_WHITE_LUMINANCE ? Color.White : Color.Black
+  }
+
+  @Computed
+  private get actionColor(): ResourceColor {
+    if (this.themed) return this.themedForeground
+    return this.loading ? $r('sys.color.font_primary') : ThemeConstants.BRAND_PRIMARY
+  }
+
+  @Computed
+  private get progressColor(): ResourceColor {
+    return this.themed ? this.themedForeground : $r('sys.color.font_secondary')
+  }
+
+  @Computed
   private get glassTint(): ResourceColor {
     void connectAppearanceState().colorMode
     const accent = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
-    return ColorMetrics.rgba(accent.red, accent.green, accent.blue, READ_BUTTON_TINT_OPACITY).color
+    // Only the themed surface uses the stored percentage. Tinted keeps its original 5%.
+    const opacity = this.themed ? this.themeOpacity / 100 : READ_BUTTON_TINT_OPACITY
+    return ColorMetrics.rgba(accent.red, accent.green, accent.blue, opacity).color
   }
 
   @Computed
@@ -358,9 +402,10 @@ export struct MangaDetailReadButton {
     if (deviceInfo.apiAvailable('26.0.0')) {
       if (this.immersive) {
         return new uiMaterial.ImmersiveMaterial({
-          style: uiMaterial.ImmersiveStyle.THIN, interactive: true, colorInvert: true,
-          // Smooth-tier devices replace the native backdrop when given a tint.
-          materialColor: this.tintUnderlay ? undefined : this.glassTint,
+          style: uiMaterial.ImmersiveStyle.THIN, interactive: true, colorInvert: !this.themed,
+          // Smooth needs an underlay for the light tint. Keep the stronger
+          // color on the material itself; never fade the label or play icon.
+          materialColor: this.tintUnderlay && !this.themed ? undefined : this.glassTint,
           lightEffect: { color: Color.White },
         })
       }
@@ -393,14 +438,14 @@ export struct MangaDetailReadButton {
       Text(this.label)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
-        .fontColor(this.loading ? $r('sys.color.font_primary') : ThemeConstants.BRAND_PRIMARY)
+        .fontColor(this.actionColor)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.chapter.length > 0 || this.page.length > 0) {
         Row({ space: ThemeConstants.SPACE_XS }) {
           Text(this.chapter)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor($r('sys.color.font_secondary'))
+            .fontColor(this.progressColor)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .constraintSize({ minWidth: 0 })
@@ -408,7 +453,7 @@ export struct MangaDetailReadButton {
           if (this.page.length > 0) {
             Text(this.page)
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(this.progressColor)
               .maxLines(1)
               .flexShrink(0)
           }
@@ -434,11 +479,11 @@ export struct MangaDetailReadButton {
         Row() {
           if (this.loading) {
             LoadingProgress().width(ThemeConstants.FONT_SIZE_HEADING).height(ThemeConstants.FONT_SIZE_HEADING)
-              .color($r('sys.color.font_primary'))
+              .color(this.actionColor)
           } else {
             SymbolGlyph($r('sys.symbol.play_fill'))
               .fontSize(ThemeConstants.FONT_SIZE_H2)
-              .fontColor([ThemeConstants.BRAND_PRIMARY])
+              .fontColor([this.actionColor])
           }
         }
         .width(READ_BUTTON_HEIGHT)
@@ -477,7 +522,7 @@ export struct MangaDetailReadButton {
           .width(this.frame.width)
           .height(READ_BUTTON_HEIGHT)
           .borderRadius(READ_BUTTON_HEIGHT / 2)
-          .backgroundColor(this.tintUnderlay ? this.glassTint : Color.Transparent)
+          .backgroundColor(this.tintUnderlay && !this.themed ? this.glassTint : Color.Transparent)
           .position({ left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM })
           .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
           .onTouch((event: TouchEvent): void => { event.stopPropagation() })
@@ -502,7 +547,7 @@ export struct MangaDetailReadButton {
         .height(READ_BUTTON_HEIGHT)
         .borderRadius(READ_BUTTON_HEIGHT / 2)
         .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-        .backgroundColor(ThemeConstants.MODAL_CARD)
+        .backgroundColor(this.themed ? this.glassTint : ThemeConstants.MODAL_CARD)
         .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         .position({ left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM })
         .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)

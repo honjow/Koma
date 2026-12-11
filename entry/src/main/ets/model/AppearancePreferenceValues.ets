@@ -1,6 +1,12 @@
 export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
 export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
 export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
+export const DETAIL_READ_STYLE_KEY: string = 'appearance.detailReadStyle'
+export const DETAIL_READ_OPACITY_KEY: string = 'appearance.detailReadOpacity'
+export const DETAIL_READ_OPACITY_DEFAULT: number = 60
+export const DETAIL_READ_OPACITY_MIN: number = 30
+export const DETAIL_READ_OPACITY_MAX: number = 100
+export const DETAIL_READ_OPACITY_STEP: number = 10
 export const DETAIL_READ_POSITION_KEY: string = 'appearance.detailReadPosition'
 export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
 export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
@@ -19,6 +25,21 @@ export enum MangaDetailEntryMode {
   AUTO = 'auto',
   STANDARD = 'standard',
   SMOOTH = 'smooth',
+}
+
+export enum MangaDetailReadStyle {
+  TINTED = 'tinted',
+  THEMED = 'themed',
+}
+
+export const DETAIL_READ_STYLE_LABELS: Record<MangaDetailReadStyle, string> = {
+  [MangaDetailReadStyle.TINTED]: 'appearance_read_style_tinted',
+  [MangaDetailReadStyle.THEMED]: 'appearance_read_style_themed',
+}
+
+export function isDetailReadOpacity(value: Object): boolean {
+  return typeof value === 'number' && value >= DETAIL_READ_OPACITY_MIN && value <= DETAIL_READ_OPACITY_MAX &&
+    (value - DETAIL_READ_OPACITY_MIN) % DETAIL_READ_OPACITY_STEP === 0
 }
 
 export enum MangaDetailReadPosition {

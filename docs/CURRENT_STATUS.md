@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-12T04:06:50+08:00",
+  "updatedAt": "2026-12-12T07:01:23+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -1038,15 +1038,27 @@
       "reportedAt": null,
       "reportedDate": "2026-12-05",
       "reportedAtSource": "用户确认先试底部浮动续读，要求收放流畅、支持智感握姿和透明玻璃。",
-      "updatedAt": "2026-12-05T04:33:25+08:00",
-      "status": "197 核对阅读按钮位置、重开详情时的首帧和握姿订阅",
-      "result": "原候选逐帧显示两次摆动，文字偏向纵向变化。按 197 原生迷你栏收放录屏校准两个方向的时序和位移，以单峰 BackOut 保留一次越位。最新包内播放图标展开、收起分别越位约 10、23 个录屏像素，展开标题越位约 22 个像素，基线固定。短文案按实际两行及播放图标定宽，外侧文字留 22 vp。《坐擁星球》展开从 1060 缩至 813 个设备像素。普通详情按钮区域无法激活 ArkUI 沉浸材质，改用原生底部 TabBar 承载，保留外阴影，录到拖动形变与随指移动的白色高光。文字接系统反色资源，实心播放图标取应用主题色。197 深浅色检查清晰，连续反向滑动、章节菜单、多选和两种形态续读已走普通路径。深色验证结束后读回原来的跟随系统主题，恢复原亮屏超时和休眠并释租，保留新包。 用户指出按钮偏下。旧版按背板高度排版，原生 TabBar 的内边距让图标向下偏 12 像素。内容改用实际插槽高度后，197 展开、收起及回滑后文字组和按钮中心对齐，播放图标距背板竖向中心约 1 像素，收放时保持同一水平线。点播放进入原第 1/103 页并正常返回。197 保留居中修正版，恢复原亮屏超时和电源状态并释租。 开始阅读和继续阅读的主文案与播放图标同用当前主题色。播放图标从 18 fp 调到 20 fp，197 两种形态稳定居中。分别从书架续读作品和 Komiic 无进度作品核对标题和图标色一致。 原生材质阴影仅有开关，留下系统外阴影，使用当前主题色轻染整个背板。按用户试看的反馈，把 10% 不透明度降至 5%，实心播放图标从 20 fp 调至 22 fp。同一作品的章节区录得 197 深浅色与 237 浅色的未染、10%、5% 对照。197 的浅色回到近中性色，深色保持轻微染色。237 的淡红仍能区分白底，玻璃背板仍透出列表。两台设备的展开和收起形态均核对图标尺寸及中心。197 恢复跟随系统主题，两机恢复原亮屏超时和电源状态并释租，保留 5% 新包。 外观分为主题与语言、作品详情、底栏。新增持久化的阅读按钮位置单选，提供智感握姿、跟随操作、固定左侧、固定右侧。197 已核对三张卡片、固定左右不随拖动换边、固定右侧重启恢复，以及中间纵向拖动不换边。原先每个详情先从右边开始监听，造成左手入场时横飞。握姿提前到应用前台订阅，按模式和前后台退订。自动模式确定的侧边跨详情保留，新详情首帧直接使用。最终同签包在 197 实测跟随操作移到左侧后重新打开，连续录屏里按钮可见的 24 帧均在左侧，随后右侧拖动仍可正常切换。已读到智感握姿在进入详情前完成前台订阅。恢复原位置选项和设备电源状态并释租，保留新包。",
-      "remaining": "197 已读到智感握姿订阅，旧系统模糊回退和反复换手未在最终包专项复验。已核对深浅色前景，未单独量同一主题下背景变化触发自动反色的阈值。 本轮复核了前台握姿订阅，实体设备换手未在本轮实测。",
+      "updatedAt": "2026-12-12T07:01:23+08:00",
+      "status": "237 已验证阅读按钮前景随底色和不透明度变化",
+      "result": "原候选逐帧显示两次摆动，文字偏向纵向变化。按 197 原生迷你栏收放录屏校准两个方向的时序和位移，以单峰 BackOut 保留一次越位。最新包内播放图标展开、收起分别越位约 10、23 个录屏像素，展开标题越位约 22 个像素，基线固定。短文案按实际两行及播放图标定宽，外侧文字留 22 vp。《坐擁星球》展开从 1060 缩至 813 个设备像素。普通详情按钮区域无法激活 ArkUI 沉浸材质，改用原生底部 TabBar 承载，保留外阴影，录到拖动形变与随指移动的白色高光。文字接系统反色资源，实心播放图标取应用主题色。197 深浅色检查清晰，连续反向滑动、章节菜单、多选和两种形态续读已走普通路径。深色验证结束后读回原来的跟随系统主题，恢复原亮屏超时和休眠并释租，保留新包。 用户指出按钮偏下。旧版按背板高度排版，原生 TabBar 的内边距让图标向下偏 12 像素。内容改用实际插槽高度后，197 展开、收起及回滑后文字组和按钮中心对齐，播放图标距背板竖向中心约 1 像素，收放时保持同一水平线。点播放进入原第 1/103 页并正常返回。197 保留居中修正版，恢复原亮屏超时和电源状态并释租。 开始阅读和继续阅读的主文案与播放图标同用当前主题色。播放图标从 18 fp 调到 20 fp，197 两种形态稳定居中。分别从书架续读作品和 Komiic 无进度作品核对标题和图标色一致。 原生材质阴影仅有开关，留下系统外阴影，使用当前主题色轻染整个背板。按用户试看的反馈，把 10% 不透明度降至 5%，实心播放图标从 20 fp 调至 22 fp。同一作品的章节区录得 197 深浅色与 237 浅色的未染、10%、5% 对照。197 的浅色回到近中性色，深色保持轻微染色。237 的淡红仍能区分白底，玻璃背板仍透出列表。两台设备的展开和收起形态均核对图标尺寸及中心。197 恢复跟随系统主题，两机恢复原亮屏超时和电源状态并释租，保留 5% 新包。 外观分为主题与语言、作品详情、底栏。新增持久化的阅读按钮位置单选，提供智感握姿、跟随操作、固定左侧、固定右侧。197 已核对三张卡片、固定左右不随拖动换边、固定右侧重启恢复，以及中间纵向拖动不换边。原先每个详情先从右边开始监听，造成左手入场时横飞。握姿提前到应用前台订阅，按模式和前后台退订。自动模式确定的侧边跨详情保留，新详情首帧直接使用。最终同签包在 197 实测跟随操作移到左侧后重新打开，连续录屏里按钮可见的 24 帧均在左侧，随后右侧拖动仍可正常切换。已读到智感握姿在进入详情前完成前台订阅。恢复原位置选项和设备电源状态并释租，保留新包。 外观的作品详情分组可切换轻染和主题色。保留原有轻染为默认，主题色背板默认 60%，可从 30% 至 100% 每 10% 调一档。轻染时禁用滑条并记住上次选择。237 使用同一作品、同一自定义深红色，逐档核对了 50% 至 90% 的展开和收起效果。 主题色样式按当前明暗模式的章节卡片与主题色叠加结果选择前景。调整后以合成相对亮度 0.43 为界。237 浅色模式下第二枚粉色收藏在 50% 显示白字、40% 显示黑字。",
+      "remaining": "197 已读到智感握姿订阅，旧系统模糊回退和反复换手未在最终包专项复验。已核对深浅色前景，未单独量同一主题下背景变化触发自动反色的阈值。 本轮复核了前台握姿订阅，实体设备换手未在本轮实测。第一次选菜单时误开下方转场选项，录屏复测未重现，尚不能确定与菜单自行关闭有关。",
       "relatedItems": [
         "DETAIL_TITLE_ADAPTIVE_LAYOUT",
         "DETAIL_CHAPTER_LIST_ACTIONS"
       ],
       "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalRelease-appearance/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalRelease-install/protocol-manifest.json",
+        ".hvigor/outputs/read-style-237-20261212/fg-finalT50-finalB.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-finalB-finalB40.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-old-new.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-newLight90-newLight-newDark.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-new-newPink.png",
+        ".hvigor/outputs/read-style-237-20261212/slider-237.png",
+        ".hvigor/outputs/read-style-237-20261212/slider-detail-237.png",
+        ".hvigor/outputs/read-style-237-20261212/slider-stops-237.png",
+        ".hvigor/outputs/read-style-237-20261212/dark-light-237.png",
+        ".hvigor/outputs/read-style-237-20261212/full-237.png",
         ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202024-6872144c/position-result.json",
         ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/position-result.json",
         ".hvigor/outputs/detail-read-position-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-202915-3101704a/initial-appearance/view.png",
@@ -17396,6 +17408,100 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "detail-read-button-default-237-20261212",
+      "at": "2026-12-12T07:01:23+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "保留轻染默认样式，主题色背板默认 60%",
+      "detail": "偏好测试覆盖无保存值时的轻染与 60%，已保存档位保持不变。首次覆盖安装脚本误选 fg.hap，在设备上将测试值 90% 调至 60% 后改用明确指定的 default60.hap（553f5de8e885）。237 重新进入外观核对轻染和已禁用的 60% 滑条。",
+      "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalRelease-appearance/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalRelease-install/protocol-manifest.json"
+      ]
+    },
+    {
+      "id": "detail-read-button-threshold-237-20261212",
+      "at": "2026-12-12T06:58:36+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "提高主题色按钮切换黑字的亮度阈值",
+      "detail": "237 浅色模式、第二枚收藏色 #E91E63，50% 档在 0.36 版 fcb35f581799 为黑字，0.43 版 6e8d6372147a 为白字。后者降至 40% 变为黑字。图标、章节和页码同步切换。",
+      "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/fg-finalT50-finalB.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-finalB-finalB40.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalT50-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalB-set/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalB-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalB40-adjust/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalB40-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-finalBRestore-applied/view.png"
+      ]
+    },
+    {
+      "id": "detail-read-button-contrast-237-20261212",
+      "at": "2026-12-12T06:49:03+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "按主题色背板叠加结果选择阅读按钮前景",
+      "detail": "237 从外观选收藏色并从书架打开同一作品。90% 深色模式第一枚收藏红色在旧包 bcd5cf45aefa 显示黑字，在 705942858b8e 显示白字。第二枚粉色固定不变，分别切换明暗模式和不透明度，核对主文案、章节、页码与播放图标。使用章节卡片底色估算，避免滚动期间反复变色。",
+      "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/fg-old-new.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-newLight90-newLight-newDark.png",
+        ".hvigor/outputs/read-style-237-20261212/fg-new-newPink.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-old-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-new-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-newPink-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-newLight90-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-newLight-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-newDark-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/fg-newRestore-saved/view.png"
+      ]
+    },
+    {
+      "id": "detail-read-button-opacity-slider-237-20261212",
+      "at": "2026-12-12T06:34:50+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "阅读按钮支持按档调节主题色背板",
+      "detail": "237 展开屏覆盖安装签名候选 bcd5cf45aefa 后仍保留轻染和之前选的 70%。轻染下点击滑条未改变数值。切回主题色，拖动到 30% 和 100%，点选 70% 后从书架打开同一作品，确认展开和收起效果，重新打开设置时仍为 70%。点选其余五档并核对截图。样式和不透明度选项使用空心图标，作品页保留实心播放图标。测完恢复轻染及 90%。",
+      "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/slider-237.png",
+        ".hvigor/outputs/read-style-237-20261212/slider-detail-237.png",
+        ".hvigor/outputs/read-style-237-20261212/slider-stops-237.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-appearance/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-saved/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-low/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-high/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-mid/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-circle/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2-blocked/layout.json",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2Check-appearance/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/slider2Check-saved/view.png"
+      ]
+    },
+    {
+      "id": "detail-read-button-style-comparison-237-20261212",
+      "at": "2026-12-12T06:24:01+08:00",
+      "itemId": "DETAIL_FLOATING_CONTINUE_BUTTON",
+      "kind": "verification",
+      "title": "237 对照阅读按钮轻染和主题色背板",
+      "detail": "外观设置、搜索、六套语言和应用设置备份接入同一选项。237 展开屏从书架打开同一部作品，续读均显示 03 话第 2/30 页。普通签名候选 e244af6df985 验证样式切换和滚动收放；对照包 4ec02268ca0c 只在取证时分档改变背板并显示档位。深浅色完整截图同档配对，取证后重新安装普通候选并恢复跟随系统和轻染。首次菜单异常时保存了点击前后的布局，样式仍为轻染。连续录屏复测在打开菜单后等待 9.4 秒，点击成功切到主题色，转场保持封面展开。",
+      "evidence": [
+        ".hvigor/outputs/read-style-237-20261212/dark-light-237.png",
+        ".hvigor/outputs/read-style-237-20261212/full-237.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/trial90-after-choice/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/trial90-detail/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/motion90-collapsed/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/motion90-motion/read-style-20261211-220828-8d477689-motion90.mp4",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/switch-style-menu/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/switch-saved/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/trial90-motion/read-style-20261211-220828-8d477689-trial90.mp4",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/final90-saved/view.png",
+        ".hvigor/outputs/read-style-237-20261212/device237__VDE-AL00/unfolded/portrait-1320x2120/read-style/final90-detail/view.png"
+      ]
+    },
     {
       "id": "koma-177-image-cache-validation-201-20261212",
       "at": "2026-12-12T04:46:16+08:00",

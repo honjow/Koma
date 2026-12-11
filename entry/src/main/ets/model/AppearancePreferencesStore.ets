@@ -1,5 +1,6 @@
 import { APPEARANCE_PREFERENCES_STORE_NAME, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
-  DETAIL_READ_POSITION_KEY, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
+  DETAIL_READ_POSITION_KEY, DETAIL_READ_STYLE_KEY, MangaDetailReadStyle,
+  DETAIL_READ_OPACITY_KEY, DETAIL_READ_OPACITY_DEFAULT, isDetailReadOpacity, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
   AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY, SHOW_RESUME_MINI_BAR_KEY } from './AppearancePreferenceValues'
 import {
   DEFAULT_DETAIL_TRANSITION_MODE,
@@ -87,6 +88,10 @@ export class AppearancePreferencesStore {
         await store.get(DETAIL_TRANSITION_MODE_KEY, DEFAULT_DETAIL_TRANSITION_MODE) as string)
       state.detailEntryMode = normalizeAppearanceDetailEntryMode(
         await store.get(DETAIL_ENTRY_MODE_KEY, MangaDetailEntryMode.AUTO) as string)
+      const readStyle = await store.get(DETAIL_READ_STYLE_KEY, MangaDetailReadStyle.TINTED)
+      state.detailReadStyle = readStyle === MangaDetailReadStyle.THEMED ? MangaDetailReadStyle.THEMED : MangaDetailReadStyle.TINTED
+      const opacity = await store.get(DETAIL_READ_OPACITY_KEY, DETAIL_READ_OPACITY_DEFAULT)
+      state.detailReadOpacity = isDetailReadOpacity(opacity) ? opacity as number : DETAIL_READ_OPACITY_DEFAULT
       state.detailReadPosition = normalizeMangaDetailReadPosition(
         await store.get(DETAIL_READ_POSITION_KEY, MangaDetailReadPosition.SMART_GRIP))
       mangaDetailReadPlacement.setMode(state.detailReadPosition)
@@ -166,6 +171,21 @@ export class AppearancePreferencesStore {
     }))
   }
 
+  saveDetailReadStyle(style: MangaDetailReadStyle): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      await this.writePreference(await this.preferences(), DETAIL_READ_STYLE_KEY, style)
+      connectAppearanceState().detailReadStyle = style
+    }))
+  }
+
+  saveDetailReadOpacity(percent: number): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      if (!isDetailReadOpacity(percent)) throw new Error('invalid_detail_read_opacity')
+      await this.writePreference(await this.preferences(), DETAIL_READ_OPACITY_KEY, percent)
+      connectAppearanceState().detailReadOpacity = percent
+    }))
+  }
+
   saveDetailReadPosition(position: MangaDetailReadPosition): Promise<void> {
     return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
       await this.writePreference(await this.preferences(), DETAIL_READ_POSITION_KEY, position)
@@ -202,7 +222,7 @@ export class AppearancePreferencesStore {
   }
 
   /** @throws 读取、写入或回滚失败时向设置页面传播；只有写入成功才发布新状态。 */
-  private async writePreference(store: preferences.Preferences, key: string, value: string | boolean): Promise<void> {
+  private async writePreference(store: preferences.Preferences, key: string, value: string | number | boolean): Promise<void> {
     const existed = await store.has(key)
     const previous = await store.get(key, value)
     try {
@@ -223,5 +243,5 @@ export class AppearancePreferencesStore {
 }
 
 export { APPEARANCE_PREFERENCES_STORE_NAME, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
-  DETAIL_READ_POSITION_KEY, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
+  DETAIL_READ_POSITION_KEY, DETAIL_READ_STYLE_KEY, DETAIL_READ_OPACITY_KEY, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
   AUTO_HIDE_BOTTOM_BAR_KEY, BOTTOM_BAR_DISPLAY_MODE_KEY, DOUBLE_BACK_TO_EXIT_KEY } from './AppearancePreferenceValues'

@@ -1,5 +1,6 @@
 import { AppStorageV2 } from '@kit.ArkUI'
-import { MangaDetailEntryMode, MangaDetailTransitionMode, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
+import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
+  MangaDetailReadStyle, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
 import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
 
 export { MangaDetailEntryMode, MangaDetailTransitionMode } from '../model/AppearancePreferenceValues'
@@ -38,6 +39,8 @@ export function normalizeAppearanceDetailTransitionMode(mode: string): string {
 export class AppearanceState {
   @Trace detailTransitionMode: string = DEFAULT_DETAIL_TRANSITION_MODE
   @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
+  @Trace detailReadStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
+  @Trace detailReadOpacity: number = DETAIL_READ_OPACITY_DEFAULT
   @Trace detailReadPosition: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
   // The theme shared by the app is published by the preferences store after a successful save.
   @Trace accentColor: string = 'emerald'
