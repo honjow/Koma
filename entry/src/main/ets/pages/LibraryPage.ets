@@ -166,6 +166,23 @@ const LIBRARY_PANE_LIGHT_EDGE_FADE = 24
 const LIBRARY_PANE_DARK_EDGE_FADE = 40
 const LIBRARY_PANE_EDGE_BLUR_PX = 12
 
+class LibraryPaneBlurModifier implements AttributeModifier<StackAttribute> {
+  private radius: number
+  private options: LinearGradientBlurOptions | undefined
+
+  constructor(radius: number, options: LinearGradientBlurOptions | undefined) {
+    this.radius = radius
+    this.options = options
+  }
+
+  applyNormalAttribute(stack: StackAttribute): void {
+    // The direct modifier with undefined options leaves a full-viewport filter
+    // in RenderService even with all stops at zero. Install the modifier only
+    // when the shelf edge needs it, keeping the same scroll content mounted.
+    if (this.options !== undefined) stack.linearGradientBlur(this.radius, this.options)
+  }
+}
+
 class LibraryGridFrame extends FrameCallback {
   private publish: (timestamp: number) => void
 
@@ -4161,7 +4178,8 @@ export struct LibraryPage {
                   else this.LibraryGrid(pane)
                 }
                 .width('100%').height('100%')
-                .linearGradientBlur(LIBRARY_PANE_EDGE_BLUR_PX * this.modernPaneSeparation, this.modernPaneBlur(pane))
+                .attributeModifier(new LibraryPaneBlurModifier(
+                  LIBRARY_PANE_EDGE_BLUR_PX * this.modernPaneSeparation, this.modernPaneBlur(pane)))
               }
               .width('100%').height('100%')
               .padding({ top: this.modernPaneTopPadding(pane) })
