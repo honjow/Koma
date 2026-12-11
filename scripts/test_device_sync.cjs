@@ -25,7 +25,7 @@ function compile(file, ports = {}, globals = {}) {
     const readBytes = (fd, offset, size) => handles.get(fd).subarray(offset, offset + size)
     ports = { './DeviceSyncMetrics': metrics,
       '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports,
-      'libkoma_sync_checkpoint.so': { default: {
+      'libkoma_sync_checkpoint.so': { __esModule: true, default: {
         checkpointOutline: fd => checkpointOutline?.(handles.get(fd).toString()),
         readCheckpointRange: (fd, offset, size) => readBytes(fd, offset, size).toString(),
       } },
