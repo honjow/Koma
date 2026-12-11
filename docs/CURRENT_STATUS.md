@@ -7785,21 +7785,21 @@
       "id": "SOURCE_IKMMH_REGION_DENIAL",
       "number": 54,
       "title": "爱看漫明确地区限制被当成书源运行异常",
-      "kind": "pending_verification",
+      "kind": "done",
       "priority": "全源覆盖发现",
       "owner": "具名源修复，Root 验收",
-      "status": "当前路由下 0.1.15 已在 103 打通列表、详情与正文首章",
+      "status": "0.1.15 已发布，103 的列表、详情与首章正文已验证",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
       "result": "真实分类和作品详情均曾返回 HTTP 403，正文明确写当前区域禁止访问。候选仅在实际 403 与明确站点标记同时存在时返回 region_restricted，普通 403 仍返回 permission_denied。无标记、未知 404、畸形 200 及合成正常目录回放通过。 爱看漫 0.1.3 已进入正式订阅，发布源码保留地区限制分类修复。",
-      "remaining": "0.1.15 本地提交 42e74fad，正式包尚未更新。正常访问结果以 103 当前路由为准，地区限制仍由原站决定。",
+      "remaining": "正式版最低需要 Koma 1.6.0。103 的访问结果基于调整后的路由，原站地区限制依然适用。",
       "evidence": [
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/list.headers",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
       ],
-      "updatedAt": "2026-12-11T12:27:07.892+08:00"
+      "updatedAt": "2026-12-11T13:15:28+08:00"
     },
     {
       "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
@@ -16748,19 +16748,19 @@
       "id": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
       "number": 357,
       "title": "包子默认改台湾Webmota，核对镜像切换后的网页验证",
-      "kind": "parked",
-      "progressPhase": "verification",
+      "kind": "done",
+      "progressPhase": "completed",
       "priority": "用户当前新增要求",
       "owner": "Root集成；Boole源配置；Aristotle宿主链只读核对；Darwin独占237",
       "reportedAt": null,
       "reportedDate": "2026-11-23",
       "reportedAtSource": "用户本会话要求将包子默认镜像改为tw.webmata.com，经问题回复确认实际指tw.webmota.com；随后补充部分镜像切换后CF难以通过，精确消息时刻未核实。",
-      "status": "台湾默认与App reader已发布；未知镜像CF按用户要求待下次复现",
-      "updatedAt": "2026-11-23T23:30:37+08:00",
-      "result": "包子0.1.32已正式发布，默认tw.webmota.com、17个原镜像值和已有显式选择保持，最低App1.4.1。237普通导入后，《劍尊歸來》第1話首/中/末195页及正常下一章、第2話正文通过；原设置、无痕false和阅读位置已读回恢复。正式119个源ID保持，优酷0.1.7完整pin及巴卡不可公开安装状态保持；正式包校验和、manifest、图标和4项关键执行输入已核。P2为正常漫画渐变，旧故障结论撤回，本次App reader对齐不能称P2修复。App验证入口接线修复仍仅本地1.6.1，暂不推送发布。用户忘记的其它镜像CF失败按明确要求留待下次复现。",
+      "status": "包子 0.1.45 已发布，237 复测繁中镜像通过",
+      "updatedAt": "2026-12-11T13:35:12+08:00",
+      "result": "默认 tw.webmota.com 和 17 个镜像选项维持。正式 0.1.44 修复繁简镜像热门识别，237 复现 tw.baozimh.com 验证页显示站点内容后，App 请求仍返回 403。0.1.45 使用已有的网页正文交接和同源会话读取，237 验证热门、封面、两部作品的完整目录及首章前两页。正文通道继续沿用 AppCN 和 AppGB。 2026-11-23 的记录：包子0.1.32已正式发布，默认tw.webmota.com、17个原镜像值和已有显式选择保持，最低App1.4.1。237普通导入后，《劍尊歸來》第1話首/中/末195页及正常下一章、第2話正文通过；原设置、无痕false和阅读位置已读回恢复。正式119个源ID保持，优酷0.1.7完整pin及巴卡不可公开安装状态保持；正式包校验和、manifest、图标和4项关键执行输入已核。P2为正常漫画渐变，旧故障结论撤回，本次App reader对齐不能称P2修复。App验证入口接线修复仍仅本地1.6.1，暂不推送发布。用户忘记的其它镜像CF失败按明确要求留待下次复现。",
       "remainingActions": [
-        "用户暂时不记得失败镜像，明确下次再说；待再次出现并明确入口时复核CF及原请求恢复。",
-        "App验证入口修复已本地提交1.6.1，按原约定暂不推送发布；不把本次未复现写成全部挑战已修。"
+        "0.1.45 正式包最低 Koma 1.4.2。",
+        "按具体域名记录镜像异常和复测结果。"
       ],
       "evidence": [
         ".hvigor/outputs/baozimh-default-mirror-20261123/domain-check.json",
@@ -17284,6 +17284,49 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "baozimh-0.1.45-public-release-20261211",
+      "at": "2026-12-11T13:35:12+08:00",
+      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
+      "kind": "delivery",
+      "title": "包子 0.1.45 已进入正式订阅",
+      "detail": "独立书源仓 c641d65c 发布完成。正式索引共 418 个源，只有包子的版本变动。安装包的身份、网页会话声明、最低 Koma 1.4.2 及图标已核对。公开文件 SHA-256 为 7b769ddc552bed4baaf0a7340feb29b7da162317ce409f13a97613d4ac2be3e0。237 的原镜像、分类和无痕已读回恢复，两份临时源包已清理，租约已释放。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/48719766718",
+        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-a"
+      ]
+    },
+    {
+      "id": "baozimh-0.1.45-tw-237-20261211",
+      "at": "2026-12-11T13:20:14+08:00",
+      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
+      "kind": "validation",
+      "title": "包子繁中镜像验证后恢复热门、章节和正文",
+      "detail": "正式 0.1.44 已核对。237 的 cn.baozimh.com 正常显示 12 本。tw.baozimh.com 的验证页已呈现热门漫画，收起后原生请求仍为 403。0.1.45 声明沿用原 GET 的文档交接，日志确认验证页自动关闭并让榜单取到真实页面。初版候选详情后独立目录 GET 仍 403，因此最终候选同时声明已有网页会话读取能力。在同一镜像抽样两部作品的 287 章和 272 章目录，第二部有章节请求通过网页会话返回 200 的证据。第一部首章 257 页，已翻到第 2 页并核对两页实际出图。最低 Koma 1.4.2，依赖该版本已有的两项能力。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-release-web-check-20261211/10-tw.baozimh.com-observed/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-release-web-check-20261211/28-live-frame-before-manual/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/19-tw-baozimh-saved/recent.txt",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/23-detail-after-settle/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39b-bridge-detail/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39i-second-work-detail/recent.txt",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39d-bridge-reader/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39f-read-next-page-reverse/screen.png",
+        "https://github.com/erosTeam/koma-sources/actions/runs/48719766718"
+      ]
+    },
+    {
+      "id": "ikmmh-0.1.15-public-release-20261211",
+      "at": "2026-12-11T13:15:28+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "delivery",
+      "title": "爱看漫 0.1.15 已进入正式订阅",
+      "detail": "42e74fad 恢复作品浏览和签名图片。47e8e576 核准章节请求需要 Koma 1.6.0 起提供的响应头和 Cookie 能力。103 的普通路径已验证列表、详情、目录和首章第 1、2 页。CI 发布成功，读回正式订阅共 418 个源，只有爱看漫的版本变动。公开索引与实际安装包一致，最低 Koma 版本为 1.6.0，文件 SHA-256 为 5785dfb0feef0e3b47f91ae35c451c1fbf7600fe860cfd4b7411076e42f68fcb。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/48716854107",
+        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-b"
+      ]
+    },
     {
       "id": "koma-shelf-return-card-cache-197-20261211",
       "at": "2026-12-11T13:13:18.157867+08:00",
