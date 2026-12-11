@@ -1,8 +1,10 @@
 import { mergeSourceIndexCatalog } from '../sourceRuntime/SourceIndexCatalog'
 import { SourceIndexMetadataCacheRecord, resolveIndexDocumentUrl } from '../sourceRuntime/SourceIndexMetadata'
 import { common } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
 import { InstalledSourcePackage, isSourcePackageMinAppVersionSatisfied, listInstalled } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceIndexEntry, SourceIndexRepository, SourceIndexService, SourceIndexFetchResult } from '../sourceRuntime/SourceIndexService'
+import { orderSourceIndexLabelsTask, SourceIndexOrderLabel } from '../sourceRuntime/SourceIndexMetadataWorker'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedNames'
 import { SourceIdentityIconState } from '../components/ui/ConciseListRow'
@@ -235,39 +237,60 @@ export class SourcePackageManagerCache {
       if (revision !== this.indexLoadRevision || scope !== this.scope) return
       this.sourceIndexUrl = url
       this.sourceIndexRepositories = repositories
-      const cachedUpdates: Record<string, SourcePackageUpdateStatus> = {}
       const records: SourceIndexMetadataCacheRecord[] = []
       const urls = this.sourceIndexUrlsForUpdate(url)
-      this.packageUpdateStatuses.forEach((status: SourcePackageUpdateStatus): void => {
-        if (status.status === 'update' && status.remoteIndexUrl !== undefined && urls.includes(status.remoteIndexUrl)) {
-          cachedUpdates[status.sourceId] = status
-        }
-      })
       for (let index = 0; index < urls.length; index += 1) {
         const indexUrl = urls[index]
         const entries = indexUrl === url ? cached : await service.loadCachedIndex(indexUrl)
         if (revision !== this.indexLoadRevision || scope !== this.scope) return
         if (entries !== undefined) records.push({ url: indexUrl, entries })
-        const installed = new Map(this.packages.map((source: InstalledSourcePackage): [string, InstalledSourcePackage] =>
-          [source.id, source]))
-        entries?.forEach((entry: SourceIndexEntry): void => {
+      }
+      const entries = mergeSourceIndexCatalog(records,
+        (left: string, right: string): number => this.compareVersion(left, right),
+        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+      const sorted = await this.orderIndexEntries(entries)
+      if (revision !== this.indexLoadRevision || scope !== this.scope) return
+      // Installs can finish during sorting. Reconcile against the live package
+      // versions when publishing the update badges and repository candidates.
+      const cachedUpdates: Record<string, SourcePackageUpdateStatus> = {}
+      const installed = new Map(this.packages.map((source: InstalledSourcePackage): [string, InstalledSourcePackage] =>
+        [source.id, source]))
+      this.packageUpdateStatuses.forEach((status: SourcePackageUpdateStatus): void => {
+        if (status.status === 'update' && status.remoteIndexUrl !== undefined && urls.includes(status.remoteIndexUrl)) {
+          cachedUpdates[status.sourceId] = status
+        }
+      })
+      for (const record of records) {
+        record.entries.forEach((entry: SourceIndexEntry): void => {
           const source = installed.get(entry.id)
           const previous = cachedUpdates[entry.id]
           if (source !== undefined && this.canUpdateFrom(source, entry) &&
             (previous === undefined || this.compareVersion(entry.version, previous.remoteVersion ?? '') > 0)) {
             cachedUpdates[entry.id] = { sourceId: entry.id, status: 'update', remoteEntry: entry,
-              remoteIndexUrl: indexUrl, remoteVersion: entry.version, localVersion: source.version }
+              remoteIndexUrl: record.url, remoteVersion: entry.version, localVersion: source.version }
           }
         })
       }
       this.packageUpdateStatuses = Object.keys(cachedUpdates).map((id: string): SourcePackageUpdateStatus => cachedUpdates[id])
       this.revision += 1
-      this.showIndexEntries(url, mergeSourceIndexCatalog(records,
-        (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion)), revision)
+      this.showIndexEntries(url, sorted ?? entries, revision, sorted !== undefined)
       await this.warmCatalogIcons(context, revision, false)
     } catch (_error) {
       this.indexStatusText = tf('source_pkg_index_load_failed', t('source_pkg_reason_unknown'))
+    }
+  }
+
+  private async orderIndexEntries(entries: SourceIndexEntry[]): Promise<SourceIndexEntry[] | undefined> {
+    if (entries.length === 0) return entries
+    const locale = this.locale
+    const labels = entries.map((entry: SourceIndexEntry): SourceIndexOrderLabel => ({
+      id: entry.id, name: entry.name, localizedNames: entry.localizedNames, presentation: entry.presentation,
+    }))
+    try {
+      const order = await taskpool.execute(orderSourceIndexLabelsTask, labels, locale) as number[]
+      return locale === this.locale ? order.map((index: number): SourceIndexEntry => entries[index]) : undefined
+    } catch (_error) {
+      return undefined
     }
   }
 
@@ -395,18 +418,23 @@ export class SourcePackageManagerCache {
         status !== this.packageUpdateStatuses[index])) this.revision += 1
   }
 
-  private showIndexEntries(url: string, entries: SourceIndexEntry[], revision: number): void {
+  private showIndexEntries(url: string, entries: SourceIndexEntry[], revision: number, sorted: boolean = false): void {
     if (revision !== this.indexLoadRevision) return
     const previous = new Map<string, SourceIndexEntry>()
     if (url === this.displayedIndexUrl) this.indexEntries.forEach((entry: SourceIndexEntry): void => { previous.set(entry.id, entry) })
     const names = new Map<string, string>()
-    const collator = new Intl.Collator('zh-CN')
     const next = entries.map((entry: SourceIndexEntry): SourceIndexEntry => {
-      names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, this.locale, entry.presentation))
+      if (!sorted) {
+        names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, this.locale, entry.presentation))
+      }
       const old = previous.get(entry.id)
       return old !== undefined && JSON.stringify(old) === JSON.stringify(entry) ? old : entry
-    }).sort((left: SourceIndexEntry, right: SourceIndexEntry): number =>
-      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
+    })
+    if (!sorted) {
+      const collator = new Intl.Collator('zh-CN')
+      next.sort((left: SourceIndexEntry, right: SourceIndexEntry): number =>
+        compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
+    }
     const icons: Record<string, SourceIdentityIconState> = {}
     next.forEach((entry: SourceIndexEntry): void => { icons[entry.id] = this.indexIconStates[entry.id] ?? new SourceIdentityIconState() })
     this.indexIconStates = icons
@@ -651,6 +679,10 @@ export class SourcePackageManagerCache {
     }
     if (draft.checkedSavedUrl !== undefined) this.removedSavedIndexes.delete(draft.checkedSavedUrl.trim())
     if (draft.indexEntries !== this.indexEntries) {
+      if (draft.locale !== this.locale) {
+        draft.locale = this.locale
+        draft.showIndexEntries(draft.displayedIndexUrl, draft.indexEntries, draft.indexLoadRevision)
+      }
       this.indexEntries = draft.indexEntries
       this.indexIconStates = draft.indexIconStates
       this.displayedIndexUrl = draft.displayedIndexUrl
@@ -732,9 +764,12 @@ export class SourcePackageManagerCache {
       }
       records.sort((a: SourceIndexMetadataCacheRecord, b: SourceIndexMetadataCacheRecord): number =>
         Number(indexFailures[a.url] !== undefined) - Number(indexFailures[b.url] !== undefined))
-      this.showIndexEntries(url, mergeSourceIndexCatalog(records,
+      const entries = mergeSourceIndexCatalog(records,
         (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion)), revision)
+        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+      const sorted = await this.orderIndexEntries(entries)
+      if (revision !== this.indexLoadRevision || packages !== this.packages || !isCurrent()) return
+      this.showIndexEntries(url, sorted ?? entries, revision, sorted !== undefined)
       mergeSourceIndexCatalog(successfulRecords, (left: string, right: string): number => this.compareVersion(left, right),
         (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
         .forEach((entry: SourceIndexEntry): void => {

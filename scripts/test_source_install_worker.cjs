@@ -660,6 +660,22 @@ test('single installed-row refresh preserves localized ordering, fallback and ne
     const snapshot=manager.packages;manager.refreshInstalledPackage('missing');assert.equal(manager.packages,snapshot)
   }
 })
+test('cached index ordering off the UI thread preserves locale fallback and tie order',()=>{
+  const names=functions('sourceRuntime/SourceLocalizedNames.ets',
+    ['hasUnpairedSurrogate','normalizeSourceLocalizedNames','resolveSourceLocalizedName'],{})
+  const {orderSourceIndexLabelsTask}=functions('sourceRuntime/SourceIndexMetadataWorker.ets',
+    ['orderSourceIndexLabelsTask'],names)
+  const entries=[
+    {id:'target',name:'Beta',localizedNames:{'zh-Hans':'Alpha','zh-Hant':'Zulu',en:'Same'}},
+    {id:'neighbor',name:'Zulu',localizedNames:{'zh-Hans':'Zulu','zh-Hant':'Alpha',en:'same'}},
+    {id:'fallback',name:'Middle',localizedNames:{en:' invalid '}},
+  ]
+  for(const [locale,expected] of [['zh-CN',['target','fallback','neighbor']],['zh-TW',['neighbor','fallback','target']],
+    ['en',['fallback','neighbor','target']],['invalid!',['target','fallback','neighbor']]]) {
+    assert.deepEqual(orderSourceIndexLabelsTask(entries,locale).map(index=>entries[index].id),expected)
+  }
+})
+
 test('browse ordering resolves each enabled name once while preserving locale order and DTO identities',()=>{
   const names=functions('sourceRuntime/SourceLocalizedNames.ets',
     ['hasUnpairedSurrogate','normalizeSourceLocalizedNames','resolveSourceLocalizedName'],{})

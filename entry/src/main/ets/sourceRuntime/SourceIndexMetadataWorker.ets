@@ -2,6 +2,8 @@ import { parseCachedIndexEntries, parseMetadataCache, parseIndexEntriesDocument,
   SourceRepositoryMetadata, safeResolveIndexAssetUrl, SourceIndexMetadataCacheDocument, SourceIndexMetadataCacheRecord,
   SourceIndexEntry, SOURCE_INDEX_METADATA_RECORD_LIMIT, SOURCE_INDEX_METADATA_CACHE_LIMIT } from './SourceIndexMetadata'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
+import { resolveSourceLocalizedName } from './SourceLocalizedNames'
+import { SourcePresentation } from './SourcePresentation'
 
 @Concurrent
 export function writeSourceIndexCacheTask(path: string, payload: string): void {
@@ -12,6 +14,23 @@ export function writeSourceIndexCacheTask(path: string, payload: string): void {
 @Concurrent
 export function parseSourceIndexCacheTask(payload: Object): SourceIndexMetadataCacheRecord[] {
   return parseMetadataCache(payload)
+}
+
+export interface SourceIndexOrderLabel {
+  id: string
+  name: string
+  localizedNames?: Record<string, string>
+  presentation?: SourcePresentation
+}
+
+@Concurrent
+export function orderSourceIndexLabelsTask(entries: SourceIndexOrderLabel[], locale: string): number[] {
+  const collator = new Intl.Collator('zh-CN')
+  const keys = entries.map((entry: SourceIndexOrderLabel): string =>
+    resolveSourceLocalizedName(entry.name, entry.localizedNames, locale, entry.presentation).trim().toLowerCase())
+  return entries.map((_entry: SourceIndexOrderLabel, index: number): number => index)
+    .sort((left: number, right: number): number => collator.compare(keys[left], keys[right]) ||
+      (entries[left].id < entries[right].id ? -1 : (entries[left].id > entries[right].id ? 1 : 0)))
 }
 
 @Concurrent
