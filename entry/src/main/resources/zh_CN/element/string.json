@@ -1037,6 +1037,7 @@
     { "name": "reader_image_saved", "value": "图片已保存" },
     { "name": "reader_image_save_failed", "value": "保存图片失败" },
     { "name": "reader_image_share_failed", "value": "无法打开分享面板" },
+    { "name": "reader_last_page_reached", "value": "已经是最后一页" },
     { "name": "reader_control_chapter", "value": "章节" },
     { "name": "reader_control_contents", "value": "目录" },
     { "name": "reader_control_mode", "value": "分页模式" },

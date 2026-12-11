@@ -3920,6 +3920,10 @@
       "value": "共有パネルを開くことができません"
     },
     {
+      "name": "reader_last_page_reached",
+      "value": "最後のページです"
+    },
+    {
       "name": "reader_control_chapter",
       "value": "話"
     },

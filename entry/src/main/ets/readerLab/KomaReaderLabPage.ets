@@ -75,6 +75,7 @@ import { KomaReaderCropEditor } from './KomaReaderCropEditor'
 import { KomaReaderCropEdits, KomaReaderCropPreview, KomaReaderManualCrop } from '../model/ReaderManualCrop'
 
 const READER_ENHANCEMENT_HAPTIC_MS = 20
+const READER_END_TOAST_DURATION_MS = 1500
 const READER_SURFACE_SNAPSHOT_ID = 'rkit-reading-surface'
 const READER_FILTER_PREVIEW_MAX_HEIGHT_RATIO: number = 0.55
 
@@ -208,6 +209,7 @@ export struct KomaReaderLabPage {
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private error: string = ''
   @Local private chapterBusy: boolean = false
+  private lastEndToastAt: number = 0
   @Local private readerMode: ReaderModeState = connectReaderModeState()
   @Local private membership: MembershipService = appMembership
   @Local private readerSettingsSheetShown: boolean = false
@@ -1023,6 +1025,20 @@ export struct KomaReaderLabPage {
     if (current.phase !== 'ready' || current.unit === null || !current.unit.key.equals(sourceUnit)) return
     const target = adapter.adjacent(current.unit, direction)
     if (target !== null) await this.openChapterTarget(target, sourceUnit, direction)
+  }
+
+  private showLastPageToast(unit: ReaderUnitKey): void {
+    // A missing neighbor can mean the source catalog is still resolving.
+    // Only the same verified chapter order used for continuation can confirm the end.
+    const position = this.adapter?.chapterReadingPosition(unit)
+    if (position === undefined || position.index + 1 !== position.total) return
+    const now = Date.now()
+    if (now - this.lastEndToastAt < READER_END_TOAST_DURATION_MS) return
+    this.lastEndToastAt = now
+    komaShowToast(this.getUIContext(), komaToastOptions({
+      message: $r('app.string.reader_last_page_reached'),
+      duration: READER_END_TOAST_DURATION_MS,
+    }))
   }
 
   // Only the picker needs materialized directory rows. Crossing a chapter
@@ -2198,6 +2214,7 @@ export struct KomaReaderLabPage {
                 (direction: 'previous' | 'next', sourceUnit: ReaderUnitKey): void => {
                   void this.switchChapter(direction, sourceUnit)
                 }),
+              onForwardBoundary: (unit: ReaderUnitKey): void => { this.showLastPageToast(unit) },
               windowPresentation: this.trialWindow.presentation,
               windowFullscreen: this.hostPreferences?.fullscreen ?? this.readerMode.fullscreen,
               windowCanvasDark: true,

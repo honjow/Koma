@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "READER_EXPLICIT_END_OF_WORK_TOAST",
+      "number": 477,
+      "title": "到最后一页后继续翻页的提示",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 阅读器",
+      "reportedDate": "2026-12-12",
+      "reportedAtSource": "用户在当前对话要求末页继续向前翻时提示，并保留正常跨章。",
+      "updatedAt": "2026-12-12T01:10:10+08:00",
+      "status": "237 已验证分页与条漫的末页反馈",
+      "result": "公共阅读器报告主动向前遇到的实际边界，Koma 再根据已确认的续读目录决定是否显示提示。237 通过普通入口导入四章测试漫画，第一章 3/3 正常翻到第二章 1/3。第四章 2/3 到 3/3 时不提示，随后再滑动或点按下一页均显示「已经是最后一页」。reader-kit 9a8a346 已推送，Koma 已从公共远端检出并构建签名候选。 同机条漫也能正常跨章，到作品底部后再向上划出现相同提示。",
+      "remaining": "Koma 宿主改动在本地，尚未发布。",
+      "evidence": [
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-165412-ad39262a/cross-chapter/cross-chapter-20261211-165412-ad39262a.mp4",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-165412-ad39262a/paged-final/last-page-toast.png",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-170730-53c73282/continuous-final/continuous-final-20261211-170730-53c73282.mp4",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-170040-15842042/continuous-cross-chapter/continuous-cross-chapter-20261211-170040-15842042.mp4"
+      ]
+    },
+    {
       "id": "KOMA_176_FOREGROUND_GC_CRASH",
       "number": 466,
       "title": "1.7.6 进入前台后闪退",
@@ -17320,6 +17341,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-last-page-toast-237-20261212",
+      "at": "2026-12-12T01:10:10+08:00",
+      "itemId": "READER_EXPLICIT_END_OF_WORK_TOAST",
+      "kind": "verification",
+      "title": "237 验证可跨章时正常续读和真正末页的主动提示",
+      "detail": "分页推进正常到下一章，抵达最终页时仍无提示。再次滑动和点按均弹出末页提示。条漫同样在最后阅读边界之后才给反馈。",
+      "evidence": [
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-165412-ad39262a/cross-chapter/cross-chapter-20261211-165412-ad39262a.mp4",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-165412-ad39262a/paged-final/last-page-toast.png",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-170730-53c73282/continuous-final/continuous-final-20261211-170730-53c73282.mp4",
+        ".hvigor/outputs/reader-last-page-toast-20261212/device237__VDE-AL00-portrait-1320x2120-20261211-170040-15842042/continuous-cross-chapter/continuous-cross-chapter-20261211-170040-15842042.mp4"
+      ]
+    },
     {
       "id": "shared-segment-drag-then-tap-237-20261212",
       "at": "2026-12-12T00:02:08+08:00",
