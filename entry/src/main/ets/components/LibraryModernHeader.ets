@@ -601,7 +601,12 @@ export struct LibraryModernResumeCarousel {
     Stack({ alignContent: Alignment.TopStart }) {
       Swiper() {
         ForEach(this.cards, (card: ContinueReadingCardViewModel) => {
-          LibraryModernResumeCard({ info: card, resume: this.resume })
+          // ForEach keeps the card by work ID. Read its latest data from the
+          // observed array so a new cover updates the mounted image in place.
+          LibraryModernResumeCard({
+            info: this.cards.find((current: ContinueReadingCardViewModel): boolean => current.comicId === card.comicId) ?? card,
+            resume: this.resume,
+          })
         }, (card: ContinueReadingCardViewModel): string => card.comicId)
       }
       .id('library-modern-resume')

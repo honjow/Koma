@@ -3374,9 +3374,9 @@
       "reportedDate": "2026-11-22",
       "reportedAtSource": "本会话用户提出，随后确认系统模型优先并要求在197和201实施验证。",
       "registeredAt": "2026-11-22T22:54:41+08:00",
-      "updatedAt": "2026-11-22T23:57:51+08:00",
-      "status": "197、201 已验证，用户确认具名样本改善",
-      "result": "系统模型默认、源图与增强预览、应用、冷启动持久化和撤销均走真实作品页。197 已下载模型重新增强时主按钮坐标和主题色一致。201 超限样本 2304×3072 采样至 768×1024 后成功增强，撤销恢复原手动选图。瓜子漫画《从姑获鸟开始》的源内网格、普通书架和详情同图证实，仅增大解码尺寸后衣领斜边仍有台阶。对缓存缩略图的缩小显式使用中质量抗锯齿后，同一源图及同一系统增强缓存的衣领和肩线明显顺滑。201 在普通书架、继续阅读、详情封面和背景验证增强覆盖，冷启动与应用后封面像素一致，撤销后与应用前一致。",
+      "updatedAt": "2026-12-11T11:36:09+08:00",
+      "status": "197 已复测现代书架轮播，应用和撤销均同步更新",
+      "result": "系统模型默认、源图与增强预览、应用、冷启动持久化和撤销均走真实作品页。197 已下载模型重新增强时主按钮坐标和主题色一致。201 超限样本 2304×3072 采样至 768×1024 后成功增强，撤销恢复原手动选图。瓜子漫画《从姑获鸟开始》的源内网格、普通书架和详情同图证实，仅增大解码尺寸后衣领斜边仍有台阶。对缓存缩略图的缩小显式使用中质量抗锯齿后，同一源图及同一系统增强缓存的衣领和肩线明显顺滑。201 在普通书架、继续阅读、详情封面和背景验证增强覆盖，冷启动与应用后封面像素一致，撤销后与应用前一致。 12 月 11 日修复现代书架轮播复用旧展示数据的问题。197 在同一本《坐擁星球》对照，返回书架时轮播和网格及时显示增强封面，撤销后恢复原图。",
       "remaining": "Koma 备份双资产回放已在主机验证，未做真机备份恢复或云端同步验收。尚未发布。",
       "evidence": [
         ".hvigor/outputs/cover-enhancement-20261122/build.log",
@@ -17279,6 +17279,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-resume-carousel-cover-refresh-20261211",
+      "at": "2026-12-11T11:36:09+08:00",
+      "itemId": "WORK_COVER_SUPER_RESOLUTION",
+      "kind": "verification",
+      "title": "197 实测续读轮播随封面增强和撤销更新",
+      "detail": "旧轮播按作品 ID 复用卡片时仍引用首次创建时的数据。现保留作品 ID，复用中的卡片从当前展示数据取封面。197 从网格打开包子漫画《坐擁星球》，使用系统图像增强并立即返回书架。旧包网格已换图，轮播取样的 141520 个像素完全不变；候选包轮播和网格同时换图，轮播封面坐标一致。撤销后两个入口的取样区域均与应用前逐像素一致。离开前已撤销测试增强，恢复书架、原超时及休眠并释租。",
+      "evidence": [
+        "entry/src/main/ets/components/LibraryModernHeader.ets",
+        ".hvigor/outputs/cover-carousel-refresh-20261211/build.log",
+        ".hvigor/outputs/cover-carousel-refresh-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-033039-b08b4272/baseline-carousel.png",
+        ".hvigor/outputs/cover-carousel-refresh-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-033039-b08b4272/candidate-carousel.png",
+        ".hvigor/outputs/cover-carousel-refresh-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-033039-b08b4272/cover-pixel-comparison.json",
+        ".hvigor/outputs/cover-carousel-refresh-20261211/device197__ALN-AL80-portrait-1260x2720-20261211-033039-b08b4272/result.json"
+      ]
+    },
     {
       "id": "baozimh-0.1.43-published-20261211",
       "at": "2026-12-11T11:16:13+08:00",
