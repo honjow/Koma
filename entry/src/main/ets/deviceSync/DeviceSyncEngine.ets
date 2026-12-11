@@ -17,7 +17,7 @@ import {
 import {
   DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncArchivePending, SyncArchiveSeen, SyncBlockedReading, SyncCommitIntent, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision,
   SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncReadingRestoreCandidate, SyncRestoreEdit, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
-  readSyncCredential, writeSyncCredential, clearSyncCredential,
+  readSyncCredential, writeSyncCredential, clearSyncCredential, openSyncArchive, syncArchiveGroups,
 } from './DeviceSyncStorage'
 import { DeviceSyncWebDav, SyncConnectionDraft, SyncRemoteManifest, SyncRequestGuard } from './DeviceSyncWebDav'
 import { DeviceSyncMetrics, DeviceSyncSliceBudget, SyncRoundMetrics, syncMetricUptime } from './DeviceSyncMetrics'
@@ -706,10 +706,13 @@ export class DeviceSyncEngine {
     const saved = connection === undefined ? undefined : await this.connectionDraft()
     const archived = this.storage.load().archives?.find((entry: SyncSavedConnection): boolean =>
       entry.endpointIdentity === endpointIdentity(draft))
-    const existing = connection !== undefined && saved !== undefined && sameConnection(draft, saved) ? connection : archived
+    const matching = connection !== undefined && saved !== undefined && sameConnection(draft, saved) ? connection : undefined
+    const existingHeader = matching ?? archived
     if (!(savedReview && configuration?.endpointIdentity === endpointIdentity(draft)) &&
-      (existing === undefined || existing.credential === '') && (this.tested === undefined || !sameConnection(draft, this.tested) ||
+      (existingHeader === undefined || existingHeader.credential === '') && (this.tested === undefined || !sameConnection(draft, this.tested) ||
       draft.password !== this.tested.password)) throw new Error('sync_test_required')
+    const existing = matching ?? await openSyncArchive(archived)
+    guard()
     const writer = (!savedReview || !this.isEnabled()) && outstanding?.sent === true && !outstanding.detached &&
       outstanding.commit?.startsWith('v4/' + this.publicationWriter() + '/') === true ?
       util.generateRandomUUID() : this.publicationWriter()
@@ -938,9 +941,10 @@ export class DeviceSyncEngine {
     if (configured === undefined || configured.selected.length === 0) throw new Error('sync_select_contents')
     const active = this.active()
     if (active?.restoreReview === true && syncRequiresExplicitReview(active)) throw new Error('sync_review_required')
-    const connection = active ?? this.storage.load().archives?.find((item: SyncSavedConnection): boolean =>
-      item.endpointIdentity === configured.endpointIdentity)
     const guard = this.transferGuard(this.generation)
+    const connection = active ?? await openSyncArchive(this.storage.load().archives?.find((item: SyncSavedConnection): boolean =>
+      item.endpointIdentity === configured.endpointIdentity))
+    guard()
     const draft = await readSyncCredential(configured.credential)
     guard()
     const provider = new DeviceSyncWebDav(draft, connection?.frontier, connection?.space, this.publicationWriter())
@@ -2219,8 +2223,8 @@ export class DeviceSyncEngine {
       guard()
       if (this.storage.load().counter !== proposal.counter) throw new Error('sync_local_changed')
       const committed = applyReceiptBaselines(proposal.remaining, proposal.applies)
-      return this.storage.prepareReceipt((state: SyncLocalDocument): void => {
-        this.finishLocalReceipt(state, connection, committed, localReceipt,
+      return this.storage.prepareReceipt(async (state: SyncLocalDocument): Promise<void> => {
+        await this.finishLocalReceipt(state, connection, committed, localReceipt,
           proposal.publish && state.intent?.commit?.startsWith('v4/' + this.publicationWriter() + '/') === true)
         // Only the exact remote dots of the old, same-space plan prove that
         // it was accepted or superseded. A new merge does not stand in for it.
@@ -2244,8 +2248,8 @@ export class DeviceSyncEngine {
     return receipt
   }
 
-  private finishLocalReceipt(state: SyncLocalDocument, connection: SyncSavedConnection,
-    committed: SyncGroupState[], localReceipt: string, fencedReplans: boolean = false): void {
+  private async finishLocalReceipt(state: SyncLocalDocument, connection: SyncSavedConnection,
+    committed: SyncGroupState[], localReceipt: string, fencedReplans: boolean = false): Promise<void> {
     const replaced = state.active
     const pending = state.pendingConfiguration
     state.intent = undefined
@@ -2280,9 +2284,10 @@ export class DeviceSyncEngine {
     }
     state.syncContents = selectedGroups(state.syncContents ?? active.selected)
     active.selected = state.syncContents.slice()
-    const previous = replaced?.space === connection.space ? replaced : state.archives?.find((item: SyncSavedConnection): boolean =>
-      item.endpointIdentity === connection.endpointIdentity && item.space === connection.space)
-    active.groups = previous?.groups.slice() ?? []
+    const previousGroups = replaced?.space === connection.space ? replaced.groups :
+      await syncArchiveGroups(state.archives?.find((item: SyncSavedConnection): boolean =>
+        item.endpointIdentity === connection.endpointIdentity && item.space === connection.space))
+    active.groups = previousGroups.slice()
     committed.forEach((group: SyncGroupState): void => { active.groups = replaceGroup(active.groups, group) })
     active.lastSuccess = Date.now()
     state.active = active
@@ -2809,8 +2814,8 @@ export class DeviceSyncEngine {
     await this.owner.commit(applies, intent.groupRevisions, (localReceipt: string): Promise<SyncPreparedReceipt> => {
       guard()
       if (this.storage.load().counter !== starting.counter) throw new Error('sync_local_changed')
-      return this.storage.prepareReceipt((state: SyncLocalDocument): void => {
-        this.finishLocalReceipt(state, connection, committed, localReceipt,
+      return this.storage.prepareReceipt(async (state: SyncLocalDocument): Promise<void> => {
+        await this.finishLocalReceipt(state, connection, committed, localReceipt,
           intent.commit?.startsWith('v4/' + this.publicationWriter() + '/') === true)
       }, guard)
     })

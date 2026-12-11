@@ -417,6 +417,8 @@ function engineFixture(providerOverride, shardCache) {
   const storagePort = {
     checkedSyncDraft: draft => draft,
     copySyncConnection: clone,
+    openSyncArchive: async archive => archive === undefined ? undefined : clone(archive),
+    syncArchiveGroups: async archive => archive?.groups ?? [],
     writeSyncCredential: async (ref, draft) => { assets.set(ref, clone(draft)) },
     readSyncCredential: async ref => {
       if (!assets.has(ref)) throw new Error('sync_credential_read_failed')
@@ -463,7 +465,7 @@ function engineFixture(providerOverride, shardCache) {
         guard()
         const original = document
         const next = clone(original)
-        change(next)
+        await change(next)
         const check = () => {
           guard()
           if (document !== original) throw new Error('sync_local_changed')

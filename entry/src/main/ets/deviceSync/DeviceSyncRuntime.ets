@@ -141,6 +141,8 @@ class DeviceSyncRuntime {
     this.context = context
     const storage = new DeviceSyncStorage(context.filesDir)
     const owners = new KomaDeviceSyncOwners(context, storage)
+    // Keep optional metadata failure handling in recovery and refresh.
+    await storage.prepare().catch((): void => {})
     await owners.recoverBeforeStartup()
     await appHuaweiCloudSync.startup(context, owners, (): SyncGroup[] => this.view.selected.slice())
     await afterRecovery?.()

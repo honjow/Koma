@@ -170,6 +170,7 @@ export interface SyncLocalDocument {
   archiveSeen?: SyncArchiveSeen[]
   localReceipt?: string
   probes: SyncProbeRecord[]
+  // Archived headers stay live. Read their groups through syncArchiveGroups.
   archives?: SyncSavedConnection[]
   archivedIntents?: SyncCommitIntent[]
   retiredCredentials?: string[]
@@ -246,6 +247,78 @@ interface SyncStateCheckpoint extends SyncLocalDocument {
   journalGeneration?: string
 }
 
+interface SyncCheckpointRead {
+  checkpoint?: SyncStateCheckpoint
+  archiveBodies: (string | null)[]
+}
+
+// Old connections are a recovery source. Keep their headers searchable on the
+// live state and keep the group JSON opaque until someone selects that archive.
+// Both the checkpoint and the journal still store the original groups array.
+const archivedGroupBodies: WeakMap<Object, string> = new WeakMap<Object, string>()
+
+@Concurrent
+function readSyncCheckpoint(path: string): SyncCheckpointRead {
+  if (!fs.accessSync(path)) return { archiveBodies: [] }
+  const checkpoint = JSON.parse(fs.readTextSync(path, { encoding: 'utf-8' })) as SyncStateCheckpoint
+  const archiveBodies: (string | null)[] = []
+  if (Array.isArray(checkpoint?.archives)) {
+    for (const archive of checkpoint.archives) {
+      if (Array.isArray(archive?.groups) && archive.groups.length > 0) {
+        archiveBodies.push(JSON.stringify(archive.groups))
+        archive.groups = []
+      } else {
+        archiveBodies.push(null)
+      }
+    }
+  }
+  return { checkpoint, archiveBodies }
+}
+
+@Concurrent
+function parseArchivedGroups(body: string): SyncGroupState[] {
+  return JSON.parse(body) as SyncGroupState[]
+}
+
+export function syncArchiveGroups(archive?: SyncSavedConnection): Promise<SyncGroupState[]> {
+  const body = archive === undefined ? undefined : archivedGroupBodies.get(archive)
+  return body === undefined ? Promise.resolve(archive?.groups ?? []) :
+    taskpool.execute(parseArchivedGroups, body) as Promise<SyncGroupState[]>
+}
+
+export async function openSyncArchive(archive?: SyncSavedConnection): Promise<SyncSavedConnection | undefined> {
+  if (archive === undefined) return undefined
+  const opened = copySyncConnection(archive)
+  opened.groups = await syncArchiveGroups(archive)
+  return opened
+}
+
+function retainEncodedArchives(state: SyncLocalDocument): void {
+  if (!Array.isArray(state.archives)) return
+  for (const archive of state.archives) {
+    if (Array.isArray(archive?.groups) && archive.groups.length > 0 && !archivedGroupBodies.has(archive)) {
+      archivedGroupBodies.set(archive, JSON.stringify(archive.groups))
+      archive.groups = []
+    }
+  }
+}
+
+function encodeSyncCheckpoint(state: SyncLocalDocument): string {
+  const archives = state.archives
+  if (!Array.isArray(archives) || !archives.some((archive: SyncSavedConnection): boolean =>
+    archivedGroupBodies.has(archive))) return JSON.stringify(state)
+  const header = JSON.stringify(state, (_key: string, value: Object): Object | undefined =>
+    value === archives ? undefined : value)
+  const encoded = archives.map((archive: SyncSavedConnection): string => {
+    const body = archivedGroupBodies.get(archive)
+    if (body === undefined) return JSON.stringify(archive)
+    const properties = JSON.stringify(archive, (key: string, value: Object): Object | undefined =>
+      key === 'groups' ? undefined : value)
+    return properties.slice(0, -1) + ',"groups":' + body + '}'
+  })
+  return header.slice(0, -1) + ',"archives":[' + encoded.join(',') + ']}'
+}
+
 interface SyncStateJournalRecord {
   generation: string
   sequence: number
@@ -313,7 +386,10 @@ class SyncStateJson {
       if (pause !== undefined) await pause
       this.append(separator, JSON.stringify(name), ':')
       separator = ','
-      if (Array.isArray(value)) {
+      const archived = name === 'groups' ? archivedGroupBodies.get(record) : undefined
+      if (archived !== undefined) {
+        this.append(archived)
+      } else if (Array.isArray(value)) {
         const rows = value as Object[]
         await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) ||
           (this.limit !== undefined && rows[0] !== null && typeof rows[0] === 'object'), this.limitField)
@@ -411,6 +487,15 @@ export class DeviceSyncStorage {
     this.incremental = !cloud
   }
 
+  async prepare(): Promise<void> {
+    if (this.current !== undefined || !this.incremental || !fs.accessSync(this.path)) return
+    const started = syncMetricUptime()
+    const read = await taskpool.execute(readSyncCheckpoint, this.path) as SyncCheckpointRead
+    if (this.current === undefined && read.checkpoint !== undefined) {
+      this.restoreCheckpoint(read.checkpoint, read.archiveBodies, started)
+    }
+  }
+
   load(): SyncLocalDocument {
     if (this.current !== undefined) return this.current
     if (!fs.accessSync(this.path)) {
@@ -420,6 +505,15 @@ export class DeviceSyncStorage {
     }
     const started = syncMetricUptime()
     const checkpoint = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncStateCheckpoint
+    return this.restoreCheckpoint(checkpoint, [], started)
+  }
+
+  private restoreCheckpoint(checkpoint: SyncStateCheckpoint, archiveBodies: (string | null)[],
+    started: number): SyncLocalDocument {
+    archiveBodies.forEach((body: string | null, index: number): void => {
+      const archive = checkpoint?.archives?.[index]
+      if (body !== null && archive !== undefined) archivedGroupBodies.set(archive, body)
+    })
     let loaded: SyncLocalDocument = checkpoint
     if (this.incremental && checkpoint?.journalGeneration !== undefined) {
       loaded = this.replay(checkpoint)
@@ -429,6 +523,7 @@ export class DeviceSyncStorage {
       (loaded.syncContents !== undefined && !Array.isArray(loaded.syncContents))) {
       throw new Error('sync_local_state_invalid')
     }
+    if (this.incremental) retainEncodedArchives(loaded)
     this.durable = loaded
     this.current = loaded
     if (this.incremental) hiTraceMeter.traceByValue('KomaDeviceSyncStateLoadMs', syncMetricUptime() - started)
@@ -501,7 +596,7 @@ export class DeviceSyncStorage {
   /** Prepare the receipt before the owner enters its synchronous file phase.
    * Only publishing it after the owner writes can authorize journal recovery.
    * @throws 收据暂存失败时向同步事务传播，不能发布不完整收据。 */
-  async prepareReceipt(change: (state: SyncLocalDocument) => void,
+  async prepareReceipt(change: (state: SyncLocalDocument) => void | Promise<void>,
     guard: () => void): Promise<SyncPreparedReceipt> {
     if (this.receiptPreparing) throw new Error('sync_local_busy')
     this.receiptPreparing = true
@@ -522,7 +617,8 @@ export class DeviceSyncStorage {
       guard()
       const original = this.load()
       const next = this.copy(original)
-      change(next)
+      const changed = change(next)
+      if (changed !== undefined) await changed
       const prepared = await this.stageWrite(path, original, next, guard)
       if (prepared === undefined) throw new Error('sync_local_changed')
       const check = (): void => {
@@ -644,6 +740,7 @@ export class DeviceSyncStorage {
   /** @throws 暂存文件发布失败时向事务或后台更新调用方传播，不更新内存提交状态。 */
   private publishWrite(path: string, prepared: SyncStateWrite, next: SyncLocalDocument): void {
     if (prepared.target !== undefined) fs.renameSync(path, prepared.target)
+    if (this.incremental) retainEncodedArchives(next)
     this.cursor = prepared.cursor
     this.durable = next
     this.current = next
@@ -701,10 +798,11 @@ export class DeviceSyncStorage {
 
   save(value: SyncLocalDocument): void {
     const cursor = this.incremental ? this.newCheckpointPosition() : undefined
-    const body = JSON.stringify(value)
+    const body = encodeSyncCheckpoint(value)
     writeAppTextFile(this.path, cursor === undefined ? body :
       body.slice(0, -1) + ',"journalGeneration":' + JSON.stringify(cursor.generation) + '}')
     if (cursor !== undefined) hiTraceMeter.traceByValue('KomaDeviceSyncStateCheckpointChars', body.length)
+    if (this.incremental) retainEncodedArchives(value)
     this.cursor = cursor
     this.durable = value
     this.current = value

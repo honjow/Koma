@@ -16,6 +16,63 @@ const xml = compile('../remote/WebDavClient', { './WebDavModels': models })
 const imageSortUtils = compile('../import/ImageSortUtils')
 const localLibraryMetadata = compile('../model/LocalLibraryMetadataService', { '../import/ImageSortUtils': imageSortUtils })
 
+test('old connection groups stay recoverable through cold load, checkpoint and journal replay', async () => {
+  const directory = '/connection-archives'
+  const file = directory + '/device-sync-state.v1.json'
+  const group = { id: 'reading', facts: [facts.emptySyncFact('带转义\"key')], pending: [],
+    baseline: [{ key: 'old-position', value: '"12"\n' }] }
+  const archive = endpointIdentity => ({ endpointIdentity, credential: '', space: endpointIdentity, revision: 2,
+    manifestHash: '', selected: ['reading'], automatic: false, reviewRequired: false, lastSuccess: 0, lastError: '',
+    groups: [structuredClone(group)] })
+  const archives = [archive('one'), archive('two')]
+  const files = new Map([[file, JSON.stringify({ schema: 1, replica: A, counter: 1, probes: [], archives })]])
+  const fileIo = {
+    accessSync: file => files.has(file), readTextSync: file => files.get(file),
+    renameSync: (from, to) => { assert.ok(files.has(from)); files.set(to, files.get(from)); files.delete(from) },
+    unlink: async file => files.delete(file),
+  }
+  const { DeviceSyncStorage, openSyncArchive } = compile('DeviceSyncStorage', {
+    '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID },
+      taskpool: { execute: async (worker, ...args) => structuredClone(worker(...args)) } },
+    '../model/AppFileTextPersistence': { writeAppTextFile: (file, body) => files.set(file, body) },
+    './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
+  })
+  const storage = new DeviceSyncStorage(directory)
+  await storage.prepare()
+  // Legacy JSON omits optional fields that copySyncConnection supplies as undefined.
+  assert.deepEqual(JSON.parse(JSON.stringify(await openSyncArchive(storage.load().archives[0]))), archives[0])
+  storage.update(state => { state.counter++ })
+  const checkpoint = files.get(file)
+  assert.deepEqual(JSON.parse(checkpoint).archives, archives)
+  await storage.updateInBackground(state => {
+    state.archives = state.archives.slice(1)
+    return true
+  }, () => {})
+  assert.equal(files.get(file), checkpoint)
+  const reopened = new DeviceSyncStorage(directory)
+  await reopened.prepare()
+  const receipt = await reopened.prepareReceipt(async state => {
+    state.active = await openSyncArchive(state.archives[0])
+    state.archives = []
+  }, () => {})
+  receipt.publish()
+  await receipt.dispose()
+  assert.deepEqual(new DeviceSyncStorage(directory).load().active, archives[1])
+
+  const large = archive('large')
+  large.groups[0].baseline[0].value = '旧连接记录'.repeat(60000)
+  reopened.update(state => { state.archives = [structuredClone(large)] })
+  await reopened.updateInBackground(state => {
+    state.archives = state.archives.concat(archive('three'))
+    return true
+  }, () => {})
+  assert.deepEqual(JSON.parse(files.get(file)).archives, [large, archive('three')])
+  const compacted = new DeviceSyncStorage(directory)
+  await compacted.prepare()
+  assert.deepEqual((await openSyncArchive(compacted.load().archives[0])).groups, large.groups)
+})
+
 test('a staged sync state cannot overwrite a newer local write or publish after cancellation', async () => {
   const path = '/test/device-sync-state.v1.json'
   const files = new Map()
@@ -726,7 +783,8 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     '../sourceRuntime/SourceIndexService': {}, '../sourceRuntime/SourceIndexMetadata': {},
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncSignals': signals, './DeviceSyncWire': wire,
     './DeviceSyncShelfApply': shelfApply, './DeviceSyncReadingSnapshot': readingSnapshot, './DeviceSyncPlanner': planner,
-    './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:' },
+    './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:',
+      syncArchiveGroups: async archive => archive?.groups ?? [] },
   })
   let owner
   const replica = fixture.replica(id, [], store => { owner = new KomaDeviceSyncOwners(context, store); return owner })
