@@ -32,7 +32,7 @@ import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
 import { LibraryStore } from '../model/LibraryStore'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
-import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from '../model/LibrarySearchQuery'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
@@ -80,6 +80,7 @@ function s(name: string): string {
 
 @ComponentV2
 export struct SearchPage {
+  @Param privateShelfAccess?: () => boolean = undefined
   @Param migrationSources: string[] | undefined = undefined
   @Event onMigrationShelfResults: (query: string) => CrossSearchSection | undefined = (_query: string) => undefined
   @Param automaticallyOpenWebChallenge: boolean = true
@@ -165,16 +166,21 @@ export struct SearchPage {
 
   @Monitor('sections', 'migrationSources', 'chrome.resultsOnly', 'libraryRevision')
   private updateResultRows(): void {
-    this.resultRows.update(this.publicSearchSections(), this.chrome.resultsOnly)
+    this.resultRows.update(this.visibleSearchSections(), this.chrome.resultsOnly)
     this.resultRowCount = this.resultRows.totalCount()
   }
 
-  private publicSearchSections(): CrossSearchSection[] {
+  private visibleSearchSections(): CrossSearchSection[] {
+    const privateShelf = this.privateShelfAccess !== undefined
+    if (privateShelf && !this.privateShelfAccess?.()) return []
     const privateIds = privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
-    if (privateIds.size === 0) return this.sections
+    if (!privateShelf && privateIds.size === 0) return this.sections
     return this.sections.map((section: CrossSearchSection): CrossSearchSection => {
-      const items = section.items.filter((item: CrossSearchResultItem): boolean => item.localComicId === undefined ||
-        showLibraryComic(this.libraryStore.getComic(item.localComicId), privateIds))
+      const items = section.items.filter((item: CrossSearchResultItem): boolean => {
+        if (item.localComicId === undefined) return !privateShelf
+        const comic = this.libraryStore.getComicSummary(item.localComicId)
+        return privateShelf ? isPrivateLibraryComic(comic, privateIds) : showLibraryComic(comic, privateIds)
+      })
       if (items.length === section.items.length) return section
       return { id: section.id, title: section.title, sourceKind: section.sourceKind,
         loading: section.loading, state: section.state, resultCount: items.length, diagnosticCode: section.diagnosticCode,
@@ -192,8 +198,13 @@ export struct SearchPage {
     this.librarySource = copyLibrarySearchSource(this.initialLibrarySource)
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     this.service = new CrossSearchService(context, this.libraryStore)
-    this.historyStore = new SearchHistoryStore(context)
-    if (this.migrationSources !== undefined) {
+    this.historyStore = this.privateShelfAccess === undefined ? new SearchHistoryStore(context) : undefined
+    if (this.privateShelfAccess !== undefined) {
+      this.sourceFilter = 'local'
+      this.sourceFilterLoaded = true
+      this.matchModeLoaded = true
+      this.historyLoadState = SearchHistoryLoadState.READY
+    } else if (this.migrationSources !== undefined) {
       this.sourceFilter = 'source'
       this.sourceFilterLoaded = true
       this.historyLoadState = SearchHistoryLoadState.READY
@@ -337,7 +348,7 @@ export struct SearchPage {
   }
 
   private ownsRoute(routeEpoch: number): boolean {
-    return this.routeActive && routeEpoch === this.routeEpoch
+    return this.routeActive && routeEpoch === this.routeEpoch && (this.privateShelfAccess?.() ?? true)
   }
 
   private scheduleSearch(value: string): void {
@@ -446,7 +457,7 @@ export struct SearchPage {
     const pinnedIds = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds.slice() : []
     this.prepareSearchResults(query, pinnedIds)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
-    if (recordQuery && this.migrationSources === undefined) this.recordHistory(query)
+    if (recordQuery && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
       const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
@@ -464,7 +475,7 @@ export struct SearchPage {
         console.info(`[Search] step=ui_section_resolved serial=${serial} source=${section.id} state=${section.state}`)
       }, (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial &&
         webChallengeEpoch === this.webChallengeEpoch && this.chrome.visible,
-        sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds)
+        sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds, this.privateShelfAccess)
       if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
         console.info(`[Search] step=ui_search_stale serial=${serial}`)
         return
@@ -496,7 +507,7 @@ export struct SearchPage {
 
   @Monitor('syncView.searchHistoryRevision')
   private refreshSyncedHistory(): void {
-    if (this.routeActive && this.migrationSources === undefined) this.loadHistory(true)
+    if (this.routeActive && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.loadHistory(true)
   }
 
   private loadHistory(quiet: boolean = false): void {
@@ -929,7 +940,7 @@ export struct SearchPage {
 
   private totalResultCount(): number {
     let count = 0
-    this.publicSearchSections().forEach((section: CrossSearchSection) => {
+    this.visibleSearchSections().forEach((section: CrossSearchSection) => {
       count += section.items.length
     })
     return count
@@ -968,7 +979,7 @@ export struct SearchPage {
   }
 
   private libraryQueryActive(value: string = this.queryText): boolean {
-    return this.migrationSources === undefined &&
+    return this.privateShelfAccess !== undefined || this.migrationSources === undefined &&
       (this.librarySource !== undefined || parseLibrarySearchQuery(value).libraryOnly)
   }
 
@@ -991,13 +1002,15 @@ export struct SearchPage {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
-      Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') :
-        s(this.effectiveSourceFilter() === 'pinned' && this.sections.length === 0
-          ? 'search_empty_pinned_message' : 'search_empty_results_message'))
-        .fontSize(ThemeConstants.FONT_SIZE_META)
-        .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
-        .fontColor(ThemeConstants.TEXT_SECONDARY)
-        .textAlign(TextAlign.Center)
+      if (this.privateShelfAccess === undefined || this.hasMeaningfulSearchQuery()) {
+        Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') :
+          s(this.effectiveSourceFilter() === 'pinned' && this.sections.length === 0
+            ? 'search_empty_pinned_message' : 'search_empty_results_message'))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .textAlign(TextAlign.Center)
+      }
       // A strict mode can empty a section the source did return hits for, so
       // name the reason instead of implying the query has no results at all.
       if (this.hasMeaningfulSearchQuery() && this.matchMode !== DEFAULT_SEARCH_MATCH_MODE) {
@@ -1366,7 +1379,14 @@ export struct SearchPage {
         floatingTabTailPadding: this.migrationSources === undefined ? ThemeConstants.FLOATING_TAB_BAR_CLEARANCE : 0,
         reserveTitleBar: true,
       }) {
-          if (this.migrationSources === undefined && (this.librarySource !== undefined || this.sourceFilter !== 'all')) {
+          if (this.privateShelfAccess !== undefined) {
+            ListItem() {
+              Text(s('search_filter_label') + ': ' + s('library_private_shelf'))
+                .fontSize(ThemeConstants.FONT_SIZE_META)
+                .fontColor(ThemeConstants.TEXT_SECONDARY)
+            }
+            .padding(SEARCH_SIDE_PADDING)
+          } else if (this.migrationSources === undefined && (this.librarySource !== undefined || this.sourceFilter !== 'all')) {
             ListItem() {
               this.ActiveFilterBadge()
             }
@@ -1392,7 +1412,8 @@ export struct SearchPage {
           }
           if (!this.loading && !this.hasMeaningfulSearchQuery() && this.feedbackText.length === 0) {
             ListItem() {
-              this.HistoryPanel()
+              if (this.privateShelfAccess === undefined) this.HistoryPanel()
+              else this.EmptyResults()
             }
             .padding(SEARCH_SIDE_PADDING)
           }

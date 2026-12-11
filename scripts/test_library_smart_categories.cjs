@@ -148,7 +148,8 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  const updates = new Map([['a', 20], ['b', 10], ['c', 30]])
  let frame = 0
  const Shelf = shelfSubject(['setSortBy', 'refreshDisplayedSnapshotFromStore', 'applyCategorySort', 'effectiveSortForCategory',
-  'prepareShelfReadingFacts', 'projectShelfWorks', 'publishShelfProjection', 'invalidateModernNeighbors',
+  'prepareShelfReadingFacts', 'projectShelfWorks', 'canDisplayPrivateCategory', 'visiblePrivacyCategoryId',
+  'publishShelfProjection', 'invalidateModernNeighbors',
   'orderedShelfComics', 'shelfComicsForOptions', 'orderedShelfCategories', 'orderedCategoryComics', 'currentListOptions',
   'syncDisplayedSnapshotFromProps', 'syncDisplayedSnapshot', 'applyWorkReadingChange', 'usesLiveShelfFiltersOrSort'], {
   librarySortDirection, effectiveLibraryDefaultSort, normalizeCategoryIds: models.normalizeCategoryIds,
@@ -438,6 +439,29 @@ test('a privacy session spends its grace in the background and expires immediate
  assert.equal(await pending, LibraryPrivacyAuthResult.CANCELED)
  assert.equal(privacy.visibleCategoryId, '')
  assert.equal(windowProtection.at(-1), false)
+
+ let verifications = 0
+ privacy.verify = async () => {
+  verifications += 1
+  return LibraryPrivacyAuthResult.SUCCESS
+ }
+ assert.equal(await privacy.openCategory({}, 'first', () => true, true), LibraryPrivacyAuthResult.SUCCESS)
+ assert.equal(privacy.independentShelfVisible, true)
+ assert.equal(privacy.selectIndependentShelfCategory('second'), true)
+ assert.equal(privacy.visibleCategoryId, 'second')
+ assert.equal(verifications, 1)
+ screenLock()
+ assert.equal(privacy.independentShelfVisible, false)
+ assert.equal(privacy.selectIndependentShelfCategory('first'), false)
+ assert.equal(privacy.categoryId, 'second')
+ assert.equal(await privacy.openCategory({}, 'second', () => true, true), LibraryPrivacyAuthResult.SUCCESS)
+ assert.equal(verifications, 2)
+ privacy.leaveCategory()
+ assert.equal(privacy.independentShelfOpen, false)
+ assert.equal(privacy.selectIndependentShelfCategory('first'), false)
+ assert.equal(await privacy.openCategory({}, 'first', () => true), LibraryPrivacyAuthResult.SUCCESS)
+ assert.equal(privacy.selectIndependentShelfCategory('second'), false)
+
  delete ports['@kit.BasicServicesKit']
  delete ports['@kit.ArkUI']
 })

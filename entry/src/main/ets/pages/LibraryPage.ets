@@ -10,7 +10,7 @@ import {
 } from '../components/LibraryUnreadBadge'
 import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
 import { LIBRARY_CHIP_ROW_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
-  LibraryModernResumeCarousel } from '../components/LibraryModernHeader'
+  LibraryModernResumeCarousel, PRIVATE_SHELF_MODERN_MORE_BUTTON, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
 import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'
 import { MangaStatusBadge } from '../components/MangaStatusBadge'
@@ -18,7 +18,7 @@ import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
 import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
-import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { ColorMetrics, curves, FrameCallback, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
@@ -477,6 +477,7 @@ export struct LibraryPage {
   @Param modernContinueReadingCards: ContinueReadingCardViewModel[] = []
   @Param modernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
+  @Param privateShelf: boolean = false
 
   private get active(): boolean {
     return this.rootNavigation.libraryTabActive
@@ -512,6 +513,7 @@ export struct LibraryPage {
   @Local private gridSpacing: LibraryGridSpacing = 'standard'
   @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
+  @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
   @Local private showLibraryChapterCount: boolean = false
   @Local private showContinueReadingCard: boolean = true
   @Local private layoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
@@ -581,6 +583,7 @@ export struct LibraryPage {
   @Event onOpenDownloadsRequested: () => void = () => {}
   @Event onOpenUpdatesRequested: () => void = () => {}
   @Event onOpenCategoriesRequested: () => void = () => {}
+  @Event onOpenPrivateShelfRequested: () => void = () => {}
   @Event onTitleBarChange: (presentation: LibraryTitleBarPresentation) => void =
     (_presentation: LibraryTitleBarPresentation) => {}
   @Event onRemoveComicRequested: (comicId: ComicId) => Promise<boolean> = async (_comicId: ComicId) => false
@@ -617,6 +620,11 @@ export struct LibraryPage {
         () => { void this.confirmSelectedComicsDownload(true) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
       this.titleMenuItem(s('library_download_all'), $r('sys.symbol.arrow_down_to_line'),
         () => { void this.confirmSelectedComicsDownload(false) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
+    ] : this.privateShelf ? [
+      this.titleMenuItem(s('tab_search'), $r('sys.symbol.magnifyingglass'),
+        () => { this.onSearchRequested() }, true, 'private-shelf-search'),
+      this.titleMenuItem(s('common_more_actions'), komaTitleMoreIcon(),
+        () => { this.openTitleMenu('more') }, true, PRIVATE_SHELF_MORE_BUTTON),
     ] : [
       this.titleMenuItem(s('tab_search'), $r('sys.symbol.magnifyingglass'),
         () => { this.onSearchRequested() }, true, 'library-title-search'),
@@ -645,12 +653,14 @@ export struct LibraryPage {
   private closeTitleMenu(): void { this.titleMenu.close() }
 
   private openTitleMenu(key: string): void {
-    this.titleMenu.open(this.getUIContext(), `library-title-${key}`,
+    const privateAnchor = this.layoutMode === 'modern' ? PRIVATE_SHELF_MODERN_MORE_BUTTON : PRIVATE_SHELF_MORE_BUTTON
+    this.titleMenu.open(this.getUIContext(), this.privateShelf ? privateAnchor : `library-title-${key}`,
       () => this.titleMenuGroups(key), () => { this.showToast(s('common_unavailable')) })
   }
 
   @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',
-    'showLibraryUncategorized', 'languageState.effectiveLocale', 'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
+    'showLibraryUncategorized', 'independentPrivateShelf', 'languageState.effectiveLocale',
+    'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
   private syncModernHeader(): void {
     this.modernHeader.continueReadingEnabled = this.showContinueReadingCard
     this.modernHeader.enabled = this.layoutMode === 'modern'
@@ -659,15 +669,20 @@ export struct LibraryPage {
       this.modernHeader.chooseCategory = (id: string): void => { this.chooseModernCategory(id) }
       this.modernHeader.moveFeed = (delta: number): void => { this.moveModernFeed(delta) }
     }
-    const categories: LibraryModernCategory[] = [{ id: 'all', name: s('common_all'), locked: false }]
-    if (this.showLibraryUncategorized) {
-      categories.push({ id: LIBRARY_UNCATEGORIZED_ID, name: s('library_category_uncategorized'), locked: false })
+    const categories: LibraryModernCategory[] = []
+    if (!this.privateShelf) {
+      categories.push({ id: 'all', name: s('common_all'), locked: false })
+      if (this.showLibraryUncategorized) {
+        categories.push({ id: LIBRARY_UNCATEGORIZED_ID, name: s('library_category_uncategorized'), locked: false })
+      }
     }
-    for (const category of this.libraryStore.listCustomCategories()) {
-      categories.push({ id: category.id, name: category.name, locked: category.isPrivate === true })
+    for (const category of this.shelfCategories) {
+      categories.push({ id: category.id, name: category.name, locked: !this.privateShelf && category.isPrivate === true })
     }
-    for (const category of this.libraryStore.listSmartCategories()) {
-      categories.push({ id: category.id, name: category.name, locked: false })
+    if (!this.privateShelf) {
+      for (const category of this.libraryStore.listSmartCategories()) {
+        categories.push({ id: category.id, name: category.name, locked: false })
+      }
     }
     if (categories.length !== this.modernHeader.categories.length ||
       categories.some((category: LibraryModernCategory, index: number): boolean => {
@@ -682,7 +697,7 @@ export struct LibraryPage {
       this.modernHeaderReady = true
       this.modernListGap = listGap
       this.modernHeader.setHeader(hasCards, this.modernOuterOffset,
-        this.layoutSafeArea.topAvoidHeight, listGap)
+        this.shelfStatusInset(), listGap)
       this.updateModernPaneSeparation()
     }
   }
@@ -744,12 +759,12 @@ export struct LibraryPage {
 
   private onModernScroll(state: ScrollState): void {
     const body = this.activeModernPane?.offset ?? 0
-    this.modernHeader.scroll(this.modernOuterOffset, body, state === ScrollState.Scroll, this.layoutSafeArea.topAvoidHeight)
+    this.modernHeader.scroll(this.modernOuterOffset, body, state === ScrollState.Scroll, this.shelfStatusInset())
     this.onRootScroll(this.modernOuterOffset + body, state)
   }
 
   private onModernOuterScrollStop(): void {
-    this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+    this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset())
     if (this.modernDocking) {
       this.modernDocking = false
       this.warmModernNeighbors()
@@ -884,7 +899,7 @@ export struct LibraryPage {
     const projectionReady = pane.projection !== undefined && pane.epoch === this.modernPaneEpoch
     if (projectionReady && (this.viewMode === 'list' || pane.cardLimit < 0 ||
       pane.cardLimit >= this.modernGridWarmLimit(pane))) return Promise.resolve()
-    if (this.privateCategoryIds.has(pane.id) && this.privacy.visibleCategoryId !== pane.id) return Promise.resolve()
+    if (this.paneLocked(pane)) return Promise.resolve()
     pane.waiting = true
     const epoch = this.modernPaneEpoch
     const store = this.libraryStore
@@ -892,7 +907,7 @@ export struct LibraryPage {
     const isFresh = (): boolean => this.layoutMode === 'modern' && this.active && this.rootNavigation.visible &&
       epoch === this.modernPaneEpoch && store === this.libraryStore && session === this.readerSessionStore &&
       this.modernPanes.includes(pane) &&
-      (!this.privateCategoryIds.has(pane.id) || this.privacy.visibleCategoryId === pane.id)
+      !this.paneLocked(pane)
     const prepare = projectionReady ? this.prepareModernGridFrame(pane, isFresh) : this.readModernPane(pane, isFresh)
     const operation = prepare.then((): void => {
       if (isFresh()) pane.epoch = epoch
@@ -1084,7 +1099,7 @@ export struct LibraryPage {
     const isCurrent = (): boolean => request === this.categoryRequest && this.layoutMode === 'modern' &&
       this.active && this.rootNavigation.visible && this.modernPanes[this.modernPagerIndex] === pane
     const isPrivate = this.privateCategoryIds.has(pane.id)
-    if (isPrivate && this.privacy.visibleCategoryId !== pane.id) {
+    if (isPrivate && !this.privateShelf && this.privacy.visibleCategoryId !== pane.id) {
       this.movingToPrivatePane = true
       const result = await this.privacy.openCategory(this.getUIContext().getHostContext() as common.UIAbilityContext,
         pane.id, isCurrent)
@@ -1110,6 +1125,7 @@ export struct LibraryPage {
       this.modernHeader.selectCategory(this.filterCategory)
       return
     }
+    if (this.privateShelf && (!isPrivate || !this.privacy.selectIndependentShelfCategory(pane.id))) return
     const previous = this.activeModernPane
     this.markFilterPreferencesMutation()
     this.filterCategory = pane.id
@@ -1119,7 +1135,7 @@ export struct LibraryPage {
     this.applyCategorySort(this.libraryStore.getCategoryDisplayStrategy(pane.id))
     this.setShelfFactsDeferred(projection.deferredFacts)
     this.publishShelfProjection(projection)
-    if (previous !== undefined && previous !== pane && this.privateCategoryIds.has(previous.id)) {
+    if (!this.privateShelf && previous !== undefined && previous !== pane && this.privateCategoryIds.has(previous.id)) {
       previous.projection = undefined
     }
     if (!isPrivate) {
@@ -1314,9 +1330,25 @@ export struct LibraryPage {
     return next
   }
 
+  @Computed
+  private get shelfCategories(): CustomLibraryCategory[] {
+    void this.libraryRevision
+    const categories = this.libraryStore.listCustomCategories()
+    if (this.privateShelf) return categories.filter((category: CustomLibraryCategory): boolean => category.isPrivate === true)
+    if (this.independentPrivateShelf) {
+      return categories.filter((category: CustomLibraryCategory): boolean => category.isPrivate !== true)
+    }
+    return categories
+  }
+
+  private get visiblePrivacyCategoryId(): string {
+    if (!this.privateShelf && this.privacy.independentShelfOpen) return ''
+    return this.privacy.visibleCategoryId
+  }
+
   @Monitor('privacy.unlocked', 'privacy.categoryId')
   private refreshPrivacyProjection(): void {
-    if (!this.privateCategoryIds.has(this.filterCategory)) return
+    if (this.privateShelf || !this.privateCategoryIds.has(this.filterCategory)) return
     if (!this.privacy.unlocked) {
       this.categoryEditorShown = false
       this.exitSelectionMode()
@@ -1326,7 +1358,7 @@ export struct LibraryPage {
 
   @Monitor('privacy.presenting')
   private refreshResumedPrivacyProjection(): void {
-    if (this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
+    if (!this.privateShelf && this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
   }
 
   private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false, factsPrepared: boolean = false,
@@ -1391,8 +1423,8 @@ export struct LibraryPage {
   private projectShelfWorks(scope: LibraryCategoryFilter, ordered: Comic[], positions: Map<ComicId, ReadingProgress>,
     deferredFacts: boolean, group?: LibrarySmartCategory): LibraryShelfProjection {
     const privateIds = this.privateCategoryIds
-    const visibleScope = this.privacy.visibleCategoryId === scope ? scope : ''
-    const visibleComics = privateIds.size === 0 ? ordered :
+    const visibleScope = this.canDisplayPrivateCategory(scope) ? scope : ''
+    const visibleComics = this.privateShelf && visibleScope.length === 0 ? [] : privateIds.size === 0 ? ordered :
       ordered.filter((comic: Comic): boolean => showLibraryComic(comic, privateIds, visibleScope))
     const categoryComics = this.filterSmartCategoryComics(visibleComics, group)
     const sourceKinds = this.sourceKindsForFilter()
@@ -1632,6 +1664,7 @@ export struct LibraryPage {
   }
 
   private validCategoryFilter(): LibraryCategoryFilter {
+    if (this.privateShelf) return this.filterCategory
     if (this.selectedSmartCategory() !== undefined) return 'all'
     if (this.filterCategory === 'all') return 'all'
     if (this.filterCategory === LIBRARY_UNCATEGORIZED_ID && this.showLibraryUncategorized) return LIBRARY_UNCATEGORIZED_ID
@@ -1732,6 +1765,8 @@ export struct LibraryPage {
   }
 
   private saveFilterPreferences(changes: LibraryFilterPreferenceChanges): void {
+    // The two pages share appearance. Temporary filters and selection belong to their page.
+    if (this.privateShelf && changes.viewMode === undefined && changes.layoutMode === undefined) return
     const revision = this.filterPreferencesMutationRevision
     const restoreEpoch = this.filterPreferencesRestoreEpoch
     try {
@@ -1823,7 +1858,10 @@ export struct LibraryPage {
     if (category === LIBRARY_UNCATEGORIZED_ID && !this.showLibraryUncategorized) return
     const request = ++this.categoryRequest
     const isPrivate = this.privateCategoryIds.has(category)
-    if (isPrivate) {
+    if (this.privateShelf) {
+      if (!isPrivate || !this.privacy.selectIndependentShelfCategory(category)) return
+    } else if (isPrivate) {
+      if (this.independentPrivateShelf) return
       const result = await this.privacy.openCategory(this.getUIContext().getHostContext() as common.UIAbilityContext, category,
         (): boolean => request === this.categoryRequest && this.active && this.rootNavigation.visible &&
           this.privateCategoryIds.has(category))
@@ -2018,14 +2056,16 @@ export struct LibraryPage {
     return s('library_read_state_all')
   }
 
-  private categoryLabel(): string {
+  private categoryLabel(categoryId: string = this.filterCategory): string {
     // Category names can change while this shelf stays mounted.
     void this.displayedRevision
-    if (this.filterCategory === LIBRARY_UNCATEGORIZED_ID) return s('library_category_uncategorized')
-    const smart = this.selectedSmartCategory()
+    if (categoryId === LIBRARY_UNCATEGORIZED_ID) return s('library_category_uncategorized')
+    if (categoryId === 'all') return s('common_all')
+    const smart = this.libraryStore.listSmartCategories().find((category: LibrarySmartCategory): boolean =>
+      category.id === categoryId)
     if (smart !== undefined) return smart.name
     const customCategory = this.libraryStore.listCustomCategories().find((category: CustomLibraryCategory): boolean => {
-      return category.id === this.filterCategory
+      return category.id === categoryId
     })
     if (customCategory !== undefined) {
       return customCategory.name
@@ -2463,7 +2503,7 @@ export struct LibraryPage {
   private canSelectComic(comicId: ComicId): boolean {
     const comic = this.libraryStore.getComicSummary(comicId)
     return this.displayedRevision >= 0 && comic !== undefined &&
-      showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
+      showLibraryComic(comic, this.privateCategoryIds, this.visiblePrivacyCategoryId)
   }
 
   private removeMissingSelectedComics(): void {
@@ -2608,7 +2648,7 @@ export struct LibraryPage {
   private detailTransitionSurfaceId(): string {
     // The modern shelf rail and native blur are siblings of the scrolling feed.
     // Capture and animate their shared surface so the return never reveals a body-only image.
-    return this.layoutMode === 'modern' ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
+    return this.layoutMode === 'modern' && !this.privateShelf ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
   }
 
   private openComicDetailFromLibrary(comicId: ComicId): void {
@@ -3065,21 +3105,23 @@ export struct LibraryPage {
   private CategoryMenu() {
     Menu() {
       MenuItemGroup() {
-        this.CategoryMenuItem('all', s('common_all'))
-        if (this.showLibraryUncategorized) this.CategoryMenuItem(LIBRARY_UNCATEGORIZED_ID, s('library_category_uncategorized'))
-        ForEach(this.libraryStore.listCustomCategories(), (category: CustomLibraryCategory) => {
-          this.CategoryMenuItem(category.id, category.name, category.isPrivate === true)
+        if (!this.privateShelf) {
+          this.CategoryMenuItem('all', s('common_all'))
+          if (this.showLibraryUncategorized) this.CategoryMenuItem(LIBRARY_UNCATEGORIZED_ID, s('library_category_uncategorized'))
+        }
+        ForEach(this.shelfCategories, (category: CustomLibraryCategory) => {
+          this.CategoryMenuItem(category.id, category.name, !this.privateShelf && category.isPrivate === true)
         }, (category: CustomLibraryCategory) => category.id + ':' + category.name + ':' +
           (category.isPrivate === true ? 'private' : 'public'))
       }
-      if (this.libraryStore.listSmartCategories().length > 0) {
+      if (!this.privateShelf && this.libraryStore.listSmartCategories().length > 0) {
         MenuItemGroup() {
           ForEach(this.libraryStore.listSmartCategories(), (category: LibrarySmartCategory) => {
             this.CategoryMenuItem(category.id, category.name)
           }, (category: LibrarySmartCategory) => category.id)
         }
       }
-      MenuItemGroup() {
+      if (!this.privateShelf) MenuItemGroup() {
         MenuItem({ content: s('settings_row_library_categories_title'), startIcon: $r('sys.symbol.folder') })
           .onClick((): void => { this.onOpenCategoriesRequested() })
       }
@@ -3103,7 +3145,8 @@ export struct LibraryPage {
       { label: s('common_select'), isEnabled: this.hasVisibleLibraryContent,
         action: () => { this.beginSelectionMode() } },
     ]
-    const groups: KomaMenuGroup[] = [
+    const groups: KomaMenuGroup[] = []
+    if (!this.privateShelf) groups.push(
       { id: 'appearance', items: [
         { label: s('library_layout_title'), children: this.titleMenuItems('shelf-layout'), action: () => {} },
         { label: s('settings_row_library_view_mode_title'), children: this.titleMenuItems('layout'), action: () => {} },
@@ -3112,8 +3155,13 @@ export struct LibraryPage {
         { label: s('route_import_title'), action: () => { this.onImportRequested() } },
         { label: s('route_downloads_title'), action: () => { this.onOpenDownloadsRequested() } },
       ] },
-      { id: 'management', items: selectionItems },
-    ]
+    )
+    groups.push({ id: 'management', items: selectionItems })
+    if (!this.privateShelf && this.independentPrivateShelf && this.privateCategoryIds.size > 0) {
+      groups.unshift({ id: 'privacy', items: [
+        { label: s('library_private_shelf'), icon: $r('sys.symbol.lock'), action: () => { this.onOpenPrivateShelfRequested() } },
+      ] })
+    }
     if (this.layoutMode === 'modern') {
       groups.unshift({ id: 'sort-and-filter', items: [
         { label: s('library_layout_sort'), childGroups: librarySortGroups(this.sortBy, this.sortDirection,
@@ -3123,7 +3171,7 @@ export struct LibraryPage {
           }, this.followsDefaultSort), action: () => {} },
         { label: this.filtersButtonLabel(), action: () => { this.filtersShown = true } },
       ] })
-      selectionItems.push({ label: s('settings_row_library_categories_title'),
+      if (!this.privateShelf) selectionItems.push({ label: s('settings_row_library_categories_title'),
         action: () => { this.onOpenCategoriesRequested() } })
     }
     return groups
@@ -3152,6 +3200,18 @@ export struct LibraryPage {
 
   @Builder
   private CategorySelector() {
+    if (this.privateShelf && this.shelfCategories.length < 2) {
+      this.CategorySelectorLabel()
+    } else {
+      Row() { this.CategorySelectorLabel() }
+        .accessibilityText(this.categoryLabel())
+        .accessibilityDescription(s('library_category_switch'))
+        .bindMenu(this.CategoryMenu(), komaMenuOptions({ placement: Placement.BottomLeft }))
+    }
+  }
+
+  @Builder
+  private CategorySelectorLabel() {
     Row({ space: ThemeConstants.SPACE_XS }) {
       Text(this.categoryLabel())
         .fontSize(ThemeConstants.FONT_SIZE_TITLE)
@@ -3160,20 +3220,20 @@ export struct LibraryPage {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .constraintSize({ maxWidth: 'calc(100% - 20vp)' })
-      if (this.privateCategoryIds.has(this.filterCategory)) {
+      if (!this.privateShelf && this.privateCategoryIds.has(this.filterCategory)) {
         SymbolGlyph($r('sys.symbol.lock'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .fontColor([ThemeConstants.TEXT_TERTIARY])
       }
-      SymbolGlyph($r('sys.symbol.arrowtriangle_down_fill'))
-        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-        .fontColor([ThemeConstants.TEXT_TERTIARY])
+      if (!this.privateShelf || this.shelfCategories.length > 1) {
+        SymbolGlyph($r('sys.symbol.arrowtriangle_down_fill'))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor([ThemeConstants.TEXT_TERTIARY])
+      }
     }
     .height(ThemeConstants.BUTTON_HEIGHT)
     .padding({ right: ThemeConstants.SPACE_SM })
     .accessibilityText(this.categoryLabel())
-    .accessibilityDescription(s('library_category_switch'))
-    .bindMenu(this.CategoryMenu(), komaMenuOptions({ placement: Placement.BottomLeft }))
   }
 
   @Builder
@@ -3289,16 +3349,6 @@ export struct LibraryPage {
   }
 
   @Builder
-  private EmptyLibrary() {
-    KomaEmptyState({
-      icon: $r('sys.symbol.book'),
-      title: s('library_empty_title'),
-      message: s('library_empty_message'),
-      showAction: false,
-    })
-  }
-
-  @Builder
   private LibraryProjectionLoading() {
     Row() {
       LoadingProgress()
@@ -3323,14 +3373,52 @@ export struct LibraryPage {
     })
   }
 
+  @Computed
+  private get simpleCategoryEmpty(): boolean {
+    return !this.isProjectionPending() && !this.lockedCategoryWorks() && !this.hasCategoryContents
+  }
+
+  private shelfViewportHeight(): number {
+    return Math.max(0, this.containerHeight - this.layoutSafeArea.bottomAvoidHeight -
+      Math.max(0, this.layoutSafeArea.keyboardHeight) - (this.privateShelf ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
+  }
+
+  private modernEmptyHeight(): number {
+    // Center within the content below the current category rail.
+    return Math.max(0, this.shelfViewportHeight() - this.shelfStatusInset() - LIBRARY_CHIP_ROW_HEIGHT -
+      this.modernBodyGap() - this.modernHeader.railDrop)
+  }
+
   @Builder
-  private EmptyCategory() {
+  private CenteredEmptyCategory(categoryId: string) {
     KomaEmptyState({
-      title: AppStrings.format('library_category_empty_shelf', this.categoryLabel()),
-      showAction: false,
+      centered: true,
+      icon: $r('sys.symbol.book'),
+      title: categoryId === 'all' ? s('library_empty_title') :
+        AppStrings.format('library_category_empty_shelf', this.categoryLabel(categoryId)),
+      message: categoryId === 'all' && !this.hasLibraryContent ? s('library_empty_message') : '',
     })
   }
 
+  @Builder
+  private SimpleEmptyContent() {
+    Column({ space: this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG }) {
+      if (this.canShowContinueReading()) this.LibraryContinueReadingCard(this.viewMode === 'list')
+      if (this.hasLibraryContent) {
+        this.LibraryViewControls()
+      } else {
+        this.CategorySelector()
+      }
+      Column() {
+        this.CenteredEmptyCategory(this.filterCategory)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    }
+    .width('100%')
+    .height(Math.max(0, this.shelfViewportHeight() - this.shelfTitleInset()))
+  }
 
   @Builder
   private ComicSelectionCheckbox(params: LibraryCheckboxBuilderParams) {
@@ -3442,8 +3530,9 @@ export struct LibraryPage {
   }
 
   private visibleContinueReadingCard(): ContinueReadingCardViewModel {
-    const scope = this.privacy.visibleCategoryId
+    const scope = this.visiblePrivacyCategoryId
     const scoped = this.scopedContinueReadingCard
+    if (this.privateShelf) return scoped ?? this.continueReadingCard
     if (scope.length > 0 && scope === this.filterCategory && scoped !== undefined &&
       showLibraryComic(this.libraryStore.getComicSummary(scoped.comicId), this.privateCategoryIds, scope)) return scoped
     return this.continueReadingCard
@@ -3452,7 +3541,10 @@ export struct LibraryPage {
   private canShowContinueReading(): boolean {
     if (!this.showContinueReadingCard) return false
     const comic = this.libraryStore.getComicSummary(this.visibleContinueReadingCard().comicId)
-    const scope = this.privacy.visibleCategoryId
+    if (this.privateShelf) {
+      return this.privacy.independentShelfVisible && isPrivateLibraryComic(comic, this.privateCategoryIds)
+    }
+    const scope = this.visiblePrivacyCategoryId
     return comic !== undefined && showLibraryComic(comic, this.privateCategoryIds, scope === this.filterCategory ? scope : '')
   }
 
@@ -3473,10 +3565,18 @@ export struct LibraryPage {
     .padding({ top: 80, bottom: ThemeConstants.SPACE_XXL })
   }
 
+  private shelfStatusInset(): number {
+    return this.layoutSafeArea.topAvoidHeight
+  }
+
+  private shelfTitleInset(): number {
+    return this.shelfStatusInset() + ThemeConstants.TITLE_BAR_HEIGHT
+  }
+
   @Builder
   private LibraryGridHeader() {
     Column({ space: ThemeConstants.SPACE_LG }) {
-      Blank().height(this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT).width('100%')
+      Blank().height(this.shelfTitleInset()).width('100%')
       if (this.canShowContinueReading()) this.LibraryContinueReadingCard()
       this.LibraryViewControls()
     }
@@ -3494,16 +3594,25 @@ export struct LibraryPage {
         startInset: this.modernCarouselStartInset(),
         endInset: this.modernCarouselEndInset(),
         resume: (comicId: string): void => {
-          if (!this.selectionMode && showLibraryComic(this.libraryStore.getComicSummary(comicId),
-            this.privateCategoryIds, this.privacy.visibleCategoryId)) this.onContinueReading(comicId)
+          if (this.selectionMode) return
+          const comic = this.libraryStore.getComicSummary(comicId)
+          const visible = this.privateShelf
+            ? this.privacy.independentShelfVisible && isPrivateLibraryComic(comic, this.privateCategoryIds)
+            : showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
+          if (visible) this.onContinueReading(comicId)
         },
       })
         .zIndex(1)
     }
   }
 
+  private canDisplayPrivateCategory(id: string): boolean {
+    return this.privateShelf ? this.privacy.independentShelfVisible && this.privateCategoryIds.has(id) :
+      this.visiblePrivacyCategoryId === id
+  }
+
   private paneLocked(pane: LibraryCategoryPane): boolean {
-    return this.privateCategoryIds.has(pane.id) && this.privacy.visibleCategoryId !== pane.id
+    return this.privateCategoryIds.has(pane.id) && !this.canDisplayPrivateCategory(pane.id)
   }
 
   private modernCoverHeight(): number {
@@ -3521,9 +3630,16 @@ export struct LibraryPage {
     } else if (pane.projection === undefined || pane === this.activeModernPane && this.isProjectionPending()) {
       this.LibraryProjectionLoading()
     } else if (pane.projection.comics.length === 0) {
-      if (!this.hasLibraryContent && pane.id === 'all') this.EmptyLibrary()
-      else if (pane.id !== 'all' && pane.projection.members.length === 0) this.EmptyCategory()
-      else this.EmptyFilteredLibrary()
+      if (pane.projection.members.length === 0) {
+        Column() {
+          this.CenteredEmptyCategory(pane.id)
+        }
+        .width('100%')
+        .height(this.modernEmptyHeight())
+        .justifyContent(FlexAlign.Center)
+      } else {
+        this.EmptyFilteredLibrary()
+      }
     }
   }
 
@@ -3549,7 +3665,8 @@ export struct LibraryPage {
     if (pane === undefined) return this.canSelectComic(comic.id)
     // A page change updates the selected projection, not each card's
     // permissions. Off-screen rows follow the actual privacy scope directly.
-    return showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
+    return showLibraryComic(comic, this.privateCategoryIds, this.privateShelf && this.canDisplayPrivateCategory(pane.id) ?
+      pane.id : this.visiblePrivacyCategoryId)
   }
 
   private attachModernPaneList(pane: LibraryCategoryPane, listMode: boolean): void {
@@ -3699,7 +3816,7 @@ export struct LibraryPage {
     .onScrollStop(() => {
       if (pane === undefined) this.coverGridScrolling = false
       else if (pane === this.activeModernPane && !pane.restoring) {
-        this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+        this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset())
       }
     })
     .onDidScroll((_offset: number, state: ScrollState) => {
@@ -3963,14 +4080,19 @@ export struct LibraryPage {
 
   private applyFilterPreferences(preferencesValue: LibraryFilterPreferences): boolean {
     // A restored preference never grants access to a private category.
-    const category = this.privacy.categoryId.length > 0 ? this.privacy.categoryId :
+    this.independentPrivateShelf = preferencesValue.independentPrivateShelf
+    if (!this.privateShelf && this.independentPrivateShelf && !this.privacy.independentShelfOpen &&
+      this.privacy.categoryId.length > 0) this.privacy.leaveCategory()
+    const authenticatedCategory = !this.independentPrivateShelf && !this.privacy.independentShelfOpen ?
+      this.privacy.categoryId : ''
+    const category = this.privateShelf ? this.privacy.categoryId : authenticatedCategory.length > 0 ? authenticatedCategory :
       this.privateCategoryIds.has(preferencesValue.category) ? 'all' : preferencesValue.category
     const projectionChanged = this.defaultSort.sortBy !== preferencesValue.sortBy ||
       this.defaultSort.sortDirection !== preferencesValue.sortDirection ||
       this.defaultSort.sortConfigured !== preferencesValue.sortConfigured ||
-      this.filterSource !== preferencesValue.source || this.filterReadState !== preferencesValue.readState ||
-      this.filterCategory !== category || this.filterAvailability !== preferencesValue.availability ||
-      this.filterMetadataStatus !== preferencesValue.metadataStatus
+      this.filterCategory !== category || (!this.privateShelf &&
+        (this.filterSource !== preferencesValue.source || this.filterReadState !== preferencesValue.readState ||
+          this.filterAvailability !== preferencesValue.availability || this.filterMetadataStatus !== preferencesValue.metadataStatus))
     this.defaultSort = preferencesValue
     if (this.layoutMode !== preferencesValue.layoutMode) {
       this.layoutMode = preferencesValue.layoutMode
@@ -3983,11 +4105,13 @@ export struct LibraryPage {
     this.showLibraryChapterCount = preferencesValue.showChapterCount
     this.showLibraryUncategorized = preferencesValue.showUncategorized
     this.showContinueReadingCard = preferencesValue.showContinueReadingCard
-    this.filterSource = preferencesValue.source
-    this.filterReadState = preferencesValue.readState
     this.filterCategory = category
-    this.filterAvailability = preferencesValue.availability
-    this.filterMetadataStatus = preferencesValue.metadataStatus
+    if (!this.privateShelf) {
+      this.filterSource = preferencesValue.source
+      this.filterReadState = preferencesValue.readState
+      this.filterAvailability = preferencesValue.availability
+      this.filterMetadataStatus = preferencesValue.metadataStatus
+    }
     console.info(
       `[Library] step=filter_restored sortBy=${this.sortBy} viewMode=${this.viewMode} listDensity=${this.listDensity} showBadges=${this.showLibraryBadges} source=${this.filterSource} readState=${this.filterReadState} category=${this.filterCategory} availability=${this.filterAvailability} metadataStatus=${this.filterMetadataStatus}`
     )
@@ -4069,12 +4193,15 @@ export struct LibraryPage {
         onDidScroll: (offset: number, state: ScrollState): void => { this.onLibraryScroll(offset, state) },
                 scrollEnabled: this.scrollEnabled,
         alwaysEnableEdgeSpring: this.pullRefreshController.nativeSpringEnabled,
-        listSpace: this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG,
+        listSpace: this.simpleCategoryEmpty ? 0 :
+          (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG),
         horizontalPadding: this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset(),
-        bottomPadding: ThemeConstants.SPACE_XL,
-        floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
+        bottomPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.SPACE_XL,
+        floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
       }) {
-        if (!this.lockedCategoryWorks() && this.isProjectionPending()) {
+        if (this.simpleCategoryEmpty) {
+          ListItem() { this.SimpleEmptyContent() }
+        } else if (!this.lockedCategoryWorks() && this.isProjectionPending()) {
           ListItem() {
             this.LibraryProjectionLoading()
           }
@@ -4099,10 +4226,6 @@ export struct LibraryPage {
               this.LibraryListRows(undefined)
             }
             .width('100%')
-          } else if (!this.hasCategoryContents && this.filterCategory !== 'all') {
-            ListItem() {
-              this.EmptyCategory()
-            }
           } else {
             ListItem() {
               this.EmptyFilteredLibrary()
@@ -4117,10 +4240,8 @@ export struct LibraryPage {
           ListItem() {
             if (this.lockedCategoryWorks()) {
               this.LibraryUnlockWorks()
-            } else if (this.filterCategory === 'all') {
-              this.EmptyLibrary()
             } else {
-              this.EmptyCategory()
+              this.EmptyFilteredLibrary()
             }
           }
         }
@@ -4141,7 +4262,7 @@ export struct LibraryPage {
       onDidScroll: (offset: number, state: ScrollState): void => { this.paneScrolled(pane, offset, state) },
       onScrollStop: (): void => {
         if (pane === this.activeModernPane && !pane.restoring) {
-          this.modernHeader.settle(this.getUIContext(), this.layoutSafeArea.topAvoidHeight)
+          this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset())
         }
       },
       scrollEnabled: this.scrollEnabled,
@@ -4254,7 +4375,7 @@ export struct LibraryPage {
   private ModernSharedFeed() {
     Scroll(this.modernOuterScroller) {
       Column() {
-        Blank().width('100%').height(this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
+        Blank().width('100%').height(this.shelfTitleInset() +
           (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : 0))
         this.ModernCarousel()
         Blank().width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + this.modernBodyGap())
@@ -4288,8 +4409,7 @@ export struct LibraryPage {
   private modernPaneHeadroom(): number {
     // Both presentations scroll through their leading space behind the title
     // bar. Move the viewport up by the same amount to preserve the first row.
-    return this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT +
-      this.modernBodyGap()
+    return this.shelfTitleInset() + this.modernBodyGap()
   }
 
   private refreshCurrentCategory(): Promise<void> {
@@ -4310,7 +4430,7 @@ export struct LibraryPage {
       PullRefresh({
         scroller: this.layoutMode === 'modern' ? this.modernOuterScroller : this.libraryScroller,
         controller: this.pullRefreshController,
-        indicatorTop: this.layoutSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT / 2,
+        indicatorTop: this.shelfStatusInset() + ThemeConstants.TITLE_BAR_HEIGHT / 2,
         onRefresh: async (): Promise<void> => { await this.refreshCurrentCategory() },
         onScrollEnableChange: (enabled: boolean): void => { this.scrollEnabled = enabled },
         onTopPullOffsetChange: (offset: number): void => {

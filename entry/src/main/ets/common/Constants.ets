@@ -36,6 +36,7 @@ export class RouteName {
   static readonly LIBRARY_UPDATES: string = 'LibraryUpdatesPage'
   static readonly SETTINGS_PANE: string = 'SettingsPanePage'
   static readonly LIBRARY_CATEGORIES: string = 'LibraryCategoryManagementPage'
+  static readonly PRIVATE_SHELF: string = 'PrivateShelfPage'
   static readonly DOWNLOADS: string = 'DownloadsPage'
   static readonly BACKUP_MANAGEMENT: string = 'BackupManagementPage'
   static readonly DEVICE_SYNC: string = 'DeviceSyncOverviewPage'

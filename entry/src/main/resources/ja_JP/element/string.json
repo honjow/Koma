@@ -2108,6 +2108,22 @@
       "value": "本棚のグリッドで作品タイトルの下に総話数を表示します"
     },
     {
+      "name": "settings_row_library_independent_private_shelf",
+      "value": "プライベート本棚を分ける"
+    },
+    {
+      "name": "settings_row_library_independent_private_shelf_detail",
+      "value": "本棚の「その他」からプライベート本棚を開く"
+    },
+    {
+      "name": "settings_library_independent_private_shelf_save_failed",
+      "value": "プライベート本棚の設定を保存できませんでした"
+    },
+    {
+      "name": "library_private_shelf",
+      "value": "プライベート本棚"
+    },
+    {
       "name": "settings_row_library_uncategorized_title",
       "value": "未分類を表示"
     },

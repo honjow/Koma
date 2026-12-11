@@ -9,7 +9,7 @@ import {
   SearchMatchMode,
 } from './SearchMatchMode'
 import { LocalLibrarySearchDocument, LocalLibrarySearchMatch, searchLocalLibraryTask } from './LocalLibrarySearchTask'
-import { privateLibraryCategoryIds, showLibraryComic } from './LibraryPrivacyVisibility'
+import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from './LibraryPrivacyVisibility'
 import { LibrarySearchSource, parseLibrarySearchQuery, libraryQueryNeedsReadState } from './LibrarySearchQuery'
 import { comicSmartSourceKey } from './LibrarySmartCategory'
 import { SourceWebChallengeGate, SourceWebChallengeReceipt } from '../sourceRuntime/SourceWebChallengeGate'
@@ -164,6 +164,7 @@ export class CrossSearchService {
     onSourcePlan?: (sourceIds: string[]) => void,
     matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE,
     pinnedIds: string[] = [],
+    privateShelfAccess?: () => boolean,
   ): Promise<CrossSearchSection[]> {
     this.cancelPendingSearch()
     const normalizedQuery = query.trim()
@@ -176,9 +177,11 @@ export class CrossSearchService {
     const trace = DiagnosticLogger.begin('search', 'query', 'length=' + normalizedQuery.length + ' filter=' + sourceFilter)
     // Library predicates never become literal queries sent to online providers.
     // Migration's provider-only search keeps its existing query contract.
-    if (sourceIds === undefined && (librarySource !== undefined || parseLibrarySearchQuery(normalizedQuery).libraryOnly)) {
+    if (privateShelfAccess !== undefined ||
+      (sourceIds === undefined && (librarySource !== undefined || parseLibrarySearchQuery(normalizedQuery).libraryOnly))) {
       try {
-        const outcome = await this.searchLocal(normalizedQuery, librarySource, matchMode)
+        const outcome = await this.searchLocal(normalizedQuery, librarySource, matchMode, privateShelfAccess)
+        if (privateShelfAccess !== undefined && !privateShelfAccess()) return []
         onSectionResolved?.(outcome.section)
         trace.finish('completed', 'scope=library')
         return [outcome.section]
@@ -412,12 +415,26 @@ export class CrossSearchService {
 
   /** @throws 本地搜索任务失败时交由搜索结果的错误分支报告。 */
   private async searchLocal(query: string, source: LibrarySearchSource | undefined,
-    matchMode: SearchMatchMode): Promise<SourceSearchOutcome> {
+    matchMode: SearchMatchMode, privateShelfAccess?: () => boolean): Promise<SourceSearchOutcome> {
     const libraryStore = this.libraryStore
     const startedAt = Date.now()
     const privateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
-    const comics = libraryStore.listComicSummaries(false).filter((comic: Comic): boolean =>
-      !libraryStore.isLocalFolderWorkMissing(comic.id) && showLibraryComic(comic, privateIds))
+    const label = AppStrings.get(privateShelfAccess === undefined ? 'tab_library' : 'library_private_shelf')
+    if (privateShelfAccess !== undefined && !privateShelfAccess()) {
+      return { section: this.section('local', label, 'local', []) }
+    }
+    // Read only the actual privacy memberships and deduplicate shared works.
+    const privateWorks = new Map<string, Comic>()
+    if (privateShelfAccess !== undefined) {
+      for (const id of privateIds) {
+        for (const comic of libraryStore.listShelfSummaries(id)) privateWorks.set(comic.id, comic)
+      }
+    }
+    const candidates = privateShelfAccess === undefined ? libraryStore.listComicSummaries(false) :
+      Array.from(privateWorks.values())
+    const comics = candidates.filter((comic: Comic): boolean =>
+      !libraryStore.isLocalFolderWorkMissing(comic.id) &&
+      (privateShelfAccess === undefined ? showLibraryComic(comic, privateIds) : isPrivateLibraryComic(comic, privateIds)))
     const plan = parseLibrarySearchQuery(query)
     const needsReadState = libraryQueryNeedsReadState(plan.root)
     const documents: LocalLibrarySearchDocument[] = comics.map((comic: Comic): LocalLibrarySearchDocument => ({
@@ -433,20 +450,25 @@ export class CrossSearchService {
     DiagnosticLogger.info('search', 'local_prepared', `durationMs=${Date.now() - startedAt} comics=${documents.length}`)
     const matches = await taskpool.execute(searchLocalLibraryTask, documents, query,
       AppStrings.get('search_local_subtitle'), source, matchMode) as LocalLibrarySearchMatch[]
+    if (privateShelfAccess !== undefined && !privateShelfAccess()) {
+      return { section: this.section('local', label, 'local', []) }
+    }
     const byId = new Map<string, Comic>()
     comics.forEach((comic: Comic): void => { byId.set(comic.id, comic) })
     const currentPrivateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
-    const visible = matches.filter((match: LocalLibrarySearchMatch): boolean =>
-      !libraryStore.isLocalFolderWorkMissing(match.comicId) &&
-      showLibraryComic(libraryStore.getComicSummary(match.comicId), currentPrivateIds))
+    const visible = matches.filter((match: LocalLibrarySearchMatch): boolean => {
+      const comic = libraryStore.getComicSummary(match.comicId)
+      return !libraryStore.isLocalFolderWorkMissing(match.comicId) &&
+        (privateShelfAccess === undefined ? showLibraryComic(comic, currentPrivateIds) : isPrivateLibraryComic(comic, currentPrivateIds))
+    })
     const items = this.sortSearchResultItems(plan.rankingText, visible.map((match: LocalLibrarySearchMatch): CrossSearchResultItem => {
       const comic = byId.get(match.comicId)!
       return { id: `local:${comic.id}`, title: comic.title, subtitle: match.subtitle,
-        sourceKind: 'local', sourceLabel: AppStrings.get('tab_library'),
+        sourceKind: 'local', sourceLabel: label,
         coverUri: comic.coverUri, localComicId: comic.id }
     }))
     DiagnosticLogger.info('search', 'local_done', `[Search] step=local_done count=${items.length}`)
-    return { section: this.section('local', AppStrings.get('tab_library'), 'local', items) }
+    return { section: this.section('local', label, 'local', items) }
   }
 
   private async searchKomga(query: string, run: PagedSearchRun, onConfigured?: (section: CrossSearchSection) => void): Promise<SourceSearchOutcome> {

@@ -98,7 +98,7 @@ import {
 } from '@kit.UIDesignKit'
 import { AdvancedDialogV2Button, ColorMetrics, ComponentContent, CustomContentDialogV2, FrameCallback, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
-import { LibraryModernHeader, LibraryModernHeaderState } from '../components/LibraryModernHeader'
+import { LibraryModernHeader, LibraryModernHeaderState, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
 import { BrowsePage, PrivateBrowseSourceKey } from './BrowsePage'
 import { HistoryPage } from './HistoryPage'
 import { ReadingStatisticsPage } from './ReadingStatisticsPage'
@@ -228,7 +228,7 @@ import {
 import { LocalLibraryFolderRescanActionResult } from '../model/LocalLibraryRefreshService'
 import { LibraryStore } from '../model/LibraryStore'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
-import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
@@ -380,9 +380,20 @@ class IndexFrameCallback extends FrameCallback {
   onIdle(_timeLeft: number): void {}
 }
 
+@ObservedV2
+class PrivateShelfChrome {
+  readonly scroller: ListScroller = new ListScroller()
+  readonly navigation: RootNavigationState = new RootNavigationState()
+  readonly header: LibraryModernHeaderState = new LibraryModernHeaderState()
+  @Trace titleBar: LibraryTitleBarPresentation = {
+    selectionMode: false, batchDownloadBusy: false, selectedCount: 0, menuItems: [], cancelSelection: () => {},
+  }
+}
+
 @Entry
 @ComponentV2
 struct Index {
+  private privateShelfOpenedComicId: ComicId = ''
   private libraryUpdatesRefreshController: PullRefreshController = new PullRefreshController()
   private libraryUpdateBadgeRevision: number = 0
   @Local private enhancementModelsRevision: number = 0
@@ -994,7 +1005,8 @@ struct Index {
       // resume card while the existing card still belongs to the shelf.
       if (removedIds.includes(this.continueReadingCard.comicId) ||
         removedIds.includes(this.scopedContinueReadingCard?.comicId ?? '') ||
-        this.modernContinueReadingCards.some((card: ContinueReadingCardViewModel): boolean => removedIds.includes(card.comicId))) {
+        this.modernContinueReadingCards.some((card: ContinueReadingCardViewModel): boolean => removedIds.includes(card.comicId)) ||
+        this.privateShelfContinueReadingCards.some((card: ContinueReadingCardViewModel): boolean => removedIds.includes(card.comicId))) {
         this.continueReadingShelfRevision += 1
       }
     } else {
@@ -1012,7 +1024,7 @@ struct Index {
 
   @Computed
   private get scopedContinueReadingCard(): ContinueReadingCardViewModel | undefined {
-    const scope = this.libraryPrivacy.visibleCategoryId
+    const scope = this.libraryPrivacy.independentShelfOpen ? '' : this.libraryPrivacy.visibleCategoryId
     return scope.length > 0 ? this.latestVisibleContinueReadingCard(scope) : undefined
   }
 
@@ -1023,24 +1035,33 @@ struct Index {
   @Computed
   private get modernContinueReadingCards(): ContinueReadingCardViewModel[] {
     if (!this.libraryModernHeader.enabled || !this.libraryModernHeader.continueReadingEnabled) return []
-    return this.recentVisibleContinueReadingCards(this.libraryPrivacy.visibleCategoryId, 3)
+    const scope = this.libraryPrivacy.independentShelfOpen ? '' : this.libraryPrivacy.visibleCategoryId
+    return this.recentVisibleContinueReadingCards(scope, 3)
   }
 
-  private recentVisibleContinueReadingCards(scope: string, limit: number): ContinueReadingCardViewModel[] {
-    // A private work can contribute only while its current category is unlocked.
+  @Computed
+  private get privateShelfContinueReadingCards(): ContinueReadingCardViewModel[] {
+    if (!this.libraryPrivacy.independentShelfVisible) return []
+    return this.recentVisibleContinueReadingCards('', 3, true)
+  }
+
+  private recentVisibleContinueReadingCards(scope: string, limit: number, privateShelf: boolean = false): ContinueReadingCardViewModel[] {
+    // The protected shelf shares one resume list across its private categories.
     void this.continueReadingShelfRevision
     void this.readerProgressRevision
     void this.languageState.effectiveLocale
     const candidates: Comic[] = []
     const positions = new Map<ComicId, ReadingProgress>()
-    const traceId = scope.length === 0 ? 0 : 1
+    const traceId = scope.length === 0 && !privateShelf ? 0 : 1
     hiTraceMeter.startTrace('KomaShelfFindResume', traceId)
     let latest: ReadingProgress[]
     try {
       latest = this.readerSessionStore.latestMatchingProgress((progress: ReadingProgress): boolean => {
         const comic = this.libraryStore.getComicSummary(progress.comicId)
-        if (comic === undefined || this.libraryStore.isLocalFolderWorkMissing(comic.id) ||
-          !showLibraryComic(comic, this.privateCategoryIds, scope)) return false
+        if (comic === undefined || this.libraryStore.isLocalFolderWorkMissing(comic.id)) return false
+        const visible = privateShelf ? isPrivateLibraryComic(comic, this.privateCategoryIds) :
+          showLibraryComic(comic, this.privateCategoryIds, scope)
+        if (!visible) return false
         const saved = this.libraryStore.shelfProgress(comic, progress)
         if (saved === undefined) return false
         positions.set(comic.id, saved)
@@ -1073,11 +1094,17 @@ struct Index {
   @Monitor('shelfCategoryRevision')
   private reconcileLibraryPrivacy(): void {
     const scope = this.libraryPrivacy.categoryId
-    if (scope.length > 0 && !this.privateCategoryIds.has(scope)) this.libraryPrivacy.leaveCategory()
+    if (scope.length > 0 && !this.privateCategoryIds.has(scope)) {
+      if (this.libraryPrivacy.independentShelfOpen) this.libraryPrivacy.lock()
+      else this.libraryPrivacy.leaveCategory()
+    }
   }
 
   private canOpenLibraryComic(comicId: ComicId): boolean {
-    return showLibraryComic(this.libraryStore.getComicSummary(comicId), this.privateCategoryIds, this.libraryPrivacy.visibleCategoryId)
+    const comic = this.libraryStore.getComicSummary(comicId)
+    if (comicId === this.privateShelfOpenedComicId && this.libraryPrivacy.independentShelfVisible &&
+      isPrivateLibraryComic(comic, this.privateCategoryIds)) return true
+    return showLibraryComic(comic, this.privateCategoryIds, this.libraryPrivacy.visibleCategoryId)
   }
 
   private readerChapterIdForComic(comic: Comic): string | undefined {
@@ -1089,7 +1116,9 @@ struct Index {
       (id: string): boolean => this.readerSessionStore.isChapterRead(comic.id, id), chapterReadingSortFor(comic.id))?.id
   }
 
-  private openLibraryContinueReading(comicId: ComicId): void {
+  private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false): void {
+    if (privateShelf && (!this.privateShelfIsTopRoute() || !this.allowPrivateShelfWork(comicId))) return
+    if (!this.canOpenLibraryComic(comicId)) return
     const comic = this.libraryStore.getComic(comicId)
     if (comic === undefined) {
       this.showToast(AppStrings.get('common_unavailable'))
@@ -4914,34 +4943,43 @@ struct Index {
   @Builder
   private SearchDestination(param: SearchRouteParam) {
     HdsNavDestination() {
-      SearchPage({
-        chrome: RouterHelper.ensureSearchRouteChrome(param),
-        initialLibrarySource: param.librarySource,
-        initialSourceFilter: param.sourceFilter,
-        initialMatchMode: param.initialMatchMode,
-        automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
-        onOpenLibraryResult: (comicId: string) => { this.openLibraryMangaDetail(comicId) },
-        libraryStore: this.libraryStore,
-        libraryPageUpdates: this.libraryPageUpdates,
-        libraryRevision: this.libraryRevision,
-        libraryPersistenceService: this.ensureLibraryPersistenceService(),
-        onLibraryChanged: () => {
-          this.refreshLibrarySnapshot()
-        },
-        onOpenKomgaResult: (routeParam: KomgaSeriesRouteParam) => {
-          this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE, param: routeParam })
-        },
-        onOpenKavitaResult: (routeParam: KavitaBrowseRouteParam) => {
-          this.appPathStack.pushPath({ name: RouteName.KAVITA_BROWSE, param: routeParam })
-        },
-        onOpenOpdsResult: (routeParam: OpdsBrowseRouteParam) => {
-          this.appPathStack.pushPath({ name: RouteName.OPDS_BROWSE, param: routeParam })
-        },
-      })
+      if (param.privateShelf === true && !this.privateShelfSearchAllowed()) {
+        this.PrivateRouteLock(param)
+      } else {
+        SearchPage({
+          privateShelfAccess: param.privateShelf === true ? (): boolean => this.privateShelfSearchAllowed() : undefined,
+          chrome: RouterHelper.ensureSearchRouteChrome(param),
+          initialLibrarySource: param.librarySource,
+          initialSourceFilter: param.sourceFilter,
+          initialMatchMode: param.initialMatchMode,
+          automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
+          onOpenLibraryResult: (comicId: string) => {
+            if (param.privateShelf === true && (!this.isTopSearchRoute(param) || !this.allowPrivateShelfWork(comicId))) return
+            this.openLibraryMangaDetail(comicId)
+          },
+          libraryStore: this.libraryStore,
+          libraryPageUpdates: this.libraryPageUpdates,
+          libraryRevision: this.libraryRevision,
+          libraryPersistenceService: this.ensureLibraryPersistenceService(),
+          onLibraryChanged: () => {
+            this.refreshLibrarySnapshot()
+          },
+          onOpenKomgaResult: (routeParam: KomgaSeriesRouteParam) => {
+            this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE, param: routeParam })
+          },
+          onOpenKavitaResult: (routeParam: KavitaBrowseRouteParam) => {
+            this.appPathStack.pushPath({ name: RouteName.KAVITA_BROWSE, param: routeParam })
+          },
+          onOpenOpdsResult: (routeParam: OpdsBrowseRouteParam) => {
+            this.appPathStack.pushPath({ name: RouteName.OPDS_BROWSE, param: routeParam })
+          },
+        })
+      }
     }
     .onShown(() => { RouterHelper.ensureSearchRouteChrome(param).visible = true })
     .onHidden(() => { RouterHelper.ensureSearchRouteChrome(param).visible = false })
     .titleBar(this.searchTitleBarOpts(param))
+    .hideTitleBar(param.privateShelf === true && !this.privateShelfSearchAllowed())
     .onDisAppear(() => {
       this.disposeSearchFieldContent(RouterHelper.ensureSearchRouteChrome(param))
     })
@@ -5311,6 +5349,8 @@ struct Index {
         return true
       })
       .onShown((): void => { this.markLibraryUpdatesSeen() })
+    } else if (name === RouteName.PRIVATE_SHELF) {
+      this.PrivateShelfDestination(param as PrivateShelfChrome)
     } else if (name === RouteName.LIBRARY_CATEGORIES) {
       HdsNavDestination() {
         LibraryCategoryManagementPage({
@@ -5851,7 +5891,10 @@ struct Index {
     // Consume the foreground request once, even if the user came back to a
     // different tab or dismisses the system authentication.
     this.handledForegroundReauthRevision = revision
-    if (this.libraryPrivacy.categoryId.length > 0 && this.isShelfForeground()) {
+    if (this.libraryPrivacy.independentShelfOpen && this.privateShelfIsTopRoute()) {
+      void this.authenticatePrivateShelf(false)
+    } else if (!this.libraryPrivacy.independentShelfOpen &&
+      this.libraryPrivacy.categoryId.length > 0 && this.isShelfForeground()) {
       void this.unlockPrivateCategory((): boolean => this.isShelfForeground())
     }
   }
@@ -5864,13 +5907,13 @@ struct Index {
     const category = this.libraryPrivacy.categoryId
     const result = await this.libraryPrivacy.openCategory(this.getUIContext().getHostContext() as common.UIAbilityContext,
       category, (): boolean => isCurrent() && this.libraryPrivacy.categoryId === category &&
-        this.privateCategoryIds.has(category))
+        this.privateCategoryIds.has(category), this.libraryPrivacy.independentShelfOpen)
     const message = libraryPrivacyAuthMessage(result)
     if (result !== LibraryPrivacyAuthResult.SUCCESS && message.length > 0) this.showToast(message)
   }
 
   @Builder
-  private PrivateRouteLock() {
+  private PrivateRouteLock(search?: SearchRouteParam) {
     Column() {
       Row() {
         KomaIconButton({
@@ -5889,6 +5932,10 @@ struct Index {
         LibraryPrivacyUnlockButton({
           isEnabled: this.libraryPrivacy.presenting && !this.libraryPrivacy.authenticating,
           action: (): void => {
+            if (search !== undefined) {
+              void this.unlockPrivateCategory((): boolean => this.isTopSearchRoute(search))
+              return
+            }
             const workId = this.readerSessionConfig.comicId
             if (this.privateContinuationSession(workId)) {
               const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -6095,6 +6142,202 @@ struct Index {
     }
   }
 
+  private privateShelfIsTopRoute(): boolean {
+    const names = this.appPathStack.getAllPathName()
+    return names[names.length - 1] === RouteName.PRIVATE_SHELF
+  }
+
+  private privateShelfSearchAllowed(): boolean {
+    return this.libraryPrivacy.independentShelfVisible &&
+      this.appPathStack.getAllPathName().includes(RouteName.PRIVATE_SHELF)
+  }
+
+  private isTopSearchRoute(param: SearchRouteParam): boolean {
+    const top = this.appPathStack.size() - 1
+    return top >= 0 && this.appPathStack.getParamByIndex(top) === param
+  }
+
+  private allowPrivateShelfWork(comicId: ComicId): boolean {
+    if (!this.privateShelfSearchAllowed() ||
+      !isPrivateLibraryComic(this.libraryStore.getComicSummary(comicId), this.privateCategoryIds)) return false
+    // Search and resume may open a work from another private category.
+    // Limit the grant to that work and keep the selected category and scroll position.
+    this.privateShelfOpenedComicId = comicId
+    return true
+  }
+
+  private openShelfSearch(privateShelf: boolean): void {
+    if (privateShelf && (!this.privateShelfIsTopRoute() || !this.privateShelfSearchAllowed())) return
+    RouterHelper.openSearch({ privateShelf })
+  }
+
+  private async authenticatePrivateShelf(entering: boolean): Promise<void> {
+    const current = this.libraryPrivacy.categoryId
+    const category = !entering && this.privateCategoryIds.has(current) ? current :
+      this.libraryStore.listCustomCategories().find((item): boolean => item.isPrivate === true)?.id ?? ''
+    const isCurrent = (): boolean => entering ? this.isShelfForeground() && this.appPathStack.size() === 0 :
+      this.privateShelfIsTopRoute() && this.libraryPrivacy.independentShelfOpen
+    if (category.length === 0 || !isCurrent()) return
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const result = await this.libraryPrivacy.openCategory(context, category,
+      (): boolean => isCurrent() && this.privateCategoryIds.has(category), true)
+    if (!isCurrent()) return
+    if (result === LibraryPrivacyAuthResult.SUCCESS && entering) {
+      this.appPathStack.pushPath({ name: RouteName.PRIVATE_SHELF, param: new PrivateShelfChrome() })
+    } else if (result !== LibraryPrivacyAuthResult.SUCCESS) {
+      const message = libraryPrivacyAuthMessage(result)
+      if (message.length > 0) this.showToast(message)
+    }
+  }
+
+  private privateShelfTitleBarOptions(chrome: PrivateShelfChrome): Record<string, Object> {
+    const selecting = this.libraryPrivacy.independentShelfVisible && chrome.titleBar.selectionMode
+    const title = selecting ? AppStrings.format('chapter_list_selected_count', chrome.titleBar.selectedCount) :
+      AppStrings.get('library_private_shelf')
+    const options = this.navDestTitleBarOpts(title)
+    // Like the ordinary shelf, keep heading clearance inside the scrolling
+    // content so covers can pass under the native title's gradient blur.
+    const content = options['content'] as Record<string, Object>
+    // HDS retains the previous native controls when their options are omitted.
+    const titleOwnsActions = this.libraryPrivacy.independentShelfVisible && (!chrome.header.enabled || selecting)
+    content['menu'] = { 'value': titleOwnsActions ? chrome.titleBar.menuItems : [],
+      'maxCount': selecting ? 3 : 2 } as Record<string, Object>
+    content['backIcon'] = selecting ? {
+      'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'),
+      'action': (): void => { chrome.titleBar.cancelSelection() },
+    } as Record<string, Object> : {} as Record<string, Object>
+    return options
+  }
+
+  @Builder
+  private PrivateShelfDestination(chrome: PrivateShelfChrome) {
+    HdsNavDestination() {
+      if (this.libraryPrivacy.independentShelfVisible) {
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.ShelfContent(chrome)
+          if (chrome.header.enabled) {
+            LibraryModernHeader({
+              state: chrome.header,
+              shelfScroller: chrome.header.shelfScroller ?? chrome.scroller,
+              title: AppStrings.get('library_private_shelf'),
+              topInset: this.layoutSafeArea.topAvoidHeight,
+              selecting: chrome.titleBar.selectionMode,
+              showBackButton: true,
+              onClose: (): void => { this.appPathStack.pop() },
+              onSearch: (): void => { this.openShelfSearch(true) },
+              onMore: (): void => {
+                chrome.titleBar.menuItems.find((item) => item.content?.componentId === PRIVATE_SHELF_MORE_BUTTON)?.content?.action?.()
+              },
+            })
+          }
+        }
+        .width('100%').height('100%')
+      } else {
+        Column() {
+          LibraryPrivacyUnlockButton({
+            isEnabled: this.libraryPrivacy.presenting && !this.libraryPrivacy.authenticating,
+            action: (): void => { void this.authenticatePrivateShelf(false) },
+          })
+        }
+        .width('100%').height('100%')
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(ThemeConstants.BG_SUB)
+      }
+    }
+    .backgroundColor(ThemeConstants.BG_SUB)
+    .titleBar(this.privateShelfTitleBarOptions(chrome))
+    .hideTitleBar(this.libraryPrivacy.independentShelfVisible && chrome.header.enabled && !chrome.titleBar.selectionMode)
+    .bindToScrollable(chrome.header.enabled && !chrome.titleBar.selectionMode ?
+      [] : [chrome.header.shelfScroller ?? chrome.scroller])
+    .onShown((): void => { chrome.navigation.visible = true })
+    .onHidden((): void => { chrome.navigation.visible = false })
+    .onWillDisappear((): void => {
+      this.privateShelfOpenedComicId = ''
+      this.libraryPrivacy.leaveCategory()
+    })
+    .onBackPressed((): boolean => {
+      if (!this.libraryPrivacy.independentShelfVisible || !chrome.titleBar.selectionMode) return false
+      chrome.titleBar.cancelSelection()
+      return true
+    })
+  }
+
+  @Builder
+  private ShelfContent(privateChrome?: PrivateShelfChrome) {
+    LibraryPage({
+      libraryScroller: privateChrome?.scroller ?? this.libraryScroller,
+      onRootScroll: (offset: number, state: ScrollState): void => {
+        if (privateChrome === undefined) this.onRootTabScroll(TabIndex.LIBRARY, offset, state)
+      },
+      rootNavigation: privateChrome?.navigation ?? this.rootNavigation,
+      privateShelf: privateChrome !== undefined,
+      libraryStore: this.libraryStore,
+      libraryPageUpdates: this.libraryPageUpdates,
+      libraryRevision: this.libraryRevision,
+      shelfRemovalRevision: this.shelfRemovalRevision,
+      readerSessionStore: this.readerSessionStore,
+      readerProgressRevision: this.readerProgressRevision,
+      readingPresentationChange: this.readingPresentationChange,
+      continueReadingCard: privateChrome === undefined ? this.continueReadingCard : createLibraryContinueReadingCard([]),
+      scopedContinueReadingCard: privateChrome === undefined ? this.scopedContinueReadingCard : this.privateShelfContinueReadingCards[0],
+      modernHeader: privateChrome?.header ?? this.libraryModernHeader,
+      modernContinueReadingCards: privateChrome === undefined ? this.modernContinueReadingCards : this.privateShelfContinueReadingCards,
+      presentationByComicId: this.presentationByComicId,
+      sourceRegistry: this.sourceRegistry,
+      libraryPersistenceService: this.ensureLibraryPersistenceService(),
+      onOpenMangaDetail: (comicId: ComicId) => {
+        this.openLibraryMangaDetail(comicId)
+      },
+      onContinueReading: (comicId: ComicId) => {
+        this.openLibraryContinueReading(comicId, privateChrome !== undefined)
+      },
+      onProgressStoreReloadRequested: () => {
+        this.reloadReaderSessionStore('bootstrap_sync')
+      },
+      onReadingStateChanged: (comicIds: string[]): void => { this.refreshReadingPresentation(comicIds) },
+      onRefresh: async (category?: LibraryUpdateCategoryTarget): Promise<void> => {
+        await this.refreshBookshelf(category)
+      },
+      onImportRequested: () => {
+        this.openImport()
+      },
+      onSearchRequested: () => {
+        this.openShelfSearch(privateChrome !== undefined)
+      },
+      onMigrationRequested: (comicIds: string[]): void => {
+        void this.openMangaMigration(comicIds, false)
+      },
+      onOpenUpdatesRequested: (): void => {
+        RouterHelper.pushLibraryUpdates()
+      },
+      onOpenPrivateShelfRequested: (): void => { void this.authenticatePrivateShelf(true) },
+      onOpenCategoriesRequested: (): void => {
+        this.appPathStack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
+      },
+      onOpenDownloadsRequested: () => {
+        this.openSettingsSecondary(RouteName.DOWNLOADS)
+      },
+      onTitleBarChange: (presentation: LibraryTitleBarPresentation) => {
+        if (privateChrome === undefined) this.libraryTitleBar = presentation
+        else privateChrome.titleBar = presentation
+      },
+      onRemoveComicRequested: (comicId: ComicId) => {
+        return this.handleRemoveComicRequested(comicId)
+      },
+      onRemoveComicsRequested: (comicIds: ComicId[]) => {
+        return this.handleRemoveComicsRequested(comicIds)
+      },
+      onEditCategoriesRequested: (comicIds: ComicId[], added: string[], removed: string[]): void => {
+        const changed = editComicCategoriesAndPersistLibraryStore(this.libraryStore,
+          this.ensureLibraryPersistenceService(), comicIds, added, removed)
+        if (changed > 0) {
+          this.refreshLibrarySnapshot()
+          this.resumeAutomaticDownloadQueue()
+        }
+      }
+    })
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
       // Application-scoped bridged WebView: history and shelf reader entries
@@ -6113,73 +6356,7 @@ struct Index {
           HdsTabs({ controller: this.tabController }) {
             TabContent() {
               Stack({ alignContent: Alignment.TopStart }) {
-              LibraryPage({
-                libraryScroller: this.libraryScroller,
-                onRootScroll: (offset: number, state: ScrollState): void => { this.onRootTabScroll(TabIndex.LIBRARY, offset, state) },
-                rootNavigation: this.rootNavigation,
-                libraryStore: this.libraryStore,
-                libraryPageUpdates: this.libraryPageUpdates,
-                libraryRevision: this.libraryRevision,
-                shelfRemovalRevision: this.shelfRemovalRevision,
-                readerSessionStore: this.readerSessionStore,
-                readerProgressRevision: this.readerProgressRevision,
-                readingPresentationChange: this.readingPresentationChange,
-                continueReadingCard: this.continueReadingCard,
-                scopedContinueReadingCard: this.scopedContinueReadingCard,
-                modernHeader: this.libraryModernHeader,
-                modernContinueReadingCards: this.modernContinueReadingCards,
-                presentationByComicId: this.presentationByComicId,
-                sourceRegistry: this.sourceRegistry,
-                libraryPersistenceService: this.ensureLibraryPersistenceService(),
-                onOpenMangaDetail: (comicId: ComicId) => {
-                  this.openLibraryMangaDetail(comicId)
-                },
-                onContinueReading: (comicId: ComicId) => {
-                  this.openLibraryContinueReading(comicId)
-                },
-                onProgressStoreReloadRequested: () => {
-                  this.reloadReaderSessionStore('bootstrap_sync')
-                },
-                onReadingStateChanged: (comicIds: string[]): void => { this.refreshReadingPresentation(comicIds) },
-                onRefresh: async (category?: LibraryUpdateCategoryTarget): Promise<void> => {
-                  await this.refreshBookshelf(category)
-                },
-                onImportRequested: () => {
-                  this.openImport()
-                },
-                onSearchRequested: () => {
-                  RouterHelper.openSearch({})
-                },
-                onMigrationRequested: (comicIds: string[]): void => {
-                  void this.openMangaMigration(comicIds, false)
-                },
-                onOpenUpdatesRequested: (): void => {
-                  RouterHelper.pushLibraryUpdates()
-                },
-                onOpenCategoriesRequested: (): void => {
-                  this.appPathStack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
-                },
-                onOpenDownloadsRequested: () => {
-                  this.openSettingsSecondary(RouteName.DOWNLOADS)
-                },
-                onTitleBarChange: (presentation: LibraryTitleBarPresentation) => {
-                  this.libraryTitleBar = presentation
-                },
-                onRemoveComicRequested: (comicId: ComicId) => {
-                  return this.handleRemoveComicRequested(comicId)
-                },
-                onRemoveComicsRequested: (comicIds: ComicId[]) => {
-                  return this.handleRemoveComicsRequested(comicIds)
-                },
-                onEditCategoriesRequested: (comicIds: ComicId[], added: string[], removed: string[]): void => {
-                  const changed = editComicCategoriesAndPersistLibraryStore(this.libraryStore,
-                    this.ensureLibraryPersistenceService(), comicIds, added, removed)
-                  if (changed > 0) {
-                    this.refreshLibrarySnapshot()
-                    this.resumeAutomaticDownloadQueue()
-                  }
-                }
-              })
+              this.ShelfContent(undefined)
               // Keep the rail inside its TabContent. HDS owns its visibility
               // and stacking during both tab changes and navigation pops.
               if (this.libraryModernHeader.enabled) {
@@ -6802,7 +6979,7 @@ struct Index {
     const content: Record<string, Object> = {}
     content['title'] = title
     content['bottomBuilder'] = bottomBuilder
-    if (!migration) content['menu'] = menu
+    if (!migration && param.privateShelf !== true) content['menu'] = menu
     return this.sourceRouteTitleBarOpts(content)
   }
 

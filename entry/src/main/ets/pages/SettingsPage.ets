@@ -462,6 +462,8 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'library-uncategorized', titleKey: 'settings_row_library_uncategorized_title',
           detailKey: 'settings_row_library_uncategorized_detail',
           leadingIcon: $r('sys.symbol.folder') },
+        { key: 'library-independent-private-shelf', titleKey: 'settings_row_library_independent_private_shelf',
+          detailKey: 'settings_row_library_independent_private_shelf_detail', leadingIcon: $r('sys.symbol.lock') },
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
           detailKey: 'settings_row_library_continue_reading_card_detail',
           leadingIcon: $r('sys.symbol.bookmark') },
@@ -849,6 +851,7 @@ export struct SettingsPage {
   @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
   @Local private showLibraryChapterCount: boolean = false
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
+  @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
   @Local private showLibraryContinueReadingCard: boolean = true
   @Local private trackerAutoSyncEnabled: boolean = DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
@@ -1117,6 +1120,7 @@ export struct SettingsPage {
             'library-badges',
             'library-chapter-count',
             'library-uncategorized',
+            'library-independent-private-shelf',
             'library-continue-reading-card',
           ]),
         },
@@ -2649,7 +2653,7 @@ export struct SettingsPage {
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
       row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
-      row.key === 'library-continue-reading-card' ||
+      row.key === 'library-continue-reading-card' || row.key === 'library-independent-private-shelf' ||
       row.key === 'cache-auto-clean' ||
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
@@ -2682,6 +2686,7 @@ export struct SettingsPage {
     }
     if (row.key === 'library-chapter-count') return this.showLibraryChapterCount
     if (row.key === 'library-uncategorized') return this.showLibraryUncategorized
+    if (row.key === 'library-independent-private-shelf') return this.independentPrivateShelf
     if (row.key === 'library-continue-reading-card') return this.showLibraryContinueReadingCard
     if (row.key === 'cache-auto-clean') {
       return this.imageCacheAutoCleanEnabled
@@ -2782,6 +2787,9 @@ export struct SettingsPage {
     } else if (row.key === 'library-uncategorized') {
       this.showLibraryUncategorized = value
       this.saveLibraryFilterChanges({ showUncategorized: value }, s('settings_library_uncategorized_save_failed'))
+    } else if (row.key === 'library-independent-private-shelf') {
+      this.independentPrivateShelf = value
+      this.saveLibraryFilterChanges({ independentPrivateShelf: value }, s('settings_library_independent_private_shelf_save_failed'))
     } else if (row.key === 'library-continue-reading-card') {
       this.showLibraryContinueReadingCard = value
       this.saveLibraryFilterChanges({ showContinueReadingCard: value }, s('settings_library_continue_reading_card_save_failed'))
@@ -3228,7 +3236,7 @@ export struct SettingsPage {
           row.key === 'show-resume-mini-bar' || row.key === 'source-auto-health' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
-          row.key === 'library-uncategorized' ? this.rowBaseDetail(row) :
+          row.key === 'library-uncategorized' || row.key === 'library-independent-private-shelf' ? this.rowBaseDetail(row) :
           row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',
         showChevron: false,
@@ -3747,6 +3755,7 @@ export struct SettingsPage {
     this.showLibraryBadges = preferences.showBadges
     this.showLibraryChapterCount = preferences.showChapterCount
     this.showLibraryUncategorized = preferences.showUncategorized
+    this.independentPrivateShelf = preferences.independentPrivateShelf
     this.showLibraryContinueReadingCard = preferences.showContinueReadingCard
   }
 

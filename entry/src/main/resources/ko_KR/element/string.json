@@ -2108,6 +2108,22 @@
       "value": "책장 그리드에서 작품 제목 아래에 전체 회차 수를 표시합니다"
     },
     {
+      "name": "settings_row_library_independent_private_shelf",
+      "value": "비공개 책장 분리"
+    },
+    {
+      "name": "settings_row_library_independent_private_shelf_detail",
+      "value": "책장의 더보기 메뉴에서 비공개 책장 열기"
+    },
+    {
+      "name": "settings_library_independent_private_shelf_save_failed",
+      "value": "비공개 책장 설정을 저장하지 못했습니다"
+    },
+    {
+      "name": "library_private_shelf",
+      "value": "비공개 책장"
+    },
+    {
       "name": "settings_row_library_uncategorized_title",
       "value": "미분류 표시"
     },

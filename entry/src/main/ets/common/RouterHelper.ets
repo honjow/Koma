@@ -63,6 +63,7 @@ export interface SourcePackageManagerRouteParam {
 }
 
 export interface SearchRouteParam {
+  privateShelf?: boolean
   query?: string
   sourceFilter?: CrossSearchSourceFilter
   initialMatchMode?: SearchMatchMode

@@ -7,6 +7,7 @@ export struct KomaEmptyState {
   @Param message: string = ''
   @Param actionLabel: string = ''
   @Param showAction: boolean = false
+  @Param centered: boolean = false
   @Event action: () => void = () => {}
 
   build() {
@@ -49,7 +50,8 @@ export struct KomaEmptyState {
     // competes with the actual result list and makes an idle search look like
     // a modal surface. Keep the HDS hierarchy in text and a single optional
     // action instead.
-    .padding({ top: 80, bottom: ThemeConstants.SPACE_XXL, left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG })
+    .padding({ top: this.centered ? 0 : 80, bottom: this.centered ? 0 : ThemeConstants.SPACE_XXL,
+      left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG })
     .backgroundColor(Color.Transparent)
     .alignItems(HorizontalAlign.Center)
   }

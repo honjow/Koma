@@ -13,6 +13,8 @@ import { komaTitleMoreIcon } from './ui/KomaMenuController'
 import { usesWideTwoColumnLayout } from './ui/WideTwoColumn'
 
 export const LIBRARY_CHIP_ROW_HEIGHT = ThemeConstants.TITLE_BAR_HEIGHT
+export const PRIVATE_SHELF_MORE_BUTTON = 'private-shelf-more'
+export const PRIVATE_SHELF_MODERN_MORE_BUTTON = 'private-shelf-modern-more'
 const CARD_HEIGHT = 176
 const CARD_GAP = 12
 const LIBRARY_RESUME_CAROUSEL_HEIGHT = CARD_HEIGHT + CARD_GAP * 2
@@ -23,6 +25,9 @@ const BACKGROUND_EXIT_DISTANCE = 46
 const EDGE_FADE = 34
 const CENTERED_CHIP_PADDING = (ThemeConstants.SPACE_MD + EDGE_FADE) / 2
 const SEARCH_WIDTH = 56
+// Match the back button clearance and paint overflow in CollapsingCategoriesLabPage.
+const BACK_BUTTON_RESERVE = 64
+const RAIL_LEFT_PAINT_ROOM = 12
 const ACTION_PAINT_WIDTH = 192
 const ACTION_HANDOFF = 40
 const SEARCH_FADE = 22
@@ -63,6 +68,7 @@ export class LibraryModernHeaderState {
   private bodyOffset: number = 0
   private revealDrop: number = 0
   private dockOffset: number = LIBRARY_CHIP_ROW_HEIGHT
+  private inlineTitle: boolean = true
 
   selectCategory(id: string): void {
     if (this.categoryId === id) return
@@ -70,8 +76,10 @@ export class LibraryModernHeaderState {
     this.onCategorySelected(id)
   }
 
-  setHeader(hasCards: boolean, offset: number, statusInset: number, listGap: number): void {
-    this.dockOffset = LIBRARY_CHIP_ROW_HEIGHT + listGap + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
+  setHeader(hasCards: boolean, offset: number, statusInset: number, listGap: number,
+    titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT): void {
+    this.inlineTitle = titleHeight > 0
+    this.dockOffset = titleHeight + listGap + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
     this.feedOffset = offset
     this.revealDrop = 0
     this.update(statusInset)
@@ -86,7 +94,7 @@ export class LibraryModernHeaderState {
     this.bodyOffset = body
     // Only the first title-bar height of a reverse drag is used to reveal
     // the tools. The carousel stays part of the existing list header.
-    if (offset <= this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT) {
+    if (!this.inlineTitle || offset <= this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT) {
       this.revealDrop = 0
     } else if ((wasDocked || this.revealDrop > 0) && (delta > 0 || (delta < 0 && drag))) {
       this.revealDrop = Math.max(0, Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop - delta))
@@ -141,6 +149,8 @@ export struct LibraryModernHeader {
   @Param state: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Param topInset: number = 0
   @Param selecting: boolean = false
+  @Param showBackButton: boolean = false
+  @Event onClose: () => void = () => {}
   @Param updatesUnseen: boolean = false
   @Event onSearch: () => void = () => {}
   @Event onUpdates: () => void = () => {}
@@ -199,6 +209,7 @@ export struct LibraryModernHeader {
   }
 
   private updateRailFit(): void {
+    if (this.showBackButton) return
     const categories = this.state.categories
     let contentWidth = Math.max(0, categories.length - 1) * CHIP_GAP
     for (const category of categories) {
@@ -261,7 +272,7 @@ export struct LibraryModernHeader {
     const start = Math.max(0, offset)
     const leadingEdge = start - PAINT_ROOM
     const trailingEdge = start + this.railViewportWidth + SEARCH_WIDTH + PAINT_ROOM
-    let left = this.railFitInset ?? ThemeConstants.SPACE_MD
+    let left = this.railStart()
     let measured = !this.chipRailMirrored && this.railViewportWidth > 0 && Number.isFinite(start)
     for (const category of this.state.categories) {
       const width = this.widths.get(category.id)
@@ -304,13 +315,30 @@ export struct LibraryModernHeader {
     return this.chipMaterial(true)
   }
 
+  private railLeftPaintRoom(): number {
+    return this.showBackButton ? RAIL_LEFT_PAINT_ROOM * this.state.edgeProgress : 0
+  }
+
+  private railStart(): number {
+    if (!this.showBackButton) return this.railFitInset ?? ThemeConstants.SPACE_MD
+    // Keep the same scroll origin through the dock transition, even as the
+    // narrower rail changes from fitting every chip to needing horizontal scroll.
+    return ThemeConstants.SPACE_MD * (1 - this.state.edgeProgress) + this.railLeftPaintRoom()
+  }
+
+  private railWidth(): string {
+    if (this.selecting) return '100%'
+    const leading = this.showBackButton ? BACK_BUTTON_RESERVE : 0
+    return `calc(100% - ${(leading + SEARCH_WIDTH) * this.state.edgeProgress - this.railLeftPaintRoom()}vp)`
+  }
+
   @Builder
   private Chips() {
     List({ scroller: this.scroller, space: CHIP_GAP }) {
       // The gutters are part of the scrollable content. With contentStartOffset,
       // programmatic centering can scroll the opening gutter out of the rail.
       ListItem() {}
-        .width((this.railFitInset ?? ThemeConstants.SPACE_MD) - CHIP_GAP)
+        .width(Math.max(0, this.railStart() - CHIP_GAP))
         .accessibilityLevel('no')
       Repeat<LibraryModernCategory>(this.state.categories)
         .each((category: RepeatItem<LibraryModernCategory>) => {
@@ -333,7 +361,9 @@ export struct LibraryModernHeader {
               backgroundSystemMaterial: this.chipAppearance(category.item.id).docked ? this.glassChip : this.emptyMaterial,
               activatedBackgroundSystemMaterial: this.selectedChip,
               onClicked: (): void => {
-                if (!this.selecting) this.state.chooseCategory(category.item.id)
+                if (!this.selecting && (!this.showBackButton || this.state.categories.length > 1)) {
+                  this.state.chooseCategory(category.item.id)
+                }
               },
             })
           }
@@ -410,8 +440,14 @@ export struct LibraryModernHeader {
     content: { label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(), componentId: 'library-title-more',
       action: (): void => { if (this.state.expandedActions === 1) this.onMore() } },
   }
+  private readonly destinationMoreAction: HdsNavigationMenuItemOptions = {
+    content: { label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(),
+      componentId: PRIVATE_SHELF_MODERN_MORE_BUTTON,
+      action: (): void => { if (this.state.expandedActions === 1) this.onMore() } },
+  }
 
   private expandedMenu(): HdsNavigationMenuItemOptions[] {
+    if (this.showBackButton) return [this.expandedSearchAction, this.destinationMoreAction]
     const updates: HdsNavigationMenuItemOptions = this.updatesUnseen ?
       { content: this.updateAction.content, badge: { value: '' } } : this.updateAction
     return [this.expandedSearchAction, updates, this.moreAction]
@@ -424,7 +460,12 @@ export struct LibraryModernHeader {
     return {
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
-      content: { title: { mainTitle: this.title } },
+      content: {
+        title: { mainTitle: this.title },
+        backIcon: this.showBackButton ? {
+          label: AppStrings.get('common_back'), action: (): void => { this.onClose() },
+        } : undefined,
+      },
       style: {
         blurStrategy: BlurStrategy.ENABLE,
         systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
@@ -444,8 +485,9 @@ export struct LibraryModernHeader {
         .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
         .titleBar({
           avoidLayoutSafeArea: true, enableComponentSafeArea: false,
-          content: { title: { mainTitle: '' }, menu: { value: expanded ? this.expandedMenu() : [this.dockedSearchAction],
-            maxCount: expanded ? 3 : 1 } },
+          content: { title: { mainTitle: '' }, menu: {
+            value: expanded ? this.expandedMenu() : [this.dockedSearchAction],
+            maxCount: expanded ? (this.showBackButton ? 2 : 3) : 1 } },
           style: {
             blurStrategy: BlurStrategy.DISABLE,
             systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
@@ -466,7 +508,9 @@ export struct LibraryModernHeader {
     .onTouchIntercept((event: TouchEvent): HitTestMode => {
       const point = event.touches[0]
       if (this.actionProgress(expanded) !== 1 ||
-        (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) return HitTestMode.None
+        (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) {
+        return HitTestMode.None
+      }
       return HitTestMode.Default
     })
     .accessibilityLevel(this.actionProgress(expanded) === 1 ? 'auto' : 'no-hide-descendants')
@@ -481,14 +525,15 @@ export struct LibraryModernHeader {
     Stack({ alignContent: Alignment.TopStart }) {
       if (!this.selecting) {
         HdsNavigation() {}
-          .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
+          .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI)
+          .hideBackButton(!this.showBackButton)
           .titleBar(this.shelfTitleOptions())
           .bindToScrollable([this.shelfScroller])
           .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
           .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
-          .hitTestBehavior(HitTestMode.None)
-          .accessibilityLevel(this.state.titleOpacity > 0 ? 'auto' : 'no-hide-descendants')
+          .hitTestBehavior(this.showBackButton ? HitTestMode.Transparent : HitTestMode.None)
+          .accessibilityLevel(this.showBackButton || this.state.titleOpacity > 0 ? 'auto' : 'no-hide-descendants')
         this.TitleActions(true)
         this.TitleActions(false)
       }
@@ -505,15 +550,17 @@ export struct LibraryModernHeader {
           .width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
       }
-      .width(this.selecting ? '100%' : `calc(100% - ${SEARCH_WIDTH * this.state.edgeProgress}vp)`)
+      .width(this.railWidth())
       .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
       .clip(true)
-      .responseRegion({ x: 0, y: 0, width: '100%', height: LIBRARY_CHIP_ROW_HEIGHT })
+      .responseRegion({ x: this.railLeftPaintRoom(), y: 0, width: '100%', height: LIBRARY_CHIP_ROW_HEIGHT })
       .onTouchIntercept((event: TouchEvent): HitTestMode => {
         const point = event.touches[0]
-        return point !== undefined && (point.y < 0 || point.y >= LIBRARY_CHIP_ROW_HEIGHT) ?
+        return point !== undefined && (point.x < this.railLeftPaintRoom() || point.y < 0 || point.y >= LIBRARY_CHIP_ROW_HEIGHT) ?
           HitTestMode.None : HitTestMode.Default
       })
+      .margin({ left: !this.showBackButton ? 0 :
+        BACK_BUTTON_RESERVE * this.state.edgeProgress - this.railLeftPaintRoom() })
       .translate({ y: this.topInset + this.state.pullOffset +
         Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) })
     }

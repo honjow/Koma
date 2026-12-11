@@ -33,6 +33,7 @@ function authTypeAvailable(type: userAuth.UserAuthType, level: userAuth.AuthTrus
 @ObservedV2
 export class LibraryPrivacyState {
   @Trace categoryId: string = ''
+  @Trace independentShelfOpen: boolean = false
   @Trace unlocked: boolean = false
   @Trace authenticating: boolean = false
   @Trace presenting: boolean = true
@@ -60,6 +61,17 @@ export class LibraryPrivacyState {
 
   get visibleCategoryId(): string {
     return this.unlocked && this.presenting ? this.categoryId : ''
+  }
+
+  get independentShelfVisible(): boolean {
+    // Switching a category does not change the authorization of the shelf.
+    return this.independentShelfOpen && this.unlocked && this.presenting
+  }
+
+  selectIndependentShelfCategory(id: string): boolean {
+    if (!this.independentShelfVisible || id.length === 0) return false
+    this.categoryId = id
+    return true
   }
 
   async attach(mainWindow: window.Window, stage: window.WindowStage): Promise<void> {
@@ -152,6 +164,7 @@ export class LibraryPrivacyState {
 
   leaveCategory(): void {
     this.lock()
+    this.independentShelfOpen = false
     if (this.categoryId.length === 0) return
     this.categoryId = ''
     if (this.continuationWorks.size === 0) void this.protectWindow(false)
@@ -197,8 +210,9 @@ export class LibraryPrivacyState {
     if (this.categoryId.length === 0 && this.continuationWorks.size === 0) void this.protectWindow(false)
   }
 
-  async openCategory(context: common.UIAbilityContext, id: string, isCurrent: () => boolean): Promise<LibraryPrivacyAuthResult> {
-    if (this.visibleCategoryId === id) return LibraryPrivacyAuthResult.SUCCESS
+  async openCategory(context: common.UIAbilityContext, id: string, isCurrent: () => boolean,
+    independentShelf: boolean = false): Promise<LibraryPrivacyAuthResult> {
+    if (this.visibleCategoryId === id && this.independentShelfOpen === independentShelf) return LibraryPrivacyAuthResult.SUCCESS
     const generation = this.generation
     const result = await this.verify(context)
     if (result !== LibraryPrivacyAuthResult.SUCCESS) return result
@@ -211,6 +225,8 @@ export class LibraryPrivacyState {
     }
     if (!ready) return LibraryPrivacyAuthResult.UNAVAILABLE
     this.categoryId = id
+    // The standalone route owns the grant across its category changes.
+    this.independentShelfOpen = independentShelf
     this.unlocked = true
     return LibraryPrivacyAuthResult.SUCCESS
   }
