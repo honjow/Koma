@@ -7783,7 +7783,7 @@
       "kind": "pending_verification",
       "priority": "全源覆盖发现",
       "owner": "具名源修复，Root 验收",
-      "status": "爱看漫 0.1.3 已公开，真实正常阅读与提示待验证",
+      "status": "0.1.12 在 103 核对图标和地区限制提示，站点仍拒绝当前网络",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
@@ -7794,7 +7794,7 @@
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
       ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
+      "updatedAt": "2026-12-11T11:46:01+08:00"
     },
     {
       "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
@@ -17279,6 +17279,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "ikmmh-0.1.12-region-and-icon-20261211",
+      "at": "2026-12-11T11:46:01+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "validation",
+      "title": "爱看漫区分地区限制和网络异常，103 核对提示与官网图标",
+      "detail": "正式 0.1.11 从实际分类与搜索请求收到 HTTP 403 地区限制，入口与 Keiyoushi 63529618 一致。浏览器请求也出现英文地区拒绝页。0.1.12 识别原站中英文拒绝页，传递宿主连接失败和超时，并换用官网 favicon 内嵌 256×256 PNG。103 已通过本地导入核对粉底白色 K 和普通浏览的地区限制说明。站点仍拒绝当前网络，正常列表和阅读未验。103 恢复成人源显示设置、清理临时包、回到桌面并释租。独立源仓本地提交 79aef5f7。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/15c-logo-in-manager/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/17-candidate-browse/screen.png",
+        ".hvigor/outputs/ikmmh-fix-20261211/wasm-replay.txt"
+      ]
+    },
     {
       "id": "modern-resume-carousel-cover-refresh-20261211",
       "at": "2026-12-11T11:36:09+08:00",
