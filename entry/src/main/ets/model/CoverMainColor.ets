@@ -15,6 +15,7 @@ const colorGroups: CoverMainColors[] = Array.from<number, CoverMainColors>({ len
 const tokens: Map<string, number> = new Map<string, number>()
 const pending: Map<string, Promise<void>> = new Map<string, Promise<void>>()
 const MAX_COLORS: number = 512
+let paletteScoring: Promise<void> = Promise.resolve()
 
 // ArkUI tracks mutations to the observed Map, including for a get() of another
 // key. Keep observation groups stable across eviction and refill so a cover
@@ -70,10 +71,17 @@ async function extractMainColor(key: string, lease: CoverPixelMapLease): Promise
     if (swatches.length === 0) return
     const info = lease.pixelMap.getImageInfoSync()
     if (info.pixelFormat !== image.PixelMapFormat.RGBA_8888 && info.pixelFormat !== image.PixelMapFormat.BGRA_8888) return
-    const bytes = new ArrayBuffer(lease.pixelMap.getPixelBytesNumber())
-    await lease.pixelMap.readPixelsToBuffer(bytes)
-    const selected = await taskpool.execute(scoreCoverPalettePixels, bytes, info.size.width, info.size.height,
-      swatches, info.pixelFormat === image.PixelMapFormat.BGRA_8888) as number
+    // Keep the native picker independent, but admit only one pixel copy and
+    // score at a time. A burst of badge colors otherwise expands TaskPool,
+    // whose workers keep their ArkTS environments alive after scrolling.
+    const scoring = paletteScoring.then(async (): Promise<number> => {
+      const bytes = new ArrayBuffer(lease.pixelMap.getPixelBytesNumber())
+      await lease.pixelMap.readPixelsToBuffer(bytes)
+      return await taskpool.execute(scoreCoverPalettePixels, bytes, info.size.width, info.size.height,
+        swatches, info.pixelFormat === image.PixelMapFormat.BGRA_8888) as number
+    })
+    paletteScoring = scoring.then((): void => {}, (): void => {})
+    const selected = await scoring
     if (tokens.get(key) === lease.entryToken && selected >= 0) {
       const color = `#${channelHex((selected >>> 16) & 255)}${channelHex((selected >>> 8) & 255)}${channelHex(selected & 255)}`
       const colors = colorsForKey(key)

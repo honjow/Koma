@@ -13,14 +13,14 @@ function load(file, dependencies) {
     name => dependencies[name] || {}, value => value, () => {})
   return exports
 }
-function setup(pick) {
+function setup(pick, score = async (fn, ...args) => fn(...args)) {
   const cache = load('CoverPixelMapMemoryCache.ets', { '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {} } } })
   const palette = load('CoverPaletteSelection.ets', {})
   const worker = load('CoverPaletteWorker.ets', { './CoverPaletteSelection': palette })
   const colors = load('CoverMainColor.ets', { './CoverPixelMapMemoryCache': cache,
     './CoverPaletteWorker': worker,
     '@kit.ImageKit': { image: { PixelMapFormat: { RGBA_8888: 3, BGRA_8888: 4 } } },
-    '@kit.ArkTS': { taskpool: { execute: async (fn, ...args) => fn(...args) } },
+    '@kit.ArkTS': { taskpool: { execute: score } },
     '@kit.ArkGraphics2D': { effectKit: { createColorPicker: async map => {
       const color = await pick(map)
       return { getTopProportionColors: () => [color] }
@@ -73,6 +73,34 @@ test('an extraction failure preserves the fallback and releases its lease', asyn
   await colors.cacheCoverMainColor('cover', lease)
   assert.equal(colors.coverMainColor('cover', '#fallback'), '#fallback')
   await cache.release(lease); await cache.clear(); assert.equal(map.released, true)
+})
+
+test('a burst of covers scores one at a time and continues after a worker error', async () => {
+  const firstScore = deferred()
+  const secondPicker = deferred()
+  const firstMap = bitmap(), secondMap = bitmap()
+  let started = 0
+  const { cache, colors } = setup(async map => {
+    if (map === secondMap) secondPicker.resolve()
+    return { red: 20, green: 80, blue: 120 }
+  }, async (fn, ...args) => {
+    if (++started === 1) return firstScore.promise
+    return fn(...args)
+  })
+  const firstLease = await cache.acquireOrLoad('first', async () => firstMap)
+  const secondLease = await cache.acquireOrLoad('second', async () => secondMap)
+  const first = colors.cacheCoverMainColor('first', firstLease)
+  const second = colors.cacheCoverMainColor('second', secondLease)
+  await secondPicker.promise
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(started, 1)
+  firstScore.reject(new Error('worker error'))
+  await Promise.all([first, second])
+  assert.equal(started, 2)
+  assert.equal(colors.coverMainColor('first', '#fallback'), '#fallback')
+  assert.equal(colors.coverMainColor('second', '#fallback'), '#145078')
+  await Promise.all([cache.release(firstLease), cache.release(secondLease)])
+  await cache.clear()
 })
 
 test('cleared leases leave the byte quota of the replacement cover intact', async () => {
