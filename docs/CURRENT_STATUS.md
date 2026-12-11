@@ -17283,6 +17283,19 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "koma-source-settings-footer-continuous-fade-20261211",
+      "at": "2026-12-11T12:43:38+08:00",
+      "itemId": "APP_POPUP_SYSTEM_MATERIAL",
+      "kind": "validation",
+      "title": "237 对照验证保存按钮周围的连续渐变",
+      "detail": "237 在包子漫画源设置的浅色原包复现按钮两侧先变灰黑、底部恢复白色。旧渐变起点为透明黑。在修复包中让两个端点共用半模态底色，只渐变透明度，从底边连续过渡到按钮上方，顶部过渡空间增加 16vp。浅色中档同位置灰带消失，内容滚动与拉到大档后保存按钮位置一致。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-save-footer-20261211/light-footer-comparison.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-save-footer-20261211/after-settings-scroll/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-save-footer-20261211/after-settings-large/screen.png"
+      ]
+    },
+    {
       "id": "ikmmh-0.1.15-route-and-reader-103-20261211",
       "at": "2026-12-11T12:27:07.892+08:00",
       "itemId": "SOURCE_IKMMH_REGION_DENIAL",

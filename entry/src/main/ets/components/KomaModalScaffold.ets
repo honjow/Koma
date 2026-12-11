@@ -218,10 +218,11 @@ export struct KomaModalScaffold {
               }
                 .width('100%')
                 .padding({ left: this.bodyPadding().left, right: this.bodyPadding().right,
-                  top: ThemeConstants.SPACE_SM, bottom: this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD })
+                  top: ThemeConstants.SPACE_XL, bottom: this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD })
+                // Keep the sheet's RGB even at zero opacity. Fade continuously
+                // from the bottom edge to above the button.
                 .linearGradient({ direction: GradientDirection.Bottom,
-                  colors: [[Color.Transparent, 0], [this.footerGradientColor(0.8), 0.55],
-                    [this.footerGradientColor(0.9), 1]] })
+                  colors: [[this.footerGradientColor(0), 0], [this.footerGradientColor(0.9), 1]] })
             }
           }.width('100%').height('100%')
         }
