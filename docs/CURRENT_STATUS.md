@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-06T23:11:44+08:00",
+  "updatedAt": "2026-12-12T04:06:50+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "用户复测现代网格仍明显掉帧，重开 #376。此前已核对应用侧重绘减少。",
@@ -85,6 +85,27 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "READING_STATISTICS_CALENDAR_INITIAL_POSITION",
+      "number": 478,
+      "title": "每日阅读打开后显示最近日期",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "priority": "用户反馈",
+      "owner": "Koma 阅读统计",
+      "reportedDate": "2026-12-12",
+      "reportedAtSource": "用户在当前对话反馈每日阅读每次都从左侧的旧日期开始，原始时刻未核实。",
+      "updatedAt": "2026-12-12T04:06:50+08:00",
+      "status": "197 已验证打开显示最近日期",
+      "result": "旧版在网格挂载时尝试滚到末尾，该时机不保证日期已经进入列表。现在日期就绪后在首次布局时定位最后一列。197 同机对照，旧版首屏最右可见 4 月 18 日，修复后首屏包含 12 月 12 日。向右拖动可停留在旧日期，退出重开又显示最近日期。",
+      "remaining": "修复已装入 197 的签名验证包。",
+      "evidence": [
+        ".hvigor/outputs/reading-statistics-calendar-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-reading/baseline-retry-rightmost-date/view.png",
+        ".hvigor/outputs/reading-statistics-calendar-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-reading/candidate-first/view.png",
+        ".hvigor/outputs/reading-statistics-calendar-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-reading/candidate-swipe-to-history/view.png",
+        ".hvigor/outputs/reading-statistics-calendar-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-reading/candidate-reopen/view.png"
+      ]
+    },
     {
       "id": "READER_EXPLICIT_END_OF_WORK_TOAST",
       "number": 477,
@@ -17345,6 +17366,19 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reading-statistics-calendar-initial-position-197-20261212",
+      "at": "2026-12-12T04:06:50+08:00",
+      "itemId": "READING_STATISTICS_CALENDAR_INITIAL_POSITION",
+      "kind": "validation",
+      "title": "197 验证每日阅读首屏、历史滑动和重开",
+      "detail": "用 1.7.7 旧包与签名修复包从历史页进入阅读统计，同机对照。修复包首屏和重新打开均显示日期范围最后一列，横向拖动后仍可停留在旧日期。",
+      "evidence": [
+        ".hvigor/outputs/reading-statistics-calendar-20261212/baseline-retry.log",
+        ".hvigor/outputs/reading-statistics-calendar-20261212/candidate.log",
+        ".hvigor/outputs/reading-statistics-calendar-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-reading/motion/daily-reading-scroll-and-reopen.mp4"
+      ]
+    },
     {
       "id": "reader-last-page-toast-237-20261212",
       "at": "2026-12-12T01:10:10+08:00",

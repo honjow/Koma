@@ -180,31 +180,35 @@ export struct ReadingStatisticsPage {
   @Builder
   private ReadingCalendar() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      // Keep the calendar's original scroll lifecycle and unfilled space.
-      // Each horizontal list item owns one week, so offscreen days aren't built.
-      List({ space: CALENDAR_DAY_GAP, scroller: this.calendarScroller }) {
-        Repeat<number>(this.calendarColumns())
-          .each((column: RepeatItem<number>) => {
-            ListItem() {
-              Column({ space: CALENDAR_DAY_GAP }) {
-                ForEach(CALENDAR_DAY_ROWS, (row: number) => {
-                  Button({ type: ButtonType.Normal, stateEffect: true }) {}
-                    .width(CALENDAR_DAY_SIZE).height(CALENDAR_DAY_SIZE).borderRadius(CALENDAR_DAY_RADIUS)
-                    .backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(this.calendarOpacity(column.item, row))
-                    .accessibilityText(this.calendarDay(column.item, row)?.day ?? '')
-                    .onClick((): void => { this.showDay(column.item, row) })
-                }, (row: number): string => `${row}`)
+      // Attach only once the real date range is available. The initial jump
+      // belongs to this mount, so later updates cannot undo a user's scroll.
+      if (this.calendar.length > 0) {
+        List({ space: CALENDAR_DAY_GAP, scroller: this.calendarScroller }) {
+          Repeat<number>(this.calendarColumns())
+            .each((column: RepeatItem<number>) => {
+              ListItem() {
+                Column({ space: CALENDAR_DAY_GAP }) {
+                  ForEach(CALENDAR_DAY_ROWS, (row: number) => {
+                    Button({ type: ButtonType.Normal, stateEffect: true }) {}
+                      .width(CALENDAR_DAY_SIZE).height(CALENDAR_DAY_SIZE).borderRadius(CALENDAR_DAY_RADIUS)
+                      .backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(this.calendarOpacity(column.item, row))
+                      .accessibilityText(this.calendarDay(column.item, row)?.day ?? '')
+                      .onClick((): void => { this.showDay(column.item, row) })
+                  }, (row: number): string => `${row}`)
+                }
               }
-            }
-            .width(CALENDAR_DAY_SIZE)
-          })
-          .key((column: number): string => `${column}`)
-          .virtualScroll()
+              .width(CALENDAR_DAY_SIZE)
+            })
+            .key((column: number): string => `${column}`)
+            .virtualScroll()
+        }
+        .listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%')
+        .height(CALENDAR_DAY_SIZE * CALENDAR_DAYS_PER_WEEK + CALENDAR_DAY_GAP * (CALENDAR_DAYS_PER_WEEK - 1))
+        .onAttach((): void => {
+          const lastWeek = Math.ceil(this.calendar.length / CALENDAR_DAYS_PER_WEEK) - 1
+          this.calendarScroller.scrollToIndex(lastWeek, false, ScrollAlign.END)
+        })
       }
-      .listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%')
-      .height(this.calendar.length === 0 ? 0 :
-        CALENDAR_DAY_SIZE * CALENDAR_DAYS_PER_WEEK + CALENDAR_DAY_GAP * (CALENDAR_DAYS_PER_WEEK - 1))
-      .onAppear((): void => { this.calendarScroller.scrollEdge(Edge.End) })
       Text(`${this.calendar[0]?.day ?? ''} — ${this.calendar[this.calendar.length - 1]?.day ?? ''}`)
         .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
     }
