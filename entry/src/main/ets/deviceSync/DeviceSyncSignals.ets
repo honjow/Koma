@@ -14,8 +14,8 @@ export interface SyncReadingSource {
   work: string
 }
 
-let restoreStarted: ((catalogMerge: boolean) => void) | undefined
-let restoreFinished: ((committed: boolean, additive: boolean) => void) | undefined
+let restoreStarted: ((catalogMerge: boolean) => Promise<void>) | undefined
+let restoreFinished: ((committed: boolean, additive: boolean) => Promise<void>) | undefined
 let changed: ((group: SyncGroup, capturedPageTurns: boolean) => void) | undefined
 let searchHistoryRemoved: ((query?: string) => void) | undefined
 
@@ -35,18 +35,18 @@ export function signalDeviceSyncSearchRemoved(query?: string): void {
   searchHistoryRemoved?.(query)
 }
 
-export function connectDeviceSyncRestore(onStart: (catalogMerge: boolean) => void,
-  onFinish: (committed: boolean, catalogMerge: boolean) => void): void {
+export function connectDeviceSyncRestore(onStart: (catalogMerge: boolean) => Promise<void>,
+  onFinish: (committed: boolean, catalogMerge: boolean) => Promise<void>): void {
   restoreStarted = onStart
   restoreFinished = onFinish
 }
 
-export function signalDeviceSyncRestoreStart(catalogMerge: boolean = false): void {
-  restoreStarted?.(catalogMerge)
+export async function signalDeviceSyncRestoreStart(catalogMerge: boolean = false): Promise<void> {
+  await restoreStarted?.(catalogMerge)
 }
 
-export function signalDeviceSyncRestoreFinish(committed: boolean, catalogMerge: boolean = false): void {
-  restoreFinished?.(committed, catalogMerge)
+export async function signalDeviceSyncRestoreFinish(committed: boolean, catalogMerge: boolean = false): Promise<void> {
+  await restoreFinished?.(committed, catalogMerge)
 }
 
 let allowProgress: ((progress: ReadingProgress) => boolean) | undefined

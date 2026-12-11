@@ -471,9 +471,7 @@ export class DeviceSyncEngine {
   requestGuard(): SyncRequestGuard { return this.transferGuard(this.generation) }
 
   private updateStateDeferred(change: (state: SyncLocalDocument) => void): void {
-    const storage = this.storage as DeviceSyncStorage
-    if (typeof storage.updateDeferred === 'function') storage.updateDeferred(change)
-    else this.storage.update(change)
+    this.storage.updateDeferred(change)
   }
 
   // UI error ownership only: this guard grants no permission to send requests.
@@ -546,9 +544,10 @@ export class DeviceSyncEngine {
     try {
       const cleaned = await provider.probe(id, guard, async (): Promise<void> => {
         // Keep recovery information only once the temporary files may be written.
-        this.storage.update((state: SyncLocalDocument): void => {
+        await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
           state.probes.push({ credential, id, collection: 5, includesHead: true })
-        })
+          return true
+        }, guard)
         await writeSyncCredential(credential, draft)
       })
       if (cleaned) {
@@ -584,7 +583,7 @@ export class DeviceSyncEngine {
       const previous = this.configuration()
       const previousCredential = previous?.credential
       const selected = this.selection()
-      this.storage.update((state: SyncLocalDocument): void => {
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
         state.syncContents = selected.slice()
         if (previous?.endpointIdentity === endpoint) {
           if (state.pendingConfiguration !== undefined) state.pendingConfiguration.credential = credential
@@ -610,7 +609,8 @@ export class DeviceSyncEngine {
         if (previousCredential !== undefined && previousCredential !== credential) {
           state.retiredCredentials = (state.retiredCredentials ?? []).concat(previousCredential)
         }
-      })
+        return true
+      }, guard)
       // Validation and AssetStore preparation precede this commit point. Only
       // successful persistence replaces the endpoint and invalidates old work.
       this.generation++
@@ -870,14 +870,15 @@ export class DeviceSyncEngine {
       guard()
       if (this.storage.load().counter !== prepared.counter) throw new Error('sync_preview_changed')
       if (prepared.writer !== this.publicationWriter()) {
-        this.storage.update((state: SyncLocalDocument): void => {
+        await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
           if (state.intent === undefined || !state.intent.sent || state.intent.detached ||
             !state.intent.commit?.startsWith('v4/' + (state.publicationWriter ?? state.replica) + '/')) {
             throw new Error('sync_preview_changed')
           }
           state.intent = detachedIntent(state.intent, state)
           state.publicationWriter = prepared.writer
-        })
+          return true
+        }, guard)
       }
       const proposal = await this.preparePlan(prepared.groups, current, choices, provider.spaceId(), guard,
         endpointIdentity(prepared.draft))
@@ -2186,10 +2187,12 @@ export class DeviceSyncEngine {
       } else {
         if (proposal.publish && !(await provider.publish(proposal.manifest, remote.etag, guard, beforeSend,
           proposal.writtenDatasets ?? selectedDatasetIds(selected)))) {
-          this.storage.update((state: SyncLocalDocument): void => {
-            if (state.intent !== undefined && !state.intent.sent) preserveStaged(state, state.intent)
+          await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
+            if (state.intent === undefined) return false
+            if (!state.intent.sent) preserveStaged(state, state.intent)
             state.intent = undefined
-          })
+            return true
+          }, guard)
           throw new Error(manualPreview ? 'sync_preview_changed' : 'sync_remote_changed')
         }
         const commit = this.storage.load().intent?.commit
@@ -2318,9 +2321,11 @@ export class DeviceSyncEngine {
   private async acknowledge(provider: DeviceSyncWebDav, connection: SyncSavedConnection, remote: SyncRemoteManifest,
     guard: SyncRequestGuard): Promise<void> {
     if (remote.manifest === undefined || remote.manifest.space !== connection.space) return
+    const intent = this.storage.load().intent
+    if (intent === undefined) return
     const groups: SyncGroupState[] = []
     let budget = SYNC_MAX_ROUND_BYTES
-    const written = this.storage.load().intent?.writtenDatasets
+    const written = intent.writtenDatasets
     for (const group of connection.groups) {
       if (!connection.selected.includes(group.id)) continue
       if (written !== undefined && !writeDatasetIds(group.id).some((id: string): boolean => written.includes(id))) {
@@ -2353,15 +2358,18 @@ export class DeviceSyncEngine {
       groups.push({ id: group.id, facts: group.facts, baseline: group.baseline, pending,
         deferred: group.deferred, deferredRoots: group.deferredRoots })
     }
-    this.storage.update((state: SyncLocalDocument): void => {
-      if (state.intent === undefined) return
+    // Persist the acknowledgement before applying it locally. Reuse the
+    // journal so this step does not rewrite the checkpoint in a UI callback.
+    await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
+      if (state.intent !== intent) throw new Error('sync_local_changed')
       const confirmed = copySyncConnection(connection)
       confirmed.groups = groups
       state.intent = { connection: confirmed, expected: state.intent.expected, sent: state.intent.sent, detached: state.intent.detached,
         groupRevisions: state.intent.groupRevisions, applies: state.intent.applies, commit: state.intent.commit, commitBody: state.intent.commitBody,
         writtenDatasets: state.intent.writtenDatasets, staged: state.intent.staged, shared: state.intent.shared,
         pageDeltaCounter: state.intent.pageDeltaCounter }
-    })
+      return true
+    }, guard)
   }
 
   /** @throws 维护清理或发布失败时交由当前同步轮次处理。 */
@@ -2638,17 +2646,20 @@ export class DeviceSyncEngine {
     const starting = this.storage.load()
     const intent = starting.intent
     if (intent === undefined || intent.detached || this.restoreInProgress) return
+    const generationGuard = allowDisabled ? this.guard(this.generation) : this.transferGuard(this.generation)
+    const guard = (): void => { generationGuard(); requestGuard?.() }
     if (!intent.sent) {
       // Old clients did not save staged observations. Since this intent never
       // crossed the send boundary, re-snapshot the owner on the next plan;
       // do not adopt its proposed remote merge or rewind the local counter.
-      this.storage.update((state: SyncLocalDocument): void => {
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
         if (state.intent === undefined || state.intent.sent || state.intent.commit !== intent.commit ||
           state.intent.expected !== intent.expected || state.intent.connection.space !== intent.connection.space ||
           state.intent.connection.endpointIdentity !== intent.connection.endpointIdentity) throw new Error('sync_local_changed')
         preserveStaged(state, intent)
         state.intent = undefined
-      })
+        return true
+      }, guard)
       this.rememberRetired(intent.connection.credential)
       return
     }
@@ -2656,8 +2667,6 @@ export class DeviceSyncEngine {
     const connection = intent.connection
     // An explicit disable seals its intent when changing selection. An old
     // active selection alone can also mean that enabling a group was interrupted.
-    const generationGuard = allowDisabled ? this.guard(this.generation) : this.transferGuard(this.generation)
-    const guard = (): void => { generationGuard(); requestGuard?.() }
     const configured = this.configuration()
     const credential = configured?.endpointIdentity === connection.endpointIdentity ? configured.credential : connection.credential
     const provider = new DeviceSyncWebDav(await readSyncCredential(credential), connection.frontier, connection.space, this.publicationWriter())
@@ -2668,11 +2677,12 @@ export class DeviceSyncEngine {
         // Older pending edits are merged into the shared snapshot on this
         // device. Replaying their old publication would recreate the old tree.
         guard()
-        this.storage.update((state: SyncLocalDocument): void => {
+        await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
           if (state.intent !== intent) throw new Error('sync_local_changed')
           preserveStaged(state, intent)
           state.intent = undefined
-        })
+          return true
+        }, guard)
         return
       }
       receipt = intent.shared === true ? await provider.readSyncState(guard) :
@@ -2696,7 +2706,7 @@ export class DeviceSyncEngine {
         // Keep the exact old publication as an exclusion fence until a newer
         // same-writer head is confirmed, including across another restart.
         provider.excludeV4Publication(intent.commit, intent.commitBody)
-        this.storage.update((state: SyncLocalDocument): void => {
+        await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
           if (state.intent?.commit !== intent.commit || state.intent?.commitBody !== intent.commitBody) {
             throw new Error('sync_local_changed')
           }
@@ -2705,7 +2715,8 @@ export class DeviceSyncEngine {
             entry.commit !== intent.commit || entry.commitBody !== intent.commitBody)
           state.replanIntents = remaining.concat(intent)
           state.intent = undefined
-        })
+          return true
+        }, guard)
         return
     }
     if (receipt === undefined) throw new Error('sync_remote_result_unknown')
@@ -2713,21 +2724,24 @@ export class DeviceSyncEngine {
       // The previous shared index is still readable after a partial write.
       // Replan from current remote data and the original local edits.
       guard()
-      this.storage.update((state: SyncLocalDocument): void => {
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
         if (state.intent !== intent) throw new Error('sync_local_changed')
         preserveStaged(state, intent)
         state.intent = undefined
-      })
+        return true
+      }, guard)
       return
     }
     if (active?.space === connection.space && intent.commit === undefined) this.checkHighWater(active, receipt)
     if (receipt.hash !== connection.manifestHash && receipt.etag === intent.expected) {
       // A process can stop between persisting the sending intent and issuing
       // its conditional request. The original head still admits a fresh plan.
-      this.storage.update((state: SyncLocalDocument): void => {
-        if (state.intent !== undefined) preserveStaged(state, state.intent)
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
+        if (state.intent !== intent) throw new Error('sync_local_changed')
+        preserveStaged(state, intent)
         state.intent = undefined
-      })
+        return true
+      }, guard)
       await this.removeUnusedCredential(connection.credential)
       return
     }
@@ -2737,8 +2751,10 @@ export class DeviceSyncEngine {
       await this.acknowledge(provider, connection, receipt, guard)
       const state = this.storage.load()
       if (state.intent === undefined) return
-      const pending = state.intent.connection.groups
-      this.storage.update((value: SyncLocalDocument): void => {
+      const acknowledged = state.intent
+      const pending = acknowledged.connection.groups
+      await this.storage.updateInBackground((value: SyncLocalDocument): boolean => {
+        if (value.intent !== acknowledged) throw new Error('sync_local_changed')
         value.intent = undefined
         if (value.active?.space !== connection.space) {
           const recovered = copySyncConnection(connection)
@@ -2757,7 +2773,8 @@ export class DeviceSyncEngine {
             value.active.groups = replaceGroup(value.active.groups, combined)
           })
         }
-      })
+        return true
+      }, guard)
       return
     }
     if (intent.shared === true && (intent.writtenDatasets?.length ?? 0) > 0) {
@@ -2787,7 +2804,8 @@ export class DeviceSyncEngine {
         await this.rememberRemote(connection.space, receipt, guard, true)
         return
       }
-      this.storage.update((state: SyncLocalDocument): void => {
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
+        if (state.intent !== intent) throw new Error('sync_local_changed')
         state.intent = undefined
         if (state.active?.space !== connection.space) state.active = copySyncConnection(connection)
         if (state.active !== undefined) {
@@ -2795,7 +2813,8 @@ export class DeviceSyncEngine {
           state.active.requiresExplicitReview = true
           state.active.lastError = 'sync_remote_committed_locally_changed'
         }
-      })
+        return true
+      }, guard)
       throw new Error('sync_review_required')
     }
     await this.acknowledge(provider, connection, receipt, guard)
@@ -2825,6 +2844,7 @@ export class DeviceSyncEngine {
     const current = this.storage.load()
     const selected = this.selection()
     this.generation++
+    const guard = this.guard(this.generation)
     this.prepared = undefined
     this.tested = undefined
     SYNC_GROUPS.forEach((group: SyncGroup): void => { this.groupEpochs.set(group, (this.groupEpochs.get(group) ?? 0) + 1) })
@@ -2838,13 +2858,14 @@ export class DeviceSyncEngine {
     probeCredentials.push(...(current.retiredCredentials ?? []))
     // Explicitly forgetting this service also withdraws its probe credentials.
     // Remote files are retained; a different service owns its own state/store.
-    this.storage.update((state: SyncLocalDocument): void => {
+    await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
       state.syncContents = selected.slice()
       state.probes = []
       state.pendingConfiguration = undefined
       if (state.intent !== undefined) state.intent = detachedIntent(state.intent, state)
       state.retiredCredentials = Array.from(new Set<string>((state.retiredCredentials ?? []).concat(probeCredentials)))
-    })
+      return true
+    }, guard)
     if (active === undefined) {
       for (const ref of probeCredentials) await this.removeUnusedCredential(ref)
       return
@@ -2852,18 +2873,19 @@ export class DeviceSyncEngine {
     const archive = copySyncConnection(active)
     archive.credential = ''
     archive.automatic = false
-    this.storage.update((state: SyncLocalDocument): void => {
+    await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
       state.active = undefined
       state.archives = (state.archives ?? []).filter((item: SyncSavedConnection): boolean =>
         item.endpointIdentity !== archive.endpointIdentity).concat(archive)
       state.retiredCredentials = (state.retiredCredentials ?? []).concat(active.credential)
       if (state.intent !== undefined) state.intent = detachedIntent(state.intent, state)
-    })
+      return true
+    }, guard)
     await this.removeUnusedCredential(active.credential)
     for (const ref of probeCredentials) await this.removeUnusedCredential(ref)
   }
 
-  beginRestore(catalogMerge: boolean = false): void {
+  async beginRestore(catalogMerge: boolean = false): Promise<void> {
     this.generation++
     this.prepared = undefined
     this.restoreInProgress = true
@@ -2876,7 +2898,8 @@ export class DeviceSyncEngine {
     this.restoreBeforeIntent = current.intent
     this.restoreBeforeConfiguration = current.pendingConfiguration
     if (this.restoreBefore !== undefined || this.restoreBeforeIntent !== undefined || this.restoreBeforeConfiguration !== undefined) {
-      this.storage.update((state: SyncLocalDocument): void => {
+      const guard = this.restoreGuard(this.generation)
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
         if (state.pendingConfiguration !== undefined) state.pendingConfiguration.enabled = false
         if (state.active !== undefined) {
           state.active.reviewRequired = true
@@ -2884,20 +2907,28 @@ export class DeviceSyncEngine {
           state.active.restoreReview = true
         }
         if (state.intent !== undefined) state.intent = detachedIntent(state.intent, state)
-      })
+        return true
+      }, guard)
     }
   }
 
-  finishRestore(committed: boolean): void {
-    this.restoreInProgress = false
+  private restoreGuard(expected: number): SyncRequestGuard {
+    return (): void => {
+      if (this.generation !== expected || !this.restoreInProgress) throw new Error('sync_connection_changed')
+    }
+  }
+
+  async finishRestore(committed: boolean): Promise<void> {
     const prior = this.restoreBefore
     const priorIntent = this.restoreBeforeIntent
     const priorConfiguration = this.restoreBeforeConfiguration
     this.restoreBefore = undefined
     this.restoreBeforeIntent = undefined
     this.restoreBeforeConfiguration = undefined
-    if (!committed && (prior !== undefined || priorIntent !== undefined || priorConfiguration !== undefined)) {
-      this.storage.update((state: SyncLocalDocument): void => {
+    try {
+      if (committed || (prior === undefined && priorIntent === undefined && priorConfiguration === undefined)) return
+      const guard = this.restoreGuard(this.generation)
+      await this.storage.updateInBackground((state: SyncLocalDocument): boolean => {
         if (priorConfiguration !== undefined) state.pendingConfiguration = priorConfiguration
         if (prior !== undefined && state.active?.space === prior.space) {
           state.active.reviewRequired = prior.reviewRequired
@@ -2907,7 +2938,10 @@ export class DeviceSyncEngine {
         if (priorIntent !== undefined && state.intent?.connection.manifestHash === priorIntent.connection.manifestHash) {
           state.intent = priorIntent
         }
-      })
+        return true
+      }, guard)
+    } finally {
+      this.restoreInProgress = false
     }
   }
 }

@@ -190,7 +190,7 @@ class HuaweiCloudSync {
         this.view.enabled = enabled
         return
       }
-      storage.update((state: SyncLocalDocument): void => {
+      storage.updateCloud((state: SyncLocalDocument): void => {
         const active: SyncSavedConnection = state.active ?? {
           credential: '', endpointIdentity: 'huawei-cloud-rdb', space: SPACE, revision: 0, manifestHash: '',
           selected: [], automatic: true, reviewRequired: false, lastSuccess: 0, lastError: '', groups: [],
@@ -551,7 +551,7 @@ class HuaweiCloudSync {
       this.view.lastSuccess = success
       return
     }
-    storage.update((state: SyncLocalDocument): void => {
+    storage.updateCloud((state: SyncLocalDocument): void => {
       if (state.active === undefined) return
       state.active.lastSuccess = success
       state.active.lastError = ''

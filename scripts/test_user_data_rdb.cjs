@@ -565,7 +565,7 @@ test('cloud publication drains late and partially successful changes without ano
     await library.migrate({ schemaVersion: 1, comics: [work],
       customCategories: [{ id: categoryId, name: 'Test', sortOrder: 0, createdAt: 1, updatedAt: 1 }] })
     await prepareCloudWorkDeletions(store)
-    Object.assign(sync, { context, storage: { update: action => action({}) }, selection: () => ['shelf'],
+    Object.assign(sync, { context, storage: { updateCloud: action => action({}) }, selection: () => ['shelf'],
       distributedStore: async () => store })
     sync.view.enabled = true
     sync.view.available = true

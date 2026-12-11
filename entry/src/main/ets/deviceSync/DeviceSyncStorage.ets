@@ -3,6 +3,7 @@ import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { taskpool, util } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
+import syncCheckpoint from 'libkoma_sync_checkpoint.so'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { isSyncReplica, SyncEditKind, SyncFact, SyncGroup, SyncVersion } from './DeviceSyncFacts'
 import { canonicalSyncDirectory, SyncConnectionDraft } from './DeviceSyncWebDav'
@@ -248,7 +249,7 @@ interface SyncStateCheckpoint extends SyncLocalDocument {
 }
 
 interface SyncCheckpointRead {
-  checkpoint?: SyncStateCheckpoint
+  checkpoint: SyncStateCheckpoint
   archiveBodies: (string | null)[]
 }
 
@@ -257,21 +258,32 @@ interface SyncCheckpointRead {
 // Both the checkpoint and the journal still store the original groups array.
 const archivedGroupBodies: WeakMap<Object, string> = new WeakMap<Object, string>()
 
-@Concurrent
-function readSyncCheckpoint(path: string): SyncCheckpointRead {
-  if (!fs.accessSync(path)) return { archiveBodies: [] }
-  const checkpoint = JSON.parse(fs.readTextSync(path, { encoding: 'utf-8' })) as SyncStateCheckpoint
+function decodeSyncCheckpoint(raw: string): SyncCheckpointRead {
+  const started = syncMetricUptime()
+  const ranges = raw.includes('"archives"') ? syncCheckpoint.archiveGroupRanges(raw) : undefined
+  const pieces: string[] = []
   const archiveBodies: (string | null)[] = []
-  if (Array.isArray(checkpoint?.archives)) {
-    for (const archive of checkpoint.archives) {
-      if (Array.isArray(archive?.groups) && archive.groups.length > 0) {
-        archiveBodies.push(JSON.stringify(archive.groups))
-        archive.groups = []
-      } else {
-        archiveBodies.push(null)
-      }
+  let archiveChars = 0
+  let offset = 0
+  for (let i = 0; ranges !== undefined && i < ranges.length; i += 2) {
+    const start = ranges[i]
+    const end = ranges[i + 1]
+    if (end === 0) {
+      archiveBodies.push(null)
+      continue
     }
+    pieces.push(raw.slice(offset, start), '[]')
+    archiveBodies.push(raw.slice(start, end))
+    archiveChars += end - start
+    offset = end
   }
+  if (offset !== 0) pieces.push(raw.slice(offset))
+  const parsedAt = syncMetricUptime()
+  const checkpoint = JSON.parse(offset === 0 ? raw : pieces.join('')) as SyncStateCheckpoint
+  hiTraceMeter.traceByValue('KomaSyncCheckpointArchiveMs', parsedAt - started)
+  hiTraceMeter.traceByValue('KomaSyncCheckpointArchiveGroupChars', archiveChars)
+  hiTraceMeter.traceByValue('KomaSyncCheckpointParseMs', syncMetricUptime() - parsedAt)
+  hiTraceMeter.traceByValue('KomaSyncCheckpointChars', raw.length)
   return { checkpoint, archiveBodies }
 }
 
@@ -301,22 +313,6 @@ function retainEncodedArchives(state: SyncLocalDocument): void {
       archive.groups = []
     }
   }
-}
-
-function encodeSyncCheckpoint(state: SyncLocalDocument): string {
-  const archives = state.archives
-  if (!Array.isArray(archives) || !archives.some((archive: SyncSavedConnection): boolean =>
-    archivedGroupBodies.has(archive))) return JSON.stringify(state)
-  const header = JSON.stringify(state, (_key: string, value: Object): Object | undefined =>
-    value === archives ? undefined : value)
-  const encoded = archives.map((archive: SyncSavedConnection): string => {
-    const body = archivedGroupBodies.get(archive)
-    if (body === undefined) return JSON.stringify(archive)
-    const properties = JSON.stringify(archive, (key: string, value: Object): Object | undefined =>
-      key === 'groups' ? undefined : value)
-    return properties.slice(0, -1) + ',"groups":' + body + '}'
-  })
-  return header.slice(0, -1) + ',"archives":[' + encoded.join(',') + ']}'
 }
 
 interface SyncStateJournalRecord {
@@ -479,6 +475,8 @@ export class DeviceSyncStorage {
   private current?: SyncLocalDocument
   private durable?: SyncLocalDocument
   private cursor?: SyncStateJournalPosition
+  private preparing?: Promise<void>
+  private preparationError?: Error
   private backgroundWrite: Promise<void> = Promise.resolve()
   private receiptPreparing = false
 
@@ -488,36 +486,54 @@ export class DeviceSyncStorage {
   }
 
   async prepare(): Promise<void> {
-    if (this.current !== undefined || !this.incremental || !fs.accessSync(this.path)) return
+    if (this.current !== undefined || !this.incremental) return
+    if (this.preparing === undefined) this.preparing = this.prepareWebDavCheckpoint()
+    await this.preparing
+  }
+
+  private async prepareWebDavCheckpoint(): Promise<void> {
     const started = syncMetricUptime()
-    const read = await taskpool.execute(readSyncCheckpoint, this.path) as SyncCheckpointRead
-    if (this.current === undefined && read.checkpoint !== undefined) {
-      this.restoreCheckpoint(read.checkpoint, read.archiveBodies, started)
+    try {
+      if (!fs.accessSync(this.path)) {
+        this.createEmptyState()
+        return
+      }
+      // All checkpoint and journal file reads finish before the shelf opens.
+      // Keep the old archive groups opaque unless a recovery actually needs one.
+      const raw = await fs.readText(this.path, { encoding: 'utf-8' })
+      hiTraceMeter.traceByValue('KomaSyncCheckpointReadFileMs', syncMetricUptime() - started)
+      const read = decodeSyncCheckpoint(raw)
+      read.archiveBodies.forEach((body: string | null, index: number): void => {
+        const archive = read.checkpoint?.archives?.[index]
+        if (body !== null && archive !== undefined) archivedGroupBodies.set(archive, body)
+      })
+      const loaded = read.checkpoint?.journalGeneration === undefined ? read.checkpoint : await this.replay(read.checkpoint)
+      this.acceptLoadedState(loaded)
+      hiTraceMeter.traceByValue('KomaDeviceSyncStateLoadMs', syncMetricUptime() - started)
+    } catch (error) {
+      this.preparationError = error as Error
+      throw error as Error
     }
   }
 
   load(): SyncLocalDocument {
     if (this.current !== undefined) return this.current
-    if (!fs.accessSync(this.path)) {
-      const created: SyncLocalDocument = { schema: 1, replica: util.generateRandomUUID(), counter: 0, probes: [] }
-      this.current = created
-      return created
+    // A WebDAV consumer is never allowed to fall back to a synchronous disk
+    // load. Startup and backup credential export await prepare explicitly.
+    if (this.incremental) {
+      throw this.preparationError ?? new Error('sync_local_state_not_prepared')
     }
-    const started = syncMetricUptime()
-    const checkpoint = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncStateCheckpoint
-    return this.restoreCheckpoint(checkpoint, [], started)
+    if (!fs.accessSync(this.path)) return this.createEmptyState()
+    return this.acceptLoadedState(JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncLocalDocument)
   }
 
-  private restoreCheckpoint(checkpoint: SyncStateCheckpoint, archiveBodies: (string | null)[],
-    started: number): SyncLocalDocument {
-    archiveBodies.forEach((body: string | null, index: number): void => {
-      const archive = checkpoint?.archives?.[index]
-      if (body !== null && archive !== undefined) archivedGroupBodies.set(archive, body)
-    })
-    let loaded: SyncLocalDocument = checkpoint
-    if (this.incremental && checkpoint?.journalGeneration !== undefined) {
-      loaded = this.replay(checkpoint)
-    }
+  private createEmptyState(): SyncLocalDocument {
+    const created: SyncLocalDocument = { schema: 1, replica: util.generateRandomUUID(), counter: 0, probes: [] }
+    this.current = created
+    return created
+  }
+
+  private acceptLoadedState(loaded: SyncLocalDocument): SyncLocalDocument {
     if (!loaded || loaded.schema !== 1 || !isSyncReplica(loaded.replica) ||
       !Number.isSafeInteger(loaded.counter) || loaded.counter < 0 || !Array.isArray(loaded.probes) ||
       (loaded.syncContents !== undefined && !Array.isArray(loaded.syncContents))) {
@@ -526,7 +542,6 @@ export class DeviceSyncStorage {
     if (this.incremental) retainEncodedArchives(loaded)
     this.durable = loaded
     this.current = loaded
-    if (this.incremental) hiTraceMeter.traceByValue('KomaDeviceSyncStateLoadMs', syncMetricUptime() - started)
     return loaded
   }
 
@@ -535,7 +550,7 @@ export class DeviceSyncStorage {
   }
 
   /** @throws 日志读取或校验失败时向同步状态加载流程传播。 */
-  private replay(checkpoint: SyncStateCheckpoint): SyncLocalDocument {
+  private async replay(checkpoint: SyncStateCheckpoint): Promise<SyncLocalDocument> {
     const started = syncMetricUptime()
     const generation = checkpoint.journalGeneration ?? ''
     if (!isSyncReplica(generation)) throw new Error('sync_local_state_invalid')
@@ -546,7 +561,7 @@ export class DeviceSyncStorage {
     while (sequence < SYNC_STATE_JOURNAL_RECORDS) {
       const path = this.journalPath(sequence + 1)
       if (!fs.accessSync(path)) break
-      const raw = fs.readTextSync(path, { encoding: 'utf-8' })
+      const raw = await fs.readText(path, { encoding: 'utf-8' })
       const record = JSON.parse(raw) as SyncStateJournalRecord
       // Checkpoint replacement commits the new generation by itself. Older
       // slots left by a crash must never replay over it.
@@ -564,10 +579,14 @@ export class DeviceSyncStorage {
     return loaded
   }
 
-  update(change: (state: SyncLocalDocument) => void): void {
+  /** Huawei Cloud owns a different document and does not use the WebDAV journal. */
+  updateCloud(change: (state: SyncLocalDocument) => void): void {
+    if (this.incremental) throw new Error('sync_local_state_invalid')
     const state = this.copy(this.load())
     change(state)
-    this.save(state)
+    writeAppTextFile(this.path, JSON.stringify(state))
+    this.durable = state
+    this.current = state
   }
 
   /** Make control updates visible immediately, then persist from the latest
@@ -796,17 +815,6 @@ export class DeviceSyncStorage {
       readingRestoreCandidates: current.readingRestoreCandidates?.slice(), blockedReadings: current.blockedReadings?.slice() }
   }
 
-  save(value: SyncLocalDocument): void {
-    const cursor = this.incremental ? this.newCheckpointPosition() : undefined
-    const body = encodeSyncCheckpoint(value)
-    writeAppTextFile(this.path, cursor === undefined ? body :
-      body.slice(0, -1) + ',"journalGeneration":' + JSON.stringify(cursor.generation) + '}')
-    if (cursor !== undefined) hiTraceMeter.traceByValue('KomaDeviceSyncStateCheckpointChars', body.length)
-    if (this.incremental) retainEncodedArchives(value)
-    this.cursor = cursor
-    this.durable = value
-    this.current = value
-  }
 }
 
 function credentialQuery(ref: string): asset.AssetMap {

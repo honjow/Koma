@@ -16,7 +16,7 @@ test('real Engine and Storage verify the migrated publication before retiring th
   for (const object of old.objects) transport.seedObject(object)
   transport.seedCommit(manifest(provider.spaceId(), [old.ref]))
   const files = new Map()
-  const fileIo = { accessSync: file => files.has(file), readTextSync: file => files.get(file),
+  const fileIo = { accessSync: file => files.has(file), readText: async file => files.get(file),
     renameSync: (from, to) => { files.set(to, files.get(from)); files.delete(from) },
     unlink: async file => files.delete(file) }
   const { DeviceSyncStorage } = compile('DeviceSyncStorage', {
@@ -26,7 +26,8 @@ test('real Engine and Storage verify the migrated publication before retiring th
     './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
   })
   const storage = new DeviceSyncStorage('/archive-review')
-  storage.update(state => { state.replica = A })
+  await storage.prepare()
+  await storage.updateInBackground(state => { state.replica = A; return true }, noop)
   const fixture = engineFixture(transport.SharedWebDav)
   const device = fixture.replica(A)
   device.engine.storage = storage
@@ -47,7 +48,9 @@ test('real Engine and Storage verify the migrated publication before retiring th
     assert.ok(beforeCleanup.slice(head + 1).some(row => row.method === 'GET' &&
       row.address.startsWith(transport.sharedRoot) && row.address.includes(old.ref.shards[0].hash)),
     'read back the migrated shard after publishing the new head and before any old data is removed')
-    const disk = new DeviceSyncStorage('/archive-review').load()
+    const reopened = new DeviceSyncStorage('/archive-review')
+    await reopened.prepare()
+    const disk = reopened.load()
     assert.ok(disk.active.revision > 0)
     assert.equal(device.values.get('reader-settings').get(pageNumber), 'false')
     const saved = await provider.readSharedHead(noop)

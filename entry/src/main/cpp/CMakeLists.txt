@@ -75,6 +75,10 @@ add_library(koma_reader_vsync SHARED reader_vsync_module.cpp)
 target_compile_features(koma_reader_vsync PRIVATE cxx_std_17)
 target_link_libraries(koma_reader_vsync PRIVATE libace_napi.z.so libnative_vsync.so)
 
+add_library(koma_sync_checkpoint SHARED sync_checkpoint_module.cpp)
+target_compile_features(koma_sync_checkpoint PRIVATE cxx_std_17)
+target_link_libraries(koma_sync_checkpoint PRIVATE libace_napi.z.so)
+
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${KOMA_PROJECT_ROOT}/scripts/prepare-comic-archive.sh")
 execute_process(COMMAND bash "${KOMA_PROJECT_ROOT}/scripts/prepare-comic-archive.sh"

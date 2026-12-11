@@ -1368,7 +1368,7 @@ export class BackupService {
       // Keep construction inside cleanup: its cache directory may fail to open.
       new SourceIndexService(this.context).invalidateForBackupRestore()
       appSourcePackageManagerCache.invalidate()
-      signalDeviceSyncRestoreStart()
+      await signalDeviceSyncRestoreStart()
       beginAutomationRestore(this.context)
       const sessionStore = appReaderSessionStore(this.context.filesDir)
       // Include already pending progress and canonical queue storage in the original state.
@@ -1472,12 +1472,13 @@ export class BackupService {
         cleanupFailed = true
         DiagnosticLogger.exception('backup', 'restore_cleanup_failed', error as Error)
       } finally {
-        BackupRestoreActivity.finishRestore()
         try {
-          signalDeviceSyncRestoreFinish(committed)
+          await signalDeviceSyncRestoreFinish(committed)
         } catch (error) {
           if (committed) refreshFailed = true
           DiagnosticLogger.exception('backup', 'restore_resume_sync_failed', error as Error)
+        } finally {
+          BackupRestoreActivity.finishRestore()
         }
       }
     }

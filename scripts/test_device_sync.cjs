@@ -13,6 +13,7 @@ function compile(file, ports = {}, globals = {}) {
   }
   if (file === 'DeviceSyncStorage') {
     ports = { './DeviceSyncMetrics': metrics,
+      'libkoma_sync_checkpoint.so': { default: { archiveGroupRanges: () => undefined } },
       '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } }, ...ports }
   }
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')
@@ -456,9 +457,10 @@ function engineFixture(providerOverride, shardCache) {
         change(next)
         document = next
       },
+      updateDeferred(change) { this.update(change) },
       async updateInBackground(change, guard) {
         guard()
-        const next = clone(document)
+        const next = { ...clone(document), intent: document.intent }
         if (await change(next)) document = next
       },
       async prepareReceipt(change, guard) {
@@ -578,16 +580,17 @@ test('failed replacement keeps the original service; successful save stops it wi
   server.probeError = 'sync_authentication_failed'
   await assert.rejects(device.engine.saveConfiguration({ ...replacement, password: 'wrong' }), /sync_authentication_failed/)
   assert.deepEqual(device.engine.active(), original)
-  const update = device.store.update
-  device.store.update = change => update(state => {
-    change(state)
+  const update = device.store.updateInBackground.bind(device.store)
+  device.store.updateInBackground = (change, guard) => update(async state => {
+    const changed = await change(state)
     if (state.pendingConfiguration?.endpointIdentity !== undefined) throw new Error('sync_local_write_failed')
-  })
+    return changed
+  }, guard)
   delete server.probeError
   await assert.rejects(device.engine.saveConfiguration(replacement), /sync_local_write_failed/)
   assert.deepEqual(device.engine.active(), original)
   assert.deepEqual(await device.engine.connectionDraft(), draft)
-  device.store.update = update
+  device.store.updateInBackground = update
   await device.engine.saveConfiguration(replacement)
   const reopened = device.restart()
   assert.equal(reopened.active(), undefined)
@@ -858,8 +861,8 @@ test('a successful backup restore seals an already-sent intent before foreground
       groupRevisions: [{ group: 'reading', revision: JSON.stringify([{ key, value: position(1) }]) }],
       applies: [{ group: 'reading', changes: [{ key, value: position(5) }] }] }
   })
-  first.engine.beginRestore()
-  first.engine.finishRestore(true)
+  await first.engine.beginRestore()
+  await first.engine.finishRestore(true)
   await first.engine.recoverOnForeground()
   assert.equal(first.values.get('reading').get(key), position(1))
   assert.equal(first.store.load().intent.detached, true)
@@ -877,10 +880,10 @@ test('merging a source catalog pauses local sync commits without rewriting the c
   })
   const before = first.store.load()
   const scope = first.engine.groupScope('reading')
-  first.engine.beginRestore(true)
+  await first.engine.beginRestore(true)
   assert.equal(first.engine.groupScope('reading'), '')
   await first.engine.recoverOnForeground()
-  first.engine.finishRestore(false)
+  await first.engine.finishRestore(false)
   assert.equal(first.store.load(), before)
   assert.ok(first.engine.groupScope('reading'))
   assert.notEqual(first.engine.groupScope('reading'), scope)

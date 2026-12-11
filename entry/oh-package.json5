@@ -8,6 +8,7 @@
     "libkoma_gaze_ar.so": "file:./src/main/cpp/types/libkoma_gaze_ar",
     "libkoma_reader_avif.so": "file:./src/main/cpp/types/libkoma_reader_avif",
     "libkoma_reader_vsync.so": "file:./src/main/cpp/types/libkoma_reader_vsync",
+    "libkoma_sync_checkpoint.so": "file:./src/main/cpp/types/libkoma_sync_checkpoint",
     "@reader-kit/core": "file:../third_party/reader-kit/reader-core",
     "@reader-kit/ui": "file:../third_party/reader-kit/reader-ui",
     "reader-enhancement": "file:./libs/reader-enhancement-c161518.har",

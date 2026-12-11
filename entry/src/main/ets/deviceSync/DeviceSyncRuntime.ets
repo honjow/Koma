@@ -120,12 +120,14 @@ class DeviceSyncRuntime {
   private recoveredOnForeground: boolean = false
   private libraryEdits: Promise<void> = Promise.resolve()
   private bookModeEdits: Promise<void> = Promise.resolve()
+  private readonly writingBlockedReadings: Set<string> = new Set<string>()
 
   /** Capture saved connection drafts without reading any remote data or
    * bringing device identity, cursors, or uncommitted edits into a backup. */
   async exportBackupCredentials(context: common.Context): Promise<WebDavBackupCredentials> {
     const storage = this.context?.filesDir === context.filesDir && this.storage !== undefined ?
       this.storage : new DeviceSyncStorage(context.filesDir)
+    await storage.prepare()
     const state = storage.load()
     const active = state.active?.credential
     const pending = state.pendingConfiguration?.credential
@@ -162,10 +164,8 @@ class DeviceSyncRuntime {
     }
     connectDeviceSyncSignals((group: SyncGroup, capturedPageTurns: boolean): void => { this.changed(group, capturedPageTurns) })
     connectDeviceSyncSearchHistory((query?: string): void => { this.removeSharedSearch(query) })
-    connectDeviceSyncRestore((catalogMerge: boolean): void => { this.beginRestore(catalogMerge) },
-      (committed: boolean, catalogMerge: boolean): void => {
-        this.finishRestore(committed, catalogMerge)
-    })
+    connectDeviceSyncRestore((catalogMerge: boolean): Promise<void> => this.beginRestore(catalogMerge),
+      (committed: boolean, catalogMerge: boolean): Promise<void> => this.finishRestore(committed, catalogMerge))
     connectDeviceSyncProgress((progress: ReadingProgress): boolean => this.allowProgress(progress))
     connectDeviceSyncReadingCapture((rows: ReadingProgress[]): SyncReadingCapture[] => this.stagePositions(rows),
       (capture: SyncReadingCapture): boolean => owners.readingAcknowledged(capture),
@@ -493,13 +493,14 @@ class DeviceSyncRuntime {
     })
   }
 
-  beginRestore(catalogMerge: boolean = false): void {
+  async beginRestore(catalogMerge: boolean = false): Promise<void> {
     appHuaweiCloudSync.setRestoring(true)
     if (catalogMerge) {
-      this.engine?.beginRestore(true)
+      await this.engine?.beginRestore(true)
       return
     }
-    const active = this.engine?.active()
+    const engine = this.engine
+    const active = engine?.active()
     const context = this.context
     const owners = this.owners
     if (active !== undefined && context !== undefined && owners !== undefined) {
@@ -510,7 +511,9 @@ class DeviceSyncRuntime {
       const actions = reader.pendingDeviceSyncActions().filter((capture: SyncReadingActionCapture): boolean =>
         capture.space === active.space && !owners.readingActionAcknowledged(capture))
       if (positions.length > 0 || actions.length > 0) {
-        this.storage?.update((state: SyncLocalDocument): void => {
+        const guard = engine?.stateGuard() ?? (() => {})
+        await this.storage?.updateInBackground((state: SyncLocalDocument): boolean => {
+          if (state.active?.space !== active.space) throw new Error('sync_connection_changed')
           const all = state.readingRestoreCandidates ?? []
           const previous = all.find((candidate: SyncReadingRestoreCandidate): boolean => candidate.space === active.space)
           const saved: SyncReadingRestoreCandidate = {
@@ -521,15 +524,19 @@ class DeviceSyncRuntime {
           }
           state.readingRestoreCandidates = all.filter((candidate: SyncReadingRestoreCandidate): boolean =>
             candidate.space !== active.space).concat(saved)
-        })
+          return true
+        }, guard)
       }
     }
-    this.engine?.beginRestore()
+    await engine?.beginRestore()
   }
 
-  finishRestore(committed: boolean, catalogMerge: boolean = false): void {
-    this.engine?.finishRestore(committed)
-    appHuaweiCloudSync.setRestoring(false)
+  async finishRestore(committed: boolean, catalogMerge: boolean = false): Promise<void> {
+    try {
+      await this.engine?.finishRestore(committed)
+    } finally {
+      appHuaweiCloudSync.setRestoring(false)
+    }
     // Refresh pending-item labels when the sync page next needs them.
     if (catalogMerge) this.reviewItemsDirty = true
     else this.refresh()
@@ -769,8 +776,11 @@ class DeviceSyncRuntime {
 
   retainBlockedReading(): void {
     const blocked = this.blockedReading
-    const active = this.engine?.active()
-    if (blocked === undefined || active === undefined || this.engine?.readingScope() !== blocked.session.scope) return
+    const engine = this.engine
+    const active = engine?.active()
+    const storage = this.storage
+    if (blocked === undefined || engine === undefined || active === undefined || storage === undefined ||
+      engine.readingScope() !== blocked.session.scope || this.writingBlockedReadings.has(blocked.id)) return
     const session = blocked.session
     const progress = blocked.progress
     const capture: SyncReadingCapture = { id: blocked.id, space: active.space, source: session.source, work: session.work,
@@ -779,16 +789,23 @@ class DeviceSyncRuntime {
         session.sourceName, session.chapterTitle, progress.pageIndex, session.workUrl),
       observedActions: blocked.observedActions, positionSeen: session.positionSeen, recentSeen: session.recentSeen,
       recentCleared: session.recentCleared, readSeen: session.readSeen }
-    try {
-      this.storage?.update((state: SyncLocalDocument): void => {
+    this.writingBlockedReadings.add(blocked.id)
+    void storage.updateInBackground((state: SyncLocalDocument): boolean => {
+        if (state.active?.space !== active.space) return false
         const key = deviceSyncCaptureKey(capture)
         state.blockedReadings = (state.blockedReadings ?? []).filter((item: SyncBlockedReading): boolean =>
           deviceSyncCaptureKey(item.capture) !== key).concat({ title: session.title, capture })
-      })
-      this.blockedReading = undefined
-      this.view.blockedReadings = (this.storage?.load().blockedReadings ?? []).filter((item: SyncBlockedReading): boolean =>
+        return true
+      }, engine.stateGuard()).then((): void => {
+      if (engine.active()?.space !== active.space) return
+      if (this.blockedReading === blocked) this.blockedReading = undefined
+      this.view.blockedReadings = (storage.load().blockedReadings ?? []).filter((item: SyncBlockedReading): boolean =>
         item.capture.space === active.space)
-    } catch (_error) { this.setError('sync_local_recovery_required') }
+    }).catch((): void => {
+      this.setError('sync_local_recovery_required')
+    }).finally((): void => {
+      this.writingBlockedReadings.delete(blocked.id)
+    })
   }
 
   recoverBlockedReading(item: SyncBlockedReading): Promise<void> {
@@ -817,9 +834,12 @@ class DeviceSyncRuntime {
         item.key === receiptKey && item.id === capture.id)?.version
       await engine.syncNow()
       if (engine.readingWritePending(version)) throw new Error('sync_reading_proof_pending')
-      this.storage?.update((state: SyncLocalDocument): void => {
-        state.blockedReadings = state.blockedReadings?.filter((row: SyncBlockedReading): boolean => row.capture.id !== capture.id)
-      })
+      await this.storage?.updateInBackground((state: SyncLocalDocument): boolean => {
+        const remaining = state.blockedReadings?.filter((row: SyncBlockedReading): boolean => row.capture.id !== capture.id)
+        if (remaining?.length === state.blockedReadings?.length) return false
+        state.blockedReadings = remaining
+        return true
+      }, guard)
     })
   }
 

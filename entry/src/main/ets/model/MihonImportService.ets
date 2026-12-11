@@ -165,7 +165,7 @@ export class MihonImportService {
     const reader = appReaderSessionStore(filesDir)
     let committed = false
     try {
-      signalDeviceSyncRestoreStart(true)
+      await signalDeviceSyncRestoreStart(true)
       if (!await reader.flushAsync()) throw new Error('reader_progress_save_failed')
       if (!current()) return { unmatchedChapters: 0 }
       const record = this.library.readMihonImport(id)
@@ -211,8 +211,11 @@ export class MihonImportService {
       if (prepared.trackerMappings.length > 0) tracker.invalidateMappingSnapshot()
       return { unmatchedChapters: prepared.unmatchedChapters, targetComicId: prepared.record.targetComicId }
     } finally {
-      BackupRestoreActivity.finishRestore()
-      signalDeviceSyncRestoreFinish(false, true)
+      try {
+        await signalDeviceSyncRestoreFinish(false, true)
+      } finally {
+        BackupRestoreActivity.finishRestore()
+      }
       if (committed) {
         signalDeviceSyncChange('shelf')
         signalDeviceSyncChange('reading')
@@ -476,7 +479,7 @@ export class MihonImportService {
       const reader = appReaderSessionStore(context.filesDir)
       const trackerStore = new TrackerPreferencesStore(context)
       tracker = trackerStore
-      signalDeviceSyncRestoreStart(catalogLink !== undefined)
+      await signalDeviceSyncRestoreStart(catalogLink !== undefined)
       beginAutomationRestore(context)
       automationPrepared = true
       if (!await reader.flushAsync()) throw new Error('reader_progress_save_failed')
@@ -542,11 +545,10 @@ export class MihonImportService {
         if (committed) result.refreshFailed = true
         DiagnosticLogger.exception('backup', 'mihon_import_cleanup_failed', error as Error)
       } finally {
-        BackupRestoreActivity.finishRestore()
         hiTraceMeter.startTrace('KomaMihonResumeSync', 0)
         try {
           // An additive import preserves the current connection and sync policy.
-          signalDeviceSyncRestoreFinish(false, catalogLink !== undefined)
+          await signalDeviceSyncRestoreFinish(false, catalogLink !== undefined)
           if (committed && sourceMatches === undefined) {
             signalDeviceSyncChange('shelf')
             signalDeviceSyncChange('reading')
@@ -556,6 +558,7 @@ export class MihonImportService {
           if (committed) result.refreshFailed = true
           DiagnosticLogger.exception('backup', 'mihon_import_resume_sync_failed', error as Error)
         } finally {
+          BackupRestoreActivity.finishRestore()
           hiTraceMeter.finishTrace('KomaMihonResumeSync', 0)
         }
       }
