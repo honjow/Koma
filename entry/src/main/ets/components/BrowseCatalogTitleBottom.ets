@@ -42,10 +42,7 @@ struct BrowseCatalogTitleBottom {
         selectedIndex: this.state.displayedRootSection === 'libraries' ? 0 : 1,
         immersiveTitle: true,
         select: (index: number): void => {
-          // Like source management, commit the page state outside the native thumb animation.
-          this.getUIContext().animateToImmediately({ duration: 0 }, (): void => {
-            this.select(index === 0 ? 'libraries' : 'sources')
-          })
+          this.select(index === 0 ? 'libraries' : 'sources')
         },
       })
     }

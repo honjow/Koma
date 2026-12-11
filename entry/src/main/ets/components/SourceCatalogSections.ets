@@ -62,10 +62,7 @@ struct SourceCatalogSections {
           [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()],
         selectedIndex: this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2,
         select: (index: number): void => {
-          // Keep HDS actions outside the segmented control's selection animation.
-          this.getUIContext().animateToImmediately({ duration: 0 }, (): void => {
-            this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
-          })
+          this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
         },
       })
       // The native segments still handle selection and animation.

@@ -67,9 +67,11 @@ export struct KomaSegmentedControl {
         start: LengthMetrics.vp(ThemeConstants.SPACE_MD),
         end: LengthMetrics.vp(ThemeConstants.SPACE_MD),
       },
-      // Selection changes cover both taps and completed native drags. Existing
-      // callers still receive their original tap callback, including reselects.
-      $selectedIndex: this.immersiveTitle ? (index: number): void => { this.select(index) } : undefined,
+      // Flush page selection separately so the native thumb keeps its next tap animation after a drag.
+      $selectedIndex: this.immersiveTitle ? (index: number): void => {
+        this.getUIContext().animateToImmediately({ duration: 0 }, (): void => { this.select(index) })
+      } : undefined,
+      // Non-title controls still receive tap callbacks, including reselects.
       onItemClicked: this.immersiveTitle ? undefined : (index: number): void => { this.select(index) },
       backgroundSystemMaterial: this.titleMaterial,
     })
