@@ -16,11 +16,15 @@ import { loadReadingStatisticsFromRdb, ReadingStatisticsSnapshot } from '../mode
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { UiLayoutFrame } from '../utils/UiLayoutFrame'
 
 const CALENDAR_DAYS_PER_WEEK: number = 7
 const CALENDAR_DAY_SIZE: number = 14
 const CALENDAR_DAY_GAP: number = 4
 const CALENDAR_DAY_RADIUS: number = 3
+enum StatisticsSection {
+  Period = 1, Reading, Streaks, Calendar, Library
+}
 const CALENDAR_DAY_ROWS: number[] = Array.from({ length: CALENDAR_DAYS_PER_WEEK },
   (_: Object, index: number): number => index)
 
@@ -38,9 +42,11 @@ export struct ReadingStatisticsPage {
   @Local private libraryStatistics: ReadingLibraryStatistics = { books: 0, startedBooks: 0,
     completedBooks: 0, chapters: 0, readChapters: 0, downloadedChapters: 0 }
   @Local private calendar: ReadingDayStatistics[] = []
+  @Local private shownSections: number = StatisticsSection.Period
   private records: ReadingSessionRecord[] = []
   private calendarScroller: Scroller = new Scroller()
   private pageActive: boolean = false
+  private sectionFrame?: UiLayoutFrame
 
   aboutToAppear(): void {
     this.pageActive = true
@@ -59,6 +65,21 @@ export struct ReadingStatisticsPage {
 
   aboutToDisappear(): void {
     this.pageActive = false
+    this.sectionFrame = undefined
+  }
+
+  private scheduleSection(): void {
+    if (!this.pageActive || this.sectionFrame !== undefined || this.shownSections >= StatisticsSection.Library) return
+    const frame = new UiLayoutFrame((): void => {
+      if (this.sectionFrame !== frame || !this.pageActive) return
+      this.sectionFrame = undefined
+      // Each existing card stays in its final list position. Navigation and
+      // the period control can paint before the heavier metrics and calendar.
+      this.shownSections++
+      this.scheduleSection()
+    })
+    this.sectionFrame = frame
+    this.getUIContext().postFrameCallback(frame)
   }
 
   private async loadStatistics(
@@ -209,36 +230,45 @@ export struct ReadingStatisticsPage {
         }
       }
     }
-    ListItem() {
-      GroupedListSection({ title: s('reading_statistics_reading') }) {
-        ConciseListRow({ title: s('reading_statistics_duration'), trailingText: this.duration(this.statistics.durationMs), showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_pages'), trailingText: `${this.statistics.pagesRead}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_books'), trailingText: `${this.statistics.booksRead}`, showChevron: false })
+    .onAppear(() => { this.scheduleSection() })
+    if (this.shownSections >= StatisticsSection.Reading) {
+      ListItem() {
+        GroupedListSection({ title: s('reading_statistics_reading') }) {
+          ConciseListRow({ title: s('reading_statistics_duration'), trailingText: this.duration(this.statistics.durationMs), showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_pages'), trailingText: `${this.statistics.pagesRead}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_books'), trailingText: `${this.statistics.booksRead}`, showChevron: false })
+        }
       }
     }
-    ListItem() {
-      GroupedListSection({ title: s('reading_statistics_streaks') }) {
-        ConciseListRow({ title: s('reading_statistics_current_streak'), trailingText: AppStrings.format('reading_statistics_days_value', this.statistics.currentStreak), showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_longest_streak'), trailingText: AppStrings.format('reading_statistics_days_value', this.statistics.longestStreak), showChevron: false })
+    if (this.shownSections >= StatisticsSection.Streaks) {
+      ListItem() {
+        GroupedListSection({ title: s('reading_statistics_streaks') }) {
+          ConciseListRow({ title: s('reading_statistics_current_streak'), trailingText: AppStrings.format('reading_statistics_days_value', this.statistics.currentStreak), showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_longest_streak'), trailingText: AppStrings.format('reading_statistics_days_value', this.statistics.longestStreak), showChevron: false })
+        }
       }
     }
-    ListItem() { GroupedListSection({ title: s('reading_statistics_daily') }) { this.ReadingCalendar() } }
-    ListItem() {
-      GroupedListSection({ title: s('reading_statistics_library') }) {
-        ConciseListRow({ title: s('reading_statistics_total_books'), trailingText: `${this.libraryStatistics.books}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_started_books'), trailingText: `${this.libraryStatistics.startedBooks}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_completed_books'), trailingText: `${this.libraryStatistics.completedBooks}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_total_chapters'), trailingText: `${this.libraryStatistics.chapters}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_read_chapters'), trailingText: `${this.libraryStatistics.readChapters}`, showChevron: false })
-        ListDivider()
-        ConciseListRow({ title: s('reading_statistics_downloaded_chapters'), trailingText: `${this.libraryStatistics.downloadedChapters}`, showChevron: false })
+    if (this.shownSections >= StatisticsSection.Calendar) {
+      ListItem() { GroupedListSection({ title: s('reading_statistics_daily') }) { this.ReadingCalendar() } }
+    }
+    if (this.shownSections >= StatisticsSection.Library) {
+      ListItem() {
+        GroupedListSection({ title: s('reading_statistics_library') }) {
+          ConciseListRow({ title: s('reading_statistics_total_books'), trailingText: `${this.libraryStatistics.books}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_started_books'), trailingText: `${this.libraryStatistics.startedBooks}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_completed_books'), trailingText: `${this.libraryStatistics.completedBooks}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_total_chapters'), trailingText: `${this.libraryStatistics.chapters}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_read_chapters'), trailingText: `${this.libraryStatistics.readChapters}`, showChevron: false })
+          ListDivider()
+          ConciseListRow({ title: s('reading_statistics_downloaded_chapters'), trailingText: `${this.libraryStatistics.downloadedChapters}`, showChevron: false })
+        }
       }
     }
   }

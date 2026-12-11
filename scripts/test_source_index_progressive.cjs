@@ -819,6 +819,39 @@ test('browse search composes with catalog filters and resolves each source name 
   page.chrome.search.query='';resolved=0
   assert.equal(page.enabledRuntimeSources.length,2);assert.equal(resolved,2)
 })
+test('opening the browse catalog publishes ordered rows and resumes after the view is removed', () => {
+  const steps = []
+  const page = subject('pages/BrowsePage.ets', 'BrowsePage', ['publishLanguageRows', 'scheduleCatalogRow'], {
+    BROWSE_ENTRY_ROW_LIMIT: 3, BROWSE_ENTRY_ROW_INTERVAL_MS: 16,
+    setTimeout: callback => steps.push(callback),
+  })
+  const rows = ['recent-heading', 'recent-1', 'pinned-heading', 'pinned-1', 'language-heading']
+  let visibleRows = []
+  Object.defineProperty(page, 'catalogRows', { get: () => rows })
+  Object.assign(page, {
+    rootSection: 'sources', catalogPageMounted: false, catalogFirstRows: 0, catalogEntryTimer: -1,
+    catalogListData: { replace: next => { visibleRows = Array.from(next) } },
+  })
+  page.publishLanguageRows()
+  assert.equal(steps.length, 0)
+  page.catalogPageMounted = true
+  page.scheduleCatalogRow()
+  steps.shift()()
+  assert.deepEqual(visibleRows, rows.slice(0, 1))
+  page.catalogPageMounted = false
+  steps.shift()()
+  assert.deepEqual(visibleRows, rows.slice(0, 1))
+  assert.equal(steps.length, 0)
+  page.catalogPageMounted = true
+  page.scheduleCatalogRow()
+  steps.shift()()
+  assert.deepEqual(visibleRows, rows.slice(0, 2))
+  steps.shift()()
+  assert.deepEqual(visibleRows, rows.slice(0, 3))
+  steps.shift()()
+  assert.deepEqual(visibleRows, rows)
+  assert.equal(steps.length, 0)
+})
 test('source groups contain each installed identity once; updates precede missing and current packages', () => {
   const packages = [installed('A', '1.0'), installed('B', '1.0'), installed('C', '2.0', false),
     { ...installed('E', '1.0'), lang: 'en' }]

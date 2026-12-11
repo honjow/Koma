@@ -48,6 +48,13 @@ export type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'webdav' | 'opds'
 // Each virtual row can contain two cards. Refill the wider buffer while
 // idle; during an active fling only prepare the next row on either side.
 const BROWSE_SOURCE_ROW_CACHE: CacheCountInfo = { minCount: 1, maxCount: 5 }
+// The first viewport and its nearest rows arrive a row at a time. Once the
+// viewport is filled, ArkUI can prefetch the virtual tail on its normal policy.
+const BROWSE_ENTRY_ROW_LIMIT: number = 12
+// TabContent may not deliver an ArkUI frame callback while still becoming
+// visible. Pace the initial publications independently of that handoff.
+const BROWSE_ENTRY_ROW_INTERVAL_MS: number = 16
+type BrowseShortcut = 'recent' | 'pinned'
 
 interface PrivateBrowseSourceEntry {
   key: PrivateBrowseSourceKey
@@ -68,6 +75,7 @@ interface BrowseLanguageRow {
   last: boolean
   leadingSpace: number
   disclosureRows?: BrowseLanguageRow[]
+  shortcut?: BrowseShortcut
 }
 
 @ComponentV2
@@ -81,9 +89,35 @@ export struct BrowsePage {
   @Local private browseSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   private readonly catalogListData = new SourceCatalogListData<BrowseLanguageRow>()
 
-  @Monitor('languageRows')
+  @Local private catalogFirstRows: number = 0
+  @Local private catalogEntryComplete: boolean = false
+  private catalogEntryTimer: number = -1
+  private catalogPageMounted: boolean = false
+
+  @Monitor('catalogRows', 'rootSection')
   private publishLanguageRows(): void {
-    this.catalogListData.replace(this.languageRows)
+    if (!this.catalogEntryComplete && this.catalogFirstRows === 0) {
+      this.scheduleCatalogRow()
+      return
+    }
+    const rows = this.catalogRows
+    this.catalogListData.replace(this.catalogEntryComplete ? rows : rows.slice(0, this.catalogFirstRows))
+    this.scheduleCatalogRow()
+  }
+
+  private scheduleCatalogRow(): void {
+    if (!this.catalogPageMounted || this.rootSection !== 'sources' ||
+      this.catalogEntryComplete || this.catalogEntryTimer >= 0) return
+    this.catalogEntryTimer = setTimeout((): void => {
+      this.catalogEntryTimer = -1
+      if (!this.catalogPageMounted || this.rootSection !== 'sources') return
+      if (this.catalogFirstRows >= Math.min(this.catalogRows.length, BROWSE_ENTRY_ROW_LIMIT)) {
+        this.catalogEntryComplete = true
+      } else {
+        this.catalogFirstRows++
+      }
+      this.publishLanguageRows()
+    }, BROWSE_ENTRY_ROW_INTERVAL_MS)
   }
 
   @Monitor('catalogFilters.listStyle')
@@ -214,6 +248,28 @@ export struct BrowsePage {
       }
     })
     return rows
+  }
+
+  @Computed
+  private get catalogRows(): BrowseLanguageRow[] {
+    if (this.rootSection !== 'sources') return []
+    const rows: BrowseLanguageRow[] = []
+    this.appendShortcutRows(rows, 'recent', this.recentRowGroups)
+    this.appendShortcutRows(rows, 'pinned', this.pinnedRowGroups)
+    return rows.concat(this.languageRows)
+  }
+
+  private appendShortcutRows(target: BrowseLanguageRow[], shortcut: BrowseShortcut,
+    pairs: SourceRuntimeRegistryInstalledSourceSummary[][]): void {
+    if (pairs.length === 0) return
+    target.push({ key: shortcut + ':heading', shortcut, language: '', count: 0, sources: [], index: 0,
+      first: false, last: false, leadingSpace: target.length === 0 ? 0 : ThemeConstants.SPACE_SM })
+    pairs.forEach((pair: SourceRuntimeRegistryInstalledSourceSummary[], index: number): void => {
+      target.push({ key: shortcut + ':' + this.pairRowKey(pair,
+        (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)),
+        shortcut, language: '', count: 0, sources: pair, index, first: index === 0,
+        last: index === pairs.length - 1, leadingSpace: index === 0 ? ThemeConstants.SPACE_XS : 0 })
+    })
   }
 
   private toggleLanguageGroup(language: string, count: number, headerBottom?: number): void {
@@ -483,28 +539,6 @@ export struct BrowsePage {
   }
 
   @Builder
-  private PinnedSourceRows() {
-    ForEach(this.pinnedRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
-      this.RuntimeSourcePair(row)
-      if (index + 1 < this.pinnedRowGroups.length) {
-        WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
-      }
-    }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
-      row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
-  }
-
-  @Builder
-  private RecentSourceRows() {
-    ForEach(this.recentRowGroups, (row: SourceRuntimeRegistryInstalledSourceSummary[], index: number) => {
-      this.RuntimeSourcePair(row)
-      if (index + 1 < this.recentRowGroups.length) {
-        WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
-      }
-    }, (row: SourceRuntimeRegistryInstalledSourceSummary[]) => this.pairRowKey(
-      row, (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)))
-  }
-
-  @Builder
   private PrivateSourceRows(configured: boolean) {
     ForEach(configured ? this.privateRowGroups : this.addPrivateRowGroups, (row: PrivateBrowseSourceEntry[], index: number) => {
       WidePairRow({
@@ -531,28 +565,20 @@ export struct BrowsePage {
   }
 
   @Builder
-  private RecentSourceListItems() {
-    ListItem() {
-      GroupedListSection({ title: s('browse_recent_sources_heading') }) {
-        this.RecentSourceRows()
-      }
-    }.transition(TransitionEffect.IDENTITY)
-  }
-
-  @Builder
-  private PinnedSourceListItems() {
-    ListItem() {
-      GroupedListSection({ title: s('browse_pinned_sources_heading'),
+  private ShortcutHeading(row: SourceCatalogListRow<BrowseLanguageRow>) {
+    if (row.item.shortcut === 'recent') {
+      SectionHeader({ title: s('browse_recent_sources_heading') })
+    } else {
+      Column() {
+        SectionHeader({ title: s('browse_pinned_sources_heading'),
         actionLabel: this.pinnedRuntimeSources.length > 1 && this.catalogFilters.loaded ? s('library_layout_sort') : undefined,
-        action: (): void => { this.pinnedOrderShown = true } }) {
-        this.PinnedSourceRows()
+          action: (): void => { this.pinnedOrderShown = true } })
       }
+      .width('100%')
+      .bindSheet($$this.pinnedOrderShown, this.PinnedOrderSheet, komaModalSheetOptions({
+        detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      }))
     }
-    .padding({ top: this.recentRuntimeSources.length > 0 ? ThemeConstants.SPACE_SM : 0 })
-    .transition(TransitionEffect.IDENTITY)
-    .bindSheet($$this.pinnedOrderShown, this.PinnedOrderSheet, komaModalSheetOptions({
-      detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-    }))
   }
 
   @Builder
@@ -568,7 +594,7 @@ export struct BrowsePage {
   private LanguageCardRow(row: RepeatItem<BrowseLanguageRow> | SourceCatalogListRow<BrowseLanguageRow>) {
     Column() {
       GroupedListRowSurface({ first: row.item.first, last: row.item.last }) {
-        this.RuntimeSourcePair(row.item.sources, row.item.language)
+        this.RuntimeSourcePair(row.item.sources, row.item.shortcut === undefined ? row.item.language : undefined)
         if (!row.item.last) {
           WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
         }
@@ -577,7 +603,9 @@ export struct BrowsePage {
     .width('100%')
     .padding({ top: row.item.leadingSpace })
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
-      this.languageMotion.rememberHeight(row.item.language, row.item.index, Number(size.height))
+      if (row.item.shortcut === undefined) {
+        this.languageMotion.rememberHeight(row.item.language, row.item.index, Number(size.height))
+      }
     })
   }
 
@@ -596,14 +624,18 @@ export struct BrowsePage {
       ListItem() {
         if (row.item.sources.length === 0) {
           Column() {
-            SectionHeader({ title: `${sourceLanguageName(row.item.language) || s('source_catalog_language_unknown')} (${row.item.count})`,
-              expanded: this.catalogFilters.languageGroupExpanded(row.item.language, this.chrome.search.query),
-              onToggle: (bottom?: number): void => { this.toggleLanguageGroup(row.item.language, row.item.count, bottom) } })
-            if (row.item.disclosureRows !== undefined) {
-              ListDisclosureContent({ progress: this.languageMotion.progress, heightBudget: this.languageMotion.heightBudget,
-                content: () => { this.LanguageDisclosureRows(row) } })
-                .width('100%')
-                .clip(true)
+            if (row.item.shortcut !== undefined) {
+              this.ShortcutHeading(row)
+            } else {
+              SectionHeader({ title: `${sourceLanguageName(row.item.language) || s('source_catalog_language_unknown')} (${row.item.count})`,
+                expanded: this.catalogFilters.languageGroupExpanded(row.item.language, this.chrome.search.query),
+                onToggle: (bottom?: number): void => { this.toggleLanguageGroup(row.item.language, row.item.count, bottom) } })
+              if (row.item.disclosureRows !== undefined) {
+                ListDisclosureContent({ progress: this.languageMotion.progress, heightBudget: this.languageMotion.heightBudget,
+                  content: () => { this.LanguageDisclosureRows(row) } })
+                  .width('100%')
+                  .clip(true)
+              }
             }
           }
           .width('100%')
@@ -629,6 +661,7 @@ export struct BrowsePage {
     // EntryAbility validates installed packages before the root page opens.
     // The initial catalog and subsequent revisions share that live registry.
     this.viewModel = new BrowseViewModel(this.sourceRegistry)
+    this.catalogPageMounted = true
     this.reloadInstalledSources()
     this.publishLanguageRows()
     this.displayedSourceRevision = this.sourceRuntimeState.revision
@@ -637,10 +670,14 @@ export struct BrowsePage {
 
   aboutToDisappear(): void {
     this.availabilityEpoch += 1
+    this.catalogPageMounted = false
+    if (this.catalogEntryTimer >= 0) clearTimeout(this.catalogEntryTimer)
+    this.catalogEntryTimer = -1
   }
 
   @Monitor('active', 'rootNavigation.visible')
   private onActiveChanged(): void {
+    this.scheduleCatalogRow()
     if (this.active && this.rootNavigation.visible) {
       void this.loadRemoteAvailability()
     }
@@ -742,7 +779,7 @@ export struct BrowsePage {
     }) {
       if (this.rootSection === 'libraries') {
         this.PrivateLibraryListItems()
-      } else if (this.sourcesLoading) {
+      } else if (this.sourcesLoading || (!this.catalogEntryComplete && this.catalogFirstRows === 0)) {
         ListItem() {
           Row() {
             LoadingProgress()
@@ -753,20 +790,13 @@ export struct BrowsePage {
           .width('100%')
           .justifyContent(FlexAlign.Center)
         }
+        .onAppear((): void => { this.scheduleCatalogRow() })
       } else if (this.enabledRuntimeSources.length === 0) {
         ListItem() {
           this.EmptySources()
         }
       } else {
-        if (this.recentRuntimeSources.length > 0) {
-          this.RecentSourceListItems()
-        }
-        if (this.pinnedRuntimeSources.length > 0) {
-          this.PinnedSourceListItems()
-        }
-        if (this.enabledRuntimeSources.length > 0) {
-          this.RuntimeSourceListItems()
-        }
+        this.RuntimeSourceListItems()
       }
     }
     }
