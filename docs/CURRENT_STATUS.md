@@ -7798,7 +7798,7 @@
       "kind": "done",
       "priority": "全源覆盖发现",
       "owner": "具名源修复，Root 验收",
-      "status": "0.1.15 已发布，103 的列表、详情与首章正文已验证",
+      "status": "0.1.16 已发布，103 已验证原站分类筛选、榜单及阅读",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
@@ -7809,7 +7809,7 @@
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
       ],
-      "updatedAt": "2026-12-11T13:15:28+08:00"
+      "updatedAt": "2026-12-11T19:15:55+08:00"
     },
     {
       "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
@@ -17294,6 +17294,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "ikmmh-0.1.16-catalog-filter-release-20261211",
+      "at": "2026-12-11T19:15:55+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "delivery",
+      "title": "爱看漫接入原站目录筛选、更新和榜单",
+      "detail": "旧「分类」入口固定使用全部地区、题材和状态，并未声明筛选。0.1.16 保留目录 ID，提供三个原站组合筛选、本周更新、日／周／月／总点击榜和总收藏榜。关键词请求独立。103 的普通路径验证目录、更新、日点击榜、韩漫＋奇幻＋连载中返回 18 部、重置、《剑尊归来》详情、目录及正文前两页。五个榜单与七天更新已分别以实际公开请求核对。手机版榜单只提供前 3 名封面。源提交 ee94d6b3 已进入正式订阅，安装包与索引的 SHA-256 一致，最低 Koma 版本 1.6.0。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/21-real-site-listing-menu/layout.json",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/31-filter-result/layout.json",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/40-reader-second-page/layout.json",
+        "https://github.com/erosTeam/koma-sources/actions/runs/48768920492",
+        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-b"
+      ]
+    },
     {
       "id": "koma-197-cold-shelf-main-gc-20261211",
       "at": "2026-12-11T19:04:23+08:00",
