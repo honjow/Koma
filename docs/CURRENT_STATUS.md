@@ -7786,18 +7786,18 @@
       "kind": "pending_verification",
       "priority": "全源覆盖发现",
       "owner": "具名源修复，Root 验收",
-      "status": "0.1.12 在 103 核对图标和地区限制提示，站点仍拒绝当前网络",
+      "status": "当前路由下 0.1.15 已在 103 打通列表、详情与正文首章",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
       "result": "真实分类和作品详情均曾返回 HTTP 403，正文明确写当前区域禁止访问。候选仅在实际 403 与明确站点标记同时存在时返回 region_restricted，普通 403 仍返回 permission_denied。无标记、未知 404、畸形 200 及合成正常目录回放通过。 爱看漫 0.1.3 已进入正式订阅，发布源码保留地区限制分类修复。",
-      "remaining": "缺真实正常目录与正文，未验 237。现有 App 地区文案只描述作品，在站点入口的显示仍待核。",
+      "remaining": "0.1.15 本地提交 42e74fad，正式包尚未更新。正常访问结果以 103 当前路由为准，地区限制仍由原站决定。",
       "evidence": [
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/list.headers",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
         ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
       ],
-      "updatedAt": "2026-12-11T11:46:01+08:00"
+      "updatedAt": "2026-12-11T12:27:07.892+08:00"
     },
     {
       "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
@@ -17282,6 +17282,42 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "ikmmh-0.1.15-route-and-reader-103-20261211",
+      "at": "2026-12-11T12:27:07.892+08:00",
+      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
+      "kind": "validation",
+      "title": "调整路由后爱看漫 0.1.15 在 103 正常出图",
+      "detail": "用户调整路由后，103 内置 WebView 正常显示首页。原站 HTTP 200 后旧源仍在新封面域名、作品资料字段和章节图片环节失败。42e74fad 兼容已确认的新封面和资料字段，章节请求沿用原站同站会话，保留图片 URL 上原站签发的参数。原图签名会随页表刷新而变，按同章页位置、图 ID 和路径核对后使用最新完整链接。103 普通分类、封面、《剑尊归来》详情和 220 章目录通过，从开始阅读进入第 1 话，195 页页表加载成功，正常翻页确认第 1、2 页均实际显示。无需新增 App 能力。本地提交，尚未发布。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/51-regular-detail/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89-final-verified-reader/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89b-final-reader-other-direction/screen.png",
+        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89-final-verified-reader/recent.txt"
+      ]
+    },
+    {
+      "id": "koma-source-settings-fixed-save-20261211",
+      "at": "2026-12-11T12:05:38+08:00",
+      "itemId": "APP_POPUP_SYSTEM_MATERIAL",
+      "kind": "implementation",
+      "title": "书源设置将保存按钮固定在半模态底部",
+      "detail": "提交 1997cb82，复用公共半模态确认动作，在中档及大档可用高度内把保存放在滚动区下面并避让底部。保留清除、校验与原关闭归属。414ca8b6 在底栏加同底色半透明渐变，以减少滚动文字干扰。包含渐变的开发签名整包构建通过，未覆盖安装，拖动、长表单及键盘同屏仍待真机核对。",
+      "evidence": ["entry/src/main/ets/components/SourceSettingsSheetContent.ets", "entry/src/main/ets/components/KomaModalScaffold.ets"]
+    },
+    {
+      "id": "baozimh-0.1.44-mirrors-tags-and-author-20261211",
+      "at": "2026-12-11T12:10:58+08:00",
+      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
+      "kind": "validation",
+      "title": "包子 0.1.44 核对热门繁简、镜像、题材和作者",
+      "detail": "旧源用繁体标题识别热门。候选 02cc275a 识别繁简两种站点标题，将分类改称漫画目录并新增四个地区入口，目录和作品详情按真实节点取作者，清理重复和泛化题材摘要。12 个公开网页镜像实际返回热门作品。237 保存镜像后核对 tw.webmota.com、cn.webmota.com、cn.kukuc.co 三个榜单；www.baozimh.com 初次请求 403，内置网页显示首页，随后自动退出并显示 12 本。未连续捕获自动退出的时间点。237 核对《劍尊歸來》作者 BIGA、LICO，大档筛选选择戀愛会换一批结果。中档菜单超出半模态时，本次点菜单未应用，需单独复核宿主交互。保持默认镜像和原筛选。书源已本地提交。",
+      "evidence": [
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/12-default-detail/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/28-www-before-completion/screen.png",
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/40-selected-lianai/screen.png"
+      ]
+    },
     {
       "id": "koma-library-interframe-work-197-20261211",
       "at": "2026-12-11T12:26:46+08:00",
