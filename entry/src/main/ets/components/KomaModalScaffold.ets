@@ -2,6 +2,7 @@ import { CutoutRect, viewportFromArea } from '../utils/ContentCutout'
 import { KomaSheetOptions, komaModalContentBackground, komaSheetOptions } from '../theme/KomaPopupOptions'
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, hdsMaterial, ScrollEffectType, BlurStrategy, DividerShowType, BottomBuilderParams } from '@kit.UIDesignKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { ColorMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
@@ -100,6 +101,11 @@ export struct KomaModalScaffold {
   private bodyPadding(): Padding {
     const base = this.contentHorizontalPadding
     return this.viewport === undefined ? { left: base, right: base } : this.layout.sidePadding(base, this.viewport)
+  }
+
+  private footerGradientColor(opacity: number): ResourceColor {
+    const surface = ColorMetrics.resourceColor(this.modalSurfaceColor)
+    return ColorMetrics.rgba(surface.red, surface.green, surface.blue, opacity).color
   }
 
   // Confirmation stays outside the scrolling form, in the title bar or footer.
@@ -213,6 +219,9 @@ export struct KomaModalScaffold {
                 .width('100%')
                 .padding({ left: this.bodyPadding().left, right: this.bodyPadding().right,
                   top: ThemeConstants.SPACE_SM, bottom: this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD })
+                .linearGradient({ direction: GradientDirection.Bottom,
+                  colors: [[Color.Transparent, 0], [this.footerGradientColor(0.8), 0.55],
+                    [this.footerGradientColor(0.9), 1]] })
             }
           }.width('100%').height('100%')
         }
