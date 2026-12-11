@@ -146,7 +146,7 @@ export struct LibraryModernHeader {
   @Event onUpdates: () => void = () => {}
   @Event onMore: () => void = () => {}
   @Local private activeCategoryId: string = 'all'
-  @Local private railFits: boolean = false
+  @Local private railFitInset: number | undefined = undefined
   @Local private languageState: LanguageState = connectLanguageState()
   private readonly scroller: Scroller = new Scroller()
   private readonly widths: Map<string, number> = new Map()
@@ -154,7 +154,6 @@ export struct LibraryModernHeader {
   private chipRailDocked: boolean = false
   private chipRailMirrored: boolean = false
   private railViewportWidth: number = 0
-  private railContentWidth: number = 0
   private railDrag: number = 0
 
   aboutToAppear(): void {
@@ -177,25 +176,41 @@ export struct LibraryModernHeader {
 
   @Monitor('state.centerRevision')
   private center(): void {
-    if (this.railFits || this.railViewportWidth <= 0) return
+    if (this.railFitInset !== undefined || this.railViewportWidth <= 0) return
+    const index = this.state.categories.findIndex((category: LibraryModernCategory): boolean =>
+      category.id === this.state.categoryId)
+    if (index < 0) return
     let target = ThemeConstants.SPACE_MD
-    for (const category of this.state.categories) {
-      const width = this.widths.get(category.id)
-      if (width === undefined) return
-      if (category.id === this.state.categoryId) {
-        this.scroller.scrollTo({
-          xOffset: Math.max(0, target + width / 2 - this.railViewportWidth / 2),
-          yOffset: 0,
-          animation: { duration: CHIP_SCROLL_MS, curve: Curve.EaseOut },
-        })
+    for (let i = 0; i <= index; i++) {
+      const width = this.widths.get(this.state.categories[i].id)
+      if (width === undefined) {
+        // The leading spacer is item zero. Let List resolve widths for a
+        // category whose chips have not appeared in the viewport yet.
+        this.scroller.scrollToIndex(index + 1, true, ScrollAlign.CENTER)
         return
       }
-      target += width + CHIP_GAP
+      target += i === index ? width / 2 : width + CHIP_GAP
     }
+    this.scroller.scrollTo({
+      xOffset: Math.max(0, target - this.railViewportWidth / 2),
+      yOffset: 0,
+      animation: { duration: CHIP_SCROLL_MS, curve: Curve.EaseOut },
+    })
   }
 
   private updateRailFit(): void {
-    this.railFits = this.railContentWidth > 0 && this.railContentWidth <= this.railViewportWidth
+    const categories = this.state.categories
+    let contentWidth = Math.max(0, categories.length - 1) * CHIP_GAP
+    for (const category of categories) {
+      const width = this.widths.get(category.id)
+      if (width === undefined) {
+        this.railFitInset = undefined
+        return
+      }
+      contentWidth += width
+    }
+    const inset = (this.railViewportWidth - contentWidth) / 2
+    this.railFitInset = inset >= CENTERED_CHIP_PADDING ? inset : undefined
   }
 
   private chipAppearance(id: string): LibraryCategoryChipAppearance {
@@ -229,6 +244,7 @@ export struct LibraryModernHeader {
         this.widths.delete(id)
       }
     }
+    this.updateRailFit()
     this.updateChipAppearances(this.chipRailOffset())
   }
 
@@ -242,17 +258,16 @@ export struct LibraryModernHeader {
     // Preserve the native rail and its scroll position. Rebind the native
     // material only inside the viewport, including paint outside the chip
     // and the portion exposed when the search button retracts.
-    const limit = Math.max(0, this.railContentWidth - this.railViewportWidth)
-    const start = Math.max(0, Math.min(offset, limit))
+    const start = Math.max(0, offset)
     const leadingEdge = start - PAINT_ROOM
     const trailingEdge = start + this.railViewportWidth + SEARCH_WIDTH + PAINT_ROOM
-    let left = this.railFits ? CENTERED_CHIP_PADDING : ThemeConstants.SPACE_MD
+    let left = this.railFitInset ?? ThemeConstants.SPACE_MD
     let measured = !this.chipRailMirrored && this.railViewportWidth > 0 && Number.isFinite(start)
     for (const category of this.state.categories) {
       const width = this.widths.get(category.id)
       if (width === undefined) measured = false
       const right = left + (width ?? 0)
-      if (!measured || this.railFits || (right >= leadingEdge && left <= trailingEdge)) {
+      if (!measured || this.railFitInset !== undefined || (right >= leadingEdge && left <= trailingEdge)) {
         const appearance = this.chipAppearance(category.id)
         if (appearance.docked !== this.chipRailDocked) appearance.docked = this.chipRailDocked
       }
@@ -291,54 +306,56 @@ export struct LibraryModernHeader {
 
   @Builder
   private Chips() {
-    Scroll(this.scroller) {
-      Row({ space: CHIP_GAP }) {
-        ForEach(this.state.categories, (category: LibraryModernCategory) => {
-          Row() {
+    List({ scroller: this.scroller, space: CHIP_GAP }) {
+      // The gutters are part of the scrollable content. With contentStartOffset,
+      // programmatic centering can scroll the opening gutter out of the rail.
+      ListItem() {}
+        .width((this.railFitInset ?? ThemeConstants.SPACE_MD) - CHIP_GAP)
+        .accessibilityLevel('no')
+      Repeat<LibraryModernCategory>(this.state.categories)
+        .each((category: RepeatItem<LibraryModernCategory>) => {
+          ListItem() {
             Chip({
               size: ChipSize.NORMAL,
               label: {
-                text: category.name,
+                text: category.item.name,
                 // The solid chip follows app colors. Only docked glass uses the system inversion resource.
-                fontColor: this.chipAppearance(category.id).docked ?
+                fontColor: this.chipAppearance(category.item.id).docked ?
                   (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : ThemeConstants.TEXT_PRIMARY,
               },
-              prefixSymbol: category.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
+              prefixSymbol: category.item.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
-              activated: this.activeCategoryId === category.id,
-              backgroundColor: this.chipAppearance(category.id).docked ?
+              activated: this.activeCategoryId === category.item.id,
+              backgroundColor: this.chipAppearance(category.item.id).docked ?
                 (this.glassChip === undefined ? undefined : Color.Transparent) :
                 $r('app.color.koma_library_category_chip_fill'),
               activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
-              backgroundSystemMaterial: this.chipAppearance(category.id).docked ? this.glassChip : this.emptyMaterial,
+              backgroundSystemMaterial: this.chipAppearance(category.item.id).docked ? this.glassChip : this.emptyMaterial,
               activatedBackgroundSystemMaterial: this.selectedChip,
               onClicked: (): void => {
-                if (!this.selecting) this.state.chooseCategory(category.id)
+                if (!this.selecting) this.state.chooseCategory(category.item.id)
               },
             })
-          }.height(LIBRARY_CHIP_ROW_HEIGHT)
+          }
+            .height(LIBRARY_CHIP_ROW_HEIGHT)
             .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
-              this.widths.set(category.id, Number(size.width))
+              this.widths.set(category.item.id, Number(size.width))
+              this.updateRailFit()
               this.centerIfInitial()
             })
-        // Chip's optional prefix must be rebuilt when the privacy flag changes.
-        // Selection and width tracking still use the stable category ID.
-        }, (category: LibraryModernCategory): string => category.id + ':' + (category.locked ? 'private' : 'public'))
-      }
-      .height(LIBRARY_CHIP_ROW_HEIGHT)
-      .padding({ left: this.railFits ? CENTERED_CHIP_PADDING : ThemeConstants.SPACE_MD,
-        right: this.railFits ? CENTERED_CHIP_PADDING : EDGE_FADE })
-      .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
-        this.railContentWidth = Number(size.width)
-        this.updateRailFit()
-        this.updateChipAppearances(this.chipRailOffset())
-      })
+        })
+        // The native Chip captures the optional lock icon on construction.
+        .key((category: LibraryModernCategory): string => category.id + ':' + (category.locked ? 'private' : 'public'))
+        .virtualScroll({ reusable: false })
+      ListItem() {}
+        .width((this.railFitInset ?? EDGE_FADE) - CHIP_GAP)
+        .accessibilityLevel('no')
     }
     .id('library-modern-categories')
     .width('100%')
     .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
-    .align(this.railFits ? Alignment.Top : Alignment.TopStart)
-    .scrollable(ScrollDirection.Horizontal)
+    .listDirection(Axis.Horizontal)
+    .edgeEffect(EdgeEffect.None) // Preserve Scroll's original edge behavior.
     .scrollBar(BarState.Off)
     .fadingEdge(this.state.edgeProgress > 0, { fadingEdgeLength: LengthMetrics.vp(EDGE_FADE * this.state.edgeProgress) })
     .onWillScroll((xOffset: number): void => {
@@ -365,7 +382,7 @@ export struct LibraryModernHeader {
   private centeredInitially: boolean = false
 
   private centerIfInitial(): void {
-    if (this.centeredInitially || this.railViewportWidth <= 0 || this.widths.size < this.state.categories.length) return
+    if (this.centeredInitially || this.railViewportWidth <= 0 || this.widths.size === 0) return
     this.centeredInitially = true
     this.center()
   }
