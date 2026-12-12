@@ -2,7 +2,8 @@ import type { SourceMangaDetailSnapshotRecord } from './SourceMangaDetailSnapsho
 
 export const SOURCE_DETAIL_CACHE_SCHEMA_VERSION: number = 1
 export const SOURCE_DETAIL_CACHE_MAX_RECORDS: number = 32
-export const SOURCE_DETAIL_CACHE_MAX_BYTES: number = 8 * 1024 * 1024
+// The v1 limit uses string.length, including the envelope and separators.
+export const SOURCE_DETAIL_CACHE_MAX_CHARS: number = 8 * 1024 * 1024
 
 export function validSourceDetailCacheRecord(record: SourceMangaDetailSnapshotRecord): boolean {
   if (record === undefined || record === null) return false

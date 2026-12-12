@@ -1,7 +1,7 @@
 import { buffer } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import type { SourceMangaDetailSnapshotRecord } from './SourceMangaDetailSnapshotCache'
-import { SOURCE_DETAIL_CACHE_SCHEMA_VERSION, SOURCE_DETAIL_CACHE_MAX_RECORDS, SOURCE_DETAIL_CACHE_MAX_BYTES,
+import { SOURCE_DETAIL_CACHE_SCHEMA_VERSION, SOURCE_DETAIL_CACHE_MAX_RECORDS, SOURCE_DETAIL_CACHE_MAX_CHARS,
   validSourceDetailCacheRecord } from './SourceMangaDetailSnapshotRecord'
 
 /** File access and serialization run off the UI thread. The caller serializes writes and clears. */
@@ -32,18 +32,20 @@ export async function writeDetailCache(root: string, path: string, records: Sour
       if (!await fs.access(root)) throw error as Error
     }
   }
-  let selected = records.filter((record: SourceMangaDetailSnapshotRecord): boolean => validSourceDetailCacheRecord(record))
-    .slice(0, SOURCE_DETAIL_CACHE_MAX_RECORDS)
-  let payload: string
-  while (true) {
-    const document: SourceMangaDetailSnapshotCacheDocument = {
-      schemaVersion: SOURCE_DETAIL_CACHE_SCHEMA_VERSION,
-      records: selected,
-    }
-    payload = JSON.stringify(document)
-    if (payload.length <= SOURCE_DETAIL_CACHE_MAX_BYTES || selected.length <= 1) break
-    selected = selected.slice(0, selected.length - 1)
+  // Keep the same contiguous prefix as removing oldest records one by one.
+  // v1 always retains the newest complete catalog, even when it alone is over the limit.
+  const prefix = '{"schemaVersion":' + SOURCE_DETAIL_CACHE_SCHEMA_VERSION + ',"records":['
+  const suffix = ']}'
+  const rows: string[] = []
+  let length = prefix.length + suffix.length
+  for (const record of records) {
+    const row = JSON.stringify(record)
+    length += row.length + (rows.length > 0 ? 1 : 0)
+    if (rows.length > 0 && length > SOURCE_DETAIL_CACHE_MAX_CHARS) break
+    rows.push(row)
+    if (length >= SOURCE_DETAIL_CACHE_MAX_CHARS) break
   }
+  const payload = prefix + rows.join(',') + suffix
   const temporary = `${path}.tmp`
   let file: fs.File | undefined = undefined
   try {

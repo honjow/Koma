@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { readDetailCache, writeDetailCache } from './SourceMangaDetailSnapshotFile'
+import { SOURCE_DETAIL_CACHE_MAX_RECORDS, validSourceDetailCacheRecord } from './SourceMangaDetailSnapshotRecord'
 import { taskpool } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -85,7 +86,15 @@ export class SourceMangaDetailSnapshotPersistence implements SourceMangaDetailSn
     const path = this.filePath
     this.writeChain = this.writeChain.then(async (): Promise<void> => {
       try {
-        await taskpool.execute(writeDetailCache, root, path, records)
+        // Already in most-recent-first order. Don't send chapters for books
+        // outside the disk cache to TaskPool, or evict them from the live cache.
+        const selected: SourceMangaDetailSnapshotRecord[] = []
+        for (const record of records) {
+          if (!validSourceDetailCacheRecord(record)) continue
+          selected.push(record)
+          if (selected.length === SOURCE_DETAIL_CACHE_MAX_RECORDS) break
+        }
+        await taskpool.execute(writeDetailCache, root, path, selected)
       } catch (error) {
         DiagnosticLogger.warn('source_detail_cache', 'persist_failed', String(error))
       }
