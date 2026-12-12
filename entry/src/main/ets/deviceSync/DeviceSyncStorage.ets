@@ -680,8 +680,23 @@ export class DeviceSyncStorage {
     if (this.incremental) {
       throw this.preparationError ?? new Error('sync_local_state_not_prepared')
     }
-    if (!fs.accessSync(this.path)) return this.createEmptyState()
-    return this.acceptLoadedState(JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as SyncLocalDocument)
+    // Only absence can create a replica. Do not expose raw JSON or sandbox paths in sync errors.
+    let raw: string
+    try {
+      if (!fs.accessSync(this.path)) return this.createEmptyState()
+      raw = fs.readTextSync(this.path, { encoding: 'utf-8' })
+    } catch (_error) {
+      console.error('[Sync] step=local_state_read_failed')
+      throw new Error('sync_local_state_invalid')
+    }
+    let document: SyncLocalDocument
+    try {
+      document = JSON.parse(raw) as SyncLocalDocument
+    } catch (_error) {
+      console.error('[Sync] step=local_state_parse_failed')
+      throw new Error('sync_local_state_invalid')
+    }
+    return this.acceptLoadedState(document)
   }
 
   private createEmptyState(): SyncLocalDocument {

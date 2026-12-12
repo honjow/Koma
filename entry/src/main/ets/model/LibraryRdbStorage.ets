@@ -597,7 +597,8 @@ export class LibraryRdbStorage {
   }
 
   /** WebDAV shares chapter identities from work metadata. Local chapter and
-   * page rows and Mihon originals belong to the device and backup. */
+   * page rows and Mihon originals belong to the device and backup.
+   * @throws 读取失败时中断后台或实时书架快照，不能发布空书架 */
   readShelfSync(): LibraryShelfSyncDocument | undefined {
     const incomplete: string[] = []
     const document: LibraryShelfSyncDocument | undefined = this.readDocument(false, false, incomplete)
@@ -707,6 +708,7 @@ export class LibraryRdbStorage {
     }
   }
 
+  /** @throws 查询失败时中止同步分类映射，不能将失败当作没有别名 */
   categoryAliases(): Map<string, string> {
     return readShelfCategoryAliases(this.store)
   }

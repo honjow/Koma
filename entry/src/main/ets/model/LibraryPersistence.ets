@@ -143,7 +143,12 @@ export function liveLocalFolderRoots(filesDir: string): string[] {
 }
 
 export function liveShelfCategoryAliases(filesDir: string): Map<string, string> | undefined {
-  return liveLibraryStorage.get(filesDir)?.categoryAliases()
+  try {
+    return liveLibraryStorage.get(filesDir)?.categoryAliases()
+  } catch (error) {
+    console.error('[Sync] step=category_aliases_read_failed')
+    throw error as Error
+  }
 }
 
 export function liveLibraryWriteRevision(filesDir: string): number | undefined {
@@ -151,8 +156,13 @@ export function liveLibraryWriteRevision(filesDir: string): number | undefined {
 }
 
 export function readLiveShelfSync(filesDir: string): PersistedLibraryStoreDocument | undefined {
-  const document = liveLibraryStorage.get(filesDir)?.readShelfSync()
-  return document === undefined ? undefined : withLegacyLibraryCategories(document)
+  try {
+    const document = liveLibraryStorage.get(filesDir)?.readShelfSync()
+    return document === undefined ? undefined : withLegacyLibraryCategories(document)
+  } catch (error) {
+    console.error('[Sync] step=shelf_snapshot_read_failed')
+    throw error as Error
+  }
 }
 
 export function readLiveShelfSyncWork(filesDir: string, comicId: string): PersistedComic | undefined {
@@ -232,7 +242,12 @@ export function readLibraryBackupDocument(filesDir: string): PersistedLibrarySto
 export function liveReadingMetadata(filesDir: string, comicId?: string, chapterId?: string): LibraryReadingMetadata[] {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage === undefined) throw new Error('reading_shelf_database_unavailable')
-  return storage.readReadingMetadata(comicId, chapterId)
+  try {
+    return storage.readReadingMetadata(comicId, chapterId)
+  } catch (error) {
+    console.error('[Sync] step=reading_metadata_read_failed')
+    throw error as Error
+  }
 }
 
 /** @throws 书库快照写入或删除失败时向备份恢复或同步事务传播。 */

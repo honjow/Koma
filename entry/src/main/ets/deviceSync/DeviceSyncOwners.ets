@@ -295,7 +295,12 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   private readOwnerFile(name: string): string | undefined {
     if (name === LIBRARY_STORE_PERSISTENCE_FILE_NAME && usesLibraryDatabase(this.context.filesDir)) throw new Error('shelf_file_snapshot_disabled')
     if (name === READER_PROGRESS_PERSISTENCE_FILE_NAME && usesReaderDatabase(this.context.filesDir)) throw new Error('reading_file_snapshot_disabled')
-    return readFile(this.path(name))
+    try {
+      return readFile(this.path(name))
+    } catch (_error) {
+      console.error('[Sync] step=owner_file_read_failed')
+      throw new Error('sync_local_state_invalid')
+    }
   }
 
   private usesShelfRows(): boolean {
@@ -324,12 +329,19 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     }
   }
 
-  private projection(json: string | null | undefined = readFile(this.path(this.projectionName))): SyncProjection {
+  private projection(json: string | null | undefined = this.readOwnerFile(this.projectionName)): SyncProjection {
     if (json === undefined || json === null) {
       return { categories: [], blockedShelf: [], readingProofs: [], acceptedQueries: [],
         receivedQueries: [], subscriptions: [] }
     }
-    const projection = JSON.parse(json) as SyncProjection
+    let projection: SyncProjection
+    try {
+      projection = JSON.parse(json) as SyncProjection
+      if (!Array.isArray(projection.categories)) throw new Error('sync_local_state_invalid')
+    } catch (_error) {
+      console.error('[Sync] step=projection_parse_failed')
+      throw new Error('sync_local_state_invalid')
+    }
     const aliases = liveShelfCategoryAliases(this.context.filesDir)
     if (aliases === undefined) return projection
     for (const row of projection.categories) {
