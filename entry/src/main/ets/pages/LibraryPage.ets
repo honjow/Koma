@@ -59,7 +59,6 @@ import {
   ComicId,
   ComicSourceKind,
   CustomLibraryCategory,
-  LibraryItem,
   LIBRARY_UNCATEGORIZED_ID,
   ReadingProgress,
   normalizeCategoryIds,
@@ -317,6 +316,8 @@ class LibraryCategoryPane {
   @Trace projection?: LibraryShelfProjection = undefined
   @Trace waiting: boolean = false
   cardLimit: number = 0
+  gridBuilt: boolean = false
+  firstViewport: number = 0
   @Trace private coverAdmissions = new LibraryGridCoverAdmissions()
   @Trace factsRevision: number = 0
   @Trace offset: number = 0
@@ -331,15 +332,27 @@ class LibraryCategoryPane {
   constructor(id: LibraryCategoryFilter) { this.id = id }
 
   canRenderCover(index: number): boolean {
+    this.gridBuilt = true
     const byIndex = this.coverAdmissions.byIndex
     let admission = byIndex.get(index)
     if (admission !== undefined) return admission.ready
-    if (this.cardLimit < 0 || index < this.cardLimit) return true
+    // The initial active grid bypasses warmup. Observe only its first
+    // viewport so a long scroll never accumulates a slot per work.
+    if (this.cardLimit < 0 && index >= this.firstViewport) return true
     // Within this batch a placeholder observes its own slot. Advancing a neighboring
     // page's limit must not invalidate every mounted lazy item in that page.
     admission = new LibraryGridCoverAdmission()
+    admission.ready = this.cardLimit < 0 || index < this.cardLimit
     byIndex.set(index, admission)
     return admission.ready
+  }
+
+  warmedCoverEnd(): number {
+    let end = 0
+    this.coverAdmissions.byIndex.forEach((slot: LibraryGridCoverAdmission, index: number): void => {
+      if (slot.ready) end = Math.max(end, index + 1)
+    })
+    return end
   }
 
   setCoverLimit(limit: number): void {
@@ -722,6 +735,7 @@ export struct LibraryPage {
   @Local private activeModernPane?: LibraryCategoryPane = undefined
   @Local private modernPagerIndex: number = 0
   @Local private modernWarmIndex: number = 0
+  @Local private retiringModernGrid?: LibraryCategoryPane = undefined
   private readonly modernPager = new SwiperController()
   private readonly modernOuterScroller = new Scroller()
   private modernOuterOffset: number = 0
@@ -735,6 +749,7 @@ export struct LibraryPage {
   // Swiper must receive both transitions of the temporary authentication lock.
   @Local private movingToPrivatePane: boolean = false
   @Local private modernDockPage?: LibraryCategoryPane = undefined
+  private modernTapTarget?: LibraryCategoryPane = undefined
   private modernAnimationEnd: number = -1
   private modernSwipeOrigin?: number = undefined
   private modernSelectionIntent: number = 0
@@ -856,6 +871,7 @@ export struct LibraryPage {
     if (panesChanged || !this.modernPagerMounted || this.activeModernPane === undefined ||
       !this.modernPanes.includes(this.activeModernPane)) {
       this.modernPagerIndex = Math.max(0, this.modernCategoryIndex(this.filterCategory))
+      this.retiringModernGrid = undefined
       this.modernWarmIndex = this.modernPagerIndex
       this.activeModernPane = this.modernPanes[this.modernPagerIndex]
       this.modernHeader.selectCategory(this.filterCategory)
@@ -869,6 +885,7 @@ export struct LibraryPage {
         scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
         comics: this.displayedComics, positions: this.displayedReadingProgress, deferredFacts: this.shelfFactsDeferred,
       }
+      if (this.viewMode !== 'list') pane.firstViewport = this.modernGridWarmLimit(pane)
       this.restoreModernPaneScroll(pane)
       this.warmModernNeighbors()
     }
@@ -893,6 +910,7 @@ export struct LibraryPage {
     this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
       if (!this.active || !this.rootNavigation.visible || this.layoutMode !== 'modern' || !this.modernPagerMounted ||
         this.modernDocking || this.modernDockPage !== undefined || this.modernPageAnimating) return
+      if (this.modernWarmIndex !== this.modernPagerIndex) this.releaseOldModernGrid()
       this.modernWarmIndex = this.modernPagerIndex
       this.modernPanes.forEach((pane: LibraryCategoryPane, index: number): void => {
         if (pane === this.activeModernPane) return
@@ -904,6 +922,41 @@ export struct LibraryPage {
         }
       })
     }))
+  }
+
+  // A long jump can discard both the previous page and a full warmed
+  // neighbor in the final animation frame. Keep only the largest hidden
+  // grid long enough to release its already mounted slots one row at a time.
+  private releaseOldModernGrid(): void {
+    this.retiringModernGrid = undefined
+    if (this.viewMode === 'list' || this.privateShelf) return
+    const columns = this.libraryGridColumnCount()
+    let end = columns
+    for (let i = Math.max(0, this.modernWarmIndex - 1); i <= this.modernWarmIndex + 1; i++) {
+      const pane = this.modernPanes[i]
+      if (pane === undefined || Math.abs(i - this.modernPagerIndex) <= 1 || pane === this.activeModernPane ||
+        this.privateCategoryIds.has(pane.id) || !pane.attached || pane.waiting || pane.restoring || pane.offset > 0) continue
+      const ready = pane.warmedCoverEnd()
+      if (ready > end && ready <= this.modernGridWarmLimit(pane)) {
+        this.retiringModernGrid = pane
+        end = ready
+      }
+    }
+    const grid = this.retiringModernGrid
+    if (grid === undefined) return
+    const release = (): void => {
+      if (this.retiringModernGrid !== grid) return
+      if (end <= columns || grid.waiting || !grid.attached || !this.active || !this.rootNavigation.visible ||
+        this.modernDockPage !== undefined || this.modernPageAnimating || this.modernSwipeOrigin !== undefined ||
+        grid === this.activeModernPane || this.privateCategoryIds.has(grid.id) || this.viewMode === 'list') {
+        this.retiringModernGrid = undefined
+        return
+      }
+      end -= columns
+      grid.setCoverLimit(end)
+      this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
+    }
+    this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
   }
 
   private prepareModernPane(pane: LibraryCategoryPane): Promise<void> {
@@ -1011,7 +1064,8 @@ export struct LibraryPage {
   }
 
   private modernPaneRequested(pane: LibraryCategoryPane): boolean {
-    return pane === this.modernDockPage || this.modernSwipeOrigin !== undefined || this.modernPageAnimating
+    return pane === this.modernTapTarget || pane === this.modernDockPage ||
+      this.modernSwipeOrigin !== undefined || this.modernPageAnimating
   }
 
   private shelfRenderWaitMs(pane?: LibraryCategoryPane): number {
@@ -1053,8 +1107,34 @@ export struct LibraryPage {
     const pane = this.modernPanes[index]
     this.modernSwipeOrigin = undefined
     const intent = ++this.modernSelectionIntent
+    // Start an uncached read before the chip animation flushes pending
+    // ArkUI layout. Keep mounted grids untouched until the chip is selected.
+    const locked = this.paneLocked(pane)
+    let pending: Promise<void> | undefined
+    if (!locked) {
+      // The chip animation can run queued promise callbacks synchronously.
+      // Mark the user's target before that flush without mounting a List
+      // inside it. A fast read must not wait for the offscreen idle timer.
+      this.modernTapTarget = pane
+      try {
+        if (pane !== this.activeModernPane && pane.projection === undefined) pending = this.prepareModernPane(pane)
+        this.modernHeader.selectCategory(id)
+      } finally {
+        this.modernTapTarget = undefined
+      }
+    }
     this.modernDockPage = pane
-    if (!this.paneLocked(pane)) this.modernHeader.selectCategory(id)
+    if (this.viewMode !== 'list' && pane !== this.activeModernPane && !locked) {
+      // An offscreen List may have warmed its data without creating a single
+      // cell. Stage those grids on their first real layout, keeping existing
+      // cells and saved scroll positions intact during the native transition.
+      for (const other of this.modernPanes) {
+        if (other === this.activeModernPane || other.gridBuilt || other.cardLimit === 0 || other.restoring ||
+          other.offset > 0 || other.waiting || other.projection === undefined || this.paneLocked(other)) continue
+        other.setCoverLimit(0)
+        if (other !== pane && other.attached) void this.prepareModernPane(other)
+      }
+    }
     if (index === this.modernPagerIndex && pane === this.activeModernPane) {
       this.modernAnimationEnd = index
       if (this.paneLocked(pane)) void this.commitModernPage(index, true)
@@ -1066,7 +1146,7 @@ export struct LibraryPage {
     this.modernAnimationEnd = -1
     const isCurrent = (): boolean => this.modernSelectionIntent === intent && this.active && this.rootNavigation.visible &&
       this.layoutMode === 'modern' && this.modernDockPage === pane
-    void this.prepareModernPane(pane).then((): void => {
+    void (pending ?? this.prepareModernPane(pane)).then((): void => {
       if (isCurrent()) this.modernPager.changeIndex(index, true)
     })
   }
@@ -1148,6 +1228,7 @@ export struct LibraryPage {
     this.markFilterPreferencesMutation()
     this.filterCategory = pane.id
     this.activeModernPane = pane
+    if (this.viewMode !== 'list') pane.firstViewport = this.modernGridWarmLimit(pane)
     pane.setCoverLimit(-1)
     this.modernHeader.setBodyOffset(pane.offset)
     this.applyCategorySort(this.libraryStore.getCategoryDisplayStrategy(pane.id))
@@ -1485,13 +1566,7 @@ export struct LibraryPage {
   }
 
   private shelfComicsForOptions(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[] {
-    const items = this.libraryStore.listLibraryItems(positions, options)
-    const comics: Comic[] = []
-    items.forEach((item: LibraryItem) => {
-      const comic = this.libraryStore.getComicSummary(item.comicId)
-      if (comic !== undefined) comics.push(comic)
-    })
-    return comics
+    return this.libraryStore.listOrderedShelfSummaries(positions, options)
   }
 
   private orderedCategoryComics(category: LibraryCategoryFilter, positions: Map<ComicId, ReadingProgress>): Comic[] {
@@ -3702,6 +3777,7 @@ export struct LibraryPage {
   private detachModernPaneList(pane: LibraryCategoryPane, listMode: boolean): void {
     if (pane.listMode !== listMode) return
     pane.attached = false
+    pane.gridBuilt = false
     pane.restoreQueued = false
     // The pager can discard a distant native List and its projection. Keep
     // only the last body offset on the category until its next attachment.
@@ -4328,7 +4404,8 @@ export struct LibraryPage {
       Swiper(this.modernPager) {
         ForEach(this.modernPanes, (pane: LibraryCategoryPane, index: number) => {
           Stack({ alignContent: Alignment.TopStart }) {
-            if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 || pane === this.modernDockPage) {
+            if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 ||
+              pane === this.modernDockPage || pane === this.retiringModernGrid) {
               Stack() {
                 Stack() {
                   if (this.viewMode === 'list') this.ModernListPane(pane)
