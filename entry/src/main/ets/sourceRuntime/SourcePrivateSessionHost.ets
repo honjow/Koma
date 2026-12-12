@@ -1,5 +1,6 @@
 import { asset } from '@kit.AssetStoreKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256HexAsync } from '../Sha256'
 import { buffer, util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { SourceWebTokenDescriptor, sourceAuthenticationOrigin } from './SourceAuthenticationDescriptor'
@@ -370,9 +371,7 @@ export class SourcePrivateSessionHost {
   private static async random(n: number): Promise<string> { return SourcePrivateSessionHost.hex((await cryptoFramework.createRandom().generateRandom(n)).data) }
   /** @throws 私有会话摘要计算失败时向调用者传播。 */
   private static async hash(b: Uint8Array): Promise<string> {
-    const md = cryptoFramework.createMd('SHA256')
-    await md.update({ data: b })
-    return SourcePrivateSessionHost.hex((await md.digest()).data)
+    return sha256HexAsync(b)
   }
   private static identity(alias: string): asset.AssetMap {
     const m: asset.AssetMap = new Map<asset.Tag, asset.Value>()

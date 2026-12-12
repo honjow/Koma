@@ -34,6 +34,7 @@ function credentialFixture(verifyHop) {
   }
   const descriptor = moduleFrom('SourceAuthenticationDescriptor', () => ({ url: { URL } }))
   const mocks = name => {
+    if (name === '../Sha256') return moduleFrom('../Sha256', mocks)
     if (name === '@kit.AssetStoreKit') return { asset }
     if (name === '@kit.ArkTS') return { buffer: { from }, util: { generateRandomUUID: () => crypto.randomUUID(),
       Base64Helper: class { decodeSync(value) { return new Uint8Array(Buffer.from(value, 'base64')) } } } }
@@ -1415,6 +1416,7 @@ function fixture(sdkApiVersion = 23, available = sdkApiVersion >= 26) {
     if (name === './SourcePrivateSessionHost') return { SourcePrivateSessionHost: privateHost }
     if (name === './SourceWebToken') return {}
     if (name === '@kit.AssetStoreKit') return { asset: {} }
+    if (name === '../Sha256') return moduleFrom('../Sha256', mocks)
     if (name === '@kit.CryptoArchitectureKit') return { cryptoFramework: {} }
     if (name === './SourceRuntimeRegistry' || name === '@kit.AbilityKit') return {}
     throw Error('unexpected import: ' + name)

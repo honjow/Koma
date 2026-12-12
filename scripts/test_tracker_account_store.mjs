@@ -198,11 +198,8 @@ assert.match(
   /export function createTrackerPkcePair\(providerId: TrackerProviderId = 'anilist'\): TrackerPkcePair \{[\s\S]*trackerRandomBase64Url\(TRACKER_PKCE_VERIFIER_BYTES\)[\s\S]*trackerSha256Base64Url\(codeVerifier\)/,
   'production OAuth preparation must create a random PKCE verifier and SHA-256 code challenge',
 )
-assert.match(
-  trackerModelsSource,
-  /function trackerSha256Base64Url\(value: string\): string \{[\s\S]*cryptoFramework\.createMd\('SHA256'\)[\s\S]*md\.updateSync\(\{ data: trackerUtf8Encode\(value\) \}\)[\s\S]*trackerBase64UrlEncode\(md\.digestSync\(\)\.data\)/,
-  'PKCE code challenges must be SHA-256 base64url encoded',
-)
+// test_tracker_progress_sync.cjs compares the generated challenge with an independent
+// SHA-256 base64url result, including the provider that requires a plain verifier.
 const prepareConnectBlock = trackerModelsSource.match(/async prepareConnect\(providerId: TrackerProviderId\): Promise<TrackerOAuthStartPreparation> \{[\s\S]*?\n  \}/)?.[0] ?? ''
 assert.match(
   prepareConnectBlock,

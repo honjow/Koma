@@ -5,6 +5,7 @@ import { buffer, util } from '@kit.ArkTS'
 import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256 } from '../Sha256'
 import { ComicId } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
 import { trackerMappingRecords } from './MigratedPreferenceRecords'
@@ -740,7 +741,7 @@ function trackerRandomBase64Url(byteLength: number): string {
 
 /** @throws 授权校验摘要计算失败时向调用者传播。 */
 function trackerSha256Base64Url(value: string): string {
-  const md = cryptoFramework.createMd('SHA256')
+  const md = createSha256()
   md.updateSync({ data: trackerUtf8Encode(value) })
   return trackerBase64UrlEncode(md.digestSync().data)
 }

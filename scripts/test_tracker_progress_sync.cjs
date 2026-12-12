@@ -20,12 +20,17 @@ const bindings = {
       hasSync(key) { return data.has(key) }, deleteSync(key) { data.delete(key) },
       async put(key, value) { data.set(key, value) }, putSync(key, value) { data.set(key, value) }, async flush() { if (failNextPreferenceFlush) { failNextPreferenceFlush = false; throw Error('owned_flush_failure') } } }
   } } },
-  '@kit.ArkTS': { buffer: Buffer, util: { generateRandomUUID: () => 'owned-direct-' + (++nextDirectKey),
+  // Harmony buffer.from exposes only the input bytes, unlike a pooled Node buffer.
+  '@kit.ArkTS': { buffer: { from: (...args) => Buffer.from(Uint8Array.from(Buffer.from(...args)).buffer) },
+    util: { generateRandomUUID: () => 'owned-direct-' + (++nextDirectKey),
     TextEncoder: class { encodeInto(s) { return new Uint8Array(Buffer.from(s)) } },
     Base64Helper: class { encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64') } } } },
   '@kit.CryptoArchitectureKit': { cryptoFramework: { createRandom: () => ({
     generateRandomSync: (size) => ({ data: require('node:crypto').randomBytes(size) }),
-  }) } },
+  }), createMd(algorithm) {
+    const digest = require('node:crypto').createHash(algorithm)
+    return { updateSync: ({ data }) => digest.update(data), digestSync: () => ({ data: digest.digest() }) }
+  } } },
   '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET', POST: 'POST' },
     HttpDataType: { STRING: 0 }, createHttp() {
       return { async request(url, options) { networkCalls.push({ url, options }); return nextNetworkResponse },
@@ -49,6 +54,10 @@ function load(file) {
   return exports
 }
 const model = load('model/TrackerModels')
+const pkce = model.createTrackerPkcePair('bangumi')
+assert.equal(pkce.codeChallenge, require('node:crypto').createHash('sha256').update(pkce.codeVerifier).digest('base64url'))
+const plainPkce = model.createTrackerPkcePair('myanimelist')
+assert.equal(plainPkce.codeChallenge, plainPkce.codeVerifier)
 const { TrackerPendingSyncStore } = load('model/TrackerPendingSyncStore')
 const { TrackerProgressSyncService } = load('model/TrackerProgressSyncService')
 const ani = load('model/AniListTrackerClient'), mal = load('model/MyAnimeListTrackerClient')
@@ -580,7 +589,7 @@ async function runChapterCompletionBeforeClose() {
   let flushSucceeds = false
   const submitted = []
   const coordinator = new ReaderTrackerProgressCoordinator(
-    { flush: () => flushSucceeds },
+    { flushAsync: async () => flushSucceeds },
     { async pushReadingProgress(progress, _ids, trigger, _now, _provider, count) {
       submitted.push({ chapter: progress.chapterId, trigger, count })
       return { status: 'synced' }
@@ -589,13 +598,17 @@ async function runChapterCompletionBeforeClose() {
     pageIndex: 9, totalPages: 10, progressRatio: 1, updatedAt: 1 }
   coordinator.beginReading()
   coordinator.observe(base, ['chapter33', 'chapter34'], 33)
+  await Promise.resolve()
   assert.equal(submitted.length, 0, 'a failed commit must not write to the website')
   flushSucceeds = true
   coordinator.observe({ ...base, chapterId: 'chapter34', completed: false, pageIndex: 0 }, ['chapter33', 'chapter34'], 34)
+  await Promise.resolve()
   assert.deepEqual(submitted, [{ chapter: 'chapter33', trigger: 'on_chapter_complete', count: 33 }])
   coordinator.observe(base, ['chapter33', 'chapter34'], 33)
+  await Promise.resolve()
   assert.equal(submitted.length, 1, 'an already submitted completion must not repeat')
   coordinator.observe({ ...base, chapterId: 'chapter34' }, ['chapter33', 'chapter34'], 34)
+  await Promise.resolve()
   assert.deepEqual(submitted[1], { chapter: 'chapter34', trigger: 'on_chapter_complete', count: 34 })
   console.log('Chapter completion deferred by a failed local commit retries on the next page without closing the reader')
 }

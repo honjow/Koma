@@ -21,7 +21,7 @@ export function sha256Hex(bytes: Uint8Array): string {
   return digestHex(md.digestSync().data)
 }
 
-/** @throws 导入的页面或封面摘要失败时中止匹配。大块数据保留异步计算。 */
+/** @throws 页面、封面或私有会话摘要失败时向调用方传播。保留异步计算。 */
 export async function sha256HexAsync(bytes: Uint8Array): Promise<string> {
   const md = createSha256()
   await md.update({ data: bytes })
