@@ -386,6 +386,14 @@ export class InMemoryLibraryStore implements LibraryStore {
     return {
       additions: additions === undefined ? undefined : Array.from(additions),
       isLoaded: (id: ComicId): boolean => this.comics.has(id),
+      allPositionsKnown: (queried: Set<ComicId>): boolean => {
+        // Counts alone cannot prove coverage after a removal and an addition.
+        if (this.workSummaries !== undefined || this.comics.size > queried.size) return false
+        for (const id of this.comics.keys()) {
+          if (!queried.has(id)) return false
+        }
+        return true
+      },
       filterStored: visible !== undefined,
       select: read === undefined && visible === undefined ? undefined : (ids: ComicId[]): Set<ComicId> => {
         const unknown: ComicId[] = []

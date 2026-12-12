@@ -1231,6 +1231,14 @@ test('the first shelf only takes a prepared snapshot for the same category befor
     assert.deepEqual(snapshot.saved.comics.map(row => row.id), ['old'])
     service.restoreForLaunch('all', snapshot)
     assert.equal(library.getComic('old').chapters[0].pages[0].fileName, '01.jpg')
+    const resume = () => session.latestMatchingProgress(row => !!library.getComicSummary(row.comicId),
+      1, library.resumeShelfScope()).map(row => row.comicId)
+    assert.deepEqual(resume(), ['old'])
+    // The shelf size stays the same, but the new work has a position from before it was shelved.
+    const added = { ...library.getComicSummary('old'), id: 'history' }
+    library.removeComic('old')
+    library.upsertComic(added)
+    assert.deepEqual(resume(), ['history'])
     assert.equal(first.take(context.filesDir, 'all'), undefined)
     const other = await prepareStartupShelf(context, 'all')
     assert.equal(other.take(context.filesDir, 'other'), undefined)

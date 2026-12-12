@@ -759,6 +759,7 @@ export interface ReaderSessionReadingSnapshot {
 export interface ResumeShelfScope {
   additions?: ComicId[]
   isLoaded: (comicId: ComicId) => boolean
+  allPositionsKnown?: (queried: Set<ComicId>) => boolean
   filterStored: boolean
   select?: (ids: ComicId[]) => Set<ComicId>
 }
@@ -1893,6 +1894,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches, limit, shelf)
     const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit, shelf)
+    // Known includes both found and confirmed absent positions. Reading more
+    // history cannot add a candidate when every shelf key is accounted for.
+    if (shelf?.allPositionsKnown?.(this.queriedPositions)) return latest
     const pageSize = 32
     for (let offset = 0; ; offset += pageSize) {
       const batch = this.recentPositionKeys(database, pageSize, offset, shelf?.additions)
