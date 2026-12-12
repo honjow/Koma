@@ -11,7 +11,7 @@ import type { SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
 import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
-  RecentPositionKey, readRecentReaderPositions,
+  RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
 import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -256,12 +256,7 @@ export class ReaderRdbStorage {
   /** @throws 读取阅读进度失败时向调用者传播。 */
   readPositions(comicIds?: string[]): ReadingProgress[] {
     if (comicIds === undefined) return readerPositions.read(this.store)
-    const progress: ReadingProgress[] = []
-    for (let index = 0; index < comicIds.length; index += 200) {
-      const ids = comicIds.slice(index, index + 200)
-      progress.push(...readerPositions.read(this.store, 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')', ids))
-    }
-    return progress
+    return readReaderPositions(this.store, comicIds)
   }
 
   /** @throws 查询书架进度失败时向调用者传播。 */

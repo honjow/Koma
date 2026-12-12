@@ -64,7 +64,7 @@ import { BackupService } from '../model/BackupService'
 import { prepareLiveLibraryStorage } from '../model/LibraryPersistence'
 import { importStartupReading, importStartupShelf } from '../model/StartupDataMigration'
 import { prepareStartupShelf, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
-import { prepareLiveReaderStorage } from '../model/ReaderSessionStore'
+import { prepareLiveReaderStorage, startupPositionReceiver } from '../model/ReaderSessionStore'
 import { OfflineDownloadQueueStore, prepareOfflineQueueDatabase } from '../model/OfflineDownloadQueueStore'
 import { prepareImageRuleDatabase } from '../model/ImageRuleDatabase'
 
@@ -183,7 +183,8 @@ export default class EntryAbility extends UIAbility {
         // those launches on the live read, after their recovery and publication.
         if (appHuaweiCloudSync.view.enabled || appHuaweiCloudSync.view.verificationOnly || appDeviceSync.view.busy) return
         try {
-          this.startupShelf = await prepareStartupShelf(this.context, filters.category)
+          this.startupShelf = await prepareStartupShelf(this.context, filters.category,
+            startupPositionReceiver(this.context.filesDir))
         } catch (error) {
           DiagnosticLogger.exception('persistence', 'startup_shelf_worker_failed', error as Error)
         }

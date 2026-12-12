@@ -1450,6 +1450,18 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const missing = comicIds.filter((id: ComicId): boolean => !this.queriedPositions.has(id) && !this.progressByComicId.has(id))
     const rows = await database.readShelfPositionsAsync(missing, isCurrent)
     if (!isCurrent() || this.positionsComplete || this.deferredReadingDatabase !== database) return
+    this.mergeShelfPositions(missing, rows)
+  }
+
+  // The worker started before Index acquired the app's reader. Never seed a
+  // replacement session, a pending turn or a committed sync with older rows.
+  acceptStartupPositions(database: ReaderRdbStorage, works: Comic[], rows: ReadingProgress[]): void {
+    if (this.deferredReadingDatabase !== database || this.positionsComplete || this.persistBarrier !== 0 ||
+      this.persistRevision !== 0 || this.committedReadingRevision !== 0) return
+    this.mergeShelfPositions(works.map((comic: Comic): ComicId => comic.id), rows)
+  }
+
+  private mergeShelfPositions(missing: ComicId[], rows: ReadingProgress[]): void {
     for (const row of rows) {
       if (!this.queriedPositions.has(row.comicId) && !this.progressByComicId.has(row.comicId)) {
         this.progressByComicId.set(row.comicId, row)
@@ -2536,6 +2548,17 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 }
 
 const appReaderSessionStores: Map<string, PersistentReaderSessionStore> = new Map<string, PersistentReaderSessionStore>()
+
+// Reusing a WindowStage can leave a reader with live edits. Only the first
+// launch may hand off positions, without creating a reader before recovery.
+export function startupPositionReceiver(filesDir: string): ((works: Comic[], rows: ReadingProgress[]) => void) | undefined {
+  const key = normalizeReaderSessionFilePath(filesDir)
+  const database = liveReaderStorage.get(filesDir)
+  if (database === undefined || appReaderSessionStores.has(key)) return undefined
+  return (works: Comic[], rows: ReadingProgress[]): void => {
+    appReaderSessionStores.get(key)?.acceptStartupPositions(database, works, rows)
+  }
+}
 
 /** EntryAbility bootstrap, Index and backups share one writer for this app file. */
 export function appReaderSessionStore(filesDir: string): PersistentReaderSessionStore {

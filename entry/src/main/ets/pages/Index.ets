@@ -4708,8 +4708,8 @@ struct Index {
           const storage = this.getUIContext().getSharedLocalStorage()
           const initial = storage?.get<StartupShelf>(STARTUP_SHELF_KEY)
           if (initial !== undefined) storage?.delete(STARTUP_SHELF_KEY)
-          const prepared = initial?.take(context.filesDir, category)
-          persistenceService.restoreForLaunch(category, appDeviceSync.view.busy ? undefined : prepared)
+          const prepared = appDeviceSync.view.busy ? undefined : initial?.take(context.filesDir, category)
+          persistenceService.restoreForLaunch(category, prepared)
           bindRemoteProgressLibrary((): LibraryStore => this.libraryStore)
           void activateLocalLibraryFolderAccessForComics(this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER]))
             .then((summary) => {

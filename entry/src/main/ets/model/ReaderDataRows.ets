@@ -227,6 +227,17 @@ function sourceHistoryRows(table: string, order: string): LocalDataRows<SourceRe
 
 export const readerPositions = new ScopedReaderRows<ReadingProgress>('reader_current_positions', positionRows,
   (row: ReadingProgress): LocalColumnValue[] => [row.comicId])
+
+/** @throws A failed batch cannot establish absence for the rest of the shelf. */
+export function readReaderPositions(reader: LocalDataReader, comicIds: string[]): ReadingProgress[] {
+  const progress: ReadingProgress[] = []
+  for (let index = 0; index < comicIds.length; index += 200) {
+    const ids = comicIds.slice(index, index + 200)
+    progress.push(...readerPositions.read(reader, 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')', ids))
+  }
+  return progress
+}
+
 export const readerChapterStates = new ScopedReaderRows<ChapterReadingState>('reader_chapter_states', chapterRows,
   (row: ChapterReadingState): LocalColumnValue[] => [row.comicId, row.chapterId])
 export const readerSourceHistory = new ScopedReaderRows<SourceReadHistoryEntry>('reader_source_history', sourceHistoryRows,

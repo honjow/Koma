@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
-import type { Comic } from './ComicModels'
+import type { Comic, ReadingProgress } from './ComicModels'
 import type { LibraryCategorySnapshotReader, LibraryWorkReference, PrepareShelfPositions } from './LibraryStore'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { LibraryRdbStorage, withShelfSnapshot } from './LibraryRdbStorage'
@@ -12,15 +12,39 @@ import { LibraryLaunchSnapshot, liveLibraryWriteRevision, PersistedComic, Persis
   readLibraryLaunchSnapshot, summarizeShelfComic } from './LibraryPersistence'
 import { ProgressChapter, ProgressPage, queryRemoteWorks, queryRemoteChapters, queryRemotePage } from './RemoteProgressProjection'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
+import { readReaderPositions } from './ReaderDataRows'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+
+interface StartupShelfData {
+  library: LibraryLaunchSnapshot
+  positions?: ReadingProgress[]
+}
 
 /** @throws 必需数据缺失时不发布半份启动书架。 */
 @Concurrent
-async function readStartupShelf(context: common.UIAbilityContext, category: string): Promise<LibraryLaunchSnapshot | undefined> {
+async function readStartupShelf(context: common.UIAbilityContext, category: string,
+  includePositions: boolean): Promise<StartupShelfData | undefined> {
   hiTraceMeter.startTrace('KomaStartupShelfRead', 0)
   try {
-    return await withShelfSnapshot(context, (database: LibraryRdbStorage, snapshot: relationalStore.Transaction) =>
-      readLibraryLaunchSnapshot(database, category, snapshot))
+    return await withShelfSnapshot(context, (database: LibraryRdbStorage, snapshot: relationalStore.Transaction):
+      StartupShelfData | undefined => {
+      const library = readLibraryLaunchSnapshot(database, category, snapshot)
+      if (library === undefined) return undefined
+      const result: StartupShelfData = { library }
+      if (!includePositions) return result
+      const works = library.saved.comics
+      hiTraceMeter.startTrace('KomaStartupPositions', works.length)
+      try {
+        result.positions = readReaderPositions(snapshot, works.map((comic: Comic): string => comic.id))
+      } catch (_error) {
+        // Keep the shelf snapshot usable. The reader will retry all missing
+        // IDs on demand rather than treating a partial result as an empty one.
+        console.warn('[Reader] step=startup_positions_failed')
+      } finally {
+        hiTraceMeter.finishTrace('KomaStartupPositions', works.length)
+      }
+      return result
+    })
   } finally {
     hiTraceMeter.finishTrace('KomaStartupShelfRead', 0)
   }
@@ -34,18 +58,21 @@ export interface StartupShelf {
 /** Keep raw shelf rows out of reactive state. Only the first page of this
  * WindowStage can take them, and only until the next committed shelf edit.
  * @throws 后台读取失败时由启动入口保留实时读取。 */
-export async function prepareStartupShelf(context: common.UIAbilityContext, category: string): Promise<StartupShelf | undefined> {
+export async function prepareStartupShelf(context: common.UIAbilityContext, category: string,
+  acceptPositions?: (works: Comic[], rows: ReadingProgress[]) => void): Promise<StartupShelf | undefined> {
   const directory = context.filesDir
   const revision = liveLibraryWriteRevision(directory)
   if (revision === undefined) return undefined
-  let snapshot = await taskpool.execute(readStartupShelf, context, category) as LibraryLaunchSnapshot | undefined
+  let snapshot = await taskpool.execute(readStartupShelf, context, category, acceptPositions !== undefined) as
+    StartupShelfData | undefined
   if (snapshot === undefined || revision !== liveLibraryWriteRevision(directory)) return undefined
   return {
     take: (path: string, requested: string): LibraryLaunchSnapshot | undefined => {
       const ready = snapshot
       snapshot = undefined
       if (path !== directory || requested !== category || revision !== liveLibraryWriteRevision(directory)) return undefined
-      return ready
+      if (ready?.positions !== undefined) acceptPositions?.(ready.library.saved.comics, ready.positions)
+      return ready?.library
     },
   }
 }

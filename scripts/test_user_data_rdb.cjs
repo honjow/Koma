@@ -1194,7 +1194,8 @@ test('local shelf edits keep unrelated catalog rows and atomically save the affe
 })
 
 test('the first shelf only takes a prepared snapshot for the same category before the next committed edit', async () => {
-  const env = fixture(new Map(), new Map([['./ComicZipPage', {}], ['../deviceSync/DeviceSyncShelfApply', {}]]))
+  const env = fixture(new Map(), new Map([['./ComicZipPage', {}], ['../deviceSync/DeviceSyncShelfApply', {}],
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}]]))
   try {
     const context = { filesDir: '/startup-shelf' }
     const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
@@ -1210,15 +1211,30 @@ test('the first shelf only takes a prepared snapshot for the same category befor
     const adapter = new p.AppFilesLibraryStorePersistenceAdapter(context.filesDir)
     const library = new InMemoryLibraryStore()
     const service = new p.LibraryStorePersistenceService(library, adapter)
-    const first = await prepareStartupShelf(context, 'all')
+    const reading = env.load('ReaderSessionStore')
+    const reader = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const saved = { comicId: 'old', chapterId: 'c1', pageId: 'p5', pageIndex: 4, totalPages: 10, progressRatio: 0.5,
+      columnMode: 'odd_left', completed: false, updatedAt: 1 }
+    await reader.migrate({ progress: [saved, { ...saved, comicId: 'history' }], chapters: [], sourceHistory: [] })
+    await reading.prepareLiveReaderStorage(context, true)
+    const receive = reading.startupPositionReceiver(context.filesDir)
+    let candidates
+    const first = await prepareStartupShelf(context, 'all', (works, positions) => {
+      candidates = positions
+      receive(works, positions)
+    })
+    const session = reading.appReaderSessionStore(context.filesDir)
     const snapshot = first.take(context.filesDir, 'all')
+    assert.deepEqual(candidates, [saved])
+    assert.deepEqual(session.getProgress('old'), saved)
+    assert.equal(reading.startupPositionReceiver(context.filesDir), undefined)
     assert.deepEqual(snapshot.saved.comics.map(row => row.id), ['old'])
     service.restoreForLaunch('all', snapshot)
     assert.equal(library.getComic('old').chapters[0].pages[0].fileName, '01.jpg')
     assert.equal(first.take(context.filesDir, 'all'), undefined)
     const other = await prepareStartupShelf(context, 'all')
     assert.equal(other.take(context.filesDir, 'other'), undefined)
-    const stale = await prepareStartupShelf(context, 'all')
+    const stale = await prepareStartupShelf(context, 'all', () => assert.fail('stale positions'))
     adapter.databaseForEdits().saveLocalEdits({ present: true, works: [work('new')] })
     const prepared = stale.take(context.filesDir, 'all')
     assert.equal(prepared, undefined)
