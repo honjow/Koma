@@ -332,17 +332,20 @@ export class RemoteImageCacheStore {
     return next
   }
 
+  /** @throws 登记失败时拒绝写入请求，只有成功登记后才更新容量。 */
   private setEntry(entry: RemoteImageCacheManifestEntry): void {
     const previousSize = this.entryForKey(entry.key)?.size ?? 0
     this.entries.set(entry.key, JSON.stringify(entry))
     this.totalBytes += entry.size - previousSize
   }
 
+  /** @throws 共享索引访问或记录解析失败时向当前操作传播，不能据此按缺失条目扣减容量。 */
   private entryForKey(key: string): RemoteImageCacheManifestEntry | undefined {
     const row = this.entries.get(key)
     return row === undefined ? undefined : JSON.parse(row) as RemoteImageCacheManifestEntry
   }
 
+  /** @throws 删除失败时保留原容量，向清理或缓存请求传播。 */
   private removeEntry(key: string): void {
     const size = this.entryForKey(key)?.size ?? 0
     this.entries.delete(key)
@@ -373,7 +376,8 @@ export class RemoteImageCacheStore {
     return this.manifestReady
   }
 
-  /** Only the cache can identify the format of bytes it published at this path. */
+  /** Only the cache can identify the format of bytes it published at this path.
+   * @throws 索引不可读时由 AVIF 显示流程回退原图。 */
   avifAtPath(path: string): boolean | undefined {
     if (!path.startsWith(this.rootDir + '/')) return undefined
     const leaf = path.slice(this.rootDir.length + 1)
@@ -453,6 +457,7 @@ export class RemoteImageCacheStore {
     return this.finishLookup(key, entry, entry !== undefined && await fs.access(entry.path))
   }
 
+  /** @throws 访问时间登记或过期条目清理失败时拒绝当前查询，后续请求仍可重试。 */
   private async finishLookup(key: string, entry: RemoteImageCacheManifestEntry | undefined,
     exists: boolean): Promise<string | undefined> {
     if (entry === undefined) {
@@ -691,6 +696,7 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.statsNow())
   }
 
+  /** @throws 索引遍历或修正失败时由设置页显示加载失败，不能返回部分统计。 */
   private async statsNow(): Promise<RemoteImageCacheStats> {
     let totalBytes = 0
     let entryCount = 0
@@ -720,6 +726,7 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.clearNow())
   }
 
+  /** @throws 文件或索引清理失败时由设置页报告失败，不能以剩余容量推断清理成功。 */
   private async clearNow(): Promise<void> {
     this.cancelAccessWrite()
     this.accessDirty = false
