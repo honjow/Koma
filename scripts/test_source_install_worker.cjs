@@ -218,7 +218,7 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
   const globals={appSourceRuntimeRegistry:registry, ensureDirSync:()=>{},appSourceRoot:()=>'/files',appSourcePackagesRoot:()=>'/packages',joinSourceRuntimePath:(a,b)=>a+'/'+b,writeBytesSync:()=>{},
     importLocalSourceArchive: async (bytes, archivePath) => {
       if (bytes) archives.set(archivePath, bytes)
-      return { ok:true, manifest:{package:{id:'one',name:'One',minAppVersion},...manifest},
+      return { ok:true, manifest:{package:{id:'one',name:'One',minAppVersion},permissions:{webSessionOrigins:[]},...manifest},
         wasmBytes:new Uint8Array([1,2]), hashOk:true }
     },
     removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageMinAppVersionSatisfied:()=>appVersionSupported,
@@ -312,6 +312,7 @@ test('validated bytes use the existing worker executor, copied bytes and no HTTP
     throw Error('unexpected worker identity dependency ' + name)
   })
   const worker = evaluate('sourceRuntime/SourceRuntimeWorkerClient.ets', name => {
+    if (name === './SourceBodyHost') return { SourceBodyHost: { available: () => false } }
     if (name === './SourceRuntimeEnvironment') return { sourceRequestWithEnvironment: value => value }
     if (name === '@kit.ArkTS') return { taskpool: { execute: (...args) => { call=args;return pending.promise } } }
     if (name === './SourceRuntimeExecutionIdentity') return executionIdentity
@@ -319,6 +320,7 @@ test('validated bytes use the existing worker executor, copied bytes and no HTTP
     if (name === './SourcePrivateSessionHost') return { SourcePrivateSessionHost: {
       callAdmission: () => () => true,
       beginCall: httpContextJson => ({ id: '', httpContextJson }),
+      webTokenResultIsCurrent: callId => callId === '',
     } }
     throw Error('unexpected worker dependency ' + name)
   })
@@ -434,7 +436,17 @@ function persistenceFixture() {
     throw Error('unexpected authentication declaration dependency ' + name)
   })
   Object.assign(guards, chapterOrder, requiredDecode, authentication)
-  const names=evaluate('sourceRuntime/SourceLocalizedNames.ets',()=>{throw Error('unexpected name dependency')})
+  const locale = evaluate('sourceRuntime/SourceLocale.ets', name => { throw Error('unexpected locale dependency ' + name) })
+  const presentation = evaluate('sourceRuntime/SourcePresentation.ets', name => {
+    if (name === './SourceLocale') return locale
+    throw Error('unexpected presentation dependency ' + name)
+  })
+  const comments = evaluate('sourceRuntime/SourceCommentsContract.ets', name => { throw Error('unexpected comment dependency ' + name) })
+  Object.assign(guards, presentation, comments)
+  const names = evaluate('sourceRuntime/SourceLocalizedNames.ets', name => {
+    if (name === './SourcePresentation') return presentation
+    throw Error('unexpected name dependency ' + name)
+  })
   const files=new Map(),reads=[],writes=[],opened=[],closed=[],directories=new Set(),unreadable=new Set();let writeFails=false
   const nativeFs={OpenMode:{READ_ONLY:0},accessSync:p=>p==='/files'||files.has(p),
     readTextSync:p=>files.get(p),statSync:p=>({size:files.get(p).length,isFile:()=>!directories.has(p)}),
@@ -451,6 +463,7 @@ function persistenceFixture() {
     './SourceRequestPolicy': requestPolicy, './SourceWebsitePolicy': websitePolicy,
     './SourceChapterOrder': chapterOrder, './SourceAuthenticationDescriptor': authentication,
     './SourceRequiredImageDecodeDeclaration': requiredDecode, './SourceLocalizedNames': names,
+    './SourcePresentation': presentation, './SourceCommentsContract': comments,
     './SourcePackageMetadata': guards, './SourcePackageHashWorker': {
       computeSourcePackageSha256: bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
     },
@@ -462,6 +475,10 @@ function persistenceFixture() {
     if(name==='./SourceRequiredImageDecodeDeclaration')return requiredDecode
     if(name==='./SourceAuthenticationDescriptor')return authentication
     if(name==='./SourceLocalizedNames')return names
+    if(name==='./SourcePresentation')return presentation
+    if(name==='./SourceCommentsContract')return comments
+    // This fixture opens standalone registry files, without a migrated app database.
+    if(name==='./SourceRegistryDatabase')return {usesSourceRegistryDatabase:()=>false}
     // Exercise the original per-entry failure contract; the real native fast path is checked below.
     if(name==='./NativeSourceRuntime')return {NativeSourceRuntime:{sourcePackageFilesMatch:()=>false}}
     if(name==='./SourcePackageImporter')return importer
@@ -699,8 +716,8 @@ test('browse ordering resolves each enabled name once while preserving locale or
   const b={sourceId:'neighbor',displayName:'Zulu',localizedNames:{'zh-Hans':'Zulu','zh-Hant':'Alpha',en:'same'},enabled:true}
   const c={sourceId:'fallback',displayName:'Middle',localizedNames:{en:' invalid '},enabled:true}
   const hidden={sourceId:'disabled',displayName:'First',enabled:false}
-  const inputs=[b,hidden,a,c],page=new exports.Browse();page.viewModel={sources:inputs}
-  page.catalogFilters={rating:'all'};page.chrome={search:{query:''}}
+  const inputs=[b,hidden,a,c],page=new exports.Browse();page.installedSources=inputs
+  page.catalogFilters={filtersForCatalog:()=>({rating:'all'})};page.chrome={search:{query:''}}
   for(const [locale,expected] of [['zh-Hans',['target','fallback','neighbor']],['zh-Hant',['neighbor','fallback','target']],
     ['en',['fallback','neighbor','target']],['invalid!',['target','fallback','neighbor']]]) {
     page.languageState={effectiveLocale:locale};calls=0
@@ -804,7 +821,7 @@ test('explicit chapter chronology survives normalized import, metadata cold relo
  assert.equal(f.registry.persistImportedToAppLocalMetadata('/files/registry.json').ok,true)
  const cold=f.api.SourceRuntimeRegistry.reloadFromAppLocalMetadata('/files/registry.json')
  assert.equal(cold.ok,true);assert.equal(cold.registry.lookup('one').entry.chapterOrder,'newest_first')
- const admitted=functions(registryFile,['sourceChapterOrderFor'],{appSourceRuntimeRegistry:cold.registry})
+ const admitted=functions('sourceRuntime/SourceRuntimeRegistry.ets',['sourceChapterOrderFor'],{appSourceRuntimeRegistry:cold.registry})
  assert.equal(admitted.sourceChapterOrderFor('one'),'newest_first');assert.equal(admitted.sourceChapterOrderFor('missing'),undefined)
  const backup=functions('sourceRuntime/SourcePackageBackupExport.ets',['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
   ...f.guards,...f.names,SOURCE_REPO_PACKAGE_WASM_FILE:'source.wasm',SOURCE_PACKAGE_WASM_FILE:'fixture.wasm',sha256Hex:()=>''})
