@@ -1,4 +1,5 @@
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
+import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
 import { appMembership } from '../membership/MembershipService'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { claimLiveArchiveStorage } from '../model/ArchiveMigrationOwnership'
@@ -61,6 +62,8 @@ import { automationEpoch, finishAutomationRestore, resetGeneratedAutomationWork 
 import { komaContentStorageBase, komaContentStorageUri, restoreKomaContentStorageForLaunch } from '../model/KomaContentStorage'
 import { BackupService } from '../model/BackupService'
 import { prepareLiveLibraryStorage } from '../model/LibraryPersistence'
+import { importStartupReading, importStartupShelf } from '../model/StartupDataMigration'
+import { prepareStartupShelf, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
 import { prepareLiveReaderStorage } from '../model/ReaderSessionStore'
 import { OfflineDownloadQueueStore, prepareOfflineQueueDatabase } from '../model/OfflineDownloadQueueStore'
 import { prepareImageRuleDatabase } from '../model/ImageRuleDatabase'
@@ -76,6 +79,7 @@ export default class EntryAbility extends UIAbility {
   private layoutWindow: window.Window | undefined = undefined
   private layoutWindowSizeCallback: ((size: window.Size) => void) | undefined = undefined
   private keyboardHeightCallback: ((height: number) => void) | undefined = undefined
+  private startupShelf?: StartupShelf
   private startupReady: boolean = false
   private startupPromise: Promise<void> = Promise.resolve()
   private startupWindowStage?: window.WindowStage
@@ -90,6 +94,7 @@ export default class EntryAbility extends UIAbility {
     captureKomaDeviceVerificationIsolation(want, this.context.applicationInfo.debug)
     AppStrings.init(this.context, (): string => connectLanguageState().effectiveLocale)
     this.startupPromise = this.prepareStartup(want).catch((error: Error): void => {
+      this.startupShelf = undefined
       DiagnosticLogger.exception('app', 'startup_cause', error)
       BackupRestoreActivity.blockUntilRestart()
       DiagnosticLogger.error('app', 'startup_failed', '[BackupRecovery] step=startup_failed code=backup_recovery_pending')
@@ -112,8 +117,8 @@ export default class EntryAbility extends UIAbility {
         ' performanceClass=' + deviceInfo.performanceClass)
     } catch (error) { DiagnosticLogger.exception('app', 'metadata_failed', error as Error) }
     await Promise.all([
-      prepareLiveLibraryStorage(this.context, false),
-      prepareLiveReaderStorage(this.context, false),
+      prepareLiveLibraryStorage(this.context, false, importStartupShelf),
+      prepareLiveReaderStorage(this.context, false, importStartupReading),
       prepareOfflineQueueDatabase(this.context),
       prepareImageRuleDatabase(this.context),
       prepareSourceConfigurationDatabases(this.context, false),
@@ -123,8 +128,8 @@ export default class EntryAbility extends UIAbility {
       DiagnosticLogger.exception('backup', 'restore_attachment_cleanup_failed', error)
     })
     await appDeviceSync.startup(this.context, async (): Promise<void> => {
-      await prepareLiveLibraryStorage(this.context, true)
-      await prepareLiveReaderStorage(this.context, true)
+      await prepareLiveLibraryStorage(this.context, true, importStartupShelf)
+      await prepareLiveReaderStorage(this.context, true, importStartupReading)
     })
     await prepareSourceConfigurationDatabases(this.context, true).catch((error: Error): void => {
       DiagnosticLogger.exception('source_runtime_configuration', 'preferences_migration_failed', error)
@@ -173,7 +178,16 @@ export default class EntryAbility extends UIAbility {
       new IncognitoPreferencesStore(this.context).load().catch((_error: Error): void => {
         DiagnosticLogger.warn('app', 'startup_load_failed', '[Incognito] startup_load_failed retained_previous_runtime=true')
       }),
-      new LibraryFilterStore(this.context).load().catch((_error: Error): void => {
+      new LibraryFilterStore(this.context).load().then(async (filters): Promise<void> => {
+        // Native cloud writes can bypass the in-process shelf revision. Leave
+        // those launches on the live read, after their recovery and publication.
+        if (appHuaweiCloudSync.view.enabled || appHuaweiCloudSync.view.verificationOnly || appDeviceSync.view.busy) return
+        try {
+          this.startupShelf = await prepareStartupShelf(this.context, filters.category)
+        } catch (error) {
+          DiagnosticLogger.exception('persistence', 'startup_shelf_worker_failed', error as Error)
+        }
+      }).catch((_error: Error): void => {
         DiagnosticLogger.warn('app', 'startup_load_failed', '[LibraryCover] startup_load_failed retained_previous_runtime=true')
       }),
     ])
@@ -320,7 +334,11 @@ export default class EntryAbility extends UIAbility {
       if (waitPage === undefined) await this.loadStartupWaitPage(windowStage, storage)
       return
     }
-    windowStage.loadContent(ENTRY_PAGE, (err) => {
+    if (this.startupShelf !== undefined) {
+      storage.setOrCreate(STARTUP_SHELF_KEY, this.startupShelf)
+      this.startupShelf = undefined
+    }
+    windowStage.loadContent(ENTRY_PAGE, storage, (err) => {
       if (this.startupWindowStage !== windowStage) return
       if (err.code) {
         DiagnosticLogger.error('app', 'load_content_failed', '[EntryAbility] step=load_content_failed code=load_content_failed')

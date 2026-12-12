@@ -16,6 +16,7 @@ import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 import { LibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { common } from '@kit.AbilityKit'
+import type { LocalDataReader } from './LocalDataRows'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
   LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
 import { openUserDataDatabase } from './UserDataDatabase'
@@ -53,6 +54,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import {
   isLibrarySortBy,
+  LibraryCategorySnapshotReader,
   LibraryCategoryFilter,
   LibraryCategoryDisplayStrategy,
   LibrarySortBy,
@@ -84,9 +86,27 @@ export const LIBRARY_STORE_PERSISTENCE_FILE_NAME = 'library-store.v1.json'
 
 const liveLibraryStorage = new Map<string, LibraryRdbStorage>()
 
+/** Parse and import in the same runtime. Never send the entire legacy
+ * shelf, its page catalogs or its Mihon records back to the ability.
+ * @throws 旧库、旧文件或事务失败时保留原始数据，交由启动流程报告。 */
+export async function importLegacyShelf(context: common.Context, previousDatabase: boolean): Promise<void> {
+  const storage = new LibraryRdbStorage(await openUserDataDatabase(context))
+  if (storage.migrated()) return
+  if (previousDatabase !== storage.usesPreviousDatabase()) throw new Error('shelf_migration_source_changed')
+  let document: PersistedLibraryStoreDocument | undefined
+  if (!previousDatabase) {
+    const legacyPath = context.filesDir + '/' + LIBRARY_STORE_PERSISTENCE_FILE_NAME
+    if (await fs.access(legacyPath)) {
+      document = parseValidatedLibraryStoreDocument(await fs.readText(legacyPath, { encoding: 'utf-8' }))
+    }
+  }
+  await storage.migrate(document)
+}
+
 /** Open existing RDB before recovery. Import legacy data only after old journals have been recovered.
  * @throws 数据库打开、迁移标记读取或迁移失败时向启动或后台流程传播。 */
-export async function prepareLiveLibraryStorage(context: common.Context, migrate: boolean): Promise<void> {
+export async function prepareLiveLibraryStorage(context: common.Context, migrate: boolean,
+  importRecords: (context: common.Context, previousDatabase: boolean) => Promise<void> = importLegacyShelf): Promise<void> {
   const prepared = liveLibraryStorage.get(context.filesDir)
   if (prepared !== undefined && !migrate) return
   const storage = prepared ?? new LibraryRdbStorage(await openUserDataDatabase(context))
@@ -94,14 +114,8 @@ export async function prepareLiveLibraryStorage(context: common.Context, migrate
     const previousDatabase = storage.usesPreviousDatabase()
     if (!previousDatabase && !migrate) return
     try {
-      let document: PersistedLibraryStoreDocument | undefined
-      if (!previousDatabase) {
-        const legacyPath = context.filesDir + '/' + LIBRARY_STORE_PERSISTENCE_FILE_NAME
-        if (await fs.access(legacyPath)) {
-          document = parseValidatedLibraryStoreDocument(await fs.readText(legacyPath, { encoding: 'utf-8' }))
-        }
-      }
-      await storage.migrate(document)
+      await importRecords(context, previousDatabase)
+      if (!storage.migrated()) throw new Error('shelf_migration_not_committed')
       DiagnosticLogger.info('persistence', 'library_rdb_migrated',
         previousDatabase ? 'source=database' : 'source=legacy_file')
     } catch (error) {
@@ -111,7 +125,7 @@ export async function prepareLiveLibraryStorage(context: common.Context, migrate
   }
   if (migrate) {
     try {
-      storage.migrateCategoryIds()
+      await storage.prepareCategoryIds(context)
     } catch (error) {
       // The migration is atomic. Existing books remain readable if it cannot commit.
       DiagnosticLogger.exception('persistence', 'shelf_category_identity_migration_failed', error as Error)
@@ -1000,26 +1014,39 @@ function withLegacyLibraryCategories(document: PersistedLibraryStoreDocument): P
 }
 
 export function hydrateLibraryStoreFromJson(libraryStore: LibraryStore, payload: string): void {
-  hydrateLibraryStoreFromDocument(libraryStore, readLibraryStoreDocument(payload))
+  installLibrary(libraryStore, prepareLibrary(readLibraryStoreDocument(payload)))
 }
 
-function hydrateLibraryStoreFromDocument(libraryStore: LibraryStore, document: PersistedLibraryStoreDocument): void {
-  const customCategories = document.customCategories === undefined ? [] : document.customCategories.map((row: PersistedLibraryCategory) => {
-    return hydrateLibraryCategory(row)
-  })
-  const categoryDisplayStrategies = document.categoryDisplayStrategies === undefined ? [] : document.categoryDisplayStrategies.map((row: PersistedCategoryDisplayStrategy) => {
-    return hydrateCategoryDisplayStrategy(row)
-  })
-  const comics = document.comics.map((row: PersistedComic) => hydrateComic(row))
+interface PreparedLibrary {
+  customCategories: CustomLibraryCategory[]
+  categoryDisplayStrategies: LibraryCategoryDisplayStrategy[]
+  smartCategories: LibrarySmartCategory[]
+  comics: Comic[]
+  syncShelfMoves: SyncLocalShelfMove[]
+  mihonImports: MihonImportRecord[]
+}
+
+// Build all domain objects before clearing the live store. At cold launch
+// the worker returns only the hydrated summaries, never both copies.
+function prepareLibrary(document: PersistedLibraryStoreDocument): PreparedLibrary {
+  return {
+    customCategories: (document.customCategories ?? []).map(hydrateLibraryCategory),
+    categoryDisplayStrategies: (document.categoryDisplayStrategies ?? []).map(hydrateCategoryDisplayStrategy),
+    smartCategories: document.smartCategories ?? [],
+    comics: document.comics.map(hydrateComic),
+    syncShelfMoves: document.syncShelfMoves ?? [],
+    mihonImports: document.mihonImports ?? [],
+  }
+}
+
+function installLibrary(libraryStore: LibraryStore, prepared: PreparedLibrary): void {
   libraryStore.clear()
-  libraryStore.replaceCustomCategories(customCategories)
-  libraryStore.replaceSmartCategories(document.smartCategories ?? [], true)
-  libraryStore.replaceCategoryDisplayStrategies(categoryDisplayStrategies)
-  comics.forEach((comic: Comic) => {
-    libraryStore.upsertComic(comic)
-  })
-  libraryStore.replaceSyncShelfMoves(document.syncShelfMoves ?? [])
-  libraryStore.replaceMihonImports(document.mihonImports ?? [])
+  libraryStore.replaceCustomCategories(prepared.customCategories)
+  libraryStore.replaceSmartCategories(prepared.smartCategories, true)
+  libraryStore.replaceCategoryDisplayStrategies(prepared.categoryDisplayStrategies)
+  prepared.comics.forEach((comic: Comic) => libraryStore.upsertComic(comic))
+  libraryStore.replaceSyncShelfMoves(prepared.syncShelfMoves)
+  libraryStore.replaceMihonImports(prepared.mihonImports)
 }
 
 export interface LibraryStorePersistenceAdapter {
@@ -1119,37 +1146,60 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
   }
 }
 
+/** @throws 非法摘要使整次查询失败，不能把坏记录解释成空书架。 */
+export function summarizeShelfComic(row: PersistedComic): Comic {
+  const comic = hydrateComic(row)
+  comic.chapterCatalogDeferred = true
+  return comic
+}
+
+export interface LibraryLaunchSnapshot {
+  category: string
+  saved: PreparedLibrary
+  missing: string[]
+}
+
+/** Finish validation and the linked-folder read before hydration clears the live shelf.
+ * @throws 任何一项读取或校验失败都保留原书架。 */
+export function readLibraryLaunchSnapshot(database: LibraryRdbStorage, savedCategory: string,
+  reader?: LocalDataReader): LibraryLaunchSnapshot | undefined {
+  const category = database.launchShelfCategory(savedCategory, reader)
+  const saved = database.readForLaunch(category, reader)
+  if (saved === undefined) return undefined
+  validateLibraryStoreDocument(saved)
+  const missing = database.readLocalFolderMissingWorkIds(reader)
+  return { category, saved: prepareLibrary(withLegacyLibraryCategories(saved)), missing }
+}
+
 export class LibraryStorePersistenceService {
   private libraryStore: LibraryStore
   private adapter: LibraryStorePersistenceAdapter
+  private readonly categorySnapshot?: LibraryCategorySnapshotReader
 
-  constructor(libraryStore: LibraryStore, adapter: LibraryStorePersistenceAdapter) {
+  constructor(libraryStore: LibraryStore, adapter: LibraryStorePersistenceAdapter,
+    categorySnapshot?: LibraryCategorySnapshotReader) {
     this.libraryStore = libraryStore
     this.adapter = adapter
+    this.categorySnapshot = categorySnapshot
   }
 
-  restoreForLaunch(savedCategory: LibraryCategoryFilter = 'all'): void {
+  restoreForLaunch(savedCategory: LibraryCategoryFilter = 'all', prepared?: LibraryLaunchSnapshot): void {
     const database = this.adapter.databaseForEdits?.()
     if (database === undefined) {
       this.restore()
       return
     }
-    // Hydration clears the live shelf. Finish all required reads before replacing it.
-    let saved: PersistedLibraryStoreDocument | undefined
-    let missing: string[]
-    let category: string
+    let snapshot: LibraryLaunchSnapshot | undefined
     try {
-      category = database.launchShelfCategory(savedCategory)
-      saved = database.readForLaunch(category)
-      if (saved === undefined) return
-      validateLibraryStoreDocument(saved)
-      missing = database.readLocalFolderMissingWorkIds()
+      snapshot = prepared ?? readLibraryLaunchSnapshot(database, savedCategory)
+      if (snapshot === undefined) return
     } catch (error) {
       console.error('[Library] step=launch_snapshot_failed')
       throw error as Error
     }
-    hydrateLibraryStoreFromDocument(this.libraryStore, withLegacyLibraryCategories(saved))
-    this.libraryStore.setLocalFolderWorksMissing(missing, true)
+    const category = snapshot.category
+    installLibrary(this.libraryStore, snapshot.saved)
+    this.libraryStore.setLocalFolderWorksMissing(snapshot.missing, true)
     let lastCatalogComic: Comic | undefined
     let lastCatalogRevision: number = -1
     let lastCatalog: Chapter[] = []
@@ -1188,23 +1238,27 @@ export class LibraryStorePersistenceService {
         })
       }, (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) =>
         database.readResumeChapterPages(comicId, chapterId, needsIds))
-    const summarize = (row: PersistedComic): Comic => {
-      const comic = hydrateComic(row)
-      comic.chapterCatalogDeferred = true
-      return comic
-    }
+    const categorySnapshot = this.categorySnapshot
     this.libraryStore.deferWorkSummaries(category, {
       work: (id: ComicId): Comic | undefined => {
         const row = database.readWork(id, false)
-        return row === undefined ? undefined : summarize(row)
+        return row === undefined ? undefined : summarizeShelfComic(row)
       },
-      category: (id: LibraryCategoryFilter): Comic[] => database.readWorkSummaries(id).map(summarize),
-      categoryAsync: async (id: LibraryCategoryFilter): Promise<Comic[]> =>
-        (await database.readWorkSummariesAsync(id)).map(summarize),
-      kinds: (kinds: ComicSourceKind[]): Comic[] => database.readWorkSummariesByKind(kinds).map(summarize),
-      source: (sourceId: string): Comic[] => database.readWorkSummariesBySource(sourceId).map(summarize),
+      category: (id: LibraryCategoryFilter): Comic[] => database.readWorkSummaries(id).map(summarizeShelfComic),
+      categoryAsync: async (id: LibraryCategoryFilter, known: Comic[]): Promise<Comic[]> => {
+        if (categorySnapshot !== undefined) {
+          try {
+            return await categorySnapshot(id, known)
+          } catch (error) {
+            DiagnosticLogger.exception('persistence', 'shelf_category_snapshot_failed', error as Error)
+          }
+        }
+        return (await database.readWorkSummariesAsync(id)).map(summarizeShelfComic)
+      },
+      kinds: (kinds: ComicSourceKind[]): Comic[] => database.readWorkSummariesByKind(kinds).map(summarizeShelfComic),
+      source: (sourceId: string): Comic[] => database.readWorkSummariesBySource(sourceId).map(summarizeShelfComic),
       identity: (owner: string, work: string, remote: boolean): Comic[] =>
-        database.readWorkSummariesByIdentity(owner, work, remote).map(summarize),
+        database.readWorkSummariesByIdentity(owner, work, remote).map(summarizeShelfComic),
       hasWorks: (): boolean => database.hasWorks(),
       categoryCounts: (): Map<string, number> => database.readCategoryUsageCounts(),
       sourceFacets: (): LibraryShelfSourceFacet[] => database.readSourceFacets(),
@@ -1223,7 +1277,7 @@ export class LibraryStorePersistenceService {
       // Normal RDB reads consume the decoded rows directly. The exchange
       // format stays at backup, legacy file, and sync boundaries.
       validateLibraryStoreDocument(saved)
-      hydrateLibraryStoreFromDocument(this.libraryStore, withLegacyLibraryCategories(saved))
+      installLibrary(this.libraryStore, prepareLibrary(withLegacyLibraryCategories(saved)))
     }
   }
 

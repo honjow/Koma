@@ -320,20 +320,51 @@ async function queryShelfChapterFacts(context: common.Context, ids: string[]): P
   }
 }
 
+/** @throws 读取或关闭失败时回到按批查询，不能把失败记为没有阅读进度。 */
+@Concurrent
+async function readShelfPositionsOnWorker(context: common.Context, ids: string[]): Promise<ReadingProgress[]> {
+  hiTraceMeter.startTrace('KomaShelfPositionsQuery', ids.length)
+  try {
+    const store = await openUserDataSnapshotDatabase(context)
+    try {
+      return new ReaderRdbStorage(store).readPositions(ids)
+    } finally {
+      await store.close()
+    }
+  } finally {
+    hiTraceMeter.finishTrace('KomaShelfPositionsQuery', ids.length)
+  }
+}
+
+/** Keep parsing, validation and the original transaction together. In
+ * particular an empty committed database must win over any retained file.
+ * @throws 读取、转换或提交失败时不能发布空的阅读记录。 */
+export async function importLegacyReading(context: common.Context, previousDatabase: boolean): Promise<void> {
+  const storage = new ReaderRdbStorage(await openUserDataDatabase(context))
+  if (storage.migrated()) return
+  if (previousDatabase !== storage.usesPreviousDatabase()) throw new Error('reader_migration_source_changed')
+  const snapshot = previousDatabase ? undefined : new AppFilesReaderSessionPersistenceAdapter(context.filesDir).loadSnapshot()
+  await storage.migrate(snapshot)
+}
+
 /** Open current data before recovery, but import the old file only after replaying old recovery logs.
  * @throws 数据库打开、迁移检查或迁移失败时向启动恢复流程传播，不能当作空阅读记录。 */
-export async function prepareLiveReaderStorage(context: common.Context, migrate: boolean): Promise<void> {
+export async function prepareLiveReaderStorage(context: common.Context, migrate: boolean,
+  importRecords: (context: common.Context, previousDatabase: boolean) => Promise<void> = importLegacyReading): Promise<void> {
   if (liveReaderStorage.has(context.filesDir)) return
-  const storage = new ReaderRdbStorage(await openUserDataDatabase(context), async (ids: string[]): Promise<ShelfChapterFacts[]> =>
-    await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[])
+  const storage = new ReaderRdbStorage(await openUserDataDatabase(context),
+    async (ids: string[]): Promise<ShelfChapterFacts[]> =>
+      await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[],
+    async (ids: string[]): Promise<ReadingProgress[]> =>
+      await taskpool.execute(readShelfPositionsOnWorker, context, ids) as ReadingProgress[])
   if (!storage.migrated()) {
     const previousDatabase = storage.usesPreviousDatabase()
     if (!previousDatabase && !migrate) return
     try {
       // Migrate an authoritative database before checkpoint replay. Only a
       // file-backed domain waits for the legacy checkpoint to be restored.
-      const snapshot = previousDatabase ? undefined : new AppFilesReaderSessionPersistenceAdapter(context.filesDir).loadSnapshot()
-      await storage.migrate(snapshot)
+      await importRecords(context, previousDatabase)
+      if (!storage.migrated()) throw new Error('reader_migration_not_committed')
       DiagnosticLogger.info('persistence', 'reader_rdb_migrated',
         previousDatabase ? 'source=database' : 'source=legacy_file')
     } catch (error) {

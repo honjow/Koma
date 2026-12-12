@@ -33,6 +33,7 @@ function createRdbPort(databasePath = ':memory:') {
         const rows = statement.all(...args)
         let index = -1
         return {
+          rowCount: rows.length,
           columnCount: rows[0]?.length ?? 0,
           goToNextRow: () => ++index < rows.length,
           getValue: column => rows[index][column],
@@ -54,7 +55,8 @@ function createRdbPort(databasePath = ':memory:') {
       rollBack: () => db.exec('ROLLBACK'),
       async createTransaction() {
         store.beginTransaction()
-        return { execute: store.execute, querySql: store.querySql, commit: store.commit, rollback: store.rollBack }
+        return { execute: store.execute, querySql: store.querySql, querySqlSync: store.querySqlSync,
+          commit: store.commit, rollback: store.rollBack }
       },
     }
     ports.set(filesDir, store)
@@ -67,7 +69,7 @@ function createRdbPort(databasePath = ':memory:') {
           ? context.databaseDir + '/rdb/' + config.name : ':memory:')
         : forDirectory(context.filesDir),
       SecurityLevel: { S3: 3 },
-      TransactionType: { IMMEDIATE: 1 },
+      TransactionType: { IMMEDIATE: 1, DEFERRED: 2 },
       SyncMode: { SYNC_MODE_TIME_FIRST: 6 },
       Progress: { SYNC_FINISH: 2 },
       ProgressCode: { SUCCESS: 0, UNKNOWN_ERROR: 1 },

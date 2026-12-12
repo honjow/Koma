@@ -1,11 +1,96 @@
 import { shelfRowsRevision } from '../deviceSync/DeviceSyncShelfApply'
 import { common } from '@kit.AbilityKit'
+import { relationalStore } from '@kit.ArkData'
+import { taskpool } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
+import type { Comic } from './ComicModels'
+import type { LibraryCategorySnapshotReader } from './LibraryStore'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
-import { LibraryRdbStorage } from './LibraryRdbStorage'
+import { LibraryRdbStorage, withShelfSnapshot } from './LibraryRdbStorage'
 import type { LibraryReadingMetadata } from './LibraryRdbStorage'
-import type { PersistedComic, PersistedLibraryStoreDocument } from './LibraryPersistence'
+import { LibraryLaunchSnapshot, liveLibraryWriteRevision, PersistedComic, PersistedLibraryStoreDocument,
+  readLibraryLaunchSnapshot, summarizeShelfComic } from './LibraryPersistence'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+
+/** @throws 必需数据缺失时不发布半份启动书架。 */
+@Concurrent
+async function readStartupShelf(context: common.UIAbilityContext, category: string): Promise<LibraryLaunchSnapshot | undefined> {
+  hiTraceMeter.startTrace('KomaStartupShelfRead', 0)
+  try {
+    return await withShelfSnapshot(context, (database: LibraryRdbStorage, snapshot: relationalStore.Transaction) =>
+      readLibraryLaunchSnapshot(database, category, snapshot))
+  } finally {
+    hiTraceMeter.finishTrace('KomaStartupShelfRead', 0)
+  }
+}
+
+export const STARTUP_SHELF_KEY = 'koma.startup.shelf'
+export interface StartupShelf {
+  take: (directory: string, category: string) => LibraryLaunchSnapshot | undefined
+}
+
+/** Keep raw shelf rows out of reactive state. Only the first page of this
+ * WindowStage can take them, and only until the next committed shelf edit.
+ * @throws 后台读取失败时由启动入口保留实时读取。 */
+export async function prepareStartupShelf(context: common.UIAbilityContext, category: string): Promise<StartupShelf | undefined> {
+  const directory = context.filesDir
+  const revision = liveLibraryWriteRevision(directory)
+  if (revision === undefined) return undefined
+  let snapshot = await taskpool.execute(readStartupShelf, context, category) as LibraryLaunchSnapshot | undefined
+  if (snapshot === undefined || revision !== liveLibraryWriteRevision(directory)) return undefined
+  return {
+    take: (path: string, requested: string): LibraryLaunchSnapshot | undefined => {
+      const ready = snapshot
+      snapshot = undefined
+      if (path !== directory || requested !== category || revision !== liveLibraryWriteRevision(directory)) return undefined
+      return ready
+    },
+  }
+}
+
+interface ShelfCategorySnapshot {
+  works: Comic[]
+  order?: string[]
+}
+
+/** Async querySql alone leaves cursor traversal, grouping and hydration on the
+ * UI thread. Read the four related tables together, without chapter/page catalogs.
+ * @throws 读库、关闭或摘要校验失败时由实时书架重试原查询。 */
+@Concurrent
+async function readShelfCategory(context: common.UIAbilityContext, category: string, request: number,
+  known: string[]): Promise<ShelfCategorySnapshot> {
+  hiTraceMeter.startTrace('KomaShelfCategoryQuery', request)
+  try {
+    const order: string[] | undefined = category === 'all' && known.length > 0 ? [] : undefined
+    const works = await withShelfSnapshot(context,
+      (database: LibraryRdbStorage, snapshot: relationalStore.Transaction): PersistedComic[] =>
+        order === undefined ? database.readWorkSummaries(category, snapshot) :
+          database.readRemainingShelfWorks(snapshot, known, order))
+    return { works: works.map(summarizeShelfComic), order }
+  } finally {
+    hiTraceMeter.finishTrace('KomaShelfCategoryQuery', request)
+  }
+}
+
+// Use the same module as the live library. ApplicationContext can resolve a
+// different store. Keep the reader on the page's service, not the global RDB.
+export function shelfCategorySnapshotReader(context: common.UIAbilityContext): LibraryCategorySnapshotReader {
+  let request = 0
+  return async (category: string, known: Comic[]): Promise<Comic[]> => {
+    const result = await taskpool.execute(readShelfCategory, context, category, ++request,
+      known.map((work: Comic): string => work.id)) as ShelfCategorySnapshot
+    if (result.order === undefined) return result.works
+    const byId = new Map<string, Comic>()
+    for (const row of known) byId.set(row.id, row)
+    for (const row of result.works) byId.set(row.id, row)
+    return result.order.map((id: string): Comic => {
+      const row = byId.get(id)
+      if (row === undefined) throw new Error('incomplete_shelf_snapshot')
+      return row
+    })
+  }
+}
 
 export interface ReadingSyncDatabaseInput {
   works: LibraryReadingMetadata[]

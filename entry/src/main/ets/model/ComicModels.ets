@@ -346,8 +346,14 @@ export function normalizeLibraryCategoryName(name: string): string {
   return name.trim().replace(/\s+/g, ' ')
 }
 
+// Most shelf labels need no casing. Avoid resolving the system locale for
+// each one, but keep locale-sensitive keys (including dotted I) for cased input.
+function libraryLowerCase(value: string): string {
+  return value.toLowerCase() === value ? value : value.toLocaleLowerCase()
+}
+
 export function libraryCategoryNameKey(name: string): string {
-  return normalizeLibraryCategoryName(name).toLocaleLowerCase()
+  return libraryLowerCase(normalizeLibraryCategoryName(name))
 }
 
 export function isManualLibraryCategoryId(categoryId: string): boolean {
@@ -393,7 +399,7 @@ export interface LibraryItem {
 }
 
 export function normalizeSortKey(value: string): string {
-  return value.trim().toLocaleLowerCase()
+  return libraryLowerCase(value.trim())
 }
 
 /** A filename with a blank stem is still a valid local book. */

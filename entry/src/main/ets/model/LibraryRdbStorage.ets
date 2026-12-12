@@ -1,3 +1,6 @@
+import { common } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
@@ -16,11 +19,11 @@ import { orderShelfRows, readShelfMoves, readSmartCategories, shelfCategories, s
   smartFilterRows } from './LibraryListRows'
 import { readMihonImports, readMihonImportWorks, ShelfMihonImports, stageMihonCatalogLink } from './LibraryMihonRows'
 import { collectLocalRows, integerColumn, LocalDataReader, textColumn } from './LocalDataRows'
-import { hasUserDataMigration } from './UserDataDatabase'
+import { hasUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { sharedShelfIdentity, sharedShelfWork, ShelfSharedWork, shelfSharedWorks } from './ShelfSharedRows'
-import { readShelfCategoryAliases, reconcileShelfCategoryIds, reconcileSmartCategoryIds } from './LibraryCategoryIdentity'
+import { migrateShelfCategoryIds, readShelfCategoryAliases, reconcileShelfCategoryIds, reconcileSmartCategoryIds } from './LibraryCategoryIdentity'
 
 const OLD_MIGRATION = 'library-from-json-v1'
 const MIGRATION = 'library-relational-v1'
@@ -300,14 +303,73 @@ function readWorkCatalogs(store: LocalDataReader, where?: string, args?: string[
   return chapters
 }
 
+/** Snapshot workers fetch dense lists in small blocks. The two table keys end
+ * with the per-list order. Never aggregate a whole work into a single string.
+ * Long or non-text values use the original cursor conversion.
+ * @throws 游标关闭失败时放弃整个后台快照。 */
+function readShelfListBlocks<T>(store: LocalDataReader, query: ShelfWorkQuery | undefined, shared: boolean,
+  entry: (id: string, kind: string, order: number, value: string) => T): T[] | undefined {
+  const table = shared ? 'shelf_shared_chapters_all' : 'shelf_work_metadata_items'
+  const kind = shared ? "''" : 'list_kind'
+  const order = shared ? 'chapter_order' : 'item_order'
+  const value = shared ? 'chapter_id' : 'item_value'
+  const where = query === undefined ? '' : ' WHERE ' + query.where
+  const group = 'comic_id, ' + kind + ', ' + order + ' / 64'
+  const sql = 'SELECT comic_id, ' + kind + ', json_group_array(json_array(' + order + ', CASE WHEN typeof(' +
+    value + ") = 'text' AND length(CAST(" + value + ' AS BLOB)) <= 1024 THEN ' + value + ' END)) FROM ' +
+    table + where + ' GROUP BY ' + group + ' ORDER BY ' + group
+  const result: T[] = []
+  let rows: relationalStore.ResultSet
+  try {
+    rows = store.querySqlSync(sql, query?.args ?? [])
+  } catch (_error) {
+    // Some database engines have no JSON aggregation support.
+    return undefined
+  }
+  try {
+    let groups = 0
+    while (rows.goToNextRow()) {
+      groups++
+      const id = rows.getString(0)
+      const key = rows.getString(1)
+      const list = JSON.parse(rows.getString(2)) as (string | number)[][]
+      if (list.length === 0 || list.length > 64) return undefined
+      // SQLite grouping alone gives no ordering guarantee within a block.
+      list.sort((a: (string | number)[], b: (string | number)[]): number => (a[0] as number) - (b[0] as number))
+      let previous = -1
+      for (const pair of list) {
+        const position = pair[0]
+        const text = pair[1]
+        if (typeof position !== 'number' || position <= previous || typeof text !== 'string') return undefined
+        result.push(entry(id, key, position, text))
+        previous = position
+      }
+    }
+    return groups === rows.rowCount ? result : undefined
+  } catch (_error) {
+    return undefined
+  } finally {
+    rows.close()
+  }
+}
+
 /** @throws 作品或关联数据查询失败时向调用者传播。 */
 function readWorks(store: LocalDataReader, comicId?: string, catalog: boolean = true,
-  query?: ShelfWorkQuery): PersistedComic[] {
+  query?: ShelfWorkQuery, snapshot: boolean = false): PersistedComic[] {
   const where = comicId === undefined ? query?.where : 'comic_id = ?'
   const args = comicId === undefined ? query?.args : [comicId]
   const chapters = catalog ? readWorkCatalogs(store, where, args) : undefined
-  return assembleShelfWorks(shelfWorks.read(store, where, args), shelfMembershipsAll.read(store, where, args),
-    shelfMetadataLists.read(store, where, args), shelfSharedChaptersAll.read(store, where, args), chapters)
+  const works = shelfWorks.read(store, where, args)
+  const memberships = shelfMembershipsAll.read(store, where, args)
+  const grouped = snapshot && works.length >= 160
+  const metadata = grouped ? readShelfListBlocks<ShelfWorkListValue>(store, query, false,
+    (id: string, kind: string, order: number, value: string): ShelfWorkListValue =>
+      ({ comicId: id, kind, order, value })) : undefined
+  const shared = grouped ? readShelfListBlocks<ShelfSharedChapter>(store, query, true,
+    (id: string, _kind: string, order: number, value: string): ShelfSharedChapter =>
+      ({ comicId: id, chapterId: value, order })) : undefined
+  return assembleShelfWorks(works, memberships, metadata ?? shelfMetadataLists.read(store, where, args),
+    shared ?? shelfSharedChaptersAll.read(store, where, args), chapters)
 }
 
 function assembleShelfWorks(workRows: ShelfWorkRow[], membershipRows: ShelfMembershipRow[],
@@ -357,6 +419,33 @@ function readShelfRecords<T>(operation: string, read: () => T): T {
   } catch (error) {
     DiagnosticLogger.warn('library_rdb', 'read_failed', '[Library] step=' + operation)
     throw error as Error
+  }
+}
+
+/** @throws 数据库打开或分类迁移失败时交还启动存储所有者处理。 */
+@Concurrent
+async function migrateStartupCategories(context: common.Context): Promise<boolean> {
+  hiTraceMeter.startTrace('KomaStartupCategories', 0)
+  try {
+    return migrateShelfCategoryIds(await openUserDataDatabase(context))
+  } finally {
+    hiTraceMeter.finishTrace('KomaStartupCategories', 0)
+  }
+}
+
+/** @throws 读库或关闭失败时由实时书架重试原查询。 */
+export async function withShelfSnapshot<T>(context: common.UIAbilityContext,
+  read: (database: LibraryRdbStorage, snapshot: relationalStore.Transaction) => T): Promise<T> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    const snapshot = await store.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
+    try {
+      return read(new LibraryRdbStorage(store), snapshot)
+    } finally {
+      await snapshot.rollback()
+    }
+  } finally {
+    await store.close()
   }
 }
 
@@ -439,21 +528,56 @@ export class LibraryRdbStorage {
   }
 
   /** @throws 分类查询失败时中止恢复，不能按已删除分类处理 */
-  launchShelfCategory(savedCategory: string): string {
+  launchShelfCategory(savedCategory: string, reader: LocalDataReader = this.store): string {
     if (savedCategory === 'all' || savedCategory === LIBRARY_UNCATEGORIZED_ID) return savedCategory
-    const category = shelfCategories.read(this.store, 'category_id = ?', [savedCategory])[0]?.entry
+    const category = shelfCategories.read(reader, 'category_id = ?', [savedCategory])[0]?.entry
     // A deleted, smart or locked category follows its existing UI projection.
     return category !== undefined && category.isPrivate !== true ? category.id : 'all'
   }
 
   /** @throws 书架读取失败时保留当前内存书库 */
-  readForLaunch(category: string = 'all'): PersistedLibraryStoreDocument | undefined {
-    return this.readDocument(false, false, undefined, workCategoryQuery(category))
+  readForLaunch(category: string = 'all', reader: LocalDataReader = this.store): PersistedLibraryStoreDocument | undefined {
+    return this.readDocument(false, false, undefined, workCategoryQuery(category), reader)
   }
 
-  readWorkSummaries(category: string): PersistedComic[] {
+  readWorkSummaries(category: string, reader: LocalDataReader = this.store): PersistedComic[] {
     return readShelfRecords('category', () =>
-      readWorks(this.store, undefined, false, workCategoryQuery(category)))
+      readWorks(reader, undefined, false, workCategoryQuery(category), reader !== this.store))
+  }
+
+  /** Use the same ordering as shelfWorks. Keep the ID scan and all missing
+   * rows in one read transaction so concurrent changes cannot split a result.
+   * @throws 标识或关联数据读取失败时放弃这一批，沿用原分类查询。 */
+  readRemainingShelfWorks(reader: relationalStore.Transaction, known: string[], order: string[]): PersistedComic[] {
+    const present = new Set<string>(known)
+    const missing: string[] = []
+    const rows = reader.querySqlSync('SELECT comic_id FROM shelf_works_all ORDER BY list_order')
+    try {
+      while (rows.goToNextRow()) {
+        const id = rows.getString(0)
+        order.push(id)
+        if (!present.has(id)) missing.push(id)
+      }
+      // A short cursor must not promote a partial result to the complete
+      // shelf. Throw so the caller can retry through the regular query.
+      if (order.length !== rows.rowCount) throw new Error('incomplete_shelf_snapshot')
+    } finally {
+      rows.close()
+    }
+    // Exclude a short list once instead of repeating all four queries for
+    // every block of a much larger remainder. Keep all values parameterized.
+    if (present.size > 0 && present.size < missing.length && present.size <= 500) {
+      const args = Array.from(present)
+      const slots = args.map((): string => '?').join(', ')
+      return readWorks(reader, undefined, false, { where: 'comic_id NOT IN (' + slots + ')', args }, true)
+    }
+    const works: PersistedComic[] = []
+    for (let start = 0; start < missing.length; start += 200) {
+      const batch = missing.slice(start, start + 200)
+      const slots = batch.map((): string => '?').join(', ')
+      works.push(...readWorks(reader, undefined, false, { where: 'comic_id IN (' + slots + ')', args: batch }, true))
+    }
+    return works
   }
 
   /** @throws 查询作品或关联数据失败时向调用者传播。 */
@@ -636,7 +760,7 @@ export class LibraryRdbStorage {
     if (header === undefined) return undefined
     const smart = header.smart || incompleteSmartCategoryIds !== undefined ?
       readSmartCategories(reader, incompleteSmartCategoryIds) : undefined
-    return { schemaVersion: 1, comics: readWorks(reader, undefined, catalog, query),
+    return { schemaVersion: 1, comics: readWorks(reader, undefined, catalog, query, !catalog && reader !== this.store),
       customCategories: header.categories ? shelfCategories.read(reader).map(row => row.entry) : undefined,
       categoryDisplayStrategies: header.display ? shelfDisplayStrategies.read(reader).map(row => row.entry) : undefined,
       smartCategories: header.smart || (smart?.length ?? 0) > 0 ? smart : undefined,
@@ -735,13 +859,20 @@ export class LibraryRdbStorage {
 
   /** @throws 分类身份迁移事务失败时向启动流程报告，保留旧数据。 */
   migrateCategoryIds(): void {
-    let changed = false
-    writeUserRecords(this.store, (): void => {
-      const identities = reconcileShelfCategoryIds(this.store, true)
-      const smartIdsChanged = reconcileSmartCategoryIds(this.store)
-      changed = identities.categoryIdsChanged || identities.comicIds.size > 0 || smartIdsChanged
-    })
-    if (changed) this.writeRevision += 1
+    if (migrateShelfCategoryIds(this.store)) this.writeRevision += 1
+  }
+
+  /** Keep the transaction after journal recovery and before any shelf consumer.
+   * Only a committed edit advances the live owner's revision.
+   * @throws 后台和本地重试均失败时由启动入口记录并保留原书架。 */
+  async prepareCategoryIds(context: common.Context): Promise<void> {
+    try {
+      const changed = await taskpool.execute(migrateStartupCategories, context) as boolean
+      if (changed) this.writeRevision += 1
+    } catch (error) {
+      DiagnosticLogger.exception('persistence', 'shelf_category_worker_failed', error as Error)
+      this.migrateCategoryIds()
+    }
   }
 
   /** @throws 云变更写入或读取失败时向同步发布流程传播，由其保留变更并重试。 */
@@ -935,8 +1066,8 @@ export class LibraryRdbStorage {
   }
 
   /** @throws 缺失作品查询失败时向调用者传播。 */
-  readLocalFolderMissingWorkIds(): string[] {
-    return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM shelf_local_missing_works'),
+  readLocalFolderMissingWorkIds(reader: LocalDataReader = this.store): string[] {
+    return collectLocalRows(reader.querySqlSync('SELECT comic_id FROM shelf_local_missing_works'),
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 

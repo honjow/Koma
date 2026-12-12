@@ -229,6 +229,7 @@ import {
 } from '../model/LocalLibraryFolderAccessService'
 import { LocalLibraryFolderRescanActionResult } from '../model/LocalLibraryRefreshService'
 import { LibraryStore } from '../model/LibraryStore'
+import { shelfCategorySnapshotReader, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
@@ -1386,8 +1387,9 @@ struct Index {
         sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
       const names = new Map<string, string>()
       sources.forEach((source): void => { names.set(source.sourceId, sourceDisplayName(source.sourceId, source.displayName)) })
+      const collator = new Intl.Collator('zh-CN')
       sources.sort((left, right): number => compareSourceNames(names.get(left.sourceId) ?? left.displayName, left.sourceId,
-        names.get(right.sourceId) ?? right.displayName, right.sourceId))
+        names.get(right.sourceId) ?? right.displayName, right.sourceId, collator))
       const ids = catalogHealthCheckOrder(sources, this.catalogFilters.pinnedSourceIds,
         (language: string): boolean => this.catalogFilters.languageGroupExpanded(language, '') === false)
       appSourceHealthBatch.startAutomatic(ids, this.sourceBrowseState.autoHealthIntervalMinutes * 60000,
@@ -4544,7 +4546,8 @@ struct Index {
     }
     this.libraryPersistenceService = new LibraryStorePersistenceService(
       this.libraryStore,
-      new AppFilesLibraryStorePersistenceAdapter(context.filesDir)
+      new AppFilesLibraryStorePersistenceAdapter(context.filesDir),
+      shelfCategorySnapshotReader(context)
     )
     return this.libraryPersistenceService
   }
@@ -4697,7 +4700,12 @@ struct Index {
       const persistenceService = this.ensureLibraryPersistenceService()
       if (persistenceService !== undefined) {
         try {
-          persistenceService.restoreForLaunch(this.savedShelfCategory())
+          const category = this.savedShelfCategory()
+          const storage = this.getUIContext().getSharedLocalStorage()
+          const initial = storage?.get<StartupShelf>(STARTUP_SHELF_KEY)
+          if (initial !== undefined) storage?.delete(STARTUP_SHELF_KEY)
+          const prepared = initial?.take(context.filesDir, category)
+          persistenceService.restoreForLaunch(category, appDeviceSync.view.busy ? undefined : prepared)
           bindRemoteProgressLibrary((): Comic[] => this.libraryStore.listComicSummariesByKind(
             [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE])
             .map((comic: Comic): Comic => this.libraryStore.getComic(comic.id) as Comic))

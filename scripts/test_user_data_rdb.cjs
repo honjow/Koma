@@ -1108,6 +1108,42 @@ test('local shelf edits keep unrelated catalog rows and atomically save the affe
   }
 })
 
+test('the first shelf only takes a prepared snapshot for the same category before the next committed edit', async () => {
+  const env = fixture(new Map(), new Map([['./ComicZipPage', {}], ['../deviceSync/DeviceSyncShelfApply', {}]]))
+  try {
+    const context = { filesDir: '/startup-shelf' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
+    const { InMemoryLibraryStore } = env.load('LibraryStore')
+    const { prepareStartupShelf } = env.load('UserDataSnapshot')
+    const { buildComicFromArchive } = env.load('../import/ArchiveImportService')
+    const p = env.load('LibraryPersistence')
+    const work = id => p.persistComic(buildComicFromArchive({ comicId: id, archivePath: 'file://picked/' + id + '.cbz',
+      entries: [{ path: '01.jpg' }] }).comic)
+    await new LibraryRdbStorage(db).migrate({ schemaVersion: 1, comics: [work('old')] })
+    await p.prepareLiveLibraryStorage(context, true)
+    const adapter = new p.AppFilesLibraryStorePersistenceAdapter(context.filesDir)
+    const library = new InMemoryLibraryStore()
+    const service = new p.LibraryStorePersistenceService(library, adapter)
+    const first = await prepareStartupShelf(context, 'all')
+    const snapshot = first.take(context.filesDir, 'all')
+    assert.deepEqual(snapshot.saved.comics.map(row => row.id), ['old'])
+    service.restoreForLaunch('all', snapshot)
+    assert.equal(library.getComic('old').chapters[0].pages[0].fileName, '01.jpg')
+    assert.equal(first.take(context.filesDir, 'all'), undefined)
+    const other = await prepareStartupShelf(context, 'all')
+    assert.equal(other.take(context.filesDir, 'other'), undefined)
+    const stale = await prepareStartupShelf(context, 'all')
+    adapter.databaseForEdits().saveLocalEdits({ present: true, works: [work('new')] })
+    const prepared = stale.take(context.filesDir, 'all')
+    assert.equal(prepared, undefined)
+    service.restoreForLaunch('all', prepared)
+    assert.deepEqual(library.listShelfSummaries('all').map(row => row.id), ['old', 'new'])
+  } finally {
+    env.close()
+  }
+})
+
 test('a first folder import remains visible on reopening, including rows saved without a collection header', async () => {
   const env = fixture(new Map(), new Map([
     ['@kit.ArkTS', { util: { generateRandomUUID: () => 'folder-fixture' } }],

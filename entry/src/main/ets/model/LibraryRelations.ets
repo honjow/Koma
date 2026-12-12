@@ -5,7 +5,7 @@ import type { PersistedComic } from './LibraryPersistence'
 import type { ShelfPageRow } from './LibraryCoreRows'
 import type { LocalLibraryMetadataStatus, LocalLibraryStoredMetadata } from './LocalLibraryMetadataService'
 import type { SourceTextOverlayBalloon } from './SourceTextOverlay'
-import { booleanValue, integerColumn, LocalColumnValue, LocalDataRows, realColumn, textColumn } from './LocalDataRows'
+import { booleanValue, LocalColumnValue, LocalDataRows, LocalRecord, realColumn } from './LocalDataRows'
 
 export interface ShelfWorkMetadata {
   comicId: string
@@ -39,22 +39,24 @@ export function shelfMetadataValues(entry: ShelfWorkMetadata): LocalColumnValue[
 }
 
 /** @throws 书架元数据的游标读取失败时向调用者传播。 */
-export function readShelfMetadata(row: relationalStore.ResultSet, offset: number, comicId: string): ShelfWorkMetadata {
+export function readShelfMetadata(row: LocalRecord, offset: number, comicId: string): ShelfWorkMetadata {
+  const intervalDays = row.integer(offset)
+  const importKind = row.text(7 + offset)
   return {
     comicId,
-    updateSchedule: row.isColumnNull(0 + offset) ? undefined : { intervalDays: row.getLong(0 + offset), nextCheckAt: row.getLong(1 + offset) },
-    localMetadata: row.getLong(2 + offset) === 0 ? undefined : {
-      titleOverride: textColumn(row, 3 + offset), status: textColumn(row, 4 + offset) as LocalLibraryMetadataStatus | undefined,
-      coverOverridePath: textColumn(row, 5 + offset), authors: row.getLong(6 + offset) === 0 ? undefined : [],
+    updateSchedule: intervalDays === undefined ? undefined : { intervalDays, nextCheckAt: row.long(1 + offset) },
+    localMetadata: row.long(2 + offset) === 0 ? undefined : {
+      titleOverride: row.text(3 + offset), status: row.text(4 + offset) as LocalLibraryMetadataStatus | undefined,
+      coverOverridePath: row.text(5 + offset), authors: row.long(6 + offset) === 0 ? undefined : [],
     },
-    localImportOrigin: row.isColumnNull(7 + offset) ? undefined : {
-      kind: row.getString(7 + offset) as 'archive' | 'images', sourceUris: [], epubOrderRevision: integerColumn(row, 8 + offset),
+    localImportOrigin: importKind === undefined ? undefined : {
+      kind: importKind as 'archive' | 'images', sourceUris: [], epubOrderRevision: row.integer(8 + offset),
     },
-    sourceMetadata: row.getLong(9 + offset) === 0 ? undefined : {
-      sourceName: textColumn(row, 10 + offset), contentRating: textColumn(row, 11 + offset), artist: textColumn(row, 12 + offset),
-      status: textColumn(row, 13 + offset), webUrl: textColumn(row, 14 + offset), settingsFingerprint: textColumn(row, 15 + offset),
-      chapterCatalogUpdatedAt: integerColumn(row, 16 + offset), tags: row.getLong(17 + offset) === 0 ? undefined : [],
-      excludedChapterIds: row.getLong(18 + offset) === 0 ? undefined : [], sharedChapterIds: row.getLong(19 + offset) === 0 ? undefined : [],
+    sourceMetadata: row.long(9 + offset) === 0 ? undefined : {
+      sourceName: row.text(10 + offset), contentRating: row.text(11 + offset), artist: row.text(12 + offset),
+      status: row.text(13 + offset), webUrl: row.text(14 + offset), settingsFingerprint: row.text(15 + offset),
+      chapterCatalogUpdatedAt: row.integer(16 + offset), tags: row.long(17 + offset) === 0 ? undefined : [],
+      excludedChapterIds: row.long(18 + offset) === 0 ? undefined : [], sharedChapterIds: row.long(19 + offset) === 0 ? undefined : [],
     },
   }
 }

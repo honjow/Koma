@@ -1,3 +1,4 @@
+import { writeUserRecords } from './UserKeyedRecords'
 import type { relationalStore } from '@kit.ArkData'
 import type { PersistedLibraryCategory } from './LibraryPersistence'
 import { shelfCategories, shelfDisplayStrategies, shelfSmartCategories, shelfSmartFilters } from './LibraryListRows'
@@ -40,13 +41,15 @@ export function readShelfCategoryAliases(store: relationalStore.RdbStore): Map<s
 /** @throws 查询引用或关闭游标失败时向调用者传播。 */
 function categoryAliasesWithReferences(store: relationalStore.RdbStore): Map<string, string> {
   const affected = new Map<string, string>()
-  const rows = store.querySqlSync('SELECT old_id, category_id FROM ' + ALIASES + ' a WHERE ' +
-    'EXISTS (SELECT 1 FROM shelf_memberships WHERE category_id = a.old_id) OR ' +
-    'EXISTS (SELECT 1 FROM shelf_memberships_local WHERE category_id = a.old_id) OR ' +
-    'EXISTS (SELECT 1 FROM shelf_category_display_strategies WHERE category_id = a.old_id) OR ' +
-    "EXISTS (SELECT 1 FROM shelf_smart_category_filters WHERE method = 'category' AND filter_value = a.old_id) OR " +
-    'EXISTS (SELECT 1 FROM shelf_sync_move_categories WHERE category_id = a.old_id) OR ' +
-    "EXISTS (SELECT 1 FROM shelf_mihon_text_items WHERE item_kind = 'local_category' AND item_text = a.old_id)")
+  // Collect referenced IDs once. A correlated EXISTS rescanned memberships and
+  // Mihon text for every historical alias, including on an unchanged startup.
+  const rows = store.querySqlSync('SELECT old_id, category_id FROM ' + ALIASES + ' WHERE old_id IN (' +
+    'SELECT category_id FROM shelf_memberships UNION ALL ' +
+    'SELECT category_id FROM shelf_memberships_local UNION ALL ' +
+    'SELECT category_id FROM shelf_category_display_strategies UNION ALL ' +
+    "SELECT filter_value FROM shelf_smart_category_filters WHERE method = 'category' UNION ALL " +
+    'SELECT category_id FROM shelf_sync_move_categories UNION ALL ' +
+    "SELECT item_text FROM shelf_mihon_text_items WHERE item_kind = 'local_category') ORDER BY rowid")
   try {
     while (rows.goToNextRow()) affected.set(rows.getString(0), rows.getString(1))
   } finally {
@@ -194,4 +197,15 @@ export function reconcileShelfCategoryIds(store: relationalStore.RdbStore, migra
     rewriteCategoryReferences(store, alias[0], alias[1], result.comicIds)
   }
   return result
+}
+
+/** @throws 分类或引用修正失败时回滚整个事务，不发布部分迁移。 */
+export function migrateShelfCategoryIds(store: relationalStore.RdbStore): boolean {
+  let changed = false
+  writeUserRecords(store, (): void => {
+    const identities = reconcileShelfCategoryIds(store, true)
+    const smartIdsChanged = reconcileSmartCategoryIds(store)
+    changed = identities.categoryIdsChanged || identities.comicIds.size > 0 || smartIdsChanged
+  })
+  return changed
 }

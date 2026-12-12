@@ -75,10 +75,12 @@ export interface LibraryShelfSourceFacet {
   contentRating?: string
 }
 
+export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: Comic[]) => Promise<Comic[]>
+
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
   category: (id: LibraryCategoryFilter) => Comic[]
-  categoryAsync?: (id: LibraryCategoryFilter) => Promise<Comic[]>
+  categoryAsync?: LibraryCategorySnapshotReader
   kinds: (kinds: ComicSourceKind[]) => Comic[]
   source?: (sourceId: string) => Comic[]
   identity: (owner: string, work: string, remote: boolean) => Comic[]
@@ -136,6 +138,7 @@ export interface LibraryStore {
   findBySourceManga(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
   hasComics(): boolean
   listComics(sortByTitle?: boolean): Comic[]
+  listOrderedShelfSummaries(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[]
   listLibraryItems(progressByComicId?: Map<ComicId, ReadingProgress>, options?: LibraryListOptions): LibraryItem[]
   listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>): LibraryItem[]
   addComic(comic: Comic): void
@@ -367,7 +370,9 @@ export class InMemoryLibraryStore implements LibraryStore {
       this.loadShelfWorks(category)
       return
     }
-    const rows = await reader.categoryAsync(category)
+    // All must preserve database order, but acceptShelfWorks always prefers
+    // a live object. Reuse those objects instead of importing them a second time.
+    const rows = await reader.categoryAsync(category, category === 'all' ? this.listKnownComicSummaries() : [])
     if (isCurrent() && this.workSummaries === reader && !this.loadedShelfCategories.has(category)) {
       this.acceptShelfWorks(category, rows)
     }
@@ -620,76 +625,54 @@ export class InMemoryLibraryStore implements LibraryStore {
     return comics.sort((a: Comic, b: Comic): number => this.compareTitles(a, b))
   }
 
+  // A shelf already owns the Comic summaries. Sorting through LibraryItem would
+  // resolve covers, copy progress and look up every work again just to recover its ID.
+  listOrderedShelfSummaries(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[] {
+    return this.orderedShelfWorks(positions, options)
+  }
+
   listLibraryItems(progressByComicId?: Map<ComicId, ReadingProgress>, options?: LibraryListOptions): LibraryItem[] {
+    const resolved = new Map<ComicId, ReadingProgress>()
+    return this.orderedShelfWorks(progressByComicId, options, resolved)
+      .map((comic: Comic): LibraryItem => comicToLibraryItem(comic, resolved.get(comic.id)))
+  }
+
+  private orderedShelfWorks(positions?: Map<ComicId, ReadingProgress>, options?: LibraryListOptions,
+    resolved?: Map<ComicId, ReadingProgress>): Comic[] {
     const sourceFilters = options?.filterSource
-    const readStateFilter = options?.filterReadState ?? 'all'
-    const categoryFilter = options?.filterCategoryId ?? 'all'
-    this.loadShelfWorks(categoryFilter)
+    const readState = options?.filterReadState ?? 'all'
     const sortBy = options?.sortBy ?? 'lastRead'
     const direction = librarySortDirection(sortBy, options?.sortDirection)
-    const multiplier = direction === 'asc' ? 1 : -1
-    const rows: LibraryItem[] = Array.from(this.comics.values())
-      .filter((comic: Comic): boolean => {
-        return !this.isLocalFolderWorkMissing(comic.id) &&
-          (sourceFilters === undefined || sourceFilters.includes(comic.sourceKind))
-      })
-      .filter((comic: Comic): boolean => {
-        if (categoryFilter === 'all') {
-          return true
-        }
-        const categoryIds = normalizeCategoryIds(comic.categoryIds)
-        if (categoryFilter === LIBRARY_UNCATEGORIZED_ID) {
-          return categoryIds.length === 0
-        }
-        return categoryIds.includes(categoryFilter)
-      })
-      .map((comic: Comic): LibraryItem => {
-        const progress = progressByComicId === undefined ? undefined : progressByComicId.get(comic.id)
-        return comicToLibraryItem(comic, this.shelfProgress(comic, progress))
-      })
-      .filter((item: LibraryItem): boolean => {
-        if (readStateFilter === 'all') {
-          return true
-        }
-        const comic = this.comics.get(item.comicId)
-        if (options?.readerSessionStore !== undefined && comic !== undefined) {
-          return options.readerSessionStore.comicReadingState(comic) === readStateFilter
-        }
-        if (readStateFilter === 'unread') {
-          return item.progress === undefined
-        }
-        if (readStateFilter === 'completed') {
-          return item.progress !== undefined && item.progress.completed
-        }
-        return item.progress !== undefined && !item.progress.completed
-      })
-
-    if (sortBy === 'title' || sortBy === 'source') {
-      const sourceNames = new Map<ComicId, string>()
-      const sourceName = options?.sourceSortName
-      if (sortBy === 'source' && sourceName !== undefined) {
-        rows.forEach((row: LibraryItem): void => {
-          const comic = this.comics.get(row.comicId)
-          if (comic !== undefined) sourceNames.set(row.comicId, sourceName(comic))
-        })
-      }
-      return rows.sort((a: LibraryItem, b: LibraryItem): number => {
-        const comparison = sortBy === 'source' ? (sourceNames.get(a.comicId) ?? a.sourceKind)
-          .localeCompare(sourceNames.get(b.comicId) ?? b.sourceKind) :
-          this.sortTitleForItem(a).localeCompare(this.sortTitleForItem(b))
-        return multiplier * comparison || this.compareByTitleAsc(a, b)
-      })
-    }
+    const sourceNames = new Map<ComicId, string>()
     const values = new Map<ComicId, number | undefined>()
-    for (const row of rows) {
-      const comic = this.comics.get(row.comicId)
+    const rows: Comic[] = []
+    for (const comic of this.listShelfSummaries(options?.filterCategoryId ?? 'all')) {
+      if (sourceFilters !== undefined && !sourceFilters.includes(comic.sourceKind)) continue
+      const saved = positions?.get(comic.id)
+      // Local imports can lose a chapter. Only their normalized position can
+      // tell whether a read time still exists. Page clamping keeps updatedAt.
+      const needsProgress = resolved !== undefined || (readState !== 'all' && options?.readerSessionStore === undefined) ||
+        (sortBy === 'lastRead' && comic.localImportOrigin !== undefined)
+      const progress = saved !== undefined && needsProgress ? this.shelfProgress(comic, saved) : saved
+      if (readState !== 'all') {
+        const state = options?.readerSessionStore?.comicReadingState(comic) ??
+          (progress === undefined ? 'unread' : progress.completed ? 'completed' : 'reading')
+        if (state !== readState) continue
+      }
+      if (progress !== undefined) resolved?.set(comic.id, progress)
+      rows.push(comic)
+      if (sortBy === 'title') continue
+      if (sortBy === 'source') {
+        sourceNames.set(comic.id, options?.sourceSortName?.(comic) ?? comic.sourceKind)
+        continue
+      }
       let value: number | undefined
-      if (sortBy === 'added') value = row.addedAt
-      else if (sortBy === 'lastRead') value = row.lastReadAt
-      else if (sortBy === 'lastUpdate') value = options?.chapterUpdateTimes?.get(row.comicId)
-      else if (sortBy === 'chapterCount') value = row.chapterCount
-      else if (comic !== undefined && sortBy === 'unreadCount') value = options?.readerSessionStore?.unreadChapterCount(comic)
-      else if (comic !== undefined && sortBy === 'latestChapter') {
+      if (sortBy === 'added') value = comic.createdAt
+      else if (sortBy === 'lastRead') value = progress?.updatedAt
+      else if (sortBy === 'lastUpdate') value = options?.chapterUpdateTimes?.get(comic.id)
+      else if (sortBy === 'chapterCount') value = comic.chapterCount
+      else if (sortBy === 'unreadCount') value = options?.readerSessionStore?.unreadChapterCount(comic)
+      else if (sortBy === 'latestChapter') {
         if (options?.readerSessionStore !== undefined) value = options.readerSessionStore.latestCatalogDate(comic)
         else {
           for (const chapter of comic.chapters) {
@@ -698,13 +681,18 @@ export class InMemoryLibraryStore implements LibraryStore {
           }
         }
       }
-      values.set(row.comicId, value)
+      values.set(comic.id, value)
     }
-    return rows.sort((a: LibraryItem, b: LibraryItem): number => {
-      const left = values.get(a.comicId)
-      const right = values.get(b.comicId)
-      return compareShelfTime(left, right, direction) || this.compareByAddedDesc(a, b)
-    })
+    if (sortBy === 'title' || sortBy === 'source') {
+      const multiplier = direction === 'asc' ? 1 : -1
+      return rows.sort((a: Comic, b: Comic): number => {
+        const comparison = sortBy === 'source' ? (sourceNames.get(a.id) ?? a.sourceKind)
+          .localeCompare(sourceNames.get(b.id) ?? b.sourceKind) : a.sortTitle.localeCompare(b.sortTitle)
+        return multiplier * comparison || this.compareTitles(a, b)
+      })
+    }
+    return rows.sort((a: Comic, b: Comic): number =>
+      compareShelfTime(values.get(a.id), values.get(b.id), direction) || b.createdAt - a.createdAt || this.compareTitles(a, b))
   }
 
   listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>): LibraryItem[] {

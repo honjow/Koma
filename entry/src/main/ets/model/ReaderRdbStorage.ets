@@ -176,10 +176,13 @@ async function hasMarker(transaction: relationalStore.Transaction, name: string)
 export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
   private readonly readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>
+  private readonly readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>
 
-  constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>) {
+  constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>,
+    readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>) {
     this.store = store
     this.readShelfFactsBatch = readShelfFactsBatch
+    this.readShelfPositionsBatch = readShelfPositionsBatch
   }
 
   /** @throws 查询迁移标记失败时向调用者传播。 */
@@ -263,10 +266,26 @@ export class ReaderRdbStorage {
   /** @throws 查询书架进度失败时向调用者传播。 */
   async readShelfPositionsAsync(comicIds: string[], isCurrent: () => boolean): Promise<ReadingProgress[]> {
     const positions: ReadingProgress[] = []
-    for (let index = 0; index < comicIds.length && isCurrent(); index += 200) {
+    let worker = this.readShelfPositionsBatch
+    for (let index = 0; index < comicIds.length && isCurrent();) {
+      // A single small lookup can keep the existing async cursor. For a
+      // large shelf, group several 200-ID SQL reads under one worker open.
+      if (worker !== undefined && comicIds.length - index > 200) {
+        const batch = comicIds.slice(index, index + 1000)
+        try {
+          positions.push(...await worker(batch))
+          index += batch.length
+          continue
+        } catch (_error) {
+          console.warn('[Reader] step=shelf_positions_worker_failed')
+          worker = undefined
+          continue
+        }
+      }
       const ids = comicIds.slice(index, index + 200)
       const slots = ids.map((): string => '?').join(', ')
       positions.push(...await readerPositions.readAsync(this.store, 'comic_id IN (' + slots + ')', ids))
+      index += ids.length
     }
     return positions
   }
@@ -357,40 +376,41 @@ export class ReaderRdbStorage {
 
   private shelfFactsQuery(count: number): string {
     const wanted = new Array<string>(count).fill('(?)').join(', ')
+    // Resolve shared scope once per work. Keep local occurrences for the
+    // stored row count/date, but merge chapter IDs before looking up states.
+    // An empty shared catalog is authoritative even with local chapters.
     return 'WITH wanted(comic_id) AS (VALUES ' + wanted + '), ' +
-      'stored AS (SELECT c.comic_id, c.chapter_id, c.date_upload FROM wanted w ' +
-      'JOIN shelf_chapters c ON c.comic_id = w.comic_id), ' +
-      'dedup AS (SELECT comic_id, chapter_id FROM stored GROUP BY comic_id, chapter_id), ' +
-      'keys AS (SELECT c.comic_id, c.chapter_id FROM dedup c LEFT JOIN shelf_works_all w ON w.comic_id = c.comic_id ' +
-      'WHERE COALESCE(w.has_shared_chapters, 0) = 0 UNION ' +
-      'SELECT s.comic_id, s.chapter_id FROM wanted w JOIN shelf_shared_chapters_all s ON s.comic_id = w.comic_id ' +
-      'JOIN shelf_works_all work ON work.comic_id = s.comic_id AND work.has_shared_chapters = 1), ' +
-      'state_keys AS (SELECT comic_id, chapter_id FROM keys UNION SELECT comic_id, chapter_id FROM dedup), ' +
-      'states AS (SELECT k.comic_id, k.chapter_id, ' +
+      'scope AS (SELECT w.comic_id, COUNT(*) AS copies, COALESCE((SELECT has_shared_chapters FROM shelf_works_all ' +
+      'WHERE comic_id = w.comic_id), 0) AS shared FROM wanted w GROUP BY w.comic_id), ' +
+      'entries AS (SELECT c.comic_id, c.chapter_id, c.date_upload, w.copies AS stored, w.shared = 0 AS counted ' +
+      'FROM scope w JOIN shelf_chapters c ON c.comic_id = w.comic_id UNION ALL ' +
+      'SELECT comic_id, chapter_id, NULL, 0, 1 FROM shelf_shared_chapters_all ' +
+      'WHERE comic_id IN (SELECT comic_id FROM scope WHERE shared = 1)), ' +
+      'chapters AS (SELECT comic_id, chapter_id, MAX(date_upload) AS latest, SUM(stored) AS records, ' +
+      'MAX(counted) AS counted FROM entries GROUP BY comic_id, chapter_id), ' +
+      'states AS (SELECT k.comic_id, k.latest, k.records, k.counted, ' +
       'CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(r.rowid, -1) THEN l.is_read ELSE r.is_read END AS is_read, ' +
       'CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(r.rowid, -1) THEN l.has_position ELSE r.has_position END AS has_position, ' +
       'CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(r.rowid, -1) THEN l.total_pages ELSE r.total_pages END AS total_pages, ' +
       'CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(r.rowid, -1) THEN l.page_index ELSE r.page_index END AS page_index ' +
-      'FROM state_keys k LEFT JOIN reader_chapter_states r ON r.comic_id = k.comic_id AND r.chapter_id = k.chapter_id ' +
+      'FROM chapters k LEFT JOIN reader_chapter_states r ON r.comic_id = k.comic_id AND r.chapter_id = k.chapter_id ' +
       'LEFT JOIN reader_chapter_states_local l ON l.comic_id = k.comic_id AND l.chapter_id = k.chapter_id), ' +
-      'counts AS (SELECT k.comic_id, COUNT(*) AS chapters, SUM(CASE WHEN r.is_read = 1 THEN 1 ELSE 0 END) AS read_count, ' +
-      'MAX(CASE WHEN r.is_read = 1 OR (r.has_position = 1 AND r.total_pages > 0 AND r.page_index > 0) ' +
-      'THEN 1 ELSE 0 END) AS reading FROM keys k LEFT JOIN states r ' +
-      'ON r.comic_id = k.comic_id AND r.chapter_id = k.chapter_id GROUP BY k.comic_id), ' +
-      'dates AS (SELECT comic_id, COUNT(*) AS records, MAX(date_upload) AS latest FROM stored GROUP BY comic_id), ' +
-      'started AS (SELECT DISTINCT c.comic_id FROM dedup c JOIN states r ' +
-      'ON r.comic_id = c.comic_id AND r.chapter_id = c.chapter_id ' +
-      'WHERE r.is_read = 1 OR r.has_position = 1), ' +
+      'counts AS (SELECT comic_id, SUM(records) AS records, MAX(latest) AS latest, SUM(counted) AS chapters, ' +
+      'SUM(CASE WHEN counted AND is_read = 1 THEN 1 ELSE 0 END) AS read_count, ' +
+      'MAX(CASE WHEN counted AND (is_read = 1 OR (has_position = 1 AND total_pages > 0 AND page_index > 0)) ' +
+      'THEN 1 ELSE 0 END) AS reading, ' +
+      'MAX(CASE WHEN records > 0 AND (is_read = 1 OR has_position = 1) THEN 1 ELSE 0 END) AS started ' +
+      'FROM states GROUP BY comic_id), ' +
       'resume AS (SELECT w.comic_id, CASE WHEN COALESCE(l.rowid, -1) >= COALESCE(p.rowid, -1) ' +
       'THEN l.chapter_id ELSE p.chapter_id END AS chapter_id FROM wanted w ' +
       'LEFT JOIN reader_current_positions p ON p.comic_id = w.comic_id ' +
       'LEFT JOIN reader_current_positions_local l ON l.comic_id = w.comic_id) ' +
-      'SELECT w.comic_id, COALESCE(d.records, 0), COALESCE(c.chapters, 0), COALESCE(c.read_count, 0), ' +
-      'COALESCE(c.reading, 0), s.comic_id IS NOT NULL, d.latest, p.chapter_id, ' +
+      'SELECT w.comic_id, COALESCE(c.records, 0), COALESCE(c.chapters, 0), COALESCE(c.read_count, 0), ' +
+      'COALESCE(c.reading, 0), COALESCE(c.started, 0), c.latest, p.chapter_id, ' +
       '(SELECT title FROM shelf_chapters ch WHERE ch.comic_id = w.comic_id AND ch.chapter_id = p.chapter_id ' +
       'ORDER BY ch.list_order LIMIT 1) FROM wanted w ' +
-      'LEFT JOIN counts c ON c.comic_id = w.comic_id LEFT JOIN dates d ON d.comic_id = w.comic_id ' +
-      'LEFT JOIN started s ON s.comic_id = w.comic_id LEFT JOIN resume p ON p.comic_id = w.comic_id'
+      'LEFT JOIN counts c ON c.comic_id = w.comic_id ' +
+      'LEFT JOIN resume p ON p.comic_id = w.comic_id'
   }
 
   /** @throws 读取或关闭游标失败时向调用者传播。 */
