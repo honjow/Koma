@@ -146,11 +146,34 @@ export struct KomaReaderLabPage {
   @Event previewMatches: () => boolean = (): boolean => false
   @Event rememberPreview: (work: string, chapter: string, index: number, uri: string) => void = () => {}
   @Local private previewVisible: boolean = false
-  private previewTimeout: number = -1
+  private previewFailureCheck: number = -1
+
+  @Computed
+  private get showingPreview(): boolean {
+    return this.previewVisible && this.webChallenge === null && !this.authenticationShown && !this.inputLocked
+  }
+
+  // The surface owns the session subscription. Failed pages never report an
+  // observed position, so expose retry UI without timing out a valid preview.
+  private watchPreviewFailure(session: ReaderPagedSession): void {
+    if (!this.previewVisible) return
+    this.previewFailureCheck = setTimeout((): void => {
+      this.previewFailureCheck = -1
+      if (!this.previewVisible || this.session !== session || this.readerClosed) return
+      const state = session.snapshot()
+      if (state.phase === 'failed' || state.phase === 'closed' ||
+        state.frames.some((frame: ReaderPagedFrame): boolean =>
+          frame.asset.phase === 'failed' || frame.asset.phase === 'suppressed')) {
+        this.retirePreview()
+        return
+      }
+      this.watchPreviewFailure(session)
+    }, 300)
+  }
 
   private retirePreview(): void {
-    if (this.previewTimeout >= 0) clearTimeout(this.previewTimeout)
-    this.previewTimeout = -1
+    if (this.previewFailureCheck >= 0) clearTimeout(this.previewFailureCheck)
+    this.previewFailureCheck = -1
     if (this.previewVisible) this.readButtonTransition?.previewReady()
     this.previewVisible = false
   }
@@ -521,10 +544,8 @@ export struct KomaReaderLabPage {
 
   private initializeReader(): void {
     this.retirePreview()
-    if (this.entryPreviewUri.length > 0) {
-      this.previewVisible = true
-      this.previewTimeout = setTimeout((): void => this.retirePreview(), 1400)
-    }
+    // A slow chapter refresh must not replace a visible page with a spinner.
+    this.previewVisible = this.entryPreviewUri.length > 0
     this.gazePageTurn.stopTracking()
     this.gazeTurnOverride = null
     this.turnAssistMenuShown = false
@@ -628,6 +649,7 @@ export struct KomaReaderLabPage {
       }
     } catch (error) {
       DiagnosticLogger.exception('reader', 'initialize_failed', error as Error)
+      this.retirePreview()
       this.error = 'reader_lab_library_unavailable'
     }
   }
@@ -689,6 +711,7 @@ export struct KomaReaderLabPage {
         this.rememberEntryFormat(initialFormat)
       }
       this.session = session
+      this.watchPreviewFailure(session)
       this.surfaceEntries = [new KomaReaderSessionEntry(++this.surfaceGeneration, session,
         this.unitKey.copy(), this.initialPageIndex)]
       this.syncKeepScreenOn()
@@ -2300,7 +2323,7 @@ export struct KomaReaderLabPage {
         Column({ space: 10 }) {
           if (this.error.length > 0) {
             Text(AppStrings.get('reader_page_load_failed')).fontSize(16).fontColor(Color.White)
-          } else {
+          } else if (!this.showingPreview) {
             LoadingProgress().width(32).height(32).color(Color.White)
             Text(this.entryLoadingLabel()).fontSize(14).fontColor(Color.White)
               .textAlign(TextAlign.Center).id('koma-reader-entry-loading-label')
@@ -2353,6 +2376,8 @@ export struct KomaReaderLabPage {
         Stack() {
           if (this.readButtonTransition?.active) {
             Stack() {
+              // Paint the button tint over the blur so its material cannot wash out the accent.
+              Column() {}.width('100%').height('100%').backgroundColor(this.readButtonTransition.tint)
               if (this.readButtonTransition.label !== undefined) {
                 Image(this.readButtonTransition.label)
                   .syncLoad(true).objectFit(ImageFit.Contain)
@@ -2362,7 +2387,6 @@ export struct KomaReaderLabPage {
               }
             }
             .width('100%').height('100%')
-            .backgroundColor(this.readButtonTransition.tint)
             .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
             .hitTestBehavior(HitTestMode.None)
           }
@@ -2370,7 +2394,7 @@ export struct KomaReaderLabPage {
             this.ReaderContent()
             // A visual handoff only. The live reader owns decoding, input,
             // verification and progress, including the first observed page.
-            if (this.previewVisible && this.webChallenge === null && !this.authenticationShown && !this.inputLocked) {
+            if (this.showingPreview) {
               Image(this.entryPreviewUri)
                 .width('100%').height('100%').objectFit(ImageFit.Contain)
                 .backgroundColor(this.readerCanvasBackground())
