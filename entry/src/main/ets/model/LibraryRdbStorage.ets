@@ -18,6 +18,7 @@ import { readMihonImports, readMihonImportWorks, ShelfMihonImports, stageMihonCa
 import { collectLocalRows, integerColumn, LocalDataReader, textColumn } from './LocalDataRows'
 import { hasUserDataMigration } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { sharedShelfIdentity, sharedShelfWork, ShelfSharedWork, shelfSharedWorks } from './ShelfSharedRows'
 import { readShelfCategoryAliases, reconcileShelfCategoryIds, reconcileSmartCategoryIds } from './LibraryCategoryIdentity'
 
@@ -348,6 +349,17 @@ async function hasMarker(transaction: relationalStore.Transaction, marker: strin
   }
 }
 
+// A deferred query may fail long after launch. Do not let the caller cache an
+// empty result or expose paths, search terms and private shelf IDs in diagnostics.
+function readShelfRecords<T>(operation: string, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    DiagnosticLogger.warn('library_rdb', 'read_failed', '[Library] step=' + operation)
+    throw error as Error
+  }
+}
+
 /** Durable shelf columns back normal mutations; compatibility snapshots remain at existing callers. */
 export class LibraryRdbStorage {
   private readonly store: relationalStore.RdbStore
@@ -440,7 +452,8 @@ export class LibraryRdbStorage {
   }
 
   readWorkSummaries(category: string): PersistedComic[] {
-    return readWorks(this.store, undefined, false, workCategoryQuery(category))
+    return readShelfRecords('category', () =>
+      readWorks(this.store, undefined, false, workCategoryQuery(category)))
   }
 
   /** @throws 查询作品或关联数据失败时向调用者传播。 */
@@ -455,13 +468,15 @@ export class LibraryRdbStorage {
 
   readWorkSummariesByKind(kinds: string[]): PersistedComic[] {
     const placeholders = kinds.map((): string => '?').join(', ')
-    return readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
-      'WHERE source_kind IN (' + placeholders + '))', args: kinds })
+    return readShelfRecords('kinds', () =>
+      readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
+        'WHERE source_kind IN (' + placeholders + '))', args: kinds }))
   }
 
   readWorkSummariesBySource(sourceId: string): PersistedComic[] {
-    return readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
-      'WHERE source_runtime_id = ?)', args: [sourceId] })
+    return readShelfRecords('source', () =>
+      readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
+        'WHERE source_runtime_id = ?)', args: [sourceId] }))
   }
 
   /** @throws 分类计数查询或关闭游标失败时向调用者传播。 */
@@ -516,8 +531,9 @@ export class LibraryRdbStorage {
 
   readWorkSummariesByIdentity(owner: string, work: string, remote: boolean): PersistedComic[] {
     const ownerColumn = remote ? 'remote_server_id' : 'source_runtime_id'
-    return readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
-      'WHERE ' + ownerColumn + ' = ? AND remote_resource_id = ?)', args: [owner, work] })
+    return readShelfRecords('identity', () =>
+      readWorks(this.store, undefined, false, { where: 'comic_id IN (SELECT comic_id FROM shelf_works_all ' +
+        'WHERE ' + ownerColumn + ' = ? AND remote_resource_id = ?)', args: [owner, work] }))
   }
 
   /** @throws 查询或关闭游标失败时向调用者传播，不将失败视为无作品。 */
@@ -529,7 +545,8 @@ export class LibraryRdbStorage {
   readCatalog(comicId: string, chapterId?: string): PersistedChapter[] {
     const where = chapterId === undefined ? 'comic_id = ?' : 'comic_id = ? AND chapter_id = ?'
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
-    return readWorkCatalogs(this.store, where, args).get(comicId) ?? []
+    return readShelfRecords('catalog', () =>
+      readWorkCatalogs(this.store, where, args).get(comicId) ?? [])
   }
 
   /** @throws 续读页位查询或关闭游标失败时向调用方传播。 */
@@ -589,11 +606,13 @@ export class LibraryRdbStorage {
   }
 
   readMihonImportWorks(id?: string): MihonImportWork[] {
-    return readMihonImportWorks(this.store, id)
+    return readShelfRecords('mihon_works', () =>
+      readMihonImportWorks(this.store, id))
   }
 
   readMihonImports(id?: string): MihonImportRecord[] {
-    return readMihonImports(this.store, id)
+    return readShelfRecords('mihon_imports', () =>
+      readMihonImports(this.store, id))
   }
 
   /** WebDAV shares chapter identities from work metadata. Local chapter and
@@ -627,7 +646,8 @@ export class LibraryRdbStorage {
   }
 
   readWork(comicId: string, catalog: boolean = true): PersistedComic | undefined {
-    return readWorks(this.store, comicId, catalog)[0]
+    return readShelfRecords('work', () =>
+      readWorks(this.store, comicId, catalog)[0])
   }
 
   /** A first online catalog replaces only the imported/linked works. Keep the
@@ -1088,7 +1108,8 @@ export class LibraryRdbStorage {
   }
 
   /** Local edits keep the existing work order and update only their own
-   * collections. Collection presence stays compatible with the backup format. */
+   * collections. Collection presence stays compatible with the backup format.
+   * @throws 事务提交失败时上层不发布作品变化，分类编辑恢复原状态 */
   saveLocalEdits(image: LibraryShelfSyncImage, removed: string[] = [], memberships: LibraryMembershipEdit[] = [],
     removedCategory?: string, excludedFolders: LocalFolderExcludedWork[] = []): void {
     writeUserRecords(this.store, (): void => {

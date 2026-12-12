@@ -1330,8 +1330,13 @@ export function upsertComicAndPersistLibraryStore(
     move.source !== comic.sourceRuntimeId || move.work !== comic.remoteResourceId)
   const database = persistenceService.databaseForEdits?.()
   if (database !== undefined) {
-    database.saveLocalEdits({ present: true, works: [persistComic(comic)],
-      moves: moves.length === previousMoves.length ? undefined : moves.length === 0 ? null : moves })
+    try {
+      database.saveLocalEdits({ present: true, works: [persistComic(comic)],
+        moves: moves.length === previousMoves.length ? undefined : moves.length === 0 ? null : moves })
+    } catch (error) {
+      DiagnosticLogger.warn('library_rdb', 'write_failed', '[Library] step=add_work')
+      throw error as Error
+    }
     libraryStore.addComic(comic)
     libraryStore.replaceSyncShelfMoves(moves)
     signalDeviceSyncChange('shelf')
@@ -2137,8 +2142,13 @@ function removeShelfWorks(library: LibraryStore, persistence: LibraryStorePersis
   const database = persistence.databaseForEdits?.()
   if (database === undefined) throw new Error('library_database_unavailable')
   if (database !== undefined) {
-    database.saveLocalEdits({ present: true, works: [], moves: moves === undefined ? undefined : moves.length ? moves : null },
-      ids, [], undefined, removedLocalFolderPaths(library, ids))
+    try {
+      database.saveLocalEdits({ present: true, works: [], moves: moves === undefined ? undefined : moves.length ? moves : null },
+        ids, [], undefined, removedLocalFolderPaths(library, ids))
+    } catch (error) {
+      DiagnosticLogger.warn('library_rdb', 'write_failed', '[Library] step=remove_works')
+      throw error as Error
+    }
   }
   if (moves !== undefined) library.replaceSyncShelfMoves(moves)
   for (const id of ids) library.removeComic(id)

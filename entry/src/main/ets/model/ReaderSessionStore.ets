@@ -2075,7 +2075,12 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('sync_local_busy')
     const copied = copyRemoteReadHistoryEntry(entry)
     if (copied === undefined) return
-    database.saveRemoteHistoryEntry(copied.comicId, copied)
+    try {
+      database.saveRemoteHistoryEntry(copied.comicId, copied)
+    } catch (error) {
+      DiagnosticLogger.warn('reader_session_store', 'write_failed', '[ReaderProgress] step=save_remote_history')
+      throw error as Error
+    }
     this.remoteHistoryByComicId.set(copied.comicId, copied)
     signalDeviceSyncChange('reading')
   }
@@ -2084,7 +2089,12 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.adapter.activityDatabase?.()
     if (database === undefined) { super.removeRemoteHistory(comicId); return }
     if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('sync_local_busy')
-    database.saveRemoteHistoryEntry(comicId)
+    try {
+      database.saveRemoteHistoryEntry(comicId)
+    } catch (error) {
+      DiagnosticLogger.warn('reader_session_store', 'write_failed', '[ReaderProgress] step=remove_remote_history')
+      throw error as Error
+    }
     this.remoteHistoryByComicId.delete(comicId)
     signalDeviceSyncChange('reading')
   }
@@ -2214,7 +2224,14 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   removeSourceHistory(comicId: ComicId): void {
     const database = this.adapter.activityDatabase?.()
     if (BackupRestoreActivity.hasPendingRecovery()) throw new Error('sync_local_busy')
-    if (database !== undefined) database.removeSourceHistoryEntry(comicId)
+    if (database !== undefined) {
+      try {
+        database.removeSourceHistoryEntry(comicId)
+      } catch (error) {
+        DiagnosticLogger.warn('reader_session_store', 'write_failed', '[ReaderProgress] step=remove_source_history')
+        throw error as Error
+      }
+    }
     this.queriedSourceHistory.add(comicId)
     this.sourceHistoryByComicId.delete(comicId)
     if (database === undefined) { this.schedulePersist(); this.flush() }

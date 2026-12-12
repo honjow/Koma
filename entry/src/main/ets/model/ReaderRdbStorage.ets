@@ -550,7 +550,7 @@ export class ReaderRdbStorage {
     })
   }
 
-  /** Chapter actions and history removal commit with the same outbox as page turns. */
+  /** @throws 路径和历史记录一起提交，失败时调用者保留原内存记录 */
   saveRemoteHistoryEntry(comicId: string, entry?: RemoteReadHistoryEntry): void {
     writeUserRecords(this.store, (): void => {
       if (entry === undefined) readerRemoteHistory.remove(this.store, [comicId])
@@ -559,6 +559,7 @@ export class ReaderRdbStorage {
     })
   }
 
+  /** @throws 删除事务失败时调用者不得标记记录已移除 */
   removeSourceHistoryEntry(comicId: string): void {
     writeUserRecords(this.store, (): void => { readerSourceHistory.remove(this.store, [comicId]) })
   }

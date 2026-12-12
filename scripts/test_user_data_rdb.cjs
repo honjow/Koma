@@ -162,6 +162,10 @@ test('cold reading reads scoped positions and saves before loading history witho
     assert.equal(reader.readPositions().length, 35)
     assert.deepEqual(reader.readReadingSessions(), [savedSession, pending])
     assert.deepEqual(session.pendingDeviceSyncActions(), [action])
+    env.failNextCommit()
+    assert.throws(() => session.saveRemoteHistory({ ...remote, pathSegments: ['changed'] }), /interrupted write/)
+    assert.deepEqual(session.getRemoteHistory(remote.comicId).pathSegments, remote.pathSegments)
+    assert.deepEqual(reader.readRemoteHistory(remote.comicId)[0].pathSegments, remote.pathSegments)
   } finally {
     env.close()
   }
