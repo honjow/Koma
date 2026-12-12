@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const fs = require('node:fs')
 const path = require('node:path')
+const { createHash, randomUUID } = require('node:crypto')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.resolve(__dirname, '../entry/src/main/ets')
 function load(file, ports = {}) {
@@ -24,12 +25,16 @@ const zipPage = load('import/ComicZipPage', {
     readZipEntry: async (_path, entry) => Uint8Array.from(Buffer.from(entry)).buffer,
   } },
 })
+const cryptoKit = { cryptoFramework: { createMd(algorithm) {
+  const digest = createHash(algorithm)
+  return { update: async blob => digest.update(blob.data), digest: async () => ({ data: new Uint8Array(digest.digest()) }) }
+} } }
 const api = load('import/LocalImportCommitService', {
-  '@kit.CoreFileKit': { hash: { hash: async path => Buffer.from(path.split('/').pop()).toString('hex') } },
-  '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() {
-    let data
-    return { update: async blob => { data = blob.data }, digest: async () => ({ data }) }
-  } } },
+  // The ZIP port supplies the entry name as its bytes. Hash those same
+  // bytes on the extracted-file side, preserving CoreFileKit's hex format.
+  '@kit.CoreFileKit': { hash: { hash: async (file, algorithm) =>
+    createHash(algorithm).update(path.basename(file)).digest('hex').toUpperCase() } },
+  '@kit.CryptoArchitectureKit': cryptoKit,
   '@kit.ArkTS': { util: { generateRandomUUID: () => 'new-id' } },
   '../model/ComicModels': models, '../model/BackupRestoreActivity': {}, '../model/LibraryPersistence': {},
   './PdfPageService': pdf, './ComicZipPage': zipPage, './ImageSortUtils': load('import/ImageSortUtils'),
@@ -309,7 +314,6 @@ test('ZIP reimport preserves page IDs when replacing an older extracted copy', a
 })
 
 const { execFileSync } = require('node:child_process')
-const { createHash, randomUUID } = require('node:crypto')
 const os = require('node:os')
 // HarmonyOS file hash returns uppercase hex, while the ZIP entry digest uses lowercase hex.
 const realHash = async file => createHash('sha256').update(await fs.promises.readFile(file)).digest('hex').toUpperCase()
@@ -371,10 +375,7 @@ const nodeFiles = {
 }
 const realImports = load('import/LocalImportCommitService', {
   '@kit.CoreFileKit': { hash: { hash: realHash } },
-  '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd() {
-    const digest = createHash('sha256')
-    return { update: async blob => digest.update(blob.data), digest: async () => ({ data: new Uint8Array(digest.digest()) }) }
-  } } },
+  '@kit.CryptoArchitectureKit': cryptoKit,
   '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
   '../model/ComicModels': models,
   '../model/BackupRestoreActivity': load('model/BackupRestoreActivity'),
