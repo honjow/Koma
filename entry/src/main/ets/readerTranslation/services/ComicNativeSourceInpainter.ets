@@ -1,5 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeRuntime, { NativeComicInpaintingResult } from 'libreader_enhancement.so'
+import { readerEnhancementRuntime } from '../../model/ReaderEnhancementRuntime'
+import type { NativeComicInpaintingResult } from 'libreader_enhancement.so'
 
 export class ComicNativeInpaintingResult {
   pixels: ArrayBuffer = new ArrayBuffer(0)
@@ -47,7 +48,7 @@ export class ComicNativeSourceInpainter {
       threads < 1 || threads > 8) {
       throw new Error('invalid native comic inpainter configuration')
     }
-    const native: NativeComicInpaintingResult = await nativeRuntime.inpaintComicRegion(
+    const native: NativeComicInpaintingResult = await readerEnhancementRuntime().inpaintComicRegion(
       pixels,
       mask,
       width,

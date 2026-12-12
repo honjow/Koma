@@ -54,7 +54,7 @@ const mod = evaluate('entry/src/main/ets/model/ReaderPreferencesStore.ets',{
 });
 const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreferencesStore(ctx), other=new mod.ReaderPreferencesStore(ctx);
 (async()=>{
- const native = evaluate(model+'ReaderNativeSuperResolution.ets', {'libreader_enhancement.so':{}});
+ const native = evaluate(model+'ReaderNativeSuperResolution.ets', {'./ReaderEnhancementRuntime':{}});
  const catalog = evaluate(model+'ReaderSuperResolutionModelRegistry.ets', {
   '../state/ReaderModeState':modeState, './ReaderNativeSuperResolution':native
  }).ReaderSuperResolutionModelRegistry;

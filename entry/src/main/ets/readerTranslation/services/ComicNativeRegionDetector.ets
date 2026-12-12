@@ -1,5 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeRuntime, { NativeComicRegionDetection, NativeComicRegionDetectionResult } from 'libreader_enhancement.so'
+import { readerEnhancementRuntime } from '../../model/ReaderEnhancementRuntime'
+import type { NativeComicRegionDetection, NativeComicRegionDetectionResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 
 const COMIC_NATIVE_MAX_REGIONS: number = 512
@@ -59,7 +60,7 @@ export class ComicNativeRegionDetector {
       threads < 1 || threads > 8) {
       throw new Error('invalid native comic detector configuration')
     }
-    const native: NativeComicRegionDetectionResult = await nativeRuntime.detectComicRegions(
+    const native: NativeComicRegionDetectionResult = await readerEnhancementRuntime().detectComicRegions(
       pixels,
       width,
       height,

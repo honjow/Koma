@@ -1,6 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { image } from '@kit.ImageKit'
-import { textRecognition } from '@kit.CoreVisionKit'
+import lazy { textRecognition } from '@kit.CoreVisionKit'
 
 export class ComicLocalOcrPoint {
   x: number = 0

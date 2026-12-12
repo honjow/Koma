@@ -2,7 +2,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
+  '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript')
 const root = path.join(__dirname, '../entry/src/main/ets')
 const crop = require('../third_party/reader-kit/tests/load-core.cjs')('ReaderPageCropBounds')
 
@@ -344,10 +345,28 @@ test('packed PixelMap export keeps real border detection and translation-region 
     getImageInfo:async()=>({size:{width:100,height:100}}),createPixelMap:async()=>pixel,release:async()=>released.push('source')})})
   const bounds=crop.ReaderPageCropBounds.parse(await task('file','strong'));assert.equal(bounds.applied(),true)
   assert.deepEqual([bounds.left,bounds.top,bounds.right,bounds.bottom],[.12,.12,.12,.12]);assert.deepEqual(released,['pixel','source'])
-  const exports={},calls=[]
-  new Function('exports','require',ts.transpileModule(get('readerTranslation/services/ComicNativeRegionDetector.ets'),
-    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(exports,name=>name==='libreader_enhancement.so'?{default:{
-      async detectComicRegions(pixels,width,height,stride){calls.push({width,height,stride});assert.deepEqual(new Uint8Array(pixels),payload);return{regions:[],backend:'cpu',modelLoadMs:0,inferenceMs:0}}}}: {})
+  const exports={},calls=[],binding={},events=[]
+  const compile = file => new Function('exports','require',ts.transpileModule(get(file),
+    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)
+  const native = {
+    setInteractionPaused(busy){events.push(busy)},
+    async detectComicRegions(pixels,width,height,stride){
+      events.push('detect')
+      calls.push({width,height,stride})
+      assert.deepEqual(new Uint8Array(pixels),payload)
+      return {regions:[],backend:'cpu',modelLoadMs:0,inferenceMs:0}
+    }
+  }
+  compile('model/ReaderEnhancementRuntime.ets')(binding, name => {
+    assert.equal(name, 'libreader_enhancement.so')
+    return {get default(){ events.push('access');return native }}
+  })
+  compile('readerTranslation/services/ComicNativeRegionDetector.ets')(exports,
+    name => name === '../../model/ReaderEnhancementRuntime' ? binding : {})
+  for (const busy of [true, false, true]) binding.pauseReaderEnhancement(busy)
+  assert.deepEqual(events, [])
   const result=await new exports.ComicNcnnLocalRegionDetector('param','bin').detect(pixel)
+  binding.pauseReaderEnhancement(false)
+  assert.deepEqual(events, ['access', true, 'detect', false])
   assert.deepEqual(calls,[{width:100,height:100,stride:400}]);assert.equal(result.backend,'cpu')
 })

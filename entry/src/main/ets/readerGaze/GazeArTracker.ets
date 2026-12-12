@@ -10,7 +10,8 @@
  * lost. The faceDetector camera pipeline remains the fallback when the
  * device does not support AREngine face tracking.
  */
-import gazeArNative from 'libkoma_gaze_ar.so'
+import { taskpool } from '@kit.ArkTS'
+import lazy gazeArNative from 'libkoma_gaze_ar.so'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { GazeSample, GazeTuning } from './GazePageTurnEngine'
 
@@ -34,7 +35,17 @@ interface GazeArNativeSample {
 
 export type GazeArFrameListener = (sample: GazeSample | null) => void
 
-const native: NativeGazeAr = gazeArNative as NativeGazeAr
+// Reading the lazy binding at module scope would load AR during bookcase startup.
+function gazeTracker(): NativeGazeAr {
+  return gazeArNative as NativeGazeAr
+}
+
+// Check support only. The foreground owner still creates and stops the
+// single native session and receives all of its samples.
+@Concurrent
+function queryGazeArSupport(): number {
+  return (gazeArNative as NativeGazeAr).isSupported()
+}
 
 export class GazeArTracker {
   private static readonly POLL_INTERVAL_MS: number = 33
@@ -52,10 +63,21 @@ export class GazeArTracker {
   }
 
   /** Whether AREngine face tracking is usable on this device. */
-  static isSupported(): boolean {
-    const status: number = native.isSupported()
-    DiagnosticLogger.info('reader', 'gaze_ar_supported', `status=${status}`)
-    return status === GazeArTracker.AR_SUCCESS
+  static async isSupported(): Promise<boolean> {
+    try {
+      let status: number
+      try {
+        status = await taskpool.execute(queryGazeArSupport) as number
+      } catch (_workerError) {
+        status = queryGazeArSupport()
+      }
+      DiagnosticLogger.info('reader', 'gaze_ar_supported', `status=${status}`)
+      return status === GazeArTracker.AR_SUCCESS
+    } catch (_error) {
+      // The controller already handles unsupported AR through its camera pipeline.
+      DiagnosticLogger.warn('reader', 'gaze_ar_supported', 'unavailable')
+      return false
+    }
   }
 
   isRunning(): boolean {
@@ -67,7 +89,7 @@ export class GazeArTracker {
       return true
     }
     if (GazeArTracker.owner !== null) return false
-    const status: number = native.start()
+    const status: number = gazeTracker().start()
     if (status !== GazeArTracker.AR_SUCCESS) {
       DiagnosticLogger.warn('reader', 'gaze_ar_start_failed', `status=${status}`)
       return false
@@ -95,14 +117,14 @@ export class GazeArTracker {
     this.running = false
     if (GazeArTracker.owner === this) {
       GazeArTracker.owner = null
-      native.stop()
+      gazeTracker().stop()
     }
     DiagnosticLogger.info('reader', 'gaze_ar_stopped', '')
   }
 
   private pollOnce(): void {
     if (!this.running) return
-    const raw: GazeArNativeSample = native.readSample()
+    const raw: GazeArNativeSample = gazeTracker().readSample()
     if (this.frameListener === null) {
       return
     }

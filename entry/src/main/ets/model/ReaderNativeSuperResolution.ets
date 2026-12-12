@@ -1,5 +1,6 @@
 // Ported from NextE; Koma owns processing preferences, model files and cache.
-import nativeRuntime, { NativeSuperResolutionPrepareResult, NativeSuperResolutionResult, NativeSuperResolutionCapabilities } from 'libreader_enhancement.so'
+import { pauseReaderEnhancement, readerEnhancementRuntime } from './ReaderEnhancementRuntime'
+import type { NativeSuperResolutionPrepareResult, NativeSuperResolutionResult, NativeSuperResolutionCapabilities } from 'libreader_enhancement.so'
 
 export enum ReaderNativeModelKind {
   WAIFU2X = 0,
@@ -52,7 +53,7 @@ export class ReaderNativeSuperResolutionCapabilities {
 /** Typed ArkTS boundary for the asynchronous ncnn NAPI worker. */
 export class ReaderNativeSuperResolution {
   static capabilities(): ReaderNativeSuperResolutionCapabilities {
-    const native: NativeSuperResolutionCapabilities = nativeRuntime.getCapabilities()
+    const native: NativeSuperResolutionCapabilities = readerEnhancementRuntime().getCapabilities()
     const result: ReaderNativeSuperResolutionCapabilities =
       new ReaderNativeSuperResolutionCapabilities()
     result.vulkanAvailable = native.vulkanAvailable
@@ -68,7 +69,7 @@ export class ReaderNativeSuperResolution {
     modelPath: string,
     config: ReaderNativeSuperResolutionConfig,
   ): Promise<ReaderNativeSuperResolutionPrepareResult> {
-    const native: NativeSuperResolutionPrepareResult = await nativeRuntime.prepareModel(
+    const native: NativeSuperResolutionPrepareResult = await readerEnhancementRuntime().prepareModel(
       paramPath,
       modelPath,
       config.modelKind,
@@ -96,7 +97,7 @@ export class ReaderNativeSuperResolution {
     config: ReaderNativeSuperResolutionConfig,
     requestId: number,
   ): Promise<ReaderNativeSuperResolutionResult> {
-    const native: NativeSuperResolutionResult = await nativeRuntime.upscaleRgba(
+    const native: NativeSuperResolutionResult = await readerEnhancementRuntime().upscaleRgba(
       pixels,
       width,
       height,
@@ -127,7 +128,7 @@ export class ReaderNativeSuperResolution {
     modelKind: number,
   ): Promise<ReaderNativeSuperResolutionPrepareResult> {
     const native: NativeSuperResolutionPrepareResult =
-      await nativeRuntime.prepareMindSporeModel(modelPath, modelKind)
+      await readerEnhancementRuntime().prepareMindSporeModel(modelPath, modelKind)
     const result: ReaderNativeSuperResolutionPrepareResult =
       new ReaderNativeSuperResolutionPrepareResult()
     result.backend = native.backend
@@ -145,7 +146,7 @@ export class ReaderNativeSuperResolution {
     requestId: number,
     effectStrengthPercent: number = 100,
   ): Promise<ReaderNativeSuperResolutionResult> {
-    const native: NativeSuperResolutionResult = await nativeRuntime.upscaleMindSporeRgba(
+    const native: NativeSuperResolutionResult = await readerEnhancementRuntime().upscaleMindSporeRgba(
       pixels,
       width,
       height,
@@ -169,7 +170,7 @@ export class ReaderNativeSuperResolution {
       return
     }
     try {
-      nativeRuntime.setRequestActive(requestId, active)
+      readerEnhancementRuntime().setRequestActive(requestId, active)
     } catch (_error) {
       // The enhancement NAPI is optional at runtime; a failed or missing native
       // module must never throw from a Reader page-change observer.
@@ -177,10 +178,6 @@ export class ReaderNativeSuperResolution {
   }
 
   static setInteractionPaused(paused: boolean): void {
-    try {
-      nativeRuntime.setInteractionPaused(paused)
-    } catch (_error) {
-      // The enhancement NAPI is optional at runtime; interaction must remain usable without it.
-    }
+    pauseReaderEnhancement(paused)
   }
 }

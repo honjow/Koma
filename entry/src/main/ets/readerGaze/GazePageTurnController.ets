@@ -180,6 +180,8 @@ export class GazePageTurnController {
       this.emitState()
       return
     }
+    const supported = await GazeArTracker.isSupported()
+    if (!this.isCurrent(activation)) return
     await GazeCameraService.waitForPendingOperations()
     if (!this.isCurrent(activation)) return
     this.errorMessage = null
@@ -188,7 +190,7 @@ export class GazePageTurnController {
     // Prefer the AR Engine tracker: eyeball blendshapes make pure-eye
     // glances detectable, which the faceDetector pipeline cannot see.
     // Devices without AREngine support fall back to the camera pipeline.
-    if (GazeArTracker.isSupported() && this.arTracker.start()) {
+    if (supported && this.arTracker.start()) {
       this.tracking = true
       this.emitState()
       return

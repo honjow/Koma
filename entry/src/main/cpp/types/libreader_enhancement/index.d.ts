@@ -68,7 +68,7 @@ export interface NativeComicTextRecognitionResult {
   decodingMs: number
 }
 
-interface ReaderEnhancement {
+export interface ReaderEnhancement {
   prepareModel(
     paramPath: string,
     modelPath: string,

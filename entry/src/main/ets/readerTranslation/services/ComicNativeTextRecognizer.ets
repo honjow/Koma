@@ -1,5 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeRuntime, { NativeComicTextRecognitionResult } from 'libreader_enhancement.so'
+import { readerEnhancementRuntime } from '../../model/ReaderEnhancementRuntime'
+import type { NativeComicTextRecognitionResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 
 const COMIC_NATIVE_MAX_TEXT_CHARS: number = 512
@@ -49,7 +50,7 @@ export class ComicNativeTextRecognizer {
       dictionaryPath.trim().length <= 0 || threads < 1 || threads > 8) {
       throw new Error('invalid native comic text recognizer configuration')
     }
-    const native: NativeComicTextRecognitionResult = await nativeRuntime.recognizeComicText(
+    const native: NativeComicTextRecognitionResult = await readerEnhancementRuntime().recognizeComicText(
       pixels,
       width,
       height,

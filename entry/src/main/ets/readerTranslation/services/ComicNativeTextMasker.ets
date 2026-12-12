@@ -1,5 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeRuntime, { NativeComicTextMaskResult } from 'libreader_enhancement.so'
+import { readerEnhancementRuntime } from '../../model/ReaderEnhancementRuntime'
+import type { NativeComicTextMaskResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
 
@@ -63,7 +64,7 @@ export class ComicNativeTextMasker {
       (secondaryThreshold > 0 && secondaryThreshold <= threshold)) {
       throw new Error('invalid native comic text mask configuration')
     }
-    const native: NativeComicTextMaskResult = await nativeRuntime.inferComicTextMask(
+    const native: NativeComicTextMaskResult = await readerEnhancementRuntime().inferComicTextMask(
       pixels,
       width,
       height,

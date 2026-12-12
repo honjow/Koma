@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs')
 const path = require('node:path')
 const { test } = require('node:test')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
-  '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+  '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript')
 
 const logger = { info() {}, warn() {}, error() {} }
 const diagnostic = '../diagnostics/DiagnosticLogger'
@@ -32,9 +32,11 @@ const enginePort = './GazePageTurnEngine'
 
 test('a late permission callback cannot reopen a disposed reader', async () => {
   const permission = deferred()
+  const checking = deferred()
+  const support = deferred()
   let cameraStarts = 0
   class Ar {
-    static isSupported() { return true }
+    static isSupported() { checking.resolve(); return support.promise }
     onFrame() {}
     start() { cameraStarts++; return true }
     stop() {}
@@ -61,6 +63,15 @@ test('a late permission callback cannot reopen a disposed reader', async () => {
   await pending
   assert.equal(cameraStarts, 0)
   assert.equal(controller.isTracking(), false)
+
+  const reopened = new GazePageTurnController(() => true, () => true)
+  const activating = reopened.setActive(true, {})
+  await checking.promise
+  reopened.dispose()
+  support.resolve(true)
+  await activating
+  assert.equal(cameraStarts, 0)
+  assert.equal(reopened.isTracking(), false)
 })
 
 test('cancelling detector setup releases it before starting a fresh camera', async () => {
@@ -141,6 +152,7 @@ test('duplicate AR frames and interrupted confirmation cannot turn a page', () =
   let phase
   const native = { start: () => 0, stop() {}, readSample: () => raw }
   const { GazeArTracker } = load('GazeArTracker', {
+    '@kit.ArkTS': {},
     'libkoma_gaze_ar.so': { default: native }, [enginePort]: engine, [diagnostic]: { DiagnosticLogger: logger }
   }, { Date: { now: () => now }, setInterval: fn => { poll = fn; return 0 }, clearInterval() {} })
   const tracker = new GazeArTracker()
