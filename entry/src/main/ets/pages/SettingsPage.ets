@@ -205,8 +205,7 @@ import {
   getReaderVolumeKeyNavigationLabel,
   getReadingDirectionLabel,
 } from '../model/ReaderPreferencesStore'
-import { listInstalled } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
+import { appSourceRuntimeRegistry, SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
@@ -1031,7 +1030,9 @@ export struct SettingsPage {
         : (this.versionLoadFailed ? this.t('settings_version_dev') : '')
     }
     if (row.key === 'sources') {
-      const count = listInstalled().length
+      // Count the same installed entries, including disabled sources, without
+      // resolving and checking every package icon while laying out this row.
+      const count = appSourceRuntimeRegistry.count()
       return count > 0 ? this.t('settings_sources_installed_count').replace('%s', `${count}`) : this.t('settings_sources_none')
     }
     if (row.key === 'image-cache') {

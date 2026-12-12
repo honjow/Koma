@@ -415,12 +415,13 @@ export struct BrowsePage {
     sources.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => {
       displayNames.set(source.sourceId, resolveSourceLocalizedName(source.displayName, source.localizedNames, locale, source.presentation))
     })
+    const collator = new Intl.Collator('zh-CN')
     return sources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
       sourceMatchesCatalogSearch(this.chrome.search.query, displayNames.get(source.sourceId) ?? source.displayName,
         source.displayName, source.localizedNames, source.sourceId, source.presentation))
       .sort((left: SourceRuntimeRegistryInstalledSourceSummary, right: SourceRuntimeRegistryInstalledSourceSummary): number =>
       compareSourceNames(displayNames.get(left.sourceId) ?? left.displayName, left.sourceId,
-        displayNames.get(right.sourceId) ?? right.displayName, right.sourceId))
+        displayNames.get(right.sourceId) ?? right.displayName, right.sourceId, collator))
   }
 
   @Builder

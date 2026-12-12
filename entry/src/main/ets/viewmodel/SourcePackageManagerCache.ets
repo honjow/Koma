@@ -251,11 +251,12 @@ export class SourcePackageManagerCache {
     })
     const previous = new Map<string, InstalledSourcePackage>()
     this.packages.forEach((source: InstalledSourcePackage): void => { previous.set(source.id, source) })
+    const collator = new Intl.Collator('zh-CN')
     const packages = current.map((source: InstalledSourcePackage): InstalledSourcePackage => {
       const old = previous.get(source.id)
       return old !== undefined && JSON.stringify(old) === JSON.stringify(source) ? old : source
     }).sort((left: InstalledSourcePackage, right: InstalledSourcePackage): number =>
-      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id))
+      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
     if (packages.length !== this.packages.length || packages.some((source: InstalledSourcePackage, index: number): boolean => source !== this.packages[index])) {
       this.packages = packages
       this.packageUpdateStatuses = this.reconcileUpdates(this.packageUpdateStatuses)
@@ -395,8 +396,9 @@ export class SourcePackageManagerCache {
     packages.forEach((item: InstalledSourcePackage): void => {
       names.set(item.id, resolveSourceLocalizedName(item.name, item.localizedNames, locale, item.presentation))
     })
+    const collator = new Intl.Collator('zh-CN')
     packages.sort((left: InstalledSourcePackage, right: InstalledSourcePackage): number =>
-      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id))
+      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
     this.packages = packages
     this.packageUpdateStatuses = this.reconcileUpdates(this.packageUpdateStatuses)
     if (this.checkSummaryKind.length > 0 && this.statusText === this.checkSummaryText) {

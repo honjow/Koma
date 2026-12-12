@@ -586,6 +586,26 @@ function persistedEntryShapeInvalid(entry: SourceRuntimeRegistryPersistedEntry):
 
 export class SourceRuntimeRegistry {
   private entries: SourceRuntimeRegistryEntry[] = []
+  // Preserve installation order separately. Cover, detail and reader lookups
+  // must not walk the entire installed list for each source ID.
+  private byId: Map<string, SourceRuntimeRegistryEntry> = new Map<string, SourceRuntimeRegistryEntry>()
+
+  /** Only the result of reloadFromMetadata may enter here, after the app version
+   * check. The worker has already called register for every package. A nonempty
+   * owner or an inconsistent transfer must use the existing merge path. */
+  initializeFromValidatedReload(entries: SourceRuntimeRegistryEntry[]): boolean {
+    if (this.entries.length > 0) return false
+    const index = new Map<string, SourceRuntimeRegistryEntry>()
+    for (const entry of entries) {
+      if (!entry.hashOk || entry.network !== false || entry.wasmByteCount <= 0 ||
+        entry.wasmBytes.byteLength !== entry.wasmByteCount || entry.sourceId.length === 0 ||
+        index.has(entry.sourceId)) return false
+      index.set(entry.sourceId, entry)
+    }
+    this.entries = entries.slice()
+    this.byId = index
+    return true
+  }
 
   register(input: SourceRuntimeRegistryEntryInput, insertionIndex?: number): SourceRuntimeRegistryRegisterResult {
     const sourceId = normalizeSourceRuntimeSourceId(input.sourceId)
@@ -603,10 +623,8 @@ export class SourceRuntimeRegistry {
       !isValidSourcePackageMinAppVersion(input.manifest.package.minAppVersion)) {
       return { ok: false, reasonCode: 'validation_failed', sourceCount: this.entries.length }
     }
-    for (let index = 0; index < this.entries.length; index += 1) {
-      if (this.entries[index].sourceId === sourceId) {
-        return { ok: false, reasonCode: 'duplicate_source_id', sourceCount: this.entries.length }
-      }
+    if (this.byId.has(sourceId)) {
+      return { ok: false, reasonCode: 'duplicate_source_id', sourceCount: this.entries.length }
     }
 
     const entry: SourceRuntimeRegistryEntry = {
@@ -655,6 +673,7 @@ export class SourceRuntimeRegistry {
     const position = insertionIndex === undefined || insertionIndex < 0
       ? this.entries.length : Math.min(insertionIndex, this.entries.length)
     this.entries.splice(position, 0, entry)
+    this.byId.set(sourceId, entry)
     return { ok: true, entry, sourceCount: this.entries.length }
   }
 
@@ -663,12 +682,8 @@ export class SourceRuntimeRegistry {
     if (normalized.length === 0) {
       return { ok: false, reasonCode: 'missing_source_id', sourceCount: this.entries.length }
     }
-    for (let index = 0; index < this.entries.length; index += 1) {
-      const entry = this.entries[index]
-      if (entry.sourceId === normalized) {
-        return { ok: true, entry, sourceCount: this.entries.length }
-      }
-    }
+    const entry = this.byId.get(normalized)
+    if (entry !== undefined) return { ok: true, entry, sourceCount: this.entries.length }
     return { ok: false, reasonCode: 'source_id_not_registered', sourceCount: this.entries.length }
   }
 
@@ -681,26 +696,18 @@ export class SourceRuntimeRegistry {
   }
 
   setEnabled(sourceId: string, enabled: boolean): boolean {
-    const normalized = normalizeSourceRuntimeSourceId(sourceId)
-    for (let index = 0; index < this.entries.length; index += 1) {
-      if (this.entries[index].sourceId === normalized) {
-        this.entries[index].enabled = enabled
-        return true
-      }
-    }
-    return false
+    const entry = this.byId.get(normalizeSourceRuntimeSourceId(sourceId))
+    if (entry === undefined) return false
+    entry.enabled = enabled
+    return true
   }
 
   setPresentationMetadata(sourceId: string, description: string, icon: string): boolean {
-    const normalized = normalizeSourceRuntimeSourceId(sourceId)
-    for (let index = 0; index < this.entries.length; index += 1) {
-      if (this.entries[index].sourceId === normalized) {
-        this.entries[index].presentationDescription = normalizePresentationText(description)
-        this.entries[index].presentationIcon = normalizePresentationText(icon)
-        return true
-      }
-    }
-    return false
+    const entry = this.byId.get(normalizeSourceRuntimeSourceId(sourceId))
+    if (entry === undefined) return false
+    entry.presentationDescription = normalizePresentationText(description)
+    entry.presentationIcon = normalizePresentationText(icon)
+    return true
   }
 
   remove(sourceId: string): SourceRuntimeRegistryEntry | undefined {
@@ -709,6 +716,7 @@ export class SourceRuntimeRegistry {
       if (this.entries[index].sourceId === normalized) {
         const removed = this.entries[index]
         this.entries.splice(index, 1)
+        this.byId.delete(normalized)
         return removed
       }
     }

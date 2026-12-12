@@ -420,8 +420,9 @@ export struct SourcePackageManagerPage {
     entries.forEach((entry: SourceIndexEntry): void => {
       names.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, locale, entry.presentation))
     })
+    const collator = new Intl.Collator('zh-CN')
     return entries.slice().sort((left: SourceIndexEntry, right: SourceIndexEntry): number =>
-      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id))
+      compareSourceNames(names.get(left.id) ?? left.name, left.id, names.get(right.id) ?? right.name, right.id, collator))
   }
 
   private setSourceIndexUrl(value: string): void {
@@ -478,9 +479,15 @@ export struct SourcePackageManagerPage {
 
   private reload(): void {
     const locale = this.languageState.effectiveLocale
-    this.packages = listInstalled().slice().sort((left: InstalledSourcePackage, right: InstalledSourcePackage): number =>
-      compareSourceNames(resolveSourceLocalizedName(left.name, left.localizedNames, locale, left.presentation), left.id,
-        resolveSourceLocalizedName(right.name, right.localizedNames, locale, right.presentation), right.id))
+    const installed = listInstalled()
+    const displayNames = new Map<string, string>()
+    installed.forEach((item: InstalledSourcePackage): void => {
+      displayNames.set(item.id, resolveSourceLocalizedName(item.name, item.localizedNames, locale, item.presentation))
+    })
+    const collator = new Intl.Collator('zh-CN')
+    this.packages = installed.slice().sort((left: InstalledSourcePackage, right: InstalledSourcePackage): number =>
+      compareSourceNames(displayNames.get(left.id) ?? left.name, left.id,
+        displayNames.get(right.id) ?? right.name, right.id, collator))
     this.refreshSavedSettingsCounts()
     const sheetSource = this.sourceSheetSource()
     if (sheetSource !== undefined) {
@@ -558,9 +565,10 @@ export struct SourcePackageManagerPage {
     packages.forEach((item: InstalledSourcePackage): void => {
       displayNames.set(item.id, resolveSourceLocalizedName(item.name, item.localizedNames, locale, item.presentation))
     })
+    const collator = new Intl.Collator('zh-CN')
     this.packages = packages.sort((left: InstalledSourcePackage, right: InstalledSourcePackage): number =>
       compareSourceNames(displayNames.get(left.id) ?? left.name, left.id,
-        displayNames.get(right.id) ?? right.name, right.id))
+        displayNames.get(right.id) ?? right.name, right.id, collator))
     if (this.sourceSheetSourceId === sourceId) this.sourceSheetRetainedSource = source
     try {
       const count = Object.keys(appSourceSettingsStore.loadForSource(sourceId)).length
@@ -909,9 +917,10 @@ export struct SourcePackageManagerPage {
       const entry = candidate.entry
       displayNames.set(entry.id, resolveSourceLocalizedName(entry.name, entry.localizedNames, locale, entry.presentation))
     })
+    const collator = new Intl.Collator('zh-CN')
     return visible.sort((left: SourcePackageUpdateCandidate, right: SourcePackageUpdateCandidate): number =>
       compareSourceNames(displayNames.get(left.entry.id) ?? left.entry.name, left.entry.id,
-        displayNames.get(right.entry.id) ?? right.entry.name, right.entry.id))
+        displayNames.get(right.entry.id) ?? right.entry.name, right.entry.id, collator))
   }
 
   private packageListGroups(): SourcePackageListGroups {

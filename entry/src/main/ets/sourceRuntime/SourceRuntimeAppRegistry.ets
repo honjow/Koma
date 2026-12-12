@@ -1,3 +1,7 @@
+import { relationalStore } from '@kit.ArkData'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
+import { openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
+import { readSourceRegistrySnapshot } from './SourceRegistryDatabase'
 import { bytesToExactArrayBuffer, exportSourcePackageSnapshot, manifestFromRegistryEntry,
   readBytesSync, SourcePackageBackupEntry } from './SourcePackageBackupExport'
 import { SourcePresentation, normalizeSourcePresentation, resolveSourcePresentationText } from './SourcePresentation'
@@ -1040,27 +1044,57 @@ export function bootstrapSourceRuntimeAppRegistry(context: common.Context): numb
   return appSourceRuntimeRegistry.count()
 }
 
+/** @throws 只读快照或校验异常时由启动入口按既有路径重试。 */
 @Concurrent
-function readInstalledSourcesForStartup(metadataPath: string, snapshot: string): SourceRuntimeRegistryEntry[] | undefined {
-  const metadata = JSON.parse(snapshot) as SourceRuntimeRegistryPersistedMetadata
+async function readInstalledSourcesForStartup(context: common.Context, metadataPath: string):
+  Promise<SourceRuntimeRegistryEntry[] | undefined> {
+  // Read the recovered registry and its attributes in one committed snapshot.
+  // Release it before validating binaries so file I/O cannot hold the transaction.
+  let metadata: SourceRuntimeRegistryPersistedMetadata | undefined
+  hiTraceMeter.startTrace('KomaRegistryRead', 0)
+  try {
+    const database = await openUserDataSnapshotDatabase(context)
+    try {
+      const snapshot = await database.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
+      try {
+        metadata = readSourceRegistrySnapshot(snapshot, metadataPath)
+      } finally {
+        await snapshot.rollback()
+      }
+    } finally {
+      await database.close()
+    }
+  } finally {
+    hiTraceMeter.finishTrace('KomaRegistryRead', 0)
+  }
+  if (metadata === undefined) return undefined
   const reloaded = SourceRuntimeRegistry.reloadFromMetadata(metadataPath, metadata)
   return reloaded.ok ? reloaded.registry.list() : undefined
 }
 
-/** Snapshot the recovered registry on its owner. Read and validate installed
- * binaries on a worker while the other startup owners prepare their data. */
+/** Startup waits for recovery before starting this task. Only validated entries
+ * return to the owner, without a UI-side copy of the entire registry as JSON. */
 export async function bootstrapSourceRuntimeAppRegistryForStartup(context: common.Context): Promise<void> {
   try {
     ensureDirSync(appSourceRoot(context))
     ensureDirSync(appSourcePackagesRoot(context))
     const path = appSourceMetadataPath(context)
-    const metadata = SourceRuntimeRegistry.readAppLocalMetadata(path)
-    if (metadata === undefined) return
     const started = Date.now()
-    const task = new taskpool.Task(readInstalledSourcesForStartup, path, JSON.stringify(metadata))
-    const entries = await taskpool.execute(task) as SourceRuntimeRegistryEntry[] | undefined
+    const entries = await taskpool.execute(readInstalledSourcesForStartup, context, path) as
+      SourceRuntimeRegistryEntry[] | undefined
     if (entries === undefined) return
-    publishInstalledSourcePackages(entries)
+    hiTraceMeter.startTrace('KomaRegistryPublish', 0)
+    try {
+      const compatible = entries.filter((entry: SourceRuntimeRegistryEntry): boolean =>
+        isSourcePackageMinAppVersionSatisfied(entry.packageMinAppVersion))
+      if (!appSourceRuntimeRegistry.initializeFromValidatedReload(compatible)) {
+        publishInstalledSourcePackages(entries)
+      } else if (compatible.length > 0) {
+        SourceRuntimeStateBridge.notifyChanged()
+      }
+    } finally {
+      hiTraceMeter.finishTrace('KomaRegistryPublish', 0)
+    }
     DiagnosticLogger.info('source_registry', 'startup_validated', `sources=${entries.length} elapsedMs=${Date.now() - started}`)
   } catch (error) {
     DiagnosticLogger.exception('source_registry', 'startup_worker_failed', error as Error)

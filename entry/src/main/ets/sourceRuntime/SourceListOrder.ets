@@ -1,4 +1,6 @@
-/** Stable display order only; registry/install order remains untouched. */
+/** Stable display order only; registry/install order remains untouched.
+ * List sorts share one zh-CN collator per projection. Recreating collation
+ * state per comparison blocks cold start even for a hundred installed sources. */
 export function compareSourceNames(leftName: string, leftId: string, rightName: string, rightId: string,
   collator?: Intl.Collator): number {
   const left = leftName.trim().toLowerCase()
