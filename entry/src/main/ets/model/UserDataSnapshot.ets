@@ -4,7 +4,7 @@ import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { Comic } from './ComicModels'
-import type { LibraryCategorySnapshotReader } from './LibraryStore'
+import type { LibraryCategorySnapshotReader, PrepareShelfPositions } from './LibraryStore'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { LibraryRdbStorage, withShelfSnapshot } from './LibraryRdbStorage'
 import type { LibraryReadingMetadata } from './LibraryRdbStorage'
@@ -59,14 +59,23 @@ interface ShelfCategorySnapshot {
  * @throws 读库、关闭或摘要校验失败时由实时书架重试原查询。 */
 @Concurrent
 async function readShelfCategory(context: common.UIAbilityContext, category: string, request: number,
-  known: string[]): Promise<ShelfCategorySnapshot> {
+  known: string[], overlap: boolean): Promise<ShelfCategorySnapshot> {
   hiTraceMeter.startTrace('KomaShelfCategoryQuery', request)
   try {
     const order: string[] | undefined = category === 'all' && known.length > 0 ? [] : undefined
+    const idsReady = (ids: string[]): void => {
+      if (!overlap) return
+      try {
+        taskpool.Task.sendData(ids)
+      } catch (_error) {
+        // The regular position pass below the query will cover all missing IDs.
+        console.info('[Library] step=shelf_positions_prefetch_skipped')
+      }
+    }
     const works = await withShelfSnapshot(context,
       (database: LibraryRdbStorage, snapshot: relationalStore.Transaction): PersistedComic[] =>
         order === undefined ? database.readWorkSummaries(category, snapshot) :
-          database.readRemainingShelfWorks(snapshot, known, order))
+          database.readRemainingShelfWorks(snapshot, known, order, idsReady))
     return { works: works.map(summarizeShelfComic), order }
   } finally {
     hiTraceMeter.finishTrace('KomaShelfCategoryQuery', request)
@@ -77,9 +86,31 @@ async function readShelfCategory(context: common.UIAbilityContext, category: str
 // different store. Keep the reader on the page's service, not the global RDB.
 export function shelfCategorySnapshotReader(context: common.UIAbilityContext): LibraryCategorySnapshotReader {
   let request = 0
-  return async (category: string, known: Comic[]): Promise<Comic[]> => {
-    const result = await taskpool.execute(readShelfCategory, context, category, ++request,
-      known.map((work: Comic): string => work.id)) as ShelfCategorySnapshot
+  return async (category: string, known: Comic[], preparePositions?: PrepareShelfPositions): Promise<Comic[]> => {
+    const ids = known.map((work: Comic): string => work.id)
+    let result: ShelfCategorySnapshot
+    if (category === 'all' && ids.length > 0 && preparePositions !== undefined) {
+      // The order scan knows the missing IDs before the expensive joins. Let
+      // the normal progress reader run in parallel. A late or failed hint is
+      // harmless: the page still checks the actual IDs after merging live edits.
+      const task = new taskpool.Task(readShelfCategory, context, category, ++request, ids, true)
+      let waiting: Promise<void> | undefined
+      let closed = false
+      task.onReceiveData((missing: string[]): void => {
+        if (closed) return
+        waiting = preparePositions(missing).catch((): void => {
+          console.info('[Library] step=shelf_positions_prefetch_failed')
+        })
+      })
+      try {
+        result = await taskpool.execute(task) as ShelfCategorySnapshot
+      } finally {
+        closed = true
+      }
+      if (waiting !== undefined) await waiting
+    } else {
+      result = await taskpool.execute(readShelfCategory, context, category, ++request, ids, false) as ShelfCategorySnapshot
+    }
     if (result.order === undefined) return result.works
     const byId = new Map<string, Comic>()
     for (const row of known) byId.set(row.id, row)

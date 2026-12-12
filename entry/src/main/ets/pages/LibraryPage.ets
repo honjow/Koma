@@ -1002,7 +1002,9 @@ export struct LibraryPage {
     const sort = this.effectiveSortForCategory(pane.id, strategy)
     const needsReadingFacts = sort.sortBy === 'latestChapter' || sort.sortBy === 'unreadCount' ||
       this.filterReadState !== 'all' || group !== undefined
-    await this.libraryStore.prepareShelfSummaries(scope, isFresh)
+    const reading = this.readerSessionStore
+    await this.libraryStore.prepareShelfSummaries(scope, isFresh,
+      (ids: ComicId[]): Promise<void> => isFresh() ? reading.prepareShelfPositions(ids, isFresh) : Promise.resolve())
     if (!isFresh()) return
     const comics = this.libraryStore.listShelfSummaries(scope)
     await this.readerSessionStore.prepareShelfPositions(comics.map((comic: Comic): ComicId => comic.id), isFresh)
@@ -1990,7 +1992,8 @@ export struct LibraryPage {
           const readingRevision = this.readerProgressRevision
           const isFresh = (): boolean => isCurrent() && libraryRevision === this.libraryRevision &&
             readingRevision === this.readerProgressRevision
-          await library.prepareShelfSummaries(scope, isFresh)
+          await library.prepareShelfSummaries(scope, isFresh,
+            (ids: ComicId[]): Promise<void> => isFresh() ? reading.prepareShelfPositions(ids, isFresh) : Promise.resolve())
           if (!isFresh()) continue
           const comics = library.listShelfSummaries(scope)
           await reading.prepareShelfPositions(comics.map((comic: Comic): ComicId => comic.id), isFresh)

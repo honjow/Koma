@@ -55,6 +55,7 @@ import { fileIo as fs } from '@kit.CoreFileKit'
 import {
   isLibrarySortBy,
   LibraryCategorySnapshotReader,
+  PrepareShelfPositions,
   LibraryCategoryFilter,
   LibraryCategoryDisplayStrategy,
   LibrarySortBy,
@@ -1245,10 +1246,11 @@ export class LibraryStorePersistenceService {
         return row === undefined ? undefined : summarizeShelfComic(row)
       },
       category: (id: LibraryCategoryFilter): Comic[] => database.readWorkSummaries(id).map(summarizeShelfComic),
-      categoryAsync: async (id: LibraryCategoryFilter, known: Comic[]): Promise<Comic[]> => {
+      categoryAsync: async (id: LibraryCategoryFilter, known: Comic[],
+        preparePositions?: PrepareShelfPositions): Promise<Comic[]> => {
         if (categorySnapshot !== undefined) {
           try {
-            return await categorySnapshot(id, known)
+            return await categorySnapshot(id, known, preparePositions)
           } catch (error) {
             DiagnosticLogger.exception('persistence', 'shelf_category_snapshot_failed', error as Error)
           }

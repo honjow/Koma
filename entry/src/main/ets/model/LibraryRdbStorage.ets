@@ -548,7 +548,8 @@ export class LibraryRdbStorage {
   /** Use the same ordering as shelfWorks. Keep the ID scan and all missing
    * rows in one read transaction so concurrent changes cannot split a result.
    * @throws 标识或关联数据读取失败时放弃这一批，沿用原分类查询。 */
-  readRemainingShelfWorks(reader: relationalStore.Transaction, known: string[], order: string[]): PersistedComic[] {
+  readRemainingShelfWorks(reader: relationalStore.Transaction, known: string[], order: string[],
+    idsReady?: (ids: string[]) => void): PersistedComic[] {
     const present = new Set<string>(known)
     const missing: string[] = []
     const rows = reader.querySqlSync('SELECT comic_id FROM shelf_works_all ORDER BY list_order')
@@ -564,6 +565,9 @@ export class LibraryRdbStorage {
     } finally {
       rows.close()
     }
+    // Only a large, confirmed remainder benefits from overlapping position
+    // reads. Keep all four shelf tables in this same transaction.
+    if (missing.length >= 160 && idsReady !== undefined) idsReady(missing)
     // Exclude a short list once instead of repeating all four queries for
     // every block of a much larger remainder. Keep all values parameterized.
     if (present.size > 0 && present.size < missing.length && present.size <= 500) {

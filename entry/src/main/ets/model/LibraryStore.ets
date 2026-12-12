@@ -75,7 +75,9 @@ export interface LibraryShelfSourceFacet {
   contentRating?: string
 }
 
-export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: Comic[]) => Promise<Comic[]>
+export type PrepareShelfPositions = (ids: ComicId[]) => Promise<void>
+export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: Comic[],
+  preparePositions?: PrepareShelfPositions) => Promise<Comic[]>
 
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
@@ -115,7 +117,8 @@ export interface LibraryStore {
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
   isLocalFolderWorkMissing(comicId: ComicId): boolean
   setLocalFolderWorksMissing(comicIds: ComicId[], missing: boolean): void
-  prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean): Promise<void>
+  prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean,
+    preparePositions?: PrepareShelfPositions): Promise<void>
   listComicSummariesByKind(kinds: ComicSourceKind[]): Comic[]
   listSourceComicSummaries(sourceId: string): Comic[]
   listCategoryUsageCounts(): Map<string, number>
@@ -363,7 +366,8 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.acceptShelfWorks(category, reader.category(category))
   }
 
-  async prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean): Promise<void> {
+  async prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean,
+    preparePositions?: PrepareShelfPositions): Promise<void> {
     const reader = this.workSummaries
     if (reader === undefined || this.loadedShelfCategories.has(category)) return
     if (reader.categoryAsync === undefined) {
@@ -372,7 +376,8 @@ export class InMemoryLibraryStore implements LibraryStore {
     }
     // All must preserve database order, but acceptShelfWorks always prefers
     // a live object. Reuse those objects instead of importing them a second time.
-    const rows = await reader.categoryAsync(category, category === 'all' ? this.listKnownComicSummaries() : [])
+    const rows = await reader.categoryAsync(category, category === 'all' ? this.listKnownComicSummaries() : [],
+      preparePositions)
     if (isCurrent() && this.workSummaries === reader && !this.loadedShelfCategories.has(category)) {
       this.acceptShelfWorks(category, rows)
     }
