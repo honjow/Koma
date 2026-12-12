@@ -120,25 +120,27 @@ export struct KomaSelectionToolbar {
   private Toolbar(immersive: boolean) {
     Stack({ alignContent: Alignment.Bottom }) {
       if (immersive) {
-        // The full-size native host paints the shadow and handles material
-        // feedback. Only the pill underneath stops touches reaching the list.
-        Row() {}
-          .width(this.barWidth)
-          .height(ThemeConstants.TITLE_BAR_HEIGHT)
-          .margin({ bottom: this.bottomMargin() })
-          .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-          .onTouch((event: TouchEvent): void => { event.stopPropagation() })
-        Tabs({ barPosition: BarPosition.End }) {
-          TabContent() {}.tabBar(this.Controls())
+        if (deviceInfo.apiAvailable('26.0.0')) {
+          // The full-size native host paints the shadow and handles material
+          // feedback. Only the pill underneath stops touches reaching the list.
+          Row() {}
+            .width(this.barWidth)
+            .height(ThemeConstants.TITLE_BAR_HEIGHT)
+            .margin({ bottom: this.bottomMargin() })
+            .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+            .onTouch((event: TouchEvent): void => { event.stopPropagation() })
+          Tabs({ barPosition: BarPosition.End }) {
+            TabContent() {}.tabBar(this.Controls())
+          }
+          .width('100%')
+          .height('100%')
+          .scrollable(false)
+          .barHeight(ThemeConstants.TITLE_BAR_HEIGHT)
+          .barOverlap(true)
+          .barFloatingStyle(this.floatingStyle())
+          .responseRegion(this.toolbarTouchRegion())
+          .hitTestBehavior(HitTestMode.Transparent)
         }
-        .width('100%')
-        .height('100%')
-        .scrollable(false)
-        .barHeight(ThemeConstants.TITLE_BAR_HEIGHT)
-        .barOverlap(true)
-        .barFloatingStyle(this.floatingStyle())
-        .responseRegion(this.toolbarTouchRegion())
-        .hitTestBehavior(HitTestMode.Transparent)
       } else {
         Row() {
           Row() { this.Controls() }

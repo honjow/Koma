@@ -41,25 +41,27 @@ export struct KomaSearchField {
 
   build() {
     if (this.useSystemMaterial && deviceInfo.apiAvailable('26.0.0')) {
-      Search({ value: this.fieldText, placeholder: this.placeholder })
-        .id(this.fieldId)
-        .onFocus((): void => { this.focusChange(this.fieldId, true) })
-        .onBlur((): void => { this.focusChange(this.fieldId, false) })
-        .width('100%')
-        .height(ThemeConstants.INPUT_HEIGHT)
-        .placeholderColor(ThemeConstants.TEXT_SECONDARY)
-        .textFont({ size: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Regular })
-        .backgroundColor(Color.Transparent)
-        .systemMaterial(this.searchSystemMaterial())
-        .searchButton(this.showSearchButton ? this.searchButtonText : '', { fontColor: ThemeConstants.BRAND_PRIMARY })
-        .onChange((value: string) => {
-          this.fieldText = value
-          this.change(value)
-        })
-        .onSubmit((value: string) => {
-          this.fieldText = value
-          this.submit(value)
-        })
+      if (deviceInfo.apiAvailable('26.0.0')) {
+        Search({ value: this.fieldText, placeholder: this.placeholder })
+          .id(this.fieldId)
+          .onFocus((): void => { this.focusChange(this.fieldId, true) })
+          .onBlur((): void => { this.focusChange(this.fieldId, false) })
+          .width('100%')
+          .height(ThemeConstants.INPUT_HEIGHT)
+          .placeholderColor(ThemeConstants.TEXT_SECONDARY)
+          .textFont({ size: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Regular })
+          .backgroundColor(Color.Transparent)
+          .systemMaterial(this.searchSystemMaterial())
+          .searchButton(this.showSearchButton ? this.searchButtonText : '', { fontColor: ThemeConstants.BRAND_PRIMARY })
+          .onChange((value: string) => {
+            this.fieldText = value
+            this.change(value)
+          })
+          .onSubmit((value: string) => {
+            this.fieldText = value
+            this.submit(value)
+          })
+      }
     } else {
       Search({ value: this.fieldText, placeholder: this.placeholder })
         .id(this.fieldId)
