@@ -424,7 +424,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   readingIdentity(comicId: string, chapterId?: string): SyncLocalReadingWork | undefined {
     const result = new Map<string, SyncLocalReadingWork>()
     const dir = this.context.filesDir
-    const reading = usesReaderDatabase(dir) ? readLiveReadingWork(dir, comicId) : this.reading()
+    let reading: ReaderSessionDocumentSnapshot
+    try {
+      reading = usesReaderDatabase(dir) ? readLiveReadingWork(dir, comicId) : this.reading()
+    } catch (error) {
+      console.warn('[DeviceSync] reading_identity_read_failed')
+      throw error as Error
+    }
     if (usesLibraryDatabase(dir)) {
       const shelf = liveReadingMetadata(dir, comicId, chapterId)[0]
       if (shelf !== undefined) rememberReadingMetadata(result, shelf)

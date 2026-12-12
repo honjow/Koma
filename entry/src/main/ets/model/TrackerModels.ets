@@ -1043,9 +1043,14 @@ export class TrackerPreferencesStore {
     if (cached !== undefined) return normalizeComicTrackerMappings(cached)
     const records = trackerMappingRecords.prepared(this.context.filesDir)
     if (records === undefined) return []
-    const mappings = normalizeComicTrackerMappings(this.parseMappings(trackerMappingRecords.readPreparedValue(records) ?? '[]'))
-    trackerMappingSnapshots.set(this.context.filesDir, mappings)
-    return normalizeComicTrackerMappings(mappings)
+    try {
+      const mappings = normalizeComicTrackerMappings(this.parseMappings(trackerMappingRecords.readPreparedValue(records) ?? '[]'))
+      trackerMappingSnapshots.set(this.context.filesDir, mappings)
+      return normalizeComicTrackerMappings(mappings)
+    } catch (error) {
+      console.warn('[Tracker] mapping_snapshot_read_failed')
+      throw error as Error
+    }
   }
 
   subscribeMappings(listener: () => void): () => void {

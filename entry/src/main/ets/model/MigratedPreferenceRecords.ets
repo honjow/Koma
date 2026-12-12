@@ -146,7 +146,12 @@ export class MigratedPreferenceRecords {
   }
 
   async readBackupValue(context: common.Context): Promise<string | undefined> {
-    return this.readPreparedValue(await this.prepare(context))
+    try {
+      return this.readPreparedValue(await this.prepare(context))
+    } catch (error) {
+      console.warn('[Preferences] backup_record_read_failed')
+      throw error as Error
+    }
   }
 
   /** @throws 读取偏好记录失败时向调用者传播。 */

@@ -25,7 +25,9 @@ export function digestHex(bytes: Uint8Array): string {
 export function sha256Hex(bytes: Uint8Array): string {
   const md = createSha256()
   md.updateSync({ data: bytes })
-  return digestHex(md.digestSync().data)
+  const result = md.digestSync().data
+  if (result.length !== 32) throw new Error('invalid_digest_length')
+  return digestHex(result)
 }
 
 export class AsyncDigest {

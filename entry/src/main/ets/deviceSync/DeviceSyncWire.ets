@@ -93,7 +93,12 @@ export function syncRowsDigest<T>(rows: T[]): string {
 }
 
 export function syncDigestBytes(bytes: Uint8Array): string {
-  return sha256Hex(bytes)
+  try {
+    return sha256Hex(bytes)
+  } catch (error) {
+    console.warn('[DeviceSync] payload_digest_failed')
+    throw error as Error
+  }
 }
 
 function validNumber(value: number, min: number, max: number): boolean {

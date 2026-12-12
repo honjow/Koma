@@ -10,12 +10,23 @@ export function sourceSettingsFingerprint(values: SourceSettingsRecord): string 
   const keys = Object.keys(values).sort()
   if (keys.length === 0) return ''
   const entries: Object[] = keys.map((key: string): Object => [key, values[key]])
-  return sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify(entries)))
+  try {
+    return sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify(entries)))
+  } catch (error) {
+    console.warn('[Source] settings_digest_failed')
+    throw error as Error
+  }
 }
 
 /** A prepared page plan is owned by the exact source package installation as
  * well as the preference snapshot. Updating the package can change page URLs,
  * expiring tickets and request headers, so settings alone cannot validate it. */
 export function sourcePagePlanFingerprint(values: SourceSettingsRecord, packageIdentity: string): string {
-  return sha256Hex(new util.TextEncoder().encodeInto(packageIdentity + '\n' + sourceSettingsFingerprint(values)))
+  const settings = sourceSettingsFingerprint(values)
+  try {
+    return sha256Hex(new util.TextEncoder().encodeInto(packageIdentity + '\n' + settings))
+  } catch (error) {
+    console.warn('[Source] page_plan_digest_failed')
+    throw error as Error
+  }
 }
