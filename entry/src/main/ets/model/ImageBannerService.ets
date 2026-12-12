@@ -1,7 +1,7 @@
 import { taskpool } from '@kit.ArkTS'
 import { image } from '@kit.ImageKit'
 import { fileIo } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex, sha256Hex } from '../Sha256'
 import { RemoteImageCacheStore } from './RemoteImageCacheStore'
 import { ImageBannerDetector, SourceBannerCrop } from './ImageBannerDetector'
 import { ImageBannerPlan } from './ImageBannerRules'
@@ -12,15 +12,14 @@ import { SourceBannerImageReader } from './ImageBannerImageReader'
 function sourceBannerContentHash(path: string): string {
   const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
   try {
-    const digest = cryptoFramework.createMd('SHA256')
+    const digest = createSha256()
     const buffer = new ArrayBuffer(128 * 1024)
     while (true) {
       const count = fileIo.readSync(file.fd, buffer, { length: buffer.byteLength })
       if (count <= 0) break
       digest.updateSync({ data: new Uint8Array(buffer, 0, count) })
     }
-    return Array.from(digest.digestSync().data)
-      .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+    return digestHex(digest.digestSync().data)
   } finally {
     fileIo.closeSync(file)
   }
@@ -39,10 +38,7 @@ async function sourceBannerProcessedBytes(path: string, plansJson: string, expec
   } finally {
     fileIo.closeSync(file)
   }
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new Uint8Array(original) })
-  const actualHash = Array.from(digest.digestSync().data)
-    .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  const actualHash = sha256Hex(new Uint8Array(original))
   if (actualHash !== expectedHash) throw new Error('banner_source_replaced')
   const source = image.createImageSource(original)
   let pixels: image.PixelMap | undefined = undefined

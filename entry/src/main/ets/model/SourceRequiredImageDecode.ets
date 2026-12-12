@@ -3,7 +3,7 @@ import { requiredDecodeTask, sourceImageProcessorTask } from './SourceRequiredIm
 import { readSourceImageBytesTask } from './SourceRequiredImageDecodePrimitives'
 import { SOURCE_IMAGE_PROCESSOR_KIND, sourceImageProcessorModule } from '../sourceRuntime/SourceRequiredImageDecodeDeclaration'
 import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { imageFileContentHash } from './ImageFileContent'
 import { RemoteImageCacheStore } from './RemoteImageCacheStore'
 export { restoreJmStripePixels } from './SourceRequiredImageDecodePrimitives'
@@ -69,9 +69,7 @@ export async function readSourceImageBytes(path: string): Promise<ArrayBuffer> {
 @Concurrent
 async function requiredDecodeFileTask(path: string, rows: number, expectedHash: string): Promise<SourceRequiredDecodedImage> {
   const bytes = readSourceImageBytesTask(path)
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new Uint8Array(bytes) })
-  const actual = Array.from(digest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
+  const actual = sha256Hex(new Uint8Array(bytes))
   if (actual !== expectedHash) throw new Error('source_required_decode_replaced')
   // The TaskPool worker must finish decoding before it returns its result.
   return await requiredDecodeTask(bytes, rows)

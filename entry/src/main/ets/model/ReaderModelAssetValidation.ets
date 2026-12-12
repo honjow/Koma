@@ -1,6 +1,6 @@
 import { taskpool } from '@kit.ArkTS'
 import { fileIo } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex } from '../Sha256'
 
 /** Keep full-file verification off the caller's UI thread. Only primitive
  * inputs cross the worker boundary; model readiness stays with its service.
@@ -19,15 +19,14 @@ export function validateReaderModelAssetWorker(path: string, expectedBytes: numb
       const stamp = stat.mtimeNs !== undefined && stat.ctimeNs !== undefined
         ? `${expectedSha256}|${stat.ino}|${stat.mtimeNs}|${stat.ctimeNs}` : ''
       if (stamp.length > 0 && verified === stamp) return stamp
-      const digest = cryptoFramework.createMd('SHA256')
+      const digest = createSha256()
       const buffer = new ArrayBuffer(256 * 1024)
       while (true) {
         const read = fileIo.readSync(file.fd, buffer, { length: buffer.byteLength })
         if (read <= 0) break
         digest.updateSync({ data: new Uint8Array(buffer, 0, read) })
       }
-      const matches = Array.from(digest.digestSync().data)
-        .map((value: number): string => value.toString(16).padStart(2, '0')).join('') === expectedSha256
+      const matches = digestHex(digest.digestSync().data) === expectedSha256
       if (!matches) return ''
       const after = fileIo.statSync(file.fd)
       if (after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.ctimeNs !== stat.ctimeNs) return ''

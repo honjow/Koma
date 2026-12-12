@@ -1,5 +1,5 @@
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex, sha256Hex } from '../Sha256'
 import { checkedSyncFact, isSyncReplica, SyncFact } from './DeviceSyncFacts'
 
 export const SYNC_WIRE_VERSION = 2
@@ -76,7 +76,7 @@ export function syncDigest(text: string): string {
  * encoder and native hash calls, with memory bounded by the largest row.
  * @throws 摘要计算失败时向同步版本检查传播。 */
 export function syncRowsDigest<T>(rows: T[]): string {
-  const digest = cryptoFramework.createMd('SHA256')
+  const digest = createSha256()
   const encoder = new util.TextEncoder()
   let chunk = `${rows.length}:`
   for (const row of rows) {
@@ -89,13 +89,11 @@ export function syncRowsDigest<T>(rows: T[]): string {
     chunk += framed
   }
   if (chunk.length > 0) digest.updateSync({ data: encoder.encodeInto(chunk) })
-  return Array.from(digest.digestSync().data).map((byte: number): string => byte.toString(16).padStart(2, '0')).join('')
+  return digestHex(digest.digestSync().data)
 }
 
 export function syncDigestBytes(bytes: Uint8Array): string {
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: bytes })
-  return Array.from(digest.digestSync().data).map((byte: number): string => byte.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(bytes)
 }
 
 function validNumber(value: number, min: number, max: number): boolean {

@@ -1,5 +1,5 @@
 import { image } from '@kit.ImageKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import nativeAvif from 'libkoma_reader_avif.so'
 import { readSourceImageBytesTask } from './SourceRequiredImageDecodePrimitives'
 
@@ -27,9 +27,7 @@ export async function prepareReaderAvifTask(path: string, expectedHash: string):
   }
 
   const bytes = readSourceImageBytesTask(path)
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new Uint8Array(bytes) })
-  const hash = Array.from(digest.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  const hash = sha256Hex(new Uint8Array(bytes))
   if (hash !== expectedHash) throw new Error('reader_avif_source_replaced')
   return (nativeAvif as NativeReaderAvif).decodeDisplayPng(bytes)
 }

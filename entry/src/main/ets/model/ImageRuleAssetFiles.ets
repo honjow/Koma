@@ -1,6 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { ImagePluginCollection, ImageRuleConfiguration, ImageRulePack, ImageRuleSubscription } from './ImageBannerRules'
 import type { ImageProcessingPlugin } from './ImageProcessingPlugins'
@@ -20,9 +20,7 @@ interface ImageRuleAsset {
 
 /** @throws 规则素材摘要计算失败时向调用者传播。 */
 function assetDigest(payload: string): string {
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new util.TextEncoder().encodeInto(payload) })
-  return Array.from(digest.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(new util.TextEncoder().encodeInto(payload))
 }
 
 /** @throws 规则素材检查或写入失败时向调用者传播。 */

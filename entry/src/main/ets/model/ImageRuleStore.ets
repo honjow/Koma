@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { taskpool, util } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { http } from '@kit.NetworkKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { IMAGE_RULE_LEGACY_PATH, prepareImageRuleDatabase, readImageRuleDatabaseSnapshot,
   usesImageRuleDatabase, writeImageRuleDatabaseSnapshot } from './ImageRuleDatabase'
@@ -46,9 +46,7 @@ function commitImageRules(path: string, payload: string): void {
 @Concurrent
 function validateImageRuleResource(bytes: ArrayBuffer, referenceJson: string): string {
   const reference = JSON.parse(referenceJson) as ImageRulePackReference
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new Uint8Array(bytes) })
-  const actual = Array.from(digest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
+  const actual = sha256Hex(new Uint8Array(bytes))
   if (actual !== reference.sha256) throw new Error('image_rule_digest_mismatch')
   const text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(bytes))
   const raw = JSON.parse(text) as Object
@@ -71,9 +69,7 @@ function validateImageProcessorModule(bytes: ArrayBuffer, expected: string): str
   if (bytes.byteLength < 8 || bytes.byteLength > 2 * 1024 * 1024) throw new Error('image_processor_size')
   const data = new Uint8Array(bytes)
   if (data[0] !== 0 || data[1] !== 97 || data[2] !== 115 || data[3] !== 109) throw new Error('invalid_image_processor')
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data })
-  const actual = Array.from(digest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
+  const actual = sha256Hex(data)
   if (actual !== expected) throw new Error('image_processor_digest_mismatch')
   const reason = imagePluginNative.inspectImageProcessor(data)
   if (reason) throw new Error('image_processor_' + reason)

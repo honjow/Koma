@@ -1,7 +1,7 @@
 import { buffer, util } from '@kit.ArkTS'
 import { zlib } from '@kit.BasicServicesKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex } from '../Sha256'
 import { BackupJsonStringChunks } from './BackupDocumentJson'
 import { BackupGzipReader, compressBackupGzip, MAX_BACKUP_GZIP_BYTES } from './BackupGzipStream'
 
@@ -170,7 +170,7 @@ export async function readBackupFileText<T>(path: string,
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
     const size = (await fs.stat(file.fd)).size
-    const digest = cryptoFramework.createMd('SHA256')
+    const digest = createSha256()
     let hashedThrough = 0
     const read = async (offset: number, length: number): Promise<ArrayBuffer> => {
       fs.lseek(file.fd, offset, fs.WhenceType.SEEK_SET)
@@ -225,8 +225,7 @@ export async function readBackupFileText<T>(path: string,
     try {
       const payload = await consume(next)
       if (!ended || hashedThrough !== size) throw new Error('backup_file_read_incomplete')
-      const fingerprint = Array.from(digest.digestSync().data)
-        .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+      const fingerprint = digestHex(digest.digestSync().data)
       return { payload, header, fingerprint, size }
     } finally {
       await gzip?.close()

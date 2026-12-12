@@ -12,6 +12,12 @@ function worker(file, name, globals) {
   assert.ok(declaration, name)
   const code = ts.transpileModule(declaration.getText(tree).replace(/@Concurrent\s*/g, '').replace(/^export\s+/, '') +
     `\nexports.worker = ${name}`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+  if (globals.cryptoFramework) {
+    const sha = ts.transpileModule(fs.readFileSync(path.join(root, '../Sha256.ets'), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText
+    new Function('exports', 'require', sha)(globals, () => ({ cryptoFramework: globals.cryptoFramework }))
+  }
   const out = {}
   new Function('exports', ...Object.keys(globals), code)(out, ...Object.values(globals))
   return out.worker

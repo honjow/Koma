@@ -1,4 +1,4 @@
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { util } from '@kit.ArkTS'
 import { SourceSettingsRecord } from './SourceSettingsStore'
 
@@ -10,18 +10,12 @@ export function sourceSettingsFingerprint(values: SourceSettingsRecord): string 
   const keys = Object.keys(values).sort()
   if (keys.length === 0) return ''
   const entries: Object[] = keys.map((key: string): Object => [key, values[key]])
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new util.TextEncoder().encodeInto(JSON.stringify(entries)) })
-  return Array.from(digest.digestSync().data)
-    .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify(entries)))
 }
 
 /** A prepared page plan is owned by the exact source package installation as
  * well as the preference snapshot. Updating the package can change page URLs,
  * expiring tickets and request headers, so settings alone cannot validate it. */
 export function sourcePagePlanFingerprint(values: SourceSettingsRecord, packageIdentity: string): string {
-  const digest = cryptoFramework.createMd('SHA256')
-  digest.updateSync({ data: new util.TextEncoder().encodeInto(packageIdentity + '\n' + sourceSettingsFingerprint(values)) })
-  return Array.from(digest.digestSync().data)
-    .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(new util.TextEncoder().encodeInto(packageIdentity + '\n' + sourceSettingsFingerprint(values)))
 }

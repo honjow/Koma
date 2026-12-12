@@ -1,5 +1,5 @@
 import { util, url } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 
 export type RemoteHistoryKind = 'komga' | 'kavita' | 'webdav' | 'opds'
 
@@ -84,9 +84,7 @@ export function copyRemoteReadHistoryEntry(entry: RemoteReadHistoryEntry): Remot
 /** The key may derive from a signed publication ID; never retain that raw URL.
  * @throws 摘要计算失败时中止历史匹配或阅读入口，不生成替代身份。 */
 export function opdsHistoryPublicationKey(publicationId: string): string {
-  const md = cryptoFramework.createMd('SHA256')
-  md.updateSync({ data: new util.TextEncoder().encodeInto(publicationId) })
-  return Array.from(md.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(new util.TextEncoder().encodeInto(publicationId))
 }
 
 export function opdsHistoryLocator(rootUrl: string, feedUrl: string): OpdsHistoryLocator | undefined {

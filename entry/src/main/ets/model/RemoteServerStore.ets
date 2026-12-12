@@ -4,7 +4,7 @@ import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { buffer, util } from '@kit.ArkTS'
 import { asset } from '@kit.AssetStoreKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { http } from '@kit.NetworkKit'
 import { AppStrings } from '../i18n/AppStrings'
@@ -218,9 +218,7 @@ function normalizeRemoteServerEndpoint(kind: RemoteServerCredentialKind, endpoin
 
 /** @throws 服务地址身份摘要计算失败时向调用者传播。 */
 function remoteServerEndpointKey(kind: RemoteServerCredentialKind, endpoint: string): string {
-  const md = cryptoFramework.createMd('SHA256')
-  md.updateSync({ data: remoteCredentialUtf8Encode(normalizeRemoteServerEndpoint(kind, endpoint)) })
-  return Array.from(md.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256Hex(remoteCredentialUtf8Encode(normalizeRemoteServerEndpoint(kind, endpoint)))
 }
 
 /** @throws 地址校验或身份摘要失败时中止配置变更或备份恢复。 */

@@ -13,7 +13,7 @@ function load(path, dependencies = {}, globals = {}) {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
   })
   const exports = {}
-  const requireFixture = name => dependencies[name] ?? {}
+  const requireFixture = name => name === '../Sha256' ? load('Sha256', dependencies) : dependencies[name] ?? {}
   new Function('exports', 'require', ...Object.keys(globals), outputText)(exports, requireFixture, ...Object.values(globals))
   return exports
 }

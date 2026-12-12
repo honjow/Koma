@@ -1,7 +1,7 @@
 import { taskpool, util } from '@kit.ArkTS'
 import { image } from '@kit.ImageKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { systemDateTime } from '@kit.BasicServicesKit'
 import { RemoteImageCacheStore } from './RemoteImageCacheStore'
@@ -79,9 +79,7 @@ async function processImagePlugins(path: string, plans: ImagePluginExecutionPlan
     for (const plan of plans) {
       const moduleStarted = uptime()
       const module = new util.Base64Helper().decodeSync(plan.moduleBase64)
-      const moduleDigest = cryptoFramework.createMd('SHA256')
-      moduleDigest.updateSync({ data: module })
-      const moduleHash = Array.from(moduleDigest.digestSync().data).map((v: number): string => v.toString(16).padStart(2, '0')).join('')
+      const moduleHash = sha256Hex(module)
       if (moduleHash !== plan.moduleSha256) throw new Error('image_plugin_module_changed')
       const runStarted = uptime()
       // Record the module fingerprint, which correlates with the installed

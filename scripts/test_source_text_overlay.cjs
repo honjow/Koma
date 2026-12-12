@@ -87,6 +87,11 @@ async function workerTest() {
   const taskpool = { execute: (fn,...args) => Promise.resolve().then(() => fn(...args)) }
   const modules = { '@kit.ArkTS': { taskpool }, '@kit.ArkGraphics2D': graphics, '@kit.ImageKit': { image },
     '@kit.CoreFileKit': { fileIo: io }, '@kit.CryptoArchitectureKit': { cryptoFramework } }
+  const sha = ts.transpileModule(fs.readFileSync(base+'../Sha256.ets','utf8'), {
+    compilerOptions: { target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS },
+  }).outputText
+  modules['../Sha256'] = {}
+  new Function('exports','require',sha)(modules['../Sha256'],name => modules[name])
   const source = fs.readFileSync(base+'SourceTextOverlayService.ets','utf8').replace(/@Concurrent\s*/g,'')
   const module = { exports: {} }
   const compiled = ts.transpileModule(source,{ compilerOptions:{ target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS }}).outputText

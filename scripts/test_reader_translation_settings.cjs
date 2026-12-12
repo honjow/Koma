@@ -11,6 +11,7 @@ function moduleFrom(relative, imports, globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
   }).outputText
   new Function('exports', 'require', ...Object.keys(globals), js)(exports, name => {
+    if (name === '../Sha256') return moduleFrom('Sha256.ets', imports)
     if (!(name in imports)) throw new Error('Unexpected runtime dependency: ' + name)
     return imports[name]
   }, ...Object.values(globals))
@@ -180,6 +181,9 @@ test('model verification reads real files on a worker and still rejects missing,
   const imageCompiled = ts.transpileModule(fs.readFileSync(path.join(base, 'model/ReaderImageFileIdentity.ets'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
+  const sha = ts.transpileModule(fs.readFileSync(path.join(base, 'Sha256.ets'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
   let workerReads = 0
   const runOnWorker = (fn, ...args) => new Promise((resolve, reject) => {
     const worker = new Worker(`
@@ -197,11 +201,12 @@ test('model verification reads real files on a worker and still rejects missing,
         } }
       const nativeCrypto = { createMd() { const md = crypto.createHash('sha256'); return {
         updateSync({ data }) { md.update(data) }, digestSync() { return { data: new Uint8Array(md.digest()) } } } } }
+      const sha = {}
+      new Function('exports', 'require', workerData.sha)(sha, () => ({ cryptoFramework: nativeCrypto }))
       new Function('exports', 'require', workerData.compiled)(output, name =>
-        name === '@kit.CoreFileKit' ? { fileIo: io } : name === '@kit.CryptoArchitectureKit'
-          ? { cryptoFramework: nativeCrypto } : {})
+        name === '@kit.CoreFileKit' ? { fileIo: io } : name === '../Sha256' ? sha : {})
       parentPort.postMessage({ threadId, valid: output[workerData.method](...workerData.args), reads })
-    `, { eval: true, workerData: { compiled: fn.name === 'readerImageFileSha256Worker' ? imageCompiled : compiled, method: fn.name, args } })
+    `, { eval: true, workerData: { sha, compiled: fn.name === 'readerImageFileSha256Worker' ? imageCompiled : compiled, method: fn.name, args } })
     worker.once('error', reject)
     worker.once('message', result => { assert.notEqual(result.threadId, 0); workerReads += result.reads; resolve(result.valid) })
   })

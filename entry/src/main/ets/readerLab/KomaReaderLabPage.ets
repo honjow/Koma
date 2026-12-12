@@ -14,7 +14,7 @@ import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { komaReaderImageEffects } from './KomaReaderDisplayEffects'
 import { readerHdrBrightnessAvailable } from '@reader-kit/ui'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { komaSheetOptions, komaToastOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
@@ -1493,10 +1493,7 @@ export struct KomaReaderLabPage {
   }
 
   private translationProjectForUnit(unit: ReaderUnitKey): string {
-    const digest = cryptoFramework.createMd('SHA256')
-    digest.updateSync({ data: new util.TextEncoder().encodeInto(JSON.stringify([unit.scope, unit.work, unit.unit])) })
-    return 'koma:' + Array.from(digest.digestSync().data)
-      .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+    return 'koma:' + sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify([unit.scope, unit.work, unit.unit])))
   }
 
   private translationConfiguration(page: ReaderPage): KomaReaderTranslationConfiguration {

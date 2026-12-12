@@ -126,11 +126,13 @@ async function sourcePageFailureChain() {
   let response, settings = {}, requestGate = null, requested = 0
   const settingsIdentity = {}
   const crypto = require('node:crypto')
+  const sha = {}
+  new Function('exports','require',compile(fs.readFileSync(path.join(root,'Sha256.ets'),'utf8')))(sha, () => ({ cryptoFramework: { createMd() { const hash = crypto.createHash('sha256'); return {
+        updateSync({data}) { hash.update(data) }, digestSync() { return {data: new Uint8Array(hash.digest())} },
+      } } } }))
   new Function('exports', 'require', compile(fs.readFileSync(path.join(root,
     'sourceRuntime/SourceSettingsIdentity.ets'), 'utf8')))(settingsIdentity, name => name === '@kit.ArkTS'
-      ? { util: { TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value) } } } } : { cryptoFramework: { createMd() { const hash = crypto.createHash('sha256'); return {
-        updateSync({data}) { hash.update(data) }, digestSync() { return {data: new Uint8Array(hash.digest())} },
-      } } } })
+      ? { util: { TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value) } } } } : sha)
   const models = {}
   new Function('exports','require',compile(fs.readFileSync(path.join(root,'model/ComicModels.ets'),'utf8')))(models,()=>({}))
   const hostFeatures = {}, requestPolicy = {}

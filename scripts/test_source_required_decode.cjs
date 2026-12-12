@@ -29,7 +29,7 @@ function load(imageMock = {}, ioOverrides = {}) {
     if (modules[moduleFile]) return modules[moduleFile]
     const out={};modules[moduleFile]=out
     const js=ts.transpileModule(fs.readFileSync(moduleFile,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
-    new Function('exports','require',js)(out,name=>imports[name] ?? (name.startsWith('./SourceRequiredImageDecode') ?
+    new Function('exports','require',js)(out,name=>imports[name] ?? (name === '../Sha256' || name.startsWith('./SourceRequiredImageDecode') ?
       loadModule(path.join(path.dirname(file),name+'.ets')) : {}))
     return out
   }

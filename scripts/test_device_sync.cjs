@@ -60,6 +60,7 @@ function compile(file, ports = {}, globals = {}) {
   }).outputText
   const exports = {}
   new Function('require', 'exports', ...Object.keys(globals), compiled)(key => {
+    if (key === '../Sha256') return compile('../Sha256', ports)
     assert.ok(Object.hasOwn(ports, key), `Unexpected import ${key}`)
     return ports[key]
   }, exports, ...Object.values(globals))

@@ -1,4 +1,5 @@
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { common } from '@kit.AbilityKit'
 import { asset } from '@kit.AssetStoreKit'
 import { AppStorageV2 } from '@kit.ArkUI'
@@ -146,9 +147,7 @@ export class KomaTranslationSettings {
 
   /** @throws 摘要失败时向配置读写流程传播，不使用未验证的配置或账号身份。 */
   private static digest(bytes: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: bytes })
-    return KomaTranslationSettings.hex(md.digestSync().data)
+    return sha256Hex(bytes)
   }
 
   private static chunkAlias(id: string, index: number): string {

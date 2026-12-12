@@ -1,6 +1,7 @@
 import { buffer, util } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256 } from '../Sha256'
 import { BackupJsonStringChunks, writeBackupDocumentJson } from './BackupDocumentJson'
 import { AnalyzedBackupPreview, analyzeBackupPreview, isAcceptedDecryptedSchemaVersion,
   isAcceptedPlaintextSchemaVersion } from './BackupPreviewAnalysis'
@@ -58,7 +59,7 @@ function slotOffset(slot: number): number {
 
 /** @throws 摘要计算失败时向备份校验流程传播。 */
 function digest(bytes: ArrayBuffer): Uint8Array {
-  const sha = cryptoFramework.createMd('SHA256')
+  const sha = createSha256()
   sha.updateSync({ data: new Uint8Array(bytes) })
   return sha.digestSync().data
 }
@@ -272,7 +273,7 @@ async function readIndexedRestoreSection(fd: number, reference: IndexedBackupRef
   const index = new DataView(reference.index)
   const size = index.getUint32(slotOffset(slot))
   const start = sectionStart(index, slot)
-  const sha = cryptoFramework.createMd('SHA256')
+  const sha = createSha256()
   // GCM must authenticate an encrypted segment before its contents reach the
   // parser. Ordinary sections can hash and inflate directly from disk.
   const compressed = reference.header.encrypted ? await readCompressedSection(fd, reference, slot) : undefined

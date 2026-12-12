@@ -10,7 +10,8 @@ function evaluate(model, requireMock, json = JSON) {
  const src = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model', model + '.ets'), 'utf8')
  const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
  const exports = {}
- new Function('exports', 'require', 'JSON', js)(exports, requireMock, json)
+ new Function('exports', 'require', 'JSON', js)(exports, name =>
+   name === '../Sha256' ? evaluate('../Sha256', requireMock, json) : requireMock(name), json)
  return exports
 }
 const exactBytes = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)

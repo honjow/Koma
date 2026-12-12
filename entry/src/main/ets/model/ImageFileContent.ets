@@ -1,5 +1,5 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex } from '../Sha256'
 
 export function isAvifFileType(bytes: ArrayBuffer, available: number): boolean {
   if (available < 16) return false
@@ -28,14 +28,14 @@ export function imageFileContentHash(path: string | number): string {
   const file = typeof path === 'string' ? fs.openSync(path, fs.OpenMode.READ_ONLY) : undefined
   try {
     const fd = typeof path === 'number' ? path : file!.fd
-    const digest = cryptoFramework.createMd('SHA256')
+    const digest = createSha256()
     const buffer = new ArrayBuffer(128 * 1024)
     while (true) {
       const count = fs.readSync(fd, buffer, { length: buffer.byteLength })
       if (count <= 0) break
       digest.updateSync({ data: new Uint8Array(buffer, 0, count) })
     }
-    return Array.from(digest.digestSync().data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+    return digestHex(digest.digestSync().data)
   } finally {
     if (file !== undefined) fs.closeSync(file)
   }
