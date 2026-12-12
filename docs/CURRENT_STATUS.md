@@ -86,6 +86,33 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "COPYMANGA_RESTORED_SHELF_IMAGE_ROUTE",
+      "number": 480,
+      "title": "拷贝漫画《转生哥布林有问题吗？》续读和重试均无法加载图片",
+      "kind": "pending_verification",
+      "reportedDate": "2026-12-12",
+      "reportedAtSource": "用户报告 200 同源其他作品及另一设备阅读正常。",
+      "updatedAt": "2026-12-12T23:07:53+08:00",
+      "status": "200 同签覆盖后，书架直接续读和详情页继续阅读均显示第 112 页正文",
+      "result": "200 的 1.7.7 使用拷贝漫画 0.1.17，书架续读第 3 卷第 112/172 页失败。重试重新获取页表成功，图片请求仍报 invalid_request。用共享书架缺少网址的恢复路径及真实页表回放，第 110–114 页修复前全部被拒。修正后五页都能生成请求，下载并解码为 980×1400 WebP。 书源请求统一排除内部定位符及与作品身份匹配的带前缀 ID，保留真实网址与相对路径。200 同签覆盖安装后，未清缓存。先从书架顶部续读，再从书架封面进入拷贝漫画详情，核对第 3 卷第 112/172 页后继续阅读，两次都显示相同的漫画正文。退出后仍是第 112 页，已回书架，恢复 10 秒超时及休眠，保留新包并释租。",
+      "remaining": "原始日志不含作品地址字段，缺失网址的分支由本地回放确认。另记录到第 113 页预取有一次网络错误 2300999，未切页核验。未发布。",
+      "evidence": [
+        ".hvigor/outputs/copy200-1212/curve-resume-reader/recent.txt",
+        ".hvigor/outputs/copy200-1212/curve-resume-retry/recent.txt",
+        ".hvigor/outputs/copy200-1212/replay.cjs",
+        ".hvigor/outputs/copy200-1212/before.txt",
+        ".hvigor/outputs/copy200-1212/after.txt",
+        ".hvigor/outputs/copy200-1212/curve-candidate1-install/run-metadata.json",
+        ".hvigor/outputs/copy200-1212/curve-direct-result/view.png",
+        ".hvigor/outputs/copy200-1212/curve-detail2-verified/view.png",
+        ".hvigor/outputs/copy200-1212/curve-detail2-result/view.png",
+        ".hvigor/outputs/copy200-1212/curve-return2-verify-progress/layout.json",
+        ".hvigor/outputs/copy200-1212/curve-restore2-handback-power/run-metadata.json",
+        ".hvigor/outputs/copy200-1212/tests2.log",
+        ".hvigor/outputs/copy200-1212/base2.log"
+      ]
+    },
+    {
       "id": "KOMA_177_SHARED_IMAGE_CACHE_WRITE_FAILURE",
       "number": 479,
       "title": "1.7.7 新封面和阅读图片下载成功后显示失败",

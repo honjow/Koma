@@ -9,7 +9,7 @@ import { ReaderAvifDisplayService } from './ReaderAvifDisplayService'
 import { configureSourceRequestPolicy, waitForSourceRequestSlot } from '../sourceRuntime/SourceRequestPolicy'
 import { renderSourceTextPage } from './SourceTextPageRenderer'
 import { SourceTextPage, sourceTextPage, SourceTextPageRequest } from './SourceTextPageDescriptor'
-import { sourceRequestWithHostFeatures } from '../sourceRuntime/SourceHostFeatures'
+import { sourceRequestWithHostFeatures, sourceWorkRoute } from '../sourceRuntime/SourceHostFeatures'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
 import { sourcePublicCoverHeaders } from './SourceModels'
 import { ImageBannerService } from './ImageBannerService'
@@ -40,6 +40,7 @@ import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
 import { ComicId, ComicSourceKind } from './ComicModels'
 import type { Page } from './ComicModels'
 import { ReaderSessionConfig } from './ReaderSessionStore'
+import { sourceLibraryComicId } from './SourceLibraryComic'
 import { ReaderCancellation, ReaderImageHeaderProbe, ReaderImagePixelSize, readerImagePixelSize } from '@reader-kit/core'
 import {
   DEFAULT_REMOTE_IMAGE_CACHE_MAX_BYTES,
@@ -1747,12 +1748,22 @@ function createReaderPageRenderSourceWithOfflinePath(
       sourceOriginalImageUri: config.sourceOriginalImageUris?.[index],
     }
   }
+  // LibraryRdbStorage can restore a missing shelf URL as the opaque work ID.
+  // Keep that locator in storage, but don't send it as a second, conflicting
+  // identity on page requests. Preserve real URLs and source-relative routes.
+  const route = config.sourceMangaUrl
+  const matchesWork = config.sourceRuntimeId !== undefined && route !== undefined &&
+    config.comicId === sourceLibraryComicId(config.sourceRuntimeId, route)
+  const imageRoute = matchesWork ? sourceWorkRoute(route, route) : route
+  if (index === 0 && matchesWork && imageRoute === undefined) {
+    DiagnosticLogger.info('reader', 'shelf_locator_omitted', 'reason=work_id')
+  }
   return {
     kind: ReaderPageRenderKind.REMOTE_URL_IMAGE,
     uri: pageUri,
     imageUri: pageUri,
     sourceRuntimeId: config.sourceRuntimeId,
-    sourceMangaUrl: config.sourceMangaUrl,
+    sourceMangaUrl: imageRoute,
     sourceTextOverlay: config.pageTextOverlays?.[index] ?? undefined,
     sourceKind: config.sourceKind,
     remoteServerId: config.remoteServerId,

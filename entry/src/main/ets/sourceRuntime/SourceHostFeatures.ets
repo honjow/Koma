@@ -23,6 +23,15 @@ export function sourceHostFeatures(): string[] {
     'source_web_fetch_bridge_v1', 'source_web_http_v1', 'source_comments_v1', SOURCE_IMAGE_PROCESSOR_FEATURE]
 }
 
+// A shared shelf record can fall back to an opaque work ID when its URL is
+// absent. Never claim that internal locator as a provider URL. Relative paths
+// and HTTP URLs may themselves be work IDs and must survive the round trip.
+export function sourceWorkRoute(route: string, workId?: string): string | undefined {
+  if (/^source:\/\//i.test(route.trim())) return undefined
+  if (route === workId && /^[a-z][a-z0-9+.-]*:(?!\/\/)/i.test(route)) return undefined
+  return route
+}
+
 export function sourceRequestWithHostFeatures(requestJson: string, challengeCause: boolean = false,
   detailChapterContext: boolean = false, requestLimitsDeclared: boolean = false, bodyAvailable: boolean = false): string {
   try {
@@ -31,6 +40,13 @@ export function sourceRequestWithHostFeatures(requestJson: string, challengeCaus
       ['search', 'get_manga', 'get_listings', 'get_manga_list', 'get_home', 'get_filters',
         'get_settings', 'get_chapters', 'get_pages', 'get_comments', 'get_image_request',
         'get_authentication', 'authenticate', 'logout'].includes(request['operation'] as string)) {
+      const args = request['args'] as Record<string, Object | undefined> | undefined
+      if (typeof args?.['mangaUrl'] === 'string') {
+        // Cover requests carry the work ID in pageId. Body pages resolve the
+        // work while the reader still has the comic identity.
+        const id = args['mangaId'] ?? (request['operation'] === 'get_image_request' ? args['pageId'] : undefined)
+        args['mangaUrl'] = sourceWorkRoute(args['mangaUrl'] as string, typeof id === 'string' ? id : undefined)
+      }
       // Request-scoped preferences can affect metadata as well as pages. All
       // consumers must see the same support; an old Host keeps its old output.
       const features = sourceHostFeatures()

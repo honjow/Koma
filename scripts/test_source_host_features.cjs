@@ -48,6 +48,37 @@ function functions(relative, names, globals) {
   return new Function('exports', ...Object.keys(globals), js + ';return {' + names.join(',') + '}')({}, ...Object.values(globals))
 }
 
+test('a restored shelf work ID cannot become the optional manga URL on an image request', () => {
+  const host = load('sourceRuntime/SourceHostFeatures.ets')
+  const adapter = functions('model/ReaderPageSourceAdapter.ets', ['isLocalFileUri', 'isRemoteHttpUrl',
+    'readerPageIdAt', 'createReaderPageRenderSourceWithOfflinePath', 'ReaderImageRuntimeArgs', 'sourceImageMangaRoute'],
+    { ReaderPageRenderKind: { REMOTE_URL_IMAGE: 'remote' }, ...host, DiagnosticLogger: { info() {} },
+      ...functions('model/SourceLibraryComic.ets', ['sourceLibraryComicId'], {}) })
+  const source = 'com.copymanga.koma', work = 'copymanga:book'
+  const page = 'copymanga-page:book:chapter:111', url = 'https://images.example/112.webp'
+  function args(route, id = work) {
+    const item = adapter.createReaderPageRenderSourceWithOfflinePath({ comicId: source + ':' + id,
+      sourceRuntimeId: source, sourceMangaUrl: route, pageIds: [page], pageUris: [url] }, 0, '', false)
+    return JSON.parse(JSON.stringify(new adapter.ReaderImageRuntimeArgs(item.pageId, item.imageUri, item.sourceMangaUrl)))
+  }
+  assert.deepEqual(args(work), { pageId: page, url })
+  const canonical = 'https://www.copy4000.com/comic/book'
+  assert.equal(args(canonical, canonical).mangaUrl, canonical)
+  assert.equal(args('/comic/book').mangaUrl, '/comic/book')
+  assert.equal(args('copymanga:other').mangaUrl, 'copymanga:other')
+  for (const operation of ['get_manga', 'get_chapters', 'get_pages', 'get_comments', 'get_image_request']) {
+    const identity = operation === 'get_image_request' ? { pageId: work, url } : { mangaId: work }
+    const send = mangaUrl => JSON.parse(host.sourceRequestWithHostFeatures(JSON.stringify({
+      operation, sourceId: source, args: { ...identity, mangaUrl }
+    }))).args
+    assert.deepEqual(send(work), identity)
+    assert.deepEqual(send('source://' + source + '/' + work), identity)
+    for (const route of [canonical, '/comic/book', 'copymanga:other']) {
+      assert.deepEqual(send(route), { ...identity, mangaUrl: route })
+    }
+  }
+})
+
 function fileCache(directory) {
   const io = { accessSync: fs.existsSync, mkdirSync: p => fs.mkdirSync(p, { recursive: true }),
     OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4, READ_ONLY: 0 }, openSync: (p, mode) => ({ fd: fs.openSync(p, mode === 0 ? 'r' : 'w') }),
