@@ -1,3 +1,4 @@
+import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import type { relationalStore } from '@kit.ArkData'
 import type { LibraryUpdateJobState, PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateProviderSummary,
   PersistedLibraryUpdateResult, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
@@ -6,6 +7,31 @@ import { collectLocalRows, integerColumn, textColumn } from './LocalDataRows'
 
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'
 export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
+
+// Keep the backup codec for migration and export. On the normal path retain
+// its stable list_order sort (ties in rowid order), including legacy duplicates.
+/** @throws 无效记录或游标中断时拒绝发布整批。 */
+export async function readDiscoveryRows(database: relationalStore.RdbStore, yieldToUi: boolean): Promise<LibraryChapterUpdate[]> {
+  const rows = await database.querySql('SELECT comic_id, chapter_id, discovered_at FROM library_chapter_discoveries ' +
+    'ORDER BY list_order, rowid')
+  const records: LibraryChapterUpdate[] = []
+  try {
+    const count = rows.rowCount
+    while (rows.goToNextRow()) {
+      if (rows.isColumnNull(0) || rows.isColumnNull(1) || rows.isColumnNull(2)) throw new Error('library_updates_invalid')
+      const discoveredAt = rows.getDouble(2)
+      if (!Number.isFinite(discoveredAt) || discoveredAt <= 0) throw new Error('library_updates_invalid')
+      records.push({ comicId: rows.getString(0), chapterId: rows.getString(1), discoveredAt })
+      if (yieldToUi && records.length % 256 === 0 && records.length < count) {
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
+      }
+    }
+    if (records.length !== count) throw new Error('library_updates_incomplete')
+    return records
+  } finally {
+    rows.close()
+  }
+}
 
 /** @throws 更新报告查询或关闭游标失败时向调用者传播。 */
 function readProviders(store: relationalStore.RdbStore, kind: string): PersistedLibraryUpdateProviderSummary[] {

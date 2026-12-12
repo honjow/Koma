@@ -126,7 +126,7 @@ export class PreferenceColumnRows {
   }
 
   /** @throws 查询或关闭游标失败时向调用者传播，不把失败视为集合不存在。 */
-  private collectionExists(): boolean {
+  collectionExists(): boolean {
     const rows = this.store.querySqlSync('SELECT domain FROM typed_preference_collections WHERE domain = ?', [this.domain])
     try {
       return rows.goToNextRow()

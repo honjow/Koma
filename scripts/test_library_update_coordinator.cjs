@@ -89,6 +89,8 @@ async function environment(autoCheckEnabled = true) {
   const chapterUpdates = compile(source('model/LibraryChapterUpdates'), { './LibraryAutomationPolicy': automationPolicy })
   const results = compile(source('model/LibraryUpdateResultStore'), {
     '@kit.AbilityKit': {}, '@kit.NotificationKit': {},
+    '@kit.ArkTS': { taskpool: { execute: (worker, ...args) => worker(...args) } },
+    '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
     './MigratedPreferenceRecords': loadRdb('model/MigratedPreferenceRecords'),
     './UserDataDatabase': loadRdb('model/UserDataDatabase'),
     './LibraryUpdateReportRows': loadRdb('model/LibraryUpdateReportRows'),

@@ -1,11 +1,13 @@
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { LibraryChapterUpdate, cachedLibraryChapterUpdates, setCachedLibraryChapterUpdates, libraryChapterUpdatesEpoch,
-  parseLibraryChapterUpdates, mergeLibraryChapterUpdates } from './LibraryChapterUpdates'
+  mergeLibraryChapterUpdates } from './LibraryChapterUpdates'
 import { common, wantAgent } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
+import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { MigratedPreferenceRecords, orderedPreferenceRecords, LegacyPreferenceValue,
   PreferenceRecordCodec } from './MigratedPreferenceRecords'
-import { openUserDataDatabase } from './UserDataDatabase'
-import { readLibraryUpdateJobRow, readLibraryUpdateSummaryRow, writeLibraryUpdateJobRow,
+import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
+import { readDiscoveryRows, readLibraryUpdateJobRow, readLibraryUpdateSummaryRow, writeLibraryUpdateJobRow,
   writeLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { BusinessError } from '@kit.BasicServicesKit'
@@ -43,6 +45,43 @@ const chapterUpdateCodec: PreferenceRecordCodec = {
   encode: updateArrayCodec.encode,
 }
 const chapterUpdateRecords = new MigratedPreferenceRecords(LIBRARY_UPDATE_RESULT_STORE_NAME, LIBRARY_CHAPTER_UPDATES_KEY, [], chapterUpdateCodec)
+
+interface PendingChapterUpdates {
+  directory: string
+  epoch: number
+  rows: Promise<LibraryChapterUpdate[]>
+}
+
+let pendingUpdates: PendingChapterUpdates | undefined = undefined
+
+/** @throws 读取或关闭失败时由入口重试实时库。 */
+@Concurrent
+async function readDiscoverySnapshot(context: common.UIAbilityContext): Promise<LibraryChapterUpdate[]> {
+  hiTraceMeter.startTrace('KomaChapterDiscoveries', 0)
+  try {
+    const store = await openUserDataSnapshotDatabase(context)
+    try {
+      return await readDiscoveryRows(store, false)
+    } finally {
+      await store.close()
+    }
+  } finally {
+    hiTraceMeter.finishTrace('KomaChapterDiscoveries', 0)
+  }
+}
+
+/** @throws 迁移或实时重试失败时保留未加载状态。 */
+async function loadDiscoveries(context: common.UIAbilityContext): Promise<LibraryChapterUpdate[]> {
+  const records = await chapterUpdateRecords.prepare(context)
+  if (!records.collectionExists()) return []
+  try {
+    return await taskpool.execute(readDiscoverySnapshot, context) as LibraryChapterUpdate[]
+  } catch (_error) {
+    console.warn('[LibraryUpdates] step=discovery_snapshot_failed')
+    return readDiscoveryRows(await openUserDataDatabase(context), true)
+  }
+}
+
 export const LIBRARY_UPDATE_RESULT_MAX_MESSAGE_LENGTH: number = 512
 export const LIBRARY_UPDATE_RESULT_MAX_SOURCE_KEY_LENGTH: number = 64
 
@@ -936,14 +975,26 @@ export class LibraryUpdateResultStore {
     fields.put(skipped ? SKIP_DISMISSED : FAILURE_DISMISSED, String(reportAt))
   }
 
+  /** @throws 历史读取失败后允许下一次刷新重试。 */
   async loadChapterUpdates(): Promise<LibraryChapterUpdate[]> {
     const cached = cachedLibraryChapterUpdates()
     if (cached !== undefined) return cached
     const epoch = libraryChapterUpdatesEpoch()
-    const received = parseLibraryChapterUpdates(await chapterUpdateRecords.readBackupValue(this.context) ?? '')
-    if (epoch !== libraryChapterUpdatesEpoch()) return this.loadChapterUpdates()
-    if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received)
-    return cachedLibraryChapterUpdates()!
+    // The badge and shelf start together. Share a single read, but never
+    // join a previous restore epoch or let it retire a newer in-flight read.
+    const directory = this.context.filesDir
+    if (pendingUpdates === undefined || pendingUpdates.epoch !== epoch || pendingUpdates.directory !== directory) {
+      pendingUpdates = { directory, epoch, rows: loadDiscoveries(this.context) }
+    }
+    const pending = pendingUpdates
+    try {
+      const received = await pending.rows
+      if (epoch !== libraryChapterUpdatesEpoch()) return this.loadChapterUpdates()
+      if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received)
+      return cachedLibraryChapterUpdates()!
+    } finally {
+      if (pendingUpdates === pending) pendingUpdates = undefined
+    }
   }
 
   /** @throws 未读状态读取失败交给调用方处理，不把失败当成已读。 */

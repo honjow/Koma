@@ -62,15 +62,6 @@ export function committedLibraryChapterUpdates(summary: LibraryUpdateSummary): L
   return updates
 }
 
-export function parseLibraryChapterUpdates(value: string): LibraryChapterUpdate[] {
-  if (value.length === 0) return []
-  const records = JSON.parse(value) as LibraryChapterUpdate[]
-  if (!Array.isArray(records) || records.some((record: LibraryChapterUpdate): boolean => record === null ||
-    typeof record.comicId !== 'string' || typeof record.chapterId !== 'string' ||
-    !Number.isFinite(record.discoveredAt) || record.discoveredAt <= 0)) throw new Error('library_updates_invalid')
-  return records
-}
-
 export function mergeLibraryChapterUpdates(previous: LibraryChapterUpdate[], received: LibraryChapterUpdate[]): LibraryChapterUpdate[] {
   const records = new Map<string, LibraryChapterUpdate>()
   previous.concat(received).forEach((record: LibraryChapterUpdate): void => {
