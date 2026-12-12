@@ -211,8 +211,9 @@ test('model verification reads real files on a worker and still rejects missing,
     worker.once('error', reject)
     worker.once('message', result => { assert.notEqual(result.threadId, 0); workerReads += result.reads; resolve(result.valid) })
   })
+  const taskpool = { execute: runOnWorker }
   const validation = moduleFrom('model/ReaderModelAssetValidation.ets', {
-    '@kit.ArkTS': { taskpool: { execute: runOnWorker } },
+    '@kit.ArkTS': { taskpool },
     '@kit.CoreFileKit': { fileIo: new Proxy({}, { get() { throw new Error('UI-thread model I/O') } }) },
     '@kit.CryptoArchitectureKit': { cryptoFramework: new Proxy({}, { get() { throw new Error('UI-thread model hashing') } }) },
   })
@@ -227,9 +228,15 @@ test('model verification reads real files on a worker and still rejects missing,
     const firstReadCount = workerReads
     assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), true)
     assert.equal(workerReads, firstReadCount)
+    taskpool.execute = async () => { throw Error('worker unavailable') }
+    await assert.rejects(validation.validateReaderModelAsset(installed, bytes.length, digest, true), /worker unavailable/)
+    taskpool.execute = runOnWorker
+    assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), true)
+    assert.ok(workerReads > firstReadCount)
+    const retriedReads = workerReads
     fs.writeFileSync(installed, Buffer.alloc(bytes.length))
     assert.equal(await validation.validateReaderModelAsset(installed, bytes.length, digest, true), false)
-    assert.ok(workerReads > firstReadCount)
+    assert.ok(workerReads > retriedReads)
     const originalIdentity = moduleFrom('model/ReaderImageFileIdentity.ets', {
       '@kit.ArkTS': { taskpool: { execute: runOnWorker } },
       '@kit.CoreFileKit': { fileIo: new Proxy({}, { get() { throw new Error('UI-thread original-file read') } }) },

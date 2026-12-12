@@ -45,7 +45,14 @@ const verifiedAssets: Map<string, string> = new Map<string, string>()
 export async function validateReaderModelAsset(path: string, expectedBytes: number, expectedSha256: string,
   installed: boolean = false): Promise<boolean> {
   const previous = installed ? verifiedAssets.get(path) ?? '' : ''
-  const stamp = await taskpool.execute(validateReaderModelAssetWorker, path, expectedBytes, expectedSha256, previous) as string
+  let stamp: string
+  try {
+    stamp = await taskpool.execute(validateReaderModelAssetWorker, path, expectedBytes, expectedSha256, previous) as string
+  } catch (error) {
+    // Retry from bytes after worker failure. Only a completed verification may report a bad file.
+    if (installed && verifiedAssets.get(path) === previous) verifiedAssets.delete(path)
+    throw error as Error
+  }
   if (installed && stamp.length > 0 && stamp !== 'verified') verifiedAssets.set(path, stamp)
   return stamp.length > 0
 }
