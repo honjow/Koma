@@ -238,6 +238,7 @@ export class BackupRestoreCheckpoint {
     return new BackupRestoreCheckpoint(context, document)
   }
 
+  /** @throws 检查点不可读或回滚失败时向启动入口传播，不丢弃未恢复的副本。 */
   static async recoverBeforeStartup(context: common.UIAbilityContext): Promise<void> {
     const payload = new AppFilesLibraryStorePersistenceAdapter(context.filesDir, CHECKPOINT_FILE).load()
     if (payload === undefined) {
@@ -356,6 +357,7 @@ export class BackupRestoreCheckpoint {
     BackupRestoreCheckpoint.discardFileCopies(this.context.filesDir)
   }
 
+  /** @throws 提交标记未能落盘时交由 BackupService 走未提交分支回滚。 */
   commit(): void {
     this.document.phase = 'committed'
     new AppFilesLibraryStorePersistenceAdapter(this.context.filesDir, CHECKPOINT_FILE).save(JSON.stringify(this.document))

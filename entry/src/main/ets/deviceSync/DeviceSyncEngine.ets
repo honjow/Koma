@@ -2275,6 +2275,7 @@ export class DeviceSyncEngine {
     return receipt
   }
 
+  /** @throws 旧连接归档不可读时拒绝准备回执，不能确认尚未合并的分组。 */
   private async finishLocalReceipt(state: SyncLocalDocument, connection: SyncSavedConnection,
     committed: SyncGroupState[], localReceipt: string, fencedReplans: boolean = false): Promise<void> {
     const replaced = state.active

@@ -1043,6 +1043,7 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
     if (fileName === LIBRARY_STORE_PERSISTENCE_FILE_NAME) this.libraryDirectory = filesDir
   }
 
+  /** @throws 检查或读取文件失败时中止恢复。只有确认文件不存在才按无检查点处理。 */
   load(): string | undefined {
     if (this.libraryDirectory !== undefined && usesLibraryDatabase(this.libraryDirectory)) return undefined
     if (!fs.accessSync(this.filePath)) {
@@ -1051,6 +1052,7 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
     return fs.readTextSync(this.filePath, { encoding: 'utf-8' })
   }
 
+  /** @throws 旧书库文件不可读时向恢复入口传播，保留现有书架。 */
   loadForRestore(): PersistedLibraryStoreDocument | string | undefined {
     return this.load()
   }
@@ -1071,6 +1073,7 @@ export class AppFilesLibraryStorePersistenceAdapter implements LibraryStorePersi
     return liveLibraryStorage.get(this.libraryDirectory)
   }
 
+  /** @throws 快照或恢复标记写入失败时中止当前事务，不发送书架变更信号。 */
   save(payload: string): void {
     if (BackupRestoreActivity.hasPendingRecovery()) {
       throw new Error('sync_local_busy')

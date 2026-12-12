@@ -386,6 +386,7 @@ function parseArchivedGroups(body: string): SyncGroupState[] {
   return JSON.parse(body) as SyncGroupState[]
 }
 
+/** @throws 归档读取或解析失败时中止计划或回执准备，不能用空分组替换已有基线。 */
 export async function syncArchiveGroups(archive?: SyncSavedConnection): Promise<SyncGroupState[]> {
   const body = archive === undefined ? undefined : archivedGroupBodies.get(archive)
   if (body === undefined) return archive?.groups ?? []
@@ -393,6 +394,7 @@ export async function syncArchiveGroups(archive?: SyncSavedConnection): Promise<
   return taskpool.execute(parseArchivedGroups, text) as Promise<SyncGroupState[]>
 }
 
+/** @throws 已保存连接展开失败时向预览或同步轮次传播。 */
 export async function openSyncArchive(archive?: SyncSavedConnection): Promise<SyncSavedConnection | undefined> {
   if (archive === undefined) return undefined
   const opened = copySyncConnection(archive)
