@@ -1,6 +1,6 @@
 import { image } from '@kit.ImageKit'
 import { MANGA_DETAIL_SOURCE_SURFACE_SCALE, MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS } from '../state/MangaDetailTransitionState'
-import { UIContext, UIUtils, curves } from '@kit.ArkUI'
+import { AnimatorResult, UIContext, UIUtils, curves } from '@kit.ArkUI'
 import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 import { screenCornerRadii } from '../utils/ScreenCorners'
 import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
@@ -30,6 +30,15 @@ export class ReadButtonTransition {
   @Trace opacity: number = 0
   @Trace labelOpacity: number = 1
   @Trace label?: image.PixelMap = undefined
+  private transitionId: number = 0
+  private openingAnimator?: AnimatorResult
+  private openingTime: number = 0
+
+  private stopOpening(): void {
+    const animator = this.openingAnimator
+    this.openingAnimator = undefined
+    animator?.cancel()
+  }
   get tint(): ResourceColor { return this.anchor.tint }
   get labelWidth(): number { return this.anchor.width }
   get labelHeight(): number { return this.anchor.height }
@@ -76,7 +85,8 @@ export class ReadButtonTransition {
   // Start by scaling the actual button in its own aspect ratio. As it
   // unfolds, the longer axis catches up. On return reserve the latter half
   // for the stretched plate instead of fading a tiny button in at the end.
-  private morph(ui: UIContext, opening: boolean, duration: number, curve: curves.ICurve, finish: () => void): void {
+  private morph(ui: UIContext, opening: boolean, duration: number, curve: curves.ICurve, finish: () => void,
+    reversing: boolean = false): void {
     const a = this.anchor
     const screen = a.screenRadius
     const start = Math.min(a.width, a.height) / 2
@@ -85,21 +95,21 @@ export class ReadButtonTransition {
     const growX = a.viewportWidth / a.width - 1
     const growY = a.viewportHeight / a.height - 1
     const ratio = Math.min(growX, growY) / Math.max(0.001, growX, growY)
-    const frames: KeyframeState[] = []
-    for (let elapsed = 0; elapsed < duration; elapsed += 20) {
-      const step = Math.min(20, duration - elapsed)
-      const time = (elapsed + step) / duration
-      // A small button needs more time in the early part of the card
-      // curve. Spend that time stretching the source while the file decodes.
+    // PUSH must expose the last presented pose. Native keyframe events
+    // publish their final targets up front, even while the button is small.
+    const from = reversing ? Math.max(this.x, this.y) : 1
+    const fromTime = reversing ? this.openingTime : 1
+    const fromOpacity = reversing ? this.opacity : 1
+    const pose = (time: number): (() => void) => {
       const phase = opening ? Math.pow(time, 1.6) : time
       const travel = Math.min(1, Math.max(0, curve.interpolate(phase)))
-      const progress = opening ? travel : Math.sqrt(1 - travel)
+      const progress = opening ? travel : from * Math.sqrt(1 - travel)
       const long = progress * (ratio + (1 - ratio) * progress * progress)
       const x = growX > growY ? long : progress
       const y = growY > growX ? long : progress
       // Radius growth must fit the travel of the near edges. Using a
       // fraction of the growing short side cuts back into the grip corner.
-      const mix = opening ? time : 1 - time
+      const mix = opening ? time : fromTime * (1 - time)
       const clearance = Math.min(dx, dy)
       const corner = (end: number): number =>
         start + Math.min(dx * x, dy * y) + (end - start - clearance) * mix
@@ -107,14 +117,39 @@ export class ReadButtonTransition {
         topLeft: corner(Number(screen.topLeft)), topRight: corner(Number(screen.topRight)),
         bottomLeft: corner(Number(screen.bottomLeft)), bottomRight: corner(Number(screen.bottomRight)),
       }
-      const fade = Math.max(0, Math.min(1, (progress - 0.30) / (opening ? 0.44 : 0.36)))
-      frames.push({ duration: step, curve: Curve.Linear, event: (): void => {
+      const fadeSpan = opening ? 0.44 : Math.max(0.001, Math.min(0.36, from - 0.30))
+      const fade = fromOpacity * Math.max(0, Math.min(1, (progress - 0.30) / fadeSpan))
+      return (): void => {
         this.x = x
         this.y = y
         this.radius = radii
         this.labelOpacity = 1 - fade
         this.opacity = fade
-      } })
+      }
+    }
+    if (opening) {
+      const animator = ui.createAnimator({ duration, easing: 'linear', delay: 0, fill: 'forwards',
+        direction: 'normal', iterations: 1, begin: 0, end: 1 })
+      this.openingAnimator = animator
+      animator.onFrame = (time: number): void => {
+        if (this.openingAnimator !== animator) return
+        this.openingTime = time
+        pose(time)()
+      }
+      animator.onFinish = (): void => {
+        if (this.openingAnimator !== animator) return
+        this.openingAnimator = undefined
+        this.openingTime = 1
+        pose(1)()
+        finish()
+      }
+      animator.play()
+      return
+    }
+    const frames: KeyframeState[] = []
+    for (let elapsed = 0; elapsed < duration; elapsed += 20) {
+      const step = Math.min(20, duration - elapsed)
+      frames.push({ duration: step, curve: Curve.Linear, event: pose((elapsed + step) / duration) })
     }
     // Page availability never pauses the navigation clock.
     ui.keyframeAnimateTo({ onFinish: finish }, frames)
@@ -140,13 +175,20 @@ export class ReadButtonTransition {
   }
 
   transition(ui: UIContext, opening: boolean, afterLayout: (run: () => void) => void): NavigationAnimatedTransition {
+    // Back can start a POP before Navigation delivers the PUSH completion.
+    // Only the newest leg may change the clip, backdrop or captured artwork.
+    const id = ++this.transitionId
+    const reversing = !opening && this.active && this.chrome.readButtonInTransition
     let ended = false
+    const current = (): boolean => !ended && id === this.transitionId
     return {
       timeout: 2500,
       transition: (proxy: NavigationTransitionProxy): void => {
+        if (!current()) return
+        if (reversing) this.stopOpening()
         const animate = (): void => {
-          if (ended) return
-          if (!opening) {
+          if (!current()) return
+          if (!opening && !reversing) {
             // Re-mount only the button before onShown. Its own placement policy
             // resolves the latest grip, insets and title width after reading.
             const target = ReadButtonTransition.measure(ui, this.chrome)
@@ -166,17 +208,19 @@ export class ReadButtonTransition {
           })
           const duration = opening ? MANGA_DETAIL_OPEN_DURATION_MS : MANGA_DETAIL_CLOSE_DURATION_MS
           const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
-          this.morph(ui, opening, duration, curve, (): void => { if (!ended) proxy.finishTransition() })
+          this.morph(ui, opening, duration, curve, (): void => { if (current()) proxy.finishTransition() }, reversing)
           ui.animateTo({ duration, curve }, (): void => {
             this.chrome.readerBackdropScale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
           })
         }
         this.chrome.readButtonInTransition = true
-        if (opening) animate()
+        if (opening || reversing) animate()
         else afterLayout(animate)
       },
       onTransitionEnd: (success: boolean): void => {
+        if (!current()) return
         ended = true
+        this.stopOpening()
         this.chrome.readerBackdropScale = 1
         this.chrome.readerBackdropBrightness = 1
         this.chrome.readButtonInTransition = false
@@ -184,7 +228,7 @@ export class ReadButtonTransition {
         this.label = undefined
         label?.release().catch((_error: Error): void => {})
         this.labelOpacity = 1
-        if (opening || !success) {
+        if (opening === success) {
           this.opacity = 1
           this.x = 1
           this.y = 1
