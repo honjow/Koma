@@ -40,10 +40,12 @@ function joinSourceFilterPreferencesPath(parent: string, child: string): string 
 
 
 function ensureDirSync(path: string): void {
-  if (fs.accessSync(path)) {
-    return
+  try {
+    if (!fs.accessSync(path)) fs.mkdirSync(path, true)
+  } catch (error) {
+    console.error('[SourceStorage] step=filters_directory_failed')
+    throw error as Error
   }
-  fs.mkdirSync(path, true)
 }
 
 
@@ -407,12 +409,17 @@ export class SourceFilterPreferencesStore {
     if (database !== undefined) {
       return { schemaVersion: SOURCE_FILTER_PREFS_SCHEMA_VERSION, sources: sourceFilterPersistence.readAll(database) ?? {} }
     }
-    if (!this.isConfigured() || !fs.accessSync(this.storagePath)) {
-      return emptyDocument()
-    }
+    if (!this.isConfigured()) return emptyDocument()
     // Only a genuinely absent document is empty. A failed read or invalid
     // existing document must not authorize exporting or overwriting defaults.
-    const payload = fs.readTextSync(this.storagePath, { encoding: 'utf-8' })
+    let payload: string
+    try {
+      if (!fs.accessSync(this.storagePath)) return emptyDocument()
+      payload = fs.readTextSync(this.storagePath, { encoding: 'utf-8' })
+    } catch (error) {
+      console.error('[SourceStorage] step=filters_read_failed')
+      throw error as Error
+    }
     let document: SourceFilterPreferencesDocument
     try {
       document = JSON.parse(payload) as SourceFilterPreferencesDocument

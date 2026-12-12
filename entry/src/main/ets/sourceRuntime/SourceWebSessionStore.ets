@@ -215,9 +215,14 @@ export class SourceWebSessionStore {
     this.registry = registry
     this.authorizationRevisions.clear()
     const directory = context.filesDir + '/source-runtime'
-    if (!fs.accessSync(directory)) fs.mkdirSync(directory, true)
-    this.storagePath = directory + '/web-sessions.json'
-    if (!fs.accessSync(this.storagePath)) return
+    try {
+      if (!fs.accessSync(directory)) fs.mkdirSync(directory, true)
+      this.storagePath = directory + '/web-sessions.json'
+      if (!fs.accessSync(this.storagePath)) return
+    } catch (error) {
+      console.error('[SourceStorage] step=web_sessions_access_failed')
+      throw error as Error
+    }
     try {
       const document = JSON.parse(fs.readTextSync(this.storagePath)) as PersistedWebSessions
       if (document.schemaVersion !== 1 || !Array.isArray(document.sessions)) return

@@ -66,6 +66,7 @@ const PREFERENCE_QUERY = 'SELECT s.source_id, g.group_kind, g.group_order, g.pre
   'f.group_kind=i.group_kind AND f.group_order=i.group_order AND f.field_id=i.field_id'
 const PREFERENCE_ORDER = ' ORDER BY s.list_order, g.group_kind, g.group_order, f.field_order, i.item_order'
 
+// Log only the failed operation. Preserve the original error and never log a source ID, path or preference value.
 export class SourcePreferenceRows<T> {
   private readonly store: relationalStore.RdbStore
   private readonly scope: string
@@ -158,15 +159,25 @@ export class SourcePreferenceRows<T> {
   }
 
   put(sourceId: string, value: T | undefined): void {
-    writeUserRecords(this.store, (): void => {
-      const order = this.sourceOrder(sourceId)
-      this.delete(sourceId)
-      if (value !== undefined) this.insertSource(sourceId, order, value)
-    })
+    try {
+      writeUserRecords(this.store, (): void => {
+        const order = this.sourceOrder(sourceId)
+        this.delete(sourceId)
+        if (value !== undefined) this.insertSource(sourceId, order, value)
+      })
+    } catch (error) {
+      console.error('[SourceStorage] step=preferences_update_failed')
+      throw error as Error
+    }
   }
 
   replace(sources: Record<string, T> | undefined): void {
-    writeUserRecords(this.store, (): void => this.replaceInTransaction(sources))
+    try {
+      writeUserRecords(this.store, (): void => this.replaceInTransaction(sources))
+    } catch (error) {
+      console.error('[SourceStorage] step=preferences_replace_failed')
+      throw error as Error
+    }
   }
 
   /** @throws 书源偏好替换失败时向事务所有者传播。 */
@@ -253,7 +264,12 @@ export class SourcePreferencePersistence<T> {
 
   database(absolute: string): SourcePreferenceRows<T> | undefined {
     const records = this.opened.get(absolute)
-    return records?.isMigrated() === true ? records : undefined
+    try {
+      return records?.isMigrated() === true ? records : undefined
+    } catch (error) {
+      console.error('[SourceStorage] step=preferences_migration_check_failed')
+      throw error as Error
+    }
   }
 
   /** @throws 数据库未打开或迁移失败时向初始化流程传播。 */
@@ -264,11 +280,21 @@ export class SourcePreferencePersistence<T> {
   }
 
   readSource(records: SourcePreferenceRows<T>, id: string): T | undefined {
-    return records.read(id)?.[id]
+    try {
+      return records.read(id)?.[id]
+    } catch (error) {
+      console.error('[SourceStorage] step=preferences_read_source_failed')
+      throw error as Error
+    }
   }
 
   readAll(records: SourcePreferenceRows<T>): Record<string, T> | undefined {
-    return records.read()
+    try {
+      return records.read()
+    } catch (error) {
+      console.error('[SourceStorage] step=preferences_read_all_failed')
+      throw error as Error
+    }
   }
 
   replace(records: SourcePreferenceRows<T>, sources: Record<string, T>): void {

@@ -102,10 +102,12 @@ function joinSourceSettingsPath(parent: string, child: string): string {
 }
 
 function ensureDirSync(path: string): void {
-  if (fs.accessSync(path)) {
-    return
+  try {
+    if (!fs.accessSync(path)) fs.mkdirSync(path, true)
+  } catch (error) {
+    console.error('[SourceStorage] step=settings_directory_failed')
+    throw error as Error
   }
-  fs.mkdirSync(path, true)
 }
 
 function emptyDocument(): SourceSettingsDocument {
