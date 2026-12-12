@@ -1,6 +1,6 @@
 import { util } from '@kit.ArkTS'
 import { fileIo as fs, hash as fileHash } from '@kit.CoreFileKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256HexAsync } from '../Sha256'
 import { Chapter, Comic, isDeferredFolderArchiveChapter } from '../model/ComicModels'
 import { FOLDER_EPUB_COVER_DIRECTORY, FOLDER_PDF_COVER_DIRECTORY, FOLDER_ZIP_COVER_DIRECTORY,
   folderArchiveCoverIndex, folderArchiveCoverUri, localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
@@ -106,10 +106,7 @@ export async function saveFolderArchiveCover(sourceUri: string, filesDir: string
   const image = pdf ? undefined : await readFolderEpubCover(sourceUri)
   const bytes = pdf ? await readFolderPdfCover(sourceUri, cacheDir) : image?.bytes
   if (bytes === undefined || bytes.byteLength === 0) return undefined
-  const digest = cryptoFramework.createMd('SHA256')
-  await digest.update({ data: new Uint8Array(bytes) })
-  const hash = Array.from((await digest.digest()).data)
-    .map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  const hash = await sha256HexAsync(new Uint8Array(bytes))
   const directory = `${filesDir}/${pdf ? FOLDER_PDF_COVER_DIRECTORY : FOLDER_EPUB_COVER_DIRECTORY}`
   const extension = pdf ? '.jpg' : getExtension(image?.path ?? '')
   const path = coverPath(directory, hash, extension)

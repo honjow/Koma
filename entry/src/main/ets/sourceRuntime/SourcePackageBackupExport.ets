@@ -1,5 +1,5 @@
 import { buffer } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../Sha256'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { normalizeSourceLocalizedNames } from './SourceLocalizedNames'
@@ -137,18 +137,6 @@ export function manifestFromRegistryEntry(entry: SourceRuntimeRegistryEntry): Lo
 /** @throws 字节编码失败时向调用者传播。 */
 function bytesToBase64(bytes: Uint8Array): string {
   return buffer.from(bytesToExactArrayBuffer(bytes)).toString('base64')
-}
-
-/** @throws 摘要计算失败时向调用者传播，不生成替代校验值。 */
-export function sha256Hex(bytes: Uint8Array): string {
-  const md = cryptoFramework.createMd('SHA256')
-  md.updateSync({ data: bytes })
-  const digest = md.digestSync().data
-  let result = ''
-  for (let index = 0; index < digest.length; index += 1) {
-    result += digest[index].toString(16).padStart(2, '0')
-  }
-  return result
 }
 
 /** @throws 所选书源包的序列化失败时向备份流程传播。 */

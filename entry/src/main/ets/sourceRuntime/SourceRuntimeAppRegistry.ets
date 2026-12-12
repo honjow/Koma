@@ -1,5 +1,5 @@
 import { bytesToExactArrayBuffer, exportSourcePackageSnapshot, manifestFromRegistryEntry,
-  readBytesSync, sha256Hex, SourcePackageBackupEntry } from './SourcePackageBackupExport'
+  readBytesSync, SourcePackageBackupEntry } from './SourcePackageBackupExport'
 import { SourcePresentation, normalizeSourcePresentation, resolveSourcePresentationText } from './SourcePresentation'
 import { SourcePrivateSessionHost } from './SourcePrivateSessionHost'
 import { appSourceWebSessionStore, sourceSessionStorageIdentity, sourceWebPackageIdentity } from './SourceWebSessionStore'
@@ -9,7 +9,7 @@ import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { bundleManager, common } from '@kit.AbilityKit'
 import { buffer, taskpool, util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, sha256Hex } from '../Sha256'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
 import type { BackupRestoreItems } from '../model/BackupRestoreAttachments'
@@ -1118,7 +1118,7 @@ function sourceLoginScope(authentication: SourceAuthenticationDescriptor | undef
 async function sourceArchiveDigest(path: string): Promise<string> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
-    const hash = cryptoFramework.createMd('SHA256')
+    const hash = createSha256()
     const chunk = new ArrayBuffer(128 * 1024)
     while (true) {
       const count = await fs.read(file.fd, chunk)

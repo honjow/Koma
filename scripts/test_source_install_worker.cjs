@@ -230,10 +230,10 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
     SourceRuntimeStateBridge:{notifyChanged:()=>{ events.push('notify'); if (notifyFails) throw Error('refresh'); }},newSourceImportDirectory:()=>'/packages/new',Date,
     buffer:{from:bytes=>Buffer.from(bytes)},
     util:{generateRandomUUID:()=> 'fresh-storage'},
-    cryptoFramework:{createMd:()=>{
+    ...evaluate('Sha256.ets', () => ({cryptoFramework:{createMd:()=>{
       const hash=require('node:crypto').createHash('sha256')
       return {update:async({data})=>hash.update(data),digest:async()=>({data:hash.digest()})}
-    }},
+    }}})),
     sourceSessionStorageIdentity:e=>e.sessionStorageIdentity ?? e.archivePath,
     sourceWebPackageIdentity:e=>e.archivePath,
     SourcePrivateSessionHost:{retirePackageCalls:id=>events.push('retire:'+id)} }
@@ -332,15 +332,15 @@ test('validated bytes use the existing worker executor, copied bytes and no HTTP
 test('archive digest worker keeps importer bytes and the synchronous validation boundaries',async()=>{
   const { createHash } = require('node:crypto')
   const digest = functions('sourceRuntime/SourcePackageHashWorker.ets',['computeSourcePackageSha256'],{
-    cryptoFramework:{createMd:algorithm=>{
+    ...evaluate('Sha256.ets', () => ({cryptoFramework:{createMd:algorithm=>{
       assert.equal(algorithm,'SHA256');const md=createHash('sha256')
       return {updateSync:blob=>md.update(blob.data),digestSync:()=>({data:md.digest()})}
-    }},
+    }}})),
   })
   const worker=digest.computeSourcePackageSha256
   let pending, transferred
   const api=functions('sourceRuntime/SourcePackageImporter.ets',
-    ['validateImportedWasmBytes','importedWasmDigestMatches','validateImportedWasmBytesAsync'],{
+    ['validateImportedWasmBytes','importedWasmDigestMatches','validSourceImageProcessor','validateImportedWasmBytesAsync'],{
       computeSourcePackageSha256:worker,sha256Hex:worker,taskpool:{execute:(fn,bytes)=>{
         assert.equal(fn,worker)
         transferred=structuredClone(bytes,{transfer:[bytes.buffer]})
@@ -349,7 +349,7 @@ test('archive digest worker keeps importer bytes and the synchronous validation 
     })
   const bytes=new Uint8Array([97,98,99]), hash='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
   for(const [declared,size,max,expected] of [[hash,3,3,true],['wrong',3,3,false],['',3,3,true],[hash,2,3,false],[hash,3,2,false]]){
-    const manifest={runtime:{wasmSha256:declared,wasmSizeBytes:size,maxWasmBytes:max}}
+    const manifest={permissions:{},runtime:{wasmSha256:declared,wasmSizeBytes:size,maxWasmBytes:max}}
     const running=api.validateImportedWasmBytesAsync(manifest,bytes)
     assert.deepEqual(Array.from(bytes),[97,98,99]);assert.notEqual(transferred.buffer,bytes.buffer)
     pending.resolve(worker(transferred));assert.equal(await running,expected)

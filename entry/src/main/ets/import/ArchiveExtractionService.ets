@@ -23,7 +23,8 @@ import {
   compareNaturalPath,
 } from './ImageSortUtils'
 
-/** Page order and model generation are independent of the live import state. */
+/** Page order and model generation are independent of the live import state.
+ * @throws 取消或页面生成任务失败时中止本次导入，不提交部分章节。 */
 async function buildArchivePages(request: ArchiveImportRequest, cancelToken?: ArchiveExtractionCancelToken): Promise<ArchiveImportResult> {
   assertNotCancelled(cancelToken)
   const result = await taskpool.execute(buildArchiveImportTask, request) as ArchiveImportResult

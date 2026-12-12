@@ -10,6 +10,7 @@ function load(file, ports = {}) {
   }).outputText
   const exports = {}
   new Function('require', 'exports', js)(name => {
+    if (name === '../Sha256') return load('Sha256', ports)
     if (!Object.hasOwn(ports, name)) throw Error('Unexpected import: ' + name)
     return ports[name]
   }, exports)
@@ -47,6 +48,7 @@ test('archive cleanup reclaims unreferenced copies and keeps files with another 
   const parent = path.join(temporary, 'import')
   const native = fs.promises
   const cleanup = load('import/LegacyZipImportMigration', {
+    '@kit.ArkTS': {}, '../model/LibraryRdbStorage': {}, '../model/UserDataDatabase': {},
     '@kit.CoreFileKit': { fileIo: {
       lstat: async filename => {
         try { return await native.lstat(filename) } catch (error) {
@@ -438,6 +440,7 @@ test('folder ZIP opens without a copy, preserves nested pages, and releases the 
   assert.equal(fs.existsSync(opened.rootDir), false)
 })
 const migration = load('import/LegacyZipImportMigration', {
+  '@kit.ArkTS': {}, '../model/LibraryRdbStorage': {}, '../model/UserDataDatabase': {},
   '@kit.CoreFileKit': { fileIo: nodeFiles, hash: { hash: realHash }, statfs: { getFreeSize: async () => Infinity } },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception: (_tag, code, error) => diagnostic.push([code, error.message]) } },
   '../model/AppFileTextPersistence': { writeAppTextFile: fs.writeFileSync },

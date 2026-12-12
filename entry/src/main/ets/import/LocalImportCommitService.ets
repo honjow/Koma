@@ -1,6 +1,6 @@
 import { hash } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256HexAsync } from '../Sha256'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { Chapter, Comic, ComicSourceKind, Page, copyLocalImportOrigin, copyComicPersonalFields,
   assignComicSourceCover } from '../model/ComicModels'
@@ -42,10 +42,7 @@ export async function localImportImageHash(uri: string): Promise<string> {
   // CoreFileKit returns uppercase hex, while CryptoArchitectureKit supplies raw bytes.
   if (zip === undefined) return (await hash.hash(localPagePath(uri), 'sha256')).toLowerCase()
   const bytes = await readComicZipPage(zip)
-  const digest = cryptoFramework.createMd('SHA256')
-  await digest.update({ data: new Uint8Array(bytes) })
-  const result = await digest.digest()
-  return Array.from(result.data).map((value: number): string => value.toString(16).padStart(2, '0')).join('')
+  return sha256HexAsync(new Uint8Array(bytes))
 }
 
 export async function matchLocalImportChapters(previous: Comic, fresh: Comic): Promise<Map<number, number>> {
