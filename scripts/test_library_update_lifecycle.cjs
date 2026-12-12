@@ -156,7 +156,7 @@ async function downloadToastFailure() {
     getUIContext: () => ({ getHostContext: () => ({}), getPromptAction: () => ({ showToast() { throw Error('toast unavailable') } }) }),
     libraryStore: { getComic: id => ({ id }) },
   })
-  await assert.doesNotReject(download.downloadSelected([{ comic: { id: 'book' }, chapter: { id: 'chapter' } }]))
+  await assert.doesNotReject(download.downloadSelected([{ comic: { id: 'book' }, chapterId: 'chapter' }]))
   assert.equal(queueWrites, 1)
   assert.equal(exited, 1)
   assert.equal(downloadErrors, 0, 'A committed download must not be reported as a queue failure')

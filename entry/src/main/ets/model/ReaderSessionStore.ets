@@ -37,6 +37,7 @@ import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from './RemoteRead
 import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
 import type { RecentPositionKey } from './ReaderDataRows'
+import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope,
   ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
@@ -1148,6 +1149,8 @@ export abstract class ReaderSessionStore {
 
   prepareWorkChapterStates(_comicId: ComicId): void {}
 
+  prepareUpdateChapterStates(_updates: LibraryChapterUpdate[]): void {}
+
   chapterDisplayFlags(comicId: ComicId): (chapterId: ChapterId) => ChapterReadingFlags | undefined {
     return (chapterId: ChapterId): ChapterReadingFlags | undefined =>
       this.chapterStates.get(chapterStateKey(comicId, chapterId))
@@ -1503,6 +1506,26 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (row === undefined) this.missingChapters.add(key)
     else this.chapterStates.set(key, row)
     return row
+  }
+
+  /** Only fill gaps. A pending page turn or a committed sync already present
+   * in the reader takes priority over the persisted chapter.
+   * @throws 批量读取失败时保留逐章重试能力。 */
+  prepareUpdateChapterStates(updates: LibraryChapterUpdate[]): void {
+    const database = this.deferredChapterDatabase
+    if (database === undefined) return
+    const missing = new Map<string, LibraryChapterUpdate>()
+    for (const row of updates) {
+      if (this.loadedChapterWorks.has(row.comicId)) continue
+      const key = chapterStateKey(row.comicId, row.chapterId)
+      if (!this.chapterStates.has(key) && !this.missingChapters.has(key)) missing.set(key, row)
+    }
+    if (missing.size === 0) return
+    const states = readReaderRecords('chapter', () => database.readUpdateChapterStates(Array.from(missing.values())))
+    for (const state of states) this.chapterStates.set(chapterStateKey(state.comicId, state.chapterId), state)
+    for (const key of missing.keys()) {
+      if (!this.chapterStates.has(key)) this.missingChapters.add(key)
+    }
   }
 
   prepareWorkChapterStates(comicId: ComicId): void {

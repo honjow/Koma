@@ -20,6 +20,7 @@ import {
 } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
 import { ReaderSessionStore, ResumeShelfScope } from './ReaderSessionStore'
+import type { LibraryChapterUpdate, LibraryChapterUpdateRow } from './LibraryChapterUpdates'
 import { LibrarySmartCategory, copyLibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
 import { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
@@ -88,6 +89,7 @@ export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: C
 
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
+  works?: (ids: ComicId[]) => Comic[]
   workIds?: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean) => Set<ComicId>
   category: (id: LibraryCategoryFilter) => Comic[]
   categoryAsync?: LibraryCategorySnapshotReader
@@ -109,6 +111,7 @@ export interface ResumeChapterPages {
 export interface LibraryCatalogReader {
   read: (comic: Comic, chapterId?: ChapterId) => Chapter[]
   title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
+  updateTitles: (records: LibraryChapterUpdate[], local: Set<ComicId>) => Array<string | undefined>
   ids: (comicId: ComicId) => ChapterId[]
   summaries: (comic: Comic) => Chapter[]
   warm: (comic: Comic) => void
@@ -132,6 +135,8 @@ export interface LibraryStore {
   listSmartCategories(): LibrarySmartCategory[]
   replaceSmartCategories(categories: LibrarySmartCategory[], allowSavedNameCollisions?: boolean): void
   getComicSummary(comicId: ComicId): Comic | undefined
+  chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
+    live?: Map<Comic, Map<ChapterId, string>>): LibraryChapterUpdateRow[]
   resumeShelfScope(visible?: (categories: string[] | undefined) => boolean): ResumeShelfScope
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
@@ -368,6 +373,66 @@ export class InMemoryLibraryStore implements LibraryStore {
     const stored = this.workSummaries?.work(comicId)
     if (stored !== undefined) this.comics.set(comicId, stored)
     return stored
+  }
+
+  private updateSummaries(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean): Map<ComicId, Comic> {
+    const ids = Array.from(new Set(records.map((record: LibraryChapterUpdate): ComicId => record.comicId)))
+    const reader = this.workSummaries?.works
+    if (reader !== undefined) {
+      const missing = ids.filter((id: ComicId): boolean => !this.comics.has(id) && !this.removedSummaries.has(id))
+      if (missing.length > 0) {
+        const fetched = new Map<ComicId, Comic>()
+        for (const comic of reader(missing)) fetched.set(comic.id, comic)
+        // Preserve insertion order of the old on-demand summary lookups.
+        for (const id of missing) {
+          const comic = fetched.get(id)
+          if (comic !== undefined) this.comics.set(id, comic)
+        }
+      }
+    }
+    const summaries = new Map<ComicId, Comic>()
+    for (const id of ids) {
+      const comic = reader === undefined ? this.getComicSummary(id) : this.comics.get(id)
+      if (comic !== undefined && visible(comic)) summaries.set(id, comic)
+    }
+    return summaries
+  }
+
+  /** A discovery is a reference to the current title. Keep live catalogs
+   * authoritative and leave page loading to opening or downloading the book.
+   * @throws 书目或章节读取失败时不缓存残缺列表。 */
+  chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
+    live: Map<Comic, Map<ChapterId, string>> = new Map<Comic, Map<ChapterId, string>>()): LibraryChapterUpdateRow[] {
+    const comics = this.updateSummaries(records, visible)
+    const local = new Set<ComicId>()
+    const deferred: LibraryChapterUpdate[] = []
+    const catalog = this.catalog
+    for (const record of records) {
+      const comic = comics.get(record.comicId)
+      if (comic === undefined) continue
+      if (comic.chapterCatalogDeferred && catalog !== undefined) {
+        deferred.push(record)
+        if (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER) {
+          local.add(comic.id)
+        }
+      } else if (!live.has(comic)) {
+        const titles = new Map<ChapterId, string>()
+        for (const chapter of comic.chapters) titles.set(chapter.id, chapter.title)
+        live.set(comic, titles)
+      }
+    }
+    const titles = deferred.length > 0 ? catalog?.updateTitles(deferred, local) : undefined
+    let next = 0
+    const rows: LibraryChapterUpdateRow[] = []
+    for (const record of records) {
+      const comic = comics.get(record.comicId)
+      if (comic === undefined) continue
+      const map = comic.chapterCatalogDeferred && catalog !== undefined ? undefined : live.get(comic)
+      const title = map === undefined ? titles?.[next++] : map.get(record.chapterId)
+      if (title !== undefined) rows.push({ comic, comicId: record.comicId, chapterId: record.chapterId,
+        chapterTitle: title, discoveredAt: record.discoveredAt })
+    }
+    return rows
   }
 
   deferWorkSummaries(category: LibraryCategoryFilter, source: LibraryWorkSummaryReader): void {

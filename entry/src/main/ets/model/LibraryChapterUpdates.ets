@@ -1,11 +1,54 @@
 import { Comic } from './ComicModels'
 import { LibraryUpdateSummary } from './LibraryUpdateService'
 import { newlyAddedChapterIds } from './LibraryAutomationPolicy'
+import type { LibraryStore } from './LibraryStore'
+import type { ReaderSessionStore } from './ReaderSessionStore'
 
 export interface LibraryChapterUpdate {
   comicId: string
   chapterId: string
   discoveredAt: number
+}
+
+export interface LibraryChapterUpdateRow extends LibraryChapterUpdate {
+  comic: Comic
+  chapterTitle: string
+}
+
+/** A page owns this cursor for one combination of shelf, privacy, records
+ * and read state. Browse only as far as needed, without limiting Select All. */
+export class LibraryChapterUpdateList {
+  private offset: number = 0
+  private readonly matches: LibraryChapterUpdateRow[] = []
+  private readonly liveTitles = new Map<Comic, Map<string, string>>()
+  private readonly records: LibraryChapterUpdate[]
+  private readonly library: LibraryStore
+  private readonly reader?: ReaderSessionStore
+  private readonly visible: (comic: Comic) => boolean
+  private readonly unreadOnly: boolean
+
+  constructor(records: LibraryChapterUpdate[], library: LibraryStore, reader: ReaderSessionStore | undefined,
+    visible: (comic: Comic) => boolean, unreadOnly: boolean) {
+    this.records = records
+    this.library = library
+    this.reader = reader
+    this.visible = visible
+    this.unreadOnly = unreadOnly
+  }
+
+  /** @throws 查询失败时不越过本批，保留重试位置。 */
+  take(limit: number = this.records.length): LibraryChapterUpdateRow[] {
+    while (this.matches.length < limit && this.offset < this.records.length) {
+      const batch = this.records.slice(this.offset, this.offset + 100)
+      const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles)
+      this.reader?.prepareUpdateChapterStates(rows)
+      const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
+        !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows
+      this.matches.push(...accepted)
+      this.offset += batch.length
+    }
+    return this.matches.slice(0, limit)
+  }
 }
 
 let cachedUpdates: LibraryChapterUpdate[] | undefined = undefined

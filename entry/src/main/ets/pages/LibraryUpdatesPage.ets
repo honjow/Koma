@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
-import { Chapter, Comic, ComicSourceKind } from '../model/ComicModels'
+import { Comic, ComicSourceKind } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { ChapterReadMutation, ReaderSessionStore } from '../model/ReaderSessionStore'
@@ -9,7 +9,8 @@ import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
-import { LibraryChapterUpdate, cachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
+import { LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
+  cachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
 import { LibraryUpdateComicResult } from '../model/LibraryUpdateService'
@@ -26,10 +27,8 @@ import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
-interface ChapterUpdateRow { comic: Comic; chapter: Chapter; discoveredAt: number }
-
 function updateRowKey(row: ChapterUpdateRow): string {
-  return JSON.stringify([row.comic.id, row.chapter.id])
+  return JSON.stringify([row.comic.id, row.chapterId])
 }
 
 function canDownloadUpdate(row: ChapterUpdateRow): boolean {
@@ -67,6 +66,7 @@ export struct LibraryUpdatesPage {
   @Local private clearedFailureAt: number = -1
   @Local private clearedSkipAt: number = -1
   @Local private visibleLimit: number = 80
+  @Local private listRetry: number = 0
   private loadRevision: number = 0
 
   aboutToAppear(): void { this.reload() }
@@ -91,11 +91,6 @@ export struct LibraryUpdatesPage {
     })
   }
 
-  private day(value: number): string {
-    return new Intl.DateTimeFormat(this.language.effectiveLocale,
-      { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value))
-  }
-
   @Computed
   private get privateCategoryIds(): Set<string> {
     void this.libraryRevision
@@ -115,29 +110,22 @@ export struct LibraryUpdatesPage {
   }
 
   @Computed
-  private get rows(): ChapterUpdateRow[] {
+  private get updateList(): LibraryChapterUpdateList {
     void this.libraryRevision
-    const rows: ChapterUpdateRow[] = []
-    const chaptersByComic = new Map<string, Map<string, Chapter>>()
-    this.records.forEach((record: LibraryChapterUpdate): void => {
-      const comic = this.libraryStore.getComic(record.comicId)
-      if (!showLibraryComic(comic, this.privateCategoryIds)) return
-      if (comic !== undefined && !chaptersByComic.has(comic.id)) {
-        const chapters = new Map<string, Chapter>()
-        comic.chapters.forEach((chapter: Chapter): void => { chapters.set(chapter.id, chapter) })
-        chaptersByComic.set(comic.id, chapters)
-      }
-      const chapter = chaptersByComic.get(record.comicId)?.get(record.chapterId)
-      if (comic !== undefined && chapter !== undefined) rows.push({ comic, chapter, discoveredAt: record.discoveredAt })
-    })
-    return rows
+    void this.readerProgressRevision
+    void this.listRetry
+    const privateIds = this.privateCategoryIds
+    return new LibraryChapterUpdateList(this.records, this.libraryStore, this.readerSessionStore,
+      (comic: Comic): boolean => showLibraryComic(comic, privateIds), this.chrome.unreadOnly)
   }
 
   @Computed
   private get rowsByDay(): Record<string, ChapterUpdateRow[]> {
     const groups: Record<string, ChapterUpdateRow[]> = {}
-    this.filteredRows.slice(0, this.visibleLimit).forEach((row: ChapterUpdateRow): void => {
-      const date = this.day(row.discoveredAt)
+    const dateFormat = new Intl.DateTimeFormat(this.language.effectiveLocale,
+      { year: 'numeric', month: 'long', day: 'numeric' })
+    this.filteredRows.forEach((row: ChapterUpdateRow): void => {
+      const date = dateFormat.format(new Date(row.discoveredAt))
       if (groups[date] === undefined) groups[date] = []
       groups[date].push(row)
     })
@@ -147,19 +135,54 @@ export struct LibraryUpdatesPage {
   @Computed
   private get days(): string[] { return Object.keys(this.rowsByDay) }
 
+  private readRows(limit?: number): ChapterUpdateRow[] | undefined {
+    try {
+      return this.updateList.take(limit)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return undefined
+    }
+  }
+
+  @Computed
+  private get visibleRows(): ChapterUpdateRow[] | undefined {
+    return this.readRows(this.visibleLimit)
+  }
+
   @Computed
   private get filteredRows(): ChapterUpdateRow[] {
-    void this.readerProgressRevision
-    return this.chrome.unreadOnly ? this.rows.filter((row: ChapterUpdateRow): boolean =>
-      !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id)) : this.rows
+    return this.visibleRows ?? []
+  }
+
+  @Computed
+  private get loadFailed(): boolean {
+    return this.error || this.visibleRows === undefined
+  }
+
+  private extendList(): void {
+    const rows = this.readRows(this.visibleLimit + 80)
+    if (rows !== undefined && rows.length > this.visibleLimit) this.visibleLimit = rows.length
   }
 
   @Monitor('filteredRows', 'chrome.selectedKeys')
   private reconcileSelection(): void {
     const keys = this.chrome.selectedKeys
-    const retained = new Set(this.filteredRows.map(updateRowKey).filter((key: string): boolean => keys.has(key)))
+    if (keys.size === 0) {
+      this.chrome.allSelected = false
+      return
+    }
+    let rows = this.visibleRows
+    if (rows === undefined) return
+    let retained = new Set(rows.map(updateRowKey).filter((key: string): boolean => keys.has(key)))
+    // Most taps involve only visible rows. Hidden selections can survive a
+    // refresh, and matching every visible row does not imply Select All.
+    if (retained.size !== keys.size || retained.size === rows.length) {
+      rows = this.readRows(retained.size !== keys.size ? undefined : rows.length + 1)
+      if (rows === undefined) return
+      retained = new Set(rows.map(updateRowKey).filter((key: string): boolean => keys.has(key)))
+    }
     if (retained.size !== keys.size) this.chrome.selectedKeys = retained
-    this.chrome.allSelected = retained.size > 0 && retained.size === this.filteredRows.length
+    this.chrome.allSelected = retained.size > 0 && retained.size === rows.length
   }
 
   private toggleSelection(row: ChapterUpdateRow): void {
@@ -175,16 +198,22 @@ export struct LibraryUpdatesPage {
   @Monitor('chrome.requestRevision')
   private handleAction(): void {
     if (!this.chrome.selecting || this.chrome.busy) return
-    if (this.chrome.action === 'toggleAll') {
-      this.chrome.selectedKeys = new Set(this.chrome.allSelected ? [] : this.filteredRows.map(updateRowKey))
+    if (this.chrome.action === 'toggleAll' && this.chrome.allSelected) {
+      this.chrome.selectedKeys = new Set<string>()
       return
     }
-    const selected = this.filteredRows.filter((row: ChapterUpdateRow): boolean =>
+    const all = this.readRows()
+    if (all === undefined) return
+    if (this.chrome.action === 'toggleAll') {
+      this.chrome.selectedKeys = new Set(all.map(updateRowKey))
+      return
+    }
+    const selected = all.filter((row: ChapterUpdateRow): boolean =>
       this.chrome.selectedKeys.has(updateRowKey(row)))
     if (selected.length === 0) return
     const downloading = this.chrome.action === 'download'
     const targets = downloading ? selected.filter(canDownloadUpdate) : selected.filter((row: ChapterUpdateRow): boolean =>
-      !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id))
+      !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId))
     if (targets.length === 0) {
       this.toast(downloading ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters')
       return
@@ -214,10 +243,17 @@ export struct LibraryUpdatesPage {
   }
 
   private markSelectedRead(targets: ChapterUpdateRow[]): void {
-    const mutations: ChapterReadMutation[] = targets.filter((row: ChapterUpdateRow): boolean =>
-      this.libraryStore.getComic(row.comic.id)?.chapters.some((chapter: Chapter): boolean =>
-        chapter.id === row.chapter.id) === true && !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id))
-      .map((row: ChapterUpdateRow): ChapterReadMutation => ({ comicId: row.comic.id, chapterId: row.chapter.id, isRead: true }))
+    let current: ChapterUpdateRow[]
+    try {
+      current = this.libraryStore.chapterUpdateRows(targets, (): boolean => true)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_recheck_failed', error as Error)
+      this.toast('reader_progress_save_failed')
+      return
+    }
+    const mutations: ChapterReadMutation[] = current.filter((row: ChapterUpdateRow): boolean =>
+      !this.readerSessionStore?.isChapterRead(row.comicId, row.chapterId))
+      .map((row: ChapterUpdateRow): ChapterReadMutation => ({ comicId: row.comic.id, chapterId: row.chapterId, isRead: true }))
     if (mutations.length === 0) {
       this.toast('manga_detail_no_markable_chapters')
       return
@@ -243,7 +279,7 @@ export struct LibraryUpdatesPage {
       const chaptersByComic = new Map<string, string[]>()
       targets.forEach((row: ChapterUpdateRow): void => {
         const ids = chaptersByComic.get(row.comic.id) ?? []
-        ids.push(row.chapter.id)
+        ids.push(row.chapterId)
         chaptersByComic.set(row.comic.id, ids)
       })
       const queue = new OfflineDownloadQueueStore(root, key)
@@ -270,7 +306,7 @@ export struct LibraryUpdatesPage {
   private isLastRow(day: string, row: ChapterUpdateRow): boolean {
     const rows = this.rowsByDay[day]
     const last = rows[rows.length - 1]
-    return last.comic.id === row.comic.id && last.chapter.id === row.chapter.id
+    return last.comic.id === row.comic.id && last.chapterId === row.chapterId
   }
 
   @Builder
@@ -292,15 +328,15 @@ export struct LibraryUpdatesPage {
 
   @Builder
   private UpdateRow(row: ChapterUpdateRow) {
-    ConciseListRow({ title: row.comic.title, subtitle: libraryUpdateRowSubtitle(row.comic, row.chapter.title),
-      trailingText: !this.chrome.selecting && this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id)
+    ConciseListRow({ title: row.comic.title, subtitle: libraryUpdateRowSubtitle(row.comic, row.chapterTitle),
+      trailingText: !this.chrome.selecting && this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)
         ? AppStrings.get('chapter_list_filter_read') : '', showChevron: false,
       prefixBuilderParam: () => { this.Cover(row) },
       // Pass the live value so the existing row can update its native suffix in place.
       selectionChecked: this.chrome.selecting ? this.chrome.selectedKeys.has(updateRowKey(row)) : undefined,
       action: (): void => {
         if (this.chrome.selecting) this.toggleSelection(row)
-        else this.onOpenReader(row.comic.id, row.chapter.id)
+        else this.onOpenReader(row.comic.id, row.chapterId)
       },
     })
     .priorityGesture(LongPressGesture({ duration: 350 }).onAction(() => {
@@ -372,8 +408,7 @@ export struct LibraryUpdatesPage {
           this.refreshing = true
           try { await this.onRefresh(); this.reload() } finally { this.refreshing = false }
         },
-          onReachEnd: (): void => { this.visibleLimit = Math.max(this.visibleLimit,
-            Math.min(this.visibleLimit + 80, this.filteredRows.length)) },
+          onReachEnd: (): void => { this.extendList() },
           bottomPadding: ThemeConstants.SPACE_XL }) {
           if (this.updateState.busy && !this.refreshing) {
             ListItem() {
@@ -420,11 +455,11 @@ export struct LibraryUpdatesPage {
               }
               else {
                 KomaEmptyState({ icon: $r('sys.symbol.bell'),
-                  title: AppStrings.get(this.error ? 'library_updates_load_failed' :
+                  title: AppStrings.get(this.loadFailed ? 'library_updates_load_failed' :
                     this.chrome.unreadOnly ? 'library_updates_unread_empty' : 'library_updates_empty'),
-                  message: this.chrome.unreadOnly && !this.error ? '' : AppStrings.get('library_updates_empty_hint'),
-                  showAction: this.error, actionLabel: AppStrings.get('common_retry'),
-                  action: (): void => { this.reload() } })
+                  message: this.chrome.unreadOnly && !this.loadFailed ? '' : AppStrings.get('library_updates_empty_hint'),
+                  showAction: this.loadFailed, actionLabel: AppStrings.get('common_retry'),
+                  action: (): void => { this.listRetry++; this.reload() } })
               }
             }
           } else {
@@ -434,9 +469,9 @@ export struct LibraryUpdatesPage {
                   ForEach(this.rowsByDay[day], (row: ChapterUpdateRow) => {
                     this.UpdateRow(row)
                     if (!this.isLastRow(day, row)) { ListDivider() }
-                  }, (row: ChapterUpdateRow): string => JSON.stringify([row.comic.id, row.chapter.id,
-                    row.comic.title, row.chapter.title, row.comic.coverUri,
-                    this.readerSessionStore?.isChapterRead(row.comic.id, row.chapter.id)]))
+                  }, (row: ChapterUpdateRow): string => JSON.stringify([row.comic.id, row.chapterId,
+                    row.comic.title, row.chapterTitle, row.comic.coverUri,
+                    this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)]))
                 }
               }
             }, (day: string): string => day)

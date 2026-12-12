@@ -3,6 +3,7 @@ import { taskpool } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { ReadingProgress } from './ComicModels'
+import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import type { ChapterReadingFlags, ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
@@ -324,6 +325,19 @@ export class ReaderRdbStorage {
     if (comicId === undefined) return readerChapterStates.read(this.store)
     if (chapterId === undefined) return readerChapterStates.read(this.store, 'comic_id = ?', [comicId])
     return readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?', [comicId, chapterId])
+  }
+
+  /** @throws 阅读状态查询失败时不把尚未核对的章节记为未读。 */
+  readUpdateChapterStates(keys: LibraryChapterUpdate[]): ChapterReadingState[] {
+    const states: ChapterReadingState[] = []
+    for (let start = 0; start < keys.length; start += 200) {
+      const batch = keys.slice(start, start + 200)
+      const args: string[] = []
+      for (const key of batch) args.push(key.comicId, key.chapterId)
+      const values = batch.map((): string => '(?, ?)').join(', ')
+      states.push(...readerChapterStates.read(this.store, '(comic_id, chapter_id) IN (VALUES ' + values + ')', args))
+    }
+    return states
   }
 
   /** @throws 查询或关闭游标失败时向调用者传播。 */

@@ -1364,6 +1364,50 @@ test('a repeated chapter discovery keeps its original timestamp and unrelated en
   }
 })
 
+test('unread updates resume after a failed next page and select all eligible discoveries in order', async () => {
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}],
+    ['./LibraryAutomationPolicy', {}],
+  ]))
+  try {
+    const database = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/unread-updates' })
+    const library = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(database)
+    const reading = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(database)
+    const sessions = new (env.load('ReaderSessionStore').PersistentReaderSessionStore)({ activityDatabase: () => reading })
+    const chapters = Array.from({ length: 125 }, (_, index) => ({
+      id: 'c' + index, title: 'Chapter ' + index, index, comicId: 'book', pages: [],
+    }))
+    const records = chapters.map(c => ({ comicId: c.comicId, chapterId: c.id, discoveredAt: 1000 - c.index }))
+    await library.migrate({ schemaVersion: 1, comics: [
+      { id: 'book', chapters: [...chapters, { ...chapters[1], title: 'Updated' }] },
+      { id: 'hidden', chapters: [{ ...chapters[0], comicId: 'hidden' }] },
+    ] })
+    await reading.migrate({ progress: [], sourceHistory: [], chapters: [
+      { comicId: 'book', chapterId: 'c0', isRead: true, updatedAt: 1 },
+    ] })
+    const shelf = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    shelf.deferWorkSummaries('other', { works: ids => library.readWorkSummariesByIds(ids)
+      .map(row => ({ ...row, chapterCatalogDeferred: true })) })
+    let unavailable = false
+    shelf.deferCatalogs({ updateTitles(batch, local) {
+      if (unavailable) throw Error('temporarily unavailable')
+      return library.readUpdateTitles(batch, local)
+    } })
+    const list = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)([
+      { ...records[0], comicId: 'hidden' }, { ...records[0], chapterId: 'removed' }, ...records,
+    ], shelf, sessions, comic => comic.id !== 'hidden', true)
+    const first = list.take(80)
+    assert.equal(first[0].chapterTitle, 'Updated')
+    unavailable = true
+    assert.throws(() => list.take(160), /temporarily unavailable/)
+    assert.deepEqual(list.take(80), first)
+    unavailable = false
+    assert.deepEqual(list.take().map(row => row.chapterId), chapters.slice(1).map(chapter => chapter.id))
+  } finally {
+    env.close()
+  }
+})
+
 test('first Mihon catalog commits the shelf link and reading position together', async () => {
   const env = fixture()
   try {

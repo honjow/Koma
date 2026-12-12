@@ -19,6 +19,7 @@ import { common } from '@kit.AbilityKit'
 import type { LocalDataReader } from './LocalDataRows'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
   LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
+import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { openUserDataDatabase } from './UserDataDatabase'
 import {
   Chapter,
@@ -1246,9 +1247,12 @@ export class LibraryStorePersistenceService {
       progress: (comic: Comic, position: ReadingProgress): ReadingProgress | undefined =>
         database.readShelfProgress(comic, position),
       presentChapters: (positions: ReadingProgress[]): Set<ComicId> => database.presentShelfChapters(positions),
+      updateTitles: (records: LibraryChapterUpdate[], local: Set<ComicId>): Array<string | undefined> =>
+        database.readUpdateTitles(records, local),
     })
     const categorySnapshot = this.categorySnapshot
     this.libraryStore.deferWorkSummaries(category, {
+      works: (ids: ComicId[]): Comic[] => database.readWorkSummariesByIds(ids).map(summarizeShelfComic),
       workIds: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean): Set<ComicId> =>
         database.readShelfWorkIds(ids, visible),
       work: (id: ComicId): Comic | undefined => {

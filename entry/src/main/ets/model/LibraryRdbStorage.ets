@@ -5,8 +5,9 @@ import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
 import type { LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
+import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import type { Comic, ComicSourceKind, ReadingProgress } from './ComicModels'
-import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, needsCurrentPageOrder,
+import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, localImportTitle, needsCurrentPageOrder,
   readingProgressInPageOrder } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
@@ -546,6 +547,19 @@ export class LibraryRdbStorage {
       readWorks(reader, undefined, false, workCategoryQuery(category), reader !== this.store))
   }
 
+  /** @throws 作品或关联表读取失败时不发布部分作品。 */
+  readWorkSummariesByIds(ids: string[]): PersistedComic[] {
+    return readShelfRecords('work', () => {
+      const works: PersistedComic[] = []
+      for (let start = 0; start < ids.length; start += 200) {
+        const batch = ids.slice(start, start + 200)
+        const slots = batch.map((): string => '?').join(', ')
+        works.push(...readWorks(this.store, undefined, false, { where: 'comic_id IN (' + slots + ')', args: batch }))
+      }
+      return works
+    })
+  }
+
   /** @throws 续读候选查询未完成时不把未知作品当作已经移除。 */
   readShelfWorkIds(ids: string[], visible?: (categories: string[] | undefined) => boolean): Set<string> {
     if (ids.length === 0) return new Set<string>()
@@ -708,6 +722,39 @@ export class LibraryRdbStorage {
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
     return readShelfRecords('catalog', () =>
       readWorkCatalogs(this.store, where, args).get(comicId) ?? [])
+  }
+
+  /** The Updates list used a map populated in catalog order. The last
+   * occurrence wins here, unlike the first occurrence used by the reader.
+   * @throws 游标截断时不能把剩余新章当作已删除。 */
+  readUpdateTitles(records: LibraryChapterUpdate[], local: Set<string>): Array<string | undefined> {
+    const titles: Array<string | undefined> = []
+    for (let start = 0; start < records.length; start += 200) {
+      const batch = records.slice(start, start + 200)
+      const args: string[] = []
+      for (const record of batch) args.push(record.comicId, record.chapterId)
+      const values = batch.map((_: LibraryChapterUpdate, i: number): string => '(' + i + ', ?, ?)').join(', ')
+      // Sort just the matching occurrences. A plain ORDER BY list_order LIMIT 1
+      // makes SQLite walk the work's order index backwards for each discovery.
+      const rows = this.store.querySqlSync('WITH wanted(seq, work, chapter) AS (VALUES ' + values + ') ' +
+        'SELECT c.rowid, c.title, c.source_path FROM wanted LEFT JOIN shelf_chapters c ON c.rowid = ' +
+        '(SELECT rowid FROM shelf_chapters WHERE comic_id = wanted.work AND chapter_id = wanted.chapter ' +
+        'ORDER BY +list_order DESC, rowid DESC LIMIT 1) ORDER BY wanted.seq', args)
+      try {
+        while (rows.goToNextRow()) {
+          if (rows.isColumnNull(0)) {
+            titles.push(undefined)
+            continue
+          }
+          const title = textColumn(rows, 1) ?? ''
+          titles.push(local.has(records[titles.length].comicId) ? localImportTitle(title, textColumn(rows, 2) ?? '') : title)
+        }
+        if (titles.length !== start + batch.length) throw new Error('incomplete_update_chapters')
+      } finally {
+        rows.close()
+      }
+    }
+    return titles
   }
 
   /** Sorting by last read only needs to exclude chapters removed by reimport.
