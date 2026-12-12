@@ -1,80 +1,5 @@
 // Ported from NextE; Koma owns processing preferences, model files and cache.
-import nativeSuperResolution from 'libreader_enhancement.so'
-
-interface NativeSuperResolutionModule {
-  prepareModel(
-    paramPath: string,
-    modelPath: string,
-    modelKind: number,
-    backendPreference: number,
-    tileSize: number,
-    prepadding: number,
-    threads: number,
-    inputName: string,
-    outputName: string,
-  ): Promise<NativeSuperResolutionPrepareResult>
-
-  upscaleRgba(
-    pixels: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    paramPath: string,
-    modelPath: string,
-    modelKind: number,
-    backendPreference: number,
-    tileSize: number,
-    prepadding: number,
-    threads: number,
-    inputName: string,
-    outputName: string,
-    requestId: number,
-    effectStrengthPercent: number,
-  ): Promise<NativeSuperResolutionResult>
-
-  prepareMindSporeModel(
-    modelPath: string,
-    modelKind: number,
-  ): Promise<NativeSuperResolutionPrepareResult>
-
-  upscaleMindSporeRgba(
-    pixels: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    modelPath: string,
-    modelKind: number,
-    requestId: number,
-    effectStrengthPercent: number,
-  ): Promise<NativeSuperResolutionResult>
-
-  setRequestActive(requestId: number, active: boolean): void
-
-  setInteractionPaused(paused: boolean): void
-
-  getCapabilities(): NativeSuperResolutionCapabilities
-}
-
-interface NativeSuperResolutionPrepareResult {
-  backend: string
-  modelLoadMs: number
-}
-
-interface NativeSuperResolutionResult {
-  pixels: ArrayBuffer
-  backend: string
-  modelLoadMs: number
-  inferenceMs: number
-  tileCount: number
-}
-
-interface NativeSuperResolutionCapabilities {
-  vulkanAvailable: boolean
-  gpuCount: number
-  vulkanApiVersion: number
-  gpuName: string
-  ncnnVersion: string
-}
+import nativeRuntime, { NativeSuperResolutionPrepareResult, NativeSuperResolutionResult, NativeSuperResolutionCapabilities } from 'libreader_enhancement.so'
 
 export enum ReaderNativeModelKind {
   WAIFU2X = 0,
@@ -123,9 +48,6 @@ export class ReaderNativeSuperResolutionCapabilities {
   gpuName: string = ''
   ncnnVersion: string = ''
 }
-
-const nativeRuntime: NativeSuperResolutionModule =
-  nativeSuperResolution as NativeSuperResolutionModule
 
 /** Typed ArkTS boundary for the asynchronous ncnn NAPI worker. */
 export class ReaderNativeSuperResolution {

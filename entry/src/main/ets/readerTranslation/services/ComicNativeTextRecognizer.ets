@@ -1,32 +1,8 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeVision from 'libreader_enhancement.so'
+import nativeRuntime, { NativeComicTextRecognitionResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 
 const COMIC_NATIVE_MAX_TEXT_CHARS: number = 512
-
-interface NativeComicTextRecognitionResult {
-  text: string
-  score: number
-  backend: string
-  modelLoadMs: number
-  preprocessingMs: number
-  inferenceMs: number
-  decodingMs: number
-}
-
-interface NativeComicTextRecognizerModule {
-  recognizeComicText(
-    pixels: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    paramPath: string,
-    modelPath: string,
-    dictionaryPath: string,
-    rotateCounterClockwise: boolean,
-    threads: number,
-  ): Promise<NativeComicTextRecognitionResult>
-}
 
 export class ComicNativeTextRecognitionResult {
   text: string = ''
@@ -51,9 +27,6 @@ export interface ComicLocalTextRecognizer {
     rotateCounterClockwise: boolean,
   ): Promise<ComicNativeTextRecognitionResult>
 }
-
-const nativeRuntime: NativeComicTextRecognizerModule =
-  nativeVision as NativeComicTextRecognizerModule
 
 /** Typed ArkTS boundary for the optional PP-OCRv5 ncnn line recognizer. */
 export class ComicNativeTextRecognizer {

@@ -11,6 +11,7 @@
     "libkoma_sync_checkpoint.so": "file:./src/main/cpp/types/libkoma_sync_checkpoint",
     "@reader-kit/core": "file:../third_party/reader-kit/reader-core",
     "@reader-kit/ui": "file:../third_party/reader-kit/reader-ui",
+    "libreader_enhancement.so": "file:./src/main/cpp/types/libreader_enhancement",
     "reader-enhancement": "file:./libs/reader-enhancement-c161518.har",
     "@ohos/axios": "2.2.12",
     "@hw-agconnect/remote-config": "1.0.1"

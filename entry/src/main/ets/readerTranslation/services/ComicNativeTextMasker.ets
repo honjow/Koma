@@ -1,5 +1,5 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeVision from 'libreader_enhancement.so'
+import nativeRuntime, { NativeComicTextMaskResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
 
@@ -7,34 +7,6 @@ const COMIC_TEXT_MASK_TILE_EDGE: number = 2048
 const COMIC_TEXT_MASK_TILE_OVERLAP: number = 256
 const COMIC_TEXT_MASK_MAX_TILES: number = 64
 const COMIC_TEXT_MASK_MAX_PIXELS: number = 16 * 1024 * 1024
-
-interface NativeComicTextMaskResult {
-  mask: ArrayBuffer
-  secondaryMask?: ArrayBuffer
-  backend: string
-  modelLoadMs: number
-  preprocessingMs: number
-  inferenceMs: number
-  postprocessingMs: number
-  resultMarshallingMs: number
-  maskedPixels: number
-  secondaryMaskedPixels: number
-}
-
-interface NativeComicTextMaskModule {
-  inferComicTextMask(
-    pixels: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    paramPath: string,
-    modelPath: string,
-    threshold: number,
-    threads: number,
-    inputBgra: boolean,
-    secondaryThreshold: number,
-  ): Promise<NativeComicTextMaskResult>
-}
 
 class ComicTextMaskTile {
   x: number = 0
@@ -65,8 +37,6 @@ export interface ComicLocalTextMasker {
   revision(): number
   mask(pixelMap: image.PixelMap): Promise<ComicNativeTextMaskResult>
 }
-
-const nativeRuntime: NativeComicTextMaskModule = nativeVision as NativeComicTextMaskModule
 
 /** Typed ArkTS boundary for CTD's pixel-level text segmentation output. */
 export class ComicNativeTextMasker {

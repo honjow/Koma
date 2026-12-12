@@ -1,30 +1,5 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeVision from 'libreader_enhancement.so'
-
-interface NativeComicInpaintingResult {
-  pixels: ArrayBuffer
-  backend: string
-  modelLoadMs: number
-  preprocessingMs: number
-  inferenceMs: number
-  postprocessingMs: number
-  inferenceWidth: number
-  inferenceHeight: number
-}
-
-interface NativeComicInpainterModule {
-  inpaintComicRegion(
-    pixels: ArrayBuffer,
-    mask: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    paramPath: string,
-    modelPath: string,
-    threads: number,
-    inputBgra: boolean,
-  ): Promise<NativeComicInpaintingResult>
-}
+import nativeRuntime, { NativeComicInpaintingResult } from 'libreader_enhancement.so'
 
 export class ComicNativeInpaintingResult {
   pixels: ArrayBuffer = new ArrayBuffer(0)
@@ -49,8 +24,6 @@ export interface ComicLocalSourceInpainter {
     stride: number,
   ): Promise<ComicNativeInpaintingResult>
 }
-
-const nativeRuntime: NativeComicInpainterModule = nativeVision as NativeComicInpainterModule
 
 /** Typed ArkTS boundary for bounded local AOT manga background repair. */
 export class ComicNativeSourceInpainter {

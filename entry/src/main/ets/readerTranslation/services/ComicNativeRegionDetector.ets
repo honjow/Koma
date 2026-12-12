@@ -1,36 +1,9 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
-import nativeVision from 'libreader_enhancement.so'
+import nativeRuntime, { NativeComicRegionDetection, NativeComicRegionDetectionResult } from 'libreader_enhancement.so'
 import { image } from '@kit.ImageKit'
 
 const COMIC_NATIVE_MAX_REGIONS: number = 512
 const COMIC_NATIVE_POINT_VALUES: number = 8
-
-interface NativeComicRegionDetection {
-  points: number[]
-  score: number
-  classId: number
-  label: string
-}
-
-interface NativeComicRegionDetectionResult {
-  regions: NativeComicRegionDetection[]
-  backend: string
-  modelLoadMs: number
-  inferenceMs: number
-}
-
-interface NativeComicRegionDetectorModule {
-  detectComicRegions(
-    pixels: ArrayBuffer,
-    width: number,
-    height: number,
-    stride: number,
-    paramPath: string,
-    modelPath: string,
-    confidenceThreshold: number,
-    threads: number,
-  ): Promise<NativeComicRegionDetectionResult>
-}
 
 export class ComicNativeRegionPoint {
   x: number = 0
@@ -64,9 +37,6 @@ export interface ComicLocalRegionDetector {
   revision(): number
   detect(pixelMap: image.PixelMap): Promise<ComicNativeRegionDetectionResult>
 }
-
-const nativeRuntime: NativeComicRegionDetectorModule =
-  nativeVision as NativeComicRegionDetectorModule
 
 /** Typed ArkTS boundary for the optional ncnn manga balloon/region detector. */
 export class ComicNativeRegionDetector {
