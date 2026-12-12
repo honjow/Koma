@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
-function fixture() {
+function fixture(applySync = action => action()) {
   const modules = new Map(), states = new Map(), timers = new Map()
   const operations = { PUSH: 1, POP: 2 }
   let timerId = 0, sourceCurrent = true, navigations = 0, resolveCapture
@@ -19,7 +19,7 @@ function fixture() {
     new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'NavigationOperation',
       'setTimeout', 'clearTimeout', js)(name => {
       if (name === '@kit.ArkUI') return {
-        FrameCallback: class {}, UIUtils: { applySync: action => action() },
+        FrameCallback: class {}, UIUtils: { applySync },
         // Capture recovery does not run native animation; provide the SDK's
         // curve factory without changing this fixture's linear timing model.
         curves: { cubicBezierCurve: () => ({ interpolate: x => x }) },
@@ -55,7 +55,7 @@ function fixture() {
     getComponentSnapshot: () => ({ get: () => capture }),
   }
   return {
-    state, get navigations() { return navigations },
+    Coordinator, Phase, MangaDetailReturnLayout, state, get navigations() { return navigations },
     stageReplacement: () => {
       state.eligible = true
       state.phase = Phase.OPEN
@@ -111,4 +111,29 @@ test('a replacement detail uses ordinary push and owns only its own custom retur
   assert.equal(f.transition(shelf, replacement, 'PUSH'), undefined)
   assert.equal(f.transition(original, shelf, 'POP'), undefined)
   assert.equal(typeof f.transition(replacement, shelf, 'POP')?.transition, 'function')
+})
+
+test('route ownership is released once even when synchronous refresh fails before or after the mutation', () => {
+  for (const before of [true, false]) {
+    const { Coordinator, Phase, MangaDetailReturnLayout, state } = fixture(action => {
+      if (!before) action()
+      throw Error('refresh failed')
+    })
+    const events = []
+    state.owns = () => true
+    state.phase = Phase.OPEN
+    state.refreshSourceLayout = () => MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
+    state.finishRouteContext = () => events.push('release')
+    Coordinator.preparePop({}, 123, system => events.push(system ? 'system' : 'custom'))
+    assert.deepEqual(events, ['release', 'system'])
+
+    const frames = []
+    state.beginPostPopHandoff = () => { events.push('begin'); return true }
+    state.postPopHandoffActive = () => true
+    Coordinator.finishPostPopHandoff({ postFrameCallback: f => frames.push(f) }, () => events.push('done'))
+    frames.shift().onIdle()
+    assert.deepEqual(events, ['release', 'system', 'begin'])
+    frames.shift().onIdle()
+    assert.deepEqual(events, ['release', 'system', 'begin', 'done'])
+  }
 })

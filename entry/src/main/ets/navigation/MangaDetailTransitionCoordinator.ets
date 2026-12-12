@@ -148,10 +148,28 @@ export class MangaDetailTransitionCoordinator {
   private static openingPreparation: number = 0
   private static popPreparationToken: number = 0
 
+  // 同步刷新被拒绝时仍需交还路由。回调执行中失败要保留原异常，
+  // 刷新阶段失败则状态已提交，不能再次释放路由或启动第二次交接。
+  private static applyRouteState(change: () => void): void {
+    let entered = false
+    let completed = false
+    try {
+      UIUtils.applySync((): void => {
+        entered = true
+        change()
+        completed = true
+      })
+    } catch (error) {
+      if (entered && !completed) throw error as Error
+      console.warn('[Detail] ' + (entered ? 'route_flush_failed' : 'route_sync_rejected'))
+      if (!entered) change()
+    }
+  }
+
   private static dismissKeyboardForRoute(uiContext: UIContext, routeToken: number): void {
     const transition = connectMangaDetailTransition()
     if (!transition.owns(routeToken) || !transition.keyboardDismissalDeferred) return
-    UIUtils.applySync((): void => { transition.keyboardDismissalDeferred = false })
+    MangaDetailTransitionCoordinator.applyRouteState((): void => { transition.keyboardDismissalDeferred = false })
     uiContext.getFocusController().clearFocus()
   }
 
@@ -570,7 +588,7 @@ export class MangaDetailTransitionCoordinator {
     const transition = connectMangaDetailTransition()
     const token: number = transition.routeToken
     let started: boolean = false
-    UIUtils.applySync((): void => { started = transition.beginPostPopHandoff() })
+    MangaDetailTransitionCoordinator.applyRouteState((): void => { started = transition.beginPostPopHandoff() })
     if (!started) {
       return false
     }
@@ -885,7 +903,7 @@ export class MangaDetailTransitionCoordinator {
     if (sourceLayout === MangaDetailReturnLayout.SOURCE_NOT_VISIBLE) {
       // #359: release ownership before POP, while Navigation can still choose its system animation.
       // Finishing a custom proxy after POP starts would cut straight to the shelf.
-      UIUtils.applySync((): void => { transition.finishRouteContext() })
+      MangaDetailTransitionCoordinator.applyRouteState((): void => { transition.finishRouteContext() })
       DiagnosticLogger.info('gallery-detail-transition', 'pop_source_not_visible', 'system_animation')
       pop(true)
       return true
