@@ -89,21 +89,27 @@ test('native recovery image restores business rows without a library JSON snapsh
 })
 
 test('cold reading reads scoped positions and saves before loading history without dropping old records', async () => {
+  const diagnostics = []
   const env = fixture(new Map(), new Map([
     ['../sourceRuntime/SourceRuntimeAppRegistry', {}],
     ['../i18n/AppStrings', { AppStrings: {} }],
     ['./SourceRequiredImageDecode', {}],
     ['./ChapterListPreferencesStore', {}],
-    ['../diagnostics/DiagnosticLogger', { DiagnosticLogger: { warn() {} } }],
+    ['../diagnostics/DiagnosticLogger', { DiagnosticLogger: { warn(...args) { diagnostics.push(args) } } }],
   ]))
   try {
     const { openUserDataDatabase } = env.load('UserDataDatabase')
     const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
     const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
     const store = await openUserDataDatabase({ filesDir: '/cold-reading' })
+    let rejectNextQuery = true
     const queries = []
     const reader = new ReaderRdbStorage({
       ...store, querySqlSync: (sql, args) => {
+        if (rejectNextQuery) {
+          rejectNextQuery = false
+          throw Error('private title')
+        }
         queries.push(sql)
         return store.querySqlSync(sql, args)
       },
@@ -130,6 +136,9 @@ test('cold reading reads scoped positions and saves before loading history witho
       saveSnapshot: (snapshot, turns) => reader.save(snapshot, turns),
     })
     assert.deepEqual(queries, [])
+    assert.throws(() => session.chapterDisplayFlags('display'), /private title/)
+    assert.equal(diagnostics.length, 1)
+    assert.doesNotMatch(JSON.stringify(diagnostics), /private title/)
     assert.deepEqual(session.chapterDisplayFlags('display')('c1'), { isRead: true, bookmarked: true })
     const afterFlags = queries.length
     assert.equal(session.chapterDisplayFlags('display')('c1').bookmarked, true)

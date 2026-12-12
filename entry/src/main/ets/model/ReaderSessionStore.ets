@@ -671,7 +671,7 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
     snapshot.syncActions = document.syncActions
     if (document.schemaVersion !== READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION) {
       const legacyPayload = document.schemaVersion <= 2
-        ? new AppFilesChapterReadStatePersistenceAdapter(this.filesDir).load() : undefined
+        ? readReaderRecords('legacy_overrides', () => new AppFilesChapterReadStatePersistenceAdapter(this.filesDir).load()) : undefined
       if (legacyPayload !== undefined && legacyPayload.length > 0) {
         const legacy = JSON.parse(legacyPayload) as LegacyChapterReadDocument
         if (legacy.schemaVersion === 1 && Array.isArray(legacy.overrides)) {
@@ -1295,6 +1295,18 @@ export class InMemoryReaderSessionStore extends ReaderSessionStore {
   }
 }
 
+// Deferred reads happen after startup, often outside the migration and flush handlers.
+// Record only the operation, never the title, remote path, SQL or record. Keep the
+// original error so the caller can abort and a later read can retry without a cached miss.
+function readReaderRecords<T>(operation: string, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    DiagnosticLogger.warn('reader_session_store', 'read_failed', '[ReaderProgress] step=' + operation)
+    throw error as Error
+  }
+}
+
 export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly adapter: ReaderSessionPersistenceAdapter
   private readonly progressByComicId: Map<ComicId, ReadingProgress> = new Map<ComicId, ReadingProgress>()
@@ -1419,7 +1431,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredChapterDatabase
     if (cached !== undefined || database === undefined || this.loadedChapterWorks.has(comicId) ||
       this.missingChapters.has(key)) return cached
-    const rows = database.readChapters(comicId, chapterId)
+    const rows = readReaderRecords('chapter', () => database.readChapters(comicId, chapterId))
     const row = rows[rows.length - 1]
     if (row === undefined) this.missingChapters.add(key)
     else this.chapterStates.set(key, row)
@@ -1429,7 +1441,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   prepareWorkChapterStates(comicId: ComicId): void {
     const database = this.deferredChapterDatabase
     if (database === undefined || this.loadedChapterWorks.has(comicId)) return
-    this.loadChapterRows(database.readChapters(comicId))
+    this.loadChapterRows(readReaderRecords('work_chapters', () => database.readChapters(comicId)))
     this.loadedChapterWorks.add(comicId)
   }
 
@@ -1438,7 +1450,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredChapterDatabase
     if (database === undefined || this.loadedChapterWorks.has(comicId)) return live
     if (this.recentChapterDisplayFlags?.comicId !== comicId) {
-      this.recentChapterDisplayFlags = { comicId, flags: database.readChapterDisplayFlags(comicId) }
+      this.recentChapterDisplayFlags = { comicId, flags: readReaderRecords('chapter_flags', () => database.readChapterDisplayFlags(comicId)) }
     }
     const persisted = this.recentChapterDisplayFlags.flags
     return (chapterId: ChapterId): ChapterReadingFlags | undefined => live(chapterId) ?? persisted.get(chapterId)
@@ -1449,7 +1461,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (database !== undefined) {
       if (comicId !== undefined) this.prepareWorkChapterStates(comicId)
       else {
-        this.loadChapterRows(database.readChapters())
+        this.loadChapterRows(readReaderRecords('all_chapters', () => database.readChapters()))
         this.deferredChapterDatabase = undefined
       }
     }
@@ -1708,7 +1720,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (database === undefined || this.positionsComplete) return
     const missing = comicIds.filter((id: ComicId): boolean => !this.queriedPositions.has(id) && !this.progressByComicId.has(id))
     if (missing.length === 0) return
-    for (const row of database.readPositions(missing)) this.progressByComicId.set(row.comicId, row)
+    for (const row of readReaderRecords('positions', () => database.readPositions(missing))) this.progressByComicId.set(row.comicId, row)
     for (const id of missing) this.queriedPositions.add(id)
   }
 
@@ -1716,7 +1728,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.positionsComplete) return
     const ordered = new Map<ComicId, ReadingProgress>()
-    for (const row of snapshot ?? database.readPositions()) {
+    for (const row of snapshot ?? readReaderRecords('all_positions', () => database.readPositions())) {
       const cached = this.progressByComicId.get(row.comicId)
       if (cached !== undefined) ordered.set(row.comicId, cached)
       else if (!this.queriedPositions.has(row.comicId)) ordered.set(row.comicId, row)
@@ -1731,7 +1743,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private prepareSourceHistory(snapshot?: SourceReadHistoryEntry[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.sourceHistoryComplete) return
-    for (const entry of snapshot ?? database.readSourceHistory()) {
+    for (const entry of snapshot ?? readReaderRecords('source_history', () => database.readSourceHistory())) {
       if (this.queriedSourceHistory.has(entry.comicId)) continue
       const copied = copySourceReadHistoryEntry(entry)
       if (copied !== undefined) this.sourceHistoryByComicId.set(copied.comicId, copied)
@@ -1743,7 +1755,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   protected prepareRemoteHistory(snapshot?: RemoteReadHistoryEntry[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.remoteHistoryComplete) return
-    for (const entry of snapshot ?? database.readRemoteHistory()) {
+    for (const entry of snapshot ?? readReaderRecords('remote_history', () => database.readRemoteHistory())) {
       const copied = copyRemoteReadHistoryEntry(entry)
       if (copied !== undefined) this.remoteHistoryByComicId.set(copied.comicId, copied)
     }
@@ -1753,27 +1765,27 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   getRemoteHistory(comicId: ComicId): RemoteReadHistoryEntry | undefined {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.remoteHistoryComplete) return super.getRemoteHistory(comicId)
-    const entry = this.remoteHistoryByComicId.get(comicId) ?? database.readRemoteHistory(comicId)[0]
+    const entry = this.remoteHistoryByComicId.get(comicId) ?? readReaderRecords('remote_entry', () => database.readRemoteHistory(comicId))[0]
     return entry === undefined ? undefined : copyRemoteReadHistoryEntry(entry)
   }
 
   protected prepareReadingSessions(): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.readingSessionsComplete) return
-    this.replaceReadingSessions(database.readReadingSessions().concat(this.pendingReadingSessions))
+    this.replaceReadingSessions(readReaderRecords('sessions', () => database.readReadingSessions()).concat(this.pendingReadingSessions))
     this.readingSessionsComplete = true
   }
 
   protected hasReadingSessions(comicId: ComicId): boolean {
     const database = this.deferredReadingDatabase
     return super.hasReadingSessions(comicId) || (database !== undefined && !this.readingSessionsComplete &&
-      database.readReadingSessions(comicId).length > 0)
+      readReaderRecords('work_sessions', () => database.readReadingSessions(comicId)).length > 0)
   }
 
   private prepareSyncOutbox(): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.syncOutboxComplete) return
-    const outbox = database.readOutbox()
+    const outbox = readReaderRecords('sync_outbox', () => database.readOutbox())
     this.syncPositions = outbox.syncPositions ?? []
     this.syncActions = outbox.syncActions ?? []
     this.syncOutboxComplete = true
@@ -1797,7 +1809,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit)
     const pageSize = 32
     for (let offset = 0; ; offset += pageSize) {
-      const batch = database.readRecentPositions(pageSize, offset)
+      const batch = readReaderRecords('recent_positions', () => database.readRecentPositions(pageSize, offset))
       for (const row of batch) {
         if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) return latest
         if (this.queriedPositions.has(row.comicId) || this.progressByComicId.has(row.comicId)) continue
@@ -2177,7 +2189,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredReadingDatabase
     if (database !== undefined && !this.sourceHistoryComplete && !this.queriedSourceHistory.has(comicId) &&
       !this.sourceHistoryByComicId.has(comicId)) {
-      for (const row of database.readSourceHistory(comicId)) {
+      for (const row of readReaderRecords('source_entry', () => database.readSourceHistory(comicId))) {
         const copied = copySourceReadHistoryEntry(row)
         if (copied !== undefined) this.sourceHistoryByComicId.set(comicId, copied)
       }
