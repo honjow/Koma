@@ -2,10 +2,11 @@ import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
-import type { ReadingLibraryStatistics, ReadingSessionRecord } from './ReadingStatistics'
+import { ReadingLibraryStatistics, ReadingSessionAccumulator, ReadingSessionIndex } from './ReadingStatistics'
 
 export interface ReadingStatisticsSnapshot {
-  records: ReadingSessionRecord[]
+  sessions: ReadingSessionIndex
+  sessionCount: number
   libraryStatistics: ReadingLibraryStatistics
 }
 
@@ -23,18 +24,14 @@ async function queryReadingStatisticsSnapshot(
       return undefined
     }
 
-    const records: ReadingSessionRecord[] = []
+    const sessions = new ReadingSessionAccumulator()
+    let sessionCount = 0
     const sessionRows = store.querySqlSync(
-      'SELECT comic_id, chapter_id, started_at, ended_at, pages_read FROM reader_sessions ORDER BY session_order')
+      'SELECT comic_id, started_at, ended_at, pages_read FROM reader_sessions')
     try {
       while (sessionRows.goToNextRow()) {
-        records.push({
-          comicId: sessionRows.getString(0),
-          chapterId: sessionRows.getString(1),
-          startedAt: sessionRows.getLong(2),
-          endedAt: sessionRows.getLong(3),
-          pagesRead: sessionRows.getLong(4),
-        })
+        sessions.add(sessionRows.getString(0), sessionRows.getLong(1), sessionRows.getLong(2), sessionRows.getLong(3))
+        sessionCount++
       }
     } finally {
       sessionRows.close()
@@ -99,7 +96,7 @@ async function queryReadingStatisticsSnapshot(
     }
 
     return {
-      records,
+      sessions: sessions.finish(), sessionCount,
       libraryStatistics: {
         books,
         startedBooks,
@@ -127,7 +124,7 @@ export async function loadReadingStatisticsFromRdb(
       ` chapters=${snapshot?.libraryStatistics.chapters ?? -1}` +
       ` readChapters=${snapshot?.libraryStatistics.readChapters ?? -1}` +
       ` downloaded=${snapshot?.libraryStatistics.downloadedChapters ?? -1}` +
-      ` sessions=${snapshot?.records.length ?? -1}`)
+      ` sessions=${snapshot?.sessionCount ?? -1}`)
     return snapshot
   } catch (error) {
     DiagnosticLogger.exception('reading_statistics', 'rdb_snapshot_failed', error as Error)

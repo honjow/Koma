@@ -11,7 +11,8 @@ import { OfflineDownloadQueueStore, OfflineDownloadQueueEntry } from '../model/O
 import { komaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { OfflineDownloadStatus } from '../model/OfflineDownloadStore'
 import { ReadingStatistics, ReadingLibraryStatistics, ReadingStatisticsPeriod, ReadingSessionRecord,
-  ReadingDayStatistics, summarizeReadingSessions, summarizeReadingLibrary, readingCalendarDays } from '../model/ReadingStatistics'
+  ReadingSessionIndex, indexReadingSessions, readingPeriodStatistics,
+  ReadingDayStatistics, summarizeReadingLibrary, readingCalendarDays } from '../model/ReadingStatistics'
 import { loadReadingStatisticsFromRdb, ReadingStatisticsSnapshot } from '../model/ReadingStatisticsRdb'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
@@ -38,12 +39,12 @@ export struct ReadingStatisticsPage {
   @Local private period: ReadingStatisticsPeriod = 'all'
   @Local private selectedDate: number = Date.now()
   @Local private menuKey: string = ''
-  @Local private statistics: ReadingStatistics = summarizeReadingSessions([], 'all', Date.now())
+  private sessions: ReadingSessionIndex = indexReadingSessions([])
+  @Local private statistics: ReadingStatistics = readingPeriodStatistics(this.sessions, 'all', Date.now())
   @Local private libraryStatistics: ReadingLibraryStatistics = { books: 0, startedBooks: 0,
     completedBooks: 0, chapters: 0, readChapters: 0, downloadedChapters: 0 }
   @Local private calendar: ReadingDayStatistics[] = []
   @Local private shownSections: number = StatisticsSection.Period
-  private records: ReadingSessionRecord[] = []
   private calendarScroller: Scroller = new Scroller()
   private pageActive: boolean = false
   private sectionFrame?: UiLayoutFrame
@@ -92,12 +93,12 @@ export struct ReadingStatisticsPage {
       await loadReadingStatisticsFromRdb(context, queueId) : undefined
     if (!this.pageActive) return
     if (rdbSnapshot !== undefined) {
-      this.records = rdbSnapshot.records
+      this.sessions = rdbSnapshot.sessions
       this.libraryStatistics = rdbSnapshot.libraryStatistics
       this.refreshPeriod()
       return
     }
-    this.records = this.sessionStore?.listReadingSessions() ?? []
+    const records = this.sessionStore?.listReadingSessions() ?? []
     const downloaded = new Set<string>()
     try {
       queueStore.load().forEach((entry: OfflineDownloadQueueEntry): void => {
@@ -111,12 +112,13 @@ export struct ReadingStatisticsPage {
       (comicId: string): string[] => this.libraryStore?.listComicChapterIds(comicId) ?? [])
     DiagnosticLogger.info('reading_statistics', 'fallback_applied',
       `hasLibrary=${this.libraryStore !== undefined} hasSession=${this.sessionStore !== undefined}` +
-      ` books=${this.libraryStatistics.books} sessions=${this.records.length}`)
-    this.refreshPeriod()
+      ` books=${this.libraryStatistics.books} sessions=${records.length}`)
+    this.refreshPeriod(records)
   }
 
-  private refreshPeriod(): void {
-    this.statistics = summarizeReadingSessions(this.records, this.period, this.selectedDate)
+  private refreshPeriod(fallback?: ReadingSessionRecord[]): void {
+    if (fallback !== undefined) this.sessions = indexReadingSessions(fallback)
+    this.statistics = readingPeriodStatistics(this.sessions, this.period, this.selectedDate)
     this.calendar = readingCalendarDays(this.statistics, this.period, this.selectedDate)
   }
 
@@ -127,11 +129,14 @@ export struct ReadingStatisticsPage {
   }
   private dateOptions(): number[] {
     const options = new Set<number>()
-    const dates = this.records.map((record: ReadingSessionRecord): number => record.endedAt).concat([Date.now()])
-    dates.forEach((timestamp: number): void => {
-      const date = new Date(timestamp)
-      options.add(new Date(date.getFullYear(), this.period === 'month' ? date.getMonth() : 0, 1).getTime())
-    })
+    const today = new Date()
+    const month = this.period === 'month'
+    options.add(new Date(today.getFullYear(), month ? today.getMonth() : 0, 1).getTime())
+    for (const key of Object.keys(this.sessions.books)) {
+      if (key === 'all' || key.includes('-') !== month) continue
+      const parts = key.split('-')
+      options.add(new Date(Number(parts[0]), month ? Number(parts[1]) - 1 : 0, 1).getTime())
+    }
     return Array.from(options).sort((a: number, b: number): number => b - a)
   }
   private duration(value: number): string {

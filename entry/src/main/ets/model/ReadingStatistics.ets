@@ -42,37 +42,82 @@ function dayOrdinal(key: string): number {
   return Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000
 }
 
+// Only daily totals and distinct book counts leave the database worker.
+// A book can occur in several months of a year, so counts cannot be summed.
+export interface ReadingSessionIndex {
+  days: ReadingDayStatistics[]
+  books: Record<string, number>
+  lastDay: number
+  lastRun: number
+  longestStreak: number
+}
+
+export class ReadingSessionAccumulator {
+  private readonly days = new Map<string, ReadingDayStatistics>()
+  private readonly books = new Map<string, Set<string>>()
+
+  add(comicId: string, startedAt: number, endedAt: number, pagesRead: number): void {
+    const key = readingDayKey(endedAt)
+    const day = this.days.get(key) ?? { day: key, durationMs: 0, pagesRead: 0 }
+    day.durationMs += Math.max(0, endedAt - startedAt)
+    day.pagesRead += pagesRead
+    this.days.set(key, day)
+    this.countBook('all', comicId)
+    this.countBook(key.slice(0, -3), comicId)
+    this.countBook(key.slice(0, -6), comicId)
+  }
+
+  private countBook(period: string, comicId: string): void {
+    let ids = this.books.get(period)
+    if (ids === undefined) {
+      ids = new Set<string>()
+      this.books.set(period, ids)
+    }
+    ids.add(comicId)
+  }
+
+  finish(): ReadingSessionIndex {
+    const books: Record<string, number> = {}
+    this.books.forEach((ids: Set<string>, key: string): void => { books[key] = ids.size })
+    const days = Array.from(this.days.values()).sort((a: ReadingDayStatistics, b: ReadingDayStatistics): number =>
+      a.day.localeCompare(b.day))
+    // Streaks always span the full history, including the days outside the selected period.
+    let longest = 0, run = 0, previous = -1
+    for (const day of days) {
+      const ordinal = dayOrdinal(day.day)
+      run = ordinal === previous + 1 ? run + 1 : 1
+      longest = Math.max(longest, run)
+      previous = ordinal
+    }
+    return { days, books, lastDay: previous, lastRun: run, longestStreak: longest }
+  }
+}
+
+export function readingPeriodStatistics(index: ReadingSessionIndex, period: ReadingStatisticsPeriod,
+  selected: number, now: number = Date.now()): ReadingStatistics {
+  const key = period === 'all' ? 'all' : readingDayKey(selected).slice(0, period === 'month' ? -3 : -6)
+  const days = period === 'all' ? index.days : index.days.filter((day: ReadingDayStatistics): boolean =>
+    day.day.startsWith(key + '-'))
+  let durationMs = 0, pagesRead = 0
+  for (const day of days) {
+    durationMs += day.durationMs
+    pagesRead += day.pagesRead
+  }
+  const today = dayOrdinal(readingDayKey(now))
+  const current = index.lastDay === today || index.lastDay === today - 1 ? index.lastRun : 0
+  return { durationMs, pagesRead, booksRead: index.books[key] ?? 0, currentStreak: current,
+    longestStreak: index.longestStreak, days }
+}
+
+export function indexReadingSessions(records: ReadingSessionRecord[]): ReadingSessionIndex {
+  const accumulator = new ReadingSessionAccumulator()
+  for (const row of records) accumulator.add(row.comicId, row.startedAt, row.endedAt, row.pagesRead)
+  return accumulator.finish()
+}
+
 export function summarizeReadingSessions(records: ReadingSessionRecord[], period: ReadingStatisticsPeriod,
   selected: number, now: number = Date.now()): ReadingStatistics {
-  const target = new Date(selected)
-  const books = new Set<string>(), dates = new Map<string, ReadingDayStatistics>()
-  const allDays = new Set<string>()
-  let durationMs = 0, pagesRead = 0
-  for (const record of records) {
-    const key = readingDayKey(record.endedAt)
-    allDays.add(key)
-    const date = new Date(record.endedAt)
-    if (period !== 'all' && (date.getFullYear() !== target.getFullYear() ||
-      period === 'month' && date.getMonth() !== target.getMonth())) continue
-    const duration = Math.max(0, record.endedAt - record.startedAt)
-    durationMs += duration
-    pagesRead += record.pagesRead
-    books.add(record.comicId)
-    const day = dates.get(key) ?? { day: key, durationMs: 0, pagesRead: 0 }
-    day.durationMs += duration; day.pagesRead += record.pagesRead
-    dates.set(key, day)
-  }
-  const sorted = Array.from(allDays).map(dayOrdinal).sort((a: number, b: number): number => a - b)
-  let longest = 0, run = 0, previous = -1
-  sorted.forEach((day: number): void => {
-    run = day === previous + 1 ? run + 1 : 1
-    longest = Math.max(longest, run); previous = day
-  })
-  const today = dayOrdinal(readingDayKey(now))
-  const current = previous === today || previous === today - 1 ? run : 0
-  return { durationMs, pagesRead, booksRead: books.size, currentStreak: current,
-    longestStreak: longest, days: Array.from(dates.values()).sort((a: ReadingDayStatistics, b: ReadingDayStatistics): number =>
-      a.day.localeCompare(b.day)) }
+  return readingPeriodStatistics(indexReadingSessions(records), period, selected, now)
 }
 
 export function summarizeReadingLibrary(comics: Comic[], store: ReaderSessionStore,
