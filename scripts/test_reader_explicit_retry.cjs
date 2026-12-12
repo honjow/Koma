@@ -25,7 +25,7 @@ function methods(file, owner, names, globals = {}, declarations = []) {
   }).outputText, { exports, Map, console, ...globals })
   return exports.Subject
 }
-const Cache = methods('model/RemoteImageCacheStore.ets', 'RemoteImageCacheStore', ['getOrFetch'], {
+const Cache = methods('model/RemoteImageCacheStore.ets', 'RemoteImageCacheStore', ['getOrFetch', 'requestFile'], {
   cacheKeyFor: (url, _headers, seed) => seed || url,
 }, ['RemoteImageFileRequest'])
 
@@ -90,7 +90,8 @@ test('the source reader opens a complete local chapter before asking the provide
   })
   const request = { comicId: 'source:work', chapterId: '10', chapterIds: ['9', '10', '11'] }
   let providerCalls = 0
-  const subject = new (methods('pages/Index.ets', 'Index', ['prepareSourceReaderSession'], {
+  const subject = new (methods('pages/Index.ets', 'Index', ['prepareSourceReaderSession', 'hasContinuationPage',
+    'privateContinuationSession', 'openPageIndexForSession'], {
     OfflineDownloadedChapterStatus: statuses,
     createKomaReaderLabOfflineConfig: configExports.createKomaReaderLabOfflineConfig,
     cloneSourceReaderSessionRequest: structuredClone,
@@ -103,6 +104,7 @@ test('the source reader opens a complete local chapter before asking the provide
   }))()
   Object.assign(subject, {
     readerOpen: true, readerClosing: false, readerOpenEpoch: 1, readerOpenIntent: 'resume',
+    libraryPrivacy: { privateContinuation: () => false },
     activeSourceReaderRequest: request, readerPageRequestCurrent: epoch => epoch === 1,
     createSourceReaderSessionConfig: (source, pages) => ({
       comicId: source.comicId, chapterId: source.chapterId, chapterIds: source.chapterIds,
@@ -162,7 +164,7 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     open: async (...args) => open(...args), write: async (...args) => write(...args), close: async file => close(file),
     rename: async (...args) => {
       if (denyRename) throw new Error('storage unavailable')
-      if (args[0].endsWith('.access.tmp')) renames++
+      if (args[1] === manifest) renames++
       return fs.promises.rename(...args)
     },
   }
@@ -171,7 +173,8 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     setCloneList() {}
   }
   const exports = {}
-  const imports = { '@kit.CoreFileKit': { fileIo: io }, '@kit.ArkTS': { buffer: Buffer, collections: { Map },
+  const imports = { '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+    '@kit.CoreFileKit': { fileIo: io }, '@kit.ArkTS': { buffer: Buffer, collections: { Map },
     taskpool: { Task, execute: async (work, ...args) => typeof work === 'function' ? work(...args) : work.run() } } }
   const imageFileContent = {}
   const imageSource = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ImageFileContent.ets'), 'utf8')
@@ -201,6 +204,10 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     const first = await cache.put(a, undefined, bytes)
     now++; const oldest = await cache.put(b, undefined, bytes)
     now++; await cache.put(c, undefined, bytes)
+    // c8c64613a coalesces publications and hits into the same checkpoint.
+    // Establish the on-disk pre-hit state before exercising live eviction.
+    await flush()
+    assert.equal(renames, 1)
     now++; assert.equal(await cache.get(a), first)
     now++; assert.equal(await cache.get(a), first)
     assert.equal(disk().find(e => e.url === a).lastAccessAt, 1000)
@@ -210,6 +217,8 @@ test('reader cache hits update live eviction and coalesce restart metadata witho
     assert(!fs.existsSync(oldest))
     assert.equal(disk().find(e => e.url === a).lastAccessAt, now)
     assert.equal(writes.size, 0)
+    assert.equal(renames, 2)
+    renames = 0
 
     now++; denyRename = true
     assert.equal(await cache.get(a), first)
@@ -404,14 +413,18 @@ test('a measured download skips its own file probe while joined readers and cach
 
 const Index = methods('pages/Index.ets', 'Index', ['prepareReaderLabCatalog'], {
   ComicSourceKind: { LOCAL_FOLDER: 'folder' }, KomaReaderFailure: { sourceError: () => Error('source failure') },
+  OfflineDownloadedChapterStatus: { DOWNLOADED: 'downloaded', PARTIAL: 'partial' },
+  createReaderSessionConfigFromComic: (_book, chapterId) => ({ chapterId, totalPages: 24 }),
+  createKomaReaderLabOfflineConfig: config => config,
 })
-const cancel = { check() {} }
+const cancel = { check() {}, isCancelled: () => false }
 const target = { scope: 'koma-local', work: 'book', unit: 'chapter' }
 function shelfFixture(ok = true) {
   const index = new Index(), calls = [], book = { id: 'book', sourceKind: 'source' }
-  Object.assign(index, { readerComicForOpen: () => book, hasAvailableOfflineReaderPages: () => false,
+  Object.assign(index, { readerComicForOpen: () => book, readerSessionConfig: { comicId: target.work, chapterId: target.unit },
+    readOfflineReaderChapter: async () => undefined, readerPageRequestCurrent: () => true,
     ensureReaderSourceChapterPages: async (_book, _chapter, _failure, force) => { calls.push(force); return ok },
-    createReaderSessionConfigForOpen: () => ({ totalPages: 24 }), chapterNeedsReaderSourcePages: () => false })
+    chapterNeedsReaderSourcePages: () => false })
   return { index, calls }
 }
 test('ordinary shelf opening keeps cache-first and explicit retry reaches the hydrator with force', async () => {
@@ -426,24 +439,33 @@ test('explicit source-plan failure cannot be reported as success from previously
 })
 test('available offline chapters bypass provider refresh even on explicit retry', async () => {
   const { index, calls } = shelfFixture()
-  index.hasAvailableOfflineReaderPages = () => true
+  index.readOfflineReaderChapter = async () => ({ status: 'downloaded' })
   assert.equal((await index.prepareReaderLabCatalog(target, cancel, true)).totalPages, 24)
   assert.deepEqual(calls, [])
 })
 
+const readerPorts = {
+  ReaderProcessingCancellation: class {}, ComicSourceKind: { LOCAL_ARCHIVE: 'zip', LOCAL_FOLDER: 'folder' },
+  prepareReaderDisplayImage: async file => file,
+}
+function onlineChapter() {
+  return { configs: new Map([['unit', { sourceKind: 'source' }]]), automaticPageRetries: new Map(),
+    authenticationNotice: () => null, automaticPaging: () => false, cropSource() {} }
+}
 test('a deferred-page failure leaves body reading available and its explicit retry never refreshes the chapter', async () => {
   const kinds = { LOCAL_FILE_IMAGE: 'local', REMOTE_URL_IMAGE: 'remote', URI_PLACEHOLDER: 'missing', SOURCE_TEXT_REQUEST: 'deferred' }
   const Reader = methods('readerLab/KomaReaderLabAdapter.ets', 'KomaReaderLabAdapter', ['load', 'preload'], {
-    ReaderPageRenderKind: kinds, ReaderAsset: class { constructor(uri) { this.uri = uri } },
+    ...readerPorts, ReaderPageRenderKind: kinds, ReaderAsset: class { constructor(uri) { this.uri = uri } },
     KomaReaderFileInformation: class {}, KomaReaderCropSource: class {},
   })
   const reader = new Reader(), calls = []
   const sources = [{ kind: kinds.REMOTE_URL_IMAGE, uri: 'https://images.example/body.jpg', imageUri: 'https://images.example/body.jpg' },
     { kind: kinds.SOURCE_TEXT_REQUEST, uri: 'chapter-comments:1/2', imageUri: '' }]
   let noteFails = true
-  Object.assign(reader, { closed: false, sources: new Map([['unit', sources]]), unitId: () => 'unit',
+  Object.assign(reader, { ...onlineChapter(), closed: false, sources: new Map([['unit', sources]]), unitId: () => 'unit',
+    remotePreloadAllowed: () => true, prepareImageSize: async () => {},
     refreshPageSources: async () => { throw Error('unrelated chapter refresh') },
-    sourceFile: async (_unit, index, force = false) => {
+    sourceFile: async (_unit, index, _cancel, force = false) => {
       calls.push([index, force]); if (index === 1 && noteFails) throw Error('comment API failure')
       return index === 0 ? '/cache/body.jpg' : '/cache/comments.png'
     } })
@@ -462,22 +484,21 @@ test('an automatic image retry keeps the current page when refreshing its chapte
   }
   const kinds = { REMOTE_URL_IMAGE: 'remote', URI_PLACEHOLDER: 'placeholder', SOURCE_TEXT_REQUEST: 'text' }
   const Reader = methods('readerLab/KomaReaderLabAdapter.ets', 'KomaReaderLabAdapter', ['load', 'recoverableImageFailure'], {
-    ReaderPageRenderKind: kinds, ReaderProcessingCancellation: class {},
+    ...readerPorts, ReaderPageRenderKind: kinds,
     MAX_AUTOMATIC_PAGE_RETRIES: 3, AUTOMATIC_PAGE_RETRY_DELAY_MS: [300, 600, 1200],
     DiagnosticLogger: { info() {} }, SourceRuntimeError,
     ReaderAsset: class { constructor(uri) { this.uri = uri } }, KomaReaderFileInformation: class {},
-    KomaReaderCropSource: class {}, prepareReaderDisplayImage: async file => file,
+    KomaReaderCropSource: class {},
   })
   const reader = new Reader(), requests = [], refreshes = []
   const source = { kind: kinds.REMOTE_URL_IMAGE, sourceRuntimeId: 'online-source', imageUri: 'https://images.example/page.jpg' }
-  Object.assign(reader, { closed: false, sources: new Map([['unit', [source]]]),
-    unitId: () => 'unit', automaticPageRetries: new Map(), automaticallyRefreshedUnits: new Set(),
-    authenticationNotice: () => null, automaticPaging: () => false, delayAutomaticPageRetry: async () => {},
+  Object.assign(reader, { ...onlineChapter(), closed: false, sources: new Map([['unit', [source]]]),
+    unitId: () => 'unit', automaticallyRefreshedUnits: new Set(), delayAutomaticPageRetry: async () => {},
     refreshPageSources: async (_unit, _cancel, interactive) => {
       refreshes.push(interactive)
       if (!interactive) throw new SourceRuntimeError('catalog transport failed')
     },
-    sourceFile: async (_unit, _index, refresh) => {
+    sourceFile: async (_unit, _index, _cancel, refresh) => {
       requests.push(refresh)
       if (!refresh) throw new Error('reader_remote_image_fetch_failed_2300018')
       return '/cache/recovered-page.jpg'
@@ -498,22 +519,29 @@ function sourceImageRequestSubject(ports) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const names = new Set(['sourceImageDescriptorAbsence', 'sourceExplicitlyLacksImageRequest', 'unavailableSourceImageDescriptor',
     'SourceImageRequestDescriptor', 'parseSourceImageRequestHeaders', 'parseSourceImageRequestDescriptor',
+    'parseSourceImageResponseErrors', 'readerImageDiagnosticTarget', 'readerImageHeaderNames', 'readerImageTicketBytes',
     'readerImageRequestForPage', 'sourceImageMangaRoute', 'ReaderImageRuntimeArgs',
     'ReaderImageRuntimeHostHints', 'runReaderSourceImageOperation', 'resolveSourceRuntimeImageRequest'])
   const nodes = tree.statements.filter(n => names.has(n.name?.getText(tree)) ||
     (ts.isVariableStatement(n) && n.declarationList.declarations.some(d => names.has(d.name.getText(tree)))))
   const exports = {}
-  const hostFeatures = {}
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,
-    '../entry/src/main/ets/sourceRuntime/SourceHostFeatures.ets'), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports: hostFeatures })
+  function runtime(name) {
+    if (name === '@kit.BasicServicesKit') return { deviceInfo: { sdkApiVersion: 26 } }
+    if (name === '@kit.ArkTS') return { url: { URL } }
+    const module = {}
+    const file = path.join(__dirname, '../entry/src/main/ets/sourceRuntime', name + '.ets')
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText, { exports: module, require: runtime })
+    return module
+  }
+  const hostFeatures = runtime('SourceHostFeatures')
   vm.runInNewContext(ts.transpileModule(nodes.map(n => n.getText(tree)).join('\n') +
     '\nexport { resolveSourceRuntimeImageRequest };', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports, WeakMap, Uint8Array, console, ...hostFeatures, sourceHttpIdentityJson: () => '{}',
+  }).outputText, { exports, WeakMap, Uint8Array, console, url: { URL }, ...hostFeatures, sourceHttpIdentityJson: () => '{}',
     appSourceSettingsStore: { loadForSource: () => ({}) }, configureSourceRequestPolicy() {},
-    DiagnosticLogger: { warn() {} }, executeReaderSourceImageRequestOperation: (...args) => ports.taskpool.execute(undefined, ...args),
+    DiagnosticLogger: { info() {}, warn() {} }, executeReaderSourceImageRequestOperation: (...args) => ports.taskpool.execute(undefined, ...args),
     SourceWorkerPriority: { FOREGROUND: 'foreground', BACKGROUND: 'background' },
     diagnoseSourceOperation: (_request, execute) => execute(), ...ports })
   return exports.resolveSourceRuntimeImageRequest
@@ -523,7 +551,7 @@ test('explicit unsupported metadata skips concurrent descriptor calls and a new 
   let entry = { enabled: true, capabilities: [], wasmBytes: new Uint8Array([1]) }
   let probes = 0, imageCalls = 0, warnings = 0
   const resolve = sourceImageRequestSubject({
-    DiagnosticLogger: { warn() { warnings++ } },
+    DiagnosticLogger: { info() {}, warn() { warnings++ } },
     appSourceRuntimeRegistry: { lookup: () => ({ ok: true, entry }) },
     runSourceOperationFromValidatedBytesAsync: async (request, bytes) => {
       probes++; assert.equal(JSON.parse(request).hostHints.network, false)
@@ -531,7 +559,9 @@ test('explicit unsupported metadata skips concurrent descriptor calls and a new 
       return { ok: true, operation: 'source_info', data: { capabilities: { imageRequest: bytes[0] !== 1 } } }
     },
     taskpool: { execute: async (_operation, request) => {
-      assert(JSON.parse(request).hostFeatures.includes('mangabz_language_cookie_v1'))
+      // The ABI moved to the general cookie capability in 4ca658dcd.
+      // MangaBZ language_supported accepts it since koma-sources 29f8bbd9.
+      assert(JSON.parse(request).hostFeatures.includes('source_public_cookie_override_v1'))
       imageCalls++; return JSON.stringify({ ok: true, data: { url: 'https://images.example/page.jpg', headers: { Referer: 'https://site.example/' } } })
     } },
   })
