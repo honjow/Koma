@@ -41,6 +41,7 @@ export interface ComicLocalRegionDetector {
 
 /** Typed ArkTS boundary for the optional ncnn manga balloon/region detector. */
 export class ComicNativeRegionDetector {
+  /** @throws 无效输入、载库或检测失败向调用方传播，不能当作没有文字区域。 */
   static async detectRgba(
     pixels: ArrayBuffer,
     width: number,
@@ -132,6 +133,7 @@ export class ComicNcnnLocalRegionDetector implements ComicLocalRegionDetector {
     return 2
   }
 
+  /** @throws 图像转换或区域检测失败向翻译流程传播。 */
   async detect(pixelMap: image.PixelMap): Promise<ComicNativeRegionDetectionResult> {
     const info: image.ImageInfo = await pixelMap.getImageInfo()
     const width: number = Math.floor(info.size.width)

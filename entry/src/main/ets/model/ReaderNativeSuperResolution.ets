@@ -52,6 +52,7 @@ export class ReaderNativeSuperResolutionCapabilities {
 
 /** Typed ArkTS boundary for the asynchronous ncnn NAPI worker. */
 export class ReaderNativeSuperResolution {
+  /** @throws 原生库不可用时向能力查询方传播，不能伪造设备能力。 */
   static capabilities(): ReaderNativeSuperResolutionCapabilities {
     const native: NativeSuperResolutionCapabilities = readerEnhancementRuntime().getCapabilities()
     const result: ReaderNativeSuperResolutionCapabilities =
@@ -64,6 +65,7 @@ export class ReaderNativeSuperResolution {
     return result
   }
 
+  /** @throws 载库或模型准备失败时，交给超分服务处理准备失败。 */
   static async prepareModel(
     paramPath: string,
     modelPath: string,
@@ -87,6 +89,7 @@ export class ReaderNativeSuperResolution {
     return result
   }
 
+  /** @throws 载库或推理失败时，交给超分服务保留原图。 */
   static async upscaleRgba(
     pixels: ArrayBuffer,
     width: number,
@@ -123,6 +126,7 @@ export class ReaderNativeSuperResolution {
     return result
   }
 
+  /** @throws NNRT 模型准备失败时，交由超分服务尝试原有后备路径。 */
   static async prepareMindSporeModel(
     modelPath: string,
     modelKind: number,
@@ -136,6 +140,7 @@ export class ReaderNativeSuperResolution {
     return result
   }
 
+  /** @throws NNRT 推理失败时，交由超分服务尝试原有后备路径。 */
   static async upscaleMindSporeRgba(
     pixels: ArrayBuffer,
     width: number,

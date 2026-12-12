@@ -28,6 +28,7 @@ export interface ComicLocalSourceInpainter {
 
 /** Typed ArkTS boundary for bounded local AOT manga background repair. */
 export class ComicNativeSourceInpainter {
+  /** @throws 输入、载库或修补失败向调用方传播。 */
   private static async inpaint(
     pixels: ArrayBuffer,
     mask: ArrayBuffer,
@@ -78,6 +79,7 @@ export class ComicNativeSourceInpainter {
     return result
   }
 
+  /** @throws 原生修补失败时没有可用的 RGBA 结果。 */
   static async inpaintRgba(
     pixels: ArrayBuffer,
     mask: ArrayBuffer,
@@ -101,6 +103,7 @@ export class ComicNativeSourceInpainter {
     )
   }
 
+  /** @throws 原生修补失败时没有可用的 BGRA 结果。 */
   static async inpaintBgra(
     pixels: ArrayBuffer,
     mask: ArrayBuffer,
@@ -145,6 +148,7 @@ export class ComicNcnnLocalSourceInpainter implements ComicLocalSourceInpainter 
     return 5
   }
 
+  /** @throws 原图转换或修补失败交给翻译流程处理。 */
   async inpaint(
     pixels: ArrayBuffer,
     mask: ArrayBuffer,

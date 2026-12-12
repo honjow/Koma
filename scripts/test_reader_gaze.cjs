@@ -82,6 +82,7 @@ test('cancelling detector setup releases it before starting a fresh camera', asy
   const front = { cameraPosition: 1 }
   const { GazeCameraService } = load('GazeCameraService', {
     [diagnostic]: { DiagnosticLogger: logger },
+    '@kit.ArkTS': { taskpool: { execute: async probe => probe() } },
     '@kit.CoreVisionKit': { faceDetector: {
       init() {
         events.push('init')

@@ -13,7 +13,8 @@
  */
 import { camera } from '@kit.CameraKit'
 import { image } from '@kit.ImageKit'
-import { faceDetector } from '@kit.CoreVisionKit'
+import { taskpool } from '@kit.ArkTS'
+import lazy { faceDetector } from '@kit.CoreVisionKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -23,7 +24,22 @@ export type GazeFrameListener = (sample: GazeSample | null) => void
 export type GazeCameraErrorListener = (message: string) => void
 type GazeCameraAdmission = () => boolean
 
+// Loading the optional fallback can occupy a whole frame. Keep detector
+// initialization, camera ownership and release on the existing serial queue.
+@Concurrent
+function loadFaceDetectorBinding(): boolean {
+  return typeof faceDetector.init === 'function'
+}
+
 export class GazeCameraService {
+  private static async prepareFaceDetector(): Promise<void> {
+    try {
+      await taskpool.execute(loadFaceDetectorBinding)
+    } catch (_error) {
+      // If the worker cannot import the kit, the owner still tries init().
+    }
+  }
+
   /** Candidate frame rotations probed at startup; front sensors may deliver
    * rotated content, which makes the detector miss upright faces. */
   private static readonly PROBE_ANGLES: number[] = [0, 90, 180, 270]
@@ -134,6 +150,8 @@ export class GazeCameraService {
       DiagnosticLogger.info('reader', 'gaze_camera_profile',
         `front=${front.cameraPosition} profile=${profile.size.width}x${profile.size.height} format=${profile.format}`)
       try {
+        await GazeCameraService.prepareFaceDetector()
+        if (!admitted()) return false
         detectorReady = await faceDetector.init()
         if (!admitted()) return false
         if (!detectorReady) {

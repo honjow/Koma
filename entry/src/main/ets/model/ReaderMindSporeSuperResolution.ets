@@ -1,5 +1,6 @@
 // Ported from NextE; Koma owns processing preferences, model files and cache.
-import { mindSporeLite } from '@kit.MindSporeLiteKit'
+import { taskpool } from '@kit.ArkTS'
+import lazy { mindSporeLite } from '@kit.MindSporeLiteKit'
 import { ReaderNativeSuperResolution } from './ReaderNativeSuperResolution'
 
 const BACKEND_NAME: string = 'nnrt'
@@ -17,14 +18,13 @@ export class ReaderMindSporeSuperResolutionResult {
   tileCount: number = 0
 }
 
-class ReaderMindSporeAccelerator {
-  deviceID: bigint
-  deviceName: string
-
-  constructor(deviceID: bigint, deviceName: string) {
-    this.deviceID = deviceID
-    this.deviceName = deviceName
-  }
+// Only availability crosses this boundary. Model preparation has
+// always passed a path and a model kind to native code, never an ArkTS device ID.
+@Concurrent
+function queryReaderAccelerator(): boolean {
+  const devices = mindSporeLite.getAllNNRTDeviceDescriptions()
+  return devices.some((device: mindSporeLite.NNRTDeviceDescription): boolean =>
+    device.deviceType() === mindSporeLite.NNRTDeviceType.NNRTDEVICE_ACCELERATOR)
 }
 
 /**
@@ -34,13 +34,41 @@ class ReaderMindSporeAccelerator {
  * ArkTS event loop responsive while preserving per-request cancellation and interaction-pause checks.
  */
 export class ReaderMindSporeSuperResolution {
-  private static acceleratorResolved: boolean = false
-  private static cachedAccelerator: ReaderMindSporeAccelerator | null = null
+  private static available?: boolean
+  private static pending?: Promise<boolean>
 
   static acceleratorAvailable(): boolean {
-    return ReaderMindSporeSuperResolution.acceleratorDevice() !== null
+    if (ReaderMindSporeSuperResolution.available === undefined) {
+      ReaderMindSporeSuperResolution.available = queryReaderAccelerator()
+    }
+    return ReaderMindSporeSuperResolution.available
   }
 
+  // Probe once on the first compatible model request, never from the bookcase.
+  // An unavailable worker must not disable a functioning device.
+  static async prepareAccelerator(): Promise<boolean> {
+    if (ReaderMindSporeSuperResolution.available !== undefined) return ReaderMindSporeSuperResolution.available
+    if (ReaderMindSporeSuperResolution.pending !== undefined) return ReaderMindSporeSuperResolution.pending
+    const pending = ReaderMindSporeSuperResolution.probeAccelerator()
+    ReaderMindSporeSuperResolution.pending = pending
+    try {
+      return await pending
+    } finally {
+      ReaderMindSporeSuperResolution.pending = undefined
+    }
+  }
+
+  private static async probeAccelerator(): Promise<boolean> {
+    try {
+      const available = await taskpool.execute(queryReaderAccelerator) as boolean
+      if (ReaderMindSporeSuperResolution.available === undefined) ReaderMindSporeSuperResolution.available = available
+      return ReaderMindSporeSuperResolution.available
+    } catch (_error) {
+      return ReaderMindSporeSuperResolution.acceleratorAvailable()
+    }
+  }
+
+  /** @throws NNRT 模型准备失败时返回上层处理后备模型。 */
   static async prepareModel(
     modelPath: string,
     modelKind: number,
@@ -56,6 +84,7 @@ export class ReaderMindSporeSuperResolution {
     return result
   }
 
+  /** @throws 缓冲区非法或 NNRT 推理失败时返回上层处理后备方案。 */
   static async upscaleRgba(
     pixels: ArrayBuffer,
     width: number,
@@ -88,35 +117,5 @@ export class ReaderMindSporeSuperResolution {
     result.inferenceMs = native.inferenceMs
     result.tileCount = native.tileCount
     return result
-  }
-
-  private static acceleratorDevice(): ReaderMindSporeAccelerator | null {
-    if (ReaderMindSporeSuperResolution.acceleratorResolved) {
-      return ReaderMindSporeSuperResolution.cachedAccelerator
-    }
-    const devices: mindSporeLite.NNRTDeviceDescription[] =
-      mindSporeLite.getAllNNRTDeviceDescriptions()
-    let fallback: ReaderMindSporeAccelerator | null = null
-    for (let index: number = 0; index < devices.length; index++) {
-      const device: mindSporeLite.NNRTDeviceDescription = devices[index]
-      if (device.deviceType() !== mindSporeLite.NNRTDeviceType.NNRTDEVICE_ACCELERATOR) {
-        continue
-      }
-      const accelerator: ReaderMindSporeAccelerator = new ReaderMindSporeAccelerator(
-        device.deviceID(),
-        device.deviceName(),
-      )
-      if (fallback === null) {
-        fallback = accelerator
-      }
-      if (accelerator.deviceName.startsWith('NPU_')) {
-        ReaderMindSporeSuperResolution.acceleratorResolved = true
-        ReaderMindSporeSuperResolution.cachedAccelerator = accelerator
-        return accelerator
-      }
-    }
-    ReaderMindSporeSuperResolution.acceleratorResolved = true
-    ReaderMindSporeSuperResolution.cachedAccelerator = fallback
-    return fallback
   }
 }

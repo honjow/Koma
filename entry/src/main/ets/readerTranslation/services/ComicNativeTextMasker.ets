@@ -41,6 +41,7 @@ export interface ComicLocalTextMasker {
 
 /** Typed ArkTS boundary for CTD's pixel-level text segmentation output. */
 export class ComicNativeTextMasker {
+  /** @throws 输入、载库或分割失败向调用方传播。 */
   private static async infer(
     pixels: ArrayBuffer,
     width: number,
@@ -106,6 +107,7 @@ export class ComicNativeTextMasker {
     return result
   }
 
+  /** @throws 分割失败时不能把结果当作空遮罩。 */
   static async inferRgba(
     pixels: ArrayBuffer,
     width: number,
@@ -131,6 +133,7 @@ export class ComicNativeTextMasker {
     )
   }
 
+  /** @throws 分割失败时不能把结果当作空遮罩。 */
   static async inferBgra(
     pixels: ArrayBuffer,
     width: number,
@@ -187,6 +190,7 @@ export class ComicNcnnLocalTextMasker implements ComicLocalTextMasker {
     return 3
   }
 
+  /** @throws 图像转换或分块推理失败交给翻译流程处理。 */
   async mask(pixelMap: image.PixelMap): Promise<ComicNativeTextMaskResult> {
     const wrapperStartedAt: number = Date.now()
     const info: image.ImageInfo = await pixelMap.getImageInfo()
@@ -282,6 +286,7 @@ export class ComicNcnnLocalTextMasker implements ComicLocalTextMasker {
     return aggregate
   }
 
+  /** @throws 任一分块推理失败即放弃本轮遮罩。 */
   private async inferTile(
     pixelMap: image.PixelMap,
     tile: ComicTextMaskTile,

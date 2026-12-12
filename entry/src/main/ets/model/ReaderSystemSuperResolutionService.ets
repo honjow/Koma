@@ -1,6 +1,6 @@
 // Ported from NextE; Koma owns processing preferences, model files and cache.
 import { deviceInfo } from '@kit.BasicServicesKit'
-import { imageSuperResolution, visionBase } from '@kit.CoreVisionKit'
+import lazy { imageSuperResolution, visionBase } from '@kit.CoreVisionKit'
 import { image } from '@kit.ImageKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 

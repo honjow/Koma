@@ -31,6 +31,7 @@ export interface ComicLocalTextRecognizer {
 
 /** Typed ArkTS boundary for the optional PP-OCRv5 ncnn line recognizer. */
 export class ComicNativeTextRecognizer {
+  /** @throws 配置、载库或识别失败向调用方传播，不能当作空文本。 */
   static async recognizeRgba(
     pixels: ArrayBuffer,
     width: number,
@@ -106,6 +107,7 @@ export class ComicNcnnLocalTextRecognizer implements ComicLocalTextRecognizer {
     return 1
   }
 
+  /** @throws 图像转换或本地识别失败交给翻译流程处理。 */
   async recognize(
     pixelMap: image.PixelMap,
     rotateCounterClockwise: boolean,

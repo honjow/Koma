@@ -233,6 +233,7 @@ export class ReaderSuperResolutionService {
   private static activeTask: ReaderSuperResolutionInFlightTask | null = null
   private static pruneChain: Promise<void> = Promise.resolve()
   private static preparationInFlight: Map<string, ReaderModelPreparation> = new Map<string, ReaderModelPreparation>()
+  /** @throws 原生能力读取失败时向查询方传播，不以虚构能力参与后端选择。 */
   static capabilities(): ReaderSuperResolutionCapabilities {
     const native: ReaderNativeSuperResolutionCapabilities =
       ReaderNativeSuperResolution.capabilities()
@@ -1370,7 +1371,7 @@ export class ReaderSuperResolutionService {
     }
     try {
       const acceleratorAvailable: boolean =
-        ReaderMindSporeSuperResolution.acceleratorAvailable()
+        await ReaderMindSporeSuperResolution.prepareAccelerator()
       const modelPath: string | null = acceleratorAvailable
         ? await ReaderSuperResolutionModelService.acceleratedModelPathIfReady(context, model)
         : null
