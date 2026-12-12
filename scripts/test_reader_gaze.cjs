@@ -95,16 +95,22 @@ test('cancelling detector setup releases it before starting a fresh camera', asy
       }
     } },
     '@kit.CameraKit': { camera: {
+      SceneMode: { NORMAL_PHOTO: 1, NORMAL_VIDEO: 2 },
       CameraPosition: { CAMERA_POSITION_FRONT: 1 },
       getCameraManager: () => ({
         getSupportedCameras: () => [front],
-        getSupportedOutputCapability: () => ({ previewProfiles: [{ size: { width: 20, height: 10 } }] }),
+        getSupportedSceneModes: () => [1, 2],
+        getSupportedOutputCapability: (device, mode) => {
+          assert.equal(device, front)
+          assert.equal(mode, 1)
+          return { previewProfiles: [{ size: { width: 20, height: 10 } }] }
+        },
         createCameraInput: () => ({
           async open() { events.push('open-camera') },
           async close() { events.push('close-camera') }
         }),
-        createCaptureSession: () => ({
-          beginConfig() {}, addInput() {}, addOutput() {}, async commitConfig() {},
+        createSession: mode => ({
+          beginConfig() { assert.equal(mode, 1) }, addInput() {}, addOutput() {}, async commitConfig() {},
           async start() {}, async stop() {}, async release() {}
         }),
         createPreviewOutput: () => ({ async release() {} })

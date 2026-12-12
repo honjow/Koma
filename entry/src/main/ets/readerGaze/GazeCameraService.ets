@@ -31,7 +31,7 @@ export class GazeCameraService {
   private frameListener: GazeFrameListener | null = null
   private errorListener: GazeCameraErrorListener | null = null
   private cameraInput: camera.CameraInput | null = null
-  private captureSession: camera.CaptureSession | null = null
+  private captureSession: camera.Session | null = null
   private previewOutput: camera.PreviewOutput | null = null
   private receiver: image.ImageReceiver | null = null
   private frameWidth: number = 0
@@ -92,7 +92,7 @@ export class GazeCameraService {
   private async startInternal(context: common.UIAbilityContext, admitted: GazeCameraAdmission): Promise<boolean> {
     let receiver: image.ImageReceiver | null = null
     let input: camera.CameraInput | null = null
-    let session: camera.CaptureSession | null = null
+    let session: camera.Session | null = null
     let preview: camera.PreviewOutput | null = null
     let detectorReady: boolean = false
     let published: boolean = false
@@ -111,7 +111,15 @@ export class GazeCameraService {
         return false
       }
       const front: camera.CameraDevice = frontDevice
-      const capability: camera.CameraOutputCapability = manager.getSupportedOutputCapability(front)
+      // Query and configure the same scene. Only a preview stream is attached.
+      const modes = manager.getSupportedSceneModes(front)
+      const mode = modes.includes(camera.SceneMode.NORMAL_PHOTO)
+        ? camera.SceneMode.NORMAL_PHOTO : camera.SceneMode.NORMAL_VIDEO
+      if (!modes.includes(mode)) {
+        this.reportError('no_preview_profile')
+        return false
+      }
+      const capability: camera.CameraOutputCapability = manager.getSupportedOutputCapability(front, mode)
       let profile: camera.Profile | undefined = undefined
       for (const candidate of capability.previewProfiles) {
         if (profile === undefined ||
@@ -155,7 +163,7 @@ export class GazeCameraService {
       await input.open()
       if (!admitted()) return false
       DiagnosticLogger.info('reader', 'gaze_camera_step', 'camera_opened')
-      session = manager.createCaptureSession()
+      session = manager.createSession<camera.Session>(mode)
       session.beginConfig()
       session.addInput(input)
       preview = manager.createPreviewOutput(profile, surfaceId)
@@ -196,7 +204,7 @@ export class GazeCameraService {
     }
   }
 
-  private static async releaseSessionPieces(session: camera.CaptureSession | null,
+  private static async releaseSessionPieces(session: camera.Session | null,
     preview: camera.PreviewOutput | null, input: camera.CameraInput | null,
     receiver: image.ImageReceiver | null, detectorReady: boolean, frame: Promise<void> | null): Promise<void> {
     if (session !== null) {
