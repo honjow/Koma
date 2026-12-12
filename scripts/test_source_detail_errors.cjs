@@ -41,6 +41,21 @@ const method = name => {
   assert.ok(member, name)
   return member.getText(file)
 }
+const detailModels = {}
+new Function('exports', 'require', compile(read('model/MangaDetailModels')))(detailModels, () => ({}))
+const applyDetail = globals => {
+  const deps = { UIUtils: { getTarget: value => value }, SourceDetailContentState: { READY: 'ready' },
+    DetailEntryStage: { READY: 'ready' }, appSourceRuntimeRegistry: { lookup: () => ({}) },
+    komaContentStorageBase: context => context.filesDir, komaRuntimeStorageKey: context => context.filesDir,
+    sameMangaDetail: detailModels.sameMangaDetail, mangaChapterItemFromComicChapter: value => ({ ...value }),
+    sourceChapterDisplayRows: chapterVisibility.sourceChapterDisplayRows, ...globals }
+  const exported = {}
+  const equality = file.statements.find(node => node.name?.text === 'sameDetailChapterRow')
+  new Function('exports', ...Object.keys(deps), compile(`${equality.getText(file)}
+    export class Page { ${method('applySourceMangaDetail')} }`))(exported, ...Object.values(deps))
+  return exported.Page.prototype.applySourceMangaDetail
+}
+const getUIContext = () => ({ getHostContext: () => ({ filesDir: '/fixture' }) })
 function fixture(runtime = {}) {
   const logs = [], writes = [], applied = [], reads = [], cancelledSessions = [], chapterCalls = [], identities = []
   const rejectedClears = [], rejectedSelections = []
@@ -49,13 +64,14 @@ function fixture(runtime = {}) {
     chapterError: undefined, library: undefined, cache: undefined, chapters: [], task: undefined }
   const exports = {}
   const code = compile(`export class Page {
-    ${['authenticateSource', 'runSourceMangaOperation', 'sourceMangaResponseItem', 'sourceOperationFailureText', 'isDetailPending', 'canReloadSourceDetail', 'canPullRefreshDetail', 'refreshMangaDetail', 'performDetailRefresh', 'loadSourceMangaDetail', 'clearDetailWebChallenge', 'closeDetailWebChallenge', 'completeDetailWebChallenge', 'finishDetailWebChallengeDismiss', 'publishDetailWebChallenge'].map(method).join('\n')}
+    ${method('seedSourceDetailFromInitialRouteManga')}
+    ${['authenticateSource', 'runSourceMangaOperation', 'sourceMangaResponseItem', 'sourceOperationFailureText', 'isDetailPending', 'canReloadSourceDetail', 'canPullRefreshDetail', 'refreshMangaDetail', 'performDetailRefresh', 'loadSourceMangaDetail', 'clearDetailWebChallenge', 'closeDetailWebChallenge', 'cancelPresentedDetailWebChallenge', 'completeDetailWebChallenge', 'finishDetailWebChallengeDismiss', 'publishDetailWebChallenge'].map(method).join('\n')}
   }`)
   new Function('exports', 'SourceAuthenticationRequest', 'SourceRuntimeError', 'DiagnosticLogger', 's', 'sourceHttpIdentityJson',
     'diagnoseSourceOperation', 'taskpool', 'executeMangaDetailSourceOperation', 'parseMangaDetailFromSourceItem', 'parseSourceRelatedManga',
     'parseMangaChapterFromSourceItem', 'sourceRuntimeEntryEnabled', 'sourceMangaDetailSnapshotCache',
     'resolveSourceChapterList', 'SourceDetailContentState', 'mangaChapterItemFromComicChapter', 'SourceWebChallengeGate', 'appSourceWebSessionStore', 'appSourceSettingsStore', 'sourceSettingsFingerprint', 'UIUtils',
-    'newSourceRuntimeOperationGuardId', 'registerSourceRuntimeOperationGuard', 'clearSourceRejectedRequest', 'selectSourceRejectedRequest', code)(
+    'newSourceRuntimeOperationGuardId', 'registerSourceRuntimeOperationGuard', 'clearSourceRejectedRequest', 'selectSourceRejectedRequest', 'beginSourceHealthObservation', 'sourceChapterDisplayRows', code)(
     exports, authentication.SourceAuthenticationRequest, SourceRuntimeError, { warn: (...args) => logs.push(args.join(' ')) }, key => key,
     (...args) => { identities.push(args); return '{}' },
     (_request, execute) => execute(), { execute: async () => state.task ? state.task() : JSON.stringify(state.response) },
@@ -66,14 +82,15 @@ function fixture(runtime = {}) {
     { UNRESOLVED: 'unresolved', LOADING: 'loading', READY: 'ready', ERROR: 'error' }, chapter => ({ ...chapter }), SourceWebChallengeGate, { cancel: (...args) => cancelledSessions.push(args) }, { loadForSource: () => ({}) }, () => '', { getTarget: value => value },
     operationGuards.newSourceRuntimeOperationGuardId, operationGuards.registerSourceRuntimeOperationGuard,
     runtime.clearSourceRejectedRequest ?? ((...args) => rejectedClears.push(args)),
-    runtime.selectSourceRejectedRequest ?? ((...args) => rejectedSelections.push(args)))
+    runtime.selectSourceRejectedRequest ?? ((...args) => rejectedSelections.push(args)), () => undefined,
+    chapterVisibility.sourceChapterDisplayRows)
   const page = new exports.Page()
   Object.assign(page, {
     chrome: { visible: true }, detailWebChallenge: null, detailWebChallengeShown: false, detailWebChallengeId: 0,
     detailWebChallengeClosing: false, detailWebChallengeParams: { url: '', title: '' },
     detailWebChallengeGate: new SourceWebChallengeGate(), detailAuthenticationGate: new SourceWebChallengeGate(), detailAuthentication: null, sourceDetailRegistryEntry: entry,
     handleDetailWebChallenge: () => {},
-    sourceRegistry: { lookup: () => ({ ok: true, entry }) },
+    getUIContext, sourceRegistry: { lookup: () => ({ ok: true, entry }) },
     buildSourceDetailRequestJson: () => '{}', copyWasmBytes: () => new Uint8Array(1),
     sourceEmbeddedChapterItems: () => [], sourceMangaRouteUrl: () => undefined,
     beginSourceDetailRequest: () => 1, isCurrentSourceDetailRequest: () => true,
@@ -122,7 +139,7 @@ test('required image descriptors retain source access failures and optional desc
   const source = read('model/ReaderPageSourceAdapter')
   const tree = ts.createSourceFile('adapter.ts', source, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(node => node.name?.text === 'resolveSourceRuntimeImageRequest')
-  const deps = { SourceRuntimeError, SourceWorkerPriority: { FOREGROUND: 1 },
+  const deps = { SourceRuntimeError, SourceWorkerPriority: { FOREGROUND: 1 }, DiagnosticLogger: { warn() {} },
     appSourceRuntimeRegistry: { lookup: () => ({ ok: true, entry: {
       sourceId: 'source.test', enabled: true, wasmBytes: new Uint8Array(1), capabilities: [],
     } }) },
@@ -182,14 +199,14 @@ test('chapter identity ambiguity retains the readable catalog and skips snapshot
     Object.assign(f.page, { manga: detail, chapters: [kept], sourceDetailDataResolved: true,
       sourceChaptersResolved: true, sourceDetailContentState: 'ready' })
     let conflictObserved = false
-    const actual = {}
-    new Function('exports', 'reconcileSourceChapterIdentity', 'protectedSourceChapterIds', 'getContext',
-      compile(`export class Page { ${method('applySourceMangaDetail')} }`))(actual,
-      (...args) => {
+    f.entry.websitePolicy = { chapterIdentity: {
+      workPrefix: 'manga:', chapterPrefix: 'chapter:', chapterSeparator: ':', titleSeparator: '#',
+    } }
+    f.page.applySourceMangaDetail = applyDetail({ appSourceRuntimeRegistry: f.page.sourceRegistry,
+      protectedSourceChapterIds: () => undefined, reconcileSourceChapterIdentity: (...args) => {
         try { return chapterIdentity.reconcileSourceChapterIdentity(...args) }
         catch (error) { conflictObserved = error.message === 'source_chapter_identity_ambiguous'; throw error }
-      }, () => undefined, () => ({ filesDir: '/fixture' }))
-    f.page.applySourceMangaDetail = actual.Page.prototype.applySourceMangaDetail
+      } })
     await f.page.loadSourceMangaDetail(comic.sourceRuntimeId, 'manga:fixture', forceReload)
     assert.equal(conflictObserved, true, JSON.stringify({ logs: f.logs, applied: f.applied,
       chapterCalls: f.chapterCalls, feedback: f.page.feedbackText }))
@@ -638,10 +655,15 @@ test('detail pull refresh uses the existing local check and does not revive unsu
 test('only fresh complete chapter results permit chapter metadata persistence during revalidation', async () => {
   const f = fixture()
   f.state.chapters = [{ id: 'chapter', title: 'Resolved', chapterNumber: 1 }]
-  f.page.sourceChaptersResolved = true
+  // 9009dc86c passes a skip-write flag after the formerly omitted defaults.
+  // Check actual publication, so omitted and explicit false are both covered.
+  const saved = []
+  Object.assign(f.page, { sourceChaptersResolved: true, chapters: [], decorateChapterStates: rows => rows,
+    applySourceMangaDetail: applyDetail({}), refreshSourceLibraryDetail: (_source, _work, _detail, rows, complete) => {
+      saved.push({ rows, complete })
+    } })
   await f.page.loadSourceMangaDetail('source.test', 'work', true)
-  assert.equal(f.applied[0][8], undefined, 'pending embedded/retained rows cannot write the library')
-  assert.equal(f.applied.at(-1)[8], true)
+  assert.deepEqual(saved, [{ rows: f.state.chapters, complete: true }], 'only the resolved rows can write the library')
   const failed = fixture()
   failed.page.sourceChaptersResolved = true
   failed.state.chapterError = new Error('network')
@@ -651,7 +673,7 @@ test('only fresh complete chapter results permit chapter metadata persistence du
   cached.state.cache = { detail: { title: 'Cached detail' }, chapters: f.state.chapters, chaptersResolved: true }
   cached.state.chapters = f.state.chapters
   await cached.page.loadSourceMangaDetail('source.test', 'work')
-  // The user's 2026-10-29 request supersedes the cache-hit early return: revalidate it.
+  // Without a seeded view, a cache record alone does not skip revalidation.
   assert.equal(cached.applied.at(-1)[8], true)
   assert.equal(cached.page.manga.title, 'Real detail')
 })
@@ -669,22 +691,28 @@ test('an explicitly filtered empty catalog replaces retained rows on ordinary en
   assert.equal(f.writes.at(-1)[3].chaptersResolved, true)
   assert.deepEqual(f.writes.at(-1)[3].excludedChapterIds, ['hidden'])
   assert.equal(JSON.stringify(f.state.library), original)
-  f.state.cache = f.writes.at(-1)[3]; f.applied.length = 0
-  await f.page.loadSourceMangaDetail('source.test', 'work')
-  assert.deepEqual(f.applied[0][9], ['hidden'], 'cached exclusions must reach the display merge too')
+  // #262 and #270 seed a complete directory on the next entry. No second
+  // response is needed to apply its exclusions to retained chapters.
+  const next = fixture()
+  next.state.cache = f.writes.at(-1)[3]
+  next.state.library = f.state.library
+  Object.assign(next.page, { params: { sourceId: 'source.test', mangaId: 'work' },
+    decorateChapterStates: rows => rows, detailChapterItems: comic => comic.chapters })
+  next.page.seedSourceDetailFromInitialRouteManga()
+  assert.deepEqual(next.page.chapters, [], 'cached exclusions must reach the display merge too')
+  await next.page.loadSourceMangaDetail('source.test', 'work')
+  assert.equal(next.chapterCalls.length, 0)
+  assert.deepEqual(next.page.chapters, [])
+  assert.equal(JSON.stringify(next.state.library), original)
 })
 
 test('actual detail merge hides only explicit exclusions while preserving stored chapters and the old missing-row protection', () => {
-  const exported = {}
   const retained = [{ id: 'hidden', title: 'Blocked', pages: [{ uri: 'keep-original' }] }, { id: 'missing', title: 'Retained' }]
   const original = JSON.stringify(retained)
-  const globals = { UIUtils: { getTarget: value => value }, SourceDetailContentState: { READY: 'ready' },
-    getContext: () => ({ filesDir: '/app' }), protectedSourceChapterIds: () => ['hidden'],
+  const page = { getUIContext, chapters: [], applySourceMangaDetail: applyDetail({
+    protectedSourceChapterIds: () => ['hidden'],
     reconcileSourceChapterIdentity: (_comic, _manga, chapters) => ({ chapters, storedChapters: retained }),
-    mangaChapterItemFromComicChapter: value => ({ ...value }), sourceChapterDisplayRows: chapterVisibility.sourceChapterDisplayRows }
-  new Function('exports', ...Object.keys(globals), compile(`export class Page { ${method('applySourceMangaDetail')} }`))
-    (exported, ...Object.values(globals))
-  const page = new exported.Page()
+  }) }
   Object.assign(page, { sourceChaptersResolved: true, isCurrentSourceDetailRequest: () => true,
     sourceDetailWithRouteIdentity: value => ({ ...value }), sourceComicId: () => 'comic',
     findSourceRuntimeComic: () => ({ id: 'comic', sourceKind: 'source', chapters: retained }),
