@@ -63,6 +63,7 @@ export function bytesToExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return exact.buffer
 }
 
+/** @throws 路径访问检查异常向备份流程传播，保留原有的可选图标内容校验 */
 function sourcePackageIconBytes(entry: SourceRuntimeRegistryEntry): Uint8Array | undefined {
   const iconPath = sourceRuntimePackageIconPath(entry)
   if (iconPath === undefined) {

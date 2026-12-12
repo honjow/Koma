@@ -220,6 +220,7 @@ function normalizedSourceRuntimePath(value: string | undefined): string {
 // `packageIconPath` is persisted metadata. Never turn an arbitrary persisted
 // path into a sandbox URI: an installed package icon must be the one fixed
 // asset beside that entry's archived package.
+/** @throws 文件访问检查异常交给备份流程处理，展示时则沿用无图标回退 */
 export function sourceRuntimePackageIconPath(entry: SourceRuntimeRegistryEntry): string | undefined {
   const archivePath = normalizedSourceRuntimePath(entry.archivePath)
   const wasmPath = normalizedSourceRuntimePath(entry.wasmPath)
@@ -239,12 +240,9 @@ export function sourceRuntimePackageIconPath(entry: SourceRuntimeRegistryEntry):
 }
 
 export function sourceRuntimePackageIconUri(entry: SourceRuntimeRegistryEntry): string | undefined {
-  const iconPath = sourceRuntimePackageIconPath(entry)
-  if (iconPath === undefined) {
-    return undefined
-  }
   try {
-    return fileUri.getUriFromPath(iconPath)
+    const iconPath = sourceRuntimePackageIconPath(entry)
+    return iconPath === undefined ? undefined : fileUri.getUriFromPath(iconPath)
   } catch (_err) {
     return undefined
   }
