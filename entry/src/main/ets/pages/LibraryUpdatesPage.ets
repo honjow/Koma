@@ -36,6 +36,12 @@ function canDownloadUpdate(row: ChapterUpdateRow): boolean {
   return row.comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && row.comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER
 }
 
+function noticeTransition(): TransitionEffect {
+  // Fade before the next row reaches the outgoing label.
+  return TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
+    TransitionEffect.opacity(0).animation({ duration: 85, curve: Curve.EaseOut }))
+}
+
 @ComponentV2
 export struct LibraryUpdatesPage {
   @Param @Require libraryStore: LibraryStore
@@ -58,6 +64,8 @@ export struct LibraryUpdatesPage {
   @Local private openedFailures: LibraryUpdateFailureDetails = { results: [] }
   @Local private failuresShown: boolean = false
   @Local private showingSkipped: boolean = false
+  @Local private clearedFailureAt: number = -1
+  @Local private clearedSkipAt: number = -1
   @Local private visibleLimit: number = 80
   private loadRevision: number = 0
 
@@ -310,16 +318,18 @@ export struct LibraryUpdatesPage {
   private async clearNotice(): Promise<void> {
     const opened = this.openedFailures
     const skipped = this.showingSkipped
-    if (opened.reportAt === undefined) return
+    const reportAt = opened.reportAt
+    if (reportAt === undefined) return
     const store = new LibraryUpdateResultStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
     try {
-      await store.dismissNotice(opened.reportAt, skipped)
+      await store.dismissNotice(reportAt, skipped)
       if (this.openedFailures === opened && this.showingSkipped === skipped) this.failuresShown = false
-      if (this.failures.reportAt === opened.reportAt) {
-        this.failures = skipped
-          ? { reportAt: opened.reportAt, results: this.failures.results, checkFailureCode: this.failures.checkFailureCode }
-          : { reportAt: opened.reportAt, results: [], skipped: this.failures.skipped }
-      }
+      if (this.failures.reportAt !== reportAt) return
+      // Keep the outgoing count intact until the row fades, including when the last notice is removed.
+      this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, (): void => {
+        if (skipped) this.clearedSkipAt = reportAt
+        else this.clearedFailureAt = reportAt
+      })
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'notice_clear_failed', error as Error)
       this.toast('library_update_clear_failed')
@@ -373,7 +383,8 @@ export struct LibraryUpdatesPage {
             }
           }
           // Keep the reports in the list when selection changes so the pressed row stays in place.
-          if (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined) {
+          if (this.clearedFailureAt !== this.failures.reportAt &&
+            (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined)) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: this.visibleFailures.length > 0
@@ -385,9 +396,9 @@ export struct LibraryUpdatesPage {
                     this.failuresShown = true
                   } })
               }
-            }
+            }.transition(noticeTransition())
           }
-          if (this.visibleSkipped.length > 0) {
+          if (this.clearedSkipAt !== this.failures.reportAt && this.visibleSkipped.length > 0) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
@@ -397,7 +408,7 @@ export struct LibraryUpdatesPage {
                     this.failuresShown = true
                   } })
               }
-            }
+            }.transition(noticeTransition())
           }
           // Refresh updates the saved snapshot in the background. Its activity
           // must not replace either existing rows or the confirmed empty state.
