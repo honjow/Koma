@@ -4,12 +4,13 @@ import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { Comic } from './ComicModels'
-import type { LibraryCategorySnapshotReader, PrepareShelfPositions } from './LibraryStore'
+import type { LibraryCategorySnapshotReader, LibraryWorkReference, PrepareShelfPositions } from './LibraryStore'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { LibraryRdbStorage, withShelfSnapshot } from './LibraryRdbStorage'
 import type { LibraryReadingMetadata } from './LibraryRdbStorage'
 import { LibraryLaunchSnapshot, liveLibraryWriteRevision, PersistedComic, PersistedLibraryStoreDocument,
   readLibraryLaunchSnapshot, summarizeShelfComic } from './LibraryPersistence'
+import { ProgressChapter, ProgressPage, queryRemoteWorks, queryRemoteChapters, queryRemotePage } from './RemoteProgressProjection'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 
@@ -171,4 +172,43 @@ export async function readShelfWorksForRecovery(context: common.UIAbilityContext
   } finally {
     await store.close()
   }
+}
+
+/** @throws 作品、章节和目标页分开读取，不跨远端请求持有数据库快照。 */
+@Concurrent
+async function remoteWorks(context: common.UIAbilityContext): Promise<LibraryWorkReference[]> {
+  return withShelfSnapshot(context, (_db: LibraryRdbStorage, tx: relationalStore.Transaction) => queryRemoteWorks(tx))
+}
+
+/** @throws 后台目录读取失败时保留现有进度。 */
+@Concurrent
+async function remoteChapters(context: common.UIAbilityContext, work: LibraryWorkReference): Promise<ProgressChapter[]> {
+  return withShelfSnapshot(context, (_db: LibraryRdbStorage, tx: relationalStore.Transaction) =>
+    queryRemoteChapters(tx, work))
+}
+
+/** @throws 等待远端期间记录被替换时取消保存。 */
+@Concurrent
+async function remotePage(context: common.UIAbilityContext, work: LibraryWorkReference, chapter: ProgressChapter,
+  pageIndex: number): Promise<ProgressPage> {
+  return withShelfSnapshot(context, (_db: LibraryRdbStorage, tx: relationalStore.Transaction) =>
+    queryRemotePage(tx, work, chapter, pageIndex))
+}
+
+/** @throws 后台读取失败时通知本轮同步。 */
+export async function readRemoteWorks(context: common.UIAbilityContext): Promise<LibraryWorkReference[]> {
+  return await taskpool.execute(remoteWorks, context) as LibraryWorkReference[]
+}
+
+/** @throws 后台读取失败时通知当前作品。 */
+export async function readRemoteChapters(context: common.UIAbilityContext,
+  work: LibraryWorkReference): Promise<ProgressChapter[]> {
+  return await taskpool.execute(remoteChapters, context, work) as ProgressChapter[]
+}
+
+/** @throws 后台读取失败时通知当前作品。 */
+export async function readRemotePageId(context: common.UIAbilityContext, work: LibraryWorkReference,
+  chapter: ProgressChapter, pageIndex: number): Promise<string | undefined> {
+  const page = await taskpool.execute(remotePage, context, work, chapter, pageIndex) as ProgressPage
+  return page.id
 }

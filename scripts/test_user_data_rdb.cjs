@@ -171,6 +171,61 @@ test('cold reading reads scoped positions and saves before loading history witho
   }
 })
 
+test('foreground progress keeps the selected chapter occurrence and respects a page turn during the page lookup', async () => {
+  const context = { filesDir: '/remote-progress' }
+  const updatedAt = '2026-01-01T00:00:00Z'
+  let local
+  let afterRead
+  const saved = []
+  const imports = new Map([
+    ['./ComicZipPage', {}],
+    ['../deviceSync/DeviceSyncShelfApply', {}],
+    ['../state/RemoteProgressSyncState', { RemoteProgressSyncBridge: { lastSuccessAt: () => 0, markSuccess() {} } }],
+    ['./ReaderSessionStore', { appReaderSessionStore: () => ({
+      getProgress: () => local, saveProgress: value => saved.push(value), flushAsync: async () => true,
+    }) }],
+    ['./RemoteServerStore', { RemoteServerStore: class {
+      async loadKomga() { return { server: { id: 'server' } } }
+      createKomgaClient() {
+        return { getBookReadProgress: async () => ({ page: 2, completed: false, lastModified: updatedAt }) }
+      }
+    } }],
+    ['@kit.ArkTS', { taskpool: { execute: async (worker, ...args) => {
+      const result = await worker(...args)
+      if (afterRead) afterRead(result)
+      return result
+    } } }],
+  ])
+  const env = fixture(new Map(), imports)
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
+    const { InMemoryLibraryStore } = env.load('LibraryStore')
+    const { RemoteProgressBootstrapSync, bindRemoteProgressLibrary } = env.load('RemoteProgressBootstrapSync')
+    const id = 'komga:server:book:1'
+    const chapter = index => ({
+      comicId: 'work', id, index, sortKey: 'one', updatedAt: 1, pageCount: 2,
+      pages: [1, 0].map(page => ({ id: `${index}-${page}`, comicId: 'work', chapterId: id, index: page })),
+    })
+    await new LibraryRdbStorage(db).migrate({ schemaVersion: 1, comics: [
+      { id: 'work', sourceKind: 'komga_remote', remoteServerId: 'server', chapters: [chapter(3), chapter(1)] },
+    ] })
+    const shelf = new InMemoryLibraryStore()
+    shelf.deferWorkSummaries('other', {})
+    bindRemoteProgressLibrary(() => shelf)
+    const sync = new RemoteProgressBootstrapSync(context)
+    assert.deepEqual(await sync.syncAllPrivateLibraryProgress(), { synced: 1, updated: 1, failed: 0 })
+    assert.equal(saved[0].pageId, '1-0')
+    afterRead = result => {
+      if (result?.id === '1-0') local = { ...saved[0], updatedAt: Date.parse(updatedAt) + 1 }
+    }
+    assert.deepEqual(await sync.syncAllPrivateLibraryProgress(), { synced: 1, updated: 0, failed: 0 })
+    assert.equal(saved.length, 1)
+  } finally {
+    env.close()
+  }
+})
+
 test('a queued history snapshot keeps positions and deletions made while loading', async () => {
   let releaseSnapshot
   let snapshotRead

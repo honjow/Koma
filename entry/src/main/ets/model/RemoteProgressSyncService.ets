@@ -9,6 +9,7 @@ import {
   calculateProgressRatio,
 } from './ComicModels'
 import { ReaderSessionConfig } from './ReaderSessionStore'
+import { orderedProgressChapters, ProgressChapter } from './RemoteProgressProjection'
 import { RemoteServerStore } from './RemoteServerStore'
 import {
   KomgaBookId,
@@ -33,6 +34,11 @@ interface PendingKavitaProgressPush {
   progress: ReadingProgress
 }
 
+export interface PulledRemoteChapter {
+  progress: ReadingProgress
+  chapter: ProgressChapter
+}
+
 export class RemoteProgressSyncService {
   private context: common.UIAbilityContext
   private pushTimers: Map<string, number> = new Map<string, number>()
@@ -45,21 +51,41 @@ export class RemoteProgressSyncService {
   }
 
   async pull(comic: Comic): Promise<ReadingProgress | undefined> {
-    if (comic.sourceKind !== ComicSourceKind.KOMGA_REMOTE) {
-      if (comic.sourceKind !== ComicSourceKind.KAVITA_REMOTE) {
-        return undefined
+    if (comic.sourceKind !== ComicSourceKind.KOMGA_REMOTE && comic.sourceKind !== ComicSourceKind.KAVITA_REMOTE) {
+      return undefined
+    }
+    const rows = comic.chapters.map((chapter: Chapter): ProgressChapter => ({
+      id: chapter.id, occurrence: 0, index: chapter.index, sortKey: chapter.sortKey,
+      pageCount: chapter.pageCount, updatedAt: chapter.updatedAt, loaded: chapter,
+    }))
+    const selected = await this.pullCatalog(comic.id, comic.sourceKind, orderedProgressChapters(comic.sourceKind, rows))
+    return selected?.progress
+  }
+
+  // Selection must preserve the exact chapter occurrence. Two entries with
+  // the same remote ID can have different page orders in the local library.
+  async pullCatalog(comicId: string, kind: ComicSourceKind,
+    chapters: ProgressChapter[]): Promise<PulledRemoteChapter | undefined> {
+    let latest: PulledRemoteChapter | undefined = undefined
+    for (const chapter of chapters) {
+      let progress: ReadingProgress | undefined = undefined
+      const pages = chapter.loaded?.pages
+      if (kind === ComicSourceKind.KOMGA_REMOTE) {
+        const bookId = this.parseKomgaBookId(chapter.id)
+        if (bookId === undefined) return undefined
+        progress = await this.pullKomgaBook(bookId, comicId, chapter.id, chapter.pageCount, [])
+      } else if (kind === ComicSourceKind.KAVITA_REMOTE) {
+        const chapterId = this.parseKavitaChapterId(chapter.id)
+        if (chapterId === undefined) continue
+        progress = await this.pullKavitaChapter(chapterId, comicId, chapter.id, chapter.pageCount, [])
       }
-      return this.pullKavitaComic(comic)
+      if (progress !== undefined && (latest === undefined || progress.updatedAt > latest.progress.updatedAt)) {
+        if (pages !== undefined) progress.pageId = pages[progress.pageIndex]?.id
+        latest = { progress, chapter }
+      }
+      if (kind === ComicSourceKind.KOMGA_REMOTE) break
     }
-    const chapter = this.firstReadableChapter(comic)
-    if (chapter === undefined) {
-      return undefined
-    }
-    const bookId = this.parseKomgaBookId(chapter.id)
-    if (bookId === undefined) {
-      return undefined
-    }
-    return this.pullKomgaBook(bookId, comic.id, chapter.id, chapter.pageCount, chapter.pages.map((page) => page.id))
+    return latest
   }
 
   async pullSession(config: ReaderSessionConfig): Promise<ReadingProgress | undefined> {
@@ -188,34 +214,6 @@ export class RemoteProgressSyncService {
       void error
       DiagnosticLogger.warn('remote_progress_sync_service', 'push_fail', `[KomgaSync] step=push_fail page=${page} code=remote_progress_push_failed`)
     }
-  }
-
-  private async pullKavitaComic(comic: Comic): Promise<ReadingProgress | undefined> {
-    const chapters = comic.chapters.slice().sort((a: Chapter, b: Chapter) => {
-      if (a.index !== b.index) {
-        return a.index - b.index
-      }
-      return a.sortKey.localeCompare(b.sortKey)
-    })
-    let latest: ReadingProgress | undefined = undefined
-    for (let index = 0; index < chapters.length; index += 1) {
-      const chapter = chapters[index]
-      if (chapter.pageCount <= 0) {
-        continue
-      }
-      const chapterId = this.parseKavitaChapterId(chapter.id)
-      if (chapterId === undefined) {
-        continue
-      }
-      const progress = await this.pullKavitaChapter(chapterId, comic.id, chapter.id, chapter.pageCount, chapter.pages.map((page) => page.id))
-      if (progress === undefined) {
-        continue
-      }
-      if (latest === undefined || progress.updatedAt > latest.updatedAt) {
-        latest = progress
-      }
-    }
-    return latest
   }
 
   private async pullKavitaChapter(
@@ -396,15 +394,5 @@ export class RemoteProgressSyncService {
       return undefined
     }
     return parsed
-  }
-
-  private firstReadableChapter(comic: Comic): Chapter | undefined {
-    const chapters = comic.chapters.slice().sort((a: Chapter, b: Chapter) => {
-      if (a.index !== b.index) {
-        return a.index - b.index
-      }
-      return a.sortKey.localeCompare(b.sortKey)
-    })
-    return chapters.find((chapter: Chapter) => chapter.pageCount > 0)
   }
 }

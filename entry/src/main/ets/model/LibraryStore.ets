@@ -75,6 +75,13 @@ export interface LibraryShelfSourceFacet {
   contentRating?: string
 }
 
+export interface LibraryWorkReference {
+  id: ComicId
+  sourceKind: ComicSourceKind
+  remoteServerId?: string
+  loaded?: Comic
+}
+
 export type PrepareShelfPositions = (ids: ComicId[]) => Promise<void>
 export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: Comic[],
   preparePositions?: PrepareShelfPositions) => Promise<Comic[]>
@@ -120,6 +127,8 @@ export interface LibraryStore {
   prepareShelfSummaries(category: LibraryCategoryFilter, isCurrent: () => boolean,
     preparePositions?: PrepareShelfPositions): Promise<void>
   listComicSummariesByKind(kinds: ComicSourceKind[]): Comic[]
+  listWorkReferencesByKind(kinds: ComicSourceKind[],
+    read: () => Promise<LibraryWorkReference[]>): Promise<LibraryWorkReference[]>
   listSourceComicSummaries(sourceId: string): Comic[]
   listCategoryUsageCounts(): Map<string, number>
   listSourceFacets(): LibraryShelfSourceFacet[]
@@ -434,6 +443,30 @@ export class InMemoryLibraryStore implements LibraryStore {
       if (!this.comics.has(row.id) && !this.removedSummaries.has(row.id)) this.comics.set(row.id, row)
     }
     return this.listKnownComicSummaries().filter((comic: Comic): boolean => kinds.includes(comic.sourceKind))
+  }
+
+  /** Preserve the live shelf's order and edits without materializing missing
+   * categories or their catalogs for a foreground progress check.
+   * @throws 储存层无法提供完整作品列表时不发布部分结果。 */
+  async listWorkReferencesByKind(kinds: ComicSourceKind[],
+    read: () => Promise<LibraryWorkReference[]>): Promise<LibraryWorkReference[]> {
+    const source = this.workSummaries
+    const stored = source === undefined ? [] : await read()
+    if (this.workSummaries !== source && this.workSummaries !== undefined) throw new Error('shelf_replaced')
+    const result: LibraryWorkReference[] = []
+    this.comics.forEach((comic: Comic): void => {
+      if (!kinds.includes(comic.sourceKind)) return
+      result.push({ id: comic.id, sourceKind: comic.sourceKind, remoteServerId: comic.remoteServerId,
+        loaded: comic.chapterCatalogDeferred === true ? undefined : comic })
+    })
+    if (this.workSummaries !== undefined) {
+      for (const row of stored) {
+        if (!this.comics.has(row.id) && !this.removedSummaries.has(row.id) && kinds.includes(row.sourceKind)) {
+          result.push(row)
+        }
+      }
+    }
+    return result
   }
 
   listSourceComicSummaries(sourceId: string): Comic[] {

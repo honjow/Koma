@@ -4706,9 +4706,7 @@ struct Index {
           if (initial !== undefined) storage?.delete(STARTUP_SHELF_KEY)
           const prepared = initial?.take(context.filesDir, category)
           persistenceService.restoreForLaunch(category, appDeviceSync.view.busy ? undefined : prepared)
-          bindRemoteProgressLibrary((): Comic[] => this.libraryStore.listComicSummariesByKind(
-            [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE])
-            .map((comic: Comic): Comic => this.libraryStore.getComic(comic.id) as Comic))
+          bindRemoteProgressLibrary((): LibraryStore => this.libraryStore)
           void activateLocalLibraryFolderAccessForComics(this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER]))
             .then((summary) => {
               console.info('[LocalFolderAccess] step=restore_activate roots=' + summary.rootCount +

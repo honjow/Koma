@@ -2,7 +2,9 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common } from '@kit.AbilityKit'
 import { RemoteProgressSyncBridge } from '../state/RemoteProgressSyncState'
-import { Comic, ComicSourceKind, ReadingProgress } from './ComicModels'
+import { ComicSourceKind, ReadingProgress } from './ComicModels'
+import type { LibraryStore, LibraryWorkReference } from './LibraryStore'
+import { readRemoteChapters, readRemotePageId, readRemoteWorks } from './UserDataSnapshot'
 import {
   appReaderSessionStore,
   PersistentReaderSessionStore,
@@ -20,11 +22,11 @@ const UNKNOWN_SERVER_ID: string = ''
 
 /** Index owns the live shelf. A provider keeps foreground sync from re-reading
  * and hydrating a second full library on the UI thread. */
-let privateLibraryComics: (() => Comic[]) | null = null
+let privateLibrary: (() => LibraryStore) | null = null
 let pendingBootstrapContext: common.UIAbilityContext | null = null
 
-export function bindRemoteProgressLibrary(provider: () => Comic[]): void {
-  privateLibraryComics = provider
+export function bindRemoteProgressLibrary(provider: () => LibraryStore): void {
+  privateLibrary = provider
   const context = pendingBootstrapContext
   if (context !== null) {
     pendingBootstrapContext = null
@@ -34,7 +36,7 @@ export function bindRemoteProgressLibrary(provider: () => Comic[]): void {
 
 /** Run against the live library after route content has published it. */
 export function requestRemoteProgressBootstrapSync(context: common.UIAbilityContext): void {
-  if (privateLibraryComics === null) {
+  if (privateLibrary === null) {
     pendingBootstrapContext = context
     return
   }
@@ -54,21 +56,20 @@ export class RemoteProgressBootstrapSync {
   }
 
   async syncAllPrivateLibraryProgress(): Promise<RemoteProgressBootstrapSyncResult> {
-    if (BackupRestoreActivity.isRestoring()) return { synced: 0, updated: 0, failed: 0 }
     const empty: RemoteProgressBootstrapSyncResult = { synced: 0, updated: 0, failed: 0 }
-    if (RemoteProgressBootstrapSync.running || this.isCoolingDown() || privateLibraryComics === null) return empty
-    const remoteComics = privateLibraryComics().filter((comic: Comic): boolean => {
-      return comic.sourceKind === ComicSourceKind.KOMGA_REMOTE || comic.sourceKind === ComicSourceKind.KAVITA_REMOTE
-    })
-    // No remote shelf work means no write admission and no full library read.
-    if (remoteComics.length === 0) return empty
-    return BackupRestoreActivity.runWrite(async (): Promise<RemoteProgressBootstrapSyncResult> => {
-      if (RemoteProgressBootstrapSync.running || this.isCoolingDown()) {
-        return empty
-      }
-      RemoteProgressBootstrapSync.running = true
-      console.info('[BootstrapSync] step=start')
-      try {
+    const provider = privateLibrary
+    if (provider === null || RemoteProgressBootstrapSync.running || BackupRestoreActivity.isRestoring() ||
+      this.isCoolingDown()) return empty
+    // Coalesce concurrent foreground requests even while the read-only shelf
+    // lookup is in flight. An empty remote shelf never acquires a writer.
+    RemoteProgressBootstrapSync.running = true
+    try {
+      const remoteComics = await provider().listWorkReferencesByKind(
+        [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE], () => readRemoteWorks(this.context))
+      if (remoteComics.length === 0 || BackupRestoreActivity.isRestoring()) return empty
+      return await BackupRestoreActivity.runWrite(async (): Promise<RemoteProgressBootstrapSyncResult> => {
+        if (this.isCoolingDown() || provider !== privateLibrary) return empty
+        console.info('[BootstrapSync] step=start')
         const sessionStore = appReaderSessionStore(this.context.filesDir)
         const groups = this.groupByServer(remoteComics)
         const service = new RemoteProgressSyncService(this.context)
@@ -87,14 +88,14 @@ export class RemoteProgressBootstrapSync {
         RemoteProgressSyncBridge.markSuccess()
         console.info(`[BootstrapSync] step=done updated=${total.updated} synced=${total.synced} failed=${total.failed}`)
         return total
-      } catch (error) {
-        void error
-        DiagnosticLogger.warn('remote_progress_bootstrap_sync', 'done', '[BootstrapSync] step=done updated=0 synced=0 failed=1 code=bootstrap_sync_failed')
-        return { synced: 0, updated: 0, failed: 1 }
-      } finally {
-        RemoteProgressBootstrapSync.running = false
-      }
-    })
+      })
+    } catch (error) {
+      void error
+      DiagnosticLogger.warn('remote_progress_bootstrap_sync', 'done', '[BootstrapSync] step=done updated=0 synced=0 failed=1 code=bootstrap_sync_failed')
+      return { synced: 0, updated: 0, failed: 1 }
+    } finally {
+      RemoteProgressBootstrapSync.running = false
+    }
   }
 
   private isCoolingDown(): boolean {
@@ -102,9 +103,9 @@ export class RemoteProgressBootstrapSync {
     return lastSuccessAt > 0 && Date.now() - lastSuccessAt < BOOTSTRAP_SYNC_COOLDOWN_MS
   }
 
-  private groupByServer(comics: Comic[]): Map<string, Comic[]> {
-    const groups = new Map<string, Comic[]>()
-    comics.forEach((comic: Comic) => {
+  private groupByServer(comics: LibraryWorkReference[]): Map<string, LibraryWorkReference[]> {
+    const groups = new Map<string, LibraryWorkReference[]>()
+    comics.forEach((comic: LibraryWorkReference) => {
       const serverId = comic.remoteServerId ?? UNKNOWN_SERVER_ID
       const group = groups.get(serverId) ?? []
       group.push(comic)
@@ -115,7 +116,7 @@ export class RemoteProgressBootstrapSync {
 
   private async syncServer(
     serverId: string,
-    comics: Comic[],
+    comics: LibraryWorkReference[],
     service: RemoteProgressSyncService,
     sessionStore: PersistentReaderSessionStore
   ): Promise<RemoteProgressBootstrapSyncResult> {
@@ -126,15 +127,19 @@ export class RemoteProgressBootstrapSync {
       for (let index = 0; index < comics.length; index += 1) {
         const comic = comics[index]
         try {
-          const remoteProgress = await service.pull(comic)
-          if (remoteProgress === undefined) {
-            continue
-          }
+          const selected = comic.loaded === undefined ? await service.pullCatalog(comic.id, comic.sourceKind,
+            await readRemoteChapters(this.context, comic)) : undefined
+          const progress = comic.loaded === undefined ? selected?.progress : await service.pull(comic.loaded)
+          if (progress === undefined) continue
           synced += 1
-          if (this.shouldApplyRemoteProgress(sessionStore.getProgress(comic.id), remoteProgress)) {
-            sessionStore.saveProgress(remoteProgress)
-            updated += 1
+          if (!this.shouldApplyRemoteProgress(sessionStore.getProgress(comic.id), progress)) continue
+          if (selected !== undefined) {
+            progress.pageId = await readRemotePageId(this.context, comic, selected.chapter, progress.pageIndex)
+            // The user may have turned another page while the worker read the ID.
+            if (!this.shouldApplyRemoteProgress(sessionStore.getProgress(comic.id), progress)) continue
           }
+          sessionStore.saveProgress(progress)
+          updated += 1
         } catch (_error) {
           failed += 1
         }
