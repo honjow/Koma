@@ -1,3 +1,4 @@
+import { ThemeConstants } from '../theme/ThemeConstants'
 import { resolveDownloadCover } from '../model/OfflineDownloadCover'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -128,7 +129,20 @@ async function decodeCoverThumbnail(source: image.ImageSource, size: image.Size,
   }
 }
 
+// Contain leaves margins in the full-width preview. Round the fitted bitmap,
+// keeping the outer stack and all ordinary cover layouts unchanged.
+@Extend(Image)
+function coverFrame(previewHeight: number, ratio: number) {
+  .width(previewHeight > 0 && ratio > 0 ? previewHeight * ratio : '100%')
+  .height(previewHeight > 0 && ratio > 0 ? undefined : '100%')
+  .constraintSize(previewHeight > 0 ? { maxWidth: '100%' } : undefined)
+  .aspectRatio(previewHeight > 0 && ratio > 0 ? ratio : undefined)
+  .borderRadius(previewHeight > 0 ? ThemeConstants.RADIUS_COVER : undefined)
+  .clip(previewHeight > 0)
+}
+
 interface AnimatedCover {
+  ratio: number
   uri: string
   signature: string
   generation: number
@@ -221,6 +235,8 @@ export async function resolveComicCoverArtwork(
 export struct CachedCoverImage {
   @Param uri: string = ''
   @Param coverOwnerId: string = ''
+  @Param roundedPreviewHeight: number = 0
+  @Local private previewRatio: number = 0
   @Param downloadedComicId: string = ''
   @Param objectFit: ImageFit = ImageFit.Cover
   @Param sourceRuntimeId: string = ''
@@ -241,6 +257,7 @@ export struct CachedCoverImage {
   @Param backdropHeight: number = 0
   @Event onError: () => void = () => {}
   @Event onReady: () => void = () => {}
+  @Event onPreviewReady: (ratio: number) => void = (_ratio: number) => {}
   @Local private pixelMap: image.PixelMap | undefined = undefined
   @Local private unreadBackdrop: image.PixelMap | undefined = undefined
   @Local private preparedBackdrop: image.PixelMap | undefined = undefined
@@ -385,6 +402,15 @@ export struct CachedCoverImage {
     // A memory hit can paint in the first frame. Keep it immediate; fade only
     // when a loaded image actually replaces a placeholder, not another cover.
     this.fadeStaticCover = !fromMemory && this.pixelMap === undefined && this.animatedCover === undefined
+    if (this.roundedPreviewHeight > 0) {
+      try {
+        const size = lease.pixelMap.getImageInfoSync().size
+        this.previewRatio = size.height > 0 ? size.width / size.height : 0
+      } catch {
+        // Keep the original Contain layout if bitmap metadata is unavailable.
+        this.previewRatio = 0
+      }
+    }
     this.pixelMap = lease.pixelMap
     this.animatedCover = undefined
     this.displayedSignature = signature
@@ -542,7 +568,7 @@ export struct CachedCoverImage {
           // Feed the already cached original to the native Image. Avoid allocating
           // every frame as a PixelMap and keep static covers on the thumbnail cache.
           this.animatedCoverVisible = false
-          this.animatedCover = { uri: displayUri, signature, generation }
+          this.animatedCover = { uri: displayUri, signature, generation, ratio: imageInfo.size.width / imageInfo.size.height }
           this.displayedSignature = signature
           this.displayedOwnerId = this.requestedOwnerId
           this.failedSignature = ''
@@ -785,15 +811,21 @@ export struct CachedCoverImage {
     else prepare()
   }
 
+  private imageReady(ratio: number): void {
+    this.onReady()
+    if (this.roundedPreviewHeight > 0 && this.displayedSignature === this.sourceSignature) {
+      this.onPreviewReady(ratio)
+    }
+  }
+
   @Builder
   private AnimatedCoverImage(cover: AnimatedCover) {
     Image(cover.uri)
-      .width('100%')
-      .height('100%')
+      .coverFrame(this.roundedPreviewHeight, cover.ratio)
       .objectFit(this.objectFit)
       .interpolation(ImageInterpolation.Medium)
       .opacity(this.animatedCoverVisible ? 1 : 0)
-      .onComplete(() => { this.onAnimatedCoverReady(cover); this.onReady() })
+      .onComplete(() => { this.onAnimatedCoverReady(cover); this.imageReady(cover.ratio) })
       .onError(() => { this.onAnimatedCoverError(cover) })
   }
 
@@ -821,12 +853,11 @@ export struct CachedCoverImage {
     Stack() {
       if (this.pixelMap !== undefined && this.displayedOwnerId === this.coverOwnerId) {
         Image(this.preparedBackdrop ?? this.pixelMap)
-          .width('100%')
-          .height('100%')
+          .coverFrame(this.roundedPreviewHeight, this.previewRatio)
           .objectFit(this.objectFit)
           .interpolation(ImageInterpolation.Medium)
           .syncLoad(this.immediateAppearance)
-          .onComplete(() => { this.onReady() })
+          .onComplete(() => { this.imageReady(this.previewRatio) })
           // A virtual row can bind its handoff state after preparing the image.
           // Use the current value when installing the Image transition.
           .transition(this.fadeStaticCover && !this.immediateAppearance

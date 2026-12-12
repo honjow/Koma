@@ -86,6 +86,27 @@
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
     {
+      "id": "COVER_ENHANCEMENT_PREVIEW_CORNERS",
+      "number": 482,
+      "title": "封面增强圆角与封面、分段双向拖动对比",
+      "kind": "verified",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户要求封面圆角和分段拖动对比，随后要求封面也能触摸联动、缩短按钮行程，并明确不用红色。指定 201 验证。",
+      "updatedAt": "2026-12-13T07:23:39+08:00",
+      "status": "201 已实测封面拖动过半切换选项、分段缩短行程和点按切换",
+      "result": "201 竖屏系统图像增强临时预览中，触摸封面显示白色竖线，左侧增强、右侧原图，越过中点时下方选项随即切换。拖动分段从一个选项中心到另一个中心即可对比整幅封面。松手恢复所选整图，退出未应用封面。",
+      "remaining": "仅本地提交，未发布。未在横屏、动图或其他增强模型上实测。",
+      "evidence": [
+        "entry/src/main/ets/components/ComicCoverEnhancementSheet.ets",
+        "entry/src/main/ets/components/CachedCoverImage.ets",
+        "entry/src/main/ets/components/ui/KomaSegmentedControl.ets",
+        ".hvigor/outputs/cover-split/preview-201.mp4",
+        ".hvigor/outputs/cover-split/device201__LMR-AL00-portrait-1276x2848-20261212-231107-945b5540/compare-recording/summary.json",
+        ".hvigor/outputs/cover-touch/preview-201.mp4",
+        ".hvigor/outputs/cover-touch/device201__LMR-AL00-portrait-1276x2848-20261212-232127-b2ea3c58/linked-recording/summary.json"
+      ]
+    },
+    {
       "id": "UI_THREAD_LARGE_WORKLOADS",
       "number": 481,
       "title": "冷启动、书架、缓存和书源管理在主线程集中处理大批数据",

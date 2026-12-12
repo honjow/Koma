@@ -19,6 +19,8 @@ export struct KomaSegmentedControl {
   @Param selectedIndex: number = 0
   @Param controlHeight: number = ThemeConstants.BUTTON_HEIGHT
   @Param immersiveTitle: boolean = false
+  // Body controls can opt into native drag selection without adopting title material.
+  @Param nativeDragSelection: boolean = false
   @Event select: (index: number) => void = (_index: number) => {}
   @Local private appearanceState: AppearanceState = connectAppearanceState()
 
@@ -69,11 +71,11 @@ export struct KomaSegmentedControl {
         end: LengthMetrics.vp(ThemeConstants.SPACE_MD),
       },
       // Flush page selection separately so the native thumb keeps its next tap animation after a drag.
-      $selectedIndex: this.immersiveTitle ? (index: number): void => {
+      $selectedIndex: this.immersiveTitle || this.nativeDragSelection ? (index: number): void => {
         this.getUIContext().animateToImmediately({ duration: 0 }, (): void => { this.select(index) })
       } : undefined,
-      // Non-title controls still receive tap callbacks, including reselects.
-      onItemClicked: this.immersiveTitle ? undefined : (index: number): void => { this.select(index) },
+      // Keep click and reselect callbacks for existing click-only consumers.
+      onItemClicked: this.immersiveTitle || this.nativeDragSelection ? undefined : (index: number): void => { this.select(index) },
       backgroundSystemMaterial: this.titleMaterial,
     })
       .width('100%')
