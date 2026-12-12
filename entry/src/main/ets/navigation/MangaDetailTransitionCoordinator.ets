@@ -22,11 +22,11 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { mangaDetailEntryPerformance } from './MangaDetailEntryPerformance'
 
 // CURRENT_STATUS #359: fit each direction to the Huawei Mall card's measured geometry.
-const MANGA_DETAIL_OPEN_DURATION_MS: number = 420
-const MANGA_DETAIL_CLOSE_DURATION_MS: number = 340
+export const MANGA_DETAIL_OPEN_DURATION_MS: number = 420
+export const MANGA_DETAIL_CLOSE_DURATION_MS: number = 340
 const MANGA_DETAIL_TRANSITION_TIMEOUT_MS: number = 4200
-const MANGA_DETAIL_OPEN_CURVE: curves.ICurve = curves.cubicBezierCurve(0.30, 0.45, 0.18, 1)
-const MANGA_DETAIL_CLOSE_CURVE: curves.ICurve = curves.cubicBezierCurve(0.04, 0.79, 0.44, 1)
+export const MANGA_DETAIL_OPEN_CURVE: curves.ICurve = curves.cubicBezierCurve(0.30, 0.45, 0.18, 1)
+export const MANGA_DETAIL_CLOSE_CURVE: curves.ICurve = curves.cubicBezierCurve(0.04, 0.79, 0.44, 1)
 const MANGA_DETAIL_OPEN_DIM_END_PROGRESS: number = 0.5
 const MANGA_DETAIL_CLOSE_UNDIM_START_PROGRESS: number = 0.7
 const MANGA_DETAIL_CLOSE_UNDIM_END_PROGRESS: number = 0.98
@@ -72,6 +72,16 @@ const MANGA_DETAIL_CLOSE_UNDIM_END_TIME: number = mangaDetailTimeAtProgress(
   MANGA_DETAIL_CLOSE_CURVE,
   MANGA_DETAIL_CLOSE_UNDIM_END_PROGRESS,
 )
+
+export function mangaDetailBrightnessAnimation(opening: boolean): AnimateParam {
+  if (opening) return { duration: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_DIM_END_TIME, curve: Curve.Linear }
+  return {
+    delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_UNDIM_START_TIME,
+    duration: MANGA_DETAIL_CLOSE_DURATION_MS * (MANGA_DETAIL_CLOSE_UNDIM_END_TIME - MANGA_DETAIL_CLOSE_UNDIM_START_TIME),
+    curve: Curve.Linear,
+  }
+}
+
 const MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME: number = mangaDetailTimeAtProgress(
   MANGA_DETAIL_OPEN_CURVE,
   MANGA_DETAIL_OPEN_CARD_EXIT_START_PROGRESS,
@@ -1080,10 +1090,7 @@ export class MangaDetailTransitionCoordinator {
               transition.expandWindow(screenRadius)
             })
           })
-          uiContext.animateTo({
-            duration: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_DIM_END_TIME,
-            curve: Curve.Linear,
-          }, (): void => {
+          uiContext.animateTo(mangaDetailBrightnessAnimation(true), (): void => {
             UIUtils.applySync((): void => {
               transition.sourceSurfaceBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
             })
@@ -1153,13 +1160,7 @@ export class MangaDetailTransitionCoordinator {
               transition.collapseWindow()
             })
           })
-          uiContext.animateTo({
-            delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_UNDIM_START_TIME,
-            duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
-              MANGA_DETAIL_CLOSE_UNDIM_END_TIME - MANGA_DETAIL_CLOSE_UNDIM_START_TIME
-            ),
-            curve: Curve.Linear,
-          }, (): void => {
+          uiContext.animateTo(mangaDetailBrightnessAnimation(false), (): void => {
             UIUtils.applySync((): void => { transition.sourceSurfaceBrightness = 1 })
           })
           if (!coverExpand) {

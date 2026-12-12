@@ -31,6 +31,14 @@ export enum MangaDetailTitleAction {
   RESTORE_COVER = 'restore_cover',
 }
 
+export interface ReadButtonBounds {
+  tint: ResourceColor
+  left: number
+  bottom: number
+  width: number
+  height: number
+}
+
 interface MangaDetailMenuBounds {
   width: number
   height: number
@@ -52,6 +60,10 @@ export class MangaDetailRouteChromeState {
   @Trace displayedChapters: MangaChapterItem[] = []
   @Trace chapterDownloadAvailable: boolean = false
   @Trace selectedChapterDownloadEnabled: boolean = false
+  readButtonBounds?: () => ReadButtonBounds
+  @Trace readerBackdropScale: number = 1
+  @Trace readerBackdropBrightness: number = 1
+  @Trace readButtonInTransition: boolean = false
   @Trace visible: boolean = false
   @Trace resolvedTitle: string = ''
   @Trace showTitle: boolean = false

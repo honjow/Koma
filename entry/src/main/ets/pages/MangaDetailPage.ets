@@ -391,6 +391,7 @@ enum SourceDetailContentState {
 @ComponentV2
 export struct MangaDetailPage {
   @Param transitionCoverId: string = ''
+  @Param readerBackdropColor: ResourceColor = ThemeConstants.BG_SUB
   @Param params: MangaDetailRouteParams = {}
   // A detail object is data, not a loading placeholder. A source route may have a real list-row
   // preview before its full detail is resolved, but it must never render a fabricated manga merely
@@ -512,9 +513,9 @@ export struct MangaDetailPage {
   @Param sourceRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
   @Param chrome: MangaDetailRouteChromeState = new MangaDetailRouteChromeState()
   @Event onBack: () => void = () => {}
-  @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent) => void =
+  @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
     (_mangaId: string, _chapterId: string, _intent: ReaderChapterOpenIntent) => {}
-  @Event onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent) => void =
+  @Event onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
     (_request: SourceReaderSessionRequest, _intent: ReaderChapterOpenIntent) => {}
   @Event onMihonCatalogReady: (snapshot: SourceMangaDetailSnapshot, settingsFingerprint: string,
     isCurrent: () => boolean) => Promise<boolean> = async () => false
@@ -2671,7 +2672,7 @@ export struct MangaDetailPage {
       this.showToast(s('manga_detail_no_readable_chapters'))
       return
     }
-    this.openDetailChapter(chapterId, this.progressChapterId() === chapterId)
+    this.openDetailChapter(chapterId, true)
   }
 
   private async handleOpenChapter(chapterId: string): Promise<void> {
@@ -2681,7 +2682,8 @@ export struct MangaDetailPage {
     this.openDetailChapter(chapterId, false)
   }
 
-  private openDetailChapter(chapterId: string, useWorkResumePoint: boolean): void {
+  private openDetailChapter(chapterId: string, fromButton: boolean): void {
+    const useWorkResumePoint = fromButton && this.progressChapterId() === chapterId
     const comicId = this.currentComicId()
     // A direct choice to reread keeps read status and bookmarks, but opens
     // on page one. The work's continue action still honors its saved page.
@@ -2689,10 +2691,10 @@ export struct MangaDetailPage {
       ? 'start' : 'resume'
     const transientRequest = this.isInLibrary ? undefined : this.sourceReaderSessionRequest(chapterId)
     if (transientRequest !== undefined) {
-      this.onOpenSourceReader(transientRequest, intent)
+      this.onOpenSourceReader(transientRequest, intent, fromButton)
       return
     }
-    this.onOpenReader(comicId, chapterId, intent)
+    this.onOpenReader(comicId, chapterId, intent, fromButton)
   }
 
   private sourceReaderSessionRequest(chapterId: string): SourceReaderSessionRequest | undefined {
@@ -4795,7 +4797,8 @@ export struct MangaDetailPage {
   }
 
   private showsFloatingReadAction(): boolean {
-    return this.manga !== undefined && this.chrome.visible && this.detailEntryStage === DetailEntryStage.READY &&
+    return this.manga !== undefined && (this.chrome.visible || this.chrome.readButtonInTransition) &&
+      this.detailEntryStage === DetailEntryStage.READY &&
       !this.chapterPresentation.selectionMode
   }
 
@@ -4803,6 +4806,7 @@ export struct MangaDetailPage {
   private FloatingReadAction() {
     if (this.showsFloatingReadAction()) {
       MangaDetailReadButton({
+        chrome: this.chrome,
         motionState: this.readMotion,
         readStyle: this.appearanceState.detailReadStyle,
         themeOpacity: this.appearanceState.detailReadOpacity,
@@ -4966,10 +4970,7 @@ export struct MangaDetailPage {
 
   @Builder
   private DetailLayout() {
-    // The layouts share the live backdrop. Rotation only changes its width,
-    // so it keeps the prepared image until the new crop is ready.
     Stack({ alignContent: Alignment.TopStart }) {
-      this.CoverBackdrop()
       if (this.usesDetailPanes) {
         Row() {
           Stack({ alignContent: Alignment.TopStart }) {
@@ -4992,6 +4993,7 @@ export struct MangaDetailPage {
     }
     .width('100%')
     .height('100%')
+    .scale({ x: this.chrome.readerBackdropScale, y: this.chrome.readerBackdropScale })
   }
 
   @Builder
@@ -5063,13 +5065,24 @@ export struct MangaDetailPage {
             scrollSizeMode: ScrollSizeMode.CONTINUOUS,
             onDisappear: (): void => { this.coverEnhancementComic = undefined },
           }))
-        this.DetailLayout()
+        // Dim the whole viewport. Only the foreground recedes. Keep the
+        // live blur at its scroll position and original pane width, even
+        // during rotation, so the top and sides never expose a solid rim.
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.CoverBackdrop()
+          this.DetailLayout()
+        }
+        .width('100%').height('100%')
+        .backgroundColor(ThemeConstants.BG_SUB)
+        .brightness(this.chrome.readerBackdropBrightness)
         this.FloatingReadAction()
         this.DetailEntrySkeletonSweepLayer()
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(ThemeConstants.BG_SUB)
+      // The unscaled viewport must darken along with the shrinking page.
+      // Use the same backing fill as the card transition in Index.
+      .backgroundColor(this.readerBackdropColor)
       .onTouch((event: TouchEvent): void => {
         if (this.appearanceState.detailReadPosition === MangaDetailReadPosition.FOLLOW_OPERATION &&
           this.showsFloatingReadAction()) {

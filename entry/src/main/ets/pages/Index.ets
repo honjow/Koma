@@ -1,4 +1,5 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
+import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID,
   MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
@@ -293,7 +294,8 @@ import {
   bootstrapSourceRuntimeAppRegistry,
 } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { appSourceSettingsStore, configureSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
-import { appSourceWebSessionStore, sourceWebOrigin } from '../sourceRuntime/SourceWebSessionStore'
+import { SourcePrivateSessionHost } from '../sourceRuntime/SourcePrivateSessionHost'
+import { appSourceWebSessionStore, sourceWebOrigin, sourceWebPackageIdentity } from '../sourceRuntime/SourceWebSessionStore'
 import { openSourceWebSession, prepareSourceWebSession } from '../sourceRuntime/SourceWebSessionNavigation'
 import { clearSourceRejectedRequest, sourceRejectedRequestUrl } from '../sourceRuntime/SourceRuntimeHttpTransport'
 import { newSourceRuntimeOperationGuardId, registerSourceRuntimeOperationGuard } from '../sourceRuntime/SourceRuntimeOperationGuard'
@@ -391,6 +393,17 @@ class PrivateShelfChrome {
   }
 }
 
+interface ReaderEntryPreview {
+  source: string
+  work: string
+  chapter: string
+  index: number
+  id: string
+  uri: string
+  savedAt: number
+  updatedAt: number
+}
+
 @Entry
 @ComponentV2
 struct Index {
@@ -408,14 +421,68 @@ struct Index {
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Local private readerRouteTransition: ReaderRouteTransition = new ReaderRouteTransition()
 
-  private captureSharedReaderEntry(newRoute: boolean, animated: boolean = true): void {
+  @Local private readButtonTransition?: ReadButtonTransition = undefined
+
+  // Keep only the last displayed local file reference. Never reuse a signed
+  // request, a prepared session or a previous open's progress as authority.
+  private lastReaderPage?: ReaderEntryPreview
+  private entrySourceKey: string = ''
+  private entryPreview?: ReaderEntryPreview
+
+  private previewSourceKey(config: ReaderSessionConfig): string {
+    const id = config.sourceRuntimeId
+    if (!id || this.privateContinuationSession(config.comicId) || this.incognito.isSourceEnabled(id)) return ''
+    const comic = this.readerComicForOpen(config.comicId)
+    if (comic && isPrivateLibraryComic(comic, this.privateCategoryIds)) return ''
+    const entry = this.sourceRegistry.lookup(id).entry
+    if (!entry || !sourceRuntimeEntryEnabled(entry)) return ''
+    const identity = sourceWebPackageIdentity(entry)
+    const webSessions = (entry.webSessionOrigins ?? []).map((origin: string): string =>
+      appSourceWebSessionStore.status(id, origin).sessionId)
+    return JSON.stringify([identity, appSourceSettingsStore.revisionForSource(id), this.imageRuleState.userRevision,
+      SourcePrivateSessionHost.authenticationRevision(id, entry.sessionStorageIdentity ?? identity), webSessions])
+  }
+
+  private takeReaderPreview(config: ReaderSessionConfig): ReaderEntryPreview | undefined {
+    const page = this.lastReaderPage
+    this.lastReaderPage = undefined
+    if (!page || page.source !== this.entrySourceKey || page.work !== config.comicId ||
+      page.chapter !== config.chapterId || Date.now() - page.savedAt > 60000) return undefined
+    const saved = this.readerSessionStore.getChapterProgress(config.comicId, config.chapterId)
+    const index = this.readerOpenIntent === 'start' ? 0 :
+      this.readerOpenIntent === 'resume' ? saved?.pageIndex : undefined
+    if (saved?.updatedAt !== page.updatedAt || page.index !== index ||
+      (this.readerOpenIntent === 'resume' && saved?.pageId && saved.pageId !== page.id) ||
+      (config.totalPages > 0 && config.pageIds?.[index] !== page.id)) return undefined
+    return page
+  }
+
+  private rememberReaderPreview(work: string, chapter: string, index: number, uri: string): void {
+    const config = this.readerSessionConfig
+    const id = config.pageIds?.[index]
+    if (!id || config.comicId !== work || config.chapterId !== chapter || index !== this.readerPageIndex ||
+      !this.entrySourceKey || this.entrySourceKey !== this.previewSourceKey(config)) return
+    const progress = this.readerSessionStore.getChapterProgress(work, chapter)
+    if (progress?.pageIndex !== index) return
+    this.lastReaderPage = { updatedAt: progress.updatedAt, source: this.entrySourceKey, work, chapter, index, id, uri, savedAt: Date.now() }
+  }
+
+  private captureSharedReaderEntry(newRoute: boolean, animated: boolean = true,
+    detailEntry?: MangaDetailRouteChromeState | 'catalog'): void {
     this.continuationObservedPage = undefined
     if (this.readerWebChallenge !== null) this.finishReaderWebChallenge(this.readerWebChallenge, false)
     if (newRoute) {
-      if (animated) this.readerRouteTransition.begin()
+      // The chapter list uses Navigation's own push/pop. Resume intent alone cannot
+      // distinguish a tap on an unread chapter from a tap on the floating button.
+      this.readButtonTransition = animated && detailEntry !== undefined && detailEntry !== 'catalog'
+        ? ReadButtonTransition.capture(this.getUIContext(), detailEntry) : undefined
+      if (animated && detailEntry === undefined) this.readerRouteTransition.begin()
       else this.readerRouteTransition.skip()
     }
     const config = this.readerSessionConfig
+    this.entrySourceKey = newRoute && animated && detailEntry !== undefined ? this.previewSourceKey(config) : ''
+    this.entryPreview = this.takeReaderPreview(config)
+    if (newRoute && this.entryPreview !== undefined) this.readButtonTransition?.expectPreview()
     const request = new ReaderLabRequest(config.comicId, config.chapterId, this.readerPageIndex)
     request.readingChrome = true
     request.progressReadWrite = true
@@ -2246,6 +2313,7 @@ struct Index {
     comicSnapshot?: Comic,
     validatedDownload?: OfflineDownloadManifestValidation,
     continuationPageIndex?: number,
+    detailEntry?: MangaDetailRouteChromeState | 'catalog',
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId)) return
     const openEpoch = ++this.readerOpenEpoch
@@ -2296,7 +2364,7 @@ struct Index {
         if (!isCurrent()) return
         if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED &&
           validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
-          await this.openSourceReader(request, intent, offline, continuationPageIndex)
+          await this.openSourceReader(request, intent, offline, continuationPageIndex, detailEntry)
           return
         }
       }
@@ -2352,7 +2420,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute)
+    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
     // Starting a chapter from a detail page that was opened by Reader updates
     // the already-mounted Reader beneath it.  It is not a second Reader route.
     if (readerDetailVisible) {
@@ -2408,6 +2476,7 @@ struct Index {
     intent: ReaderChapterOpenIntent = 'resume',
     offline?: Promise<OfflineDownloadManifestValidation | undefined>,
     continuationPageIndex?: number,
+    detailEntry?: MangaDetailRouteChromeState | 'catalog',
   ): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId)) return
     const nextRequest = cloneSourceReaderSessionRequest(request)
@@ -2457,7 +2526,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute)
+    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
     // This matches normal Reader chapter switching: a detail page opened from
     // Reader is popped before the already-mounted Reader receives its next
     // transient session.
@@ -2813,6 +2882,7 @@ struct Index {
     if (!this.readerClosing) {
       return
     }
+    this.readButtonTransition = undefined
     this.readerOpen = false
     this.readerWorkDisplay = null
     this.readerClosing = false
@@ -4792,8 +4862,18 @@ struct Index {
     return this.detailTransition.owns(param.transitionToken)
   }
 
-  private readerOrdinaryNavTransition(_from: NavContentInfo, to: NavContentInfo,
+  private readerNavTransition(from: NavContentInfo, to: NavContentInfo,
     operation: NavigationOperation): NavigationAnimatedTransition | undefined {
+    const flight = this.readButtonTransition
+    if (flight !== undefined) {
+      const opening = operation === NavigationOperation.PUSH && to.name === RouteName.READER
+      const closing = operation === NavigationOperation.POP && from.name === RouteName.READER
+      const detail = opening ? from : to
+      if ((opening || closing) && detail.name === RouteName.MANGA_DETAIL && detail.param !== undefined &&
+        RouterHelper.ensureMangaDetailRouteChrome(detail.param as MangaDetailRouteParam) === flight.chrome) {
+        return flight.transition(this.getUIContext(), opening, (run: () => void) => this.afterTwoFrames(run))
+      }
+    }
     if (operation !== NavigationOperation.PUSH || to.name !== RouteName.READER ||
       !this.readerRouteTransition.pending()) return undefined
     return this.readerRouteTransition.transition(this.getUIContext(), (_success: boolean): void => {})
@@ -4806,6 +4886,7 @@ struct Index {
         productionEntry: true,
         inputLocked: this.continuationRuntime.continuedAway,
         routeTransition: this.readerRouteTransition,
+        readButtonTransition: this.readButtonTransition,
         closeRequestId: this.readerCloseRequestId,
         entryStage: this.readerEntryStage,
         catalogHost: this.sharedReaderCatalogHost,
@@ -4813,6 +4894,15 @@ struct Index {
         onWebChallengeFinished: (request: ReaderSourceWebChallenge, verified: boolean): void => {
           this.finishReaderWebChallenge(request, verified)
         },
+        entryPreviewUri: this.entryPreview?.uri ?? '',
+        previewMatches: (): boolean => {
+          const page = this.entryPreview
+          const config = this.readerSessionConfig
+          return page !== undefined && config.comicId === page.work && config.chapterId === page.chapter &&
+            this.readerPageIndex === page.index && config.pageIds?.[page.index] === page.id
+        },
+        rememberPreview: (work: string, chapter: string, index: number, uri: string): void =>
+          this.rememberReaderPreview(work, chapter, index, uri),
         prepareInitial: async (): Promise<void> => { await this.readerPreparation },
         readInitialColumn: (work: string, unit: string): 'odd_left' | 'even_left' =>
           this.readReaderLabInitialColumn(work, unit),
@@ -5125,7 +5215,9 @@ struct Index {
           }
           MangaDetailPage({
             params: param as MangaDetailRouteParam,
-          transitionCoverId: this.ownsDetailTransition(param as MangaDetailRouteParam) && this.detailTransition.isCoverExpand()
+            readerBackdropColor: this.mangaDetailBackdropColor(
+              RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).readerBackdropBrightness),
+            transitionCoverId: this.ownsDetailTransition(param as MangaDetailRouteParam) && this.detailTransition.isCoverExpand()
             ? this.detailTransition.targetCoverComponentId : '',
             libraryStore: this.libraryStore,
             libraryPageUpdates: this.libraryPageUpdates,
@@ -5139,14 +5231,16 @@ struct Index {
             onBack: () => {
               this.popMangaDetail(param as MangaDetailRouteParam)
             },
-            onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent) => {
-              void this.openReader(mangaId, chapterId, intent)
+            onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
+              void this.openReader(mangaId, chapterId, intent, undefined, undefined, undefined,
+                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog')
             },
-            onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent) => {
+            onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const importedId = (param as MangaDetailRouteParam).mihonImportId
               const imported = importedId === undefined ? undefined : this.libraryStore.getMihonImportWork(importedId)
               if (imported !== undefined && !imported.targetComicId) void this.openMihonImportedWork(imported.id)
-              else void this.openSourceReader(request, intent)
+              else void this.openSourceReader(request, intent, undefined, undefined,
+                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog')
             },
             onMihonCatalogReady: async (snapshot: SourceMangaDetailSnapshot, fingerprint: string,
               isCurrent: () => boolean): Promise<boolean> => {
@@ -6569,7 +6663,7 @@ struct Index {
         .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
           operation: NavigationOperation): NavigationAnimatedTransition | undefined =>
           MangaDetailTransitionCoordinator.transition(this.getUIContext(), from, to, operation) ??
-          this.readerOrdinaryNavTransition(from, to, operation))
+          this.readerNavTransition(from, to, operation))
         .mode(NavigationMode.Stack)
         .accessibilityLevel(this.showPrivateRouteLock() ? 'no-hide-descendants' : 'auto')
         .onAppear(() => {

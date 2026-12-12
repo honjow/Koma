@@ -3,6 +3,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPlacement, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { connectAppearanceState } from '../state/AppearanceState'
+import { MangaDetailRouteChromeState, ReadButtonBounds } from '../state/MangaDetailRouteChromeState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 const READ_BUTTON_HEIGHT = 54
@@ -269,6 +270,7 @@ export struct MangaDetailReadButton {
   @Param chapter: string = ''
   @Param page: string = ''
   @Param loading: boolean = false
+  @Require @Param chrome: MangaDetailRouteChromeState
   @Param canRead: boolean = false
   @Param viewportWidth: number = 0
   @Param leftInset: number = 0
@@ -280,7 +282,15 @@ export struct MangaDetailReadButton {
   @Local private readPlacement: MangaDetailReadPlacement = mangaDetailReadPlacement
   private observedGripEdge?: number
 
+  // The glass tab uses a padded inner slot. Publish the actual outer
+  // capsule geometry, including the current grip edge and scroll morph.
+  private readBounds = (): ReadButtonBounds => ({
+    tint: this.glassTint, left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM,
+    width: this.frame.width, height: READ_BUTTON_HEIGHT,
+  })
+
   aboutToAppear(): void {
+    this.chrome.readButtonBounds = this.readBounds
     this.applyReadPosition()
   }
 
@@ -305,6 +315,7 @@ export struct MangaDetailReadButton {
   }
 
   aboutToDisappear(): void {
+    if (this.chrome.readButtonBounds === this.readBounds) this.chrome.readButtonBounds = undefined
     this.motionState.suspend()
   }
 
@@ -557,6 +568,7 @@ export struct MangaDetailReadButton {
 
   build() {
     Stack() { this.FloatingControl() }
+      .opacity(this.chrome.readButtonInTransition ? 0 : 1)
       .width('100%')
       .height('100%')
       .hitTestBehavior(HitTestMode.Transparent)

@@ -29,6 +29,7 @@ import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResoluti
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { common } from '@kit.AbilityKit'
+import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
@@ -137,9 +138,33 @@ export struct KomaReaderLabPage {
   @Require @Param request: ReaderLabRequest
   @Param productionEntry: boolean = false
   @Param inputLocked: boolean = false
+  @Param readButtonTransition?: ReadButtonTransition = undefined
   @Param routeTransition: ReaderRouteTransition = new ReaderRouteTransition()
   @Param closeRequestId: number = 0
   @Param entryStage: KomaReaderEntryStage = 'chapter'
+  @Param entryPreviewUri: string = ''
+  @Event previewMatches: () => boolean = (): boolean => false
+  @Event rememberPreview: (work: string, chapter: string, index: number, uri: string) => void = () => {}
+  @Local private previewVisible: boolean = false
+  private previewTimeout: number = -1
+
+  private retirePreview(): void {
+    if (this.previewTimeout >= 0) clearTimeout(this.previewTimeout)
+    this.previewTimeout = -1
+    if (this.previewVisible) this.readButtonTransition?.previewReady()
+    this.previewVisible = false
+  }
+
+  private rememberDisplayedPage(): void {
+    if (!this.productionEntry || this.previewVisible || !this.observedSourceSignature || this.readerClosed) return
+    const state = this.session?.snapshot()
+    if (!state || state.frames.length !== 1 || state.policy.layout === 'continuous') return
+    const frame = state.frames[0]
+    if (frame.part.fragment !== 'whole' || frame.crop.applied() || frame.cropPending ||
+      frame.asset.variant === 'translated' || !frame.asset.uri.startsWith('file:///')) return
+    this.rememberPreview(frame.part.unit.work, frame.part.unit.unit, frame.part.sourceIndex, frame.asset.uri)
+  }
+
   @Event prepareInitial: () => Promise<void> = async (): Promise<void> => {}
   @Event onRouteVisibleChange: (visible: boolean) => void = (_visible: boolean) => {}
   @Event onRouteDisappear: () => void = () => {}
@@ -311,8 +336,15 @@ export struct KomaReaderLabPage {
   @Local private chapterPickerSelected: number = -1
   private unitKey: ReaderUnitKey = new ReaderUnitKey('', '', '')
   private initialPageIndex: number = 0
+  // onShown can precede the custom navigation proxy's completion. Preserve
+  // the existing system bar, orientation and direction prompt handoff.
+  @Computed
+  private get entryReady(): boolean {
+    return this.routeTransition.ready() && this.readButtonTransition?.active !== true
+  }
+
   private trialWindow: ReaderTrialWindow = new ReaderTrialWindow(null, true,
-    undefined, (): boolean => !this.readerClosed && this.routeActive && this.labVisibility.foreground && this.routeTransition.ready())
+    undefined, (): boolean => !this.readerClosed && this.routeActive && this.labVisibility.foreground && this.entryReady)
   private statusBarContrast: KomaReaderStatusBarContrast = new KomaReaderStatusBarContrast()
   private readerChromeVisible: boolean = false
   private readerInteractionBusy: boolean = false
@@ -488,6 +520,11 @@ export struct KomaReaderLabPage {
   }
 
   private initializeReader(): void {
+    this.retirePreview()
+    if (this.entryPreviewUri.length > 0) {
+      this.previewVisible = true
+      this.previewTimeout = setTimeout((): void => this.retirePreview(), 1400)
+    }
     this.gazePageTurn.stopTracking()
     this.gazeTurnOverride = null
     this.turnAssistMenuShown = false
@@ -600,17 +637,20 @@ export struct KomaReaderLabPage {
     this.initialization?.cancel()
     this.initialization = cancellation
     try {
-      if (this.productionEntry) await this.prepareInitial()
-      if (cancellation.isCancelled() || this.readerClosed) return
-      this.preparingEntryPreferences = true
       const preferencesStore = new ReaderPreferencesStore(context)
       const work = this.unitKey.work
-      const initial = this.catalogHost?.initial(work, this.unitKey.unit)
-      const savedFormat = this.productionEntry ? await preferencesStore.loadEntryFormatForComic(work)
+      const formatRead = this.productionEntry ? preferencesStore.loadEntryFormatForComic(work)
         .catch((): ReaderEntryFormat => {
           DiagnosticLogger.warn('reader_format_auto', 'read_decision_failed', 'keep_default=true')
           return 'default'
         }) : undefined
+      if (cancellation.isCancelled() || this.readerClosed) return
+      if (this.productionEntry) await this.prepareInitial()
+      if (cancellation.isCancelled() || this.readerClosed) return
+      if (this.previewVisible && !this.previewMatches()) this.retirePreview()
+      this.preparingEntryPreferences = true
+      const initial = this.catalogHost?.initial(work, this.unitKey.unit)
+      const savedFormat = await formatRead
       if (cancellation.isCancelled() || this.readerClosed) return
       const initialFormat = savedFormat ?? (this.productionEntry ? await readerSessionFormatForOpen(initial ?? undefined) : undefined)
       if (cancellation.isCancelled() || this.readerClosed) return
@@ -664,10 +704,10 @@ export struct KomaReaderLabPage {
   }
 
   /** Announce the applied policy only after the entry's direction is settled. */
-  @Monitor('routeActive', 'routeTransition.phase', 'labVisibility.foreground', 'session', 'entryDirectionPending')
+  @Monitor('routeActive', 'entryReady', 'labVisibility.foreground', 'session', 'entryDirectionPending')
   private showEntryDirection(): void {
     const session = this.session
-    if (!this.productionEntry || !this.routeActive || !this.labVisibility.foreground || !this.routeTransition.ready() ||
+    if (!this.productionEntry || !this.routeActive || !this.labVisibility.foreground || !this.entryReady ||
       this.readerClosed || this.entryDirectionPending || this.entryDirectionShown || session === null) return
     this.entryDirectionShown = true
     const direction = KomaReaderPreferenceBridge.directionChoice(session.snapshot().policy)
@@ -701,6 +741,7 @@ export struct KomaReaderLabPage {
 
 
   aboutToDisappear(): void {
+    this.retirePreview()
     this.statusBarContrast.cancel()
     this.preloadNetworkMonitor?.dispose()
     this.preloadNetworkMonitor = null
@@ -733,21 +774,21 @@ export struct KomaReaderLabPage {
     return this.screenOrientation.apply(this.getUIContext().getHostContext() as common.UIAbilityContext, 'system')
   }
 
-  @Monitor('routeActive', 'routeTransition.phase', 'hostPreferences', 'labVisibility.foreground')
+  @Monitor('routeActive', 'entryReady', 'hostPreferences', 'labVisibility.foreground')
   private syncScreenOrientation(): void {
     if (!this.productionEntry || this.readerClosed || !this.request.readingChrome) return
     if (!this.routeActive) {
       void this.restoreScreenOrientation()
       return
     }
-    if (!this.labVisibility.foreground || !this.routeTransition.ready()) return
+    if (!this.labVisibility.foreground || !this.entryReady) return
     const orientation = this.hostPreferences?.screenOrientation ?? 'system'
     void this.screenOrientation.apply(this.getUIContext().getHostContext() as common.UIAbilityContext, orientation)
   }
 
-  @Monitor('routeTransition.phase')
+  @Monitor('entryReady', 'routeActive')
   private replayRouteWindowAdmission(): void {
-    if (!this.readerClosed && this.routeActive && this.labVisibility.foreground && this.routeTransition.ready()) {
+    if (!this.readerClosed && this.routeActive && this.labVisibility.foreground && this.entryReady) {
       // open() retires its started flag while the root transition is pending.
       // Re-admit that same lease; replay alone would remain blocked by it.
       this.trialWindow.open(this.getUIContext().getHostContext() as common.UIAbilityContext)
@@ -756,7 +797,7 @@ export struct KomaReaderLabPage {
 
   private showsCornerIndicators(): boolean {
     return this.productionEntry && this.request.readingChrome && !this.readerClosed &&
-      this.routeActive && this.labVisibility.foreground && this.routeTransition.ready() && this.session !== null &&
+      this.routeActive && this.labVisibility.foreground && this.entryReady && this.session !== null &&
       !this.trialWindow.statusBarVisible() && this.safeArea.systemTopAvoidHeight === 0 && !this.readerChromeVisible &&
       !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
       !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null &&
@@ -766,14 +807,14 @@ export struct KomaReaderLabPage {
 
   private ownsReadingStatusBar(): boolean {
     return this.productionEntry && this.request.readingChrome && !this.readerClosed &&
-      this.routeActive && this.labVisibility.foreground && this.routeTransition.ready() && this.session !== null &&
+      this.routeActive && this.labVisibility.foreground && this.entryReady && this.session !== null &&
       !(this.hostPreferences?.fullscreen ?? this.readerMode.fullscreen) && !this.readerChromeVisible &&
       !this.inputLocked && !this.authenticationShown && !this.readerSettingsSheetShown && this.manualCropTarget === null &&
       !this.chapterPickerShown && !this.commentsShown && this.presentedWebChallenge === null &&
       this.safeArea.topAvoidHeight > 0
   }
 
-  @Monitor('hostPreferences', 'readerMode.fullscreen', 'routeActive', 'routeTransition.phase',
+  @Monitor('hostPreferences', 'readerMode.fullscreen', 'routeActive', 'entryReady',
     'labVisibility.foreground', 'safeArea.topAvoidHeight', 'inputLocked', 'authenticationShown',
     'readerSettingsSheetShown', 'manualCropTarget', 'chapterPickerShown', 'commentsShown', 'presentedWebChallenge')
   private updateStatusBarContrast(): void {
@@ -811,6 +852,7 @@ export struct KomaReaderLabPage {
   }
 
   private closeReader(): void {
+    this.rememberDisplayedPage()
     this.statusBarContrast.cancel()
     this.releaseEnhancementInteraction()
     this.translationAutoEnabled = false
@@ -1148,6 +1190,7 @@ export struct KomaReaderLabPage {
   }
 
   private onObservedPosition(position: ReaderObservedPosition): void {
+    if (this.previewVisible) this.retirePreview()
     const session = this.session
     if (session === null || this.readerClosed || !this.routeActive ||
       !this.labVisibility.foreground) return
@@ -2307,14 +2350,58 @@ export struct KomaReaderLabPage {
   build() {
     HdsNavDestination() {
       Stack() {
-        this.ReaderContent()
-        if (this.showsCornerIndicators()) {
-          ReaderCornerIndicators({ showClock: this.hostPreferences?.showReaderClock ?? this.readerMode.showReaderClock,
-            showBattery: this.hostPreferences?.showReaderBattery ?? this.readerMode.showReaderBattery })
+        Stack() {
+          if (this.readButtonTransition?.active) {
+            Stack() {
+              if (this.readButtonTransition.label !== undefined) {
+                Image(this.readButtonTransition.label)
+                  .syncLoad(true).objectFit(ImageFit.Contain)
+                  .width(this.readButtonTransition.labelWidth).height(this.readButtonTransition.labelHeight)
+                  .scale({ x: this.readButtonTransition.labelScaleX, y: this.readButtonTransition.labelScaleY })
+                  .opacity(this.readButtonTransition.labelOpacity)
+              }
+            }
+            .width('100%').height('100%')
+            .backgroundColor(this.readButtonTransition.tint)
+            .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+            .hitTestBehavior(HitTestMode.None)
+          }
+          Stack() {
+            this.ReaderContent()
+            // A visual handoff only. The live reader owns decoding, input,
+            // verification and progress, including the first observed page.
+            if (this.previewVisible && this.webChallenge === null && !this.authenticationShown && !this.inputLocked) {
+              Image(this.entryPreviewUri)
+                .width('100%').height('100%').objectFit(ImageFit.Contain)
+                .backgroundColor(this.readerCanvasBackground())
+                .onComplete((event) => {
+                  if (event?.loadingStatus === 1 && this.previewVisible) this.readButtonTransition?.previewReady()
+                })
+                .hitTestBehavior(HitTestMode.None)
+                .onError((): void => this.retirePreview())
+            }
+            if (this.showsCornerIndicators()) {
+              ReaderCornerIndicators({ showClock: this.hostPreferences?.showReaderClock ?? this.readerMode.showReaderClock,
+                showBattery: this.hostPreferences?.showReaderBattery ?? this.readerMode.showReaderBattery })
+            }
+            if (this.manualCropTarget !== null && !this.readerSettingsSheetShown) {
+              this.ManualCropOverlay(this.manualCropTarget)
+            }
+          }
+          .width(this.readButtonTransition?.viewportWidth ?? '100%')
+          .height(this.readButtonTransition?.viewportHeight ?? '100%')
+          // Composite the page with its canvas before applying the outer
+          // fade. Inherited alpha otherwise exposes the dark layers between
+          // them. Keep ordinary reading out of the offscreen render group.
+          .renderGroup(this.readButtonTransition?.active === true)
+          .opacity(this.readButtonTransition?.opacity ?? 1)
+          .scale({ x: this.readButtonTransition?.contentScale ?? 1, y: this.readButtonTransition?.contentScale ?? 1 })
         }
-        if (this.manualCropTarget !== null && !this.readerSettingsSheetShown) {
-          this.ManualCropOverlay(this.manualCropTarget)
-        }
+        .width(this.readButtonTransition?.width ?? '100%')
+        .height(this.readButtonTransition?.height ?? '100%')
+        .translate({ x: this.readButtonTransition?.offsetX ?? 0, y: this.readButtonTransition?.offsetY ?? 0 })
+        .borderRadius(this.readButtonTransition?.radius ?? 0)
+        .clip(this.readButtonTransition?.active === true)
       }.width('100%').height('100%')
     }.titleBar({
       avoidLayoutSafeArea: true,
@@ -2322,6 +2409,7 @@ export struct KomaReaderLabPage {
       content: { title: { mainTitle: $r('app.string.rkit_lab_title') } },
     })
     .hideTitleBar(this.productionEntry || this.request.readingChrome && this.session !== null)
+    .backgroundColor(this.readButtonTransition !== undefined ? Color.Transparent : undefined)
     .translate({ x: this.productionEntry ? this.routeTransition.offset() : '0%' })
     .onBackPressed((): boolean => {
       if (!this.request.readingChrome) return false
