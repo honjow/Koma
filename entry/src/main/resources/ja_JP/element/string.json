@@ -10522,6 +10522,7 @@
     {"name": "library_update_skip_manual_only", "value": "手動確認のみ"},
     {"name": "library_update_skip_category", "value": "更新対象外"},
     {"name": "library_update_skipped_count", "value": "%s 件をスキップ"},
+    {"name": "library_update_clear_failed", "value": "通知をクリアできませんでした。再試行してください"},
     {"name": "library_update_skipped_details", "value": "スキップした作品"},
     {"name": "membership_tab_more", "value": "その他"},
     {"name": "membership_pro_benefits", "value": "会員特典"},

@@ -829,7 +829,31 @@ export function getLatestLibraryUpdateJobSnapshot(): LibraryUpdateJobSnapshot | 
   )
 }
 
+// 新报告保存策略键。旧报告已将跳过原因翻译成当时的界面语言，切换语言后仍需识别。
+const expectedSkipReasons = new Set<string>([
+  'library_update_skip_manual_only', 'library_update_skip_category', 'library_update_skip_automatic_policy',
+  'automation_skip_completed', 'automation_skip_not_due', 'automation_skip_not_started',
+  'automation_skip_unread', 'library_update_skip_local_unsupported', 'library_update_no_new_chapters',
+  'source_disabled', 'source_runtime_error',
+  'Manual checks only', 'Outside the update scope', 'Skipped by automatic update rules', 'Completed', 'Before expected update date', 'Not started', 'Has unread chapters', 'Remote update unavailable for local imports',
+  'No new chapters',
+  '手動確認のみ', '更新対象外', '自動更新ルールによりスキップ', '完了', '予定された更新日以前', '開始していません', '未読の章があります', 'ローカルインポートでは遠隔更新が利用できません',
+  '新しい話はありません',
+  '수동 확인만', '업데이트 범위 밖', '자동 업데이트 정책으로 건너뛰었습니다', '완료됨', '예상 업데이트 날짜 전', '시작되지 않음', '미독해된 챕터가 있는 것', '로컬로 가져온 작품은 원격 업데이트를 지원하지 않습니다', '새로운 챕터가 없습니다',
+  '仅手动检查', '不在更新范围内', '已按自动更新规则跳过', '已完结', '未到预计更新日期', '尚未开读', '还有未读章节', '本地导入暂不支持远程更新', '没有新章节',
+  '僅手動檢查', '不在更新範圍內', '已按自動更新規則跳過', '已完結', '未到預計更新日期', '尚未開讀', '還有未讀章節', '本地導入暫不支持遠程更新', '沒有新章節',
+])
+
+function needsSkipNotice(row: LibraryUpdateComicResult): boolean {
+  // 旧版禁用书源经错误脱敏后写成 source_runtime_error，仅在 skipped 状态下忽略。
+  return row.status === 'skipped' && row.providerKind !== 'local' && !expectedSkipReasons.has(row.message)
+}
+
+const FAILURE_DISMISSED = 'libraryUpdate.failureDismissedAt'
+const SKIP_DISMISSED = 'libraryUpdate.skipDismissedAt'
+
 export interface LibraryUpdateFailureDetails {
+  reportAt?: number
   results: LibraryUpdateComicResult[]
   skipped?: LibraryUpdateComicResult[]
   checkFailureCode?: string
@@ -850,16 +874,12 @@ export function libraryUpdateFailureDetails(
     if (job.state === 'success') return { results: [] }
   }
   const results = latest?.results.filter((row: LibraryUpdateComicResult): boolean => row.status === 'failed') ?? []
-  const skipped = latest?.results.filter((row: LibraryUpdateComicResult): boolean => row.status === 'skipped') ?? []
+  const skipped = latest?.results.filter(needsSkipNotice) ?? []
   const details: LibraryUpdateFailureDetails = {
     results, checkFailureCode: results.length === 0 && (latest?.failedCount ?? 0) > 0 ? 'unknown' : undefined,
   }
   if (skipped.length > 0) details.skipped = skipped
   return details
-}
-
-export function cachedLibraryUpdateFailureDetails(): LibraryUpdateFailureDetails {
-  return libraryUpdateFailureDetails(latestLibraryUpdateSummary, latestLibraryUpdateJobSnapshot)
 }
 
 export class LibraryUpdateResultStore {
@@ -886,15 +906,34 @@ export class LibraryUpdateResultStore {
     }
   }
 
+  /** @throws 清除标记读取失败时交由更新页处理。 */
   async loadFailureDetails(): Promise<LibraryUpdateFailureDetails> {
     const savedJob = await this.loadJobSnapshot()
     const savedSummary = savedJob?.summary ?? await this.load()
-    const job = latestLibraryUpdateJobSnapshot
-    const summary = latestLibraryUpdateSummary
-    return libraryUpdateFailureDetails(
-      summary !== undefined && summary.checkedAt >= (savedSummary?.checkedAt ?? 0) ? summary : savedSummary,
-      job !== undefined && job.updatedAt >= (savedJob?.updatedAt ?? 0) ? job : savedJob,
-    )
+    const cachedJob = latestLibraryUpdateJobSnapshot
+    const cachedSummary = latestLibraryUpdateSummary
+    const job = cachedJob !== undefined && cachedJob.updatedAt >= (savedJob?.updatedAt ?? 0) ? cachedJob : savedJob
+    const summary = cachedSummary !== undefined && cachedSummary.checkedAt >= (savedSummary?.checkedAt ?? 0)
+      ? cachedSummary : savedSummary
+    const details = libraryUpdateFailureDetails(summary, job)
+    // 运行中的任务仍显示上次报告，只有整次检查失败才用任务时间。
+    const checkedAt = Math.max(summary?.checkedAt ?? 0, job?.summary?.checkedAt ?? 0)
+    details.reportAt = job !== undefined && (job.state === 'failed' || job.state === 'backed-off')
+      ? Math.max(checkedAt, job.updatedAt) : checkedAt
+    const fields = await updateFields.prepare(this.context)
+    if (details.reportAt === Number(fields.get(FAILURE_DISMISSED))) {
+      details.results = []
+      details.checkFailureCode = undefined
+    }
+    if (details.reportAt === Number(fields.get(SKIP_DISMISSED))) details.skipped = undefined
+    return details
+  }
+
+  /** 仅清除打开明细时的那次提醒。检查记录和新章节独立保留。
+   * @throws 偏好写入失败时由明细页提示重试。 */
+  async dismissNotice(reportAt: number, skipped: boolean): Promise<void> {
+    const fields = await updateFields.prepare(this.context)
+    fields.put(skipped ? SKIP_DISMISSED : FAILURE_DISMISSED, String(reportAt))
   }
 
   async loadChapterUpdates(): Promise<LibraryChapterUpdate[]> {
@@ -998,6 +1037,8 @@ export class LibraryUpdateResultStore {
     const chapters = await chapterUpdateRecords.prepare(this.context)
     writeUserRecords(database, (): void => {
       chapters.replaceInTransaction(undefined)
+      fields.putInTransaction(FAILURE_DISMISSED, undefined)
+      fields.putInTransaction(SKIP_DISMISSED, undefined)
       fields.putInTransaction(LIBRARY_UPDATE_LATEST_RESULT_JSON_KEY, undefined)
       fields.putInTransaction(LIBRARY_UPDATE_LATEST_JOB_JSON_KEY, undefined)
     })

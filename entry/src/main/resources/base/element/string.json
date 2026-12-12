@@ -2991,6 +2991,7 @@
     {"name": "library_update_skip_manual_only", "value": "Manual checks only"},
     {"name": "library_update_skip_category", "value": "Outside the update scope"},
     {"name": "library_update_skipped_count", "value": "Skipped %s works"},
+    {"name": "library_update_clear_failed", "value": "Could not clear the notice. Try again."},
     {"name": "library_update_skipped_details", "value": "Skipped works"},
     {"name": "membership_tab_more", "value": "More"},
     {"name": "membership_pro_benefits", "value": "Membership benefits"},

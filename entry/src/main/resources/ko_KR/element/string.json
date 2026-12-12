@@ -10522,6 +10522,7 @@
     {"name": "library_update_skip_manual_only", "value": "수동 확인만"},
     {"name": "library_update_skip_category", "value": "업데이트 범위 밖"},
     {"name": "library_update_skipped_count", "value": "작품 %s개 건너뜀"},
+    {"name": "library_update_clear_failed", "value": "알림을 지우지 못했습니다. 다시 시도하세요."},
     {"name": "library_update_skipped_details", "value": "건너뛴 작품"},
     {"name": "membership_tab_more", "value": "더보기"},
     {"name": "membership_pro_benefits", "value": "멤버십 혜택"},

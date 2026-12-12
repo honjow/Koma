@@ -621,7 +621,7 @@ export class LibraryUpdateService {
             const before = this.skipComic?.(comic) !== undefined ? comic : this.libraryStore.getComic(comic.id)
             if (before === undefined || !sameComicIdentity(comic, before)) {
               // A queued book may have left the shelf or moved to another source.
-              results[index] = this.skippedResult(comic, comic.chapterCount, AppStrings.get('library_update_no_new_chapters'))
+              results[index] = this.skippedResult(comic, comic.chapterCount, 'library_update_no_new_chapters')
               continue
             }
             results[index] = await this.checkComic(before, (after: Comic, base: Comic): void => {
@@ -651,7 +651,7 @@ export class LibraryUpdateService {
         const next = applyPreparedLibraryUpdate(change, current)
         if (next === undefined) {
           results[index] = this.skippedResult(change.before, change.before.chapterCount,
-            AppStrings.get('library_update_no_new_chapters'))
+            'library_update_no_new_chapters')
           return
         }
         const result = results[index]
@@ -699,7 +699,7 @@ export class LibraryUpdateService {
     const previousChapterCount = comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount
     const skipReason = this.skipComic?.(comic)
     if (skipReason !== undefined) {
-      return this.skippedResult(comic, previousChapterCount, AppStrings.get(skipReason))
+      return this.skippedResult(comic, previousChapterCount, skipReason)
     }
     if (comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0) {
       return this.checkSourceRuntimeComic(comic, previousChapterCount, stage)
@@ -769,7 +769,7 @@ export class LibraryUpdateService {
         status: 'skipped',
         previousChapterCount,
         newChapterCount: previousChapterCount,
-        message: safeLibraryUpdateFailureCode('source_disabled'),
+        message: 'source_disabled',
       }
     }
     try {
@@ -787,7 +787,7 @@ export class LibraryUpdateService {
       // live shelf entry and never recreate a removed or migrated favorite.
       const liveComic = this.libraryStore.getComic(comic.id)
       if (liveComic === undefined || !sameComicIdentity(comic, liveComic)) {
-        return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_no_new_chapters'))
+        return this.skippedResult(comic, previousChapterCount, 'library_update_no_new_chapters')
       }
       const identity = reconcileSourceChapterIdentity(liveComic, mangaId, fetchedChapters,
         () => this.protectedChapterIds?.(liveComic), entry.websitePolicy?.chapterIdentity)

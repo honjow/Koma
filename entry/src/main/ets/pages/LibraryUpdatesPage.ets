@@ -10,7 +10,7 @@ import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/Ko
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
 import { LibraryChapterUpdate, cachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
-import { cachedLibraryUpdateFailureDetails, LibraryUpdateFailureDetails,
+import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
 import { LibraryUpdateComicResult } from '../model/LibraryUpdateService'
 import { libraryUpdateComicTitle, libraryUpdateFailureText, libraryUpdateRowSubtitle } from '../model/LibraryUpdatePresentation'
@@ -54,7 +54,7 @@ export struct LibraryUpdatesPage {
   @Local private records: LibraryChapterUpdate[] = cachedLibraryChapterUpdates() ?? []
   @Local private loading: boolean = cachedLibraryChapterUpdates() === undefined
   @Local private error: boolean = false
-  @Local private failures: LibraryUpdateFailureDetails = cachedLibraryUpdateFailureDetails()
+  @Local private failures: LibraryUpdateFailureDetails = { results: [] }
   @Local private openedFailures: LibraryUpdateFailureDetails = { results: [] }
   @Local private failuresShown: boolean = false
   @Local private showingSkipped: boolean = false
@@ -78,6 +78,8 @@ export struct LibraryUpdatesPage {
       })
     void store.loadFailureDetails().then((failures: LibraryUpdateFailureDetails): void => {
       if (revision === this.loadRevision) this.failures = failures
+    }).catch((error: Error): void => {
+      DiagnosticLogger.exception('library_updates', 'notice_load_failed', error)
     })
   }
 
@@ -305,9 +307,30 @@ export struct LibraryUpdatesPage {
       showChevron: false })
   }
 
+  private async clearNotice(): Promise<void> {
+    const opened = this.openedFailures
+    const skipped = this.showingSkipped
+    if (opened.reportAt === undefined) return
+    const store = new LibraryUpdateResultStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    try {
+      await store.dismissNotice(opened.reportAt, skipped)
+      if (this.openedFailures === opened && this.showingSkipped === skipped) this.failuresShown = false
+      if (this.failures.reportAt === opened.reportAt) {
+        this.failures = skipped
+          ? { reportAt: opened.reportAt, results: this.failures.results, checkFailureCode: this.failures.checkFailureCode }
+          : { reportAt: opened.reportAt, results: [], skipped: this.failures.skipped }
+      }
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'notice_clear_failed', error as Error)
+      this.toast('library_update_clear_failed')
+    }
+  }
+
   @Builder
   private FailureSheet() {
     KomaModalScaffold({ title: AppStrings.get(this.showingSkipped ? 'library_update_skipped_details' : 'library_update_failure_details'),
+      additionalActions: [{ content: { label: AppStrings.get('common_clear'), icon: $r('sys.symbol.trash'),
+        isEnabled: true, action: (): void => { void this.clearNotice() } } }],
       onClose: (): void => { this.failuresShown = false } }) {
       if (this.openedFailures.checkFailureCode !== undefined) {
         ListItem() {
@@ -370,7 +393,7 @@ export struct LibraryUpdatesPage {
                 ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
                   action: (): void => {
                     this.showingSkipped = true
-                    this.openedFailures = { results: this.visibleSkipped }
+                    this.openedFailures = { reportAt: this.failures.reportAt, results: this.visibleSkipped }
                     this.failuresShown = true
                   } })
               }

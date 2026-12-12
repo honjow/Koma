@@ -345,6 +345,37 @@ async function main() {
   await resultStore.save(updates, undefined, [{ ...chapter, chapterId: 'second-new', discoveredAt: 200 }])
   assert.equal(await resultStore.hasUnseenChapterUpdates(), true)
 
+  const report = summary(['failed', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped'])
+  report.results[1].message = 'library_update_skip_manual_only'
+  report.results[2].message = '未到预计更新日期'
+  report.results[3].message = 'source_disabled'
+  report.results[4].providerKind = 'local'
+  report.results[5].message = 'Missing source manga ID'
+  await resultStore.save(report)
+  const opened = await resultStore.loadFailureDetails()
+  assert.deepEqual(opened.skipped.map(row => row.comicId), ['comic-5'])
+  await resultStore.dismissNotice(opened.reportAt, true)
+  const cold = await environment()
+  const reopened = new cold.results.LibraryUpdateResultStore(active.request.context)
+  const remaining = await reopened.loadFailureDetails()
+  assert.equal(remaining.skipped, undefined)
+  assert.equal(remaining.results.length, 1)
+  await reopened.dismissNotice(remaining.reportAt, false)
+  assert.equal((await resultStore.loadFailureDetails()).results.length, 0)
+  assert.equal((await reopened.load()).skippedCount, 5)
+  assert.equal(await reopened.hasUnseenChapterUpdates(), true)
+  await reopened.save({ ...report, checkedAt: report.checkedAt + 1 })
+  await resultStore.dismissNotice(opened.reportAt, true)
+  const next = await reopened.loadFailureDetails()
+  assert.equal(next.results.length, 1)
+  assert.equal(next.skipped.length, 1)
+  await reopened.saveJobSnapshot({ state: 'failed', updatedAt: report.checkedAt + 2,
+    failureCode: 'network_error', providerSummaries: [] })
+  const failedJob = await reopened.loadFailureDetails()
+  assert.equal(failedJob.checkFailureCode, 'network_error')
+  await reopened.dismissNotice(failedJob.reportAt, false)
+  assert.equal((await reopened.loadFailureDetails()).checkFailureCode, undefined)
+
   for (const [statuses, state, count] of [
     [['failed', 'skipped'], 'backed-off', 1], [['updated', 'failed'], 'failed', 0],
   ]) {

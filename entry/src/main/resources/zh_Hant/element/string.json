@@ -2991,6 +2991,7 @@
     {"name": "library_update_skip_manual_only", "value": "僅手動檢查"},
     {"name": "library_update_skip_category", "value": "不在更新範圍內"},
     {"name": "library_update_skipped_count", "value": "略過 %s 部作品"},
+    {"name": "library_update_clear_failed", "value": "清除提醒失敗，請重試"},
     {"name": "library_update_skipped_details", "value": "略過的作品"},
     {"name": "membership_tab_more", "value": "更多"},
     {"name": "membership_pro_benefits", "value": "會員權益"},
