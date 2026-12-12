@@ -38,6 +38,7 @@ test('source browse preference serializes writes and preserves committed state o
     put: async (key, value) => data.set(key, value), delete: async key => data.delete(key),
     flush: async () => { if (fail) { fail = false; throw new Error('disk full') } } }
   const { SourceBrowsePreferencesStore, SOURCE_BROWSE_HIDE_IN_LIBRARY: key } = load('model/SourceBrowsePreferencesStore.ets', {
+    './SourceBrowsePreferenceValues': load('model/SourceBrowsePreferenceValues.ets'),
     '@kit.ArkData': { preferences: { getPreferences: async () => pref } },
     '../state/SourceBrowseState': { connectSourceBrowseState: () => state },
     './BackupRestoreActivity': { BackupRestoreActivity: { runWrite: task => task() } },
