@@ -231,7 +231,7 @@ import { LocalLibraryFolderRescanActionResult } from '../model/LocalLibraryRefre
 import { LibraryStore } from '../model/LibraryStore'
 import { shelfCategorySnapshotReader, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
-import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
@@ -1131,6 +1131,9 @@ struct Index {
     void this.readerProgressRevision
     void this.languageState.effectiveLocale
     if (!this.libraryStore.hasComics()) return []
+    const privateIds = this.privateCategoryIds
+    const visibleMembership = privateIds.size === 0 && !privateShelf ? undefined :
+      (ids: string[] | undefined): boolean => visibleLibraryMembership(ids, privateIds, scope, privateShelf)
     const candidates: Comic[] = []
     const positions = new Map<ComicId, ReadingProgress>()
     const traceId = scope.length === 0 && !privateShelf ? 0 : 1
@@ -1147,7 +1150,7 @@ struct Index {
         if (saved === undefined) return false
         positions.set(comic.id, saved)
         return true
-      }, limit, this.libraryStore.resumeShelfScope())
+      }, limit, this.libraryStore.resumeShelfScope(visibleMembership))
     } finally {
       hiTraceMeter.finishTrace('KomaShelfFindResume', traceId)
     }

@@ -88,7 +88,7 @@ export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: C
 
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
-  workIds?: (ids: ComicId[]) => Set<ComicId>
+  workIds?: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean) => Set<ComicId>
   category: (id: LibraryCategoryFilter) => Comic[]
   categoryAsync?: LibraryCategorySnapshotReader
   kinds: (kinds: ComicSourceKind[]) => Comic[]
@@ -121,7 +121,7 @@ export interface LibraryStore {
   listSmartCategories(): LibrarySmartCategory[]
   replaceSmartCategories(categories: LibrarySmartCategory[], allowSavedNameCollisions?: boolean): void
   getComicSummary(comicId: ComicId): Comic | undefined
-  resumeShelfScope(): ResumeShelfScope
+  resumeShelfScope(visible?: (categories: string[] | undefined) => boolean): ResumeShelfScope
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
   isLocalFolderWorkMissing(comicId: ComicId): boolean
@@ -377,12 +377,28 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   // A detached in-memory shelf cannot use the persisted membership filter.
-  resumeShelfScope(): ResumeShelfScope {
+  resumeShelfScope(visible?: (categories: string[] | undefined) => boolean): ResumeShelfScope {
     const additions = this.additionsSinceRestore
+    const read = this.workSummaries?.workIds
     return {
       additions: additions === undefined ? undefined : Array.from(additions),
       isLoaded: (id: ComicId): boolean => this.comics.has(id),
-      stored: this.workSummaries?.workIds,
+      filterStored: visible !== undefined,
+      select: read === undefined && visible === undefined ? undefined : (ids: ComicId[]): Set<ComicId> => {
+        const unknown: ComicId[] = []
+        const selected = new Set<ComicId>()
+        for (const id of ids) {
+          if (this.removedSummaries.has(id) || this.missingLocalFolderWorks.has(id)) continue
+          const live = this.comics.get(id)
+          if (live === undefined) unknown.push(id)
+          else if (visible === undefined || visible(live.categoryIds)) selected.add(id)
+        }
+        if (unknown.length > 0) {
+          const stored = read?.(unknown, visible) ?? unknown
+          for (const id of stored) selected.add(id)
+        }
+        return selected
+      },
     }
   }
 

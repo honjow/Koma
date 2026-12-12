@@ -546,17 +546,35 @@ export class LibraryRdbStorage {
   }
 
   /** @throws 续读候选查询未完成时不把未知作品当作已经移除。 */
-  readShelfWorkIds(ids: string[]): Set<string> {
+  readShelfWorkIds(ids: string[], visible?: (categories: string[] | undefined) => boolean): Set<string> {
     if (ids.length === 0) return new Set<string>()
     const slots = ids.map((): string => '?').join(', ')
     const rows = this.store.querySqlSync('SELECT comic_id FROM shelf_works_all WHERE comic_id IN (' + slots + ')', ids)
+    const found = new Set<string>()
     try {
-      const found = new Set<string>()
       while (rows.goToNextRow()) found.add(rows.getString(0))
-      return found.size === rows.rowCount ? found : new Set<string>(ids)
+      if (found.size !== rows.rowCount) return new Set<string>(ids)
     } finally {
       rows.close()
     }
+    if (visible === undefined || found.size === 0) return found
+    const memberships = new Map<string, string[]>()
+    const links = this.store.querySqlSync(
+      'SELECT comic_id, category_id FROM shelf_memberships_all WHERE comic_id IN (' + slots + ')', ids)
+    try {
+      let count = 0
+      while (links.goToNextRow()) {
+        addToGroup(memberships, links.getString(0), links.getString(1))
+        count++
+      }
+      if (count !== links.rowCount) return found
+    } finally {
+      links.close()
+    }
+    for (const id of found) {
+      if (!visible(memberships.get(id))) found.delete(id)
+    }
+    return found
   }
 
   /** Use the same ordering as shelfWorks. Keep the ID scan and all missing

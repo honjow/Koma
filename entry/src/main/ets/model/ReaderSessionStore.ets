@@ -759,7 +759,8 @@ export interface ReaderSessionReadingSnapshot {
 export interface ResumeShelfScope {
   additions?: ComicId[]
   isLoaded: (comicId: ComicId) => boolean
-  stored?: (ids: ComicId[]) => Set<ComicId>
+  filterStored: boolean
+  select?: (ids: ComicId[]) => Set<ComicId>
 }
 
 export abstract class ReaderSessionStore {
@@ -891,10 +892,10 @@ export abstract class ReaderSessionStore {
       if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) break
       // Opening history may have already loaded thousands of non-shelf
       // positions. Only ask for a block of keys when the first one is missing.
-      if (shelf?.stored !== undefined && !shelf.isLoaded(row.comicId)) {
+      if (shelf?.select !== undefined && !shelf.isLoaded(row.comicId)) {
         if (i >= end || persisted === undefined) {
           end = Math.min(rows.length, i + 200)
-          persisted = shelf.stored(rows.slice(i, end).map((item: ReadingProgress): ComicId => item.comicId))
+          persisted = shelf.select(rows.slice(i, end).map((item: ReadingProgress): ComicId => item.comicId))
         }
         if (!persisted.has(row.comicId)) continue
       }
@@ -1883,9 +1884,14 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const pageSize = 32
     for (let offset = 0; ; offset += pageSize) {
       const batch = this.recentPositionKeys(database, pageSize, offset, shelf?.additions)
+      let eligible: Set<ComicId> | undefined = undefined
       for (const row of batch) {
         if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) return latest
         if (this.queriedPositions.has(row.comicId) || this.progressByComicId.has(row.comicId)) continue
+        if (eligible === undefined && shelf?.filterStored && shelf.select !== undefined) {
+          eligible = shelf.select(batch.map((key: RecentPositionKey): ComicId => key.comicId))
+        }
+        if (eligible !== undefined && !eligible.has(row.comicId)) continue
         const position = this.getProgress(row.comicId)
         if (position === undefined || (latest.length >= limit && position.updatedAt < latest[limit - 1].updatedAt) ||
           !matches(position)) continue
