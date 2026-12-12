@@ -1127,7 +1127,7 @@ test('saved edition filters constrain source and shelf reading without changing 
   const comicModels = loadHostModel('ComicModels')
   const { createReaderSessionConfigFromComic } = loadHostModel('ReaderSessionStore', {
     './ReaderChapterSequence': sequence, './ChapterListPreferencesStore': preferences,
-    './ComicModels': comicModels, '../sourceRuntime/SourceRuntimeAppRegistry': globals,
+    './ComicModels': comicModels, '../sourceRuntime/SourceRuntimeRegistry': globals,
     '../i18n/AppStrings': { AppStrings: { get: () => 'Chapter %s' } },
   })
   const comic = { id: 'work', title: 'Editions', sourceRuntimeId: 'source', chapters: rows }
@@ -1148,7 +1148,7 @@ test('saved edition filters constrain source and shelf reading without changing 
   assert.deepEqual(Array.from(oldConfig.chapterIds), ['s1'])
   const Detail = subject('../pages/MangaDetailPage.ets', 'MangaDetailPage',
     ['readingChaptersValue', 'progressChapterValue', 'progressChapterId', 'firstUnreadChapterValue', 'firstUnreadChapterId',
-      'primaryReadChapterValue'], { ...globals, Computed: () => {} })
+      'primaryReadChapterValue'], { ...globals, Computed: () => {}, UIUtils: { getTarget: value => value } })
   const detail = new Detail()
   Object.assign(detail, { chapters: rows, manga: { sourceId: 'source' }, chapterPresentation: { groupFilter: '连载' },
     currentComicId: () => 'work', currentReadingProgress: () => ({ chapterId: 'v2' }),
@@ -1157,7 +1157,10 @@ test('saved edition filters constrain source and shelf reading without changing 
 
   const store = new preferences.ChapterListPreferencesStore({ filesDir: '/test' })
   const save = store.save('work', { ...store.load('work'), groupFilter: '单行本', readFilter: 'unread' })
+  records.get = () => { throw Error('stale read during save') }
   verify(createReaderSessionConfigFromComic(comic), ['v1', 'v2'])
+  assert.equal(store.load('work').groupFilter, '单行本')
+  delete records.get
   await save
   verify(index.createSourceReaderSessionConfig({ ...request, chapterId: 'v1' }, []), ['v1', 'v2'])
   verify(createReaderSessionConfigFromComic(comic, 's2'), ['s2'])

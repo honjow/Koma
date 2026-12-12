@@ -37,9 +37,18 @@ export function normalizeChapterListPreferences(value?: ChapterListPreferences):
   }
 }
 
-function readingPreferencesFor(comicId: string): ChapterListPreferences | undefined {
-  const saved = chapterListRecords.prepared(chapterPreferenceDirectory)?.get(comicId)
-  return pendingPreferences.get(comicId) ?? (saved === undefined ? undefined : JSON.parse(saved) as ChapterListPreferences)
+function readingPreferencesFor(comicId: string, directory: string = chapterPreferenceDirectory): ChapterListPreferences | undefined {
+  // A pending selection already owns the reading projection. Do not query stale rows until its write settles.
+  const pending = pendingPreferences.get(comicId)
+  if (pending !== undefined) return pending
+  try {
+    const saved = chapterListRecords.prepared(directory)?.get(comicId)
+    return saved === undefined ? undefined : JSON.parse(saved) as ChapterListPreferences
+  } catch (error) {
+    // Falling back to an unfiltered catalog here can cross editions.
+    console.error('[Reader] step=chapter_preferences_read_failed')
+    throw error as Error
+  }
 }
 
 /** Every reader entry and catalog refresh consumes the same saved edition.
@@ -81,9 +90,7 @@ export class ChapterListPreferencesStore {
 
   /** @throws 章节列表偏好读取或解析失败时交由列表加载流程处理。 */
   load(comicId: string, defaultDirection: ChapterSortDirection = ChapterSortDirection.FORWARD): ChapterListPreferences {
-    const value = chapterListRecords.prepared(this.context.filesDir)?.get(comicId)
-    const saved = pendingPreferences.get(comicId) ??
-      (value === undefined ? undefined : JSON.parse(value) as ChapterListPreferences)
+    const saved = readingPreferencesFor(comicId, this.context.filesDir)
     const normalized = normalizeChapterListPreferences(saved)
     // A new work starts newest-first, even when its provider returns oldest-first.
     // Existing records keep their raw-array direction and the component labels it.
