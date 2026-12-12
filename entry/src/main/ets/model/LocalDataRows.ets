@@ -76,10 +76,12 @@ export class LocalRecord {
 }
 
 /** @throws 读取、解码或关闭游标失败时向调用者传播；不把失败当作空结果。 */
-export function collectLocalRows<T>(rows: relationalStore.ResultSet, decode: (row: relationalStore.ResultSet) => T): T[] {
+export function collectLocalRows<T>(rows: relationalStore.ResultSet, decode: (row: relationalStore.ResultSet) => T,
+  verifyCount: boolean = false): T[] {
   const result: T[] = []
   try {
     while (rows.goToNextRow()) result.push(decode(rows))
+    if (verifyCount && result.length !== rows.rowCount) throw new Error('incomplete_local_rows')
   } finally {
     rows.close()
   }
@@ -129,6 +131,13 @@ export class LocalDataRows<T> {
   read(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
     const where = filter === undefined ? '' : ' WHERE ' + filter
     return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode)
+  }
+
+  /** Check bounded lookups before recording negative results. Asking for
+   * rowCount on unbounded scans can itself cause an extra pass.
+   * @throws 查询、读取或游标完整性检查失败时向调用者传播。 */
+  readComplete(store: LocalDataReader, filter: string, args: LocalColumnValue[]): T[] {
+    return collectLocalRows(store.querySqlSync(this.select + ' WHERE ' + filter + this.orderBy, args), this.decode, true)
   }
 
   /** @throws 查询及游标读取失败时使调用方的 Promise 失败。 */

@@ -52,6 +52,11 @@ class ScopedReaderRows<T> {
     return this.combined.read(store, filter, args)
   }
 
+  /** @throws 读取不完整时不允许调用方缓存缺失的章节。 */
+  readComplete(store: LocalDataReader, filter: string, args: LocalColumnValue[]): T[] {
+    return this.combined.readComplete(store, filter, args)
+  }
+
   /** @throws 查询失败时向调用者传播。 */
   readAsync(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[]): Promise<T[]> {
     return this.combined.readAsync(store, filter, args)

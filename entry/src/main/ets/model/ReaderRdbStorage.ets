@@ -334,8 +334,10 @@ export class ReaderRdbStorage {
       const batch = keys.slice(start, start + 200)
       const args: string[] = []
       for (const key of batch) args.push(key.comicId, key.chapterId)
-      const values = batch.map((): string => '(?, ?)').join(', ')
-      states.push(...readerChapterStates.read(this.store, '(comic_id, chapter_id) IN (VALUES ' + values + ')', args))
+      // On 197 the tuple IN (VALUES ...) form took 38 ms even for nine
+      // keys through the union view. Use the same paired lookup as readChapters.
+      const where = batch.map((): string => '(comic_id = ? AND chapter_id = ?)').join(' OR ')
+      states.push(...readerChapterStates.readComplete(this.store, where, args))
     }
     return states
   }

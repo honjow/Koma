@@ -1372,7 +1372,12 @@ test('unread updates resume after a failed next page and select all eligible dis
   try {
     const database = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/unread-updates' })
     const library = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(database)
-    const reading = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(database)
+    let interrupted = false
+    const reading = new (env.load('ReaderRdbStorage').ReaderRdbStorage)({ ...database, querySqlSync(sql, args) {
+      const cursor = database.querySqlSync(sql, args)
+      if (interrupted) cursor.goToNextRow = () => false
+      return cursor
+    } })
     const sessions = new (env.load('ReaderSessionStore').PersistentReaderSessionStore)({ activityDatabase: () => reading })
     const chapters = Array.from({ length: 125 }, (_, index) => ({
       id: 'c' + index, title: 'Chapter ' + index, index, comicId: 'book', pages: [],
@@ -1384,6 +1389,7 @@ test('unread updates resume after a failed next page and select all eligible dis
     ] })
     await reading.migrate({ progress: [], sourceHistory: [], chapters: [
       { comicId: 'book', chapterId: 'c0', isRead: true, updatedAt: 1 },
+      { comicId: 'book', chapterId: 'c124', isRead: false, bookmarked: true, updatedAt: 2 },
     ] })
     const shelf = new (env.load('LibraryStore').InMemoryLibraryStore)()
     shelf.deferWorkSummaries('other', { works: ids => library.readWorkSummariesByIds(ids)
@@ -1402,6 +1408,9 @@ test('unread updates resume after a failed next page and select all eligible dis
     assert.throws(() => list.take(160), /temporarily unavailable/)
     assert.deepEqual(list.take(80), first)
     unavailable = false
+    interrupted = true
+    assert.throws(() => list.take(160), /incomplete_local_rows/)
+    interrupted = false
     assert.deepEqual(list.take().map(row => row.chapterId), chapters.slice(1).map(chapter => chapter.id))
   } finally {
     env.close()
