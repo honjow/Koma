@@ -1130,6 +1130,7 @@ struct Index {
     void this.continueReadingShelfRevision
     void this.readerProgressRevision
     void this.languageState.effectiveLocale
+    if (!this.libraryStore.hasComics()) return []
     const candidates: Comic[] = []
     const positions = new Map<ComicId, ReadingProgress>()
     const traceId = scope.length === 0 && !privateShelf ? 0 : 1
@@ -1146,7 +1147,7 @@ struct Index {
         if (saved === undefined) return false
         positions.set(comic.id, saved)
         return true
-      }, limit)
+      }, limit, this.libraryStore.resumeShelfScope())
     } finally {
       hiTraceMeter.finishTrace('KomaShelfFindResume', traceId)
     }

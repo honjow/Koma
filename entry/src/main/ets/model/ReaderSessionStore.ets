@@ -36,6 +36,7 @@ import { MangaMigrationReadPlan, MangaMigrationReadState } from './SourceMangaMi
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from './RemoteReaderSession'
 import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
+import type { RecentPositionKey } from './ReaderDataRows'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope,
   ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
@@ -754,6 +755,13 @@ export interface ReaderSessionReadingSnapshot {
   readingSessions: ReadingSessionRecord[]
 }
 
+// Only the shelf supplies membership. Other history consumers keep all books.
+export interface ResumeShelfScope {
+  additions?: ComicId[]
+  isLoaded: (comicId: ComicId) => boolean
+  stored?: (ids: ComicId[]) => Set<ComicId>
+}
+
 export abstract class ReaderSessionStore {
   private readonly readingSessions = new Set<ReadingSessionRecord>()
   private readonly readingSessionsByComic = new Map<ComicId, Set<ReadingSessionRecord>>()
@@ -866,17 +874,30 @@ export abstract class ReaderSessionStore {
     return result
   }
 
-  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1): ReadingProgress[] {
-    return this.matchNewestProgress(this.listProgress(), matches, limit)
+  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1,
+    shelf?: ResumeShelfScope): ReadingProgress[] {
+    return this.matchNewestProgress(this.listProgress(), matches, limit, shelf)
   }
 
   // Preserve ties at the cutoff so the shelf can use its existing title tie-breaker.
   protected matchNewestProgress(rows: ReadingProgress[], matches: (progress: ReadingProgress) => boolean,
-    limit: number): ReadingProgress[] {
+    limit: number, shelf?: ResumeShelfScope): ReadingProgress[] {
     rows.sort((a: ReadingProgress, b: ReadingProgress): number => b.updatedAt - a.updatedAt)
     const latest: ReadingProgress[] = []
-    for (const row of rows) {
+    let end = 0
+    let persisted: Set<ComicId> | undefined = undefined
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
       if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) break
+      // Opening history may have already loaded thousands of non-shelf
+      // positions. Only ask for a block of keys when the first one is missing.
+      if (shelf?.stored !== undefined && !shelf.isLoaded(row.comicId)) {
+        if (i >= end || persisted === undefined) {
+          end = Math.min(rows.length, i + 200)
+          persisted = shelf.stored(rows.slice(i, end).map((item: ReadingProgress): ComicId => item.comicId))
+        }
+        if (!persisted.has(row.comicId)) continue
+      }
       if (matches(row)) latest.push(row)
     }
     return latest
@@ -1344,6 +1365,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly queriedPositions = new Set<ComicId>()
   private readonly queriedSourceHistory = new Set<ComicId>()
   private deferredReadingDatabase?: ReaderRdbStorage
+  private recentShelfHead?: RecentPositionKey[]
   private positionsComplete: boolean = true
   private sourceHistoryComplete: boolean = true
   private remoteHistoryComplete: boolean = true
@@ -1632,6 +1654,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   private applyCommittedReadingRows(comicIds: string[], snapshot: ReaderSessionDocumentSnapshot): void {
+    this.recentShelfHead = undefined
     this.committedReadingRevision += 1
     if (this.recentChapterDisplayFlags !== undefined && comicIds.includes(this.recentChapterDisplayFlags.comicId)) {
       this.recentChapterDisplayFlags = undefined
@@ -1737,6 +1760,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   private resetReadingCoverage(database?: ReaderRdbStorage): void {
     this.deferredReadingDatabase = database
+    this.recentShelfHead = undefined
     this.queriedPositions.clear()
     this.queriedSourceHistory.clear()
     this.positionsComplete = database === undefined
@@ -1834,13 +1858,31 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return super.shelfPositions(comicIds)
   }
 
-  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1): ReadingProgress[] {
+  // Mini bar, header and shelf may select different cards during the same
+  // synchronous render. Reuse only the first page of keys until JS yields.
+  // Each consumer still evaluates current progress, removals and privacy.
+  private recentPositionKeys(database: ReaderRdbStorage, pageSize: number, offset: number,
+    shelfAdditions?: ComicId[]): RecentPositionKey[] {
+    const share = offset === 0 && shelfAdditions?.length === 0
+    if (share && this.recentShelfHead !== undefined) return this.recentShelfHead
+    const rows = readReaderRecords('recent_positions', () => database.readRecentPositions(pageSize, offset, shelfAdditions))
+    if (share) {
+      this.recentShelfHead = rows
+      Promise.resolve().then((): void => {
+        if (this.recentShelfHead === rows) this.recentShelfHead = undefined
+      })
+    }
+    return rows
+  }
+
+  latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1,
+    shelf?: ResumeShelfScope): ReadingProgress[] {
     const database = this.deferredReadingDatabase
-    if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches, limit)
-    const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit)
+    if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches, limit, shelf)
+    const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit, shelf)
     const pageSize = 32
     for (let offset = 0; ; offset += pageSize) {
-      const batch = readReaderRecords('recent_positions', () => database.readRecentPositions(pageSize, offset))
+      const batch = this.recentPositionKeys(database, pageSize, offset, shelf?.additions)
       for (const row of batch) {
         if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) return latest
         if (this.queriedPositions.has(row.comicId) || this.progressByComicId.has(row.comicId)) continue
@@ -1908,6 +1950,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (database !== undefined) {
       if (BackupRestoreActivity.hasPendingRecovery() || !this.flush()) throw new Error('sync_local_busy')
       database.removeCurrentPosition(comicId)
+      this.recentShelfHead = undefined
       this.queriedPositions.add(comicId)
       this.progressByComicId.delete(comicId)
       signalDeviceSyncChange('reading')
@@ -2041,6 +2084,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       DiagnosticLogger.warn('reader_session_store', 'user_mutation_failed', '[ReaderProgress] user_mutation_failed')
       return false
     }
+    this.recentShelfHead = undefined
     for (const id of affected) {
       this.queriedPositions.add(id)
       this.queriedSourceHistory.add(id)
@@ -2322,6 +2366,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   private schedulePersist(pageTurn: boolean = false): void {
+    this.recentShelfHead = undefined
     this.deviceSyncRevision++
     this.persistRevision += 1
     this.persistPending = true

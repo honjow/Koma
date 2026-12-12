@@ -545,6 +545,20 @@ export class LibraryRdbStorage {
       readWorks(reader, undefined, false, workCategoryQuery(category), reader !== this.store))
   }
 
+  /** @throws 续读候选查询未完成时不把未知作品当作已经移除。 */
+  readShelfWorkIds(ids: string[]): Set<string> {
+    if (ids.length === 0) return new Set<string>()
+    const slots = ids.map((): string => '?').join(', ')
+    const rows = this.store.querySqlSync('SELECT comic_id FROM shelf_works_all WHERE comic_id IN (' + slots + ')', ids)
+    try {
+      const found = new Set<string>()
+      while (rows.goToNextRow()) found.add(rows.getString(0))
+      return found.size === rows.rowCount ? found : new Set<string>(ids)
+    } finally {
+      rows.close()
+    }
+  }
+
   /** Use the same ordering as shelfWorks. Keep the ID scan and all missing
    * rows in one read transaction so concurrent changes cannot split a result.
    * @throws 标识或关联数据读取失败时放弃这一批，沿用原分类查询。 */

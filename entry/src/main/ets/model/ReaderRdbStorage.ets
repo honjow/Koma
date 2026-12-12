@@ -10,7 +10,8 @@ import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
 import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
-import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths, readRecentReaderPositions,
+import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
+  RecentPositionKey, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
 import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -291,8 +292,8 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 查询最近进度失败时向调用者传播。 */
-  readRecentPositions(limit: number, offset: number): ReadingProgress[] {
-    return readRecentReaderPositions(this.store, limit, offset)
+  readRecentPositions(limit: number, offset: number, shelfAdditions?: string[]): RecentPositionKey[] {
+    return readRecentReaderPositions(this.store, limit, offset, shelfAdditions)
   }
 
   /** @throws 查询书源历史失败时向调用者传播。 */

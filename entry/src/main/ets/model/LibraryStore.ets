@@ -19,7 +19,7 @@ import {
   withComicCategoryIds,
 } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
-import { ReaderSessionStore } from './ReaderSessionStore'
+import { ReaderSessionStore, ResumeShelfScope } from './ReaderSessionStore'
 import { LibrarySmartCategory, copyLibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
 import { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
@@ -88,6 +88,7 @@ export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: C
 
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
+  workIds?: (ids: ComicId[]) => Set<ComicId>
   category: (id: LibraryCategoryFilter) => Comic[]
   categoryAsync?: LibraryCategorySnapshotReader
   kinds: (kinds: ComicSourceKind[]) => Comic[]
@@ -120,6 +121,7 @@ export interface LibraryStore {
   listSmartCategories(): LibrarySmartCategory[]
   replaceSmartCategories(categories: LibrarySmartCategory[], allowSavedNameCollisions?: boolean): void
   getComicSummary(comicId: ComicId): Comic | undefined
+  resumeShelfScope(): ResumeShelfScope
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
   isLocalFolderWorkMissing(comicId: ComicId): boolean
@@ -337,6 +339,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   private workSummaries?: LibraryWorkSummaryReader
   private readonly loadedShelfCategories = new Set<LibraryCategoryFilter>()
   private readonly removedSummaries = new Set<ComicId>()
+  private additionsSinceRestore?: Set<ComicId>
   private readonly missingLocalFolderWorks = new Set<ComicId>()
   private readCatalog?: (comic: Comic, chapterId?: ChapterId) => Chapter[]
   private readDeferredResumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined
@@ -365,9 +368,22 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   deferWorkSummaries(category: LibraryCategoryFilter, source: LibraryWorkSummaryReader): void {
+    // Even 'all' is backed by the restored shelf. Later additions can already
+    // have a saved reading position before the new shelf row has been written.
+    this.additionsSinceRestore = source.workIds === undefined ? undefined : new Set<ComicId>()
     if (category === 'all') return
     this.workSummaries = source
     this.loadedShelfCategories.add(category)
+  }
+
+  // A detached in-memory shelf cannot use the persisted membership filter.
+  resumeShelfScope(): ResumeShelfScope {
+    const additions = this.additionsSinceRestore
+    return {
+      additions: additions === undefined ? undefined : Array.from(additions),
+      isLoaded: (id: ComicId): boolean => this.comics.has(id),
+      stored: this.workSummaries?.workIds,
+    }
   }
 
   private loadShelfWorks(category: LibraryCategoryFilter): void {
@@ -784,11 +800,18 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   upsertComic(comic: Comic): void {
+    if (this.additionsSinceRestore !== undefined && !this.comics.has(comic.id)) {
+      this.additionsSinceRestore.add(comic.id)
+      // A bulk import must not create an unbounded bind list or exclude
+      // newly imported works. Resume normal history matching in that case.
+      if (this.additionsSinceRestore.size > 200) this.additionsSinceRestore = undefined
+    }
     this.removedSummaries.delete(comic.id)
     this.comics.set(comic.id, comic)
   }
 
   removeComic(comicId: ComicId): void {
+    this.additionsSinceRestore?.delete(comicId)
     this.missingLocalFolderWorks.delete(comicId)
     if (this.workSummaries !== undefined) this.removedSummaries.add(comicId)
     this.comics.delete(comicId)
@@ -959,6 +982,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   clear(): void {
+    this.additionsSinceRestore = undefined
     this.missingLocalFolderWorks.clear()
     this.workSummaries = undefined
     this.loadedShelfCategories.clear()

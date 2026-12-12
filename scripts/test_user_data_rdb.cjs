@@ -128,6 +128,23 @@ test('cold reading reads scoped positions and saves before loading history witho
       sourceHistory: [], readingSessions: [savedSession], syncActions: [action],
       remoteHistory: [remote, { ...remote, comicId: 'webdav:server:unrelated' }] }
     await reader.migrate(initial)
+    const shelves = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(store)
+    await shelves.migrate({ schemaVersion: 1, comics: ['keep', 'tie'].map(id => ({
+      id, sourceKind: 'local_archive', chapters: [],
+    })) })
+    const shelf = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    shelf.deferWorkSummaries('other', {
+      work: id => shelves.readWork(id, false), workIds: ids => shelves.readShelfWorkIds(ids),
+    })
+    const recent = new PersistentReaderSessionStore({ activityDatabase: () => new ReaderRdbStorage(store) })
+    const cards = () => recent.latestMatchingProgress(row => shelf.getComicSummary(row.comicId) !== undefined,
+      1, shelf.resumeShelfScope()).map(row => row.comicId).sort()
+    assert.deepEqual(cards(), ['keep', 'tie'])
+    shelf.upsertComic({ id: 'hidden-32' })
+    assert.deepEqual(cards(), ['hidden-32'])
+    shelf.removeComic('hidden-32')
+    recent.listProgress()
+    assert.deepEqual(cards(), ['keep', 'tie'])
     queries.length = 0
     const session = new PersistentReaderSessionStore({
       load: () => { assert.fail('RDB must not fall back to the legacy snapshot') },

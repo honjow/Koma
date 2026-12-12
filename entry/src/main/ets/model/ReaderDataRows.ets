@@ -145,12 +145,32 @@ function positionRows(table: string, order: string): LocalDataRows<ReadingProgre
     (row: relationalStore.ResultSet): ReadingProgress => positionFromRow(row, 2, row.getString(0), row.getString(1)))
 }
 
-/** @throws 读取或关闭游标失败时向调用者传播，不把失败视为空历史。 */
-export function readRecentReaderPositions(store: relationalStore.RdbStore, limit: number, offset: number): ReadingProgress[] {
+export interface RecentPositionKey {
+  comicId: string
+  updatedAt: number
+}
+
+/** Shelf cards cannot resume non-shelved history. Filter those IDs before
+ * paging, and let the live owner resolve positions and visibility as before.
+ * @throws 读取或关闭游标失败时向调用者传播，不把失败视为空历史。 */
+export function readRecentReaderPositions(store: relationalStore.RdbStore, limit: number, offset: number,
+  shelfAdditions?: string[]): RecentPositionKey[] {
+  let filter = ''
+  if (shelfAdditions !== undefined) {
+    // The indexed owner key is a superset of shelf_works_all. A shared row
+    // waiting for its peer is still rejected by the live shelf's lookup.
+    filter = 'WHERE comic_id IN (SELECT comic_id FROM shelf_work_details) '
+    if (shelfAdditions.length > 0) {
+      filter += 'OR comic_id IN (' + shelfAdditions.map((): string => '?').join(', ') + ') '
+    }
+  }
+  const args: LocalColumnValue[] = []
+  if (shelfAdditions !== undefined) args.push(...shelfAdditions)
+  args.push(limit, offset)
   return collectLocalRows(store.querySqlSync(
-    'SELECT comic_id, chapter_id, ' + POSITION_FIELDS.join(', ') + ' FROM reader_current_positions_all ' +
-    'ORDER BY saved_at DESC, storage_order, comic_id LIMIT ? OFFSET ?', [limit, offset]),
-    (row: relationalStore.ResultSet): ReadingProgress => positionFromRow(row, 2, row.getString(0), row.getString(1)))
+    'SELECT comic_id, saved_at FROM reader_current_positions_all ' + filter +
+    'ORDER BY saved_at DESC, storage_order, comic_id LIMIT ? OFFSET ?', args),
+    (row: relationalStore.ResultSet): RecentPositionKey => ({ comicId: row.getString(0), updatedAt: row.getLong(1) }))
 }
 
 function chapterRows(table: string, order: string): LocalDataRows<ChapterReadingState> {

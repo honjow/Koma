@@ -1241,6 +1241,7 @@ export class LibraryStorePersistenceService {
         database.readResumeChapterPages(comicId, chapterId, needsIds))
     const categorySnapshot = this.categorySnapshot
     this.libraryStore.deferWorkSummaries(category, {
+      workIds: (ids: ComicId[]): Set<ComicId> => database.readShelfWorkIds(ids),
       work: (id: ComicId): Comic | undefined => {
         const row = database.readWork(id, false)
         return row === undefined ? undefined : summarizeShelfComic(row)
