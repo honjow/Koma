@@ -19,7 +19,7 @@ function subject(file, owner, methods, globals) {
   vm.runInNewContext(ts.transpileModule(`export class Subject {${body}}`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports, console, sourceSettingsDescriptorsCurrent: () => true, ...globals })
-  return Object.assign(new exports.Subject(), {catalogFilters:{rating:'all'},chrome:{search:{query:''}},localImport:{busy:false},batch:{},packages:[],indexEntries:[],managerCache:{retireCheck(){},rememberSavedIndex(){},recordInstalledPackage(){}}})
+  return Object.assign(new exports.Subject(), {catalogFilters:new SourceCatalogFilterState(),chrome:{search:{query:''}},localImport:{busy:false},batch:{},packages:[],indexEntries:[],managerCache:{retireCheck(){},rememberSavedIndex(){},recordInstalledPackage(){}}})
 }
 function productionModule(file, bindings = {}, names) {
   let source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -36,6 +36,7 @@ function productionModule(file, bindings = {}, names) {
   return exports
 }
 const presentation = productionModule('model/SourceCatalogPresentation.ets')
+const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', presentation)
 const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureContent.ets',
   { FrameCallback: class {} },
   ['LIST_DISCLOSURE_MS', 'SOURCE_ROW_HEIGHT', 'DisclosureLayoutFrame', 'ListDisclosureMotion'])
@@ -96,7 +97,10 @@ test('source health defaults to hourly while preserving a saved opt-out and inte
       return appStorage.get(key)
     } },
   })
+  const valuesModule = productionModule('model/SourceBrowsePreferenceValues.ets')
   const { SourceBrowsePreferencesStore } = productionModule('model/SourceBrowsePreferencesStore.ets', {
+    ...valuesModule,
+    require(key) { assert.equal(key, './SourceBrowsePreferenceValues'); return valuesModule },
     ...stateModule,
     ...productionModule('model/BackupRestoreActivity.ets'),
     preferences: { getPreferences: async () => store },
@@ -808,7 +812,7 @@ test('browse search composes with catalog filters and resolves each source name 
     resolveSourceLocalizedName:(name,names)=>{resolved++;return names?.zh ?? name},
     compareSourceNames:(left,_leftId,right)=>left.localeCompare(right)})
   page.languageState={effectiveLocale:'zh'}
-  page.catalogFilters={languages:['zh-Hans'],rating:'safe'}
+  Object.assign(page.catalogFilters, {languages:['zh-Hans'],rating:'safe'})
   page.installedSources=[
     {sourceId:'one',displayName:'Alpha',localizedNames:{zh:'甲漫画'},language:'zh-CN',nsfw:false,contentRating:'safe',enabled:true},
     {sourceId:'two',displayName:'Beta',language:'zh-CN',nsfw:false,contentRating:'safe',enabled:true},
@@ -1206,7 +1210,9 @@ test('update-all keeps per-source actions and shows one summary after the last u
 
 test('activity summary names the actual running source rather than the last queued request', () => {
   const manager = subject('pages/SourcePackageManagerPage.ets','SourcePackageManagerPage',
-    ['packageActivityText'],{t:key=>key,tf:(key,name)=>`${key}:${name}`,sourceDisplayName:(_id,name)=>name})
+    ['packageActivityText'],{...presentation,t:key=>key,tf:(key,name)=>`${key}:${name}`,sourceDisplayName:(_id,name)=>name})
+  manager.managerCache = Object.assign(subject('viewmodel/SourcePackageManagerCache.ets',
+    'SourcePackageManagerCache', ['visibleCheckSummary'], {}), { checkSummaryKind: '' })
   Object.assign(manager,{
     packageInstallTasks:{runningId:'A'},
     installedPackage:id=>id==='A'?{id:'A',name:'Active A'}:undefined,
