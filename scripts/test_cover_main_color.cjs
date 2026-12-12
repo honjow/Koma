@@ -42,7 +42,12 @@ test('one extraction retains the actual cache bitmap through row recycling and c
   const result = deferred(); let calls = 0
   const { cache, colors } = setup(() => { calls++; return result.promise })
   const map = bitmap(), lease = await cache.acquireOrLoad('thumb', async () => map)
+  assert.equal(colors.unreadCoverColor('', '#fallback'), '#fallback')
+  assert.equal(colors.unreadCoverColor('cover-a', '#fallback'), undefined)
   const first = colors.cacheCoverMainColor('cover-a', lease)
+  colors.markCoverColorUnavailable('cover-a')
+  assert.equal(colors.unreadCoverColor('cover-a', '#fallback'), undefined)
+  assert.equal(colors.coverMainColor('cover-a', '#fallback'), '#fallback')
   assert.equal(colors.cacheCoverMainColor('cover-a', lease), first)
   await cache.release(lease); await cache.clear()
   assert.equal(map.released, false)
@@ -51,6 +56,7 @@ test('one extraction retains the actual cache bitmap through row recycling and c
   result.resolve({ red: 132, green: 67, blue: 98 }); await first
   assert.equal(calls, 1); assert.equal(map.released, true)
   assert.equal(colors.coverMainColor('cover-a', '#fallback'), '#844362')
+  assert.equal(colors.unreadCoverColor('cover-a', '#fallback'), '#844362')
   assert.equal(colors.coverMainColor('cover-b', '#fallback'), '#fallback')
 })
 test('a replaced cover wins even when the old extraction finishes later', async () => {
@@ -72,6 +78,7 @@ test('an extraction failure preserves the fallback and releases its lease', asyn
   const map = bitmap(), lease = await cache.acquireOrLoad('thumb', async () => map)
   await colors.cacheCoverMainColor('cover', lease)
   assert.equal(colors.coverMainColor('cover', '#fallback'), '#fallback')
+  assert.equal(colors.unreadCoverColor('cover', '#fallback'), '#fallback')
   await cache.release(lease); await cache.clear(); assert.equal(map.released, true)
 })
 

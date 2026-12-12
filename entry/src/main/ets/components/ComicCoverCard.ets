@@ -112,6 +112,7 @@ export struct ComicCoverCard {
   }
 
   private coverFailureKey(): string {
+    if (!this.shouldDisplayCoverImage()) return ''
     return cachedCoverFailureKey(
       this.displayCoverUri(),
       this.displaySourceRuntimeId(),

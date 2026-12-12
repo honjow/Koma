@@ -22,7 +22,7 @@ import {
   coverPixelMapMemoryCacheKey,
 } from '../model/CoverPixelMapMemoryCache'
 import { coverImageAutomaticRetryDelayMs } from '../model/CoverImageRetryPolicy'
-import { cacheCoverMainColor } from '../model/CoverMainColor'
+import { cacheCoverMainColor, markCoverColorUnavailable } from '../model/CoverMainColor'
 import {
   BADGE_INSET, badgeBackdropHeight, badgeBackdropWidth, libraryUnreadBadgeBackdrop, UNREAD_BADGE_BLUR_RADIUS,
 } from './LibraryUnreadBadge'
@@ -312,7 +312,9 @@ export struct CachedCoverImage {
             ? await invalidateReaderRemoteImageCachePath(decodedCachePath).catch((): boolean => false)
             : await invalidateCachedCoverImagePath(context, decodedCachePath).catch((): boolean => false)
           if (!invalidated) {
-            if (!this.disposed && this.sourceSignature === signature) this.onError()
+            if (!this.disposed && this.sourceSignature === signature && this.decodeGeneration === generation) {
+              this.reportCoverFailure()
+            }
             return
           }
           DiagnosticLogger.warn('cached_cover_image', 'cache_invalidated',
@@ -399,6 +401,11 @@ export struct CachedCoverImage {
   private mainColorKey(): string {
     return cachedCoverFailureKey(this.uri, this.sourceRuntimeId, this.sourceImageId,
       this.sourceKind, this.remoteServerId, this.sourceMangaUrl, this.sourceCoverHeaders)
+  }
+
+  private reportCoverFailure(): void {
+    if (this.extractMainColor) markCoverColorUnavailable(this.mainColorKey())
+    this.onError()
   }
 
   @Monitor('extractMainColor', 'mainColorVisible')
@@ -549,6 +556,9 @@ export struct CachedCoverImage {
               await coverPixelMapMemoryCache.release(lease)
             } catch (_) {
               // A missing optional thumbnail must not fail the animated cover.
+              if (!this.disposed && this.sourceSignature === signature && this.decodeGeneration === generation) {
+                markCoverColorUnavailable(this.mainColorKey())
+              }
             }
           }
           return
@@ -570,7 +580,7 @@ export struct CachedCoverImage {
         this.failedSignature = signature
         if (!this.scheduleAutomaticRetry(error as Error, signature, generation, sourceRuntimeId,
           sourceImageId, sourceKind, remoteServerId, sourceMangaUrl, resolvedCachePath, decodeStep !== 'resolve')) {
-          this.onError()
+          this.reportCoverFailure()
         } else {
           DiagnosticLogger.info('cached_cover_image', 'automatic_retry',
             '[CachedCoverImage] attempt=1 reason=' + (error as Error).message)

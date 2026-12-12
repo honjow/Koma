@@ -2,7 +2,7 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { ColorMetrics, UIContext } from '@kit.ArkUI'
 import { image } from '@kit.ImageKit'
-import { coverMainColor } from '../model/CoverMainColor'
+import { unreadCoverColor } from '../model/CoverMainColor'
 
 const BADGE_SIZE: number = 20
 const BADGE_LABEL_HORIZONTAL_PADDING: number = 12
@@ -102,6 +102,7 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
 // Shared native Badge configuration for both bookshelf cover presentations.
 export function libraryUnreadBadgeOptions(context: UIContext, count: number | undefined, color: ResourceColor,
   coverKey: string = ''): BadgeParamWithNumber {
+  const background = (count ?? 0) > 0 ? unreadCoverColor(coverKey, color) : color
   return {
     count: count ?? 0,
     maxCount: 2147483647,
@@ -111,8 +112,8 @@ export function libraryUnreadBadgeOptions(context: UIContext, count: number | un
       fontSize: ThemeConstants.FONT_SIZE_TAG,
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
-      // Give the surface 80% opacity and keep the digits at their native opacity.
-      badgeColor: coverBadgeBackground((count ?? 0) > 0 ? coverMainColor(coverKey, color) : color, context),
+      // Bypass the 80% tint while waiting. Keep native digits and the separate shadow.
+      badgeColor: background === undefined ? Color.Transparent : coverBadgeBackground(background, context),
       borderColor: color,
       borderWidth: 0,
     },

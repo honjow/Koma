@@ -3936,8 +3936,9 @@ export struct LibraryPage {
   @Builder
   private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
     Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadForCover(readCard().id, pane), readCard().accentColor,
-      cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
-        readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl))) {
+      this.shouldShowCoverUri(readCard().coverUri) ?
+        cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
+          readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl) : '')) {
       Stack({ alignContent: Alignment.Center }) {
         if (this.shouldShowCoverUri(readCard().coverUri)) {
           Stack({ alignContent: Alignment.Center }) {

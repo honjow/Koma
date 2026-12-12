@@ -32,6 +32,31 @@ export function coverMainColor(key: string, fallback: ResourceColor): ResourceCo
   return colorsForKey(key).get(key) || fallback
 }
 
+// The resume gradient always needs a color. Only unread badges distinguish
+// an absent result (still waiting) from a completed attempt with no swatch.
+export function unreadCoverColor(key: string, fallback: ResourceColor): ResourceColor | undefined {
+  if (key.length === 0) return fallback
+  const color = colorsForKey(key).get(key)
+  return color === '' ? fallback : color
+}
+
+function rememberToken(key: string, token: number): void {
+  tokens.set(key, token)
+  while (tokens.size > MAX_COLORS) {
+    const oldest: string = tokens.keys().next().value
+    tokens.delete(oldest)
+    colorsForKey(oldest).delete(oldest)
+  }
+}
+
+// A failed cover load has no bitmap lease. Its fallback must never replace
+// a successful or in-flight extraction for another view of this cover.
+export function markCoverColorUnavailable(key: string): void {
+  if (tokens.has(key)) return
+  rememberToken(key, 0)
+  colorsForKey(key).set(key, '')
+}
+
 function channelHex(channel: number): string {
   return Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0')
 }
@@ -50,12 +75,8 @@ export function cacheCoverMainColor(key: string, lease: CoverPixelMapLease): Pro
   const retained = coverPixelMapMemoryCache.acquire(lease.key)
   if (retained === undefined) return Promise.resolve()
   if (retained.entryToken !== lease.entryToken) return coverPixelMapMemoryCache.release(retained)
-  tokens.set(key, lease.entryToken)
-  while (tokens.size > MAX_COLORS) {
-    const oldest: string = tokens.keys().next().value
-    tokens.delete(oldest)
-    colorsForKey(oldest).delete(oldest)
-  }
+  rememberToken(key, lease.entryToken)
+  if (colorsForKey(key).get(key) === '') colorsForKey(key).delete(key)
   const loading = extractMainColor(key, retained).finally(() => { pending.delete(requestKey) })
   pending.set(requestKey, loading)
   return loading
@@ -90,6 +111,9 @@ async function extractMainColor(key: string, lease: CoverPixelMapLease): Promise
   } catch (_) {
     // Extraction is optional. Keep the cover and original badge color usable.
   } finally {
+    if (tokens.get(key) === lease.entryToken && !colorsForKey(key).has(key)) {
+      colorsForKey(key).set(key, '')
+    }
     await coverPixelMapMemoryCache.release(lease)
   }
 }
