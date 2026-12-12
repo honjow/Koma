@@ -14,6 +14,7 @@ export struct SourcePackageListItem {
   @Param updateAvailable: boolean = false
   @Param updateLabel: string = ''
   @Param updateEnabled: boolean = true
+  @Param updateBusy: boolean = false
   @Param updateProgress: number = 0
   @Param remoteNsfw: boolean = false
   @Param selectionChecked?: boolean = undefined
@@ -32,6 +33,7 @@ export struct SourcePackageListItem {
       trailingText: this.updateAvailable ? '' : AppStrings.get(this.source.enabled ? 'source_pkg_enabled' : 'source_pkg_disabled'),
       actionButtonText: this.updateAvailable ? this.updateLabel : '',
       actionButtonEnabled: this.updateEnabled,
+      actionButtonBusy: this.updateBusy,
       actionButtonProgress: this.updateAvailable ? this.updateProgress : undefined,
       actionButtonAction: () => { this.onUpdate(this.source) },
       hasSourceIdentityPrefix: true,

@@ -166,6 +166,7 @@ export struct ConciseListRow {
   @Event trailingIconAction?: () => void
   @Param actionButtonText: ResourceStr = ''
   @Param actionButtonEnabled: boolean = true
+  @Param actionButtonBusy: boolean = false
   @Param actionButtonProgress: number | undefined = undefined
   @Param trailingMaxLines: number = 1
   @Param selectionChecked?: boolean = undefined
@@ -578,12 +579,14 @@ export struct ConciseListRow {
         content: this.actionButtonText,
         // Match the original Chinese HDS button width and fit the full English busy label.
         progressButtonWidth: LengthMetrics.vp(connectLanguageState().effectiveLocale.startsWith('zh') ? 64 : 80),
-        isEnabled: this.isEnabled && this.actionButtonEnabled,
+        // #309: pending installs still report progress. Native disabled styling fades both text and border.
+        isEnabled: this.isEnabled && (this.actionButtonEnabled || this.actionButtonBusy),
         colorOptions: this.actionProgressColors(),
         onClicked: () => {
           if (this.isEnabled && this.actionButtonEnabled && this.actionButtonAction) this.actionButtonAction()
         },
       })
+      .hitTestBehavior(this.actionButtonBusy ? HitTestMode.None : HitTestMode.Default)
       .onTouch((event: TouchEvent): void => {
         if (inCardHeader) event.stopPropagation()
       })
@@ -596,7 +599,6 @@ export struct ConciseListRow {
     return new ProgressButtonV2Color({
       textColor: accent,
       borderColor: ColorMetrics.rgba(accent.red, accent.green, accent.blue, 0.2),
-      // The system dims disabled buttons during installation. Keep the fill visible through that dimming.
       progressColor: ColorMetrics.rgba(accent.red, accent.green, accent.blue, 0.5),
     })
   }

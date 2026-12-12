@@ -2685,6 +2685,7 @@ export struct SourcePackageManagerPage {
       actionButtonText: this.hasUpdate(params.entry) || !this.isSourceInstalled(params.entry.id)
         ? this.packageActionLabel(params.entry.id, this.hasUpdate(params.entry)) : '',
       actionButtonEnabled: !this.packageInstallAdmissionBlocked() && !this.packageInstallPending(params.entry.id),
+      actionButtonBusy: this.packageInstallPending(params.entry.id),
       actionButtonProgress: this.packageInstallTasks.stateFor(params.entry.id).downloadProgress,
       actionButtonAction: () => {
         void this.installIndexEntry(params.entry, this.hasUpdate(params.entry))
@@ -2909,6 +2910,7 @@ export struct SourcePackageManagerPage {
       updateAvailable: params.card.update !== undefined,
       updateLabel: params.card.update !== undefined ? this.updateActionLabel(params.card.id) : '',
       updateEnabled: params.card.update === undefined || (!this.packageInstallAdmissionBlocked() && !this.packageInstallPending(params.card.id)),
+      updateBusy: params.card.update !== undefined && this.packageInstallPending(params.card.id),
       updateProgress: params.card.update === undefined ? 0 : this.packageInstallTasks.stateFor(params.card.id).downloadProgress,
       remoteNsfw: params.card.update?.entry.nsfw ?? false,
       onUpdate: (selected: InstalledSourcePackage): void => {
