@@ -11,9 +11,10 @@ function subject(file, owner, methods, globals) {
   const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/\bstruct /g, 'class ')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const cls = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.getText(tree) === owner)
-  // Include production computed getters, so callers run the same reactive
-  // projections introduced in the manager instead of an incomplete fake owner.
-  const selected = cls.members.filter(n => methods.includes(n.name?.getText(tree)) || ts.isGetAccessorDeclaration(n))
+  // Include both accessors so installing a replacement list also invalidates
+  // the same derived lookups as the real manager.
+  const selected = cls.members.filter(n => methods.includes(n.name?.getText(tree)) ||
+    ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n))
   const body = selected.map(n => n.getText(tree).replace(/@Computed\b|@Monitor\([^\n]*\)/g, '')).join('\n')
   const exports = {}
   vm.runInNewContext(ts.transpileModule(`export class Subject {${body}}`, {

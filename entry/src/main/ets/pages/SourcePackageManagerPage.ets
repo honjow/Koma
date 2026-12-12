@@ -472,10 +472,19 @@ export struct SourcePackageManagerPage {
     if (nextEntries.length !== this.indexEntries.length || nextEntries.some((entry: SourceIndexEntry, index: number): boolean => entry !== this.indexEntries[index])) this.indexEntries = nextEntries
     this.indexStatusText = tf('source_pkg_index_loaded', entries.length)
     const iconRevision = ++this.indexDisplayRevision
-    void this.sourceIndexService.loadIndexIcons(indexUrl, entries.filter((entry: SourceIndexEntry): boolean => !this.packages.some((source: InstalledSourcePackage): boolean => source.id === entry.id)), (ready: SourceIndexEntry): void => {
+    const installed = this.installedPackagesById
+    const offers = entries.filter((entry: SourceIndexEntry): boolean => !installed.has(entry.id))
+    const displayed = this.indexEntries
+    const iconsById = new Map<string, SourceIndexEntry>()
+    displayed.forEach((entry: SourceIndexEntry): void => { iconsById.set(entry.id, entry) })
+    void this.sourceIndexService.loadIndexIcons(indexUrl, offers, (ready: SourceIndexEntry): void => {
       if (iconRevision !== this.indexDisplayRevision) return
-      if (!this.indexEntries.some((entry: SourceIndexEntry): boolean =>
-        entry.id === ready.id && entry.version === ready.version && entry.icon === ready.icon)) return
+      // One lookup per icon in the same list. A replaced list or duplicate
+      // ID still needs the original live version and artwork check.
+      const item = displayed === this.indexEntries ? iconsById.get(ready.id) : undefined
+      if ((item === undefined || item.version !== ready.version || item.icon !== ready.icon) &&
+        !this.indexEntries.some((entry: SourceIndexEntry): boolean =>
+          entry.id === ready.id && entry.version === ready.version && entry.icon === ready.icon)) return
       // Keep media observation inside the prefix; do not update the HDS text row.
       const icon = this.indexIconStates[ready.id]
       if (icon !== undefined) icon.uri = ready.iconUri ?? ''

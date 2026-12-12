@@ -77,7 +77,22 @@ export interface SourcePackageUpdateCandidate {
 @ObservedV2
 export class SourcePackageManagerCache {
   @Trace revision: number = 0
-  packages: InstalledSourcePackage[] = []
+  // The registry, manual changes and the page all replace the published
+  // array. Invalidate here, including same-size replacement and restore.
+  // Badge and summary readers must never reuse an ID from an older list.
+  private packageRows: InstalledSourcePackage[] = []
+  private packageIndex: Map<string, InstalledSourcePackage> | undefined = undefined
+
+  get packages(): InstalledSourcePackage[] {
+    return this.packageRows
+  }
+
+  set packages(rows: InstalledSourcePackage[]) {
+    if (this.packageRows === rows) return
+    this.packageRows = rows
+    this.packageIndex = undefined
+  }
+
   sourceIndexUrl: string = ''
   sourceIndexRepositories: SourceIndexRepository[] = []
   indexEntries: SourceIndexEntry[] = []
@@ -162,10 +177,12 @@ export class SourcePackageManagerCache {
   }
 
   private retainUpdatesOnFailure(reasonCode: string): SourcePackageUpdateStatus[] {
-    const retained = this.reconcileUpdates(this.packageUpdateStatuses)
-      .filter((status: SourcePackageUpdateStatus): boolean => status.status === 'update')
+    const retained = new Map<string, SourcePackageUpdateStatus>()
+    this.reconcileUpdates(this.packageUpdateStatuses).forEach((status: SourcePackageUpdateStatus): void => {
+      if (status.status === 'update' && !retained.has(status.sourceId)) retained.set(status.sourceId, status)
+    })
     return this.packages.map((source: InstalledSourcePackage): SourcePackageUpdateStatus =>
-      retained.find((status: SourcePackageUpdateStatus): boolean => status.sourceId === source.id) ??
+      retained.get(source.id) ??
       { sourceId: source.id, status: 'failed', localVersion: source.version, reasonCode })
   }
 
@@ -527,7 +544,14 @@ export class SourcePackageManagerCache {
   }
 
   private installedPackage(sourceId: string): InstalledSourcePackage | undefined {
-    return this.packages.find((source: InstalledSourcePackage): boolean => source.id === sourceId)
+    if (this.packageIndex === undefined) {
+      const index = new Map<string, InstalledSourcePackage>()
+      for (const source of this.packages) {
+        if (!index.has(source.id)) index.set(source.id, source)
+      }
+      this.packageIndex = index
+    }
+    return this.packageIndex.get(sourceId)
   }
   private compareVersion(left: string, right: string): number {
     const leftParts = left.split('.')
