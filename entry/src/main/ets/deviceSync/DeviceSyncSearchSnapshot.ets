@@ -14,7 +14,8 @@ export interface DatabaseSearchSnapshot {
 }
 
 /** Read, normalize and project in one task. The revision still covers the
- * complete local history so an edit to a local-only entry can fence a commit. */
+ * complete local history so an edit to a local-only entry can fence a commit.
+ * @throws 读取失败时向同步计划传播，不能将读取失败同步为空历史。 */
 @Concurrent
 export async function projectDatabaseSearchSnapshot(context: common.UIAbilityContext): Promise<DatabaseSearchSnapshot> {
   const rows = await readSearchHistoryRows(context)
@@ -49,7 +50,8 @@ export async function projectDatabaseSearchSnapshot(context: common.UIAbilityCon
 
 /** A commit still rereads both tables. Reuse only the revision of the exact
  * input already normalized for this plan. Recovered plans and changed inputs
- * use the same canonical revision calculation as before. */
+ * use the same canonical revision calculation as before.
+ * @throws 重新读取失败时中止提交，不能仅凭旧摘要放行。 */
 @Concurrent
 export async function verifyDatabaseSearchRevision(context: common.UIAbilityContext,
   hint?: SearchHistorySyncRevision): Promise<string> {

@@ -29,7 +29,7 @@ function load(name) {
       traceByValue(name, value) { if (name === 'KomaDeviceSyncSearchRevisionReused') reusedSearchRevisions += value },
     } }
     if (dependency === '@kit.LocalizationKit') return {
-      i18n: { System: { getSystemLocale: () => 'zh-CN', getAppPreferredLanguage: () => appPreferredLanguage } },
+      i18n: { System: { getSystemLocaleInstance: () => new Intl.Locale('zh-CN'), getAppPreferredLanguage: () => appPreferredLanguage } },
       intl: { Collator: Intl.Collator },
     }
     if (dependency === '@kit.ArkData') return {

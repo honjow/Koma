@@ -240,7 +240,8 @@ function restoreSearchHistoryScopes(rows: StoredSearchHistoryEntry[]): void {
 
 export function searchHistorySyncLocale(): string {
   try {
-    return JSON.stringify([i18n.System.getSystemLocale(), i18n.System.getAppPreferredLanguage()])
+    // Keep the complete locale tag, including region and extensions, in the revision hint.
+    return JSON.stringify([i18n.System.getSystemLocaleInstance().toString(), i18n.System.getAppPreferredLanguage()])
   } catch (_error) {
     return ''
   }
