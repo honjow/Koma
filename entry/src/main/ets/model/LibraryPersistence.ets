@@ -25,6 +25,7 @@ import {
   ChapterId,
   Comic,
   ComicId,
+  ReadingProgress,
   LocalImportOrigin,
   copyLocalImportOrigin,
   copyComicPersonalFields,
@@ -1213,20 +1214,22 @@ export class LibraryStorePersistenceService {
       lastCatalogRevision = revision
       return lastCatalog
     }
-    this.libraryStore.deferCatalogs((comic: Comic, chapterId?: ChapterId): Chapter[] =>
-      database.readCatalog(comic.id, chapterId).map((row: PersistedChapter): Chapter =>
-        hydrateChapter(row, comic.sourceRuntimeId?.startsWith('mihon:') === true,
-          comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)),
-      (id: ComicId, chapterId?: ChapterId): string | undefined => database.readChapterTitle(id, chapterId),
-      (id: ComicId): ChapterId[] => database.readChapterIds(id),
-      (comic: Comic): Chapter[] => {
+    this.libraryStore.deferCatalogs({
+      read: (comic: Comic, chapterId?: ChapterId): Chapter[] =>
+        database.readCatalog(comic.id, chapterId).map((row: PersistedChapter): Chapter =>
+          hydrateChapter(row, comic.sourceRuntimeId?.startsWith('mihon:') === true,
+            comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)),
+      title: (id: ComicId, chapterId?: ChapterId): string | undefined => database.readChapterTitle(id, chapterId),
+      ids: (id: ComicId): ChapterId[] => database.readChapterIds(id),
+      summaries: (comic: Comic): Chapter[] => {
         const revision = database.currentWriteRevision()
         if (lastCatalogComic === comic && lastCatalogRevision === revision) return lastCatalog
         // Repeated detail visits reuse one projection. A write, a replaced
         // work object or a shelf reload takes the current stored catalog.
         catalogRequest += 1
         return rememberCatalog(comic, revision, database.readChapterSummaries(comic.id))
-      }, (comic: Comic): void => {
+      },
+      warm: (comic: Comic): void => {
         const revision = database.currentWriteRevision()
         if (lastCatalogComic === comic && lastCatalogRevision === revision) return
         const request = ++catalogRequest
@@ -1237,8 +1240,13 @@ export class LibraryStorePersistenceService {
         }).catch((): void => {
           // The detail can still use the usual read if this prefetch fails.
         })
-      }, (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) =>
-        database.readResumeChapterPages(comicId, chapterId, needsIds))
+      },
+      resumePages: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) =>
+        database.readResumeChapterPages(comicId, chapterId, needsIds),
+      progress: (comic: Comic, position: ReadingProgress): ReadingProgress | undefined =>
+        database.readShelfProgress(comic, position),
+      presentChapters: (positions: ReadingProgress[]): Set<ComicId> => database.presentShelfChapters(positions),
+    })
     const categorySnapshot = this.categorySnapshot
     this.libraryStore.deferWorkSummaries(category, {
       workIds: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean): Set<ComicId> =>

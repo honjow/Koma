@@ -86,7 +86,11 @@ export interface Chapter {
 /** Folder scans identify archive chapters before indexing their pages. Keep this
  * extension set aligned with the formats accepted by ImageSortUtils. */
 export function isDeferredFolderArchiveChapter(chapter: Chapter): boolean {
-  return chapter.pageCount === 0 && /\.(?:cbz|zip|rar|cbr|7z|cb7|tar|cbt|epub|pdf)$/i.test(chapter.sourcePath)
+  return isDeferredFolderArchive(chapter.pageCount, chapter.sourcePath)
+}
+
+export function isDeferredFolderArchive(pageCount: number, path: string): boolean {
+  return pageCount === 0 && /\.(?:cbz|zip|rar|cbr|7z|cb7|tar|cbt|epub|pdf)$/i.test(path)
 }
 
 export interface LocalImportOrigin {
@@ -584,6 +588,11 @@ export function readingProgressPageIndex(
   return pageIndex >= 0 && pageIndex < totalPages ? pageIndex : fallback
 }
 
+export function needsCurrentPageOrder(comic: Comic): boolean {
+  return comic.sourceKind === ComicSourceKind.LOCAL_FOLDER ||
+    (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && comic.localImportOrigin?.epubOrderRevision === 1)
+}
+
 export function currentComicReadingProgress(comic: Comic, progress?: ReadingProgress,
   catalog?: Chapter[]): ReadingProgress | undefined {
   // The shelf supplies progress normalized against the saved chapter when
@@ -594,10 +603,7 @@ export function currentComicReadingProgress(comic: Comic, progress?: ReadingProg
     !chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId)) {
     return undefined
   }
-  if (progress === undefined || (comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER &&
-    !(comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && comic.localImportOrigin?.epubOrderRevision === 1))) {
-    return progress
-  }
+  if (progress === undefined || !needsCurrentPageOrder(comic)) return progress
   const chapter = chapters.find((item: Chapter): boolean => item.id === progress.chapterId)
   if (chapter === undefined) {
     return progress
@@ -606,11 +612,21 @@ export function currentComicReadingProgress(comic: Comic, progress?: ReadingProg
   // update and must not erase the reader's saved page or completion state.
   if (chapter.pages.length === 0 && isDeferredFolderArchiveChapter(chapter)) return progress
   const totalPages = chapter.pages.length
-  if (totalPages === progress.totalPages &&
-    (progress.pageId === undefined || chapter.pages[progress.pageIndex]?.id === progress.pageId)) {
-    return progress
+  let match = -1
+  if (progress.pageId !== undefined) {
+    const preferred = clampPageIndex(progress.pageIndex, totalPages)
+    match = chapter.pages[preferred]?.id === progress.pageId ? preferred :
+      chapter.pages.findIndex((page: Page): boolean => page.id === progress.pageId)
   }
-  const pageIndex = readingProgressPageIndex(progress, totalPages, chapter.pages.map((page: Page): PageId => page.id))
+  return readingProgressInPageOrder(progress, totalPages, match)
+}
+
+// Both the live catalog and the stored projection keep the saved slot if its
+// ID still matches, otherwise the first occurrence, then the clamped index.
+export function readingProgressInPageOrder(progress: ReadingProgress, totalPages: number, match: number): ReadingProgress {
+  if (totalPages === progress.totalPages &&
+    (progress.pageId === undefined || (match >= 0 && match === progress.pageIndex))) return progress
+  const pageIndex = match >= 0 && match < totalPages ? match : clampPageIndex(progress.pageIndex, totalPages)
   return {
     comicId: progress.comicId,
     chapterId: progress.chapterId,

@@ -5,8 +5,9 @@ import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
 import type { LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
-import type { Comic, ComicSourceKind } from './ComicModels'
-import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
+import type { Comic, ComicSourceKind, ReadingProgress } from './ComicModels'
+import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, needsCurrentPageOrder,
+  readingProgressInPageOrder } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import type { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
@@ -707,6 +708,75 @@ export class LibraryRdbStorage {
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
     return readShelfRecords('catalog', () =>
       readWorkCatalogs(this.store, where, args).get(comicId) ?? [])
+  }
+
+  /** Sorting by last read only needs to exclude chapters removed by reimport.
+   * @throws 排序时未读全候选章节的存在状态，交由调用方沿原路径查询。 */
+  presentShelfChapters(positions: ReadingProgress[]): Set<string> {
+    const present = new Set<string>()
+    for (let start = 0; start < positions.length; start += 200) {
+      const batch = positions.slice(start, start + 200)
+      const args: string[] = []
+      for (const position of batch) args.push(position.comicId, position.chapterId)
+      const values = batch.map((): string => '(?, ?)').join(', ')
+      const rows = this.store.querySqlSync('WITH wanted(work, chapter) AS (VALUES ' + values + ') ' +
+        'SELECT work, EXISTS(SELECT 1 FROM shelf_chapters WHERE comic_id = wanted.work AND chapter_id = wanted.chapter) ' +
+        'FROM wanted', args)
+      try {
+        let count = 0
+        while (rows.goToNextRow()) {
+          if (rows.getLong(1) !== 0) present.add(rows.getString(0))
+          count++
+        }
+        if (count !== batch.length) throw new Error('incomplete_shelf_chapter_lookup')
+      } finally {
+        rows.close()
+      }
+    }
+    return present
+  }
+
+  /** Read just the first matching chapter, as the full catalog would.
+   * @throws 查询失败时不把读不到的目录当作空章节。 */
+  readShelfProgress(comic: Comic, progress: ReadingProgress): ReadingProgress | undefined {
+    const reconcile = needsCurrentPageOrder(comic)
+    const fields = reconcile ? 'c.chapter_occurrence, c.source_path, c.page_count, ' +
+      '(SELECT COUNT(*) FROM shelf_pages p WHERE p.comic_id = c.comic_id AND p.chapter_id = c.chapter_id ' +
+      'AND p.chapter_occurrence = c.chapter_occurrence)' : '1'
+    const rows = this.store.querySqlSync('SELECT ' + fields + ' FROM shelf_chapters c ' +
+      'WHERE c.comic_id = ? AND c.chapter_id = ? ORDER BY c.list_order LIMIT 1', [comic.id, progress.chapterId])
+    let occurrence = 0
+    let total = 0
+    try {
+      if (!rows.goToNextRow()) return comic.localImportOrigin === undefined ? progress : undefined
+      if (!reconcile) return progress
+      occurrence = rows.getLong(0)
+      total = rows.getLong(3)
+      if (total === 0 && isDeferredFolderArchive(rows.getLong(2), rows.getString(1))) return progress
+    } finally {
+      rows.close()
+    }
+    const match = progress.pageId === undefined || total === 0 ? -1 :
+      this.storedPageIndex(comic.id, progress.chapterId, occurrence, progress.pageId, clampPageIndex(progress.pageIndex, total))
+    return readingProgressInPageOrder(progress, total, match)
+  }
+
+  /** Stored order can be sparse. Count preceding rows rather than trusting
+   * list_order or page_index as an array index.
+   * @throws 定位失败时保留原读取错误。 */
+  private storedPageIndex(comicId: string, chapterId: string, occurrence: number, id: string, preferred: number): number {
+    const sameChapter = 'p.comic_id = target.comic_id AND p.chapter_id = target.chapter_id ' +
+      'AND p.chapter_occurrence = target.chapter_occurrence'
+    const rows = this.store.querySqlSync('SELECT CASE WHEN (SELECT p.page_id FROM shelf_pages p WHERE ' + sameChapter +
+      ' ORDER BY p.list_order LIMIT 1 OFFSET ?) = target.page_id THEN ? ELSE ' +
+      '(SELECT COUNT(*) FROM shelf_pages p WHERE ' + sameChapter + ' AND p.list_order < target.list_order) END ' +
+      'FROM shelf_pages target WHERE target.comic_id = ? AND target.chapter_id = ? AND target.chapter_occurrence = ? ' +
+      'AND target.page_id = ? ORDER BY target.list_order LIMIT 1', [preferred, preferred, comicId, chapterId, occurrence, id])
+    try {
+      return rows.goToNextRow() ? rows.getLong(0) : -1
+    } finally {
+      rows.close()
+    }
   }
 
   /** @throws 续读页位查询或关闭游标失败时向调用方传播。 */

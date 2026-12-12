@@ -441,10 +441,21 @@ test('local chapter summaries skip pages and a failed async shelf removal keeps 
           pages, pageCount: pages.length, createdAt: 1, updatedAt: 1 }] }
     }
     const library = new LibraryRdbStorage(store)
-    await library.saveImportedWorks([makeWork('temporary'), makeWork('retained')], true)
+    const temporary = makeWork('temporary')
+    temporary.localImportOrigin = { kind: 'archive', sourceUris: ['file://picked/temporary.epub'], epubOrderRevision: 1 }
+    const pages = temporary.chapters[0].pages
+    pages[87].id = pages[440].id
+    await library.saveImportedWorks([temporary, makeWork('retained')], true)
     const summary = library.readChapterSummaries('temporary')[0]
     assert.deepEqual([summary.id, summary.pageCount, summary.pages.length], ['temporary:chapter', 500, 0])
     assert.equal(library.readCatalog('temporary')[0].pages.length, 500)
+
+    const saved = { comicId: 'temporary', chapterId: summary.id, pageIndex: 440, totalPages: 500,
+      pageId: pages[440].id, completed: true, updatedAt: 17, progressRatio: 441 / 500 }
+    assert.equal(library.readShelfProgress(temporary, saved), saved)
+    const moved = library.readShelfProgress(temporary, { ...saved, pageIndex: 90 })
+    assert.deepEqual([moved.pageIndex, moved.progressRatio, moved.completed, moved.updatedAt], [87, 88 / 500, true, 17])
+    assert.deepEqual(library.presentShelfChapters([saved]), new Set(['temporary']))
 
     env.failNextCommit('disk full')
     await assert.rejects(library.removeLocalWorks(['temporary']), /disk full/)
@@ -453,6 +464,8 @@ test('local chapter summaries skip pages and a failed async shelf removal keeps 
     await library.removeLocalWorks(['temporary'])
     assert.equal(library.readWork('temporary', false), undefined)
     assert.deepEqual(library.readCatalog('temporary'), [])
+    assert.equal(library.readShelfProgress(temporary, saved), undefined)
+    assert.equal(library.presentShelfChapters([saved]).size, 0)
     assert.equal(library.readCatalog('retained')[0].pages.length, 500)
     assert.deepEqual(await library.referencedImportDirectoryNames(), new Set([retainedDirectory]))
   } finally {

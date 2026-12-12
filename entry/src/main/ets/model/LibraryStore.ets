@@ -106,6 +106,17 @@ export interface ResumeChapterPages {
   pageIds?: string[]
 }
 
+export interface LibraryCatalogReader {
+  read: (comic: Comic, chapterId?: ChapterId) => Chapter[]
+  title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
+  ids: (comicId: ComicId) => ChapterId[]
+  summaries: (comic: Comic) => Chapter[]
+  warm: (comic: Comic) => void
+  resumePages: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined
+  progress: (comic: Comic, position: ReadingProgress) => ReadingProgress | undefined
+  presentChapters: (positions: ReadingProgress[]) => Set<ComicId>
+}
+
 export interface LibraryStore {
   listMihonImportWorks(): MihonImportWork[]
   prepareMihonImportWorks(readAsync: () => Promise<MihonImportWork[] | undefined>): Promise<boolean>
@@ -143,10 +154,7 @@ export interface LibraryStore {
   readComicChapterTitle(comicId: ComicId, chapterId?: ChapterId): string | undefined
   listComicChapterIds(comicId: ComicId): ChapterId[]
   listComicsChapterIds(comicIds: ComicId[]): Map<ComicId, ChapterId[]>
-  deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
-    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
-    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void,
-    resumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined): void
+  deferCatalogs(reader: LibraryCatalogReader): void
   getComic(comicId: ComicId): Comic | undefined
   findByRemote(serverId: string, resourceId: string): Comic | undefined
   findSourceMangaSummary(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
@@ -341,19 +349,14 @@ export class InMemoryLibraryStore implements LibraryStore {
   private readonly removedSummaries = new Set<ComicId>()
   private additionsSinceRestore?: Set<ComicId>
   private readonly missingLocalFolderWorks = new Set<ComicId>()
-  private readCatalog?: (comic: Comic, chapterId?: ChapterId) => Chapter[]
-  private readDeferredResumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined
-  private readChapterTitle?: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
-  private readChapterIds?: (comicId: ComicId) => ChapterId[]
-  private readChapterSummaries?: (comic: Comic) => Chapter[]
-  private warmChapterSummaries?: (comic: Comic) => void
+  private catalog?: LibraryCatalogReader
   private customCategories: Map<string, CustomLibraryCategory> = new Map<string, CustomLibraryCategory>()
   private categoryDisplayStrategies: Map<string, LibraryCategoryDisplayStrategy> = new Map<string, LibraryCategoryDisplayStrategy>()
 
   getComic(comicId: ComicId): Comic | undefined {
     const comic = this.getComicSummary(comicId)
-    if (comic?.chapterCatalogDeferred === true && this.readCatalog !== undefined) {
-      comic.chapters = this.readCatalog(comic)
+    if (comic?.chapterCatalogDeferred === true && this.catalog !== undefined) {
+      comic.chapters = this.catalog.read(comic)
       comic.chapterCatalogDeferred = undefined
     }
     return comic
@@ -546,13 +549,13 @@ export class InMemoryLibraryStore implements LibraryStore {
   readComicChapter(comicId: ComicId, chapterId: ChapterId): Chapter | undefined {
     const comic = this.getComicSummary(comicId)
     if (comic === undefined) return undefined
-    if (comic.chapterCatalogDeferred === true) return this.readCatalog?.(comic, chapterId)[0]
+    if (comic.chapterCatalogDeferred === true) return this.catalog?.read(comic, chapterId)[0]
     return comic.chapters.find((chapter: Chapter): boolean => chapter.id === chapterId)
   }
 
   readResumeChapterPages(comic: Comic, chapterId: ChapterId, needsIds: boolean): ResumeChapterPages | undefined {
-    if (comic.chapterCatalogDeferred === true && this.readDeferredResumePages !== undefined) {
-      return this.readDeferredResumePages(comic.id, chapterId, needsIds)
+    if (comic.chapterCatalogDeferred === true && this.catalog !== undefined) {
+      return this.catalog.resumePages(comic.id, chapterId, needsIds)
     }
     const chapter = this.readComicChapter(comic.id, chapterId)
     if (chapter === undefined) return undefined
@@ -567,26 +570,26 @@ export class InMemoryLibraryStore implements LibraryStore {
    * and operations that actually consume or persist the full catalog. */
   listComicChapterSummaries(comic: Comic): Chapter[] {
     if (comic.chapterCatalogDeferred !== true) return comic.chapters
-    return this.readChapterSummaries?.(comic) ?? this.getComic(comic.id)?.chapters ?? []
+    return this.catalog?.summaries(comic) ?? this.getComic(comic.id)?.chapters ?? []
   }
 
   warmComicChapterSummaries(comicId: ComicId): void {
-    if (this.warmChapterSummaries === undefined) return
+    if (this.catalog === undefined) return
     const comic = this.getComicSummary(comicId)
-    if (comic?.chapterCatalogDeferred === true) this.warmChapterSummaries(comic)
+    if (comic?.chapterCatalogDeferred === true) this.catalog.warm(comic)
   }
 
   readComicChapterTitle(comicId: ComicId, chapterId?: ChapterId): string | undefined {
     const comic = this.getComicSummary(comicId)
     if (comic === undefined) return undefined
-    if (comic.chapterCatalogDeferred === true) return this.readChapterTitle?.(comicId, chapterId)
+    if (comic.chapterCatalogDeferred === true) return this.catalog?.title(comicId, chapterId)
     return chapterId === undefined ? comic.chapters[0]?.title : this.readComicChapter(comicId, chapterId)?.title
   }
 
   listComicChapterIds(comicId: ComicId): ChapterId[] {
     const comic = this.getComicSummary(comicId)
     if (comic === undefined) return []
-    if (comic.chapterCatalogDeferred === true && this.readChapterIds !== undefined) return this.readChapterIds(comicId)
+    if (comic.chapterCatalogDeferred === true && this.catalog !== undefined) return this.catalog.ids(comicId)
     return comic.chapters.map((chapter: Chapter): ChapterId => chapter.id)
   }
 
@@ -610,7 +613,7 @@ export class InMemoryLibraryStore implements LibraryStore {
       for (const id of deferredIds) result.set(id, fetched.get(id) ?? [])
       return result
     }
-    for (const id of deferredIds) result.set(id, this.readChapterIds?.(id) ?? [])
+    for (const id of deferredIds) result.set(id, this.catalog?.ids(id) ?? [])
     return result
   }
 
@@ -619,22 +622,14 @@ export class InMemoryLibraryStore implements LibraryStore {
       (comic.localImportOrigin === undefined && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER)) {
       return currentComicReadingProgress(comic, progress)
     }
-    const chapter = this.readComicChapter(comic.id, progress.chapterId)
-    return currentComicReadingProgress(comic, progress, chapter === undefined ? [] : [chapter])
+    if (this.catalog !== undefined) return this.catalog.progress(comic, progress)
+    return currentComicReadingProgress(comic, progress, [])
   }
 
   /** A summary never replaces a stored catalog. Existing detail and full
    * snapshot consumers use getComic/listComics, which resolve the rows. */
-  deferCatalogs(read: (comic: Comic, chapterId?: ChapterId) => Chapter[],
-    title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined, ids: (comicId: ComicId) => ChapterId[],
-    chapters?: (comic: Comic) => Chapter[], warmChapters?: (comic: Comic) => void,
-    resumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined): void {
-    this.readCatalog = read
-    this.readDeferredResumePages = resumePages
-    this.readChapterTitle = title
-    this.readChapterIds = ids
-    this.readChapterSummaries = chapters
-    this.warmChapterSummaries = warmChapters
+  deferCatalogs(reader: LibraryCatalogReader): void {
+    this.catalog = reader
     for (const comic of this.comics.values()) comic.chapterCatalogDeferred = true
   }
 
@@ -724,14 +719,21 @@ export class InMemoryLibraryStore implements LibraryStore {
     const sourceNames = new Map<ComicId, string>()
     const values = new Map<ComicId, number | undefined>()
     const rows: Comic[] = []
+    const checkChapters: ReadingProgress[] = []
+    const needsExactProgress = resolved !== undefined || (readState !== 'all' && options?.readerSessionStore === undefined)
     for (const comic of this.listShelfSummaries(options?.filterCategoryId ?? 'all')) {
       if (sourceFilters !== undefined && !sourceFilters.includes(comic.sourceKind)) continue
       const saved = positions?.get(comic.id)
-      // Local imports can lose a chapter. Only their normalized position can
-      // tell whether a read time still exists. Page clamping keeps updatedAt.
-      const needsProgress = resolved !== undefined || (readState !== 'all' && options?.readerSessionStore === undefined) ||
-        (sortBy === 'lastRead' && comic.localImportOrigin !== undefined)
-      const progress = saved !== undefined && needsProgress ? this.shelfProgress(comic, saved) : saved
+      // A rescan can remove a local chapter. Only its existence affects
+      // last-read ordering. Page reordering never changes updatedAt.
+      let progress = saved
+      if (saved !== undefined && (needsExactProgress || (sortBy === 'lastRead' && comic.localImportOrigin !== undefined))) {
+        if (!needsExactProgress && this.catalog !== undefined && comic.chapterCatalogDeferred && saved.comicId === comic.id) {
+          checkChapters.push(saved)
+        } else {
+          progress = this.shelfProgress(comic, saved)
+        }
+      }
       if (readState !== 'all') {
         const state = options?.readerSessionStore?.comicReadingState(comic) ??
           (progress === undefined ? 'unread' : progress.completed ? 'completed' : 'reading')
@@ -760,6 +762,20 @@ export class InMemoryLibraryStore implements LibraryStore {
         }
       }
       values.set(comic.id, value)
+    }
+    if (checkChapters.length > 0 && this.catalog !== undefined) {
+      try {
+        const present = this.catalog.presentChapters(checkChapters)
+        for (const saved of checkChapters) {
+          if (!present.has(saved.comicId)) values.delete(saved.comicId)
+        }
+      } catch (_error) {
+        // An incomplete batch cannot turn a valid position into an unread book.
+        for (const saved of checkChapters) {
+          const comic = this.comics.get(saved.comicId)
+          if (comic !== undefined) values.set(saved.comicId, this.shelfProgress(comic, saved)?.updatedAt)
+        }
+      }
     }
     if (sortBy === 'title' || sortBy === 'source') {
       const multiplier = direction === 'asc' ? 1 : -1
@@ -1003,11 +1019,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.workSummaries = undefined
     this.loadedShelfCategories.clear()
     this.removedSummaries.clear()
-    this.readCatalog = undefined
-    this.readChapterTitle = undefined
-    this.readChapterIds = undefined
-    this.readChapterSummaries = undefined
-    this.warmChapterSummaries = undefined
+    this.catalog = undefined
     this.replaceMihonImports([])
     this.smartCategories = []
     this.syncShelfMoves = []
