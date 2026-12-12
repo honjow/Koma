@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-13T06:54:38+08:00",
+  "updatedAt": "2026-12-13T07:19:40+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -16858,8 +16858,8 @@
       "kind": "verified",
       "priority": "用户本轮界面调整",
       "owner": "Root",
-      "status": "书架角标等待取色时底色透明，237 已验证网格与列表",
-      "updatedAt": "2026-12-13T06:54:38+08:00",
+      "status": "书架未读角标只渐显底色，103 已验证网格、列表和回滑",
+      "updatedAt": "2026-12-13T07:19:40+08:00",
       "reportedAt": null,
       "reportedDate": "2026-11-23",
       "reportedAtSource": "用户本会话要求数字标识背景采用带透明度的模糊，原消息精确时刻未核实。",
@@ -16867,10 +16867,19 @@
         "LIBRARY_READING_PROGRESS_SEMANTICS",
         "LIBRARY_SCROLL_OCCASIONAL_STALL"
       ],
-      "result": "冷启动时，未读数 11 原先显示橙底再变蓝底，现先透出封面，取色完成后直接显示蓝底。缓存命中直接用封面色，缺少封面、取色失败或没有合格色块才用作品配色。保留原生白字、居中外阴影和最终 80% 不透明度。背景模糊保持关闭，未新增动画。此前，取色沿用AndroidX Palette鲜明色目标评分，系统量化色板与后台像素占比作宿主适配，所选RGB保持原值。用户要求避免过白后，对全部候选及回退设置HSL明度不超过70%的过滤。已彻底删除造成重影的额外文字层，数字只由原生Badge绘制，空Row负责模糊底板，几何通过系统文字测量取得。用户评价“总算是好多了”后继续要求胶囊外阴影，现使用系统OUTER_DEFAULT_XS。197按用户指定的未读章节数倒序，连续4屏核对21部带标作品；此前偏白的108已换为较深的封面色块，199等重影消失。网格、列表计数一致，正常速度上下滚动抽帧未见底板脱离。发行候选构建与取色关键逻辑检查通过，原网格、原SLEEP/10000ms已恢复并释租，保留同签1.6.1开发包。 本轮按用户实际反例修正公共Builder刷新：原多参数按值Builder在复用时保留旧未读数，改为单个$$对象按引用传参，两处封面入口共用原生Badge可见性和当前计数。保留原白字、封面主色、50%透明、模糊、尺寸及轻外阴影。201从包子496/159切全部51/78无双层背景；已有5部零未读作品不显示数字或空胶囊，未修改任何读数。最终整合包冷启动及书架进退后原496/159仍在。",
+      "result": "白字和外阴影立即显示，等待取色时底色透明。同一封面取色返回后仅底色按 150 ms EaseOut 渐显至 80% 不透明度，缓存命中直接显示，背景模糊关闭。103 网格两次上滑后分别触发 3、12 次底色渐变，均在停滑后开始，两次回滑均未重播。列表冷启动录屏确认底色逐帧变化，已验证上下滑动、切回网格和分类切换。此前，取色沿用AndroidX Palette鲜明色目标评分，系统量化色板与后台像素占比作宿主适配，所选RGB保持原值。用户要求避免过白后，对全部候选及回退设置HSL明度不超过70%的过滤。已彻底删除造成重影的额外文字层，数字只由原生Badge绘制，空Row负责模糊底板，几何通过系统文字测量取得。用户评价“总算是好多了”后继续要求胶囊外阴影，现使用系统OUTER_DEFAULT_XS。197按用户指定的未读章节数倒序，连续4屏核对21部带标作品；此前偏白的108已换为较深的封面色块，199等重影消失。网格、列表计数一致，正常速度上下滚动抽帧未见底板脱离。发行候选构建与取色关键逻辑检查通过，原网格、原SLEEP/10000ms已恢复并释租，保留同签1.6.1开发包。 本轮按用户实际反例修正公共Builder刷新：原多参数按值Builder在复用时保留旧未读数，改为单个$$对象按引用传参，两处封面入口共用原生Badge可见性和当前计数。保留原白字、封面主色、50%透明、模糊、尺寸及轻外阴影。201从包子496/159切全部51/78无双层背景；已有5部零未读作品不显示数字或空胶囊，未修改任何读数。最终整合包冷启动及书架进退后原496/159仍在。",
       "remainingActions": [],
       "remaining": "按用户最新决定，底色设为 80% 不透明度。居中外阴影使用原 5 vp 半径，黑色由 80% 降到 60%，保留胶囊轮廓。原生数字、零未读隐藏和封面主色沿用。裁后磨砂保留为网格可选实现，默认关闭。103 同签安装后同位置抽查三个角标，外缘变浅且远离角标的封面像素一致。当时未单独实测列表。现已在 237 复测网格及列表冷启动、上下滚动和切回网格。",
       "evidence": [
+        ".hvigor/outputs/badge-fill-1213/103/badge-fill-103.gif",
+        ".hvigor/outputs/badge-fill-1213/103/grid/motion-audit.json",
+        ".hvigor/outputs/badge-fill-1213/103/count.py",
+        ".hvigor/outputs/badge-fill-1213/103/grid/trace.htrace",
+        ".hvigor/outputs/badge-fill-1213/103/list/list.mp4",
+        ".hvigor/outputs/badge-animation-1213/103/report.md",
+        ".hvigor/outputs/badge-animation-1213/103/badge-103-8x.gif",
+        ".hvigor/outputs/badge-animation-1213/103/results.txt",
+        ".hvigor/outputs/badge-animation-1213/103/after.txt",
         ".hvigor/outputs/badge-wait-1213/237/badge-11-8x.gif",
         ".hvigor/outputs/badge-wait-1213/237/coldoldpull/coldold.mp4",
         ".hvigor/outputs/badge-wait-1213/237/newpull/new.mp4",
@@ -17537,6 +17546,35 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-unread-badge-fill-103-20261213",
+      "at": "2026-12-13T07:19:40+08:00",
+      "itemId": "LIBRARY_UNREAD_BADGE_BACKDROP_BLUR",
+      "kind": "validation",
+      "title": "书架未读角标只渐显底色，103 已验证网格、列表和回滑",
+      "detail": "白字和外阴影立即显示，等待取色时底色透明。同一封面取色返回后仅底色按 150 ms EaseOut 渐显至 80% 不透明度，缓存命中直接显示，背景模糊关闭。103 网格两次上滑后分别触发 3、12 次底色渐变，均在停滑后开始，两次回滑均未重播。列表冷启动录屏确认底色逐帧变化，已验证上下滑动、切回网格和分类切换。",
+      "evidence": [
+        ".hvigor/outputs/badge-fill-1213/103/badge-fill-103.gif",
+        ".hvigor/outputs/badge-fill-1213/103/grid/motion-audit.json",
+        ".hvigor/outputs/badge-fill-1213/103/count.py",
+        ".hvigor/outputs/badge-fill-1213/103/grid/trace.htrace",
+        ".hvigor/outputs/badge-fill-1213/103/list/list.mp4"
+      ]
+    },
+    {
+      "id": "library-unread-badge-animation-103-20261213",
+      "at": "2026-12-13T07:07:32+08:00",
+      "itemId": "LIBRARY_UNREAD_BADGE_BACKDROP_BLUR",
+      "kind": "validation",
+      "title": "103 实测两种角标动画，滑动表现接近，停滑后仅底色方案平均渲染开销较低",
+      "detail": "103 四列书架，120 Hz，关闭模糊，同一 Release 试验包轮换顺序，每组 3 次重启、9 次滑动。无动画、两阶段淡入、仅底色渐变的滑动显示间隔 ≥12.5 ms 分别占 6.69%、8.04%、8.08%。两种动画滑动时接近，底色均在停滑后启动。停滑后 700 ms 内系统渲染线程每次累计平均 159、256、216 ms，惯性距离与渐变次数有差异，无法把差额全归于淡入。103 已换回无动画包，未采用试验样式。",
+      "evidence": [
+        ".hvigor/outputs/badge-animation-1213/103/report.md",
+        ".hvigor/outputs/badge-animation-1213/103/badge-103-8x.gif",
+        ".hvigor/outputs/badge-animation-1213/103/results.txt",
+        ".hvigor/outputs/badge-animation-1213/103/after.txt"
+      ]
+    },
     {
       "id": "library-unread-badge-transparent-237-20261213",
       "at": "2026-12-13T06:54:38+08:00",

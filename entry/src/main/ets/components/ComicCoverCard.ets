@@ -198,7 +198,7 @@ export struct ComicCoverCard {
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadBadgeCount ?? this.comic.unreadChapterCount,
-        this.displayAccentColor(), this.coverFailureKey())) {
+        this.displayAccentColor(), this.cacheUnreadBackdrop ? this.coverFailureKey() : undefined)) {
         Stack({ alignContent: Alignment.Center }) {
           SymbolGlyph($r('sys.symbol.book'))
             .fontSize(LIBRARY_GRID_FALLBACK_SYMBOL_SIZE)
@@ -223,7 +223,9 @@ export struct ComicCoverCard {
           }
 
           if (!this.cacheUnreadBackdrop || this.selected || !this.shouldDisplayCoverImage()) {
-            libraryUnreadBadgeBackdrop({ count: this.unreadBadgeCount ?? this.comic.unreadChapterCount, context: this.getUIContext() })
+            libraryUnreadBadgeBackdrop({ count: this.unreadBadgeCount ?? this.comic.unreadChapterCount,
+              context: this.getUIContext(), coverKey: this.coverFailureKey(),
+              fallback: this.cacheUnreadBackdrop ? undefined : this.displayAccentColor() })
           }
         }
         .width('100%')

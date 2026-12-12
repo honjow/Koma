@@ -3935,10 +3935,7 @@ export struct LibraryPage {
 
   @Builder
   private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
-    Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadForCover(readCard().id, pane), readCard().accentColor,
-      this.shouldShowCoverUri(readCard().coverUri) ?
-        cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
-          readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl) : '')) {
+    Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadForCover(readCard().id, pane), readCard().accentColor)) {
       Stack({ alignContent: Alignment.Center }) {
         if (this.shouldShowCoverUri(readCard().coverUri)) {
           Stack({ alignContent: Alignment.Center }) {
@@ -3966,7 +3963,10 @@ export struct LibraryPage {
             .fontSize(ThemeConstants.FONT_SIZE_H2)
             .fontColor([ThemeConstants.TEXT_TERTIARY])
         }
-        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id, pane), context: this.getUIContext() })
+        libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id, pane), context: this.getUIContext(),
+          fallback: readCard().accentColor, coverKey: this.shouldShowCoverUri(readCard().coverUri) ?
+            cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
+              readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl) : '' })
       }
       .width(this.libraryListCoverWidth())
       .height(this.libraryListCoverHeight())

@@ -65,7 +65,44 @@ export function libraryCategoryBadge($$: LibraryCategoryBadgeParams) {
 // below the Badge. The shadow uses the same capsule geometry in either mode.
 // Match ArkUI's numeric badge geometry (one-digit circle, otherwise 6vp padding):
 // frameworks/core/components_ng/pattern/badge/badge_layout_algorithm.cpp.
+// Only the fill fades. A recycled card with a cached color must paint it
+// immediately, even if the previous cover was still waiting for its palette.
+@ComponentV2
+struct UnreadBadgeFill {
+  @Param @Require coverKey: string
+  @Param @Require fallback: ResourceColor
+  private pendingKey: string = ''
+  @Local private fade: boolean = false
+
+  @Computed
+  get tone(): ResourceColor | undefined {
+    return unreadCoverColor(this.coverKey, this.fallback)
+  }
+
+  aboutToAppear(): void {
+    this.updateFade()
+  }
+
+  @Monitor('coverKey', 'tone')
+  updateFade(): void {
+    this.fade = this.tone !== undefined && this.coverKey.length > 0 && this.pendingKey === this.coverKey
+    this.pendingKey = this.tone === undefined ? this.coverKey : ''
+  }
+
+  build() {
+    Row()
+      .width('100%')
+      .height('100%')
+      .borderRadius(badgeBackdropHeight(this.getUIContext()) / 2)
+      .opacity(this.tone === undefined ? 0 : 1)
+      .animation(this.fade ? { duration: 150, curve: Curve.EaseOut } : undefined)
+      .backgroundColor(this.tone === undefined ? Color.Transparent : coverBadgeBackground(this.tone, this.getUIContext()))
+  }
+}
+
 interface LibraryUnreadBadgeBackdropParams {
+  coverKey?: string
+  fallback?: ResourceColor
   count: number | undefined
   context: UIContext
   blurredCover?: image.PixelMap
@@ -86,6 +123,9 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
           .objectFit(ImageFit.Fill)
           .interpolation(ImageInterpolation.Medium)
       }
+      if ($$.fallback !== undefined) {
+        UnreadBadgeFill({ coverKey: $$.coverKey ?? '', fallback: $$.fallback })
+      }
     }
       .width(badgeBackdropWidth($$.count ?? 0, $$.context))
       .height(badgeBackdropHeight($$.context))
@@ -101,8 +141,10 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
 
 // Shared native Badge configuration for both bookshelf cover presentations.
 export function libraryUnreadBadgeOptions(context: UIContext, count: number | undefined, color: ResourceColor,
-  coverKey: string = ''): BadgeParamWithNumber {
-  const background = (count ?? 0) > 0 ? unreadCoverColor(coverKey, color) : color
+  frostedCoverKey?: string): BadgeParamWithNumber {
+  // The optional frosted image owns its backdrop, so keep its tint on the native Badge.
+  const background = frostedCoverKey !== undefined && (count ?? 0) > 0 ?
+    unreadCoverColor(frostedCoverKey, color) : undefined
   return {
     count: count ?? 0,
     maxCount: 2147483647,
@@ -112,7 +154,6 @@ export function libraryUnreadBadgeOptions(context: UIContext, count: number | un
       fontSize: ThemeConstants.FONT_SIZE_TAG,
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
-      // Bypass the 80% tint while waiting. Keep native digits and the separate shadow.
       badgeColor: background === undefined ? Color.Transparent : coverBadgeBackground(background, context),
       borderColor: color,
       borderWidth: 0,
