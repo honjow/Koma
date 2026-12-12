@@ -426,6 +426,7 @@ export class LibraryRdbStorage {
     return new Set<string>(collectLocalRows(rows, (row: relationalStore.ResultSet): string => row.getString(0)))
   }
 
+  /** @throws 分类查询失败时中止恢复，不能按已删除分类处理 */
   launchShelfCategory(savedCategory: string): string {
     if (savedCategory === 'all' || savedCategory === LIBRARY_UNCATEGORIZED_ID) return savedCategory
     const category = shelfCategories.read(this.store, 'category_id = ?', [savedCategory])[0]?.entry
@@ -433,6 +434,7 @@ export class LibraryRdbStorage {
     return category !== undefined && category.isPrivate !== true ? category.id : 'all'
   }
 
+  /** @throws 书架读取失败时保留当前内存书库 */
   readForLaunch(category: string = 'all'): PersistedLibraryStoreDocument | undefined {
     return this.readDocument(false, false, undefined, workCategoryQuery(category))
   }

@@ -1119,12 +1119,22 @@ export class LibraryStorePersistenceService {
       this.restore()
       return
     }
-    const category = database.launchShelfCategory(savedCategory)
-    const saved = database.readForLaunch(category)
-    if (saved === undefined) return
-    validateLibraryStoreDocument(saved)
+    // Hydration clears the live shelf. Finish all required reads before replacing it.
+    let saved: PersistedLibraryStoreDocument | undefined
+    let missing: string[]
+    let category: string
+    try {
+      category = database.launchShelfCategory(savedCategory)
+      saved = database.readForLaunch(category)
+      if (saved === undefined) return
+      validateLibraryStoreDocument(saved)
+      missing = database.readLocalFolderMissingWorkIds()
+    } catch (error) {
+      console.error('[Library] step=launch_snapshot_failed')
+      throw error as Error
+    }
     hydrateLibraryStoreFromDocument(this.libraryStore, withLegacyLibraryCategories(saved))
-    this.libraryStore.setLocalFolderWorksMissing(database.readLocalFolderMissingWorkIds(), true)
+    this.libraryStore.setLocalFolderWorksMissing(missing, true)
     let lastCatalogComic: Comic | undefined
     let lastCatalogRevision: number = -1
     let lastCatalog: Chapter[] = []

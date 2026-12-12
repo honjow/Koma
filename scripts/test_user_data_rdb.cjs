@@ -1161,6 +1161,11 @@ test('an archive with a blank filename stem cannot hide the existing shelf after
     const fresh = archive('fresh', '%20%20.cbz')
     upsertComicAndPersistLibraryStore(initial, service, fresh)
     assert.equal(shelf.readWork(fresh.id).sortTitle, '.cbz')
+    const readMissing = shelf.readLocalFolderMissingWorkIds
+    shelf.readLocalFolderMissingWorkIds = () => { throw new Error('folder state unavailable') }
+    assert.throws(() => service.restoreForLaunch(category.id), /folder state unavailable/)
+    assert.equal(initial.getComic(fresh.id)?.id, fresh.id)
+    shelf.readLocalFolderMissingWorkIds = readMissing
     const reopen = () => {
       const library = new InMemoryLibraryStore()
       const reopened = new LibraryStorePersistenceService(library, adapter)
