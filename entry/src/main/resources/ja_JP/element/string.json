@@ -1,9 +1,5 @@
 {
   "string": [
-    { "name": "rkit_catalog_failed", "value": "ページ一覧を読み込めませんでした" },
-    { "name": "rkit_image_retry_hint", "value": "再試行して画像を読み込み直します" },
-    { "name": "rkit_info_failed", "value": "画像情報を取得できません。再試行してください" },
-    { "name": "rkit_share_failed", "value": "共有できませんでした。もう一度お試しください" },
     { "name": "reader_manual_crop", "value": "手動トリミング" },
     { "name": "reader_manual_crop_work", "value": "この作品に保存" },
     { "name": "reader_manual_crop_previous", "value": "前のページ" },

@@ -1,9 +1,5 @@
 {
   "string": [
-    { "name": "rkit_catalog_failed", "value": "页面目录加载失败" },
-    { "name": "rkit_image_retry_hint", "value": "请重试，重新获取这张图片" },
-    { "name": "rkit_info_failed", "value": "暂时无法读取图片信息，请重试" },
-    { "name": "rkit_share_failed", "value": "暂时无法分享，请重试" },
     { "name": "reader_manual_crop", "value": "Custom crop" },
     { "name": "reader_manual_crop_work", "value": "Saved for this work" },
     { "name": "reader_manual_crop_previous", "value": "Previous" },

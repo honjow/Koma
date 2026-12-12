@@ -1,9 +1,5 @@
 {
   "string": [
-    { "name": "rkit_catalog_failed", "value": "Could not load the page catalog" },
-    { "name": "rkit_image_retry_hint", "value": "Retry to reload this image" },
-    { "name": "rkit_info_failed", "value": "Unable to read image information. Please retry" },
-    { "name": "rkit_share_failed", "value": "Could not share. Please try again" },
     { "name": "reader_manual_crop", "value": "Custom crop" },
     { "name": "reader_manual_crop_work", "value": "Saved for this work" },
     { "name": "reader_manual_crop_previous", "value": "Previous" },
