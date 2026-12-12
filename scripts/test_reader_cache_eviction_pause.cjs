@@ -8,7 +8,7 @@ const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor
 
 function loadCache(directory, options = {}) {
   const io = {
-    accessSync: fs.existsSync,
+    accessSync: options.accessSync || fs.existsSync,
     mkdirSync: (dir, recursive) => fs.mkdirSync(dir, { recursive }),
     OpenMode: { READ_ONLY: 0, WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 },
     openSync: (file, mode) => ({ fd: fs.openSync(file, mode ? 'w' : 'r') }),
@@ -66,6 +66,37 @@ function loadCache(directory, options = {}) {
   return new exports.RemoteImageCacheStore(directory, options.directoryName, options.coalesceAccessWrites,
     options.restoreInBackground)
 }
+
+test('failed manifest access cannot publish an empty cache and retries in queue order', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-index-retry-'))
+  try {
+    const root = path.join(directory, 'probe')
+    fs.mkdirSync(root)
+    const file = path.join(root, '1.jpg')
+    const manifest = path.join(root, 'manifest.v1.json')
+    fs.writeFileSync(file, 'test')
+    fs.writeFileSync(manifest, JSON.stringify({ schemaVersion: 1, entries: [
+      { key: '1', url: 'https://cache.invalid/1.jpg', path: file, size: 4, lastAccessAt: 1 }
+    ] }))
+    let denied = true
+    const cache = loadCache(directory, {
+      directoryName: 'probe', restoreInBackground: true,
+      accessSync(file) {
+        if (file === manifest && denied) throw new Error('unavailable')
+        return fs.existsSync(file)
+      }
+    })
+    await assert.rejects(cache.waitForManifest(), /unavailable/)
+    await assert.rejects(cache.stats(), /unavailable/)
+    denied = false
+    const [first, next] = await Promise.all([cache.stats(), cache.stats()])
+    assert.equal(first.totalBytes, 4)
+    assert.equal(next.entryCount, 1)
+    await cache.waitForManifest()
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('startup can apply the saved quota after the reader manifest is ready', { timeout: 3000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-restore-quota-'))

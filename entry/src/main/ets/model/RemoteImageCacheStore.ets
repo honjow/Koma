@@ -316,7 +316,8 @@ export class RemoteImageCacheStore {
   private accessDirty: boolean = false
   private manifestWritePaused: boolean = false
 
-  private readonly manifestReady: Promise<void>
+  private manifestReady: Promise<void>
+  private restoreFailed: boolean = false
   private operationTail: Promise<void>
   private imageRequests: Map<string, RemoteImageFileRequest> = new Map<string, RemoteImageFileRequest>()
   private reloadRequests: Map<string, RemoteImageFileRequest> = new Map<string, RemoteImageFileRequest>()
@@ -327,7 +328,13 @@ export class RemoteImageCacheStore {
   private resumeEviction: (() => void) | null = null
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.operationTail.then(operation, operation)
+    const next = this.operationTail.then((): Promise<T> => {
+      if (!this.restoreFailed) return operation()
+      // Retry inside the queue. A rejected restore must never authorize a write
+      // against a partial index, even if the next operation was already queued.
+      this.manifestReady = this.restoreOnWorker()
+      return this.manifestReady.then(operation)
+    })
     this.operationTail = next.then((): void => {}, (): void => {})
     return next
   }
@@ -368,7 +375,7 @@ export class RemoteImageCacheStore {
         REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries)
       this.manifestReady = Promise.resolve()
     }
-    this.operationTail = this.manifestReady
+    this.operationTail = this.manifestReady.catch((): void => { this.restoreFailed = true })
   }
 
   /** Startup policy can inspect the restored quota before scheduling maintenance. */
@@ -791,22 +798,31 @@ export class RemoteImageCacheStore {
   }
 
   private ensureRoot(): void {
-    if (!fs.accessSync(this.rootDir)) {
-      fs.mkdirSync(this.rootDir, true)
+    try {
+      if (!fs.accessSync(this.rootDir)) fs.mkdirSync(this.rootDir, true)
+    } catch (error) {
+      console.error('[ReaderCache] step=cache_directory_failed')
+      throw error as Error
     }
   }
 
   private async restoreOnWorker(): Promise<void> {
     try {
+      if (this.restoreFailed) this.entries.clear()
       this.totalBytes = await taskpool.execute(restoreRemoteImageManifest,
         this.rootDir, this.manifestPath, REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries, this.trackAvif) as number
     } catch (_error) {
-      this.entries.clear()
-      // Keep existing cached covers usable if TaskPool cannot run the restore.
       console.error('[ReaderCache] step=manifest_restore_worker_failed')
-      this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
-        REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries, this.trackAvif)
+      try {
+        this.entries.clear()
+        this.totalBytes = restoreRemoteImageManifest(this.rootDir, this.manifestPath,
+          REMOTE_IMAGE_CACHE_SCHEMA_VERSION, this.entries, this.trackAvif)
+      } catch (error) {
+        this.restoreFailed = true
+        throw error as Error
+      }
     }
+    this.restoreFailed = false
   }
 
   private cancelAccessWrite(): void {
