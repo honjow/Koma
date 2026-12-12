@@ -1,7 +1,7 @@
 import { abilityAccessCtrl, common } from '@kit.AbilityKit'
 import { AppStorageV2, window } from '@kit.ArkUI'
 import { commonEventManager, systemDateTime } from '@kit.BasicServicesKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { secureRandomBytes } from '../SecureRandom'
 import { userAuth } from '@kit.UserAuthenticationKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -276,7 +276,7 @@ export class LibraryPrivacyState {
     const widget: userAuth.WidgetParam = { title: AppStrings.get('library_privacy_auth_title') }
     if (separatePin) widget.navigationButtonText = AppStrings.get('library_privacy_use_device_password')
     const instance = userAuth.getUserAuthInstance({
-      challenge: cryptoFramework.createRandom().generateRandomSync(16).data,
+      challenge: secureRandomBytes(16),
       authType: types,
       authTrustLevel: level,
       skipLockedBiometricAuth: types.includes(userAuth.UserAuthType.PIN),

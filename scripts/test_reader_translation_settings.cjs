@@ -11,6 +11,7 @@ function moduleFrom(relative, imports, globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
   }).outputText
   new Function('exports', 'require', ...Object.keys(globals), js)(exports, name => {
+    if (name === '../SecureRandom') return moduleFrom('SecureRandom.ets', imports)
     if (name === '../Sha256') return moduleFrom('Sha256.ets', imports)
     if (!(name in imports)) throw new Error('Unexpected runtime dependency: ' + name)
     return imports[name]

@@ -1,5 +1,6 @@
 import { buffer, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { secureRandomBytes } from '../SecureRandom'
 import { AppStrings } from '../i18n/AppStrings'
 import { allocateBackupFile, BACKUP_FILE_HEADER_BYTES, compressBackupJson, inflateBackupGzip } from './BackupFileFormat'
 import { BackupJsonStringChunks, parseBackupDocumentJson } from './BackupDocumentJson'
@@ -333,7 +334,7 @@ export class BackupEncryptionService {
 
   /** @throws 安全随机数生成失败时向调用者传播，不使用替代值。 */
   private randomBytes(length: number): Uint8Array {
-    return cryptoFramework.createRandom().generateRandomSync(length).data
+    return secureRandomBytes(length)
   }
 
   /** @throws 密钥派生失败时向备份加解密流程传播。 */

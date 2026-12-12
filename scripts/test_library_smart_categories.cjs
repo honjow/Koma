@@ -47,9 +47,9 @@ test('privacy authentication completes when removing its result listener fails',
  let callback,offCalls=0
  const instance={on(_event,value){callback=value},start(){},off(){offCalls++;throw Error('off failed')}}
  const exports={}
- new Function('exports','userAuth','cryptoFramework','AppStrings','DiagnosticLogger',js)(exports,
+ new Function('exports','userAuth','secureRandomBytes','AppStrings','DiagnosticLogger',js)(exports,
   {getUserAuthInstance:()=>instance,UserAuthType:{PIN:1}},
-  {createRandom:()=>({generateRandomSync:()=>({data:new Uint8Array(16)})})},
+  length=>{assert.equal(length,16);return new Uint8Array(length)},
   {get:key=>key},{warn(){}})
  const host=new exports.Harness(),result=host.startAuthentication([1],3,false)
  assert.equal(host.authInstance,instance)
@@ -72,11 +72,11 @@ test('privacy authentication still rejects canceled or stale results when listen
   let callback
   const instance={on(_event,value){callback=value},start(){},off(){throw Error('off failed')}}
   const exports={}
-  new Function('exports','userAuth','cryptoFramework','AppStrings','DiagnosticLogger','abilityAccessCtrl',
+  new Function('exports','userAuth','secureRandomBytes','AppStrings','DiagnosticLogger','abilityAccessCtrl',
    'authTypeAvailable','LibraryPrivacyAuthResult',js)(exports,
    {getUserAuthInstance:()=>instance,UserAuthType:{PIN:1,FINGERPRINT:2,FACE:3},
     AuthTrustLevel:{ATL3:3,ATL1:1},UserAuthResultCode:codes},
-   {createRandom:()=>({generateRandomSync:()=>({data:new Uint8Array(16)})})},
+   length=>{assert.equal(length,16);return new Uint8Array(length)},
    {get:key=>key},{warn(){}},{createAtManager:()=>({requestPermissionsFromUser:async()=>({authResults:[0]})})},
    ()=>true,results)
   const host=new exports.Harness(),result=host.verify({})

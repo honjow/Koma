@@ -4,7 +4,7 @@ import { preferences, relationalStore } from '@kit.ArkData'
 import { buffer, util } from '@kit.ArkTS'
 import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { secureRandomBytes } from '../SecureRandom'
 import { createSha256 } from '../Sha256'
 import { ComicId } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
@@ -736,7 +736,7 @@ function trackerBase64UrlEncode(bytes: Uint8Array): string {
 
 /** @throws 安全随机数生成失败时向授权流程传播，不使用替代值。 */
 function trackerRandomBase64Url(byteLength: number): string {
-  return trackerBase64UrlEncode(cryptoFramework.createRandom().generateRandomSync(byteLength).data)
+  return trackerBase64UrlEncode(secureRandomBytes(byteLength))
 }
 
 /** @throws 授权校验摘要计算失败时向调用者传播。 */

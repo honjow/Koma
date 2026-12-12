@@ -1,4 +1,4 @@
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { secureRandomBytes } from '../SecureRandom'
 import { sha256Hex } from '../Sha256'
 import { common } from '@kit.AbilityKit'
 import { asset } from '@kit.AssetStoreKit'
@@ -309,7 +309,7 @@ export class KomaTranslationSettings {
     if (raw.length > MAX_CONFIGURATION_CHARS) throw new Error('reader_translation_configuration_invalid')
     const bytes = KomaTranslationSettings.bytes(raw)
     const manifest = new KomaTranslationManifest()
-    manifest.id = KomaTranslationSettings.hex(cryptoFramework.createRandom().generateRandomSync(16).data)
+    manifest.id = KomaTranslationSettings.hex(secureRandomBytes(16))
     if (manifest.id === previous?.id) throw new Error('reader_translation_configuration_write_failed')
     manifest.revision = value.revision
     manifest.bytes = bytes.byteLength
