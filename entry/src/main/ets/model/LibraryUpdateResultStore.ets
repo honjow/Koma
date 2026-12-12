@@ -217,6 +217,13 @@ export function redactLibraryUpdateFailureCode(value: string | undefined): strin
   if (value === undefined) {
     return 'unknown'
   }
+  // A saved report already carries these exact public codes. Only accept
+  // fixed points of the redaction below, never an arbitrary raw message.
+  if (value === 'timeout' || value === 'storage_error' || value === 'auth_error' ||
+    value === 'network_error' || value === 'source_runtime_error' || value === 'unknown' ||
+    value === 'all_failed' || value === 'partial_failure') {
+    return value
+  }
   const trimmed = value.trim().toLocaleLowerCase()
   if (trimmed.length === 0) {
     return 'unknown'
@@ -290,12 +297,15 @@ function normalizeProviderKind(value: string | undefined): LibraryUpdateProvider
   return 'unsupported'
 }
 
+const validSourceKey = /^(source:[a-z0-9]+|local|komga|kavita|opds|webdav|private_library|unsupported)$/
+
 function normalizeSourceKey(value: string | undefined): string {
   if (value === undefined) {
     return 'source:unknown'
   }
+  if (validSourceKey.test(value)) return clampString(value, LIBRARY_UPDATE_RESULT_MAX_SOURCE_KEY_LENGTH)
   const trimmed = value.trim().toLocaleLowerCase()
-  if (/^(source:[a-z0-9]+|local|komga|kavita|opds|webdav|private_library|unsupported)$/.test(trimmed)) {
+  if (validSourceKey.test(trimmed)) {
     return clampString(trimmed, LIBRARY_UPDATE_RESULT_MAX_SOURCE_KEY_LENGTH)
   }
   return 'source:unknown'
@@ -620,31 +630,36 @@ export function hydrateLibraryUpdateSummaryObject(parsed: Object): LibraryUpdate
     }
     const rawResults = rawResultsObject as Object[]
     const results: LibraryUpdateComicResult[] = []
+    let resultUpdatedCount = 0
+    let resultUnchangedCount = 0
+    let resultSkippedCount = 0
+    let resultFailedCount = 0
     for (const item of rawResults) {
       const result = hydrateLibraryUpdateResult(item)
       if (result === undefined) {
         return undefined
       }
       results.push(result)
+      if (result.status === 'updated') resultUpdatedCount++
+      else if (result.status === 'unchanged') resultUnchangedCount++
+      else if (result.status === 'skipped') resultSkippedCount++
+      else if (result.status === 'failed') resultFailedCount++
     }
-    let providerSummaries = summarizeLibraryUpdateProviders(results)
+    let providerSummaries: LibraryUpdateProviderSummary[] = []
     const rawProviderSummariesObject = record['providerSummaries']
     if (Array.isArray(rawProviderSummariesObject)) {
-      const hydratedProviderSummaries: LibraryUpdateProviderSummary[] = []
       for (const item of rawProviderSummariesObject as Object[]) {
         const providerSummary = hydrateLibraryUpdateProviderSummary(item)
         if (providerSummary === undefined) {
           return undefined
         }
-        hydratedProviderSummaries.push(providerSummary)
+        providerSummaries.push(providerSummary)
       }
-      providerSummaries = hydratedProviderSummaries
+    } else {
+      // Only legacy reports without provider totals need to regroup every work.
+      providerSummaries = summarizeLibraryUpdateProviders(results)
     }
     const resultTotalCount = results.length
-    const resultUpdatedCount = results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'updated').length
-    const resultUnchangedCount = results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'unchanged').length
-    const resultSkippedCount = results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'skipped').length
-    const resultFailedCount = results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'failed').length
     return {
       checkedAt,
       totalCount: aggregateCountField(record, 'totalCount', resultTotalCount),
