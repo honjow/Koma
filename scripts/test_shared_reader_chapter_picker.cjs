@@ -622,7 +622,13 @@ test('a speculative translation failure is associated with the chapter only afte
 test('reader translation rechecks membership on tap and confirmation, and retires the active variant on expiry', () => {
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
     ['handleHostAction', 'admitTranslationAction', 'translationMembershipChanged',
-      'refreshTranslationPresentation', 'translationActions'], {
+      'refreshTranslationPresentation', 'translationActions', 'translationProjectForUnit'], {
+      util: { TextEncoder: class { encodeInto(text) { return Buffer.from(text) } } },
+      DiagnosticLogger: { warn() {} },
+      sha256Hex(bytes) {
+        if (!digestReady) throw Error('unavailable')
+        return require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+      },
       AppStrings: { get: key => key }, komaToastOptions: options => options,
       komaShowToast: (context, options) => context.getPromptAction().showToast(options),
       komaDialogMaterial: () => undefined,
@@ -635,8 +641,9 @@ test('reader translation rechecks membership on tap and confirmation, and retire
       ReaderHostActionBadge: class { constructor(label) { this.label = label } },
     })
   const page = new Page(), toasts = []
-  let allowed = false, confirmation
+  let allowed = false, confirmation, digestReady = false
   Object.assign(page, {
+    translationUnit: unitKey('A'), translationProjectId: '',
     // A Pro account has badge hiding enabled; locked features still show VIP.
     membership: { hasProAccess: () => allowed, shouldShowVipBadges: () => !allowed },
     request: { preferencesReadWrite: true }, translationActionsAvailable: true,
@@ -660,6 +667,10 @@ test('reader translation rechecks membership on tap and confirmation, and retire
   allowed = true
   assert.equal(page.translationActions()[0].label, 'reader_comic_translation_action')
   assert.ok(page.translationActions().every(action => action.badge === undefined))
+  page.handleHostAction('translate_auto', unitKey('A'), 1, 0)
+  assert.equal(confirmation, undefined)
+  assert.equal(toasts.at(-1), 'reader_comic_translation_provider_unavailable')
+  digestReady = true
   page.handleHostAction('translate_auto', unitKey('A'), 1, 0)
   assert.ok(confirmation)
   allowed = false

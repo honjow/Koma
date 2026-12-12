@@ -18,7 +18,7 @@ import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { komaSheetOptions, komaToastOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
-import { Binding, ColorMetrics, FrameCallback, LengthMetrics } from '@kit.ArkUI'
+import { Binding, FrameCallback, LengthMetrics, window } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ReaderDirectionControl } from '../components/ReaderDirectionControl'
@@ -42,6 +42,7 @@ import { KomaReaderTurnVSync } from './KomaReaderTurnVSync'
 import { KomaReaderLabImageShareHost } from './KomaReaderLabImageShareHost'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { optionalColor } from '../theme/OptionalColor'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { ReaderColumnMode, ReaderEntryFormat, ReaderPreferences, ReaderPreferencesStore,
   normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
@@ -788,12 +789,15 @@ export struct KomaReaderLabPage {
     if (!this.request.readingChrome || this.readerClosed || this.routeActive) return
     // Covering Reader does not end its window lease. Retire its queued colors
     // through that same owner; returning Reader presents its chrome again.
-    const color = ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY)
-    // ColorMetrics.color is rgba(...); Window accepts hexadecimal colors.
-    const contentColor = '#' + [color.red, color.green, color.blue]
-      .map((channel: number): string => channel.toString(16).padStart(2, '0')).join('')
-    void this.trialWindow.presentation.request(true, { statusBarContentColor: contentColor,
-      isStatusBarLightIcon: color.red + color.green + color.blue >= 384 },
+    const color = optionalColor(ThemeConstants.TEXT_PRIMARY)
+    const properties: window.SystemBarProperties = {}
+    if (color !== undefined) {
+      // ColorMetrics.color is rgba(...); Window accepts hexadecimal colors.
+      properties.statusBarContentColor = '#' + [color.red, color.green, color.blue]
+        .map((channel: number): string => channel.toString(16).padStart(2, '0')).join('')
+      properties.isStatusBarLightIcon = color.red + color.green + color.blue >= 384
+    }
+    void this.trialWindow.presentation.request(true, properties,
       (): boolean => !this.readerClosed && !this.routeActive, true)
       .catch((): void => { DiagnosticLogger.warn('reader', 'covered_status_bar_failed', '[KomaReader] covered_status_bar_failed') })
   }
@@ -1493,7 +1497,13 @@ export struct KomaReaderLabPage {
   }
 
   private translationProjectForUnit(unit: ReaderUnitKey): string {
-    return 'koma:' + sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify([unit.scope, unit.work, unit.unit])))
+    try {
+      return 'koma:' + sha256Hex(new util.TextEncoder().encodeInto(JSON.stringify([unit.scope, unit.work, unit.unit])))
+    } catch (_error) {
+      // Clear the previous chapter's project. A disabled configuration cannot address a cached translation.
+      DiagnosticLogger.warn('reader', 'translation_project_unavailable', 'project_digest_failed')
+      return ''
+    }
   }
 
   private translationConfiguration(page: ReaderPage): KomaReaderTranslationConfiguration {
@@ -1503,10 +1513,10 @@ export struct KomaReaderLabPage {
     // current chapter is still displayed. Manual page choices stay unit-local.
     const futureAutomatic = this.translationAutoEnabled && this.translationUnit !== null &&
       this.translationUnit.scope === page.unit.scope && this.translationUnit.work === page.unit.work
+    const project = sameUnit ? this.translationProjectId : futureAutomatic ? this.translationProjectForUnit(page.unit) : ''
     return new KomaReaderTranslationConfiguration(this.membership.hasProAccess() && this.request.preferencesReadWrite &&
       settings.configured() && settings.revision === this.translationState.revision &&
-      (sameUnit || futureAutomatic), sameUnit ? this.translationProjectId :
-        futureAutomatic ? this.translationProjectForUnit(page.unit) : '',
+      project.length > 0, project,
       settings.targetLanguage, settings.sourceLanguage, settings.revision,
       `${effectiveBannerFilter(this.hostPreferences?.bannerFilter, this.hostPreferences?.bannerFilterOverride)}:${this.imageRules.userRevision}`)
   }
@@ -1659,7 +1669,10 @@ export struct KomaReaderLabPage {
       this.refreshTranslationPresentation()
       return
     }
-    if (!this.translationSettings.configured()) {
+    if (this.translationProjectId.length === 0 && this.translationUnit?.equals(source)) {
+      this.translationProjectId = this.translationProjectForUnit(source)
+    }
+    if (!this.translationSettings.configured() || this.translationProjectId.length === 0) {
       komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_comic_translation_provider_unavailable') }))
       return
     }
