@@ -8,6 +8,7 @@ import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeA
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 
 export const KOMA_MODAL_TABS_HEADER_HEIGHT: number = ThemeConstants.BUTTON_HEIGHT +
   ThemeConstants.SPACE_XS * 2 + ThemeConstants.SPACE_MD + ThemeConstants.SPACE_SM
@@ -104,7 +105,7 @@ export struct KomaModalScaffold {
   }
 
   private footerGradientColor(opacity: number): ResourceColor {
-    const surface = ColorMetrics.resourceColor(this.modalSurfaceColor)
+    const surface = componentColor(this.modalSurfaceColor, this.getUIContext())
     return ColorMetrics.rgba(surface.red, surface.green, surface.blue, opacity).color
   }
 

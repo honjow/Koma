@@ -41,6 +41,7 @@ import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
 import type { LibraryUpdateCategoryTarget } from '../model/LibraryUpdateCoordinator'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
@@ -820,7 +821,7 @@ export struct LibraryPage {
 
   private modernPaneFadeEnd(): string {
     // Preserve the shelf RGB at zero alpha to avoid a grey band in light mode.
-    const surface = ColorMetrics.resourceColor(ThemeConstants.BG_SUB)
+    const surface = componentColor(ThemeConstants.BG_SUB, this.getUIContext())
     return ColorMetrics.rgba(surface.red, surface.green, surface.blue, 0).color
   }
 
@@ -3855,7 +3856,7 @@ export struct LibraryPage {
 
   @Builder
   private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
-    Badge(libraryUnreadBadgeOptions(this.unreadForCover(readCard().id, pane), readCard().accentColor,
+    Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadForCover(readCard().id, pane), readCard().accentColor,
       cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
         readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl))) {
       Stack({ alignContent: Alignment.Center }) {

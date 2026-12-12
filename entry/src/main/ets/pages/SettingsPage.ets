@@ -58,6 +58,7 @@ import { ConciseListRow, ConciseSymbolLink } from '../components/ui/ConciseListR
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { ReadingDirection } from '../model/ComicModels'
 import {
   LibraryStore,
@@ -3502,7 +3503,7 @@ export struct SettingsPage {
     if (visible) return ThemeConstants.CARD
     // The window also interpolates background colors during rotation. Fade
     // to the same RGB so a joining light card does not pass through grey.
-    const card = ColorMetrics.resourceColor(ThemeConstants.CARD)
+    const card = componentColor(ThemeConstants.CARD, this.getUIContext())
     return ColorMetrics.rgba(card.red, card.green, card.blue, 0).color
   }
 

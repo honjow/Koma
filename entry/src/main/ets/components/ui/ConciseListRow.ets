@@ -20,6 +20,7 @@ import { ColorMetrics, ImageModifier, LengthMetrics, ProgressButtonV2, ProgressB
 import { connectLanguageState } from '../../state/LanguageState'
 import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+import { componentColor } from '../../theme/OptionalColor'
 import { AppStrings } from '../../i18n/AppStrings'
 import type { SourceHealthListStatus } from '../../model/SourceHealthCheck'
 import { CoverPixelMapLease, CoverPixelMapMemoryCache } from '../../model/CoverPixelMapMemoryCache'
@@ -591,7 +592,7 @@ export struct ConciseListRow {
   }
 
   private actionProgressColors(): ProgressButtonV2Color {
-    const accent = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
+    const accent = componentColor(ThemeConstants.BRAND_PRIMARY, this.getUIContext())
     return new ProgressButtonV2Color({
       textColor: accent,
       borderColor: ColorMetrics.rgba(accent.red, accent.green, accent.blue, 0.2),

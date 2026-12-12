@@ -1,4 +1,5 @@
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { ColorMetrics, UIContext } from '@kit.ArkUI'
 import { image } from '@kit.ImageKit'
 import { coverMainColor } from '../model/CoverMainColor'
@@ -26,8 +27,8 @@ export function badgeBackdropWidth(count: number, context: UIContext): number {
   return Math.max(badgeBackdropHeight(context), context.px2vp(textWidth) + BADGE_LABEL_HORIZONTAL_PADDING)
 }
 
-function coverBadgeBackground(color: ResourceColor): ResourceColor {
-  const background = ColorMetrics.resourceColor(color)
+function coverBadgeBackground(color: ResourceColor, context: UIContext): ResourceColor {
+  const background = componentColor(color, context)
   return ColorMetrics.rgba(background.red, background.green, background.blue, BADGE_BACKGROUND_OPACITY).color
 }
 
@@ -55,7 +56,7 @@ export function libraryCategoryBadge($$: LibraryCategoryBadgeParams) {
     .maxLines(1)
     .textOverflow({ overflow: TextOverflow.MARQUEE })
     .marqueeOptions({ start: $$.marqueeStarted, step: 0.5, loop: -1, delay: 1000, fromStart: true, fadeout: false })
-    .backgroundColor(coverBadgeBackground(ThemeConstants.BRAND_PRIMARY))
+    .backgroundColor(coverBadgeBackground(ThemeConstants.BRAND_PRIMARY, $$.context))
     .borderRadius(badgeBackdropHeight($$.context) / 2)
     .shadow(coverBadgeShadow($$.context))
 }
@@ -99,7 +100,7 @@ export function libraryUnreadBadgeBackdrop($$: LibraryUnreadBadgeBackdropParams)
 }
 
 // Shared native Badge configuration for both bookshelf cover presentations.
-export function libraryUnreadBadgeOptions(count: number | undefined, color: ResourceColor,
+export function libraryUnreadBadgeOptions(context: UIContext, count: number | undefined, color: ResourceColor,
   coverKey: string = ''): BadgeParamWithNumber {
   return {
     count: count ?? 0,
@@ -111,7 +112,7 @@ export function libraryUnreadBadgeOptions(count: number | undefined, color: Reso
       fontWeight: FontWeight.Medium,
       badgeSize: BADGE_SIZE,
       // Give the surface 80% opacity and keep the digits at their native opacity.
-      badgeColor: coverBadgeBackground((count ?? 0) > 0 ? coverMainColor(coverKey, color) : color),
+      badgeColor: coverBadgeBackground((count ?? 0) > 0 ? coverMainColor(coverKey, color) : color, context),
       borderColor: color,
       borderWidth: 0,
     },

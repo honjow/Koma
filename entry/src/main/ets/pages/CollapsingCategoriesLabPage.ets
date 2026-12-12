@@ -8,6 +8,7 @@ import { KomaMenuController, komaTitleMoreIcon } from '../components/ui/KomaMenu
 import { AppStrings } from '../i18n/AppStrings'
 import { komaSheetOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 
 const HEADER_HEIGHT = 56
 const HEADER_LEADING = 64
@@ -261,7 +262,7 @@ export struct CollapsingCategoriesLabPage {
   }
 
   private themedColor(value: ResourceColor, alpha: number): string {
-    const color = ColorMetrics.resourceColor(value)
+    const color = componentColor(value, this.getUIContext())
     return ColorMetrics.rgba(color.red, color.green, color.blue, alpha).color
   }
 

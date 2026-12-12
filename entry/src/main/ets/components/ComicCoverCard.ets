@@ -196,7 +196,7 @@ export struct ComicCoverCard {
 
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      Badge(libraryUnreadBadgeOptions(this.unreadBadgeCount ?? this.comic.unreadChapterCount,
+      Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadBadgeCount ?? this.comic.unreadChapterCount,
         this.displayAccentColor(), this.coverFailureKey())) {
         Stack({ alignContent: Alignment.Center }) {
           SymbolGlyph($r('sys.symbol.book'))

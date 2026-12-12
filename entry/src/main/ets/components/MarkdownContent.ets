@@ -1,5 +1,5 @@
 // Ported from the current NextE release-history implementation; native Koma tokens only.
-import { ColorMetrics, LengthMetrics } from '@kit.ArkUI'
+import { UIContext, LengthMetrics } from '@kit.ArkUI'
 import { drawing } from '@kit.ArkGraphics2D'
 import {
   MarkdownBlock,
@@ -13,6 +13,7 @@ import {
   MARKDOWN_BLOCK_QUOTE,
 } from '../parser/MarkdownDocument'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 
 function markdownExternalUrl(value: string): string {
   return MarkdownDocument.externalHttpUrl(value)
@@ -84,8 +85,11 @@ class MarkdownQuoteMargin extends LeadingMarginSpan {
   private marginPx: number
   private widthPx: number
 
-  constructor(marginPx: number, widthPx: number) {
+  private ui: UIContext
+
+  constructor(ui: UIContext, marginPx: number, widthPx: number) {
     super()
+    this.ui = ui
     this.marginPx = marginPx
     this.widthPx = widthPx
   }
@@ -95,7 +99,7 @@ class MarkdownQuoteMargin extends LeadingMarginSpan {
   }
 
   onDraw(context: DrawContext, line: LeadingMarginSpanDrawInfo): void {
-    const color = ColorMetrics.resourceColor(ThemeConstants.TEXT_TERTIARY)
+    const color = componentColor(ThemeConstants.TEXT_TERTIARY, this.ui)
     const brush = new drawing.Brush()
     brush.setColor(color.alpha, color.red, color.green, color.blue)
     const inset = Math.max(0, line.x - this.marginPx)
@@ -117,7 +121,7 @@ export struct MarkdownQuotedSynopsis {
   private updateText(): void {
     const ui = this.getUIContext()
     const paragraph = new ParagraphStyle({ leadingMarginSpan:
-      new MarkdownQuoteMargin(ui.vp2px(QUOTE_MARGIN), ui.vp2px(QUOTE_RULE_WIDTH)) })
+      new MarkdownQuoteMargin(ui, ui.vp2px(QUOTE_MARGIN), ui.vp2px(QUOTE_RULE_WIDTH)) })
     const value = this.segments.map((segment: MarkdownInline): string => segment.text).join('')
     const styled = new MutableStyledString(value, [])
     let offset = 0

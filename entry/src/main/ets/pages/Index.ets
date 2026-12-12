@@ -191,7 +191,7 @@ import {
 } from '../common/RouterHelper'
 import { KomaTabIcon } from '../components/KomaTabIcon'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { optionalColor } from '../theme/OptionalColor'
+import { componentColor, optionalColor } from '../theme/OptionalColor'
 import {
   LibraryPresentationByComicId,
   ContinueReadingCardViewModel,
@@ -5983,7 +5983,7 @@ struct Index {
     }
     // The viewport exposed by the scaled source must share its brightness.
     // Tint only the backing fill so the detail and flying cover keep their colors.
-    return ColorMetrics.resourceColor(ThemeConstants.BG_SUB)
+    return componentColor(ThemeConstants.BG_SUB, this.getUIContext())
       .blendColor(ColorMetrics.rgba(0, 0, 0, 1 - brightness)).color
   }
 

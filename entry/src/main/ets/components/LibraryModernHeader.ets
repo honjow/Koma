@@ -7,6 +7,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import { coverMainColor } from '../model/CoverMainColor'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { komaTitleMoreIcon } from './ui/KomaMenuController'
@@ -454,7 +455,7 @@ export struct LibraryModernHeader {
   }
 
   private shelfTitleOptions(): HdsNavigationTitleBarOptions {
-    const text = ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY)
+    const text = componentColor(ThemeConstants.TEXT_PRIMARY, this.getUIContext())
     const color = ColorMetrics.rgba(text.red, text.green, text.blue, this.state.titleOpacity).color
     const style: HdsNavigationTitleBarStyle = { contentStyle: { titleStyle: { mainTitleColor: color } } }
     return {
@@ -578,7 +579,7 @@ struct LibraryModernResumeCard {
     const source = coverMainColor(cachedCoverFailureKey(this.info.coverUri, this.info.sourceRuntimeId,
       this.info.sourceImageId ?? this.info.comicId, this.info.sourceKind, this.info.remoteServerId,
       this.info.sourceMangaUrl), this.info.color || ThemeConstants.SOURCE_LOCAL_COLOR)
-    const color = ColorMetrics.resourceColor(source)
+    const color = componentColor(source, this.getUIContext())
     const factor = brighter ? 0.57 : 0.40
     return ColorMetrics.rgba(Math.round(color.red * factor + 12), Math.round(color.green * factor + 14),
       Math.round(color.blue * factor + 20), alpha).color

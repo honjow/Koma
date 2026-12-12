@@ -88,6 +88,7 @@ import {
 } from '../components/ChapterListSection'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import {
   MangaChapterItem,
@@ -4261,7 +4262,7 @@ export struct MangaDetailPage {
     // Transparent black interpolates through grey on a light page. Keep the
     // theme background's RGB at both ends; only its alpha changes. The taller
     // page-relative backdrop reaches the description without changing layout.
-    const background = ColorMetrics.resourceColor(ThemeConstants.BG_SUB)
+    const background = componentColor(ThemeConstants.BG_SUB, this.getUIContext())
     return ColorMetrics.rgba(background.red, background.green, background.blue, 0).color
   }
 
