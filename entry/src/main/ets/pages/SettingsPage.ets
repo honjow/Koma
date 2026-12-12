@@ -1843,8 +1843,14 @@ export struct SettingsPage {
     if (typeof color === 'string') {
       this.draftAccentColor = color
     } else {
-      const rgb = this.context().resourceManager.getColorByNameSync('koma_accent') & 0xFFFFFF
-      this.draftAccentColor = '#' + rgb.toString(16).padStart(6, '0').toUpperCase()
+      try {
+        const rgb = this.context().resourceManager.getColorByNameSync('koma_accent') & 0xFFFFFF
+        this.draftAccentColor = '#' + rgb.toString(16).padStart(6, '0').toUpperCase()
+      } catch (error) {
+        DiagnosticLogger.warn('settings_page', 'load_appearance_accent_failed', safeSettingsErrorCode(error as Error))
+        this.showToast(s('common_load_failed'))
+        return
+      }
     }
     this.accentPickerShown = true
   }

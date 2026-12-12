@@ -919,7 +919,13 @@ export struct LibraryPage {
       epoch === this.modernPaneEpoch && store === this.libraryStore && session === this.readerSessionStore &&
       this.modernPanes.includes(pane) &&
       !this.paneLocked(pane)
-    const prepare = projectionReady ? this.prepareModernGridFrame(pane, isFresh) : this.readModernPane(pane, isFresh)
+    let prepare: Promise<void>
+    try {
+      prepare = projectionReady ? this.prepareModernGridFrame(pane, isFresh) : this.readModernPane(pane, isFresh)
+    } catch (error) {
+      // Synchronous setup failures must release the same waiting flag as a rejected load.
+      prepare = Promise.reject(error)
+    }
     const operation = prepare.then((): void => {
       if (isFresh()) pane.epoch = epoch
     }).catch((): void => {

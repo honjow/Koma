@@ -73,9 +73,18 @@ export struct LibraryCategoryManagementPage {
 
   @Monitor('libraryRevision')
   private refreshCategories(): void {
+    // Keep the last consistent snapshot if folder associations cannot be read.
+    let links: LocalFolderCategoryLink[]
+    try {
+      links = this.libraryPersistenceService?.databaseForEdits()?.localFolderCategoryLinks() ?? []
+    } catch (error) {
+      console.warn('[Library] step=folder_links_read_failed', error)
+      this.showToast(s('library_category_management_unavailable'))
+      return
+    }
     this.categories = this.libraryStore === undefined ? [] : this.libraryStore.listCustomCategories()
     this.smartCategories = this.libraryStore === undefined ? [] : this.libraryStore.listSmartCategories()
-    this.folderLinks = this.libraryPersistenceService?.databaseForEdits()?.localFolderCategoryLinks() ?? []
+    this.folderLinks = links
   }
 
   private linkForCategory(id: string): LocalFolderCategoryLink | undefined {
