@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic, ComicSourceKind } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
-import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { privateLibraryCategoryIds, showLibraryComic, visibleLibraryUpdateResults } from '../model/LibraryPrivacyVisibility'
 import { ChapterReadMutation, ReaderSessionStore } from '../model/ReaderSessionStore'
 import { OfflineDownloadChapterBatch, OfflineDownloadQueueStore } from '../model/OfflineDownloadQueueStore'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
@@ -99,14 +99,17 @@ export struct LibraryUpdatesPage {
 
   @Computed
   private get visibleFailures(): LibraryUpdateComicResult[] {
-    return this.failures.results.filter((item: LibraryUpdateComicResult): boolean =>
-      showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds))
+    return visibleLibraryUpdateResults(this.failures.results, this.libraryStore, this.privateCategoryIds)
   }
 
   @Computed
   private get visibleSkipped(): LibraryUpdateComicResult[] {
-    return (this.failures.skipped ?? []).filter((item: LibraryUpdateComicResult): boolean =>
-      showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds))
+    return visibleLibraryUpdateResults(this.failures.skipped ?? [], this.libraryStore, this.privateCategoryIds)
+  }
+
+  @Computed
+  private get visibleOpenedResults(): LibraryUpdateComicResult[] {
+    return visibleLibraryUpdateResults(this.openedFailures.results, this.libraryStore, this.privateCategoryIds)
   }
 
   @Computed
@@ -386,8 +389,7 @@ export struct LibraryUpdatesPage {
           }
         }
       } else {
-        Repeat<LibraryUpdateComicResult>(this.openedFailures.results.filter((item: LibraryUpdateComicResult): boolean =>
-          showLibraryComic(this.libraryStore.getComicSummary(item.comicId), this.privateCategoryIds)))
+        Repeat<LibraryUpdateComicResult>(this.visibleOpenedResults)
           .each((row: RepeatItem<LibraryUpdateComicResult>) => {
             ListItem() {
               GroupedListSection({ inModal: true }) {

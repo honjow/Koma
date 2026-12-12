@@ -10,7 +10,7 @@ import { LibraryStorePersistenceService } from './LibraryPersistence'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { RemoteServerStore } from './RemoteServerStore'
 import { LibraryUpdateService, LibraryUpdateSummary, countLibraryUpdateNewChapters, summarizeResults } from './LibraryUpdateService'
-import { privateLibraryCategoryIds, showLibraryComic } from './LibraryPrivacyVisibility'
+import { privateLibraryCategoryIds, visibleLibraryUpdateResults } from './LibraryPrivacyVisibility'
 import {
   LibraryUpdatePreferences,
   LibraryUpdatePreferencesStore,
@@ -274,8 +274,7 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
   if (isCurrent() && !connectAppForegroundState().active) {
     try {
       const privateIds = privateLibraryCategoryIds(request.libraryStore.listCustomCategories())
-      const publicResults = privateIds.size === 0 ? summary.results : summary.results.filter(result =>
-        showLibraryComic(request.libraryStore.getComicSummary(result.comicId), privateIds))
+      const publicResults = visibleLibraryUpdateResults(summary.results, request.libraryStore, privateIds)
       const visibleSummary = publicResults.length === summary.results.length ? summary : summarizeResults(summary.checkedAt, publicResults)
       if (visibleSummary.totalCount > 0 || privateIds.size === 0) {
         result.notification = await publishLibraryUpdateNotification(visibleSummary)

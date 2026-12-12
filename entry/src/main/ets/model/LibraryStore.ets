@@ -135,6 +135,7 @@ export interface LibraryStore {
   listSmartCategories(): LibrarySmartCategory[]
   replaceSmartCategories(categories: LibrarySmartCategory[], allowSavedNameCollisions?: boolean): void
   getComicSummary(comicId: ComicId): Comic | undefined
+  matchingMembershipIds(ids: ComicId[], matches: (categories: string[] | undefined) => boolean): Set<ComicId>
   chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
     live?: Map<Comic, Map<ChapterId, string>>): LibraryChapterUpdateRow[]
   resumeShelfScope(visible?: (categories: string[] | undefined) => boolean): ResumeShelfScope
@@ -373,6 +374,27 @@ export class InMemoryLibraryStore implements LibraryStore {
     const stored = this.workSummaries?.work(comicId)
     if (stored !== undefined) this.comics.set(comicId, stored)
     return stored
+  }
+
+  /** A report may reference the whole shelf even when only one category
+   * has been loaded. Check live memberships first and fetch only missing IDs.
+   * @throws 未查到分类时不能把身份未知的作品当作公开作品。 */
+  matchingMembershipIds(ids: ComicId[], matches: (categories: string[] | undefined) => boolean): Set<ComicId> {
+    const selected = new Set<ComicId>()
+    const missing: ComicId[] = []
+    const read = this.workSummaries?.workIds
+    for (const id of new Set(ids)) {
+      if (this.removedSummaries.has(id)) continue
+      const comic = read === undefined ? this.getComicSummary(id) : this.comics.get(id)
+      if (comic === undefined) missing.push(id)
+      else if (matches(comic.categoryIds)) selected.add(id)
+    }
+    if (read !== undefined) {
+      for (let start = 0; start < missing.length; start += 200) {
+        for (const id of read(missing.slice(start, start + 200), matches)) selected.add(id)
+      }
+    }
+    return selected
   }
 
   private updateSummaries(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean): Map<ComicId, Comic> {

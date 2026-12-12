@@ -113,7 +113,8 @@ async function environment(autoCheckEnabled = true) {
     } } },
   })
   const request = { context: { filesDir: '/test/koma-files-' + (++environments) }, libraryStore: { listComics: () => [],
-    listCustomCategories: () => controls.categories ?? [], getComicSummary: (id) => controls.comics?.get(id) },
+    listCustomCategories: () => controls.categories ?? [],
+    matchingMembershipIds: (ids, matches) => new Set(ids.filter(id => matches(controls.comics?.get(id)?.categoryIds))) },
     sourceRegistry: { lookup: () => ({ ok: false }) }, libraryPersistenceService: {}, reason: 'manual' }
   class PreferencesStore extends preferences.LibraryUpdatePreferencesStore {
     async load(strict) {
