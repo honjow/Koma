@@ -69,7 +69,11 @@ export struct SourceSearchPresetSheetHost {
     if (this.presetDialogId < 0) return
     const id = this.presetDialogId
     this.presetDialogId = -1
-    this.getUIContext().getPromptAction().closeCustomDialog(id)
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
 
   private savePreset(): void {

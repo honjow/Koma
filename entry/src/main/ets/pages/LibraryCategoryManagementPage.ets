@@ -123,7 +123,12 @@ export struct LibraryCategoryManagementPage {
   private closeFolderLinkDialog(): void {
     const id = this.folderLinkDialogId
     this.resetFolderLinkDialog()
-    if (id >= 0) this.getUIContext().getPromptAction().closeCustomDialog(id)
+    if (id < 0) return
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
 
   private async runFolderLinkAction(rootUri: string, request: number): Promise<void> {
@@ -237,7 +242,11 @@ export struct LibraryCategoryManagementPage {
     if (this.categoryDialogId < 0) return
     const id = this.categoryDialogId
     this.categoryDialogId = -1
-    this.getUIContext().getPromptAction().closeCustomDialog(id)
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
 
   private saveCategoryDialog(): void {

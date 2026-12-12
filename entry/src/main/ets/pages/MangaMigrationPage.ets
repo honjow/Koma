@@ -658,7 +658,11 @@ export struct MangaMigrationPage {
     if (this.singleDialogId < 0) return
     const id = this.singleDialogId
     this.singleDialogId = -1
-    this.getUIContext().getPromptAction().closeCustomDialog(id)
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
 
   @Builder

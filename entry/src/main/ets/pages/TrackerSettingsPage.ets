@@ -382,7 +382,11 @@ export struct TrackerSettingsPage {
     if (this.providerDialogId < 0) return
     const id = this.providerDialogId
     this.providerDialogId = -1
-    this.getUIContext().getPromptAction().closeCustomDialog(id)
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
 
   private async openTrackerWebsite(url: string): Promise<void> {

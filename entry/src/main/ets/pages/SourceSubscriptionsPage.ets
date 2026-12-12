@@ -90,7 +90,11 @@ export struct SourceSubscriptionsPage {
     if (this.dialogId < 0) return
     const id = this.dialogId
     this.dialogId = -1
-    this.getUIContext().getPromptAction().closeCustomDialog(id)
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(id)
+    } catch (error) {
+      console.warn('[Koma] closeCustomDialog failed', error)
+    }
   }
   @Local private cache: SourcePackageManagerCache = appSourcePackageManagerCache
   @Local private url: string = ''
