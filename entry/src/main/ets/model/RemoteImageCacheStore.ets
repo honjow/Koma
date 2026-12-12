@@ -44,7 +44,7 @@ const REMOTE_IMAGE_CACHE_DIR_NAME: string = 'reader-remote-image-cache'
 const REMOTE_IMAGE_CACHE_MANIFEST_NAME: string = 'manifest.v1.json'
 const READER_CACHE_WRITE_SETTLE_MS: number = 400
 const MANIFEST_WRITE_CHARS: number = 32 * 1024
-const EVICT_UNLINK_BATCH: number = 8
+const CACHE_REMOVAL_BATCH: number = 64
 
 export interface RemoteImageCacheManifestEntry {
   key: string
@@ -302,6 +302,115 @@ export function formatRemoteImageCacheSize(totalBytes: number): string {
   return `${gib.toFixed(gib < 10 ? 1 : 0)} GB`
 }
 
+// The operation queue holds writers until the scan and any removals finish.
+// Keep the shared v1 rows read-only on workers. Only affected keys cross back,
+// even when the OS has evicted the entire directory.
+/** @throws 索引或文件不可读时丢弃本次统计，不清除部分条目。 */
+@Concurrent
+function scanCacheFiles(root: string, entries: collections.Map<string, string>,
+  stale: collections.Map<string, string>, traceId: number): RemoteImageCacheStats {
+  hiTraceMeter.startTrace('KomaCacheStatsScan', traceId)
+  try {
+    let totalBytes = 0
+    let entryCount = 0
+    // The manifest only owns direct children. A single directory read avoids
+    // thousands of cold metadata probes. A failed or partial listing alone
+    // cannot invalidate an entry: confirm each apparent miss individually.
+    let files: Set<string> | undefined
+    if (entries.size > 0) {
+      try {
+        files = new Set<string>(fs.listFileSync(root, { recursion: false, listNum: 0 }))
+      } catch (_error) {
+        files = undefined
+      }
+    }
+    for (const row of entries.values()) {
+      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
+      if (files?.has(entry.path.slice(root.length + 1)) || fs.accessSync(entry.path)) {
+        totalBytes += entry.size
+        entryCount++
+      } else {
+        stale.set(entry.key, '')
+      }
+    }
+    return { totalBytes, entryCount }
+  } finally {
+    hiTraceMeter.finishTrace('KomaCacheStatsScan', traceId)
+  }
+}
+
+/** @throws 索引不可读时保留原文件和关联条目。 */
+@Concurrent
+function findCachePath(entries: collections.Map<string, string>, path: string,
+  matching: collections.Map<string, string>): void {
+  for (const row of entries.values()) {
+    const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
+    if (entry.path === path) matching.set(entry.key, '')
+  }
+}
+
+/** @throws 目录或文件状态不可读时中止淘汰，队列仍处理已移除项。 */
+@Concurrent
+async function evictCacheFiles(root: string, entries: collections.Map<string, string>,
+  removed: collections.Map<string, string>, excess: number, preserved: string[]): Promise<void> {
+  const files = new Set<string>(await fs.listFile(root, { recursion: false, listNum: 0 }))
+  const keep = new Set<string>(preserved)
+  const rows: RemoteImageCacheManifestEntry[] = []
+  for (const row of entries.values()) {
+    const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
+    // A partial listing must not orphan a still-readable file, including
+    // the displayed page. Apply the same miss check as the statistics scan.
+    if (!files.has(entry.path.slice(root.length + 1)) && !fs.accessSync(entry.path)) {
+      removed.set(entry.key, '')
+      excess -= entry.size
+    } else if (!keep.has(entry.path)) {
+      rows.push(entry)
+    }
+  }
+  if (excess <= 0) return
+  rows.sort((left: RemoteImageCacheManifestEntry, right: RemoteImageCacheManifestEntry) =>
+    left.lastAccessAt - right.lastAccessAt)
+  for (const entry of rows) {
+    try {
+      await fs.unlink(entry.path)
+    } catch (_error) {
+      if (await fs.access(entry.path)) continue
+    }
+    removed.set(entry.key, '')
+    excess -= entry.size
+    if (excess <= 0) break
+  }
+}
+
+/** @throws 索引不可读时中止清理，文件删除失败时返回 false 以核对残留。 */
+@Concurrent
+async function clearCacheFiles(root: string, manifestName: string, entries: collections.Map<string, string>): Promise<boolean> {
+  const paths = new Set<string>()
+  for (const row of entries.values()) {
+    paths.add((JSON.parse(row) as RemoteImageCacheManifestEntry).path)
+  }
+  let failed = false
+  try {
+    const options: ListFileOptions = { recursion: false, listNum: 0 }
+    for (const name of await fs.listFile(root, options)) {
+      const leaf = name.replace(/\\/g, '/')
+      if (leaf.length > 0 && leaf !== manifestName && !leaf.includes('/') && leaf !== '.' && leaf !== '..') {
+        paths.add(root + '/' + leaf)
+      }
+    }
+  } catch (_error) {
+    failed = true
+  }
+  for (const path of paths) {
+    try {
+      if (fs.accessSync(path)) await fs.unlink(path)
+    } catch (_error) {
+      failed = true
+    }
+  }
+  return !failed
+}
+
 export class RemoteImageCacheStore {
   private readonly rootDir: string
   private readonly manifestPath: string
@@ -438,17 +547,15 @@ export class RemoteImageCacheStore {
     const leaf = normalized.slice(prefix.length)
     if (leaf.length === 0 || leaf.includes('/') || leaf === '.' || leaf === '..' ||
       leaf === REMOTE_IMAGE_CACHE_MANIFEST_NAME) return false
-    const matchingKeys: string[] = []
-    this.entries.forEach((row: string, key: string): void => {
-      if ((JSON.parse(row) as RemoteImageCacheManifestEntry).path === normalized) matchingKeys.push(key)
-    })
-    matchingKeys.forEach((key: string): void => this.removeEntry(key))
+    const matchingKeys = new collections.Map<string, string>()
+    await taskpool.execute(findCachePath, this.entries, normalized, matchingKeys)
+    await this.removeScannedKeys(matchingKeys)
     try {
       if (await fs.access(normalized)) await fs.unlink(normalized)
     } catch (_error) {
       if (await fs.access(normalized)) return false
     }
-    if (matchingKeys.length > 0) await this.persist()
+    if (matchingKeys.size > 0) await this.persist()
     return true
   }
 
@@ -612,8 +719,8 @@ export class RemoteImageCacheStore {
 
   /**
    * The live continuous reader publishes many image files while the List is
-   * moving. Directory reconciliation and unlink callbacks return to the UI
-   * thread, so keep their maintenance demand outside the gesture and run the
+   * moving. Maintenance shares the reader cache queue even when file work
+   * runs on a worker. Keep it outside the gesture and run the
    * latest quota once interaction settles. Explicit cache management still
    * calls evictIfOver directly.
    */
@@ -661,42 +768,26 @@ export class RemoteImageCacheStore {
     if (maxBytes <= 0 || this.totalBytes <= maxBytes) {
       return
     }
-    // A cache insert below quota doesn't need to touch any existing file.
-    // Under pressure, reconcile once with the directory (including OS eviction).
-    const files = new Set<string>(await fs.listFile(this.rootDir, { recursion: false, listNum: 0 }))
-    const rows: RemoteImageCacheManifestEntry[] = []
-    const staleKeys: string[] = []
-    for (const row of this.entries.values()) {
-      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
-      if (files.has(entry.path.slice(this.rootDir.length + 1))) rows.push(entry)
-      else staleKeys.push(entry.key)
+    const removed = new collections.Map<string, string>()
+    const preserved = typeof preservedPath === 'string' ? [preservedPath] : preservedPath ?? []
+    try {
+      await taskpool.execute(evictCacheFiles, this.rootDir, this.entries, removed, this.totalBytes - maxBytes, preserved)
+    } finally {
+      // Even a late access error must account for files already unlinked.
+      await this.removeScannedKeys(removed)
     }
-    staleKeys.forEach((key: string): void => this.removeEntry(key))
-    let dirty = staleKeys.length > 0
-    rows.sort((left: RemoteImageCacheManifestEntry, right: RemoteImageCacheManifestEntry) => {
-      return left.lastAccessAt - right.lastAccessAt
-    })
-    let removedSinceYield = 0
-    for (const entry of rows) {
-      if (this.totalBytes <= maxBytes) {
-        break
-      }
-      if (typeof preservedPath === 'string' ? entry.path === preservedPath : preservedPath?.includes(entry.path)) continue
-      try {
-        await fs.unlink(entry.path)
-      } catch (_err) {
-        if (await fs.access(entry.path)) continue
-      }
-      this.removeEntry(entry.key)
-      dirty = true
-      removedSinceYield += 1
-      if (removedSinceYield >= EVICT_UNLINK_BATCH) {
-        removedSinceYield = 0
+    if (removed.size > 0) await this.persist()
+  }
+
+  /** @throws 共享索引读取失败时停止扣减。队列在分批让出 UI 线程期间仍持有写入权。 */
+  private async removeScannedKeys(keys: collections.Map<string, string>): Promise<void> {
+    let count = 0
+    for (const key of keys.keys()) {
+      this.removeEntry(key)
+      if (++count % CACHE_REMOVAL_BATCH === 0 && count < keys.size) {
         await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
       }
-      console.info(`[ReaderCache] step=evict key=${entry.key} size=${entry.size} total=${this.totalBytes}`)
     }
-    if (dirty) await this.persist()
   }
 
   stats(): Promise<RemoteImageCacheStats> {
@@ -705,28 +796,14 @@ export class RemoteImageCacheStore {
 
   /** @throws 索引遍历或修正失败时由设置页显示加载失败，不能返回部分统计。 */
   private async statsNow(): Promise<RemoteImageCacheStats> {
-    let totalBytes = 0
-    let entryCount = 0
-    const staleKeys: string[] = []
-    this.entries.forEach((row: string): void => {
-      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
-      if (fs.accessSync(entry.path)) {
-        totalBytes += entry.size
-        entryCount += 1
-      } else {
-        staleKeys.push(entry.key)
-      }
-    })
-    if (staleKeys.length > 0) {
-      staleKeys.forEach((key: string) => {
-        this.removeEntry(key)
-      })
+    const stale = new collections.Map<string, string>()
+    const stats = await taskpool.execute(scanCacheFiles, this.rootDir, this.entries, stale,
+      this.trackAvif ? 1 : 2) as RemoteImageCacheStats
+    if (stale.size > 0) {
+      await this.removeScannedKeys(stale)
       await this.persist()
     }
-    return {
-      totalBytes,
-      entryCount,
-    }
+    return stats
   }
 
   clear(): Promise<void> {
@@ -737,52 +814,12 @@ export class RemoteImageCacheStore {
   private async clearNow(): Promise<void> {
     this.cancelAccessWrite()
     this.accessDirty = false
-    const paths: string[] = []
-    this.entries.forEach((row: string): void => {
-      const entry = JSON.parse(row) as RemoteImageCacheManifestEntry
-      if (!paths.includes(entry.path)) {
-        paths.push(entry.path)
-      }
-    })
-    let clearFailed = false
-    try {
-      const listFileOptions: ListFileOptions = {
-        recursion: false,
-        listNum: 0,
-      }
-      const listedEntries = await fs.listFile(this.rootDir, listFileOptions)
-      listedEntries.forEach((entry: string) => {
-        const normalizedEntry = normalizeSeparator(entry)
-        if (normalizedEntry.length === 0 ||
-          normalizedEntry === REMOTE_IMAGE_CACHE_MANIFEST_NAME ||
-          normalizedEntry.includes('/') ||
-          normalizedEntry === '.' ||
-          normalizedEntry === '..') {
-          return
-        }
-        const entryPath = joinSandboxPath(this.rootDir, normalizedEntry)
-        if (!paths.includes(entryPath)) {
-          paths.push(entryPath)
-        }
-      })
-    } catch (_err) {
-      clearFailed = true
-    }
-    for (const path of paths) {
-      try {
-        if (fs.accessSync(path)) {
-          await fs.unlink(path)
-        }
-      } catch (_err) {
-        clearFailed = true
-      }
-    }
-    if (clearFailed) {
-      const staleKeys: string[] = []
-      this.entries.forEach((row: string, key: string): void => {
-        if (!fs.accessSync((JSON.parse(row) as RemoteImageCacheManifestEntry).path)) staleKeys.push(key)
-      })
-      staleKeys.forEach((key: string): void => this.removeEntry(key))
+    const cleared = await taskpool.execute(clearCacheFiles, this.rootDir, REMOTE_IMAGE_CACHE_MANIFEST_NAME,
+      this.entries) as boolean
+    if (!cleared) {
+      const stale = new collections.Map<string, string>()
+      await taskpool.execute(scanCacheFiles, this.rootDir, this.entries, stale, this.trackAvif ? 1 : 2)
+      await this.removeScannedKeys(stale)
       await this.persist()
       throw new Error('remote_image_cache_clear_failed')
     }

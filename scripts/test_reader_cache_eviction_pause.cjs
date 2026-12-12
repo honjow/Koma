@@ -19,6 +19,7 @@ function loadCache(directory, options = {}) {
     renameSync: fs.renameSync,
     unlinkSync: fs.unlinkSync,
     readTextSync: file => fs.readFileSync(file, 'utf8'),
+    listFileSync: options.listFileSync || fs.readdirSync,
     listFile: options.listFile || fs.promises.readdir,
     unlink: fs.promises.unlink,
     access: async file => fs.existsSync(file),
@@ -210,6 +211,13 @@ test('a large image index remains readable when the whole manifest cannot be ser
     assert.equal(await cache.invalidatePath(entries[0].path), true)
     assert.deepEqual(JSON.parse(fs.readFileSync(manifest, 'utf8')), { schemaVersion: 1, entries: entries.slice(1) })
     assert.equal((await loadCache(directory).stats()).entryCount, entries.length - 1)
+    // A partial directory listing and a real eviction can happen together.
+    fs.unlinkSync(entries[1].path)
+    const partial = loadCache(directory, {
+      listFileSync: dir => fs.readdirSync(dir).filter(name => name !== path.basename(entries[2].path)),
+    })
+    assert.equal((await partial.stats()).entryCount, entries.length - 2)
+    assert.deepEqual(JSON.parse(fs.readFileSync(manifest, 'utf8')).entries, entries.slice(2))
   } finally {
     fs.rmSync(directory, { recursive: true, force: true })
   }
@@ -278,11 +286,15 @@ test('archive extraction coalesces requests, publishes exact bytes and preserves
 
 test('continuous reader cache eviction waits for interaction and keeps the newest quota', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-reader-eviction-pause-'))
-  const cache = loadCache(directory)
+  let unlisted
+  const cache = loadCache(directory, {
+    listFile: async root => (await fs.promises.readdir(root)).filter(name => name !== unlisted),
+  })
   const bytes = new Uint8Array(4).buffer
   const first = await cache.put('https://cache.invalid/a.jpg', undefined, bytes)
   await cache.put('https://cache.invalid/b.jpg', undefined, bytes)
   const current = await cache.put('https://cache.invalid/c.jpg', undefined, bytes)
+  unlisted = path.basename(current)
   cache.setEvictionPaused(true)
   cache.maintainIfOver(8, current)
   cache.maintainIfOver(4, current)
@@ -291,6 +303,7 @@ test('continuous reader cache eviction waits for interaction and keeps the newes
   await cache.stats()
   assert.equal(fs.existsSync(first), false, 'the latest quota runs after interaction settles')
   assert.equal(fs.existsSync(current), true, 'the displayed page stays protected')
+  assert.equal(await cache.get('https://cache.invalid/c.jpg'), current, 'a partial listing cannot orphan a visible page')
   await cache.clear()
   fs.rmSync(directory, { recursive: true, force: true })
 })
