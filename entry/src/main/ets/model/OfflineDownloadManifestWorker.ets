@@ -23,13 +23,15 @@ export interface OfflineIndexedChapterStatus {
   status: OfflineDownloadStatus
 }
 
+/** @throws 索引准备失败时将错误传回下载任务。 */
 @Concurrent
 function prepareLiveDownloadIndex(root: string, indexDir: string): PreparedDownloadDirectoryIndex {
   return prepareDownloadDirectoryIndex(root, indexDir)
 }
 
 /** Resume a live batch without traversing its existing chapter tree on the UI
- * thread. Recheck after the worker returns so restore and newer index writes win. */
+ * thread. Recheck after the worker returns so restore and newer index writes win.
+ * @throws 准备或发布失败、重试后版本仍冲突时中止本批下载。 */
 export async function openLiveDownloadStore(filesDir: string, runtimeKey: string,
   isCurrent: () => boolean): Promise<OfflineDownloadStore | undefined> {
   const root = `${filesDir.replace(/\/+$/, '')}/${OFFLINE_DOWNLOAD_ROOT_DIR_NAME}`
@@ -45,7 +47,8 @@ export async function openLiveDownloadStore(filesDir: string, runtimeKey: string
 }
 
 /** A cold directory scan and its manifest lookups can hold the UI thread
- * for seconds. Only the requested status rows cross back to the batch planner. */
+ * for seconds. Only the requested status rows cross back to the batch planner.
+ * @throws 整个目录索引不可读时中止检查，单部作品的清单失败仍按队列状态处理。 */
 @Concurrent
 function inspectIndexedChapters(filesDir: string, runtimeKey: string,
   targets: OfflineDownloadManifestScanTarget[]): OfflineIndexedChapterStatus[] {
@@ -74,6 +77,7 @@ function inspectIndexedChapters(filesDir: string, runtimeKey: string,
   return rows
 }
 
+/** @throws 检查任务失败时拒绝本次计划，不能据此判断所有章节都未下载。 */
 export async function inspectIndexedChaptersAsync(filesDir: string, runtimeKey: string,
   targets: OfflineDownloadManifestScanTarget[]): Promise<OfflineIndexedChapterStatus[]> {
   if (targets.length === 0) return []

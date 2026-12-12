@@ -610,7 +610,8 @@ export class OfflineDownloadStore {
   }
 
   /** Read a directory snapshot for a worker. Only live download
-   * operations persist paths or consume the public legacy index. */
+   * operations persist paths or consume the public legacy index.
+   * @throws 目录索引读取或扫描失败时中止整批检查。 */
   static openForInspection(filesDir: string, runtimeKey: string): OfflineDownloadStore {
     const root = joinOfflineDownloadPath(filesDir, OFFLINE_DOWNLOAD_ROOT_DIR_NAME)
     const indexDir = offlineDownloadIndexDirectory(filesDir, runtimeKey)

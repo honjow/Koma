@@ -485,7 +485,8 @@ function directoryIndexRevision(rootDir: string, indexDir: string): string {
 }
 
 /** Traversal and JSON serialization are safe to repeat off-thread. Only the
- * owner that still sees the same on-disk index can publish a scanned snapshot. */
+ * owner that still sees the same on-disk index can publish a scanned snapshot.
+ * @throws 索引读取或扫描失败时中止准备，不提供空快照。 */
 export function prepareDownloadDirectoryIndex(rootDir: string, indexDir: string): PreparedDownloadDirectoryIndex {
   const revision = directoryIndexRevision(rootDir, indexDir)
   const existing = loadDownloadDirectoryIndex(indexDir)
@@ -495,6 +496,7 @@ export function prepareDownloadDirectoryIndex(rootDir: string, indexDir: string)
   return { index, revision, payload }
 }
 
+/** @throws 目录创建或索引发布失败时中止下载。只有版本冲突返回 false 供重试。 */
 export function adoptDownloadDirectoryIndex(rootDir: string, indexDir: string,
   prepared: PreparedDownloadDirectoryIndex): boolean {
   if (prepared.revision !== directoryIndexRevision(rootDir, indexDir)) return false

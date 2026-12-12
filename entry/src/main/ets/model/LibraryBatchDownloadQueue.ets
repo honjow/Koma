@@ -66,6 +66,7 @@ export class LibraryBatchDownloadQueue {
     return index
   }
 
+  /** @throws 目录检查失败时向计划或入队入口传播，避免重复下载。 */
   private async diskStatuses(targets: LibraryBatchDownloadTarget[]): Promise<Map<string, OfflineDownloadStatus>> {
     const requested = targets.map((target: LibraryBatchDownloadTarget): OfflineDownloadManifestScanTarget => ({
       comicId: target.comicId, chapterId: target.chapterId,
