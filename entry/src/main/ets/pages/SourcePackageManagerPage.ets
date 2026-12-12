@@ -240,7 +240,6 @@ export struct SourcePackageManagerPage {
     scroller.scrollEdge(Edge.Top)
   }
 
-  @Computed
   private get catalogLanguages(): string[] {
     const languages = this.packages.map((source: InstalledSourcePackage): string => sourceCatalogLanguage(source.lang))
       .concat(this.indexEntries.map((entry: SourceIndexEntry): string => sourceCatalogLanguage(entry.lang)))
@@ -329,9 +328,17 @@ export struct SourcePackageManagerPage {
     this.installedListData.replace(this.installedManagerRows)
   }
 
-  @Monitor('availableManagerRows')
+  // @Computed also runs before its consumer is mounted. Subscribe to the
+  // full offer list only after the first visit, then retain it across tabs
+  // so a return keeps the current scroll position and selection.
+  @Computed
+  private get visitedAvailableRows(): SourceManagerRow[] {
+    return this.chrome.availableVisited ? this.availableManagerRows : []
+  }
+
+  @Monitor('visitedAvailableRows')
   private publishAvailableRows(): void {
-    this.availableListData.replace(this.availableManagerRows)
+    this.availableListData.replace(this.visitedAvailableRows)
   }
 
   aboutToAppear(): void {
@@ -862,7 +869,6 @@ export struct SourcePackageManagerPage {
 
   // Keep the shared filters outside each row's parameter evaluation. Otherwise
   // a count label subscribes to every nested package read in the cross-list scan.
-  @Computed
   private get missingIndexPackages(): SourceIndexEntry[] {
     return this.indexEntries.filter((entry: SourceIndexEntry): boolean => this.installedPackage(entry.id) === undefined)
   }
@@ -952,7 +958,6 @@ export struct SourcePackageManagerPage {
   }
 
   // The unvisited Available tab does not project or mount its rows.
-  @Computed
   private get availableLanguageGroups(): SourceLanguageGroup<SourceIndexEntry>[] {
     const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const query = this.chrome.section === 'available' ? this.chrome.search.query.trim() : ''
@@ -965,7 +970,6 @@ export struct SourcePackageManagerPage {
     return groupSourcesByLanguage(entries, (entry: SourceIndexEntry): string => entry.lang)
   }
 
-  @Computed
   private get availableManagerRows(): SourceManagerRow[] {
     const rows: SourceManagerRow[] = []
     this.availableLanguageGroups.forEach((group: SourceLanguageGroup<SourceIndexEntry>): void => {
@@ -1288,7 +1292,8 @@ export struct SourcePackageManagerPage {
     }
   }
 
-  @Computed
+  // These are read by the manual update controls. Eager computation also
+  // re-counts the entire catalog on pages without the installed header.
   private get checkedUpdateStatuses(): SourcePackageUpdateStatus[] {
     const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     return this.packageUpdateStatuses.filter((status: SourcePackageUpdateStatus): boolean => {
@@ -1300,7 +1305,6 @@ export struct SourcePackageManagerPage {
     })
   }
 
-  @Computed
   private get displayedStatusText(): string {
     void this.managerCache.revision
     return this.managerCache.visibleCheckSummary(this.statusText, this.catalogFilters.filtersForCatalog(this.hasAdultSources))
@@ -3457,6 +3461,7 @@ export struct SourcePackageManagerPage {
 
   @Computed
   private get recoveryEntries(): SourceIndexEntry[] {
+    if (this.recoverySourceId.length === 0) return []
     return this.indexEntries.filter((entry: SourceIndexEntry): boolean => entry.id === this.recoverySourceId)
   }
 
@@ -3542,7 +3547,7 @@ export struct SourcePackageManagerPage {
     }) {
       if (this.recoverySourceId.length > 0) {
         this.RecoverySourceGroup()
-      } else if ((available ? this.availableManagerRows : this.installedManagerRows).length > 0) {
+      } else if ((available ? this.visitedAvailableRows : this.installedManagerRows).length > 0) {
         this.ManagerRows(available)
       } else {
         this.EmptyPackageList(available)
