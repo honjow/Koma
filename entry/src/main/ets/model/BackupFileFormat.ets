@@ -266,6 +266,7 @@ export async function writeBackupBytes(path: string, bytes: ArrayBuffer): Promis
   await writeOpenedBackup(file, bytes)
 }
 
+/** @throws 写入、同步或关闭失败时拒绝本次写入，调用方不得发布临时文件。 */
 async function writeOpenedBackup(file: fs.File, bytes: ArrayBuffer): Promise<void> {
   try {
     if (await fs.write(file.fd, bytes) !== bytes.byteLength) throw new Error('backup_file_write_incomplete')
@@ -275,6 +276,7 @@ async function writeOpenedBackup(file: fs.File, bytes: ArrayBuffer): Promise<voi
   }
 }
 
+/** @throws 临时文件创建、写入或改名失败时向备份任务传播，不能继续清理旧备份。 */
 export async function publishBackupFile(path: string, bytes: ArrayBuffer): Promise<void> {
   const temporary = `${path}.${util.generateRandomUUID(true)}.tmp`
   // The live backup changes only at rename, and cleanup owns only files created here.

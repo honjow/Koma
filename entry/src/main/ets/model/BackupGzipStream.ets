@@ -115,7 +115,8 @@ export async function compressBackupGzip(text: string | BackupJsonStringChunks):
   })
 }
 
-/** Consume each complete UTF-16 chunk before requesting another. */
+/** Consume each complete UTF-16 chunk before requesting another.
+ * @throws 输入、压缩或结束流失败时中止导出，不能将部分数据写入备份。 */
 export async function compressBackupGzipFromText(
   writeText: (write: (part: string) => Promise<void>) => Promise<void>): Promise<ArrayBuffer> {
   const zip = zlib.createZipSync()

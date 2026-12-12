@@ -138,7 +138,8 @@ export function resolvedLocalBackupDirectory(context: common.Context): string {
 }
 
 /** A readable existing directory can lose write access independently. Keep its
- * records readable and check writes before allocating a backup snapshot. */
+ * records readable and check writes before allocating a backup snapshot.
+ * @throws 无法检查目录或已有目录不可写时，向本地备份任务传播。 */
 export async function checkLocalBackupDirectoryWritable(directory: string): Promise<void> {
   if (await fs.access(directory) && !await fs.access(directory, fs.AccessModeType.WRITE)) {
     throw new Error('backup_local_directory_not_writable')
