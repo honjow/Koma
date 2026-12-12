@@ -11,6 +11,7 @@ export class SourceCatalogPageChrome {
   @Trace availableVisited: boolean = false
   @Trace pluginsVisited: boolean = false
   @Trace requestId: number = 0
+  @Trace inlineSections: boolean = false
   @Trace searchExpanded: boolean = false
   @Trace selecting: boolean = false
   @Trace selectedSourceIds: Set<string> = new Set<string>()

@@ -1,3 +1,4 @@
+import { SourceCatalogHeaderActions, SourceCatalogHeaderActionsParams } from './SourceCatalogHeaderActions'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -10,14 +11,16 @@ import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 import { SourceCatalogSearchTitleSlot } from './SourceCatalogSearchTitleSlot'
 
 export interface BrowseCatalogTitleBottomParams {
+  actions: SourceCatalogHeaderActionsParams
   chrome: SourceCatalogPageChrome
   state: SourceBrowseState
   select: (section: BrowseRootSection) => void
 }
 
-/** The fixed HDS slot keeps the switcher above either list and lets the system supply its title material. */
+/** The HDS title stack owns both the switcher and the empty catalog action. */
 @ComponentV2
 struct BrowseCatalogTitleBottom {
+  @Require @Param actions: SourceCatalogHeaderActionsParams
   @Require @Param chrome: SourceCatalogPageChrome
   @Require @Param state: SourceBrowseState
   @Event select: (section: BrowseRootSection) => void = (_section: BrowseRootSection) => {}
@@ -57,9 +60,16 @@ struct BrowseCatalogTitleBottom {
       focusOnShow: shouldFocus() })
   }
 
+  @Builder
+  private headerActions() {
+    SourceCatalogHeaderActions({ params: this.actions })
+  }
+
   build() {
     SourceCatalogSearchTitleSlot({
       chrome: this.chrome,
+      labels: this.labels(),
+      actions: (): void => { this.headerActions() },
       slotHeight: SEARCH_TITLE_BOTTOM_HEIGHT,
       segments: (): void => { this.segmentControl() },
       search: (shouldFocus: () => boolean): void => { this.searchField(shouldFocus) },
@@ -70,5 +80,5 @@ struct BrowseCatalogTitleBottom {
 
 @Builder
 export function BrowseCatalogTitleBottomBuilder(params: BrowseCatalogTitleBottomParams) {
-  BrowseCatalogTitleBottom({ chrome: params.chrome, state: params.state, select: params.select })
+  BrowseCatalogTitleBottom({ actions: params.actions, chrome: params.chrome, state: params.state, select: params.select })
 }

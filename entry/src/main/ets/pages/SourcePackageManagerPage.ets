@@ -3525,7 +3525,7 @@ export struct SourcePackageManagerPage {
       onListAreaChange: (area: Area): void => {
         if (this.chrome.section === (available ? 'available' : 'sources')) this.languageMotion.setViewport(area)
       },
-      pinnedOverlayHeight: this.initialSettingsSourceId.length === 0 ? SOURCE_MANAGER_SECTIONS_HEIGHT : 0,
+      pinnedOverlayHeight: this.initialSettingsSourceId.length === 0 && !this.chrome.inlineSections ? SOURCE_MANAGER_SECTIONS_HEIGHT : 0,
       listSpace: 0,
       contentBoundarySpacing: ThemeConstants.SPACE_MD,
       bottomPadding: ThemeConstants.SPACE_XL + (this.showsBatchBar() ? SELECTION_TOOLBAR_CLEARANCE : 0),
@@ -3640,7 +3640,7 @@ export struct SourcePackageManagerPage {
           .visibility(this.chrome.section === 'available' ? Visibility.Visible : Visibility.Hidden)
         }
         if (this.chrome.pluginsVisited && this.initialSettingsSourceId.length === 0) {
-          ImagePluginsPage({ pinnedOverlayHeight: SOURCE_MANAGER_SECTIONS_HEIGHT, embedded: this.inModal })
+          ImagePluginsPage({ pinnedOverlayHeight: this.chrome.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT, embedded: this.inModal })
             .visibility(this.chrome.section === 'plugins' ? Visibility.Visible : Visibility.Hidden)
         }
         if (this.showsBatchBar()) {

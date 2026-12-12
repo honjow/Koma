@@ -37,6 +37,11 @@ struct SourceCatalogSections {
     return AppStrings.get(this.recovery ? 'image_plugins_title' : 'source_pkg_tab_plugins')
   }
 
+  private labels(): string[] {
+    return this.recovery ? [this.installedLabel(), this.pluginsLabel()] :
+      [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()]
+  }
+
   @Builder
   private searchField(shouldFocus: () => boolean) {
     Row({ space: ThemeConstants.SPACE_SM }) {
@@ -58,8 +63,7 @@ struct SourceCatalogSections {
     Stack({ alignContent: Alignment.Center }) {
       KomaSegmentedControl({
         immersiveTitle: true,
-        labels: this.recovery ? [this.installedLabel(), this.pluginsLabel()] :
-          [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()],
+        labels: this.labels(),
         selectedIndex: this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2,
         select: (index: number): void => {
           this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
@@ -84,6 +88,8 @@ struct SourceCatalogSections {
   build() {
     SourceCatalogSearchTitleSlot({
       chrome: this.chrome,
+      manager: true,
+      labels: this.labels(),
       slotHeight: SOURCE_MANAGER_SECTIONS_HEIGHT,
       segments: (): void => { this.segmentControl() },
       search: (shouldFocus: () => boolean): void => { this.searchField(shouldFocus) },

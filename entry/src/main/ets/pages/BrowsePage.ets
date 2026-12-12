@@ -766,7 +766,7 @@ export struct BrowsePage {
       inertialSpring: true,
       onDidScroll: this.onRootScroll,
       onListAreaChange: (area: Area): void => { this.languageMotion.setViewport(area) },
-      pinnedOverlayHeight: SEARCH_TITLE_BOTTOM_HEIGHT,
+      pinnedOverlayHeight: this.chrome.inlineSections ? 0 : SEARCH_TITLE_BOTTOM_HEIGHT,
       listSpace: 0,
       rowCache: BROWSE_SOURCE_ROW_CACHE,
       contentBoundarySpacing: ThemeConstants.SPACE_SM,

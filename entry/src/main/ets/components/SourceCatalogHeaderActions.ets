@@ -79,8 +79,3 @@ export struct SourceCatalogHeaderActions {
     }
   }
 }
-
-@Builder
-export function SourceCatalogHeaderActionsBuilder(params: SourceCatalogHeaderActionsParams) {
-  SourceCatalogHeaderActions({ params: params })
-}

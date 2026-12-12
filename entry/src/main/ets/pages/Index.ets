@@ -28,8 +28,8 @@ import { setCachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { SourceSubscriptionsPage } from './SourceSubscriptionsPage'
 import { TextStyleMode } from '@kit.UIDesignKit'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
+import { SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
 import { BrowseCatalogTitleBottomBuilder, BrowseCatalogTitleBottomParams } from '../components/BrowseCatalogTitleBottom'
-import { SourceCatalogHeaderActionsBuilder, SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { requireSourceUseNotice, showSourceUseNotice } from '../components/ui/SourceUseNotice'
@@ -610,18 +610,9 @@ struct Index {
   private browseCatalogTitleBottom?: ComponentContent<BrowseCatalogTitleBottomParams>
   private browseSectionRequest: number = 0
   private browseSectionWrite?: Promise<void>
-  private catalogHeaderActions?: ComponentContent<SourceCatalogHeaderActionsParams>
-
-  private catalogHeaderActionsContent(): ComponentContent<SourceCatalogHeaderActionsParams> {
-    const existing = this.catalogHeaderActions
-    if (existing !== undefined && !existing.isDisposed()) return existing
-    const params = new SourceCatalogHeaderActionsParams((): void => {
-      this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER)
-    })
-    const content = new ComponentContent<SourceCatalogHeaderActionsParams>(this.getUIContext(),
-      wrapBuilder<[SourceCatalogHeaderActionsParams]>(SourceCatalogHeaderActionsBuilder), params)
-    this.catalogHeaderActions = content
-    return content
+  @Builder
+  private catalogSpacer() {
+    Blank().width('100%').hitTestBehavior(HitTestMode.None)
   }
 
   private browseCatalogTitleBottomContent(): ComponentContent<BrowseCatalogTitleBottomParams> {
@@ -629,6 +620,7 @@ struct Index {
     if (existing !== undefined && !existing.isDisposed()) return existing
     const content = new ComponentContent<BrowseCatalogTitleBottomParams>(this.getUIContext(),
       wrapBuilder<[BrowseCatalogTitleBottomParams]>(BrowseCatalogTitleBottomBuilder), {
+        actions: new SourceCatalogHeaderActionsParams((): void => { this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER) }),
         chrome: this.browseCatalogChrome,
         state: this.sourceBrowseState,
         select: (section: BrowseRootSection): void => { void this.selectBrowseRootSection(section) },
@@ -686,8 +678,8 @@ struct Index {
     const content = options['content'] as Record<string, Object>
     // HDS retains a previously supplied custom back icon unless it is reset.
     content['backIcon'] = {} as Record<string, Object>
-    content['bottomBuilder'] = { 'builderComponent': this.sourceManagerSectionContent(chrome, (param?.recoverySourceId?.length ?? 0) > 0),
-      'height': SOURCE_MANAGER_SECTIONS_HEIGHT,
+    content['stackBuilderComponent'] = this.sourceManagerSectionContent(chrome, recovery)
+    content['bottomBuilder'] = { 'builder': this.catalogSpacer.bind(this), 'height': chrome.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT,
       'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
     if (chrome.section === 'plugins') {
       content['menu'] = (this.imagePluginsTitleBarOptions(stack)['content'] as Record<string, Object>)['menu']
@@ -4645,8 +4637,6 @@ struct Index {
     // HdsTabs owns the MiniBar through reader and detail navigation.
     this.resumeMiniBarContent?.dispose()
     this.resumeMiniBarContent = undefined
-    if (this.catalogHeaderActions !== undefined && !this.catalogHeaderActions.isDisposed()) this.catalogHeaderActions.dispose()
-    this.catalogHeaderActions = undefined
     if (this.browseCatalogTitleBottom !== undefined && !this.browseCatalogTitleBottom.isDisposed()) {
       this.browseCatalogTitleBottom.dispose()
     }
@@ -6959,16 +6949,15 @@ struct Index {
       menu['value'] = [statisticsItem]
       menu['maxCount'] = 1
     } else if (this.selectedTab === TabIndex.BROWSE) {
-      // The switcher and search fade through the same fixed HDS slot.
-      content['bottomBuilder'] = { 'builderComponent': this.browseCatalogTitleBottomContent(),
-        'height': SEARCH_TITLE_BOTTOM_HEIGHT,
+      // The switcher and search fade through the same responsive HDS slot.
+      content['stackBuilderComponent'] = this.browseCatalogTitleBottomContent()
+      content['bottomBuilder'] = { 'builder': this.catalogSpacer.bind(this), 'height': this.browseCatalogChrome.inlineSections ? 0 : SEARCH_TITLE_BOTTOM_HEIGHT,
         'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
       if (this.hasInstalledCatalogSources()) {
         // The title bar reserves the third visible slot for its native overflow.
         menu['value'] = this.browseTitleActions()
         menu['maxCount'] = 3
       } else {
-        content['stackBuilderComponent'] = this.catalogHeaderActionsContent()
         menu['value'] = []
         menu['maxCount'] = 0
       }
