@@ -1239,6 +1239,15 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  assert(!fs.readFileSync(path.join(priv, 'snapshot.json'), 'utf8').includes('encrypted-fixture-token'))
  assert.deepEqual(fs.readdirSync(path.join(priv, 'backups')), [])
  fs.unlinkSync(path.join(priv, 'result.json'))
+ const packages = deps['../sourceRuntime/SourceRuntimeAppRegistry']
+ const exportPackages = packages.exportInstalledSourcePackages
+ packages.exportInstalledSourcePackages = () => { throw new Error('package unavailable') }
+ await assert.rejects(exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false), /package unavailable/)
+ const failedExport = JSON.parse(fs.readFileSync(path.join(priv, 'result.json'), 'utf8'))
+ assert.equal(failedExport.failureCode, 'backup_auto_export_failed')
+ assert.equal(failedExport.lastRunAt, 0)
+ assert.deepEqual(fs.readdirSync(path.join(pub, 'backups')), names)
+ packages.exportInstalledSourcePackages = exportPackages
  secureStoreUnavailable = true
  await assert.rejects(exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false), /backup_auto_passphrase_unavailable/)
  assert.deepEqual(fs.readdirSync(path.join(pub, 'backups')), names)

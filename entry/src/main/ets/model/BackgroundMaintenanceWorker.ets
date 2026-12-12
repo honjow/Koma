@@ -90,33 +90,34 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     if (Date.now() - Math.max(config.backup.lastRunAt, previous.lastRunAt) < config.backup.intervalHours * 3600000) return
     const snapshot = `${context.filesDir}/${BACKUP_SNAPSHOT}`
     if (!await fs.access(snapshot)) return
-    const document = JSON.parse(await fs.readText(snapshot)) as KomaBackupDocument
-    // Settings/credentials are captured by their UI owner. Refresh domains that may keep changing
-    // after background entry (in-flight updates/downloads) from their atomic persisted documents.
-    const librarySnapshot = exportLibraryBackup(context.filesDir)
-    if (librarySnapshot !== undefined) document.libraryStore = librarySnapshot
-    const readingSnapshot = exportReaderBackup(context.filesDir)
-    if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
-    if (document.downloadQueue !== undefined) {
-      const relativeQueue = offlineDownloadQueuePath(contentBase, context.filesDir).substring(context.filesDir.length + 1)
-      if (usesOfflineQueueDatabase(context.filesDir, relativeQueue)) {
-        const queue = readOfflineQueueDatabaseSnapshot(context.filesDir, relativeQueue)
-        if (queue !== undefined) document.downloadQueue = normalizeBackupDownloadQueuePayload(queue)
-      } else {
-        const queuePath = readableOfflineDownloadQueuePath(contentBase, context.filesDir)
-        if (await fs.access(queuePath)) document.downloadQueue = normalizeBackupDownloadQueuePayload(await fs.readText(queuePath))
-      }
-      if (document.downloadQueue === '') document.downloadQueue = undefined
-    }
-    document.sourcePackages = exportInstalledSourcePackages()
-    document.customCovers = await exportComicCovers(context, document.libraryStore as string)
-    document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
-    document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
-    const exportedAt = Date.now()
-    document.exportedAt = exportedAt
-    if (stopped()) return
-    // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
+    // Snapshot refresh failures must be reported without advancing the last successful backup.
     try {
+      const document = JSON.parse(await fs.readText(snapshot)) as KomaBackupDocument
+      // Settings/credentials are captured by their UI owner. Refresh domains that may keep changing
+      // after background entry (in-flight updates/downloads) from their atomic persisted documents.
+      const librarySnapshot = exportLibraryBackup(context.filesDir)
+      if (librarySnapshot !== undefined) document.libraryStore = librarySnapshot
+      const readingSnapshot = exportReaderBackup(context.filesDir)
+      if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
+      if (document.downloadQueue !== undefined) {
+        const relativeQueue = offlineDownloadQueuePath(contentBase, context.filesDir).substring(context.filesDir.length + 1)
+        if (usesOfflineQueueDatabase(context.filesDir, relativeQueue)) {
+          const queue = readOfflineQueueDatabaseSnapshot(context.filesDir, relativeQueue)
+          if (queue !== undefined) document.downloadQueue = normalizeBackupDownloadQueuePayload(queue)
+        } else {
+          const queuePath = readableOfflineDownloadQueuePath(contentBase, context.filesDir)
+          if (await fs.access(queuePath)) document.downloadQueue = normalizeBackupDownloadQueuePayload(await fs.readText(queuePath))
+        }
+        if (document.downloadQueue === '') document.downloadQueue = undefined
+      }
+      document.sourcePackages = exportInstalledSourcePackages()
+      document.customCovers = await exportComicCovers(context, document.libraryStore as string)
+      document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
+      document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
+      const exportedAt = Date.now()
+      document.exportedAt = exportedAt
+      if (stopped()) return
+      // This snapshot is refreshed at background entry after progress commits. It is not an invented fresh export.
       const legacyCloud = config.backup.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
       const externalDirectory = legacyCloud ? '' : config.backup.directoryUri
       if (!externalDirectory) {

@@ -626,6 +626,7 @@ function persistInstalledSources(context: common.UIAbilityContext, excludedSourc
   }
 }
 
+/** @throws 书源包快照失败时中止本次后台备份，保留上次成功时间 */
 export function exportInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[] =
   appSourceRuntimeRegistry.list()): SourcePackageBackupEntry[] {
   return exportSourcePackageSnapshot(entries)
@@ -868,8 +869,14 @@ async function commitStagedSourcePackages(
 // `metadata_missing` is the expected fresh-install state. Other reload failures
 // are returned so an interactive caller can report that it kept stale data.
 export function reloadInstalledSourcePackages(context: common.Context): boolean {
-  ensureDirSync(appSourceRoot(context))
-  ensureDirSync(appSourcePackagesRoot(context))
+  try {
+    ensureDirSync(appSourceRoot(context))
+    ensureDirSync(appSourcePackagesRoot(context))
+  } catch (error) {
+    // A missing directory permission cannot be treated as an empty installation.
+    DiagnosticLogger.warn('source_registry', 'directory_failed', 'step=prepare_registry_directories')
+    throw error as Error
+  }
   const reloaded = SourceRuntimeRegistry.reloadFromAppLocalMetadata(appSourceMetadataPath(context))
   if (!reloaded.ok) {
     return reloaded.reasonCode === 'metadata_missing'
