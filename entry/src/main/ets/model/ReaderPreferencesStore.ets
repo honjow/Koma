@@ -465,6 +465,7 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
   })
 }
 
+/** @throws 窗口主题应用失败时拒绝当前加载，不发布与窗口不一致的阅读模式。 */
 function publishReaderModeState(preferences: ReaderPreferences): void {
   applyPublishedTheme(preferences.themeMode)
   ReaderModeStateBridge.publish(new ReaderModeSnapshot(
@@ -865,6 +866,7 @@ export function unbindReaderThemeWindow(): void {
   appliedThemeMode = undefined
 }
 
+/** @throws 系统拒绝切换主题时向加载或写入事务传播，保留上次成功应用的模式。 */
 function applyPublishedTheme(mode: ReaderThemeMode): void {
   if (themeContext === undefined || appliedThemeMode === mode) return
   const colorMode = mode === 'dark' ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
@@ -1024,6 +1026,7 @@ export class ReaderPreferencesStore {
     })
   }
 
+  /** @throws 全局记录读取或解析失败时拒绝当前操作，不能用默认值覆盖已保存的偏好。 */
   private async readGlobalValues(): Promise<Record<string, Object>> {
     const values: Record<string, Object> = {}
     const records = await readerGlobalRecords.prepare(this.context)
@@ -1033,6 +1036,7 @@ export class ReaderPreferencesStore {
     return values
   }
 
+  /** @throws 读取失败时向有序读写队列传播，后续操作仍可重新读取。 */
   private async readPreferences(): Promise<ReaderPreferences> {
     const values = await this.readGlobalValues()
     const field = (key: string, fallback: Object): Object => values[key] ?? fallback
@@ -1232,6 +1236,7 @@ export class ReaderPreferencesStore {
     return this.ordered(() => this.persistPreferences(requested))
   }
 
+  /** @throws 旧主题读取、系统切换或数据库提交失败时拒绝本次编辑，不发送同步信号。 */
   private async persistPreferences(preferences: ReaderPreferences, publish: boolean = true,
     seriesModeOverrides: string | undefined = undefined, bannerOverrides?: string): Promise<ReaderPreferences> {
     const normalized = normalizeReaderPreferences(preferences)
@@ -1460,6 +1465,7 @@ export class ReaderPreferencesStore {
     return normalizeReaderSeriesModeOverrides(await readerModeRecords.readBackupValue(this.context) ?? '')
   }
 
+  /** @throws 读取失败时中止加载或迁移，不能将故障解释为作品未设置覆盖。 */
   private async readBannerOverride(key: string): Promise<BannerFilterMode | undefined> {
     const raw = (await readerBannerRecords.prepare(this.context)).get(key)
     return raw === undefined ? undefined : normalizeBannerOverrides('{' + JSON.stringify(key) + ':' + raw + '}')[key]

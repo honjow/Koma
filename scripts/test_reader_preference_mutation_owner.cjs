@@ -36,6 +36,9 @@ const migrations = evaluate(model+'MigratedPreferenceRecords.ets',{'@kit.ArkData
  './PreferenceColumnRows':preferenceRows,'./ReaderPreferenceColumns':readerColumns,
  '../sourceRuntime/SourceSubscriptionStorage':{SOURCE_INDEX_PREFERENCES:'koma_source_package_manager_v1'}});
 const mod = evaluate('entry/src/main/ets/model/ReaderPreferencesStore.ets',{
+ './ReaderManualCrop':evaluate(model+'ReaderManualCrop.ets',{
+  '@reader-kit/core':require('../third_party/reader-kit/tests/load-core.cjs')('ReaderImageCrop')
+ }),
  '../deviceSync/DeviceSyncSignals':evaluate('entry/src/main/ets/deviceSync/DeviceSyncSignals.ets',{}),
  './ImageBannerRules':evaluate('entry/src/main/ets/model/ImageBannerRules.ets',{
   './ImageProcessingPlugins':evaluate('entry/src/main/ets/model/ImageProcessingPlugins.ets',{})
@@ -147,13 +150,17 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  await oldStore.save({...full,superResolutionEnabled:true});
  await oldStore.saveChangesForComic('ink',full,{...full,superResolutionMaxHeight:1000});
  const oldDb=await database.openUserDataDatabase(oldContext);
+ // v13 introduced the scale column. Later schema upgrades (including v18 in
+ // dca6c9bda) must reach the same version as a fresh database, not stop at v13.
+ const freshVersion=oldDb.version;
+ assert.ok(freshVersion>=13);
  for(const table of ['reader_preferences','book_reader_preferences']) {
   await oldDb.execute('ALTER TABLE '+table+' DROP COLUMN super_resolution_input_percent');
  }
  oldDb.version=12;
  // Reopen via the version check, independently from the already-open connection cache.
  await openDatabaseModule().openUserDataDatabase(oldContext);
- assert.equal(oldDb.version,13);
+ assert.equal(oldDb.version,freshVersion);
  // An absent scale follows Auto. An explicit original-size choice survives a reload.
  const inherited=await oldStore.loadForComic('ink');
  assert.deepEqual([inherited.superResolutionInputPercent,inherited.superResolutionMaxHeight],[-1,1000]);
