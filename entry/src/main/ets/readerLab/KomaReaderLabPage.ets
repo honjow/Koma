@@ -174,7 +174,6 @@ export struct KomaReaderLabPage {
   private retirePreview(): void {
     if (this.previewFailureCheck >= 0) clearTimeout(this.previewFailureCheck)
     this.previewFailureCheck = -1
-    if (this.previewVisible) this.readButtonTransition?.previewReady()
     this.previewVisible = false
   }
 
@@ -2398,9 +2397,6 @@ export struct KomaReaderLabPage {
               Image(this.entryPreviewUri)
                 .width('100%').height('100%').objectFit(ImageFit.Contain)
                 .backgroundColor(this.readerCanvasBackground())
-                .onComplete((event) => {
-                  if (event?.loadingStatus === 1 && this.previewVisible) this.readButtonTransition?.previewReady()
-                })
                 .hitTestBehavior(HitTestMode.None)
                 .onError((): void => this.retirePreview())
             }

@@ -1536,6 +1536,8 @@ export enum ReaderPageRenderKind {
 }
 
 export interface ReaderPageRenderSource extends ReaderRemoteIdentity {
+  /** Prior route's locator, used only as a cache key until the page plan refreshes. */
+  cacheOnly?: boolean
   comicId?: string
   requiredImageDecode?: SourceRequiredImageDecode
   /** True only when this local file already contains canonical pixels, never for a remote raw cache. */
@@ -1897,6 +1899,7 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
   forceReload: boolean = false, presentation?: ReaderBannerPresentation,
   onSize?: (width: number, height: number) => void, onProgress?: RemoteImageDownloadProgress,
   onFetch?: () => void, checkDemand?: () => void): Promise<string> {
+  if (source.cacheOnly) throw new Error('reader_source_page_processing_stale')
   if (source.kind === ReaderPageRenderKind.SOURCE_TEXT_REQUEST) {
     return fetchAndCacheSourceRuntimeTextPage(source, forceReload)
   }
@@ -1961,7 +1964,7 @@ async function readOfflineDownloadCache(path?: string): Promise<ArrayBuffer | un
   }
 }
 
-function offlineDownloadCachedProcessing(cached?: ReaderCachedPageFiles): SourceImageProcessingCache | undefined {
+function cachedImageProcessing(cached?: ReaderCachedPageFiles): SourceImageProcessingCache | undefined {
   if (cached?.metadataText === undefined) return undefined
   try {
     const value = JSON.parse(cached.metadataText) as SourceImageProcessingCache
@@ -1973,11 +1976,49 @@ function offlineDownloadCachedProcessing(cached?: ReaderCachedPageFiles): Source
   }
 }
 
-function retainOfflineDownloadProcessing(source: ReaderPageRenderSource, hint: ImageProcessingHint | undefined,
+function retainCachedProcessing(source: ReaderPageRenderSource, hint: ImageProcessingHint | undefined,
   fingerprint: string): void {
   source.imageProcessing = hint
   source.imageProcessingResolved = true
   source.imageProcessingFingerprint = fingerprint
+}
+
+/** Read a prior session's cache identity without resolving any old request.
+ * Only a fresh page plan may supply network addresses or missing decode hints. */
+export async function cachedReaderPage(source: ReaderPageRenderSource, context: common.UIAbilityContext | undefined,
+  presentation: ReaderBannerPresentation, checkDemand: () => void,
+  onSize: (width: number, height: number) => void): Promise<string | undefined> {
+  const store = readerImageCacheStore
+  const id = source.sourceRuntimeId
+  const page = source.pageId
+  if (!store || !id || !page || source.kind !== ReaderPageRenderKind.REMOTE_URL_IMAGE) return undefined
+  const entry = appSourceRuntimeRegistry.lookup(id).entry
+  if (!entry?.enabled) return undefined
+  const fingerprint = sourceImageProcessingFingerprint(id)
+  const route = sourceImageMangaRoute(source.sourceMangaUrl)
+  let cached: ReaderCachedPageFiles
+  const processed = entry.requiredImageDecodes?.includes(SOURCE_IMAGE_PROCESSOR_KIND) === true
+  if (processed) {
+    const settings = sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(id))
+    const token = entry.authentication?.webToken === undefined ? '' : await loadSourceWebTokenRevision(entry)
+    const key = processedSourceImageCacheKey(entry, source.imageUri, page, route, settings, token)
+    cached = await store.getReaderPage(key, key + ':processing')
+    if (!sourceTextRequestCurrent(entry, settings) || (token && sourceWebTokenRevision(entry) !== token)) return undefined
+  } else {
+    const key = sourceRemoteImageCacheKey(id, source.imageUri, page, route)
+    cached = await cachedSourceImage(store, key, sourceBodyImageCacheKey(key, entry, fingerprint),
+      key + ':processing:' + fingerprint)
+  }
+  checkDemand()
+  if (!cached.imagePath || fingerprint !== sourceImageProcessingFingerprint(id)) return undefined
+  const metadata = cachedImageProcessing(cached)
+  if (metadata === undefined && (processed || source.requiredImageDecode !== undefined ||
+    entry.requiredImageDecodes?.length || canDiscoverSourceImageProcessing(presentation.snapshot, id))) return undefined
+  if (processed) source.requiredImageDecodeResolved = true
+  else if (metadata) retainRequiredDecode(source, metadata.requiredImageDecode ?? undefined)
+  retainCachedProcessing(source, metadata?.hint ?? undefined, fingerprint)
+  void probeReaderImageFileSize(cached.imagePath, onSize)
+  return prepareSourcePagePresentation(source, cached.imagePath, context, presentation, false, checkDemand)
 }
 
 /** @throws 令牌、原图请求或必需还原失败时向下载流程传播。 */
@@ -1991,11 +2032,11 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
   const key = processedSourceImageCacheKey(entry, source.imageUri, pageId,
     sourceImageMangaRoute(source.sourceMangaUrl), settings, tokenRevision)
   const cached = await readerImageCacheStore?.getReaderPage(key, key + ':processing')
-  const processing = offlineDownloadCachedProcessing(cached)
+  const processing = cachedImageProcessing(cached)
   const bytes = await readOfflineDownloadCache(cached?.imagePath)
   if (!current()) throw new Error('source_required_decode_request_stale')
   if (bytes !== undefined && processing !== undefined) {
-    retainOfflineDownloadProcessing(source, processing.hint ?? undefined, sourceImageProcessingFingerprint(entry.sourceId))
+    retainCachedProcessing(source, processing.hint ?? undefined, sourceImageProcessingFingerprint(entry.sourceId))
     if (processing.requiredImageDecode !== null) source.requiredImageDecodeResolved = true
     return bytes
   }
@@ -2010,7 +2051,7 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
     restored = await restoreSourceProcessorResponse(wire, request, entry)
   }
   if (!current()) throw new Error('source_required_decode_request_stale')
-  retainOfflineDownloadProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(entry.sourceId))
+  retainCachedProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(entry.sourceId))
   if (request.requiredImageDecode !== undefined) source.requiredImageDecodeResolved = true
   return restored
 }
@@ -2029,16 +2070,16 @@ async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, source
   const body = source.requiredImageDecode === undefined ? await readOfflineDownloadCache(cached?.imagePath) : undefined
   if (body !== undefined && fingerprint === sourceImageProcessingFingerprint(sourceId)) {
     // Source body responses cannot declare required decoding or optional processing hints.
-    retainOfflineDownloadProcessing(source, undefined, fingerprint)
+    retainCachedProcessing(source, undefined, fingerprint)
     return body
   }
   const original = await readerImageCacheStore?.getReaderPage(key, key + ':processing:' + fingerprint)
-  const processing = offlineDownloadCachedProcessing(original)
+  const processing = cachedImageProcessing(original)
   if (processing !== undefined) {
     const bytes = await readOfflineDownloadCache(original?.imagePath)
     if (bytes !== undefined && fingerprint === sourceImageProcessingFingerprint(sourceId)) {
       retainRequiredDecode(source, processing.requiredImageDecode ?? undefined)
-      retainOfflineDownloadProcessing(source, processing.hint ?? undefined, fingerprint)
+      retainCachedProcessing(source, processing.hint ?? undefined, fingerprint)
       return bytes
     }
   }
@@ -2050,7 +2091,7 @@ async function fetchOfflineDownloadSource(source: ReaderPageRenderSource, source
   cancellation?.check()
   if (request === undefined) return undefined
   retainRequiredDecode(source, request.requiredImageDecode)
-  retainOfflineDownloadProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(sourceId))
+  retainCachedProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(sourceId))
   if (request.body !== undefined) return request.body
   const bytes = processing === undefined && fingerprint === sourceImageProcessingFingerprint(sourceId)
     ? await readOfflineDownloadCache(original?.imagePath) : undefined

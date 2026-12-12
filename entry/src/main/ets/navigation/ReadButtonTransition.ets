@@ -73,25 +73,6 @@ export class ReadButtonTransition {
     return Math.max(this.frameWidth / this.anchor.viewportWidth, this.frameHeight / this.anchor.viewportHeight)
   }
 
-  private waitingForPreview: boolean = false
-  private resumeHandoff?: () => void
-  private previewTimer: number = -1
-
-  expectPreview(): void {
-    // Keep the local image eligible for a first draw behind the plate.
-    this.waitingForPreview = true
-    this.opacity = 0.001
-  }
-
-  previewReady(): void {
-    this.waitingForPreview = false
-    if (this.previewTimer >= 0) clearTimeout(this.previewTimer)
-    this.previewTimer = -1
-    const resume = this.resumeHandoff
-    this.resumeHandoff = undefined
-    resume?.()
-  }
-
   // Start by scaling the actual button in its own aspect ratio. As it
   // unfolds, the longer axis catches up. On return reserve the latter half
   // for the stretched plate instead of fading a tiny button in at the end.
@@ -132,24 +113,11 @@ export class ReadButtonTransition {
         this.y = y
         this.radius = radii
         this.labelOpacity = 1 - fade
-        this.opacity = this.waitingForPreview ? 0.001 : fade
+        this.opacity = fade
       } })
     }
-    // Stretch immediately, but do not fade the label into an undecoded
-    // file. A failed or stalled read hands off to normal reader loading.
-    if (opening && this.waitingForPreview) {
-      const lead = frames.splice(0, 6)
-      ui.keyframeAnimateTo({ onFinish: (): void => {
-        const resume = (): void => {
-          if (this.active) ui.keyframeAnimateTo({ onFinish: finish }, frames)
-        }
-        if (!this.waitingForPreview) { resume(); return }
-        this.resumeHandoff = resume
-        this.previewTimer = setTimeout((): void => this.previewReady(), 200)
-      } }, lead)
-    } else {
-      ui.keyframeAnimateTo({ onFinish: finish }, frames)
-    }
+    // Page availability never pauses the navigation clock.
+    ui.keyframeAnimateTo({ onFinish: finish }, frames)
   }
 
   private static measure(ui: UIContext, chrome: MangaDetailRouteChromeState): ReadAnchor | undefined {
@@ -209,8 +177,6 @@ export class ReadButtonTransition {
       },
       onTransitionEnd: (success: boolean): void => {
         ended = true
-        this.resumeHandoff = undefined
-        this.previewReady()
         this.chrome.readerBackdropScale = 1
         this.chrome.readerBackdropBrightness = 1
         this.chrome.readButtonInTransition = false

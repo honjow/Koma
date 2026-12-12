@@ -393,7 +393,8 @@ class PrivateShelfChrome {
   }
 }
 
-interface ReaderEntryPreview {
+interface ReaderResumeSnapshot {
+  cachedChapter?: ReaderSessionConfig
   source: string
   work: string
   chapter: string
@@ -425,9 +426,9 @@ struct Index {
 
   // Keep only the last displayed local file reference. Never reuse a signed
   // request, a prepared session or a previous open's progress as authority.
-  private lastReaderPage?: ReaderEntryPreview
+  private lastReaderPage?: ReaderResumeSnapshot
   private entrySourceKey: string = ''
-  private entryPreview?: ReaderEntryPreview
+  private entryPreview?: ReaderResumeSnapshot
 
   private previewSourceKey(config: ReaderSessionConfig): string {
     const id = config.sourceRuntimeId
@@ -443,10 +444,10 @@ struct Index {
       SourcePrivateSessionHost.authenticationRevision(id, entry.sessionStorageIdentity ?? identity), webSessions])
   }
 
-  private takeReaderPreview(config: ReaderSessionConfig): ReaderEntryPreview | undefined {
+  private takeReaderResume(config: ReaderSessionConfig): ReaderResumeSnapshot | undefined {
     const page = this.lastReaderPage
     this.lastReaderPage = undefined
-    if (!page || page.source !== this.entrySourceKey || page.work !== config.comicId ||
+    if (!page || !this.entrySourceKey || page.source !== this.entrySourceKey || page.work !== config.comicId ||
       page.chapter !== config.chapterId || Date.now() - page.savedAt > 60000) return undefined
     const saved = this.readerSessionStore.getChapterProgress(config.comicId, config.chapterId)
     const index = this.readerOpenIntent === 'start' ? 0 :
@@ -457,18 +458,28 @@ struct Index {
     return page
   }
 
-  private rememberReaderPreview(work: string, chapter: string, index: number, uri: string): void {
+  private rememberReaderResume(work: string, chapter: string, index: number, uri: string): void {
     const config = this.readerSessionConfig
     const id = config.pageIds?.[index]
     if (!id || config.comicId !== work || config.chapterId !== chapter || index !== this.readerPageIndex ||
       !this.entrySourceKey || this.entrySourceKey !== this.previewSourceKey(config)) return
     const progress = this.readerSessionStore.getChapterProgress(work, chapter)
     if (progress?.pageIndex !== index) return
-    this.lastReaderPage = { updatedAt: progress.updatedAt, source: this.entrySourceKey, work, chapter, index, id, uri, savedAt: Date.now() }
+    // This snapshot supplies page order and cache keys only. Never send a
+    // previous route's signed addresses to a provider on a cache miss.
+    const cachedChapter = !config.offlinePages && config.pageIds?.length === config.totalPages &&
+      config.pageIds.every((key: string): boolean => key.length > 0) &&
+      new Set(config.pageIds).size === config.totalPages && config.pageUris.length === config.totalPages &&
+      !config.pageTextRequests?.some((item): boolean => !!item) &&
+      !config.pageTextPages?.some((item): boolean => !!item)
+      ? cloneReaderSessionConfig(config) : undefined
+    if (cachedChapter === undefined && !uri) return
+    this.lastReaderPage = { cachedChapter, updatedAt: progress.updatedAt, source: this.entrySourceKey,
+      work, chapter, index, id, uri, savedAt: Date.now() }
   }
 
   private captureSharedReaderEntry(newRoute: boolean, animated: boolean = true,
-    detailEntry?: MangaDetailRouteChromeState | 'catalog'): void {
+    detailEntry?: MangaDetailRouteChromeState | 'catalog'): boolean {
     this.continuationObservedPage = undefined
     if (this.readerWebChallenge !== null) this.finishReaderWebChallenge(this.readerWebChallenge, false)
     if (newRoute) {
@@ -481,14 +492,22 @@ struct Index {
     }
     const config = this.readerSessionConfig
     this.entrySourceKey = newRoute && animated && detailEntry !== undefined ? this.previewSourceKey(config) : ''
-    this.entryPreview = this.takeReaderPreview(config)
-    if (newRoute && this.entryPreview !== undefined) this.readButtonTransition?.expectPreview()
+    this.entryPreview = this.takeReaderResume(config)
+    const resume = this.entryPreview
+    if (resume?.cachedChapter !== undefined) {
+      this.readerSessionConfig = resume.cachedChapter
+      this.readerPageIndex = resume.index
+      this.readerSessionLoading = false
+      this.readerOpenIntent = 'resume'
+    }
     const request = new ReaderLabRequest(config.comicId, config.chapterId, this.readerPageIndex)
     request.readingChrome = true
     request.progressReadWrite = true
     request.preferencesReadWrite = true
     this.sharedReaderCatalogHost = this.createReaderLabCatalogHost(true)
+    this.sharedReaderCatalogHost.cachedEntry = resume?.cachedChapter
     this.sharedReaderRequest = request
+    return resume?.cachedChapter !== undefined
   }
 
 
@@ -2420,7 +2439,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
     // Starting a chapter from a detail page that was opened by Reader updates
     // the already-mounted Reader beneath it.  It is not a second Reader route.
     if (readerDetailVisible) {
@@ -2443,6 +2462,7 @@ struct Index {
           ' navMounted=' + this.rootNavigationMounted + ' navVisible=' + this.rootNavigation.visible)
       }
     }
+    if (resumed) return
     if (comic !== undefined) {
       this.readerPreparation = this.prepareReaderSession(comicId, targetChapterId, openEpoch, offline,
         validatedDownload === undefined && targetChapterId !== undefined)
@@ -2526,7 +2546,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
     // This matches normal Reader chapter switching: a detail page opened from
     // Reader is popped before the already-mounted Reader receives its next
     // transient session.
@@ -2544,6 +2564,10 @@ struct Index {
           'kind=source stack=' + this.appPathStack.getAllPathName().join(',') +
           ' navMounted=' + this.rootNavigationMounted + ' navVisible=' + this.rootNavigation.visible)
       }
+    }
+    if (resumed) {
+      this.saveSourceReaderHistory(nextRequest)
+      return
     }
     this.readerPreparation = this.prepareSourceReaderSession(nextRequest, openEpoch, downloaded)
   }
@@ -2858,6 +2882,12 @@ struct Index {
     if (!this.readerOpen || this.readerClosing || !this.isReaderRouteVisible()) {
       return
     }
+    // Page order can be reused even when cropping, split pages or continuous
+    // layout rule out a visual preview. Only an observed position is eligible.
+    const observed = this.continuationObservedPage
+    if (!this.lastReaderPage && observed) {
+      this.rememberReaderResume(observed.comicId, observed.chapterId, observed.pageIndex, '')
+    }
     // The reader calls this callback after it persists its current page. Keep
     // the explicit flush here as the boundary before publishing the snapshot
     // to the shelf, including future Reader close implementations.
@@ -2883,6 +2913,7 @@ struct Index {
       return
     }
     this.readButtonTransition = undefined
+    this.entryPreview = undefined
     this.readerOpen = false
     this.readerWorkDisplay = null
     this.readerClosing = false
@@ -4902,7 +4933,7 @@ struct Index {
             this.readerPageIndex === page.index && config.pageIds?.[page.index] === page.id
         },
         rememberPreview: (work: string, chapter: string, index: number, uri: string): void =>
-          this.rememberReaderPreview(work, chapter, index, uri),
+          this.rememberReaderResume(work, chapter, index, uri),
         prepareInitial: async (): Promise<void> => { await this.readerPreparation },
         readInitialColumn: (work: string, unit: string): 'odd_left' | 'even_left' =>
           this.readReaderLabInitialColumn(work, unit),

@@ -39,7 +39,7 @@ import { KomaReaderLabThumbnailProvider } from './KomaReaderLabThumbnailProvider
 import { KomaReaderCatalogHost } from './KomaReaderCatalogHost'
 import {
   ReaderPageRenderKind, ReaderPageRenderSource, configureReaderOfflineDownloads, configureReaderRemoteImageCache,
-  createReaderPageRenderSources, fetchAndCacheReaderRemoteSource, prepareReaderDisplayImage,
+  cachedReaderPage, createReaderPageRenderSources, fetchAndCacheReaderRemoteSource, prepareReaderDisplayImage,
 } from '../model/ReaderPageSourceAdapter'
 
 const MAX_AUTOMATIC_PAGE_RETRIES: number = 3
@@ -412,6 +412,18 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     this.configs.set(this.unitId(key), config)
     this.sources.set(this.unitId(key), sources)
     this.preparedUnits.set(this.unitId(key), unit)
+    const cached = this.catalogHost?.cachedEntry
+    if (cached?.comicId === key.work && cached.chapterId === key.unit && this.catalogHost !== null) {
+      this.catalogHost.cachedEntry = undefined
+      sources.forEach((source: ReaderPageRenderSource): void => {
+        if (source.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE) source.cacheOnly = true
+      })
+      // Refresh separately. A cache miss joins this request in its own page
+      // slot, without replacing the live unit, its selection or its position.
+      void this.refreshPageSources(key, this.preparationCancellation, false).catch((): void => {
+        if (!this.closed) DiagnosticLogger.warn('reader', 'entry_refresh_failed', 'retry_on_demand=true')
+      })
+    }
     if (interactive && config.sourceRuntimeId !== undefined && (config.continuationChapterIds === undefined ||
       config.sourceChapterChronologyPending === true)) {
       void this.prepareSequence(key.copy())
@@ -719,11 +731,11 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     if (this.closed) return Promise.reject(new Error('closed_koma_reader'))
     const unitId = this.unitId(key)
     const sources = this.sources.get(unitId)
-    const source = sources?.[index]
-    if (source === undefined) return Promise.reject(new Error('missing_koma_page_source'))
+    const initialSource = sources?.[index]
+    if (initialSource === undefined) return Promise.reject(new Error('missing_koma_page_source'))
     const id = JSON.stringify([unitId, index])
     if (forceReload) {
-      this.fetchedSourceImages.delete(source)
+      this.fetchedSourceImages.delete(initialSource)
       this.preloadedSizes.delete(id)
       this.preloadedSizeVersions.set(id, (this.preloadedSizeVersions.get(id) ?? 0) + 1)
     }
@@ -738,20 +750,43 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       try {
         const snapshot = await this.ruleSnapshot
         trace.info('rules_ready', '')
+        let source: ReaderPageRenderSource = initialSource
+        const onSize = (width: number, height: number): void => {
+          if (!this.closed && revision === this.presentationRevision &&
+            (this.preloadedSizeVersions.get(id) ?? 0) === sizeVersion &&
+            this.sources.get(unitId)?.[index] === source) {
+            this.onPageSize?.(key, sources?.length ?? 0, index, width, height)
+            if (this.automaticPaging()) this.publishPreparedSize(key, index, source, width, height)
+          }
+        }
+        if (source.cacheOnly) {
+          const cached = forceReload ? undefined : await cachedReaderPage(source, this.requestContext,
+            { snapshot, policy }, checkDemand, onSize)
+          checkDemand()
+          if (this.closed || revision !== this.presentationRevision || policy !== this.bannerPolicy()) {
+            throw new Error('reader_source_page_processing_stale')
+          }
+          if (cached !== undefined) {
+            trace.finish('cached')
+            return cached
+          }
+          if (this.sources.get(unitId)?.[index] === source) {
+            await this.refreshPageSources(key, this.preparationCancellation, false)
+          }
+          checkDemand()
+          const fresh = this.sources.get(unitId)?.[index]
+          if (!fresh || fresh.pageId !== source.pageId || fresh.cacheOnly) {
+            throw new Error('missing_koma_page_source')
+          }
+          source = fresh
+        }
         const sourceId = source.kind === ReaderPageRenderKind.REMOTE_URL_IMAGE ? source.sourceRuntimeId : undefined
         let confirmImageHealth: (() => void) | undefined
         const onFetch = sourceId === undefined || this.beginImageHealthObservation === undefined ? undefined : (): void => {
           confirmImageHealth = this.beginImageHealthObservation?.(sourceId)
         }
         const path = await fetchAndCacheReaderRemoteSource(source, this.requestContext, forceReload, { snapshot, policy },
-          (width: number, height: number): void => {
-            if (!this.closed && revision === this.presentationRevision &&
-              (this.preloadedSizeVersions.get(id) ?? 0) === sizeVersion &&
-              this.sources.get(unitId)?.[index] === source) {
-              this.onPageSize?.(key, sources?.length ?? 0, index, width, height)
-              if (this.automaticPaging()) this.publishPreparedSize(key, index, source, width, height)
-            }
-          }, report, onFetch, (): void => {
+          onSize, report, onFetch, (): void => {
             checkDemand()
             if (this.closed || revision !== this.presentationRevision || this.sources.get(unitId)?.[index] !== source) {
               throw new Error('reader_source_page_processing_stale')

@@ -10,6 +10,8 @@ export interface KomaReaderChapterCatalogUpdate {
 
 /** Koma-owned catalog seam; reader-kit never resolves providers, downloads or library state. */
 export class KomaReaderCatalogHost {
+  cachedEntry?: ReaderSessionConfig
+
   private initialResolver: (work: string, unit: string) => ReaderSessionConfig | null
   private prepareResolver: (target: ReaderUnitKey,
     cancellation: ReaderCancellation, forceRefresh: boolean, interactive: boolean) => Promise<ReaderSessionConfig | null>
