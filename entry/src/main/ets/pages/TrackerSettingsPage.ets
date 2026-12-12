@@ -1,4 +1,4 @@
-import { AdvancedDialogV2Button, ColorMetrics, CustomContentDialogV2 } from '@kit.ArkUI'
+import { AdvancedDialogV2Button, CustomContentDialogV2 } from '@kit.ArkUI'
 import { connectTrackerBrowserAuthorization, TrackerBrowserAuthorizationState } from '../state/TrackerBrowserAuthorizationState'
 import { SettingsPage } from './SettingsPage'
 import { TRACKER_BRAND_IMAGES } from '../components/TrackerBrandIcons'
@@ -44,6 +44,7 @@ import {
   TrackerAccountRefreshSummary,
 } from '../model/TrackerAccountRefreshService'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { optionalColor } from '../theme/OptionalColor'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 
@@ -619,7 +620,7 @@ export struct TrackerSettingsPage {
         }),
         new AdvancedDialogV2Button({
           content: s('tracker_action_connect'),
-          fontColor: ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY),
+          fontColor: optionalColor(ThemeConstants.BRAND_PRIMARY),
           buttonStyle: ButtonStyleMode.TEXTUAL,
           enabled: this.canPrepareConnect(provider),
           action: () => { this.prepareConnect(provider) },

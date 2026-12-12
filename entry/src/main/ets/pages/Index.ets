@@ -191,6 +191,7 @@ import {
 } from '../common/RouterHelper'
 import { KomaTabIcon } from '../components/KomaTabIcon'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { optionalColor } from '../theme/OptionalColor'
 import {
   LibraryPresentationByComicId,
   ContinueReadingCardViewModel,
@@ -2892,7 +2893,7 @@ struct Index {
         }),
         new AdvancedDialogV2Button({
           content: AppStrings.get('continuation_resume_here'),
-          fontColor: ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY),
+          fontColor: optionalColor(ThemeConstants.BRAND_PRIMARY),
           buttonStyle: ButtonStyleMode.TEXTUAL,
           enabled: !this.continuationAwayResuming,
           action: (): void => {
@@ -6550,8 +6551,8 @@ struct Index {
         .titleBar(this.titleBarOptions())
         .hideTitleBar(this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode)
         .systemBarStyle(
-          this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined,
-          this.isModernLibraryTab() ? { statusBarContentColor: ColorMetrics.resourceColor(ThemeConstants.TEXT_PRIMARY).color } : undefined
+          this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined,
+          this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined
         )
         .bindToScrollable(this.isModernLibraryTab()
           ? (this.libraryTitleBar.selectionMode ? [this.libraryModernHeader.shelfScroller ?? this.titleScroller] : [])

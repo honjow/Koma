@@ -1,7 +1,8 @@
-import { ColorMetrics, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI'
+import { LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { AppearanceState, connectAppearanceState, MAX_APPEARANCE_COLOR_FAVORITES } from '../state/AppearanceState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { optionalColor } from '../theme/OptionalColor'
 import { KOMA_SEGMENT_ITEM_MIN_HEIGHT, komaSegmentSelectedBackground } from './ui/KomaSegmentedControl'
 
 const COLOR_PICKER_FALLBACK_HEX: string = '#3377FF'
@@ -94,10 +95,10 @@ export struct AppColorPicker {
         items: this.modeItems,
         selectedIndex: this.mode,
         enableStateAnimation: true,
-        buttonBackgroundColor: ColorMetrics.resourceColor($r('sys.color.segment_button_v2_tab_button_background')),
+        buttonBackgroundColor: optionalColor($r('sys.color.segment_button_v2_tab_button_background')),
         itemSelectedBackgroundColor: komaSegmentSelectedBackground(),
-        itemFontColor: ColorMetrics.resourceColor($r('sys.color.font_secondary')),
-        itemSelectedFontColor: ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY),
+        itemFontColor: optionalColor($r('sys.color.font_secondary')),
+        itemSelectedFontColor: optionalColor(ThemeConstants.BRAND_PRIMARY),
         buttonPadding: LengthMetrics.vp(ThemeConstants.SPACE_XS),
         itemMinHeight: LengthMetrics.vp(KOMA_SEGMENT_ITEM_MIN_HEIGHT),
         onItemClicked: (index: number) => {

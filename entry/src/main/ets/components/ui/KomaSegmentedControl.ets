@@ -3,13 +3,14 @@ import { ColorMetrics, LengthMetrics, SegmentButtonV2ItemOptions, SegmentButtonV
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+import { optionalColor } from '../../theme/OptionalColor'
 
 // The native item default assumes a smaller inset. Budget the 4 vp inset
 // inside the existing 40 vp backplate and still allow larger text to grow.
 export const KOMA_SEGMENT_ITEM_MIN_HEIGHT: number = ThemeConstants.BUTTON_HEIGHT - 2 * ThemeConstants.SPACE_XS
 
-export function komaSegmentSelectedBackground(): ColorMetrics {
-  return ColorMetrics.resourceColor($r('app.color.koma_segment_selected'))
+export function komaSegmentSelectedBackground(): ColorMetrics | undefined {
+  return optionalColor($r('app.color.koma_segment_selected'))
 }
 
 @ComponentV2
@@ -57,7 +58,7 @@ export struct KomaSegmentedControl {
       itemSelectedFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemFontWeight: FontWeight.Medium,
       itemSelectedFontWeight: FontWeight.Medium,
-      itemSelectedFontColor: ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY),
+      itemSelectedFontColor: optionalColor(ThemeConstants.BRAND_PRIMARY),
       itemSelectedBackgroundColor: komaSegmentSelectedBackground(),
       buttonPadding: LengthMetrics.vp(ThemeConstants.SPACE_XS),
       itemMinHeight: LengthMetrics.vp(KOMA_SEGMENT_ITEM_MIN_HEIGHT),
