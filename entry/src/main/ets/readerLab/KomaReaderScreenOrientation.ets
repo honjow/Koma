@@ -1,3 +1,4 @@
+import { deviceInfo } from '@kit.BasicServicesKit'
 import { common } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
 import { ReaderScreenOrientation } from '../model/ReaderPreferencesStore'
@@ -17,23 +18,25 @@ export class KomaReaderScreenOrientation {
     this.requested = orientation
     const revision = ++this.revision
     this.completion = KomaReaderScreenOrientation.operations.then(async (): Promise<void> => {
-      if (revision !== this.revision) return
-      if (orientation === 'system') {
-        if (this.mainWindow !== null && this.previous !== null) {
-          await this.mainWindow.setPreferredOrientation(this.previous)
-          this.mainWindow = null
-          this.previous = null
+      if (deviceInfo.deviceType !== '2in1') {
+        if (revision !== this.revision) return
+        if (orientation === 'system') {
+          if (this.mainWindow !== null && this.previous !== null) {
+            await this.mainWindow.setPreferredOrientation(this.previous)
+            this.mainWindow = null
+            this.previous = null
+          }
+          return
         }
-        return
+        const win = this.mainWindow ?? await window.getLastWindow(context)
+        if (revision !== this.revision) return
+        if (this.previous === null) {
+          this.previous = win.getPreferredOrientation()
+          this.mainWindow = win
+        }
+        await win.setPreferredOrientation(orientation === 'landscape' ?
+          window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT)
       }
-      const win = this.mainWindow ?? await window.getLastWindow(context)
-      if (revision !== this.revision) return
-      if (this.previous === null) {
-        this.previous = win.getPreferredOrientation()
-        this.mainWindow = win
-      }
-      await win.setPreferredOrientation(orientation === 'landscape' ?
-        window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT)
     }).catch((): void => {
       DiagnosticLogger.warn('reader', 'screen_orientation_failed', 'Reader window orientation request failed')
       if (revision === this.revision) this.requested = null

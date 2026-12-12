@@ -259,16 +259,19 @@ export default class EntryAbility extends UIAbility {
       const win = windowStage.getMainWindowSync()
       void connectLibraryPrivacyState().attach(win, windowStage)
       win.setWindowLayoutFullScreen(true)
-      win.setWindowSystemBarProperties({
-        statusBarColor: TRANSPARENT_COLOR,
-        navigationBarColor: TRANSPARENT_COLOR,
-      })
-      // Match NextE: opt the main window into sensor-driven rotation. The
-      // system rotation-lock toggle still pins portrait when enabled.
-      win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_UNSPECIFIED)
-        .catch((error: Error) => {
-          DiagnosticLogger.error('app', 'set_orientation_failed', '[EntryAbility] step=set_orientation_failed code=orientation_request_failed msg=' + error.message)
+      // Desktop windows keep system-managed bars and orientation.
+      if (deviceInfo.deviceType !== '2in1') {
+        win.setWindowSystemBarProperties({
+          statusBarColor: TRANSPARENT_COLOR,
+          navigationBarColor: TRANSPARENT_COLOR,
         })
+        // Match NextE: opt the main window into sensor-driven rotation. The
+        // system rotation-lock toggle still pins portrait when enabled.
+        win.setPreferredOrientation(window.Orientation.AUTO_ROTATION_UNSPECIFIED)
+          .catch((error: Error) => {
+            DiagnosticLogger.error('app', 'set_orientation_failed', '[EntryAbility] step=set_orientation_failed code=orientation_request_failed msg=' + error.message)
+          })
+      }
     } catch (error) {
       void error
       DiagnosticLogger.error('app', 'configure_window_failed', '[EntryAbility] step=configure_window_failed code=window_configure_failed')
