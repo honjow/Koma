@@ -52,8 +52,8 @@ assert.ok(detailStart > 0 && detailEnd > detailStart)
 const detailFunction = ts.transpileModule(detailSource.slice(detailStart, detailEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2020 },
 }).outputText
-const detail = new Function('MangaStatus', 's', detailFunction + '\nreturn mangaDetailFromComic')(
-  { UNKNOWN: 'unknown' }, key => strings.get(key))
+const detail = new Function('MangaStatus', 's', 'comicDisplayAuthor', detailFunction + '\nreturn mangaDetailFromComic')(
+  { UNKNOWN: 'unknown' }, key => strings.get(key), comicModels.comicDisplayAuthor)
 const registry = { list: () => [{ sourceId: 'source-a', manifestName: ' Komiic ', enabled: false }] }
 assert.equal(detail(comics[0], registry).sourceName, 'Komiic', 'Disabled installed source retains its readable name')
 assert.equal(detail(comics[1], registry).sourceName, strings.get('library_source_package'))

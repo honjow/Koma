@@ -57,7 +57,12 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
   const isolation = compile(read('state/KomaDeviceVerificationIsolation'), {})
   const dependencies = {
     ...isolation,
-    appDeviceSync: { attachPublisher() {} },
+    DiagnosticLogger: { warn() {}, exception() {} },
+    ComponentContent: class {}, wrapBuilder: builder => builder, buildResumeMiniBarContent() {},
+    appReaderContinuation: { attachSourceHandlers() {} }, STARTUP_SHELF_KEY: 'startup',
+    connectDownloadCbzConversionQueue: () => ({ startUpgradeMigration: async () => {} }),
+    prepareSourceHealth: async () => {}, SourceBrowsePreferencesStore: class { async load() {} },
+    appDeviceSync: { view: { busy: false }, attachPublisher() {} },
     bindRemoteProgressLibrary() {},
     ComicSourceKind: { LOCAL_FOLDER: "local_folder", KOMGA_REMOTE: "komga_remote", KAVITA_REMOTE: "kavita_remote" },
     komaContentStorageBase: context => context.filesDir,
@@ -93,9 +98,12 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     libraryUpdateState = { busy: false };
     catalogFilters = { prepare: async () => {} };
     appForegroundState; libraryStore; sourceRegistry; libraryPersistenceService;
-    getUIContext() { return { getHostContext: () => ({}) } }
+    libraryPageUpdates = {};
+    getUIContext() { return { getHostContext: () => getContext(), getSharedLocalStorage: () => undefined } }
     ensureLibraryPersistenceService() { return this.libraryPersistenceService }
-    savedShelfCategory() { return "all" } afterStartupFrame(action) { action() }
+    savedShelfCategory() { return "all" } afterTwoFrames(action) { action() }
+    resumeMiniBarParams() {} tryStartPendingContinuationTask() {} scheduleAutomaticSourceHealth() {}
+    runLegacyZipImportMigration() {}
     retryPublicContentStorage() {} retryMihonAfterSourceChange() {}
     isReaderRouteVisible() { return false } publishDeferredReaderBackgroundPresentation() {}
     handleReaderLabLaunch() {} openExternalReaderSession() {} reloadReaderSessionStore() {}
@@ -115,7 +123,10 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     ${['onForeground', 'onBackground'].map((name) => method('entryability/EntryAbility', name)).join('\n')}
   }`, { ...isolation, AppForegroundStateBridge: bridge.AppForegroundStateBridge,
     connectLibraryPrivacyState: () => ({ onForeground() {}, onBackground() {} }),
+    mangaDetailReadPlacement: { setForeground() {} }, mangaDetailEntryPerformance: { cancel() {} },
+    DiagnosticLogger: { info() {}, exception() {} }, appMembership: { onForeground() {} },
     appDeviceSync: { onForeground() {} }, synchronizeBackgroundMaintenance: async () => {},
+    scheduleBackgroundArchiveMigration: async () => {},
     updateReaderLabForeground: () => {}, setTimeout: () => 0 }).Entry
   const entry = new Entry()
   return { index, entry, calls, events, foreground,
@@ -289,10 +300,10 @@ async function main() {
   const records = [{ comicId: 'book', chapterId: 'new-chapter' }]
   const Updates = compile(`export class Updates {
     records = []; loading = true; error = false; failures = { results: [] }; loadRevision = 0;
+    getUIContext() { return { getHostContext: () => ({}) } }
     ${['aboutToAppear', 'aboutToDisappear', 'reload']
       .map((name) => method('pages/LibraryUpdatesPage', name)).join('\n')}
   }`, {
-    getContext: () => ({}),
     LibraryUpdateResultStore: class {
       loadChapterUpdates() { return recordsRead.promise }
       loadFailureDetails() { return failureRead.promise }

@@ -12,8 +12,10 @@ for (const candidate of [process.env.KOMA_TYPESCRIPT_PATH, 'typescript',
 assert.ok(ts, 'Provide TypeScript via KOMA_TYPESCRIPT_PATH or the installed DevEco SDK')
 const root = resolve(__dirname, '..')
 const source = (name) => readFileSync(resolve(root, `entry/src/main/ets/model/${name}.ets`), 'utf8')
-let failNextFlush = false
+const { createRdbPort, createRdbModelLoader } = require('./user_data_rdb_fixture.cjs')
+const rdb = createRdbPort()
 let historyReadGate
+let historyReads = 0
 const stores = new Map()
 const arkData = { preferences: { getPreferences: async (_context, name) => {
   if (!stores.has(name)) stores.set(name, new Map())
@@ -21,15 +23,10 @@ const arkData = { preferences: { getPreferences: async (_context, name) => {
   return {
     has: async (key) => data.has(key),
     delete: async (key) => data.delete(key),
-    get: async (key, fallback) => {
-      const value = data.has(key) ? data.get(key) : fallback
-      if (key === 'libraryUpdate.chapterUpdatesJson' && historyReadGate) {
-        const gate=historyReadGate;historyReadGate=undefined;gate.started();await gate.promise
-      }
-      return value
-    },
+    get: async (key, fallback) => data.has(key) ? data.get(key) : fallback,
+    getAll: async () => Object.fromEntries(data),
     put: async (key, value) => { data.set(key, value) },
-    flush: async () => { if (failNextFlush) { failNextFlush=false; throw new Error('disk flush failed') } },
+    flush: async () => {},
   }
 } } }
 
@@ -60,12 +57,38 @@ const strings = { AppStrings: { get: (key) => key, format: (key,...args) => key+
 const prefs = compile(source('LibraryUpdatePreferencesStore'), {
   '@kit.ArkData': arkData, '../i18n/AppStrings': strings,
 })
-const automationPolicy = compile(source('LibraryAutomationPolicy'), { './ReaderChapterSequence': compile(source('ReaderChapterSequence'), {}), './ComicReleaseSchedule': compile(source('ComicReleaseSchedule'), {}) })
+const loadRdb = createRdbModelLoader(ts, {
+  '@kit.ArkData': { ...arkData, relationalStore: rdb.relationalStore },
+  '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
+  '@kit.ArkTS': {}, '@kit.CryptoArchitectureKit': {},
+  '../sourceRuntime/SourceSubscriptionStorage': {},
+})
+const automationPolicy = compile(source('LibraryAutomationPolicy'), {
+  './ReaderChapterSequence': loadRdb('model/ReaderChapterSequence'),
+  './ComicReleaseSchedule': compile(source('ComicReleaseSchedule'), {}),
+})
 const chapterUpdates = compile(source('LibraryChapterUpdates'), { './LibraryAutomationPolicy': automationPolicy })
 const publishedNotifications=[]
 const constants = compile(readFileSync(resolve(root, 'entry/src/main/ets/common/Constants.ets'), 'utf8'),
-  { '../i18n/AppStrings': strings })
+  { '../i18n/AppStrings': strings, '../membership/MembershipBuild': { MEMBERSHIP_ENABLED: false } })
 const result = compile(source('LibraryUpdateResultStore'), {
+  './MigratedPreferenceRecords': loadRdb('model/MigratedPreferenceRecords'),
+  './UserDataDatabase': loadRdb('model/UserDataDatabase'),
+  './LibraryUpdateReportRows': loadRdb('model/LibraryUpdateReportRows'),
+  './UserKeyedRecords': loadRdb('model/UserKeyedRecords'),
+  '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, exception() {} } },
+  '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+  '@kit.ArkTS': { taskpool: { execute: async (worker, ...args) => {
+    historyReads++
+    const value = await worker(...args)
+    if (historyReadGate) {
+      const gate = historyReadGate
+      historyReadGate = undefined
+      gate.started()
+      await gate.promise
+    }
+    return value
+  } } },
   '@kit.AbilityKit': { wantAgent: { getWantAgent:async options=>options,OperationType:{START_ABILITY:0},WantAgentFlags:{UPDATE_PRESENT_FLAG:0} } }, '@kit.ArkData': arkData,
   '@kit.NotificationKit': {notificationManager:{isNotificationEnabled:async()=>true,SlotType:{CONTENT_INFORMATION:0},ContentType:{NOTIFICATION_CONTENT_BASIC_TEXT:0},publish:async request=>{publishedNotifications.push(request)}}},
   './LibraryChapterUpdates': chapterUpdates,
@@ -186,7 +209,7 @@ async function checkBaoziUpdateFailure() {
   const { Update } = compile(`const { sourceMangaIdFromComic, sourceRuntimeEntryEnabled,
     reconcileSourceChapterIdentity, providerKindForComic, sourceKeyForComic,
     safeLibraryUpdateFailureCode, appSourceSettingsStore, sameComicIdentity,
-    setCompleteSourceChapterCatalog, assignComicSourceCover, enrichSourceChapterMetadata,
+    copyComicShell, setCompleteSourceChapterCatalog, assignComicSourceCover, enrichSourceChapterMetadata,
     MangaStatus, AppStrings } = require('fixture');
     ${publication.getText(serviceFile)}
     export class Update { ${method.getText(serviceFile)} }`, { fixture: {
@@ -212,10 +235,14 @@ async function checkBaoziUpdateFailure() {
   update.sourceRegistry = { lookup: () => ({ ok: true, entry }) }
   update.libraryStore = { getComic: () => current, upsertComic: (next) => { writes++; current = next } }
   const detail = { status: 'completed', description: 'New summary', coverUrl: 'https://fixture.invalid/new.jpg' }
-  update.fetchSourceRuntimeDetail = async () => detail
+  const check = (work) => update.checkSourceRuntimeComic(work, 1, (next, live) => {
+    assert.equal(live, current)
+    update.libraryStore.upsertComic(next)
+  })
+  update.fetchSourceRuntimeDetail = async () => ({ detail })
   update.fetchSourceRuntimeChapters = async () => [{ id: kept.id + '#different', title: 'different' }]
   const before = JSON.stringify(comic)
-  const result = await update.checkSourceRuntimeComic(comic, 1)
+  const result = await check(comic)
   assert.equal(result.status, 'failed')
   assert.equal(result.newChapterCount, 1)
   assert.equal(conflictObserved, true)
@@ -224,7 +251,7 @@ async function checkBaoziUpdateFailure() {
 
   update.fetchSourceRuntimeChapters = async () => [{ id: kept.id, title: kept.title }]
   update.refreshWorkInfo = false
-  const statusOnly = await update.checkSourceRuntimeComic(comic, 1)
+  const statusOnly = await check(comic)
   assert.equal(statusOnly.status, 'unchanged')
   assert.equal(statusOnly.metadataChanged, true)
   assert.equal(current.sourceMetadata.status, 'completed')
@@ -232,7 +259,7 @@ async function checkBaoziUpdateFailure() {
   assert.equal(current.sourceCoverUri, 'https://fixture.invalid/old.jpg')
 
   update.refreshWorkInfo = true
-  const full = await update.checkSourceRuntimeComic(current, 1)
+  const full = await check(current)
   assert.equal(full.status, 'unchanged')
   assert.equal(full.metadataChanged, true)
   assert.equal(current.coverUri, 'file:///selected')
@@ -240,15 +267,15 @@ async function checkBaoziUpdateFailure() {
   assert.equal(current.subtitle, detail.description)
   assert.deepEqual(current.chapters[0].pages, kept.pages)
 
-  update.fetchSourceRuntimeDetail = async () => ({ status: 'unknown', description: '', coverUrl: '' })
-  const incomplete = await update.checkSourceRuntimeComic(current, 1)
+  update.fetchSourceRuntimeDetail = async () => ({ detail: { status: 'unknown', description: '', coverUrl: '' } })
+  const incomplete = await check(current)
   assert.equal(incomplete.metadataChanged, false)
   assert.equal(current.sourceMetadata.status, 'completed')
 
   const removed = current
   update.skippedResult = () => ({ status: 'skipped' })
-  update.fetchSourceRuntimeDetail = async () => { current = undefined; return detail }
-  assert.equal((await update.checkSourceRuntimeComic(removed, 1)).status, 'skipped')
+  update.fetchSourceRuntimeDetail = async () => { current = undefined; return { detail } }
+  assert.equal((await check(removed)).status, 'skipped')
   assert.equal(current, undefined, 'an in-flight update must not recreate a removed favorite')
 }
 
@@ -353,7 +380,7 @@ async function main() {
   assert.deepEqual(await new result.LibraryUpdateResultStore({}).loadChapterUpdates(),received)
   await store.save(updateSummary,undefined,[{...received[0],discoveredAt:checkedAt+10}])
   assert.deepEqual(await store.loadChapterUpdates(),received,'Repeated updates retain first discovery time')
-  failNextFlush=true
+  rdb.failNextCommit('disk flush failed')
   await assert.rejects(store.save(updateSummary,undefined,[{comicId:'book',chapterId:'later',discoveredAt:checkedAt+20}]),/disk flush/)
   chapterUpdates.setCachedLibraryChapterUpdates(undefined)
   assert.deepEqual(await new result.LibraryUpdateResultStore({}).loadChapterUpdates(),received,'Failed save restores previous history')
@@ -362,12 +389,19 @@ async function main() {
   let unblock, started
   const readStarted=new Promise(resolve=>{started=resolve})
   historyReadGate={started,promise:new Promise(resolve=>{unblock=resolve})}
-  const staleRead=store.loadChapterUpdates();await readStarted
+  const beforeRead = historyReads
+  const staleRead = store.loadChapterUpdates()
+  const sameRead = new result.LibraryUpdateResultStore({}).loadChapterUpdates()
+  await readStarted
+  assert.equal(historyReads, beforeRead + 1, 'Concurrent cold consumers must share one history read')
   const restored=[{comicId:'restored',chapterId:'restored-chapter',discoveredAt:checkedAt+100}]
-  const resultPreferences=stores.get(result.LIBRARY_UPDATE_RESULT_STORE_NAME)
-  resultPreferences.set('libraryUpdate.chapterUpdatesJson',JSON.stringify(restored))
+  const { MigratedPreferenceRecords, orderedPreferenceRecords } = loadRdb('model/MigratedPreferenceRecords')
+  await new MigratedPreferenceRecords(result.LIBRARY_UPDATE_RESULT_STORE_NAME,
+    'libraryUpdate.chapterUpdatesJson', [], orderedPreferenceRecords(['comicId', 'chapterId']))
+    .restoreBackupValue({}, JSON.stringify(restored))
   chapterUpdates.setCachedLibraryChapterUpdates(undefined);unblock()
   assert.deepEqual(await staleRead,restored)
+  assert.deepEqual(await sameRead, restored)
   // A large shelf must retain every work and source after the result is reopened.
   const large = summary(Array(250).fill('updated'), checkedAt + 200)
   large.results.forEach((item, index) => { item.sourceKey = `source:${(index % 100).toString(36)}` })
@@ -386,4 +420,4 @@ async function main() {
   console.log('PASS library update outcome: chapter identity/reference protection, classification, snapshot roundtrip, result persistence, failure backoff and recovery')
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1 })
+main().catch((error) => { console.error(error); process.exitCode = 1 }).finally(() => rdb.close())
