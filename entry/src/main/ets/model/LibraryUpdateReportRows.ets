@@ -3,7 +3,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { LibraryUpdateJobState, PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateProviderSummary,
   PersistedLibraryUpdateResult, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
 import type { LibraryUpdateProviderKind, LibraryUpdateResultStatus } from './LibraryUpdateService'
-import { collectLocalRows, integerColumn, textColumn } from './LocalDataRows'
+import { collectLocalRows, integerColumn, LocalRecord, textColumn } from './LocalDataRows'
 
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'
 export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
@@ -51,11 +51,14 @@ function readProviders(store: relationalStore.RdbStore, kind: string): Persisted
   return collectLocalRows(store.querySqlSync('SELECT provider_order, provider_kind, source_key, total_count, ' +
     'updated_count, unchanged_count, skipped_count, failed_count, new_chapter_count FROM library_update_provider_results ' +
     'WHERE report_kind = ? ORDER BY provider_order', [kind]),
-    (row: relationalStore.ResultSet): PersistedLibraryUpdateProviderSummary => ({
-      providerKind: row.getString(1) as LibraryUpdateProviderKind, sourceKey: row.getString(2), totalCount: row.getLong(3),
-      updatedCount: row.getLong(4), unchangedCount: row.getLong(5), skippedCount: row.getLong(6), failedCount: row.getLong(7),
-      newChapterCount: row.getLong(8), failureCodes: codes.get(row.getLong(0)) ?? [],
-    }))
+    (cursor: relationalStore.ResultSet): PersistedLibraryUpdateProviderSummary => {
+      const row = new LocalRecord(cursor)
+      return {
+        providerKind: row.string(1) as LibraryUpdateProviderKind, sourceKey: row.string(2), totalCount: row.long(3),
+        updatedCount: row.long(4), unchangedCount: row.long(5), skippedCount: row.long(6), failedCount: row.long(7),
+        newChapterCount: row.long(8), failureCodes: codes.get(row.long(0)) ?? [],
+      }
+    })
 }
 
 /** @throws 更新摘要查询或关闭游标失败时向调用者传播。 */
@@ -73,11 +76,14 @@ function readSummary(store: relationalStore.RdbStore, kind: string): PersistedLi
   summary.providerSummaries = readProviders(store, kind)
   summary.results = collectLocalRows(store.querySqlSync('SELECT comic_id, provider_kind, source_key, status, previous_chapter_count, ' +
     'new_chapter_count, added_chapter_count, message FROM library_update_results WHERE report_kind = ? ORDER BY result_order', [kind]),
-    (row: relationalStore.ResultSet): PersistedLibraryUpdateResult => ({
-      comicId: row.getString(0), providerKind: row.getString(1) as LibraryUpdateProviderKind, sourceKey: row.getString(2),
-      status: row.getString(3) as LibraryUpdateResultStatus, previousChapterCount: row.getLong(4), newChapterCount: row.getLong(5),
-      addedChapterCount: integerColumn(row, 6), message: row.getString(7),
-    }))
+    (cursor: relationalStore.ResultSet): PersistedLibraryUpdateResult => {
+      const result = new LocalRecord(cursor)
+      return {
+        comicId: result.string(0), providerKind: result.string(1) as LibraryUpdateProviderKind, sourceKey: result.string(2),
+        status: result.string(3) as LibraryUpdateResultStatus, previousChapterCount: result.long(4),
+        newChapterCount: result.long(5), addedChapterCount: result.integer(6), message: result.string(7),
+      }
+    })
   return summary
 }
 
