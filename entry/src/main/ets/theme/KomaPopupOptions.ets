@@ -27,12 +27,12 @@ export function komaModalCardSurface(): ResourceColor {
 }
 
 export function komaMenuOptions(options: MenuOptions = {}): MenuOptions {
-  options.systemMaterial = popupMaterial()
+  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
   return options
 }
 
 export function komaContextMenuOptions(options: ContextMenuOptions = {}): ContextMenuOptions {
-  options.systemMaterial = popupMaterial()
+  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
   return options
 }
 
@@ -47,7 +47,7 @@ export function komaSheetOptions(options: KomaSheetOptions): SheetOptions {
   // App sheets have a close action in the shared modal title bar. A second
   // native close button overlaps it on wide windows and uses a different surface.
   options.showClose = false
-  options.systemMaterial = popupMaterial(true)
+  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial(true)
   return options
 }
 

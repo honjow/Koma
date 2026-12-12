@@ -48,7 +48,9 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
       return { statusCode: reply.status, headers: reply.headers ?? {} }
     } }
   } }
+  const platform = { deviceInfo: { sdkApiVersion, apiAvailable: version => sdkApiVersion >= Number(version.split('.')[0]) } }
   const rcpTransport = load('sourceRuntime/SourceRcpTransport.ets', {
+    '@kit.BasicServicesKit': platform,
     '@kit.RemoteCommunicationKit': { rcp }, '@kit.ArkTS': ark,
     '../model/SourceRequiredImageDecodePrimitives': { inflateSourceGzip: async bytes => {
       const b = require('node:zlib').gunzipSync(Buffer.from(bytes)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
@@ -60,8 +62,9 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
     './SourceRcpTransport': rcpTransport, '@kit.ArkTS': ark,
     '@kit.NetworkKit': { connection: { getAddressesByName: async name => { addresses.push(name); return resolveAddress(name) } } },
   })
-  const platform = { deviceInfo: { sdkApiVersion } }
   const features = load('sourceRuntime/SourceHostFeatures.ets', {
+    './SourceLocale': load('sourceRuntime/SourceLocale.ets', {}),
+    './SourceRequiredImageDecodeDeclaration': load('sourceRuntime/SourceRequiredImageDecodeDeclaration.ets', {}),
     './SourceWebsitePolicy': website, '@kit.BasicServicesKit': platform,
   })
   const scope = { policy: entry.websitePolicy?.dnsBootstrap, packageIdentity: 'install-1', current: () => alive }
@@ -79,7 +82,8 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
     './SourcePrivateSessionHost': { SourcePrivateSessionHost: privateHost },
     './SourceWebSessionStore': { sourceWebOrigin: u => { try { return new URL(u).origin } catch { return '' } },
       sourceWebPackageIdentity: () => 'install-1', appSourceWebSessionStore: { requestSession: () => undefined } },
-    './SourceRuntimeOperationGuard': { sourceRuntimeOperationIsCurrent: () => alive },
+    './SourceRuntimeOperationGuard': { ...load('sourceRuntime/SourceRuntimeOperationGuard.ets', {}),
+      sourceRuntimeOperationIsCurrent: () => alive },
     './SourceRequestPolicy': { waitForSourceRequestSlot: async () => {} },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { begin: () => trace, info() {}, warn() {} } },
     '@kit.NetworkKit': { http: { RequestMethod: { GET: 'GET', POST: 'POST', HEAD: 'HEAD' }, HttpDataType: { STRING: 'string' },

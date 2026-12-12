@@ -1,4 +1,5 @@
 import { rcp } from '@kit.RemoteCommunicationKit'
+import { deviceInfo } from '@kit.BasicServicesKit'
 import { url, util } from '@kit.ArkTS'
 import { inflateSourceGzip } from '../model/SourceRequiredImageDecodePrimitives'
 
@@ -44,7 +45,12 @@ export async function requestSourceRcpHop(fullUrl: string, method: string, heade
   }
   if (options.freshHttp11 === true) {
     transfer.connectionReusePolicy = 'forbidden'
-    transfer.httpVersionSelectCallback = (_target: rcp.URL): rcp.HttpVersion => '1.1'
+    // Keep the same boundary as SOURCE_FRESH_HTTP_MIN_SDK even for direct callers.
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      transfer.httpVersionSelectCallback = (_target: rcp.URL): rcp.HttpVersion => '1.1'
+    } else {
+      throw new SourceRcpTransportFailure('unsupported')
+    }
   }
   const configuration: rcp.Configuration = { proxy: 'system', transfer }
   if (options.onProgress !== undefined) {
