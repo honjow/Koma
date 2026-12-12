@@ -8,8 +8,8 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { bundleManager, common } from '@kit.AbilityKit'
-import { buffer, taskpool, util } from '@kit.ArkTS'
-import { createSha256, sha256Hex } from '../Sha256'
+import { taskpool, util } from '@kit.ArkTS'
+import { AsyncDigest, digestHex, sha256Hex } from '../Sha256'
 import { fileIo as fs, ListFileOptions, picker } from '@kit.CoreFileKit'
 import { AppStrings } from '../i18n/AppStrings'
 import type { BackupRestoreItems } from '../model/BackupRestoreAttachments'
@@ -1125,14 +1125,14 @@ function sourceLoginScope(authentication: SourceAuthenticationDescriptor | undef
 async function sourceArchiveDigest(path: string): Promise<string> {
   const file = await fs.open(path, fs.OpenMode.READ_ONLY)
   try {
-    const hash = createSha256()
+    const hash = new AsyncDigest('SHA256')
     const chunk = new ArrayBuffer(128 * 1024)
     while (true) {
       const count = await fs.read(file.fd, chunk)
       if (count <= 0) break
-      await hash.update({ data: new Uint8Array(chunk, 0, count) })
+      await hash.update(new Uint8Array(chunk, 0, count))
     }
-    return buffer.from((await hash.digest()).data).toString('hex')
+    return digestHex(await hash.finish())
   } finally {
     await fs.close(file)
   }

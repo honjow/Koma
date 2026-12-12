@@ -1,8 +1,15 @@
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 
+type DigestAlgorithm = 'SHA256' | 'SHA512'
+
+/** @throws 原生算法不可用时终止计算，不能换用其他算法。 */
+function createDigest(algorithm: DigestAlgorithm): cryptoFramework.Md {
+  return cryptoFramework.createMd(algorithm)
+}
+
 /** @throws 不支持摘要或创建失败时由调用方终止当前操作，不生成替代身份。 */
 export function createSha256(): cryptoFramework.Md {
-  return cryptoFramework.createMd('SHA256')
+  return createDigest('SHA256')
 }
 
 export function digestHex(bytes: Uint8Array): string {
@@ -21,9 +28,32 @@ export function sha256Hex(bytes: Uint8Array): string {
   return digestHex(md.digestSync().data)
 }
 
-/** @throws 页面、封面或私有会话摘要失败时向调用方传播。保留异步计算。 */
+export class AsyncDigest {
+  private readonly length: number
+  private readonly md: cryptoFramework.Md
+
+  /** @throws 不支持所选算法时终止。 */
+  constructor(algorithm: DigestAlgorithm) {
+    this.length = algorithm === 'SHA256' ? 32 : 64
+    this.md = createDigest(algorithm)
+  }
+
+  /** @throws 更新失败时不能继续使用部分摘要。 */
+  async update(bytes: Uint8Array): Promise<void> {
+    await this.md.update({ data: bytes })
+  }
+
+  /** @throws 原生计算失败或摘要长度不完整时终止。 */
+  async finish(): Promise<Uint8Array> {
+    const bytes = (await this.md.digest()).data
+    if (bytes.length !== this.length) throw new Error('invalid_digest_length')
+    return bytes
+  }
+}
+
+/** @throws 页面、封面或私有会话摘要失败时向调用方传播。 */
 export async function sha256HexAsync(bytes: Uint8Array): Promise<string> {
-  const md = createSha256()
-  await md.update({ data: bytes })
-  return digestHex((await md.digest()).data)
+  const hash = new AsyncDigest('SHA256')
+  await hash.update(bytes)
+  return digestHex(await hash.finish())
 }

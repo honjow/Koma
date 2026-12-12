@@ -1,6 +1,6 @@
 import { asset } from '@kit.AssetStoreKit'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
-import { sha256HexAsync } from '../Sha256'
+import { AsyncDigest, sha256HexAsync } from '../Sha256'
 import { buffer, util } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { SourceWebTokenDescriptor, sourceAuthenticationOrigin } from './SourceAuthenticationDescriptor'
@@ -564,9 +564,9 @@ export class SourcePrivateSessionHost {
     if (reply.state === 'ready' && value !== null && token !== undefined) {
       reply.generation = value.versionTag
       if (req.deriveImageKey === true) {
-        const md = cryptoFramework.createMd('SHA512')
-        await md.update({ data: SourcePrivateSessionHost.bytes(token.token) })
-        const digest = (await md.digest()).data
+        const md = new AsyncDigest('SHA512')
+        await md.update(SourcePrivateSessionHost.bytes(token.token))
+        const digest = await md.finish()
         if (!SourcePrivateSessionHost.active(scope, isCurrent) || !SourcePrivateSessionHost.pinIsCurrent(pin)) {
           return SourcePrivateSessionHost.fail('stale_version')
         }
