@@ -1090,7 +1090,7 @@ export struct MangaDetailPage {
     if (currentName.length > 0) return currentName
     const mangaId = this.params.mangaId?.trim() ?? ''
     const comic = mangaId.length === 0 ? undefined :
-      this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId))
+      this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId), true)
     const libraryName = comic?.sourceMetadata?.sourceName?.trim() ?? ''
     if (libraryName.length > 0) return libraryName
     const routeName = this.params.sourceName?.trim() ?? ''
@@ -1680,7 +1680,7 @@ export struct MangaDetailPage {
       }
       let chaptersLoadFailed = false
       let chaptersFailureText = s('manga_detail_load_source_chapters_failed')
-      const stored = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId))
+      const stored = this.findSourceRuntimeComic(sourceId, mangaId, this.sourceComicId(sourceId, mangaId), true)
       const expectedChapters = Math.max(detail.chapterCount ?? 0, waitingForChapters ? retainedDetail?.chapterCount ?? 0 : 0,
         stored?.chapterCount ?? 0, stored?.sourceMetadata?.sharedChapterIds?.length ?? 0)
       // A successful detail read ends its rejected-GET scope. Only a retry of
@@ -2339,7 +2339,8 @@ export struct MangaDetailPage {
     if (normalizedSourceId.length === 0 || normalizedMangaId.length === 0) {
       return undefined
     }
-    return this.libraryStore?.findBySourceManga(normalizedSourceId, normalizedMangaId)
+    return summaryOnly ? this.libraryStore?.findSourceMangaSummary(normalizedSourceId, normalizedMangaId) :
+      this.libraryStore?.findBySourceManga(normalizedSourceId, normalizedMangaId)
   }
 
   @Computed
@@ -2572,7 +2573,7 @@ export struct MangaDetailPage {
     const manga = this.manga
     if (library === undefined || manga === undefined) return
     const comicId = this.currentComicId()
-    if (!showLibraryComic(library.getComic(comicId), privateLibraryCategoryIds(library.listCustomCategories()))) {
+    if (!showLibraryComic(library.getComicSummary(comicId), privateLibraryCategoryIds(library.listCustomCategories()))) {
       const result = await connectLibraryPrivacyState().verify(this.getUIContext().getHostContext() as common.UIAbilityContext)
       const message = libraryPrivacyAuthMessage(result)
       if (message.length > 0 && this.chrome.visible) this.showToast(message)
@@ -2582,7 +2583,7 @@ export struct MangaDetailPage {
       const removedArchive = this.libraryPersistenceService !== undefined &&
         library.getComicSummary(comicId)?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
       const removed = this.libraryPersistenceService === undefined
-        ? library.getComic(comicId) !== undefined
+        ? library.getComicSummary(comicId) !== undefined
         : removeComicRecordAndPersistLibraryStore(library, this.libraryPersistenceService, comicId)
       if (this.libraryPersistenceService === undefined && removed) {
         library.removeComic(comicId)
@@ -2620,7 +2621,7 @@ export struct MangaDetailPage {
     }
     const comicId = this.currentComicId()
     try {
-      if (this.libraryStore.getComic(comicId) !== undefined) {
+      if (this.libraryStore.getComicSummary(comicId) !== undefined) {
         // A sync may add this work while the picker is open. Apply only the
         // user's checked categories to the latest record.
         editComicCategoriesAndPersistLibraryStore(this.libraryStore, this.libraryPersistenceService,

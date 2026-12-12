@@ -1545,7 +1545,7 @@ struct Index {
     if (transientRequest === undefined) {
       return
     }
-    if (this.libraryStore.getComic(transientRequest.comicId) !== undefined) {
+    if (this.libraryStore.getComicSummary(transientRequest.comicId) !== undefined) {
       // The user explicitly collected this source item while its Reader was
       // open. From this point it owns normal shelf/history semantics, so a
       // later chapter switch must not recreate transient source history.
@@ -3610,7 +3610,7 @@ struct Index {
       }, true)
       return
     }
-    const comic = this.libraryStore.getComic(comicId)
+    const comic = this.libraryStore.getComicSummary(comicId)
     const routes = this.appPathStack.getAllPathName()
     const belowReader = routes[routes.length - 2]
     const privateBrowse = belowReader === RouteName.KOMGA_BROWSE || belowReader === RouteName.KAVITA_BROWSE ||
@@ -6007,8 +6007,8 @@ struct Index {
     const detail = this.appPathStack.getParamByIndex(paths.length - 1) as MangaDetailRouteParam | undefined
     if (detail === undefined) return false
     const sourceId = detail.sourceId?.trim() ?? ''
-    const comic = sourceId.length > 0 ? this.libraryStore.findBySourceManga(sourceId, detail.mangaId) :
-      this.libraryStore.getComic(detail.mangaId)
+    const comic = sourceId.length > 0 ? this.libraryStore.findSourceMangaSummary(sourceId, detail.mangaId) :
+      this.libraryStore.getComicSummary(detail.mangaId)
     return !showLibraryComic(comic, this.privateCategoryIds)
   }
 
@@ -6570,7 +6570,7 @@ struct Index {
                 },
                 onOpenReader: (comicId: ComicId, chapterId?: string) => {
                   this.cancelHistoryResume()
-                  const comic = this.libraryStore.getComic(comicId)
+                  const comic = this.libraryStore.getComicSummary(comicId)
                   if (comic?.sourceRuntimeId?.startsWith('mihon:')) {
                     void this.resumeMihonFromHistory(comicId)
                     return
@@ -7483,8 +7483,8 @@ struct Index {
     const sourceId = param.sourceId?.trim() ?? ''
     const mangaId = param.mangaId.trim()
     const comic = sourceId.length > 0
-      ? this.libraryStore.findBySourceManga(sourceId, mangaId)
-      : this.libraryStore.getComic(param.mangaId)
+      ? this.libraryStore.findSourceMangaSummary(sourceId, mangaId)
+      : this.libraryStore.getComicSummary(param.mangaId)
     const comicTitle = comic?.title?.trim() ?? ''
     if (comicTitle.length > 0) {
       return comicTitle

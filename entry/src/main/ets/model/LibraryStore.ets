@@ -138,6 +138,7 @@ export interface LibraryStore {
     resumePages?: (comicId: ComicId, chapterId: ChapterId, needsIds: boolean) => ResumeChapterPages | undefined): void
   getComic(comicId: ComicId): Comic | undefined
   findByRemote(serverId: string, resourceId: string): Comic | undefined
+  findSourceMangaSummary(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
   findBySourceManga(sourceId: string, mangaId: string, sortByTitle?: boolean): Comic | undefined
   hasComics(): boolean
   listComics(sortByTitle?: boolean): Comic[]
@@ -580,15 +581,22 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   findBySourceManga(sourceId: string, mangaId: string, sortByTitle: boolean = true): Comic | undefined {
+    const found = this.findSourceMangaSummary(sourceId, mangaId, sortByTitle)
+    return found === undefined ? undefined : this.getComic(found.id)
+  }
+
+  // Title, visibility and route identity need the same legacy duplicate
+  // choice as the reader, without expanding every page of the chosen work.
+  findSourceMangaSummary(sourceId: string, mangaId: string, sortByTitle: boolean = true): Comic | undefined {
     let found: Comic | undefined
     for (const comic of this.identityCandidates(sourceId, mangaId, false)) {
       if (comic.sourceRuntimeId !== sourceId || comic.remoteResourceId !== mangaId) continue
-      if (!sortByTitle) return this.getComic(comic.id)
+      if (!sortByTitle) return comic
       // Preserve the old title-sorted choice for duplicate legacy records.
       // New editions do not need to sort the entire shelf to detect a miss.
       if (found === undefined || this.compareTitles(comic, found) < 0) found = comic
     }
-    return found === undefined ? undefined : this.getComic(found.id)
+    return found
   }
 
   private identityCandidates(owner: string, work: string, remote: boolean): Comic[] {
