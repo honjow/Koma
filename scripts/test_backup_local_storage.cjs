@@ -824,25 +824,42 @@ if (process.env.KOMA_MIHON_BACKUP_FIXTURE) {
  })
 }
 function backupEncryptionFixture() {
+ let decryptedBytes
+ const cryptoFramework = {
+  CryptoMode: { ENCRYPT_MODE: 0, DECRYPT_MODE: 1 },
+  createRandom: () => ({ generateRandomSync: size => ({ data: Uint8Array.from(crypto.randomBytes(size)) }) }),
+  createCipher(algorithm) {
+   assert.equal(algorithm, 'AES256|GCM|PKCS7')
+   let cipher, encrypt
+   return {
+    async init(mode, key, params) {
+     assert.equal(params.algName, 'GcmParamsSpec')
+     assert.equal(params.authTag.data.length, 16)
+     assert.ok(mode === 0 || mode === 1)
+     encrypt = mode === 0
+     cipher = (encrypt ? crypto.createCipheriv : crypto.createDecipheriv)('aes-256-gcm', key, params.iv.data)
+     cipher.setAAD(params.aad.data)
+     if (!encrypt) cipher.setAuthTag(params.authTag.data)
+    },
+    async doFinal({ data }) {
+     const chunks = [cipher.update(data), cipher.final()]
+     if (encrypt) chunks.push(cipher.getAuthTag())
+     const result = Buffer.concat(chunks)
+     if (!encrypt) decryptedBytes = result
+     return { data: Uint8Array.from(result) }
+    },
+   }
+  },
+ }
+ const kit = { cryptoFramework }
+ const random = evaluate('../SecureRandom', () => kit)
  const encryption = evaluate('BackupEncryptionService', name => ({
-  '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': {}, './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
+  '@kit.ArkTS': arkTS, '@kit.CryptoArchitectureKit': kit, '../SecureRandom': random,
+  './BackupFileFormat': format, './BackupDocumentJson': backupDoc,
   '../i18n/AppStrings': { AppStrings: { get: key => key } },
  })[name])
  const service = new encryption.BackupEncryptionService()
- service.randomBytes = size => Uint8Array.from(crypto.randomBytes(size))
  service.deriveKey = async (secret, salt, iterations) => crypto.pbkdf2Sync(secret, salt, iterations, 32, 'sha256')
- service.encryptBytes = async (key, nonce, aad, data) => {
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce)
-  cipher.setAAD(aad)
-  return Uint8Array.from(Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]))
- }
- let decryptedBytes
- service.decryptBytes = async (key, nonce, aad, data, tag) => {
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce)
-  decipher.setAAD(aad); decipher.setAuthTag(tag)
-  decryptedBytes = Buffer.concat([decipher.update(data), decipher.final()])
-  return Uint8Array.from(decryptedBytes)
- }
  return { encryption, service, decryptedCompressedBytes: () => decryptedBytes }
 }
 

@@ -358,15 +358,8 @@ export class BackupEncryptionService {
     aad: Uint8Array,
     plaintext: Uint8Array,
   ): Promise<Uint8Array> {
-    const cipher = cryptoFramework.createCipher(BACKUP_ENCRYPTION_NATIVE_CIPHER)
-    const params: cryptoFramework.GcmParamsSpec = {
-      algName: 'GcmParamsSpec',
-      iv: { data: nonce },
-      aad: { data: aad },
-      authTag: { data: new Uint8Array(BACKUP_GCM_TAG_BYTES) },
-    }
-    await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, key, params)
-    return (await cipher.doFinal({ data: plaintext })).data
+    return this.processGcm(cryptoFramework.CryptoMode.ENCRYPT_MODE, key, nonce, aad, plaintext,
+      new Uint8Array(BACKUP_GCM_TAG_BYTES))
   }
 
   /** @throws 初始化、解密或认证失败时向恢复流程传播。 */
@@ -377,6 +370,13 @@ export class BackupEncryptionService {
     ciphertext: Uint8Array,
     tag: Uint8Array,
   ): Promise<Uint8Array> {
+    return this.processGcm(cryptoFramework.CryptoMode.DECRYPT_MODE, key, nonce, aad, ciphertext, tag)
+  }
+
+  /** Each section owns a fresh cipher. Encryption appends the tag, decryption receives it separately.
+   * @throws 初始化或认证失败时向原加解密入口传播 */
+  private async processGcm(mode: cryptoFramework.CryptoMode, key: cryptoFramework.SymKey,
+    nonce: Uint8Array, aad: Uint8Array, input: Uint8Array, tag: Uint8Array): Promise<Uint8Array> {
     const cipher = cryptoFramework.createCipher(BACKUP_ENCRYPTION_NATIVE_CIPHER)
     const params: cryptoFramework.GcmParamsSpec = {
       algName: 'GcmParamsSpec',
@@ -384,7 +384,7 @@ export class BackupEncryptionService {
       aad: { data: aad },
       authTag: { data: tag },
     }
-    await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, key, params)
-    return (await cipher.doFinal({ data: ciphertext })).data
+    await cipher.init(mode, key, params)
+    return (await cipher.doFinal({ data: input })).data
   }
 }
