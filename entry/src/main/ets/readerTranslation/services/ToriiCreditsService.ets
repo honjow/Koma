@@ -2,7 +2,7 @@
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { preferences } from '@kit.ArkData'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { AxiosHttpClient, AxiosTextResponse } from '../network/AxiosHttpClient'
 
 export const TORII_CREDITS_ENDPOINT: string =
@@ -209,13 +209,6 @@ export class ToriiCreditsService {
 
   /** @throws 摘要计算失败时向调用方传播，不使用替代凭据身份。 */
   private static keyFingerprint(apiKey: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(apiKey) })
-    const bytes: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(new util.TextEncoder().encodeInto(apiKey))
   }
 }

@@ -2,7 +2,7 @@ import { KomaTranslationSettings } from '../KomaTranslationSettings'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { ComicGlossaryTerm, ComicGlossaryTermStatus } from '../model/ComicTranslation'
@@ -101,9 +101,7 @@ export class ToriiWholePageConfig {
 
   /** @throws 摘要计算失败时向调用者传播，不使用替代身份。 */
   private static sha256Text(value: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
-    return ToriiWholePageRenderBackend.toHex(md.digestSync().data)
+    return sha256Hex(new util.TextEncoder().encodeInto(value))
   }
 }
 
@@ -1017,9 +1015,7 @@ export class ToriiWholePageRenderBackend implements ComicWholePageRenderBackend 
 
   /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(bytes: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: bytes })
-    return ToriiWholePageRenderBackend.toHex(md.digestSync().data)
+    return sha256Hex(bytes)
   }
 
   /** @throws 文本摘要计算失败时向译图流程传播。 */

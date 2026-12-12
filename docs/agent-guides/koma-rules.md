@@ -60,6 +60,7 @@
 - 界面复用能满足需求的现有组件和页面结构，公共容器统一负责布局、关闭和材质。改动权限按[改动范围与决定权](#改动范围与决定权)执行。
 - 跨组件传递依赖父组件状态的 `@Builder` 时，保留父组件的 `this`：用箭头包装调用，或使用经对应路径验证的等效方式。直接传递方法会让调用点改变 `this`，不得为消除 `bind` 警告而丢失页面状态；接口行为以[华为 `@BuilderParam` 指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-builderparam)为依据。
 - `@throws` 只用于记录核实过的异常传播合同，必须检查实际调用方的恢复或失败路径；它不会强制调用方捕获异常，不得用标注或吞错掩盖未处理的失败。依据见华为[错误处理](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-language-guide-error-handling)。
+- 翻译图片、会话和缓存身份沿用原始输入字节与完整小写 SHA-256，见 `Sha256.ets`。摘要不可用时沿调用方原失败路径退出，不能以空值或替代算法复用已有身份。
 - 同一操作持有多个图片、文件或临时副本时，各所有者都必须获得清理机会；一个释放失败不能跳过其余资源。清理失败继续按原调用链报告或回退，不能把失败当作有效结果。参考 `SourceTextOverlayService` 和 `ReaderModelAssetDownload` 的失败恢复。
 - 阅读页与需要书源处理的封面沿用同一图片缓存，启动时在后台恢复已有索引，命中、写入及清理按原操作队列排序。恢复后按当时有效的用户偏好检查容量。后台容量维护失败须记录错误并让后续缓存访问可再次触发，显式清理仍向调用方报告失败。实现见 `configureReaderRemoteImageCache` 与 `RemoteImageCacheStore`。
 - 阅读统计无法确定下载队列身份时不得当作没有队列读取数据库快照；记录失败并沿既有统计回退路径处理。实现见 `ReadingStatisticsPage.aboutToAppear`。

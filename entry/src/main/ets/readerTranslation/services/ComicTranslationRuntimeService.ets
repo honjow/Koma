@@ -6,7 +6,7 @@ import { DefaultToriiWholePageTransport } from './ToriiWholePageRenderBackend'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { readerImageFileSha256 } from '../../model/ReaderImageFileIdentity'
@@ -697,16 +697,7 @@ export class ComicTranslationRuntimeService {
   /** @throws 翻译请求身份摘要计算失败时向调用者传播。 */
   private static digest(value: string): string {
     const encoded: Uint8Array = new util.TextEncoder().encodeInto(value)
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: encoded })
-    return ComicTranslationRuntimeService.toHex(md.digestSync().data)
+    return sha256Hex(encoded)
   }
 
-  private static toHex(bytes: Uint8Array): string {
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
-  }
 }

@@ -1,7 +1,7 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex, sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { common2D, drawing } from '@kit.ArkGraphics2D'
 import { image } from '@kit.ImageKit'
@@ -6529,14 +6529,12 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
 
   /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(bytes: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: bytes })
-    return ComicLocalVisualBackend.toHex(md.digestSync().data)
+    return sha256Hex(bytes)
   }
 
   /** @throws 文件读取、摘要计算或关闭失败时向调用者传播。 */
   private static sha256File(path: string): string {
-    const md = cryptoFramework.createMd('SHA256')
+    const md = createSha256()
     let file: fileIo.File | null = null
     try {
       file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
@@ -6548,7 +6546,7 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
         }
         md.updateSync({ data: new Uint8Array(buffer, 0, read) })
       }
-      return ComicLocalVisualBackend.toHex(md.digestSync().data)
+      return digestHex(md.digestSync().data)
     } finally {
       if (file !== null) {
         fileIo.closeSync(file)
@@ -6556,11 +6554,4 @@ export class ComicLocalVisualBackend implements ComicRegionRenderBackend {
     }
   }
 
-  private static toHex(bytes: Uint8Array): string {
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
-  }
 }

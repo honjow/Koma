@@ -1,7 +1,7 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { createSha256, digestHex, sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import {
   ComicRenderedPage,
@@ -528,7 +528,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
 
   /** @throws 文件读取不完整、摘要计算或关闭失败时向调用者传播。 */
   private hashFile(path: string, expectedLength: number): string {
-    const md = cryptoFramework.createMd('SHA256')
+    const md = createSha256()
     let file: fileIo.File | null = null
     let total: number = 0
     try {
@@ -546,7 +546,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
         md.updateSync({ data: new Uint8Array(buffer, 0, read) })
         total += read
       }
-      return PersistentComicRenderedPageRepository.toHex(md.digestSync().data)
+      return digestHex(md.digestSync().data)
     } finally {
       if (file !== null) {
         fileIo.closeSync(file)
@@ -581,16 +581,7 @@ export class PersistentComicRenderedPageRepository implements ComicRenderedPageR
 
   /** @throws 摘要计算失败时向调用者传播。 */
   private static sha256Text(value: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
-    return PersistentComicRenderedPageRepository.toHex(md.digestSync().data)
+    return sha256Hex(new util.TextEncoder().encodeInto(value))
   }
 
-  private static toHex(bytes: Uint8Array): string {
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
-  }
 }

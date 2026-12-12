@@ -2,7 +2,7 @@ import { KomaTranslationSettings } from '../KomaTranslationSettings'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { ComicPageDocument } from '../model/ComicTranslation'
@@ -795,13 +795,6 @@ export class MangaTranslatorUiSidecarBackend implements ComicRegionRenderBackend
 
   /** @throws 图片摘要计算失败时向调用者传播。 */
   private static sha256(value: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: value })
-    const digest: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < digest.length; index++) {
-      parts.push(digest[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(value)
   }
 }

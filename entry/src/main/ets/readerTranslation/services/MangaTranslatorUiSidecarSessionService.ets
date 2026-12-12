@@ -1,7 +1,7 @@
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { TranslationHttpIdentity } from '../constants/TranslationHttpIdentity'
 import { AxiosHttpClient, AxiosTextResponse } from '../network/AxiosHttpClient'
 import { MANGA_TRANSLATOR_UI_AUTH_LOGIN_PATH } from './MangaTranslatorUiSidecarProtocol'
@@ -249,13 +249,6 @@ export class MangaTranslatorUiSidecarSessionService {
 
   /** @throws 摘要计算失败时向会话流程传播，不复用未知身份的会话。 */
   private static digest(value: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
-    const bytes: Uint8Array = md.digestSync().data
-    let output: string = ''
-    for (let index: number = 0; index < bytes.length; index++) {
-      output += bytes[index].toString(16).padStart(2, '0')
-    }
-    return output
+    return sha256Hex(new util.TextEncoder().encodeInto(value))
   }
 }

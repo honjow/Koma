@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import {
   CodexOAuthAuthorizationExchange,
   CodexOAuthDeviceSession,
@@ -224,14 +224,7 @@ export class ExperimentalCodexOAuthService {
       return ''
     }
     const encoded: Uint8Array = new util.TextEncoder().encodeInto(normalized)
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: encoded })
-    const bytes: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(encoded)
   }
 
   static jwtExpiry(token: string): number {

@@ -1,7 +1,7 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { CacheStat } from './CacheStat'
 
@@ -335,13 +335,6 @@ export class ToriiWholePageContextStore {
 
   /** @throws 上下文标识摘要计算失败时向调用者传播。 */
   private static sha256Text(value: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
-    const bytes: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(new util.TextEncoder().encodeInto(value))
   }
 }

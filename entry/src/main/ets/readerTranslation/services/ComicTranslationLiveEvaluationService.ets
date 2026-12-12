@@ -3,7 +3,7 @@ import { LIVE_EVALUATION_MANIFEST, LIVE_EVALUATION_SCHEMA_VERSION, LIVE_EVALUATI
 // Ported from NextE: the ordinary explicit two-page live evaluation, using Koma-owned configuration.
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
 import { ComicTranslationRuntimeService } from './ComicTranslationRuntimeService'
@@ -433,14 +433,7 @@ export class ComicTranslationLiveEvaluationService {
 
   /** @throws 样本摘要计算失败时向评测流程传播并记录失败。 */
   private static sha256(bytes: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: bytes })
-    const digest: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < digest.length; index++) {
-      parts.push(digest[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(bytes)
   }
 
   static classifyError(error: Error): string {

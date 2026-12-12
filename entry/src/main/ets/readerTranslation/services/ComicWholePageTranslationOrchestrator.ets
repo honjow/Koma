@@ -1,6 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import {
   ComicRenderedPage,
   ComicRenderedPageIdentity,
@@ -216,13 +216,6 @@ export class ComicWholePageTranslationOrchestrator {
 
   /** @throws 摘要计算失败时中断译图处理，不生成错误的缓存身份。 */
   private static digest(value: string): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: new util.TextEncoder().encodeInto(value) })
-    const bytes: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < bytes.length; index++) {
-      parts.push(bytes[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(new util.TextEncoder().encodeInto(value))
   }
 }

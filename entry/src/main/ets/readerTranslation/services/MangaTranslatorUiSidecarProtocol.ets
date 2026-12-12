@@ -1,6 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import {
   ComicAnalysisState,
   ComicPageDocument,
@@ -729,13 +729,6 @@ export class MangaTranslatorUiSidecarProtocol {
 
   /** @throws 摘要计算失败时向模板生成或校验流程传播，不接受身份未知的模板。 */
   private static sha256(value: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: value })
-    const digest: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < digest.length; index++) {
-      parts.push(digest[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(value)
   }
 }

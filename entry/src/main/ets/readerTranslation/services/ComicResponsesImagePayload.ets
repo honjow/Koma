@@ -1,6 +1,6 @@
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { util } from '@kit.ArkTS'
-import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { sha256Hex } from '../../Sha256'
 import { fileIo } from '@kit.CoreFileKit'
 
 const COMIC_RESPONSES_MAX_IMAGE_BYTES: number = 20 * 1024 * 1024
@@ -52,14 +52,7 @@ export class ComicResponsesImagePayload {
 
   /** @throws 摘要失败时向图片校验流程传播，不发送身份未知的图片。 */
   private static imageHash(bytes: Uint8Array): string {
-    const md = cryptoFramework.createMd('SHA256')
-    md.updateSync({ data: bytes })
-    const digest: Uint8Array = md.digestSync().data
-    const parts: string[] = []
-    for (let index: number = 0; index < digest.length; index++) {
-      parts.push(digest[index].toString(16).padStart(2, '0'))
-    }
-    return parts.join('')
+    return sha256Hex(bytes)
   }
 
   private static detectImageMime(bytes: Uint8Array): string {
