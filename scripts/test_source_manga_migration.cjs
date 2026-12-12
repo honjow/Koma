@@ -5,19 +5,24 @@ const ts = require((process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/
 const root = path.resolve(__dirname, '../entry/src/main/ets')
 const clone = value => JSON.parse(JSON.stringify(value))
 const preferenceData = new Map(), modules = new Map()
-let failTracking = false
+const rdb = require('./user_data_rdb_fixture.cjs').createRdbPort()
+test.after(() => rdb.close())
+let fixtureId = 0
 const preferencePort = {
   async has(key) { return preferenceData.has(key) },
   async get(key, fallback) { return preferenceData.has(key) ? preferenceData.get(key) : fallback },
   async getAll() { return Object.fromEntries(preferenceData) },
-  async put(key, value) { if (failTracking) throw Error('storage failure'); preferenceData.set(key, value) },
+  async put(key, value) { preferenceData.set(key, value) },
   async delete(key) { preferenceData.delete(key) }, async flush() {},
 }
 const ports = {
   'libkoma_source_runtime.so': {},
   'libkoma_archive.so': {},
   '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
-  '@kit.ArkData': { preferences: { getPreferences: async () => preferencePort } },
+  '@kit.ArkData': { relationalStore: rdb.relationalStore, preferences: { getPreferences: async () => preferencePort } },
+  '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+  './KomaContentStorage': { ensureKomaContentStorageBase: async context => context.filesDir,
+    komaRuntimeStorageKey: context => context.filesDir },
   '@kit.ArkTS': { buffer: Buffer },
   '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
   '../i18n/AppStrings': { AppStrings: { get: key => key } },
@@ -261,28 +266,30 @@ test('a failed Reader persistence commit restores old memory and disk, and a ret
   fail = false; assert.equal(store.commitMigrationReadPlan(plan), true)
   assert.equal(new PersistentReaderSessionStore({ loadSnapshot: () => clone(disk) }).getProgress('new').updatedAt, 4)
 })
-function fixture() {
-  preferenceData.clear(); failTracking = false
+async function fixture() {
+  preferenceData.clear()
   const library = new InMemoryLibraryStore(), source = book('old'), target = book('new')
   source.categoryIds = ['favorite']; library.addComic(source)
-  let disk = '', fail = false
-  const persistence = new persistenceModule.LibraryStorePersistenceService(library, {
-    save(value) { if (fail) throw Error('disk failure'); disk = value }, load() { return disk },
-  })
-  persistence.persist()
+  const context = { filesDir: '/owned-test-' + ++fixtureId }
+  const db = await load('model/UserDataDatabase').openUserDataDatabase(context)
+  const shelf = new (load('model/LibraryRdbStorage').LibraryRdbStorage)(db)
+  await shelf.migrate({ schemaVersion: 1, comics: [persistenceModule.persistComic(source)] })
+  const persistence = new persistenceModule.LibraryStorePersistenceService(library, { databaseForEdits: () => shelf })
   const reader = new InMemoryReaderSessionStore()
   reader.markChapterReadState('old', 'old-1', true)
   reader.saveProgress({ comicId: 'old', chapterId: 'old-2', pageIndex: 3, totalPages: 5, progressRatio: .8, completed: false, updatedAt: 1 })
   const entry = { sourceId: target.sourceRuntimeId, enabled: true }
   const prepared = { comic: target, entry, settingsRevision: '0', chapters: [],
     manga: { sourceId: target.sourceRuntimeId, id: target.remoteResourceId } }
-  const context = { filesDir: '/owned-test' }, registry = { lookup: () => ({ entry }) }
+  const registry = { lookup: () => ({ entry }) }
   return { library, source, target, reader, context, registry, prepared, persistence,
-    disk: () => disk, failPersistence: () => { fail = true } }
+    disk: () => JSON.stringify(shelf.read()), failPersistence: () => rdb.failNextCommit('disk failure'),
+    failTracker: () => db.executeSync("CREATE TRIGGER fail_tracker BEFORE INSERT ON tracker_mappings " +
+      "WHEN NEW.comic_id = 'new' BEGIN SELECT RAISE(ABORT, 'storage failure'); END") }
 }
 test('copy and move persist destination state first; moving keeps original history and confirmed tracker bindings', async () => {
   for (const copy of [true, false]) {
-    const f = fixture(), store = new tracking.TrackerPreferencesStore(f.context)
+    const f = await fixture(), store = new tracking.TrackerPreferencesStore(f.context)
     await store.saveComicMappings([{ comicId: 'old', providerId: 'anilist', providerTitleId: '123',
       mappingState: 'confirmed', userConfirmed: true, createdAt: 1 }])
     await commitMangaMigration(f.context, f.registry, f.library, f.persistence, f.reader, 'old', f.prepared,
@@ -299,21 +306,21 @@ test('copy and move persist destination state first; moving keeps original histo
 })
 test('failed destination or tracker writes never remove the original shelf entry', async () => {
   for (const stage of ['library', 'tracking']) {
-    const f = fixture()
+    const f = await fixture()
     if (stage === 'library') f.failPersistence()
     else {
       const store = new tracking.TrackerPreferencesStore(f.context)
       await store.saveComicMappings([{ comicId: 'old', providerId: 'anilist', providerTitleId: '123',
-        mappingState: 'confirmed', userConfirmed: true, createdAt: 1 }]); failTracking = true
+        mappingState: 'confirmed', userConfirmed: true, createdAt: 1 }])
+      f.failTracker()
     }
     await assert.rejects(commitMangaMigration(f.context, f.registry, f.library, f.persistence, f.reader, 'old', f.prepared,
-      { copy: false, categories: true, readProgress: true }))
+      { copy: false, categories: true, readProgress: true }), stage === 'library' ? /disk failure/ : /storage failure/)
     assert.ok(f.library.getComic('old')); assert.ok(JSON.parse(f.disk()).comics.some(row => row.id === 'old'))
-    failTracking = false
   }
 })
 test('destination tracker choices survive migration and copying does not perform remote requests', async () => {
-  const f = fixture(), store = new tracking.TrackerPreferencesStore(f.context)
+  const f = await fixture(), store = new tracking.TrackerPreferencesStore(f.context)
   await store.saveComicMappings([
     { comicId: 'old', providerId: 'anilist', providerTitleId: '123', mappingState: 'confirmed', userConfirmed: true, createdAt: 1 },
     { comicId: 'new', providerId: 'anilist', providerTitleId: '456', mappingState: 'confirmed', userConfirmed: true, createdAt: 1 },
@@ -347,6 +354,7 @@ test('migration search uses only selected sources in saved order and publishes e
   const js = ts.transpileModule('export class Subject { ' + methods + ' }', { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
   vm.runInNewContext(js, { exports, console,
+    DEFAULT_SEARCH_MATCH_MODE: load('model/SearchMatchMode').DEFAULT_SEARCH_MATCH_MODE,
     DiagnosticLogger: { begin: () => ({ finish() {}, fail() {} }) },
     AppStrings: { get: k => k }, appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => registry },
     isCrossSearchQueryMeaningful: q => q.trim().length > 0 })
