@@ -35,6 +35,11 @@ interface MembershipAgreement {
   sections: AgreementSection[]
 }
 
+interface AgreementRoute {
+  scroller: Scroller
+  agreement: MembershipAgreement
+}
+
 const COMPARISON: ComparisonRow[] = [
   { name: 'membership_table_icons', free: 'membership_table_icons_free', member: 'membership_table_icons_all' },
   { name: 'membership_table_libraries', free: 'membership_table_one_library', member: 'membership_table_many_libraries' },
@@ -50,38 +55,30 @@ const COMPARISON: ComparisonRow[] = [
 @ComponentV2
 struct MembershipAgreementPage {
   @Require @Param scroller: Scroller
-  @Local private agreement?: MembershipAgreement = undefined
+  @Require @Param agreement: MembershipAgreement
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
-
-  aboutToAppear(): void {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const bytes = context.resourceManager.getRawFileContentSync('membership/agreement.zh-CN.json')
-    this.agreement = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as MembershipAgreement
-  }
 
   build() {
     List({ scroller: this.scroller, space: ThemeConstants.SPACE_LG }) {
-      if (this.agreement !== undefined) {
-        ListItem() {
-          Text(this.agreement.intro)
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            .lineHeight(24)
-        }
-        ForEach(this.agreement.sections, (section: AgreementSection) => {
-          ListItem() {
-            Column({ space: ThemeConstants.SPACE_SM }) {
-              Divider().color(ThemeConstants.DIVIDER)
-              Text(section.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Medium)
-              ForEach(section.paragraphs, (paragraph: string) => {
-                Text(paragraph).fontSize(ThemeConstants.FONT_SIZE_BODY).lineHeight(24)
-              }, (paragraph: string): string => paragraph)
-            }
-            .width('100%')
-            .alignItems(HorizontalAlign.Start)
-          }
-        }, (section: AgreementSection): string => section.title)
+      ListItem() {
+        Text(this.agreement.intro)
+          .fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .lineHeight(24)
       }
+      ForEach(this.agreement.sections, (section: AgreementSection) => {
+        ListItem() {
+          Column({ space: ThemeConstants.SPACE_SM }) {
+            Divider().color(ThemeConstants.DIVIDER)
+            Text(section.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Medium)
+            ForEach(section.paragraphs, (paragraph: string) => {
+              Text(paragraph).fontSize(ThemeConstants.FONT_SIZE_BODY).lineHeight(24)
+            }, (paragraph: string): string => paragraph)
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+        }
+      }, (section: AgreementSection): string => section.title)
     }
     .width('100%')
     .height('100%')
@@ -266,9 +263,23 @@ export struct MembershipCenter {
   }
 
   private openAgreement(): void {
-    if (this.navigation.stack.size() === 1) {
-      this.navigation.stack.pushPath({ name: AGREEMENT_PAGE, param: new Scroller() })
+    if (this.navigation.stack.size() !== 1) return
+    // Keep the current page on read failure. A new tap should retry the bundled agreement.
+    let agreement: MembershipAgreement
+    try {
+      const bytes = this.context().resourceManager.getRawFileContentSync('membership/agreement.zh-CN.json')
+      agreement = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as MembershipAgreement
+      if (typeof agreement.intro !== 'string' || !Array.isArray(agreement.sections) || agreement.sections.length === 0 ||
+        !agreement.sections.every((section: AgreementSection): boolean => typeof section.title === 'string' &&
+          Array.isArray(section.paragraphs) && section.paragraphs.every((line: string): boolean => typeof line === 'string'))) {
+        throw new Error('membership_agreement_invalid')
+      }
+    } catch (_error) {
+      this.showServiceFeedback('common_load_failed')
+      return
     }
+    const route: AgreementRoute = { scroller: new Scroller(), agreement }
+    this.navigation.stack.pushPath({ name: AGREEMENT_PAGE, param: route })
   }
 
   private async startPurchase(): Promise<void> {
@@ -653,12 +664,12 @@ export struct MembershipCenter {
     } else if (name === AGREEMENT_PAGE) {
       HdsNavDestination() {
         KomaModalContent() {
-          MembershipAgreementPage({ scroller: param as Scroller })
+          MembershipAgreementPage({ scroller: (param as AgreementRoute).scroller, agreement: (param as AgreementRoute).agreement })
         }
       }
       .titleBar(komaModalTitleBarOptions(AppStrings.get('membership_agreement_title'), []))
       .titleMode(HdsNavDestinationTitleMode.MODAL)
-      .bindToScrollable([param as Scroller])
+      .bindToScrollable([(param as AgreementRoute).scroller])
       .backgroundColor(Color.Transparent)
       .translate({ x: this.navigation.offset(name, param) })
     }
