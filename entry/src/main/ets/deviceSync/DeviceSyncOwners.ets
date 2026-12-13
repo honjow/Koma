@@ -95,6 +95,12 @@ interface SyncReadingEdits {
   after: ReaderSessionDocumentSnapshot
 }
 
+interface ParsedReadingChange {
+  key: string[]
+  comicId: string
+  value: string
+}
+
 interface SyncParsedLibrary {
   library: PersistedLibraryStoreDocument
   catalogs?: Record<string, SyncLocalValue[]>
@@ -902,27 +908,42 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return removed
   }
 
-  private applyReading(changes: SyncLocalValue[], snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {
-    changes.forEach((change: SyncLocalValue): void => {
-      const key = syncKeyParts(change.key)
+  private applyReading(changes: ParsedReadingChange[], snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {
+    // Preserve the first matching row in old snapshots. Incoming positions
+    // replace every proof for that chapter and move it to the end in wire order.
+    const chapters = new Map<string, ChapterReadingState>()
+    for (const row of snapshot.chapters) {
+      const identity = syncKey([row.comicId, row.chapterId])
+      if (!chapters.has(identity)) chapters.set(identity, row)
+    }
+    const progressIndex = new Map<string, number>()
+    snapshot.progress.forEach((row: ReadingProgress, index: number): void => {
+      const identity = syncKey([row.comicId, row.chapterId])
+      if (!progressIndex.has(identity)) progressIndex.set(identity, index)
+    })
+    const proofs = new Map<string, SyncResumeProof | undefined>()
+    changes.forEach((change: ParsedReadingChange): void => {
+      const key = change.key
       if (key[0] === 'recent' || key[0] === 'cover') return
-      const id = sourceLibraryComicId(key[1], key[2])
-      let chapter = snapshot.chapters.find((state: ChapterReadingState): boolean => state.comicId === id && state.chapterId === key[3])
+      const id = change.comicId
+      const identity = syncKey([id, key[3]])
+      let chapter = chapters.get(identity)
       if (chapter === undefined) {
         chapter = { comicId: id, chapterId: key[3], isRead: false, updatedAt: 0 }
         snapshot.chapters.push(chapter)
+        chapters.set(identity, chapter)
       }
       chapter.sourceIdentity = { source: key[1], work: key[2] }
       if (key[0] === 'position') {
-        projection.readingProofs = projection.readingProofs.filter((proof: SyncResumeProof): boolean =>
-          proof.comicId !== id || proof.chapterId !== key[3])
+        proofs.delete(identity)
         if (change.value === '') {
           chapter.position = undefined
+          proofs.set(identity, undefined)
         } else {
           const position = JSON.parse(change.value) as SyncPositionValue
           chapter.position = makeProgress(id, key[3], position, chapter.isRead,
             position.date ?? chapter.position?.updatedAt ?? 0, chapter.position)
-          projection.readingProofs.push({ comicId: id, chapterId: key[3], received: true })
+          proofs.set(identity, { comicId: id, chapterId: key[3], received: true })
         }
       } else if (key[0] === 'read') {
         chapter.isRead = change.value === 'true'
@@ -930,8 +951,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         chapter.bookmarked = change.value === 'true'
       }
       if (chapter.position !== undefined) chapter.position.completed = chapter.isRead
-      const recent = snapshot.progress.findIndex((item: ReadingProgress): boolean => item.comicId === id && item.chapterId === key[3])
-      if (recent >= 0) {
+      const recent = progressIndex.get(identity)
+      if (recent !== undefined) {
         const old = snapshot.progress[recent]
         if (chapter.position !== undefined) snapshot.progress[recent] = datedProgress(chapter.position, old.updatedAt)
         else {
@@ -945,46 +966,90 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         }
       }
     })
-    changes.forEach((change: SyncLocalValue): void => {
-      const key = syncKeyParts(change.key)
+    if (proofs.size > 0) {
+      projection.readingProofs = projection.readingProofs.filter((proof: SyncResumeProof): boolean =>
+        !proofs.has(syncKey([proof.comicId, proof.chapterId])))
+      proofs.forEach((proof: SyncResumeProof | undefined): void => {
+        if (proof !== undefined) projection.readingProofs.push(proof)
+      })
+    }
+    if (changes.some((change: ParsedReadingChange): boolean => change.key[0] === 'recent')) {
+      this.applyRecent(changes, chapters, snapshot, projection)
+    }
+    if (changes.some((change: ParsedReadingChange): boolean => change.key[0] === 'cover')) {
+      const history = new Map<string, SourceReadHistoryEntry>()
+      for (const row of snapshot.sourceHistory) {
+        const identity = syncKey([row.comicId, row.sourceId, row.mangaId])
+        if (!history.has(identity)) history.set(identity, row)
+      }
+      for (const change of changes) {
+        const key = change.key
+        if (key[0] !== 'cover' || change.value === '') continue
+        const row = history.get(syncKey([change.comicId, key[1], key[2]]))
+        if (row !== undefined && !row.coverUri) row.coverUri = JSON.parse(change.value) as string
+      }
+    }
+  }
+
+  private applyRecent(changes: ParsedReadingChange[], chapters: Map<string, ChapterReadingState>,
+    snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {
+    const byWork = new Map<string, ReadingProgress>()
+    const history = new Map<string, SourceReadHistoryEntry>()
+    for (const row of snapshot.progress) {
+      if (!byWork.has(row.comicId)) byWork.set(row.comicId, row)
+    }
+    for (const row of snapshot.sourceHistory) {
+      if (!history.has(row.comicId)) history.set(row.comicId, row)
+    }
+    const touched = new Set<string>()
+    changes.forEach((change: ParsedReadingChange): void => {
+      const key = change.key
       if (key[0] !== 'recent') return
-      const id = sourceLibraryComicId(key[1], key[2])
-      const previous = snapshot.progress.find((item: ReadingProgress): boolean => item.comicId === id)
-      snapshot.progress = snapshot.progress.filter((item: ReadingProgress): boolean => item.comicId !== id)
-      const oldSource = snapshot.sourceHistory.find((item: SourceReadHistoryEntry): boolean => item.comicId === id)
-      snapshot.sourceHistory = snapshot.sourceHistory.filter((item: SourceReadHistoryEntry): boolean => item.comicId !== id)
-      projection.receivedRecent = (projection.receivedRecent ?? []).filter((comic: string): boolean => comic !== id)
-      if (change.value === '') return
-      projection.receivedRecent.push(id)
+      const id = change.comicId
+      touched.delete(id)
+      touched.add(id)
+      if (change.value === '') {
+        byWork.delete(id)
+        history.delete(id)
+        return
+      }
+      const previous = byWork.get(id)
+      const oldSource = history.get(id)
       const value = JSON.parse(change.value) as SyncRecentValue
-      const known = snapshot.chapters.find((item: ChapterReadingState): boolean => item.comicId === id && item.chapterId === value.chapter)
+      const known = chapters.get(syncKey([id, value.chapter]))
       const date = validDate(value.date)
       const exact = known?.position !== undefined && (value.savedPage === undefined || value.savedPage === known.position.pageIndex)
       const progress: ReadingProgress = exact && known?.position !== undefined ? datedProgress(known.position, date) :
         { comicId: id, chapterId: value.chapter, pageIndex: 0, totalPages: 0, progressRatio: 0,
           completed: known?.isRead === true, updatedAt: date, columnMode: previous?.columnMode }
-      snapshot.progress.push(progress)
-      snapshot.sourceHistory.push({ comicId: id, sourceId: key[1], mangaId: key[2], title: value.title,
+      byWork.set(id, progress)
+      history.set(id, { comicId: id, sourceId: key[1], mangaId: key[2], title: value.title,
         sourceName: value.sourceName, chapterId: value.chapter, chapterTitle: value.chapterTitle,
         readingFormat: oldSource?.readingFormat,
         mangaUrl: oldSource?.mangaUrl ?? value.workUrl, coverUri: oldSource?.coverUri })
     })
-    changes.forEach((change: SyncLocalValue): void => {
-      const key = syncKeyParts(change.key)
-      if (key[0] !== 'cover' || change.value === '') return
-      const id = sourceLibraryComicId(key[1], key[2])
-      const history = snapshot.sourceHistory.find((item: SourceReadHistoryEntry): boolean =>
-        item.comicId === id && item.sourceId === key[1] && item.mangaId === key[2])
-      if (history !== undefined && !history.coverUri) history.coverUri = JSON.parse(change.value) as string
+    snapshot.progress = snapshot.progress.filter((item: ReadingProgress): boolean => !touched.has(item.comicId))
+    snapshot.sourceHistory = snapshot.sourceHistory.filter((item: SourceReadHistoryEntry): boolean => !touched.has(item.comicId))
+    const received = (projection.receivedRecent ?? []).filter((id: string): boolean => !touched.has(id))
+    touched.forEach((id: string): void => {
+      const progress = byWork.get(id)
+      const source = history.get(id)
+      if (progress === undefined || source === undefined) return
+      snapshot.progress.push(progress)
+      snapshot.sourceHistory.push(source)
+      received.push(id)
     })
+    projection.receivedRecent = received
   }
 
   /** @throws 阅读记录读取或变更解析失败时向同步事务传播。 */
   private prepareReadingEdits(changes: SyncLocalValue[], projection: SyncProjection): SyncReadingEdits {
     const works = new Map<string, Set<string>>()
+    const parsed: ParsedReadingChange[] = []
     for (const change of changes) {
       const key = syncKeyParts(change.key)
       const comicId = sourceLibraryComicId(key[1], key[2])
+      parsed.push({ key, comicId, value: change.value })
       let chapters = works.get(comicId)
       if (chapters === undefined) {
         chapters = new Set<string>()
@@ -1013,7 +1078,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       syncPositions: before.syncPositions,
       syncActions: before.syncActions,
     }
-    this.applyReading(changes, after, projection)
+    this.applyReading(parsed, after, projection)
     this.pruneReadingOutbox(after)
     return { scope, before, after }
   }
