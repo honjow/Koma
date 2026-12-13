@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T04:03:27+08:00",
+  "updatedAt": "2026-12-14T04:08:59+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -84,17 +84,17 @@
       "id": "LIBRARY_GRID_REFLOW",
       "number": 488,
       "title": "书架与书源浏览的布局切换、错峰和变列定位",
-      "kind": "active",
+      "kind": "done",
       "reportedDate": "2026-12-13",
       "reportedAtSource": "用户先要求正式接入已验证的网格动效，再研究错峰，并明确简洁模式也要支持。",
       "relatedItems": [
         "LIBRARY_COVER_GRID",
         "LIBRARY_LIST_GRID_DENSITY_DECOUPLE"
       ],
-      "updatedAt": "2026-12-14T04:03:27+08:00",
-      "status": "动效已在 237 验证，回装原包后因数据库版本不兼容无法启动，恢复待确认。",
+      "updatedAt": "2026-12-14T04:08:59+08:00",
+      "status": "已取消分段绕行。237 按用户选择保留兼容库版本 19 的 1.7.8（39）新包，书架可正常打开。",
       "result": "简洁与现代书架和书源浏览共用错峰、同步、关闭三档，默认错峰。变列、换卡片样式、调网格间距和列表大小都按所选节奏。书架菜单显示当前样式对应的调节项。现代与简洁书架之间按用户确认的交叉淡化处理，关闭动效时直接切换。简洁网格使用 Repeat，保留分类分帧和预排项的交互限制。按新旧可见范围临时补行，回收后缺少原位置的边缘项从对应窗口边缘进入。封面图单独缩放，未读角标、书名、总章节数、分类徽标和操作按钮共用同卡的一次过渡，离开紧凑网格保留文字下方渐变淡出。已删除标题和分类徽标的绕行、改序和单独延时。",
-      "remaining": "验证限 237 展开竖屏。文字可按目标宽度换行，途中允许短暂交叠。仅列表存在的摘要和白底进入时渐显，退出时会随列表分支移除。封面圆角的独立反馈由私库工作另行跟进，未计入本项。 237 已清本轮临时偏好、录屏并恢复息屏超时。原包拒绝读取库版本 19，未清库或改写设备版本标记。",
+      "remaining": "验证限 237 展开竖屏。文字可按目标宽度换行，途中允许短暂交叠。仅列表存在的摘要和白底进入时渐显，退出时会随列表分支移除。封面圆角的独立反馈由私库工作另行跟进，未计入本项。 本次未在 237 清库或降库，原来的 1.7.7（38）不能读取新库。",
       "evidence": [
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/modernRapid/modernDeep.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleNormal/simpleDeepCompact.mp4",
@@ -175,7 +175,18 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreReadback/shot.jpg",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/purgeScratch/run-metadata.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/holdRecoveryPower/run-metadata.json",
-        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/recovery-local.txt"
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/recovery-local.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/original-schema18.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewDev-schema19.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewDev.log",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewShelf/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewShelf/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/view.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/logRestart.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewPower/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO7/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO8/run-metadata.json"
       ]
     },
     {
@@ -14026,6 +14037,27 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "grid-restore-new-237-20261214",
+      "at": "2026-12-14T04:08:59+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "按用户选择保留 237 新包，重启复核原书架和续读",
+      "detail": "用户明确选择保留新包。重新获取租约并安装无本次临时开关的同签普通开发包 1.7.8（39）。安装前核对实包的库版本为 19。首次启动和再次停止进程后冷启均正常，首屏六本书按身份和边界与原记录一致，续读标题、章节、页数、百分比相同。验证范围为公开书架，未进入作品或读取整库。临时偏好已删除，录屏按本轮名称和编号清理。最终回读原屏幕超时 10000 ms 与息屏，租约已释放。保留上条回装失败记录。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/original-schema18.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewDev-schema19.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewDev.log",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewShelf/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewShelf/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/view.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewCold/logRestart.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreNewPower/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO7/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO8/run-metadata.json"
+      ]
+    },
     {
       "id": "grid-restore-db-237-20261214",
       "at": "2026-12-14T04:03:27+08:00",
