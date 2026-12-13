@@ -246,6 +246,7 @@ class LibraryCategoryPane {
   cardLimit: number = 0
   gridBuilt: boolean = false
   firstViewport: number = 0
+  firstVisible: number = 0
   @Trace private coverAdmissions = new LibraryGridCoverAdmissions()
   @Trace factsRevision: number = 0
   @Trace offset: number = 0
@@ -450,6 +451,7 @@ export struct LibraryPage {
   private displayedCategoryComics: Comic[] = []
   @Local private displayedRevision: number = 0
   private gridRows: LibraryGridRows = new LibraryGridRows()
+  private firstVisible: number = 0
   private pendingGridCategory: Comic[] | undefined = undefined
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
   private categoryRequest: number = 0
@@ -1279,6 +1281,31 @@ export struct LibraryPage {
   // state once when the shelf is visible, including when returning to it.
   @Monitor('libraryStore', 'libraryRevision', 'readerSessionStore', 'readerProgressRevision',
     'rootNavigation.libraryTabActive', 'rootNavigation.visible')
+  private onShelfDataChange(change: IMonitor): void {
+    // Only a live data change within the same visible shelf can reuse its
+    // old positions. Tab activation, category switches and detail return
+    // already own their transitions.
+    const pane = this.layoutMode === 'modern' ? this.activeModernPane : undefined
+    if (!this.active || !this.rootNavigation.visible || change.dirty.includes('rootNavigation.visible') ||
+      change.dirty.includes('rootNavigation.libraryTabActive') || this.displayedCategory !== this.filterCategory ||
+      !this.displayedComics.length || this.isProjectionPending() || this.lockedCategoryWorks() ||
+      (this.layoutMode === 'modern' && (!pane?.attached || pane.id !== this.filterCategory || pane.restoring ||
+        this.modernPageAnimating || this.modernDocking || this.modernDockPage !== undefined))) {
+      this.syncDisplayedSnapshotFromProps()
+      return
+    }
+    this.gridMotion.reorder(this.getUIContext(), {
+      scroller: this.currentLibraryScroller(),
+      itemCount: this.displayedComics.length,
+      motion: this.coverLayout.layoutMotion,
+      listGroup: (): number => this.workGroup(this.viewMode),
+      comicIdAt: (index: number): string | undefined => this.displayedComics[index]?.id,
+    }, pane?.firstVisible ?? this.firstVisible, (): number => {
+      this.syncDisplayedSnapshotFromProps()
+      return this.displayedComics.length
+    })
+  }
+
   private syncDisplayedSnapshotFromProps(): void {
     this.shelfFactsTabActive = this.active
     if (!this.active || !this.rootNavigation.visible) return
@@ -4019,6 +4046,10 @@ export struct LibraryPage {
       .onActionCancel((): void => { this.gridAdjustment.cancelPinch() }))
     .onAttach((): void => { if (pane !== undefined) this.attachModernPaneList(pane, false) })
     .onDetach((): void => { if (pane !== undefined) this.detachModernPaneList(pane, false) })
+    .onScrollVisibleContentChange((start: VisibleListContentInfo): void => {
+      if (pane === undefined) this.firstVisible = start.itemIndexInGroup ?? 0
+      else pane.firstVisible = start.itemIndexInGroup ?? 0
+    })
     .onScrollStart(() => { if (pane === undefined) this.coverGridScrolling = true })
     .onScrollStop(() => {
       if (pane === undefined) this.coverGridScrolling = false
@@ -4429,7 +4460,8 @@ export struct LibraryPage {
       SecondaryListScaffold({
         scroller: this.libraryScroller,
         onDidScroll: (offset: number, state: ScrollState): void => { this.onLibraryScroll(offset, state) },
-                scrollEnabled: this.scrollEnabled,
+        onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.itemIndexInGroup ?? 0 },
+        scrollEnabled: this.scrollEnabled,
         alwaysEnableEdgeSpring: this.pullRefreshController.nativeSpringEnabled,
         listSpace: this.simpleCategoryEmpty ? 0 :
           (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG),
@@ -4496,6 +4528,7 @@ export struct LibraryPage {
   private ModernListPane(pane: LibraryCategoryPane) {
     SecondaryListScaffold({
       scroller: pane.scroller,
+      onVisibleContentChange: (start: VisibleListContentInfo): void => { pane.firstVisible = start.itemIndexInGroup ?? 0 },
       onListAttach: (): void => { this.attachModernPaneList(pane, true) },
       onListDetach: (): void => { this.detachModernPaneList(pane, true) },
       onDidScroll: (offset: number, state: ScrollState): void => { this.paneScrolled(pane, offset, state) },

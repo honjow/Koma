@@ -23,6 +23,8 @@ function fixture() {
     } }).outputText
     new Function('require', 'exports', 'ObservedV2', 'Trace', js)(name => {
       if (name === '@kit.ArkUI') return {
+        FrameCallback: class {},
+        curves: { springMotion: (response, damping) => ({ response, damping }) },
         AppStorageV2: { connect(_type, key, factory) {
           if (!states.has(key)) states.set(key, factory())
           return states.get(key)
@@ -47,7 +49,7 @@ function fixture() {
   const appearance = load('state/AppearanceState')
   const state = appearance.connectAppearanceState()
   const Store = load('model/AppearancePreferencesStore').AppearancePreferencesStore
-  return { state, Store, values, motion: load('state/AppMotion').appMotion, automaticDetailEntryUsesSkeleton: appearance.automaticDetailEntryUsesSkeleton,
+  return { load, state, Store, values, motion: load('state/AppMotion').appMotion, automaticDetailEntryUsesSkeleton: appearance.automaticDetailEntryUsesSkeleton,
     createPerformanceSampler() { return new (load('navigation/MangaDetailEntryPerformance').MangaDetailEntryPerformance)() },
     display,
     mainWindow: {
@@ -63,6 +65,50 @@ function fixture() {
     context: { filesDir: '/appearance-transition' },
     failNextFlush() { failFlush = true } }
 }
+
+test('a live reorder matches only measured identities and leaves unchanged rows alone', () => {
+  const { load } = fixture()
+  const motion = new (load('state/LibraryGridMotion').LibraryGridMotion)()
+  const cells = ['a', 'b', 'c', 'd']
+  const scroller = { getItemRectInGroup: (group, i) => {
+    assert.equal(group, 3)
+    if (i < 400 || i >= 404) return { width: 0, height: 0 }
+    return { x: i % 2 * 90, y: Math.floor((i - 400) / 2) * 120, width: 80, height: 110 }
+  } }
+  const read = i => {
+    const pose = {}
+    motion.item(scroller, i).applyNormalAttribute({
+      translate: ({ x, y }) => { pose.x = x; pose.y = y },
+      scale: ({ x, y }) => { pose.scale = [x, y] },
+      opacity: alpha => { pose.alpha = alpha },
+    })
+    return pose
+  }
+  const starts = []
+  const ui = { animateTo(options, update) {
+    if (options.curve) starts.push(cells.map((_, i) => read(i + 400)))
+    update()
+    options.onFinish?.()
+  } }
+  const view = { scroller, itemCount: 8000, listGroup: () => 3, motion: 'staggered',
+    comicIdAt: i => cells[i - 400] }
+  motion.reorder(ui, view, 400, () => { cells.splice(0, 4, 'far', 'a', 'c', 'b'); return 8000 })
+  const rest = { x: 0, y: 0, alpha: 1, scale: [1, 1] }
+  assert.deepEqual(starts[0], [
+    { ...rest, alpha: 0 }, { ...rest, x: -90 }, rest, { ...rest, y: -120 },
+  ])
+  assert.equal(starts.length, 3)
+  assert.deepEqual(cells.map((_, i) => read(400 + i)), Array(4).fill(rest))
+  // A metadata refresh, disabled motion or a detached list still publishes once.
+  let commits = 0
+  const publish = () => { commits++; return 8000 }
+  motion.reorder(ui, view, 400, publish)
+  motion.reorder(ui, { ...view, motion: 'off' }, 400, publish)
+  scroller.getItemRectInGroup = () => { throw Error('detached') }
+  motion.reorder(ui, view, 400, publish)
+  assert.equal(commits, 3)
+  assert.equal(starts.length, 3)
+})
 
 function completeDetailEntry(f, sampler, token, options = {}) {
   const mode = options.mode ?? 'seamless'

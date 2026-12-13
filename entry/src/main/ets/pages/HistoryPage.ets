@@ -4,6 +4,8 @@ import { common } from '@kit.AbilityKit'
 import { connectLibraryPrivacyState, LibraryPrivacyState } from '../state/LibraryPrivacyState'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
+import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { LibraryGridMotion } from '../state/LibraryGridMotion'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { PullRefresh } from '../components/PullRefresh'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
@@ -48,6 +50,8 @@ const MS_PER_MONTH: number = 30 * MS_PER_DAY
 const MS_PER_YEAR: number = 365 * MS_PER_DAY
 
 const HISTORY_COVER_HEIGHT = 88
+// The scaffold's top inset and HistoryHeader each occupy one native ListItem.
+const HISTORY_FIRST_ROW = 2
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -112,6 +116,9 @@ export struct HistoryPage {
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private remoteProgress: RemoteProgressSyncState = connectRemoteProgressSyncState()
   @Local private scrollEnabled: boolean = true
+  @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
+  private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
+  private firstVisible: number = 0
   private historyItems: HistoryItem[] = []
   @Local private historyRows: HistoryListRow[] = []
   @Local private historyReady: boolean = false
@@ -611,11 +618,27 @@ export struct HistoryPage {
       newEnd--
     }
     if (oldEnd === start && newEnd === start) return
-    if (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length) {
-      this.historyRows = rows
-    } else {
-      this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
+    const publish = (): number => {
+      if (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length) {
+        this.historyRows = rows
+      } else {
+        this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
+      }
+      return HISTORY_FIRST_ROW + rows.length
     }
+    if (!this.historyReady || !this.active || !this.rootNavigation.visible ||
+      this.historyRows.length === 0 || rows.length === 0) {
+      publish()
+      return
+    }
+    // Group labels move with their dates. A record keeps its own key when
+    // moving from Yesterday to Today, even when its previous label vanishes.
+    this.rowMotion.reorder(this.getUIContext(), {
+      scroller: this.scroller,
+      itemCount: HISTORY_FIRST_ROW + this.historyRows.length,
+      motion: this.coverLayout.layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.historyRows[index - HISTORY_FIRST_ROW]?.key,
+    }, Math.max(HISTORY_FIRST_ROW, this.firstVisible), publish)
   }
 
   private shouldShowCoverUri(
@@ -874,6 +897,7 @@ export struct HistoryPage {
     SecondaryListScaffold({
       scroller: this.scroller,
       onDidScroll: this.onRootScroll,
+      onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.index },
       scrollEnabled: this.scrollEnabled,
       alwaysEnableEdgeSpring: false,
       listSpace: ThemeConstants.SPACE_MD,
@@ -899,6 +923,7 @@ export struct HistoryPage {
                 this.HistoryRow(row)
               }
             }
+            .attributeModifier(this.rowMotion.item(this.scroller, HISTORY_FIRST_ROW + row.index))
           })
           .key((row: HistoryListRow): string => row.key)
           .virtualScroll()

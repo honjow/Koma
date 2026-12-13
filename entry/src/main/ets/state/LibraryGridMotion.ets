@@ -1,6 +1,6 @@
 import { ColorMetrics, curves, FrameCallback } from '@kit.ArkUI'
 import { appMotion, AppMotion } from './AppMotion'
-import { beginAppMotion } from './RootScrollActivity'
+import { beginAppMotion, rootScrollRemainingMs } from './RootScrollActivity'
 import { LibraryLayoutMotion } from '../model/LibraryGridPreferences'
 import { optionalColor } from '../theme/OptionalColor'
 
@@ -36,7 +36,7 @@ export interface ShelfCaption {
   chapterSize: number
 }
 
-export interface CoverViewport {
+interface LayoutViewport {
   scroller: Scroller
   // Bound the walk by the actual projection as well as the virtual window.
   // Grid callers include any leading inset or section header in this count.
@@ -56,10 +56,13 @@ export interface CoverViewport {
   // Only List uses groups. Read the index again after a change of presentation:
   // the simple shelf moves its controls out of the group in list mode.
   listGroup?: () => number
+  comicIdAt: (index: number) => string | undefined
+}
+
+export interface CoverViewport extends LayoutViewport {
   x: number
   y: number
   gap: number
-  comicIdAt: (index: number) => string | undefined
 }
 
 function libraryGridAnimation(profile: AppMotion): AnimateParam {
@@ -206,13 +209,13 @@ function readParts(ui: UIContext, id: string, parts: Map<string, LayoutBox>, nam
 
 // Both kinds of shelf and source grids keep text, the native badge and
 // buttons at their own sizes. Only the settings preview has bare images.
-function usesCardParts(view: CoverViewport): boolean {
+function usesCardParts(view: LayoutViewport): boolean {
   return view.previousDensity === undefined && (view.caption !== undefined || view.switchCards !== undefined)
 }
 
 // A native virtual list reports an empty rect outside its layout window.
 // Walk out from the anchor, never from the start of a large collection.
-function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): LayoutItem[] {
+function visibleItems(ui: UIContext, view: LayoutViewport, pivot: number): LayoutItem[] {
   const items: LayoutItem[] = []
   const caption = view.caption?.()
   const grid = view.listGroup === undefined && view.switchCards !== undefined
@@ -331,7 +334,7 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem, moveRow: b
 }
 
 /** @throws The caller discards the anchor if the viewport has detached. */
-function coverRect(view: CoverViewport, index: number): RectResult {
+function coverRect(view: LayoutViewport, index: number): RectResult {
   if (view.listGroup === undefined) return view.scroller.getItemRect(index)
   const rect = (view.scroller as ListScroller).getItemRectInGroup(view.listGroup(), index)
   if (!view.leading) return rect
@@ -537,7 +540,8 @@ export class LibraryGridMotion {
     }
   }
 
-  private moveItems(ui: UIContext, view: CoverViewport, before: LayoutItem[], pivot: number): void {
+  private moveItems(ui: UIContext, view: LayoutViewport, before: LayoutItem[], pivot: number,
+    reorder: boolean = false): void {
     const origins = new Map<string, LayoutItem>()
     before.forEach((item: LayoutItem): void => { origins.set(item.id, item) })
     const sequence = new LayoutSequence(view.scroller)
@@ -562,6 +566,13 @@ export class LibraryGridMotion {
         // List-only content fades in on the same spring as the rest of the work.
         if (view.switchCards) step.parts.set('extra', ENTER)
         sequence.cards.set(end.id, step)
+      } else if (reorder) {
+        // Same presentation. Only the origin changes, never the size of
+        // the item, its type, its badges or its hit area.
+        const dx = start.rect.x - end.rect.x
+        const dy = start.rect.y - end.rect.y
+        if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) continue
+        step.item = new LayoutPose(dx, dy)
       } else {
         // The column-width preview contains only an image.
         step.item = new LayoutPose(start.rect.x - end.rect.x, start.rect.y - end.rect.y,
@@ -581,6 +592,26 @@ export class LibraryGridMotion {
       if (sequence.cards.size > 0) this.cardSequence = sequence
     })
     this.play(ui, sequence, view.motion === 'staggered')
+  }
+
+  // A data publication reuses the same measured origins and springs. Never
+  // center, scroll, pre-mount missing works or start an animation on reuse.
+  // The callback publishes the real data once even if the List has detached.
+  reorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
+    if (view.motion === 'off' || view.itemCount === 0 || this.extension || this.cardSequence ||
+      rootScrollRemainingMs() > 0) {
+      publish()
+      return
+    }
+    const pivot = Math.min(Math.max(0, first), view.itemCount - 1)
+    const before = visibleItems(ui, view, pivot)
+    if (before.length === 0) {
+      publish()
+      return
+    }
+    ui.animateTo({ duration: 0 }, (): void => { view.itemCount = publish() })
+    if (view.itemCount === 0) return
+    this.moveItems(ui, view, before, Math.min(pivot, view.itemCount - 1), true)
   }
 
   changeColumns(ui: UIContext, pinch: CoverViewport, oldEdge: number, apply: () => void,
