@@ -323,21 +323,32 @@ function readWorkCatalogs(store: LocalDataReader, where?: string, args?: string[
   return chapters
 }
 
+// shelf_shared_chapters_all is a UNION ALL. Grouping that view sorts every
+// chapter together. Limit each physical table by the same shelf snapshot,
+// then merge only its 64-entry blocks. Keep the bound arguments in one CTE.
+function sharedChapterBlocks(where: string, values: string): string {
+  const blocks = (table: string): string => "SELECT comic_id, '', " + values +
+    ', chapter_order / 64 AS block_index FROM ' + table +
+    ' WHERE comic_id IN (SELECT comic_id FROM requested) GROUP BY comic_id, block_index'
+  return 'WITH requested AS (SELECT comic_id FROM shelf_works_all' + where + ') ' +
+    blocks('shelf_shared_chapters') + ' UNION ALL ' + blocks('shelf_shared_chapters_local') + ' ORDER BY 1, 4'
+}
+
 /** Snapshot workers fetch dense lists in small blocks. The two table keys end
  * with the per-list order. Never aggregate a whole work into a single string.
  * Long or non-text values use the original cursor conversion.
  * @throws 游标关闭失败时放弃整个后台快照。 */
 function readShelfListBlocks<T>(store: LocalDataReader, query: ShelfWorkQuery | undefined, shared: boolean,
   entry: (id: string, kind: string, order: number, value: string) => T): T[] | undefined {
-  const table = shared ? 'shelf_shared_chapters_all' : 'shelf_work_metadata_items'
-  const kind = shared ? "''" : 'list_kind'
   const order = shared ? 'chapter_order' : 'item_order'
   const value = shared ? 'chapter_id' : 'item_value'
   const where = query === undefined ? '' : ' WHERE ' + query.where
-  const group = 'comic_id, ' + kind + ', ' + order + ' / 64'
-  const sql = 'SELECT comic_id, ' + kind + ', json_group_array(json_array(' + order + ', CASE WHEN typeof(' +
-    value + ") = 'text' AND length(CAST(" + value + ' AS BLOB)) <= 1024 THEN ' + value + ' END)) FROM ' +
-    table + where + ' GROUP BY ' + group + ' ORDER BY ' + group
+  const values = 'json_group_array(json_array(' + order + ', CASE WHEN typeof(' +
+    value + ") = 'text' AND length(CAST(" + value + ' AS BLOB)) <= 1024 THEN ' + value + ' END))'
+  const group = 'comic_id, list_kind, item_order / 64'
+  const sql = shared ? sharedChapterBlocks(where, values) :
+    'SELECT comic_id, list_kind, ' + values + ' FROM shelf_work_metadata_items' + where +
+      ' GROUP BY ' + group + ' ORDER BY ' + group
   const result: T[] = []
   let rows: relationalStore.ResultSet
   try {
@@ -348,6 +359,8 @@ function readShelfListBlocks<T>(store: LocalDataReader, query: ShelfWorkQuery | 
   }
   try {
     let groups = 0
+    let previousId: string | undefined = undefined
+    let previous = -1
     while (rows.goToNextRow()) {
       groups++
       const id = rows.getString(0)
@@ -356,7 +369,10 @@ function readShelfListBlocks<T>(store: LocalDataReader, query: ShelfWorkQuery | 
       if (list.length === 0 || list.length > 64) return undefined
       // SQLite grouping alone gives no ordering guarantee within a block.
       list.sort((a: (string | number)[], b: (string | number)[]): number => (a[0] as number) - (b[0] as number))
-      let previous = -1
+      // A work can occur in both tables during recovery. If its blocks
+      // overlap or interleave, use the original ordered view for the batch.
+      if (!shared || previousId !== id) previous = -1
+      previousId = id
       for (const pair of list) {
         const position = pair[0]
         const text = pair[1]
@@ -373,23 +389,52 @@ function readShelfListBlocks<T>(store: LocalDataReader, query: ShelfWorkQuery | 
   }
 }
 
+/** @throws 摘要读取失败时保留原来的重试路径。 */
+function shelfReadStage<T>(name: string, count: number, read: () => T): T {
+  hiTraceMeter.startTrace(name, count)
+  try {
+    return read()
+  } finally {
+    hiTraceMeter.finishTrace(name, count)
+  }
+}
+
+/** @throws 关联表读取失败或重试仍不完整时放弃快照。 */
+function readSnapshotSummaries(store: LocalDataReader, query?: ShelfWorkQuery): PersistedComic[] {
+  const where = query?.where
+  const args = query?.args
+  const works = shelfReadStage('KomaShelfWorkRows', 0, (): ShelfWorkRow[] =>
+    shelfWorks.readComplete(store, where, args))
+  if (works.length === 0) return []
+  const memberships = shelfReadStage('KomaShelfMemberships', works.length, (): ShelfMembershipRow[] =>
+    shelfMembershipsAll.readComplete(store, where, args))
+  const grouped = works.length >= 160
+  const metadata = shelfReadStage('KomaShelfMetadata', works.length, (): ShelfWorkListValue[] => {
+    const blocks = grouped ? readShelfListBlocks<ShelfWorkListValue>(store, query, false,
+      (id: string, kind: string, order: number, value: string): ShelfWorkListValue =>
+        ({ comicId: id, kind, order, value })) : undefined
+    return blocks ?? shelfMetadataLists.readComplete(store, where, args)
+  })
+  // assembleShelfWorks only appends to a declared shared catalog.
+  const shared = shelfReadStage('KomaShelfSharedIds', works.length, (): ShelfSharedChapter[] => {
+    if (!works.some((row: ShelfWorkRow): boolean => row.work.sourceMetadata?.sharedChapterIds !== undefined)) return []
+    const blocks = grouped ? readShelfListBlocks<ShelfSharedChapter>(store, query, true,
+      (id: string, _kind: string, order: number, value: string): ShelfSharedChapter =>
+        ({ comicId: id, chapterId: value, order })) : undefined
+    return blocks ?? shelfSharedChaptersAll.readComplete(store, where, args)
+  })
+  return assembleShelfWorks(works, memberships, metadata, shared)
+}
+
 /** @throws 作品或关联数据查询失败时向调用者传播。 */
 function readWorks(store: LocalDataReader, comicId?: string, catalog: boolean = true,
   query?: ShelfWorkQuery, snapshot: boolean = false): PersistedComic[] {
+  if (snapshot && !catalog && comicId === undefined) return readSnapshotSummaries(store, query)
   const where = comicId === undefined ? query?.where : 'comic_id = ?'
   const args = comicId === undefined ? query?.args : [comicId]
   const chapters = catalog ? readWorkCatalogs(store, where, args) : undefined
-  const works = shelfWorks.read(store, where, args)
-  const memberships = shelfMembershipsAll.read(store, where, args)
-  const grouped = snapshot && works.length >= 160
-  const metadata = grouped ? readShelfListBlocks<ShelfWorkListValue>(store, query, false,
-    (id: string, kind: string, order: number, value: string): ShelfWorkListValue =>
-      ({ comicId: id, kind, order, value })) : undefined
-  const shared = grouped ? readShelfListBlocks<ShelfSharedChapter>(store, query, true,
-    (id: string, _kind: string, order: number, value: string): ShelfSharedChapter =>
-      ({ comicId: id, chapterId: value, order })) : undefined
-  return assembleShelfWorks(works, memberships, metadata ?? shelfMetadataLists.read(store, where, args),
-    shared ?? shelfSharedChaptersAll.read(store, where, args), chapters)
+  return assembleShelfWorks(shelfWorks.read(store, where, args), shelfMembershipsAll.read(store, where, args),
+    shelfMetadataLists.read(store, where, args), shelfSharedChaptersAll.read(store, where, args), chapters)
 }
 
 function assembleShelfWorks(workRows: ShelfWorkRow[], membershipRows: ShelfMembershipRow[],

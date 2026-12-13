@@ -385,6 +385,29 @@ test('the first category migration keeps memberships when reads see only committ
   }
 })
 
+test('a shelf snapshot keeps the original chapter order across local and shared rows during recovery', async () => {
+  const env = fixture()
+  try {
+    const context = { filesDir: '/recovering-shelf' }
+    const store = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { LibraryRdbStorage, withShelfSnapshot } = env.load('LibraryRdbStorage')
+    const ids = Array.from({ length: 66 }, (_, i) => 'chapter-' + i)
+    const comics = Array.from({ length: 164 }, (_, i) => ({
+      id: 'book-' + i, title: 'Work', sourceKind: 'komga_remote', chapters: [],
+      sourceMetadata: { sharedChapterIds: i === 0 ? ids : [] },
+    }))
+    await new LibraryRdbStorage(store).migrate({ schemaVersion: 1, comics })
+    await store.execute("INSERT INTO shelf_works (comic_id) VALUES ('book-0')")
+    await store.execute('INSERT INTO shelf_shared_chapters SELECT * FROM shelf_shared_chapters_local ' +
+      'WHERE chapter_order IN (1, 62, 64)')
+    await store.execute('DELETE FROM shelf_shared_chapters_local WHERE chapter_order IN (1, 62, 64)')
+    const rows = await withShelfSnapshot(context, (shelf, reader) => shelf.readWorkSummaries('all', reader))
+    assert.deepEqual(rows.find(row => row.id === 'book-0').sourceMetadata.sharedChapterIds, ids)
+  } finally {
+    env.close()
+  }
+})
+
 test('a cloud catalog counts before chapter hydration and hydrates an unchanged catalog with its real total', async () => {
   const env = fixture()
   try {
