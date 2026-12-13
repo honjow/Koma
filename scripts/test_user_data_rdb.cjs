@@ -1428,6 +1428,16 @@ test('unread updates resume after a failed next page and select all eligible dis
       [...records, records[1]], shelf, sessions, () => true, true)
     const keys = new Set(chapters.slice(1).map(chapter => chapter.id))
     assert.deepEqual(repeated.selection(keys, row => row.chapterId), { retained: keys, all: true })
+    // Even when paging has already loaded the rows, never publish a partial
+    // set. A manual edit may supersede the request between any two batches.
+    const keyOf = row => row.chapterId
+    assert.equal(repeated.nextSelectionKeys(keyOf), undefined)
+    const manual = new Set(['c1', 'c2'])
+    assert.deepEqual(repeated.selection(manual, keyOf), { retained: manual, all: false })
+    let complete
+    for (let i = 0; i < records.length && !complete; i++) complete = repeated.nextSelectionKeys(keyOf)
+    assert.deepEqual(complete, keys)
+    assert.deepEqual(repeated.selection(manual, keyOf), { retained: manual, all: false })
   } finally {
     env.close()
   }

@@ -29,6 +29,9 @@ export class LibraryChapterUpdateList {
   private offset: number = 0
   private preparedCount: number = 0
   private readonly matches: LibraryChapterUpdateRow[] = []
+  private keyOf?: (row: LibraryChapterUpdateRow) => string
+  private indexedRows: number = 0
+  private eligibleKeys = new Set<string>()
   private readonly liveTitles = new Map<Comic, Map<string, string>>()
   // An old discovery can outlive its book by thousands of entries. Only
   // remember a confirmed miss for this shelf revision and this cursor.
@@ -73,12 +76,39 @@ export class LibraryChapterUpdateList {
     return this.matches.slice(0, end)
   }
 
+  // Advance at most one batch, including when scrolling already resolved the
+  // entire history. Only a complete set may be published. The page replaces
+  // its selection on edits, so the finished index remains reusable.
+  /** @throws 未完成的批次可在下次全选时重试。 */
+  nextSelectionKeys(keyOf: (row: LibraryChapterUpdateRow) => string): Set<string> | undefined {
+    if (this.keyOf !== keyOf) {
+      this.keyOf = keyOf
+      this.indexedRows = 0
+      this.eligibleKeys = new Set<string>()
+    }
+    if (this.indexedRows === this.matches.length && this.offset < this.records.length) this.readNext()
+    const end = Math.min(this.indexedRows + 100, this.matches.length)
+    while (this.indexedRows < end) {
+      this.eligibleKeys.add(keyOf(this.matches[this.indexedRows]))
+      this.indexedRows++
+    }
+    if (this.offset < this.records.length || this.indexedRows < this.matches.length) return undefined
+    return this.eligibleKeys
+  }
+
   // Legacy imports can contain multiple discoveries of the same chapter.
   // Test membership, not row counts. Stop as soon as all selected keys and
   // one unselected chapter are accounted for, without reading further pages.
   /** @throws 下一批读取失败时由页面保留原选择。 */
   selection(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string): LibraryChapterUpdateSelection {
     const retained = new Set<string>()
+    if (this.keyOf === keyOf && this.offset === this.records.length && this.indexedRows === this.matches.length) {
+      if (keys === this.eligibleKeys) return { retained: keys, all: keys.size > 0 }
+      for (const key of keys) {
+        if (this.eligibleKeys.has(key)) retained.add(key)
+      }
+      return { retained, all: retained.size > 0 && retained.size === this.eligibleKeys.size }
+    }
     let all = true
     let index = 0
     while (index < this.matches.length || this.offset < this.records.length) {

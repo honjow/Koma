@@ -80,9 +80,13 @@ export struct LibraryUpdatesPage {
   @Local private listRetry: number = 0
   private loadRevision: number = 0
   private pendingAction: number = -1
+  private selectionTimer: number = -1
 
   aboutToAppear(): void { this.reload() }
-  aboutToDisappear(): void { this.loadRevision += 1 }
+  aboutToDisappear(): void {
+    this.loadRevision += 1
+    this.cancelPendingSelection()
+  }
 
   @Monitor('updateState.revision')
   private reload(): void {
@@ -215,6 +219,7 @@ export struct LibraryUpdatesPage {
 
   private toggleSelection(row: ChapterUpdateRow): void {
     if (this.chrome.busy) return
+    if (this.chrome.action === 'toggleAll') this.cancelPendingSelection()
     this.chrome.selecting = true
     const keys = new Set(this.chrome.selectedKeys)
     const key = updateRowKey(row)
@@ -225,14 +230,48 @@ export struct LibraryUpdatesPage {
 
   @Monitor('loading', 'chrome.selecting')
   private finishPendingAction(): void {
-    if (this.loading && this.chrome.selecting) return
+    if (!this.chrome.selecting) {
+      this.cancelPendingSelection()
+      return
+    }
+    if (this.loading) return
     const revision = this.pendingAction
     this.pendingAction = -1
     if (revision === this.chrome.requestRevision && !this.error) this.handleAction()
   }
 
+  private cancelPendingSelection(): void {
+    this.pendingAction = -1
+    if (this.selectionTimer !== -1) clearTimeout(this.selectionTimer)
+    this.selectionTimer = -1
+  }
+
+  // Do not enter the download queue's busy state. Scrolling can extend the
+  // same cursor. Back, a manual edit or a new command cancels the pending
+  // selection, and a new library/filter revision invalidates the old cursor.
+  private selectAll(list: LibraryChapterUpdateList): void {
+    const deadline = Date.now() + 3
+    try {
+      do {
+        const keys = list.nextSelectionKeys(updateRowKey)
+        if (keys !== undefined) {
+          this.chrome.selectedKeys = keys
+          return
+        }
+      } while (Date.now() < deadline)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return
+    }
+    this.selectionTimer = setTimeout((): void => {
+      this.selectionTimer = -1
+      if (this.chrome.selecting && !this.chrome.busy && this.updateList === list) this.selectAll(list)
+    }, 0)
+  }
+
   @Monitor('chrome.requestRevision')
   private handleAction(): void {
+    this.cancelPendingSelection()
     if (!this.chrome.selecting || this.chrome.busy) return
     // The first page can be visible before the history arrives. A batch
     // command must still operate on the complete, currently eligible set.
@@ -240,16 +279,13 @@ export struct LibraryUpdatesPage {
       this.pendingAction = this.chrome.requestRevision
       return
     }
-    if (this.chrome.action === 'toggleAll' && this.chrome.allSelected) {
-      this.chrome.selectedKeys = new Set<string>()
+    if (this.chrome.action === 'toggleAll') {
+      if (this.chrome.allSelected) this.chrome.selectedKeys = new Set<string>()
+      else this.selectAll(this.updateList)
       return
     }
     const all = this.readRows()
     if (all === undefined) return
-    if (this.chrome.action === 'toggleAll') {
-      this.chrome.selectedKeys = new Set(all.map(updateRowKey))
-      return
-    }
     const selected = all.filter((row: ChapterUpdateRow): boolean =>
       this.chrome.selectedKeys.has(updateRowKey(row)))
     if (selected.length === 0) return
