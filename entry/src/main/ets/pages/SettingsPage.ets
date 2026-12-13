@@ -209,6 +209,7 @@ import { appSourceRuntimeRegistry, SourceRuntimeRegistry } from '../sourceRuntim
 import { AppStrings } from '../i18n/AppStrings'
 import { LanguageSettings } from '../i18n/LanguageSettings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { RootNavigationState } from '../state/RootNavigationState'
 import { connectReaderModeState, ReaderModeState } from '../state/ReaderModeState'
 import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryUpdateState'
 import { mutateLibraryUpdatePreferences, requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
@@ -737,6 +738,8 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
 @ComponentV2
 export struct SettingsPage {
   @Param active: boolean = true
+  @Param rootNavigation: RootNavigationState = new RootNavigationState()
+  private searchToClear?: string
   @Local private rootSectionCount: number = SETTINGS_ROOT_QUICK_SECTION_COUNT
   private rootSectionFrame?: SettingsSectionFrameCallback
   @Event onOpenMembershipAccount: () => void = () => {}
@@ -3358,14 +3361,40 @@ export struct SettingsPage {
     }
   }
 
+  @Monitor('rootNavigation.visible')
+  private finishSearchNavigation(): void {
+    // The navigation bar can hide before the outgoing page has left the
+    // screen. A quick reversal can also skip the fully hidden state.
+    if (this.rootNavigation.visible) this.clearCoveredSearch()
+  }
+
+  private clearCoveredSearch(): void {
+    const query = this.searchToClear
+    this.searchToClear = undefined
+    if (query !== undefined && query === this.settingsSearchText) {
+      this.settingsSearchText = ''
+    }
+  }
+
   private openSearchResult(result: SettingsSearchResult): void {
     this.getUIContext().getFocusController().clearFocus()
     if (result.row.key === 'translation' && this.settingRequiresPro(result.row.key)) {
       this.showToast(s('membership_pro_required'))
       return
     }
+    const navigationRows: string[] = ['komga', 'kavita', 'opds', 'webdav', 'sources',
+      'translation', 'enhancement-models', 'diagnostics',
+      'image-plugins', 'grid-column-width', 'app-icon']
+    // When a full-screen pane covers search, don't flash the root menu and
+    // build both lists on the same frame. Wide sheets keep the root visible.
     // Backup and the two WebDAV destinations share a search return path.
-    if (result.pane !== 'backup' && result.row.key !== 'webdav') this.settingsSearchText = ''
+    this.searchToClear = undefined
+    if ((result.pane === 'reader' || result.pane === 'library') &&
+      !this.rootSettingsUsesTwoColumns && !navigationRows.includes(result.row.key)) {
+      this.searchToClear = this.settingsSearchText
+    } else if (result.pane !== 'backup' && result.row.key !== 'webdav') {
+      this.settingsSearchText = ''
+    }
     // Search may navigate directly, but must never run a command or change a preference.
     if (result.row.key === 'download-management') {
       this.openRootItem('download-management')
@@ -3379,9 +3408,6 @@ export struct SettingsPage {
       this.onOpenSettingsPane('backup', result.row.key)
       return
     }
-    const navigationRows: string[] = ['komga', 'kavita', 'opds', 'webdav', 'sources',
-      'translation', 'enhancement-models', 'diagnostics',
-      'image-plugins', 'grid-column-width', 'app-icon']
     if (navigationRows.includes(result.row.key)) {
       this.handleRowClick(result.row)
     } else {
@@ -3930,6 +3956,9 @@ export struct SettingsPage {
       .width('100%')
       .height('100%')
       .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
+      .onVisibleAreaChange([0], (visible: boolean, ratio: number) => {
+        if (!visible && ratio === 0 && this.pane === 'root') this.clearCoveredSearch()
+      })
       .bindSheet($$this.readerDisplaySheetShown, this.ReaderDisplaySheet, komaSheetOptions({
         detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, enableOutsideInteractive: false,
         scrollSizeMode: ScrollSizeMode.CONTINUOUS, enableFloatingDragBar: true,

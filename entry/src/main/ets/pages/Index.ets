@@ -6664,6 +6664,7 @@ struct Index {
             TabContent() {
               SettingsPage({
                 active: this.selectedTab === TabIndex.SETTINGS,
+                rootNavigation: this.rootNavigation,
                 enhancementModelsRevision: this.enhancementModelsRevision,
                 onEnhancementModelsChanged: () => { this.enhancementModelsRevision += 1 },
                 scroller: this.rootTabScrollers[TabIndex.SETTINGS],
