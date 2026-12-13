@@ -677,10 +677,10 @@ export struct SourceBrowsePage {
 
   @Monitor('viewModel.homeSections', 'viewModel.browseSections', 'viewModel.searchResults')
   private onNewResults(): void {
-    const firstPage = this.isSearchActive() ?
-      !this.viewModel.loadingSearch && this.viewModel.searchPage === 1 :
-      !this.viewModel.loadingBrowse && this.viewModel.browsePage === 1
-    this.entrance.grid(this.getUIContext(), this.gridProjection.rows, this.chrome.visible && firstPage)
+    const search = this.isSearchActive()
+    if ((search ? this.viewModel.searchPage : this.viewModel.browsePage) !== 1) return
+    const loading = search ? this.viewModel.loadingSearch : this.viewModel.loadingBrowse
+    this.entrance.grid(this.getUIContext(), this.gridProjection.rows, this.chrome.visible && !loading)
   }
 
   @Computed

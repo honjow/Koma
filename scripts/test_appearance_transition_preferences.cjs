@@ -21,7 +21,7 @@ function fixture() {
     const js = ts.transpileModule(source, { compilerOptions: {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
     } }).outputText
-    new Function('require', 'exports', 'ObservedV2', 'Trace', js)(name => {
+    new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', js)(name => {
       if (name === '@kit.ArkUI') return {
         FrameCallback: class {},
         curves: { springMotion: (response, damping) => ({ response, damping }) },
@@ -43,7 +43,7 @@ function fixture() {
       if (name === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
       throw Error('Unexpected import ' + name)
-    }, exports, () => {}, () => {})
+    }, exports, () => {}, () => {}, { EaseOut: 'ease-out' })
     return exports
   }
   const appearance = load('state/AppearanceState')
@@ -65,6 +65,33 @@ function fixture() {
     context: { filesDir: '/appearance-transition' },
     failNextFlush() { failFlush = true } }
 }
+
+test('new results cover a wide first page once, without replay on reuse or background completion', () => {
+  const { load } = fixture()
+  const entrance = new (load('state/ResultEntrance').ResultEntrance)()
+  const frames = []
+  const ui = {
+    postFrameCallback: frame => frames.push(frame),
+    animateTo: (options, change) => { change(); options.onFinish?.() },
+  }
+  const rows = Array.from({ length: 24 }, (_, i) => ({ key: 'book-' + i, kind: 'manga' }))
+  entrance.grid(ui, rows, true)
+  assert.ok(rows.every(item => entrance.entering(item.key)))
+  frames.shift().onFrame()
+  assert.ok(rows.every(item => !entrance.entering(item.key)))
+  entrance.grid(ui, rows.slice().reverse(), true)
+  entrance.grid(ui, [{ key: 'background', kind: 'manga' }], false)
+  assert.equal(entrance.entering('background'), false)
+  assert.equal(frames.length, 0)
+  entrance.publish(ui, ['background', 'source-A'], true)
+  entrance.publish(ui, ['background', 'source-A', 'source-B'], true)
+  assert.equal(entrance.entering('background'), false)
+  assert.equal(entrance.entering('source-A'), true)
+  assert.equal(entrance.entering('source-B'), true)
+  assert.equal(frames.length, 1)
+  frames.shift().onFrame()
+  assert.equal(entrance.entering('source-A'), false)
+})
 
 test('a live reorder matches only measured identities and leaves unchanged rows alone', async () => {
   const { load } = fixture()

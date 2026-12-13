@@ -434,8 +434,8 @@ export struct SourceSearchPage {
 
   @Monitor('viewModel.searchResults')
   private onNewResults(): void {
-    this.entrance.grid(this.getUIContext(), this.gridProjection.rows,
-      this.chrome.visible && !this.selectionMode && !this.viewModel.loadingSearch && this.viewModel.searchPage === 1)
+    if (this.selectionMode || this.viewModel.searchPage !== 1) return
+    this.entrance.grid(this.getUIContext(), this.gridProjection.rows, this.chrome.visible && !this.viewModel.loadingSearch)
   }
 
   @Computed

@@ -7,9 +7,9 @@ interface ResultCard {
   kind: string
 }
 
-// Stage only the leading results in a newly published dataset. Recycled
-// Repeat nodes, scrolling, pagination prefetch and cover completions never
-// initiate motion. Concurrent source replies share the next native frame.
+// The first page supplies the identities. Repeat decides how many of them
+// are mounted for this frame, even on a dense, wide grid. Pagination, scroll
+// reuse and cover completion never schedule another entrance.
 @ObservedV2
 export class ResultEntrance {
   private previous: Set<string> = new Set()
@@ -20,7 +20,6 @@ export class ResultEntrance {
     const keys: string[] = []
     for (const row of rows) {
       if (row.kind === 'manga') keys.push(row.key)
-      if (keys.length === 18) break
     }
     this.publish(ui, keys, visible)
   }
