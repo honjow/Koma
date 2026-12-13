@@ -230,6 +230,7 @@ test('business records accept unfamiliar sources, catalog addresses and ordinary
 function runtimeFixture(extra = {}, globals = {}) {
   return compile('DeviceSyncRuntime', {
     '@kit.NetworkKit': {}, '@kit.ArkTS': {}, '@kit.BackgroundTasksKit': {},
+    './DeviceSyncMetrics': metrics,
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '../model/ReaderSessionStore': {}, '../model/SearchHistoryStore': {},
     '../state/KomaDeviceVerificationIsolation': { komaCloudReadingVerificationWork: () => '' },

@@ -15,6 +15,7 @@ import { DeviceSyncEngine, DeviceSyncLocalEdit, SyncGroupError, SyncMergeChoice,
   SyncReadingWorkConflict, SyncReadingWorkResult, syncRequiresExplicitReview } from './DeviceSyncEngine'
 import { DeviceSyncShardCache } from './DeviceSyncShardCache'
 import { mergeSyncVectors, SyncEditKind, SyncGroup, SyncVersion } from './DeviceSyncFacts'
+import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
 import { KomaDeviceSyncOwners, SyncShelfRemoval } from './DeviceSyncOwners'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import {
@@ -1046,11 +1047,23 @@ class DeviceSyncRuntime {
     guard: () => void = (): void => {}): Promise<void> {
     const engine = this.engine
     const owners = this.owners
-    if (engine === undefined || owners === undefined) return
+    if (engine === undefined || owners === undefined || actions.length === 0) return
     const earlier = new Map<string, SyncVersion[]>()
+    // A retained queue can consist entirely of acknowledged actions. Then
+    // there is no write to yield on, but later edits still need these clocks.
+    const budget = new DeviceSyncSliceBudget(guard)
+    let scanned = 0
     for (const capture of actions) {
+      if (++scanned % 32 === 0) {
+        const pause = budget.yieldIfNeeded()
+        if (pause !== undefined) {
+          await pause
+          if (engine.readingScope() !== scope) return
+        }
+      }
       if (capture.space !== engine.active()?.space) continue
-      if (!owners.readingActionAcknowledged(capture)) {
+      let receipt = owners.readingActionReceipt(capture)
+      if (receipt === undefined) {
         guard()
         if (engine.readingScope() !== scope) return
         const edits = capture.edits.map((edit: SyncCapturedReadingEdit): DeviceSyncLocalEdit => {
@@ -1068,11 +1081,13 @@ class DeviceSyncRuntime {
           return { key: edit.key, kind, value, observed: mergeSyncVectors(edit.observed, earlier.get(edit.key) ?? []) }
         })
         await engine.recordReadingEdits(edits, { key: deviceSyncActionCaptureKey(capture), id: capture.id }, guard)
+        receipt = owners.readingActionReceipt(capture)
       }
-      const version = owners.readingActionReceipt(capture)?.version
+      const version = receipt?.version
       if (version !== undefined) {
         capture.edits.forEach((edit: SyncCapturedReadingEdit): void => {
-          earlier.set(edit.key, mergeSyncVectors(earlier.get(edit.key) ?? [], [version]))
+          const prior = earlier.get(edit.key)
+          earlier.set(edit.key, prior === undefined ? [version] : mergeSyncVectors(prior, [version]))
         })
       }
     }
