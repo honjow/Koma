@@ -127,7 +127,10 @@ export class ReaderOutboxRows {
   private readonly actionEdits: ActionEditRow[] = []
   private readonly actionVersions: ActionVersionRow[] = []
 
-  constructor(positions: SyncReadingCapture[], actions: SyncReadingActionCapture[]) {
+  private readonly keepActions: boolean
+
+  constructor(positions: SyncReadingCapture[], actions: SyncReadingActionCapture[], keepActions: boolean = false) {
+    this.keepActions = keepActions
     this.positions = positions.map((capture: SyncReadingCapture, order: number): OrderedCapture<SyncReadingCapture> => {
       for (const field of ['position', 'recent', 'cleared', 'read']) {
         positionVector(capture, field)?.forEach((version: SyncVersion, index: number): void => {
@@ -140,7 +143,7 @@ export class ReaderOutboxRows {
       })
       return { order, capture }
     })
-    this.actions = actions.map((capture: SyncReadingActionCapture, order: number): OrderedCapture<SyncReadingActionCapture> => {
+    this.actions = keepActions ? [] : actions.map((capture: SyncReadingActionCapture, order: number): OrderedCapture<SyncReadingActionCapture> => {
       capture.edits?.forEach((edit: SyncCapturedReadingEdit, editOrder: number): void => {
         this.actionEdits.push({ space: capture.space, id: capture.id, order: editOrder, edit })
         edit.observed.forEach((version: SyncVersion, index: number): void => {
@@ -167,6 +170,7 @@ export class ReaderOutboxRows {
     positionCaptures.replace(store, this.positions)
     positionVersions.replace(store, this.positionVersions)
     positionActions.replace(store, this.positionActions)
+    if (this.keepActions) return
     actionCaptures.replace(store, this.actions)
     actionEdits.replace(store, this.actionEdits)
     actionVersions.replace(store, this.actionVersions)

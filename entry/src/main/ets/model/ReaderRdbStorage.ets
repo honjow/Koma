@@ -592,7 +592,7 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 阅读活动事务失败时向用户操作提交路径传播。 */
-  saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = []): void {
+  saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = [], keepActions: boolean = false): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)
       if (reading.chapters.length === 1) this.putChapter(reading.chapters[0], scope)
@@ -608,12 +608,12 @@ export class ReaderRdbStorage {
         this.store.executeSync('DELETE FROM reader_remote_history_paths WHERE comic_id = ?', [id])
         this.store.executeSync('DELETE FROM reader_sessions WHERE comic_id = ?', [id])
       }
-      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? []).replace(this.store)
+      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })
   }
 
   /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
-  save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[]): void {
+  save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)
       if (pageTurns === undefined) {
@@ -635,7 +635,8 @@ export class ReaderRdbStorage {
         for (const history of snapshot.sourceHistory) readerSourceHistory.put(this.store, history, sharedHistory(history))
         appendReaderSessions(this.store, snapshot.readingSessions ?? [])
       }
-      new ReaderOutboxRows(snapshot.syncPositions ?? [], snapshot.syncActions ?? []).replace(this.store)
+      new ReaderOutboxRows(snapshot.syncPositions ?? [], snapshot.syncActions ?? [],
+        pageTurns !== undefined && keepActions).replace(this.store)
     })
   }
 
