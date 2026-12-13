@@ -1093,6 +1093,11 @@ export struct LibraryPage {
         this.getUIContext().postFrameCallback(new LibraryGridFrame(resolve))
       })
       if (!isCurrent()) return false
+      // A tap can mount an extra neighbor for Swiper's cache. Its covers
+      // aren't on screen during the requested transition. A finger swipe
+      // clears modernDockPage and can immediately use either neighbor.
+      if (pane !== undefined && this.modernPageAnimating && this.modernDockPage !== undefined &&
+        pane !== this.modernDockPage && pane !== this.modernTapTarget) continue
       // Independent callbacks can run in the same VSync. Admit one cover
       // or badge update, even when several queries finish together.
       if (frame !== this.shelfRenderFrame && this.shelfRenderWaitMs(pane) <= 0) {
