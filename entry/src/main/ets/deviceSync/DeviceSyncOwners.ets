@@ -39,8 +39,8 @@ import {
 } from './DeviceSyncData'
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
   SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, syncArchiveGroups, syncGroupFacts } from './DeviceSyncStorage'
-import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncReadingActionCapture,
-  SyncReadingCapture, SyncLocalShelfMove } from './DeviceSyncSignals'
+import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncCaptureId, SyncReadingActionCapture,
+  SyncReadingCapture, SyncReadingPositionId, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
@@ -845,7 +845,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return rows.find((item: SyncReadingReceipt): boolean => item.key === key && (id === undefined || item.id === id))
   }
 
-  readingAcknowledged(capture: SyncReadingCapture): boolean {
+  readingAcknowledged(capture: SyncReadingPositionId): boolean {
     return this.readingReceipt(deviceSyncCaptureKey(capture), capture.id) !== undefined
   }
 
@@ -853,11 +853,11 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return this.readingReceipt('history:' + deviceSyncCaptureKey(capture), capture.id) !== undefined
   }
 
-  readingActionAcknowledged(capture: SyncReadingActionCapture): boolean {
+  readingActionAcknowledged(capture: SyncCaptureId): boolean {
     return this.readingActionReceipt(capture) !== undefined
   }
 
-  readingActionReceipt(capture: SyncReadingActionCapture): SyncReadingReceipt | undefined {
+  readingActionReceipt(capture: SyncCaptureId): SyncReadingReceipt | undefined {
     return this.readingReceipt(deviceSyncActionCaptureKey(capture))
   }
 

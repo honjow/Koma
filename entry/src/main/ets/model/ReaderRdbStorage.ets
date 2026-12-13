@@ -7,7 +7,8 @@ import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, Read
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
-import type { SyncReadingActionCapture, SyncReadingCapture, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
+import type { SyncCaptureId, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId,
+  SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
 import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
@@ -213,6 +214,21 @@ async function hasMarker(transaction: relationalStore.Transaction, name: string)
   }
 }
 
+/** @throws 没有发现待发项但游标未读完时，不能推断队列为空。 */
+function hasPendingCapture(rows: relationalStore.ResultSet, acknowledged: (row: relationalStore.ResultSet) => boolean): boolean {
+  let count = 0
+  try {
+    while (rows.goToNextRow()) {
+      if (!acknowledged(rows)) return true
+      count++
+    }
+    if (count !== rows.rowCount) throw new Error('incomplete_local_rows')
+    return false
+  } finally {
+    rows.close()
+  }
+}
+
 export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
   readonly workers?: ReaderStorageWorkers
@@ -364,6 +380,21 @@ export class ReaderRdbStorage {
   /** @throws 查询待同步阅读操作失败时向调用者传播。 */
   readPendingActions(): SyncReadingActionCapture[] {
     return readActionOutbox(this.store)
+  }
+
+  /** @throws 查询或核对回执失败时向调用方传播。 */
+  hasPendingPosition(space: string, acknowledged: (capture: SyncReadingPositionId) => boolean): boolean {
+    return hasPendingCapture(this.store.querySqlSync(
+      'SELECT capture_id, comic_id, chapter_id FROM reader_outbox_positions WHERE space = ?', [space]),
+      (row: relationalStore.ResultSet): boolean => acknowledged({
+        space, id: row.getString(0), comicId: row.getString(1), chapterId: row.getString(2)
+      }))
+  }
+
+  /** @throws 查询或核对回执失败时向调用方传播。 */
+  hasPendingAction(space: string, acknowledged: (capture: SyncCaptureId) => boolean): boolean {
+    return hasPendingCapture(this.store.querySqlSync('SELECT capture_id FROM reader_outbox_actions WHERE space = ?', [space]),
+      (row: relationalStore.ResultSet): boolean => acknowledged({ space, id: row.getString(0) }))
   }
 
   /** Include whole-work removals, across spaces in original capture order.

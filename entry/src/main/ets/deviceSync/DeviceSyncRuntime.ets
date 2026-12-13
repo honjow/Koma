@@ -28,7 +28,8 @@ import {
 } from './DeviceSyncData'
 import { connectDeviceSyncOwnerEdits, connectDeviceSyncProgress, connectDeviceSyncReadingCapture, connectDeviceSyncRestore,
   connectDeviceSyncSignals, connectDeviceSyncSearchHistory, deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncBookModeSignal, SyncCapturedReadingEdit,
-  SyncLibrarySignal, SyncReadingActionCapture, SyncReadingCapture, SyncReadingSignal, SyncReadingSource } from './DeviceSyncSignals'
+  SyncCaptureId, SyncLibrarySignal, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId, SyncReadingSignal,
+  SyncReadingSource } from './DeviceSyncSignals'
 import { SyncConnectionDraft } from './DeviceSyncWebDav'
 import { subscriptionIdentity } from '../sourceRuntime/SourceIndexMetadata'
 
@@ -667,14 +668,23 @@ class DeviceSyncRuntime {
     if (context === undefined || !this.automaticAllowed() || !this.view.selected.includes('reading')) return
     const reader = appReaderSessionStore(context.filesDir)
     if (!reader.flush()) return
-    const connection = this.engine?.active()
-    const space = connection?.space
-    const pending = reader.pendingDeviceSyncPositions().some((row: SyncReadingCapture): boolean =>
-      row.space === space && this.owners?.readingAcknowledged(row) !== true) ||
-      reader.pendingDeviceSyncActions().some((row: SyncReadingActionCapture): boolean =>
-        row.space === space && this.owners?.readingActionAcknowledged(row) !== true) ||
-      connection?.groups.some((group: SyncGroupState): boolean => group.id === 'reading' && group.pending.length > 0) === true
-    if (this.activeSync === undefined && (this.view.busy || !pending)) return
+    // An active transfer already needs the delay. Only inspect the durable
+    // outbox if the sync journal alone cannot settle the suspend decision.
+    if (this.activeSync === undefined) {
+      if (this.view.busy) return
+      const connection = this.engine?.active()
+      if (connection === undefined) return
+      const pending = connection.groups.some((group: SyncGroupState): boolean =>
+        group.id === 'reading' && group.pending.length > 0)
+      try {
+        if (!pending && !reader.hasPendingDeviceSyncReading(connection.space,
+          (row: SyncReadingPositionId): boolean => this.owners?.readingAcknowledged(row) === true,
+          (row: SyncCaptureId): boolean => this.owners?.readingActionAcknowledged(row) === true)) return
+      } catch (error) {
+        DiagnosticLogger.exception('device-sync', 'background-reading-check-failed', error as Error)
+        return
+      }
+    }
     try {
       let id = -1
       const finish = (): void => {

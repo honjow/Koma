@@ -59,13 +59,19 @@ export function allowDeviceSyncReaderProgress(progress: ReadingProgress): boolea
   return allowProgress?.(progress) ?? true
 }
 
-export interface SyncReadingCapture {
+export interface SyncCaptureId {
   id: string
   space: string
-  source: string
-  work: string
+}
+
+export interface SyncReadingPositionId extends SyncCaptureId {
   comicId: string
   chapterId: string
+}
+
+export interface SyncReadingCapture extends SyncReadingPositionId {
+  source: string
+  work: string
   page: number
   total: number
   complete: boolean
@@ -78,7 +84,7 @@ export interface SyncReadingCapture {
   readSeen: SyncVersion[]
 }
 
-export function deviceSyncCaptureKey(capture: SyncReadingCapture): string {
+export function deviceSyncCaptureKey(capture: SyncReadingPositionId): string {
   return JSON.stringify([capture.space, capture.comicId, capture.chapterId])
 }
 
@@ -89,16 +95,14 @@ export interface SyncCapturedReadingEdit {
   observed: SyncVersion[]
 }
 
-export interface SyncReadingActionCapture {
-  id: string
-  space: string
+export interface SyncReadingActionCapture extends SyncCaptureId {
   source: string
   work: string
   chapterId: string
   edits: SyncCapturedReadingEdit[]
 }
 
-export function deviceSyncActionCaptureKey(capture: SyncReadingActionCapture): string {
+export function deviceSyncActionCaptureKey(capture: SyncCaptureId): string {
   return JSON.stringify([capture.space, capture.id])
 }
 

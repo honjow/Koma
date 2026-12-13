@@ -1,7 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import { allowDeviceSyncReaderProgress, deviceSyncReadingAcknowledged, deviceSyncReadingActionAcknowledged,
-  signalDeviceSyncChange, stageDeviceSyncReading, stageDeviceSyncReadingActions, SyncReadingCapture,
-  SyncReadingActionCapture, SyncReadingSignal, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
+  signalDeviceSyncChange, stageDeviceSyncReading, stageDeviceSyncReadingActions, SyncCaptureId, SyncReadingCapture,
+  SyncReadingActionCapture, SyncReadingPositionId, SyncReadingSignal, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { SourceTextOverlay, sourceTextOverlay } from './SourceTextOverlay'
 import { SourceRequiredImageDecode, sourceRequiredImageDecode } from './SourceRequiredImageDecode'
@@ -1733,6 +1733,21 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.syncActionsComplete = true
     }
     return undefined
+  }
+
+  /** The suspend decision needs only the first unacknowledged ID, never
+   * the operation bodies. A partial read cannot populate the full queue.
+   * @throws 读取回执标识失败时保留原队列，交由下一次同步重试。 */
+  hasPendingDeviceSyncReading(space: string, positionAck: (row: SyncReadingPositionId) => boolean,
+    actionAck: (row: SyncCaptureId) => boolean): boolean {
+    const database = this.deferredReadingDatabase
+    const pending = !this.syncPositionsComplete && database !== undefined ?
+      database.hasPendingPosition(space, positionAck) :
+      this.syncPositions.some((row: SyncReadingCapture): boolean => row.space === space && !positionAck(row))
+    if (pending) return true
+    return !this.syncActionsComplete && database !== undefined ?
+      database.hasPendingAction(space, actionAck) :
+      this.syncActions.some((row: SyncReadingActionCapture): boolean => row.space === space && !actionAck(row))
   }
 
   pendingDeviceSyncPositions(): SyncReadingCapture[] {
