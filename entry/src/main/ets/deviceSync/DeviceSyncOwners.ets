@@ -15,7 +15,7 @@ import type { LibraryShelfSyncDocument, LibraryShelfSyncEdits } from '../model/L
 import {
   AppFilesReaderSessionPersistenceAdapter, ChapterReadingState, ReaderSessionDocumentSnapshot,
   READER_PROGRESS_PERSISTENCE_FILE_NAME, appReaderSessionStore,
-  readLiveReadingEdits, readLiveReadingWork, usesReaderDatabase, writeLiveReaderSnapshot, writeLiveReadingEdits,
+  prepareLiveReadingEdits, readLiveReadingEdits, readLiveReadingWork, usesReaderDatabase, writeLiveReaderSnapshot, writeLiveReadingEdits,
 } from '../model/ReaderSessionStore'
 import type { ReaderSyncWorkScope } from '../model/ReaderRdbStorage'
 import {
@@ -1148,7 +1148,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   /** @throws 阅读记录读取或变更解析失败时向同步事务传播。 */
-  private prepareReadingEdits(changes: SyncLocalValue[], projection: SyncProjection): SyncReadingEdits {
+  private async prepareReadingEdits(changes: SyncLocalValue[], projection: SyncProjection,
+    guard: () => void): Promise<SyncReadingEdits> {
     const works = new Map<string, Set<string>>()
     const parsed: ParsedReadingChange[] = []
     for (const change of changes) {
@@ -1167,7 +1168,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     works.forEach((chapters: Set<string>, comicId: string): void => {
       scope.push({ comicId, chapterIds: Array.from(chapters) })
     })
-    const before = readLiveReadingEdits(this.context.filesDir, scope)
+    const before = await prepareLiveReadingEdits(this.context, scope, guard)
     const after: ReaderSessionDocumentSnapshot = {
       progress: before.progress.map((row: ReadingProgress): ReadingProgress => datedProgress(row, row.updatedAt)),
       sourceHistory: before.sourceHistory.map((row: SourceReadHistoryEntry): SourceReadHistoryEntry => ({
@@ -1295,6 +1296,11 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const reader = appReaderSessionStore(this.context.filesDir)
     if (!await reader.flushAsync()) throw new Error('sync_local_busy')
     const readerRevision = reader.currentDeviceSyncRevision()
+    const checkReading = (): void => {
+      if (stillAllowed?.() === false || reader.currentDeviceSyncRevision() !== readerRevision) {
+        throw new Error('sync_local_changed')
+      }
+    }
     try {
     await BackupRestoreActivity.runDeviceSyncCommitWhenIdle(async (): Promise<void> => {
       const fileNames = [LIBRARY_STORE_PERSISTENCE_FILE_NAME, READER_PROGRESS_PERSISTENCE_FILE_NAME, this.projectionName]
@@ -1379,7 +1385,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           if (prepared.libraryText !== undefined) this.addImage(files, LIBRARY_STORE_PERSISTENCE_FILE_NAME, raw, prepared.libraryText)
         } else if (group.group === 'reading') {
           if (useReadingRows) {
-            readingEdits = this.prepareReadingEdits(group.changes, projection)
+            readingEdits = await this.prepareReadingEdits(group.changes, projection, checkReading)
           } else {
             throw new Error('reader_database_unavailable')
           }
@@ -1436,11 +1442,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const startedPath = journalPath + '.tmp'
       let startedParts: string[] | undefined
       if (largeOwnerJournal(journal)) {
-        startedParts = await prepareSyncOwnerJournal(journalPath, journal, (): void => {
-          if (stillAllowed?.() === false || reader.currentDeviceSyncRevision() !== readerRevision) {
-            throw new Error('sync_local_changed')
-          }
-        })
+        startedParts = await prepareSyncOwnerJournal(journalPath, journal, checkReading)
       } else {
         writeAppTextFile(journalPath, JSON.stringify(journal))
       }

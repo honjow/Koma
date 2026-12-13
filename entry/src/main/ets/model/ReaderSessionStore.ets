@@ -39,7 +39,7 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
-  ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+  ReaderRdbStorage, ReaderSyncInputChunks, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openPreparedUserDataWriter, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -336,6 +336,19 @@ interface ObservedChapterActions extends SyncReadingSource {
 export const READER_PROGRESS_PERSISTENCE_FILE_NAME: string = 'reader-sessions.v1.json'
 const liveReaderStorage = new Map<string, ReaderRdbStorage>()
 
+/** @throws 后台读取或关闭失败时放弃本轮同步。 */
+@Concurrent
+async function readSyncInputOnWorker(context: common.Context, scope: ReaderSyncWorkScope[]): Promise<ReaderSyncInputChunks> {
+  const store = await openUserDataSnapshotDatabase(context)
+  hiTraceMeter.startTrace('KomaReadingCommitInput', scope.length)
+  try {
+    return await new ReaderRdbStorage(store).syncInputChunks(scope)
+  } finally {
+    hiTraceMeter.finishTrace('KomaReadingCommitInput', scope.length)
+    await store.close()
+  }
+}
+
 /** @throws 查询或关闭快照失败时向书架加载流程传播。 */
 @Concurrent
 async function queryShelfChapterFacts(context: common.Context, ids: string[]): Promise<ShelfChapterFacts[]> {
@@ -446,6 +459,42 @@ export function readLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScop
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
   return storage.readSyncEdits(scope)
+}
+
+async function decodeSyncInput<T>(chunks: string[], budget: DeviceSyncSliceBudget): Promise<T[]> {
+  const result: T[] = []
+  for (const chunk of chunks) {
+    const pause = budget.yieldIfNeeded()
+    if (pause !== undefined) await pause
+    result.push(...JSON.parse(chunk) as T[])
+  }
+  return result
+}
+
+/** Only the initial draft may use a worker snapshot. Publication still
+ * compares every original row with the live database in the committing turn.
+ * @throws 读库、解码或复核失败时不得写入任何同步记录。 */
+export async function prepareLiveReadingEdits(context: common.Context, scope: ReaderSyncWorkScope[],
+  guard: () => void): Promise<ReaderSessionDocumentSnapshot> {
+  const storage = liveReaderStorage.get(context.filesDir)
+  if (storage === undefined) throw new Error('reader_database_unavailable')
+  if (!storage.largeSyncInput(scope)) return storage.readSyncEdits(scope)
+  const check = (): void => {
+    guard()
+    if (storage !== liveReaderStorage.get(context.filesDir)) throw new Error('sync_local_changed')
+  }
+  const data = await taskpool.execute(readSyncInputOnWorker, context, scope) as ReaderSyncInputChunks
+  check()
+  const budget = new DeviceSyncSliceBudget(check)
+  const draft: ReaderSessionDocumentSnapshot = {
+    progress: await decodeSyncInput<ReadingProgress>(data.progress, budget),
+    chapters: await decodeSyncInput<ChapterReadingState>(data.chapters, budget),
+    sourceHistory: await decodeSyncInput<SourceReadHistoryEntry>(data.history, budget),
+    syncPositions: await decodeSyncInput<SyncReadingCapture>(data.positions, budget),
+    syncActions: await decodeSyncInput<SyncReadingActionCapture>(data.actions, budget),
+  }
+  check()
+  return draft
 }
 
 /** @throws 阅读记录数据库不可用或查询失败时向调用者传播。 */

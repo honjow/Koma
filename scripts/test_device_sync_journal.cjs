@@ -895,6 +895,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     },
     '../model/ReaderSessionStore': database?.readEdits === undefined ? sessions : { ...sessions,
       usesReaderDatabase: () => true, readReaderBackupDocument: forbiddenSnapshot,
+      prepareLiveReadingEdits: (context, scope) => database.readEdits(context.filesDir, scope),
       readLiveReadingEdits: database.readEdits, writeLiveReadingEdits: database.writeEdits,
     },
     '../model/ReaderPreferencesStore': {}, '../model/ComicModels': comics,

@@ -38,6 +38,12 @@ export interface ReaderOutboxChunks {
   actions: string[]
 }
 
+export interface ReaderSyncInputChunks extends ReaderOutboxChunks {
+  progress: string[]
+  chapters: string[]
+  history: string[]
+}
+
 interface ReaderStorageWorkers {
   readShelfFacts: (ids: string[]) => Promise<ShelfChapterFacts[]>
   readShelfPositions: (ids: string[]) => Promise<ReadingProgress[]>
@@ -569,22 +575,48 @@ export class ReaderRdbStorage {
     }
   }
 
+  /** A single incoming chapter may still have thousands of local captures.
+   * Only probe the first window. A full count defeats the small edit path.
+   * @throws 检查失败时不开始本轮同步提交。 */
+  largeSyncInput(scope: ReaderSyncWorkScope[]): boolean {
+    let size = scope.length
+    for (const work of scope) {
+      size += work.chapterIds.length
+      if (size > 128) return true
+    }
+    return collectLocalRows(this.store.querySqlSync('SELECT 1 FROM reader_outbox_positions UNION ALL ' +
+      'SELECT 1 FROM reader_outbox_actions LIMIT 1 OFFSET 128'), (): boolean => true, true).length > 0
+  }
+
+  /** @throws 查询、校验或结束读事务失败时不允许使用本次草稿。 */
+  async syncInputChunks(scope: ReaderSyncWorkScope[]): Promise<ReaderSyncInputChunks> {
+    const snapshot = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
+    try {
+      const input = this.readSyncEdits(scope, snapshot)
+      return { progress: outboxChunks(input.progress), chapters: outboxChunks(input.chapters),
+        history: outboxChunks(input.sourceHistory), positions: outboxChunks(input.syncPositions ?? []),
+        actions: outboxChunks(input.syncActions ?? []) }
+    } finally {
+      await snapshot.rollback()
+    }
+  }
+
   /** WebDAV receipts only touch the works and chapters mentioned by remote edits.
-   * Remote server history and local reading statistics have separate owners. */
-  /** @throws 读取同步变更失败时向调用者传播。 */
-  readSyncEdits(scope: ReaderSyncWorkScope[]): ReaderSessionDocumentSnapshot {
+   * Remote server history and local reading statistics have separate owners.
+   * @throws 读取同步变更失败时向调用者传播。 */
+  readSyncEdits(scope: ReaderSyncWorkScope[], reader: LocalDataReader = this.store): ReaderSessionDocumentSnapshot {
     const ids = scope.map((work: ReaderSyncWorkScope): string => work.comicId)
     const unique = Array.from(new Set(ids))
     const reading: ReaderSessionDocumentSnapshot = {
-      progress: inSyncOrder(ids, readerPositions.readWorks(this.store, unique), (row: ReadingProgress): string => row.comicId),
+      progress: inSyncOrder(ids, readerPositions.readWorks(reader, unique), (row: ReadingProgress): string => row.comicId),
       chapters: [],
-      sourceHistory: inSyncOrder(ids, readerSourceHistory.readWorks(this.store, unique),
+      sourceHistory: inSyncOrder(ids, readerSourceHistory.readWorks(reader, unique),
         (row: SourceReadHistoryEntry): string => row.comicId),
     }
     const batch: ReaderChapterKey[] = []
     const flush = (): void => {
       if (batch.length === 0) return
-      const rows = readerChapterStates.readSelected(this.store, batch)
+      const rows = readerChapterStates.readSelected(reader, batch)
       const keys = batch.map((row: ReaderChapterKey): string => JSON.stringify([row.comicId, row.chapterId]))
       reading.chapters.push(...inSyncOrder(keys, rows,
         (row: ChapterReadingState): string => JSON.stringify([row.comicId, row.chapterId])))
@@ -597,8 +629,8 @@ export class ReaderRdbStorage {
       }
     }
     flush()
-    reading.syncPositions = readPositionOutbox(this.store)
-    reading.syncActions = readActionOutbox(this.store)
+    reading.syncPositions = readPositionOutbox(reader)
+    reading.syncActions = readActionOutbox(reader)
     return reading
   }
 
