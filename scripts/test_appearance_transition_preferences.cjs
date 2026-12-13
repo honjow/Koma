@@ -66,7 +66,7 @@ function fixture() {
     failNextFlush() { failFlush = true } }
 }
 
-test('a live reorder matches only measured identities and leaves unchanged rows alone', () => {
+test('a live reorder matches only measured identities and leaves unchanged rows alone', async () => {
   const { load } = fixture()
   const motion = new (load('state/LibraryGridMotion').LibraryGridMotion)()
   const cells = ['a', 'b', 'c', 'd']
@@ -129,6 +129,25 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   pending.onFrame()
   assert.deepEqual(inFront.at(-1), ['a'])
   assert.equal(motion.itemZIndex(scroller, 400), 0)
+
+  // A live spring still paints between slots. The controller can only
+  // report the final rectangles. New snapshots must not snap to them.
+  let settled
+  ui.animateTo = (options, update) => {
+    update()
+    if (options.onFinish) settled = options.onFinish
+  }
+  const swap = () => { cells.reverse(); return 8000 }
+  motion.reorder(ui, view, 400, swap)
+  pending.onFrame()
+  pending = undefined
+  motion.reorder(ui, view, 400, () => assert.fail('intermediate data'))
+  motion.reorder(ui, view, 400, publish)
+  assert.equal(pending, undefined)
+  settled()
+  await Promise.resolve()
+  pending.onFrame()
+  assert.equal(commits, 4)
 })
 
 function completeDetailEntry(f, sampler, token, options = {}) {

@@ -1,6 +1,6 @@
 import { ColorMetrics, curves, FrameCallback } from '@kit.ArkUI'
 import { appMotion, AppMotion } from './AppMotion'
-import { beginAppMotion, rootScrollRemainingMs } from './RootScrollActivity'
+import { beginAppMotion, pendingAppMotion, rootScrollRemainingMs } from './RootScrollActivity'
 import { LibraryLayoutMotion } from '../model/LibraryGridPreferences'
 import { optionalColor } from '../theme/OptionalColor'
 
@@ -19,6 +19,10 @@ export class LibraryGridFrame extends FrameCallback {
 @ObservedV2
 class CoverDecodeBatch {
   @Trace edge: number = 0
+}
+
+interface ReorderBatch {
+  publish: () => void
 }
 
 interface GridAnchor {
@@ -358,7 +362,7 @@ export class LibraryGridMotion {
   private previous?: GridAnchor
   private revision: number = 0
   private endMotion?: () => void
-  private pendingReorder?: () => void
+  private pendingReorder?: ReorderBatch
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
   ]
@@ -613,14 +617,25 @@ export class LibraryGridMotion {
   // native frame, before publishing any new slots. Fold a burst of changes
   // into the newest projection, without delaying the underlying store.
   private scheduleReorder(ui: UIContext, next: () => void): void {
-    const queued = this.pendingReorder !== undefined
-    this.pendingReorder = next
-    if (queued) return
-    ui.postFrameCallback(new LibraryGridFrame((): void => {
-      const publish = this.pendingReorder
-      this.pendingReorder = undefined
-      publish?.()
-    }))
+    if (this.pendingReorder) {
+      this.pendingReorder.publish = next
+      return
+    }
+    const batch: ReorderBatch = { publish: next }
+    this.pendingReorder = batch
+    const schedule = (): void => {
+      if (this.pendingReorder !== batch) return
+      ui.postFrameCallback(new LibraryGridFrame((): void => {
+        if (this.pendingReorder !== batch) return
+        this.pendingReorder = undefined
+        batch.publish()
+      }))
+    }
+    // Mid-spring List reports the destination, not the painted position.
+    // Let this move finish and present just the newest committed order.
+    const settling = this.sequence ? pendingAppMotion() : undefined
+    if (settling) settling.then(schedule)
+    else schedule()
   }
 
   // A data publication reuses the same measured origins and springs. Never
