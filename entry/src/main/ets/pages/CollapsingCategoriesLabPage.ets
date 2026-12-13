@@ -3,6 +3,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { BlurStrategy, HdsNavigation, HdsNavigationBackButtonItemOptions, HdsNavigationMenuItemOptions,
   HdsNavigationTitleBarOptions, HdsNavigationTitleBarStyle, HdsNavigationTitleMode, hdsMaterial,
   ScrollEffectType } from '@kit.UIDesignKit'
+import { categoryRailInset, INITIAL_CATEGORY_RAIL_INSET } from '../components/ui/CategoryRailInset'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { KomaMenuController, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { AppStrings } from '../i18n/AppStrings'
@@ -11,7 +12,8 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 
 const HEADER_HEIGHT = 56
-const HEADER_LEADING = 64
+const LAB_HEADER_ID = 'collapse-lab-title'
+const LAB_BACK_ID = 'collapse-lab-back'
 const PAGE_INSET = 16
 const HERO_HEIGHT = 224
 const HERO_GAP = 12
@@ -80,6 +82,7 @@ export struct CollapsingCategoriesLabPage {
   @Local private heroExitOffset: number = 0
   @Local private heroDisplayCount: number = 1
   @Local private titleOpacity: number = 1
+  @Local private backReserve: number = INITIAL_CATEGORY_RAIL_INSET
   @Local private searchEdgeProgress: number = 0
   @Local private categoriesDocked: boolean = false
   @Local private category: number = 0
@@ -313,7 +316,7 @@ export struct CollapsingCategoriesLabPage {
   }
 
   private backButtonOptions(): HdsNavigationBackButtonItemOptions {
-    return { label: AppStrings.get('common_back'), action: (): void => { this.onClose() } }
+    return { componentId: LAB_BACK_ID, label: AppStrings.get('common_back'), action: (): void => { this.onClose() } }
   }
 
   private actionsProgress(expanded: boolean): number {
@@ -562,7 +565,7 @@ export struct CollapsingCategoriesLabPage {
         .height(PILL_PAINT_HEIGHT)
         .backgroundColor(Color.Transparent)
     }
-    .width(`calc(100% - ${(HEADER_LEADING + SEARCH_RESERVE) * this.searchEdgeProgress - this.pillLeftRoom()}vp)`)
+    .width(`calc(100% - ${(this.backReserve + SEARCH_RESERVE) * this.searchEdgeProgress - this.pillLeftRoom()}vp)`)
     .height(PILL_PAINT_HEIGHT)
     .clip(true)
     .responseRegion({ x: this.pillLeftRoom(), y: 0, width: '100%', height: HEADER_HEIGHT })
@@ -575,7 +578,7 @@ export struct CollapsingCategoriesLabPage {
       }
       return HitTestMode.Default
     })
-    .margin({ left: HEADER_LEADING * this.searchEdgeProgress - this.pillLeftRoom() })
+    .margin({ left: this.backReserve * this.searchEdgeProgress - this.pillLeftRoom() })
     .translate({ y: this.topInset + this.railDrop })
   }
 
@@ -640,6 +643,11 @@ export struct CollapsingCategoriesLabPage {
       .titleMode(HdsNavigationTitleMode.MINI)
       .hideBackButton(false)
       .titleBar(this.titleBarOptions())
+      .id(LAB_HEADER_ID)
+      .onAreaChange((): void => {
+        this.backReserve = categoryRailInset(this.getUIContext(), LAB_HEADER_ID, LAB_BACK_ID,
+          PILL_GAP, this.backReserve)
+      })
       .bindToScrollable([this.bodyScroller])
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
       // HDS otherwise uses the title color for system status text as well.

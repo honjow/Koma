@@ -11,6 +11,7 @@ import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { komaTitleMoreIcon } from './ui/KomaMenuController'
+import { categoryRailInset, INITIAL_CATEGORY_RAIL_INSET } from './ui/CategoryRailInset'
 import { usesWideTwoColumnLayout } from './ui/WideTwoColumn'
 
 export const LIBRARY_CHIP_ROW_HEIGHT = ThemeConstants.TITLE_BAR_HEIGHT
@@ -26,8 +27,8 @@ const BACKGROUND_EXIT_DISTANCE = 46
 const EDGE_FADE = 34
 const CENTERED_CHIP_PADDING = (ThemeConstants.SPACE_MD + EDGE_FADE) / 2
 const SEARCH_WIDTH = 56
-// Match the back button clearance and paint overflow in CollapsingCategoriesLabPage.
-const BACK_BUTTON_RESERVE = 64
+const PRIVATE_HEADER_ID = 'private-shelf-modern-title'
+const PRIVATE_BACK_ID = 'private-shelf-modern-back'
 const RAIL_LEFT_PAINT_ROOM = 12
 const ACTION_PAINT_WIDTH = 192
 const ACTION_HANDOFF = 40
@@ -158,6 +159,7 @@ export struct LibraryModernHeader {
   @Event onMore: () => void = () => {}
   @Local private activeCategoryId: string = 'all'
   @Local private railFitInset: number | undefined = undefined
+  @Local private backReserve: number = INITIAL_CATEGORY_RAIL_INSET
   @Local private languageState: LanguageState = connectLanguageState()
   private readonly scroller: Scroller = new Scroller()
   private readonly widths: Map<string, number> = new Map()
@@ -316,6 +318,12 @@ export struct LibraryModernHeader {
     return this.chipMaterial(true)
   }
 
+  private updateBackReserve(): void {
+    if (!this.showBackButton) return
+    this.backReserve = categoryRailInset(this.getUIContext(), PRIVATE_HEADER_ID, PRIVATE_BACK_ID,
+      CHIP_GAP, this.backReserve)
+  }
+
   private railLeftPaintRoom(): number {
     return this.showBackButton ? RAIL_LEFT_PAINT_ROOM * this.state.edgeProgress : 0
   }
@@ -329,7 +337,7 @@ export struct LibraryModernHeader {
 
   private railWidth(): string {
     if (this.selecting) return '100%'
-    const leading = this.showBackButton ? BACK_BUTTON_RESERVE : 0
+    const leading = this.showBackButton ? this.backReserve : 0
     return `calc(100% - ${(leading + SEARCH_WIDTH) * this.state.edgeProgress - this.railLeftPaintRoom()}vp)`
   }
 
@@ -464,6 +472,7 @@ export struct LibraryModernHeader {
       content: {
         title: { mainTitle: this.title },
         backIcon: this.showBackButton ? {
+          componentId: PRIVATE_BACK_ID,
           label: AppStrings.get('common_back'), action: (): void => { this.onClose() },
         } : undefined,
       },
@@ -529,6 +538,8 @@ export struct LibraryModernHeader {
           .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI)
           .hideBackButton(!this.showBackButton)
           .titleBar(this.shelfTitleOptions())
+          .id(this.showBackButton ? PRIVATE_HEADER_ID : '')
+          .onAreaChange((): void => this.updateBackReserve())
           .bindToScrollable([this.shelfScroller])
           .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
@@ -561,7 +572,7 @@ export struct LibraryModernHeader {
           HitTestMode.None : HitTestMode.Default
       })
       .margin({ left: !this.showBackButton ? 0 :
-        BACK_BUTTON_RESERVE * this.state.edgeProgress - this.railLeftPaintRoom() })
+        this.backReserve * this.state.edgeProgress - this.railLeftPaintRoom() })
       .translate({ y: this.topInset + this.state.pullOffset +
         Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) })
     }
