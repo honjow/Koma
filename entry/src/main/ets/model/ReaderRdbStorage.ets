@@ -178,11 +178,11 @@ export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
   private readonly readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>
   private readonly readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>
-  readonly writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean) => Promise<void>
+  readonly writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>
 
   constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>,
     readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>,
-    writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean) => Promise<void>) {
+    writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>) {
     this.store = store
     this.readShelfFactsBatch = readShelfFactsBatch
     this.readShelfPositionsBatch = readShelfPositionsBatch

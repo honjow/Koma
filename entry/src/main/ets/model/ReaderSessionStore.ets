@@ -311,6 +311,13 @@ interface ReaderSessionPersistPlan {
   capturedPageTurns: boolean
 }
 
+interface SelectedReadDraft {
+  reading: ReaderSessionDocumentSnapshot
+  actions: SyncReadingSignal[]
+  chapters: Map<string, ChapterReadingState>
+  chunks: string[]
+}
+
 interface ObservedChapterActions extends SyncReadingSource {
   chapter: string
   ids: string[]
@@ -351,7 +358,8 @@ async function readShelfPositionsOnWorker(context: common.Context, ids: string[]
  * @throws 打开或写入失败时让主线程丢弃尚未发布的已读操作。 */
 @Concurrent
 async function writeChaptersOnWorker(context: common.Context, reading: ReaderSessionDocumentSnapshot,
-  keepActions: boolean): Promise<void> {
+  keepActions: boolean, chunks: string[]): Promise<void> {
+  for (const group of chunks) reading.chapters.push(...JSON.parse(group) as ChapterReadingState[])
   const store = await openPreparedUserDataWriter(context)
   try {
     const storage = new ReaderRdbStorage(store)
@@ -388,8 +396,8 @@ export async function prepareLiveReaderStorage(context: common.Context, migrate:
       await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[],
     async (ids: string[]): Promise<ReadingProgress[]> =>
       await taskpool.execute(readShelfPositionsOnWorker, context, ids) as ReadingProgress[],
-    async (reading: ReaderSessionDocumentSnapshot, keepActions: boolean): Promise<void> => {
-      await taskpool.execute(writeChaptersOnWorker, context, reading, keepActions)
+    async (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]): Promise<void> => {
+      await taskpool.execute(writeChaptersOnWorker, context, reading, keepActions, chunks)
     })
   if (!storage.migrated()) {
     const previousDatabase = storage.usesPreviousDatabase()
@@ -2322,46 +2330,11 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         if (!(await this.flushAsync())) throw new Error('reader_batch_flush_failed')
         check()
         const barrier = this.persistBarrier
-        const budget = new DeviceSyncSliceBudget(check)
-        const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
-        const actions: SyncReadingSignal[] = []
-        const chapters = new Map<string, ChapterReadingState>()
-        const works = new Set<ComicId>()
-        for (let offset = 0; offset < mutations.length; offset += 100) {
-          const batch = mutations.slice(offset, offset + 100)
-          this.prepareUpdateChapterStates(batch)
-          const ids: ComicId[] = []
-          for (const row of batch) {
-            if (works.has(row.comicId)) continue
-            works.add(row.comicId)
-            ids.push(row.comicId)
-          }
-          if (ids.length > 0) {
-            this.preparePositions(ids)
-            this.prepareSourceEntries(ids)
-            for (const id of ids) {
-              const history = this.getSourceHistory(id)
-              if (history !== undefined) reading.sourceHistory.push(history)
-            }
-          }
-          for (const row of batch) {
-            const key = chapterStateKey(row.comicId, row.chapterId)
-            actions.push({ comicId: row.comicId, chapterId: row.chapterId, kind: 'read' })
-            if (chapters.has(key)) continue
-            const old = this.storedChapterState(row.comicId, row.chapterId)
-            const position = this.getProgress(row.comicId)
-            const recent = position?.chapterId === row.chapterId ? copyReadingProgress(position) : undefined
-            if (recent !== undefined) reading.progress.push(recent)
-            const state = editedChapterState(row, old, recent, undefined, true)
-            chapters.set(key, state)
-            reading.chapters.push(state)
-          }
-          const pause = budget.yieldIfNeeded()
-          if (pause !== undefined) await pause
-        }
+        const draft = await this.prepareSelectedRead(mutations, check)
         check()
         if (barrier !== this.persistBarrier) throw new Error('reader_batch_stale')
-        const keepActions = this.prepareActivityOutbox(reading, actions)
+        const reading = draft.reading
+        const keepActions = this.prepareActivityOutbox(reading, draft.actions)
         let release = (): void => {}
         this.chapterWrite = new Promise<void>((resolve: () => void): void => { release = resolve })
         try {
@@ -2369,23 +2342,8 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
           const payload: ReaderSessionDocumentSnapshot = { chapters: reading.chapters, progress: reading.progress,
             sourceHistory: reading.sourceHistory, syncPositions: reading.syncPositions,
             syncActions: keepActions ? undefined : reading.syncActions }
-          await write(payload, keepActions)
-          this.acceptActivityOutbox(reading)
-          chapters.forEach((state: ChapterReadingState, key: string): void => {
-            // A newer turn is still queued and must retain its page, timestamp
-            // and bookmark. Only project completion onto that live position.
-            const turn = this.pendingPageTurns.get(key)
-            if (turn === undefined) this.chapterStates.set(key, state)
-            else {
-              turn.isRead = true
-              projectChapterCompletion(turn, turn.position)
-            }
-            projectChapterCompletion(state, this.progressByComicId.get(state.comicId))
-          })
-          this.recentShelfHead = undefined
-          this.deviceSyncRevision++
-          this.persistRevision++
-          this.committedReadingRevision++
+          await write(payload, keepActions, draft.chunks)
+          this.acceptSelectedRead(draft)
         } finally {
           this.chapterWrite = undefined
           release()
@@ -2397,6 +2355,84 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     }
     signalDeviceSyncChange('reading')
     return { committed: true, changedCount: mutations.length }
+  }
+
+  /** @throws 读取、分批编码或版本校验失败时拒绝整批操作。 */
+  private async prepareSelectedRead(mutations: ChapterReadMutation[], check: () => void): Promise<SelectedReadDraft> {
+    const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
+    const actions: SyncReadingSignal[] = []
+    const chapters = new Map<string, ChapterReadingState>()
+    const chunks: string[] = []
+    const works = new Set<ComicId>()
+    let deadline = Date.now() + 3
+    const pause = async (): Promise<void> => {
+      await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 1) })
+      check()
+      deadline = Date.now() + 3
+    }
+    for (let index = 0; index < mutations.length; index++) {
+      const row = mutations[index]
+      works.add(row.comicId)
+      actions.push({ comicId: row.comicId, chapterId: row.chapterId, kind: 'read' })
+      if (index % 256 === 255 && Date.now() >= deadline) await pause()
+    }
+    // Chunk by book here. Chapter chunks can each contain just one work.
+    const ids = Array.from(works)
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100)
+      this.preparePositions(batch)
+      this.prepareSourceEntries(batch)
+      for (const id of batch) {
+        const history = this.getSourceHistory(id)
+        if (history !== undefined) reading.sourceHistory.push(history)
+      }
+      if (Date.now() >= deadline) await pause()
+    }
+    for (let offset = 0; offset < mutations.length; offset += 100) {
+      const batch = mutations.slice(offset, offset + 100)
+      this.prepareUpdateChapterStates(batch)
+      for (const row of batch) {
+        const key = chapterStateKey(row.comicId, row.chapterId)
+        if (chapters.has(key)) continue
+        const position = this.progressByComicId.get(row.comicId)
+        const recent = position?.chapterId === row.chapterId ? copyReadingProgress(position) : undefined
+        if (recent !== undefined) reading.progress.push(recent)
+        const state = editedChapterState(row, this.chapterStates.get(key), recent, undefined, true)
+        chapters.set(key, state)
+        reading.chapters.push(state)
+      }
+      // Structured cloning thousands of objects stalls dispatch itself.
+      // Encode only the small group just prepared, never the full snapshot.
+      if (mutations.length > 1000 && reading.chapters.length > 0) {
+        chunks.push(JSON.stringify(reading.chapters))
+        reading.chapters = []
+      }
+      if (Date.now() >= deadline) await pause()
+    }
+    return { reading, actions, chapters, chunks }
+  }
+
+  private acceptSelectedRead(draft: SelectedReadDraft): void {
+    this.acceptActivityOutbox(draft.reading)
+    draft.chapters.forEach((state: ChapterReadingState, key: string): void => {
+      // A newer turn is still queued and must retain its page, timestamp
+      // and bookmark. Only project completion onto that live position.
+      const turn = this.pendingPageTurns.get(key)
+      if (turn === undefined) this.chapterStates.set(key, state)
+      else {
+        turn.isRead = true
+        projectChapterCompletion(turn, turn.position)
+        projectChapterCompletion(turn, this.progressByComicId.get(turn.comicId))
+      }
+    })
+    for (const position of draft.reading.progress) {
+      const current = this.progressByComicId.get(position.comicId)
+      if (current !== undefined && current.chapterId === position.chapterId) current.completed = true
+    }
+    this.recentShelfHead = undefined
+    this.deviceSyncRevision++
+    this.persistRevision++
+    this.committedReadingRevision++
   }
 
   private commitChapterActions(database: ReaderRdbStorage, mutation: () => void, actions: SyncReadingSignal[]): boolean {
