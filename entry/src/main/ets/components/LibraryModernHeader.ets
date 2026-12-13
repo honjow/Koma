@@ -138,9 +138,11 @@ export class LibraryModernHeaderState {
 @ObservedV2
 class LibraryCategoryChipAppearance {
   @Trace docked: boolean
+  @Trace activated: boolean
 
-  constructor(docked: boolean) {
+  constructor(docked: boolean, activated: boolean) {
     this.docked = docked
+    this.activated = activated
   }
 }
 
@@ -157,7 +159,7 @@ export struct LibraryModernHeader {
   @Event onSearch: () => void = () => {}
   @Event onUpdates: () => void = () => {}
   @Event onMore: () => void = () => {}
-  @Local private activeCategoryId: string = 'all'
+  private activeCategoryId: string = 'all'
   @Local private railFitInset: number | undefined = undefined
   @Local private backReserve: number = INITIAL_CATEGORY_RAIL_INSET
   @Local private languageState: LanguageState = connectLanguageState()
@@ -170,7 +172,7 @@ export struct LibraryModernHeader {
   private railDrag: number = 0
 
   aboutToAppear(): void {
-    this.activeCategoryId = this.state.categoryId
+    this.setActiveCategory(this.state.categoryId)
     this.chipRailDocked = this.state.docked
     this.updateChipDirection()
     this.state.onCategorySelected = (id: string): void => { this.animateSelection(id) }
@@ -182,9 +184,21 @@ export struct LibraryModernHeader {
 
   private animateSelection(id: string): void {
     this.getUIContext().animateTo({ duration: CHIP_SCROLL_MS, curve: Curve.EaseOut }, (): void => {
-      this.activeCategoryId = id
+      this.setActiveCategory(id)
     })
     this.center()
+  }
+
+  // The native Chip updates all its options when the selection binding
+  // changes. Only the old and new chips should participate in this animation.
+  // A chip first built after the tap reads the latest ID in chipAppearance.
+  private setActiveCategory(id: string): void {
+    if (id === this.activeCategoryId) return
+    const previous = this.chipAppearances.get(this.activeCategoryId)
+    this.activeCategoryId = id
+    const current = this.chipAppearances.get(id)
+    if (previous !== undefined) previous.activated = false
+    if (current !== undefined) current.activated = true
   }
 
   @Monitor('state.centerRevision')
@@ -230,7 +244,7 @@ export struct LibraryModernHeader {
   private chipAppearance(id: string): LibraryCategoryChipAppearance {
     let appearance = this.chipAppearances.get(id)
     if (appearance === undefined) {
-      appearance = new LibraryCategoryChipAppearance(this.chipRailDocked)
+      appearance = new LibraryCategoryChipAppearance(this.chipRailDocked, id === this.activeCategoryId)
       this.chipAppearances.set(id, appearance)
     }
     return appearance
@@ -362,7 +376,7 @@ export struct LibraryModernHeader {
               },
               prefixSymbol: category.item.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
-              activated: this.activeCategoryId === category.item.id,
+              activated: this.chipAppearance(category.item.id).activated,
               backgroundColor: this.chipAppearance(category.item.id).docked ?
                 (this.glassChip === undefined ? undefined : Color.Transparent) :
                 $r('app.color.koma_library_category_chip_fill'),
