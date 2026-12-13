@@ -11,6 +11,7 @@ export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
 export interface LibraryDiscoverySnapshot {
   records?: LibraryChapterUpdate[]
   times?: LibraryChapterUpdateTime[]
+  preview?: LibraryChapterUpdate[]
 }
 
 // The shelf only sorts by the latest discovery per work. Keep short histories
@@ -40,7 +41,9 @@ export async function readDiscoveryData(database: relationalStore.RdbStore,
         }
         return { comicId: row.getString(0), discoveredAt: latest }
       }, true)
-      return { times }
+      // A single display batch keeps the page transition populated while
+      // the page fetches the rest. Never treat this prefix as the complete list.
+      return { times, preview: await readDiscoveryRows(database, false, true) }
     }
   }
   return { records: await readDiscoveryRows(database, false) }
@@ -49,9 +52,10 @@ export async function readDiscoveryData(database: relationalStore.RdbStore,
 // Keep the backup codec for migration and export. On the normal path retain
 // its stable list_order sort (ties in rowid order), including legacy duplicates.
 /** @throws 无效记录或游标中断时拒绝发布整批。 */
-export async function readDiscoveryRows(database: relationalStore.RdbStore, yieldToUi: boolean): Promise<LibraryChapterUpdate[]> {
+export async function readDiscoveryRows(database: relationalStore.RdbStore, yieldToUi: boolean,
+  preview: boolean = false): Promise<LibraryChapterUpdate[]> {
   const rows = await database.querySql('SELECT comic_id, chapter_id, discovered_at FROM library_chapter_discoveries ' +
-    'ORDER BY list_order, rowid')
+    'ORDER BY list_order, rowid' + (preview ? ' LIMIT 100' : ''))
   const records: LibraryChapterUpdate[] = []
   try {
     const count = rows.rowCount

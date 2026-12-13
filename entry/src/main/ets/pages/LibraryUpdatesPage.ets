@@ -10,7 +10,7 @@ import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/Ko
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
 import { LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
-  cachedLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
+  cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
 import { LibraryUpdateComicResult } from '../model/LibraryUpdateService'
@@ -56,7 +56,7 @@ export struct LibraryUpdatesPage {
   @Local private refreshing: boolean = false
   @Local private updateState: LibraryUpdateState = connectLibraryUpdateState()
   @Local private language: LanguageState = connectLanguageState()
-  @Local private records: LibraryChapterUpdate[] = cachedLibraryChapterUpdates() ?? []
+  @Local private records: LibraryChapterUpdate[] = initialLibraryChapterUpdates()
   @Local private loading: boolean = cachedLibraryChapterUpdates() === undefined
   @Local private error: boolean = false
   @Local private failures: LibraryUpdateFailureDetails = { results: [] }
@@ -68,6 +68,7 @@ export struct LibraryUpdatesPage {
   @Local private visibleLimit: number = 80
   @Local private listRetry: number = 0
   private loadRevision: number = 0
+  private pendingAction: number = -1
 
   aboutToAppear(): void { this.reload() }
   aboutToDisappear(): void { this.loadRevision += 1 }
@@ -82,6 +83,8 @@ export struct LibraryUpdatesPage {
         this.records = records; this.loading = false; this.error = false
       }).catch((): void => {
         if (revision !== this.loadRevision) return
+        this.pendingAction = -1
+        if (this.loading) this.records = []
         this.loading = false; this.error = true
       })
     void store.loadFailureDetails().then((failures: LibraryUpdateFailureDetails): void => {
@@ -167,25 +170,21 @@ export struct LibraryUpdatesPage {
     if (rows !== undefined && rows.length > this.visibleLimit) this.visibleLimit = rows.length
   }
 
-  @Monitor('filteredRows', 'chrome.selectedKeys')
+  @Monitor('filteredRows', 'chrome.selectedKeys', 'loading')
   private reconcileSelection(): void {
     const keys = this.chrome.selectedKeys
     if (keys.size === 0) {
       this.chrome.allSelected = false
       return
     }
-    let rows = this.visibleRows
-    if (rows === undefined) return
-    let retained = new Set(rows.map(updateRowKey).filter((key: string): boolean => keys.has(key)))
-    // Most taps involve only visible rows. Hidden selections can survive a
-    // refresh, and matching every visible row does not imply Select All.
-    if (retained.size !== keys.size || retained.size === rows.length) {
-      rows = this.readRows(retained.size !== keys.size ? undefined : rows.length + 1)
-      if (rows === undefined) return
-      retained = new Set(rows.map(updateRowKey).filter((key: string): boolean => keys.has(key)))
+    if (this.loading || this.visibleRows === undefined) return
+    try {
+      const selection = this.updateList.selection(keys, updateRowKey)
+      if (selection.retained.size !== keys.size) this.chrome.selectedKeys = selection.retained
+      this.chrome.allSelected = selection.all
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
     }
-    if (retained.size !== keys.size) this.chrome.selectedKeys = retained
-    this.chrome.allSelected = retained.size > 0 && retained.size === rows.length
   }
 
   private toggleSelection(row: ChapterUpdateRow): void {
@@ -198,9 +197,23 @@ export struct LibraryUpdatesPage {
     this.chrome.selectedKeys = keys
   }
 
+  @Monitor('loading', 'chrome.selecting')
+  private finishPendingAction(): void {
+    if (this.loading && this.chrome.selecting) return
+    const revision = this.pendingAction
+    this.pendingAction = -1
+    if (revision === this.chrome.requestRevision && !this.error) this.handleAction()
+  }
+
   @Monitor('chrome.requestRevision')
   private handleAction(): void {
     if (!this.chrome.selecting || this.chrome.busy) return
+    // The first page can be visible before the history arrives. A batch
+    // command must still operate on the complete, currently eligible set.
+    if (this.loading) {
+      this.pendingAction = this.chrome.requestRevision
+      return
+    }
     if (this.chrome.action === 'toggleAll' && this.chrome.allSelected) {
       this.chrome.selectedKeys = new Set<string>()
       return

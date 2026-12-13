@@ -18,6 +18,11 @@ export interface LibraryChapterUpdateRow extends LibraryChapterUpdate {
   chapterTitle: string
 }
 
+export interface LibraryChapterUpdateSelection {
+  retained: Set<string>
+  all: boolean
+}
+
 /** A page owns this cursor for one combination of shelf, privacy, records
  * and read state. Browse only as far as needed, without limiting Select All. */
 export class LibraryChapterUpdateList {
@@ -40,28 +45,57 @@ export class LibraryChapterUpdateList {
   }
 
   /** @throws 查询失败时不越过本批，保留重试位置。 */
+  private readNext(): void {
+    const batch = this.records.slice(this.offset, this.offset + 100)
+    const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles)
+    this.reader?.prepareUpdateChapterStates(rows)
+    const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
+      !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows
+    this.matches.push(...accepted)
+    this.offset += batch.length
+  }
+
+  /** @throws 筛选或读取失败时保留已确认的前缀。 */
   take(limit: number = this.records.length): LibraryChapterUpdateRow[] {
-    while (this.matches.length < limit && this.offset < this.records.length) {
-      const batch = this.records.slice(this.offset, this.offset + 100)
-      const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles)
-      this.reader?.prepareUpdateChapterStates(rows)
-      const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
-        !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows
-      this.matches.push(...accepted)
-      this.offset += batch.length
-    }
+    while (this.matches.length < limit && this.offset < this.records.length) this.readNext()
     return this.matches.slice(0, limit)
+  }
+
+  // Legacy imports can contain multiple discoveries of the same chapter.
+  // Test membership, not row counts. Stop as soon as all selected keys and
+  // one unselected chapter are accounted for, without reading further pages.
+  /** @throws 下一批读取失败时由页面保留原选择。 */
+  selection(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string): LibraryChapterUpdateSelection {
+    const retained = new Set<string>()
+    let all = true
+    let index = 0
+    while (index < this.matches.length || this.offset < this.records.length) {
+      if (index === this.matches.length) {
+        this.readNext()
+        continue
+      }
+      const key = keyOf(this.matches[index++])
+      if (keys.has(key)) retained.add(key)
+      else all = false
+      if (!all && retained.size === keys.size) break
+    }
+    return { retained, all: all && retained.size > 0 }
   }
 }
 
 let cachedUpdates: LibraryChapterUpdate[] | undefined = undefined
+let cachedPreview: LibraryChapterUpdate[] | undefined = undefined
 let cachedUpdateTimes: Map<string, number> | undefined = undefined
 let cacheEpoch: number = 0
 export function cachedLibraryChapterUpdates(): LibraryChapterUpdate[] | undefined { return cachedUpdates }
+// Only the page's initial display may use a prefix. Never let it satisfy
+// mark-as-seen, a batch operation, or a request for the complete history.
+export function initialLibraryChapterUpdates(): LibraryChapterUpdate[] { return cachedUpdates ?? cachedPreview ?? [] }
 export function libraryChapterUpdatesEpoch(): number { return cacheEpoch }
 export function setCachedLibraryChapterUpdates(value: LibraryChapterUpdate[] | undefined): void {
   if (value === undefined) cacheEpoch += 1
   cachedUpdates = value
+  cachedPreview = undefined
   cachedUpdateTimes = undefined
 }
 
@@ -71,11 +105,12 @@ function updateTimes(times: Map<string, number>, records: LibraryChapterUpdateTi
   }
 }
 
-export function cacheLibraryChapterUpdateTimes(records: LibraryChapterUpdateTime[]): void {
+export function cacheLibraryChapterUpdateTimes(records: LibraryChapterUpdateTime[], preview?: LibraryChapterUpdate[]): void {
   if (cachedUpdates !== undefined || cachedUpdateTimes !== undefined) return
   const times = new Map<string, number>()
   updateTimes(times, records)
   cachedUpdateTimes = times
+  cachedPreview = preview
 }
 
 // A write while the page is opening invalidates its pending snapshot, even
@@ -86,6 +121,9 @@ export function publishInsertedChapterUpdates(records: LibraryChapterUpdate[]): 
     return
   }
   cacheEpoch++
+  if (cachedPreview !== undefined) {
+    cachedPreview = records.concat(cachedPreview).slice(0, cachedPreview.length)
+  }
   if (cachedUpdateTimes !== undefined) {
     const next = new Map<string, number>(cachedUpdateTimes)
     updateTimes(next, records)

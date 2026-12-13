@@ -415,6 +415,9 @@ async function main() {
   assert.deepEqual(times, new Map([['book-0', checkedAt + 510], ['book-1', checkedAt + 511]]))
   assert.equal(unseen, true)
   assert.equal(chapterUpdates.cachedLibraryChapterUpdates(), undefined)
+  const initial = chapterUpdates.initialLibraryChapterUpdates()
+  assert.ok(initial.length >= 80 && initial.length < history.length)
+  assert.deepEqual(initial, history.slice(0, initial.length))
   assert.deepEqual(await store.loadChapterUpdates(), history)
   // A large shelf must retain every work and source after the result is reopened.
   const large = summary(Array(250).fill('updated'), checkedAt + 200)

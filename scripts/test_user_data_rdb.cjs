@@ -1405,6 +1405,7 @@ test('unread updates resume after a failed next page and select all eligible dis
     const first = list.take(80)
     assert.equal(first[0].chapterTitle, 'Updated')
     unavailable = true
+    assert.deepEqual(list.selection(new Set(['c1']), row => row.chapterId), { retained: new Set(['c1']), all: false })
     assert.throws(() => list.take(160), /temporarily unavailable/)
     assert.deepEqual(list.take(80), first)
     unavailable = false
@@ -1412,6 +1413,11 @@ test('unread updates resume after a failed next page and select all eligible dis
     assert.throws(() => list.take(160), /incomplete_local_rows/)
     interrupted = false
     assert.deepEqual(list.take().map(row => row.chapterId), chapters.slice(1).map(chapter => chapter.id))
+    // A legacy duplicate across the page boundary is still one selectable chapter.
+    const repeated = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)(
+      [...records, records[1]], shelf, sessions, () => true, true)
+    const keys = new Set(chapters.slice(1).map(chapter => chapter.id))
+    assert.deepEqual(repeated.selection(keys, row => row.chapterId), { retained: keys, all: true })
   } finally {
     env.close()
   }

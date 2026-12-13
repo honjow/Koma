@@ -3534,7 +3534,7 @@ struct Index {
   }
 
   private loadLibraryChapterUpdateHistory(context: common.UIAbilityContext): void {
-    void new LibraryUpdateResultStore(context).loadChapterUpdates()
+    void new LibraryUpdateResultStore(context).loadChapterUpdateTimes()
       .then((): void => {
         this.libraryPageUpdates.mihonLink = undefined
         this.libraryPresentationPending = true

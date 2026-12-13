@@ -1007,7 +1007,7 @@ export class LibraryUpdateResultStore {
       if (received.records !== undefined) {
         if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received.records)
       } else if (received.times !== undefined) {
-        cacheLibraryChapterUpdateTimes(received.times)
+        cacheLibraryChapterUpdateTimes(received.times, received.preview)
       } else {
         throw new Error('library_updates_incomplete')
       }
