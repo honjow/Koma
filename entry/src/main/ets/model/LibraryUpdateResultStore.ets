@@ -78,7 +78,7 @@ async function loadDiscoveries(context: common.UIAbilityContext, details: boolea
     return await taskpool.execute(readDiscoverySnapshot, context, details) as LibraryDiscoverySnapshot
   } catch (_error) {
     console.warn('[LibraryUpdates] step=discovery_snapshot_failed')
-    return { records: await readDiscoveryRows(await openUserDataDatabase(context), true) }
+    return readDiscoveryRows(await openUserDataDatabase(context), true)
   }
 }
 
@@ -1005,7 +1005,7 @@ export class LibraryUpdateResultStore {
       const received = await pending.rows
       if (epoch !== libraryChapterUpdatesEpoch()) return this.prepareDiscoveries(details)
       if (received.records !== undefined) {
-        if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received.records)
+        if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received.records, received.orderedUnique)
       } else if (received.times !== undefined) {
         cacheLibraryChapterUpdateTimes(received.times, received.preview)
       } else {

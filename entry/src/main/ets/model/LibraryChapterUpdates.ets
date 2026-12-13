@@ -84,6 +84,7 @@ export class LibraryChapterUpdateList {
 }
 
 let cachedUpdates: LibraryChapterUpdate[] | undefined = undefined
+let orderedUnique: boolean = false
 let cachedPreview: LibraryChapterUpdate[] | undefined = undefined
 let cachedUpdateTimes: Map<string, number> | undefined = undefined
 let cacheEpoch: number = 0
@@ -92,11 +93,12 @@ export function cachedLibraryChapterUpdates(): LibraryChapterUpdate[] | undefine
 // mark-as-seen, a batch operation, or a request for the complete history.
 export function initialLibraryChapterUpdates(): LibraryChapterUpdate[] { return cachedUpdates ?? cachedPreview ?? [] }
 export function libraryChapterUpdatesEpoch(): number { return cacheEpoch }
-export function setCachedLibraryChapterUpdates(value: LibraryChapterUpdate[] | undefined): void {
+export function setCachedLibraryChapterUpdates(value: LibraryChapterUpdate[] | undefined, verified: boolean = false): void {
   if (value === undefined) cacheEpoch += 1
   cachedUpdates = value
+  orderedUnique = verified
   cachedPreview = undefined
-  cachedUpdateTimes = undefined
+  if (value === undefined || !verified) cachedUpdateTimes = undefined
 }
 
 function updateTimes(times: Map<string, number>, records: LibraryChapterUpdateTime[]): void {
@@ -116,11 +118,19 @@ export function cacheLibraryChapterUpdateTimes(records: LibraryChapterUpdateTime
 // A write while the page is opening invalidates its pending snapshot, even
 // when the shelf only holds the per-work maxima. Do not lose the sort keys.
 export function publishInsertedChapterUpdates(records: LibraryChapterUpdate[]): void {
+  if (records.length === 0) return
   if (cachedUpdates !== undefined) {
-    setCachedLibraryChapterUpdates(mergeLibraryChapterUpdates(cachedUpdates, records))
-    return
+    // The transaction returned only new keys in descending order. Preserve
+    // previous-first ties and legacy duplicates via the original merge policy.
+    if (!orderedUnique || (cachedUpdates.length > 0 &&
+      records[records.length - 1].discoveredAt <= cachedUpdates[0].discoveredAt)) {
+      setCachedLibraryChapterUpdates(mergeLibraryChapterUpdates(cachedUpdates, records))
+      return
+    }
+    cachedUpdates = records.concat(cachedUpdates)
+  } else {
+    cacheEpoch++
   }
-  cacheEpoch++
   if (cachedPreview !== undefined) {
     cachedPreview = records.concat(cachedPreview).slice(0, cachedPreview.length)
   }
@@ -172,11 +182,19 @@ export function committedLibraryChapterUpdates(summary: LibraryUpdateSummary): L
 }
 
 export function mergeLibraryChapterUpdates(previous: LibraryChapterUpdate[], received: LibraryChapterUpdate[]): LibraryChapterUpdate[] {
-  const records = new Map<string, LibraryChapterUpdate>()
-  previous.concat(received).forEach((record: LibraryChapterUpdate): void => {
-    const key = JSON.stringify([record.comicId, record.chapterId])
-    if (!records.has(key)) records.set(key, record)
-  })
-  return Array.from(records.values()).sort((left: LibraryChapterUpdate, right: LibraryChapterUpdate): number =>
-    right.discoveredAt - left.discoveredAt)
+  const records: LibraryChapterUpdate[] = []
+  const seen = new Map<string, Set<string>>()
+  for (const source of [previous, received]) {
+    for (const record of source) {
+      let chapters = seen.get(record.comicId)
+      if (chapters === undefined) {
+        chapters = new Set<string>()
+        seen.set(record.comicId, chapters)
+      }
+      if (chapters.has(record.chapterId)) continue
+      chapters.add(record.chapterId)
+      records.push(record)
+    }
+  }
+  return records.sort((left: LibraryChapterUpdate, right: LibraryChapterUpdate): number => right.discoveredAt - left.discoveredAt)
 }
