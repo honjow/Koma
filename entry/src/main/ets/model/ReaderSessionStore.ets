@@ -73,6 +73,8 @@ export interface ChapterReadMutation {
   isRead: boolean
 }
 
+export type ChapterStateLookup = LibraryChapterUpdate | SyncReadingSignal
+
 export interface ChapterReadCommitResult {
   committed: boolean
   changedCount: number
@@ -1149,7 +1151,7 @@ export abstract class ReaderSessionStore {
 
   prepareWorkChapterStates(_comicId: ComicId): void {}
 
-  prepareUpdateChapterStates(_updates: LibraryChapterUpdate[]): void {}
+  prepareUpdateChapterStates(_updates: ChapterStateLookup[]): void {}
 
   chapterDisplayFlags(comicId: ComicId): (chapterId: ChapterId) => ChapterReadingFlags | undefined {
     return (chapterId: ChapterId): ChapterReadingFlags | undefined =>
@@ -1511,10 +1513,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   /** Only fill gaps. A pending page turn or a committed sync already present
    * in the reader takes priority over the persisted chapter.
    * @throws 批量读取失败时保留逐章重试能力。 */
-  prepareUpdateChapterStates(updates: LibraryChapterUpdate[]): void {
+  prepareUpdateChapterStates(updates: ChapterStateLookup[]): void {
     const database = this.deferredChapterDatabase
     if (database === undefined) return
-    const missing = new Map<string, LibraryChapterUpdate>()
+    const missing = new Map<string, ChapterStateLookup>()
     for (const row of updates) {
       if (this.loadedChapterWorks.has(row.comicId)) continue
       const key = chapterStateKey(row.comicId, row.chapterId)
@@ -2223,19 +2225,28 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (BackupRestoreActivity.hasPendingRecovery() || !this.flush()) return false
     const chapters = new Map<string, ChapterReadingState | undefined>()
     const recent = new Map<ComicId, ReadingProgress>()
-    if (actions.length > 1) {
-      for (const id of new Set(actions.map((action: SyncReadingSignal): ComicId => action.comicId))) {
-        this.prepareWorkChapterStates(id)
-      }
-    }
-    for (const action of actions) {
-      const key = chapterStateKey(action.comicId, action.chapterId)
-      const state = this.storedChapterState(action.comicId, action.chapterId)
-      chapters.set(key, state === undefined ? undefined : JSON.parse(JSON.stringify(state)) as ChapterReadingState)
-      const position = this.getProgress(action.comicId)
-      if (position?.chapterId === action.chapterId) recent.set(action.comicId, copyReadingProgress(position))
-    }
+    const ids = Array.from(new Set(actions.map((action: SyncReadingSignal): ComicId => action.comicId)))
     try {
+      // A filtered batch can target one chapter in each of hundreds of
+      // books. Reuse the confirmation reads, never hydrate whole catalogs.
+      if (actions.length > 1) this.prepareUpdateChapterStates(actions)
+      if (ids.length > 1) {
+        this.preparePositions(ids)
+        this.prepareSourceEntries(ids)
+      }
+      for (const action of actions) {
+        const key = chapterStateKey(action.comicId, action.chapterId)
+        if (chapters.has(key)) continue
+        const state = this.storedChapterState(action.comicId, action.chapterId)
+        // Edits replace the chapter, but can mutate its nested position.
+        chapters.set(key, state?.position === undefined ? state : {
+          comicId: state.comicId, chapterId: state.chapterId, sourceIdentity: state.sourceIdentity,
+          isRead: state.isRead, bookmarked: state.bookmarked, updatedAt: state.updatedAt,
+          position: copyReadingProgress(state.position),
+        })
+        const position = this.getProgress(action.comicId)
+        if (position?.chapterId === action.chapterId) recent.set(action.comicId, copyReadingProgress(position))
+      }
       mutation()
       if (!this.persistPending) return true
       const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
@@ -2247,7 +2258,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         const position = this.progressByComicId.get(id)
         if (position !== undefined) reading.progress.push(position)
       }
-      for (const id of new Set(actions.map((action: SyncReadingSignal): ComicId => action.comicId))) {
+      for (const id of ids) {
         const source = this.getSourceHistory(id)
         if (source !== undefined) reading.sourceHistory.push(source)
       }
@@ -2318,15 +2329,23 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return out
   }
 
-  getSourceHistory(comicId: ComicId): SourceReadHistoryEntry | undefined {
+  private prepareSourceEntries(comicIds: ComicId[]): void {
     const database = this.deferredReadingDatabase
-    if (database !== undefined && !this.sourceHistoryComplete && !this.queriedSourceHistory.has(comicId) &&
-      !this.sourceHistoryByComicId.has(comicId)) {
-      for (const row of readReaderRecords('source_entry', () => database.readSourceHistory(comicId))) {
-        const copied = copySourceReadHistoryEntry(row)
-        if (copied !== undefined) this.sourceHistoryByComicId.set(comicId, copied)
-      }
-      this.queriedSourceHistory.add(comicId)
+    if (database === undefined || this.sourceHistoryComplete) return
+    const missing = comicIds.filter((id: ComicId): boolean =>
+      !this.queriedSourceHistory.has(id) && !this.sourceHistoryByComicId.has(id))
+    if (missing.length === 0) return
+    const rows = readReaderRecords('source_entry', () => database.readSourceHistory(missing.length === 1 ? missing[0] : missing))
+    for (const row of rows) {
+      const copied = copySourceReadHistoryEntry(row)
+      if (copied !== undefined) this.sourceHistoryByComicId.set(copied.comicId, copied)
+    }
+    for (const id of missing) this.queriedSourceHistory.add(id)
+  }
+
+  getSourceHistory(comicId: ComicId): SourceReadHistoryEntry | undefined {
+    if (!this.sourceHistoryComplete && !this.queriedSourceHistory.has(comicId) && !this.sourceHistoryByComicId.has(comicId)) {
+      this.prepareSourceEntries([comicId])
     }
     const entry = this.sourceHistoryByComicId.get(comicId)
     return entry === undefined ? undefined : copySourceReadHistoryEntry(entry)

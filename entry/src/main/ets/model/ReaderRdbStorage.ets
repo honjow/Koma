@@ -3,8 +3,7 @@ import { taskpool } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { ReadingProgress } from './ComicModels'
-import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
-import type { ChapterReadingFlags, ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
@@ -293,7 +292,8 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 查询书源历史失败时向调用者传播。 */
-  readSourceHistory(comicId?: string): SourceReadHistoryEntry[] {
+  readSourceHistory(comicId?: string | string[]): SourceReadHistoryEntry[] {
+    if (Array.isArray(comicId)) return readerSourceHistory.readWorks(this.store, comicId)
     return comicId === undefined ? readerSourceHistory.read(this.store) :
       readerSourceHistory.read(this.store, 'comic_id = ?', [comicId])
   }
@@ -328,7 +328,7 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 阅读状态查询失败时不把尚未核对的章节记为未读。 */
-  readUpdateChapterStates(keys: LibraryChapterUpdate[]): ChapterReadingState[] {
+  readUpdateChapterStates(keys: ChapterStateLookup[]): ChapterReadingState[] {
     const states: ChapterReadingState[] = []
     for (let start = 0; start < keys.length; start += 200) {
       const batch = keys.slice(start, start + 200)

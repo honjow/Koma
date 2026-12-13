@@ -57,6 +57,16 @@ class ScopedReaderRows<T> {
     return this.combined.readComplete(store, filter, args)
   }
 
+  /** @throws 缓存未命中记录前须完成所有指定作品的读取。 */
+  readWorks(reader: LocalDataReader, comicIds: string[]): T[] {
+    const rows: T[] = []
+    for (let index = 0; index < comicIds.length; index += 200) {
+      const ids = comicIds.slice(index, index + 200)
+      rows.push(...this.readComplete(reader, 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')', ids))
+    }
+    return rows
+  }
+
   /** @throws 查询失败时向调用者传播。 */
   readAsync(store: relationalStore.RdbStore, filter: string, args: LocalColumnValue[]): Promise<T[]> {
     return this.combined.readAsync(store, filter, args)
@@ -235,12 +245,7 @@ export const readerPositions = new ScopedReaderRows<ReadingProgress>('reader_cur
 
 /** @throws A failed batch cannot establish absence for the rest of the shelf. */
 export function readReaderPositions(reader: LocalDataReader, comicIds: string[]): ReadingProgress[] {
-  const progress: ReadingProgress[] = []
-  for (let index = 0; index < comicIds.length; index += 200) {
-    const ids = comicIds.slice(index, index + 200)
-    progress.push(...readerPositions.read(reader, 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')', ids))
-  }
-  return progress
+  return readerPositions.readWorks(reader, comicIds)
 }
 
 export const readerChapterStates = new ScopedReaderRows<ChapterReadingState>('reader_chapter_states', chapterRows,
