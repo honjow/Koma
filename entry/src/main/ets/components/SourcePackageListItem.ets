@@ -11,6 +11,7 @@ export struct SourcePackageListItem {
   @Param subtitle: string = ''
   @Param description: string = ''
   @Param detailed: boolean = false
+  @Param allowSynchronousIconReload: boolean = false
   @Param updateAvailable: boolean = false
   @Param updateLabel: string = ''
   @Param updateEnabled: boolean = true
@@ -38,6 +39,7 @@ export struct SourcePackageListItem {
       actionButtonAction: () => { this.onUpdate(this.source) },
       hasSourceIdentityPrefix: true,
       sourceIdentityIconUri: this.source.icon,
+      allowSynchronousSourceIconReload: this.allowSynchronousIconReload,
       sourceIdentityFallbackColor: ThemeConstants.SOURCE_WASM_COLOR,
       prefixPaddingLeft: ThemeConstants.SPACE_MD,
       prefixPaddingRight: ThemeConstants.SPACE_SM,

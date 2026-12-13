@@ -126,6 +126,7 @@ interface SourceManagerCard {
 
 interface SourceManagerCardParams {
   card: SourceManagerCard
+  disclosureSection?: string
 }
 
 interface SourceManagerRow {
@@ -403,7 +404,9 @@ export struct SourcePackageManagerPage {
     this.displayCacheRevision = cached.revision
     if (this.packages !== cached.packages) this.packages = cached.packages
     if (!this.sourceIndexUrlEdited && this.sourceIndexUrl !== cached.sourceIndexUrl) this.sourceIndexUrl = cached.sourceIndexUrl
-    if (JSON.stringify(this.sourceIndexRepositories) !== JSON.stringify(cached.sourceIndexRepositories)) this.sourceIndexRepositories = cached.sourceIndexRepositories
+    if (!this.settingsRouteActive || JSON.stringify(this.sourceIndexRepositories) !== JSON.stringify(cached.sourceIndexRepositories)) {
+      this.sourceIndexRepositories = cached.sourceIndexRepositories
+    }
     if (this.indexEntries !== cached.indexEntries) {
       // Already prepared and sorted before navigation. First paint performs no
       // disk read, index parse, icon-cache walk or metadata reconstruction.
@@ -411,8 +414,17 @@ export struct SourcePackageManagerPage {
       this.indexIconStates = cached.indexIconStates
       this.displayedIndexUrl = cached.displayedIndexUrl
     }
-    if (JSON.stringify(this.packageUpdateStatuses) !== JSON.stringify(cached.packageUpdateStatuses)) this.packageUpdateStatuses = cached.packageUpdateStatuses
-    if (JSON.stringify(this.sourceIndexFailures) !== JSON.stringify(cached.sourceIndexFailures)) this.sourceIndexFailures = cached.sourceIndexFailures
+    // Even a "latest" result can hold the full remote entry. The retained
+    // cache publishes replacement rows and keeps unchanged status objects
+    // across capture. Never serialize their metadata while entering a page.
+    const statuses = cached.packageUpdateStatuses
+    if (!this.settingsRouteActive || this.packageUpdateStatuses.length !== statuses.length ||
+      this.packageUpdateStatuses.some((item: SourcePackageUpdateStatus, index: number): boolean => item !== statuses[index])) {
+      this.packageUpdateStatuses = statuses
+    }
+    if (!this.settingsRouteActive || JSON.stringify(this.sourceIndexFailures) !== JSON.stringify(cached.sourceIndexFailures)) {
+      this.sourceIndexFailures = cached.sourceIndexFailures
+    }
     this.statusText = cached.statusText
     this.indexStatusText = cached.indexStatusText
   }
@@ -905,9 +917,9 @@ export struct SourcePackageManagerPage {
     })
     this.packageUpdateStatuses.forEach((status: SourcePackageUpdateStatus): void => {
       const entry = status.remoteEntry
+      if (status.status !== 'update' || entry === undefined || status.remoteIndexUrl === undefined) return
       const installed = this.installedPackage(status.sourceId)
-      if (status.status !== 'update' || entry === undefined || installed === undefined ||
-        status.remoteIndexUrl === undefined || !this.updateAvailableFor(installed, entry)) return
+      if (installed === undefined || !this.updateAvailableFor(installed, entry)) return
       const index = candidateIndexById.get(entry.id) ?? -1
       const candidate: SourcePackageUpdateCandidate = { entry, indexUrl: status.remoteIndexUrl }
       if (index < 0) {
@@ -1052,6 +1064,9 @@ export struct SourcePackageManagerPage {
 
   @Computed
   private get selectableSourceCards(): SourceManagerCard[] {
+    // A collapsed language still participates in select-all. Build that
+    // projection only for selection, independently of mounted list rows.
+    if (!this.chrome.selecting) return []
     if (this.chrome.section === 'available') {
       const cards: SourceManagerCard[] = []
       this.availableLanguageGroups.forEach((group: SourceLanguageGroup<SourceIndexEntry>): void => {
@@ -2922,6 +2937,10 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
+      // As on Browse, only the animated group can hand a warm icon to
+      // its replacement row. A known URI can still require disk decoding.
+      allowSynchronousIconReload: params.disclosureSection !== undefined &&
+        this.languageMotion.iconHandoffSection === params.disclosureSection,
       detailed: this.catalogFilters.listStyle === 'detailed',
       // An update row describes the same offer as its version and update action.
       description: this.catalogFilters.listStyle === 'detailed' ?
@@ -3372,7 +3391,7 @@ export struct SourcePackageManagerPage {
       if (params.card.offer !== undefined) {
         this.RemoteIndexCard({ entry: params.card.offer!, showDescription: this.catalogFilters.listStyle === 'detailed' })
       } else {
-        this.PackageCard({ card: params.card })
+        this.PackageCard({ card: params.card, disclosureSection: params.disclosureSection })
       }
     }
     .width('100%')
@@ -3391,9 +3410,9 @@ export struct SourcePackageManagerPage {
           topAligned: this.catalogFilters.listStyle === 'detailed',
           singleDivider: row.item.cards.length > 1,
           trailingCellSurface: this.inModal || this.modalGroupedCards ? Color.Transparent : ThemeConstants.CARD,
-          first: () => { this.ManagerCard({ card: row.item.cards[0] }) },
+          first: () => { this.ManagerCard({ card: row.item.cards[0], disclosureSection: row.item.section }) },
           second: () => {
-            if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1] })
+            if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1], disclosureSection: row.item.section })
           },
         })
         if (!row.item.last) { WidePairDivider({ twoColumns: this.usesWideSourceRows }) }
@@ -3595,6 +3614,7 @@ export struct SourcePackageManagerPage {
 
   @Computed
   private get batchToolbarActions(): KomaSelectionToolbarAction[] {
+    if (!this.showsBatchBar()) return []
     return this.chrome.section === 'available'
       ? [this.batchToolbarAction('install', $r('sys.symbol.arrow_down_to_line'))]
       : [
