@@ -767,7 +767,14 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const databaseApi = dbLoad('model/UserDataDatabase')
   const readerDatabase = dbLoad('model/ReaderRdbStorage')
   const shelfDatabase = dbLoad('model/LibraryRdbStorage')
+  const identities = new Map()
+  let serial = 0
   const fileIo = { OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4 },
+    statSync: name => {
+      const body = files.get(name)
+      if (identities.get(name)?.body !== body) identities.set(name, { body, ino: ++serial })
+      return { ino: identities.get(name).ino, size: Buffer.byteLength(body), mtime: 0, ctime: 0 }
+    },
     openSync: fd => (files.set(fd, ''), { fd }), writeSync: (fd, body) => files.set(fd, body),
     fsyncSync: noop, closeSync: noop, renameSync: (from, to) => {
       assert.ok(files.has(from))
@@ -861,6 +868,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const { KomaDeviceSyncOwners } = compile('DeviceSyncOwners', {
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '@kit.CoreFileKit': nativeFs, '@kit.ArkTS': {
+      collections: { Set },
       util: { generateRandomUUID: randomUUID },
       taskpool: { execute: async (fn, ...args) => fn(...args) },
     },
