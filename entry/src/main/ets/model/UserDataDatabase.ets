@@ -196,7 +196,7 @@ export function openUserDataDatabase(context: common.Context): Promise<relationa
   const directory = context.filesDir
   const pending = opens.get(directory)
   if (pending !== undefined) return pending
-  const opening = initializeUserDataDatabase(context).catch((error: Error): never => {
+  const opening = openWritableStore(context, 'upgrade').catch((error: Error): never => {
     opens.delete(directory)
     throw error
   })
@@ -752,26 +752,31 @@ async function initializeTables(store: relationalStore.RdbStore, version: number
   }
 }
 
-function openWritableStore(context: common.Context): Promise<relationalStore.RdbStore> {
-  return relationalStore.getRdbStore(context, {
+/** The caller owns a handle only after validation or migration succeeds.
+ * @throws 版本读取、校验或升级失败时释放本次连接，保留原始错误供重试判断。 */
+async function openWritableStore(context: common.Context, mode: 'upgrade' | 'prepared'): Promise<relationalStore.RdbStore> {
+  const store = await relationalStore.getRdbStore(context, {
     name: DATABASE_NAME, securityLevel: relationalStore.SecurityLevel.S3, allowRebuild: false,
   })
+  try {
+    if (mode === 'upgrade') return await upgradeUserDataDatabase(context, store)
+    if (store.version !== DATABASE_VERSION) throw new Error('user_data_not_ready')
+    return store
+  } catch (error) {
+    try {
+      await store.close()
+    } catch (_closeError) {
+      // The open failure determines whether this schema can safely be used.
+    }
+    throw error as Error
+  }
 }
 
 /** A worker owns this handle only for one transaction. Never run upgrades or
  * legacy imports concurrently with the initialized application's writers.
  * @throws 数据库未就绪时中止写入，不在后台创建业务表或重新迁移。 */
-export async function openPreparedUserDataWriter(context: common.Context): Promise<relationalStore.RdbStore> {
-  const store = await openWritableStore(context)
-  if (store.version === DATABASE_VERSION) return store
-  await store.close()
-  throw new Error('user_data_not_ready')
-}
-
-/** @throws 打开或升级失败时向 openUserDataDatabase 传播，以清除缓存并允许重试。 */
-async function initializeUserDataDatabase(context: common.Context): Promise<relationalStore.RdbStore> {
-  const store = await openWritableStore(context)
-  return upgradeUserDataDatabase(context, store)
+export function openPreparedUserDataWriter(context: common.Context): Promise<relationalStore.RdbStore> {
+  return openWritableStore(context, 'prepared')
 }
 
 /** @throws 旧库打开、迁移或关闭失败时向数据库打开路径传播。 */
