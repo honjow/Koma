@@ -3956,14 +3956,12 @@ export struct LibraryPage {
   @Builder
   private ModernLibraryGridItem(row: RepeatItem<Comic>, pane: LibraryCategoryPane) {
     ListItem() {
-      if (pane.canRenderCover(row.index) && this.showGridPaneComic(row.item, pane)) {
+      if (!pane.canRenderCover(row.index)) {
+        Column().width('100%').height(this.modernCoverHeight())
+      } else if (this.showGridPaneComic(row.item, pane)) {
         this.LibraryGridCell(row, (): Comic => row.item, pane)
       }
     }
-    // An inactive Swiper page can finish building a whole row between List
-    // layouts. Let the ListItem itself release the placeholder height, so
-    // the row is measured even if no other card in it requests layout.
-    .height(pane.canRenderCover(row.index) ? undefined : this.modernCoverHeight() + this.libraryGridRowGap())
     .padding({ bottom: this.libraryGridRowGap() })
     .clip(false)
     .attributeModifier(this.gridMotion.item(pane.scroller, row.index))
