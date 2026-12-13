@@ -20,10 +20,12 @@ import { AppearanceState, connectAppearanceState } from '../state/AppearanceStat
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
-import { ColorMetrics, curves, FrameCallback, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
+import { ColorMetrics, curves, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
-import { COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo } from '../components/ComicCoverCard'
+import {
+  COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo, COVER_SUBTITLE_FONT_SIZE, COVER_TITLE_FONT_SIZE,
+} from '../components/ComicCoverCard'
 import { PullRefresh, PullRefreshController } from '../components/PullRefresh'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
@@ -45,6 +47,7 @@ import { componentColor } from '../theme/OptionalColor'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
+import { LibraryGridFrame, LibraryGridMotion, ShelfCaption } from '../state/LibraryGridMotion'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
@@ -183,108 +186,31 @@ class LibraryPaneBlurModifier implements AttributeModifier<StackAttribute> {
   }
 }
 
-class LibraryGridFrame extends FrameCallback {
-  private publish: (timestamp: number) => void
-
-  constructor(publish: (timestamp: number) => void) {
-    super()
-    this.publish = publish
-  }
-
-  onFrame(timestamp: number): void { this.publish(timestamp) }
-  onIdle(_timeLeft: number): void {}
-}
-
 @ObservedV2
 class LibraryGridReadingFacts {
   @Trace revision: number = 0
 }
 
 @ObservedV2
-class LibraryGridRows implements IDataSource {
-  @Trace private firstRow: Comic[] = []
-  @Trace private secondRow: Comic[] = []
-  @Trace private rows: Comic[] = []
-  @Trace private secondRowPending: boolean = false
-  private snapshot: Comic[] | undefined = undefined
-  private listeners: DataChangeListener[] = []
-
-  totalCount(): number { return this.firstRow.length + this.secondRow.length + this.rows.length }
-  getData(index: number): number { return index }
-  comicAt(index: number): Comic | undefined {
-    if (index < this.firstRow.length) return this.firstRow[index]
-    const remainingIndex = index - this.firstRow.length
-    if (remainingIndex < this.secondRow.length) return this.secondRow[remainingIndex]
-    return this.rows[remainingIndex - this.secondRow.length]
-  }
+class LibraryGridRows {
+  @Trace comics: Comic[] = []
+  @Trace private publishedCount: number = 0
 
   isPublished(index: number): boolean {
-    return !this.secondRowPending || index < this.firstRow.length
-  }
-
-  registerDataChangeListener(listener: DataChangeListener): void {
-    if (!this.listeners.includes(listener)) this.listeners.push(listener)
-  }
-  unregisterDataChangeListener(listener: DataChangeListener): void {
-    this.listeners = this.listeners.filter((value: DataChangeListener): boolean => value !== listener)
+    return index >= 0 && index < this.publishedCount
   }
 
   update(comics: Comic[]): void {
-    if (this.snapshot === comics) return
-    const previousCount = this.totalCount()
-    // Key enumeration reads only the positions. The instantiated card nodes
-    // subscribe to the new array. No observable row is created for each key.
-    this.snapshot = comics
-    if (this.firstRow.length > 0) this.firstRow = comics.slice(0, this.firstRow.length)
-    if (this.secondRow.length > 0) {
-      this.secondRow = comics.slice(this.firstRow.length, this.firstRow.length + this.secondRow.length)
-    }
-    this.rows = comics.slice(this.firstRow.length + this.secondRow.length)
-    this.secondRowPending = false
-    this.notifyCountChange(previousCount)
+    this.comics = comics
+    this.publishedCount = comics.length
   }
 
   startCategory(comics: Comic[], columns: number): void {
-    const previousCount = this.totalCount()
-    // Keep the already mounted second row out of sight while its new data
-    // waits for the next frame. Deleting it here would destroy those cards.
-    const retainedSecondRow: Comic[] = []
-    const end = Math.min(columns * 2, previousCount, comics.length)
-    for (let index = columns; index < end; index++) {
-      const comic = this.comicAt(index)
-      if (comic !== undefined) retainedSecondRow.push(comic)
-    }
-    this.snapshot = undefined
-    this.firstRow = comics.slice(0, columns)
-    this.secondRow = retainedSecondRow
-    this.rows = []
-    this.secondRowPending = retainedSecondRow.length > 0
-    this.notifyCountChange(previousCount)
-  }
-
-  publishSecondRow(comics: Comic[], columns: number): void {
-    const previousCount = this.totalCount()
-    this.secondRow = comics.slice(columns, columns * 2)
-    this.secondRowPending = false
-    this.notifyCountChange(previousCount)
-  }
-
-  finishCategory(comics: Comic[], columns: number): void {
-    const previousCount = this.totalCount()
-    this.snapshot = comics
-    this.rows = comics.slice(columns * 2)
-    this.notifyCountChange(previousCount)
-  }
-
-  private notifyCountChange(previousCount: number): void {
-    const count = this.totalCount()
-    if (count === previousCount) return
-    // Positional keys are stable. A staged size change only adds or removes
-    // the tail; the observed row data refreshes the slots that stay mounted.
-    const operation: DataOperation = count > previousCount
-      ? { type: DataOperationType.ADD, index: previousCount, count: count - previousCount }
-      : { type: DataOperationType.DELETE, index: count, count: previousCount - count }
-    this.listeners.forEach((listener: DataChangeListener): void => { listener.onDatasetChange([operation]) })
+    // A second row can stay mounted, but neither its pixels nor its actions
+    // belong to the new category until the staged publication reaches it.
+    const retained = this.comics.slice(columns, Math.min(columns * 2, comics.length))
+    this.comics = comics.slice(0, columns).concat(retained)
+    this.publishedCount = Math.min(columns, comics.length)
   }
 }
 
@@ -383,6 +309,7 @@ class LibraryCategoryPane {
 interface LibraryCheckboxBuilderParams {
   comic: ComicCoverInfo
   onCover: boolean
+  layoutId: string
 }
 
 const LIBRARY_SELECTION_CHECKBOX_SIZE = 20
@@ -561,6 +488,7 @@ export struct LibraryPage {
   @Local private containerHeight: number = 0
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
+  private readonly gridMotion: LibraryGridMotion = new LibraryGridMotion()
   @Local private layoutSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Param libraryScroller: ListScroller = new ListScroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
@@ -755,6 +683,8 @@ export struct LibraryPage {
   private modernPagerMounted: boolean = false
   private modernDocking: boolean = false
   private modernPageAnimating: boolean = false
+  private modernAnimationFirst: number = 0
+  private modernAnimationLast: number = 0
   // Swiper must receive both transitions of the temporary authentication lock.
   @Local private movingToPrivatePane: boolean = false
   @Local private modernDockPage?: LibraryCategoryPane = undefined
@@ -953,7 +883,7 @@ export struct LibraryPage {
     this.retiringModernGrids = hidden
     if (hidden.length === 0) return
     let queue = this.retiringModernGrids
-    const release = (): void => {
+    const release = (frame: number): void => {
       if (this.retiringModernGrids !== queue) return
       if (!this.active || !this.rootNavigation.visible || this.privateShelf ||
         this.modernDockPage !== undefined || this.modernPageAnimating || this.modernSwipeOrigin !== undefined ||
@@ -968,7 +898,10 @@ export struct LibraryPage {
         this.retiringModernGrids = queue.slice(1)
         queue = this.retiringModernGrids
         if (queue.length === 0) return
-      } else {
+      } else if (frame !== this.shelfRenderFrame) {
+        // Releasing a cached row and replacing a reattached grid's first
+        // placeholder must not share a List layout pass.
+        this.shelfRenderFrame = frame
         grid.setCoverLimit(end - columns)
       }
       this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
@@ -1117,11 +1050,14 @@ export struct LibraryPage {
         this.getUIContext().postFrameCallback(new LibraryGridFrame(resolve))
       })
       if (!isCurrent()) return false
-      // A tap can mount an extra neighbor for Swiper's cache. Its covers
-      // aren't on screen during the requested transition. A finger swipe
-      // clears modernDockPage and can immediately use either neighbor.
+      // A long jump can show the categories in between. Only defer the
+      // cached grids outside Swiper's path. A finger swipe clears the dock
+      // target and a second tap can start preparing its new destination.
       if (pane !== undefined && this.modernPageAnimating && this.modernDockPage !== undefined &&
-        pane !== this.modernDockPage && pane !== this.modernTapTarget) continue
+        pane !== this.modernDockPage && pane !== this.modernTapTarget) {
+        const index = this.modernPanes.indexOf(pane)
+        if (index < this.modernAnimationFirst || index > this.modernAnimationLast) continue
+      }
       // Independent callbacks can run in the same VSync. Admit one cover
       // or badge update, even when several queries finish together.
       if (frame !== this.shelfRenderFrame && this.shelfRenderWaitMs(pane) <= 0) {
@@ -1897,8 +1833,29 @@ export struct LibraryPage {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       void new LibraryFilterStore(context).update(changes)
         .then((value: LibraryFilterPreferences) => {
-          if (revision !== this.filterPreferencesMutationRevision || restoreEpoch !== this.filterPreferencesRestoreEpoch) return
-          if (this.applyFilterPreferences(value)) this.refreshDisplayedSnapshotFromStore()
+          const current = (): boolean => revision === this.filterPreferencesMutationRevision &&
+            restoreEpoch === this.filterPreferencesRestoreEpoch
+          if (!current()) return
+          const publish = (): void => {
+            if (this.applyFilterPreferences(value)) this.refreshDisplayedSnapshotFromStore()
+          }
+          if (changes.layoutMode === undefined || value.layoutMode === this.layoutMode ||
+            !this.active || this.coverLayout.layoutMotion === 'off') {
+            publish()
+            return
+          }
+          // Wait for the menu's dismissal transaction. Switch the navigation
+          // title separately so only the two feeds participate in the fade.
+          const ui = this.getUIContext()
+          ui.postFrameCallback(new LibraryGridFrame((): void => {
+            if (!current()) return
+            if (!this.active || !this.rootNavigation.visible || this.coverLayout.layoutMotion === 'off') {
+              publish()
+              return
+            }
+            ui.animateTo({ duration: 0 }, (): void => { this.modernHeader.enabled = value.layoutMode === 'modern' })
+            ui.animateTo({ duration: 290, curve: Curve.EaseInOut }, publish)
+          }))
         })
         .catch(() => {
           console.info('[Library] step=filter_save_failed reason=filter_save')
@@ -1952,8 +1909,58 @@ export struct LibraryPage {
       return
     }
     this.markFilterPreferencesMutation()
-    this.viewMode = viewMode
+    const swap = this.viewMode === 'list' || viewMode === 'list'
+    // On a swap the incoming cover must be able to reuse the outgoing
+    // bitmap immediately. Its own target resolution follows the layout.
+    const edge = this.viewMode === 'list' ? coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()) :
+      this.libraryGridCoverDecodeEdge()
+    this.changeCardLayout((): void => { this.viewMode = viewMode }, swap ? 'swap' : 'caption', swap ? edge : 0)
     this.saveFilterPreferences({ viewMode })
+  }
+
+  private setCardDensity(value: LibraryListDensity, list: boolean): void {
+    if (list !== (this.viewMode === 'list') || value === (list ? this.listDensity : this.gridSpacing)) return
+    this.markFilterPreferencesMutation()
+    if (list) {
+      this.changeCardLayout((): void => { this.listDensity = value }, 'density')
+      this.saveFilterPreferences({ listDensity: value })
+    } else {
+      this.changeCardLayout((): void => { this.gridSpacing = value }, 'gap', this.libraryGridCoverDecodeEdge())
+      this.saveFilterPreferences({ gridSpacing: value })
+    }
+  }
+
+  private workGroup(mode: LibraryViewMode): number {
+    return mode === 'list' && this.layoutMode === 'simple' ? (this.canShowContinueReading() ? 3 : 2) : 0
+  }
+
+  // A menu has no pinch point. Use the work in the middle of the viewport.
+  // Reading a saved preference on launch never starts an animation.
+  private changeCardLayout(apply: () => void, kind: 'swap' | 'caption' | 'density' | 'gap', oldEdge: number = 0): void {
+    const pane = this.layoutMode === 'modern' ? this.activeModernPane : undefined
+    const height = pane === undefined ? this.shelfViewportHeight() : this.modernPagerHeight
+    this.gridMotion.changeColumns(this.getUIContext(), {
+      scroller: this.currentLibraryScroller(),
+      itemCount: pane === undefined ? this.displayedComics.length : pane.projection?.comics.length ?? 0,
+      windowHeight: this.layoutSafeArea.windowSizeVp.height,
+      motion: this.coverLayout.layoutMotion,
+      switchCards: kind === 'swap' || kind === 'caption',
+      caption: (): ShelfCaption => ({
+        onCover: this.viewMode === 'cover_grid',
+        titleSize: this.viewMode === 'cover_grid' ? COVER_TITLE_FONT_SIZE :
+          this.viewMode === 'list' ? ThemeConstants.FONT_SIZE_TITLE : ThemeConstants.FONT_SIZE_BODY,
+        chapterSize: this.viewMode === 'cover_grid' ? COVER_SUBTITLE_FONT_SIZE : ThemeConstants.FONT_SIZE_CAPTION,
+      }),
+      previousDensity: kind === 'density' ? this.listDensity : undefined,
+      listGroup: (): number => this.workGroup(this.viewMode),
+      x: this.libraryViewportWidth() / 2, y: height / 2,
+      gap: this.libraryGridColumnGap(),
+      comicIdAt: (index: number): string | undefined => {
+        const id = pane === undefined ? this.displayedComics[index]?.id :
+          pane === this.activeModernPane && !this.paneLocked(pane) ? pane.projection?.comics[index]?.id : undefined
+        return id === undefined ? undefined : this.detailCardId('layout', id, pane)
+      },
+    }, oldEdge, apply, kind === 'swap')
   }
 
   private setSourceFilter(source: LibrarySourceFilter): void {
@@ -2322,28 +2329,23 @@ export struct LibraryPage {
   }
 
   private gridCardForComic(comic: Comic): ComicCoverInfo {
-    // Lazy grid cells project the current record when the UI actually needs
+    // Virtual grid cells project the current record when the UI actually needs
     // it. A retained cell after a shelf edit still resolves by comic ID.
     return this.cardForComic(comic)
   }
 
-  private publishedGridComicId(slot: number | RepeatItem<Comic>, pane?: LibraryCategoryPane): ComicId | undefined {
-    if (typeof slot === 'number') {
-      return this.gridRows.isPublished(slot) ? this.gridRows.comicAt(slot)?.id : undefined
-    }
-    // Gestures can outlive an item moving through the reuse pool. Require a
-    // current row in the active category, including after a filter or reorder.
-    if (pane === undefined || pane !== this.activeModernPane || this.paneLocked(pane)) return undefined
-    return pane.projection?.comics[slot.index]?.id === slot.item.id ? slot.item.id : undefined
+  private simpleWorkId(index: number): ComicId | undefined {
+    if (!this.gridRows.isPublished(index) || this.lockedCategoryWorks()) return undefined
+    const id = this.gridRows.comics[index]?.id
+    return this.displayedComics[index]?.id === id ? id : undefined
   }
 
-  private retainGridComic(index: number, comic: Comic, rows: LibraryGridRows): () => Comic {
-    return (): Comic => {
-      // A lazy slot can still receive a redraw or menu dismissal after the
-      // data source drops its index. Keep its last bound work through teardown.
-      comic = rows.comicAt(index) ?? comic
-      return comic
-    }
+  private publishedGridComicId(slot: RepeatItem<Comic>, pane?: LibraryCategoryPane): ComicId | undefined {
+    // Gestures can outlive an item moving through the reuse pool. Require a
+    // current row in the active category, including after a filter or reorder.
+    if (pane === undefined) return this.simpleWorkId(slot.index) === slot.item.id ? slot.item.id : undefined
+    if (pane !== this.activeModernPane || this.paneLocked(pane)) return undefined
+    return pane.projection?.comics[slot.index]?.id === slot.item.id ? slot.item.id : undefined
   }
 
   @Monitor('displayedRevision', 'viewMode')
@@ -2359,20 +2361,20 @@ export struct LibraryPage {
     }
 
     // Each pass attaches only the next row of the new category. Earlier slots
-    // keep their content and keys, including when the lazy tail is attached.
+    // keep their content and keys, including when the rest is attached.
     const columns = this.libraryGridColumnCount()
     const ui = this.getUIContext()
     this.gridRows.startCategory(comics, columns)
     const isCurrent = (): boolean => this.gridUpdateGeneration === generation && this.displayedComics === comics
     const addSecondRow = (): void => {
       if (!isCurrent()) return
-      this.gridRows.publishSecondRow(comics, columns)
       if (comics.length <= columns * 2) {
-        this.gridRows.finishCategory(comics, columns)
+        this.gridRows.update(comics)
         return
       }
+      this.gridRows.update(comics.slice(0, columns * 2))
       ui.postFrameCallback(new LibraryGridFrame((): void => {
-        if (isCurrent()) this.gridRows.finishCategory(comics, columns)
+        if (isCurrent()) this.gridRows.update(comics)
       }))
     }
     // A callback posted from a tap can run before that tap's first layout.
@@ -2434,6 +2436,37 @@ export struct LibraryPage {
     const gap = this.libraryGridColumnGap()
     const available = this.libraryViewportWidth() - 2 * this.libraryHorizontalInset() - (columns - 1) * gap
     return coverDecodeEdgeForDisplay(this.getUIContext(), available / columns / COMIC_COVER_ASPECT_RATIO)
+  }
+
+  private updateGridPinch(event: GestureEvent, pane?: LibraryCategoryPane): void {
+    const ui = this.getUIContext()
+    const x = event.pinchCenterX
+    const scroller = pane?.scroller ?? this.libraryScroller
+    const y = event.pinchCenterY - this.gridMotion.leading(scroller)
+    this.gridAdjustment.updatePinch(event.scale, ui, (apply: () => void, previous: number, next: number): void => {
+      if (this.viewMode === 'list' || (pane !== undefined &&
+        (!pane.attached || pane !== this.activeModernPane || this.paneLocked(pane)))) {
+        apply()
+        return
+      }
+      this.gridMotion.changeColumns(ui, {
+        scroller,
+        previousColumns: previous,
+        nextColumns: next,
+        windowHeight: pane === undefined ? this.containerHeight : this.modernPagerHeight,
+        itemCount: pane === undefined ? this.displayedComics.length : pane.projection?.comics.length ?? 0,
+        motion: this.coverLayout.layoutMotion,
+        listGroup: (): number => 0,
+        x, y,
+        gap: this.libraryGridColumnGap(),
+        comicIdAt: (index: number): string | undefined => pane === undefined ?
+          this.simpleWorkId(index) : pane.projection?.comics[index]?.id,
+      }, this.libraryGridCoverDecodeEdge(), apply)
+    })
+  }
+
+  private gridCellDecodeEdge(slot: RepeatItem<Comic>): number {
+    return this.gridMotion.heldEdge(slot.index) || this.libraryGridCoverDecodeEdge()
   }
 
   private libraryGridColumnGap(): number {
@@ -2499,21 +2532,31 @@ export struct LibraryPage {
     return ThemeConstants.SPACE_XS
   }
 
-  private libraryListCoverWidth(): number {
-    if (this.listDensity === 'compact') {
+  // Repeat retains the live ID. Reading it should not re-project a book
+  // and subscribe the animation to metadata changes for each moving part.
+  private rowLayoutId(row: RepeatItem<Comic>, pane?: LibraryCategoryPane): string {
+    return this.detailCardId('layout', row.item.id, pane)
+  }
+
+  private rowDensity(pane: LibraryCategoryPane | undefined, row: RepeatItem<Comic>): string {
+    return this.gridMotion.density(pane?.scroller ?? this.libraryScroller, row.index, this.listDensity)
+  }
+
+  private libraryListCoverWidth(density: string = this.listDensity): number {
+    if (density === 'compact') {
       return 64
     }
-    if (this.listDensity === 'comfortable') {
+    if (density === 'comfortable') {
       return 96
     }
     return 80
   }
 
-  private libraryListCoverHeight(): number {
-    if (this.listDensity === 'compact') {
+  private libraryListCoverHeight(density: string = this.listDensity): number {
+    if (density === 'compact') {
       return 88
     }
-    if (this.listDensity === 'comfortable') {
+    if (density === 'comfortable') {
       return 136
     }
     return 112
@@ -2689,7 +2732,7 @@ export struct LibraryPage {
     if (this.selectionMode) {
       this.toggleSelection(comicId)
     } else {
-      const viewMode: string = this.viewMode
+      const viewMode: LibraryViewMode = this.viewMode
       const filterRevision: number = this.filterPreferencesMutationRevision
       const displayedRevision: number = this.displayedRevision
       const sourceId = this.detailCardId(viewMode === 'list' ? 'list' : 'grid', comicId)
@@ -2707,7 +2750,7 @@ export struct LibraryPage {
     }
   }
 
-  private prepareDetailReturnLayout(comicId: ComicId, viewMode: string, openedRevision: number,
+  private prepareDetailReturnLayout(comicId: ComicId, viewMode: LibraryViewMode, openedRevision: number,
     replacementId?: string): MangaDetailReturnLayout {
     if (replacementId !== undefined && (!this.active || this.viewMode !== viewMode || this.selectionMode)) {
       return MangaDetailReturnLayout.SOURCE_NOT_VISIBLE
@@ -2715,7 +2758,7 @@ export struct LibraryPage {
     const before = this.displayedComics
     // Grid controls are the group's header. In list mode the safe-area spacer,
     // optional continue-reading card and controls precede the group.
-    const groupIndex = viewMode === 'list' && this.layoutMode === 'simple' ? (this.canShowContinueReading() ? 3 : 2) : 0
+    const groupIndex = this.workGroup(viewMode)
     if (this.active && (this.displayedLibraryStore !== this.libraryStore ||
       this.displayedLibraryRevision !== this.libraryRevision || this.displayedSessionStore !== this.readerSessionStore ||
       this.displayedProgressRevision !== this.readerProgressRevision)) {
@@ -3275,6 +3318,8 @@ export struct LibraryPage {
       { id: 'appearance', items: [
         { label: s('library_layout_title'), children: this.titleMenuItems('shelf-layout'), action: () => {} },
         { label: s('settings_row_library_view_mode_title'), children: this.titleMenuItems('layout'), action: () => {} },
+        { label: s(this.viewMode === 'list' ? 'settings_row_list_density_title' : 'settings_row_grid_spacing_title'),
+          children: this.titleMenuItems('card-density'), action: () => {} },
       ] },
       { id: 'transfer', items: [
         { label: s('route_import_title'), action: () => { this.onImportRequested() } },
@@ -3303,6 +3348,15 @@ export struct LibraryPage {
   }
 
   private titleMenuItems(key: string): LibraryTitleMenuItem[] {
+    if (key === 'card-density') {
+      const list = this.viewMode === 'list'
+      const values: LibraryListDensity[] = ['compact', 'standard', 'comfortable']
+      return values.map((value: LibraryListDensity): LibraryTitleMenuItem => ({
+        label: s(value === 'standard' ? 'common_standard' : 'library_list_density_' + value),
+        selected: value === (list ? this.listDensity : this.gridSpacing),
+        action: (): void => { this.setCardDensity(value, list) },
+      }))
+    }
     if (key === 'shelf-layout') {
       return LIBRARY_LAYOUT_MODES.map((mode: LibraryLayoutMode): LibraryTitleMenuItem => ({
         label: s(libraryLayoutModeLabelKey(mode)), selected: this.layoutMode === mode,
@@ -3570,13 +3624,17 @@ export struct LibraryPage {
     .width(ThemeConstants.TOUCH_TARGET_SM)
     .height(ThemeConstants.TOUCH_TARGET_SM)
     .alignSelf(params.onCover ? ItemAlign.Auto : ItemAlign.Start)
+    .id(params.layoutId + ':action')
+    .attributeModifier(this.gridMotion.part(params.layoutId, 'action'))
   }
 
   @Builder
-  private LibraryGridCell(slot: number | RepeatItem<Comic>, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
+  private LibraryGridCell(slot: RepeatItem<Comic>, readComic: () => Comic, pane: LibraryCategoryPane | undefined) {
     Stack({ alignContent: Alignment.TopEnd }) {
       ComicCoverCard({
         transitionCardId: this.detailCardId('grid', readComic().id, pane),
+        layoutCoverId: this.detailCardId('layout', readComic().id, pane),
+        layoutMotion: this.gridMotion,
         hideCoverForTransition: this.viewMode === 'grid' &&
           this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)),
         comic: this.gridCardForComic(readComic()),
@@ -3588,7 +3646,7 @@ export struct LibraryPage {
         selected: this.isComicSelected(readComic().id),
         reuseAcrossWorks: true,
         cacheUnreadBackdrop: LIBRARY_UNREAD_BADGE_FROSTING_ENABLED,
-        coverDecodeMaxEdge: this.libraryGridCoverDecodeEdge(),
+        coverDecodeMaxEdge: this.gridCellDecodeEdge(slot),
       })
         .onTouch((event: TouchEvent) => {
           const comicId = this.publishedGridComicId(slot, pane)
@@ -3608,7 +3666,8 @@ export struct LibraryPage {
         ))
 
       if (this.selectionMode) {
-        this.ComicSelectionCheckbox({ comic: this.gridCardForComic(readComic()), onCover: true })
+        this.ComicSelectionCheckbox({ comic: this.gridCardForComic(readComic()), onCover: true,
+          layoutId: this.detailCardId('layout', readComic().id, pane) })
       } else if (this.canRemoveComic(readComic().id)) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
@@ -3621,6 +3680,8 @@ export struct LibraryPage {
             if (comicId !== undefined) this.comicActionMenuKey = this.detailCardId('grid', comicId, pane)
           },
         })
+          .id(this.detailCardId('layout', readComic().id, pane) + ':action')
+          .attributeModifier(this.gridMotion.part(this.detailCardId('layout', readComic().id, pane), 'action'))
           .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
           .bindMenu(this.comicActionMenuKey === this.detailCardId('grid', readComic().id, pane),
             this.ComicActionMenu({ comic: this.gridCardForComic(readComic()) }), komaMenuOptions({
@@ -3638,7 +3699,8 @@ export struct LibraryPage {
     // The cover-only grid fades the whole card during a detail transition.
     // Keep its grouped opacity. The regular grid draws directly so returning
     // to the shelf does not rebuild an offscreen cache for every visible card.
-    .renderGroup(pane !== undefined && this.viewMode === 'cover_grid')
+    .renderGroup(pane !== undefined && this.viewMode === 'cover_grid' &&
+      !this.gridMotion.movingCard(this.detailCardId('layout', readComic().id, pane)))
     .opacity(this.viewMode === 'cover_grid' &&
       this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
   }
@@ -3846,25 +3908,35 @@ export struct LibraryPage {
 
   private paneScrolled(pane: LibraryCategoryPane, offset: number, state: ScrollState): void {
     if (!pane.attached || pane.restoring) return
-    pane.offset = offset
+    pane.offset = offset + this.gridMotion.leading(pane.scroller)
     if (pane === this.activeModernPane) this.onModernScroll(state)
   }
 
   @Builder
   private ClassicLibraryGridItems() {
     if (!this.lockedCategoryWorks()) {
-      LazyForEach(this.gridRows, (index: number) => {
-        ListItem() {
-          if (this.showGridPaneComic(this.gridRows.comicAt(index))) {
-            this.LibraryGridCell(index, this.retainGridComic(index, this.gridRows.comicAt(index) as Comic,
-              this.gridRows), undefined)
-          }
-        }
-        .visibility(this.gridRows.isPublished(index) ? Visibility.Visible : Visibility.Hidden)
-        .padding({ bottom: this.libraryGridRowGap() })
-        .clip(false)
-      }, (index: number): string => `${index}`)
+      // A staged second row may still contain a work that just moved into
+      // the first. Keep the classic position keys through this short overlap.
+      Repeat<Comic>(this.gridRows.comics)
+        .each((row: RepeatItem<Comic>) => {
+          this.ClassicLibraryGridItem(row)
+        })
+        .key((_comic: Comic, index: number): string => index.toString())
+        .virtualScroll()
     }
+  }
+
+  @Builder
+  private ClassicLibraryGridItem(row: RepeatItem<Comic>) {
+    ListItem() {
+      if (this.showGridPaneComic(row.item)) {
+        this.LibraryGridCell(row, (): Comic => row.item, undefined)
+      }
+    }
+    .visibility(this.gridRows.isPublished(row.index) ? Visibility.Visible : Visibility.Hidden)
+    .padding({ bottom: this.libraryGridRowGap() })
+    .clip(false)
+    .attributeModifier(this.gridMotion.item(this.libraryScroller, row.index))
   }
 
   @Builder
@@ -3884,14 +3956,17 @@ export struct LibraryPage {
   @Builder
   private ModernLibraryGridItem(row: RepeatItem<Comic>, pane: LibraryCategoryPane) {
     ListItem() {
-      if (!pane.canRenderCover(row.index)) {
-        Column().width('100%').height(this.modernCoverHeight())
-      } else if (this.showGridPaneComic(row.item, pane)) {
+      if (pane.canRenderCover(row.index) && this.showGridPaneComic(row.item, pane)) {
         this.LibraryGridCell(row, (): Comic => row.item, pane)
       }
     }
+    // An inactive Swiper page can finish building a whole row between List
+    // layouts. Let the ListItem itself release the placeholder height, so
+    // the row is measured even if no other card in it requests layout.
+    .height(pane.canRenderCover(row.index) ? undefined : this.modernCoverHeight() + this.libraryGridRowGap())
     .padding({ bottom: this.libraryGridRowGap() })
     .clip(false)
+    .attributeModifier(this.gridMotion.item(pane.scroller, row.index))
   }
 
   @Builder
@@ -3920,7 +3995,10 @@ export struct LibraryPage {
     .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : 1)
     .scrollBar(BarState.Off)
     .width('100%')
-    .height('100%')
+    .height(this.gridMotion.layoutHeight(pane?.scroller ?? this.libraryScroller))
+    .margin(this.gridMotion.layoutMargin(pane?.scroller ?? this.libraryScroller))
+    .contentStartOffset(this.gridMotion.leading(pane?.scroller ?? this.libraryScroller))
+    .contentEndOffset(this.gridMotion.trailing(pane?.scroller ?? this.libraryScroller))
     .padding(this.layoutSafeArea.sidePadding(this.libraryHorizontalInset(), undefined, true,
       ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
     .clipContent(pane === undefined ? ContentClipMode.CONTENT_ONLY : ContentClipMode.BOUNDARY)
@@ -3933,7 +4011,7 @@ export struct LibraryPage {
       .onActionStart((): void => {
         this.gridAdjustment.beginPinch(this.libraryViewportWidth(), this.gridSpacing, this.coverLayout.gridColumnWidth)
       })
-      .onActionUpdate((event: GestureEvent): void => { this.gridAdjustment.updatePinch(event.scale, this.getUIContext()) })
+      .onActionUpdate((event: GestureEvent): void => { this.updateGridPinch(event, pane) })
       .onActionEnd((): void => { this.gridAdjustment.endPinch(this.getUIContext()) })
       .onActionCancel((): void => { this.gridAdjustment.cancelPinch() }))
     .onAttach((): void => { if (pane !== undefined) this.attachModernPaneList(pane, false) })
@@ -3947,7 +4025,8 @@ export struct LibraryPage {
     })
     .onDidScroll((_offset: number, state: ScrollState) => {
       if (pane !== undefined) this.paneScrolled(pane, pane.scroller.currentOffset().yOffset, state)
-      else this.onLibraryScroll(this.libraryScroller.currentOffset().yOffset, state)
+      else this.onLibraryScroll(this.libraryScroller.currentOffset().yOffset +
+        this.gridMotion.leading(this.libraryScroller), state)
     })
   }
 
@@ -3963,46 +4042,53 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
+  private LibraryListCover(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined, row: RepeatItem<Comic>) {
     Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadForCover(readCard().id, pane), readCard().accentColor)) {
       Stack({ alignContent: Alignment.Center }) {
-        if (this.shouldShowCoverUri(readCard().coverUri)) {
-          Stack({ alignContent: Alignment.Center }) {
+        Stack({ alignContent: Alignment.Center }) {
+          if (this.shouldShowCoverUri(readCard().coverUri)) {
+            Stack({ alignContent: Alignment.Center }) {
+              SymbolGlyph($r('sys.symbol.book'))
+                .fontSize(ThemeConstants.FONT_SIZE_H2)
+                .fontColor([ThemeConstants.TEXT_TERTIARY])
+              CachedCoverImage({
+                uri: readCard().coverUri ?? '',
+                decodeMaxEdge: this.gridMotion.heldEdge(row.index) ||
+                  coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()),
+                coverOwnerId: readCard().id,
+                extractMainColor: true,
+                mainColorVisible: (this.unreadForCover(readCard().id, pane) ?? 0) > 0,
+                objectFit: ImageFit.Cover,
+                sourceRuntimeId: readCard().sourceRuntimeId ?? '',
+                sourceImageId: this.sourceImageIdForComic(readCard()),
+                sourceKind: readCard().sourceKind,
+                remoteServerId: readCard().remoteServerId ?? '',
+                sourceMangaUrl: readCard().sourceMangaUrl ?? '',
+              })
+            }.width('100%').height('100%')
+            .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
+          } else {
             SymbolGlyph($r('sys.symbol.book'))
+              .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
               .fontSize(ThemeConstants.FONT_SIZE_H2)
               .fontColor([ThemeConstants.TEXT_TERTIARY])
-            CachedCoverImage({
-              uri: readCard().coverUri ?? '',
-              decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()),
-              coverOwnerId: readCard().id,
-              extractMainColor: true,
-              mainColorVisible: (this.unreadForCover(readCard().id, pane) ?? 0) > 0,
-              objectFit: ImageFit.Cover,
-              sourceRuntimeId: readCard().sourceRuntimeId ?? '',
-              sourceImageId: this.sourceImageIdForComic(readCard()),
-              sourceKind: readCard().sourceKind,
-              remoteServerId: readCard().remoteServerId ?? '',
-              sourceMangaUrl: readCard().sourceMangaUrl ?? '',
-            })
-          }.width('100%').height('100%')
-          .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
-        } else {
-          SymbolGlyph($r('sys.symbol.book'))
-            .id(`${this.detailCardId('list', readCard().id, pane)}-cover`)
-            .fontSize(ThemeConstants.FONT_SIZE_H2)
-            .fontColor([ThemeConstants.TEXT_TERTIARY])
+          }
         }
+        .width('100%').height('100%')
+        .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'image'))
+        .borderRadius(ThemeConstants.RADIUS_COVER)
+        .clip(true)
+        .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
         libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id, pane), context: this.getUIContext(),
           fallback: readCard().accentColor, coverKey: this.shouldShowCoverUri(readCard().coverUri) ?
             cachedCoverFailureKey(readCard().coverUri, readCard().sourceRuntimeId, this.sourceImageIdForComic(readCard()),
               readCard().sourceKind, readCard().remoteServerId, readCard().sourceMangaUrl) : '' })
       }
-      .width(this.libraryListCoverWidth())
-      .height(this.libraryListCoverHeight())
-      .borderRadius(ThemeConstants.RADIUS_COVER)
-      .clip(true)
-      .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+      .width(this.libraryListCoverWidth(this.rowDensity(pane, row)))
+      .height(this.libraryListCoverHeight(this.rowDensity(pane, row)))
+      .id(this.rowLayoutId(row, pane) + ':cover')
     }
+    .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'cover'))
   }
 
   @Builder
@@ -4011,8 +4097,9 @@ export struct LibraryPage {
       .each((row: RepeatItem<Comic>) => {
         ListItem() {
           // Project only mounted rows. Read the live item when ArkUI reuses a node.
-          if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane)
+          if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane, row)
         }
+        .attributeModifier(this.gridMotion.item(pane?.scroller ?? this.libraryScroller, row.index))
       })
       .key((comic: Comic): string => `list:${comic.id}`)
       .virtualScroll()
@@ -4030,7 +4117,7 @@ export struct LibraryPage {
   }
 
   @Builder
-  private LibraryListText(readCard: () => ComicCoverInfo) {
+  private LibraryListText(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined, row: RepeatItem<Comic>) {
     // CURRENT_STATUS LIBRARY_LIST_CARD_LAYOUT: the former 60/68/78vp covers
     // cramped the text and even the largest was smaller than Continue Reading.
     // Give all three sizes real cover space and clear title/metadata leading.
@@ -4038,10 +4125,13 @@ export struct LibraryPage {
     // rows as a whole. Keep the original HDS insets and interaction surface.
     Column({ space: ThemeConstants.SPACE_XS }) {
       Text(readCard().title)
+        .id(this.rowLayoutId(row, pane) + ':title')
+        .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'title'))
         .fontSize(ThemeConstants.FONT_SIZE_TITLE)
         .lineHeight(ThemeConstants.LINE_HEIGHT_LIST_TITLE)
         .fontWeight(FontWeight.Medium)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
+        .fontColor(this.gridMotion.captionOnCover(this.rowLayoutId(row, pane), false) ?
+          Color.White : ThemeConstants.TEXT_PRIMARY)
         .maxLines(2)
         .wordBreak(WordBreak.BREAK_WORD)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -4065,6 +4155,7 @@ export struct LibraryPage {
         }
         .width('100%')
         .displayPriority(2)
+        .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'extra'))
       }
       Row({ space: ThemeConstants.SPACE_SM }) {
         Text(this.listDetails(readCard()).readingText)
@@ -4085,9 +4176,12 @@ export struct LibraryPage {
       }
       .width('100%')
       .displayPriority(3)
+      .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'extra'))
       Row({ space: ThemeConstants.SPACE_XS }) {
         if (this.listDetails(readCard()).chapterText.length > 0) {
           Text(this.listDetails(readCard()).chapterText)
+            .id(this.rowLayoutId(row, pane) + ':chapters')
+            .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'chapters'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -4097,11 +4191,13 @@ export struct LibraryPage {
         if (this.listDetails(readCard()).unreadText.length > 0) {
           if (this.listDetails(readCard()).chapterText.length > 0) {
             Text('·')
+              .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'extra'))
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
               .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
               .fontColor(ThemeConstants.TEXT_TERTIARY)
           }
           Text(this.listDetails(readCard()).unreadText)
+            .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'extra'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
             .fontWeight(FontWeight.Medium)
@@ -4110,6 +4206,7 @@ export struct LibraryPage {
             .flexShrink(0)
         }
         Text(this.listDetails(readCard()).sourceName)
+          .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'extra'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -4122,6 +4219,8 @@ export struct LibraryPage {
       .displayPriority(4)
       if (this.showLibraryBadges && (readCard().categoryLabels?.length ?? 0) > 0) {
         Text(readCard().categoryLabels?.join(' · ') ?? '')
+          .id(this.rowLayoutId(row, pane) + ':categories')
+          .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'categories'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
           .fontColor(ThemeConstants.TEXT_TERTIARY)
@@ -4133,20 +4232,20 @@ export struct LibraryPage {
     }
     .width('100%')
     .padding({ right: this.libraryListTextEndPadding(this.selectionMode || this.canRemoveComic(readCard().id)) })
-    .height(this.libraryListCoverHeight())
-    .constraintSize({ maxHeight: this.libraryListCoverHeight() })
+    .height(this.libraryListCoverHeight(this.rowDensity(pane, row)))
+    .constraintSize({ maxHeight: this.libraryListCoverHeight(this.rowDensity(pane, row)) })
     .justifyContent(FlexAlign.SpaceBetween)
     .alignItems(HorizontalAlign.Start)
-    .clip(true)
+    .clip(!this.gridMotion.movingCard(this.rowLayoutId(row, pane)))
   }
 
   @Builder
-  private LibraryListRow(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined) {
+  private LibraryListRow(readCard: () => ComicCoverInfo, pane: LibraryCategoryPane | undefined, row: RepeatItem<Comic>) {
     Row({ space: ThemeConstants.SPACE_SM }) {
       ConciseListRow({
         title: readCard().title,
         subtitle: this.listRowSubtitle(readCard()),
-        textBuilderParam: () => { this.LibraryListText(readCard) },
+        textBuilderParam: () => { this.LibraryListText(readCard, pane, row) },
         showChevron: false,
         prefixActsAsLeading: true,
         isEnabled: !this.selectionMode || this.canSelectComic(readCard().id),
@@ -4154,7 +4253,7 @@ export struct LibraryPage {
           this.handleComicClick(readCard().id)
         },
         prefixBuilderParam: () => {
-          this.LibraryListCover(readCard, pane)
+          this.LibraryListCover(readCard, pane, row)
         },
       })
         .layoutWeight(1)
@@ -4173,7 +4272,8 @@ export struct LibraryPage {
         ))
 
       if (this.selectionMode) {
-        this.ComicSelectionCheckbox({ comic: readCard(), onCover: false })
+        this.ComicSelectionCheckbox({ comic: readCard(), onCover: false,
+          layoutId: this.rowLayoutId(row, pane) })
       } else if (this.canRemoveComic(readCard().id)) {
         KomaIconButton({
           icon: $r('sys.symbol.ellipsis_circle'),
@@ -4184,6 +4284,8 @@ export struct LibraryPage {
             this.comicActionMenuKey = this.detailCardId('list', readCard().id, pane)
           },
         })
+          .id(this.rowLayoutId(row, pane) + ':action')
+          .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'action'))
           .bindMenu(this.comicActionMenuKey === this.detailCardId('list', readCard().id, pane),
             this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
             placement: Placement.BottomRight,
@@ -4201,7 +4303,8 @@ export struct LibraryPage {
     // The native row owns its content insets and press surface. Extra outer
     // padding would leave unpressed bands above and below this separate card.
     .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
-    .backgroundColor(this.isComicSelected(readCard().id) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD)
+    .backgroundColor(this.gridMotion.background(this.rowLayoutId(row, pane),
+      this.isComicSelected(readCard().id) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD))
     .alignItems(VerticalAlign.Center)
   }
 
@@ -4222,6 +4325,7 @@ export struct LibraryPage {
           this.filterAvailability !== preferencesValue.availability || this.filterMetadataStatus !== preferencesValue.metadataStatus))
     this.defaultSort = preferencesValue
     if (this.layoutMode !== preferencesValue.layoutMode) {
+      this.gridMotion.reset()
       this.layoutMode = preferencesValue.layoutMode
       this.modernHeaderReady = false
     }
@@ -4295,6 +4399,7 @@ export struct LibraryPage {
   }
 
   aboutToDisappear(): void {
+    this.gridMotion.reset()
     this.gridUpdateGeneration++
     this.smartSubscriptions.forEach((unsubscribe: () => void): void => { unsubscribe() })
     this.smartSubscriptions = []
@@ -4483,8 +4588,10 @@ export struct LibraryPage {
         this.modernDockPage = undefined
         this.modernSwipeOrigin = undefined
       })
-      .onAnimationStart((_index: number, target: number): void => {
+      .onAnimationStart((index: number, target: number): void => {
         this.modernPageAnimating = true
+        this.modernAnimationFirst = Math.min(index, target)
+        this.modernAnimationLast = Math.max(index, target)
         const pane = this.modernPanes[target]
         if (pane !== undefined && !this.paneLocked(pane)) this.modernHeader.selectCategory(pane.id)
       })
@@ -4511,6 +4618,7 @@ export struct LibraryPage {
       }.width('100%')
     }
     .id('library-modern-shared-scroll')
+    .transition(TransitionEffect.OPACITY)
     .width('100%').height('100%')
     .clipContent(ContentClipMode.BOUNDARY)
     .scrollBar(BarState.Off)
@@ -4567,10 +4675,16 @@ export struct LibraryPage {
       }) {
         if (this.layoutMode === 'modern') {
           this.ModernSharedFeed()
-        } else if (this.usesLibraryGrid()) {
-          this.LibraryGrid(undefined)
         } else {
-          this.LibraryListSurface()
+          Stack() {
+            if (this.usesLibraryGrid()) {
+              this.LibraryGrid(undefined)
+            } else {
+              this.LibraryListSurface()
+            }
+          }
+          .width('100%').height('100%')
+          .transition(TransitionEffect.OPACITY)
         }
       }
       }

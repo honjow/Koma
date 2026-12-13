@@ -309,6 +309,7 @@ async function verifyRoundTrip() {
     'download.notifications.sound': 'vibrate',
     'library.gridColumnWidth': 146,
     'library.gridSpacing': 'comfortable',
+    'library.layoutMotion': 'synchronized',
     'library.independentPrivateShelf': true,
     'migration.selectedSources': JSON.stringify(['source-b', 'source-a']),
     'migration.matchOptions': JSON.stringify({ deepSearch: true, prioritizeChapters: false }),

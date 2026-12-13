@@ -3,15 +3,16 @@ import {
 } from './LibraryUnreadBadge'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { cardLayoutPart, LibraryGridMotion } from '../state/LibraryGridMotion'
 import { ComicCoverInfo } from '../model/ComicModels'
 export { ComicCoverInfo } from '../model/ComicModels'
 
 export const COMIC_COVER_ASPECT_RATIO: number = 0.68
 const LIBRARY_GRID_FALLBACK_SYMBOL_SIZE: number = 42
 
-const COVER_TITLE_FONT_SIZE: number = 12
+export const COVER_TITLE_FONT_SIZE: number = 12
 const COVER_TITLE_LINE_HEIGHT: number = 16
-const COVER_SUBTITLE_FONT_SIZE: number = 11
+export const COVER_SUBTITLE_FONT_SIZE: number = 11
 const COVER_TITLE_FADE_HEIGHT: number = 16
 // Match the transparent-to-60% black scrim of NextE's compact waterfall.
 const COVER_TITLE_SCRIM: ResourceColor = '#99000000'
@@ -23,6 +24,8 @@ const GRID_COVER_TITLE_LINE_HEIGHT: number = 18
 @ComponentV2
 export struct ComicCoverCard {
   @Param transitionCardId: string = ''
+  @Param layoutCoverId: string = ''
+  @Param layoutMotion?: LibraryGridMotion = undefined
   @Param hideCoverForTransition: boolean = false
   @Param comic: ComicCoverInfo = {
     id: '',
@@ -69,6 +72,18 @@ export struct ComicCoverCard {
 
   private displayTitle(): string {
     return this.title.length > 0 ? this.title : this.comic.title
+  }
+
+  private partId(part: string): string {
+    return this.layoutCoverId ? this.layoutCoverId + ':' + part : ''
+  }
+
+  private useCoverText(): boolean {
+    return this.layoutMotion?.captionOnCover(this.layoutCoverId, this.titleOnCover) ?? this.titleOnCover
+  }
+
+  private captionMoving(): boolean {
+    return this.titleOnCover && this.layoutMotion?.movingCard(this.layoutCoverId) === true
   }
 
   private displaySubtitle(): string {
@@ -139,7 +154,10 @@ export struct ComicCoverCard {
       sourceKind: this.comic.sourceKind,
       remoteServerId: this.comic.remoteServerId ?? '',
       sourceMangaUrl: this.comic.sourceMangaUrl ?? '',
-    }).id(this.transitionCardId.length > 0 ? `${this.transitionCardId}-cover` : '')
+    })
+      .id(this.transitionCardId.length > 0 ? `${this.transitionCardId}-cover` : '')
+      .borderRadius(this.captionMoving() ? ThemeConstants.RADIUS_COVER : 0)
+      .clip(this.captionMoving())
   }
 
   @Builder
@@ -147,20 +165,24 @@ export struct ComicCoverCard {
     Column() {
       Column({ space: ThemeConstants.SPACE_XS }) {
         Text(this.displayTitle())
+          .id(this.partId('title'))
+          .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
           .width('100%')
           .fontSize(COVER_TITLE_FONT_SIZE)
           .lineHeight(COVER_TITLE_LINE_HEIGHT)
           .fontWeight(FontWeight.Medium)
-          .fontColor(Color.White)
+          .fontColor(this.useCoverText() ? Color.White : ThemeConstants.TEXT_PRIMARY)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textShadow({ radius: COMPACT_COVER_TITLE_SHADOW_RADIUS, offsetY: COMPACT_COVER_TITLE_SHADOW_OFFSET,
             color: COMPACT_COVER_TITLE_SHADOW_COLOR })
         if (this.displaySubtitle().length > 0) {
           Text(this.displaySubtitle())
+            .id(this.partId('chapters'))
+            .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'chapters'))
             .width('100%')
             .fontSize(COVER_SUBTITLE_FONT_SIZE)
-            .fontColor('#D9FFFFFF')
+            .fontColor(this.useCoverText() ? '#D9FFFFFF' : ThemeConstants.TEXT_SECONDARY)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -168,6 +190,7 @@ export struct ComicCoverCard {
       .width('100%')
       .padding({ top: COVER_TITLE_FADE_HEIGHT, left: ThemeConstants.SPACE_SM,
         right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+      .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
       .linearGradient({
         direction: GradientDirection.Bottom,
         colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
@@ -187,6 +210,8 @@ export struct ComicCoverCard {
     }
     .width('100%')
     .justifyContent(FlexAlign.End)
+    .id(this.partId('categories'))
+    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'categories'))
     .padding({ left: this.categoryBadgeLeftInset(), right: BADGE_INSET })
     // Leave the full corner control's touch target clear when a badge is visible.
     .position({ left: 0, top: this.hasTopRightControl ?
@@ -195,68 +220,81 @@ export struct ComicCoverCard {
     .hitTestBehavior(HitTestMode.None)
   }
 
+  @Builder
+  private CoverSurface() {
+    Stack({ alignContent: Alignment.Center }) {
+      SymbolGlyph($r('sys.symbol.book'))
+        .fontSize(LIBRARY_GRID_FALLBACK_SYMBOL_SIZE)
+        .fontColor([ThemeConstants.TEXT_TERTIARY])
+
+      if (this.shouldDisplayCoverImage()) {
+        this.CoverImage()
+      }
+
+      if (this.selected) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(ThemeConstants.SELECTED_OVERLAY)
+      }
+
+      // Keep the caption within the clipped cover surface and leave the
+      // image node as the source for the existing cover transition.
+      if (this.titleOnCover) {
+        this.CoverCaption()
+        if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) this.CoverCategoryBadge()
+      }
+    }
+    .width('100%')
+    .aspectRatio(COMIC_COVER_ASPECT_RATIO)
+    .id(this.partId('cover'))
+    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'image'))
+    // Keep the placeholder in the same surface as the image fade.
+    .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+    .borderRadius(ThemeConstants.RADIUS_COVER)
+    .clip(!this.captionMoving())
+    .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
+      offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
+  }
+
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Badge(libraryUnreadBadgeOptions(this.getUIContext(), this.unreadBadgeCount ?? this.comic.unreadChapterCount,
         this.displayAccentColor(), this.cacheUnreadBackdrop ? this.coverFailureKey() : undefined)) {
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.book'))
-            .fontSize(LIBRARY_GRID_FALLBACK_SYMBOL_SIZE)
-            .fontColor([ThemeConstants.TEXT_TERTIARY])
-
-          if (this.shouldDisplayCoverImage()) {
-            this.CoverImage()
-          }
-
-          if (this.selected) {
-            Column()
-              .width('100%')
-              .height('100%')
-              .backgroundColor(ThemeConstants.SELECTED_OVERLAY)
-          }
-
-          // Keep the caption within the clipped cover surface and leave the
-          // image node as the source for the existing cover transition.
-          if (this.titleOnCover) {
-            this.CoverCaption()
-            if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) this.CoverCategoryBadge()
-          }
-
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.CoverSurface()
           if (!this.cacheUnreadBackdrop || this.selected || !this.shouldDisplayCoverImage()) {
             libraryUnreadBadgeBackdrop({ count: this.unreadBadgeCount ?? this.comic.unreadChapterCount,
               context: this.getUIContext(), coverKey: this.coverFailureKey(),
               fallback: this.cacheUnreadBackdrop ? undefined : this.displayAccentColor() })
           }
-        }
-        .width('100%')
-        .aspectRatio(COMIC_COVER_ASPECT_RATIO)
-        // Keep the placeholder in the same surface as the image fade.
-        .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-        .borderRadius(ThemeConstants.RADIUS_COVER)
-        .clip(true)
-        .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
-          offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
+        }.width('100%')
       }
       .width('100%')
       // In the regular grid, the caption belongs to the stationary shelf surface.
       .id(this.titleOnCover ? '' : this.transitionCardId)
+      .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'cover'))
       .opacity(this.hideCoverForTransition ? 0 : 1)
 
       if (!this.titleOnCover) {
         Text(this.displayTitle())
+          .id(this.partId('title'))
+          .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
           .width('100%')
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
+          .fontColor(this.useCoverText() ? Color.White : ThemeConstants.TEXT_PRIMARY)
           .maxLines(2)
           .lineHeight(GRID_COVER_TITLE_LINE_HEIGHT)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
         if (this.displaySubtitle().length > 0) {
           Text(this.displaySubtitle())
+            .id(this.partId('chapters'))
+            .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'chapters'))
             .width('100%')
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .fontColor(this.useCoverText() ? '#D9FFFFFF' : ThemeConstants.TEXT_SECONDARY)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -279,6 +317,8 @@ export struct ComicCoverCard {
           }, (categoryLabel: string) => categoryLabel)
         }
         .width('100%')
+        .id(this.partId('categories'))
+        .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'categories'))
       }
     }
     .width('100%')

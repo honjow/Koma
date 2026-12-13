@@ -1,4 +1,9 @@
 export type LibraryGridSpacing = 'compact' | 'standard' | 'comfortable'
+export type LibraryLayoutMotion = 'staggered' | 'synchronized' | 'off'
+
+export function normalizedLibraryLayoutMotion(value: string): LibraryLayoutMotion {
+  return value === 'synchronized' || value === 'off' ? value : 'staggered'
+}
 
 export interface LibraryGridPreferences {
   gridSpacing: LibraryGridSpacing

@@ -1753,6 +1753,22 @@
       "value": "ライブラリとソースの表紙グリッドの間隔"
     },
     {
+      "name": "settings_layout_motion",
+      "value": "レイアウト切り替え時のアニメーション"
+    },
+    {
+      "name": "settings_layout_motion_hint",
+      "value": "本棚とソースの閲覧画面でカードの配置を変えるときの動き"
+    },
+    {
+      "name": "settings_motion_staggered",
+      "value": "順番に"
+    },
+    {
+      "name": "settings_motion_synchronized",
+      "value": "同時に"
+    },
+    {
       "name": "library_list_density_compact",
       "value": "コンパクト"
     },

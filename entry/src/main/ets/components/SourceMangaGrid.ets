@@ -36,6 +36,7 @@ export struct SourceMangaGrid {
   @Local private pullRefreshController: PullRefreshController = new PullRefreshController()
   @Event onRefresh?: () => Promise<void>
   @Event onPaginationRequested?: () => void
+  @Event onColumnChange?: (x: number, y: number, apply: () => void) => void
 
   @Monitor('paginationItemIndex')
   private requestNextPageIfVisible(): void {
@@ -107,7 +108,14 @@ export struct SourceMangaGrid {
           this.gridAdjustment?.beginPinch(this.viewportWidth(), this.coverLayout.gridSpacing, this.coverLayout.gridColumnWidth)
         }
       })
-      .onActionUpdate((event: GestureEvent): void => { this.gridAdjustment?.updatePinch(event.scale, this.getUIContext()) })
+      .onActionUpdate((event: GestureEvent): void => {
+        const x = event.pinchCenterX
+        const y = event.pinchCenterY
+        this.gridAdjustment?.updatePinch(event.scale, this.getUIContext(), (apply: () => void): void => {
+          if (this.onColumnChange !== undefined && !this.singleColumn) this.onColumnChange(x, y, apply)
+          else apply()
+        })
+      })
       .onActionEnd((): void => { this.gridAdjustment?.endPinch(this.getUIContext()) })
       .onActionCancel((): void => { this.gridAdjustment?.cancelPinch() }))
     .onScrollIndex((_first: number, last: number) => {

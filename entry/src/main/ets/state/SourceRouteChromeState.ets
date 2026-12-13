@@ -17,6 +17,9 @@ export class SourceBrowseRouteChromeState {
   readonly transitionSurfaceId: string = `${this.menuAnchorId}-destination`
   readonly scroller: Scroller = new Scroller()
   @Trace layout: SourceBrowseLayout = 'grid'
+  // Only a completed menu save should animate. Restoring the route's saved
+  // layout before its first render still assigns layout directly.
+  onLayoutSelected?: (layout: SourceBrowseLayout) => void
   @Trace visible: boolean = false
   @Trace formRouteActive: boolean = false
   @Trace filtersAvailable: boolean = false

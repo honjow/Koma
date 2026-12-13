@@ -9,6 +9,7 @@ import { SourceMangaListInfo, sourceMangaListInfoText } from '../model/SourceMan
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
+import { cardLayoutPart, LibraryGridFrame, LibraryGridMotion } from '../state/LibraryGridMotion'
 
 const SOURCE_GRID_COVER_ASPECT_RATIO: number = 0.68
 const SOURCE_GRID_FALLBACK_SYMBOL_SIZE: number = 42
@@ -32,6 +33,8 @@ export interface MangaGridSubtitle {
 @ComponentV2
 export struct MangaGridItem {
   @Param detailTransitionScope: string = ''
+  @Param layoutCoverId: string = ''
+  @Param layoutMotion?: LibraryGridMotion = undefined
   @Event transitionSourceIsCurrent: () => boolean = (): boolean => true
   private fallbackDetailScope: string = MangaDetailTransitionCoordinator.allocateScope('unanimated')
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
@@ -51,7 +54,18 @@ export struct MangaGridItem {
   @Local private failedCoverUrl: string = ''
   @Local private coverWasVisible: boolean = false
   @Local private gridCoverDecodeEdge: number = 0
+  @Local private previousLayoutEdge: number = 0
   @Local private retryWhenVisibleAgain: boolean = false
+
+  @Monitor('listLayout')
+  private changeCoverStyle(): void {
+    if (!this.coverWasVisible || this.layoutCoverId.length === 0) return
+    // The GridItem survives, but its HDS prefix and grid cover are separate
+    // nodes. Their first frame must request the very same memory-cache key.
+    this.previousLayoutEdge = this.listLayout ? this.gridCoverDecodeEdge :
+      coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT)
+    this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => { this.previousLayoutEdge = 0 }))
+  }
 
   @Computed
   private get listSummary(): SourceMangaListInfo[] {
@@ -127,35 +141,49 @@ export struct MangaGridItem {
 
   @Builder
   private CoverContent() {
-    this.CoverPlaceholder()
-    // ArkUI can pre-layout several screenfuls. A card can keep its measured
-    // size without admitting a network request before it enters the viewport.
-    if ((!this.deferOffscreenCover || this.coverWasVisible) && this.displayCoverUri().length > 0) {
-      // A local search result can point at a page inside its retained ZIP.
-      // Only the shared cover loader understands that URI, including after a cover reset.
-      if (this.coverOptions?.nativeImage === true && parseComicZipPage(this.displayCoverUri()) === undefined) {
-        if (this.hasCover()) {
-          NativeCoverImage({
+    Stack({ alignContent: Alignment.TopStart }) {
+      this.CoverPlaceholder()
+      // ArkUI can pre-layout several screenfuls. A card can keep its measured
+      // size without admitting a network request before it enters the viewport.
+      if ((!this.deferOffscreenCover || this.coverWasVisible) && this.displayCoverUri().length > 0) {
+        // A local search result can point at a page inside its retained ZIP.
+        // Only the shared cover loader understands that URI, including after a cover reset.
+        if (this.coverOptions?.nativeImage === true && parseComicZipPage(this.displayCoverUri()) === undefined) {
+          if (this.hasCover()) {
+            NativeCoverImage({
+              uri: this.displayCoverUri(),
+              onError: () => { this.failedCoverUrl = this.coverFailureKey() },
+            }).id(`${this.detailCardId()}-cover`)
+          }
+        } else if (this.listLayout || this.gridCoverDecodeEdge > 0 || this.previousLayoutEdge > 0) {
+          CachedCoverImage({
             uri: this.displayCoverUri(),
-            onError: () => { this.failedCoverUrl = this.coverFailureKey() },
+            // Both layouts reuse cards. Keep the old cover only while the same work reloads.
+            coverOwnerId: JSON.stringify([this.manga.sourceId, this.manga.id]),
+            objectFit: ImageFit.Cover,
+            // The previous layout's PixelMap is already in memory. Present it
+            // with the first frame instead of showing a placeholder for one tick.
+            immediateAppearance: this.previousLayoutEdge > 0,
+            decodeMaxEdge: this.previousLayoutEdge || (this.listLayout ?
+              coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge),
+            sourceRuntimeId: this.manga.sourceId,
+            sourceImageId: this.coverOptions?.imageId ?? this.manga.id,
+            sourceMangaUrl: this.manga.url ?? '',
+            sourceCoverHeaders: this.manga.coverHeaders,
+            sourceKind: this.coverOptions?.sourceKind,
+            remoteServerId: this.coverOptions?.remoteServerId ?? '',
           }).id(`${this.detailCardId()}-cover`)
         }
-      } else if (this.listLayout || this.gridCoverDecodeEdge > 0) {
-        CachedCoverImage({
-          uri: this.displayCoverUri(),
-          // Both layouts reuse cards. Keep the old cover only while the same work reloads.
-          coverOwnerId: JSON.stringify([this.manga.sourceId, this.manga.id]),
-          objectFit: ImageFit.Cover,
-          decodeMaxEdge: this.listLayout ? coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge,
-          sourceRuntimeId: this.manga.sourceId,
-          sourceImageId: this.coverOptions?.imageId ?? this.manga.id,
-          sourceMangaUrl: this.manga.url ?? '',
-          sourceCoverHeaders: this.manga.coverHeaders,
-          sourceKind: this.coverOptions?.sourceKind,
-          remoteServerId: this.coverOptions?.remoteServerId ?? '',
-        }).id(`${this.detailCardId()}-cover`)
       }
     }
+    .width('100%').height('100%')
+    .id(this.layoutCoverId ? this.layoutCoverId + ':cover' : '')
+    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'image'))
+    .borderRadius(ThemeConstants.RADIUS_COVER)
+    .clip(true)
+    .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+    .shadow(this.listLayout ? undefined : { radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS,
+      color: ThemeConstants.SHADOW_CARD, offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
   }
 
   @Builder
@@ -182,9 +210,7 @@ export struct MangaGridItem {
     }
     .width(SOURCE_LIST_COVER_WIDTH)
     .height(SOURCE_LIST_COVER_HEIGHT)
-    .borderRadius(ThemeConstants.RADIUS_COVER)
-    .clip(true)
-    .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'cover'))
     .onVisibleAreaChange([0.01], (visible: boolean) => { this.coverVisibilityChanged(visible) })
   }
 
@@ -195,6 +221,8 @@ export struct MangaGridItem {
     Column({ space: ThemeConstants.SPACE_XS }) {
       Text(this.manga.title)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .id(this.layoutCoverId ? this.layoutCoverId + ':title' : '')
+        .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
         .maxLines(2)
@@ -214,6 +242,7 @@ export struct MangaGridItem {
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
+        .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'extra'))
       }
     }
     .width('100%')
@@ -231,11 +260,7 @@ export struct MangaGridItem {
       }
       .width('100%')
       .aspectRatio(SOURCE_GRID_COVER_ASPECT_RATIO)
-      .borderRadius(ThemeConstants.RADIUS_COVER)
-      .clip(true)
-      .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-      .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
-          offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
+      .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'cover'))
       // The cover flies; the title and any subtitle stay on the source page.
       .id(this.detailCardId())
       .opacity(this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
@@ -251,6 +276,8 @@ export struct MangaGridItem {
 
       Text(this.manga.title)
         .width('100%')
+        .id(this.layoutCoverId ? this.layoutCoverId + ':title' : '')
+        .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
@@ -289,7 +316,7 @@ export struct MangaGridItem {
       // HDS already supplies 8vp above/below the cover; the custom prefix
       // supplies the same 8vp at the left. Do not add a second vertical inset.
       .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
-      .backgroundColor(ThemeConstants.CARD)
+      .backgroundColor(this.layoutMotion?.background(this.layoutCoverId, ThemeConstants.CARD) ?? ThemeConstants.CARD)
       .id(this.detailCardId())
       .opacity(this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
     } else {

@@ -7207,7 +7207,8 @@ struct Index {
     if (!chrome.visible) return
     const store = new SourceBrowseLayoutPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext)
     void store.save(chrome.sourceId, layout).then((): void => {
-      chrome.layout = layout
+      if (chrome.visible && chrome.onLayoutSelected !== undefined) chrome.onLayoutSelected(layout)
+      else chrome.layout = layout
     }).catch((): void => {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({
         message: AppStrings.get('source_browse_layout_save_failed'),

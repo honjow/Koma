@@ -210,7 +210,7 @@ test('a modern shelf return reorders by the saved position and finds the replace
  const { compareShelfTime } = load('model/LibraryStore')
  const { MangaDetailTransitionState, MangaDetailTransitionPhase, MangaDetailReturnLayout } =
   load('state/MangaDetailTransitionState')
- const Shelf = shelfSubject(['applyWorkReadingChange', 'prepareDetailReturnLayout'],
+ const Shelf = shelfSubject(['applyWorkReadingChange', 'prepareDetailReturnLayout', 'workGroup'],
   { compareShelfTime, MangaDetailReturnLayout })
  const shelf = new Shelf(), first = book('first'), returning = book('returning')
  const transition = new MangaDetailTransitionState()

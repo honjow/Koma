@@ -1753,6 +1753,22 @@
       "value": "서재 및 소스 표지 그리드의 간격"
     },
     {
+      "name": "settings_layout_motion",
+      "value": "레이아웃 전환 효과"
+    },
+    {
+      "name": "settings_layout_motion_hint",
+      "value": "서재와 소스 탐색 화면에서 카드 배치를 변경할 때의 애니메이션"
+    },
+    {
+      "name": "settings_motion_staggered",
+      "value": "순차적으로"
+    },
+    {
+      "name": "settings_motion_synchronized",
+      "value": "동시에"
+    },
+    {
       "name": "library_list_density_compact",
       "value": "컴팩트"
     },

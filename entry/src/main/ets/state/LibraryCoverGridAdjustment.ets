@@ -5,6 +5,8 @@ import { LibraryFilterStore } from '../model/LibraryFilterStore'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { libraryCoverGridColumnCount, libraryCoverGridMinimumWidth, libraryCoverGridPinchWidth } from '../utils/LibraryCoverLayout'
 
+type GridColumnTransition = (apply: () => void, previous: number, next: number) => void
+
 /** A local preview until the shared width is committed by LibraryFilterStore. */
 @ObservedV2
 export class LibraryCoverGridAdjustment {
@@ -17,6 +19,7 @@ export class LibraryCoverGridAdjustment {
   private crossedColumn: boolean = false
   private pinching: boolean = false
   private changed: boolean = false
+  private columnTransition?: (apply: () => void) => void
 
   width(committedWidth: number): number {
     return this.draftWidth || committedWidth
@@ -33,18 +36,27 @@ export class LibraryCoverGridAdjustment {
     this.startWidth = libraryCoverGridMinimumWidth(viewport, this.width(committedWidth))
     this.startColumns = libraryCoverGridColumnCount(viewport, gridSpacing, this.startWidth)
     this.crossedColumn = false
+    this.columnTransition = undefined
     this.changed = false
     this.pinching = viewport > 0
   }
 
-  updatePinch(scale: number, ui: UIContext): void {
+  // Only crossing a column boundary needs a layout transaction. Keep the
+  // gesture threshold and commit-on-release behavior shared across callers.
+  updatePinch(scale: number, ui: UIContext, onColumnChange?: GridColumnTransition): void {
     if (!this.pinching || this.crossedColumn || !Number.isFinite(scale) || scale <= 0) return
     const width = libraryCoverGridPinchWidth(this.viewport, this.gridSpacing, this.startWidth, this.startColumns, scale)
     if (!this.changed && width === this.startWidth) return
     this.changed = true
-    this.preview(width)
     const columns = libraryCoverGridColumnCount(this.viewport, this.gridSpacing, width)
     this.crossedColumn = columns !== this.startColumns
+    if (this.crossedColumn && onColumnChange !== undefined) {
+      const previous = this.startColumns
+      this.columnTransition = (apply: () => void): void => onColumnChange(apply, columns, previous)
+      onColumnChange((): void => { this.preview(width) }, previous, columns)
+    } else {
+      this.preview(width)
+    }
     if (this.crossedColumn) {
       try {
         ui.getPromptAction().showToast(komaToastOptions({
@@ -58,13 +70,19 @@ export class LibraryCoverGridAdjustment {
   endPinch(ui: UIContext): void {
     if (!this.pinching) return
     this.pinching = false
+    this.columnTransition = undefined
     if (this.changed) this.save(ui, this.draftWidth)
   }
 
   cancelPinch(): void {
     if (!this.pinching) return
     this.pinching = false
-    if (this.changed) this.preview(0)
+    // A cancelled column change must restore the same work as well as the
+    // committed width. A pinch within one column never needs a transition.
+    const reverse = this.columnTransition
+    this.columnTransition = undefined
+    if (reverse !== undefined) reverse((): void => { this.preview(0) })
+    else if (this.changed) this.preview(0)
   }
 
   save(ui: UIContext, width: number): void {

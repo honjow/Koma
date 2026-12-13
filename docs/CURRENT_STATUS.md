@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-13T21:31:54+08:00",
+  "updatedAt": "2026-12-14T02:10:29+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,46 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "LIBRARY_GRID_REFLOW",
+      "number": 488,
+      "title": "书架与书源浏览的布局切换、错峰和变列定位",
+      "kind": "active",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户先要求正式接入已验证的网格动效，再研究错峰，并明确简洁模式也要支持。",
+      "relatedItems": [
+        "LIBRARY_COVER_GRID",
+        "LIBRARY_LIST_GRID_DENSITY_DECOUPLE"
+      ],
+      "updatedAt": "2026-12-14T02:10:29+08:00",
+      "status": "简洁和现代书架已接入按变列范围临时补行，继续复核普通构建与书源",
+      "result": "错峰为默认，支持同步和关闭。卡片、列表大小和网格间距跟随设置，现代与简洁书架切换时按用户确认的交叉淡化处理。简洁网格换用位置键 Repeat，保留分类分帧和隐藏第二行的交互限制。237 简洁书架临时对照包在中部、偏上、偏下连续往返各四次，参与范围无缺口，回位误差最多 1 px。正式代码已保留，普通 39 包构建通过。",
+      "remaining": "核对与工作区相同的动效源码在 237 的两列到三列、三列到四列，补书源网格边缘与长列表交错期间的标题检查。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/modernRapid/modernDeep.mp4",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleNormal/simpleDeepCompact.mp4",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleReopen/view.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleReturned/view.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/09-grid-gap.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/10-list-size.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/12-shelf-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/13-list-to-compact.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/14-source-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/15-bookmarks.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/16-shelf-swap.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfStagger1/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSync2/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfOff1/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/17-grid-edge.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/18-simple-return.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSimpleA/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSimpleB/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairODeep/logEdge.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOLow/logPerf3.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOHigh/logPerf3.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/shelfAdopt18b.log"
+      ]
+    },
     {
       "id": "LOCAL_ARCHIVE_TRANSFER",
       "number": 484,
@@ -13928,6 +13968,56 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shelf-adopt-window-237-20261214",
+      "at": "2026-12-14T02:10:29+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "按手指位置和两种列数的可见作品差补齐进出屏起止位置",
+      "detail": "先前试验包把范围调整随测试插桩一并还原，导致用户编译后仍看到新行直接出现。本次将补行逻辑留在正常源码。237 独立对比仅改 Repeat 时首页 8 次变列准备耗时中位数从 14.70 ms 到 10.51 ms，换分类未见相应收益。误入过一次公开作品详情，原因是底栏文字可见但 TabBar 已透明，触发作品与章节自动刷新，未进入阅读器。按返回键复位，补查祖先透明度和完整边界。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/17-grid-edge.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/18-simple-return.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSimpleA/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSimpleB/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairODeep/logEdge.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOLow/logPerf3.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOHigh/logPerf3.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/shelfAdopt18b.log"
+      ]
+    },
+    {
+      "id": "shelf-card-layout-237-20261214",
+      "at": "2026-12-14T01:21:15+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "书架和书源的卡片与标题连续切换，确定两项调节和整架切换的节奏",
+      "detail": "237 公开书架和书源实录对照。仅切换布局时启动动效，关闭时保留变列位置和分帧解码。实测中曾在吸顶后沿用展开时的位置，误开全局搜索并触发一条已有历史查询，可能更新该条时间。已关闭验证弹窗，未输入凭据。此后每步均按新页面上的可见按钮和菜单项核定入口，吸顶缺少更多按钮时停止。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/09-grid-gap.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/10-list-size.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/12-shelf-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/13-list-to-compact.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/14-source-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/15-bookmarks.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/16-shelf-swap.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfStagger1/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfSync2/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/perfOff1/run-metadata.json"
+      ]
+    },
+    {
+      "id": "shelf-grid-reflow-237-20261213",
+      "at": "2026-12-13T22:51:13+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "普通与紧凑网格连续切换，两种书架保留变列位置",
+      "detail": "237 同屏录制首屏和中段变列，复核作品身份、对应坐标与冷启动。简洁模式变为两列后，部分离开视口的节点由虚拟列表重新创建，回到三列时作品位置恢复。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/chooseSimple/modernRapid.mp4",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/plainList/simpleRapid.mp4"
+      ]
+    },
     {
       "id": "local-archive-transfer-layout-removal-197-20261213",
       "at": "2026-12-13T20:42:45+08:00",

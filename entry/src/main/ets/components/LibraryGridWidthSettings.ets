@@ -1,5 +1,6 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
+import { LibraryGridMotion } from '../state/LibraryGridMotion'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
@@ -14,6 +15,17 @@ export struct LibraryGridWidthSettings {
   @Local private adjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
   @Local private previewWidth: number = gridFallbackContainerWidth()
   private readonly covers: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  private readonly previewScroller: Scroller = new Scroller()
+  private readonly motion: LibraryGridMotion = new LibraryGridMotion()
+
+  private rearrange(apply: () => void): void {
+    this.motion.changeColumns(this.getUIContext(), {
+      scroller: this.previewScroller, x: 0, y: 0, gap: 0,
+      itemCount: this.covers.length,
+      motion: this.layout.layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.covers[index]?.toString(),
+    }, 0, apply)
+  }
 
   private columnWidth(): number {
     return libraryCoverGridMinimumWidth(this.previewWidth,
@@ -27,7 +39,7 @@ export struct LibraryGridWidthSettings {
 
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      Grid() {
+      Grid(this.previewScroller) {
         ForEach(this.covers, (cover: number) => {
           GridItem() {
             Column()
@@ -36,6 +48,7 @@ export struct LibraryGridWidthSettings {
               .borderRadius(ThemeConstants.RADIUS_SM)
               .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
           }
+          .attributeModifier(this.motion.item(this.previewScroller, cover))
         }, (cover: number): string => cover.toString())
       }
       .columnsTemplate(this.previewColumns())
@@ -55,7 +68,12 @@ export struct LibraryGridWidthSettings {
         .onActionStart((): void => {
           this.adjustment.beginPinch(this.previewWidth, this.layout.gridSpacing, this.layout.gridColumnWidth)
         })
-        .onActionUpdate((event: GestureEvent): void => { this.adjustment.updatePinch(event.scale, this.getUIContext()) })
+        .onActionUpdate((event: GestureEvent): void => {
+          const ui = this.getUIContext()
+          this.adjustment.updatePinch(event.scale, ui, (apply: () => void): void => {
+            this.rearrange(apply)
+          })
+        })
         .onActionEnd((): void => { this.adjustment.endPinch(this.getUIContext()) })
         .onActionCancel((): void => { this.adjustment.cancelPinch() }))
 
@@ -75,10 +93,14 @@ export struct LibraryGridWidthSettings {
           .selectedColor(ThemeConstants.BRAND_PRIMARY)
           .onChange((value: number, mode: SliderChangeMode): void => {
             const width = clampLibraryGridColumnWidth(value)
-            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-              this.adjustment.save(this.getUIContext(), width)
+            const next = libraryCoverGridColumnCount(this.previewWidth, this.layout.gridSpacing, width)
+            if (next !== libraryCoverGridColumnCount(this.previewWidth, this.layout.gridSpacing, this.columnWidth())) {
+              this.rearrange((): void => { this.adjustment.preview(width) })
             } else {
               this.adjustment.preview(width)
+            }
+            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+              this.adjustment.save(this.getUIContext(), width)
             }
           })
       }

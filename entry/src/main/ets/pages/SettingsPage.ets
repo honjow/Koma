@@ -74,6 +74,7 @@ import {
   LibraryLayoutMode,
   LibraryListDensity,
   LibraryGridSpacing,
+  LibraryLayoutMotion,
   LibraryViewMode,
   libraryLayoutModeLabelKey,
   libraryViewModeLabelKey,
@@ -469,6 +470,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.arrowtriangle_2_inward_square') },
         { key: 'grid-column-width', titleKey: 'settings_column_width', detailKey: 'settings_column_width_hint',
           leadingIcon: $r('sys.symbol.rectangle_split_2x1') },
+        { key: 'layout-motion', titleKey: 'settings_layout_motion', detailKey: 'settings_layout_motion_hint',
+          leadingIcon: $r('sys.symbol.rectangle_on_rectangle') },
         { key: 'library-badges', titleKey: 'settings_row_library_badges_title', detailKey: 'settings_row_library_badges_detail',
           leadingIcon: $r('sys.symbol.label') },
         { key: 'library-chapter-count', titleKey: 'settings_row_library_chapter_count_title',
@@ -865,6 +868,7 @@ export struct SettingsPage {
   @Local private libraryLayoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
   @Local private libraryListDensity: LibraryListDensity = 'standard'
   @Local private libraryGridSpacing: LibraryGridSpacing = 'standard'
+  @Local private libraryLayoutMotion: LibraryLayoutMotion = 'staggered'
   @Local private showLibraryBadges: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showBadges
   @Local private showLibraryChapterCount: boolean = false
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
@@ -1087,6 +1091,10 @@ export struct SettingsPage {
     if (row.key === 'grid-spacing') {
       return this.libraryListDensityLabel(this.libraryGridSpacing)
     }
+    if (row.key === 'layout-motion') {
+      if (this.libraryLayoutMotion === 'off') return this.t('common_off')
+      return this.t(this.libraryLayoutMotion === 'synchronized' ? 'settings_motion_synchronized' : 'settings_motion_staggered')
+    }
     if (row.key === 'local-library-refresh') {
       if (this.localLibraryRefreshBusy) {
         return this.t('common_checking')
@@ -1137,6 +1145,7 @@ export struct SettingsPage {
             'list-density',
             'grid-spacing',
             'grid-column-width',
+            'layout-motion',
             'library-badges',
             'library-chapter-count',
             'library-uncategorized',
@@ -2414,6 +2423,11 @@ export struct SettingsPage {
     this.saveLibraryFilterChanges({ gridSpacing }, s('library_category_display_save_failed'))
   }
 
+  private saveLayoutMotion(layoutMotion: LibraryLayoutMotion): void {
+    this.libraryLayoutMotion = layoutMotion
+    this.saveLibraryFilterChanges({ layoutMotion }, s('library_category_display_save_failed'))
+  }
+
   private saveLibraryBadgesEnabled(enabled: boolean): void {
     this.showLibraryBadges = enabled
     this.saveLibraryFilterChanges({ showBadges: enabled }, s('settings_library_badges_save_failed'))
@@ -2689,6 +2703,7 @@ export struct SettingsPage {
       row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
       row.key === 'list-density' ||
       row.key === 'grid-spacing' ||
+      row.key === 'layout-motion' ||
       row.key === 'library-update-interval' || row.key === 'source-health-interval' ||
       row.key === 'tracker-update-strategy'
   }
@@ -3122,6 +3137,13 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('library_list_density_compact'), this.libraryGridSpacing === 'compact', () => { this.saveLibraryGridSpacing('compact') })
         this.SelectionMenuItem(select, s('common_standard'), this.libraryGridSpacing === 'standard', () => { this.saveLibraryGridSpacing('standard') })
         this.SelectionMenuItem(select, s('library_list_density_comfortable'), this.libraryGridSpacing === 'comfortable', () => { this.saveLibraryGridSpacing('comfortable') })
+      } else if (row.key === 'layout-motion') {
+        this.SelectionMenuItem(select, s('settings_motion_staggered'), this.libraryLayoutMotion === 'staggered',
+          () => { this.saveLayoutMotion('staggered') })
+        this.SelectionMenuItem(select, s('settings_motion_synchronized'), this.libraryLayoutMotion === 'synchronized',
+          () => { this.saveLayoutMotion('synchronized') })
+        this.SelectionMenuItem(select, s('common_off'), this.libraryLayoutMotion === 'off',
+          () => { this.saveLayoutMotion('off') })
       } else if (row.key === 'library-update-interval') {
         this.SelectionMenuItem(select, s('library_update_interval_12h'), this.libraryUpdatePreferences.intervalHours === 12, () => { this.saveLibraryUpdateInterval(12) })
         this.SelectionMenuItem(select, s('library_update_interval_24h'), this.libraryUpdatePreferences.intervalHours === 24, () => { this.saveLibraryUpdateInterval(24) })
@@ -3863,6 +3885,7 @@ export struct SettingsPage {
     this.libraryViewMode = preferences.viewMode
     this.libraryListDensity = preferences.listDensity
     this.libraryGridSpacing = preferences.gridSpacing
+    this.libraryLayoutMotion = preferences.layoutMotion
     this.showLibraryBadges = preferences.showBadges
     this.showLibraryChapterCount = preferences.showChapterCount
     this.showLibraryUncategorized = preferences.showUncategorized

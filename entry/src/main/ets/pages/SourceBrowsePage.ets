@@ -21,13 +21,14 @@ import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
+import { LibraryGridFrame, LibraryGridMotion } from '../state/LibraryGridMotion'
 import { SourceFiltersSheetScaffold } from '../components/SourceFiltersSheetScaffold'
 import { sourceFilterSheetOptions } from '../components/SourceFilterSheetOptions'
 import { SourceFilterControlValue } from '../components/SourceFilterControls'
 import { AppStrings } from '../i18n/AppStrings'
 import { openSourceWebSession, prepareSourceWebSession } from '../sourceRuntime/SourceWebSessionNavigation'
 import { SourceFilter, SourceManga, sourceFiltersForQuery } from '../model/SourceModels'
-import { SourceBrowseLayoutPreferences } from '../model/SourceBrowseLayoutPreferences'
+import { SourceBrowseLayout, SourceBrowseLayoutPreferences } from '../model/SourceBrowseLayoutPreferences'
 import { beginSourceHealthObservation } from '../model/SourceHealthCheck'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -117,6 +118,7 @@ export struct SourceBrowsePage {
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
+  private readonly gridMotion: LibraryGridMotion = new LibraryGridMotion()
   @Local private sourceRuntimeState: SourceRuntimeState = connectSourceRuntimeState()
   private pendingSourceRuntimeRevision: number = 0
   @Local private filtersShown: boolean = false
@@ -354,6 +356,8 @@ export struct SourceBrowsePage {
   }
 
   aboutToDisappear(): void {
+    this.chrome.onLayoutSelected = undefined
+    this.gridMotion.reset()
     this.viewModel.cancelFilterDataLoad()
     this.closeWebChallenge()
     this.clearPendingSearchTimer()
@@ -635,6 +639,22 @@ export struct SourceBrowsePage {
       .width('100%')
   }
 
+  private changeGridLayout(x: number, y: number, apply: () => void, switchCards: boolean = false): void {
+    this.gridMotion.changeColumns(this.getUIContext(), {
+      scroller: this.chrome.scroller, x, y,
+      itemCount: this.gridProjection.rows.length + 1,
+      windowHeight: this.safeArea.windowSizeVp.height,
+      motion: this.coverLayout.layoutMotion, switchCards,
+      gap: libraryCoverGridGap(this.coverLayout.gridSpacing),
+      comicIdAt: (index: number): string | undefined => {
+        // Grid index zero is the top inset. A heading, selector or pagination
+        // footer cannot identify a cover, and a work can occur in two sections.
+        const row = this.gridProjection.rows[index - 1]
+        return row?.kind === 'manga' ? this.chrome.transitionSurfaceId + ':' + row.key : undefined
+      },
+    }, 0, apply)
+  }
+
   private sourceGridColumnCount(): number {
     const width = this.safeArea.windowWidthVp > 0 ? this.safeArea.windowWidthVp : gridFallbackContainerWidth()
     return libraryCoverGridColumnCount(this.safeArea.gridWidth(width,
@@ -739,6 +759,8 @@ export struct SourceBrowsePage {
   private GridRowContent(row: RepeatItem<SourceBrowseGridRow>) {
     if (row.item.kind === 'manga') {
       MangaGridItem({ detailTransitionScope: this.chrome.transitionSurfaceId,
+        layoutMotion: this.gridMotion,
+        layoutCoverId: this.chrome.transitionSurfaceId + ':' + row.item.key,
         coverUriOverride: this.shelvedCovers.get(sourceLibraryKey(row.item.manga!.sourceId, row.item.manga!.id)),
         transitionSourceIsCurrent: (): boolean => this.chrome.visible, manga: row.item.manga!, inLibrary: row.item.inLibrary === true, listLayout: this.chrome.layout === 'list', deferOffscreenCover: true,
         onMangaTap: (selected: SourceManga) => { this.onMangaTap(selected) } })
@@ -886,6 +908,19 @@ export struct SourceBrowsePage {
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    this.chrome.onLayoutSelected = (layout: SourceBrowseLayout): void => {
+      if (this.chrome.layout === layout) return
+      // A save can complete in the menu's dismissal transaction. Start the
+      // destination's own layout transaction on the next native frame.
+      this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
+        if (!this.chrome.visible) {
+          this.chrome.layout = layout
+          return
+        }
+        const size = this.safeArea.windowSizeVp
+        this.changeGridLayout(size.width / 2, size.height / 2, (): void => { this.chrome.layout = layout }, true)
+      }))
+    }
     this.viewModel.beginBrowseHealthObservation = (sourceId: string): (() => void) | undefined =>
       beginSourceHealthObservation(sourceId, 'browse')
     try {
@@ -949,6 +984,7 @@ export struct SourceBrowsePage {
           singleColumn: this.chrome.layout === 'list',
           useSharedColumnWidth: true,
           gridAdjustment: this.gridAdjustment,
+          onColumnChange: (x: number, y: number, apply: () => void): void => { this.changeGridLayout(x, y, apply) },
           contentItemCount: this.gridProjection.rows.length,
           fullRowIndexes: this.gridProjection.fullRowIndexes,
           pinnedOverlayHeight: SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT,
@@ -969,6 +1005,7 @@ export struct SourceBrowsePage {
               GridItem() { this.GridRowContent(row) }
                 .padding({ bottom: this.rowBottomPadding(row.item) })
                 .clip(false)
+                .attributeModifier(this.gridMotion.item(this.chrome.scroller, row.index + 1))
             })
             .key((row: SourceBrowseGridRow): string => row.key)
             .virtualScroll()

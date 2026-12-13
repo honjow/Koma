@@ -2,8 +2,8 @@ import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { LIBRARY_UNCATEGORIZED_ID } from './ComicModels'
 import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
 import { clampLibraryGridColumnWidth } from '../utils/LibraryCoverLayout'
-import { LibraryGridPreferences, LibraryGridSpacing, legacyLibraryGridPreferences,
-  normalizedLibraryGridSpacing } from './LibraryGridPreferences'
+import { LibraryGridPreferences, LibraryGridSpacing, LibraryLayoutMotion, legacyLibraryGridPreferences,
+  normalizedLibraryGridSpacing, normalizedLibraryLayoutMotion } from './LibraryGridPreferences'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import {
@@ -16,7 +16,7 @@ import {
   LibraryStore,
 } from './LibraryStore'
 
-export { LibraryGridSpacing } from './LibraryGridPreferences'
+export { LibraryGridSpacing, LibraryLayoutMotion } from './LibraryGridPreferences'
 
 export type LibraryServerSourceFilter = string
 export type LibraryRuntimeSourceFilter = string
@@ -54,6 +54,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
   viewMode: LibraryViewMode
   listDensity: LibraryListDensity
   gridSpacing: LibraryGridSpacing
+  layoutMotion: LibraryLayoutMotion
   showBadges: boolean
   showChapterCount: boolean
   showUncategorized: boolean
@@ -73,6 +74,7 @@ export interface LibraryFilterPreferenceChanges {
   viewMode?: LibraryViewMode
   listDensity?: LibraryListDensity
   gridSpacing?: LibraryGridSpacing
+  layoutMotion?: LibraryLayoutMotion
   gridColumnWidth?: number
   showBadges?: boolean
   showChapterCount?: boolean
@@ -106,6 +108,7 @@ const LIBRARY_VIEW_MODE_KEY: string = 'library.viewMode'
 const LIBRARY_LAYOUT_MODE_KEY: string = 'library.layoutMode'
 const LIBRARY_LIST_DENSITY_KEY: string = 'library.listDensity'
 const LIBRARY_GRID_SPACING_KEY: string = 'library.gridSpacing'
+const LIBRARY_LAYOUT_MOTION_KEY: string = 'library.layoutMotion'
 const LIBRARY_GRID_COLUMN_WIDTH_KEY: string = 'library.gridColumnWidth'
 const LIBRARY_SHOW_BADGES_KEY: string = 'library.showBadges'
 const LIBRARY_SHOW_CHAPTER_COUNT_KEY: string = 'library.showChapterCount'
@@ -127,6 +130,7 @@ export const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   viewMode: 'grid',
   listDensity: 'standard',
   gridSpacing: 'standard',
+  layoutMotion: 'staggered',
   showBadges: false,
   showChapterCount: false,
   showUncategorized: true,
@@ -318,6 +322,8 @@ export class LibraryFilterStore {
     const grid = this.gridSnapshot(store)
     const layout = connectLibraryCoverLayout()
     layout.gridSpacing = grid.gridSpacing
+    layout.layoutMotion = normalizedLibraryLayoutMotion(store.getSync(LIBRARY_LAYOUT_MOTION_KEY,
+      DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMotion) as string)
     layout.gridColumnWidth = grid.gridColumnWidth
     return {
       sortBy,
@@ -328,6 +334,7 @@ export class LibraryFilterStore {
       viewMode: normalizeViewMode(viewMode),
       listDensity: density,
       gridSpacing: grid.gridSpacing,
+      layoutMotion: layout.layoutMotion,
       showBadges: normalizeShowBadges(showBadges),
       showChapterCount: store.getSync(LIBRARY_SHOW_CHAPTER_COUNT_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showChapterCount) === true,
       showUncategorized,
@@ -355,6 +362,9 @@ export class LibraryFilterStore {
     if (changes.layoutMode !== undefined) writes.push({ key: LIBRARY_LAYOUT_MODE_KEY, value: changes.layoutMode })
     if (changes.listDensity !== undefined) writes.push({ key: LIBRARY_LIST_DENSITY_KEY, value: normalizeListDensity(changes.listDensity) })
     if (changes.gridSpacing !== undefined) writes.push({ key: LIBRARY_GRID_SPACING_KEY, value: normalizedLibraryGridSpacing(changes.gridSpacing) })
+    if (changes.layoutMotion !== undefined) {
+      writes.push({ key: LIBRARY_LAYOUT_MOTION_KEY, value: normalizedLibraryLayoutMotion(changes.layoutMotion) })
+    }
     if (changes.gridColumnWidth !== undefined) writes.push({ key: LIBRARY_GRID_COLUMN_WIDTH_KEY, value: normalizeGridColumnWidth(changes.gridColumnWidth) })
     if (changes.showBadges !== undefined) writes.push({ key: LIBRARY_SHOW_BADGES_KEY, value: normalizeShowBadges(changes.showBadges) })
     if (changes.showChapterCount !== undefined) {

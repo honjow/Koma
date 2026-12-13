@@ -1,0 +1,634 @@
+import { ColorMetrics, curves, FrameCallback } from '@kit.ArkUI'
+import { LibraryLayoutMotion } from '../model/LibraryGridPreferences'
+import { optionalColor } from '../theme/OptionalColor'
+
+export class LibraryGridFrame extends FrameCallback {
+  private readonly publish: (timestamp: number) => void
+
+  constructor(publish: (timestamp: number) => void) {
+    super()
+    this.publish = publish
+  }
+
+  onFrame(timestamp: number): void { this.publish(timestamp) }
+  onIdle(_timeLeft: number): void {}
+}
+
+@ObservedV2
+class CoverDecodeBatch {
+  @Trace edge: number = 0
+}
+
+interface GridAnchor {
+  scroller: Scroller
+  index: number
+  comicId: string
+  x: number
+  top: number
+  fraction: number
+}
+
+export interface ShelfCaption {
+  onCover: boolean
+  titleSize: number
+  chapterSize: number
+}
+
+export interface CoverViewport {
+  scroller: Scroller
+  // Bound the walk by the actual projection as well as the virtual window.
+  // Grid callers include any leading inset or section header in this count.
+  itemCount: number
+  previousColumns?: number
+  nextColumns?: number
+  // Native rects are local to the temporarily larger List. Gesture anchors
+  // and the motion origins stay in the unchanged on-screen coordinate space.
+  leading?: number
+  windowHeight?: number
+  motion?: LibraryLayoutMotion
+  // For a presentation switch the key also names the actual mounted parts.
+  // Headers, footers and padding never participate in a card transition.
+  switchCards?: boolean
+  caption?: () => ShelfCaption
+  previousDensity?: string
+  // Only List uses groups. Read the index again after a change of presentation:
+  // the simple shelf moves its controls out of the group in list mode.
+  listGroup?: () => number
+  x: number
+  y: number
+  gap: number
+  comicIdAt: (index: number) => string | undefined
+}
+
+function libraryGridAnimation(): AnimateParam {
+  return { curve: curves.springMotion(0.50, 0.84) }
+}
+
+// These are differences between two ArkUI layouts, in vp. Never infer a
+// destination from a requested width, row number, inset or display size.
+class LayoutPose implements AttributeModifier<CommonAttribute> {
+  private x: number
+  private y: number
+  private scale: number
+  private scaleY: number
+  private alpha: number
+
+  constructor(x: number = 0, y: number = 0, scale: number = 1, alpha: number = 1, scaleY: number = scale) {
+    this.x = x
+    this.y = y
+    this.scale = scale
+    this.scaleY = scaleY
+    this.alpha = alpha
+  }
+
+  applyNormalAttribute(node: CommonAttribute): void {
+    node.translate({ x: this.x, y: this.y })
+    node.scale({ x: this.scale, y: this.scaleY, centerX: 0, centerY: 0 })
+    node.opacity(this.alpha)
+  }
+}
+
+const REST = new LayoutPose()
+const ENTER = new LayoutPose(0, 0, 1, 0)
+const SOURCE_PARTS: string[] = ['cover', 'title']
+const SHELF_PARTS: string[] = ['cover', 'title', 'chapters', 'categories', 'action']
+
+export function cardLayoutPart(motion: LibraryGridMotion | undefined, id: string,
+  name: string): AttributeModifier<CommonAttribute> {
+  return motion?.part(id, name) ?? REST
+}
+
+interface LayoutBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+interface LayoutItem {
+  index: number
+  id: string
+  rect: RectResult
+  caption?: ShelfCaption
+  parts: Map<string, LayoutBox>
+}
+
+interface LayoutExtension {
+  scroller: Scroller
+  above: number
+  below: number
+}
+
+// Only the sparser layout needs extra rows. Estimate which works the denser
+// layout can show on either side of the gesture, counting partial rows. The
+// estimate controls creation only. No animation coordinate comes from it.
+function columnWindow(view: CoverViewport, seen: LayoutItem[], anchor?: GridAnchor): LayoutExtension | undefined {
+  const from = view.previousColumns ?? 0
+  const to = view.nextColumns ?? 0
+  const height = view.windowHeight ?? 0
+  if (!view.listGroup || from < 1 || to < 1 || from === to || height <= 0 || seen.length === 0) return undefined
+  const pivot = seen.find((entry: LayoutItem): boolean => entry.index === (anchor?.index ?? 0))
+  if (!pivot) return undefined
+  const pitch = pivot.rect.height
+  const nextPitch = pitch * from / to
+  const nextTop = anchor ? view.y - anchor.fraction * nextPitch : pivot.rect.y
+  const row = Math.floor(pivot.index / to)
+  let above = 0
+  let below = 0
+  if (to > from) {
+    const end = row + Math.ceil((height - nextTop) / nextPitch)
+    const start = end * to > view.itemCount ?
+      Math.ceil(view.itemCount / to) - Math.ceil(height / nextPitch) : row + Math.floor(-nextTop / nextPitch)
+    const low = Math.max(0, start * to)
+    const high = Math.min(view.itemCount, end * to)
+    // Start with the real visible rows. Rounding each edge independently
+    // accounts for a pinch near the top needing all new rows below it.
+    const visible = seen.filter((item: LayoutItem): boolean => item.rect.y < height && item.rect.y + item.rect.height > 0)
+    if (visible.length === 0) return undefined
+    above = Math.ceil((visible[0].index - low) / from) * pitch
+    below = Math.ceil((high - visible[visible.length - 1].index - 1) / from) * pitch
+  } else {
+    // The old range is known. Retain at least the centres of its two edge
+    // rows in the new List until the last moving work has left the screen.
+    const first = Math.floor(seen[0].index / to)
+    const last = Math.floor(seen[seen.length - 1].index / to)
+    // Allow for a one-line difference in the caption on the outer row.
+    const partial = 0.4
+    above = (row - first - partial) * nextPitch - nextTop
+    below = (last - row + 1 - partial) * nextPitch + nextTop - height
+  }
+  above = anchor ? Math.max(0, Math.ceil(above)) : 0
+  below = Math.max(0, Math.ceil(below))
+  if (above === 0 && below === 0) return undefined
+  return { scroller: view.scroller, above, below }
+}
+
+@ObservedV2
+class LayoutStep {
+  @Trace pending: boolean = true
+  item: LayoutPose = REST
+  parts: Map<string, LayoutPose> = new Map()
+  density?: string
+  fromCover: boolean = false
+}
+
+@ObservedV2
+class LayoutSequence {
+  @Trace showDetails: boolean = false
+  scroller: Scroller
+  items: Map<number, LayoutStep> = new Map()
+  cards: Map<string, LayoutStep> = new Map()
+
+  constructor(scroller: Scroller) { this.scroller = scroller }
+}
+
+function readParts(ui: UIContext, id: string, parts: Map<string, LayoutBox>, names: string[]): void {
+  for (const part of names) {
+    const node = ui.getFrameNodeById(id + ':' + part)
+    if (!node) continue
+    const size = node.getMeasuredSize()
+    if (size.width <= 0 || size.height <= 0) continue
+    const origin = node.getPositionToWindow()
+    parts.set(part, { x: origin.x, y: origin.y, width: ui.px2vp(size.width), height: ui.px2vp(size.height) })
+  }
+}
+
+// A native virtual list reports an empty rect outside its layout window.
+// Walk out from the anchor, never from the start of a large collection.
+function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): LayoutItem[] {
+  const items: LayoutItem[] = []
+  const caption = view.caption?.()
+  for (const direction of [1, -1]) {
+    for (let i = direction === 1 ? pivot : pivot - 1; i >= 0 && i < view.itemCount; i += direction) {
+      try {
+        const rect = coverRect(view, i)
+        if (!(rect.width > 0 && rect.height > 0)) {
+          // Index zero can be a zero-height leading inset in a source Grid.
+          if (i === 0 && view.listGroup === undefined && direction === 1) continue
+          break
+        }
+        const id = view.comicIdAt(i)
+        if (id === undefined) continue
+        const parts = new Map<string, LayoutBox>()
+        if (view.switchCards) readParts(ui, id, parts, caption ? SHELF_PARTS : SOURCE_PARTS)
+        items.push({ index: i, id, rect, parts, caption })
+      } catch (_error) {
+        // Some controllers throw at the end of a short section. Keep any
+        // mounted cells we already measured, including a single-card grid.
+        break
+      }
+    }
+  }
+  return items.sort((a: LayoutItem, b: LayoutItem): number => a.index - b.index)
+}
+
+// A cached cell can have a valid layout even though it never appears on
+// screen. A work crossing either edge must still participate. Exclude only
+// those that stay entirely on the same side of the actual window.
+function outsideWindow(item: LayoutItem, height: number): number {
+  const cover = item.parts.get('cover')
+  if (!cover || height <= 0) return 0
+  let top = cover.y
+  let bottom = top + cover.height
+  item.parts.forEach((part: LayoutBox): void => {
+    top = Math.min(top, part.y)
+    bottom = Math.max(bottom, part.y + part.height)
+  })
+  return top >= height ? 1 : (bottom <= 0 ? -1 : 0)
+}
+
+function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
+  // Move the badge with its cover, but resize only the image. Scaling the
+  // entire surface makes a bookmark more than twice as large on the first
+  // frame of a switch to a list. Text can rewrap at its target width.
+  const cover = to.parts.get('cover')
+  const source = from.parts.get('cover')
+  step.fromCover = from.caption?.onCover === true
+  to.parts.forEach((end: LayoutBox, part: string): void => {
+    const start = from.parts.get(part)
+    let scale = 1
+    if (from.caption && to.caption) {
+      if (part === 'title') scale = from.caption.titleSize / to.caption.titleSize
+      if (part === 'chapters') scale = from.caption.chapterSize / to.caption.chapterSize
+    }
+    if (!start) {
+      step.parts.set(part, ENTER)
+    } else if (part === 'cover') {
+      step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y))
+      step.parts.set('image', new LayoutPose(0, 0, start.width / end.width, 1, start.height / end.height))
+    } else if (to.caption?.onCover && part !== 'action' && source && cover) {
+      // In compact mode the caption is a child of the moving cover. Express
+      // its origin in that parent's space once, or it will move twice.
+      const sx = cover.width / source.width
+      const sy = cover.height / source.height
+      step.parts.set(part, new LayoutPose((start.x - source.x) * sx - (end.x - cover.x),
+        (start.y - source.y) * sy - (end.y - cover.y), sx * scale, 1, sy * scale))
+    } else {
+      step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y, scale))
+    }
+  })
+}
+
+/** @throws The caller discards the anchor if the viewport has detached. */
+function coverRect(view: CoverViewport, index: number): RectResult {
+  if (view.listGroup === undefined) return view.scroller.getItemRect(index)
+  const rect = (view.scroller as ListScroller).getItemRectInGroup(view.listGroup(), index)
+  if (!view.leading) return rect
+  return { x: rect.x, y: rect.y - view.leading, width: rect.width, height: rect.height }
+}
+
+/** @throws The caller leaves scrolling to the new viewport if the controller is unbound. */
+function centerWork(view: CoverViewport, index: number): void {
+  if (view.listGroup === undefined) view.scroller.scrollToIndex(index, false, ScrollAlign.CENTER)
+  else (view.scroller as ListScroller).scrollToItemInGroup(view.listGroup(), index, false, ScrollAlign.CENTER)
+}
+
+/** Native List and Grid own the layout. Keep only a point inside a work,
+ * never a row number or an offset inferred from the number of columns. */
+@ObservedV2
+export class LibraryGridMotion {
+  @Trace private extension?: LayoutExtension
+  @Trace private sequence?: LayoutSequence
+  @Trace private cardSequence?: LayoutSequence
+  private previous?: GridAnchor
+  private revision: number = 0
+  private readonly batches: CoverDecodeBatch[] = [
+    new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
+  ]
+
+  private extensionFor(scroller: Scroller): LayoutExtension | undefined {
+    return this.extension?.scroller === scroller ? this.extension : undefined
+  }
+
+  leading(scroller: Scroller): number {
+    return this.extensionFor(scroller)?.above ?? 0
+  }
+
+  trailing(scroller: Scroller): number {
+    return this.extensionFor(scroller)?.below ?? 0
+  }
+
+  layoutMargin(scroller: Scroller): Margin {
+    return { top: -this.leading(scroller), bottom: -this.trailing(scroller) }
+  }
+
+  layoutHeight(scroller: Scroller): string {
+    const extra = this.leading(scroller) + this.trailing(scroller)
+    return extra > 0 ? 'calc(100% + ' + extra + 'vp)' : '100%'
+  }
+
+  private releaseWindow(): void {
+    const extra = this.extension
+    this.extension = undefined
+    if (extra && extra.above > 0) {
+      // The temporary origin is above the real scroll origin. Restore both
+      // in the same layout pass, without replaying a now stale scroll offset.
+      try {
+        extra.scroller.scrollBy(0, extra.above)
+      } catch (_error) {
+        // A category change can detach the whole List before completion.
+      }
+    }
+  }
+
+  private prepareOrigins(ui: UIContext, view: CoverViewport, seen: LayoutItem[],
+    extra: LayoutExtension, anchor?: GridAnchor): LayoutItem[] {
+    const scroller = view.scroller
+    if (extra.above <= this.leading(scroller) && extra.below <= this.trailing(scroller)) return seen
+    const pivot = anchor?.index ?? 0
+    const first = seen.find((item: LayoutItem): boolean => item.index === pivot)
+    if (!first) return seen
+    // cachedCount is prepared in idle slots. A quick reversal needs both
+    // directions now. Recenter in the expanded List and restore the measured
+    // work before taking origins. A backward scrollBy alone can miss the tail.
+    ui.animateTo({ duration: 0 }, (): void => {
+      this.extension = { scroller, above: Math.max(extra.above, this.leading(scroller)),
+        below: Math.max(extra.below, this.trailing(scroller)) }
+      view.leading = this.leading(scroller)
+      if (anchor) {
+        try {
+          centerWork(view, pivot)
+        } catch (_error) {
+          // The incoming layout will bind its own controller if detached.
+        }
+      }
+    })
+    if (anchor) {
+      ui.animateTo({ duration: 0 }, (): void => {
+        try {
+          const rect = coverRect(view, pivot)
+          if (rect.height > 0 && Math.abs(rect.y - first.rect.y) > 0.1) scroller.scrollBy(0, rect.y - first.rect.y)
+        } catch (_error) {
+          // Keep the original measured range when a category has detached.
+        }
+      })
+    }
+    const expanded = visibleItems(ui, view, pivot)
+    const current = expanded.find((item: LayoutItem): boolean => item.id === first.id)
+    return current && Math.abs(current.rect.y - first.rect.y) < 1 ? expanded : seen
+  }
+
+  heldEdge(index: number): number {
+    return this.batches[index % this.batches.length]?.edge ?? 0
+  }
+
+  reset(): void {
+    this.revision++
+    this.releaseWindow()
+    this.previous = undefined
+    this.sequence = undefined
+    this.cardSequence = undefined
+    this.batches.forEach((batch: CoverDecodeBatch): void => { batch.edge = 0 })
+  }
+
+  private itemAt(scroller: Scroller, index: number): LayoutStep | undefined {
+    const current = this.sequence
+    return current?.scroller === scroller ? current.items.get(index) : undefined
+  }
+
+  item(scroller: Scroller, index: number): AttributeModifier<CommonAttribute> {
+    const step = this.itemAt(scroller, index)
+    return step && step.item !== REST && step.pending ? step.item : REST
+  }
+
+  density(scroller: Scroller, index: number, value: string): string {
+    const step = this.itemAt(scroller, index)
+    return step?.pending && step.density !== undefined ? step.density : value
+  }
+
+  part(id: string, name: string): AttributeModifier<CommonAttribute> {
+    const active = this.cardSequence
+    if (!active) return REST
+    const step = active.cards.get(id)
+    if (name === 'extra') return step && !active.showDetails ? ENTER : REST
+    return step?.pending ? step.parts.get(name) ?? REST : REST
+  }
+
+  movingCard(id: string): boolean {
+    return this.cardSequence?.cards.has(id) === true
+  }
+
+  captionOnCover(id: string, target: boolean): boolean {
+    const step = this.cardSequence?.cards.get(id)
+    return step?.pending ? step.fromCover : target
+  }
+
+  background(id: string, color: ResourceColor): ResourceColor {
+    const active = this.cardSequence
+    if (!active || active.showDetails || !active.cards.has(id)) return color
+    // Color.Transparent is transparent black. Interpolating from that value
+    // would flash grey on a white card. Keep the current theme's RGB.
+    const c = optionalColor(color)
+    return c ? ColorMetrics.rgba(c.red, c.green, c.blue, 0).color : Color.Transparent
+  }
+
+  private play(ui: UIContext, sequence: LayoutSequence, stagger: boolean): void {
+    // One native transaction per start time. A large display never queues
+    // more than eleven starts. Do not keep per-work state while scrolling.
+    const steps = Array.from(sequence.items.values())
+    const last = stagger ? Math.min(steps.length - 1, 10) : 0
+    if (sequence.cards.size > 0) {
+      // Keep adjacent HDS card backgrounds out of the way while the covers
+      // and titles cross rows. Fields unique to the list come in with them.
+      ui.animateTo({ delay: 145 + last * 11, duration: 160 }, (): void => { sequence.showDetails = true })
+    }
+    for (let rank = 0; rank <= last; rank++) {
+      const options = libraryGridAnimation()
+      options.delay = rank * 22
+      if (rank === last) {
+        options.onFinish = (): void => {
+          if (this.sequence === sequence) {
+            if (this.extensionFor(sequence.scroller)) {
+              ui.animateTo({ duration: 0 }, (): void => {
+                this.sequence = undefined
+                this.releaseWindow()
+              })
+            } else this.sequence = undefined
+          }
+          if (this.cardSequence === sequence) this.cardSequence = undefined
+        }
+      }
+      ui.animateTo(options, (): void => {
+        const limit = rank === last ? steps.length : rank + 1
+        for (let i = rank; i < limit; i++) steps[i].pending = false
+      })
+    }
+  }
+
+  private moveItems(ui: UIContext, view: CoverViewport, before: LayoutItem[], pivot: number): void {
+    const origins = new Map<string, LayoutItem>()
+    before.forEach((item: LayoutItem): void => { origins.set(item.id, item) })
+    const sequence = new LayoutSequence(view.scroller)
+    const after = visibleItems(ui, view, pivot)
+    const height = view.windowHeight ?? 0
+    let movesWholeItems = false
+    for (const end of after) {
+      const start = origins.get(end.id)
+      if (view.previousColumns && height > 0 && (end.rect.y + end.rect.height <= 0 || end.rect.y >= height)) {
+        if (!start || start.rect.y + start.rect.height <= 0 || start.rect.y >= height) continue
+      }
+      if (view.switchCards) {
+        const edge = outsideWindow(end, height)
+        if (edge !== 0 && (!start || outsideWindow(start, height) === edge)) continue
+      }
+      const step = new LayoutStep()
+      if (!start) {
+        step.item = ENTER
+      } else if (view.switchCards) {
+        cardStep(step, start, end)
+        sequence.cards.set(end.id, step)
+      } else {
+        step.item = new LayoutPose(start.rect.x - end.rect.x, start.rect.y - end.rect.y,
+          start.rect.width / end.rect.width)
+      }
+      if (step.item !== REST) movesWholeItems = true
+      sequence.items.set(end.index, step)
+    }
+    if (sequence.items.size === 0) {
+      this.releaseWindow()
+      return
+    }
+    ui.animateTo({ duration: 0 }, (): void => {
+      // Matched card parts move inside the item. Don't invalidate the
+      // surrounding rows or the list's density measurements in that case.
+      if (movesWholeItems) this.sequence = sequence
+      if (sequence.cards.size > 0) this.cardSequence = sequence
+    })
+    this.play(ui, sequence, view.motion === 'staggered')
+  }
+
+  changeColumns(ui: UIContext, pinch: CoverViewport, oldEdge: number, apply: () => void,
+    replaceList: boolean = false): void {
+    pinch.leading = this.leading(pinch.scroller)
+    let anchor: GridAnchor | undefined
+    try {
+      anchor = this.anchorAt(pinch)
+    } catch (_error) {
+      // The category can detach while a gesture is ending. A stale controller
+      // must not block the actual width change.
+      anchor = undefined
+    }
+    this.previous = undefined
+    const revision = ++this.revision
+    const pivot = anchor?.index ?? 0
+    const stagger = pinch.motion === 'staggered'
+    const disabled = pinch.motion === 'off'
+    let before = !disabled && (stagger || pinch.switchCards) ? visibleItems(ui, pinch, pivot) : []
+    const extra = columnWindow(pinch, before, anchor)
+    const moreColumns = (pinch.nextColumns ?? 0) > (pinch.previousColumns ?? 0)
+    if (moreColumns && extra) before = this.prepareOrigins(ui, pinch, before, extra, anchor)
+    const rows = pinch.previousDensity !== undefined && before.length > 0
+    const options: AnimateParam = disabled || (before.length > 0 && !rows) ? { duration: 0 } : libraryGridAnimation()
+    const sequence = rows ? new LayoutSequence(pinch.scroller) : undefined
+    if (sequence !== undefined) {
+      // Let HDS measure each row as its cover changes size. Stretching a
+      // whole list row would also stretch the text and the touch targets.
+      before.forEach((entry: LayoutItem): void => {
+        const step = new LayoutStep()
+        step.density = pinch.previousDensity
+        sequence.items.set(entry.index, step)
+      })
+    }
+    ui.animateTo(options, (): void => {
+      this.sequence = sequence
+      this.cardSequence = undefined
+      // The decode bound participates in the image key. Keep existing images
+      // during relayout, then admit new resolutions independently of motion.
+      this.batches.forEach((batch: CoverDecodeBatch): void => {
+        if (batch.edge === 0) batch.edge = oldEdge
+      })
+      apply()
+      this.extension = moreColumns ? undefined : extra
+      pinch.leading = this.leading(pinch.scroller)
+      if (anchor !== undefined && !replaceList) {
+        // Fewer columns can otherwise put the target outside the virtual
+        // window, where getItemRectInGroup would return an empty rectangle.
+        try {
+          centerWork(pinch, anchor.index)
+        } catch (_error) {
+          anchor = undefined
+        }
+      }
+    })
+    // Switching between the shelf Grid and List mounts a different native
+    // List on this controller. Only its own group can reveal the old work.
+    if (replaceList && anchor !== undefined) {
+      const index = anchor.index
+      ui.animateTo(options, (): void => {
+        try {
+          if (pinch.comicIdAt(index) === anchor?.comicId) centerWork(pinch, index)
+        } catch (_error) {
+          anchor = undefined
+        }
+      })
+    }
+    const target = anchor
+    if (target !== undefined) {
+      // Read the new layout synchronously, before the centered frame can
+      // appear. Let List clamp the correction at either end of the shelf.
+      ui.animateTo(options, (): void => {
+        try {
+          const rect = coverRect(pinch, target.index)
+          if (rect.height <= 0 || pinch.comicIdAt(target.index) !== target.comicId) return
+          const dy = rect.y + target.fraction * rect.height - pinch.y
+          if (Math.abs(dy) > 0.25) target.scroller.scrollBy(0, dy)
+          target.top = rect.y - dy
+          this.previous = target
+        } catch (_error) {
+          // No longer attached. Keep the List's own fall-back offset.
+          this.previous = undefined
+        }
+      })
+    }
+    if (sequence !== undefined) this.play(ui, sequence, true)
+    else if (before.length > 0) this.moveItems(ui, pinch, before, pivot)
+    if (oldEdge > 0 || this.batches.some((batch: CoverDecodeBatch): boolean => batch.edge !== 0)) {
+      this.releaseBatches(ui, revision)
+    }
+  }
+
+  /** @throws If the List has detached, the caller falls back to native relayout. */
+  private anchorAt(pinch: CoverViewport): GridAnchor | undefined {
+    const scroller = pinch.scroller
+    if (scroller.currentOffset().yOffset + (pinch.leading ?? 0) <= 0.25) return undefined
+    // Reversing a pinch can put another column under the same fingers.
+    // Reuse the work only while its identity and vertical position still match.
+    const previous = this.previous
+    if (previous !== undefined && previous.scroller === scroller && Math.abs(previous.x - pinch.x) < pinch.gap &&
+      pinch.comicIdAt(previous.index) === previous.comicId) {
+      const rect = coverRect(pinch, previous.index)
+      if (Math.abs(rect.y - previous.top) < 1 && pinch.y >= rect.y && pinch.y < rect.y + rect.height) {
+        previous.fraction = (pinch.y - rect.y) / rect.height
+        previous.x = pinch.x
+        return previous
+      }
+    }
+    // A pinch between columns is common on even-column grids.
+    for (const x of [pinch.x, Math.max(0, pinch.x - pinch.gap), pinch.x + pinch.gap]) {
+      const index = pinch.listGroup === undefined ? scroller.getItemIndex(x, pinch.y) :
+        (scroller as ListScroller).getVisibleListContentInfo(x, pinch.y + (pinch.leading ?? 0)).itemIndexInGroup
+      if (index === undefined || index < 0 || index >= pinch.itemCount) continue
+      const comicId = pinch.comicIdAt(index)
+      if (comicId === undefined) continue
+      const rect = coverRect(pinch, index)
+      if (pinch.y >= rect.y && pinch.y < rect.y + rect.height) {
+        return { scroller, index, comicId, x: pinch.x, top: rect.y, fraction: (pinch.y - rect.y) / rect.height }
+      }
+    }
+    return undefined
+  }
+
+  private releaseBatches(ui: UIContext, revision: number): void {
+    let next = 0
+    let lastFrame = -1
+    const release = (timestamp: number): void => {
+      if (revision !== this.revision) return
+      if (timestamp !== lastFrame) {
+        this.batches[next++].edge = 0
+        lastFrame = timestamp
+      }
+      if (next < this.batches.length) ui.postFrameCallback(new LibraryGridFrame(release))
+    }
+    ui.postFrameCallback(new LibraryGridFrame(release))
+  }
+}
