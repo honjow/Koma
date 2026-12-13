@@ -17,7 +17,11 @@ function setup(pick, score = async (fn, ...args) => fn(...args)) {
   const cache = load('CoverPixelMapMemoryCache.ets', { '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {} } } })
   const palette = load('CoverPaletteSelection.ets', {})
   const worker = load('CoverPaletteWorker.ets', { './CoverPaletteSelection': palette })
+  const motion = load('../state/RootScrollActivity.ets', { '@kit.BasicServicesKit': {
+    systemDateTime: { getUptime: Date.now, TimeType: { STARTUP: 1 } },
+  } })
   const colors = load('CoverMainColor.ets', { './CoverPixelMapMemoryCache': cache,
+    '../state/RootScrollActivity': motion,
     './CoverPaletteWorker': worker,
     '@kit.ImageKit': { image: { PixelMapFormat: { RGBA_8888: 3, BGRA_8888: 4 } } },
     '@kit.ArkTS': { taskpool: { execute: score } },
@@ -25,7 +29,7 @@ function setup(pick, score = async (fn, ...args) => fn(...args)) {
       const color = await pick(map)
       return { getTopProportionColors: () => [color] }
     } } } })
-  return { cache: cache.coverPixelMapMemoryCache, colors }
+  return { cache: cache.coverPixelMapMemoryCache, colors, motion }
 }
 function bitmap() {
   return { released: false, getPixelBytesNumber: () => 4,
@@ -149,4 +153,26 @@ test('colored covers keep an actual colored swatch rather than scaled gray', () 
   const vividPink = { red: 200, green: 20, blue: 100 }
   assert.equal(selectCoverPaletteColor([white, gray, pink, vividPink], [100, 60, 30, 20]), vividPink,
     'AndroidX VIBRANT selects the vivid midtone, without a white-text contrast gate')
+})
+
+test('overlapping transitions hold optional palette work until the last owner ends', async () => {
+  let picks = 0
+  const { cache, colors, motion } = setup(() => { picks++; return { red: 100, green: 30, blue: 200 } })
+  const lease = await cache.acquireOrLoad('thumb', async () => bitmap())
+  const endEntry = motion.beginAppMotion(1000)
+  const endReturn = motion.beginAppMotion(1000)
+  const pending = colors.cacheCoverMainColor('cover', lease)
+  assert.ok(motion.rootInteractionRemainingMs() > 0)
+  assert.ok(motion.rootColdWorkRemainingMs() > 0)
+  assert.equal(motion.rootScrollRemainingMs(), 0)
+  endEntry()
+  endEntry()
+  await Promise.resolve()
+  assert.equal(picks, 0)
+  endReturn()
+  await pending
+  assert.equal(picks, 1)
+  assert.equal(motion.rootInteractionRemainingMs(), 0)
+  await cache.release(lease)
+  await cache.clear()
 })

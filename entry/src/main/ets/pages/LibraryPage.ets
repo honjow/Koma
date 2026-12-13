@@ -32,7 +32,8 @@ import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } fr
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
-import { rootInteractionRemainingMs } from '../state/RootScrollActivity'
+import { appMotion } from '../state/AppMotion'
+import { beginAppMotion, rootInteractionRemainingMs } from '../state/RootScrollActivity'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
@@ -1847,7 +1848,8 @@ export struct LibraryPage {
               return
             }
             ui.animateTo({ duration: 0 }, (): void => { this.modernHeader.enabled = value.layoutMode === 'modern' })
-            ui.animateTo({ duration: 290, curve: Curve.EaseInOut }, publish)
+            const duration = appMotion().duration(290)
+            ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: beginAppMotion(duration + 100) }, publish)
           }))
         })
         .catch(() => {

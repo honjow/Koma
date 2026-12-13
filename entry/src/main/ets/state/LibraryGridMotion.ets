@@ -1,4 +1,6 @@
 import { ColorMetrics, curves, FrameCallback } from '@kit.ArkUI'
+import { appMotion, AppMotion } from './AppMotion'
+import { beginAppMotion } from './RootScrollActivity'
 import { LibraryLayoutMotion } from '../model/LibraryGridPreferences'
 import { optionalColor } from '../theme/OptionalColor'
 
@@ -60,8 +62,8 @@ export interface CoverViewport {
   comicIdAt: (index: number) => string | undefined
 }
 
-function libraryGridAnimation(): AnimateParam {
-  return { curve: curves.springMotion(0.50, 0.84) }
+function libraryGridAnimation(profile: AppMotion): AnimateParam {
+  return { curve: curves.springMotion(profile.response, profile.damping) }
 }
 
 // These are differences between two ArkUI layouts, in vp. Never infer a
@@ -351,6 +353,7 @@ export class LibraryGridMotion {
   @Trace private cardSequence?: LayoutSequence
   private previous?: GridAnchor
   private revision: number = 0
+  private endMotion?: () => void
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
   ]
@@ -436,6 +439,8 @@ export class LibraryGridMotion {
   }
 
   reset(): void {
+    this.endMotion?.()
+    this.endMotion = undefined
     this.revision++
     this.releaseWindow()
     this.previous = undefined
@@ -506,11 +511,15 @@ export class LibraryGridMotion {
     // more than eleven starts. Do not keep per-work state while scrolling.
     const steps = Array.from(sequence.items.values())
     const last = stagger ? Math.min(steps.length - 1, 10) : 0
+    const profile = appMotion()
+    const endMotion = beginAppMotion(profile.duration(900) + profile.delay(last * 22))
+    this.endMotion = endMotion
     for (let rank = 0; rank <= last; rank++) {
-      const options = libraryGridAnimation()
-      options.delay = rank * 22
+      const options = libraryGridAnimation(profile)
+      options.delay = profile.delay(rank * 22)
       if (rank === last) {
         options.onFinish = (): void => {
+          endMotion()
           if (this.sequence !== sequence && this.cardSequence !== sequence) return
           const finish = (): void => {
             this.sequence = undefined
@@ -586,6 +595,8 @@ export class LibraryGridMotion {
       anchor = undefined
     }
     this.previous = undefined
+    this.endMotion?.()
+    this.endMotion = undefined
     const revision = ++this.revision
     const pivot = anchor?.index ?? 0
     const stagger = pinch.motion === 'staggered'
@@ -595,7 +606,7 @@ export class LibraryGridMotion {
     const moreColumns = (pinch.nextColumns ?? 0) > (pinch.previousColumns ?? 0)
     if (moreColumns && extra) before = this.prepareOrigins(ui, pinch, before, extra, anchor)
     const rows = pinch.previousDensity !== undefined && before.length > 0
-    const options: AnimateParam = disabled || (before.length > 0 && !rows) ? { duration: 0 } : libraryGridAnimation()
+    const options: AnimateParam = disabled || (before.length > 0 && !rows) ? { duration: 0 } : libraryGridAnimation(appMotion())
     const sequence = rows ? new LayoutSequence(pinch.scroller) : undefined
     if (sequence !== undefined) {
       // Let HDS measure each row as its cover changes size. Stretching a
@@ -605,6 +616,10 @@ export class LibraryGridMotion {
         step.density = pinch.previousDensity
         sequence.items.set(entry.index, step)
       })
+    }
+    if (!disabled && before.length === 0) {
+      this.endMotion = beginAppMotion(appMotion().duration(900))
+      options.onFinish = this.endMotion
     }
     ui.animateTo(options, (): void => {
       this.sequence = sequence

@@ -302,6 +302,7 @@ async function verifyRoundTrip() {
     'appearance.detailReadPosition': 'smartGrip',
     'navigation.backGuardEnabled': false,
     'appearance.detailTransitionMode': 'coverExpand',
+    'appearance.animationSpeed': 'elegant',
     'appearance.detailEntryMode': 'smooth',
     'download.notifications.enabled': true,
     'download.saveAsCbz': false,
@@ -434,6 +435,7 @@ async function verifyRoundTrip() {
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailReadOpacity': 75 }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailReadStyle': 'unknown' }, clearedKeys: [] },
+    { name: 'koma_appearance_preferences_v1', values: { 'appearance.animationSpeed': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {
     const countBefore = mutations

@@ -47,7 +47,7 @@ function fixture() {
   const appearance = load('state/AppearanceState')
   const state = appearance.connectAppearanceState()
   const Store = load('model/AppearancePreferencesStore').AppearancePreferencesStore
-  return { state, Store, values, automaticDetailEntryUsesSkeleton: appearance.automaticDetailEntryUsesSkeleton,
+  return { state, Store, values, motion: load('state/AppMotion').appMotion, automaticDetailEntryUsesSkeleton: appearance.automaticDetailEntryUsesSkeleton,
     createPerformanceSampler() { return new (load('navigation/MangaDetailEntryPerformance').MangaDetailEntryPerformance)() },
     display,
     mainWindow: {
@@ -256,4 +256,28 @@ test('detail entry respects the saved override and rolls back a failed write', a
   await store.saveDetailEntryMode('smooth')
   await store.load()
   assert.equal(f.state.detailEntryMode, 'smooth')
+})
+
+test('one saved speed controls duration and stagger without changing an active transition', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  const balanced = f.motion()
+  assert.equal(balanced.duration(420), 420)
+  assert.equal(balanced.delay(220), 220)
+  await store.saveAnimationSpeed('elegant')
+  const opening = f.motion()
+  assert.ok(opening.duration(420) > balanced.duration(420))
+  assert.ok(opening.delay(220) > balanced.delay(220))
+  await store.saveAnimationSpeed('fast')
+  await store.load()
+  assert.ok(f.motion().duration(420) < balanced.duration(420))
+  assert.ok(f.motion().response < balanced.response)
+  assert.ok(opening.response > balanced.response)
+  f.failNextFlush()
+  await assert.rejects(store.saveAnimationSpeed('balanced'), /disk full/)
+  await store.load()
+  assert.equal(f.state.animationSpeed, 'fast')
+  f.values.set('appearance.animationSpeed', 'unrecognized')
+  await store.load()
+  assert.equal(f.state.animationSpeed, 'balanced')
 })

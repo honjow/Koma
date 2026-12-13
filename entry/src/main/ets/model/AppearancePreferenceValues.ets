@@ -1,4 +1,5 @@
 export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
+export const ANIMATION_SPEED_KEY: string = 'appearance.animationSpeed'
 export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
 export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
 export const DETAIL_READ_STYLE_KEY: string = 'appearance.detailReadStyle'
@@ -14,6 +15,22 @@ export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
 export const BOTTOM_BAR_DISPLAY_MODE_KEY: string = 'appearance.bottomBarDisplayMode'
 export const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
 export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
+
+export enum AnimationSpeed {
+  ELEGANT = 'elegant',
+  BALANCED = 'balanced',
+  FAST = 'fast',
+}
+
+export const ANIMATION_SPEED_LABELS: Record<AnimationSpeed, string> = {
+  [AnimationSpeed.ELEGANT]: 'appearance_animation_elegant',
+  [AnimationSpeed.BALANCED]: 'appearance_animation_balanced',
+  [AnimationSpeed.FAST]: 'appearance_animation_fast',
+}
+
+export function isAnimationSpeed(value: Object): boolean {
+  return value === AnimationSpeed.ELEGANT || value === AnimationSpeed.BALANCED || value === AnimationSpeed.FAST
+}
 
 export enum MangaDetailTransitionMode {
   SYSTEM = 'system',

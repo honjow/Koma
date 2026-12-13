@@ -1,5 +1,6 @@
 import { effectKit } from '@kit.ArkGraphics2D'
 import { image } from '@kit.ImageKit'
+import { pendingAppMotion } from '../state/RootScrollActivity'
 import { taskpool } from '@kit.ArkTS'
 import { CoverPixelMapLease, coverPixelMapMemoryCache } from './CoverPixelMapMemoryCache'
 import { scoreCoverPalettePixels } from './CoverPaletteWorker'
@@ -82,8 +83,13 @@ export function cacheCoverMainColor(key: string, lease: CoverPixelMapLease): Pro
   return loading
 }
 
+// Recheck just before native work, including jobs queued before the
+// transition. The visible cover and its network fetch never wait here.
 async function extractMainColor(key: string, lease: CoverPixelMapLease): Promise<void> {
   try {
+    const motion = pendingAppMotion()
+    if (motion) await motion
+    if (tokens.get(key) !== lease.entryToken) return
     const picker = await effectKit.createColorPicker(lease.pixelMap)
     const swatches: number[] = []
     for (const color of picker.getTopProportionColors(16)) {
@@ -96,6 +102,8 @@ async function extractMainColor(key: string, lease: CoverPixelMapLease): Promise
     // score at a time. A burst of badge colors otherwise expands TaskPool,
     // whose workers keep their ArkTS environments alive after scrolling.
     const scoring = paletteScoring.then(async (): Promise<number> => {
+      const queuedMotion = pendingAppMotion()
+      if (queuedMotion) await queuedMotion
       const bytes = new ArrayBuffer(lease.pixelMap.getPixelBytesNumber())
       await lease.pixelMap.readPixelsToBuffer(bytes)
       return await taskpool.execute(scoreCoverPalettePixels, bytes, info.size.width, info.size.height,

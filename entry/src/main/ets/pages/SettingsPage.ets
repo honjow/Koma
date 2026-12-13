@@ -141,7 +141,7 @@ import {
   getAppearanceAccentColorValue,
 } from '../model/AppearancePreferencesStore'
 import { DETAIL_READ_STYLE_LABELS, DETAIL_READ_OPACITY_MIN, DETAIL_READ_OPACITY_MAX,
-  DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
+  DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle, AnimationSpeed, ANIMATION_SPEED_LABELS } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPosition, MANGA_DETAIL_READ_POSITION_LABELS, effectiveMangaDetailReadPosition,
   supportsMangaDetailReadGrip } from '../model/MangaDetailReadPosition'
 import {
@@ -318,6 +318,8 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.paintbrush') },
     { key: 'language', titleKey: 'settings_row_language_title', detailKey: 'settings_row_language_detail',
       leadingIcon: $r('sys.symbol.translate') },
+    { key: 'animation-speed', titleKey: 'appearance_animation_speed', detailKey: 'appearance_animation_hint',
+      leadingIcon: $r('sys.symbol.timer') },
     { key: 'detail-read-style', titleKey: 'appearance_read_style', detailKey: '',
       leadingIcon: $r('sys.symbol.play') },
     { key: 'detail-read-opacity', titleKey: 'appearance_read_opacity', detailKey: '',
@@ -988,6 +990,7 @@ export struct SettingsPage {
       return getAppearanceAccentColorLabel(this.appearanceState.accentColor)
     }
     if (row.key === 'detail-transition') return this.detailTransitionModeLabel(this.appearanceState.detailTransitionMode)
+    if (row.key === 'animation-speed') return s(ANIMATION_SPEED_LABELS[this.appearanceState.animationSpeed])
     if (row.key === 'detail-entry-mode') return this.detailEntryModeLabel(this.appearanceState.detailEntryMode)
     if (row.key === 'detail-read-style') return s(DETAIL_READ_STYLE_LABELS[this.appearanceState.detailReadStyle])
     if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
@@ -1136,7 +1139,7 @@ export struct SettingsPage {
     if (pane === 'appearance') {
       return [
         { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
-          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language']) },
+          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language', 'animation-speed']) },
         { key: 'appearance-detail', titleKey: 'appearance_group_detail',
           rows: this.rowsByKeys(['detail-read-style', 'detail-read-opacity', 'detail-read-position', 'detail-transition', 'detail-entry-mode']) },
         { key: 'appearance-bottom-bar', titleKey: 'appearance_group_bottom_bar',
@@ -2694,7 +2697,7 @@ export struct SettingsPage {
     return row.key === 'page-mode' ||
       row.key === 'reading-direction' ||
       row.key === 'theme' ||
-      row.key === 'theme-color' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
+      row.key === 'theme-color' || row.key === 'animation-speed' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
       row.key === 'detail-read-style' || row.key === 'detail-read-position' ||
       row.key === 'auto-hide-bottom-bar' ||
       row.key === 'language' ||
@@ -3018,6 +3021,16 @@ export struct SettingsPage {
           this.SelectionMenuItem(select, this.detailTransitionModeLabel(mode), this.appearanceState.detailTransitionMode === mode,
             (): void => { void this.saveDetailTransitionMode(mode) })
         }, (mode: string): string => mode)
+      } else if (row.key === 'animation-speed') {
+        ForEach([AnimationSpeed.ELEGANT, AnimationSpeed.BALANCED, AnimationSpeed.FAST], (speed: AnimationSpeed) => {
+          this.SelectionMenuItem(select, s(ANIMATION_SPEED_LABELS[speed]), this.appearanceState.animationSpeed === speed,
+            (): void => {
+              void this.appearancePreferencesStore().saveAnimationSpeed(speed).catch((error: Error): void => {
+                DiagnosticLogger.exception('settings_page', 'save_animation_speed_failed', error)
+                this.showToast(s('appearance_animation_save_failed'))
+              })
+            })
+        }, (speed: AnimationSpeed): string => speed)
       } else if (row.key === 'detail-entry-mode') {
         ForEach([MangaDetailEntryMode.AUTO, MangaDetailEntryMode.STANDARD, MangaDetailEntryMode.SMOOTH], (mode: string) => {
           this.SelectionMenuItem(select, this.detailEntryModeLabel(mode), this.appearanceState.detailEntryMode === mode,
@@ -3366,7 +3379,7 @@ export struct SettingsPage {
           subtitle: row.key === 'library-update-interval' ?
             (this.settingRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
-            : row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position' ||
+            : row.key === 'animation-speed' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position' ||
               row.key === 'auto-hide-bottom-bar'
               ? this.rowBaseDetail(row) : '',
           trailingText: this.rowDetail(row),
