@@ -161,7 +161,11 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
           if (!isPending()) return
           DiagnosticLogger.exception('downloads', 'chapter_execution_failed', error as Error)
           entry.status = OfflineDownloadStatus.FAILED
-          entry.failureReasonCode = undefined
+          // Directory preparation can fail before a chapter manifest exists.
+          // Persist a known reason only. Raw OS errors can contain user paths.
+          const reason = (error as Error)?.message
+          entry.failureReasonCode = reason === 'download_directory_denied' || reason === 'download_directory_unavailable' ?
+            reason : undefined
           queue.upsert(entry)
         }
       })

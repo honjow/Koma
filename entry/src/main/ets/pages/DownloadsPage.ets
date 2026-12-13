@@ -576,6 +576,8 @@ export struct DownloadsPage {
     const reason = this.taskFailureReason(entry)
     if (reason === DOWNLOAD_CBZ_INSUFFICIENT_SPACE) return s('downloads_cbz_insufficient_space')
     if (reason === 'download_publish_failed') return s('downloads_publish_failed')
+    if (reason === 'download_directory_denied') return s('downloads_directory_denied')
+    if (reason === 'download_directory_unavailable') return s('downloads_directory_unavailable')
     if (reason === 'pages_missing') {
       return s('downloads_blocked_pages_missing')
     }

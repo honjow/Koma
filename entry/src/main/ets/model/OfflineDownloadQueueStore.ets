@@ -71,6 +71,8 @@ export const OFFLINE_DOWNLOAD_FAILURE_REASON_CODES: string[] = [
   'archive_unreadable',
   'download_pending_publish',
   'download_publish_failed',
+  'download_directory_denied',
+  'download_directory_unavailable',
   'download_cbz_insufficient_space',
   'cancel_cleanup_failed',
 ]

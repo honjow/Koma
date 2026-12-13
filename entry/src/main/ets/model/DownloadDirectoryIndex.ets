@@ -1,3 +1,4 @@
+import type { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from './AppFileTextPersistence'
 
@@ -70,8 +71,11 @@ function isDirectory(path: string): boolean {
 function ensureDirectory(path: string): void {
   try {
     fs.mkdirSync(path, true)
-  } catch (_error) {
-    if (!fs.accessSync(path)) throw new Error('download_directory_unavailable')
+  } catch (error) {
+    if (isDirectory(path)) return
+    const code = (error as BusinessError).code
+    throw new Error(code === 13900001 || code === 13900012 ?
+      'download_directory_denied' : 'download_directory_unavailable')
   }
 }
 
