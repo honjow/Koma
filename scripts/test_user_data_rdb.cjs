@@ -1581,6 +1581,76 @@ test('a first folder import remains visible on reopening, including rows saved w
   }
 })
 
+test('reselecting a linked folder adds back only checked works, even after emptying its category', async () => {
+  const env = fixture(new Map(), new Map([
+    ['@kit.ArkTS', { util: { generateRandomUUID: require('node:crypto').randomUUID } }],
+  ]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/linked-folder' })
+    const shelf = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    await shelf.migrate()
+    const p = env.load('LibraryPersistence')
+    const folder = env.load('LocalLibraryFolderContract')
+    const root = 'file://docs/Books/'
+    const scan = names => folder.scanLocalLibraryFolderEntries(names.map(name => ({ relativePath: name + '.cbz', kind: 'file' })))
+    let library, service
+    const reopen = () => {
+      library = new (env.load('LibraryStore').InMemoryLibraryStore)()
+      service = new p.LibraryStorePersistenceService(library, { databaseForEdits: () => shelf })
+      service.restoreForLaunch()
+    }
+    reopen()
+    const original = scan(['A 1', 'B', 'C'])
+    await p.upsertLocalLibraryFolderScanAndPersistLibraryStore(library, service, original, root, 10, 'Books')
+    const categoryId = p.linkedLocalFolderCategory(library, service, root).id
+    const books = () => library.listShelfSummaries(categoryId)
+    const titles = () => books().map(work => work.title).sort()
+    const restore = { categoryId, relativePaths: ['A 1'] }
+    const rescan = (fresh, choice) => p.upsertLocalLibraryFolderRescanAndPersistLibraryStore(library, service,
+      folder.buildKnownLocalLibraryFolderSeriesFromComics(p.localLibraryFolderComicsForRoot(library, root), root),
+      fresh, root, [], 20, undefined, choice)
+    const offered = async fresh => (await p.removedLocalFolderWorks(service, fresh, root)).map(work => work.relativePath).sort()
+    p.removeComicRecordAndPersistLibraryStore(library, service, books().find(work => work.title === 'A 1').id)
+    await p.removeComicsAndPersistLibraryStore(library, service, [books().find(work => work.title === 'B').id])
+    reopen()
+    assert.equal((await rescan(original)).upsertedCount, 0)
+    assert.deepEqual(titles(), ['C'])
+    const fresh = scan(['A 1', 'B', 'C', 'D'])
+    assert.deepEqual(await offered(scan(['B', 'C'])), ['B'])
+    assert.deepEqual(await offered(fresh), ['A 1', 'B'])
+    env.failNextCommit()
+    await assert.rejects(rescan(fresh, restore), /interrupted write/)
+    assert.deepEqual(titles(), ['C'])
+    reopen()
+    assert.deepEqual(await offered(fresh), ['A 1', 'B'])
+    assert.equal((await rescan(fresh, restore)).summary.addedCount, 2)
+    reopen()
+    assert.deepEqual(titles(), ['A 1', 'C', 'D'])
+    assert.deepEqual(await offered(fresh), ['B'])
+    assert.equal((await rescan(fresh)).upsertedCount, 0)
+    await p.removeComicsAndPersistLibraryStore(library, service, books().map(work => work.id))
+    reopen()
+    assert.deepEqual(titles(), [])
+    assert.equal(await p.upsertLocalLibraryFolderScanAndPersistLibraryStore(library, service, fresh, root, 30, undefined, restore), 1)
+    reopen()
+    assert.deepEqual(titles(), ['A 1'])
+    assert.deepEqual(await offered(fresh), ['B', 'C', 'D'])
+    // Prior releases stored a single trimmed URI for both "B.cbz" and "B .cbz".
+    db.executeSync('UPDATE shelf_local_folder_exclusions SET source_path = ? WHERE source_path = ?', [root + 'B', 'B'])
+    const siblings = scan(['A 1', 'B', 'B ', 'C', 'D'])
+    assert.deepEqual(await offered(siblings), ['B', 'B ', 'C', 'D'])
+    assert.equal((await rescan(siblings, { categoryId, relativePaths: ['B '] })).summary.addedCount, 1)
+    reopen()
+    assert.deepEqual(await offered(siblings), ['B', 'C', 'D'])
+    assert.equal((await rescan(siblings)).upsertedCount, 0)
+    assert.ok(books().some(work => work.remoteResourceId.endsWith(':B ')))
+    p.deleteCustomCategoryAndPersistLibraryStore(library, service, categoryId)
+    await assert.rejects(rescan(fresh, { categoryId, relativePaths: ['B'] }), /local_folder_category_changed/)
+  } finally {
+    env.close()
+  }
+})
+
 test('an archive with a blank filename stem cannot hide the existing shelf after reopening', async () => {
   const env = fixture(new Map(), new Map([
     ['./ComicZipPage', {}],

@@ -1555,6 +1555,7 @@
     { "name": "import_folder_confirm_originals", "value": "Original files stay in this folder." },
     { "name": "import_folder_confirm_category", "value": "Create a separate category “%s”" },
     { "name": "import_folder_confirm_linked", "value": "Add to the linked category “%s”" },
+    { "name": "import_folder_confirm_removed", "value": "Removed works (select to add back)" },
     { "name": "import_folder_confirm_add", "value": "Import %s works" },
     { "name": "library_folder_link_subtitle", "value": "Linked category · %s" },
     { "name": "library_folder_link_info", "value": "Linked folder" },

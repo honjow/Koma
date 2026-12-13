@@ -124,7 +124,7 @@ import { ImportPage, LocalFolderImportPersistResult } from './ImportPage'
 import { LocalArchiveImportChoice, LocalImportCoordinator, pickArchiveUris } from '../import/LocalImportCoordinator'
 import { importLinkedArchive, releaseLinkedArchive } from '../import/LocalLinkedArchive'
 import { LocalArchiveImportDialog } from '../components/LocalArchiveImportDialog'
-import { LocalFolderImportDialog } from '../components/LocalFolderImportDialog'
+import { LocalFolderImportChoice, LocalFolderImportDialog } from '../components/LocalFolderImportDialog'
 import { LocalImportCommitService } from '../import/LocalImportCommitService'
 import { LocalImportedCoverQueue } from '../import/LocalImportedCoverQueue'
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
@@ -242,12 +242,15 @@ import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockBu
 import {
   AppFilesLibraryStorePersistenceAdapter,
   LibraryStorePersistenceService,
+  LocalFolderRemovedWork,
+  LocalFolderRestoreSelection,
   applyLibraryShelfSyncEdits,
   editComicCategoriesAndPersistLibraryStore,
   isRemovableLocalComic,
   isRemovableShelfComic,
   linkedLocalFolderCategory,
   localLibraryFolderComicsForRoot,
+  removedLocalFolderWorks,
   removeComicAndPersistLibraryStore,
   removeComicsAndPersistLibraryStore,
   retainLibrarySourceNameAndPersist,
@@ -3764,7 +3767,6 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const results = await this.localImportCoordinator.pickAndScanFolders(context, 1, () => this.showLocalImportLoading())
-      this.closeLocalImportDialog?.()
       let importedCount = 0
       let checkedCount = 0
       let addedCount = 0
@@ -3820,7 +3822,7 @@ struct Index {
   }
 
   private async confirmArchiveImport(count: number): Promise<LocalArchiveImportChoice | undefined> {
-    const original = await this.confirmImportChoice((complete: (choice?: boolean) => void): void => {
+    const original = await this.confirmImportChoice<boolean>((complete: (choice?: boolean) => void): void => {
       this.ArchiveConfirmation(count, complete)
     })
     if (original === undefined) return undefined
@@ -3835,26 +3837,20 @@ struct Index {
     LocalArchiveImportDialog({ count, complete })
   }
 
-  private confirmLocalFolderCategory(folderName: string, workCount: number, categoryName: string, linked: boolean): Promise<boolean | undefined> {
-    return this.confirmImportChoice((complete: (choice?: boolean) => void): void => {
-      this.LocalFolderConfirmation(folderName, workCount, categoryName, linked, complete)
-    })
-  }
-
-  private confirmImportChoice(content: (complete: (choice?: boolean) => void) => void): Promise<boolean | undefined> {
+  private confirmImportChoice<T>(content: (complete: (choice?: T) => void) => void): Promise<T | undefined> {
     const prompt = this.getUIContext().getPromptAction()
-    return new Promise<boolean | undefined>((resolve, reject) => {
+    return new Promise<T | undefined>((resolve, reject) => {
       let dialogId = -1
       let finished = false
       const close = (): void => { if (dialogId >= 0) prompt.closeCustomDialog(dialogId) }
-      const complete = (choice?: boolean): void => {
+      const complete = (choice?: T): void => {
         if (finished) return
         finished = true
         resolve(choice)
       }
       void prompt.openCustomDialog({
         systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center, autoCancel: true,
-        builder: (): void => { content((choice?: boolean): void => { complete(choice); close() }) },
+        builder: (): void => { content((choice?: T): void => { complete(choice); close() }) },
         onDidDisappear: (): void => { complete() },
       }).then((id: number): void => {
         dialogId = id
@@ -3865,9 +3861,9 @@ struct Index {
 
   @Builder
   private LocalFolderConfirmation(folderName: string, workCount: number, categoryName: string, linked: boolean,
-    complete: (choice?: boolean) => void) {
-    LocalFolderImportDialog({ folderName, workCount, categoryName, linked,
-      onConfirm: (create: boolean): void => { complete(create) }, onCancel: (): void => { complete() } })
+    removedWorks: LocalFolderRemovedWork[], complete: (choice?: LocalFolderImportChoice) => void) {
+    LocalFolderImportDialog({ folderName, workCount, categoryName, linked, removedWorks,
+      onConfirm: complete, onCancel: (): void => { complete() } })
   }
 
   /** @throws 分类查询或导入保存失败时由调用入口反馈。 */
@@ -3879,13 +3875,21 @@ struct Index {
     const folderName = scan.contract.rootName
     const categoryName = linked?.name ?? suggestLocalFolderCategoryName(this.libraryStore, folderName)
     let newCategoryName: string | undefined
+    let restore: LocalFolderRestoreSelection | undefined
     if (scan.series.length > 0 || linked !== undefined) {
-      const create = await this.confirmLocalFolderCategory(folderName, scan.series.length, categoryName, linked !== undefined)
-      if (create === undefined) return undefined
-      if (create) newCategoryName = categoryName
+      const removed: LocalFolderRemovedWork[] = linked === undefined ? [] : await removedLocalFolderWorks(persistence, scan, rootUri)
+      if (showLoading) this.closeLocalImportDialog?.()
+      const choice = await this.confirmImportChoice<LocalFolderImportChoice>((complete: (value?: LocalFolderImportChoice) => void): void => {
+        this.LocalFolderConfirmation(folderName, scan.series.length, categoryName, linked !== undefined, removed, complete)
+      })
+      if (choice === undefined) return undefined
+      if (choice.createCategory) newCategoryName = categoryName
+      if (linked !== undefined) {
+        restore = { categoryId: linked.id, relativePaths: choice.restorePaths }
+      }
     }
     if (showLoading) this.showLocalImportLoading()
-    return this.handleLocalFolderImportSucceeded(scan, rootUri, newCategoryName)
+    return this.handleLocalFolderImportSucceeded(scan, rootUri, newCategoryName, restore)
   }
 
   @Builder
@@ -4314,11 +4318,12 @@ struct Index {
   }
 
   private async handleLocalFolderImportSucceeded(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string, newCategoryName?: string): Promise<LocalFolderImportPersistResult> {
+    rootUri: string, newCategoryName?: string, restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
     const persistence = this.ensureLibraryPersistenceService()
     if (persistence === undefined) throw new Error('Local import persistence unavailable')
     const startedAt = Date.now()
-    const result = await BackupRestoreActivity.runWrite(() => this.commitLocalFolderScan(scanResult, rootUri, persistence, newCategoryName))
+    const result = await BackupRestoreActivity.runWrite(() =>
+      this.commitLocalFolderScan(scanResult, rootUri, persistence, newCategoryName, restore))
     DiagnosticLogger.info('local_import', 'folder_commit_complete',
       `works=${scanResult.series.length} written=${result.importedCount} elapsedMs=${Date.now() - startedAt}`)
     if (result.importedCount > 0) this.showImportedWorks()
@@ -4327,7 +4332,8 @@ struct Index {
   }
 
   private async commitLocalFolderScan(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string, persistenceService: LibraryStorePersistenceService, newCategoryName?: string): Promise<LocalFolderImportPersistResult> {
+    rootUri: string, persistenceService: LibraryStorePersistenceService, newCategoryName?: string,
+    restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
     let importedCount = 0
     let checkedCount = scanResult.series.length
     let addedCount = 0
@@ -4345,6 +4351,7 @@ struct Index {
           rootUri,
           Date.now(),
           newCategoryName,
+          restore,
         )
         rejectedEntryCount = scanResult.rejectedEntries.length
       } else {
@@ -4357,6 +4364,7 @@ struct Index {
           [],
           Date.now(),
           newCategoryName,
+          restore,
         )
         importedCount = result.upsertedCount
         checkedCount = result.summary.previousSeriesCount

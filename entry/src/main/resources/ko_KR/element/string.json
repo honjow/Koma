@@ -5926,6 +5926,10 @@
       "value": "연결된 분류 「%s」에 추가"
     },
     {
+      "name": "import_folder_confirm_removed",
+      "value": "서재에서 제거한 작품 (선택하여 다시 추가)"
+    },
+    {
       "name": "import_folder_confirm_add",
       "value": "작품 %s개 가져오기"
     },

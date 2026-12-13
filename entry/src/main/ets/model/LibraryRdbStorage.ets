@@ -61,6 +61,8 @@ export interface LocalFolderCategoryLink {
 export interface LocalFolderCategoryWrite extends LocalFolderCategoryLink {
   category?: PersistedLibraryCategory
   existingMembers?: LibraryMembershipEdit[]
+  clearExclusions?: string[]
+  keepExclusions?: string[]
 }
 
 export interface LocalFolderExcludedWork {
@@ -1223,9 +1225,18 @@ export class LibraryRdbStorage {
   }
 
   /** @throws 文件夹排除项查询失败时向调用者传播。 */
-  excludedLocalFolderPaths(rootUri: string): Set<string> {
-    return new Set(collectLocalRows(this.store.querySqlSync('SELECT source_path FROM shelf_local_folder_exclusions WHERE root_uri = ?',
+  async excludedLocalFolderPaths(rootUri: string): Promise<Set<string>> {
+    return new Set(collectLocalRows(await this.store.querySql('SELECT source_path FROM shelf_local_folder_exclusions WHERE root_uri = ?',
       [rootUri]), (row: relationalStore.ResultSet): string => row.getString(0)))
+  }
+
+  /** 旧记录按规范化 URI 排除，可能与仍在书架的同名作品共用路径。只查该目录命中的作品键。
+   * @throws 查询失败时向导入入口传播。 */
+  async legacyExcludedFolderMembers(rootUri: string): Promise<string[]> {
+    return collectLocalRows(await this.store.querySql("SELECT remote_resource_id FROM shelf_work_details WHERE " +
+      "source_kind = 'local_folder' AND remote_resource_id IS NOT NULL AND source_path IN " +
+      '(SELECT source_path FROM shelf_local_folder_exclusions WHERE root_uri = ?)', [rootUri]),
+      (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
   /** @throws 缺失作品查询失败时向调用者传播。 */
@@ -1318,6 +1329,19 @@ export class LibraryRdbStorage {
             saved.close()
           }
           await new ShelfWorkRows([comic], workOrder).replaceWork(transaction, comic.id)
+        }
+      }
+      // Only a selected work actually written in this transaction can stop being excluded.
+      // A cancelled picker, a rejected entry or a failed commit must leave the exclusion intact.
+      if (folderCategory?.clearExclusions !== undefined) {
+        const cleared = folderCategory.clearExclusions
+        for (let start = 0; start < cleared.length; start += 200) {
+          const paths = cleared.slice(start, start + 200)
+          await transaction.execute('DELETE FROM shelf_local_folder_exclusions WHERE root_uri = ? AND source_path IN (' +
+            paths.map((): string => '?').join(', ') + ')', [folderCategory.rootUri, ...paths])
+        }
+        for (const path of folderCategory.keepExclusions ?? []) {
+          await transaction.execute(REMEMBER_LOCAL_FOLDER_EXCLUSION, [path, folderCategory.rootUri])
         }
       }
       if (availability !== undefined) await this.stageLocalFolderAvailability(transaction, availability)

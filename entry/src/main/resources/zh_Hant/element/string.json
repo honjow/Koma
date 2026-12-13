@@ -1557,6 +1557,7 @@
     { "name": "import_folder_confirm_originals", "value": "原始檔案會留在原處。" },
     { "name": "import_folder_confirm_category", "value": "建立獨立分類「%s」" },
     { "name": "import_folder_confirm_linked", "value": "歸入既有分類「%s」" },
+    { "name": "import_folder_confirm_removed", "value": "已移出的作品（勾選後重新加入）" },
     { "name": "import_folder_confirm_add", "value": "匯入 %s 本" },
     { "name": "library_folder_link_subtitle", "value": "關聯分類 · %s" },
     { "name": "library_folder_link_info", "value": "關聯資訊" },

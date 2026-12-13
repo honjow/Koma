@@ -5926,6 +5926,10 @@
       "value": "既存のカテゴリ「%s」に追加"
     },
     {
+      "name": "import_folder_confirm_removed",
+      "value": "削除した作品（選択して本棚に戻す）"
+    },
+    {
       "name": "import_folder_confirm_add",
       "value": "%s 冊をインポート"
     },

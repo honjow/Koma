@@ -77,6 +77,7 @@ import {
   folderArchiveCoverUri,
   localLibraryFolderRootUriFromComic,
   localLibraryFolderUri,
+  remoteResourceSeriesRelativePath,
 } from './LocalLibraryFolderContract'
 import {
   LocalLibraryRescanFailure,
@@ -1795,11 +1796,54 @@ export function suggestLocalFolderCategoryName(library: LibraryStore, folderName
   return candidate
 }
 
-/** @throws 分类链接查询失败时向导入或重扫流程传播。 */
+export interface LocalFolderRemovedWork {
+  title: string
+  relativePath: string
+  legacyPath?: string
+}
+
+export interface LocalFolderRestoreSelection {
+  categoryId: string
+  relativePaths: string[]
+}
+
+/** 与原书架的作品身份一致，保留扩展名前的空格。兼容旧版按去空格后的 URI 记录的移出项。
+ * @throws 读取移出记录失败时由导入入口反馈。 */
+export async function removedLocalFolderWorks(persistence: LibraryStorePersistenceService,
+  scan: LocalLibraryFolderScanResult, rootUri: string): Promise<LocalFolderRemovedWork[]> {
+  const root = rootUri.replace(/\/+$/, '')
+  const database = persistence.databaseForEdits()
+  if (database === undefined) throw new Error('library_database_unavailable')
+  const excluded = await database.excludedLocalFolderPaths(root)
+  const works: LocalFolderRemovedWork[] = []
+  if (excluded.size === 0) return works
+  const hasLegacy = Array.from(excluded).some(path => path.startsWith(root + '/'))
+  const present = new Set<string>()
+  if (hasLegacy) {
+    for (const id of await database.legacyExcludedFolderMembers(root)) {
+      const path = remoteResourceSeriesRelativePath(id)
+      if (path !== undefined) present.add(path)
+    }
+  }
+  for (const series of scan.series) {
+    const path = series.relativePath
+    const uri = hasLegacy ? localLibraryFolderUri(root, path) : undefined
+    const legacyPath = uri !== undefined && excluded.has(uri) ? uri : undefined
+    if ((legacyPath === undefined && !excluded.has(path)) || present.has(path)) continue
+    const title = series.sidecarMetadata?.title ?? series.title
+    const label = path !== path.trimEnd() ? series.chapters[0]?.relativePath ?? path : path
+    works.push({ relativePath: path, legacyPath, title: title === label ? title : `${title} (${label})` })
+  }
+  return works
+}
+
+/** @throws 分类链接查询失败或确认期间关联已改变时向导入或重扫流程传播。 */
 function prepareFolderCategoryWrite(library: LibraryStore, persistence: LibraryStorePersistenceService,
-  rootUri: string, newCategoryName: string | undefined, now: number): LocalFolderCategoryWrite | undefined {
+  rootUri: string, newCategoryName: string | undefined, now: number,
+  restore?: LocalFolderRestoreSelection): LocalFolderCategoryWrite | undefined {
   const linked = linkedLocalFolderCategory(library, persistence, rootUri)
   const key = rootUri.replace(/\/+$/, '')
+  if (restore !== undefined && linked?.id !== restore.categoryId) throw new Error('local_folder_category_changed')
   if (linked !== undefined) return { rootUri: key, categoryId: linked.id }
   if (newCategoryName === undefined) return undefined
   const category = library.prepareCustomCategory(newCategoryName, now)
@@ -1853,25 +1897,47 @@ export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   scanResult: LocalLibraryFolderScanResult,
   rootUri: string,
   now: number = Date.now(),
-  newCategoryName?: string
+  newCategoryName?: string,
+  restore?: LocalFolderRestoreSelection
 ): Promise<number> {
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now, restore)
+  const removed = await removedLocalFolderWorks(persistenceService, scanResult, rootUri)
+  const included = localFolderScanAfterExclusions(scanResult, removed, restore)
   const known = localLibraryFolderComicsForRoot(libraryStore, rootUri)
-  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now)
-  const boundScan = bindLocalLibraryFolderScanIdentity(localFolderScanAfterExclusions(persistenceService, scanResult, rootUri), rootUri, known)
+  const boundScan = bindLocalLibraryFolderScanIdentity(included, rootUri, known)
   const comics = buildComicsFromLocalLibraryFolderScan(boundScan, rootUri, now)
     .map(comic => includeInFolderCategory(comic, folder?.categoryId))
   if (comics.length === 0) return 0
+  prepareRestoredFolderWorks(folder, removed, comics)
   await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, known.length === 0, folder)
   return comics.length
 }
 
-/** @throws 排除路径读取失败时向导入或重扫流程传播，不用空集合代替。 */
-function localFolderScanAfterExclusions(persistence: LibraryStorePersistenceService, scan: LocalLibraryFolderScanResult,
-  rootUri: string): LocalLibraryFolderScanResult {
-  const exclusions = persistence.databaseForEdits()?.excludedLocalFolderPaths(rootUri.replace(/\/+$/, ''))
-  if (exclusions === undefined || exclusions.size === 0) return scan
+// 普通重扫始终跳过手动移出的作品。重选目录也只放行本次明确勾选的路径。
+function localFolderScanAfterExclusions(scan: LocalLibraryFolderScanResult, removed: LocalFolderRemovedWork[],
+  restore?: LocalFolderRestoreSelection): LocalLibraryFolderScanResult {
+  if (removed.length === 0) return scan
+  const exclusions = new Set(removed.map(work => work.relativePath))
+  restore?.relativePaths.forEach((path: string): void => { exclusions.delete(path) })
   return { contract: scan.contract, rejectedEntries: scan.rejectedEntries, sourceEntryCount: scan.sourceEntryCount,
-    series: scan.series.filter(series => !exclusions.has(localLibraryFolderUri(rootUri, series.relativePath))) }
+    series: scan.series.filter(series => !exclusions.has(series.relativePath)) }
+}
+
+function prepareRestoredFolderWorks(folder: LocalFolderCategoryWrite | undefined,
+  removed: LocalFolderRemovedWork[], comics: Comic[]): void {
+  if (folder === undefined || removed.length === 0 || comics.length === 0) return
+  const written = new Set(comics.map(comic => remoteResourceSeriesRelativePath(comic.remoteResourceId)))
+  const clear = new Set<string>()
+  for (const work of removed) {
+    if (!written.has(work.relativePath)) continue
+    clear.add(work.relativePath)
+    if (work.legacyPath !== undefined) clear.add(work.legacyPath)
+  }
+  if (clear.size === 0) return
+  folder.clearExclusions = Array.from(clear)
+  // Split a shared legacy URI only when one of its works is actually added back.
+  folder.keepExclusions = removed.filter(work => work.legacyPath !== undefined && clear.has(work.legacyPath) &&
+    !written.has(work.relativePath)).map(work => work.relativePath)
 }
 
 export interface LocalLibraryFolderRescanPersistResult {
@@ -1956,13 +2022,15 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   rootUri: string,
   failures: LocalLibraryRescanFailure[] = [],
   now: number = Date.now(),
-  newCategoryName?: string
+  newCategoryName?: string,
+  restore?: LocalFolderRestoreSelection
 ): Promise<LocalLibraryFolderRescanPersistResult> {
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now, restore)
+  const removed = await removedLocalFolderWorks(persistenceService, freshScan, rootUri)
+  const included = localFolderScanAfterExclusions(freshScan, removed, restore)
   const knownWorks = localLibraryFolderComicsForRoot(libraryStore, rootUri)
   const knownIds = new Set(knownWorks.map((comic: Comic): ComicId => comic.id))
-  const boundScan = bindLocalLibraryFolderScanIdentity(localFolderScanAfterExclusions(persistenceService, freshScan, rootUri),
-    rootUri, knownWorks)
-  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now)
+  const boundScan = bindLocalLibraryFolderScanIdentity(included, rootUri, knownWorks)
   const summary = createLocalLibraryRescanSummary(previousKnownSeries, boundScan, failures)
   // An accessible, complete scan can change this device's shelf visibility.
   // Keep the work, its catalog and all progress so the same ID can return.
@@ -2013,6 +2081,7 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   if (comics.length === 0 && existingMembers.length === 0 && visibilityChanges === 0) {
     return { summary, upsertedCount: 0 }
   }
+  prepareRestoredFolderWorks(folder, removed, comics)
   await persistLocalLibraryFolderComics(libraryStore, persistenceService, comics, false, folder, existingMembers,
     visibilityChanges > 0 ? availability : undefined)
   return { summary, upsertedCount: comics.length + existingMembers.length + visibilityChanges }
@@ -2202,7 +2271,10 @@ function removedLocalFolderPaths(library: LibraryStore, ids: ComicId[]): LocalFo
     const comic = library.getComicSummary(id)
     if (comic === undefined) continue
     const rootUri = localLibraryFolderRootUriFromComic(comic)
-    if (rootUri !== undefined) paths.push({ rootUri: rootUri.replace(/\/+$/, ''), sourcePath: comic.sourcePath })
+    if (rootUri === undefined) continue
+    // The root is stored separately. The exact series key distinguishes A.zip from A .zip.
+    const path = remoteResourceSeriesRelativePath(comic.remoteResourceId)
+    if (path !== undefined) paths.push({ rootUri: rootUri.replace(/\/+$/, ''), sourcePath: path })
   }
   return paths
 }

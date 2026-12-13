@@ -323,7 +323,7 @@ function decodeRelativeUriPath(relativePath: string): string {
   return relativePath.split('/').map((segment: string): string => decodeURIComponent(segment)).join('/')
 }
 
-function remoteResourceSeriesRelativePath(remoteResourceId: string | undefined): string | undefined {
+export function remoteResourceSeriesRelativePath(remoteResourceId: string | undefined): string | undefined {
   if (remoteResourceId === undefined) {
     return undefined
   }
