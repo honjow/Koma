@@ -3,7 +3,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { LibraryUpdateJobState, PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateProviderSummary,
   PersistedLibraryUpdateResult, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
 import type { LibraryUpdateProviderKind, LibraryUpdateResultStatus } from './LibraryUpdateService'
-import { collectLocalRows, integerColumn, LocalRecord, textColumn } from './LocalDataRows'
+import { collectLocalRows, integerColumn, LocalColumnValue, LocalRecord, textColumn } from './LocalDataRows'
 
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'
 export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
@@ -190,17 +190,57 @@ function clearReport(store: relationalStore.RdbStore, kind: string): void {
   }
 }
 
+// Keep the owner's transaction and fail on conflicting rows. Use the same
+// 900-bind ceiling as LocalDataRows, including for the last partial batch.
+class UpdateInserts {
+  private readonly store: relationalStore.RdbStore
+  private readonly sql: string
+  private readonly slots: string
+  private readonly width: number
+  private args: LocalColumnValue[] = []
+
+  constructor(store: relationalStore.RdbStore, table: string, columns: string[]) {
+    this.store = store
+    this.width = columns.length
+    this.sql = 'INSERT INTO ' + table + ' (' + columns.join(', ') + ') VALUES '
+    this.slots = '(' + new Array<string>(this.width).fill('?').join(', ') + ')'
+  }
+
+  /** @throws 字段不齐或批量写入失败时回滚整份报告。 */
+  add(values: LocalColumnValue[]): void {
+    if (values.length !== this.width) throw new Error('library_update_columns_mismatch')
+    if (this.args.length + this.width > 900) this.flush()
+    this.args.push(...values)
+  }
+
+  /** @throws 批量写入失败交由外层事务处理。 */
+  flush(): void {
+    if (this.args.length === 0) return
+    this.store.executeSync(this.sql + new Array<string>(this.args.length / this.width).fill(this.slots).join(', '), this.args)
+    this.args = []
+  }
+}
+
+/** @throws 来源统计或错误码写入失败交由外层事务处理。 */
 function insertProviders(store: relationalStore.RdbStore, kind: string, providers: PersistedLibraryUpdateProviderSummary[]): void {
+  if (providers.length === 0) return
+  const rows = new UpdateInserts(store, 'library_update_provider_results', ['report_kind', 'provider_order',
+    'provider_kind', 'source_key', 'total_count', 'updated_count', 'unchanged_count', 'skipped_count', 'failed_count',
+    'new_chapter_count'])
   providers.forEach((provider: PersistedLibraryUpdateProviderSummary, index: number): void => {
-    store.executeSync('INSERT INTO library_update_provider_results (report_kind, provider_order, provider_kind, source_key, ' +
-      'total_count, updated_count, unchanged_count, skipped_count, failed_count, new_chapter_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [kind, index, provider.providerKind, provider.sourceKey, provider.totalCount, provider.updatedCount, provider.unchangedCount,
-        provider.skippedCount, provider.failedCount, provider.newChapterCount])
+    rows.add([kind, index, provider.providerKind, provider.sourceKey, provider.totalCount, provider.updatedCount,
+      provider.unchangedCount, provider.skippedCount, provider.failedCount, provider.newChapterCount])
+  })
+  rows.flush()
+  // The failure table references the providers, including the final batch.
+  const failures = new UpdateInserts(store, 'library_update_provider_failures',
+    ['report_kind', 'provider_order', 'code_order', 'failure_code'])
+  providers.forEach((provider: PersistedLibraryUpdateProviderSummary, index: number): void => {
     provider.failureCodes.forEach((code: string, order: number): void => {
-      store.executeSync('INSERT INTO library_update_provider_failures ' +
-        '(report_kind, provider_order, code_order, failure_code) VALUES (?, ?, ?, ?)', [kind, index, order, code])
+      failures.add([kind, index, order, code])
     })
   })
+  failures.flush()
 }
 
 /** @throws 写入报告摘要失败时向调用者传播。 */
@@ -209,12 +249,13 @@ function insertSummary(store: relationalStore.RdbStore, kind: string, summary: P
     'skipped_count, failed_count) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [kind, summary.checkedAt, summary.totalCount, summary.updatedCount, summary.unchangedCount, summary.skippedCount, summary.failedCount])
   insertProviders(store, kind, summary.providerSummaries ?? [])
+  const results = new UpdateInserts(store, 'library_update_results', ['report_kind', 'result_order', 'comic_id',
+    'provider_kind', 'source_key', 'status', 'previous_chapter_count', 'new_chapter_count', 'added_chapter_count', 'message'])
   summary.results.forEach((result: PersistedLibraryUpdateResult, order: number): void => {
-    store.executeSync('INSERT INTO library_update_results (report_kind, result_order, comic_id, provider_kind, source_key, status, ' +
-      'previous_chapter_count, new_chapter_count, added_chapter_count, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [kind, order, result.comicId, result.providerKind, result.sourceKey, result.status, result.previousChapterCount,
-        result.newChapterCount, result.addedChapterCount ?? null, result.message])
+    results.add([kind, order, result.comicId, result.providerKind, result.sourceKey, result.status, result.previousChapterCount,
+      result.newChapterCount, result.addedChapterCount ?? null, result.message])
   })
+  results.flush()
 }
 
 /** @throws 报告解析或写入失败时向事务所有者传播。 */
