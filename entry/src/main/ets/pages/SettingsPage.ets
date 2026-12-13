@@ -284,6 +284,14 @@ interface SettingsSearchResult {
   row: SettingsRow
 }
 
+interface SettingsSearchEntry {
+  pane: SettingsPaneKey
+  section: SettingsSection
+  row: SettingsRow
+  title: string
+  detail: string
+}
+
 function s(name: string): string {
   return AppStrings.get(name)
 }
@@ -944,7 +952,7 @@ export struct SettingsPage {
     return this.t(item.detailKey)
   }
 
-  private rowDetail(row: SettingsRow): string {
+  private rowDetail(row: SettingsRow, baseDetail?: string): string {
     if (row.key === 'reader-display-effects') return ''
     if (row.key === 'page-mode') {
       return getReaderPageModeLabel(this.horizontalPageMode())
@@ -1091,7 +1099,7 @@ export struct SettingsPage {
     if (row.key === 'tracker-update-strategy') {
       return getTrackerUpdateStrategyLabel(this.trackerUpdateStrategy)
     }
-    return this.rowBaseDetail(row)
+    return baseDetail ?? this.rowBaseDetail(row)
   }
 
   private rowDetailMaxLines(row: SettingsRow): number {
@@ -1300,7 +1308,8 @@ export struct SettingsPage {
     return this.settingsSearchText.trim().toLowerCase()
   }
 
-  private isSettingsSearchActive(): boolean {
+  @Computed
+  private get settingsSearchActive(): boolean {
     return this.pane === 'root' && this.normalizedSettingsSearchText.length > 0
   }
 
@@ -1312,6 +1321,22 @@ export struct SettingsPage {
   private isReaderWebtoonLayout(): boolean {
     return this.pageMode === 'continuous_scroll' || this.pageMode === 'horizontal_continuous_scroll' ||
       (this.readingDirection === ReadingDirection.WEBTOON && this.pageMode !== 'vertical_page')
+  }
+
+  // Preferences arrive independently. A changed value should not rebuild
+  // all the sections and localized titles. An empty search needs neither.
+  @Computed
+  private get settingsSearchRows(): SettingsSearchEntry[] {
+    if (!this.settingsSearchActive) return []
+    const entries: SettingsSearchEntry[] = []
+    for (const pane of this.searchablePanes()) {
+      for (const section of this.paneSectionsFor(pane)) {
+        for (const row of section.rows) {
+          entries.push({ pane, section, row, title: this.rowTitle(row), detail: this.rowBaseDetail(row) })
+        }
+      }
+    }
+    return entries
   }
 
   @Computed
@@ -1334,23 +1359,18 @@ export struct SettingsPage {
         }
       })
     })
-    this.searchablePanes().forEach((pane: SettingsPaneKey) => {
-      this.paneSectionsFor(pane).forEach((section: SettingsSection) => {
-        section.rows.forEach((row: SettingsRow) => {
-          const currentDetail = this.rowDetail(row)
-          const haystack =
-            `${this.rowTitle(row)} ${this.rowBaseDetail(row)} ${currentDetail}`.toLowerCase()
-          if (haystack.includes(query)) {
-            results.push({
-              key: `${pane}:${section.key}:${row.key}`,
-              pane,
-              sectionTitle: this.sectionTitle(section),
-              row,
-            })
-          }
-        })
+    // Some details (notably the installed source count) are not observable.
+    // Read the value on each query and keep the original phrase boundaries.
+    for (const entry of this.settingsSearchRows) {
+      const current = this.rowDetail(entry.row, entry.detail)
+      if (!`${entry.title} ${entry.detail} ${current}`.toLowerCase().includes(query)) continue
+      results.push({
+        key: `${entry.pane}:${entry.section.key}:${entry.row.key}`,
+        pane: entry.pane,
+        sectionTitle: this.sectionTitle(entry.section),
+        row: entry.row,
       })
-    })
+    }
     return results
   }
 
@@ -3799,7 +3819,7 @@ export struct SettingsPage {
 
   @Monitor('settingsSearchText')
   private loadSearchPreferences(): void {
-    if (!this.isSettingsSearchActive() || this.searchPreferencesLoaded) return
+    if (!this.settingsSearchActive || this.searchPreferencesLoaded) return
     this.searchPreferencesLoaded = true
     this.loadPreferences()
     this.loadAppearancePreferences()
@@ -3908,7 +3928,7 @@ export struct SettingsPage {
             ListItem() {
               this.SettingsSearchField()
             }
-            if (MEMBERSHIP_ENABLED && !this.isSettingsSearchActive()) {
+            if (MEMBERSHIP_ENABLED && !this.settingsSearchActive) {
               ListItem() {
                 Stack() {
                   MembershipAccountCard({
@@ -3940,7 +3960,7 @@ export struct SettingsPage {
               }
             }
           }
-          if (this.isSettingsSearchActive()) {
+          if (this.settingsSearchActive) {
             this.SearchResults()
           } else if (this.pane === 'root') {
             this.RootSettings(settingsRootSections())
