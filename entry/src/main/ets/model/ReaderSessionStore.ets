@@ -17,6 +17,7 @@ import { chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterRea
 import {
   Chapter,
   ChapterId,
+  chapterStateKey,
   Comic,
   ComicId,
   ComicSourceKind,
@@ -87,12 +88,6 @@ export interface ChapterReadCommitResult {
 }
 
 export type ComicReadingState = 'unread' | 'reading' | 'completed'
-
-function chapterStateKey(comicId: ComicId, chapterId: ChapterId): string {
-  // An in-memory lookup only. The length keeps arbitrary source IDs
-  // unambiguous without encoding a JSON array for every chapter row.
-  return `${comicId.length}:${comicId}${chapterId}`
-}
 
 function copyReadingProgressWithTimestamp(progress: ReadingProgress): ReadingProgress {
   return {

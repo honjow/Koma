@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
-import type { ReadingProgress } from './ComicModels'
+import { chapterStateKey, ReadingProgress } from './ComicModels'
 import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, ReaderChapterKey,
   ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
@@ -226,7 +226,7 @@ function firstReadingRows<T>(rows: T[], identity: (row: T) => string): Map<strin
 }
 
 function chapterIdentity(row: ReaderChapterKey): string {
-  return JSON.stringify([row.comicId, row.chapterId])
+  return chapterStateKey(row.comicId, row.chapterId)
 }
 
 // Sync compares the journal image in request order. A batched query returns

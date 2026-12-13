@@ -8,6 +8,12 @@ export type ComicId = string
 export type ChapterId = string
 export type PageId = string
 
+// Transient indexes only. The length keeps arbitrary pairs unambiguous
+// without serializing a JSON array for every chapter. Never persist this key.
+export function chapterStateKey(comicId: ComicId, chapterId: ChapterId): string {
+  return `${comicId.length}:${comicId}${chapterId}`
+}
+
 export enum LibraryItemKind {
   LOCAL_COMIC = 'local_comic',
 }
