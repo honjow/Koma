@@ -54,6 +54,9 @@ const MS_PER_YEAR: number = 365 * MS_PER_DAY
 const HISTORY_COVER_HEIGHT = 88
 // The scaffold's top inset and HistoryHeader each occupy one native ListItem.
 const HISTORY_FIRST_ROW = 2
+// Keep short edits local. A large sync can move the entire history, far
+// beyond the number of positional arguments a single splice can accept.
+const HISTORY_MAX_SPLICE_ITEMS = 256
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -72,13 +75,47 @@ interface HistorySectionLabel {
 }
 
 @ObservedV2
-class HistoryListRow {
-  readonly key: string
+class HistoryRowContent {
   @Trace section?: HistorySectionLabel = undefined
   @Trace item?: HistoryItem = undefined
+}
+
+// Repeat needs a stable key for every slot, but it only reads the contents
+// of mounted rows. Defer reactive state until that first read, then keep the
+// same observation target through edits, date changes and reordering.
+class HistoryListRow {
+  readonly key: string
+  private pending?: HistoryItem = undefined
+  private observed?: HistoryRowContent = undefined
 
   constructor(key: string) {
     this.key = key
+  }
+
+  private content(): HistoryRowContent {
+    if (this.observed === undefined) {
+      this.observed = new HistoryRowContent()
+      this.observed.item = this.pending
+      this.pending = undefined
+    }
+    return this.observed
+  }
+
+  get section(): HistorySectionLabel | undefined {
+    return this.content().section
+  }
+
+  set section(label: HistorySectionLabel | undefined) {
+    this.content().section = label
+  }
+
+  get item(): HistoryItem | undefined {
+    return this.content().item
+  }
+
+  update(item: HistoryItem): void {
+    if (this.observed === undefined) this.pending = item
+    else if (this.observed.item !== item) this.observed.item = item
   }
 }
 
@@ -769,7 +806,7 @@ export struct HistoryPage {
       section.items.forEach((item: HistoryItem): void => {
         const key = `item:${item.id}`
         const row = existing.get(key) ?? new HistoryListRow(key)
-        if (row.item !== item) row.item = item
+        row.update(item)
         rows.push(row)
       })
     })
@@ -789,7 +826,8 @@ export struct HistoryPage {
       return
     }
     const publish = (): number => {
-      if (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length) {
+      if (newEnd - start > HISTORY_MAX_SPLICE_ITEMS ||
+        (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length)) {
         this.historyRows = rows
       } else {
         this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
