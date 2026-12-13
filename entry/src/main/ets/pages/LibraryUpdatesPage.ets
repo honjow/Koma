@@ -50,21 +50,30 @@ class ChapterUpdateGroups {
   private list?: LibraryChapterUpdateList
   private locale: string = ''
   private zone: string = ''
+  private format?: Intl.DateTimeFormat
   private size: number = 0
   private readonly days = new Map<string, ChapterDisplayRow[]>()
   private readonly occurrences = new Map<string, number>()
+  private readonly ordered: ChapterDisplayRow[] = []
+  private tail?: ChapterDisplayRow[]
 
   // Rebuilding a deep page after a reading change must also yield. A bulk
   // selection may already have resolved every row before the next scroll.
   /** @throws 本批读取失败时由页面保留原列表及重试位置。 */
   prepare(list: LibraryChapterUpdateList, limit: number, reader: ReaderSessionStore | undefined,
-    locale: string): boolean {
+    locale: string, continuing: boolean = false): boolean {
     const ready = list.preparePage(limit)
-    const format = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
-    const zone = format.resolvedOptions().timeZone
+    // Keep one native formatter for the slices of a page. visiblePage always
+    // checks the current time zone again before publishing the new snapshot.
+    const retained = continuing && this.list === list && this.locale === locale ? this.format : undefined
+    const format = retained ?? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+    const zone = retained ? this.zone : format.resolvedOptions().timeZone
+    this.format = format
     if (this.list !== list || limit < this.size || this.locale !== locale || this.zone !== zone) {
       this.days.clear()
       this.occurrences.clear()
+      this.ordered.length = 0
+      this.tail = undefined
       this.size = 0
       this.list = list
       this.locale = locale
@@ -87,20 +96,33 @@ class ChapterUpdateGroups {
       if (group === undefined) {
         group = []
         this.days.set(day, group)
+        this.tail = group
       } else {
         // Repeat may still display the previous snapshot. Replace only
         // the old tail instead of mutating its rounded edge in place.
         const last = group[group.length - 1]
-        group[group.length - 1] = { row: last.row, key: last.key, heading: last.heading, last: false }
+        const closed: ChapterDisplayRow = { row: last.row, key: last.key, heading: last.heading, last: false }
+        group[group.length - 1] = closed
+        if (group === this.tail && this.ordered.length === this.size) this.ordered[this.size - 1] = closed
       }
-      group.push({ row, key: base + ':' + occurrence, heading: group.length === 0 ? day : undefined, last: true })
+      const item: ChapterDisplayRow = { row, key: base + ':' + occurrence, heading: group.length === 0 ? day : undefined, last: true }
+      group.push(item)
+      if (group === this.tail && this.ordered.length === this.size) this.ordered.push(item)
       this.size++
     }
     return ready && this.size === end
   }
 
   rows(): ChapterDisplayRow[] {
-    return Array.from(this.days.values()).flat()
+    // Only a return to an earlier day invalidates the append order. Repeat
+    // must keep its own array until the next page is ready, including on error.
+    if (this.ordered.length !== this.size) {
+      this.ordered.length = 0
+      for (const group of this.days.values()) {
+        for (const item of group) this.ordered.push(item)
+      }
+    }
+    return this.ordered.slice()
   }
 }
 
@@ -272,7 +294,7 @@ export struct LibraryUpdatesPage {
     const deadline = Date.now() + UPDATE_SLICE_MS
     try {
       do {
-        if (this.groups.prepare(list, limit, this.readerSessionStore, this.language.effectiveLocale)) {
+        if (this.groups.prepare(list, limit, this.readerSessionStore, this.language.effectiveLocale, true)) {
           if (limit === this.visibleLimit) this.pageRevision++
           else {
             const count = list.preparedSize(limit)
