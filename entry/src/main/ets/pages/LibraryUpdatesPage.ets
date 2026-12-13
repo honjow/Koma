@@ -10,7 +10,7 @@ import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
-import { LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
+import { LibraryChapterSelectionCheck, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
   cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
@@ -156,6 +156,9 @@ export struct LibraryUpdatesPage {
   private loadRevision: number = 0
   private pendingAction: number = -1
   private selectionTimer: number = -1
+  private checkTimer: number = -1
+  private checkedList?: LibraryChapterUpdateList
+  private checkedKeys?: Set<string>
 
   aboutToAppear(): void {
     this.reload()
@@ -164,6 +167,7 @@ export struct LibraryUpdatesPage {
   aboutToDisappear(): void {
     this.loadRevision += 1
     this.cancelPage()
+    this.cancelSelectionCheck()
     this.cancelPendingSelection()
   }
 
@@ -297,28 +301,74 @@ export struct LibraryUpdatesPage {
   @Monitor('displayRows', 'chrome.selectedKeys', 'loading')
   private reconcileSelection(): void {
     const keys = UIUtils.getTarget(this.chrome.selectedKeys)
+    // Scrolling extends the same cursor. A completed check has already
+    // accounted for every selected key, including those outside the viewport.
+    if (this.checkedKeys === keys && this.checkedList === this.updateList && !this.loading) return
+    this.cancelSelectionCheck()
     if (keys.size === 0) {
       this.chrome.allSelected = false
       return
     }
     if (this.loading || this.visiblePage?.pending !== false) return
+    this.checkedList = this.updateList
+    this.checkedKeys = keys
+    this.checkSelection(this.updateList, keys, new LibraryChapterSelectionCheck())
+  }
+
+  private cancelSelectionCheck(): void {
+    if (this.checkTimer !== -1) clearTimeout(this.checkTimer)
+    this.checkTimer = -1
+    this.checkedList = undefined
+    this.checkedKeys = undefined
+  }
+
+  private checkSelection(list: LibraryChapterUpdateList, keys: Set<string>, check: LibraryChapterSelectionCheck): void {
+    const deadline = Date.now() + UPDATE_SLICE_MS
     try {
-      const selection = this.updateList.selection(keys, updateRowKey)
-      if (selection.retained.size !== keys.size) this.chrome.selectedKeys = selection.retained
-      this.chrome.allSelected = selection.all
+      do {
+        const selection = list.nextSelection(keys, updateRowKey, check)
+        if (selection !== undefined) {
+          if (selection.retained.size !== keys.size) {
+            this.checkedKeys = selection.retained
+            this.chrome.selectedKeys = selection.retained
+          }
+          this.chrome.allSelected = selection.all
+          if (this.pendingAction !== -1) this.finishPendingAction()
+          return
+        }
+      } while (Date.now() < deadline)
     } catch (error) {
+      this.cancelSelectionCheck()
+      this.pendingAction = -1
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return
     }
+    this.checkTimer = setTimeout((): void => {
+      this.checkTimer = -1
+      if (this.chrome.selecting && this.updateList === list && UIUtils.getTarget(this.chrome.selectedKeys) === keys) {
+        this.checkSelection(list, keys, check)
+      }
+    }, UPDATE_YIELD_MS)
   }
 
   private toggleSelection(row: ChapterUpdateRow): void {
     if (this.chrome.busy) return
     if (this.chrome.action !== 'download') this.cancelPendingSelection()
     this.chrome.selecting = true
-    const keys = new Set(this.chrome.selectedKeys)
+    const current = UIUtils.getTarget(this.chrome.selectedKeys)
+    const keys = new Set(current)
     const key = updateRowKey(row)
     if (keys.has(key)) keys.delete(key)
     else keys.add(key)
+    // With a complete index, changing a single visible row of an already
+    // verified set needs no second scan. Duplicate rows share the same key.
+    if (this.checkTimer === -1 && this.checkedKeys === current && this.checkedList === this.updateList) {
+      const count = this.updateList.indexedSelectionCount(updateRowKey, key)
+      if (count !== undefined) {
+        this.checkedKeys = keys
+        this.chrome.allSelected = keys.size > 0 && keys.size === count
+      }
+    }
     this.chrome.selectedKeys = keys
   }
 
@@ -328,7 +378,7 @@ export struct LibraryUpdatesPage {
       this.cancelPendingSelection()
       return
     }
-    if (this.loading) return
+    if (this.loading || this.checkTimer !== -1) return
     const revision = this.pendingAction
     this.pendingAction = -1
     if (revision === this.chrome.requestRevision && !this.error) this.handleAction()
@@ -376,7 +426,7 @@ export struct LibraryUpdatesPage {
     if (!this.chrome.selecting || this.chrome.busy) return
     // The first page can be visible before the history arrives. A batch
     // command must still operate on the complete, currently eligible set.
-    if (this.loading) {
+    if (this.loading || this.checkTimer !== -1) {
       this.pendingAction = this.chrome.requestRevision
       return
     }

@@ -23,6 +23,12 @@ export interface LibraryChapterUpdateSelection {
   all: boolean
 }
 
+export class LibraryChapterSelectionCheck {
+  index: number = 0
+  readonly retained = new Set<string>()
+  all: boolean = true
+}
+
 /** A page owns this cursor for one combination of shelf, privacy, records
  * and read state. Browse only as far as needed, without limiting Select All. */
 export class LibraryChapterUpdateList {
@@ -30,7 +36,9 @@ export class LibraryChapterUpdateList {
   private preparedCount: number = 0
   private readonly matches: LibraryChapterUpdateRow[] = []
   private keyOf?: (row: LibraryChapterUpdateRow) => string
-  private indexedRows: number = 0
+  // Keep the exact keys already made for Select All, in occurrence order.
+  // The set alone can't map a partial edit back to duplicate discoveries.
+  private readonly indexedKeys: string[] = []
   private eligibleKeys = new Set<string>()
   private readonly liveTitles = new Map<Comic, Map<string, string>>()
   // An old discovery can outlive its book by thousands of entries. Only
@@ -109,11 +117,13 @@ export class LibraryChapterUpdateList {
   selectedRows(keys: Set<string>, keyOf: (record: LibraryChapterUpdate) => string): LibraryChapterUpdateRow[] {
     if (keys.size === 0) return []
     if (this.eligibleKeys === keys && this.keyOf === keyOf &&
-      this.indexedRows === this.matches.length && this.offset === this.records.length) return this.matches.slice()
+      this.indexedKeys.length === this.matches.length && this.offset === this.records.length) return this.matches.slice()
     const selected: LibraryChapterUpdateRow[] = []
     const unique = orderedUnique && this.records === cachedUpdates
-    for (const row of this.matches) {
-      if (keys.has(keyOf(row))) selected.push(row)
+    const indexed = this.keyOf === keyOf ? this.indexedKeys.length : 0
+    for (let i = 0; i < this.matches.length; i++) {
+      const row = this.matches[i]
+      if (keys.has(i < indexed ? this.indexedKeys[i] : keyOf(row))) selected.push(row)
       if (unique && selected.length === keys.size) return selected
     }
     if (this.offset === this.records.length) return selected
@@ -134,45 +144,54 @@ export class LibraryChapterUpdateList {
   nextSelectionKeys(keyOf: (row: LibraryChapterUpdateRow) => string): Set<string> | undefined {
     if (this.keyOf !== keyOf) {
       this.keyOf = keyOf
-      this.indexedRows = 0
+      this.indexedKeys.length = 0
       this.eligibleKeys = new Set<string>()
     }
-    if (this.indexedRows === this.matches.length && this.offset < this.records.length) this.readNext()
-    const end = Math.min(this.indexedRows + 100, this.matches.length)
-    while (this.indexedRows < end) {
-      this.eligibleKeys.add(keyOf(this.matches[this.indexedRows]))
-      this.indexedRows++
+    if (this.indexedKeys.length === this.matches.length && this.offset < this.records.length) this.readNext()
+    const end = Math.min(this.indexedKeys.length + 100, this.matches.length)
+    while (this.indexedKeys.length < end) {
+      const key = keyOf(this.matches[this.indexedKeys.length])
+      this.eligibleKeys.add(key)
+      this.indexedKeys.push(key)
     }
-    if (this.offset < this.records.length || this.indexedRows < this.matches.length) return undefined
+    if (this.offset < this.records.length || this.indexedKeys.length < this.matches.length) return undefined
     return this.eligibleKeys
+  }
+
+  indexedSelectionCount(keyOf: (row: LibraryChapterUpdateRow) => string, changedKey?: string): number | undefined {
+    if (changedKey !== undefined && !this.eligibleKeys.has(changedKey)) return undefined
+    return this.keyOf === keyOf && this.offset === this.records.length &&
+      this.indexedKeys.length === this.matches.length ? this.eligibleKeys.size : undefined
   }
 
   // Legacy imports can contain multiple discoveries of the same chapter.
   // Test membership, not row counts. Stop as soon as all selected keys and
   // one unselected chapter are accounted for, without reading further pages.
   /** @throws 下一批读取失败时由页面保留原选择。 */
-  selection(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string): LibraryChapterUpdateSelection {
-    const retained = new Set<string>()
-    if (this.keyOf === keyOf && this.offset === this.records.length && this.indexedRows === this.matches.length) {
-      if (keys === this.eligibleKeys) return { retained: keys, all: keys.size > 0 }
+  nextSelection(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string,
+    check: LibraryChapterSelectionCheck): LibraryChapterUpdateSelection | undefined {
+    const indexed = this.indexedSelectionCount(keyOf)
+    if (indexed !== undefined && keys === this.eligibleKeys) return { retained: keys, all: keys.size > 0 }
+    if (indexed !== undefined && keys.size <= 100) {
       for (const key of keys) {
-        if (this.eligibleKeys.has(key)) retained.add(key)
+        if (this.eligibleKeys.has(key)) check.retained.add(key)
       }
-      return { retained, all: retained.size > 0 && retained.size === this.eligibleKeys.size }
+      return { retained: check.retained, all: check.retained.size > 0 && check.retained.size === indexed }
     }
-    let all = true
-    let index = 0
-    while (index < this.matches.length || this.offset < this.records.length) {
-      if (index === this.matches.length) {
-        this.readNext()
-        continue
-      }
-      const key = keyOf(this.matches[index++])
-      if (keys.has(key)) retained.add(key)
-      else all = false
-      if (!all && retained.size === keys.size) break
+    // A refresh may remove the last selected chapter. Finding that out
+    // must not load every remaining batch in a single monitor callback.
+    if (check.index === this.matches.length && this.offset < this.records.length) this.readNext()
+    const end = Math.min(check.index + 100, this.matches.length)
+    while (check.index < end) {
+      const i = check.index
+      const key = this.keyOf === keyOf && i < this.indexedKeys.length ? this.indexedKeys[i] : keyOf(this.matches[i])
+      check.index++
+      if (keys.has(key)) check.retained.add(key)
+      else check.all = false
+      if (!check.all && check.retained.size === keys.size) return { retained: keys, all: false }
     }
-    return { retained, all: all && retained.size > 0 }
+    if (check.index < this.matches.length || this.offset < this.records.length) return undefined
+    return { retained: check.retained, all: check.all && check.retained.size > 0 }
   }
 }
 

@@ -301,7 +301,7 @@ async function main() {
   const Updates = compile(`export class Updates {
     records = []; loading = true; error = false; failures = { results: [] }; loadRevision = 0;
     getUIContext() { return { getHostContext: () => ({}) } }
-    ${['pageTimer', 'selectionTimer', 'pendingAction', 'resumePage', 'cancelPage', 'cancelPendingSelection',
+    ${['pageTimer', 'selectionTimer', 'checkTimer', 'pendingAction', 'resumePage', 'cancelPage', 'cancelSelectionCheck', 'cancelPendingSelection',
       'aboutToAppear', 'aboutToDisappear', 'reload']
       .map((name) => method('pages/LibraryUpdatesPage', name)).join('\n')}
   }`, {

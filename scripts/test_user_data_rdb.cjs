@@ -1626,7 +1626,10 @@ test('unread updates resume after a failed next page and select all eligible dis
     const first = list.take(80)
     assert.equal(first[0].chapterTitle, 'Updated')
     unavailable = true
-    assert.deepEqual(list.selection(new Set(['c1']), row => row.chapterId), { retained: new Set(['c1']), all: false })
+    const { LibraryChapterSelectionCheck } = env.load('LibraryChapterUpdates')
+    const keyOf = row => row.chapterId
+    assert.deepEqual(list.nextSelection(new Set(['c1']), keyOf, new LibraryChapterSelectionCheck()),
+      { retained: new Set(['c1']), all: false })
     assert.throws(() => list.take(160), /temporarily unavailable/)
     assert.deepEqual(list.take(80), first)
     unavailable = false
@@ -1652,17 +1655,21 @@ test('unread updates resume after a failed next page and select all eligible dis
     const selected = repeated.selectedRows(new Set(['c1']), row => row.chapterId)
     assert.deepEqual(selected.map(row => row.chapterId), ['c1', 'c1'])
     const keys = new Set(chapters.slice(1).map(chapter => chapter.id))
-    assert.deepEqual(repeated.selection(keys, row => row.chapterId), { retained: keys, all: true })
+    const check = new LibraryChapterSelectionCheck()
+    assert.equal(repeated.nextSelection(keys, keyOf, check), undefined)
+    assert.deepEqual(repeated.nextSelection(keys, keyOf, check), { retained: keys, all: true })
     // Even when paging has already loaded the rows, never publish a partial
     // set. A manual edit may supersede the request between any two batches.
-    const keyOf = row => row.chapterId
     assert.equal(repeated.nextSelectionKeys(keyOf), undefined)
     const manual = new Set(['c1', 'c2'])
-    assert.deepEqual(repeated.selection(manual, keyOf), { retained: manual, all: false })
+    assert.deepEqual(repeated.nextSelection(manual, keyOf, new LibraryChapterSelectionCheck()),
+      { retained: manual, all: false })
     let complete
     for (let i = 0; i < records.length && !complete; i++) complete = repeated.nextSelectionKeys(keyOf)
     assert.deepEqual(complete, keys)
-    assert.deepEqual(repeated.selection(manual, keyOf), { retained: manual, all: false })
+    assert.deepEqual(repeated.nextSelection(manual, keyOf, new LibraryChapterSelectionCheck()),
+      { retained: manual, all: false })
+    assert.deepEqual(repeated.selectedRows(manual, keyOf).map(row => row.chapterId), ['c1', 'c2', 'c1'])
   } finally {
     env.close()
   }
