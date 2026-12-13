@@ -865,7 +865,11 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     '../model/AppFileTextPersistence': { writeAppTextFile },
     './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
   })
+  const projection = compile('DeviceSyncProjection', {
+    '@kit.ArkTS': { collections: { Set } }, './DeviceSyncData': data,
+  })
   const { KomaDeviceSyncOwners } = compile('DeviceSyncOwners', {
+    './DeviceSyncProjection': projection,
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '@kit.CoreFileKit': nativeFs, '@kit.ArkTS': {
       collections: { Set },

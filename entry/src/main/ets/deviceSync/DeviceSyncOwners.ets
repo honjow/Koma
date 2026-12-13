@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { collections, taskpool, util } from '@kit.ArkTS'
+import { taskpool, util } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
@@ -32,7 +32,7 @@ import { isValidHttpUrl, normalizeIndexUrl, SourceIndexRepository, subscriptionI
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { isSyncReplica, SyncEdit, SyncFact, SyncGroup } from './DeviceSyncFacts'
 import {
-  CATEGORY_SYNC_PREFIX, smartCategoryStorageId, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
+  CATEGORY_SYNC_PREFIX, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
   SyncWorkLabel, syncKey, syncKeyParts, syncPublicLabel, syncReadingIdentity, syncReadingPosition,
   syncSearchIdentity, syncShelfLabel, syncShelfMove, syncShelfMoveDestination,
   syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory,
@@ -53,6 +53,10 @@ import {
   rememberLibraryIdentity, rememberChapterIdentity, rememberHistoryIdentity, rememberFactIdentity,
   SyncLocalReadingWork, SyncProjectedReadingSnapshot, validDate,
 } from './DeviceSyncReadingSnapshot'
+import {
+  applyProjectionAliases, CommitProjection, prepareProjection, projectionLookup, ProjectionRequest,
+  readSyncProjection, ReceivedReadingEdit, SyncProjectionLookup,
+} from './DeviceSyncProjection'
 import { FAVORITE, READ_LATER, categoryAliases, categoryMembershipAliases,
   emptySyncLibrary, matchesShelfWork, originalCategoryName, PreparedSyncShelf,
   prepareSyncShelfDocument, prepareSyncShelfRows, sharedCategoryRecord, shelfSourceCover, shelfWork, smartCategoryKey,
@@ -266,32 +270,28 @@ interface ReadingReceiptIndex {
   byKey?: Map<string, number>
 }
 
-interface SyncProjectionLookup {
-  categories: SyncLocalCategory[]
-  blocked: collections.Set<string>
-  kept: collections.Set<string>
-  received: collections.Set<string>
+const BACKGROUND_PROJECTION_CHARS = 65536
+
+// A shelf snapshot needs category membership and ordering, never an entire
+// history of received page positions. The revision still covers the raw file.
+@Concurrent
+function snapshotShelfProjection(raw: string, aliases?: Map<string, string>): SyncProjection {
+  const full = readSyncProjection(raw, aliases)
+  return { categories: full.categories, projectedOrder: full.projectedOrder, categoryOrder: full.categoryOrder,
+    blockedShelf: full.blockedShelf, readingProofs: [], acceptedQueries: [], receivedQueries: [], subscriptions: [] }
 }
 
-/** Build only the immutable lookup used by ordinary opens and shelf actions.
- * Single-part keys mean recent work, pairs mean an exact received position.
- * @throws 投影损坏或读取失败时不发布局部结果。 */
+/** @throws 透传准备投影的错误，禁止发布不完整的回执。 */
+@Concurrent
+function prepareCommitProjection(request: ProjectionRequest): CommitProjection {
+  return prepareProjection(request)
+}
+
+/** @throws 投影损坏或读取失败时不发布局部结果。 */
 @Concurrent
 function indexSyncProjection(path: string, body?: string): SyncProjectionLookup {
   const raw = body ?? fs.readTextSync(path, { encoding: 'utf-8' })
-  const projection = JSON.parse(raw) as SyncProjection
-  if (!Array.isArray(projection.categories) || !Array.isArray(projection.readingProofs) ||
-    !Array.isArray(projection.blockedShelf)) throw new Error('sync_local_state_invalid')
-  const received = new collections.Set<string>()
-  for (const row of projection.readingProofs) {
-    if (row.received === true) received.add(syncKey([row.comicId, row.chapterId]))
-  }
-  for (const id of projection.receivedRecent ?? []) received.add(syncKey([id]))
-  const kept = new collections.Set<string>()
-  for (const entry of projection.keptShelfDetails ?? []) kept.add(entry.id)
-  const blocked = new collections.Set<string>()
-  for (const id of projection.blockedShelf) blocked.add(id)
-  return { categories: projection.categories, blocked, kept, received }
+  return projectionLookup(JSON.parse(raw) as SyncProjection)
 }
 
 export class KomaDeviceSyncOwners implements DeviceSyncOwner {
@@ -437,51 +437,22 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   // Category aliases can change independently of WebDAV. Apply them to a
   // fresh mapping each time and keep the exact on-disk IDs in the index.
   private categoryProjection(): SyncProjection {
-    const projection = this.projection(null)
+    const projection = readSyncProjection(null)
     const index = this.currentProjection()
     if (index === undefined) return projection
     projection.categories = index.categories.map((row: SyncLocalCategory): SyncLocalCategory => ({
       local: row.local, shared: row.shared, localOnly: row.localOnly, originalName: row.originalName,
       displayedName: row.displayedName, mergedInto: row.mergedInto, members: row.members,
     }))
-    return this.applyLiveAliases(projection)
+    return applyProjectionAliases(projection, liveShelfCategoryAliases(this.context.filesDir))
   }
 
-  private projection(json: string | null): SyncProjection {
-    if (json === undefined || json === null) {
-      return { categories: [], blockedShelf: [], readingProofs: [], acceptedQueries: [],
-        receivedQueries: [], subscriptions: [] }
+  /** @throws 解析、合并或提交前复核失败时不发布新投影。 */
+  private async commitProjection(request: ProjectionRequest): Promise<CommitProjection> {
+    if ((request.raw?.length ?? 0) <= BACKGROUND_PROJECTION_CHARS && request.receipts.length <= 1) {
+      return prepareProjection(request)
     }
-    let projection: SyncProjection
-    try {
-      projection = JSON.parse(json) as SyncProjection
-      if (!Array.isArray(projection.categories)) throw new Error('sync_local_state_invalid')
-    } catch (_error) {
-      console.error('[Sync] step=projection_parse_failed')
-      throw new Error('sync_local_state_invalid')
-    }
-    return this.applyLiveAliases(projection)
-  }
-
-  private applyLiveAliases(projection: SyncProjection): SyncProjection {
-    const aliases = liveShelfCategoryAliases(this.context.filesDir)
-    if (aliases === undefined) return projection
-    for (const row of projection.categories) {
-      if (row.local.startsWith('smart:')) {
-        row.local = smartCategoryStorageId(row.local)
-        continue
-      }
-      if (row.mergedInto !== undefined) row.mergedInto = aliases.get(row.mergedInto) ?? row.mergedInto
-      const id = aliases.get(row.local)
-      if (id === undefined) continue
-      if (row.shared === id || row.localOnly) {
-        row.local = id
-        row.mergedInto = undefined
-      } else {
-        row.mergedInto = id
-      }
-    }
-    return projection
+    return await taskpool.execute(prepareCommitProjection, request) as CommitProjection
   }
 
   private library(shelfRows: boolean = false): PersistedLibraryStoreDocument {
@@ -620,7 +591,9 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const shelfInput = usesLibraryDatabase(this.context.filesDir)
       ? await taskpool.execute(readShelfSyncDatabaseInput, this.context) as ShelfSyncDatabaseInput : undefined
     const rawLibrary = shelfInput === undefined ? await this.readOwnerSnapshot(LIBRARY_STORE_PERSISTENCE_FILE_NAME) : undefined
-    const projection = this.projection(side ?? null)
+    const aliases = side === undefined ? undefined : liveShelfCategoryAliases(this.context.filesDir)
+    const projection = side !== undefined && side.length > BACKGROUND_PROJECTION_CHARS ?
+      await taskpool.execute(snapshotShelfProjection, side, aliases) as SyncProjection : readSyncProjection(side ?? null, aliases)
     const parsed = await this.libraryForSnapshot(rawLibrary, group === 'shelf', shelfInput)
     const library = parsed.library
     guard?.()
@@ -1017,7 +990,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   private async applyReading(changes: ParsedReadingChange[], snapshot: ReaderSessionDocumentSnapshot,
-    projection: SyncProjection, work: DeviceSyncSliceBudget): Promise<void> {
+    receipts: ReceivedReadingEdit[], work: DeviceSyncSliceBudget): Promise<void> {
     // Preserve the first matching row in old snapshots. Incoming positions
     // replace every proof for that chapter and move it to the end in wire order.
     const chapters = new Map<string, ChapterReadingState>()
@@ -1030,7 +1003,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const identity = syncKey([row.comicId, row.chapterId])
       if (!progressIndex.has(identity)) progressIndex.set(identity, index)
     })
-    const proofs = new Map<string, SyncResumeProof | undefined>()
+    const proofs = new Map<string, ReceivedReadingEdit>()
     const recents: ParsedReadingChange[] = []
     const covers: ParsedReadingChange[] = []
     await scanSyncSnapshotRows(changes, work, (change: ParsedReadingChange): void => {
@@ -1056,7 +1029,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         proofs.delete(identity)
         if (change.value === '') {
           chapter.position = undefined
-          proofs.set(identity, undefined)
+          proofs.set(identity, { comicId: id, chapterId: key[3], received: false })
         } else {
           const position = JSON.parse(change.value) as SyncPositionValue
           chapter.position = makeProgress(id, key[3], position, chapter.isRead,
@@ -1084,18 +1057,9 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         }
       }
     })
-    if (proofs.size > 0) {
-      const retained: SyncResumeProof[] = []
-      await scanSyncSnapshotRows(projection.readingProofs, work, (proof: SyncResumeProof): void => {
-        if (!proofs.has(syncKey([proof.comicId, proof.chapterId]))) retained.push(proof)
-      })
-      proofs.forEach((proof: SyncResumeProof | undefined): void => {
-        if (proof !== undefined) retained.push(proof)
-      })
-      projection.readingProofs = retained
-    }
+    proofs.forEach((proof: ReceivedReadingEdit): void => { receipts.push(proof) })
     if (recents.length > 0) {
-      await this.applyRecent(recents, chapters, snapshot, projection, work)
+      await this.applyRecent(recents, chapters, snapshot, receipts, work)
     }
     if (covers.length > 0) {
       const history = new Map<string, SourceReadHistoryEntry>()
@@ -1112,7 +1076,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   private async applyRecent(changes: ParsedReadingChange[], chapters: Map<string, ChapterReadingState>,
-    snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection, work: DeviceSyncSliceBudget): Promise<void> {
+    snapshot: ReaderSessionDocumentSnapshot, receipts: ReceivedReadingEdit[], work: DeviceSyncSliceBudget): Promise<void> {
     const byWork = new Map<string, ReadingProgress>()
     const history = new Map<string, SourceReadHistoryEntry>()
     await scanSyncSnapshotRows(snapshot.progress, work, (row: ReadingProgress): void => {
@@ -1149,20 +1113,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     })
     snapshot.progress = snapshot.progress.filter((item: ReadingProgress): boolean => !touched.has(item.comicId))
     snapshot.sourceHistory = snapshot.sourceHistory.filter((item: SourceReadHistoryEntry): boolean => !touched.has(item.comicId))
-    const received = (projection.receivedRecent ?? []).filter((id: string): boolean => !touched.has(id))
     touched.forEach((id: string): void => {
       const progress = byWork.get(id)
       const source = history.get(id)
+      receipts.push({ comicId: id, received: progress !== undefined && source !== undefined })
       if (progress === undefined || source === undefined) return
       snapshot.progress.push(progress)
       snapshot.sourceHistory.push(source)
-      received.push(id)
     })
-    projection.receivedRecent = received
   }
 
   /** @throws 阅读记录读取或变更解析失败时向同步事务传播。 */
-  private async prepareReadingEdits(changes: SyncLocalValue[], projection: SyncProjection,
+  private async prepareReadingEdits(changes: SyncLocalValue[], receipts: ReceivedReadingEdit[],
     guard: () => void): Promise<SyncReadingEdits> {
     const works = new Map<string, Set<string>>()
     const parsed: ParsedReadingChange[] = []
@@ -1202,7 +1164,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         position: row.position === undefined ? undefined : datedProgress(row.position, row.position.updatedAt),
       })
     })
-    await this.applyReading(parsed, after, projection, work)
+    await this.applyReading(parsed, after, receipts, work)
     guard()
     this.pruneReadingOutbox(after)
     return { scope, before, after }
@@ -1365,8 +1327,22 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         }
         if (current !== target.revision) throw new Error('sync_local_changed')
       }
-      let projection = this.projection(admittedFiles[2] ?? null)
-      const originalProjection = JSON.stringify(projection)
+      // Delay the projection until reading edits have been decoded whenever
+      // no intermediate group can consume or modify its text.
+      const hasShelf = groups.some((group: SyncApplyGroup): boolean => group.group === 'shelf')
+      const ordered = hasShelf || groups.filter((group: SyncApplyGroup): boolean => group.group === 'reading').length > 1
+      const rawProjection = admittedFiles[2] ?? null
+      const request: ProjectionRequest = {
+        raw: rawProjection,
+        aliases: rawProjection === null ? undefined : liveShelfCategoryAliases(this.context.filesDir),
+        checkCategories: hasShelf && (shelfInput?.library !== undefined || admittedFiles[0] !== undefined),
+        keepText: ordered && groups.some((group: SyncApplyGroup): boolean =>
+          (group.group === 'shelf' || group.group === 'reading') && group.changes.length > 0),
+        receipts: [],
+        buildLookup: !ordered && this.projectionName === SYNC_PROJECTION,
+      }
+      let projection = ordered ? await this.commitProjection(request) : undefined
+      const originalProjection = projection?.text
       const files: SyncFileImage[] = []
       let readingEdits: SyncReadingEdits | undefined
       let shelfEdits: LibraryShelfSyncEdits | undefined
@@ -1377,19 +1353,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       let previousSubscriptions: SourceIndexDeviceSyncSnapshot | undefined
       let nextSubscriptions: SourceIndexDeviceSyncSnapshot | undefined
       for (const group of groups) {
-        // An older client may already have applied both category IDs. Its
-        // first complete shelf sync can repair them even with no incoming diff.
-        const repairCategories = group.group === 'shelf' && (shelfInput?.library !== undefined || admittedFiles[0] !== undefined) &&
-          projection.categories.some((row: SyncLocalCategory): boolean => !row.local.startsWith('smart:') &&
-            row.mergedInto === undefined && row.originalName !== undefined && row.originalName !== row.displayedName)
+        const repairCategories = group.group === 'shelf' && projection?.repairCategories === true
         if (group.changes.length === 0 && !repairCategories) continue
         if (group.group === 'shelf') {
+          if (projection === undefined) throw new Error('sync_local_state_invalid')
           const raw = admittedFiles[0]
           const prepared = shelfInput !== undefined ? await taskpool.execute(prepareDatabaseSyncShelf,
-            shelfInput.library, group.changes, JSON.stringify(projection), acceptedRemoval, this.storage.load().replica) as PreparedSyncShelf :
-            await taskpool.execute(prepareSyncShelf, raw ?? null, group.changes, JSON.stringify(projection),
+            shelfInput.library, group.changes, projection.text, acceptedRemoval, this.storage.load().replica) as PreparedSyncShelf :
+            await taskpool.execute(prepareSyncShelf, raw ?? null, group.changes, projection.text,
               acceptedRemoval, this.storage.load().replica, false) as PreparedSyncShelf
-          projection = this.projection(prepared.projectionText)
+          projection = await this.commitProjection({ raw: prepared.projectionText,
+            aliases: liveShelfCategoryAliases(this.context.filesDir), checkCategories: request.checkCategories,
+            keepText: true, receipts: [], buildLookup: false })
           shelfEdits = prepared.shelfEdits
           if (shelfRows && shelfEdits !== undefined) {
             const remaining = new Set(shelfEdits.after.works.map((comic: PersistedComic): string => comic.id))
@@ -1404,7 +1379,17 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           if (prepared.libraryText !== undefined) this.addImage(files, LIBRARY_STORE_PERSISTENCE_FILE_NAME, raw, prepared.libraryText)
         } else if (group.group === 'reading') {
           if (useReadingRows) {
-            readingEdits = await this.prepareReadingEdits(group.changes, projection, checkReading)
+            const receipts: ReceivedReadingEdit[] = []
+            readingEdits = await this.prepareReadingEdits(group.changes, receipts, checkReading)
+            if (receipts.length > 0) {
+              const budget = new DeviceSyncSliceBudget(checkReading)
+              const chunks = await packInputRows(receipts, (): Promise<void> | undefined => budget.yieldIfNeeded())
+              if (projection === undefined) request.receipts = chunks
+              else {
+                projection = await this.commitProjection({ raw: projection.text, checkCategories: request.checkCategories,
+                  keepText: true, receipts: chunks, buildLookup: false })
+              }
+            }
           } else {
             throw new Error('reader_database_unavailable')
           }
@@ -1420,12 +1405,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           nextSubscriptions = this.applySubscriptions(group.changes, previousSubscriptions)
         }
       }
-      const nextProjection = JSON.stringify(projection)
-      let nextIndex: SyncProjectionLookup | undefined
-      if (originalProjection !== nextProjection) {
+      const resolved = projection ?? await this.commitProjection(request)
+      const nextProjection = resolved.text
+      let nextIndex = resolved.lookup
+      if (originalProjection === undefined ? resolved.changed : originalProjection !== nextProjection) {
         this.addImage(files, this.projectionName, admittedFiles[2], nextProjection)
-        if (this.projectionName === SYNC_PROJECTION) {
-          nextIndex = nextProjection.length > 65536 ?
+        if (nextIndex === undefined && this.projectionName === SYNC_PROJECTION) {
+          nextIndex = nextProjection.length > BACKGROUND_PROJECTION_CHARS ?
             await taskpool.execute(indexSyncProjection, this.path(this.projectionName), nextProjection) as SyncProjectionLookup :
             indexSyncProjection(this.path(this.projectionName), nextProjection)
         }
@@ -1596,7 +1582,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       // Never let a failed shared-set query bypass the received-page check.
       this.projectionIndex = undefined
       console.warn('[Sync] step=projection_lookup_retry')
-      const projection = this.projection(this.readOwnerFile(this.projectionName) ?? null)
+      const raw = this.readOwnerFile(this.projectionName)
+      const projection = readSyncProjection(raw ?? null, raw === undefined ? undefined : liveShelfCategoryAliases(this.context.filesDir))
       return (includeRecent && projection.receivedRecent?.includes(comicId) === true) ||
         projection.readingProofs.some((proof: SyncResumeProof): boolean =>
           proof.received === true && proof.comicId === comicId && proof.chapterId === chapterId)
