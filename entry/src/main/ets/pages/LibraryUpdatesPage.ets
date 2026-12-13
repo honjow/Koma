@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { UIUtils } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic, ComicSourceKind } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
@@ -46,8 +47,8 @@ interface ChapterUpdatePage {
   pending: boolean
 }
 
-function updateRowKey(row: ChapterUpdateRow): string {
-  return JSON.stringify([row.comic.id, row.chapterId])
+function updateRowKey(row: LibraryChapterUpdate): string {
+  return JSON.stringify([row.comicId, row.chapterId])
 }
 
 function canDownloadUpdate(row: ChapterUpdateRow): boolean {
@@ -151,7 +152,7 @@ export struct LibraryUpdatesPage {
     void this.readerProgressRevision
     void this.listRetry
     const privateIds = this.privateCategoryIds
-    return new LibraryChapterUpdateList(this.records, this.libraryStore, this.readerSessionStore,
+    return new LibraryChapterUpdateList(UIUtils.getTarget(this.records), this.libraryStore, this.readerSessionStore,
       (comic: Comic): boolean => showLibraryComic(comic, privateIds), this.chrome.unreadOnly)
   }
 
@@ -184,15 +185,6 @@ export struct LibraryUpdatesPage {
       })
     }
     return items
-  }
-
-  private readRows(limit?: number): ChapterUpdateRow[] | undefined {
-    try {
-      return this.updateList.take(limit)
-    } catch (error) {
-      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
-      return undefined
-    }
   }
 
   @Computed
@@ -272,7 +264,7 @@ export struct LibraryUpdatesPage {
 
   @Monitor('filteredRows', 'chrome.selectedKeys', 'loading')
   private reconcileSelection(): void {
-    const keys = this.chrome.selectedKeys
+    const keys = UIUtils.getTarget(this.chrome.selectedKeys)
     if (keys.size === 0) {
       this.chrome.allSelected = false
       return
@@ -354,19 +346,15 @@ export struct LibraryUpdatesPage {
       else this.selectAll(this.updateList)
       return
     }
-    const all = this.readRows()
-    if (all === undefined) return
-    const selected = all.filter((row: ChapterUpdateRow): boolean =>
-      this.chrome.selectedKeys.has(updateRowKey(row)))
-    if (selected.length === 0) return
+    let selected: ChapterUpdateRow[]
     const downloading = this.chrome.action === 'download'
-    if (!downloading) {
-      try {
-        this.readerSessionStore?.prepareUpdateChapterStates(selected)
-      } catch (error) {
-        DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
-        return
-      }
+    try {
+      selected = this.updateList.selectedRows(UIUtils.getTarget(this.chrome.selectedKeys), updateRowKey)
+      if (selected.length === 0) return
+      if (!downloading) this.readerSessionStore?.prepareUpdateChapterStates(selected)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return
     }
     const targets = downloading ? selected.filter(canDownloadUpdate) : selected.filter((row: ChapterUpdateRow): boolean =>
       !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId))

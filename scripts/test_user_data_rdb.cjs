@@ -1435,6 +1435,11 @@ test('unread updates resume after a failed next page and select all eligible dis
     // A legacy duplicate across the page boundary is still one selectable chapter.
     const repeated = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)(
       [...records, records[1]], shelf, sessions, () => true, true)
+    // Batch confirmation has always counted both occurrences, even though
+    // the selection itself only has one key.
+    assert.equal(repeated.preparePage(80), true)
+    const selected = repeated.selectedRows(new Set(['c1']), row => row.chapterId)
+    assert.deepEqual(selected.map(row => row.chapterId), ['c1', 'c1'])
     const keys = new Set(chapters.slice(1).map(chapter => chapter.id))
     assert.deepEqual(repeated.selection(keys, row => row.chapterId), { retained: keys, all: true })
     // Even when paging has already loaded the rows, never publish a partial

@@ -95,6 +95,32 @@ export class LibraryChapterUpdateList {
     return this.matches.slice(0, end)
   }
 
+  // A small selection is normally already in the displayed prefix. Only a
+  // verified snapshot can rule out later copies of a selected chapter. For
+  // older data check the remaining references in order, without fetching
+  // unrelated titles or treating the preview as the whole history.
+  /** @throws 目标读取失败时不以部分结果弹出确认框。 */
+  selectedRows(keys: Set<string>, keyOf: (record: LibraryChapterUpdate) => string): LibraryChapterUpdateRow[] {
+    if (keys.size === 0) return []
+    if (this.eligibleKeys === keys && this.keyOf === keyOf &&
+      this.indexedRows === this.matches.length && this.offset === this.records.length) return this.matches.slice()
+    const selected: LibraryChapterUpdateRow[] = []
+    const unique = orderedUnique && this.records === cachedUpdates
+    for (const row of this.matches) {
+      if (keys.has(keyOf(row))) selected.push(row)
+      if (unique && selected.length === keys.size) return selected
+    }
+    if (this.offset === this.records.length) return selected
+    const remaining: LibraryChapterUpdate[] = []
+    for (let i = this.offset; i < this.records.length; i++) {
+      const record = this.records[i]
+      if (keys.has(keyOf(record))) remaining.push(record)
+    }
+    if (remaining.length === 0) return selected
+    const tail = new LibraryChapterUpdateList(remaining, this.library, this.reader, this.visible, this.unreadOnly)
+    return selected.concat(tail.take())
+  }
+
   // Advance at most one batch, including when scrolling already resolved the
   // entire history. Only a complete set may be published. The page replaces
   // its selection on edits, so the finished index remains reusable.
