@@ -3,6 +3,7 @@ import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { AppStrings } from '../i18n/AppStrings'
+import { inspectFile } from '../model/CoverFileInfo'
 import { Comic } from '../model/ComicModels'
 import { discardUncommittedComicCover, prepareComicCoverEnhancementInput, stageEnhancedComicCover } from '../model/ComicPersonalization'
 import { appMembership } from '../membership/MembershipService'
@@ -25,8 +26,7 @@ interface CoverModelOption {
 
 function s(key: string): string { return AppStrings.get(key) }
 
-const MODEL_ROW_HEIGHT = 48
-const STATUS_HEIGHT = ThemeConstants.BUTTON_HEIGHT
+const MODEL_ROW_HEIGHT = COMPARE_HEIGHT
 const PREVIEW_MIN_HEIGHT: number = 112
 const PREVIEW_MAX_HEIGHT: number = 232
 const PREVIEW_VIEWPORT_RATIO: number = 0.30
@@ -39,8 +39,8 @@ export function coverEnhancementPreviewHeight(viewportHeight: number): number {
 
 export function coverEnhancementSheetHeight(viewportHeight: number, bottomInset: number, canUndo: boolean): number {
   const rows = coverEnhancementPreviewHeight(viewportHeight) + COMPARE_HEIGHT + MODEL_ROW_HEIGHT +
-    STATUS_HEIGHT + ThemeConstants.BUTTON_HEIGHT + (canUndo ? ThemeConstants.BUTTON_HEIGHT : 0)
-  const gaps = ThemeConstants.SPACE_MD * (canUndo ? 5 : 4)
+    ThemeConstants.BUTTON_HEIGHT + (canUndo ? ThemeConstants.BUTTON_HEIGHT : 0)
+  const gaps = ThemeConstants.SPACE_MD * (canUndo ? 4 : 3)
   const chrome = ThemeConstants.TITLE_BAR_HEIGHT + ThemeConstants.SPACE_LG + ThemeConstants.SPACE_MD + bottomInset
   return Math.min(rows + gaps + chrome, Math.floor(viewportHeight * SHEET_MAX_VIEWPORT_RATIO))
 }
@@ -61,6 +61,7 @@ export struct ComicCoverEnhancementSheet {
   @Local private selected: string = ''
   @Local private loadingModels: boolean = true
   @Local private busy: boolean = false
+  @Local private originalInfo: string = ''
   @Local private stage: string = ''
   @Local private runningActionLabel: string = ''
   @Local private downloadedBytes: number = 0
@@ -80,6 +81,21 @@ export struct ComicCoverEnhancementSheet {
     this.alive = true
     this.showingEnhanced = this.comic.enhancedCoverUri !== undefined
     void this.loadModels()
+    if (!this.comic.enhancedCoverUri) void this.readOriginalInfo()
+  }
+
+  private resolveOriginal(): Promise<string> {
+    return resolveComicCoverArtwork(this.context(), this.baseCover, this.comic.sourceRuntimeId ?? '',
+      this.sourceImageId, this.comic.sourceKind, this.comic.remoteServerId ?? '', this.comic.sourcePath)
+  }
+
+  private async readOriginalInfo(): Promise<void> {
+    try {
+      const file = await inspectFile(await this.resolveOriginal())
+      if (this.alive && this.active) this.originalInfo = file?.description ?? s('common_unavailable')
+    } catch {
+      if (this.alive && this.active) this.originalInfo = s('common_unavailable')
+    }
   }
 
   aboutToDisappear(): void {
@@ -192,8 +208,7 @@ export struct ComicCoverEnhancementSheet {
       }
       this.downloadedBytes = 0
       this.stage = s('cover_sr_original_loading')
-      const uri = await resolveComicCoverArtwork(context, this.baseCover, this.comic.sourceRuntimeId ?? '',
-        this.sourceImageId, this.comic.sourceKind, this.comic.remoteServerId ?? '', this.comic.sourcePath)
+      const uri = await this.resolveOriginal()
       if (!canProcess()) return
       if (!uri.startsWith('/') && !uri.startsWith('file://')) throw new Error('cover_unreadable')
       inputPath = context.cacheDir + '/cover-sr-' + util.generateRandomUUID()
@@ -275,35 +290,58 @@ export struct ComicCoverEnhancementSheet {
     }
   }
 
+  @Builder
+  private PreviewStatus() {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      if (this.busy) {
+        LoadingProgress().width(ENHANCEMENT_LOADING_SIZE).height(ENHANCEMENT_LOADING_SIZE)
+          .color(ThemeConstants.BRAND_PRIMARY)
+        Text(this.downloadedBytes > 0 ? this.stage + ' ' + (this.downloadedBytes / 1048576).toFixed(1) + ' MB' : this.stage)
+          .layoutWeight(1).fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
+        Button(s('common_cancel'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+          .height(ThemeConstants.BUTTON_HEIGHT).fontColor(ThemeConstants.BRAND_PRIMARY)
+          .onClick(() => this.cancel()).id('cover-sr-cancel')
+      } else if (this.error.length > 0) {
+        Text(this.error).layoutWeight(1).fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
+        if (this.enhancedUri()) {
+          Button(s('common_close'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+            .onClick(() => { this.error = '' })
+        }
+      } else {
+        Text(s('cover_sr_original') + ' · ' + (this.originalInfo || s('common_loading')))
+          .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+          .textAlign(TextAlign.Center)
+      }
+    }.width('100%').height(COMPARE_HEIGHT).justifyContent(FlexAlign.Center)
+  }
+
   build() {
     KomaModalScaffold({ title: s('cover_sr_title'), onClose: this.onClose }) {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_MD }) {
-          ComicCoverComparison({
-            comic: this.comic, baseCover: this.baseCover, candidate: this.enhancedUri(), active: this.active,
-            sourceImageId: this.sourceImageId, previewHeight: this.previewHeight,
-            labels: [s('cover_sr_original'), s('cover_sr_enhanced')], showingEnhanced: this.showingEnhanced,
-            onSelect: (value: boolean): void => { this.showingEnhanced = value },
-          })
-          ConciseListRow({
-            title: s('settings_reader_super_resolution_model'),
-            trailingText: this.selected.length > 0 ? this.modelLabel(this.selected) : s('common_loading'),
-            trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.loadingModels,
-            dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ModelMenu(select) },
-          }).height(MODEL_ROW_HEIGHT).id('cover-sr-model')
-          Row({ space: ThemeConstants.SPACE_SM }) {
-            if (this.busy) {
-        LoadingProgress().width(ENHANCEMENT_LOADING_SIZE).height(ENHANCEMENT_LOADING_SIZE).color(ThemeConstants.BRAND_PRIMARY)
+          // Reuse the comparison row until there is a result. A saved enhancement
+          // keeps its controls during reprocessing, when the model picker is disabled.
+          Stack({ alignContent: Alignment.Bottom }) {
+            ComicCoverComparison({
+              comic: this.comic, baseCover: this.baseCover, candidate: this.enhancedUri(), active: this.active,
+              sourceImageId: this.sourceImageId, previewHeight: this.previewHeight,
+              labels: [s('cover_sr_original'), s('cover_sr_enhanced')], showingEnhanced: this.showingEnhanced,
+              onSelect: (value: boolean): void => { this.showingEnhanced = value },
+            })
+            if (!this.enhancedUri()) {
+              this.PreviewStatus()
             }
-            Text(this.error.length > 0 ? this.error : this.downloadedBytes > 0
-              ? this.stage + ' ' + (this.downloadedBytes / 1048576).toFixed(1) + ' MB' : this.stage)
-              .layoutWeight(1).fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-            if (this.busy) {
-              Button(s('common_cancel'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-                .height(STATUS_HEIGHT).fontColor(ThemeConstants.BRAND_PRIMARY)
-                .onClick(() => this.cancel()).id('cover-sr-cancel')
-            }
-          }.width('100%').height(STATUS_HEIGHT)
+          }.width('100%')
+          if (this.enhancedUri() && (this.busy || this.error.length > 0)) {
+            this.PreviewStatus()
+          } else {
+            ConciseListRow({
+              title: s('settings_reader_super_resolution_model'),
+              trailingText: this.selected.length > 0 ? this.modelLabel(this.selected) : s('common_loading'),
+              trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.busy && !this.loadingModels,
+              dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ModelMenu(select) },
+            }).height(MODEL_ROW_HEIGHT).id('cover-sr-model')
+          }
           Button(this.busy ? this.runningActionLabel : this.candidate.length > 0 ? s('cover_sr_apply') : this.actionLabel())
             .type(ButtonType.Capsule).width('100%').height(ThemeConstants.BUTTON_HEIGHT)
             .backgroundColor(ThemeConstants.BRAND_PRIMARY).fontColor(ThemeConstants.TEXT_ON_BRAND)

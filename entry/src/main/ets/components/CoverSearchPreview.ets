@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit'
-import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
-import { image } from '@kit.ImageKit'
+import { fileUri } from '@kit.CoreFileKit'
+import { CoverFile, inspectFile } from '../model/CoverFileInfo'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic, comicDisplayCover } from '../model/ComicModels'
 import { copyCustomCover, discardUncommittedComicCover } from '../model/ComicPersonalization'
@@ -13,13 +13,6 @@ import { resolveComicCoverArtwork } from './CachedCoverImage'
 import { ComicCoverComparison, COMPARE_HEIGHT } from './ComicCoverComparison'
 import { KomaModalScaffold } from './KomaModalScaffold'
 
-interface CoverFile {
-  path: string
-  pixels: number
-  description: string
-}
-
-// Inspect the downloaded bytes, not the small PixelMap decoded for the search grid.
 async function inspectCover(context: common.UIAbilityContext, manga: SourceManga, url: string,
   pageUrl: string): Promise<CoverFile | undefined> {
   if (!url || url.startsWith('/') || url.startsWith('file:')) return undefined
@@ -27,24 +20,6 @@ async function inspectCover(context: common.UIAbilityContext, manga: SourceManga
     const path = await resolveComicCoverArtwork(context, url, manga.sourceId, manga.id, undefined, '', pageUrl,
       url === manga.coverUrl ? manga.coverHeaders : undefined)
     return await inspectFile(path)
-  } catch {
-    return undefined
-  }
-}
-
-async function inspectFile(uri: string): Promise<CoverFile | undefined> {
-  try {
-    const path = uri.startsWith('file://') ? new fileUri.FileUri(uri).path : uri
-    if (!path.startsWith('/')) return undefined
-    const source = image.createImageSource(path)
-    try {
-      const info = await source.getImageInfo()
-      const bytes = (await fs.stat(path)).size
-      const size = bytes < 1048576 ? Math.ceil(bytes / 1024) + ' KB' : (bytes / 1048576).toFixed(2) + ' MB'
-      const format = info.mimeType.replace('image/', '').toUpperCase()
-      return { path, pixels: info.size.width * info.size.height,
-        description: `${info.size.width} × ${info.size.height} · ${format} · ${size}` }
-    } finally { await source.release() }
   } catch {
     return undefined
   }
