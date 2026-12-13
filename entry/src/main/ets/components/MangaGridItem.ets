@@ -145,7 +145,8 @@ export struct MangaGridItem {
       this.CoverPlaceholder()
       // ArkUI can pre-layout several screenfuls. A card can keep its measured
       // size without admitting a network request before it enters the viewport.
-      if ((!this.deferOffscreenCover || this.coverWasVisible) && this.displayCoverUri().length > 0) {
+      if ((!this.deferOffscreenCover || this.coverWasVisible ||
+        this.layoutMotion?.movingCard(this.layoutCoverId)) && this.displayCoverUri().length > 0) {
         // A local search result can point at a page inside its retained ZIP.
         // Only the shared cover loader understands that URI, including after a cover reset.
         if (this.coverOptions?.nativeImage === true && parseComicZipPage(this.displayCoverUri()) === undefined) {
@@ -163,7 +164,7 @@ export struct MangaGridItem {
             objectFit: ImageFit.Cover,
             // The previous layout's PixelMap is already in memory. Present it
             // with the first frame instead of showing a placeholder for one tick.
-            immediateAppearance: this.previousLayoutEdge > 0,
+            immediateAppearance: this.previousLayoutEdge > 0 || this.layoutMotion?.movingCard(this.layoutCoverId) === true,
             decodeMaxEdge: this.previousLayoutEdge || (this.listLayout ?
               coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge),
             sourceRuntimeId: this.manga.sourceId,

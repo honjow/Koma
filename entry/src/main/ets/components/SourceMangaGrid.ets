@@ -3,13 +3,19 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { PullRefresh, PullRefreshController } from './PullRefresh'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
+import { LibraryGridMotion } from '../state/LibraryGridMotion'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 
 class SourceGridClipModifier implements AttributeModifier<GridAttribute> {
   private unclipped: boolean
-  constructor(unclipped: boolean) { this.unclipped = unclipped }
+  private rows: number
+  constructor(unclipped: boolean, rows: number) {
+    this.unclipped = unclipped
+    this.rows = rows
+  }
   applyNormalAttribute(grid: GridAttribute): void {
+    if (this.rows > 0) grid.cachedCount(this.rows, true)
     if (this.unclipped) grid.clip(false)
     else grid.clipContent(ContentClipMode.CONTENT_ONLY)
   }
@@ -27,6 +33,7 @@ export struct SourceMangaGrid {
   @Param singleColumn: boolean = false
   @Param useSharedColumnWidth: boolean = false
   @Param gridAdjustment?: LibraryCoverGridAdjustment = undefined
+  @Param layoutMotion?: LibraryGridMotion = undefined
   @Param withPullRefresh: boolean = false
   @Param paginationItemIndex: number = -1
   private lastVisibleIndex: number = -1
@@ -61,11 +68,16 @@ export struct SourceMangaGrid {
     return this.safeArea.gridWidth(width, libraryCoverGridGap(this.coverLayout.gridSpacing))
   }
 
-  private columnsTemplate(): string {
-    if (this.singleColumn) return '1fr'
+  private columnCount(): number {
+    if (this.singleColumn) return 1
     const preferredWidth = this.useSharedColumnWidth ? this.coverLayout.gridColumnWidth : 0
     const width = this.gridAdjustment?.width(preferredWidth) ?? preferredWidth
-    return `repeat(${libraryCoverGridColumnCount(this.viewportWidth(), this.coverLayout.gridSpacing, width)}, 1fr)`
+    return libraryCoverGridColumnCount(this.viewportWidth(), this.coverLayout.gridSpacing, width)
+  }
+
+  private motionRows(): number {
+    const count = this.layoutMotion?.retainedGridItems(this.scroller) ?? 0
+    return count > 0 ? Math.ceil(count / this.columnCount()) : 0
   }
 
   @Builder
@@ -89,7 +101,7 @@ export struct SourceMangaGrid {
         }.width('100%')
       }
     }
-    .columnsTemplate(this.columnsTemplate())
+    .columnsTemplate(this.singleColumn ? '1fr' : `repeat(${this.columnCount()}, 1fr)`)
     .columnsGap(libraryCoverGridGap(this.coverLayout.gridSpacing))
     .rowsGap(0)
     .enableScrollInteraction(this.pullScrollEnabled)
@@ -98,7 +110,7 @@ export struct SourceMangaGrid {
     .width('100%')
     .height('100%')
     .padding(this.safeArea.sidePadding(libraryCoverGridGap(this.coverLayout.gridSpacing)))
-    .attributeModifier(new SourceGridClipModifier(this.withPullRefresh))
+    .attributeModifier(new SourceGridClipModifier(this.withPullRefresh, this.motionRows()))
     .edgeEffect(!this.withPullRefresh || this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
       alwaysEnabled: true,
     })

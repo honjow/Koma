@@ -67,6 +67,8 @@ function libraryGridAnimation(): AnimateParam {
 // These are differences between two ArkUI layouts, in vp. Never infer a
 // destination from a requested width, row number, inset or display size.
 class LayoutPose implements AttributeModifier<CommonAttribute> {
+  offset?: Position
+  depth?: number
   private x: number
   private y: number
   private scale: number
@@ -82,6 +84,8 @@ class LayoutPose implements AttributeModifier<CommonAttribute> {
   }
 
   applyNormalAttribute(node: CommonAttribute): void {
+    if (this.depth !== undefined) node.zIndex(this.depth)
+    if (this.offset) node.offset(this.offset)
     node.translate({ x: this.x, y: this.y })
     node.scale({ x: this.scale, y: this.scaleY, centerX: 0, centerY: 0 })
     node.opacity(this.alpha)
@@ -89,6 +93,8 @@ class LayoutPose implements AttributeModifier<CommonAttribute> {
 }
 
 const REST = new LayoutPose()
+const STRAIGHT = new LayoutPose()
+STRAIGHT.offset = { x: 0, y: 0 }
 const ENTER = new LayoutPose(0, 0, 1, 0)
 const SOURCE_PARTS: string[] = ['cover', 'title']
 const SHELF_PARTS: string[] = ['cover', 'title', 'chapters', 'categories', 'action']
@@ -118,6 +124,7 @@ interface LayoutExtension {
   scroller: Scroller
   above: number
   below: number
+  gridItems?: number
 }
 
 // Only the sparser layout needs extra rows. Estimate which works the denser
@@ -167,6 +174,12 @@ function columnWindow(view: CoverViewport, seen: LayoutItem[], anchor?: GridAnch
 @ObservedV2
 class LayoutStep {
   @Trace pending: boolean = true
+  @Trace rounding: boolean = false
+  corner?: LayoutPose
+  passing?: LayoutPose
+  @Trace following: boolean = false
+  followTag?: LayoutPose
+  foreground: LayoutPose = REST
   item: LayoutPose = REST
   parts: Map<string, LayoutPose> = new Map()
   density?: string
@@ -205,20 +218,34 @@ function usesCardParts(view: CoverViewport): boolean {
 function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): LayoutItem[] {
   const items: LayoutItem[] = []
   const caption = view.caption?.()
+  const grid = view.listGroup === undefined && view.switchCards !== undefined
+  const height = view.windowHeight ?? 0
   for (const direction of [1, -1]) {
     for (let i = direction === 1 ? pivot : pivot - 1; i >= 0 && i < view.itemCount; i += direction) {
       try {
-        const rect = coverRect(view, i)
-        if (!(rect.width > 0 && rect.height > 0)) {
+        let rect = coverRect(view, i)
+        const cached = !(rect.width > 0 && rect.height > 0)
+        if (cached) {
           // Index zero can be a zero-height leading inset in a source Grid.
           if (i === 0 && view.listGroup === undefined && direction === 1) continue
-          break
+          if (!grid || height <= 0) break
         }
         const id = view.comicIdAt(i)
-        if (id === undefined) continue
+        if (id === undefined) {
+          if (cached) break
+          continue
+        }
         const parts = new Map<string, LayoutBox>()
         if (usesCardParts(view)) {
           readParts(ui, id, parts, caption ? (caption.onCover ? COMPACT_PARTS : SHELF_PARTS) : SOURCE_PARTS)
+        }
+        if (cached) {
+          // Grid.getItemRect excludes cached rows. A mounted, same-key
+          // cover still has a real window position. Stop at an unmeasured
+          // cell or the first stale position on the wrong side.
+          const cover = parts.get('cover')
+          if (!cover || (direction > 0 ? cover.y < height : cover.y >= 0)) break
+          rect = { x: cover.x, y: cover.y, width: cover.width, height: cover.height }
         }
         items.push({ index: i, id, rect, parts, caption })
       } catch (_error) {
@@ -246,12 +273,76 @@ function outsideWindow(item: LayoutItem, height: number): number {
   return top >= height ? 1 : (bottom <= 0 ? -1 : 0)
 }
 
+// Grid titles start under the picture, list titles beside it. Their direct
+// line intersects the image. Let the shared text block pass its lower-right
+// corner together, only when the actual layout changes sides.
+function captionCorner(from: LayoutItem, to: LayoutItem): LayoutPose | undefined {
+  if (from.caption?.onCover || to.caption?.onCover) return undefined
+  const a = from.parts.get('cover')
+  const b = to.parts.get('cover')
+  const start = from.parts.get('title')
+  const end = to.parts.get('title')
+  if (!a || !b || !start || !end) return undefined
+  const beforeX = a.x + a.width - start.x
+  const beforeY = a.y + a.height - start.y
+  const afterX = b.x + b.width - end.x
+  const afterY = b.y + b.height - end.y
+  if (!((beforeY <= 0 && afterX <= 0) || (beforeX <= 0 && afterY <= 0))) return undefined
+  const across = Math.max(beforeX, afterX)
+  const down = Math.max(beforeY, afterY)
+  if (across <= 0 || down <= 0) return undefined
+  const edge = new LayoutPose()
+  edge.offset = { x: across * 0.52, y: down * 0.55 }
+  return edge
+}
+
+function captionPart(part: string): boolean {
+  return part === 'title' || part === 'chapters' || part === 'categories'
+}
+
+function tagStart(step: LayoutStep, dx: number, dy: number, intoCover: boolean): LayoutPose {
+  // The regular pill sits below both lines. Slide clear of the text before
+  // climbing the cover. On return, descend before sliding into the text column.
+  const initial = new LayoutPose(intoCover ? dx : 0, intoCover ? 0 : dy)
+  const hold = new LayoutPose()
+  hold.offset = { x: intoCover ? 0 : dx, y: intoCover ? dy : 0 }
+  initial.offset = hold.offset
+  step.followTag = hold
+  return initial
+}
+
 function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
   // Move the badge with its cover, but resize only the image. Scaling the
   // entire surface makes a bookmark more than twice as large on the first
   // frame of a switch to a list. Text can rewrap at its target width.
   const cover = to.parts.get('cover')
   const source = from.parts.get('cover')
+  // Grid changes the entire branch under an existing GridItem. Keep both
+  // the outgoing and incoming branch on the old row for the first frame.
+  // The item's translation is shared. Never scale that parent.
+  const moveRow = !from.caption && step.foreground !== REST
+  const rowX = moveRow ? from.rect.x - to.rect.x : 0
+  const rowY = moveRow ? from.rect.y - to.rect.y : 0
+  if (moveRow) {
+    step.item = new LayoutPose(rowX, rowY)
+    step.item.depth = step.foreground.depth
+  }
+  if (step.corner && source && cover) {
+    const dx = source.x - cover.x
+    const dy = source.y - cover.y
+    const wide = Math.max(source.width, cover.width)
+    if (dx * dy < 0 && Math.abs(dx) > wide / 2) {
+      // A poster crossing into another row passes outside the text at the
+      // preceding cover's corner. Bound the arc to the measured poster.
+      const path = new LayoutPose()
+      path.depth = step.foreground.depth
+      path.offset = { x: Math.min(Math.abs(dx), wide) * 0.95,
+        y: Math.min(Math.abs(dy), Math.max(source.height, cover.height) * 0.63) }
+      step.passing = path
+      step.foreground.offset = { x: 0, y: 0 }
+      if (moveRow) step.item.offset = step.foreground.offset
+    }
+  }
   step.fromCover = from.caption?.onCover === true
   to.parts.forEach((end: LayoutBox, part: string): void => {
     const start = from.parts.get(part)
@@ -263,17 +354,24 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
     if (!start) {
       step.parts.set(part, ENTER)
     } else if (part === 'cover') {
-      step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y))
+      step.parts.set(part, new LayoutPose(start.x - end.x - rowX, start.y - end.y - rowY))
       step.parts.set('image', new LayoutPose(0, 0, start.width / end.width, 1, start.height / end.height))
     } else if (to.caption?.onCover && part !== 'action' && source && cover) {
       // Compact captions share the badge's translation, not the image scale.
       // Only their background fills the measured width of the caption.
       const dx = start.x - source.x - (end.x - cover.x)
       const dy = start.y - source.y - (end.y - cover.y)
-      step.parts.set(part, part === 'scrim' ?
-        new LayoutPose(dx, dy, start.width / end.width, 1, start.height / end.height) : new LayoutPose(dx, dy, scale))
+      if (part === 'categories' && start.y >= source.y + source.height) {
+        step.parts.set(part, tagStart(step, dx, dy, true))
+      } else if (part === 'scrim') {
+        step.parts.set(part, new LayoutPose(dx, dy, start.width / end.width, 1, start.height / end.height))
+      } else step.parts.set(part, new LayoutPose(dx, dy, scale))
+    } else if (part === 'categories' && step.fromCover && cover && end.y >= cover.y + cover.height) {
+      step.parts.set(part, tagStart(step, start.x - end.x, start.y - end.y, false))
     } else {
-      step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y, scale))
+      const pose = new LayoutPose(start.x - end.x - rowX, start.y - end.y - rowY, scale)
+      if (step.corner && captionPart(part)) pose.offset = { x: 0, y: 0 }
+      step.parts.set(part, pose)
     }
   })
 }
@@ -315,6 +413,10 @@ export class LibraryGridMotion {
 
   trailing(scroller: Scroller): number {
     return this.extensionFor(scroller)?.below ?? 0
+  }
+
+  retainedGridItems(scroller: Scroller): number {
+    return this.extensionFor(scroller)?.gridItems ?? 0
   }
 
   layoutMargin(scroller: Scroller): Margin {
@@ -397,7 +499,9 @@ export class LibraryGridMotion {
 
   item(scroller: Scroller, index: number): AttributeModifier<CommonAttribute> {
     const step = this.itemAt(scroller, index)
-    return step && step.item !== REST && step.pending ? step.item : REST
+    if (!step) return REST
+    if (step.passing && step.rounding) return step.passing
+    return step.item !== REST && step.pending ? step.item : step.foreground
   }
 
   density(scroller: Scroller, index: number, value: string): string {
@@ -410,7 +514,10 @@ export class LibraryGridMotion {
     if (!active) return REST
     const step = active.cards.get(id)
     if (name === 'extra') return step && !active.showDetails ? ENTER : REST
-    return step?.pending ? step.parts.get(name) ?? REST : REST
+    if (step?.pending) return step.parts.get(name) ?? REST
+    if (name === 'categories' && step?.followTag) return step.following ? STRAIGHT : step.followTag
+    if (step?.corner && captionPart(name)) return step.rounding ? step.corner : STRAIGHT
+    return REST
   }
 
   movingCard(id: string): boolean {
@@ -436,7 +543,8 @@ export class LibraryGridMotion {
     // more than eleven starts. Do not keep per-work state while scrolling.
     const steps = Array.from(sequence.items.values())
     const last = stagger ? Math.min(steps.length - 1, 10) : 0
-    if (sequence.cards.size > 0 && !sequence.showDetails) {
+    const styleSwitch = sequence.cards.size > 0 && !sequence.showDetails
+    if (styleSwitch) {
       // Keep adjacent HDS card backgrounds out of the way while the covers
       // and titles cross rows. Fields unique to the list come in with them.
       ui.animateTo({ delay: 145 + last * 11, duration: 160 }, (): void => { sequence.showDetails = true })
@@ -456,10 +564,25 @@ export class LibraryGridMotion {
           else finish()
         }
       }
+      const limit = rank === last ? steps.length : rank + 1
       ui.animateTo(options, (): void => {
-        const limit = rank === last ? steps.length : rank + 1
         for (let i = rank; i < limit; i++) steps[i].pending = false
       })
+      if (!styleSwitch) continue
+      const group = steps.slice(rank, limit)
+      const tags = group.filter((s: LayoutStep): boolean => s.followTag !== undefined)
+      if (tags.length > 0) {
+        ui.animateTo({ delay: rank * 22 + (tags[0].fromCover ? 185 : 115), duration: 235, curve: Curve.EaseOut },
+          (): void => { tags.forEach((s: LayoutStep): void => { s.following = true }) })
+      }
+      const moving = group.filter((s: LayoutStep): boolean => s.corner !== undefined)
+      if (moving.length > 0) {
+        const round = (value: boolean): void => moving.forEach((s: LayoutStep): void => { s.rounding = value })
+        ui.keyframeAnimateTo({ delay: options.delay }, [
+          { duration: 123, curve: Curve.EaseInOut, event: (): void => round(true) },
+          { duration: 218, curve: Curve.EaseOut, event: (): void => round(false) },
+        ])
+      }
     }
   }
 
@@ -476,7 +599,7 @@ export class LibraryGridMotion {
       if (view.previousColumns && height > 0 && (end.rect.y + end.rect.height <= 0 || end.rect.y >= height)) {
         if (!start || start.rect.y + start.rect.height <= 0 || start.rect.y >= height) continue
       }
-      if (view.switchCards) {
+      if (view.switchCards || !view.listGroup) {
         const edge = outsideWindow(end, height)
         if (edge !== 0 && (!start || outsideWindow(start, height) === edge)) continue
       }
@@ -484,6 +607,15 @@ export class LibraryGridMotion {
       if (!start) {
         step.item = ENTER
       } else if (usesCardParts(view)) {
+        if (view.switchCards) {
+          step.corner = captionCorner(start, end)
+          // An earlier title must not disappear under a later poster as
+          // the two rows cross. Drop this ordering with the last spring.
+          const foreground = new LayoutPose()
+          foreground.depth = after.length - sequence.items.size
+          step.foreground = foreground
+          movesWholeItems = true
+        }
         cardStep(step, start, end)
         sequence.cards.set(end.id, step)
       } else {
@@ -548,7 +680,11 @@ export class LibraryGridMotion {
         if (batch.edge === 0) batch.edge = oldEdge
       })
       apply()
-      this.extension = moreColumns ? undefined : extra
+      if (!pinch.listGroup && usesCardParts(pinch) && before.length > 0) {
+        // Grid can draw preloaded rows without moving the scrolling viewport
+        // or its pagination boundary. Keep the old works through this layout.
+        this.extension = { scroller: pinch.scroller, above: 0, below: 0, gridItems: before.length }
+      } else this.extension = moreColumns ? undefined : extra
       pinch.leading = this.leading(pinch.scroller)
       if (anchor !== undefined && !replaceList) {
         // Fewer columns can otherwise put the target outside the virtual
