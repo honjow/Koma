@@ -770,9 +770,7 @@ class DeviceSyncRuntime {
     session.lastPage = progress.pageIndex
     session.lastComplete = progress.completed
     const reader = this.context === undefined ? undefined : appReaderSessionStore(this.context.filesDir)
-    const observedActions = reader?.pendingDeviceSyncActions().filter((action: SyncReadingActionCapture): boolean =>
-      action.source === session.source && action.work === session.work && (action.chapterId === '' || action.chapterId === session.chapter))
-      .map((action: SyncReadingActionCapture): string => action.id) ?? []
+    const observedActions = reader?.observedDeviceSyncActions(session.source, session.work, session.chapter) ?? []
     const pending: PendingReadingSync = { session, progress, id: util.generateRandomUUID(), observedActions }
     if (this.allowProgress(progress)) this.pendingReading.set(session.positionKey, pending)
     else this.blockedReading = pending

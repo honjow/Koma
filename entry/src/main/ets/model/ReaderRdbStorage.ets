@@ -312,12 +312,31 @@ export class ReaderRdbStorage {
 
   /** @throws 阅读同步待发送记录读取失败时向调用者传播，不能误判为空。 */
   readOutbox(): ReaderSyncOutbox {
-    const syncPositions = readPositionOutbox(this.store)
-    const syncActions = readActionOutbox(this.store)
+    const syncPositions = this.readPendingPositions()
+    const syncActions = this.readPendingActions()
     return {
       syncPositions: syncPositions.length === 0 ? undefined : syncPositions,
       syncActions: syncActions.length === 0 ? undefined : syncActions,
     }
+  }
+
+  /** @throws 查询待同步阅读进度失败时向调用者传播。 */
+  readPendingPositions(): SyncReadingCapture[] {
+    return readPositionOutbox(this.store)
+  }
+
+  /** @throws 查询待同步阅读操作失败时向调用者传播。 */
+  readPendingActions(): SyncReadingActionCapture[] {
+    return readActionOutbox(this.store)
+  }
+
+  /** Include whole-work removals, across spaces in original capture order.
+   * @throws 查询或读取不完整时中止本次捕获，避免遗漏操作间的先后关系。 */
+  observedActionIds(source: string, work: string, chapter: string): string[] {
+    return collectLocalRows(this.store.querySqlSync(
+      'SELECT capture_id FROM reader_outbox_actions WHERE source_id = ? AND source_work_id = ? ' +
+      "AND (chapter_id = '' OR chapter_id = ?) ORDER BY list_order",
+      [source, work, chapter]), (row: relationalStore.ResultSet): string => row.getString(0), true)
   }
 
   /** @throws 查询章节阅读状态失败时向调用者传播。 */
