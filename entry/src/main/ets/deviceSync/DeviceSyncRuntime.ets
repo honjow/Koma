@@ -152,8 +152,13 @@ class DeviceSyncRuntime {
     // Keep optional metadata failure handling in recovery and refresh.
     await storage.prepare().catch((): void => {})
     await owners.recoverBeforeStartup()
+    // This index only reads the recovered WebDAV file. Overlap it with
+    // independent startup work. Restore still rechecks the file and needs
+    // both the cloud journal and the live shelf to be ready.
+    const projectionReady = owners.prepareProjectionLookup().catch((): void => {})
     await appHuaweiCloudSync.startup(context, owners, (): SyncGroup[] => this.view.selected.slice())
     await afterRecovery?.()
+    await projectionReady
     await owners.restoreKeptShelfDetails().catch((): void => {})
     this.owners = owners
     this.storage = storage

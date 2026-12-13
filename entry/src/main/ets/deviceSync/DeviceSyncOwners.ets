@@ -420,16 +420,14 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   /** @throws 投影读取失败时交给同步入口处理。 */
-  private async prepareProjection(): Promise<SyncProjectionLookup | undefined> {
+  async prepareProjectionLookup(): Promise<void> {
     const identity = this.projectionFileId()
-    if (identity === '' || identity === undefined || (identity === this.projectionIdentity && this.projectionIndex !== undefined)) {
-      return this.currentProjection()
-    }
+    if (!identity || (identity === this.projectionIdentity && this.projectionIndex !== undefined)) return
     const index = await taskpool.execute(indexSyncProjection, this.path(this.projectionName)) as SyncProjectionLookup
-    if (identity !== this.projectionFileId()) return this.currentProjection()
-    this.projectionIndex = index
-    this.projectionIdentity = identity
-    return index
+    if (identity === this.projectionFileId()) {
+      this.projectionIndex = index
+      this.projectionIdentity = identity
+    }
   }
 
   // Category aliases can change independently of WebDAV. Apply them to a
@@ -1638,7 +1636,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
 
   /** @throws 保留作品的快照或恢复提交失败时向调用方传播。 */
   async restoreKeptShelfDetails(): Promise<void> {
-    const kept = (await this.prepareProjection())?.kept
+    await this.prepareProjectionLookup()
+    const kept = this.currentProjection()?.kept
     if (kept === undefined || kept.size === 0) return
     const changes: SyncLocalValue[] = []
     this.library(true).comics.forEach((comic: PersistedComic): void => {
