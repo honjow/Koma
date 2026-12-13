@@ -5,6 +5,7 @@ import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
 import type { LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
+import type { HistoryPositionMatch, HistoryPositionRequest } from './HistoryLocalPositions'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import type { Comic, ComicSourceKind, ReadingProgress } from './ComicModels'
 import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, localImportTitle, needsCurrentPageOrder,
@@ -34,6 +35,21 @@ const LIST_MASK_DISPLAY = 2
 const LIST_MASK_SMART = 4
 const LIST_MASK_MIHON = 8
 const LIST_MASK_MOVES = 16
+
+// Tie rows with the same page ID to the saved slot when possible. Otherwise
+// pick the first match. Single-book reads and the history worker share this query.
+const SAME_PAGE_CHAPTER = 'p.comic_id = target.comic_id AND p.chapter_id = target.chapter_id ' +
+  'AND p.chapter_occurrence = target.chapter_occurrence'
+const STORED_PAGE_INDEX = 'SELECT CASE WHEN (SELECT p.page_id FROM shelf_pages p WHERE ' + SAME_PAGE_CHAPTER +
+  ' ORDER BY p.list_order LIMIT 1 OFFSET ?) = target.page_id THEN ? ELSE ' +
+  '(SELECT COUNT(*) FROM shelf_pages p WHERE ' + SAME_PAGE_CHAPTER + ' AND p.list_order < target.list_order) END ' +
+  'FROM shelf_pages target WHERE target.comic_id = ? AND target.chapter_id = ? AND target.chapter_occurrence = ? ' +
+  'AND target.page_id = ? ORDER BY target.list_order LIMIT 1'
+
+interface AmbiguousPage {
+  index: number
+  occurrence: number
+}
 
 export interface LibraryReadingMetadata {
   comicId: string
@@ -820,6 +836,92 @@ export class LibraryRdbStorage {
     return present
   }
 
+  /** Match the first chapter as in readShelfProgress. Only duplicate page
+   * IDs or tied list slots need the full preferred-slot lookup. Never
+   * transfer page URIs, artwork or a complete chapter to the history page.
+   * @throws An incomplete batch must not be interpreted as missing chapters. */
+  readHistoryPositions(requests: HistoryPositionRequest[], reader: LocalDataReader): HistoryPositionMatch[] {
+    const result: HistoryPositionMatch[] = []
+    const ambiguous: AmbiguousPage[] = []
+    const chapter = 'p.comic_id = c.comic_id AND p.chapter_id = c.chapter_id AND ' +
+      'p.chapter_occurrence = c.chapter_occurrence'
+    for (let start = 0; start < requests.length; start += 200) {
+      const batch = requests.slice(start, start + 200)
+      const args: relationalStore.ValueType[] = []
+      const values = batch.map((request: HistoryPositionRequest, index: number): string => {
+        args.push(request.comicId, request.chapterId, request.reconcile ? 1 : 0,
+          request.reconcile ? request.pageId ?? null : null)
+        return '(' + index + ', ?, ?, ?, ?)'
+      }).join(', ')
+      const rows = reader.querySqlSync('WITH wanted(seq, work, chapter, reconcile, page) AS (VALUES ' + values + ') ' +
+        'SELECT c.chapter_occurrence, c.page_count, c.source_path, ' +
+        'CASE WHEN w.reconcile THEN (SELECT COUNT(*) FROM shelf_pages p WHERE ' + chapter + ') END, ' +
+        'CASE WHEN t.rowid IS NULL THEN -1 ' +
+        'WHEN EXISTS(SELECT 1 FROM shelf_pages p WHERE ' + chapter + ' AND p.page_id=t.page_id AND p.rowid!=t.rowid) ' +
+        'OR EXISTS(SELECT 1 FROM shelf_pages p WHERE ' + chapter + ' AND p.list_order=t.list_order AND p.rowid!=t.rowid) ' +
+        'THEN NULL ELSE (SELECT COUNT(*) FROM shelf_pages p WHERE ' + chapter + ' AND p.list_order<t.list_order) END ' +
+        'FROM wanted w LEFT JOIN shelf_chapters c ON c.rowid = (SELECT rowid FROM shelf_chapters ' +
+        'WHERE comic_id=w.work AND chapter_id=w.chapter ORDER BY +list_order, rowid LIMIT 1) ' +
+        'LEFT JOIN shelf_pages t ON t.rowid = (SELECT p.rowid FROM shelf_pages p WHERE ' + chapter +
+        ' AND p.page_id=w.page LIMIT 1) ORDER BY w.seq', args)
+      try {
+        while (rows.goToNextRow()) {
+          const request = requests[result.length]
+          const found = !rows.isColumnNull(0)
+          const item: HistoryPositionMatch = { found }
+          if (found && request.reconcile) {
+            const total = rows.getLong(3)
+            if (total !== 0 || !isDeferredFolderArchive(rows.getLong(1), rows.getString(2))) {
+              item.total = total
+              if (rows.isColumnNull(4)) {
+                ambiguous.push({ index: result.length, occurrence: rows.getLong(0) })
+              } else {
+                item.index = rows.getLong(4)
+              }
+            }
+          }
+          result.push(item)
+        }
+        if (result.length !== start + batch.length) throw new Error('incomplete_history_positions')
+      } finally {
+        rows.close()
+      }
+    }
+    this.resolveAmbiguousPages(reader, requests, result, ambiguous)
+    return result
+  }
+
+  // OFFSET needs a bound value rather than the outer row's preferred slot.
+  // Batch only the exceptional matches. Ranking all pages of a long chapter
+  // would make a duplicate ID much more expensive than a single-book lookup.
+  /** @throws Any missing slot invalidates the whole snapshot. */
+  private resolveAmbiguousPages(reader: LocalDataReader, requests: HistoryPositionRequest[],
+    result: HistoryPositionMatch[], ambiguous: AmbiguousPage[]): void {
+    for (let start = 0; start < ambiguous.length; start += 64) {
+      const batch = ambiguous.slice(start, start + 64)
+      const args: relationalStore.ValueType[] = []
+      const query = batch.map((page: AmbiguousPage, slot: number): string => {
+        const request = requests[page.index]
+        const preferred = clampPageIndex(request.pageIndex, result[page.index].total ?? 0)
+        args.push(preferred, preferred, request.comicId, request.chapterId, page.occurrence, request.pageId ?? null)
+        return 'SELECT ' + slot + ', (' + STORED_PAGE_INDEX + ')'
+      }).join(' UNION ALL ')
+      const rows = reader.querySqlSync(query, args)
+      try {
+        let count = 0
+        while (rows.goToNextRow()) {
+          const page = batch[rows.getLong(0)]
+          if (rows.isColumnNull(1)) throw new Error('missing_history_slot')
+          result[page.index].index = rows.getLong(1)
+          count++
+        }
+        if (count !== batch.length) throw new Error('incomplete_history_slots')
+      } finally {
+        rows.close()
+      }
+    }
+  }
+
   /** Read just the first matching chapter, as the full catalog would.
    * @throws 查询失败时不把读不到的目录当作空章节。 */
   readShelfProgress(comic: Comic, progress: ReadingProgress): ReadingProgress | undefined {
@@ -849,13 +951,7 @@ export class LibraryRdbStorage {
    * list_order or page_index as an array index.
    * @throws 定位失败时保留原读取错误。 */
   private storedPageIndex(comicId: string, chapterId: string, occurrence: number, id: string, preferred: number): number {
-    const sameChapter = 'p.comic_id = target.comic_id AND p.chapter_id = target.chapter_id ' +
-      'AND p.chapter_occurrence = target.chapter_occurrence'
-    const rows = this.store.querySqlSync('SELECT CASE WHEN (SELECT p.page_id FROM shelf_pages p WHERE ' + sameChapter +
-      ' ORDER BY p.list_order LIMIT 1 OFFSET ?) = target.page_id THEN ? ELSE ' +
-      '(SELECT COUNT(*) FROM shelf_pages p WHERE ' + sameChapter + ' AND p.list_order < target.list_order) END ' +
-      'FROM shelf_pages target WHERE target.comic_id = ? AND target.chapter_id = ? AND target.chapter_occurrence = ? ' +
-      'AND target.page_id = ? ORDER BY target.list_order LIMIT 1', [preferred, preferred, comicId, chapterId, occurrence, id])
+    const rows = this.store.querySqlSync(STORED_PAGE_INDEX, [preferred, preferred, comicId, chapterId, occurrence, id])
     try {
       return rows.goToNextRow() ? rows.getLong(0) : -1
     } finally {

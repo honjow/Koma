@@ -1576,6 +1576,51 @@ test('partial shelf history merges a worker snapshot with newer edits, removals 
   }
 })
 
+test('local history uses the same page slots as a live catalog and discards stale or partial results', async () => {
+  const env = fixture(new Map(), new Map([['./ComicZipPage', {}], ['../deviceSync/DeviceSyncShelfApply', {}],
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}]]))
+  try {
+    const context = { filesDir: '/history-slots' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const storage = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    const { loadHistoryPositions } = env.load('UserDataSnapshot')
+    const { HistoryLocalPositions } = env.load('HistoryLocalPositions')
+    const shelf = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    const books = ['keep', 'moved', 'turn', 'removed'].map(id => ({
+      id, title: id, sortTitle: id, sourceKind: 'local_folder', sourcePath: id, preferredDirection: 'left_to_right',
+      lastImportedAt: 1, chapterCount: 1, pageCount: 4, createdAt: 1, updatedAt: 1,
+      chapters: [{ comicId: id, id: 'c', title: id, sourcePath: id, pageCount: 4, index: 0, createdAt: 1, updatedAt: 1,
+        pages: ['a', 'b', 'a', 'd'].map((page, index) => ({ comicId: id, chapterId: 'c', id: page, index, uri: page })) }],
+    }))
+    await storage.migrate({ schemaVersion: 1, comics: books })
+    db.executeSync('UPDATE shelf_pages SET list_order = list_order * 5 + 2')
+    for (const book of storage.readWorkSummaries('all')) shelf.addComic(env.load('LibraryPersistence').summarizeShelfComic(book))
+    const reads = []
+    shelf.deferCatalogs({ progress: (book, row) => { reads.push(book.id); return storage.readShelfProgress(book, row) } })
+    const saved = new Map(books.map(({ id }, index) => [id, { comicId: id, chapterId: 'c', pageId: 'a',
+      pageIndex: index === 1 ? 3 : 2, totalPages: 5, updatedAt: 8 - index, completed: false }]))
+    const prepare = batch => shelf.prepareHistorySummaries({ listProgress: () => [...saved.values()] },
+      new Set(), assert.fail, () => true, batch)
+    const batch = new HistoryLocalPositions(async requests => {
+      const rows = await loadHistoryPositions(context, requests)
+      saved.get('keep').completed = true
+      saved.get('turn').pageId = 'd'
+      shelf.removeComic('removed')
+      return rows
+    })
+    await prepare(batch)
+    const items = shelf.listReadLibraryItems(saved, new Set(), batch)
+    assert.deepEqual(items.map(({ id, progress: p }) => [id, p.pageIndex, p.totalPages, p.completed]),
+      [['keep', 2, 4, true], ['moved', 0, 4, false], ['turn', 3, 4, false]])
+    assert.deepEqual(reads, ['turn'])
+    const partial = new HistoryLocalPositions(async () => [])
+    await assert.rejects(prepare(partial), /incomplete_history_positions/)
+    assert.deepEqual(shelf.listReadLibraryItems(saved, new Set(), partial), items)
+  } finally {
+    env.close()
+  }
+})
+
 test('private library favorites can be removed together without removing other works, and added again', async () => {
   const env = fixture()
   try {

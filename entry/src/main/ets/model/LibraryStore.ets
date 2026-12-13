@@ -14,6 +14,8 @@ import {
   normalizeLibraryCategoryName,
   comicToLibraryItem,
   currentComicReadingProgress,
+  needsStoredProgressLookup,
+  readingProgressInPageOrder,
   normalizeCategoryIds,
   LIBRARY_UNCATEGORIZED_ID,
   withComicCategoryIds,
@@ -21,6 +23,7 @@ import {
 import { AppStrings } from '../i18n/AppStrings'
 import { ReaderSessionStore, ResumeShelfScope } from './ReaderSessionStore'
 import type { LibraryChapterUpdate, LibraryChapterUpdateRow } from './LibraryChapterUpdates'
+import type { HistoryLocalPositions } from './HistoryLocalPositions'
 import { LibrarySmartCategory, copyLibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
 import { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
@@ -171,9 +174,11 @@ export interface LibraryStore {
   listComics(sortByTitle?: boolean): Comic[]
   listOrderedShelfSummaries(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[]
   listLibraryItems(progressByComicId?: Map<ComicId, ReadingProgress>, options?: LibraryListOptions): LibraryItem[]
-  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>): LibraryItem[]
+  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>,
+    local?: HistoryLocalPositions): LibraryItem[]
   prepareHistorySummaries(session: ReaderSessionStore, missingBooks: Set<ComicId>,
-    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean): Promise<void> | undefined
+    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean,
+    local?: HistoryLocalPositions): Promise<void> | undefined
   addComic(comic: Comic): void
   upsertComic(comic: Comic): void
   removeComic(comicId: ComicId): void
@@ -418,17 +423,24 @@ export class InMemoryLibraryStore implements LibraryStore {
 
   /** @throws 后台读取失败时不记住未完成的查询结果。 */
   prepareHistorySummaries(session: ReaderSessionStore, missingBooks: Set<ComicId>,
-    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean): Promise<void> | undefined {
+    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean,
+    local?: HistoryLocalPositions): Promise<void> | undefined {
     const source = this.workSummaries
-    if (source?.works === undefined) return undefined
+    if (source?.works === undefined && (local === undefined || this.catalog === undefined)) return undefined
+    const positions = session.listProgress()
+    const prepareLocal = (): Promise<void> | undefined => this.catalog === undefined ? undefined :
+      local?.prepare(positions, this.comics)
+    if (source?.works === undefined) return prepareLocal()
     const ids: ComicId[] = []
-    for (const row of session.listProgress()) {
+    for (const row of positions) {
       if (!this.comics.has(row.comicId) && !this.removedSummaries.has(row.comicId) &&
         !missingBooks.has(row.comicId)) ids.push(row.comicId)
     }
-    if (ids.length === 0) return undefined
-    return readAsync(ids).then((works: Comic[]): void => {
-      if (this.workSummaries === source && isCurrent()) this.acceptSummaries(ids, works, missingBooks)
+    if (ids.length === 0) return prepareLocal()
+    return readAsync(ids).then((works: Comic[]): Promise<void> | undefined => {
+      if (this.workSummaries !== source || !isCurrent()) return undefined
+      this.acceptSummaries(ids, works, missingBooks)
+      return prepareLocal()
     })
   }
 
@@ -749,8 +761,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   shelfProgress(comic: Comic, progress?: ReadingProgress): ReadingProgress | undefined {
-    if (progress === undefined || comic.chapterCatalogDeferred !== true ||
-      (comic.localImportOrigin === undefined && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER)) {
+    if (progress === undefined || !needsStoredProgressLookup(comic)) {
       return currentComicReadingProgress(comic, progress)
     }
     if (this.catalog !== undefined) return this.catalog.progress(comic, progress)
@@ -921,7 +932,8 @@ export class InMemoryLibraryStore implements LibraryStore {
   }
 
   /** @throws 书架摘要或排序查询失败时不发布部分历史。 */
-  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>): LibraryItem[] {
+  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>,
+    local?: HistoryLocalPositions): LibraryItem[] {
     if (progressByComicId.size === 0) return []
     // Opening history from a category must not hydrate the whole shelf.
     // Live additions, removals and edits take priority over the stored rows.
@@ -933,7 +945,14 @@ export class InMemoryLibraryStore implements LibraryStore {
       const progress = progressByComicId.get(comic.id)
       if (progress !== undefined) {
         const item = comicToLibraryItem(comic, progress)
-        if (comic.chapterCatalogDeferred === true) item.progress = this.shelfProgress(comic, progress)
+        if (needsStoredProgressLookup(comic)) {
+          const match = local?.match(comic, progress)
+          if (match === undefined) item.progress = this.shelfProgress(comic, progress)
+          else if (!match.found && comic.localImportOrigin !== undefined) item.progress = undefined
+          else if (match.total !== undefined) {
+            item.progress = readingProgressInPageOrder(progress, match.total, match.index ?? -1)
+          }
+        }
         rows.push(item)
       }
     }

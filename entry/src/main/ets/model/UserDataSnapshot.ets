@@ -4,6 +4,7 @@ import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { Comic, ReadingProgress } from './ComicModels'
+import type { HistoryPositionMatch, HistoryPositionRequest } from './HistoryLocalPositions'
 import type { LibraryCategorySnapshotReader, LibraryWorkReference, PrepareShelfPositions } from './LibraryStore'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { LibraryRdbStorage, withShelfSnapshot } from './LibraryRdbStorage'
@@ -93,6 +94,26 @@ async function readHistoryWorks(context: common.UIAbilityContext, ids: string[])
 /** @throws 后台读取失败时保留已有历史。 */
 export async function loadHistoryWorks(context: common.UIAbilityContext, ids: string[]): Promise<Comic[]> {
   return await taskpool.execute(readHistoryWorks, context, ids) as Comic[]
+}
+
+/** @throws 本地目录必须在同一快照中核对完成。 */
+@Concurrent
+async function readHistoryPositions(context: common.UIAbilityContext,
+  requests: HistoryPositionRequest[]): Promise<HistoryPositionMatch[]> {
+  hiTraceMeter.startTrace('KomaHistoryPositionRead', requests.length)
+  try {
+    return await withShelfSnapshot(context,
+      (database: LibraryRdbStorage, snapshot: relationalStore.Transaction): HistoryPositionMatch[] =>
+        database.readHistoryPositions(requests, snapshot))
+  } finally {
+    hiTraceMeter.finishTrace('KomaHistoryPositionRead', requests.length)
+  }
+}
+
+/** @throws 目录读取失败时保留实时逐本核对能力。 */
+export async function loadHistoryPositions(context: common.UIAbilityContext,
+  requests: HistoryPositionRequest[]): Promise<HistoryPositionMatch[]> {
+  return await taskpool.execute(readHistoryPositions, context, requests) as HistoryPositionMatch[]
 }
 
 /** Async querySql alone leaves cursor traversal, grouping and hydration on the

@@ -2,7 +2,7 @@ import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { connectLibraryPrivacyState, LibraryPrivacyState } from '../state/LibraryPrivacyState'
-import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
+import { privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryGridMotion } from '../state/LibraryGridMotion'
@@ -22,7 +22,8 @@ import {
   ReadingProgress,
 } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
-import { loadHistoryWorks } from '../model/UserDataSnapshot'
+import { loadHistoryPositions, loadHistoryWorks } from '../model/UserDataSnapshot'
+import { HistoryLocalPositions, HistoryPositionRequest } from '../model/HistoryLocalPositions'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import {
   appReaderSessionStore,
@@ -147,6 +148,9 @@ export struct HistoryPage {
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = 0
+  // A label refresh can redraw a public subset while the tab is hidden.
+  // Only a complete read establishes that a private category was loaded.
+  private loadedPrivacyScope: string = ''
   private displayedPrivacyScope: string = ''
   private publishedDay?: number = undefined
   private publishedLocale: string = ''
@@ -169,7 +173,9 @@ export struct HistoryPage {
   @Monitor('active', 'rootNavigation.visible')
   private onActiveChanged(): void {
     if (this.active && this.rootNavigation.visible) {
-      if (this.currentMissingBooks() !== undefined) {
+      const scope = this.privacy.visibleCategoryId
+      if (this.historyReady && this.currentMissingBooks() !== undefined &&
+        (scope.length === 0 || scope === this.loadedPrivacyScope)) {
         const previous = this.historyItems
         this.onReaderProgressRevisionChanged()
         if (this.historyItems === previous) this.publishHistoryRows()
@@ -191,7 +197,7 @@ export struct HistoryPage {
     if (!this.active || !this.rootNavigation.visible || this.presentedReadingRevision === this.readerProgressRevision) return
     const change = this.readingPresentationChange
     if (change?.revision === this.readerProgressRevision && this.presentedReadingRevision + 1 === change.revision &&
-      this.currentMissingBooks() !== undefined) {
+      this.currentMissingBooks() !== undefined && this.loadedPrivacyScope === this.privacy.visibleCategoryId) {
       this.applyReadingChanges(change.comicIds)
       this.presentedReadingRevision = this.readerProgressRevision
     } else this.reloadHistory('reader_progress')
@@ -200,6 +206,12 @@ export struct HistoryPage {
   @Monitor('libraryRevision', 'privacy.categoryId', 'privacy.unlocked')
   private onVisibilityChanged(): void {
     if (this.active && this.rootNavigation.visible) this.reloadHistory('visibility_changed')
+    else if (this.displayedPrivacyScope !== this.privacy.visibleCategoryId) this.restrictHistoryBeforeRead()
+  }
+
+  @Monitor('privacy.presenting')
+  private onPresentationChanged(): void {
+    if (this.displayedPrivacyScope !== this.privacy.visibleCategoryId) this.onVisibilityChanged()
   }
 
   @Computed
@@ -223,6 +235,11 @@ export struct HistoryPage {
     if (categories.size === 0 || items.length === 0) return items
     const missing = this.currentMissingBooks()
     const library = this.libraryStore
+    if (missing === undefined) {
+      const hidden = library.matchingMembershipIds(items.map((item: HistoryItem): string => item.comicId),
+        (ids: string[] | undefined): boolean => !visibleLibraryMembership(ids, categories, unlocked))
+      return items.filter((item: HistoryItem): boolean => !hidden.has(item.comicId))
+    }
     return items.filter((item: HistoryItem): boolean =>
       showLibraryComic(library.getComicSummary(item.comicId, missing), categories, unlocked))
   }
@@ -245,7 +262,30 @@ export struct HistoryPage {
     }
   }
 
+  // Revoke access before waiting for any book or local page query, including
+  // one already in flight. Only the refreshed list can expand the scope.
+  private restrictHistoryBeforeRead(): void {
+    if (!this.historyReady) return
+    const revoke = this.displayedPrivacyScope.length > 0 &&
+      this.displayedPrivacyScope !== this.privacy.visibleCategoryId
+    if (!revoke && (this.currentMissingBooks() !== undefined || this.privateCategoryIds.size === 0)) return
+    const scope = revoke ? '' : this.displayedPrivacyScope
+    let visible: HistoryItem[] = []
+    try {
+      visible = this.visibleHistory(this.historyItems, scope)
+    } catch (error) {
+      // An unavailable membership is not proof that a row is public.
+      this.historyReady = false
+      DiagnosticLogger.exception('history', 'verify_visibility_failed', error as Error)
+    }
+    // If a reorder was cancelled, the rendered rows can still include a
+    // removed work even when every item of the new list is public.
+    if (!revoke && this.historyReady && this.publishedDay !== undefined && visible.length === this.historyItems.length) return
+    this.updateHistoryRows(visible, this.todayStartMs(), scope)
+  }
+
   private reloadHistory(reason: string): void {
+    this.restrictHistoryBeforeRead()
     if (this.historyPreparation !== undefined) return
     const sessionStore = this.createReaderSessionStore()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -253,8 +293,9 @@ export struct HistoryPage {
     const revision = this.libraryRevision
     const current = (): boolean => this.libraryStore === library && this.libraryRevision === revision
     const missing = this.currentMissingBooks() ?? new Set<ComicId>()
+    const local = new HistoryLocalPositions((checks: HistoryPositionRequest[]) => loadHistoryPositions(context, checks))
     const prepareWorks = (): Promise<void> | undefined => sessionStore === undefined || !current() ? undefined :
-      library.prepareHistorySummaries(sessionStore, missing, (ids: ComicId[]) => loadHistoryWorks(context, ids), current)
+      library.prepareHistorySummaries(sessionStore, missing, (ids: ComicId[]) => loadHistoryWorks(context, ids), current, local)
     const positions = sessionStore?.prepareHistory(context)
     const preparation = positions === undefined ? prepareWorks() : positions.then(prepareWorks)
     if (preparation === undefined) {
@@ -275,11 +316,12 @@ export struct HistoryPage {
         this.reloadHistory('shelf_replaced')
         return
       }
-      this.publishHistory(reason, this.createReaderSessionStore(), missing)
+      this.publishHistory(reason, this.createReaderSessionStore(), missing, local)
     })
   }
 
-  private publishHistory(reason: string, sessionStore?: ReaderSessionStore, missing: Set<ComicId> = new Set<ComicId>()): void {
+  private publishHistory(reason: string, sessionStore?: ReaderSessionStore, missing: Set<ComicId> = new Set<ComicId>(),
+    local?: HistoryLocalPositions): void {
     console.info(`[History] step=load_start reason=${reason}`)
     const sourceEntries = sessionStore?.listSourceHistory() ?? []
     const sourceByComic = new Map<ComicId, SourceReadHistoryEntry>()
@@ -293,7 +335,7 @@ export struct HistoryPage {
     const library = this.libraryStore
     const names = new HistorySourceNames()
     const items: HistoryItem[] = []
-    for (const item of library.listReadLibraryItems(progressByComicId, missing)) {
+    for (const item of library.listReadLibraryItems(progressByComicId, missing, local)) {
       const savedName = item.sourceRuntimeId ? library.getComicSummary(item.comicId)?.sourceMetadata?.sourceName : undefined
       items.push(this.libraryHistoryItem(item, names, savedName, sourceByComic.get(item.comicId)))
       progressByComicId.delete(item.comicId)
@@ -323,6 +365,7 @@ export struct HistoryPage {
     this.presentedLibraryRevision = this.libraryRevision
     this.historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
     this.historyLookups.set(this.libraryStore, missing)
+    this.loadedPrivacyScope = this.privacy.visibleCategoryId
     this.publishHistoryItems(items)
     this.historyReady = true
     console.info(`[History] step=load_done count=${this.historyItems.length}`)
@@ -672,6 +715,7 @@ export struct HistoryPage {
   }
 
   private publishHistoryItems(items: HistoryItem[]): void {
+    if (this.loadedPrivacyScope !== this.privacy.visibleCategoryId) this.loadedPrivacyScope = ''
     this.historyItems = this.visibleHistory(items)
     this.updateHistoryRows(this.historyItems)
   }
@@ -680,6 +724,12 @@ export struct HistoryPage {
   private publishHistoryRows(): void {
     // A tab return can reuse the rendered order, but must still recheck
     // live memberships. A filtered subset is never proof of a complete list.
+    if (!this.historyReady) return
+    const scope = this.privacy.visibleCategoryId
+    if (scope.length > 0 && this.loadedPrivacyScope !== scope) {
+      this.onVisibilityChanged()
+      return
+    }
     const visible = this.visibleHistory(this.historyItems)
     const day = this.todayStartMs()
     if (this.publishedDay === day && this.publishedLocale === this.languageState.effectiveLocale &&
@@ -687,7 +737,7 @@ export struct HistoryPage {
     this.updateHistoryRows(visible, day)
   }
 
-  private updateHistoryRows(visible: HistoryItem[], day: number = this.todayStartMs()): void {
+  private updateHistoryRows(visible: HistoryItem[], day: number = this.todayStartMs(), restrictedScope?: string): void {
     // A reorder scheduled for the next frame can be cancelled on leaving
     // this tab. Only a committed list can skip work on the next activation.
     this.publishedDay = undefined
@@ -700,8 +750,8 @@ export struct HistoryPage {
     }
     // A lock or unlock replaces visibility immediately. Never keep old
     // private rows alive for a frame to animate a change of scope.
-    const scope = this.privacy.visibleCategoryId
-    const scopeChanged = scope !== this.displayedPrivacyScope
+    const scope = restrictedScope ?? this.privacy.visibleCategoryId
+    const scopeChanged = restrictedScope !== undefined || scope !== this.displayedPrivacyScope
     this.displayedPrivacyScope = scope
     const existing = new Map<string, HistoryListRow>()
     for (const row of this.historyRows) existing.set(row.key, row)

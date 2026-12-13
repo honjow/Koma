@@ -610,6 +610,13 @@ export function readingProgressPageIndex(
   return pageIndex >= 0 && pageIndex < totalPages ? pageIndex : fallback
 }
 
+// Local imports can lose a chapter on reimport. A folder can also change
+// page order without changing the saved chapter ID.
+export function needsStoredProgressLookup(comic: Comic): boolean {
+  return comic.chapterCatalogDeferred === true &&
+    (comic.localImportOrigin !== undefined || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)
+}
+
 export function needsCurrentPageOrder(comic: Comic): boolean {
   return comic.sourceKind === ComicSourceKind.LOCAL_FOLDER ||
     (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && comic.localImportOrigin?.epubOrderRevision === 1)
