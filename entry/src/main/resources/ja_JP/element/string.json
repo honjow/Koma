@@ -8773,6 +8773,17 @@
       "name": "manga_notes_placeholder",
       "value": "このマンガについてのあなたのメモ"
     },
+    {"name": "cover_from_album", "value": "写真から選択"},
+    {"name": "cover_search", "value": "他のソースで検索"},
+    {"name": "cover_enhancement_suffix", "value": "高画質化"},
+    {"name": "cover_current", "value": "現在の表紙"},
+    {"name": "cover_loading_search", "value": "検索結果の表紙を読み込み中…"},
+    {"name": "cover_check_detail", "value": "高解像度の表紙を確認中…"},
+    {"name": "cover_loading_detail", "value": "詳細ページの表紙を読み込み中…"},
+    {"name": "cover_from_results", "value": "検索結果の画像"},
+    {"name": "cover_from_detail", "value": "作品詳細の画像"},
+    {"name": "cover_candidate", "value": "候補の表紙"},
+    {"name": "cover_set", "value": "表紙に設定"},
     {
       "name": "manga_cover_change",
       "value": "カバー変更"

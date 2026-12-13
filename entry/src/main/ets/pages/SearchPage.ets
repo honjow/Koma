@@ -26,7 +26,9 @@ import {
   isCrossSearchQueryMeaningful,
 } from '../model/CrossSearchService'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
+import { CoverSearchPreview } from '../components/CoverSearchPreview'
+import { komaModalSheetOptions } from '../components/KomaModalScaffold'
+import { Comic, ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
 import { KomgaSeriesRouteParam } from './KomgaSeriesPage'
 import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
@@ -81,6 +83,12 @@ function s(name: string): string {
 @ComponentV2
 export struct SearchPage {
   @Param privateShelfAccess?: () => boolean = undefined
+  @Param coverTarget?: Comic = undefined
+  @Event onApplyCover: (uri: string) => boolean = () => false
+  @Event onCoverCommitted: () => void = () => {}
+  @Local private candidate?: SourceManga = undefined
+  @Local private previewShown: boolean = false
+  private coverCommitted: boolean = false
   @Param migrationSources: string[] | undefined = undefined
   @Event onMigrationShelfResults: (query: string) => CrossSearchSection | undefined = (_query: string) => undefined
   @Param automaticallyOpenWebChallenge: boolean = true
@@ -222,7 +230,7 @@ export struct SearchPage {
         this.loadSourceFilter()
       }
       this.loadResultMode()
-      this.loadHistory()
+      if (this.coverTarget === undefined) this.loadHistory()
     }
     this.consumeChromeQuery()
     console.info('[Search] step=page_appear')
@@ -248,6 +256,7 @@ export struct SearchPage {
   @Monitor('chrome.visible')
   private synchronizeWebChallengeVisibility(): void {
     if (!this.chrome.visible) this.invalidateWebChallenges()
+    else if (this.candidate !== undefined) this.previewShown = true
     else this.handleWebChallenges()
   }
 
@@ -272,7 +281,7 @@ export struct SearchPage {
   private handleWebChallenges(): void {
     const service = this.service
     if (!this.automaticallyOpenWebChallenge || !this.routeActive || !this.chrome.visible || service === undefined ||
-      this.webChallengeShown || this.webChallengeClosing || this.webChallengeRetryPending) return
+      this.webChallengeShown || this.webChallengeClosing || this.webChallengeRetryPending || this.previewShown) return
     for (const section of this.sections) {
       const receipt = section.webChallenge
       if (receipt === undefined || !service.claimWebChallenge(receipt, true)) continue
@@ -457,7 +466,7 @@ export struct SearchPage {
     const pinnedIds = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds.slice() : []
     this.prepareSearchResults(query, pinnedIds)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
-    if (recordQuery && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.recordHistory(query)
+    if (recordQuery && this.coverTarget === undefined && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
       const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
@@ -717,7 +726,7 @@ export struct SearchPage {
   @Monitor('chrome.filterRequestSeq')
   private onChromeFilterRequest(): void {
     this.filterMenu.open(this.getUIContext(), this.chrome.filterAnchorId, (): KomaMenuGroup[] => {
-      const kinds: CrossSearchSourceFilter[] = ['all', 'local', 'private', 'source', 'pinned']
+      const kinds: CrossSearchSourceFilter[] = this.coverTarget !== undefined ? ['source', 'pinned'] : ['all', 'local', 'private', 'source', 'pinned']
       const items: KomaMenuAction[] = kinds.map((kind: CrossSearchSourceFilter): KomaMenuAction => ({
         label: s('search_filter_' + kind),
         selected: this.effectiveSourceFilter() === kind,
@@ -823,7 +832,7 @@ export struct SearchPage {
     this.sourceFilterMutationEpoch = mutationEpoch
     const changed = this.sourceFilter !== sourceFilter
     this.sourceFilter = sourceFilter
-    this.saveSourceFilter(sourceFilter, mutationEpoch)
+    if (this.coverTarget === undefined) this.saveSourceFilter(sourceFilter, mutationEpoch)
     if (changed && this.hasMeaningfulSearchQuery()) {
       if (this.searchTimer > 0) {
         clearTimeout(this.searchTimer)
@@ -872,6 +881,10 @@ export struct SearchPage {
     const ownsOpen = (): boolean => this.ownsRoute(routeEpoch) && this.searchSerial === searchSerial &&
       this.resultOpenSerial === openSerial
     if (!ownsOpen()) return
+    if (this.coverTarget !== undefined) {
+      if (item.sourceKind === 'wasm') this.previewCover(this.selectionManga(item))
+      return
+    }
     console.info(`[Search] step=open_result kind=${item.sourceKind}`)
     if (item.sourceKind === 'local' && item.localComicId !== undefined) {
       this.onOpenLibraryResult(item.localComicId)
@@ -979,7 +992,7 @@ export struct SearchPage {
   }
 
   private libraryQueryActive(value: string = this.queryText): boolean {
-    return this.privateShelfAccess !== undefined || this.migrationSources === undefined &&
+    return this.privateShelfAccess !== undefined || this.coverTarget === undefined && this.migrationSources === undefined &&
       (this.librarySource !== undefined || parseLibrarySearchQuery(value).libraryOnly)
   }
 
@@ -1154,7 +1167,7 @@ export struct SearchPage {
         this.librarySource = undefined
         this.runImmediateQuery(this.queryText)
       } else {
-        this.setSourceFilter('all')
+        this.setSourceFilter(this.coverTarget ? 'source' : 'all')
       }
     })
   }
@@ -1261,7 +1274,8 @@ export struct SearchPage {
     const source = this.continuationSource(section)
     if (source !== undefined && this.resultsQuery.length > 0) {
       RouterHelper.pushSourceSearch({ source: source }, this.resultsQuery,
-        this.migrationSources === undefined ? undefined : (manga: SourceManga): void => { this.onMangaSelected(manga) },
+        this.coverTarget !== undefined ? (manga: SourceManga): void => { this.previewCover(manga) } :
+          this.migrationSources === undefined ? undefined : (manga: SourceManga): void => { this.onMangaSelected(manga) },
         this.resultsMatchMode)
     }
   }
@@ -1291,7 +1305,7 @@ export struct SearchPage {
 
   private selectionManga(item: CrossSearchResultItem): SourceManga {
     return { id: item.sourceMangaId ?? '', sourceId: item.sourceId ?? '', title: item.title,
-      coverUrl: item.coverUri, url: item.sourceMangaUrl }
+      coverUrl: item.coverUri, coverHeaders: item.coverHeaders, url: item.sourceMangaUrl }
   }
 
   @Builder
@@ -1366,8 +1380,44 @@ export struct SearchPage {
     }
   }
 
+  private previewCover(manga: SourceManga): void {
+    if (!this.routeActive || this.coverTarget === undefined || this.candidate !== undefined) return
+    this.candidate = manga
+    // A single-source continuation pops back here before the sheet can be presented.
+    if (this.chrome.visible) this.previewShown = true
+  }
+
+  @Builder
+  private CoverPreview() {
+    if (this.coverTarget !== undefined && this.candidate !== undefined) {
+      CoverSearchPreview({
+        target: this.coverTarget, manga: this.candidate, active: this.previewShown && this.chrome.visible,
+        onClose: (): void => { this.previewShown = false },
+        apply: (uri: string): boolean => {
+          if (!this.routeActive || !this.previewShown || !this.chrome.visible || !this.onApplyCover(uri)) return false
+          this.coverCommitted = true
+          this.previewShown = false
+          return true
+        },
+      })
+    }
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
+      // A second bindSheet on the web challenge host would replace its binding.
+      Column() {}.width(0).height(0)
+        .bindSheet($$this.previewShown, this.CoverPreview, komaModalSheetOptions({
+          height: SheetSize.FIT_CONTENT, detents: [582, SheetSize.LARGE], detentSelection: 582,
+          showClose: false, enableOutsideInteractive: false,
+          onDisappear: (): void => {
+            this.candidate = undefined
+            if (this.coverCommitted) {
+              this.coverCommitted = false
+              this.onCoverCommitted()
+            } else this.handleWebChallenges()
+          },
+        }))
       SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.chrome.visible })
       SecondaryListScaffold({
         listSpace: ThemeConstants.SPACE_MD,
@@ -1386,7 +1436,7 @@ export struct SearchPage {
                 .fontColor(ThemeConstants.TEXT_SECONDARY)
             }
             .padding(SEARCH_SIDE_PADDING)
-          } else if (this.migrationSources === undefined && (this.librarySource !== undefined || this.sourceFilter !== 'all')) {
+          } else if (this.migrationSources === undefined && (this.librarySource !== undefined || this.sourceFilter !== (this.coverTarget ? 'source' : 'all'))) {
             ListItem() {
               this.ActiveFilterBadge()
             }
@@ -1412,7 +1462,7 @@ export struct SearchPage {
           }
           if (!this.loading && !this.hasMeaningfulSearchQuery() && this.feedbackText.length === 0) {
             ListItem() {
-              if (this.privateShelfAccess === undefined) this.HistoryPanel()
+              if (this.privateShelfAccess === undefined && this.coverTarget === undefined) this.HistoryPanel()
               else this.EmptyResults()
             }
             .padding(SEARCH_SIDE_PADDING)

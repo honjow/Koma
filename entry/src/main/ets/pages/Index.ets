@@ -5076,6 +5076,9 @@ struct Index {
           privateShelfAccess: param.privateShelf === true ? (): boolean => this.privateShelfSearchAllowed() : undefined,
           chrome: RouterHelper.ensureSearchRouteChrome(param),
           initialLibrarySource: param.librarySource,
+          coverTarget: param.coverTarget,
+          onApplyCover: (uri: string): boolean => this.isTopSearchRoute(param) && param.applyCover?.(uri) === true,
+          onCoverCommitted: (): void => { if (this.isTopSearchRoute(param)) this.appPathStack.pop() },
           initialSourceFilter: param.sourceFilter,
           initialMatchMode: param.initialMatchMode,
           automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
@@ -7079,7 +7082,7 @@ struct Index {
   private searchTitleBarOpts(param: SearchRouteParam, migration: boolean = false): Record<string, Object> {
     const chrome = RouterHelper.ensureSearchRouteChrome(param)
     const title: Record<string, Object> = {}
-    title['mainTitle'] = AppStrings.get(migration ? 'migration_title' : 'tab_search')
+    title['mainTitle'] = AppStrings.get(param.coverTarget !== undefined ? 'cover_search' : migration ? 'migration_title' : 'tab_search')
     const bottomBuilder: Record<string, Object> = {}
     bottomBuilder['builderComponent'] = this.searchFieldContent(chrome)
     bottomBuilder['height'] = SEARCH_TITLE_BOTTOM_HEIGHT
@@ -7520,9 +7523,13 @@ struct Index {
       if (chrome.personalDataAvailable) add(work, 'manga_notes', MangaDetailTitleAction.EDIT_NOTES, !chrome.personalizationBusy)
       if (chrome.updatePolicyAvailable) add(work, 'manga_update_policy', MangaDetailTitleAction.EDIT_UPDATE_POLICY)
       if (chrome.coverActionsAvailable) {
-        add(work, 'manga_cover_change', MangaDetailTitleAction.CHANGE_COVER, !chrome.personalizationBusy)
+        const covers: KomaMenuAction[] = []
+        add(covers, 'cover_from_album', MangaDetailTitleAction.CHANGE_COVER)
+        add(covers, 'cover_search', MangaDetailTitleAction.SEARCH_COVER)
+        if (chrome.customCoverAvailable) add(covers, 'manga_cover_restore', MangaDetailTitleAction.RESTORE_COVER)
+        work.push({ label: AppStrings.get('manga_cover_change'), children: covers,
+          isEnabled: !chrome.personalizationBusy, action: (): void => {} })
         if (chrome.coverEnhancementAvailable) add(work, 'cover_sr_title', MangaDetailTitleAction.ENHANCE_COVER, !chrome.personalizationBusy)
-        if (chrome.customCoverAvailable) add(work, 'manga_cover_restore', MangaDetailTitleAction.RESTORE_COVER, !chrome.personalizationBusy)
       }
       if (chrome.migrationAvailable) add(work, 'migration_title', MangaDetailTitleAction.MIGRATE)
       if (chrome.localMetadataAvailable) add(work, 'manga_detail_menu_edit_local_metadata', MangaDetailTitleAction.EDIT_LOCAL_METADATA)

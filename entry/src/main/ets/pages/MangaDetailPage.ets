@@ -1222,6 +1222,21 @@ export struct MangaDetailPage {
       void this.showUpdatePolicy()
       return
     }
+    if (action === MangaDetailTitleAction.SEARCH_COVER && this.chrome.coverActionsAvailable) {
+      const current = this.libraryStore?.getComic(this.currentComicId())
+      if (current === undefined || this.personalizationBusy) return
+      const target = copyComicShell(current)
+      RouterHelper.openSearch({
+        query: target.title, sourceFilter: 'source', coverTarget: target,
+        applyCover: (uri: string): boolean => {
+          const latest = this.libraryStore?.getComic(target.id)
+          if (latest === undefined || this.currentComicId() !== target.id || latest.coverUri !== target.coverUri ||
+            latest.customCoverUri !== target.customCoverUri || latest.enhancedCoverUri !== target.enhancedCoverUri) return false
+          return this.commitPersonalization(undefined, uri, false, target)
+        },
+      })
+      return
+    }
     if (action === MangaDetailTitleAction.CHANGE_COVER && this.chrome.coverActionsAvailable) {
       void this.changeCover()
       return

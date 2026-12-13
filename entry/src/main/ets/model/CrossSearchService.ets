@@ -32,7 +32,7 @@ import { LibraryStore } from './LibraryStore'
 import { MOCK_LIBRARY_READER_SESSION } from './MockLibraryData'
 import { appReaderSessionStore, createReaderSessionConfigFromComic } from './ReaderSessionStore'
 import { RemoteServerStore, WebDavServerRecord } from './RemoteServerStore'
-import { SourceManga } from './SourceModels'
+import { SourceCoverHeaders, SourceManga } from './SourceModels'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
 import { KomgaSeriesDto } from '../remote/KomgaModels'
 import {
@@ -76,6 +76,7 @@ export interface CrossSearchResultItem {
   sourceLabel: string
   remoteServerId?: string
   coverUri?: string
+  coverHeaders?: SourceCoverHeaders
   localComicId?: string
   sourceId?: string
   sourceMangaId?: string
@@ -709,6 +710,7 @@ export class CrossSearchService {
           sourceKind: 'wasm',
           sourceLabel: source.displayName,
           coverUri: manga.coverUrl,
+          coverHeaders: manga.coverHeaders,
           sourceId: manga.sourceId,
           sourceMangaId: manga.id,
           sourceMangaUrl: manga.url,
@@ -1000,6 +1002,7 @@ export class CrossSearchService {
       sourceLabel: item.sourceLabel,
       remoteServerId: item.remoteServerId,
       coverUri: item.coverUri,
+      coverHeaders: item.coverHeaders,
       localComicId: item.localComicId,
       sourceId: item.sourceId,
       sourceMangaId: item.sourceMangaId,

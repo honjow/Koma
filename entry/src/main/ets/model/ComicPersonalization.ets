@@ -18,10 +18,16 @@ export async function selectComicCover(context: common.UIAbilityContext): Promis
     MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE, maxSelectNumber: 1,
   })
   if (result.photoUris.length === 0) return undefined
+  return copyCustomCover(context, result.photoUris[0])
+}
+
+/** Copy the selected bytes out of the picker or the evictable source cache.
+ * @throws A failed copy or invalid image leaves the existing cover intact. */
+export async function copyCustomCover(context: common.UIAbilityContext, sourceUri: string): Promise<string> {
   const directory = `${context.filesDir}/comic-custom-covers`
   if (!await fs.access(directory)) await fs.mkdir(directory)
   const path = `${directory}/${util.generateRandomUUID()}.img`
-  const picked = await fs.open(result.photoUris[0], fs.OpenMode.READ_ONLY)
+  const picked = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
   try {
     await fs.copyFile(picked.fd, path)
     const source = image.createImageSource(path)

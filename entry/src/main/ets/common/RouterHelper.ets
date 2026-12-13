@@ -2,6 +2,7 @@ import { connectMangaDetailTransition } from '../state/MangaDetailTransitionStat
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { RouteName } from './Constants'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+import type { Comic } from '../model/ComicModels'
 import { SourceManga } from '../model/SourceModels'
 import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
 import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode } from '../model/SearchMatchMode'
@@ -63,6 +64,8 @@ export interface SourcePackageManagerRouteParam {
 }
 
 export interface SearchRouteParam {
+  coverTarget?: Comic
+  applyCover?: (uri: string) => boolean
   privateShelf?: boolean
   query?: string
   sourceFilter?: CrossSearchSourceFilter

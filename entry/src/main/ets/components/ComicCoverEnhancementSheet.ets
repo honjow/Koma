@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { RectShape, SymbolGlyphModifier } from '@kit.ArkUI'
+import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { AppStrings } from '../i18n/AppStrings'
@@ -13,10 +13,10 @@ import { COVER_ENHANCEMENT_MAX_INPUT_EDGE, ReaderSuperResolutionService, ReaderS
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { CachedCoverImage, resolveComicCoverArtwork } from './CachedCoverImage'
+import { resolveComicCoverArtwork } from './CachedCoverImage'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { KomaModalScaffold } from './KomaModalScaffold'
-import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
+import { ComicCoverComparison, COMPARE_HEIGHT } from './ComicCoverComparison'
 
 interface CoverModelOption {
   definition: ReaderSuperResolutionModelDefinition
@@ -25,7 +25,6 @@ interface CoverModelOption {
 
 function s(key: string): string { return AppStrings.get(key) }
 
-const COMPARE_HEIGHT = ThemeConstants.BUTTON_HEIGHT + 2 * ThemeConstants.SPACE_XS
 const MODEL_ROW_HEIGHT = 48
 const STATUS_HEIGHT = ThemeConstants.BUTTON_HEIGHT
 const PREVIEW_MIN_HEIGHT: number = 112
@@ -68,14 +67,6 @@ export struct ComicCoverEnhancementSheet {
   @Local private error: string = ''
   @Local private candidate: string = ''
   @Local private showingEnhanced: boolean = false
-  @Local private originalRatio: number = 0
-  @Local private readyEnhancedUri: string = ''
-  @Local private previewWidth: number = 0
-  @Local private split: number = -1
-  @Local private coverSelection: boolean | undefined = undefined
-  private tracking: boolean = false
-  private startX: number = 0
-  private startY: number = 0
   private alive: boolean = false
   private generation: number = 0
   private stopObservingDownload?: () => void
@@ -269,106 +260,8 @@ export struct ComicCoverEnhancementSheet {
     return s(this.comic.enhancedCoverUri === undefined ? 'cover_sr_start' : 'cover_sr_again')
   }
 
-  private hasEnhancedPreview(): boolean {
-    return this.candidate.length > 0 || this.comic.enhancedCoverUri !== undefined
-  }
-
   private enhancedUri(): string {
     return this.candidate.length > 0 ? this.candidate : this.comic.enhancedCoverUri ?? ''
-  }
-
-  @Monitor('candidate', 'active', 'baseCover')
-  private previewChanged(): void {
-    this.endComparison()
-    if (this.readyEnhancedUri !== this.enhancedUri()) this.readyEnhancedUri = ''
-  }
-
-  private fittedWidth(): number {
-    return Math.min(this.previewWidth, this.previewHeight * this.originalRatio)
-  }
-
-  private dividerX(): number {
-    return this.previewWidth / 2 + (this.split - 0.5) * this.fittedWidth()
-  }
-
-  private endComparison(): void {
-    this.tracking = false
-    this.coverSelection = undefined
-    this.split = -1
-  }
-
-  private comparisonReady(): boolean {
-    return this.active && this.previewWidth > 0 && this.originalRatio > 0 &&
-      this.readyEnhancedUri.length > 0 && this.readyEnhancedUri === this.enhancedUri()
-  }
-
-  // Preview selection follows the larger side. A cancelled touch keeps the committed selection.
-  private touchCover(event: TouchEvent): void {
-    if (event.type === TouchType.Up) {
-      if (this.coverSelection !== undefined) this.showingEnhanced = this.coverSelection
-      this.endComparison()
-      return
-    }
-    if (event.type === TouchType.Cancel || event.touches.length !== 1 || !this.comparisonReady()) {
-      this.endComparison()
-      return
-    }
-    if (event.type !== TouchType.Down && this.coverSelection === undefined) return
-    const width = this.fittedWidth()
-    const touch = event.touches[0]
-    const x = touch.x - (this.previewWidth - width) / 2
-    if (event.type === TouchType.Down && (x < 0 || x > width ||
-      Math.abs(touch.y - this.previewHeight / 2) > width / this.originalRatio / 2)) return
-    this.split = Math.max(0, Math.min(1, x / width))
-    this.coverSelection = this.split === 0.5 ? this.showingEnhanced : this.split > 0.5
-  }
-
-  // Observe only. Native segment selection owns taps, drag settlement and cancellation.
-  private observeComparison(event: TouchEvent): void {
-    if (event.type === TouchType.Up || event.type === TouchType.Cancel || event.touches.length !== 1 ||
-      !this.comparisonReady()) {
-      this.endComparison()
-      return
-    }
-    const touch = event.touches[0]
-    if (event.type === TouchType.Down) {
-      this.startX = touch.x
-      this.startY = touch.y
-      this.tracking = true
-    } else if (event.type === TouchType.Move && this.tracking) {
-      if (this.split < 0) {
-        const dx = Math.abs(touch.x - this.startX)
-        const dy = Math.abs(touch.y - this.startY)
-        if (Math.max(dx, dy) < 5) return
-        if (dy >= dx) {
-          this.endComparison()
-          return
-        }
-      }
-      // Map the two item centers to the image edges, excluding outer and button padding.
-      const travel = this.previewWidth / 2 - 2 * ThemeConstants.SPACE_XS
-      if (travel > 0) this.split = Math.max(0, Math.min(1, 0.5 + (touch.x - this.previewWidth / 2) / travel))
-    }
-  }
-
-  @Builder
-  private PreviewImage(uri: string, enhanced: boolean) {
-    CachedCoverImage({
-      uri: uri,
-      roundedPreviewHeight: this.previewHeight,
-      objectFit: ImageFit.Contain,
-      coverOwnerId: this.comic.id,
-      sourceRuntimeId: this.comic.sourceRuntimeId ?? '',
-      sourceImageId: this.sourceImageId,
-      sourceKind: this.comic.sourceKind,
-      remoteServerId: this.comic.remoteServerId ?? '',
-      sourceMangaUrl: this.comic.sourcePath,
-      decodeMaxEdge: 960,
-      onPreviewReady: (ratio: number): void => {
-        if (enhanced && uri === this.enhancedUri()) this.readyEnhancedUri = uri
-        if (!enhanced && uri === this.baseCover) this.originalRatio = ratio
-      },
-    })
   }
 
   @Builder
@@ -386,42 +279,12 @@ export struct ComicCoverEnhancementSheet {
     KomaModalScaffold({ title: s('cover_sr_title'), onClose: this.onClose }) {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_MD }) {
-          Stack() {
-            this.PreviewImage(this.baseCover, false)
-            ForEach(this.hasEnhancedPreview() ? [this.enhancedUri()] : [], (uri: string) => {
-              Stack() {
-                this.PreviewImage(uri, true)
-              }
-              .width('100%').height('100%')
-              .opacity(this.split >= 0 || this.showingEnhanced ? 1 : 0)
-              .clipShape(this.split >= 0 ? new RectShape({ width: this.dividerX(), height: this.previewHeight }) : undefined)
-            }, (uri: string) => uri)
-            if (this.split >= 0) {
-              Stack() {
-                Row()
-                  .width(2).height('100%')
-                  .backgroundColor(Color.White)
-                  .shadow({ radius: 2, color: '#99000000' })
-                  .translate({ x: (this.split - 0.5) * this.fittedWidth() })
-              }
-              .width(this.fittedWidth()).height(this.fittedWidth() / this.originalRatio)
-              .borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
-              .hitTestBehavior(HitTestMode.None)
-            }
-          }.width('100%').height(this.previewHeight)
-          .onTouch((event: TouchEvent): void => { this.touchCover(event) })
-          .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
-            this.previewWidth = Number(size.width)
-            this.endComparison()
+          ComicCoverComparison({
+            comic: this.comic, baseCover: this.baseCover, candidate: this.enhancedUri(), active: this.active,
+            sourceImageId: this.sourceImageId, previewHeight: this.previewHeight,
+            labels: [s('cover_sr_original'), s('cover_sr_enhanced')], showingEnhanced: this.showingEnhanced,
+            onSelect: (value: boolean): void => { this.showingEnhanced = value },
           })
-          // Preserve geometry across idle, queued, processing, failure and preview.
-          Column() {
-            KomaSegmentedControl({ labels: [s('cover_sr_original'), s('cover_sr_enhanced')],
-              nativeDragSelection: true, selectedIndex: (this.coverSelection ?? this.showingEnhanced) ? 1 : 0,
-              select: (index: number): void => { this.showingEnhanced = index === 1 } })
-              .visibility(this.hasEnhancedPreview() ? Visibility.Visible : Visibility.Hidden)
-          }.width('100%').height(COMPARE_HEIGHT)
-          .onTouch((event: TouchEvent): void => { this.observeComparison(event) })
           ConciseListRow({
             title: s('settings_reader_super_resolution_model'),
             trailingText: this.selected.length > 0 ? this.modelLabel(this.selected) : s('common_loading'),

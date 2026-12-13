@@ -8773,6 +8773,17 @@
       "name": "manga_notes_placeholder",
       "value": "이 장편에 대한 당신의 노트"
     },
+    {"name": "cover_from_album", "value": "앨범에서 선택"},
+    {"name": "cover_search", "value": "다른 소스에서 검색"},
+    {"name": "cover_enhancement_suffix", "value": "보정됨"},
+    {"name": "cover_current", "value": "현재 표지"},
+    {"name": "cover_loading_search", "value": "검색 결과 표지 불러오는 중…"},
+    {"name": "cover_check_detail", "value": "더 선명한 표지 확인 중…"},
+    {"name": "cover_loading_detail", "value": "상세 페이지 표지 불러오는 중…"},
+    {"name": "cover_from_results", "value": "검색 결과 이미지"},
+    {"name": "cover_from_detail", "value": "작품 상세 페이지 이미지"},
+    {"name": "cover_candidate", "value": "후보 표지"},
+    {"name": "cover_set", "value": "표지로 설정"},
     {
       "name": "manga_cover_change",
       "value": "커버 변경"

@@ -26,6 +26,7 @@ export enum MangaDetailTitleAction {
   MIGRATE = 'migrate',
   EDIT_NOTES = 'edit_notes',
   EDIT_UPDATE_POLICY = 'edit_update_policy',
+  SEARCH_COVER = 'search_cover',
   CHANGE_COVER = 'change_cover',
   ENHANCE_COVER = 'enhance_cover',
   RESTORE_COVER = 'restore_cover',
