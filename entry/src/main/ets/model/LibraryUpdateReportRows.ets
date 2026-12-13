@@ -221,6 +221,44 @@ class UpdateInserts {
   }
 }
 
+// The discovery key is also the identity used by orderedPreferenceRecords
+// during migration/export. Keep the earliest stored value, even when a later
+// check reports that the chapter disappeared and was added again.
+/** @throws 查询中断、主键冲突或批量写入失败时回滚本次检查。 */
+export function insertChapterDiscoveries(store: relationalStore.RdbStore,
+  updates: LibraryChapterUpdate[]): LibraryChapterUpdate[] {
+  const inserted: LibraryChapterUpdate[] = []
+  const rows = new UpdateInserts(store, 'library_chapter_discoveries',
+    ['discovery_key', 'comic_id', 'chapter_id', 'discovered_at', 'list_order'])
+  let order: number | undefined = undefined
+  for (let start = 0; start < updates.length; start += 180) {
+    const batch = updates.slice(start, start + 180)
+    const keys = batch.map((record: LibraryChapterUpdate): string => JSON.stringify([record.comicId, record.chapterId]))
+    const found = store.querySqlSync('SELECT discovery_key FROM library_chapter_discoveries WHERE discovery_key IN (' +
+      new Array<string>(keys.length).fill('?').join(', ') + ')', keys)
+    const existing = new Set<string>(collectLocalRows(found, (row: relationalStore.ResultSet): string => row.getString(0), true))
+    for (let i = 0; i < batch.length; i++) {
+      const key = keys[i]
+      if (existing.has(key)) continue
+      if (order === undefined) {
+        const first = store.querySqlSync('SELECT COALESCE(MIN(list_order), 0) FROM library_chapter_discoveries')
+        try {
+          if (!first.goToNextRow()) throw new Error('library_updates_incomplete')
+          order = first.getLong(0) - updates.length
+        } finally {
+          first.close()
+        }
+      }
+      const update = batch[i]
+      rows.add([key, update.comicId, update.chapterId, update.discoveredAt, order++])
+      existing.add(key)
+      inserted.push(update)
+    }
+    rows.flush()
+  }
+  return inserted
+}
+
 /** @throws 来源统计或错误码写入失败交由外层事务处理。 */
 function insertProviders(store: relationalStore.RdbStore, kind: string, providers: PersistedLibraryUpdateProviderSummary[]): void {
   if (providers.length === 0) return

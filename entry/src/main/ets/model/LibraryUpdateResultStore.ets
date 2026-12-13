@@ -1061,12 +1061,9 @@ export class LibraryUpdateResultStore {
     const fields = await updateFields.prepare(this.context)
     const chapters = chapterUpdates.length === 0 ? undefined : await chapterUpdateRecords.prepare(this.context)
     const updates = mergeLibraryChapterUpdates([], chapterUpdates)
-    let inserted: Set<string> | undefined
+    let inserted: LibraryChapterUpdate[] = []
     writeUserRecords(database, (): void => {
-      if (chapters !== undefined) {
-        const records = updateArrayCodec.decode(JSON.stringify(updates))
-        if (records !== undefined) inserted = chapters.prependNewOrderedRecords(records)
-      }
+      if (chapters !== undefined) inserted = chapters.prependChapterDiscoveries(updates)
       if (typeof fields.writeStructuredReportInTransaction === 'function') {
         fields.writeStructuredReportInTransaction(LIBRARY_UPDATE_LATEST_RESULT_JSON_KEY, persistLibraryUpdateSummary(summary))
         fields.writeStructuredReportInTransaction(LIBRARY_UPDATE_LATEST_JOB_JSON_KEY,
@@ -1077,10 +1074,7 @@ export class LibraryUpdateResultStore {
           JSON.stringify(serializeLibraryUpdateJobSnapshot(snapshot ?? completedLibraryUpdateJobSnapshot(summary))))
       }
     })
-    if (inserted !== undefined && inserted.size > 0) {
-      publishInsertedChapterUpdates(updates.filter((row: LibraryChapterUpdate): boolean =>
-        inserted?.has(JSON.stringify([row.comicId, row.chapterId])) === true))
-    }
+    if (inserted.length > 0) publishInsertedChapterUpdates(inserted)
   }
 
   async loadJobSnapshot(): Promise<LibraryUpdateJobSnapshot | undefined> {

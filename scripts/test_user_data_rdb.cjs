@@ -1353,10 +1353,10 @@ test('a repeated chapter discovery keeps its original timestamp and unrelated en
     const rows = new PreferenceColumnRows(database, 'koma_library_update_results_v1', 'libraryUpdate.chapterUpdatesJson')
     const discovery = (comicId, discoveredAt) => JSON.stringify({ order: 0, value: { comicId, chapterId: 'one', discoveredAt } })
     rows.migrate(new Map([['["a","one"]', discovery('a', 10)]]))
-    const inserted = rows.prependNewOrderedRecords(new Map([
-      ['["b","one"]', discovery('b', 20)], ['["a","one"]', discovery('a', 20)],
-    ]))
-    assert.deepEqual(Array.from(inserted), ['["b","one"]'])
+    const inserted = rows.prependChapterDiscoveries([
+      { comicId: 'b', chapterId: 'one', discoveredAt: 20 }, { comicId: 'a', chapterId: 'one', discoveredAt: 20 },
+    ])
+    assert.deepEqual(inserted.map(row => JSON.stringify([row.comicId, row.chapterId])), ['["b","one"]'])
     assert.equal(JSON.parse(rows.get('["a","one"]')).value.discoveredAt, 10)
     assert.ok(JSON.parse(rows.get('["b","one"]')).order < JSON.parse(rows.get('["a","one"]')).order)
   } finally {
