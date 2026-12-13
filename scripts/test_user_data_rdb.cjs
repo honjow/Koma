@@ -1053,6 +1053,45 @@ test('a cloud page update discards the receiver’s previous page anchor', async
   }
 })
 
+test('a page turn cannot replay committed or rolled-back chapter edits', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/chapter-edit-replay' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const reader = new ReaderRdbStorage(db)
+    const chapters = ['one', 'two'].map(chapterId => ({ comicId: 'book', chapterId, isRead: false, updatedAt: 1 }))
+    await reader.migrate({ chapters, progress: [], sourceHistory: [] })
+    const saved = []
+    const session = new PersistentReaderSessionStore({
+      activityDatabase: () => reader,
+      supportsPageTurnWrites: () => true,
+      saveSnapshot(snapshot, turns) {
+        saved.push(turns.map(turn => turn.chapterId))
+        reader.save(snapshot, turns)
+      },
+    })
+    const write = reader.saveActivityEdits.bind(reader)
+    const turn = pageIndex => {
+      session.saveProgress({ comicId: 'other', chapterId: 'new', pageIndex, totalPages: 5,
+        progressRatio: (pageIndex + 1) / 5, completed: false, updatedAt: 10 + pageIndex })
+      assert.equal(session.flush(), true)
+    }
+    const edits = chapters.map(row => ({ ...row, isRead: true }))
+    reader.saveActivityEdits = () => { throw Error('storage failure') }
+    assert.deepEqual(session.commitChapterReadStates(edits), { committed: false, changedCount: 0 })
+    reader.saveActivityEdits = write
+    turn(1)
+    assert.deepEqual(reader.readChapters('book').map(row => row.isRead), [false, false])
+    assert.deepEqual(session.commitChapterReadStates(edits), { committed: true, changedCount: 2 })
+    turn(2)
+    assert.deepEqual(reader.readChapters('book').map(row => row.isRead), [true, true])
+    assert.deepEqual(saved, [['new'], ['new']])
+  } finally {
+    env.close()
+  }
+})
+
 test('page turns atomically update the current and chapter positions with the corresponding pending operations', async () => {
   const env = fixture()
   try {

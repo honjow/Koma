@@ -2265,6 +2265,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.persistTimerId = -1
       this.persistPending = false
       this.needsFullSnapshot = false
+      // flush() settled earlier page turns before this synchronous edit.
+      // Never replay this transaction (including a rollback) on the next turn.
+      this.pendingPageTurns.clear()
     }
     signalDeviceSyncChange('reading')
     return true
