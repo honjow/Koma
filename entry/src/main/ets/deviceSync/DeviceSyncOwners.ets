@@ -239,6 +239,12 @@ function shelfLabel(comic: PersistedComic, source: string): SyncWorkLabel {
   return syncShelfLabel(source, comic.title, comic.sourceMetadata?.sourceName ?? '', comic.sourcePath)
 }
 
+interface ReadingReceiptIndex {
+  length: number
+  lookups: number
+  byKey?: Map<string, number>
+}
+
 export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   private readonly context: common.UIAbilityContext
   private readonly storage: DeviceSyncStorage
@@ -249,6 +255,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   private snapshotLibraryRaw: string | undefined
   private snapshotLibrary: SyncParsedLibrary | undefined
   private searchHistoryRevision?: SearchHistorySyncRevision
+  private readonly receiptIndexes: WeakMap<SyncReadingReceipt[], ReadingReceiptIndex> = new WeakMap()
 
   constructor(context: common.UIAbilityContext, storage: DeviceSyncStorage, cloud: boolean = false) {
     this.context = context
@@ -809,16 +816,41 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return Array.from(result.values())
   }
 
+  // Writers publish a new receipt array. Index only repeated queries on the
+  // same snapshot, never retain a retired connection or rebuild per append.
+  private readingReceipt(key: string, id?: string): SyncReadingReceipt | undefined {
+    const rows = this.storage.load().readingReceipts
+    if (rows === undefined) return undefined
+    if (rows.length >= 64) {
+      let index = this.receiptIndexes.get(rows)
+      if (index === undefined || index.length !== rows.length) {
+        index = { length: rows.length, lookups: 0 }
+        this.receiptIndexes.set(rows, index)
+      }
+      if (++index.lookups >= 4) {
+        if (index.byKey === undefined) {
+          const byKey = new Map<string, number>()
+          for (let i = 0; i < rows.length; i++) {
+            const current = rows[i].key
+            byKey.set(current, byKey.has(current) ? -1 : i)
+          }
+          index.byKey = byKey
+        }
+        const at = index.byKey.get(key)
+        if (at === undefined) return undefined
+        if (at >= 0) return id === undefined || rows[at].id === id ? rows[at] : undefined
+      }
+    }
+    // For legacy duplicates keep the first action and match positions by ID.
+    return rows.find((item: SyncReadingReceipt): boolean => item.key === key && (id === undefined || item.id === id))
+  }
+
   readingAcknowledged(capture: SyncReadingCapture): boolean {
-    const key = deviceSyncCaptureKey(capture)
-    return this.storage.load().readingReceipts?.some((item: SyncReadingReceipt): boolean =>
-      item.key === key && item.id === capture.id) === true
+    return this.readingReceipt(deviceSyncCaptureKey(capture), capture.id) !== undefined
   }
 
   readingHistoryAcknowledged(capture: SyncReadingCapture): boolean {
-    const key = 'history:' + deviceSyncCaptureKey(capture)
-    return this.storage.load().readingReceipts?.some((item: SyncReadingReceipt): boolean =>
-      item.key === key && item.id === capture.id) === true
+    return this.readingReceipt('history:' + deviceSyncCaptureKey(capture), capture.id) !== undefined
   }
 
   readingActionAcknowledged(capture: SyncReadingActionCapture): boolean {
@@ -826,8 +858,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   readingActionReceipt(capture: SyncReadingActionCapture): SyncReadingReceipt | undefined {
-    const key = deviceSyncActionCaptureKey(capture)
-    return this.storage.load().readingReceipts?.find((item: SyncReadingReceipt): boolean => item.key === key)
+    return this.readingReceipt(deviceSyncActionCaptureKey(capture))
   }
 
   private async removedShelfKeys(keys: string[], values: SyncLocalValue[], library: PersistedLibraryStoreDocument,
