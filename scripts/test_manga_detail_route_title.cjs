@@ -10,6 +10,8 @@ function method(page, name, folder = 'pages') {
   const source = readFileSync(resolve(root, `entry/src/main/ets/${folder}/${page}.ets`), 'utf8')
   const file = ts.createSourceFile(`${page}.ts`, source.replace(/\bstruct (\w+)/g, 'class $1'),
     ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const standalone = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name)
+  if (standalone) return standalone.getText(file)
   const owner = file.statements.find((node) => ts.isClassDeclaration(node) && node.name?.text === page)
   const member = owner?.members.find((node) => node.name?.text === name)
   assert.ok(member, `Missing production ${page}.${name}`)
@@ -17,11 +19,18 @@ function method(page, name, folder = 'pages') {
 }
 
 const code = ts.transpileModule(`
+  ${method('OfflineDownloadQueueStore', 'hasOfflineDownloadSourceIdentity', 'model')}
+  const komaContentStorageBase = () => ''
+  const komaRuntimeStorageKey = () => ''
+  const OfflineDownloadedChapterStatus = { DOWNLOADED: 'downloaded' }
+  const validateStoredDownloadManifestAsync = async () => ({ status: 'downloaded', availablePageCount: 1 })
   export class Downloads {
     libraryStore; toasts = []; opened = [];
     showToast(text) { this.toasts.push(text) }
     onOpenReader(comicId, chapterId) { this.opened.push({ comicId, chapterId }) }
-    hasReadableDownloadedManifest(entry) { return entry.readable === true }
+    openDownloadRequest = 0; queueVisible = true
+    context() { return {} }
+    queueStore() { return this.queue }
     ${method('DownloadsPage', 'canRead')}
     ${method('DownloadsPage', 'openDownloadedChapter')}
     ${method('DownloadsPage', 'openDownloadEntry')}
@@ -34,7 +43,8 @@ const code = ts.transpileModule(`
     mangaDetailOverflow() { return { content: { label: 'more' } } }
   }
   export class Selection {
-    filteredChapterIds = ['a', 'b']
+    displayedChapters = [{ id: 'a' }, { id: 'b' }]
+    ${method('MangaDetailRouteChromeState', 'hasDisplayedChapters', 'state').replace('@Computed', '')}
     visible = true
     chapterPresentation = {
       selectionMode: true, selectedChapterIds: new Set(),
@@ -64,7 +74,14 @@ const comics = [
   { id: 'local-result', title: 'Local result title' },
   { id: 'blank-title', title: '   ' },
 ]
-const libraryStore = { getComic: (id) => comics.find((comic) => comic.id === id), listComics: () => comics }
+// Downloads read the work. The title lookup uses only the source or local
+// summary, including when a local id collides with another source's id.
+const libraryStore = {
+  getComic: (id) => comics.find((comic) => comic.id === id),
+  getComicSummary: (id) => comics.find((comic) => comic.id === id),
+  findSourceMangaSummary: (sourceId, mangaId) => comics.find((comic) =>
+    comic.sourceRuntimeId === sourceId && comic.remoteResourceId === mangaId),
+}
 index.libraryStore = libraryStore
 downloads.libraryStore = libraryStore
 
@@ -111,10 +128,14 @@ const count = routes.length
 downloads.openDownloadEntry({ comicId: 'missing' })
 assert.equal(routes.length, count, 'Unavailable downloads must not navigate')
 assert.deepEqual(downloads.toasts, [s('downloads_toast_entry_unavailable')])
-downloads.openDownloadedChapter({ comicId: 'missing', chapterId: 'chapter-a', status: 'downloaded', readable: true })
-downloads.openDownloadedChapter({ comicId: 'missing', chapterId: 'chapter-b', status: 'partial', readable: true })
-assert.deepEqual(downloads.opened, [{ comicId: 'missing', chapterId: 'chapter-a' }],
-  'A valid complete download stays readable after removing the work from the shelf')
+require('node:test')('download route waits for the manifest and verifies the current queue entry', async () => {
+  const entry = { comicId: 'missing', chapterId: 'chapter-a', status: 'downloaded', requestId: 1, updatedAt: 42 }
+  downloads.queue = { recordChapterAvailability() {}, loadTask: () => ({ ...entry }) }
+  await downloads.openDownloadedChapter(entry)
+  await downloads.openDownloadedChapter({ comicId: 'missing', chapterId: 'chapter-b', status: 'partial' })
+  assert.deepEqual(downloads.opened, [{ comicId: 'missing', chapterId: 'chapter-a' }],
+    'A valid complete download stays readable after removing the work from the shelf')
+})
 assert.equal(index.mangaDetailTitle({ mangaId: 'remote-1', sourceId: 'source-a' }), 'Source A title',
   'Resolving another route must not retain its title')
 const selection = new compiled.exports.Selection()
