@@ -138,6 +138,42 @@ export class BackupJsonStringChunks {
     return this.parts[index].charCodeAt(offset - this.starts[index])
   }
 
+  // Return the closing quote, or the first safe cut at/after limit. A single
+  // escape can straddle several input parts. Keep the hot loop on one string
+  // instead of looking up the containing part for every code unit.
+  scanString(offset: number, limit: number): number {
+    let index = this.partIndex(offset)
+    while (offset < limit) {
+      const base = this.starts[index]
+      const part = this.parts[index++]
+      const end = Math.min(part.length, limit - base)
+      let pos = offset - base
+      // Skip long runs of base64 with native search. Do not copy a window
+      // for short keys, or search an unbounded string past the yield point.
+      let probeAt = pos + 128
+      while (pos < end) {
+        if (pos === probeAt && end - pos > 1024) {
+          const tail = part.slice(pos, Math.min(end, pos + BACKUP_JSON_STRING_CHUNK))
+          if (tail.indexOf('\\') < 0) {
+            const quote = tail.indexOf('"')
+            if (quote >= 0) return base + pos + quote
+            pos += tail.length
+            probeAt = pos
+            continue
+          }
+        }
+        const code = part.charCodeAt(pos++)
+        if (code === 34) return base + pos - 1
+        if (code === 92) {
+          const escape = pos < part.length ? part.charCodeAt(pos) : this.charCodeAt(base + pos)
+          pos += escape === 117 ? 5 : 1
+        }
+      }
+      offset = base + pos
+    }
+    return offset
+  }
+
   slice(start: number, end: number): string {
     if (start >= end) return ''
     let index = this.partIndex(start)
@@ -241,26 +277,22 @@ class BackupDocumentJsonReader {
 
   private async readString(keepChunks: boolean): Promise<string | BackupJsonStringChunks> {
     this.offset++
-    let start = this.offset
     const parts: string[] = []
     while (this.offset < this.json.length) {
-      const code = this.json.charCodeAt(this.offset++)
-      if (code === 34) {
-        parts.push(this.decodeStringPart(start, this.offset - 1))
+      const start = this.offset
+      const limit = Math.min(start + BACKUP_JSON_STRING_CHUNK, this.json.length)
+      this.offset = this.json.scanString(start, limit)
+      if (this.offset < limit) {
+        parts.push(this.decodeStringPart(start, this.offset))
+        this.offset++
         return keepChunks ? new BackupJsonStringChunks(parts) : parts.join('')
       }
-      if (code === 92) {
-        // Decode complete escape sequences, including Unicode escapes, within one chunk.
-        this.offset += this.json.charCodeAt(this.offset) === 117 ? 5 : 1
-      } else if (code >= 0xd800 && code <= 0xdbff && this.json.charCodeAt(this.offset) >= 0xdc00 &&
-        this.json.charCodeAt(this.offset) <= 0xdfff) {
-        this.offset++
-      }
-      if (this.offset - start >= BACKUP_JSON_STRING_CHUNK) {
-        parts.push(this.decodeStringPart(start, this.offset))
-        start = this.offset
-        if (this.offset >= this.nextYield) await this.yieldToUi()
-      }
+      if (this.offset >= this.json.length) throw new Error('backup_content_invalid')
+      const last = this.json.charCodeAt(this.offset - 1)
+      const next = this.json.charCodeAt(this.offset)
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) this.offset++
+      parts.push(this.decodeStringPart(start, this.offset))
+      if (this.offset >= this.nextYield) await this.yieldToUi()
     }
     throw new Error('backup_content_invalid')
   }
@@ -271,17 +303,17 @@ class BackupDocumentJsonReader {
 
   private async yieldToUi(): Promise<void> {
     this.nextYield = this.offset + BACKUP_JSON_YIELD_INTERVAL
-    await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0) })
+    await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 1) })
   }
 
   // Binary data embedded in one entry can span many blocks. Yield while
   // locating its closing quote, even before the entry reaches JSON.parse.
   private skipStringUntilYield(): boolean {
     const limit = Math.min(this.json.length, this.nextYield)
-    while (this.offset < limit) {
-      const code = this.json.charCodeAt(this.offset++)
-      if (code === 34) return true
-      if (code === 92) this.offset++
+    this.offset = this.json.scanString(this.offset, limit)
+    if (this.offset < limit) {
+      this.offset++
+      return true
     }
     if (this.offset >= this.json.length) throw new Error('backup_content_invalid')
     return false
