@@ -1,3 +1,4 @@
+import { ResultEntrance } from '../state/ResultEntrance'
 import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
@@ -114,6 +115,7 @@ export struct SourceBrowsePage {
 
   @Param viewModel: BrowseViewModel = new BrowseViewModel()
   @Param chrome: SourceBrowseRouteChromeState = new SourceBrowseRouteChromeState()
+  private readonly entrance: ResultEntrance = new ResultEntrance()
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
@@ -673,6 +675,14 @@ export struct SourceBrowsePage {
     })
   }
 
+  @Monitor('viewModel.homeSections', 'viewModel.browseSections', 'viewModel.searchResults')
+  private onNewResults(): void {
+    const firstPage = this.isSearchActive() ?
+      !this.viewModel.loadingSearch && this.viewModel.searchPage === 1 :
+      !this.viewModel.loadingBrowse && this.viewModel.browsePage === 1
+    this.entrance.grid(this.getUIContext(), this.gridProjection.rows, this.chrome.visible && firstPage)
+  }
+
   @Computed
   private get gridProjection(): SourceBrowseGridProjection {
     const rows: SourceBrowseGridRow[] = []
@@ -758,7 +768,7 @@ export struct SourceBrowsePage {
   @Builder
   private GridRowContent(row: RepeatItem<SourceBrowseGridRow>) {
     if (row.item.kind === 'manga') {
-      MangaGridItem({ detailTransitionScope: this.chrome.transitionSurfaceId,
+      MangaGridItem({ arriving: this.entrance.entering(row.item.key), detailTransitionScope: this.chrome.transitionSurfaceId,
         layoutMotion: this.gridMotion,
         layoutCoverId: this.chrome.transitionSurfaceId + ':' + row.item.key,
         coverUriOverride: this.shelvedCovers.get(sourceLibraryKey(row.item.manga!.sourceId, row.item.manga!.id)),

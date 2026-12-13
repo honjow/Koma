@@ -1,3 +1,4 @@
+import { ResultEntrance } from '../state/ResultEntrance'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
@@ -101,6 +102,7 @@ export struct SearchPage {
   @Param initialSourceFilter?: CrossSearchSourceFilter = undefined
   @Param initialMatchMode?: SearchMatchMode = undefined
   @Local private librarySource: LibrarySearchSource | undefined = undefined
+  private readonly entrance: ResultEntrance = new ResultEntrance()
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private queryText: string = ''
   @Local private sections: CrossSearchSection[] = []
@@ -179,6 +181,18 @@ export struct SearchPage {
   @Event onOpenKavitaResult: (param: KavitaBrowseRouteParam) => void = (_param: KavitaBrowseRouteParam) => {}
   @Event onOpenWebDavResult: (param: WebDavBrowseRouteParam) => void = () => {}
   @Event onOpenOpdsResult: (param: OpdsBrowseRouteParam) => void = (_param: OpdsBrowseRouteParam) => {}
+
+  @Monitor('sections')
+  private onNewResults(): void {
+    if (this.migrationSources !== undefined) return
+    // A provider publishes one horizontal row. Its virtualized cards slide
+    // together only on the first result, not on header or status changes.
+    const rows: string[] = []
+    for (const section of this.sections) {
+      if (section.items.length > 0) rows.push(section.id)
+    }
+    this.entrance.publish(this.getUIContext(), rows, this.routeActive && this.chrome.visible)
+  }
 
   @Monitor('sections', 'migrationSources', 'chrome.resultsOnly', 'libraryRevision')
   private updateResultRows(): void {
@@ -1328,6 +1342,8 @@ export struct SearchPage {
         .virtualScroll()
     }
     .width('100%')
+    .opacity(this.entrance.entering(row.section.id) ? 0 : 1)
+    .translate({ y: this.entrance.entering(row.section.id) ? 8 : 0 })
     .listDirection(Axis.Horizontal)
     .scrollBar(BarState.Off)
     .contentStartOffset(SEARCH_SIDE_INSET)

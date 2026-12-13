@@ -1,3 +1,4 @@
+import { ResultEntrance } from '../state/ResultEntrance'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
@@ -82,6 +83,7 @@ export struct SourceSearchPage {
 
   @Param viewModel: BrowseViewModel = new BrowseViewModel()
   @Param chrome: SourceSearchRouteChromeState = new SourceSearchRouteChromeState()
+  private readonly entrance: ResultEntrance = new ResultEntrance()
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private query: string = ''
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
@@ -430,6 +432,12 @@ export struct SourceSearchPage {
     })
   }
 
+  @Monitor('viewModel.searchResults')
+  private onNewResults(): void {
+    this.entrance.grid(this.getUIContext(), this.gridProjection.rows,
+      this.chrome.visible && !this.selectionMode && !this.viewModel.loadingSearch && this.viewModel.searchPage === 1)
+  }
+
   @Computed
   private get gridProjection(): SourceSearchGridProjection {
     const rows: SourceSearchGridRow[] = []
@@ -473,7 +481,8 @@ export struct SourceSearchPage {
       }.width('100%')
       .priorityGesture(LongPressGesture({ repeat: false }).onAction((): void => { this.onMangaTap(row.item.manga!) }))
     } else if (row.item.kind === 'manga') {
-      MangaGridItem({ manga: row.item.manga!, inLibrary: row.item.inLibrary === true, onMangaTap: (selected: SourceManga) => { this.onMangaTap(selected) } })
+      MangaGridItem({ manga: row.item.manga!, inLibrary: row.item.inLibrary === true, arriving: this.entrance.entering(row.item.key),
+        onMangaTap: (selected: SourceManga) => { this.onMangaTap(selected) } })
     } else if (row.item.kind === 'loading') {
       this.LoadingSearchState()
     } else if (row.item.kind === 'error') {

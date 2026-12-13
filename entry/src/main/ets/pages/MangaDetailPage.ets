@@ -62,6 +62,7 @@ import { repairLocalEpubCover } from '../import/EpubArchiveReader'
 import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover, repairLocalPdfCover } from '../import/LocalFolderArchiveCover'
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
+import { appMotion } from '../state/AppMotion'
 import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
@@ -2600,6 +2601,12 @@ export struct MangaDetailPage {
     }
   }
 
+  // Animate only a confirmed user change. Hydration, row reuse, a cancelled
+  // picker and failed persistence must not look like a successful action.
+  private bookmarkFeedback(change: () => void): void {
+    this.getUIContext().animateTo({ duration: appMotion().duration(170), curve: Curve.EaseInOut }, change)
+  }
+
   private handleLibraryBookmark(): void {
     if (this.favoriteMatchesShown || this.favoriteCategoryPickerShown || !this.canAddCurrentMangaToLibrary()) return
     if (this.isInLibrary) {
@@ -2722,7 +2729,7 @@ export struct MangaDetailPage {
       if (removedArchive && previous !== undefined && isLinkedArchive(previous)) await releaseLinkedArchive(previous.sourcePath)
       await new ReaderPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).copyBannerOverride(comicId, '', true)
       this.activeLibraryComicId = ''
-      this.isInLibrary = false
+      this.bookmarkFeedback((): void => { this.isInLibrary = false })
       manga.isInLibrary = false
       this.onLibraryChanged()
       this.showToast(s('common_removed_from_library'))
@@ -2770,7 +2777,7 @@ export struct MangaDetailPage {
         }
       }
       this.activeLibraryComicId = comicId
-      this.isInLibrary = true
+      this.bookmarkFeedback((): void => { this.isInLibrary = true })
       manga.isInLibrary = true
       // A source item becomes a normal shelf/history item only after this
       // explicit user action. Keep its existing progress, but remove the
@@ -3767,6 +3774,7 @@ export struct MangaDetailPage {
           .accessibilityText(s('settings_pane_tracking_title'))
         KomaIconButton({
           icon: this.isInLibrary ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.bookmark'),
+          replaceIcon: true,
           kind: this.isInLibrary ? 'primary' : 'secondary',
           controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
           iconSize: ThemeConstants.FONT_SIZE_TITLE,
@@ -4716,7 +4724,7 @@ export struct MangaDetailPage {
         onExportChapter: (chapterId: string, share: boolean) => { void this.exportChapter(chapterId, share) },
         onBookmarkChapter: (chapterId: string, bookmarked: boolean) => {
           if (this.readerSessionStore.commitChapterBookmark(this.currentComicId(), chapterId, bookmarked, this.readingSourceIdentity())) {
-            this.applyChapterStatesToCurrent()
+            this.bookmarkFeedback((): void => { this.applyChapterStatesToCurrent() })
             this.onReadingStateChanged(this.currentComicId())
           } else this.showToast(s('chapter_bookmark_save_failed'))
         },

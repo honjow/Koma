@@ -41,6 +41,7 @@ export struct MangaGridItem {
   @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Param inLibrary: boolean = false
   @Param reserveTitleSpace: boolean = false
+  @Param arriving: boolean = false
   @Param listLayout: boolean = false
   @Param deferOffscreenCover: boolean = false
   @Param subtitle: MangaGridSubtitle | undefined = undefined
@@ -302,6 +303,8 @@ export struct MangaGridItem {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .opacity(this.arriving ? 0 : 1)
+    .translate({ y: this.arriving ? 8 : 0 })
     .onClick(() => {
       this.openDetail()
     })
@@ -322,7 +325,8 @@ export struct MangaGridItem {
       .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
       .backgroundColor(this.layoutMotion?.background(this.layoutCoverId, ThemeConstants.CARD) ?? ThemeConstants.CARD)
       .id(this.detailCardId())
-      .opacity(this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
+      .opacity(this.arriving || this.detailTransition.hidesSource(this.detailCardId()) ? 0 : 1)
+      .translate({ y: this.arriving ? 8 : 0 })
     } else {
       this.GridCard()
     }

@@ -777,6 +777,7 @@ export struct ChapterListSection {
           SymbolGlyph($r('sys.symbol.bookmark_fill'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .fontColor([ThemeConstants.TEXT_SECONDARY])
+            .transition(TransitionEffect.OPACITY)
         }
         Text(this.chapterTitle(ri.item))
           .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)

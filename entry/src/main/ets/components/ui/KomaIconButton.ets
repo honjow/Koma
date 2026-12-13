@@ -6,6 +6,7 @@ export type KomaIconButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost'
 export struct KomaIconButton {
   @Param accessibilityLabel: string = ''
   @Param icon: Resource = $r('sys.symbol.gearshape')
+  @Param replaceIcon: boolean = false
   @Param kind: KomaIconButtonKind = 'ghost'
   @Param isEnabled: boolean = true
   @Param controlSize: number = ThemeConstants.ACTION_CHIP_HEIGHT
@@ -40,11 +41,26 @@ export struct KomaIconButton {
 
   build() {
     Button({ type: ButtonType.Circle, stateEffect: true }) {
-      SymbolGlyph(this.icon)
-        .fontSize(this.iconSize)
-        .fontWeight(this.iconWeight)
-        .fontColor([this.buttonForegroundColor()])
-        .offset(this.iconOffset)
+      if (this.replaceIcon) {
+        // Only the glyph participates in the owner's feedback transaction.
+        // Preserve the native button, its hit area and accessibility focus.
+        Stack() {
+          ForEach([this.icon], (glyph: Resource) => {
+            SymbolGlyph(glyph)
+              .fontSize(this.iconSize)
+              .fontWeight(this.iconWeight)
+              .fontColor([this.buttonForegroundColor()])
+              .offset(this.iconOffset)
+              .transition(TransitionEffect.OPACITY)
+          }, (glyph: Resource): string => glyph.id.toString())
+        }
+      } else {
+        SymbolGlyph(this.icon)
+          .fontSize(this.iconSize)
+          .fontWeight(this.iconWeight)
+          .fontColor([this.buttonForegroundColor()])
+          .offset(this.iconOffset)
+      }
     }
     .width(this.controlSize)
     .height(this.controlSize)
