@@ -120,6 +120,7 @@ export struct HistoryPage {
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = 0
+  private displayedPrivacyScope: string = ''
   private historyItems: HistoryItem[] = []
   @Local private historyRows: HistoryListRow[] = []
   @Local private historyReady: boolean = false
@@ -144,6 +145,8 @@ export struct HistoryPage {
         this.onReaderProgressRevisionChanged()
         if (this.historyItems === previous) this.publishHistoryRows()
       } else this.reloadHistory('tab_active')
+    } else {
+      this.rowMotion.cancelReorder()
     }
   }
 
@@ -647,6 +650,11 @@ export struct HistoryPage {
   }
 
   private updateHistoryRows(visible: HistoryItem[]): void {
+    // A lock or unlock replaces visibility immediately. Never keep old
+    // private rows alive for a frame to animate a change of scope.
+    const scope = this.privacy.visibleCategoryId
+    const scopeChanged = scope !== this.displayedPrivacyScope
+    this.displayedPrivacyScope = scope
     const existing = new Map<string, HistoryListRow>()
     for (const row of this.historyRows) existing.set(row.key, row)
     const rows: HistoryListRow[] = []
@@ -686,8 +694,7 @@ export struct HistoryPage {
       }
       return HISTORY_FIRST_ROW + rows.length
     }
-    if (!this.historyReady || !this.active || !this.rootNavigation.visible ||
-      this.historyRows.length === 0 || rows.length === 0) {
+    if (!this.historyReady || !this.active || !this.rootNavigation.visible || scopeChanged || rows.length === 0) {
       this.rowMotion.cancelReorder()
       publish()
       return
@@ -696,7 +703,7 @@ export struct HistoryPage {
     // moving from Yesterday to Today, even when its previous label vanishes.
     this.rowMotion.reorder(this.getUIContext(), {
       scroller: this.scroller,
-      itemCount: HISTORY_FIRST_ROW + this.historyRows.length,
+      itemCount: this.historyRows.length === 0 ? 0 : HISTORY_FIRST_ROW + this.historyRows.length,
       motion: this.coverLayout.layoutMotion,
       comicIdAt: (index: number): string | undefined => this.historyRows[index - HISTORY_FIRST_ROW]?.key,
     }, Math.max(HISTORY_FIRST_ROW, this.firstVisible), publish)
@@ -986,6 +993,7 @@ export struct HistoryPage {
               }
             }
             .attributeModifier(this.rowMotion.item(this.scroller, HISTORY_FIRST_ROW + row.index))
+            .zIndex(this.rowMotion.itemZIndex(this.scroller, HISTORY_FIRST_ROW + row.index))
           })
           .key((row: HistoryListRow): string => row.key)
           .virtualScroll()

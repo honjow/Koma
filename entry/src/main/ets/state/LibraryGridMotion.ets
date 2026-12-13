@@ -184,6 +184,7 @@ class LayoutStep {
   parts: Map<string, LayoutPose> = new Map()
   density?: string
   fromCover: boolean = false
+  advancing: boolean = false
   shadeHeight: number = 0
 }
 
@@ -464,6 +465,12 @@ export class LibraryGridMotion {
     return step && step.item !== REST && step.pending ? step.item : REST
   }
 
+  // Repeat paints later slots last. Keep a promoted work above the rows
+  // sliding back so it remains visible without altering either trajectory.
+  itemZIndex(scroller: Scroller, index: number): number {
+    return this.itemAt(scroller, index)?.advancing ? 1 : 0
+  }
+
   density(scroller: Scroller, index: number, value: string): string {
     const step = this.itemAt(scroller, index)
     return step?.pending && step.density !== undefined ? step.density : value
@@ -574,6 +581,7 @@ export class LibraryGridMotion {
         const dx = start.rect.x - end.rect.x
         const dy = start.rect.y - end.rect.y
         if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) continue
+        step.advancing = start.index > end.index
         step.item = new LayoutPose(dx, dy)
       } else {
         // The column-width preview contains only an image.
@@ -617,23 +625,24 @@ export class LibraryGridMotion {
 
   // A data publication reuses the same measured origins and springs. Never
   // center, scroll, pre-mount missing works or start an animation on reuse.
-  // The callback publishes the real data once even if the List has detached.
+  // Once admitted, publish even if measurement fails. An already visible
+  // empty history has no origins when its first saved record arrives.
   reorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
-    if (view.motion === 'off' || view.itemCount === 0 || this.extension || this.cardSequence ||
-      rootScrollRemainingMs() > 0) {
+    if (view.motion === 'off' || this.extension || this.cardSequence || rootScrollRemainingMs() > 0) {
       this.cancelReorder()
       publish()
       return
     }
     this.scheduleReorder(ui, (): void => {
-      this.publishReorder(ui, view, first, publish)
+      if (this.extension || this.cardSequence || rootScrollRemainingMs() > 0) publish()
+      else this.publishReorder(ui, view, first, publish)
     })
   }
 
   private publishReorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
-    const pivot = Math.min(Math.max(0, first), view.itemCount - 1)
+    const pivot = view.itemCount === 0 ? first : Math.min(Math.max(0, first), view.itemCount - 1)
     const before = visibleItems(ui, view, pivot)
-    if (before.length === 0) {
+    if (before.length === 0 && view.itemCount !== 0) {
       publish()
       return
     }

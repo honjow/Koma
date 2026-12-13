@@ -210,9 +210,12 @@ class LibraryGridRows {
   startCategory(comics: Comic[], columns: number): void {
     // A second row can stay mounted, but neither its pixels nor its actions
     // belong to the new category until the staged publication reaches it.
+    const first = comics.slice(0, columns)
+    const ids = new Set<ComicId>(first.map((comic: Comic): ComicId => comic.id))
     const retained = this.comics.slice(columns, Math.min(columns * 2, comics.length))
-    this.comics = comics.slice(0, columns).concat(retained)
-    this.publishedCount = Math.min(columns, comics.length)
+      .filter((comic: Comic): boolean => !ids.has(comic.id))
+    this.comics = first.concat(retained)
+    this.publishedCount = first.length
   }
 }
 
@@ -3945,13 +3948,14 @@ export struct LibraryPage {
   @Builder
   private ClassicLibraryGridItems() {
     if (!this.lockedCategoryWorks()) {
-      // A staged second row may still contain a work that just moved into
-      // the first. Keep the classic position keys through this short overlap.
+      // Keep image, badges and title on the same work. Position keys briefly
+      // showed the previous image after a swap. startCategory excludes any
+      // duplicate in its hidden second row, before Repeat sees these ids.
       Repeat<Comic>(this.gridRows.comics)
         .each((row: RepeatItem<Comic>) => {
           this.ClassicLibraryGridItem(row)
         })
-        .key((_comic: Comic, index: number): string => index.toString())
+        .key((comic: Comic): string => comic.id)
         .virtualScroll()
     }
   }
@@ -3967,6 +3971,7 @@ export struct LibraryPage {
     .padding({ bottom: this.libraryGridRowGap() })
     .clip(false)
     .attributeModifier(this.gridMotion.item(this.libraryScroller, row.index))
+    .zIndex(this.gridMotion.itemZIndex(this.libraryScroller, row.index))
   }
 
   @Builder
@@ -3995,6 +4000,7 @@ export struct LibraryPage {
     .padding({ bottom: this.libraryGridRowGap() })
     .clip(false)
     .attributeModifier(this.gridMotion.item(pane.scroller, row.index))
+    .zIndex(this.gridMotion.itemZIndex(pane.scroller, row.index))
   }
 
   @Builder
@@ -4137,6 +4143,7 @@ export struct LibraryPage {
           if (this.canSelectComic(row.item.id)) this.LibraryListRow((): ComicCoverInfo => this.cardForComic(row.item), pane, row)
         }
         .attributeModifier(this.gridMotion.item(pane?.scroller ?? this.libraryScroller, row.index))
+        .zIndex(this.gridMotion.itemZIndex(pane?.scroller ?? this.libraryScroller, row.index))
       })
       .key((comic: Comic): string => `list:${comic.id}`)
       .virtualScroll()

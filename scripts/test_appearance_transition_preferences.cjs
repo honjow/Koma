@@ -85,9 +85,13 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
     return pose
   }
   const starts = []
+  const inFront = []
   let pending
   const ui = { postFrameCallback: frame => { pending = frame }, animateTo(options, update) {
-    if (options.curve) starts.push(cells.map((_, i) => read(i + 400)))
+    if (options.curve) {
+      starts.push(cells.map((_, i) => read(i + 400)))
+      inFront.push(cells.filter((_, i) => motion.itemZIndex(scroller, i + 400) > 0))
+    }
     update()
     options.onFinish?.()
   } }
@@ -108,11 +112,23 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   motion.reorder(ui, view, 400, publish)
   pending.onFrame()
   motion.reorder(ui, { ...view, motion: 'off' }, 400, publish)
+  const measure = scroller.getItemRectInGroup
   scroller.getItemRectInGroup = () => { throw Error('detached') }
   motion.reorder(ui, view, 400, publish)
   pending.onFrame()
   assert.equal(commits, 3)
   assert.equal(starts.length, 3)
+
+  // Crossing works take direct paths. The promoted one remains visible
+  // across the intersection, and no special layer survives the animation.
+  scroller.getItemRectInGroup = measure
+  motion.reorder(ui, { ...view, motion: 'synchronized' }, 400, () => {
+    cells.splice(0, 2, 'a', 'far')
+    return 8000
+  })
+  pending.onFrame()
+  assert.deepEqual(inFront.at(-1), ['a'])
+  assert.equal(motion.itemZIndex(scroller, 400), 0)
 })
 
 function completeDetailEntry(f, sampler, token, options = {}) {
