@@ -1373,8 +1373,14 @@ export function isRemovableLocalComic(comic: Comic | undefined): boolean {
 }
 
 export function isRemovableShelfComic(comic: Comic | undefined): boolean {
-  return isRemovableLocalComic(comic) || (comic !== undefined &&
-    comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY && (comic.sourceRuntimeId?.trim() ?? '').length > 0)
+  if (comic === undefined) return false
+  if (comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY) return (comic.sourceRuntimeId?.trim() ?? '').length > 0
+  // Server favorites have no source plugin. Removing their shelf membership
+  // needs neither an active connection nor ownership of the remote files.
+  if (comic.sourcePath.startsWith('mock://')) return false
+  return isRemovableLocalComic(comic) || comic.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
+    comic.sourceKind === ComicSourceKind.KAVITA_REMOTE || comic.sourceKind === ComicSourceKind.OPDS_REMOTE ||
+    comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
 }
 
 export function upsertComicAndPersistLibraryStore(
@@ -2372,7 +2378,8 @@ export async function removeComicsAndPersistLibraryStore(
     const comic = libraryStore.getComicSummary(comicId)
     if (comic === undefined || !isRemovableShelfComic(comic)) return
     removedIds.push(comicId)
-    if (comic.sourceRuntimeId !== undefined && comic.remoteResourceId !== undefined) {
+    if (comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY && comic.sourceRuntimeId !== undefined &&
+      comic.remoteResourceId !== undefined) {
       syncEdits.push({ kind: 'remove-book', source: comic.sourceRuntimeId, work: comic.remoteResourceId })
     }
   })

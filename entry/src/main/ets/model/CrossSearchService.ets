@@ -25,14 +25,11 @@ import {
   ComicSourceKind,
   comicDisplayAuthor,
   isDeferredFolderArchiveChapter,
-  Page,
-  ReadingDirection,
-  normalizeSortKey,
 } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
-import { MOCK_LIBRARY_READER_SESSION } from './MockLibraryData'
-import { appReaderSessionStore, createReaderSessionConfigFromComic } from './ReaderSessionStore'
-import { RemoteServerStore, WebDavServerRecord } from './RemoteServerStore'
+import { installWebDavReading, webDavComic, webDavItemTitle } from './WebDavReading'
+import { appReaderSessionStore } from './ReaderSessionStore'
+import { RemoteServerStore } from './RemoteServerStore'
 import { SourceCoverHeaders, SourceManga } from './SourceModels'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
 import { KomgaSeriesDto } from '../remote/KomgaModels'
@@ -41,19 +38,17 @@ import {
   KavitaSeriesDto,
 } from '../remote/KavitaModels'
 import {
-  OpdsClient,
-  mapOpdsPublicationToImages,
+  opdsCover,
   resolveOpdsHref,
-  resolveOpdsSearchUrl,
 } from '../remote/OpdsParser'
 import {
   OpdsBookDto,
-  OpdsImageDto,
+  OpdsCatalogDto,
   OpdsLink,
   OpdsParseResult,
 } from '../remote/OpdsModels'
 import { DavComicCandidateKind, DavResource } from '../remote/WebDavModels'
-import { WebDavClient, readWebDavUrlPath } from '../remote/WebDavClient'
+import { WebDavClient } from '../remote/WebDavClient'
 import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import {
@@ -63,7 +58,6 @@ import {
   searchStateUserText,
 } from './SearchStateMapper'
 import { AppStrings } from '../i18n/AppStrings'
-import { compareNaturalPath } from '../import/ImageSortUtils'
 
 export type CrossSearchSourceKind = 'local' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'wasm'
 export type CrossSearchSourceFilter = 'all' | 'local' | 'private' | 'source' | 'pinned'
@@ -198,30 +192,11 @@ export class CrossSearchService {
         return { section: this.errorSection('local', AppStrings.get('tab_library'), 'local', safeSearchDiagnostic(error)) }
       }))
     }
-    if (this.sourceMatchesFilter('komga', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false, matchMode }
-      this.pagedSearchRuns.push(run)
-      // The remote client owns each request's timeout. Traversing a library
-      // can take several requests, and the view can cancel the whole search.
-      tasks.push(this.searchKomga(normalizedQuery, run, onSectionResolved))
-    }
-    if (this.sourceMatchesFilter('kavita', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false, matchMode }
-      this.pagedSearchRuns.push(run)
-      tasks.push(this.searchKavita(normalizedQuery, run, onSectionResolved))
-    }
-    if (this.sourceMatchesFilter('opds', sourceFilter)) {
-      const run: PagedSearchRun = { cancelled: false, matchMode }
-      this.pagedSearchRuns.push(run)
-      tasks.push(this.searchOpds(normalizedQuery, run, onSectionResolved))
-    }
-    if (this.sourceMatchesFilter('webdav', sourceFilter)) {
-      const run: WebDavSearchRun = { cancelled: false, resources: [], matchMode }
-      this.webDavSearchRun = run
-      const search = this.searchWebDav(normalizedQuery, run, onSectionResolved).finally(() => {
-        if (this.webDavSearchRun === run) this.webDavSearchRun = undefined
-      })
-      tasks.push(search)
+    const privateKinds: CrossSearchSourceKind[] = ['komga', 'kavita', 'opds', 'webdav']
+    for (const kind of privateKinds) {
+      if (this.sourceMatchesFilter(kind, sourceFilter)) {
+        tasks.push(this.searchPrivateSection(kind, normalizedQuery, matchMode, onSectionResolved))
+      }
     }
 
     const sourceRun: PagedSearchRun = { cancelled: false, webChallengeCurrent, matchMode }
@@ -248,6 +223,35 @@ export class CrossSearchService {
     const sections = outcomes.map((outcome: SourceSearchOutcome): CrossSearchSection => outcome.section)
     trace.finish('completed', 'sections=' + sections.length + ' results=' + sections.reduce((sum: number, section: CrossSearchSection) => sum + section.resultCount, 0))
     return sections
+  }
+
+  // A retry belongs to one provider. It must neither cancel the other providers
+  // nor dispatch a local predicate or private-shelf search to a server.
+  async searchPrivateSection(kind: CrossSearchSourceKind, query: string, matchMode: SearchMatchMode,
+    onConfigured?: (section: CrossSearchSection) => void): Promise<SourceSearchOutcome> {
+    if (!isCrossSearchQueryMeaningful(query) || parseLibrarySearchQuery(query).libraryOnly) {
+      throw new Error('invalid_private_search')
+    }
+    if (kind === 'webdav') {
+      const run: WebDavSearchRun = { cancelled: false, resources: [], matchMode }
+      this.webDavSearchRun = run
+      try {
+        return await this.searchWebDav(query, run, onConfigured)
+      } finally {
+        if (this.webDavSearchRun === run) this.webDavSearchRun = undefined
+      }
+    }
+    const run: PagedSearchRun = { cancelled: false, matchMode }
+    this.pagedSearchRuns.push(run)
+    try {
+      if (kind === 'komga') return await this.searchKomga(query, run, onConfigured)
+      if (kind === 'kavita') return await this.searchKavita(query, run, onConfigured)
+      if (kind === 'opds') return await this.searchOpds(query, run, onConfigured)
+      throw new Error('invalid_private_provider')
+    } finally {
+      const index = this.pagedSearchRuns.indexOf(run)
+      if (index >= 0) this.pagedSearchRuns.splice(index, 1)
+    }
   }
 
   cancelPendingSearch(): void {
@@ -380,20 +384,21 @@ export class CrossSearchService {
     return sourceKind === 'komga' || sourceKind === 'kavita' || sourceKind === 'opds' || sourceKind === 'webdav'
   }
 
+  /** @throws 单图请求失败由搜索页展示并重试当前图片。失效的点击不会打开阅读器。 */
   async openWebDavReader(item: CrossSearchResultItem, ownsOpen: () => boolean): Promise<boolean> {
-    if (item.sourceKind !== 'webdav') {
+    if (item.sourceKind !== 'webdav' || item.webDavIsCollection || !item.webDavHref || !item.webDavPathSegments) {
       return false
     }
     const record = await this.remoteStore.loadWebDav()
     if (!ownsOpen()) return false
     if (record === undefined) {
-      throw new Error(AppStrings.get('search_webdav_config_required'))
+      throw new Error('webdav_config_required')
     }
     const client = this.remoteStore.createWebDavClient(record)
     if (record.server.id !== item.remoteServerId || client.buildUrl([]) !== item.webDavRootUrl) {
       throw new Error('remote_server_changed')
     }
-    const pathSegments = item.webDavPathSegments ?? []
+    const pathSegments = item.webDavPathSegments
     const resources = await client.propfind(pathSegments, 1)
     if (!ownsOpen()) return false
     const current = await this.remoteStore.loadWebDav()
@@ -402,17 +407,12 @@ export class CrossSearchService {
       this.remoteStore.createWebDavClient(current).buildUrl([]) !== item.webDavRootUrl) {
       throw new Error('remote_server_changed')
     }
-    const images = this.sortDavResources(resources.filter((resource: DavResource): boolean => {
-      if (item.webDavIsCollection === true) {
-        return !resource.isCollection && resource.candidateKind === DavComicCandidateKind.IMAGE_FILE
-      }
-      return resource.href === item.webDavHref && resource.candidateKind === DavComicCandidateKind.IMAGE_FILE
-    }))
-    if (images.length === 0) {
-      throw new Error(AppStrings.get('search_webdav_no_images'))
-    }
-    this.installWebDavReaderSession(record, client, pathSegments, item.title, images, item.webDavIsCollection !== true)
-    DiagnosticLogger.info('search', 'open_webdav_reader', `[Search] step=open_webdav_reader pages=${images.length}`)
+    const image = resources.find((resource: DavResource): boolean => !resource.isCollection &&
+      resource.href === item.webDavHref && resource.candidateKind === DavComicCandidateKind.IMAGE_FILE)
+    if (!image) throw new Error('webdav_image_missing')
+    const comic = webDavComic(record.server.id, client, pathSegments, item.title, [image], true)
+    installWebDavReading(this.context, comic, pathSegments, true)
+    DiagnosticLogger.info('search', 'open_webdav_reader', '[Search] step=open_webdav_reader pages=1')
     return true
   }
 
@@ -516,7 +516,8 @@ export class CrossSearchService {
         return {
           id: `komga:${record.server.id}:${series.id}`,
           title,
-          subtitle: `${series.booksCount === undefined ? 0 : series.booksCount} books`,
+          subtitle: series.booksCount === undefined ? '' : AppStrings.get('komga_books_count').replace('%s', String(series.booksCount)),
+          coverUri: client.seriesThumbnail(series.id),
           remoteServerId: record.server.id,
           sourceKind: 'komga',
           sourceLabel: AppStrings.get('route_komga_title'),
@@ -527,7 +528,7 @@ export class CrossSearchService {
       return { section: this.section('komga', AppStrings.get('route_komga_title'), 'komga', items) }
     } catch (error) {
       const e = error as Error
-      const diagnostic = safeSearchDiagnostic(e)
+      const diagnostic = safeSearchDiagnostic(e, 'Komga')
       DiagnosticLogger.error('cross_search_service', 'komga_failed', '[Search] step=komga_failed code=' + diagnostic.code)
       return { section: this.errorSection('komga', AppStrings.get('route_komga_title'), 'komga', diagnostic) }
     }
@@ -570,7 +571,7 @@ export class CrossSearchService {
       return { section: this.section('kavita', AppStrings.get('route_kavita_title'), 'kavita', items) }
     } catch (error) {
       const e = error as Error
-      const diagnostic = safeSearchDiagnostic(e)
+      const diagnostic = safeSearchDiagnostic(e, 'Kavita')
       DiagnosticLogger.error('cross_search_service', 'kavita_failed', '[Search] step=kavita_failed code=' + diagnostic.code)
       return { section: this.errorSection('kavita', AppStrings.get('route_kavita_title'), 'kavita', diagnostic) }
     }
@@ -587,14 +588,15 @@ export class CrossSearchService {
       if (run.cancelled) throw new Error('search_cancelled')
       const root = await client.fetchCatalog()
       if (run.cancelled) throw new Error('search_cancelled')
-      const searchUrl = this.findOpdsSearchUrl(root, query)
+      const searchUrl = await client.searchUrl(root, query)
+      if (run.cancelled) throw new Error('search_cancelled')
       let catalog = searchUrl.length === 0 ? root : await client.fetchCatalog(searchUrl)
       const items: CrossSearchResultItem[] = []
       const visited = new Set<string>()
       while (true) {
         if (run.cancelled) throw new Error('search_cancelled')
         visited.add(catalog.feedUrl)
-        this.filterOpdsPublications(client, catalog, query, run.matchMode).forEach((item: CrossSearchResultItem) => {
+        this.filterOpdsPublications(catalog, query, run.matchMode, searchUrl.length > 0).forEach((item: CrossSearchResultItem) => {
           item.remoteServerId = record.server.id
           items.push(item)
         })
@@ -609,7 +611,7 @@ export class CrossSearchService {
       return { section: this.section('opds', AppStrings.get('route_opds_title'), 'opds', items) }
     } catch (error) {
       const e = error as Error
-      const diagnostic = safeSearchDiagnostic(e)
+      const diagnostic = safeSearchDiagnostic(e, 'OPDS')
       DiagnosticLogger.error('cross_search_service', 'opds_failed', '[Search] step=opds_failed code=' + diagnostic.code)
       return { section: this.errorSection('opds', AppStrings.get('route_opds_title'), 'opds', diagnostic) }
     }
@@ -637,8 +639,10 @@ export class CrossSearchService {
       await this.collectWebDavSearchResources(client, rootResources, run)
       this.ensureWebDavSearchActive(run)
     } catch (error) {
-      run.diagnostic = safeSearchDiagnostic(error as Error)
-      DiagnosticLogger.error('cross_search_service', 'webdav_failed', '[Search] step=webdav_failed code=' + run.diagnostic.code)
+      if (!run.cancelled) {
+        run.diagnostic = safeSearchDiagnostic(error as Error, 'WebDAV')
+        DiagnosticLogger.error('cross_search_service', 'webdav_failed', '[Search] step=webdav_failed code=' + run.diagnostic.code)
+      }
     }
     return { section: await this.webDavSearchSection(query, run) }
   }
@@ -652,6 +656,7 @@ export class CrossSearchService {
       const rootKey = this.normalizeUrl(rootUrl)
       const candidates = run.resources.filter((resource: DavResource): boolean =>
         this.normalizeUrl(resource.href) !== rootKey &&
+        (resource.libraryPath ?? this.webDavRelativeSegments(client, resource.href)).length > 0 &&
         (resource.isCollection || resource.candidateKind === DavComicCandidateKind.IMAGE_FILE))
       const titles = candidates.map((resource: DavResource): string => this.davResourceName(resource))
       if (candidates.length > 0) {
@@ -662,8 +667,10 @@ export class CrossSearchService {
           const imageLabel = AppStrings.get('search_webdav_image')
           items = matches.map((match: WebDavTitleMatch): CrossSearchResultItem => {
             const resource = candidates[match.index]
+            const path = resource.libraryPath ?? this.webDavRelativeSegments(client, resource.href)
             return {
-              id: `webdav:${resource.href}`,
+              id: `webdav:${resource.libraryHash ?? this.shortHash(resource.href)}:${match.index}`,
+              coverUri: resource.isCollection ? undefined : resource.href,
               title: titles[match.index],
               subtitle: resource.isCollection ? folderLabel : imageLabel,
               sourceKind: 'webdav',
@@ -671,19 +678,21 @@ export class CrossSearchService {
               remoteServerId: run.serverId,
               webDavRootUrl: rootUrl,
               webDavHref: resource.href,
-              webDavPathSegments: resource.isCollection ? this.webDavRelativeSegments(client, resource.href) :
-                this.webDavParentSegments(client, resource.href),
+              webDavPathSegments: resource.isCollection ? path : path.slice(0, -1),
               webDavIsCollection: resource.isCollection,
               matchQuality: match.quality,
               matchScore: match.score,
             }
           })
         } catch (error) {
-          run.diagnostic = safeSearchDiagnostic(error as Error)
-          DiagnosticLogger.exception('cross_search_service', 'webdav_match_failed', error as Error)
+          if (!run.cancelled) {
+            run.diagnostic = safeSearchDiagnostic(error as Error, 'WebDAV')
+            DiagnosticLogger.exception('cross_search_service', 'webdav_match_failed', error as Error)
+          }
         }
       }
     }
+    if (run.cancelled) return this.section('webdav', sourceLabel, 'webdav', [])
     const section = run.diagnostic !== undefined ?
       this.errorSection('webdav', sourceLabel, 'webdav', run.diagnostic) :
       this.section('webdav', sourceLabel, 'webdav', items)
@@ -780,7 +789,7 @@ export class CrossSearchService {
     const known: Set<string> = new Set(rootResources.map((resource: DavResource): string => this.normalizeUrl(resource.href)))
     const enqueue = (resource: DavResource): void => {
       if (!resource.isCollection) return
-      const pathSegments = this.webDavRelativeSegments(client, resource.href)
+      const pathSegments = resource.libraryPath ?? this.webDavRelativeSegments(client, resource.href)
       // A self/outside-root/unparseable href must not turn into a new root scan.
       if (pathSegments.length === 0) return
       const key = this.normalizeUrl(client.buildUrl(pathSegments))
@@ -795,9 +804,10 @@ export class CrossSearchService {
       try {
         const children = await client.propfind(pathSegments, 1)
         this.ensureWebDavSearchActive(run)
+        const currentKey = this.normalizeUrl(client.buildUrl(pathSegments))
         children.forEach((child: DavResource) => {
-          if (this.isCurrentWebDavResource(client, pathSegments, child)) return
           const key = this.normalizeUrl(child.href)
+          if (key === currentKey) return
           if (!known.has(key)) {
             known.add(key)
             run.resources.push(child)
@@ -806,19 +816,15 @@ export class CrossSearchService {
         })
       } catch (error) {
         this.ensureWebDavSearchActive(run)
-        const diagnostic = safeSearchDiagnostic(error as Error)
+        const diagnostic = safeSearchDiagnostic(error as Error, 'WebDAV')
         if (run.diagnostic === undefined) run.diagnostic = diagnostic
         DiagnosticLogger.error('cross_search_service', 'webdav_child_scan_failed', '[Search] step=webdav_child_scan_failed code=' + diagnostic.code)
       }
     }
   }
 
-  private findOpdsSearchUrl(catalog: OpdsParseResult, query: string): string {
-    return resolveOpdsSearchUrl(catalog, query)
-  }
-
-  private filterOpdsPublications(client: OpdsClient, catalog: OpdsParseResult, query: string,
-    mode: SearchMatchMode): CrossSearchResultItem[] {
+  private filterOpdsPublications(catalog: OpdsParseResult, query: string,
+    mode: SearchMatchMode, searched: boolean): CrossSearchResultItem[] {
     const normalizedQuery = this.normalizeSearchText(query)
     const compactQuery = this.compactSearchText(query)
     const items = catalog.publications.filter((publication: OpdsBookDto): boolean => {
@@ -826,103 +832,31 @@ export class CrossSearchService {
         (publication.author !== undefined && this.textMatchesQuery(publication.author, normalizedQuery, compactQuery)) ||
         (publication.summary !== undefined && this.textMatchesQuery(publication.summary, normalizedQuery, compactQuery))
     }).map((publication: OpdsBookDto): CrossSearchResultItem => {
-      const images = mapOpdsPublicationToImages(publication)
       return {
-        id: `opds:${this.shortHash(catalog.feedUrl)}:${publication.id}`,
+        id: `opds:${this.shortHash(catalog.feedUrl)}:${this.shortHash(publication.id)}`,
         title: publication.title,
         subtitle: publication.author ?? (publication.pageCount === undefined
           ? AppStrings.get('route_opds_title')
           : AppStrings.get('search_opds_image_count').replace('%s', `${publication.pageCount}`)),
         sourceKind: 'opds',
         sourceLabel: AppStrings.get('route_opds_title'),
-        coverUri: images.length === 0 ? undefined : images[0].href,
+        coverUri: opdsCover(publication),
         opdsFeedUrl: catalog.feedUrl,
         opdsSearchQuery: query,
         opdsPublicationId: publication.id,
       }
     })
+    // Some OPDS 1.2 searches return matching series as navigation links.
+    // Open that feed directly rather than crawling every series for its books.
+    if (searched) {
+      catalog.navigation.forEach((entry: OpdsCatalogDto): void => {
+        if (!this.textMatchesQuery(entry.title, normalizedQuery, compactQuery)) return
+        items.push({ id: 'opds:feed:' + this.shortHash(entry.href), title: entry.title,
+          subtitle: AppStrings.get('opds_catalog_label'), sourceKind: 'opds',
+          sourceLabel: AppStrings.get('route_opds_title'), opdsFeedUrl: entry.href })
+      })
+    }
     return this.sortSearchResultItems(query, items, mode)
-  }
-
-  private installWebDavReaderSession(
-    record: WebDavServerRecord,
-    client: WebDavClient,
-    pathSegments: string[],
-    title: string,
-    images: DavResource[],
-    singleImage: boolean,
-  ): void {
-    const now = Date.now()
-    const sourcePath = client.buildUrl(singleImage ? this.webDavRelativeSegments(client, images[0].href) : pathSegments)
-    const resourceKey = singleImage ? `image:${this.shortHash(sourcePath)}` : this.shortHash(sourcePath)
-    const comicId = `webdav:${record.server.id}:comic:${resourceKey}`
-    const chapterId = `webdav:${record.server.id}:chapter:${resourceKey}`
-    const pages = images.map((resource: DavResource, index: number): Page => {
-      const name = this.davResourceName(resource)
-      return {
-        id: `${chapterId}:page:${index + 1}`,
-        comicId,
-        chapterId,
-        index,
-        fileName: name,
-        uri: client.getResourceUrl(resource),
-        sortKey: normalizeSortKey(name),
-        byteSize: resource.contentLength,
-      }
-    })
-    const chapter: Chapter = {
-      id: chapterId,
-      comicId,
-      title,
-      index: 0,
-      sourcePath,
-      sortKey: normalizeSortKey(title),
-      pages,
-      pageCount: pages.length,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const comic: Comic = {
-      id: comicId,
-      title,
-      sourceKind: ComicSourceKind.WEBDAV_REMOTE,
-      sourcePath,
-      remoteServerId: record.server.id,
-      remoteResourceId: sourcePath,
-      coverUri: pages[0].uri,
-      sortTitle: normalizeSortKey(title),
-      preferredDirection: ReadingDirection.RIGHT_TO_LEFT,
-      chapters: [chapter],
-      chapterCount: 1,
-      pageCount: pages.length,
-      createdAt: now,
-      updatedAt: now,
-      lastImportedAt: now,
-    }
-    const config = createReaderSessionConfigFromComic(comic, chapterId)
-    appReaderSessionStore(this.context.filesDir).saveRemoteHistory({
-      kind: 'webdav', comicId, chapterId, serverId: record.server.id,
-      resourceId: singleImage ? 'image' : 'folder', title, chapterTitle: title, pathSegments: pathSegments.slice(),
-    })
-    MOCK_LIBRARY_READER_SESSION.comicId = config.comicId
-    MOCK_LIBRARY_READER_SESSION.chapterId = config.chapterId
-    MOCK_LIBRARY_READER_SESSION.chapterIds = config.chapterIds
-    MOCK_LIBRARY_READER_SESSION.chapterTitles = config.chapterTitles
-    MOCK_LIBRARY_READER_SESSION.title = config.title
-    MOCK_LIBRARY_READER_SESSION.chapterTitle = config.chapterTitle
-    MOCK_LIBRARY_READER_SESSION.totalPages = config.totalPages
-    MOCK_LIBRARY_READER_SESSION.pageUris = config.pageUris
-    MOCK_LIBRARY_READER_SESSION.pageIds = config.pageIds
-    MOCK_LIBRARY_READER_SESSION.pageWidths = config.pageWidths
-    MOCK_LIBRARY_READER_SESSION.pageHeights = config.pageHeights
-    MOCK_LIBRARY_READER_SESSION.sourceRuntimeId = config.sourceRuntimeId
-    MOCK_LIBRARY_READER_SESSION.sourceMangaUrl = config.sourceMangaUrl
-    MOCK_LIBRARY_READER_SESSION.sourceKind = config.sourceKind
-    MOCK_LIBRARY_READER_SESSION.remoteServerId = config.remoteServerId
-  }
-
-  private isCurrentWebDavResource(client: WebDavClient, pathSegments: string[], resource: DavResource): boolean {
-    return this.normalizeUrl(client.buildUrl(pathSegments)) === this.normalizeUrl(resource.href)
   }
 
   private normalizeUrl(value: string): string {
@@ -934,50 +868,11 @@ export class CrossSearchService {
   }
 
   private webDavRelativeSegments(client: WebDavClient, href: string): string[] {
-    try {
-      const rawRootPath = readWebDavUrlPath(client.buildUrl([]))
-      const rootPath = rawRootPath.endsWith('/') ? rawRootPath : rawRootPath + '/'
-      let childPath = readWebDavUrlPath(href)
-      if (childPath.endsWith('/')) {
-        childPath = childPath.substring(0, childPath.length - 1)
-      }
-      if (!childPath.startsWith(rootPath)) {
-        return []
-      }
-      return childPath.substring(rootPath.length).split('/').filter((segment: string): boolean => {
-        return segment.length > 0
-      }).map((segment: string): string => decodeURIComponent(segment))
-    } catch (_err) {
-      return []
-    }
-  }
-
-  private webDavParentSegments(client: WebDavClient, href: string): string[] {
-    const segments = this.webDavRelativeSegments(client, href)
-    if (segments.length === 0) {
-      return []
-    }
-    return segments.slice(0, segments.length - 1)
-  }
-
-  private sortDavResources(resources: DavResource[]): DavResource[] {
-    return resources.slice().sort((left: DavResource, right: DavResource): number => {
-      return compareNaturalPath(this.davResourceName(left), this.davResourceName(right))
-    })
+    return client.relativeSegments(href) ?? []
   }
 
   private davResourceName(resource: DavResource): string {
-    if (resource.displayname !== undefined && resource.displayname.length > 0) {
-      return resource.displayname
-    }
-    try {
-      const pathname = readWebDavUrlPath(resource.href)
-      const trimmed = pathname.endsWith('/') ? pathname.substring(0, pathname.length - 1) : pathname
-      const name = trimmed.split('/').pop()
-      return name === undefined || name.length === 0 ? resource.href : decodeURIComponent(name)
-    } catch (_err) {
-      return resource.href
-    }
+    return webDavItemTitle(resource)
   }
 
   private sortSearchResultItems(query: string, items: CrossSearchResultItem[],
@@ -1099,6 +994,9 @@ export class CrossSearchService {
   private kavitaSeriesSubtitle(item: KavitaSeriesDto, libraryName: string): string {
     const pages = item.pages === undefined ? 0 : item.pages
     const read = item.pagesRead === undefined ? 0 : item.pagesRead
+    // Kavita 0.9.1.4 reported 0 on series-by-ids for a series whose library
+    // view reported 2/12. Avoid a false unread count or a per-result lookup.
+    if (read <= 0 || pages < read) return libraryName
     return `${libraryName} · ${AppStrings.get('kavita_series_pages_progress').replace('%s', `${read}`).replace('%s', `${pages}`)}`
   }
 

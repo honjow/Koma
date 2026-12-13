@@ -1,10 +1,12 @@
 import { komaToastOptions } from '../theme/KomaPopupOptions'
-import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { RouterHelper } from '../common/RouterHelper'
-import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
+import { PrivateLibraryDisplay, PrivateLibraryRoute } from '../state/PrivateLibraryDisplay'
+import { PrivateLibraryCatalog, PrivateLibraryItem } from '../components/PrivateLibraryCatalog'
+import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
-import { Chapter, Comic } from '../model/ComicModels'
+import { Chapter, Comic, ComicSourceKind } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
 import {
   LibraryStorePersistenceService,
@@ -14,7 +16,7 @@ import { createSeededLibraryStore } from '../model/MockLibraryData'
 import { MOCK_LIBRARY_READER_SESSION } from '../model/MockLibraryData'
 import { ReaderSessionConfig, appReaderSessionStore, createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
 import { RemoteServerStore, KomgaServerRecord } from '../model/RemoteServerStore'
-import { KomgaClient, KomgaHeaders } from '../remote/KomgaClient'
+import { KOMGA_BROWSE_PAGE_SIZE, KomgaClient, komgaBrowseRequest } from '../remote/KomgaClient'
 import {
   KomgaBookDto,
   KomgaLibraryDto,
@@ -34,9 +36,8 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-const KOMGA_PAGE_SIZE: number = 30
-
-export interface KomgaSeriesRouteParam {
+export interface KomgaSeriesRouteParam extends PrivateLibraryRoute {
+  series?: KomgaSeriesDto
   libraryId?: string
   seriesId?: string
   seriesTitle?: string
@@ -48,6 +49,10 @@ export interface KomgaSeriesRouteParam {
 export struct KomgaSeriesPage {
   @Param params: KomgaSeriesRouteParam = {}
   @Local private languageState: LanguageState = connectLanguageState()
+  @Event onNavigate: (next: KomgaSeriesRouteParam) => void = () => {}
+  @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Komga')
+  @Local private opening: boolean = false
+  @Local private adding: boolean = false
   @Local private libraries: KomgaLibraryDto[] = []
   @Local private selectedLibraryId: string = ''
   @Local private series: KomgaSeriesDto[] = []
@@ -55,12 +60,11 @@ export struct KomgaSeriesPage {
   @Local private books: KomgaBookDto[] = []
   @Local private loading: boolean = true
   @Local private loadingMore: boolean = false
-  @Local private errorText: string = ''
   @Local private page: number = 0
   @Local private hasMore: boolean = true
   @Local private favoriteRevision: number = 0
   private record?: KomgaServerRecord
-  private initialSeriesOpened: boolean = false
+  private client?: KomgaClient
   private pageEpoch: number = 0
   private catalogEpoch: number = 0
   private booksEpoch: number = 0
@@ -73,13 +77,6 @@ export struct KomgaSeriesPage {
     return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
-  private client(): KomgaClient | undefined {
-    if (this.record === undefined) {
-      return undefined
-    }
-    return this.store().createKomgaClient(this.record)
-  }
-
   aboutToAppear(): void {
     this.loadInitial()
   }
@@ -89,41 +86,51 @@ export struct KomgaSeriesPage {
     this.catalogEpoch += 1
     this.booksEpoch += 1
     this.readerEpoch += 1
+    this.client = undefined
+    this.status.failure = undefined
   }
 
   private async loadInitial(): Promise<void> {
     const pageEpoch = ++this.pageEpoch
     this.loading = true
-    this.errorText = ''
+    this.status.failure = undefined
+    let stage = 'komga_error_settings'
     try {
       const store = this.store()
       const saved = await store.loadKomga()
       if (pageEpoch !== this.pageEpoch) return
       if (saved === undefined) {
-        this.errorText = s('komga_config_required')
+        this.status.fail(stage, () => this.loadInitial(), undefined, 'komga_config_required')
         return
       }
       if (this.params?.expectedServerId !== undefined && this.params.expectedServerId !== saved.server.id) {
-        this.errorText = s('remote_history_server_mismatch')
+        this.status.fail(stage, () => this.loadInitial(), undefined, 'remote_history_server_mismatch')
         return
       }
       this.record = saved
       const client = store.createKomgaClient(saved)
+      this.client = client
+      const seriesId = this.params?.seriesId
+      if (seriesId) {
+        const series: KomgaSeriesDto = this.params.series ?? { id: seriesId, name: this.params.seriesTitle || seriesId }
+        await this.openSeries(series, this.params.resumeChapterId)
+        return
+      }
+      stage = 'server_error_libraries'
       console.info('[Komga] step=load_libraries_start')
       const libraries = await client.listLibraries()
       if (pageEpoch !== this.pageEpoch) return
       this.libraries = libraries
       this.selectedLibraryId = this.params?.libraryId ?? ''
       console.info(`[Komga] step=load_libraries_ok libraries=${this.libraries.length}`)
-      const catalogEpoch = this.catalogEpoch + 1
       await this.reloadSeries()
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      await this.openInitialSeriesIfNeeded()
     } catch (error) {
-      void error
       if (pageEpoch !== this.pageEpoch) return
-      this.errorText = s('common_load_failed')
-      DiagnosticLogger.error('komga_series_page', 'load_initial_failed', '[Komga] step=load_initial_failed code=komga_initial_load_failed')
+      if (stage === 'komga_error_settings') {
+        this.status.fail(stage, () => this.loadInitial(), undefined, 'server_status_load_failed')
+      } else {
+        this.status.fail(stage, () => this.loadInitial(), error as Error)
+      }
     } finally {
       if (pageEpoch === this.pageEpoch) this.loading = false
     }
@@ -134,13 +141,12 @@ export struct KomgaSeriesPage {
     this.booksEpoch += 1
     this.readerEpoch += 1
     this.loadingMore = false
-    this.errorText = ''
+    this.status.failure = undefined
     this.page = 0
     this.hasMore = true
     this.series = []
     this.selectedSeries = undefined
     this.books = []
-    this.initialSeriesOpened = false
     await this.loadMoreSeries()
   }
 
@@ -148,7 +154,7 @@ export struct KomgaSeriesPage {
     if (this.loadingMore || !this.hasMore) {
       return
     }
-    const client = this.client()
+    const client = this.client
     if (client === undefined) {
       return
     }
@@ -158,97 +164,91 @@ export struct KomgaSeriesPage {
     this.loadingMore = true
     try {
       console.info(`[Komga] step=load_series_start page=${this.page}`)
-      const libraryIds = this.selectedLibraryId.length === 0 ? undefined : [this.selectedLibraryId]
-      const response = await client.listSeries({
-        page,
-        size: KOMGA_PAGE_SIZE,
-        libraryIds,
-        sort: ['metadata.titleSort,asc'],
-      })
+      const response = await client.listSeries(komgaBrowseRequest(page, this.selectedLibraryId))
       if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      this.series = this.series.concat(response.content)
-      this.hasMore = response.last === undefined ? response.content.length >= KOMGA_PAGE_SIZE : !response.last
+      const seen = new Set<string>(this.series.map((item: KomgaSeriesDto): string => item.id))
+      const added = response.content.filter((item: KomgaSeriesDto): boolean => {
+        if (seen.has(item.id)) return false
+        seen.add(item.id)
+        return true
+      })
+      if (added.length === 0 && (response.content.length > 0 || response.last === false)) {
+        throw new PrivateLibraryRequestError('pagination')
+      }
+      this.series = this.series.concat(added)
+      this.hasMore = response.last === undefined ? response.content.length >= KOMGA_BROWSE_PAGE_SIZE : !response.last
       this.page = page + 1
       console.info(`[Komga] step=load_series_ok count=${response.content.length} total=${this.series.length}`)
     } catch (error) {
-      void error
       if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      this.errorText = s('common_load_failed')
-      DiagnosticLogger.error('komga_series_page', 'load_series_failed', '[Komga] step=load_series_failed code=komga_series_load_failed')
+      this.status.fail('komga_error_series', () => this.loadMoreSeries(), error as Error, '', page > 0)
+      return
     } finally {
       if (pageEpoch === this.pageEpoch && catalogEpoch === this.catalogEpoch) this.loadingMore = false
     }
   }
 
-  private async openSeries(series: KomgaSeriesDto): Promise<boolean> {
-    const client = this.client()
+  private async openSeries(series: KomgaSeriesDto, resumeChapterId: string = ''): Promise<void> {
+    const client = this.client
     if (client === undefined) {
-      return false
+      return
     }
     const pageEpoch = this.pageEpoch
     const booksEpoch = ++this.booksEpoch
     this.readerEpoch += 1
     this.selectedSeries = series
     this.books = []
-    this.errorText = ''
+    this.status.failure = undefined
     try {
       console.info(`[Komga] step=load_books_start series=${series.id}`)
       const books = await client.listBooksForSeries(series.id)
-      if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return false
+      if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
       this.books = books
       console.info(`[Komga] step=load_books_ok books=${this.books.length}`)
-      return true
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return false
-      this.errorText = s('common_load_failed')
-      DiagnosticLogger.error('komga_series_page', 'load_books_failed', '[Komga] step=load_books_failed code=komga_books_load_failed')
-      return false
+      if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
+      this.status.fail('komga_error_books', () => this.openSeries(series, resumeChapterId), error as Error)
+      return
+    }
+    if (resumeChapterId.length > 0 && this.record !== undefined) {
+      const book = this.books.find((item: KomgaBookDto): boolean =>
+        `komga:${this.record?.server.id}:book:${item.id}` === resumeChapterId)
+      if (book !== undefined) {
+        await this.openBook(book)
+      } else {
+        this.status.fail('komga_error_books', () => this.openSeries(series, resumeChapterId), undefined, 'komga_hint_resume')
+      }
     }
   }
 
-  private async openInitialSeriesIfNeeded(): Promise<void> {
-    if (this.initialSeriesOpened) {
+  private visit(item: PrivateLibraryItem): void {
+    if (this.selectedSeries) {
+      if (!this.opening && !this.adding) void this.openBook(this.books[item.index])
       return
     }
-    const seriesId = this.params?.seriesId
-    if (seriesId === undefined || seriesId.length === 0) {
-      return
-    }
-    this.initialSeriesOpened = true
-    const loaded = this.series.find((item: KomgaSeriesDto): boolean => item.id === seriesId)
-    if (loaded !== undefined) {
-      if (!await this.openSeries(loaded)) return
-    } else {
-      const seriesTitle = this.params?.seriesTitle
-      const opened = await this.openSeries({
-        id: seriesId,
-        name: seriesTitle === undefined || seriesTitle.length === 0 ? seriesId : seriesTitle,
-      } as KomgaSeriesDto)
-      if (!opened) return
-    }
-    const resumeChapterId = this.params?.resumeChapterId
-    if (resumeChapterId !== undefined && this.record !== undefined) {
-      const book = this.books.find((item: KomgaBookDto): boolean =>
-        `komga:${this.record?.server.id}:book:${item.id}` === resumeChapterId)
-      if (book !== undefined) await this.openBook(book)
-      else if (this.errorText.length === 0) this.errorText = s('common_load_failed')
-    }
+    const series = this.series[item.index]
+    this.onNavigate({ expectedServerId: this.record?.server.id, libraryId: this.selectedLibraryId,
+      seriesId: series.id, seriesTitle: this.seriesTitle(series), series })
   }
 
   private async openBook(book: KomgaBookDto): Promise<void> {
-    const client = this.client()
+    const client = this.client
     const record = this.record
     const series = this.selectedSeries
     if (client === undefined || record === undefined || series === undefined) {
       return
     }
     const pageEpoch = this.pageEpoch
+    this.opening = true
     const readerEpoch = ++this.readerEpoch
     try {
       console.info(`[Komga] step=load_pages_start book=${book.id}`)
       const pageDtos = await client.listBookPages(book.id)
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return
+      if (pageDtos.length === 0) {
+        this.status.fail('komga_error_pages', () => this.openBook(book), undefined, 'server_no_pages')
+        return
+      }
       const comicId = createKomgaComicId(record.server.id, series.id)
       const chapterId = `komga:${record.server.id}:book:${book.id}`
       const pages = pageDtos.map((page: KomgaPageDto) => {
@@ -267,14 +267,14 @@ export struct KomgaSeriesPage {
         kind: 'komga', comicId, chapterId: chapter.id, serverId: record.server.id,
         resourceId: series.id, title: comic.title, chapterTitle: chapter.title,
       })
-      this.installReaderSession(config, client.getBaseUrl(), this.store().getKomgaImageHeaders(record))
+      this.installReaderSession(config)
       console.info(`[Komga] step=open_reader book=${book.id} pages=${pages.length}`)
       RouterHelper.pushReader()
     } catch (error) {
-      void error
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return
-      this.errorText = s('common_load_failed')
-      DiagnosticLogger.error('komga_series_page', 'open_book_failed', '[Komga] step=open_book_failed code=komga_book_open_failed')
+      this.status.fail('komga_error_pages', () => this.openBook(book), error as Error)
+    } finally {
+      if (pageEpoch === this.pageEpoch && readerEpoch === this.readerEpoch) this.opening = false
     }
   }
 
@@ -288,35 +288,30 @@ export struct KomgaSeriesPage {
   }
 
   private async addSelectedSeriesToLibrary(): Promise<void> {
-    const client = this.client()
+    const client = this.client
     const record = this.record
     const series = this.selectedSeries
     if (client === undefined || record === undefined || series === undefined) {
       return
     }
+    if (this.adding || this.opening || this.books.length === 0) return
     if (this.libraryStore.findByRemote(record.server.id, series.id) !== undefined) {
       this.showToast(s('common_already_in_library'))
       return
     }
     const pageEpoch = this.pageEpoch
     const booksEpoch = this.booksEpoch
+    this.adding = true
     try {
       console.info(`[Favorite] step=komga_add_start server=${record.server.id} resource=${series.id}`)
-      let bookRows = this.books
-      if (bookRows.length === 0) {
-        bookRows = await client.listBooksForSeries(series.id)
-        if (pageEpoch === this.pageEpoch && booksEpoch === this.booksEpoch) this.books = bookRows
-      }
+      const bookRows = this.books
       const comicId = createKomgaComicId(record.server.id, series.id)
       const chapters: Chapter[] = []
-      let coverUri: string | undefined = undefined
       for (let index = 0; index < bookRows.length; index += 1) {
         const book = bookRows[index]
         const chapterId = `komga:${record.server.id}:book:${book.id}`
         const pageDtos = await client.listBookPages(book.id)
-        if (coverUri === undefined && pageDtos.length > 0) {
-          coverUri = client.getPageImageUrl(book.id, pageDtos[0].number, KomgaPageImageKind.THUMBNAIL)
-        }
+        if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
         const pages = pageDtos.map((page: KomgaPageDto) => {
           const mapped = mapKomgaPageToPage(record.server.id, book.id, comicId, chapterId, page)
           mapped.uri = client.getPageImageUrl(book.id, page.number, KomgaPageImageKind.STREAM)
@@ -325,7 +320,7 @@ export struct KomgaSeriesPage {
         chapters.push(mapKomgaBookToChapter(record.server.id, book, comicId, pages, index))
       }
       const comic = mapKomgaSeriesToComic(record.server.id, series, chapters)
-      comic.coverUri = coverUri
+      comic.coverUri = client.seriesThumbnail(series.id)
       if (this.libraryPersistenceService === undefined) {
         this.libraryStore.upsertComic(comic)
       } else {
@@ -336,10 +331,11 @@ export struct KomgaSeriesPage {
       this.showToast(s('common_added_to_library'))
       console.info(`[Favorite] step=komga_add_ok chapters=${chapters.length} pages=${comic.pageCount}`)
     } catch (error) {
-      void error
-      if (pageEpoch === this.pageEpoch && booksEpoch === this.booksEpoch) this.errorText = s('common_add_to_library_failed')
+      if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
+      this.status.fail('common_add_to_library_failed', () => this.addSelectedSeriesToLibrary(), error as Error)
       this.showToast(s('common_add_to_library_failed'))
-      DiagnosticLogger.error('komga_series_page', 'komga_add_failed', '[Favorite] step=komga_add_failed code=komga_add_failed')
+    } finally {
+      if (pageEpoch === this.pageEpoch) this.adding = false
     }
   }
 
@@ -350,7 +346,7 @@ export struct KomgaSeriesPage {
     }
   }
 
-  private installReaderSession(config: ReaderSessionConfig, urlPrefix: string, headers: KomgaHeaders): void {
+  private installReaderSession(config: ReaderSessionConfig): void {
     MOCK_LIBRARY_READER_SESSION.comicId = config.comicId
     MOCK_LIBRARY_READER_SESSION.chapterId = config.chapterId
     MOCK_LIBRARY_READER_SESSION.chapterIds = config.chapterIds
@@ -369,14 +365,14 @@ export struct KomgaSeriesPage {
   }
 
   private seriesTitle(item: KomgaSeriesDto): string {
-    if (item.metadata?.title !== undefined && item.metadata.title.length > 0) {
+    if (typeof item.metadata?.title === 'string' && item.metadata.title.length > 0) {
       return item.metadata.title
     }
     return item.name
   }
 
   private bookTitle(item: KomgaBookDto): string {
-    if (item.metadata?.title !== undefined && item.metadata.title.length > 0) {
+    if (typeof item.metadata?.title === 'string' && item.metadata.title.length > 0) {
       return item.metadata.title
     }
     return item.name
@@ -397,6 +393,7 @@ export struct KomgaSeriesPage {
           compact: true,
           controlHeight: ThemeConstants.FILTER_CHIP_HEIGHT,
           action: () => {
+            if (this.selectedLibraryId.length === 0) return
             this.selectedLibraryId = ''
             this.reloadSeries()
           },
@@ -409,6 +406,7 @@ export struct KomgaSeriesPage {
             compact: true,
             controlHeight: ThemeConstants.FILTER_CHIP_HEIGHT,
             action: () => {
+              if (this.selectedLibraryId === library.id) return
               this.selectedLibraryId = library.id
               this.reloadSeries()
             },
@@ -424,171 +422,63 @@ export struct KomgaSeriesPage {
     .backgroundColor(ThemeConstants.CARD)
   }
 
-  @Builder
-  private SeriesRow(item: KomgaSeriesDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Column() {
-        Text(this.seriesTitle(item).substring(0, 1).toLocaleUpperCase())
-          .fontSize(ThemeConstants.FONT_SIZE_H3)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_ON_BRAND)
-      }
-      .width(ThemeConstants.LIST_COVER_WIDTH)
-      .height(ThemeConstants.LIST_COVER_HEIGHT)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(ThemeConstants.RADIUS_THUMB)
-      .backgroundColor(ThemeConstants.BRAND_PRIMARY)
-
-      Column({ space: ThemeConstants.SPACE_SM }) {
-        Text(this.seriesTitle(item))
-          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(s('komga_books_count').replace('%s', `${item.booksCount === undefined ? 0 : item.booksCount}`))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
+  @Computed
+  private get entries(): PrivateLibraryItem[] {
+    if (this.selectedSeries) {
+      return this.books.map((book: KomgaBookDto, index: number): PrivateLibraryItem => {
+        const pages = book.media?.pagesCount
+        return { key: 'book:' + book.id, kind: 'work', index, title: this.bookTitle(book),
+          subtitle: pages === undefined ? '' : s('komga_pages_count').replace('%s', String(pages)),
+          cover: this.client?.bookThumbnail(book.id) }
+      })
     }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openSeries(item)
+    return this.series.map((item: KomgaSeriesDto, index: number): PrivateLibraryItem => {
+      return { key: 'series:' + item.id, kind: 'work', index, title: this.seriesTitle(item),
+        subtitle: item.booksCount === undefined ? '' : s('komga_books_count').replace('%s', String(item.booksCount)),
+        cover: this.client?.seriesThumbnail(item.id) }
     })
   }
 
   @Builder
-  private BookRow(item: KomgaBookDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(this.bookTitle(item))
+  private SeriesActions() {
+    Column({ space: ThemeConstants.SPACE_MD }) {
+      if (this.selectedSeries?.metadata?.summary) {
+        Text(this.selectedSeries.metadata.summary)
+          .width('100%')
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(s('komga_pages_count').replace('%s', `${item.media?.pagesCount === undefined ? 0 : item.media.pagesCount}`))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      Text(s('common_read'))
-        .fontSize(ThemeConstants.FONT_SIZE_META)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ThemeConstants.BRAND_PRIMARY)
+      KomaActionButton({
+        label: this.adding || this.opening ? s('common_loading') :
+          this.isSelectedSeriesFavorited() ? s('common_in_library') : s('common_add_to_library'),
+        kind: this.isSelectedSeriesFavorited() ? 'primary' : 'secondary',
+        isEnabled: !this.adding && !this.opening && this.books.length > 0,
+        fullWidth: true,
+        action: () => { void this.addSelectedSeriesToLibrary() },
+      })
     }
     .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openBook(item)
-    })
-  }
-
-  @Builder
-  private BooksPanel() {
-    if (this.selectedSeries !== undefined) {
-      ListItem() {
-        Column({ space: ThemeConstants.SPACE_MD }) {
-          Text(this.seriesTitle(this.selectedSeries))
-            .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
-            .width('100%')
-          KomaActionButton({
-            label: this.isSelectedSeriesFavorited() ? s('common_in_library') : s('common_add_to_library'),
-            kind: this.isSelectedSeriesFavorited() ? 'primary' : 'secondary',
-            action: () => {
-              this.addSelectedSeriesToLibrary()
-            },
-          })
-            .width('100%')
-          if (this.books.length === 0) {
-            Text(s('komga_books_empty'))
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-              .width('100%')
-              .padding(ThemeConstants.SPACE_LG)
-              .borderRadius(ThemeConstants.RADIUS_CARD)
-              .backgroundColor(ThemeConstants.CARD)
-          } else {
-            ForEach(this.books, (book: KomgaBookDto) => {
-              this.BookRow(book)
-            }, (book: KomgaBookDto) => book.id)
-          }
-        }
-        .width('100%')
-      }
-    }
   }
 
   build() {
-    Column() {
-      SecondaryListScaffold({
-        listSpace: ThemeConstants.SPACE_MD,
-        bottomPadding: ThemeConstants.SPACE_XL,
-        onReachEnd: () => {
-          this.loadMoreSeries()
-        },
+    if (this.loading || this.status.blocking()) {
+      PrivateLibraryState({ loading: this.loading || this.status.retrying, failure: this.status.failure,
+        onRetry: () => { void this.status.retry() } })
+    } else {
+      PrivateLibraryCatalog({
+        display: this.params.display, serverId: this.record?.server.id, sourceKind: ComicSourceKind.KOMGA_REMOTE,
+        items: this.entries, emptyTitle: s(this.selectedSeries ? 'komga_books_empty' : 'kavita_series_empty_title'),
+        loadingMore: this.loadingMore, failure: this.status.failure,
+        hasMore: !this.selectedSeries && this.hasMore,
+        onOpen: (item: PrivateLibraryItem) => { this.visit(item) },
+        onMore: () => { void this.loadMoreSeries() }, onRetry: () => { void this.status.retry() },
       }) {
-        if (this.loading) {
-          ListItem() {
-            Row() {
-              LoadingProgress()
-                .width(ThemeConstants.SPACE_XXL)
-                .height(ThemeConstants.SPACE_XXL)
-                .color(ThemeConstants.BRAND_PRIMARY)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
-          }
-        } else if (this.errorText.length > 0) {
-          ListItem() {
-            Text(this.errorText)
-              .width('100%')
-              .padding(ThemeConstants.SPACE_LG)
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-              .borderRadius(ThemeConstants.RADIUS_CARD)
-              .backgroundColor(ThemeConstants.CARD)
-          }
+        if (this.selectedSeries) {
+          this.SeriesActions()
         } else {
-          ListItem() {
-            this.LibraryFilter()
-          }
-          this.BooksPanel()
-          ForEach(this.series, (item: KomgaSeriesDto) => {
-            ListItem() {
-              this.SeriesRow(item)
-            }
-          }, (item: KomgaSeriesDto) => item.id)
-          if (this.loadingMore) {
-            ListItem() {
-              Row() {
-                LoadingProgress()
-                  .width(ThemeConstants.SPACE_XL)
-                  .height(ThemeConstants.SPACE_XL)
-                  .color(ThemeConstants.BRAND_PRIMARY)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.Center)
-              .padding(ThemeConstants.SPACE_MD)
-            }
-          }
+          this.LibraryFilter()
         }
       }
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(ThemeConstants.BG_SUB)
   }
 }

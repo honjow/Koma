@@ -9,9 +9,16 @@ const root = path.resolve(__dirname, '../entry/src/main/ets')
 const compile = source => ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
 } }).outputText
+const urlExports = {}
+vm.runInNewContext(compile(fs.readFileSync(path.join(root, 'remote/PrivateLibraryRequest.ets'), 'utf8')), {
+  exports: urlExports,
+})
 const clientExports = {}
 vm.runInNewContext(compile(fs.readFileSync(path.join(root, 'remote/KavitaClient.ets'), 'utf8')), {
-  exports: clientExports, encodeURIComponent,
+  exports: clientExports, encodeURIComponent, require: name => {
+    assert.equal(name, './PrivateLibraryRequest')
+    return urlExports
+  },
 })
 const { KavitaClient } = clientExports
 const source = fs.readFileSync(path.join(root, 'model/CrossSearchService.ets'), 'utf8')
@@ -79,6 +86,8 @@ async function run() {
   assert.equal(requests.length, 2)
   assert.deepEqual(JSON.parse(requests[1].body), { seriesIds: [41, 21] })
   assert.equal(requests[1].headers.xApiKey, 'public-test-only')
+  // 0.9.1.4 returned zero here for the same account that saw 2/12 in all-v2.
+  assert.equal(subject.kavitaSeriesSubtitle({ pages: 12, pagesRead: 0 }, 'Later library'), 'Later library')
 
   requests.length = 0
   matches = []

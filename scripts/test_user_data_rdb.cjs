@@ -1539,6 +1539,38 @@ test('the first shelf only takes a prepared snapshot for the same category befor
   }
 })
 
+test('private library favorites can be removed together without removing other works, and added again', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/private-favorites' })
+    const { LibraryRdbStorage } = env.load('LibraryRdbStorage')
+    const { InMemoryLibraryStore } = env.load('LibraryStore')
+    const p = env.load('LibraryPersistence')
+    const storage = new LibraryRdbStorage(db)
+    await storage.migrate()
+    const library = new InMemoryLibraryStore()
+    const service = new p.LibraryStorePersistenceService(library, { databaseForEdits: () => storage })
+    const books = ['komga', 'kavita', 'opds', 'webdav', 'opds'].map((type, i) => ({
+      id: type + ':' + i, sourceKind: type + '_remote', remoteServerId: type, remoteResourceId: String(i),
+      sourcePath: type + '://sample/' + i, title: type, sortTitle: type, preferredDirection: 'right_to_left',
+      chapterCount: 0, pageCount: 0, chapters: [], createdAt: 1, updatedAt: 1, lastImportedAt: 1,
+    }))
+    const add = work => p.upsertComicAndPersistLibraryStore(library, service, work)
+    books.forEach(add)
+    const ids = books.slice(0, 4).map(book => book.id)
+    env.failNextCommit()
+    await assert.rejects(p.removeComicsAndPersistLibraryStore(library, service, ids), /interrupted write/)
+    assert.ok(ids.every(id => library.getComicSummary(id) && storage.readWork(id)))
+    assert.deepEqual(Array.from(await p.removeComicsAndPersistLibraryStore(library, service, ids)), ids)
+    assert.deepEqual(storage.read().comics.map(work => work.id), [books[4].id])
+    assert.equal(library.findByRemote('komga', '0'), undefined)
+    add(books[0])
+    assert.equal(library.findByRemote('komga', '0').id, books[0].id)
+  } finally {
+    env.close()
+  }
+})
+
 test('a first folder import remains visible on reopening, including rows saved without a collection header', async () => {
   const env = fixture(new Map(), new Map([
     ['@kit.ArkTS', { util: { generateRandomUUID: () => 'folder-fixture' } }],

@@ -1,4 +1,6 @@
 import { AppStrings } from '../i18n/AppStrings'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { privateLibraryDiagnostic, privateLibraryFailureMessage } from './PrivateLibraryFeedback'
 import { SourceRuntimeError } from './SourceRuntimeError'
 
 export type CrossSearchSectionState = 'pending' | 'running' | 'empty' | 'timeout' | 'failed' | 'unsupported' | 'ready'
@@ -48,7 +50,24 @@ export function safeDiagnosticCode(value: string): string {
   return safe.length === 0 ? 'unknown' : safe.substring(0, 48)
 }
 
-export function safeSearchDiagnostic(error: Error): SearchDiagnostic {
+export function safeSearchDiagnostic(error: Error, provider: string = ''): SearchDiagnostic {
+  if (provider && error instanceof PrivateLibraryRequestError) {
+    const timeout = error.kind === 'network' && error.code === 2300028 ||
+      error.kind === 'http' && (error.code === 408 || error.code === 504)
+    return { code: timeout ? 'timeout' : privateLibraryDiagnostic(error as Error),
+      userText: privateLibraryFailureMessage(error as Error, provider) }
+  }
+  if (provider === 'WebDAV') {
+    if (error.message === 'remote_server_changed') {
+      return { code: 'remote_server_changed', userText: AppStrings.get('remote_history_server_mismatch') }
+    }
+    if (error.message === 'webdav_image_missing') {
+      return { code: 'webdav_image_missing', userText: AppStrings.get('server_missing_work') }
+    }
+    if (error.message === 'webdav_config_required') {
+      return { code: 'webdav_config_required', userText: AppStrings.get('search_webdav_config_required') }
+    }
+  }
   if (error instanceof SourceRuntimeError) {
     const details = error.diagnostic
     return { code: details.code !== 'unknown' ? details.code : details.reason,

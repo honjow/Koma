@@ -180,6 +180,7 @@ import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { BackupManagementPage } from './BackupManagementPage'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { TrackerSettingsPage } from './TrackerSettingsPage'
+import { PrivateLibraryDisplay, PrivateLibraryRoute } from '../state/PrivateLibraryDisplay'
 import { RouteName, TabIndex, tabLabel } from '../common/Constants'
 import { MangaDetailTitleAction, MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
 import {
@@ -2764,6 +2765,33 @@ struct Index {
     }
   }
 
+  // Each real drill-down owns a destination. Search/history push only their
+  // target so that native back (including edge swipe) returns to the caller.
+  private pushPrivateLibrary(name: string, target: PrivateLibraryRoute = {}): void {
+    target.display = new PrivateLibraryDisplay()
+    this.appPathStack.pushPath({ name, param: target })
+  }
+
+  private privateLibraryTitle(title: string, display?: PrivateLibraryDisplay): Record<string, Object> {
+    const options = this.navDestTitleBarOpts(title)
+    if (!display?.canSwitch) return options
+    const content = options['content'] as Record<string, Object>
+    const toGrid = display.layout === 'list'
+    const layout: Record<string, Object> = {
+      'label': AppStrings.get(toGrid ? 'library_view_mode_grid' : 'library_view_mode_list'),
+      'icon': toGrid ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'),
+      'isEnabled': true,
+      'action': (): void => {
+        void display.toggle(this.getUIContext().getHostContext() as common.UIAbilityContext).catch((): void => {
+          this.showToast(AppStrings.get('settings_library_view_mode_save_failed'))
+        })
+      },
+    }
+    const item: Record<string, Object> = { 'content': layout }
+    content['menu'] = { 'value': [item], 'maxCount': 1 } as Record<string, Object>
+    return options
+  }
+
   private openRemoteHistory(entry: RemoteReadHistoryEntry, resume: boolean = true): void {
     if (!this.canOpenLibraryComic(entry.comicId)) return
     const history = copyRemoteReadHistoryEntry(entry)
@@ -2772,18 +2800,18 @@ struct Index {
     if (history.kind === 'komga') {
       const params: KomgaSeriesRouteParam = { seriesId: history.resourceId, seriesTitle: history.title,
         expectedServerId: history.serverId, resumeChapterId }
-      this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE, param: params })
+      this.pushPrivateLibrary(RouteName.KOMGA_BROWSE, params)
     } else if (history.kind === 'kavita') {
       const params: KavitaBrowseRouteParam = { libraryId: history.libraryId, seriesId: history.resourceId,
         seriesTitle: history.title, expectedServerId: history.serverId, resumeChapterId }
-      this.appPathStack.pushPath({ name: RouteName.KAVITA_BROWSE, param: params })
+      this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, params)
     } else if (history.kind === 'webdav') {
       const params: WebDavBrowseRouteParam = { pathSegments: history.pathSegments,
         expectedServerId: history.serverId, resumeChapterId }
-      this.appPathStack.pushPath({ name: RouteName.WEBDAV_BROWSE, param: params })
+      this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE, params)
     } else {
       const params: OpdsBrowseRouteParam = { remoteHistory: history, historyDetailOnly: !resume }
-      this.appPathStack.pushPath({ name: RouteName.OPDS_BROWSE, param: params })
+      this.pushPrivateLibrary(RouteName.OPDS_BROWSE, params)
     }
   }
 
@@ -5166,13 +5194,16 @@ struct Index {
             this.refreshLibrarySnapshot()
           },
           onOpenKomgaResult: (routeParam: KomgaSeriesRouteParam) => {
-            this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE, param: routeParam })
+            this.pushPrivateLibrary(RouteName.KOMGA_BROWSE, routeParam)
           },
           onOpenKavitaResult: (routeParam: KavitaBrowseRouteParam) => {
-            this.appPathStack.pushPath({ name: RouteName.KAVITA_BROWSE, param: routeParam })
+            this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, routeParam)
+          },
+          onOpenWebDavResult: (routeParam: WebDavBrowseRouteParam) => {
+            this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE, routeParam)
           },
           onOpenOpdsResult: (routeParam: OpdsBrowseRouteParam) => {
-            this.appPathStack.pushPath({ name: RouteName.OPDS_BROWSE, param: routeParam })
+            this.pushPrivateLibrary(RouteName.OPDS_BROWSE, routeParam)
           },
         })
       }
@@ -5490,6 +5521,7 @@ struct Index {
       HdsNavDestination() {
         KomgaSeriesPage({
           params: param as KomgaSeriesRouteParam,
+          onNavigate: (next: KomgaSeriesRouteParam): void => { this.pushPrivateLibrary(RouteName.KOMGA_BROWSE, next) },
           libraryStore: this.libraryStore,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
           onLibraryChanged: () => {
@@ -5497,11 +5529,13 @@ struct Index {
           },
         })
       }
-      .titleBar(this.navDestTitleBarOpts(AppStrings.get('route_komga_title')))
+      .titleBar(this.privateLibraryTitle((param as KomgaSeriesRouteParam)?.seriesTitle ||
+        AppStrings.get('route_komga_title'), (param as KomgaSeriesRouteParam)?.display))
     } else if (name === RouteName.KAVITA_BROWSE) {
       HdsNavDestination() {
         KavitaBrowsePage({
           params: param as KavitaBrowseRouteParam,
+          onNavigate: (next: KavitaBrowseRouteParam): void => { this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, next) },
           libraryStore: this.libraryStore,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
           onLibraryChanged: () => {
@@ -5512,11 +5546,13 @@ struct Index {
           },
         })
       }
-      .titleBar(this.navDestTitleBarOpts(AppStrings.get('route_kavita_title')))
+      .titleBar(this.privateLibraryTitle((param as KavitaBrowseRouteParam)?.seriesTitle || (param as KavitaBrowseRouteParam)?.libraryName ||
+        AppStrings.get('route_kavita_title'), (param as KavitaBrowseRouteParam)?.display))
     } else if (name === RouteName.OPDS_BROWSE) {
       HdsNavDestination() {
         OpdsBrowsePage({
           params: param as OpdsBrowseRouteParam,
+          onNavigate: (next: OpdsBrowseRouteParam): void => { this.pushPrivateLibrary(RouteName.OPDS_BROWSE, next) },
           libraryStore: this.libraryStore,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
           onLibraryChanged: () => {
@@ -5524,11 +5560,13 @@ struct Index {
           },
         })
       }
-      .titleBar(this.navDestTitleBarOpts(AppStrings.get('route_opds_title')))
+      .titleBar(this.privateLibraryTitle((param as OpdsBrowseRouteParam)?.publicationTitle || (param as OpdsBrowseRouteParam)?.remoteHistory?.title || (param as OpdsBrowseRouteParam)?.feedTitle ||
+        AppStrings.get('route_opds_title'), (param as OpdsBrowseRouteParam)?.display))
     } else if (name === RouteName.WEBDAV_BROWSE) {
       HdsNavDestination() {
         WebDavBrowsePage({
           params: param as WebDavBrowseRouteParam,
+          onNavigate: (next: WebDavBrowseRouteParam): void => { this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE, next) },
           libraryStore: this.libraryStore,
           libraryPersistenceService: this.ensureLibraryPersistenceService(),
           onLibraryChanged: () => {
@@ -5536,7 +5574,8 @@ struct Index {
           },
         })
       }
-      .titleBar(this.navDestTitleBarOpts(AppStrings.get('route_webdav_title')))
+      .titleBar(this.privateLibraryTitle((param as WebDavBrowseRouteParam)?.pathSegments?.slice(-1)[0] ||
+        AppStrings.get('route_webdav_title'), (param as WebDavBrowseRouteParam)?.display))
     } else if (name === RouteName.LIBRARY_UPDATES) {
       HdsNavDestination() {
         LibraryUpdatesPage({ chrome: param as LibraryUpdatesChrome,
@@ -6616,16 +6655,16 @@ struct Index {
                 },
                 onConfigurePrivateSource: (key: PrivateBrowseSourceKey): void => { this.configureBrowsePrivateLibrary(key) },
                 onOpenKomgaBrowse: () => {
-                  this.appPathStack.pushPath({ name: RouteName.KOMGA_BROWSE })
+                  this.pushPrivateLibrary(RouteName.KOMGA_BROWSE)
                 },
                 onOpenKavitaBrowse: () => {
-                  this.appPathStack.pushPath({ name: RouteName.KAVITA_BROWSE })
+                  this.pushPrivateLibrary(RouteName.KAVITA_BROWSE)
                 },
                 onOpenOpdsBrowse: () => {
-                  this.appPathStack.pushPath({ name: RouteName.OPDS_BROWSE })
+                  this.pushPrivateLibrary(RouteName.OPDS_BROWSE)
                 },
                 onOpenWebDavBrowse: () => {
-                  this.appPathStack.pushPath({ name: RouteName.WEBDAV_BROWSE })
+                  this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE)
                 }
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.BROWSE), TabIndex.BROWSE))

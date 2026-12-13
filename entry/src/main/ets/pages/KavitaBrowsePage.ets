@@ -3,7 +3,12 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
-import { KomaEmptyState } from '../components/ui/KomaEmptyState'
+import { PrivateLibraryRoute } from '../state/PrivateLibraryDisplay'
+import { PrivateLibraryCatalog, PrivateLibraryItem } from '../components/PrivateLibraryCatalog'
+import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { CachedCoverImage } from '../components/CachedCoverImage'
+import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { RemoteServerStore, KavitaServerRecord } from '../model/RemoteServerStore'
 import {
   createKavitaChapterId,
@@ -27,10 +32,12 @@ import {
   LibraryStorePersistenceService,
   upsertComicAndPersistLibraryStore,
 } from '../model/LibraryPersistence'
+import { rememberPrivateHistoryCover } from '../model/CoverImageCacheService'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import {
   Chapter,
   Comic,
+  ComicSourceKind,
   Page,
 } from '../model/ComicModels'
 
@@ -40,7 +47,15 @@ function s(name: string): string {
 
 const KAVITA_SERIES_PAGE_SIZE: number = 50
 
-export interface KavitaBrowseRouteParam {
+interface KavitaChapterRow {
+  key: string
+  volume: KavitaVolumeDto
+  chapter?: KavitaChapterDto
+}
+
+export interface KavitaBrowseRouteParam extends PrivateLibraryRoute {
+  libraryName?: string
+  series?: KavitaSeriesDto
   libraryId?: number
   seriesId?: string
   seriesTitle?: string
@@ -52,27 +67,20 @@ export interface KavitaBrowseRouteParam {
 export struct KavitaBrowsePage {
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private libraries: KavitaLibraryDto[] = []
-  @Local private selectedLibrary: KavitaLibraryDto | undefined = undefined
   @Local private selectedSeries: KavitaSeriesDto | undefined = undefined
   @Local private series: KavitaSeriesDto[] = []
-  @Local private volumes: KavitaVolumeDto[] = []
+  @Local private chapterRows: KavitaChapterRow[] = []
   @Local private loading: boolean = true
-  @Local private seriesLoading: boolean = false
+  @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Kavita')
   @Local private seriesLoadingMore: boolean = false
-  @Local private seriesHasMore: boolean = false
-  @Local private seriesPage: number = 1
-  @Local private volumesLoading: boolean = false
-  @Local private errorKey: string = ''
-  @Local private seriesErrorKey: string = ''
-  @Local private volumesErrorKey: string = ''
+  @Local private seriesHasMore: boolean = true
+  private seriesPage: number = 0
   @Local private openingChapterId: string = ''
   @Local private addingSelectedSeries: boolean = false
   @Local private favoriteRevision: number = 0
-  private autoOpenedRouteKey: string = ''
   private pageEpoch: number = 0
-  private libraryEpoch: number = 0
-  private seriesEpoch: number = 0
   private readerEpoch: number = 0
+  @Event onNavigate: (next: KavitaBrowseRouteParam) => void = () => {}
   @Param params: KavitaBrowseRouteParam = {}
   @Param libraryStore: LibraryStore = createSeededLibraryStore()
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
@@ -85,251 +93,102 @@ export struct KavitaBrowsePage {
   }
 
   aboutToAppear(): void {
-    this.loadLibraries()
+    void this.loadInitial()
   }
 
   aboutToDisappear(): void {
-    this.pageEpoch += 1
-    this.libraryEpoch += 1
-    this.seriesEpoch += 1
-    this.readerEpoch += 1
+    this.pageEpoch++
+    this.readerEpoch++
+    this.status.failure = undefined
   }
 
-  private async loadLibraries(): Promise<void> {
-    const pageEpoch = ++this.pageEpoch
-    this.libraryEpoch += 1
-    this.seriesEpoch += 1
-    this.readerEpoch += 1
+  private async loadInitial(): Promise<void> {
+    const epoch = ++this.pageEpoch
     this.loading = true
-    this.errorKey = ''
+    this.status.failure = undefined
+    let stage = 'server_error_settings'
     try {
       const store = this.store()
-      const saved = await store.loadKavita()
-      if (pageEpoch !== this.pageEpoch) return
-      if (saved === undefined) {
-        this.errorKey = 'kavita_browse_not_configured'
-        this.libraries = []
+      const record = await store.loadKavita()
+      if (epoch !== this.pageEpoch) return
+      if (!record || (this.params.expectedServerId && this.params.expectedServerId !== record.server.id)) {
+        this.status.fail(stage, () => this.loadInitial(), undefined,
+          record ? 'remote_history_server_mismatch' : 'kavita_browse_not_configured')
         return
       }
-      if (this.params?.expectedServerId !== undefined && this.params.expectedServerId !== saved.server.id) {
-        this.errorKey = 'remote_history_server_mismatch'
-        return
+      this.record = record
+      const client = store.createKavitaClient(record)
+      if (this.params.seriesId) {
+        // A search result or reading history may be far beyond page one.
+        // Resolve only this ID, without mounting a phantom library above it.
+        stage = 'kavita_volumes_load_failed'
+        const id = Number(this.params.seriesId)
+        if (!Number.isSafeInteger(id) || id <= 0) throw new PrivateLibraryRequestError('response')
+        const series = this.params.series ?? (await client.getSeriesByIds([id])).find(
+          (row: KavitaSeriesDto): boolean => row.id === id)
+        if (epoch !== this.pageEpoch) return
+        if (!series || series.id !== id || (this.params.libraryId !== undefined && series.libraryId !== undefined &&
+          series.libraryId !== this.params.libraryId)) {
+          this.status.fail(stage, () => this.loadInitial(), undefined, 'server_missing_work')
+          return
+        }
+        const volumes = await client.listVolumes(series.id)
+        if (epoch !== this.pageEpoch) return
+        this.selectedSeries = series
+        // History can open a chapter in this same turn. An @Computed based on
+        // newly assigned volumes still exposes the previous render here.
+        this.chapterRows = this.rowsForVolumes(volumes)
+        if (this.params.resumeChapterId) {
+          const chapter = this.knownChapters().find((item: KavitaChapterDto): boolean =>
+            createKavitaChapterId(record.server.id, item.id) === this.params.resumeChapterId)
+          if (chapter) await this.openChapter(chapter)
+          else this.status.fail('kavita_chapter_open_failed', () => this.loadInitial(), undefined, 'server_missing_work')
+        }
+      } else if (this.params.libraryId !== undefined) {
+        await this.loadMoreSeries()
+      } else {
+        stage = 'kavita_browse_load_failed'
+        const libraries = await client.listLibraries()
+        if (epoch === this.pageEpoch) this.libraries = libraries
       }
-      this.record = saved
-      console.info('[Kavita] step=load_libraries_start')
-      const libraries = await store.createKavitaClient(saved).listLibraries()
-      if (pageEpoch !== this.pageEpoch) return
-      this.libraries = libraries
-      await this.openRouteParamTarget()
-      console.info(`[Kavita] step=load_libraries_ok libraries=${this.libraries.length}`)
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch) return
-      this.errorKey = 'kavita_browse_load_failed'
-      this.libraries = []
-      DiagnosticLogger.error('kavita_browse_page', 'load_libraries_failed', '[Kavita] step=load_libraries_failed code=kavita_libraries_load_failed')
+      if (epoch === this.pageEpoch) this.status.fail(stage, () => this.loadInitial(), error as Error)
     } finally {
-      if (pageEpoch === this.pageEpoch) this.loading = false
+      if (epoch === this.pageEpoch) this.loading = false
     }
-  }
-
-  private routeParamKey(): string {
-    const libraryId = this.params?.libraryId
-    const seriesId = this.params?.seriesId
-    if (libraryId === undefined || seriesId === undefined || seriesId.trim().length === 0) {
-      return ''
-    }
-    return `${libraryId}:${seriesId.trim()}`
-  }
-
-  private async openRouteParamTarget(): Promise<void> {
-    const key = this.routeParamKey()
-    if (key.length === 0 || this.autoOpenedRouteKey === key) {
-      return
-    }
-    const libraryId = this.params?.libraryId as number
-    const seriesId = Number.parseInt(this.params?.seriesId as string, 10)
-    if (!Number.isFinite(seriesId) || seriesId <= 0) {
-      return
-    }
-    const library = this.libraries.find((item: KavitaLibraryDto): boolean => item.id === libraryId)
-    if (library === undefined) {
-      return
-    }
-    this.autoOpenedRouteKey = key
-    const pageEpoch = this.pageEpoch
-    const libraryEpoch = this.libraryEpoch + 1
-    await this.openLibrary(library)
-    if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch) return
-    let series = this.series.find((item: KavitaSeriesDto): boolean => item.id === seriesId)
-    if (series === undefined && this.params?.resumeChapterId !== undefined && this.seriesErrorKey.length === 0) {
-      series = { id: seriesId, name: this.params?.seriesTitle ?? '', libraryId }
-    }
-    if (series !== undefined) {
-      const seriesEpoch = this.seriesEpoch + 1
-      await this.openSeries(series)
-      if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch || seriesEpoch !== this.seriesEpoch) return
-      const resumeChapterId = this.params?.resumeChapterId
-      const serverId = this.record?.server.id
-      if (resumeChapterId !== undefined && serverId !== undefined && this.volumesErrorKey.length === 0) {
-        const chapter = this.knownChapters().find((item: KavitaChapterDto): boolean =>
-          createKavitaChapterId(serverId, item.id) === resumeChapterId)
-        if (chapter !== undefined) await this.openChapter(chapter)
-        else this.volumesErrorKey = 'kavita_volumes_load_failed'
-      }
-    }
-  }
-
-  private async openLibrary(item: KavitaLibraryDto): Promise<void> {
-    if (this.record === undefined || (this.seriesLoading && this.selectedLibrary?.id === item.id)) {
-      return
-    }
-    const pageEpoch = this.pageEpoch
-    const libraryEpoch = ++this.libraryEpoch
-    this.seriesEpoch += 1
-    this.readerEpoch += 1
-    this.selectedSeries = undefined
-    this.volumes = []
-    this.volumesLoading = false
-    this.seriesLoadingMore = false
-    this.openingChapterId = ''
-    this.selectedLibrary = item
-    this.series = []
-    this.seriesErrorKey = ''
-    this.seriesPage = 1
-    this.seriesHasMore = false
-    this.seriesLoading = true
-    try {
-      console.info(`[Kavita] step=load_series_start library=${item.id}`)
-      const record = this.record
-      if (record === undefined) {
-        return
-      }
-      const rows = await this.store().createKavitaClient(record).listSeries(item.id, 1, KAVITA_SERIES_PAGE_SIZE)
-      if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch) return
-      this.series = rows
-      this.seriesHasMore = rows.length >= KAVITA_SERIES_PAGE_SIZE
-      console.info(`[Kavita] step=load_series_ok library=${item.id} series=${this.series.length}`)
-    } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch) return
-      this.seriesErrorKey = 'kavita_series_load_failed'
-      this.series = []
-      DiagnosticLogger.error('kavita_browse_page', 'load_series_failed', '[Kavita] step=load_series_failed code=kavita_series_load_failed')
-    } finally {
-      if (pageEpoch === this.pageEpoch && libraryEpoch === this.libraryEpoch) this.seriesLoading = false
-    }
-  }
-
-  private backToLibraries(): void {
-    this.libraryEpoch += 1
-    this.seriesEpoch += 1
-    this.readerEpoch += 1
-    this.seriesLoading = false
-    this.volumesLoading = false
-    this.openingChapterId = ''
-    this.selectedLibrary = undefined
-    this.selectedSeries = undefined
-    this.series = []
-    this.volumes = []
-    this.seriesPage = 1
-    this.seriesHasMore = false
-    this.seriesLoadingMore = false
-    this.seriesErrorKey = ''
-    this.volumesErrorKey = ''
-  }
-
-  private appendUniqueSeries(current: KavitaSeriesDto[], next: KavitaSeriesDto[]): KavitaSeriesDto[] {
-    const merged = current.slice()
-    next.forEach((item: KavitaSeriesDto) => {
-      if (merged.find((series: KavitaSeriesDto): boolean => series.id === item.id) === undefined) {
-        merged.push(item)
-      }
-    })
-    return merged
   }
 
   private async loadMoreSeries(): Promise<void> {
     const record = this.record
-    const library = this.selectedLibrary
-    if (record === undefined || library === undefined || this.seriesLoading || this.seriesLoadingMore || !this.seriesHasMore) {
-      return
-    }
-    const pageEpoch = this.pageEpoch
-    const libraryEpoch = this.libraryEpoch
-    const nextPage = this.seriesPage + 1
+    const libraryId = this.params.libraryId
+    if (!record || libraryId === undefined || this.seriesLoadingMore || !this.seriesHasMore) return
+    const epoch = this.pageEpoch
+    const page = this.seriesPage + 1
     this.seriesLoadingMore = true
-    this.seriesErrorKey = ''
     try {
-      console.info(`[Kavita] step=load_more_series_start library=${library.id} page=${nextPage}`)
-      const rows = await this.store().createKavitaClient(record).listSeries(library.id, nextPage, KAVITA_SERIES_PAGE_SIZE)
-      if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch) return
-      this.series = this.appendUniqueSeries(this.series, rows)
-      this.seriesPage = nextPage
+      const rows = await this.store().createKavitaClient(record).listSeries(libraryId, page, KAVITA_SERIES_PAGE_SIZE)
+      if (epoch !== this.pageEpoch) return
+      const ids = new Set<number>(this.series.map((series: KavitaSeriesDto): number => series.id))
+      const added = rows.filter((series: KavitaSeriesDto): boolean => {
+        if (ids.has(series.id)) return false
+        ids.add(series.id)
+        return true
+      })
+      if (rows.length > 0 && added.length === 0) throw new PrivateLibraryRequestError('pagination')
+      this.series = this.series.concat(added)
+      this.seriesPage = page
       this.seriesHasMore = rows.length >= KAVITA_SERIES_PAGE_SIZE
-      console.info(`[Kavita] step=load_more_series_ok library=${library.id} page=${nextPage} series=${rows.length}`)
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || libraryEpoch !== this.libraryEpoch) return
-      this.seriesErrorKey = 'browse_error_load_more'
-      DiagnosticLogger.error('kavita_browse_page', 'load_more_series_failed', '[Kavita] step=load_more_series_failed code=kavita_series_load_more_failed')
-    } finally {
-      if (pageEpoch === this.pageEpoch && libraryEpoch === this.libraryEpoch) this.seriesLoadingMore = false
-    }
-  }
-
-  private backToSeries(): void {
-    this.seriesEpoch += 1
-    this.readerEpoch += 1
-    this.volumesLoading = false
-    this.openingChapterId = ''
-    this.selectedSeries = undefined
-    this.volumes = []
-    this.volumesErrorKey = ''
-  }
-
-  private async openSeries(item: KavitaSeriesDto): Promise<void> {
-    if (this.record === undefined || (this.volumesLoading && this.selectedSeries?.id === item.id)) {
-      return
-    }
-    const pageEpoch = this.pageEpoch
-    const seriesEpoch = ++this.seriesEpoch
-    this.readerEpoch += 1
-    this.openingChapterId = ''
-    this.selectedSeries = item
-    this.volumes = []
-    this.volumesErrorKey = ''
-    this.volumesLoading = true
-    try {
-      const record = this.record
-      if (record === undefined) {
-        return
+      if (epoch === this.pageEpoch) {
+        this.status.fail('kavita_series_load_failed', () => this.loadMoreSeries(), error as Error, '', page > 1)
       }
-      console.info(`[Kavita] step=load_volumes_start series=${item.id}`)
-      const volumes = await this.store().createKavitaClient(record).listVolumes(item.id)
-      if (pageEpoch !== this.pageEpoch || seriesEpoch !== this.seriesEpoch) return
-      this.volumes = volumes
-      console.info(`[Kavita] step=load_volumes_ok series=${item.id} volumes=${this.volumes.length}`)
-    } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || seriesEpoch !== this.seriesEpoch) return
-      this.volumesErrorKey = 'kavita_volumes_load_failed'
-      this.volumes = []
-      DiagnosticLogger.error('kavita_browse_page', 'load_volumes_failed', '[Kavita] step=load_volumes_failed code=kavita_volumes_load_failed')
     } finally {
-      if (pageEpoch === this.pageEpoch && seriesEpoch === this.seriesEpoch) this.volumesLoading = false
+      if (epoch === this.pageEpoch) this.seriesLoadingMore = false
     }
-  }
-
-  private libraryTypeText(item: KavitaLibraryDto): string {
-    if (item.type === undefined) {
-      return s('kavita_library_type_unknown')
-    }
-    return s('kavita_library_type_value').replace('%s', `${item.type}`)
   }
 
   private seriesTitle(item: KavitaSeriesDto): string {
-    if (item.localizedName !== undefined && item.localizedName.length > 0) {
+    if (item.localizedName) {
       return item.localizedName
     }
     return item.name
@@ -342,7 +201,10 @@ export struct KavitaBrowsePage {
   }
 
   private volumeTitle(item: KavitaVolumeDto): string {
-    if (item.name !== undefined && item.name.length > 0) {
+    if (item.name && /^[0-9]+(\.[0-9]+)?$/.test(item.name)) {
+      return s('kavita_volume_number_title').replace('%s', item.name)
+    }
+    if (item.name) {
       return item.name
     }
     if (item.number !== undefined) {
@@ -358,13 +220,16 @@ export struct KavitaBrowsePage {
   }
 
   private chapterTitle(item: KavitaChapterDto): string {
-    if (item.titleName !== undefined && item.titleName.length > 0) {
+    if (item.titleName) {
       return item.titleName
     }
-    if (item.title !== undefined && item.title.length > 0) {
+    if (item.title && /^[0-9]+(\.[0-9]+)?$/.test(item.title)) {
+      return s('kavita_chapter_range_title').replace('%s', item.title)
+    }
+    if (item.title) {
       return item.title
     }
-    if (item.range !== undefined && item.range.length > 0) {
+    if (item.range) {
       return s('kavita_chapter_range_title').replace('%s', item.range)
     }
     return s('kavita_chapter_unknown_title')
@@ -376,35 +241,35 @@ export struct KavitaBrowsePage {
     return s('kavita_series_pages_progress').replace('%s', `${read}`).replace('%s', `${pages}`)
   }
 
-  private knownChapters(volumes: KavitaVolumeDto[] = this.volumes): KavitaChapterDto[] {
-    const chapters: KavitaChapterDto[] = []
-    volumes.forEach((volume: KavitaVolumeDto) => {
-      if (volume.chapters !== undefined) {
-        volume.chapters.forEach((chapter: KavitaChapterDto) => {
-          if (chapters.find((item: KavitaChapterDto): boolean => item.id === chapter.id) === undefined) {
-            chapters.push(chapter)
-          }
-        })
-      }
+  private rowsForVolumes(volumes: KavitaVolumeDto[]): KavitaChapterRow[] {
+    const rows: KavitaChapterRow[] = []
+    const seen = new Set<number>()
+    volumes.forEach((volume: KavitaVolumeDto): void => {
+      rows.push({ key: 'volume:' + volume.id, volume })
+      volume.chapters?.forEach((chapter: KavitaChapterDto): void => {
+        if (seen.has(chapter.id)) return
+        seen.add(chapter.id)
+        rows.push({ key: 'chapter:' + chapter.id, volume, chapter })
+      })
     })
-    return chapters
+    return rows
   }
 
-  private dimensionForPageIndex(info: KavitaChapterInfoDto | undefined, pageIndex: number): KavitaFileDimensionDto | undefined {
-    const dimensions = info?.pageDimensions
-    if (dimensions === undefined || dimensions.length === 0) {
-      return undefined
-    }
-    const matched = dimensions.find((item: KavitaFileDimensionDto): boolean => {
-      return item.pageNumber === pageIndex || item.pageNumber === pageIndex + 1
-    })
-    return matched === undefined ? dimensions[pageIndex] : matched
+  private knownChapters(): KavitaChapterDto[] {
+    return this.chapterRows.filter((row: KavitaChapterRow): boolean => row.chapter !== undefined)
+      .map((row: KavitaChapterRow): KavitaChapterDto => row.chapter!)
   }
 
   private buildChapterPages(record: KavitaServerRecord, chapter: KavitaChapterDto, comicId: string, mappedChapterId: string, info?: KavitaChapterInfoDto): Page[] {
     const client = this.store().createKavitaClient(record)
     const pageCount = info?.pages === undefined ? chapter.pages === undefined ? 0 : chapter.pages : info.pages
     const pages: Page[] = []
+    const dimensions: KavitaFileDimensionDto[] = info?.pageDimensions ?? []
+    const byNumber = new Map<number, KavitaFileDimensionDto>()
+    dimensions.forEach((item: KavitaFileDimensionDto) => {
+      if (item.pageNumber !== undefined) byNumber.set(item.pageNumber, item)
+    })
+    const base = byNumber.has(0) ? 0 : 1
     for (let index = 0; index < pageCount; index += 1) {
       pages.push(mapKavitaPageToPage(
         record.server.id,
@@ -413,7 +278,7 @@ export struct KavitaBrowsePage {
         mappedChapterId,
         index,
         client.buildReaderImageUrl(chapter.id, index),
-        this.dimensionForPageIndex(info, index),
+        byNumber.get(index + base) ?? dimensions[index],
       ))
     }
     return pages
@@ -482,16 +347,10 @@ export struct KavitaBrowsePage {
       return
     }
     const pageEpoch = this.pageEpoch
-    const seriesEpoch = this.seriesEpoch
     this.addingSelectedSeries = true
     try {
       console.info(`[Favorite] step=kavita_add_start server=${record.server.id} resource=${series.id}`)
-      let volumeRows = this.volumes
-      if (volumeRows.length === 0) {
-        volumeRows = await this.store().createKavitaClient(record).listVolumes(series.id)
-        if (pageEpoch === this.pageEpoch && seriesEpoch === this.seriesEpoch) this.volumes = volumeRows
-      }
-      const chapters = this.knownChapters(volumeRows)
+      const chapters = this.knownChapters()
       const comic = this.createSeriesComic(record, series, chapters)
       if (comic === undefined) {
         this.showToast(s('common_no_images_to_add'))
@@ -508,9 +367,7 @@ export struct KavitaBrowsePage {
       this.showToast(s('common_added_to_library'))
       console.info(`[Favorite] step=kavita_add_ok chapters=${comic.chapterCount} pages=${comic.pageCount}`)
     } catch (error) {
-      void error
-      this.showToast(s('common_add_to_library_failed'))
-      DiagnosticLogger.error('kavita_browse_page', 'kavita_add_failed', '[Favorite] step=kavita_add_failed code=kavita_add_failed')
+      this.status.fail('common_add_to_library_failed', () => this.addSelectedSeriesToLibrary(), error as Error)
     } finally {
       if (pageEpoch === this.pageEpoch) this.addingSelectedSeries = false
     }
@@ -519,7 +376,7 @@ export struct KavitaBrowsePage {
   private async openChapter(chapter: KavitaChapterDto): Promise<void> {
     const record = this.record
     const series = this.selectedSeries
-    if (record === undefined || series === undefined || this.openingChapterId === `${chapter.id}`) {
+    if (record === undefined || series === undefined || this.openingChapterId.length > 0) {
       return
     }
     const pageEpoch = this.pageEpoch
@@ -532,7 +389,7 @@ export struct KavitaBrowsePage {
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return
       const comic = this.createReaderComic(record, series, chapter, info)
       if (comic === undefined) {
-        this.showToast(s('common_no_images_to_add'))
+        this.status.fail('kavita_chapter_open_failed', () => this.openChapter(chapter), undefined, 'server_no_pages')
         DiagnosticLogger.warn('kavita_browse_page', 'open_chapter_failed', '[Kavita] step=open_chapter_failed code=kavita_no_pages')
         return
       }
@@ -563,20 +420,25 @@ export struct KavitaBrowsePage {
         lastImportedAt: saved.lastImportedAt,
       }
       const chapterId = createKavitaChapterId(record.server.id, chapter.id)
-      const libraryId = this.selectedLibrary?.id ?? series.libraryId
+      const libraryId = this.params.libraryId ?? series.libraryId
       if (libraryId !== undefined) {
-        appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        appReaderSessionStore(context.filesDir).saveRemoteHistory({
           kind: 'kavita', comicId: readerComic.id, chapterId, serverId: record.server.id,
           resourceId: `${series.id}`, title: readerComic.title, chapterTitle: this.chapterTitle(chapter), libraryId,
         })
+        if (series.coverImage) {
+          rememberPrivateHistoryCover(context, String(series.id), {
+            sourceKind: ComicSourceKind.KAVITA_REMOTE, remoteServerId: record.server.id,
+            identity: String(series.id), uri: series.coverImage,
+          }, record.server.baseUrl)
+        }
       }
       this.onOpenReader(readerComic, chapterId)
       console.info(`[Kavita] step=open_chapter_ok chapters=${comic.chapterCount} pages=${comic.pageCount}`)
     } catch (error) {
-      void error
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return
-      this.showToast(s('kavita_chapter_open_failed'))
-      DiagnosticLogger.error('kavita_browse_page', 'open_chapter_failed', '[Kavita] step=open_chapter_failed code=kavita_chapter_open_failed')
+      this.status.fail('kavita_chapter_open_failed', () => this.openChapter(chapter), error as Error)
     } finally {
       if (pageEpoch === this.pageEpoch && readerEpoch === this.readerEpoch) this.openingChapterId = ''
     }
@@ -589,370 +451,115 @@ export struct KavitaBrowsePage {
     }
   }
 
-  @Builder
-  private BackRow() {
-    Row({ space: ThemeConstants.SPACE_SM }) {
-      SymbolGlyph($r('sys.symbol.chevron_left'))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor([ThemeConstants.TEXT_SECONDARY])
-      Text(s('kavita_action_back_libraries'))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_MD)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.backToLibraries()
+  @Computed
+  private get seriesItems(): PrivateLibraryItem[] {
+    return this.series.map((item: KavitaSeriesDto, index: number): PrivateLibraryItem => {
+      return { key: 'series:' + item.id, index, kind: 'work', title: this.seriesTitle(item),
+        subtitle: this.seriesDetail(item), imageId: String(item.id),
+        cover: item.coverImage || ('api/Image/series-cover?seriesId=' + item.id) }
     })
   }
 
   @Builder
-  private BackToSeriesRow() {
-    Row({ space: ThemeConstants.SPACE_SM }) {
-      SymbolGlyph($r('sys.symbol.chevron_left'))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor([ThemeConstants.TEXT_SECONDARY])
-      Text(s('kavita_action_back_series'))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_MD)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.backToSeries()
-    })
-  }
-
-  @Builder
-  private LibraryRow(item: KavitaLibraryDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Stack({ alignContent: Alignment.Center }) {
-        Text('K')
-          .fontSize(ThemeConstants.FONT_SIZE_H3)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_ON_BRAND)
-      }
-      .width(ThemeConstants.SOURCE_ICON_SIZE)
-      .height(ThemeConstants.SOURCE_ICON_SIZE)
-      .borderRadius(ThemeConstants.RADIUS_ROUND)
-      .backgroundColor(ThemeConstants.SOURCE_KOMGA_COLOR)
-
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(item.name)
-          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.libraryTypeText(item))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-
-      SymbolGlyph($r('sys.symbol.chevron_right'))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor([ThemeConstants.TEXT_TERTIARY])
-        .opacity(0.35)
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_MD)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openLibrary(item)
-    })
-  }
-
-  @Builder
-  private SeriesRow(item: KavitaSeriesDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Stack({ alignContent: Alignment.Center }) {
-        Text(s('kavita_series_icon'))
-          .fontSize(ThemeConstants.FONT_SIZE_H3)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_ON_BRAND)
-      }
-      .width(ThemeConstants.SOURCE_ICON_SIZE)
-      .height(ThemeConstants.SOURCE_ICON_SIZE)
-      .borderRadius(ThemeConstants.RADIUS_ROUND)
-      .backgroundColor(ThemeConstants.SOURCE_KAVITA_COLOR)
-
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(this.seriesTitle(item))
-          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.seriesDetail(item))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_MD)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openSeries(item)
-    })
-  }
-
-  @Builder
-  private VolumeRow(item: KavitaVolumeDto) {
-    Column({ space: ThemeConstants.SPACE_SM }) {
-      Row({ space: ThemeConstants.SPACE_MD }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Text(s('kavita_volume_icon'))
-            .fontSize(ThemeConstants.FONT_SIZE_H3)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(ThemeConstants.TEXT_ON_BRAND)
-        }
-        .width(ThemeConstants.SOURCE_ICON_SIZE)
-        .height(ThemeConstants.SOURCE_ICON_SIZE)
-        .borderRadius(ThemeConstants.RADIUS_ROUND)
-        .backgroundColor(ThemeConstants.SOURCE_KAVITA_COLOR)
-
-        Column({ space: ThemeConstants.SPACE_XS }) {
-          Text(this.volumeTitle(item))
-            .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.volumeDetail(item))
-            .fontSize(ThemeConstants.FONT_SIZE_META)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-
-      if (item.chapters !== undefined && item.chapters.length > 0) {
-        ForEach(item.chapters, (chapter: KavitaChapterDto) => {
-          Row({ space: ThemeConstants.SPACE_SM }) {
-            Text(this.chapterTitle(chapter))
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_PRIMARY)
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.chapterDetail(chapter))
-              .fontSize(ThemeConstants.FONT_SIZE_META)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-            if (this.openingChapterId === `${chapter.id}`) {
-              LoadingProgress()
-                .width(18)
-                .height(18)
-                .color(ThemeConstants.BRAND_PRIMARY)
-            } else {
-              SymbolGlyph($r('sys.symbol.chevron_right'))
-                .fontSize(ThemeConstants.FONT_SIZE_BODY)
-                .fontColor([ThemeConstants.TEXT_TERTIARY])
-                .opacity(0.35)
-            }
+  private Libraries() {
+    if (this.libraries.length === 0) {
+      PrivateLibraryState({ title: s('kavita_browse_empty_title'), message: s('kavita_browse_empty_message') })
+    } else {
+      SecondaryListScaffold() {
+        ForEach(this.libraries, (library: KavitaLibraryDto) => {
+          ListItem() {
+            ConciseListRow({ title: library.name, leadingIcon: $r('sys.symbol.books_vertical_fill'), wrapTitle: true,
+              action: () => { this.onNavigate({ libraryId: library.id, libraryName: library.name,
+                expectedServerId: this.record?.server.id }) } })
           }
-          .width('100%')
-          .padding({ left: ThemeConstants.SOURCE_ICON_SIZE + ThemeConstants.SPACE_MD, right: 0, top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
-          .onClick(() => {
-            this.openChapter(chapter)
-          })
-        }, (chapter: KavitaChapterDto) => `${chapter.id}`)
+        }, (library: KavitaLibraryDto): string => String(library.id))
       }
     }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_MD)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
   }
 
   @Builder
-  private SeriesHeader() {
-    if (this.selectedSeries !== undefined) {
-      Column({ space: ThemeConstants.SPACE_MD }) {
-        Text(this.seriesTitle(this.selectedSeries))
-          .fontSize(ThemeConstants.FONT_SIZE_HEADING)
+  private VolumeHeader(volume: KavitaVolumeDto) {
+    Row({ space: ThemeConstants.SPACE_MD }) {
+      Stack() {
+        SymbolGlyph($r('sys.symbol.book')).fontColor([ThemeConstants.TEXT_TERTIARY])
+        CachedCoverImage({ sourceKind: ComicSourceKind.KAVITA_REMOTE, remoteServerId: this.record?.server.id,
+          coverOwnerId: 'volume:' + volume.id, sourceImageId: 'volume:' + volume.id,
+          uri: 'api/Image/volume-cover?volumeId=' + volume.id })
+      }
+      .width(ThemeConstants.LIST_COVER_WIDTH)
+      .height(ThemeConstants.LIST_COVER_HEIGHT)
+      .borderRadius(ThemeConstants.RADIUS_COVER)
+      .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+      .clip(true)
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Text(this.volumeTitle(volume))
+          .fontSize(ThemeConstants.FONT_SIZE_H3)
           .fontWeight(FontWeight.Medium)
           .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .width('100%')
-        KomaActionButton({
-          label: this.isSelectedSeriesInLibrary() ? s('common_in_library') : s('common_add_to_library'),
-          kind: this.isSelectedSeriesInLibrary() ? 'primary' : 'secondary',
-          action: () => {
-            this.addSelectedSeriesToLibrary()
-          },
-        })
-          .width('100%')
+        Text(this.volumeDetail(volume))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
       }
-      .width('100%')
-      .padding(ThemeConstants.SPACE_MD)
-      .borderRadius(ThemeConstants.RADIUS_CARD)
-      .backgroundColor(ThemeConstants.CARD)
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
     }
+    .width('100%')
+    .padding({ top: ThemeConstants.SPACE_MD, bottom: ThemeConstants.SPACE_SM })
   }
 
   @Builder
-  private EmptyState() {
-    KomaEmptyState({
-      title: s(this.errorKey.length > 0 ? this.errorKey : 'kavita_browse_empty_title'),
-      message: s(this.errorKey.length > 0 ? 'kavita_browse_error_message' : 'kavita_browse_empty_message'),
-      actionLabel: s('common_retry'),
-      showAction: this.errorKey.length > 0,
-      action: () => {
-        this.loadLibraries()
-      },
-    })
-  }
-
-  @Builder
-  private SeriesEmptyState() {
-    KomaEmptyState({
-      title: s(this.seriesErrorKey.length > 0 ? this.seriesErrorKey : 'kavita_series_empty_title'),
-      message: s(this.seriesErrorKey.length > 0 ? 'kavita_browse_error_message' : 'kavita_series_empty_message'),
-      actionLabel: s('common_retry'),
-      showAction: this.seriesErrorKey.length > 0 && this.selectedLibrary !== undefined,
-      action: () => {
-        const library = this.selectedLibrary
-        if (library !== undefined) {
-          this.openLibrary(library)
+  private Chapters() {
+    if (this.chapterRows.length === 0) {
+      PrivateLibraryState({ title: s('kavita_volumes_empty_title'), message: s('kavita_volumes_empty_message') })
+    } else {
+      SecondaryListScaffold() {
+        ListItem() {
+          KomaActionButton({
+            label: this.isSelectedSeriesInLibrary() ? s('common_in_library') : s('common_add_to_library'),
+            kind: this.isSelectedSeriesInLibrary() ? 'primary' : 'secondary',
+            fullWidth: true, isEnabled: !this.addingSelectedSeries && !this.openingChapterId,
+            action: () => { void this.addSelectedSeriesToLibrary() },
+          })
         }
-      },
-    })
-  }
-
-  @Builder
-  private VolumesEmptyState() {
-    KomaEmptyState({
-      title: s(this.volumesErrorKey.length > 0 ? this.volumesErrorKey : 'kavita_volumes_empty_title'),
-      message: s(this.volumesErrorKey.length > 0 ? 'kavita_browse_error_message' : 'kavita_volumes_empty_message'),
-      actionLabel: s('common_retry'),
-      showAction: this.volumesErrorKey.length > 0 && this.selectedSeries !== undefined,
-      action: () => {
-        const series = this.selectedSeries
-        if (series !== undefined) {
-          this.openSeries(series)
-        }
-      },
-    })
-  }
-
-  @Builder
-  private LoadMoreSeriesRow() {
-    KomaActionButton({
-      label: this.seriesLoadingMore ? s('common_loading_more') : s('common_load_more'),
-      kind: 'secondary',
-      isEnabled: !this.seriesLoadingMore,
-      busy: this.seriesLoadingMore,
-      action: () => {
-        this.loadMoreSeries()
-      },
-    })
-      .width('100%')
+        Repeat<KavitaChapterRow>(this.chapterRows)
+          .each((row: RepeatItem<KavitaChapterRow>) => {
+            ListItem() {
+              if (row.item.chapter) {
+                ConciseListRow({ title: this.chapterTitle(row.item.chapter), wrapTitle: true,
+                  subtitle: this.chapterDetail(row.item.chapter),
+                  trailingText: this.openingChapterId === String(row.item.chapter.id) ? s('common_loading') : '',
+                  action: () => { if (row.item.chapter) void this.openChapter(row.item.chapter) } })
+              } else {
+                this.VolumeHeader(row.item.volume)
+              }
+            }
+          })
+          .key((row: KavitaChapterRow): string => row.key)
+          .virtualScroll()
+      }
+    }
   }
 
   build() {
-    Column() {
-      SecondaryListScaffold({
-        listSpace: ThemeConstants.SPACE_LG,
-        bottomPadding: ThemeConstants.SPACE_XL,
-      }) {
-        if (this.selectedSeries !== undefined) {
-          ListItem() {
-            this.BackToSeriesRow()
-          }
-          ListItem() {
-            this.SeriesHeader()
-          }
-          if (this.volumesLoading) {
-            ListItem() {
-              Row() {
-                LoadingProgress()
-                  .width(ThemeConstants.LOADING_SIZE_LARGE)
-                  .height(ThemeConstants.LOADING_SIZE_LARGE)
-                  .color(ThemeConstants.BRAND_PRIMARY)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.Center)
-            }
-          } else if (this.volumes.length === 0) {
-            ListItem() {
-              this.VolumesEmptyState()
-            }
-          } else {
-            ForEach(this.volumes, (item: KavitaVolumeDto) => {
-              ListItem() {
-                this.VolumeRow(item)
-              }
-            }, (item: KavitaVolumeDto) => `${item.id}`)
-          }
-        } else if (this.selectedLibrary !== undefined) {
-          ListItem() {
-            this.BackRow()
-          }
-          if (this.seriesLoading) {
-            ListItem() {
-              Row() {
-                LoadingProgress()
-                  .width(ThemeConstants.LOADING_SIZE_LARGE)
-                  .height(ThemeConstants.LOADING_SIZE_LARGE)
-                  .color(ThemeConstants.BRAND_PRIMARY)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.Center)
-            }
-          } else if (this.series.length === 0) {
-            ListItem() {
-              this.SeriesEmptyState()
-            }
-          } else {
-            ForEach(this.series, (item: KavitaSeriesDto) => {
-              ListItem() {
-                this.SeriesRow(item)
-              }
-            }, (item: KavitaSeriesDto) => `${item.id}`)
-            if (this.seriesHasMore) {
-              ListItem() {
-                this.LoadMoreSeriesRow()
-              }
-            }
-          }
-        } else if (this.loading) {
-          ListItem() {
-            Row() {
-              LoadingProgress()
-                .width(ThemeConstants.LOADING_SIZE_LARGE)
-                .height(ThemeConstants.LOADING_SIZE_LARGE)
-                .color(ThemeConstants.BRAND_PRIMARY)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
-          }
-        } else if (this.libraries.length === 0) {
-          ListItem() {
-            this.EmptyState()
-          }
-        } else {
-          ForEach(this.libraries, (item: KavitaLibraryDto) => {
-            ListItem() {
-              this.LibraryRow(item)
-            }
-          }, (item: KavitaLibraryDto) => `${item.id}`)
-        }
-      }
+    if (this.loading || this.status.blocking()) {
+      PrivateLibraryState({ failure: this.status.failure, loading: this.loading || this.status.retrying,
+        onRetry: () => { void this.status.retry() } })
+    } else if (this.selectedSeries) {
+      this.Chapters()
+    } else if (this.params.libraryId !== undefined) {
+      PrivateLibraryCatalog({ display: this.params.display, serverId: this.record?.server.id,
+        sourceKind: ComicSourceKind.KAVITA_REMOTE, items: this.seriesItems, hasMore: this.seriesHasMore,
+        loadingMore: this.seriesLoadingMore, emptyTitle: s('kavita_series_empty_title'),
+        emptyMessage: s('kavita_series_empty_message'), failure: this.status.failure,
+        onRetry: () => { void this.status.retry() }, onMore: () => { void this.loadMoreSeries() },
+        onOpen: (item: PrivateLibraryItem) => {
+          const series = this.series[item.index]
+          this.onNavigate({ series, seriesId: String(series.id), libraryId: this.params.libraryId,
+            seriesTitle: item.title, expectedServerId: this.record?.server.id })
+        },
+      })
+    } else {
+      this.Libraries()
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(ThemeConstants.BG_SUB)
   }
 }

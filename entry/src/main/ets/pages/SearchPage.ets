@@ -1,6 +1,7 @@
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
+import { PrivateLibraryFailure, PrivateLibraryState } from '../components/PrivateLibraryState'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
 import { SearchResultRow, SearchResultRowSource } from '../model/SearchResultRowSource'
@@ -32,6 +33,8 @@ import { Comic, ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
 import { KomgaSeriesRouteParam } from './KomgaSeriesPage'
 import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
+import { WebDavBrowseRouteParam } from './WebDavBrowsePage'
+import { webDavResourceHash } from '../model/WebDavNames'
 import { LibraryStore } from '../model/LibraryStore'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
@@ -127,6 +130,9 @@ export struct SearchPage {
   @Local private historyLoadState: SearchHistoryLoadState = SearchHistoryLoadState.LOADING
   @Local private loading: boolean = false
   @Local private feedbackText: string = ''
+  @Local private privateRetries: string[] = []
+  @Local private webDavOpenFailure?: PrivateLibraryFailure = undefined
+  @Local private webDavOpening: boolean = false
   @Local private sourceFilter: CrossSearchSourceFilter = 'all'
   @Local private matchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   @Local private resultRowCount: number = 0
@@ -171,6 +177,7 @@ export struct SearchPage {
   @Event onOpenLibraryResult: (comicId: string) => void = (_comicId: string) => {}
   @Event onOpenKomgaResult: (param: KomgaSeriesRouteParam) => void = (_param: KomgaSeriesRouteParam) => {}
   @Event onOpenKavitaResult: (param: KavitaBrowseRouteParam) => void = (_param: KavitaBrowseRouteParam) => {}
+  @Event onOpenWebDavResult: (param: WebDavBrowseRouteParam) => void = () => {}
   @Event onOpenOpdsResult: (param: OpdsBrowseRouteParam) => void = (_param: OpdsBrowseRouteParam) => {}
 
   @Monitor('sections', 'migrationSources', 'chrome.resultsOnly', 'libraryRevision')
@@ -404,6 +411,9 @@ export struct SearchPage {
   private prepareSearchResults(query: string,
     pinnedIds: string[] = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds : []): void {
     this.feedbackText = ''
+    this.privateRetries = []
+    this.webDavOpenFailure = undefined
+    this.webDavOpening = false
     if (!this.hasMeaningfulSearchQuery(query)) {
       this.resultsQuery = ''
       this.sections = []
@@ -891,6 +901,8 @@ export struct SearchPage {
     const ownsOpen = (): boolean => this.ownsRoute(routeEpoch) && this.searchSerial === searchSerial &&
       this.resultOpenSerial === openSerial
     if (!ownsOpen()) return
+    this.webDavOpenFailure = undefined
+    this.webDavOpening = false
     if (this.coverTarget !== undefined) {
       if (item.sourceKind === 'wasm') this.previewCover(this.selectionManga(item))
       return
@@ -939,24 +951,42 @@ export struct SearchPage {
         feedUrl: item.opdsFeedUrl,
         searchQuery: item.opdsSearchQuery,
         publicationId: item.opdsPublicationId,
+        feedTitle: item.opdsPublicationId ? undefined : item.title,
+        publicationTitle: item.opdsPublicationId ? item.title : undefined,
       }
       this.onOpenOpdsResult(param)
       return
     }
     if (item.sourceKind === 'webdav') {
+      // Collections can contain only subfolders, or both pictures and subfolders.
+      // Let the user browse either, with the same read-all action as a normal visit.
+      if (item.webDavIsCollection) {
+        if (ownsOpen() && item.webDavPathSegments?.length && item.remoteServerId && item.webDavRootUrl) {
+          this.onOpenWebDavResult({ expectedServerId: item.remoteServerId, expectedRootUrl: item.webDavRootUrl,
+            pathSegments: item.webDavPathSegments })
+        }
+        return
+      }
       const service = this.service
       if (service === undefined) {
         return
       }
+      const loadingTimer = setTimeout((): void => {
+        if (ownsOpen()) this.webDavOpening = true
+      }, 220)
       try {
         const opened = await service.openWebDavReader(item, ownsOpen)
         if (opened && ownsOpen()) RouterHelper.pushReader()
       } catch (error) {
         if (!ownsOpen()) return
         const e = error as Error
-        const diagnostic = safeSearchDiagnostic(e)
-        this.feedbackText = diagnostic.userText
+        const diagnostic = safeSearchDiagnostic(e, 'WebDAV')
+        this.webDavOpenFailure = { titleKey: 'server_error_directory', message: item.title + '\n' + diagnostic.userText,
+          retry: async (): Promise<void> => { if (ownsOpen()) await this.openResult(item) } }
         DiagnosticLogger.error('search_page', 'open_webdav_failed', '[Search] step=open_webdav_failed code=' + diagnostic.code)
+      } finally {
+        clearTimeout(loadingTimer)
+        if (ownsOpen()) this.webDavOpening = false
       }
     }
   }
@@ -1041,7 +1071,7 @@ export struct SearchPage {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
-      if (this.privateShelfAccess === undefined || this.hasMeaningfulSearchQuery()) {
+      if ((this.privateShelfAccess === undefined && this.effectiveSourceFilter() !== 'private') || this.hasMeaningfulSearchQuery()) {
         Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') :
           s(this.effectiveSourceFilter() === 'pinned' && this.sections.length === 0
             ? 'search_empty_pinned_message' : 'search_empty_results_message'))
@@ -1096,7 +1126,7 @@ export struct SearchPage {
           .textAlign(TextAlign.Center)
       } else if (this.recentHistory.length === 0) {
         Column() {
-          Text(s('search_empty_idle_message'))
+          Text(s(this.effectiveSourceFilter() === 'private' ? 'search_empty_idle_title' : 'search_empty_idle_message'))
             .fontSize(ThemeConstants.FONT_SIZE_BODY)
             .fontColor(ThemeConstants.TEXT_TERTIARY)
             .textAlign(TextAlign.Center)
@@ -1207,6 +1237,35 @@ export struct SearchPage {
     return `${month}-${day} ${hour}:${minute}`
   }
 
+  private failedPrivateSection(section: CrossSearchSection): boolean {
+    return this.privateShelfAccess === undefined && this.migrationSources === undefined &&
+      this.coverTarget === undefined && (section.state === 'failed' || section.state === 'timeout') &&
+      (section.sourceKind === 'komga' || section.sourceKind === 'kavita' ||
+        section.sourceKind === 'webdav' || section.sourceKind === 'opds')
+  }
+
+  private async retryPrivateSection(section: CrossSearchSection): Promise<void> {
+    const service = this.service
+    const serial = this.searchSerial
+    const epoch = this.routeEpoch
+    const id = section.id
+    if (!service || !this.ownsRoute(epoch) || !this.failedPrivateSection(section) || this.privateRetries.includes(id)) return
+    if (section.sourceKind === 'webdav') this.webDavOpenFailure = undefined
+    this.privateRetries = this.privateRetries.concat([id])
+    try {
+      const outcome = await service.searchPrivateSection(section.sourceKind, this.resultsQuery, this.resultsMatchMode)
+      if (!this.ownsRoute(epoch) || serial !== this.searchSerial) return
+      this.sections = this.sections.map((current: CrossSearchSection): CrossSearchSection =>
+        current.id === id ? outcome.section : current)
+    } catch (error) {
+      DiagnosticLogger.error('search_page', 'private_retry_failed', safeSearchDiagnostic(error as Error).code)
+    } finally {
+      if (this.ownsRoute(epoch) && serial === this.searchSerial) {
+        this.privateRetries = this.privateRetries.filter((key: string): boolean => key !== id)
+      }
+    }
+  }
+
   private sectionStatusText(section: CrossSearchSection): string {
     if (section.errorText.length > 0) {
       return section.errorText
@@ -1224,11 +1283,17 @@ export struct SearchPage {
   }
 
   private resultCoverOptions(item: CrossSearchResultItem): MangaGridCoverOptions {
+    const remoteKind = item.sourceKind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
+      item.sourceKind === 'komga' ? ComicSourceKind.KOMGA_REMOTE :
+      item.sourceKind === 'opds' ? ComicSourceKind.OPDS_REMOTE :
+      item.sourceKind === 'webdav' ? ComicSourceKind.WEBDAV_REMOTE : undefined
     return {
-      nativeImage: item.sourceKind !== 'kavita' &&
+      nativeImage: remoteKind === undefined &&
         (item.sourceKind !== 'wasm' || (item.sourceId?.trim() ?? '').length === 0),
-      imageId: item.kavitaSeriesId ?? item.sourceMangaId ?? item.id,
-      sourceKind: item.sourceKind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE : undefined,
+      imageId: item.sourceKind === 'webdav' && item.coverUri ? webDavResourceHash(item.coverUri) :
+        item.kavitaSeriesId ?? item.sourceMangaId ?? item.id,
+      folder: item.webDavIsCollection || (item.sourceKind === 'opds' && !item.opdsPublicationId),
+      sourceKind: remoteKind,
       remoteServerId: item.remoteServerId,
     }
   }
@@ -1364,7 +1429,15 @@ export struct SearchPage {
     if (row.kind === 'header') {
       this.ResultsSectionHeader(row)
     } else if (row.kind === 'results') {
-      if (this.migrationSources === undefined) {
+      if (row.section.sourceKind === 'webdav' && this.migrationSources === undefined) {
+        Column() {
+          if (this.webDavOpenFailure || this.webDavOpening) {
+            PrivateLibraryState({ inline: true, loading: this.webDavOpening, failure: this.webDavOpenFailure })
+          }
+          this.HorizontalResults(row)
+        }
+        .width('100%')
+      } else if (this.migrationSources === undefined) {
         this.HorizontalResults(row)
       } else {
         this.MigrationResults(row.section)
@@ -1389,6 +1462,10 @@ export struct SearchPage {
           .borderRadius(ThemeConstants.RADIUS_CARD)
           .backgroundColor(ThemeConstants.CARD)
           .justifyContent(FlexAlign.Center)
+        } else if (this.failedPrivateSection(row.section)) {
+          PrivateLibraryState({ inline: true, loading: this.privateRetries.includes(row.section.id),
+            failure: { titleKey: 'search_state_failed', message: this.sectionStatusText(row.section),
+              retry: () => this.retryPrivateSection(row.section) } })
         } else {
           Text(this.sectionStatusText(row.section))
             .width('100%')

@@ -3,6 +3,11 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { RouterHelper } from '../common/RouterHelper'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
+import { PrivateLibraryRoute } from '../state/PrivateLibraryDisplay'
+import { PrivateLibraryCatalog, PrivateLibraryItem } from '../components/PrivateLibraryCatalog'
+import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { CachedCoverImage } from '../components/CachedCoverImage'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import {
   Chapter,
@@ -20,18 +25,15 @@ import {
 import { MOCK_LIBRARY_READER_SESSION } from '../model/MockLibraryData'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import { ReaderSessionConfig, appReaderSessionStore, createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
+import { rememberPrivateHistoryCover } from '../model/CoverImageCacheService'
 import { RemoteReadHistoryEntry, opdsHistoryLocator, opdsHistoryPublicationKey, resolveOpdsHistoryFeed, opdsSearchHistoryLocator, canRequestOpdsHistoryUrl, OpdsHistoryLocator } from '../model/RemoteReaderSession'
 import { OpdsServerRecord, RemoteServerStore } from '../model/RemoteServerStore'
 import {
-  mapOpdsPublicationToAcquisitions,
-  mapOpdsPublicationToImages,
-  resolveOpdsSearchUrl,
+  opdsCover,
   resolveOpdsHref,
   OpdsClient,
 } from '../remote/OpdsParser'
 import {
-  OpdsAcquisitionDto,
-  OpdsAcquisitionStatus,
   OpdsBookDto,
   OpdsCatalogDto,
   OpdsImageDto,
@@ -47,12 +49,10 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-interface OpdsHistoryEntry {
-  url: string
-  title: string
-}
-
-export interface OpdsBrowseRouteParam {
+export interface OpdsBrowseRouteParam extends PrivateLibraryRoute {
+  feedTitle?: string
+  publicationTitle?: string
+  publication?: OpdsBookDto
   expectedServerId?: string
   feedUrl?: string
   searchQuery?: string
@@ -64,22 +64,21 @@ export interface OpdsBrowseRouteParam {
 @ComponentV2
 export struct OpdsBrowsePage {
   @Local private languageState: LanguageState = connectLanguageState()
-  @Local private title: string = ''
   @Local private currentUrl: string = ''
-  @Local private history: OpdsHistoryEntry[] = []
+  @Local private next: string = ''
+  @Local private loadingMore: boolean = false
+  private visited: Set<string> = new Set<string>()
+  private publicationFeeds: string[] = []
   @Local private navigation: OpdsCatalogDto[] = []
   @Local private publications: OpdsBookDto[] = []
   @Local private selectedPublication: OpdsBookDto | undefined = undefined
   @Local private selectedImages: OpdsImageDto[] = []
   @Local private loading: boolean = true
-  @Local private errorKey: string = ''
-  @Local private errorRawText: string = ''
+  @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('OPDS')
+  @Event onNavigate: (next: OpdsBrowseRouteParam) => void = () => {}
   @Local private favoriteRevision: number = 0
   private record?: OpdsServerRecord
-  private initialPublicationOpened: boolean = false
   private pageEpoch: number = 0
-  private catalogEpoch: number = 0
-  private publicationEpoch: number = 0
   @Param params: OpdsBrowseRouteParam = {}
   @Param libraryStore: LibraryStore = createSeededLibraryStore()
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
@@ -89,111 +88,75 @@ export struct OpdsBrowsePage {
     return new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
-  private currentTitle(): string {
-    return this.title.length > 0 ? this.title : s('route_opds_title')
-  }
-
-  private clearError(): void {
-    this.errorKey = ''
-    this.errorRawText = ''
-  }
-
-  private setErrorKey(key: string): void {
-    this.errorKey = key
-    this.errorRawText = ''
-  }
-
-  private setErrorRaw(message: string): void {
-    this.errorKey = ''
-    this.errorRawText = message
-  }
-
-  private errorText(): string {
-    if (this.errorRawText.length > 0) {
-      return this.errorRawText
-    }
-    return this.errorKey.length > 0 ? s(this.errorKey) : ''
-  }
-
   aboutToAppear(): void {
-    this.loadInitial()
+    void this.loadInitial()
   }
 
   aboutToDisappear(): void {
-    this.pageEpoch += 1
-    this.catalogEpoch += 1
-    this.publicationEpoch += 1
+    this.pageEpoch++
+    this.status.failure = undefined
   }
 
   private async loadInitial(): Promise<void> {
-    const pageEpoch = ++this.pageEpoch
-    let catalogEpoch = ++this.catalogEpoch
-    this.publicationEpoch += 1
+    const epoch = ++this.pageEpoch
     this.loading = true
-    this.clearError()
+    this.status.failure = undefined
+    let stage = 'server_error_settings'
     try {
-      const saved = await this.store().loadOpds()
-      if (pageEpoch !== this.pageEpoch) return
-      if (saved === undefined) {
-        this.setErrorKey('opds_config_required')
+      const record = await this.store().loadOpds()
+      if (epoch !== this.pageEpoch) return
+      const history = this.params.remoteHistory
+      if (!record || (history && history.serverId !== record.server.id) ||
+        (this.params.expectedServerId && this.params.expectedServerId !== record.server.id)) {
+        this.status.fail(stage, () => this.loadInitial(), undefined,
+          record ? 'remote_history_server_mismatch' : 'opds_config_required')
         return
       }
-      const history = this.params?.remoteHistory
-      if ((history !== undefined && history.serverId !== saved.server.id) ||
-        (this.params?.expectedServerId !== undefined && this.params.expectedServerId !== saved.server.id)) {
-        this.setErrorKey('remote_history_server_mismatch')
-        return
+      this.record = record
+      stage = 'server_error_catalog'
+      this.currentUrl = this.initialCatalogUrl(record.server.rootUrl)
+      // A normal tap already knows the publication. Only a cold deep link
+      // must look it up in the catalog again.
+      let selected = this.params.publication
+      if (!selected) {
+        const client = this.store().createOpdsClient(record)
+        const catalog = history?.opdsSearchQuery === undefined ? await client.fetchCatalog(this.currentUrl) :
+          await this.findSearchHistoryCatalog(client, record.server.rootUrl, history, () => epoch === this.pageEpoch)
+        if (epoch !== this.pageEpoch) return
+        this.currentUrl = catalog.feedUrl
+        if (!history && !this.params.publicationId) {
+          this.applyCatalog(catalog, false)
+          return
+        }
+        selected = catalog.publications.find((item: OpdsBookDto): boolean => history ?
+          opdsHistoryPublicationKey(item.id) === history.resourceId : item.id === this.params.publicationId)
+        if (!selected) {
+          this.status.fail('opds_error_publication', () => this.loadInitial(), undefined, 'server_missing_work')
+          return
+        }
       }
-      this.record = saved
-      const initialUrl = this.initialCatalogUrl(saved.server.rootUrl)
-      this.currentUrl = initialUrl
-      console.info('[OPDS] step=load_initial')
-      catalogEpoch = this.catalogEpoch + 1
-      await this.loadCatalog(initialUrl, false, undefined, history?.opdsSearchQuery === undefined ? undefined : history)
+      await this.openPublication(selected)
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      this.setErrorKey('common_load_failed')
-      DiagnosticLogger.error('opds_browse_page', 'load_initial_failed', '[OPDS] step=load_initial_failed code=opds_initial_load_failed')
+      if (epoch === this.pageEpoch) this.status.fail(stage, () => this.loadInitial(), error as Error)
     } finally {
-      if (pageEpoch === this.pageEpoch && catalogEpoch === this.catalogEpoch) this.loading = false
+      if (epoch === this.pageEpoch) this.loading = false
     }
   }
 
-  private async loadCatalog(url: string, pushHistory: boolean, historyDepth?: number, searchHistory?: RemoteReadHistoryEntry): Promise<void> {
-    const record = this.record
-    if (record === undefined) {
-      return
-    }
-    const pageEpoch = this.pageEpoch
-    const catalogEpoch = ++this.catalogEpoch
-    this.publicationEpoch += 1
-    const previous: OpdsHistoryEntry = { url: this.currentUrl, title: this.title }
-    const history = this.history.slice()
-    this.loading = true
-    this.clearError()
+  private async loadMore(): Promise<void> {
+    if (!this.record || !this.next || this.loadingMore || this.status.failure) return
+    const epoch = this.pageEpoch
+    this.loadingMore = true
     try {
-      console.info(`[OPDS] step=load_catalog_start urlHash=${this.shortHash(url)}`)
-      const client = this.store().createOpdsClient(record)
-      const ownsRequest = (): boolean => pageEpoch === this.pageEpoch && catalogEpoch === this.catalogEpoch
-      const catalog = searchHistory === undefined ? await client.fetchCatalog(url) :
-        await this.findSearchHistoryCatalog(client, record.server.rootUrl, searchHistory, ownsRequest)
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      if (pushHistory) {
-        this.history = history.concat([previous])
-      } else if (historyDepth !== undefined) {
-        this.history = history.slice(0, historyDepth)
-      }
-      this.applyCatalog(catalog)
-      await this.openInitialPublicationIfNeeded()
-      console.info(`[OPDS] step=load_catalog_ok version=${catalog.version} navigation=${catalog.navigation.length} publications=${catalog.publications.length}`)
+      if (this.visited.has(this.next)) throw new PrivateLibraryRequestError('pagination')
+      const catalog = await this.store().createOpdsClient(this.record).fetchCatalog(this.next)
+      if (epoch === this.pageEpoch) this.applyCatalog(catalog, true)
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch) return
-      this.setErrorKey('common_load_failed')
-      DiagnosticLogger.error('opds_browse_page', 'load_catalog_failed', '[OPDS] step=load_catalog_failed code=opds_catalog_load_failed')
+      if (epoch === this.pageEpoch) {
+        this.status.fail('server_error_catalog', () => this.loadMore(), error as Error, '', true)
+      }
     } finally {
-      if (pageEpoch === this.pageEpoch && catalogEpoch === this.catalogEpoch) this.loading = false
+      if (epoch === this.pageEpoch) this.loadingMore = false
     }
   }
 
@@ -205,7 +168,8 @@ export struct OpdsBrowsePage {
     if (query === undefined) throw new Error('Missing OPDS search intent')
     const root = await client.fetchCatalog(rootUrl)
     if (!ownsRequest()) throw new Error('OPDS request cancelled')
-    const searchUrl = resolveOpdsSearchUrl(root, query)
+    const searchUrl = await client.searchUrl(root, query)
+    if (!ownsRequest()) throw new Error('OPDS request cancelled')
     if (!canRequestOpdsHistoryUrl(rootUrl, searchUrl)) throw new Error('Invalid OPDS search endpoint')
     let catalog = await client.fetchCatalog(searchUrl)
     const visited = new Set<string>()
@@ -235,13 +199,32 @@ export struct OpdsBrowsePage {
     return query === undefined ? undefined : opdsSearchHistoryLocator(record.server.rootUrl, this.currentUrl, query)
   }
 
-  private applyCatalog(catalog: OpdsParseResult): void {
-    this.currentUrl = catalog.feedUrl
-    this.title = catalog.title === undefined ? '' : catalog.title
-    this.navigation = catalog.navigation
-    this.publications = catalog.publications
-    this.selectedPublication = undefined
-    this.selectedImages = []
+  private applyCatalog(catalog: OpdsParseResult, append: boolean): void {
+    if (!append) {
+      this.visited.clear()
+      this.publicationFeeds = []
+      this.navigation = []
+      this.publications = []
+    }
+    const feeds = new Set<string>(this.navigation.map((item: OpdsCatalogDto): string => item.href))
+    const ids = new Set<string>(this.publications.map((item: OpdsBookDto): string => item.id))
+    const links = catalog.navigation.filter((item: OpdsCatalogDto): boolean => {
+      if (feeds.has(item.href) || item.href === catalog.feedUrl) return false
+      feeds.add(item.href)
+      return true
+    })
+    const works = catalog.publications.filter((item: OpdsBookDto): boolean => {
+      if (ids.has(item.id)) return false
+      ids.add(item.id)
+      return true
+    })
+    const next = catalog.links.find((link: OpdsLink): boolean => link.kind === OpdsLinkKind.NEXT)?.href ?? ''
+    if (append && !links.length && !works.length && next) throw new PrivateLibraryRequestError('pagination')
+    this.visited.add(catalog.feedUrl)
+    this.navigation = this.navigation.concat(links)
+    this.publications = this.publications.concat(works)
+    works.forEach(() => { this.publicationFeeds.push(catalog.feedUrl) })
+    this.next = next
   }
 
   private initialCatalogUrl(rootUrl: string): string {
@@ -258,148 +241,58 @@ export struct OpdsBrowsePage {
     return feedUrl
   }
 
-  /** @throws 历史身份匹配或阅读入口失败时交由目录加载流程报告。 */
-  private async openInitialPublicationIfNeeded(): Promise<void> {
-    if (this.initialPublicationOpened) {
-      return
+  private visit(item: PrivateLibraryItem): void {
+    const expectedServerId = this.record?.server.id
+    if (item.kind === 'folder') {
+      const link = this.navigation[item.index]
+      this.onNavigate({ feedTitle: item.title, feedUrl: link.href, expectedServerId })
+    } else {
+      const publication = this.publications[item.index]
+      this.onNavigate({ expectedServerId, publication, publicationId: publication.id, publicationTitle: item.title,
+        feedUrl: this.publicationFeeds[item.index] })
     }
-    const history = this.params?.remoteHistory
-    const publicationId = this.params?.publicationId
-    if (history === undefined && (publicationId === undefined || publicationId.length === 0)) {
-      return
-    }
-    const publication = this.publications.find((item: OpdsBookDto): boolean => history === undefined
-      ? item.id === publicationId : opdsHistoryPublicationKey(item.id) === history.resourceId)
-    if (publication === undefined) {
-      if (history !== undefined) this.setErrorKey('common_load_failed')
-      return
-    }
-    this.initialPublicationOpened = true
-    const pageEpoch = this.pageEpoch
-    const catalogEpoch = this.catalogEpoch
-    const publicationEpoch = this.publicationEpoch + 1
-    await this.openPublication(publication)
-    if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch || publicationEpoch !== this.publicationEpoch) return
-    if (history !== undefined && this.params?.historyDetailOnly !== true) {
-      const serverId = this.record?.server.id
-      const chapterId = `opds:${serverId}:chapter:${this.shortHash(publication.id + this.currentUrl)}`
-      if (chapterId === history.chapterId && this.selectedImages.length > 0) this.openReader()
-      else this.setErrorKey('common_load_failed')
-    }
-  }
-
-  private openNavigation(item: OpdsCatalogDto): void {
-    console.info(`[OPDS] step=open_navigation title=${item.title}`)
-    this.loadCatalog(item.href, true)
-  }
-
-  private goUp(): void {
-    if (this.selectedPublication !== undefined) {
-      this.publicationEpoch += 1
-      this.selectedPublication = undefined
-      this.selectedImages = []
-      return
-    }
-    if (this.history.length === 0) {
-      return
-    }
-    const previous = this.history[this.history.length - 1]
-    this.loadCatalog(previous.url, false, this.history.length - 1)
   }
 
   private async openPublication(publication: OpdsBookDto): Promise<void> {
-    const pageEpoch = this.pageEpoch
-    const catalogEpoch = this.catalogEpoch
-    const publicationEpoch = ++this.publicationEpoch
-    this.selectedPublication = publication
-    const manifestLink = this.findManifestLink(publication)
-    this.selectedImages = manifestLink === undefined ? mapOpdsPublicationToImages(publication) : []
-    if (manifestLink === undefined) {
-      console.info(`[OPDS] step=open_publication title=${publication.title} images=${this.selectedImages.length}`)
-      return
-    }
     const record = this.record
-    if (record === undefined) {
-      return
-    }
+    if (!record) return
+    const epoch = this.pageEpoch
+    this.selectedPublication = publication
     try {
-      console.info(`[OPDS] step=load_publication_manifest_start urlHash=${this.shortHash(manifestLink.href)}`)
-      const manifestImages = await this.store().createOpdsClient(record).fetchPublicationImages(manifestLink.href)
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch ||
-        publicationEpoch !== this.publicationEpoch || this.selectedPublication !== publication) {
-        return
+      const pages = await this.store().createOpdsClient(record).readingPages(publication)
+      if (epoch !== this.pageEpoch) return
+      this.selectedImages = pages
+      const history = this.params.remoteHistory
+      if (history && !this.params.historyDetailOnly) {
+        const chapterId = `opds:${record.server.id}:chapter:${this.shortHash(publication.id + this.currentUrl)}`
+        if (chapterId === history.chapterId && pages.length > 0) this.openReader()
+        else this.status.fail('opds_error_publication', () => this.loadInitial(), undefined,
+          pages.length === 0 ? 'opds_no_readable_urls' : 'server_missing_work')
       }
-      if (manifestImages.length > 0) {
-        this.selectedImages = manifestImages
-      }
-      console.info(`[OPDS] step=load_publication_manifest_ok images=${manifestImages.length}`)
     } catch (error) {
-      void error
-      if (pageEpoch !== this.pageEpoch || catalogEpoch !== this.catalogEpoch || publicationEpoch !== this.publicationEpoch) return
-      DiagnosticLogger.error('opds_browse_page', 'load_publication_manifest_failed', '[OPDS] step=load_publication_manifest_failed code=opds_manifest_load_failed')
+      if (epoch === this.pageEpoch) {
+        this.status.fail('opds_error_publication', () => this.openPublication(publication), error as Error)
+      }
     }
   }
 
-  private findManifestLink(publication: OpdsBookDto): OpdsLink | undefined {
-    return publication.links.find((link: OpdsLink): boolean => {
-      const type = link.type === undefined ? '' : link.type.toLocaleLowerCase()
-      return link.kind === OpdsLinkKind.SELF &&
-        (type.indexOf('json') >= 0 || type.indexOf('divina') >= 0 || type.indexOf('webpub') >= 0)
-    })
-  }
-
-  /** @throws 阅读历史准备失败时由目录加载或按钮操作报告。 */
   private openReader(): void {
     const record = this.record
     const publication = this.selectedPublication
-    if (record === undefined || publication === undefined || this.selectedImages.length === 0) {
-      this.setErrorKey('opds_no_direct_images')
-      return
+    const comic = this.createSelectedPublicationComic()
+    if (!record || !publication || !comic) return
+    try {
+      this.startReading(record, publication, comic)
+    } catch (error) {
+      this.status.fail('opds_error_publication', async () => { this.openReader() }, error as Error)
     }
-    const now = Date.now()
-    const comicId = `opds:${record.server.id}:comic:${this.shortHash(publication.id)}`
-    const chapterId = `opds:${record.server.id}:chapter:${this.shortHash(publication.id + this.currentUrl)}`
-    const pages = this.selectedImages.map((image: OpdsImageDto, index: number): Page => {
-      const name = image.title === undefined || image.title.length === 0 ? `page-${index + 1}` : image.title
-      return {
-        id: `${chapterId}:page:${index + 1}`,
-        comicId,
-        chapterId,
-        index,
-        fileName: name,
-        uri: image.href,
-        sortKey: normalizeSortKey(name),
-      }
-    })
-    const chapter: Chapter = {
-      id: chapterId,
-      comicId,
-      title: publication.title,
-      index: 0,
-      sourcePath: this.currentUrl,
-      sortKey: normalizeSortKey(publication.title),
-      pages,
-      pageCount: pages.length,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const comic: Comic = {
-      id: comicId,
-      title: publication.title,
-      sourceKind: ComicSourceKind.OPDS_REMOTE,
-      sourcePath: this.currentUrl,
-      remoteServerId: record.server.id,
-      remoteResourceId: publication.id,
-      coverUri: pages[0].uri,
-      sortTitle: normalizeSortKey(publication.title),
-      preferredDirection: ReadingDirection.RIGHT_TO_LEFT,
-      chapters: [chapter],
-      chapterCount: 1,
-      pageCount: pages.length,
-      createdAt: now,
-      updatedAt: now,
-      lastImportedAt: now,
-    }
+  }
+
+  /** @throws 阅读历史准备失败时由按钮操作报告。 */
+  private startReading(record: OpdsServerRecord, publication: OpdsBookDto, comic: Comic): void {
+    const comicId = comic.id
+    const chapter = comic.chapters[0]
+    const chapterId = chapter.id
     const config = createReaderSessionConfigFromComic(comic, chapterId)
     const locator = this.readerHistoryLocator(publication)
     if (locator !== undefined) {
@@ -409,9 +302,13 @@ export struct OpdsBrowsePage {
         chapterTitle: chapter.title, opdsRootFeed: locator.opdsRootFeed, opdsFeedPath: locator.opdsFeedPath,
         opdsSearchQuery: locator.opdsSearchQuery,
       })
+      const artwork = opdsCover(publication)
+      if (artwork) rememberPrivateHistoryCover(this.getUIContext().getHostContext() as common.UIAbilityContext,
+        comicId, { uri: artwork, identity: this.shortHash(publication.id),
+          sourceKind: ComicSourceKind.OPDS_REMOTE, remoteServerId: record.server.id })
     }
     this.installReaderSession(config)
-    console.info(`[OPDS] step=open_reader images=${pages.length}`)
+    console.info(`[OPDS] step=open_reader images=${chapter.pageCount}`)
     RouterHelper.pushReader()
   }
 
@@ -466,7 +363,7 @@ export struct OpdsBrowsePage {
       sourcePath: this.currentUrl,
       remoteServerId: record.server.id,
       remoteResourceId: publication.id,
-      coverUri: pages[0].uri,
+      coverUri: opdsCover(publication) ?? pages[0].uri,
       sortTitle: normalizeSortKey(publication.title),
       preferredDirection: ReadingDirection.RIGHT_TO_LEFT,
       chapters: [chapter],
@@ -490,12 +387,10 @@ export struct OpdsBrowsePage {
     }
     const comic = this.createSelectedPublicationComic()
     if (comic === undefined) {
-      this.setErrorKey('opds_no_favoritable_images')
       this.showToast(s('common_no_images_to_add'))
       return
     }
     try {
-      console.info(`[Favorite] step=opds_add_start server=${record.server.id} resource=${publication.id}`)
       if (this.libraryPersistenceService === undefined) {
         this.libraryStore.upsertComic(comic)
       } else {
@@ -506,8 +401,7 @@ export struct OpdsBrowsePage {
       this.showToast(s('common_added_to_library'))
       console.info(`[Favorite] step=opds_add_ok pages=${comic.pageCount}`)
     } catch (error) {
-      void error
-      this.setErrorKey('common_add_to_library_failed')
+      this.status.fail('common_add_to_library_failed', async () => { this.addSelectedPublicationToLibrary() }, error as Error)
       this.showToast(s('common_add_to_library_failed'))
       DiagnosticLogger.error('opds_browse_page', 'opds_add_failed', '[Favorite] step=opds_add_failed code=opds_add_failed')
     }
@@ -542,17 +436,6 @@ export struct OpdsBrowsePage {
     MOCK_LIBRARY_READER_SESSION.remoteServerId = config.remoteServerId
   }
 
-  private acquisitionText(publication: OpdsBookDto): string {
-    const acquisitions = mapOpdsPublicationToAcquisitions(publication)
-    if (acquisitions.length === 0) {
-      return s('opds_no_acquisition')
-    }
-    const supported = acquisitions.filter((item: OpdsAcquisitionDto): boolean => item.status === OpdsAcquisitionStatus.SUPPORTED).length
-    return supported > 0
-      ? s('opds_supported_files_count').replace('%s', `${supported}`)
-      : s('opds_acquisition_unsupported')
-  }
-
   private shortHash(value: string): string {
     let hash = 2166136261
     for (let index = 0; index < value.length; index += 1) {
@@ -562,240 +445,89 @@ export struct OpdsBrowsePage {
     return hash.toString(16).padStart(8, '0').slice(-8)
   }
 
+  @Computed
+  private get entries(): PrivateLibraryItem[] {
+    const rows = this.navigation.map((item: OpdsCatalogDto, index: number): PrivateLibraryItem => {
+      return { key: 'directory:' + index, index, kind: 'folder',
+        title: item.title === item.href || /^https?:\/\//i.test(item.title) ? s('opds_catalog_label') : item.title }
+    })
+    this.publications.forEach((item: OpdsBookDto, index: number) => {
+      rows.push({ key: 'book:' + index, index, kind: 'work', title: item.title, author: item.author,
+        cover: opdsCover(item), imageId: this.shortHash(item.id),
+        subtitle: item.pageCount ? s('komga_pages_count').replace('%s', String(item.pageCount)) : '' })
+    })
+    return rows
+  }
+
   @Builder
-  private HeaderCard() {
-    Column({ space: ThemeConstants.SPACE_MD }) {
-      Row({ space: ThemeConstants.SPACE_MD }) {
-        KomaActionButton({
-          label: s('common_back'),
-          kind: 'ghost',
-          compact: true,
-          controlHeight: ThemeConstants.FILTER_CHIP_HEIGHT,
-          accentColor: (this.history.length === 0 && this.selectedPublication === undefined) ? ThemeConstants.TEXT_SECONDARY : ThemeConstants.BRAND_PRIMARY,
-          isEnabled: this.history.length > 0 || this.selectedPublication !== undefined,
-          action: () => {
-            this.goUp()
-          },
-        })
-        Text(this.selectedPublication === undefined ? this.currentTitle() : this.selectedPublication.title)
-          .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      .width('100%')
-      if (this.selectedPublication !== undefined && this.selectedImages.length > 0) {
-        KomaActionButton({
-          label: this.isSelectedPublicationFavorited() ? s('common_in_library') : s('common_add_to_library'),
-          kind: this.isSelectedPublicationFavorited() ? 'primary' : 'secondary',
-          action: () => {
-            this.addSelectedPublicationToLibrary()
-          },
-        })
-          .width('100%')
-        KomaActionButton({
-          label: s('opds_action_read_images').replace('%s', `${this.selectedImages.length}`),
-          kind: 'primary',
-          action: () => {
-            try {
-              this.openReader()
-            } catch (_error) {
-              this.setErrorKey('common_load_failed')
-              DiagnosticLogger.error('opds_browse_page', 'open_reader_failed', '[OPDS] step=open_reader_failed code=opds_reader_open_failed')
+  private Detail(publication: OpdsBookDto) {
+    SecondaryListScaffold() {
+      ListItem() {
+        Column({ space: ThemeConstants.SPACE_MD }) {
+          if (opdsCover(publication)) {
+            Stack() {
+              SymbolGlyph($r('sys.symbol.book')).fontColor([ThemeConstants.TEXT_TERTIARY])
+              CachedCoverImage({ uri: opdsCover(publication), sourceKind: ComicSourceKind.OPDS_REMOTE,
+                coverOwnerId: this.shortHash(publication.id), remoteServerId: this.record?.server.id,
+                sourceImageId: this.shortHash(publication.id) })
             }
-          },
-        })
-          .width('100%')
-      }
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-  }
-
-  @Builder
-  private NavigationRow(item: OpdsCatalogDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Text('C')
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(ThemeConstants.TEXT_ON_BRAND)
-        .width(ThemeConstants.SOURCE_ICON_SIZE)
-        .height(ThemeConstants.SOURCE_ICON_SIZE)
-        .textAlign(TextAlign.Center)
-        .backgroundColor(ThemeConstants.BRAND_PRIMARY)
-        .borderRadius(ThemeConstants.RADIUS_THUMB)
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(item.title)
-          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(item.type === undefined ? s('opds_catalog_label') : item.type)
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      SymbolGlyph($r('sys.symbol.chevron_right'))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor([ThemeConstants.TEXT_SECONDARY])
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openNavigation(item)
-    })
-  }
-
-  @Builder
-  private PublicationRow(item: OpdsBookDto) {
-    Row({ space: ThemeConstants.SPACE_MD }) {
-      Text(item.title.substring(0, 1).toLocaleUpperCase())
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(ThemeConstants.TEXT_ON_BRAND)
-        .width(ThemeConstants.LIST_COVER_WIDTH)
-        .height(ThemeConstants.LIST_COVER_HEIGHT)
-        .textAlign(TextAlign.Center)
-        .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-        .borderRadius(ThemeConstants.RADIUS_THUMB)
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(item.title)
-          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-        Text(this.acquisitionText(item))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      SymbolGlyph($r('sys.symbol.chevron_right'))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor([ThemeConstants.TEXT_SECONDARY])
-    }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => {
-      this.openPublication(item)
-    })
-  }
-
-  @Builder
-  private PublicationDetail(publication: OpdsBookDto) {
-    Column({ space: ThemeConstants.SPACE_MD }) {
-      Text(publication.summary === undefined ? s('common_no_summary') : publication.summary)
+            .width(ThemeConstants.LIST_COVER_WIDTH * 2)
+            .height(ThemeConstants.LIST_COVER_HEIGHT * 2)
+            .borderRadius(ThemeConstants.RADIUS_COVER)
+            .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+            .clip(true)
+          }
+          if (publication.author) {
+            Text(publication.author)
+              .fontSize(ThemeConstants.FONT_SIZE_BODY)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .textAlign(TextAlign.Center)
+          }
+          if (this.selectedImages.length > 0) {
+            KomaActionButton({
+              label: s('opds_action_read_images').replace('%s', String(this.selectedImages.length)),
+              kind: 'primary', fullWidth: true, action: () => { this.openReader() },
+            })
+            KomaActionButton({
+              label: this.isSelectedPublicationFavorited() ? s('common_in_library') : s('common_add_to_library'),
+              kind: 'secondary', fullWidth: true, action: () => { this.addSelectedPublicationToLibrary() },
+            })
+          } else {
+            Text(s(publication.acquisitionLinks.length > 0 ? 'opds_file_only' : 'opds_no_readable_urls'))
+              .fontSize(ThemeConstants.FONT_SIZE_BODY)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .textAlign(TextAlign.Center)
+          }
+          if (publication.summary) {
+            Text(publication.summary)
+              .width('100%')
+              .fontSize(ThemeConstants.FONT_SIZE_BODY)
+              .fontColor(ThemeConstants.TEXT_PRIMARY)
+          }
+        }
         .width('100%')
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .lineHeight(ThemeConstants.LINE_HEIGHT_TITLE)
-        .fontColor(ThemeConstants.TEXT_SECONDARY)
-      ForEach(mapOpdsPublicationToAcquisitions(publication), (item: OpdsAcquisitionDto) => {
-        Text(
-          item.status === OpdsAcquisitionStatus.SUPPORTED
-            ? s('opds_acquisition_supported_item').replace('%s', item.type ?? item.href)
-            : s('opds_acquisition_unsupported_item').replace('%s', item.type ?? item.href)
-        )
-          .width('100%')
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(item.status === OpdsAcquisitionStatus.SUPPORTED ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_SECONDARY)
-      }, (item: OpdsAcquisitionDto) => item.href)
-      ForEach(this.selectedImages, (item: OpdsImageDto, index: number) => {
-        Text(`${index + 1}. ${item.title ?? item.href}`)
-          .width('100%')
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }, (item: OpdsImageDto) => item.href)
-      if (this.selectedImages.length === 0) {
-        Text(s('opds_no_readable_urls'))
-          .width('100%')
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
+        .padding(ThemeConstants.SPACE_LG)
+        .borderRadius(ThemeConstants.RADIUS_CARD)
+        .backgroundColor(ThemeConstants.CARD)
       }
     }
-    .width('100%')
-    .padding(ThemeConstants.SPACE_LG)
-    .borderRadius(ThemeConstants.RADIUS_CARD)
-    .backgroundColor(ThemeConstants.CARD)
   }
 
   build() {
-    Column() {
-      SecondaryListScaffold({
-        listSpace: ThemeConstants.SPACE_MD,
-        bottomPadding: ThemeConstants.SPACE_XL,
-      }) {
-        if (this.loading) {
-          ListItem() {
-            Row() {
-              LoadingProgress()
-                .width(ThemeConstants.SPACE_XXL)
-                .height(ThemeConstants.SPACE_XXL)
-                .color(ThemeConstants.BRAND_PRIMARY)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
-          }
-        } else if (this.errorText().length > 0) {
-          ListItem() {
-            Text(this.errorText())
-              .width('100%')
-              .padding(ThemeConstants.SPACE_LG)
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-              .borderRadius(ThemeConstants.RADIUS_CARD)
-              .backgroundColor(ThemeConstants.CARD)
-          }
-        } else {
-          ListItem() {
-            this.HeaderCard()
-          }
-          if (this.selectedPublication !== undefined) {
-            ListItem() {
-              this.PublicationDetail(this.selectedPublication)
-            }
-          } else {
-            ForEach(this.navigation, (item: OpdsCatalogDto) => {
-              ListItem() {
-                this.NavigationRow(item)
-              }
-            }, (item: OpdsCatalogDto) => item.href)
-            ForEach(this.publications, (item: OpdsBookDto) => {
-              ListItem() {
-                this.PublicationRow(item)
-              }
-            }, (item: OpdsBookDto) => item.id)
-            if (this.navigation.length === 0 && this.publications.length === 0) {
-              ListItem() {
-                Text(s('opds_empty_catalog'))
-                  .width('100%')
-                  .padding(ThemeConstants.SPACE_LG)
-                  .fontSize(ThemeConstants.FONT_SIZE_BODY)
-                  .fontColor(ThemeConstants.TEXT_SECONDARY)
-                  .borderRadius(ThemeConstants.RADIUS_CARD)
-                  .backgroundColor(ThemeConstants.CARD)
-              }
-            }
-          }
-        }
-      }
+    if (this.loading || this.status.blocking()) {
+      PrivateLibraryState({ failure: this.status.failure, loading: this.loading || this.status.retrying,
+        onRetry: () => { void this.status.retry() } })
+    } else if (this.selectedPublication) {
+      this.Detail(this.selectedPublication)
+    } else if (!this.entries.length && !this.next) {
+      PrivateLibraryState({ title: s('opds_empty_catalog') })
+    } else {
+      PrivateLibraryCatalog({ display: this.params.display, serverId: this.record?.server.id,
+        sourceKind: ComicSourceKind.OPDS_REMOTE, items: this.entries, hasMore: !!this.next,
+        loadingMore: this.loadingMore, failure: this.status.failure, emptyTitle: s('opds_empty_catalog'),
+        onRetry: () => { void this.status.retry() }, onMore: () => { void this.loadMore() },
+        onOpen: (item: PrivateLibraryItem) => { this.visit(item) },
+      })
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(ThemeConstants.BG_SUB)
   }
 }

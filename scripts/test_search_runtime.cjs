@@ -285,8 +285,8 @@ async function historyScope() {
   const serviceSource = fs.readFileSync(path.join(root, 'CrossSearchService.ets'), 'utf8')
   const tree = ts.createSourceFile('CrossSearchService', serviceSource, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'CrossSearchService')
-  const dispatchMethods = new Set(['search', 'searchWebDav', 'webDavSearchSection', 'collectWebDavSearchResources',
-    'ensureWebDavSearchActive', 'section', 'stateSection', 'errorSection',
+  const dispatchMethods = new Set(['search', 'searchPrivateSection', 'searchWebDav', 'webDavSearchSection', 'collectWebDavSearchResources',
+    'ensureWebDavSearchActive', 'shortHash', 'section', 'stateSection', 'errorSection',
     'selectedSourceSummaries', 'sourceMatchesFilter', 'pendingSections'])
   const methods = owner.members.filter(n => dispatchMethods.has(n.name?.getText(tree))).map(n => n.getText(tree))
   const subjectExports = {}
@@ -392,7 +392,6 @@ async function historyScope() {
   subject.remoteStore = { loadWebDav: async () => ({ server: { id: 'remote' } }), createWebDavClient: () => remote }
   subject.normalizeUrl = href => href
   subject.webDavRelativeSegments = (_client, href) => href.split('/').filter(Boolean)
-  subject.isCurrentWebDavResource = (client, parts, resource) => client.buildUrl(parts) === resource.href
   subject.normalizeSearchText = subject.compactSearchText = value => value.toLowerCase()
   subject.davResourceName = resource => resource.href.split('/').at(-1)
   subject.textMatchesQuery = (title, query) => title.includes(query)

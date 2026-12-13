@@ -17,6 +17,7 @@ import {
   WebDavServerRecord,
 } from './RemoteServerStore'
 import { KomgaHeaders } from '../remote/KomgaClient'
+import { privateLibraryHttpUrl, privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
 
 const COVER_IMAGE_CACHE_DIRECTORY_NAME: string = 'cover-image-cache'
 const COVER_IMAGE_CACHE_MAX_BYTES: number = 96 * 1024 * 1024
@@ -74,23 +75,6 @@ function resolveServerUri(uri: string, prefix: string): string {
   return `${normalizedPrefix.endsWith('/') ? normalizedPrefix : `${normalizedPrefix}/`}${uri.replace(/^\/+/, '')}`
 }
 
-function httpOriginKey(uri: string): string {
-  const match = /^(https?):\/\/(?:[^@/?#]*@)?(\[[^\]]+\]|[^:/?#]+)(?::([0-9]+))?(?:[/?#]|$)/i.exec(uri.trim())
-  if (match === null) {
-    return ''
-  }
-  const scheme = match[1].toLocaleLowerCase()
-  const host = match[2].toLocaleLowerCase()
-  if (host.length === 0) {
-    return ''
-  }
-  const specifiedPort = match[3] ?? ''
-  const effectivePort = specifiedPort.length > 0
-    ? specifiedPort
-    : (scheme === 'https' ? '443' : '80')
-  return `${scheme}://${host}:${effectivePort}`
-}
-
 export function privateServerHeadersForRequest(
   requestUri: string,
   serverBaseUrl: string,
@@ -102,8 +86,8 @@ export function privateServerHeadersForRequest(
   if (!isRemoteHttpUri(requestUri)) {
     return imageHeaders(headers)
   }
-  const requestOrigin = httpOriginKey(requestUri)
-  const serverOrigin = httpOriginKey(serverBaseUrl)
+  const requestOrigin = privateLibraryOrigin(requestUri)
+  const serverOrigin = privateLibraryOrigin(serverBaseUrl)
   if (requestOrigin.length === 0 || requestOrigin !== serverOrigin) {
     return undefined
   }
@@ -145,6 +129,35 @@ function cacheNamespaceFor(request: CoverImageRequest, url: string): string {
   return `cover:${sourceKind}:${serverId}:${identity}:${url}`
 }
 
+// OPDS and WebDAV can expose expiring image URLs. History only reuses
+// artwork seen in the browser. It must not walk a directory, load a manifest
+// or keep a signed URL just to paint a row.
+export const PRIVATE_HISTORY_COVER = 'koma-history-cover:cached'
+
+function historyCoverKey(kind: ComicSourceKind, server: string, workId: string): string {
+  return `private-history:${kind}:${server}:${workId}`
+}
+
+export function rememberPrivateHistoryCover(context: common.UIAbilityContext, workId: string,
+  request: CoverImageRequest, baseUrl: string = ''): void {
+  const kind = request.sourceKind
+  const server = request.remoteServerId
+  if (!server || !request.uri) return
+  if (kind === ComicSourceKind.KAVITA_REMOTE) {
+    if (!baseUrl) return
+  } else if ((kind !== ComicSourceKind.OPDS_REMOTE && kind !== ComicSourceKind.WEBDAV_REMOTE) ||
+    !isRemoteHttpUri(request.uri)) return
+  const alias = historyCoverKey(kind, server, workId)
+  // Cache initialization and writes are best effort. Neither may gate opening the reader.
+  void Promise.resolve().then((): Promise<void> => {
+    const seed = kind === ComicSourceKind.KAVITA_REMOTE
+      ? kavitaCoverTarget(request, server, baseUrl).cacheNamespace : cacheNamespaceFor(request, request.uri)
+    return cacheStoreFor(context).rememberReference(alias, seed)
+  }).catch((): void => {
+    DiagnosticLogger.warn('cover_image_cache', 'history_reference_failed', 'Unable to cache history cover reference')
+  })
+}
+
 function configuredCoverRequest(
   request: CoverImageRequest,
   url: string,
@@ -161,11 +174,12 @@ async function resolveKomgaCoverRequest(
   if (record === undefined || !matchingServerId(record.server.id, request.remoteServerId)) {
     throw new Error('cover_image_komga_server_unavailable')
   }
-  const url = resolveServerUri(request.uri, record.server.baseUrl)
+  const baseUrl = privateLibraryHttpUrl(record.server.baseUrl)
+  const url = resolveServerUri(privateLibraryHttpUrl(request.uri), baseUrl)
   return configuredCoverRequest(
     request,
     url,
-    privateServerHeadersForRequest(request.uri, record.server.baseUrl, store.getKomgaImageHeaders(record)),
+    privateServerHeadersForRequest(url, baseUrl, store.getKomgaImageHeaders(record)),
   )
 }
 
@@ -177,27 +191,31 @@ async function resolveKavitaCoverRequest(
   if (record === undefined || !matchingServerId(record.server.id, request.remoteServerId)) {
     throw new Error('cover_image_kavita_server_unavailable')
   }
-  let url = resolveServerUri(request.uri, record.server.baseUrl)
+  const target = kavitaCoverTarget(request, record.server.id, record.server.baseUrl)
+  target.headers = privateServerHeadersForRequest(target.url, record.server.baseUrl, store.getKavitaImageHeaders(record))
+  return target
+}
+
+// A versioned filename and an unversioned API URL are different cache keys.
+// Remember the exact revision shown when reading, even if the network later fails.
+function kavitaCoverTarget(request: CoverImageRequest, serverId: string, baseUrl: string): ResolvedCoverImageRequest {
+  let url = resolveServerUri(privateLibraryHttpUrl(request.uri), privateLibraryHttpUrl(baseUrl))
   const internalCoverName = !isRemoteHttpUri(request.uri) && !request.uri.includes('/')
   if (internalCoverName) {
     // Kavita's coverImage is a cache filename, not a relative HTTP endpoint.
     // Existing callers supply either the series ID or its server-qualified comic ID.
-    const prefix = `kavita:${record.server.id}:series:`
+    const prefix = `kavita:${serverId}:series:`
     const seriesId = request.identity.startsWith(prefix)
       ? request.identity.substring(prefix.length)
       : request.identity
     if (!/^[1-9][0-9]*$/.test(seriesId)) {
       throw new Error('cover_image_kavita_series_unavailable')
     }
-    url = resolveServerUri(`api/Image/series-cover?seriesId=${seriesId}`, record.server.baseUrl)
+    url = resolveServerUri(`api/Image/series-cover?seriesId=${seriesId}`, privateLibraryHttpUrl(baseUrl))
   }
   // Retain the server's cover revision in the cache identity when the endpoint is stable.
   const namespace = cacheNamespaceFor(request, url) + (internalCoverName ? `:${request.uri}` : '')
-  return new ResolvedCoverImageRequest(
-    url,
-    namespace,
-    privateServerHeadersForRequest(request.uri, record.server.baseUrl, store.getKavitaImageHeaders(record)),
-  )
+  return new ResolvedCoverImageRequest(url, namespace)
 }
 
 async function resolveWebDavCoverRequest(
@@ -208,11 +226,11 @@ async function resolveWebDavCoverRequest(
   if (record === undefined || !matchingServerId(record.server.id, request.remoteServerId)) {
     throw new Error('cover_image_webdav_server_unavailable')
   }
-  const url = resolveServerUri(request.uri, record.server.baseUrl)
+  const url = resolveServerUri(privateLibraryHttpUrl(request.uri), privateLibraryHttpUrl(record.server.baseUrl))
   return configuredCoverRequest(
     request,
     url,
-    privateServerHeadersForRequest(request.uri, record.server.baseUrl, store.getWebDavImageHeaders(record)),
+    privateServerHeadersForRequest(url, record.server.baseUrl, store.getWebDavImageHeaders(record)),
   )
 }
 
@@ -224,11 +242,11 @@ async function resolveOpdsCoverRequest(
   if (record === undefined || !matchingServerId(record.server.id, request.remoteServerId)) {
     throw new Error('cover_image_opds_server_unavailable')
   }
-  const url = resolveServerUri(request.uri, record.server.rootUrl)
+  const url = resolveServerUri(privateLibraryHttpUrl(request.uri), privateLibraryHttpUrl(record.server.rootUrl))
   return configuredCoverRequest(
     request,
     url,
-    privateServerHeadersForRequest(request.uri, record.server.rootUrl, store.getOpdsImageHeaders(record)),
+    privateServerHeadersForRequest(url, record.server.rootUrl, store.getOpdsImageHeaders(record)),
   )
 }
 
@@ -329,6 +347,22 @@ export async function resolveCachedCoverImage(
   context: common.UIAbilityContext,
   request: CoverImageRequest,
 ): Promise<string> {
+  if (request.uri === PRIVATE_HISTORY_COVER) {
+    if (!request.remoteServerId || (request.sourceKind !== ComicSourceKind.OPDS_REMOTE &&
+      request.sourceKind !== ComicSourceKind.WEBDAV_REMOTE && request.sourceKind !== ComicSourceKind.KAVITA_REMOTE)) {
+      throw new Error('history_cover_unavailable')
+    }
+    const alias = historyCoverKey(request.sourceKind, request.remoteServerId, request.identity)
+    const path = await cacheStoreFor(context).getReferencedImage(alias)
+    if (path) return path
+    // A previous installation may have no reference. Only Kavita exposes a
+    // stable series endpoint here. Never probe a WebDAV directory or OPDS feed.
+    if (request.sourceKind !== ComicSourceKind.KAVITA_REMOTE || !/^[1-9][0-9]*$/.test(request.identity)) {
+      throw new Error('history_cover_unavailable')
+    }
+    request = { uri: 'api/Image/series-cover?seriesId=' + request.identity, identity: request.identity,
+      sourceKind: request.sourceKind, remoteServerId: request.remoteServerId }
+  }
   const page = parseComicZipPage(request.uri)
   if (page !== undefined) {
     const cache = cacheStoreFor(context)

@@ -505,6 +505,25 @@ export class RemoteImageCacheStore {
     return this.enqueue(() => this.getNow(cacheKeyFor(url, headers, cacheKeySeed)))
   }
 
+  // A history thumbnail may only refer to an entry in this cache. Keep the
+  // opaque key here so neither an authenticated URL nor an arbitrary path
+  // ever becomes part of a reading history record. Both entries share eviction.
+  rememberReference(alias: string, targetSeed: string): Promise<void> {
+    const target = cacheKeyFor('', undefined, targetSeed)
+    const buffer = new ArrayBuffer(target.length)
+    const bytes = new Uint8Array(buffer)
+    for (let i = 0; i < target.length; i++) bytes[i] = target.charCodeAt(i)
+    return this.enqueue(async (): Promise<void> => {
+      await this.putNow(cacheKeyFor('', undefined, alias), 'reference.txt', buffer)
+    })
+  }
+
+  async getReferencedImage(alias: string): Promise<string | undefined> {
+    const key = await this.getText(alias)
+    if (!key || !/^[0-9a-f]{16}$/.test(key)) return undefined
+    return this.enqueue(() => this.getNow(key))
+  }
+
   getText(seed: string): Promise<string | undefined> {
     return this.enqueue(async (): Promise<string | undefined> => {
       const key = cacheKeyFor('', undefined, seed)

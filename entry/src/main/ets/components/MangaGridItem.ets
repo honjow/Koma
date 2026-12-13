@@ -23,6 +23,7 @@ export interface MangaGridCoverOptions {
   imageId: string
   sourceKind?: ComicSourceKind
   remoteServerId?: string
+  folder?: boolean
 }
 
 export interface MangaGridSubtitle {
@@ -127,7 +128,7 @@ export struct MangaGridItem {
   @Builder
   private CoverPlaceholder() {
     Column() {
-      SymbolGlyph($r('sys.symbol.book'))
+      SymbolGlyph(this.coverOptions?.folder ? $r('sys.symbol.folder') : $r('sys.symbol.book'))
         .fontSize(this.listLayout ? ThemeConstants.FONT_SIZE_H2 : SOURCE_GRID_FALLBACK_SYMBOL_SIZE)
         .fontColor([ThemeConstants.TEXT_TERTIARY])
     }
