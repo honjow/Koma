@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T03:56:05+08:00",
+  "updatedAt": "2026-12-14T04:03:27+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -84,17 +84,17 @@
       "id": "LIBRARY_GRID_REFLOW",
       "number": 488,
       "title": "书架与书源浏览的布局切换、错峰和变列定位",
-      "kind": "done",
+      "kind": "active",
       "reportedDate": "2026-12-13",
       "reportedAtSource": "用户先要求正式接入已验证的网格动效，再研究错峰，并明确简洁模式也要支持。",
       "relatedItems": [
         "LIBRARY_COVER_GRID",
         "LIBRARY_LIST_GRID_DENSITY_DECOUPLE"
       ],
-      "updatedAt": "2026-12-14T03:56:05+08:00",
-      "status": "按实测起点和终点直接切换，错峰只改变各卡的启动时间。237 已验书架与公开书源。",
+      "updatedAt": "2026-12-14T04:03:27+08:00",
+      "status": "动效已在 237 验证，回装原包后因数据库版本不兼容无法启动，恢复待确认。",
       "result": "简洁与现代书架和书源浏览共用错峰、同步、关闭三档，默认错峰。变列、换卡片样式、调网格间距和列表大小都按所选节奏。书架菜单显示当前样式对应的调节项。现代与简洁书架之间按用户确认的交叉淡化处理，关闭动效时直接切换。简洁网格使用 Repeat，保留分类分帧和预排项的交互限制。按新旧可见范围临时补行，回收后缺少原位置的边缘项从对应窗口边缘进入。封面图单独缩放，未读角标、书名、总章节数、分类徽标和操作按钮共用同卡的一次过渡，离开紧凑网格保留文字下方渐变淡出。已删除标题和分类徽标的绕行、改序和单独延时。",
-      "remaining": "验证限 237 展开竖屏。文字可按目标宽度换行，途中允许短暂交叠。仅列表存在的摘要和白底进入时渐显，退出时会随列表分支移除。封面圆角的独立反馈由私库工作另行跟进，未计入本项。",
+      "remaining": "验证限 237 展开竖屏。文字可按目标宽度换行，途中允许短暂交叠。仅列表存在的摘要和白底进入时渐显，退出时会随列表分支移除。封面圆角的独立反馈由私库工作另行跟进，未计入本项。 237 已清本轮临时偏好、录屏并恢复息屏超时。原包拒绝读取库版本 19，未清库或改写设备版本标记。",
       "evidence": [
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/modernRapid/modernDeep.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleNormal/simpleDeepCompact.mp4",
@@ -164,7 +164,18 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/integratedFinal.log",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directModernTop/directModern.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directSimpleTop/directSimple.mp4",
-        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directRapidTop/directRapid.mp4"
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directRapidTop/directRapid.mp4",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-packages.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/compact20A-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/compact20C-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/original-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/direct26A-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreOriginal/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreReadback/logRestore.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreReadback/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/purgeScratch/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/holdRecoveryPower/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/recovery-local.txt"
       ]
     },
     {
@@ -14015,6 +14026,27 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "grid-restore-db-237-20261214",
+      "at": "2026-12-14T04:03:27+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "237 同版本临时包升级了真实数据库，回装后原包拒绝启动",
+      "detail": "只检查了同签、应用版本和临时偏好，漏查了启动迁移。安装清单和包内代码显示，02:35 的 compact20A 使用库版本 18，02:40 的 compact20C 首次带入阅读设置的库版本 19。03:57 原包的启动错误 774:15 经包内源映射指向原始第 764 行，高版本保护明确拒绝打开。用本地内存样例运行两版迁移和旧版读取，重现 user_data_newer_schema；样例只增全局和按书阅读偏好列。未据此假定设备数据可回退。已补回装兼容性检查依据。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-packages.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/compact20A-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/compact20C-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/original-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/direct26A-db-version.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreOriginal/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreReadback/logRestore.txt",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreReadback/shot.jpg",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/purgeScratch/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/holdRecoveryPower/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/recovery-local.txt"
+      ]
+    },
     {
       "id": "natural-shared-spring-237-20261214",
       "at": "2026-12-14T03:56:05+08:00",
