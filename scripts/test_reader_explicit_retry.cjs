@@ -411,8 +411,13 @@ test('a measured download skips its own file probe while joined readers and cach
   assert.deepEqual(probes, ['/cache/existing.jpg', '/cache/replacement.jpg', '/cache/replacement.jpg'])
 })
 
+const comicModels = {}
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ComicModels.ets'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: comicModels })
 const Index = methods('pages/Index.ets', 'Index', ['prepareReaderLabCatalog'], {
-  ComicSourceKind: { LOCAL_FOLDER: 'folder' }, KomaReaderFailure: { sourceError: () => Error('source failure') },
+  ComicSourceKind: comicModels.ComicSourceKind, isLinkedArchive: comicModels.isLinkedArchive,
+  KomaReaderFailure: { sourceError: () => Error('source failure') },
   OfflineDownloadedChapterStatus: { DOWNLOADED: 'downloaded', PARTIAL: 'partial' },
   createReaderSessionConfigFromComic: (_book, chapterId) => ({ chapterId, totalPages: 24 }),
   createKomaReaderLabOfflineConfig: config => config,
@@ -440,6 +445,16 @@ test('explicit source-plan failure cannot be reported as success from previously
 test('available offline chapters bypass provider refresh even on explicit retry', async () => {
   const { index, calls } = shelfFixture()
   index.readOfflineReaderChapter = async () => ({ status: 'downloaded' })
+  assert.equal((await index.prepareReaderLabCatalog(target, cancel, true)).totalPages, 24)
+  assert.deepEqual(calls, [])
+})
+test('retry leaves linked archives to the permission adapter and opens saved copies directly', async () => {
+  const { index, calls } = shelfFixture()
+  const book = index.readerComicForOpen()
+  book.sourceKind = comicModels.ComicSourceKind.LOCAL_ARCHIVE
+  book.localImportOrigin = { kind: 'archive', sourceUris: ['file://docs/sample.zip'], linkedArchiveHash: 'sample' }
+  assert.equal(await index.prepareReaderLabCatalog(target, cancel, true), null)
+  delete book.localImportOrigin.linkedArchiveHash
   assert.equal((await index.prepareReaderLabCatalog(target, cancel, true)).totalPages, 24)
   assert.deepEqual(calls, [])
 })
