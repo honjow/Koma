@@ -55,7 +55,7 @@ import { ColorMetrics, FrameCallback, SymbolGlyphModifier } from '@kit.ArkUI'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaSearchField } from '../components/KomaSearchField'
 import { ConciseListRow, ConciseSymbolLink } from '../components/ui/ConciseListRow'
-import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
+import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
@@ -3658,9 +3658,18 @@ export struct SettingsPage {
   }
 
   @Builder
+  private SearchTitle() {
+    Column() {
+      SectionHeader({ title: s('settings_section_search_results') })
+    }
+    .width('100%')
+    .padding({ bottom: ThemeConstants.SPACE_XS })
+  }
+
+  @Builder
   private SearchResults() {
-    Column({ space: ThemeConstants.SPACE_XS }) {
-      if (this.settingsSearchResults.length === 0) {
+    if (this.settingsSearchResults.length === 0) {
+      ListItem() {
         GroupedListSection({ title: s('settings_section_search_results') }) {
           ConciseListRow({
             title: s('settings_search_empty_title'),
@@ -3668,18 +3677,28 @@ export struct SettingsPage {
             showChevron: false,
           })
         }
-      } else {
-        GroupedListSection({ title: s('settings_section_search_results') }) {
-          ForEach(this.settingsSearchResults, (result: SettingsSearchResult, index: number) => {
-            this.SearchResultRow(result)
-            if (index < this.settingsSearchResults.length - 1) {
-              ListDivider()
+      }
+    } else {
+      // The keyboard can leave only a few matches visible. Keep the full
+      // result order without mounting every HDS row for every keystroke.
+      ListItemGroup({ header: this.SearchTitle() }) {
+        Repeat<SettingsSearchResult>(this.settingsSearchResults)
+          .each((result: RepeatItem<SettingsSearchResult>) => {
+            ListItem() {
+              GroupedListRowSurface({ first: result.index === 0,
+                last: result.index === this.settingsSearchResults.length - 1 }) {
+                this.SearchResultRow(result.item)
+                if (result.index < this.settingsSearchResults.length - 1) { ListDivider() }
+              }
             }
-          }, (result: SettingsSearchResult) => result.key)
-        }
+            // A fractional divider can overlap its neighbor by a device
+            // pixel. Keep that edge in front without moving the next title.
+            .zIndex(this.settingsSearchResults.length - result.index)
+          })
+          .key((result: SettingsSearchResult) => result.key)
+          .virtualScroll({ reusable: false })
       }
     }
-    .width('100%')
   }
 
   @Builder
@@ -3706,9 +3725,7 @@ export struct SettingsPage {
 
   @Builder
   private SettingsContent() {
-    if (this.isSettingsSearchActive()) {
-      this.SearchResults()
-    } else if (this.pane === 'app-icon' && AppIconSettings.supported()) {
+    if (this.pane === 'app-icon' && AppIconSettings.supported()) {
       AppIconPicker({ inModal: this.inModal })
     } else if (this.pane === 'diagnostics') {
       DiagnosticsSettingsContent({ onOpenCollapsingCategoriesLab: this.onOpenCollapsingCategoriesLab })
@@ -3897,7 +3914,9 @@ export struct SettingsPage {
               }
             }
           }
-          if (this.pane === 'root' && !this.isSettingsSearchActive()) {
+          if (this.isSettingsSearchActive()) {
+            this.SearchResults()
+          } else if (this.pane === 'root') {
             this.RootSettings(settingsRootSections())
           } else if (this.pane === 'reader' || this.pane === 'library') {
             this.SettingsPaneItems()
