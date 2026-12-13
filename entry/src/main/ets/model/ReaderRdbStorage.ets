@@ -329,28 +329,7 @@ export class ReaderRdbStorage {
 
   /** @throws 阅读状态查询失败时不把尚未核对的章节记为未读。 */
   readUpdateChapterStates(keys: ChapterStateLookup[]): ChapterReadingState[] {
-    const states: ChapterReadingState[] = []
-    for (let start = 0; start < keys.length; start += 200) {
-      const batch = keys.slice(start, start + 200)
-      const grouped = new Map<string, string[]>()
-      for (const key of batch) {
-        const ids = grouped.get(key.comicId)
-        if (ids === undefined) grouped.set(key.comicId, [key.chapterId])
-        else ids.push(key.chapterId)
-      }
-      // Keep the comic equality in each branch of the union view. Tuple
-      // IN (VALUES ...) scanned the view on 197, while one OR per chapter
-      // makes a single large release expensive to prepare.
-      const args: string[] = []
-      const conditions: string[] = []
-      grouped.forEach((ids: string[], comicId: string): void => {
-        args.push(comicId, ...ids)
-        conditions.push(ids.length === 1 ? '(comic_id = ? AND chapter_id = ?)' :
-          '(comic_id = ? AND chapter_id IN (' + ids.map((): string => '?').join(', ') + '))')
-      })
-      states.push(...readerChapterStates.readComplete(this.store, conditions.join(' OR '), args))
-    }
-    return states
+    return readerChapterStates.readSelected(this.store, keys)
   }
 
   /** @throws 查询或关闭游标失败时向调用者传播。 */
@@ -616,7 +595,11 @@ export class ReaderRdbStorage {
   saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = []): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)
-      for (const chapter of reading.chapters) this.putChapter(chapter, scope)
+      if (reading.chapters.length === 1) this.putChapter(reading.chapters[0], scope)
+      else if (reading.chapters.length > 1) {
+        readerChapterStates.putSelected(this.store, reading.chapters,
+          (row: ChapterReadingState): boolean => scope.shares(row.comicId, row.chapterId))
+      }
       for (const position of reading.progress) this.putPosition(position, scope)
       for (const id of removedHistory) {
         readerPositions.remove(this.store, [id])

@@ -1,7 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import { syncCoverAddress, syncReadingWorkAddress } from '../deviceSync/DeviceSyncData'
 import type { ReaderSeriesFormat, ReadingProgress } from './ComicModels'
-import type { ChapterReadingState } from './ReaderSessionStore'
+import type { ChapterReadingState, ChapterStateLookup } from './ReaderSessionStore'
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteHistoryKind, RemoteReadHistoryEntry } from './RemoteReaderSession'
@@ -32,9 +32,9 @@ function positionFromRow(row: relationalStore.ResultSet, offset: number, comicId
 }
 
 class ScopedReaderRows<T> {
-  private readonly table: string
-  private readonly shared: LocalDataRows<T>
-  private readonly local: LocalDataRows<T>
+  protected readonly table: string
+  protected readonly shared: LocalDataRows<T>
+  protected readonly local: LocalDataRows<T>
   private readonly combined: LocalDataRows<T>
   private readonly key: (row: T) => LocalColumnValue[]
 
@@ -248,7 +248,93 @@ export function readReaderPositions(reader: LocalDataReader, comicIds: string[])
   return readerPositions.readWorks(reader, comicIds)
 }
 
-export const readerChapterStates = new ScopedReaderRows<ChapterReadingState>('reader_chapter_states', chapterRows,
+/** Keep the comic equality in each branch of the union view. Tuple IN
+ * scanned the view on 197. Grouping same-work IDs also keeps SQL bounded. */
+class ChapterFilter {
+  readonly where: string
+  readonly args: string[] = []
+
+  constructor(keys: (ChapterStateLookup | ChapterReadingState)[]) {
+    const grouped = new Map<string, string[]>()
+    for (const key of keys) {
+      const ids = grouped.get(key.comicId)
+      if (ids === undefined) grouped.set(key.comicId, [key.chapterId])
+      else ids.push(key.chapterId)
+    }
+    const conditions: string[] = []
+    grouped.forEach((ids: string[], comicId: string): void => {
+      this.args.push(comicId, ...ids)
+      conditions.push(ids.length === 1 ? '(comic_id = ? AND chapter_id = ?)' :
+        '(comic_id = ? AND chapter_id IN (' + ids.map((): string => '?').join(', ') + '))')
+    })
+    this.where = conditions.join(' OR ')
+  }
+}
+
+class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
+  /** @throws 未完整读出全部目标时不允许缓存结果。 */
+  readSelected(store: LocalDataReader, keys: ChapterStateLookup[]): ChapterReadingState[] {
+    const states: ChapterReadingState[] = []
+    for (let i = 0; i < keys.length; i += 200) {
+      const filter = new ChapterFilter(keys.slice(i, i + 200))
+      states.push(...this.readComplete(store, filter.where, filter.args))
+    }
+    return states
+  }
+
+  /** History may have been removed after a chapter reached the shared
+   * table. Only an exact pair still in that table inherits its scope.
+   * @throws 读取不完整时禁止把共享记录误存到本机表。 */
+  private scopes(store: relationalStore.RdbStore, rows: ChapterReadingState[],
+    share: (row: ChapterReadingState) => boolean): boolean[] {
+    const shared = rows.map(share)
+    const unknown = rows.filter((_row: ChapterReadingState, index: number): boolean => !shared[index])
+    if (unknown.length === 0) return shared
+    const filter = new ChapterFilter(unknown)
+    const pairs = collectLocalRows(store.querySqlSync('SELECT comic_id, chapter_id FROM ' + this.table +
+      ' WHERE ' + filter.where, filter.args), (row: relationalStore.ResultSet): string[] =>
+      [row.getString(0), row.getString(1)], true)
+    if (pairs.length === 0) return shared
+    const existing = new Map<string, Set<string>>()
+    for (const pair of pairs) {
+      const ids = existing.get(pair[0])
+      if (ids === undefined) existing.set(pair[0], new Set([pair[1]]))
+      else ids.add(pair[1])
+    }
+    for (let i = 0; i < rows.length; i++) {
+      if (existing.get(rows[i].comicId)?.has(rows[i].chapterId)) shared[i] = true
+    }
+    return shared
+  }
+
+  /** Keep consecutive runs in their original order. Removing the last local
+   * row can change the rowid of the next insert and thus the merged order.
+   * @throws 任一批次失败时由外层阅读事务整体回滚。 */
+  putSelected(store: relationalStore.RdbStore, rows: ChapterReadingState[],
+    share: (row: ChapterReadingState) => boolean): void {
+    for (let i = 0; i < rows.length; i += 200) {
+      const batch = rows.slice(i, i + 200)
+      const shared = this.scopes(store, batch, share)
+      let start = 0
+      while (start < batch.length) {
+        let end = start + 1
+        while (end < batch.length && shared[end] === shared[start]) end++
+        const run = batch.slice(start, end)
+        if (shared[start]) {
+          this.shared.putMany(store, run)
+          const filter = new ChapterFilter(run)
+          store.executeSync('DELETE FROM ' + this.table + '_local WHERE ' + filter.where, filter.args)
+        } else {
+          // The lookup in this transaction already proved absence in shared.
+          this.local.putMany(store, run)
+        }
+        start = end
+      }
+    }
+  }
+}
+
+export const readerChapterStates = new ReaderChapterRows('reader_chapter_states', chapterRows,
   (row: ChapterReadingState): LocalColumnValue[] => [row.comicId, row.chapterId])
 export const readerSourceHistory = new ScopedReaderRows<SourceReadHistoryEntry>('reader_source_history', sourceHistoryRows,
   (row: SourceReadHistoryEntry): LocalColumnValue[] => [row.comicId])
