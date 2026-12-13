@@ -1423,6 +1423,15 @@ test('unread updates resume after a failed next page and select all eligible dis
     assert.throws(() => list.take(160), /incomplete_local_rows/)
     interrupted = false
     assert.deepEqual(list.take().map(row => row.chapterId), chapters.slice(1).map(chapter => chapter.id))
+    // A whole page of stale references is neither an empty result nor
+    // permission to resolve every subsequent page in the same turn.
+    const sparse = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)(
+      [...Array.from({ length: 100 }, (_, i) => ({ ...records[0], chapterId: 'removed' + i })), records[1]],
+      shelf, sessions, () => true, true)
+    assert.equal(sparse.preparePage(80), false)
+    assert.equal(sparse.preparedSize(80), 0)
+    assert.equal(sparse.preparePage(80), true)
+    assert.deepEqual(sparse.take(sparse.preparedSize(80)), first.slice(0, 1))
     // A legacy duplicate across the page boundary is still one selectable chapter.
     const repeated = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)(
       [...records, records[1]], shelf, sessions, () => true, true)

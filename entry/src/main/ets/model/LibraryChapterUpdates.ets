@@ -62,17 +62,36 @@ export class LibraryChapterUpdateList {
     this.offset += batch.length
   }
 
-  // A limited request paints the read badges. An unbounded batch command
-  // only needs eligible chapters. Mark Read checks its own targets separately.
+  /** @throws 阅读状态失败时不越过没有准备好的行。 */
+  private prepareBadges(end: number): void {
+    if (this.unreadOnly || end <= this.preparedCount) return
+    this.reader?.prepareUpdateChapterStates(this.matches.slice(this.preparedCount, end))
+    this.preparedCount = end
+  }
+
+  // A run of deleted or already-read chapters may span the entire history.
+  // Limit both filtering and read badges to one batch, even when a prior
+  // selection already resolved thousands of titles.
+  /** @throws 筛选或读取失败时保留已确认的前缀。 */
+  preparePage(limit: number): boolean {
+    if (this.matches.length < limit && this.offset < this.records.length) this.readNext()
+    const end = Math.min(limit, this.matches.length)
+    this.prepareBadges(Math.min(end, this.preparedCount + 100))
+    return this.preparedSize(limit) === end && (end === limit || this.offset === this.records.length)
+  }
+
+  preparedSize(limit: number): number {
+    return Math.min(limit, this.unreadOnly ? this.matches.length : this.preparedCount)
+  }
+
+  // An unbounded batch command only needs eligible chapters. Mark Read
+  // checks its own targets separately.
   /** @throws 筛选或读取失败时保留已确认的前缀。 */
   take(limit?: number): LibraryChapterUpdateRow[] {
     const count = limit ?? this.records.length
     while (this.matches.length < count && this.offset < this.records.length) this.readNext()
     const end = Math.min(count, this.matches.length)
-    if (limit !== undefined && !this.unreadOnly && end > this.preparedCount) {
-      this.reader?.prepareUpdateChapterStates(this.matches.slice(this.preparedCount, end))
-      this.preparedCount = end
-    }
+    if (limit !== undefined) this.prepareBadges(end)
     return this.matches.slice(0, end)
   }
 

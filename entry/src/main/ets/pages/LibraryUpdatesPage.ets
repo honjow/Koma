@@ -30,12 +30,20 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 // Preserve PullRefreshListScaffold's space between complete sections. A
 // calendar day can have hundreds of rows and must not be one layout task.
 const UPDATE_SECTION_SPACE = ThemeConstants.SPACE_SM - 2
+// A chain of zero-delay timers ran 62 batches without a single vsync on
+// Mate 60 Pro. Both paging and selection must yield to drawing and input.
+const UPDATE_YIELD_MS = 1
 
 interface ChapterDisplayRow {
   row: ChapterUpdateRow
   key: string
   heading?: string
   last: boolean
+}
+
+interface ChapterUpdatePage {
+  rows: ChapterUpdateRow[]
+  pending: boolean
 }
 
 function updateRowKey(row: ChapterUpdateRow): string {
@@ -77,14 +85,21 @@ export struct LibraryUpdatesPage {
   @Local private clearedFailureAt: number = -1
   @Local private clearedSkipAt: number = -1
   @Local private visibleLimit: number = 80
+  @Local private pageRevision: number = 0
   @Local private listRetry: number = 0
+  private pageTimer: number = -1
+  private failedPage?: LibraryChapterUpdateList
   private loadRevision: number = 0
   private pendingAction: number = -1
   private selectionTimer: number = -1
 
-  aboutToAppear(): void { this.reload() }
+  aboutToAppear(): void {
+    this.reload()
+    this.resumePage()
+  }
   aboutToDisappear(): void {
     this.loadRevision += 1
+    this.cancelPage()
     this.cancelPendingSelection()
   }
 
@@ -181,23 +196,78 @@ export struct LibraryUpdatesPage {
   }
 
   @Computed
-  private get visibleRows(): ChapterUpdateRow[] | undefined {
-    return this.readRows(this.visibleLimit)
+  private get visiblePage(): ChapterUpdatePage | undefined {
+    void this.pageRevision
+    const list = this.updateList
+    if (this.failedPage === list) return undefined
+    try {
+      const ready = list.preparePage(this.visibleLimit)
+      return { rows: list.take(list.preparedSize(this.visibleLimit)), pending: !ready }
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return undefined
+    }
   }
 
   @Computed
   private get filteredRows(): ChapterUpdateRow[] {
-    return this.visibleRows ?? []
+    return this.visiblePage?.rows ?? []
   }
 
   @Computed
   private get loadFailed(): boolean {
-    return this.error || this.visibleRows === undefined
+    return this.error || this.visiblePage === undefined
+  }
+
+  private cancelPage(): void {
+    if (this.pageTimer !== -1) clearTimeout(this.pageTimer)
+    this.pageTimer = -1
+  }
+
+  @Monitor('visiblePage')
+  private resumePage(): void {
+    this.cancelPage()
+    if (this.failedPage !== this.updateList) this.failedPage = undefined
+    if (this.visiblePage?.pending) this.queuePage(this.updateList, this.visibleLimit)
+  }
+
+  private queuePage(list: LibraryChapterUpdateList, limit: number): void {
+    this.pageTimer = setTimeout((): void => {
+      this.pageTimer = -1
+      if (list === this.updateList) this.finishPage(list, limit)
+    }, UPDATE_YIELD_MS)
+  }
+
+  // Keep the first batch on screen while looking for the rest. Do not
+  // republish the list for each skipped batch or briefly claim it is empty.
+  private finishPage(list: LibraryChapterUpdateList, limit: number): void {
+    const deadline = Date.now() + 3
+    try {
+      do {
+        if (list.preparePage(limit)) {
+          if (limit === this.visibleLimit) this.pageRevision++
+          else {
+            const count = list.preparedSize(limit)
+            if (count > this.visibleLimit) this.visibleLimit = count
+          }
+          return
+        }
+      } while (Date.now() < deadline)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      // A failed extension keeps the existing rows and its retry position.
+      if (limit === this.visibleLimit) {
+        this.failedPage = list
+        this.pageRevision++
+      }
+      return
+    }
+    this.queuePage(list, limit)
   }
 
   private extendList(): void {
-    const rows = this.readRows(this.visibleLimit + 80)
-    if (rows !== undefined && rows.length > this.visibleLimit) this.visibleLimit = rows.length
+    if (this.pageTimer !== -1 || this.visiblePage?.pending !== false) return
+    this.finishPage(this.updateList, this.visibleLimit + 80)
   }
 
   @Monitor('filteredRows', 'chrome.selectedKeys', 'loading')
@@ -207,7 +277,7 @@ export struct LibraryUpdatesPage {
       this.chrome.allSelected = false
       return
     }
-    if (this.loading || this.visibleRows === undefined) return
+    if (this.loading || this.visiblePage?.pending !== false) return
     try {
       const selection = this.updateList.selection(keys, updateRowKey)
       if (selection.retained.size !== keys.size) this.chrome.selectedKeys = selection.retained
@@ -266,7 +336,7 @@ export struct LibraryUpdatesPage {
     this.selectionTimer = setTimeout((): void => {
       this.selectionTimer = -1
       if (this.chrome.selecting && !this.chrome.busy && this.updateList === list) this.selectAll(list)
-    }, 0)
+    }, UPDATE_YIELD_MS)
   }
 
   @Monitor('chrome.requestRevision')
@@ -529,7 +599,7 @@ export struct LibraryUpdatesPage {
           // must not replace either existing rows or the confirmed empty state.
           if (this.filteredRows.length === 0) {
             ListItem() {
-              if (this.loading) {
+              if (this.loading || this.visiblePage?.pending) {
                 LoadingProgress().width(32).height(32).color(ThemeConstants.BRAND_PRIMARY)
                   .visibility(this.refreshing ? Visibility.Hidden : Visibility.Visible)
               }
