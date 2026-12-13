@@ -615,8 +615,13 @@ export struct ConciseListRow {
       .accessibilityLevel('no')
   }
 
+  // HDS reapplies the prefix as well when its options change. Only changing
+  // selection mode changes the suffix type. The checkbox observes its own value.
+  @Computed
+  private get selecting(): boolean { return this.selectionChecked !== undefined }
+
   private suffixItem(): SuffixTextAndArrow | SuffixText | SuffixCustomBuilder | SuffixSwitch | SuffixButton | SuffixIcon | SuffixSubIcon | undefined {
-    if (this.selectionChecked !== undefined) {
+    if (this.selecting) {
       if (this.selectionSuffixItem === undefined) {
         this.selectionSuffixItem = new SuffixCustomBuilder(() => { this.SelectionSuffix() })
       }
