@@ -48,6 +48,8 @@ export class LibraryChapterUpdateList {
   // The set alone can't map a partial edit back to duplicate discoveries.
   private readonly indexedKeys: string[] = []
   private eligibleKeys = new Set<string>()
+  private eligibleOffset: number = 0
+  private eligibleCount?: number
   private readonly liveTitles = new Map<Comic, Map<string, string>>()
   // An old discovery can outlive its book by thousands of entries. Only
   // remember a confirmed miss for this shelf revision and this cursor.
@@ -165,30 +167,41 @@ export class LibraryChapterUpdateList {
   }
 
   // Advance at most one batch, including when scrolling already resolved the
-  // entire history. Only a complete set may be published. The page replaces
-  // its selection on edits, so the finished index remains reusable.
+  // entire history. A manual edit may take ownership of the last published
+  // set. Refill the next one from the same ordered keys, without rereading rows.
   /** @throws 未完成的批次可在下次全选时重试。 */
   nextSelectionKeys(keyOf: (row: LibraryChapterUpdateRow) => string): Set<string> | undefined {
     if (this.keyOf !== keyOf) {
       this.keyOf = keyOf
       this.indexedKeys.length = 0
       this.eligibleKeys = new Set<string>()
+      this.eligibleOffset = 0
+      this.eligibleCount = undefined
     }
-    if (this.indexedKeys.length === this.matches.length && this.offset < this.records.length) this.readNext()
-    const end = Math.min(this.indexedKeys.length + 100, this.matches.length)
-    while (this.indexedKeys.length < end) {
-      const key = keyOf(this.matches[this.indexedKeys.length])
-      this.eligibleKeys.add(key)
-      this.indexedKeys.push(key)
+    if (this.eligibleOffset === this.matches.length && this.offset < this.records.length) this.readNext()
+    const end = Math.min(this.eligibleOffset + 100, this.matches.length)
+    while (this.eligibleOffset < end) {
+      const i = this.eligibleOffset
+      if (i === this.indexedKeys.length) this.indexedKeys.push(keyOf(this.matches[i]))
+      this.eligibleKeys.add(this.indexedKeys[i])
+      this.eligibleOffset++
     }
-    if (this.offset < this.records.length || this.indexedKeys.length < this.matches.length) return undefined
+    if (this.offset < this.records.length || this.eligibleOffset < this.matches.length) return undefined
+    this.eligibleCount = this.eligibleKeys.size
     return this.eligibleKeys
   }
 
-  indexedSelectionCount(keyOf: (row: LibraryChapterUpdateRow) => string, changedKey?: string): number | undefined {
-    if (changedKey !== undefined && !this.eligibleKeys.has(changedKey)) return undefined
-    return this.keyOf === keyOf && this.offset === this.records.length &&
-      this.indexedKeys.length === this.matches.length ? this.eligibleKeys.size : undefined
+  // The row must belong to this cursor, including after a refresh. Retain
+  // the distinct count separately because old imports may contain repeats.
+  beginSelectionEdit(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string,
+    key: string): number | undefined {
+    if (this.keyOf !== keyOf || this.eligibleCount === undefined ||
+      (!this.eligibleKeys.has(key) && !this.indexedKeys.includes(key))) return undefined
+    if (keys === this.eligibleKeys) {
+      this.eligibleKeys = new Set<string>()
+      this.eligibleOffset = 0
+    }
+    return this.eligibleCount
   }
 
   // Legacy imports can contain multiple discoveries of the same chapter.
@@ -197,7 +210,7 @@ export class LibraryChapterUpdateList {
   /** @throws 下一批读取失败时由页面保留原选择。 */
   nextSelection(keys: Set<string>, keyOf: (row: LibraryChapterUpdateRow) => string,
     check: LibraryChapterSelectionCheck): LibraryChapterUpdateSelection | undefined {
-    const indexed = this.indexedSelectionCount(keyOf)
+    const indexed = this.keyOf === keyOf && this.eligibleOffset === this.matches.length ? this.eligibleCount : undefined
     if (indexed !== undefined && keys === this.eligibleKeys) return { retained: keys, all: keys.size > 0 }
     if (indexed !== undefined && keys.size <= 100) {
       for (const key of keys) {

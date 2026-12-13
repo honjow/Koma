@@ -375,22 +375,25 @@ export struct LibraryUpdatesPage {
 
   private toggleSelection(row: ChapterUpdateRow): void {
     if (this.chrome.busy) return
-    if (this.chrome.action !== 'download') this.cancelPendingSelection()
+    // An in-flight scan must not continue against a set edited in place.
+    if (this.selectionTimer !== -1 || this.chrome.action !== 'download') this.cancelPendingSelection()
     this.chrome.selecting = true
     const current = UIUtils.getTarget(this.chrome.selectedKeys)
-    const keys = new Set(current)
     const key = updateRowKey(row)
-    if (keys.has(key)) keys.delete(key)
-    else keys.add(key)
-    // With a complete index, changing a single visible row of an already
-    // verified set needs no second scan. Duplicate rows share the same key.
+    // Only a verified, idle selection may be edited in place. Use the
+    // observed Set so both the count and all rows sharing the key update.
     if (this.checkTimer === -1 && this.checkedKeys === current && this.checkedList === this.updateList) {
-      const count = this.updateList.indexedSelectionCount(updateRowKey, key)
+      const count = this.updateList.beginSelectionEdit(current, updateRowKey, key)
       if (count !== undefined) {
-        this.checkedKeys = keys
-        this.chrome.allSelected = keys.size > 0 && keys.size === count
+        const selected = this.chrome.selectedKeys
+        if (!selected.delete(key)) selected.add(key)
+        this.chrome.allSelected = selected.size > 0 && selected.size === count
+        return
       }
     }
+    const keys = new Set(current)
+    if (keys.has(key)) keys.delete(key)
+    else keys.add(key)
     this.chrome.selectedKeys = keys
   }
 
