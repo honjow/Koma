@@ -92,6 +92,7 @@ const REST = new LayoutPose()
 const ENTER = new LayoutPose(0, 0, 1, 0)
 const SOURCE_PARTS: string[] = ['cover', 'title']
 const SHELF_PARTS: string[] = ['cover', 'title', 'chapters', 'categories', 'action']
+const COMPACT_PARTS: string[] = SHELF_PARTS.concat('scrim')
 
 export function cardLayoutPart(motion: LibraryGridMotion | undefined, id: string,
   name: string): AttributeModifier<CommonAttribute> {
@@ -216,7 +217,9 @@ function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): Layout
         const id = view.comicIdAt(i)
         if (id === undefined) continue
         const parts = new Map<string, LayoutBox>()
-        if (usesCardParts(view)) readParts(ui, id, parts, caption ? SHELF_PARTS : SOURCE_PARTS)
+        if (usesCardParts(view)) {
+          readParts(ui, id, parts, caption ? (caption.onCover ? COMPACT_PARTS : SHELF_PARTS) : SOURCE_PARTS)
+        }
         items.push({ index: i, id, rect, parts, caption })
       } catch (_error) {
         // Some controllers throw at the end of a short section. Keep any
@@ -263,12 +266,12 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
       step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y))
       step.parts.set('image', new LayoutPose(0, 0, start.width / end.width, 1, start.height / end.height))
     } else if (to.caption?.onCover && part !== 'action' && source && cover) {
-      // In compact mode the caption is a child of the moving cover. Express
-      // its origin in that parent's space once, or it will move twice.
-      const sx = cover.width / source.width
-      const sy = cover.height / source.height
-      step.parts.set(part, new LayoutPose((start.x - source.x) * sx - (end.x - cover.x),
-        (start.y - source.y) * sy - (end.y - cover.y), sx * scale, 1, sy * scale))
+      // Compact captions share the badge's translation, not the image scale.
+      // Only their background fills the measured width of the caption.
+      const dx = start.x - source.x - (end.x - cover.x)
+      const dy = start.y - source.y - (end.y - cover.y)
+      step.parts.set(part, part === 'scrim' ?
+        new LayoutPose(dx, dy, start.width / end.width, 1, start.height / end.height) : new LayoutPose(dx, dy, scale))
     } else {
       step.parts.set(part, new LayoutPose(start.x - end.x, start.y - end.y, scale))
     }

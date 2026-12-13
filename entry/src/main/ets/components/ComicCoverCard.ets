@@ -82,10 +82,6 @@ export struct ComicCoverCard {
     return this.layoutMotion?.captionOnCover(this.layoutCoverId, this.titleOnCover) ?? this.titleOnCover
   }
 
-  private captionMoving(): boolean {
-    return this.titleOnCover && this.layoutMotion?.movingCard(this.layoutCoverId) === true
-  }
-
   private displaySubtitle(): string {
     return this.subtitle ?? this.comic.subtitle
   }
@@ -156,48 +152,55 @@ export struct ComicCoverCard {
       sourceMangaUrl: this.comic.sourceMangaUrl ?? '',
     })
       .id(this.transitionCardId.length > 0 ? `${this.transitionCardId}-cover` : '')
-      .borderRadius(this.captionMoving() ? ThemeConstants.RADIUS_COVER : 0)
-      .clip(this.captionMoving())
   }
 
   @Builder
   private CoverCaption() {
     Column() {
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(this.displayTitle())
-          .id(this.partId('title'))
-          .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
+      // The content measures its own scrim. Both have the same final bounds,
+      // but a changing wrap or cover size must never stretch the letters.
+      Stack({ alignContent: Alignment.BottomStart }) {
+        Column()
           .width('100%')
-          .fontSize(COVER_TITLE_FONT_SIZE)
-          .lineHeight(COVER_TITLE_LINE_HEIGHT)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.useCoverText() ? Color.White : ThemeConstants.TEXT_PRIMARY)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .textShadow({ radius: COMPACT_COVER_TITLE_SHADOW_RADIUS, offsetY: COMPACT_COVER_TITLE_SHADOW_OFFSET,
-            color: COMPACT_COVER_TITLE_SHADOW_COLOR })
-        if (this.displaySubtitle().length > 0) {
-          Text(this.displaySubtitle())
-            .id(this.partId('chapters'))
-            .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'chapters'))
+          .height(LayoutPolicy.matchParent)
+          .id(this.partId('scrim'))
+          .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'scrim'))
+          .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
+          .linearGradient({
+            direction: GradientDirection.Bottom,
+            colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
+          })
+        Column({ space: ThemeConstants.SPACE_XS }) {
+          Text(this.displayTitle())
+            .id(this.partId('title'))
+            .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
             .width('100%')
-            .fontSize(COVER_SUBTITLE_FONT_SIZE)
-            .fontColor(this.useCoverText() ? '#D9FFFFFF' : ThemeConstants.TEXT_SECONDARY)
-            .maxLines(1)
+            .fontSize(COVER_TITLE_FONT_SIZE)
+            .lineHeight(COVER_TITLE_LINE_HEIGHT)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.useCoverText() ? Color.White : ThemeConstants.TEXT_PRIMARY)
+            .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .textShadow({ radius: COMPACT_COVER_TITLE_SHADOW_RADIUS, offsetY: COMPACT_COVER_TITLE_SHADOW_OFFSET,
+              color: COMPACT_COVER_TITLE_SHADOW_COLOR })
+          if (this.displaySubtitle().length > 0) {
+            Text(this.displaySubtitle())
+              .id(this.partId('chapters'))
+              .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'chapters'))
+              .width('100%')
+              .fontSize(COVER_SUBTITLE_FONT_SIZE)
+              .fontColor(this.useCoverText() ? '#D9FFFFFF' : ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
         }
-      }
-      .width('100%')
-      .padding({ top: COVER_TITLE_FADE_HEIGHT, left: ThemeConstants.SPACE_SM,
-        right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-      .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
-      .linearGradient({
-        direction: GradientDirection.Bottom,
-        colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
-      })
+        .width('100%')
+        .padding({ top: COVER_TITLE_FADE_HEIGHT, left: ThemeConstants.SPACE_SM,
+          right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+      }.width('100%').height(LayoutPolicy.wrapContent)
     }
     .width('100%')
-    .height('100%')
+    .aspectRatio(COMIC_COVER_ASPECT_RATIO)
     .justifyContent(FlexAlign.End)
     .hitTestBehavior(HitTestMode.None)
   }
@@ -206,12 +209,12 @@ export struct ComicCoverCard {
   private CoverCategoryBadge() {
     Row() {
       libraryCategoryBadge({ label: this.displayCategoryLabels().join(' · '),
+        layoutId: this.partId('categories'), onCover: this.useCoverText(),
+        pose: cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'categories'),
         context: this.getUIContext(), marqueeStarted: this.categoryMarqueeStarted })
     }
     .width('100%')
     .justifyContent(FlexAlign.End)
-    .id(this.partId('categories'))
-    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'categories'))
     .padding({ left: this.categoryBadgeLeftInset(), right: BADGE_INSET })
     // Leave the full corner control's touch target clear when a badge is visible.
     .position({ left: 0, top: this.hasTopRightControl ?
@@ -237,13 +240,6 @@ export struct ComicCoverCard {
           .height('100%')
           .backgroundColor(ThemeConstants.SELECTED_OVERLAY)
       }
-
-      // Keep the caption within the clipped cover surface and leave the
-      // image node as the source for the existing cover transition.
-      if (this.titleOnCover) {
-        this.CoverCaption()
-        if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) this.CoverCategoryBadge()
-      }
     }
     .width('100%')
     .aspectRatio(COMIC_COVER_ASPECT_RATIO)
@@ -252,7 +248,7 @@ export struct ComicCoverCard {
     // Keep the placeholder in the same surface as the image fade.
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
     .borderRadius(ThemeConstants.RADIUS_COVER)
-    .clip(!this.captionMoving())
+    .clip(true)
     .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
       offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })
   }
@@ -263,6 +259,12 @@ export struct ComicCoverCard {
         this.displayAccentColor(), this.cacheUnreadBackdrop ? this.coverFailureKey() : undefined)) {
         Stack({ alignContent: Alignment.TopStart }) {
           this.CoverSurface()
+          // Move these with the badge, outside the scaled image. Composing a
+          // scale and its animated inverse only cancels at the two endpoints.
+          if (this.titleOnCover) {
+            this.CoverCaption()
+            if (this.showCategoryLabels && this.displayCategoryLabels().length > 0) this.CoverCategoryBadge()
+          }
           if (!this.cacheUnreadBackdrop || this.selected || !this.shouldDisplayCoverImage()) {
             libraryUnreadBadgeBackdrop({ count: this.unreadBadgeCount ?? this.comic.unreadChapterCount,
               context: this.getUIContext(), coverKey: this.coverFailureKey(),
@@ -308,8 +310,8 @@ export struct ComicCoverCard {
               .padding({ left: 8, right: 8 })
               .borderRadius(ThemeConstants.RADIUS_CHIP)
               .fontSize(ThemeConstants.FONT_SIZE_TAG)
-              .fontColor(ThemeConstants.BRAND_PRIMARY)
-              .backgroundColor(ThemeConstants.SOFT_TINT)
+              .fontColor(this.useCoverText() ? ThemeConstants.TEXT_ON_BRAND : ThemeConstants.BRAND_PRIMARY)
+              .backgroundColor(this.useCoverText() ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.SOFT_TINT)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.MARQUEE })
               .marqueeOptions({ start: this.categoryMarqueeStarted, step: 0.5, loop: -1, delay: 1000, fromStart: true, fadeout: false })

@@ -38,6 +38,9 @@ function coverBadgeShadow(context: UIContext): ShadowOptions {
 
 interface LibraryCategoryBadgeParams {
   label: string
+  layoutId: string
+  pose: AttributeModifier<CommonAttribute>
+  onCover: boolean
   context: UIContext
   marqueeStarted: boolean
 }
@@ -46,17 +49,20 @@ interface LibraryCategoryBadgeParams {
 @Builder
 export function libraryCategoryBadge($$: LibraryCategoryBadgeParams) {
   Text($$.label)
+    // The right-aligned pill has its own position inside a full-width row.
+    .id($$.layoutId)
+    .attributeModifier($$.pose)
     .height(badgeBackdropHeight($$.context))
     .constraintSize({ minWidth: badgeBackdropHeight($$.context), maxWidth: '100%' })
     .padding({ left: BADGE_LABEL_HORIZONTAL_PADDING / 2, right: BADGE_LABEL_HORIZONTAL_PADDING / 2 })
     .fontSize(ThemeConstants.FONT_SIZE_TAG)
     .fontWeight(FontWeight.Medium)
-    .fontColor(ThemeConstants.TEXT_ON_BRAND)
+    .fontColor($$.onCover ? ThemeConstants.TEXT_ON_BRAND : ThemeConstants.BRAND_PRIMARY)
     .textAlign(TextAlign.Center)
     .maxLines(1)
     .textOverflow({ overflow: TextOverflow.MARQUEE })
     .marqueeOptions({ start: $$.marqueeStarted, step: 0.5, loop: -1, delay: 1000, fromStart: true, fadeout: false })
-    .backgroundColor(coverBadgeBackground(ThemeConstants.BRAND_PRIMARY, $$.context))
+    .backgroundColor($$.onCover ? coverBadgeBackground(ThemeConstants.BRAND_PRIMARY, $$.context) : ThemeConstants.SOFT_TINT)
     .borderRadius(badgeBackdropHeight($$.context) / 2)
     .shadow(coverBadgeShadow($$.context))
 }
