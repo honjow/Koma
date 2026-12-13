@@ -1844,6 +1844,18 @@
       "name": "reader_webtoon_settings",
       "value": "縦スクロール漫画"
     },
+    {"name": "reader_image_scale_type", "value": "画像の拡大縮小方式"},
+    {"name": "reader_zoom_start", "value": "ズーム開始位置"},
+    {"name": "reader_scale_fit", "value": "画面に合わせる"},
+    {"name": "reader_scale_fill", "value": "画面を埋める"},
+    {"name": "reader_scale_width", "value": "幅に合わせる"},
+    {"name": "reader_scale_height", "value": "高さに合わせる"},
+    {"name": "reader_scale_original", "value": "原寸"},
+    {"name": "reader_scale_smart", "value": "スマートフィット"},
+    {"name": "reader_zoom_auto", "value": "自動"},
+    {"name": "reader_zoom_left", "value": "左"},
+    {"name": "reader_zoom_right", "value": "右"},
+    {"name": "reader_zoom_center", "value": "中央"},
     {
       "name": "reader_webtoon_width",
       "value": "縦スクロール漫画の表示幅"

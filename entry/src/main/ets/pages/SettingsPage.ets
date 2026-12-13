@@ -1,3 +1,4 @@
+import { ReaderScaleRow } from '../components/ReaderScaleRow'
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption, ReaderIndicatorValues, readerIndicatorValues } from '../model/ReaderIndicatorSettings'
 import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_MIN, DOWNLOAD_PAGE_CONCURRENCY_MAX,
   loadDownloadPageConcurrency, loadDownloadSaveAsCbz,
@@ -301,6 +302,7 @@ function s(name: string): string {
 // layout is webtoon/continuous scroll (see isReaderWebtoonLayout).
 const READER_PAGED_ROW_KEYS: string[] = [
   'reader-spread-layout',
+  'reader_image_scale_type', 'reader_zoom_start',
   'reader-page-animation',
   'reader-auto-page',
   'reader-tap-zone-preset',
@@ -382,6 +384,10 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.square_grid_2x2') },
         { key: 'reader-tap-zone-invert', titleKey: 'settings_row_reader_tap_zone_invert_title', detailKey: 'settings_row_reader_tap_zone_invert_detail',
           leadingIcon: $r('sys.symbol.arrow_left_arrow_right') },
+        { key: 'reader_image_scale_type', titleKey: 'reader_image_scale_type', detailKey: 'settings_reader_group_layout',
+          leadingIcon: $r('sys.symbol.arrow_outward_and_rectangle') },
+        { key: 'reader_zoom_start', titleKey: 'reader_zoom_start', detailKey: 'settings_reader_group_layout',
+          leadingIcon: $r('sys.symbol.viewfinder_square') },
         { key: 'reader-webtoon-width', titleKey: 'reader_webtoon_width', detailKey: 'reader_webtoon_settings' },
         { key: 'reader-webtoon-turn-distance', titleKey: 'reader_webtoon_turn_distance', detailKey: 'reader_webtoon_settings' },
         { key: 'reader-page-gap', titleKey: 'settings_row_reader_page_gap_title', detailKey: 'settings_row_reader_page_gap_detail',
@@ -1123,10 +1129,10 @@ export struct SettingsPage {
   }
 
   private paneSections(): SettingsSection[] {
-    return this.paneSectionsFor(this.pane)
+    return this.paneSectionsFor(this.pane, false)
   }
 
-  private paneSectionsFor(pane: SettingsPaneKey): SettingsSection[] {
+  private paneSectionsFor(pane: SettingsPaneKey, forSearch: boolean = true): SettingsSection[] {
     if (pane === 'appearance') {
       return [
         { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
@@ -1187,7 +1193,7 @@ export struct SettingsPage {
     if (pane === 'reader') {
       const groups: SettingsSection[] = [
         { key: 'reader-layout', titleKey: 'settings_reader_group_layout', rows: this.rowsByKeys([
-          'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader-page-gap']) },
+          'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader_image_scale_type', 'reader_zoom_start', 'reader-page-gap']) },
         { key: 'reader-webtoon', titleKey: 'reader_webtoon_settings', rows: this.rowsByKeys([
           'reader-webtoon-width', 'reader-webtoon-turn-distance']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
@@ -1200,7 +1206,7 @@ export struct SettingsPage {
         { key: 'reader-loading', titleKey: 'settings_reader_group_loading', rows: this.rowsByKeys(['reader-preload-pages', 'reader-preload-wifi-only']) },
         { key: 'reader-defaults', titleKey: 'settings_reader_group_defaults', rows: this.rowsByKeys(['reader-reset-defaults']) },
       ]
-      if (!this.isReaderWebtoonLayout()) return groups
+      if (!forSearch || !this.isReaderWebtoonLayout()) return groups
       return groups.map((section: SettingsSection): SettingsSection => ({ key: section.key, titleKey: section.titleKey,
         rows: section.rows.filter((row: SettingsRow): boolean => !READER_PAGED_ROW_KEYS.includes(row.key)) }))
     }
@@ -3254,7 +3260,10 @@ export struct SettingsPage {
 
   @Builder
   private SectionRow(row: SettingsRow) {
-    if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
+    if (row.key === 'reader_image_scale_type' || row.key === 'reader_zoom_start') {
+      ReaderScaleRow({ setting: row.key, leadingIcon: row.leadingIcon, preferences: this.readerPreferences,
+        onChange: (next: ReaderPreferences): void => { this.saveImagePreferences(next) } })
+    } else if (row.key === 'reader-webtoon-width' || row.key === 'reader-webtoon-turn-distance') {
       SettingSlider({ sliderId: row.titleKey + '-slider', title: this.rowTitle(row),
         header: 'plain', max: WEBTOON_PERCENT_MAX, unit: '%',
         value: row.key === 'reader-webtoon-width' ? this.readerPreferences.webtoonWidth : this.readerPreferences.webtoonTurnDistance,
@@ -3802,12 +3811,21 @@ export struct SettingsPage {
     }
   }
 
+  // The virtual list retains visible cards when the direction changes. Filter inside
+  // the card so switching back from continuous reading also restores paged controls.
+  private sectionRows(section: SettingsSection): SettingsRow[] {
+    if ((section.key === 'reader-layout' || section.key === 'reader-operation') && this.isReaderWebtoonLayout()) {
+      return section.rows.filter((row: SettingsRow): boolean => !READER_PAGED_ROW_KEYS.includes(row.key))
+    }
+    return section.rows
+  }
+
   @Builder
   private Section(section: SettingsSection) {
     Column({ space: ThemeConstants.SPACE_XS }) {
       GroupedListSection({ title: section.titleKey.length > 0 ? this.sectionTitle(section) : undefined,
         inModal: this.modalGroupedCards }) {
-        ForEach(section.rows, (row: SettingsRow, index: number) => {
+        ForEach(this.sectionRows(section), (row: SettingsRow, index: number) => {
           if (row.key === this.searchTarget) {
             Column() { this.SectionRow(row) }
               .width('100%')
@@ -3815,7 +3833,7 @@ export struct SettingsPage {
           } else {
             this.SectionRow(row)
           }
-          if (index < section.rows.length - 1) {
+          if (index < this.sectionRows(section).length - 1) {
             ListDivider()
           }
         }, (row: SettingsRow) => row.key)

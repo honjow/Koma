@@ -1,3 +1,4 @@
+import { ReaderScaleRow } from '../components/ReaderScaleRow'
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption } from '../model/ReaderIndicatorSettings'
 import { common } from '@kit.AbilityKit'
 import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
@@ -79,6 +80,7 @@ const LAYOUT_SETTINGS: string[] = [
   'reader_page_turn_animation_title',
 ]
 
+const PAGED_LAYOUT_SETTINGS = LAYOUT_SETTINGS.concat(['reader_image_scale_type', 'reader_zoom_start'])
 const WEBTOON_SETTINGS: string[] = ['reader_webtoon_width', 'reader_webtoon_turn_distance']
 
 const TAP_ZONES_SETTINGS: string[] = [
@@ -229,6 +231,8 @@ export struct ReaderSettingsContent {
       tapZoneInvert: p.tapZoneInvert,
       pageGapMode: p.pageGapMode,
       webtoonWidth: p.webtoonWidth,
+      imageScaleType: p.imageScaleType,
+      zoomStart: p.zoomStart,
       webtoonTurnDistance: p.webtoonTurnDistance,
       bannerFilter: p.bannerFilter, bannerFilterOverride: p.bannerFilterOverride,
       trimPageMarginsEnabled: p.trimPageMarginsEnabled,
@@ -641,7 +645,10 @@ export struct ReaderSettingsContent {
 
   @Builder
   private PreferenceRow(key: string) {
-    if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
+    if (key === 'reader_image_scale_type' || key === 'reader_zoom_start') {
+      ReaderScaleRow({ setting: key, preferences: this.preferences,
+        onChange: (next: ReaderPreferences): void => { this.update(next) } })
+    } else if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
       SettingSlider({ sliderId: key + '-slider', title: s(key),
         header: 'plain', max: WEBTOON_PERCENT_MAX, unit: '%',
         value: key === 'reader_webtoon_width' ? this.preferences.webtoonWidth : this.preferences.webtoonTurnDistance,
@@ -756,7 +763,7 @@ export struct ReaderSettingsContent {
         .width('100%').textAlign(TextAlign.Center).fontColor(ThemeConstants.TEXT_SECONDARY)
         .padding({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_LG })
     } else {
-      this.PreferenceSection('settings_reader_group_layout', () => LAYOUT_SETTINGS, true)
+      this.PreferenceSection('settings_reader_group_layout', () => this.isWebtoonLayout() ? LAYOUT_SETTINGS : PAGED_LAYOUT_SETTINGS, true)
       if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS, true)
       this.ImageSettings('crop', true)
       this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS, true)
@@ -786,7 +793,7 @@ export struct ReaderSettingsContent {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_SM }) {
           if (index === 0) {
-            this.PreferenceSection('settings_reader_group_layout', () => LAYOUT_SETTINGS)
+            this.PreferenceSection('settings_reader_group_layout', () => this.isWebtoonLayout() ? LAYOUT_SETTINGS : PAGED_LAYOUT_SETTINGS)
             if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS)
             this.ImageSettings('crop')
             this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS)

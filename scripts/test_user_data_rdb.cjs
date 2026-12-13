@@ -867,7 +867,7 @@ test('a version 15 library upgrades paper and reader indicator settings without 
     for (const table of ['reader_preferences', 'book_reader_preferences']) {
       database.executeSync(`ALTER TABLE ${table} DROP COLUMN display_paper_texture`)
       database.executeSync(`ALTER TABLE ${table} DROP COLUMN display_paper_texture_strength`)
-      for (const column of ['show_enhancement_indicator', 'show_reader_clock', 'show_reader_battery']) {
+      for (const column of ['show_enhancement_indicator', 'show_reader_clock', 'show_reader_battery', 'image_scale_type', 'zoom_start']) {
         database.executeSync(`ALTER TABLE ${table} DROP COLUMN ${column}`)
       }
     }
@@ -893,6 +893,11 @@ test('a version 15 library upgrades paper and reader indicator settings without 
     assert.equal(JSON.parse(JSON.parse(global.get(key))).paperTexture, 'bamboo')
     assert.deepEqual(JSON.parse(books.get('book-a')), { grayscale: true, paperTexture: 'aged', paperTextureStrength: 0 })
 
+    assert.equal(global.get('reader.imageScaleType'), undefined)
+    global.put('reader.imageScaleType', '6')
+    assert.equal(global.get('reader.imageScaleType'), '6')
+    books.put('book-a', JSON.stringify({ ...book, zoomStart: 3 }))
+    assert.equal(JSON.parse(books.get('book-a')).zoomStart, 3)
     assert.equal(global.get('reader.showReaderClock'), undefined)
     global.put('reader.showReaderClock', 'true')
     const bookSettings = JSON.parse(books.get('book-a'))

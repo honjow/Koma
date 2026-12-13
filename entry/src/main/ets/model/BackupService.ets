@@ -1956,6 +1956,8 @@ export class BackupService {
       tapZoneInvert: settings.tapZoneInvert ?? DEFAULT_READER_PREFERENCES.tapZoneInvert,
       pageGapMode: settings.pageGapMode ?? DEFAULT_READER_PREFERENCES.pageGapMode,
       webtoonWidth: settings.webtoonWidth ?? DEFAULT_READER_PREFERENCES.webtoonWidth,
+      imageScaleType: settings.imageScaleType ?? DEFAULT_READER_PREFERENCES.imageScaleType,
+      zoomStart: settings.zoomStart ?? DEFAULT_READER_PREFERENCES.zoomStart,
       webtoonTurnDistance: settings.webtoonTurnDistance ?? DEFAULT_READER_PREFERENCES.webtoonTurnDistance,
       bannerFilter: settings.bannerFilter,
       trimPageMarginsEnabled: settings.trimPageMarginsEnabled ?? DEFAULT_READER_PREFERENCES.trimPageMarginsEnabled,

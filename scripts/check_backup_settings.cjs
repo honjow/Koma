@@ -615,6 +615,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const readerKeys = policy.rdbSeparateBackupFields['model/ReaderPreferencesStore.ets']
   const readerSettings = Object.fromEntries(readerKeys.filter(key => !key.endsWith('.v1')).map(key =>
     [key.slice('reader.'.length), 'saved:' + key]))
+  readerSettings.imageScaleType = 4
+  readerSettings.zoomStart = 3
   readerSettings.webtoonWidth = 60
   readerSettings.tapZonePreset = 'menu_only'
   readerSettings.webtoonTurnDistance = 85
@@ -743,7 +745,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
       ...legacyIndicatorDefaults,
-      webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+      imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
     }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
       async exportBannerOverrides() { return { comic: 'banner-off' } }
@@ -824,13 +826,15 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     'webdav.server': 'webdav', 'opds.server': 'opds',
   })
   const legacySettings = { ...document.settings }
+  delete legacySettings.imageScaleType
+  delete legacySettings.zoomStart
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
   for (const key of Object.keys(legacyIndicatorDefaults)) delete legacySettings[key]
   await service.import(JSON.stringify({ ...document, settings: legacySettings }))
   assert.deepEqual(restoredReader, {
     ...legacySettings, ...legacyIndicatorDefaults,
-    webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+    imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   sourceConstructionFailure = true
   await assert.rejects(service.import(raw), /fixture_cache_directory_failed/)

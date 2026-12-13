@@ -238,6 +238,8 @@
       "reader.tapZoneInvert",
       "reader.pageGapMode",
       "reader.webtoonWidth",
+      "reader.imageScaleType",
+      "reader.zoomStart",
       "reader.webtoonTurnDistance",
       "reader.bannerFilter",
       "reader.trimPageMarginsEnabled",

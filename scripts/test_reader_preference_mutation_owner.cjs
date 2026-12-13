@@ -183,13 +183,16 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.equal(webtoonDefault.webtoonTurnDistance,75);
  const webtoonStrip=await store.loadForComic('strip');
  await store.saveChangesForComic('strip',webtoonStrip,{
-  ...webtoonStrip,webtoonWidth:60
+  ...webtoonStrip,webtoonWidth:60,imageScaleType:4
  });
- await other.saveChanges(webtoonDefault,{...webtoonDefault,webtoonTurnDistance:85});
+ await other.saveChanges(webtoonDefault,{...webtoonDefault,webtoonTurnDistance:85,zoomStart:3,imageScaleType:6});
  const savedStrip=await new mod.ReaderPreferencesStore(ctx).loadForComic('strip');
  assert.deepEqual([savedStrip.webtoonWidth,savedStrip.webtoonTurnDistance],[60,85]);
+ assert.deepEqual([savedStrip.imageScaleType,savedStrip.zoomStart],[4,3]);
+ assert.equal((await store.loadForComic('other-strip')).imageScaleType,6);
  assert.equal((await store.loadForComic('other-strip')).webtoonWidth,100);
  await store.clearSeriesOverride('strip');
+ assert.equal((await store.loadForComic('strip')).imageScaleType,6);
  assert.equal((await store.loadForComic('strip')).webtoonWidth,100);
  await store.save(mod.DEFAULT_READER_PREFERENCES);
  const displayBase=await store.load();

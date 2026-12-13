@@ -2210,6 +2210,8 @@ export struct KomaReaderLabPage {
           if (this.request.readingChrome) {
             ReaderSurface({ session: entry.session, initialUnit: entry.unit, initialIndex: entry.initialIndex,
               fitPagedImageDecode: true,
+              imageScaleType: this.hostPreferences?.imageScaleType ?? this.readerMode.imageScaleType,
+              zoomStart: this.hostPreferences?.zoomStart ?? this.readerMode.zoomStart,
               doubleTapEnabled: this.hostPreferences?.doubleTapZoomEnabled ?? this.readerMode.doubleTapZoomEnabled,
               doubleTapIntervalMs: this.hostPreferences?.doubleTapIntervalMs ?? this.readerMode.doubleTapIntervalMs,
               chromeAppearance: this.chromeAppearance,

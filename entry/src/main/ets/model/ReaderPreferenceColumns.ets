@@ -39,6 +39,8 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.tapZoneInvert', column: 'tap_zone_invert', type: 'string' },
   { key: 'reader.pageGapMode', column: 'page_gap_mode', type: 'string' },
   { key: 'reader.webtoonWidth', column: 'webtoon_width', type: 'number' },
+  { key: 'reader.imageScaleType', column: 'image_scale_type', type: 'number' },
+  { key: 'reader.zoomStart', column: 'zoom_start', type: 'number' },
   { key: 'reader.webtoonTurnDistance', column: 'webtoon_turn_distance', type: 'number' },
   { key: 'reader.bannerFilter', column: 'banner_filter', type: 'string' },
   { key: 'reader.trimPageMarginsEnabled', column: 'trim_page_margins_enabled', type: 'boolean' },
@@ -105,6 +107,7 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
 export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
+    field.key === 'reader.imageScaleType' || field.key === 'reader.zoomStart' ||
     field.key === 'reader.superResolutionInputPercent' ||
     field.key === 'reader.showEnhancementIndicator' || field.key === 'reader.showReaderClock' ||
     field.key === 'reader.showReaderBattery')

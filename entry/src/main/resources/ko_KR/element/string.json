@@ -1844,6 +1844,18 @@
       "name": "reader_webtoon_settings",
       "value": "웹툰"
     },
+    {"name": "reader_image_scale_type", "value": "이미지 크기 조절 방식"},
+    {"name": "reader_zoom_start", "value": "확대 시작 위치"},
+    {"name": "reader_scale_fit", "value": "화면에 맞춤"},
+    {"name": "reader_scale_fill", "value": "화면 채우기"},
+    {"name": "reader_scale_width", "value": "너비에 맞춤"},
+    {"name": "reader_scale_height", "value": "높이에 맞춤"},
+    {"name": "reader_scale_original", "value": "원본 크기"},
+    {"name": "reader_scale_smart", "value": "스마트 맞춤"},
+    {"name": "reader_zoom_auto", "value": "자동"},
+    {"name": "reader_zoom_left", "value": "왼쪽"},
+    {"name": "reader_zoom_right", "value": "오른쪽"},
+    {"name": "reader_zoom_center", "value": "가운데"},
     {
       "name": "reader_webtoon_width",
       "value": "웹툰 표시 너비"

@@ -70,6 +70,8 @@ export class ReaderModeSnapshot {
   tapZoneInvert: string
   pageGapMode: string
   webtoonWidth: number
+  imageScaleType: number
+  zoomStart: number
   webtoonTurnDistance: number
   trimPageMarginsEnabled: boolean
   cropStrength: string
@@ -126,6 +128,8 @@ export class ReaderModeSnapshot {
     showEnhancementIndicator: boolean = true,
     showReaderClock: boolean = false,
     showReaderBattery: boolean = false,
+    imageScaleType: number = 1,
+    zoomStart: number = 1,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -153,6 +157,8 @@ export class ReaderModeSnapshot {
     this.tapZoneInvert = tapZoneInvert
     this.pageGapMode = pageGapMode
     this.webtoonWidth = webtoonWidth
+    this.imageScaleType = imageScaleType
+    this.zoomStart = zoomStart
     this.webtoonTurnDistance = webtoonTurnDistance
     this.trimPageMarginsEnabled = trimPageMarginsEnabled
     this.cropStrength = cropStrength
@@ -200,6 +206,8 @@ export class ReaderModeState {
   @Trace tapZoneInvert: string = 'none'
   @Trace pageGapMode: string = 'normal'
   @Trace webtoonWidth: number = DEFAULT_WEBTOON_WIDTH
+  @Trace imageScaleType: number = 1
+  @Trace zoomStart: number = 1
   @Trace webtoonTurnDistance: number = DEFAULT_WEBTOON_TURN_DISTANCE
   @Trace trimPageMarginsEnabled: boolean = false
   @Trace cropStrength: string = 'standard'
@@ -258,6 +266,8 @@ export class ReaderModeStateBridge {
       state.tapZoneInvert !== next.tapZoneInvert ||
       state.pageGapMode !== next.pageGapMode ||
       state.webtoonWidth !== next.webtoonWidth ||
+      state.imageScaleType !== next.imageScaleType ||
+      state.zoomStart !== next.zoomStart ||
       state.webtoonTurnDistance !== next.webtoonTurnDistance ||
       state.trimPageMarginsEnabled !== next.trimPageMarginsEnabled ||
       state.cropStrength !== next.cropStrength ||
@@ -298,6 +308,8 @@ export class ReaderModeStateBridge {
     state.tapZoneInvert = next.tapZoneInvert
     state.pageGapMode = next.pageGapMode
     state.webtoonWidth = next.webtoonWidth
+    state.imageScaleType = next.imageScaleType
+    state.zoomStart = next.zoomStart
     state.webtoonTurnDistance = next.webtoonTurnDistance
     state.trimPageMarginsEnabled = next.trimPageMarginsEnabled
     state.cropStrength = next.cropStrength
@@ -360,6 +372,8 @@ export class ReaderModeStateBridge {
       state.showEnhancementIndicator,
       state.showReaderClock,
       state.showReaderBattery,
+      state.imageScaleType,
+      state.zoomStart,
     )
   }
 }
