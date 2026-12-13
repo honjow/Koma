@@ -70,6 +70,7 @@ export async function readDiscoveryRows(database: relationalStore.RdbStore, yiel
     const count = rows.rowCount
     let orderedUnique = verifyKeys
     let previousTime = Number.POSITIVE_INFINITY
+    let deadline = yieldToUi ? Date.now() + 3 : 0
     while (rows.goToNextRow()) {
       const row = rows.getCurrentRowData()
       if (row[0] === null || row[1] === null || row[2] === null) throw new Error('library_updates_invalid')
@@ -84,8 +85,10 @@ export async function readDiscoveryRows(database: relationalStore.RdbStore, yiel
       }
       previousTime = discoveredAt
       records.push({ comicId, chapterId, discoveredAt })
-      if (yieldToUi && records.length % 256 === 0 && records.length < count) {
-        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
+      if (yieldToUi && records.length % 256 === 0 && records.length < count && Date.now() >= deadline) {
+        // Only the UI fallback yields. A zero-delay chain can starve input.
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 1) })
+        deadline = Date.now() + 3
       }
     }
     if (records.length !== count) throw new Error('library_updates_incomplete')

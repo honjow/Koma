@@ -782,10 +782,13 @@ export class RemoteImageCacheStore {
   /** @throws 共享索引读取失败时停止扣减。队列在分批让出 UI 线程期间仍持有写入权。 */
   private async removeScannedKeys(keys: collections.Map<string, string>): Promise<void> {
     let count = 0
+    let deadline = Date.now() + 3
     for (const key of keys.keys()) {
       this.removeEntry(key)
-      if (++count % CACHE_REMOVAL_BATCH === 0 && count < keys.size) {
-        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
+      if (++count % CACHE_REMOVAL_BATCH === 0 && count < keys.size && Date.now() >= deadline) {
+        // Keep ownership across frames, but avoid a timer per 64 cheap removals.
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 1) })
+        deadline = Date.now() + 3
       }
     }
   }

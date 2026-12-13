@@ -511,9 +511,9 @@ export class SourcePackageManagerCache {
     for (let index = 0; index < entries.length; index += 1) {
       next.push(this.retainIndexEntry(previous, entries[index]))
       if (index + 1 === entries.length || Date.now() - sliceStarted < SOURCE_INDEX_COMPARE_SLICE_MS) continue
-      // Let queued frames run during both dragging and inertia. Keep the
-      // previous catalog visible until the still-current result is complete.
-      await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0) })
+      // Chained zero-delay timers can monopolize one native event-loop turn.
+      // Keep the previous catalog until the still-current result is complete.
+      await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 1) })
       if (revision !== this.indexLoadRevision || !isCurrent()) return
       sliceStarted = Date.now()
     }
