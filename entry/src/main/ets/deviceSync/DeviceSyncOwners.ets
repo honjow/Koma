@@ -35,7 +35,7 @@ import {
   CATEGORY_SYNC_PREFIX, smartCategoryStorageId, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
   SyncWorkLabel, syncKey, syncKeyParts, syncPublicLabel, syncReadingIdentity, syncReadingPosition,
   syncSearchIdentity, syncShelfLabel, syncShelfMove, syncShelfMoveDestination,
-  syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory, SyncWorkSlice,
+  syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory,
 } from './DeviceSyncData'
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
   SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, prepareSyncOwnerJournal, syncArchiveGroups, syncGroupFacts,
@@ -203,12 +203,16 @@ function row(values: SyncLocalValue[], key: string[], value: string | boolean | 
   values.push({ key: syncKey(key), value: JSON.stringify(value) })
 }
 
-async function scanSyncSnapshotRows<T>(rows: T[], work: SyncWorkSlice, guard: (() => void) | undefined,
-  visit: (row: T) => void): Promise<void> {
-  for (const item of rows) {
-    const pause = work.pause()
-    if (pause !== undefined) { await pause; guard?.() }
-    visit(item)
+// Sample the clock in small batches for cheap lookups. A shelf deletion
+// check can itself walk the catalog, so check the budget before each one.
+async function scanSyncSnapshotRows<T>(rows: T[], work: DeviceSyncSliceBudget,
+  visit: (row: T, index: number) => void, stride: number = 16): Promise<void> {
+  for (let index = 0; index < rows.length; index++) {
+    if (index % stride === 0) {
+      const pause = work.yieldIfNeeded()
+      if (pause !== undefined) await pause
+    }
+    visit(rows[index], index)
   }
 }
 
@@ -620,7 +624,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const parsed = await this.libraryForSnapshot(rawLibrary, group === 'shelf', shelfInput)
     const library = parsed.library
     guard?.()
-    const work = new SyncWorkSlice()
+    const work = new DeviceSyncSliceBudget((): void => { guard?.() })
     if (group === 'shelf') {
       const categories = (library.customCategories ?? []).slice().sort((a: PersistedLibraryCategory,
         b: PersistedLibraryCategory): number => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
@@ -675,8 +679,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         }
       }
       for (const comic of library.comics) {
-        const pause = work.pause()
-        if (pause !== undefined) { await pause; guard?.() }
+        const pause = work.yieldIfNeeded()
+        if (pause !== undefined) await pause
         const identity = shelfWork(comic)
         if (identity === undefined || projection.blockedShelf.includes(comic.id)) {
           skipped++
@@ -736,7 +740,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       })
       const revision = await taskpool.execute(hashSyncSnapshot, [shelfInput?.revision ?? rawLibrary ?? '', side ?? '']) as string
       const removedShelfKeys = priorShelfKeys === undefined ? undefined :
-        await this.removedShelfKeys(priorShelfKeys, values, library, projection, state.replica, state.active?.space, work, guard)
+        await this.removedShelfKeys(priorShelfKeys, values, library, projection, state.replica, state.active?.space, work)
       return { values, labels, protectedKeys, removedShelfKeys,
         revision: shelfRows ? SHELF_ROW_REVISION_PREFIX + revision : revision, skipped }
     }
@@ -749,14 +753,14 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     guard?.()
     const knownFacts = group === 'reading' ? this.readingFacts() : []
     const identities = new Map<string, SyncLocalReadingWork>()
-    await scanSyncSnapshotRows(library.comics, work, guard, (comic: PersistedComic): void =>
+    await scanSyncSnapshotRows(library.comics, work, (comic: PersistedComic): void =>
       rememberLibraryIdentity(identities, comic))
-    await scanSyncSnapshotRows(reading.chapters, work, guard, (chapter: ChapterReadingState): void =>
+    await scanSyncSnapshotRows(reading.chapters, work, (chapter: ChapterReadingState): void =>
       rememberChapterIdentity(identities, chapter))
-    await scanSyncSnapshotRows(reading.sourceHistory, work, guard, (entry: SourceReadHistoryEntry): void =>
+    await scanSyncSnapshotRows(reading.sourceHistory, work, (entry: SourceReadHistoryEntry): void =>
       rememberHistoryIdentity(identities, entry))
     const factsByKey = new Map<string, SyncFact>()
-    await scanSyncSnapshotRows(knownFacts, work, guard, (fact: SyncFact): void => {
+    await scanSyncSnapshotRows(knownFacts, work, (fact: SyncFact): void => {
       rememberFactIdentity(identities, fact)
       factsByKey.set(fact.key, fact)
     })
@@ -801,11 +805,11 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     let readingOutsideScope = 0
     hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotFacts', factsByKey.size)
     for (const progress of reading.progress) {
-      const pause = work.pause()
-      if (pause !== undefined) { await pause; guard?.() }
+      const pause = work.yieldIfNeeded()
+      if (pause !== undefined) await pause
       readingOutsideScope += appendReadingProgress(values, progress, identities, factsByKey)
     }
-    await scanSyncSnapshotRows(reading.chapters, work, guard, (chapter: ChapterReadingState): void =>
+    await scanSyncSnapshotRows(reading.chapters, work, (chapter: ChapterReadingState): void =>
       appendReadingChapter(values, chapter, identities, factsByKey))
     const space = this.storage.load().active?.space
     const protectedKeys = this.protectedReadingKeys(reading.syncPositions ?? [], reading.syncActions ?? [], space)
@@ -846,9 +850,9 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
 
   /** @throws 阅读快照任务或取消检查失败时向同步流程传播。 */
   private async automaticReadingSnapshot(guard?: () => void): Promise<SyncLocalSnapshot> {
-    const work = new SyncWorkSlice()
+    const work = new DeviceSyncSliceBudget((): void => { guard?.() })
     const facts = this.readingFacts()
-    const factChunks = await packInputRows(facts, (): Promise<void> | undefined => work.pause())
+    const factChunks = await packInputRows(facts, (): Promise<void> | undefined => work.yieldIfNeeded())
     guard?.()
     const space = this.storage.load().active?.space
     const archive = this.storage.load().readingRestoreCandidates?.find((candidate: SyncReadingRestoreCandidate): boolean =>
@@ -870,8 +874,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const values: SyncLocalValue[] = []
     let returnChars = 0
     for (let index = 0; index < prepared.valueChunks.length; index += 1) {
-      const pause = work.pause()
-      if (pause !== undefined) { await pause; guard?.() }
+      const pause = work.yieldIfNeeded()
+      if (pause !== undefined) await pause
       const chunk = prepared.valueChunks[index]
       returnChars += chunk.length
       const rows = JSON.parse(chunk) as SyncLocalValue[]
@@ -973,14 +977,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   private async removedShelfKeys(keys: string[], values: SyncLocalValue[], library: PersistedLibraryStoreDocument,
-    projection: SyncProjection, replica: string, space: string | undefined, work: SyncWorkSlice,
-    guard: (() => void) | undefined): Promise<string[]> {
+    projection: SyncProjection, replica: string, space: string | undefined, work: DeviceSyncSliceBudget): Promise<string[]> {
     if (keys.length === 0) return []
     const absent = new Set<string>(keys)
-    await scanSyncSnapshotRows(values, work, guard, (value: SyncLocalValue): void => { absent.delete(value.key) })
+    await scanSyncSnapshotRows(values, work, (value: SyncLocalValue): void => { absent.delete(value.key) })
     if (absent.size === 0) return []
     const comics = new Map<string, PersistedComic>()
-    await scanSyncSnapshotRows(library.comics, work, guard, (comic: PersistedComic): void => {
+    await scanSyncSnapshotRows(library.comics, work, (comic: PersistedComic): void => {
       if (!comics.has(comic.id)) comics.set(comic.id, comic)
     })
     const provenRemoved = (key: string): boolean => {
@@ -1007,29 +1010,39 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       return !(comic.categoryIds ?? []).includes(local)
     }
     const removed: string[] = []
-    await scanSyncSnapshotRows(Array.from(absent), work, guard, (key: string): void => {
+    await scanSyncSnapshotRows(Array.from(absent), work, (key: string): void => {
       if (provenRemoved(key)) removed.push(key)
-    })
+    }, 1)
     return removed
   }
 
-  private applyReading(changes: ParsedReadingChange[], snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {
+  private async applyReading(changes: ParsedReadingChange[], snapshot: ReaderSessionDocumentSnapshot,
+    projection: SyncProjection, work: DeviceSyncSliceBudget): Promise<void> {
     // Preserve the first matching row in old snapshots. Incoming positions
     // replace every proof for that chapter and move it to the end in wire order.
     const chapters = new Map<string, ChapterReadingState>()
-    for (const row of snapshot.chapters) {
+    await scanSyncSnapshotRows(snapshot.chapters, work, (row: ChapterReadingState): void => {
       const identity = syncKey([row.comicId, row.chapterId])
       if (!chapters.has(identity)) chapters.set(identity, row)
-    }
+    })
     const progressIndex = new Map<string, number>()
-    snapshot.progress.forEach((row: ReadingProgress, index: number): void => {
+    await scanSyncSnapshotRows(snapshot.progress, work, (row: ReadingProgress, index: number): void => {
       const identity = syncKey([row.comicId, row.chapterId])
       if (!progressIndex.has(identity)) progressIndex.set(identity, index)
     })
     const proofs = new Map<string, SyncResumeProof | undefined>()
-    changes.forEach((change: ParsedReadingChange): void => {
+    const recents: ParsedReadingChange[] = []
+    const covers: ParsedReadingChange[] = []
+    await scanSyncSnapshotRows(changes, work, (change: ParsedReadingChange): void => {
       const key = change.key
-      if (key[0] === 'recent' || key[0] === 'cover') return
+      if (key[0] === 'recent') {
+        recents.push(change)
+        return
+      }
+      if (key[0] === 'cover') {
+        if (change.value !== '') covers.push(change)
+        return
+      }
       const id = change.comicId
       const identity = syncKey([id, key[3]])
       let chapter = chapters.get(identity)
@@ -1072,44 +1085,45 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       }
     })
     if (proofs.size > 0) {
-      projection.readingProofs = projection.readingProofs.filter((proof: SyncResumeProof): boolean =>
-        !proofs.has(syncKey([proof.comicId, proof.chapterId])))
-      proofs.forEach((proof: SyncResumeProof | undefined): void => {
-        if (proof !== undefined) projection.readingProofs.push(proof)
+      const retained: SyncResumeProof[] = []
+      await scanSyncSnapshotRows(projection.readingProofs, work, (proof: SyncResumeProof): void => {
+        if (!proofs.has(syncKey([proof.comicId, proof.chapterId]))) retained.push(proof)
       })
+      proofs.forEach((proof: SyncResumeProof | undefined): void => {
+        if (proof !== undefined) retained.push(proof)
+      })
+      projection.readingProofs = retained
     }
-    if (changes.some((change: ParsedReadingChange): boolean => change.key[0] === 'recent')) {
-      this.applyRecent(changes, chapters, snapshot, projection)
+    if (recents.length > 0) {
+      await this.applyRecent(recents, chapters, snapshot, projection, work)
     }
-    if (changes.some((change: ParsedReadingChange): boolean => change.key[0] === 'cover')) {
+    if (covers.length > 0) {
       const history = new Map<string, SourceReadHistoryEntry>()
-      for (const row of snapshot.sourceHistory) {
+      await scanSyncSnapshotRows(snapshot.sourceHistory, work, (row: SourceReadHistoryEntry): void => {
         const identity = syncKey([row.comicId, row.sourceId, row.mangaId])
         if (!history.has(identity)) history.set(identity, row)
-      }
-      for (const change of changes) {
+      })
+      await scanSyncSnapshotRows(covers, work, (change: ParsedReadingChange): void => {
         const key = change.key
-        if (key[0] !== 'cover' || change.value === '') continue
         const row = history.get(syncKey([change.comicId, key[1], key[2]]))
         if (row !== undefined && !row.coverUri) row.coverUri = JSON.parse(change.value) as string
-      }
+      })
     }
   }
 
-  private applyRecent(changes: ParsedReadingChange[], chapters: Map<string, ChapterReadingState>,
-    snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection): void {
+  private async applyRecent(changes: ParsedReadingChange[], chapters: Map<string, ChapterReadingState>,
+    snapshot: ReaderSessionDocumentSnapshot, projection: SyncProjection, work: DeviceSyncSliceBudget): Promise<void> {
     const byWork = new Map<string, ReadingProgress>()
     const history = new Map<string, SourceReadHistoryEntry>()
-    for (const row of snapshot.progress) {
+    await scanSyncSnapshotRows(snapshot.progress, work, (row: ReadingProgress): void => {
       if (!byWork.has(row.comicId)) byWork.set(row.comicId, row)
-    }
-    for (const row of snapshot.sourceHistory) {
+    })
+    await scanSyncSnapshotRows(snapshot.sourceHistory, work, (row: SourceReadHistoryEntry): void => {
       if (!history.has(row.comicId)) history.set(row.comicId, row)
-    }
+    })
     const touched = new Set<string>()
-    changes.forEach((change: ParsedReadingChange): void => {
+    await scanSyncSnapshotRows(changes, work, (change: ParsedReadingChange): void => {
       const key = change.key
-      if (key[0] !== 'recent') return
       const id = change.comicId
       touched.delete(id)
       touched.add(id)
@@ -1152,7 +1166,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     guard: () => void): Promise<SyncReadingEdits> {
     const works = new Map<string, Set<string>>()
     const parsed: ParsedReadingChange[] = []
-    for (const change of changes) {
+    const work = new DeviceSyncSliceBudget(guard)
+    await scanSyncSnapshotRows(changes, work, (change: SyncLocalValue): void => {
       const key = syncKeyParts(change.key)
       const comicId = sourceLibraryComicId(key[1], key[2])
       parsed.push({ key, comicId, value: change.value })
@@ -1163,7 +1178,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       }
       if (key[3] !== undefined) chapters.add(key[3])
       if (key[0] === 'recent' && change.value !== '') chapters.add((JSON.parse(change.value) as SyncRecentValue).chapter)
-    }
+    })
     const scope: ReaderSyncWorkScope[] = []
     works.forEach((chapters: Set<string>, comicId: string): void => {
       scope.push({ comicId, chapterIds: Array.from(chapters) })
@@ -1176,15 +1191,19 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         coverUri: row.coverUri, sourceName: row.sourceName, readingFormat: row.readingFormat,
         chapterId: row.chapterId, chapterTitle: row.chapterTitle,
       })),
-      chapters: before.chapters.map((row: ChapterReadingState): ChapterReadingState => ({
-        comicId: row.comicId, chapterId: row.chapterId, sourceIdentity: row.sourceIdentity, isRead: row.isRead,
-        bookmarked: row.bookmarked, updatedAt: row.updatedAt,
-        position: row.position === undefined ? undefined : datedProgress(row.position, row.position.updatedAt),
-      })),
+      chapters: [],
       syncPositions: before.syncPositions,
       syncActions: before.syncActions,
     }
-    this.applyReading(parsed, after, projection)
+    await scanSyncSnapshotRows(before.chapters, work, (row: ChapterReadingState): void => {
+      after.chapters.push({
+        comicId: row.comicId, chapterId: row.chapterId, sourceIdentity: row.sourceIdentity, isRead: row.isRead,
+        bookmarked: row.bookmarked, updatedAt: row.updatedAt,
+        position: row.position === undefined ? undefined : datedProgress(row.position, row.position.updatedAt),
+      })
+    })
+    await this.applyReading(parsed, after, projection, work)
+    guard()
     this.pruneReadingOutbox(after)
     return { scope, before, after }
   }
