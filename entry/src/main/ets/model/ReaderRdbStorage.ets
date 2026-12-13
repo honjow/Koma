@@ -699,9 +699,8 @@ export class ReaderRdbStorage {
       this.putSelectedChapters(pending, share)
       // Only a live commit rechecked the exact input in this turn. Recovery
       // still replaces both sides from the journal, including an empty queue.
-      const keepActions = reading.syncActions !== undefined && verifiedBefore?.syncActions === reading.syncActions
-      if (keepActions && reading.syncPositions !== undefined && verifiedBefore?.syncPositions === reading.syncPositions) return
-      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
+      if (verifiedBefore !== undefined && ReaderOutboxRows.pruneAfterCheck(this.store, verifiedBefore, reading)) return
+      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? []).replace(this.store)
     })
   }
 

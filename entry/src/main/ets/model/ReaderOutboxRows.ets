@@ -1,7 +1,9 @@
 import type { relationalStore } from '@kit.ArkData'
 import type { SyncRecentValue } from '../deviceSync/DeviceSyncData'
 import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
-import type { SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
+import type { SyncCaptureId, SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture,
+  SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
+import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
 
 export function outboxChunks<T>(rows: T[]): string[] {
@@ -130,6 +132,44 @@ function captureKey(space: string, id: string): string {
   return JSON.stringify([space, id])
 }
 
+/** Only a filter of the exact immutable input may reuse the child rows.
+ * If an item was edited, inserted or reordered, replace the snapshot instead.
+ * @throws 删除或重排失败时由调用方回滚同步事务。 */
+function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.RdbStore, before: T[], after: T[],
+  captures: LocalDataRows<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): boolean {
+  if (before === after) return true
+  if (after.length === 0) {
+    versions.replace(store, [])
+    edits.replace(store, [])
+    captures.replace(store, [])
+    return true
+  }
+  const removed = new Map<string, string[]>()
+  let retained = 0
+  for (const row of before) {
+    if (row === after[retained]) {
+      retained++
+      continue
+    }
+    const ids = removed.get(row.space)
+    if (ids === undefined) removed.set(row.space, [row.id])
+    else ids.push(row.id)
+  }
+  if (retained !== after.length) return false
+  if (removed.size === 0) return true
+  removed.forEach((ids: string[], space: string): void => {
+    for (let at = 0; at < ids.length; at += 200) {
+      const batch = ids.slice(at, at + 200)
+      const filter = 'capture_id IN (' + batch.map((): string => '?').join(', ') + ')'
+      versions.removeByColumn(store, 'space', space, filter, batch)
+      edits.removeByColumn(store, 'space', space, filter, batch)
+      captures.removeByColumn(store, 'space', space, filter, batch)
+    }
+  })
+  captures.putMany(store, after.map((capture: T, order: number): OrderedCapture<T> => ({ order, capture })))
+  return true
+}
+
 export class ReaderOutboxRows {
   private readonly positions: OrderedCapture<SyncReadingCapture>[]
   private readonly actions: OrderedCapture<SyncReadingActionCapture>[]
@@ -139,6 +179,16 @@ export class ReaderOutboxRows {
   private readonly actionVersions: ActionVersionRow[] = []
 
   private readonly keepActions: boolean
+
+  /** Called in the same synchronous commit that rechecked the full before image.
+   * @throws 任一侧失败时不得单独发布另一侧或回执。 */
+  static pruneAfterCheck(store: relationalStore.RdbStore, before: ReaderSessionDocumentSnapshot,
+    after: ReaderSessionDocumentSnapshot): boolean {
+    if (before.syncPositions === undefined || before.syncActions === undefined ||
+      after.syncPositions === undefined || after.syncActions === undefined) return false
+    return pruneVerified(store, before.syncPositions, after.syncPositions, positionCaptures, positionActions, positionVersions) &&
+      pruneVerified(store, before.syncActions, after.syncActions, actionCaptures, actionEdits, actionVersions)
+  }
 
   constructor(positions: SyncReadingCapture[], actions: SyncReadingActionCapture[], keepActions: boolean = false) {
     this.keepActions = keepActions
