@@ -320,13 +320,17 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
         let end = start + 1
         while (end < batch.length && shared[end] === shared[start]) end++
         const run = batch.slice(start, end)
+        // The last two overrides and all position fields are NULL for
+        // ordinary bookmark/read edits. A single saved page needs the full row.
+        const emptyTail = run.length > 1 && run.every((row: ChapterReadingState): boolean =>
+          row.position === undefined) ? 2 + POSITION_FIELDS.length : 0
         if (shared[start]) {
-          this.shared.putMany(store, run)
+          this.shared.putMany(store, run, emptyTail)
           const filter = new ChapterFilter(run)
           store.executeSync('DELETE FROM ' + this.table + '_local WHERE ' + filter.where, filter.args)
         } else {
           // The lookup in this transaction already proved absence in shared.
-          this.local.putMany(store, run)
+          this.local.putMany(store, run, emptyTail)
         }
         start = end
       }

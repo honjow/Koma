@@ -172,13 +172,29 @@ export class LocalDataRows<T> {
 
   /** Upsert only the given rows; callers that already know the affected scope avoid replacing an owner snapshot.
    * @throws 编码或批量写入失败时向调用者传播。 */
-  putMany(store: relationalStore.RdbStore, records: T[]): void {
-    const maxRows = Math.floor(900 / this.columnCount)
+  putMany(store: relationalStore.RdbStore, records: T[], trailingNulls: number = 0): void {
+    // A large chapter receipt often has no positions. Keep explicit NULLs
+    // in the upsert so clearing an old page still writes every column.
+    const bound = this.columnCount - trailingNulls
+    if (bound < this.keyCount || bound > this.columnCount) throw new Error('invalid_local_column_count')
+    const maxRows = Math.floor(900 / bound)
+    const slots = trailingNulls === 0 ? this.valueSlots :
+      '(' + '?, '.repeat(bound) + 'NULL, '.repeat(trailingNulls - 1) + 'NULL)'
     for (let start = 0; start < records.length; start += maxRows) {
       const batch = records.slice(start, start + maxRows)
       const args: LocalColumnValue[] = []
-      for (const record of batch) args.push(...this.encode(record))
-      store.executeSync(this.batchStatement(batch.length), args)
+      for (const record of batch) {
+        const values = this.encode(record)
+        if (trailingNulls > 0) {
+          for (let i = bound; i < values.length; i++) {
+            if (values[i] !== null) throw new Error('unexpected_local_column')
+          }
+          args.push(...values.slice(0, bound))
+        } else {
+          args.push(...values)
+        }
+      }
+      store.executeSync(this.batchStatement(batch.length, false, slots), args)
     }
   }
 
@@ -265,9 +281,9 @@ export class LocalDataRows<T> {
     return previous
   }
 
-  private batchStatement(count: number, ordered: boolean = false): string {
+  private batchStatement(count: number, ordered: boolean = false, values: string = this.valueSlots): string {
     const inserts: string[] = []
-    const slots = ordered ? '(?, ' + this.valueSlots.slice(1) : this.valueSlots
+    const slots = ordered ? '(?, ' + values.slice(1) : values
     for (let index = 0; index < count; index++) inserts.push(slots)
     return (ordered ? this.orderedInsertPrefix : this.insertPrefix) + inserts.join(', ') + this.conflictClause
   }
