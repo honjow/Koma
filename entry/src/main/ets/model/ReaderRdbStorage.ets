@@ -178,12 +178,15 @@ export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
   private readonly readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>
   private readonly readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>
+  readonly writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean) => Promise<void>
 
   constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>,
-    readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>) {
+    readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>,
+    writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean) => Promise<void>) {
     this.store = store
     this.readShelfFactsBatch = readShelfFactsBatch
     this.readShelfPositionsBatch = readShelfPositionsBatch
+    this.writeChapterBatch = writeChapterBatch
   }
 
   /** @throws 查询迁移标记失败时向调用者传播。 */

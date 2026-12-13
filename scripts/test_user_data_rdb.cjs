@@ -1092,6 +1092,56 @@ test('a page turn cannot replay committed or rolled-back chapter edits', async (
   }
 })
 
+test('a confirmed chapter batch publishes once after commit without replacing a newer page turn', async () => {
+  let reportWrite, release
+  const writing = new Promise(resolve => { reportWrite = resolve })
+  const held = new Promise(resolve => { release = resolve })
+  const env = fixture(new Map(), new Map([['@kit.ArkTS', { taskpool: {
+    async execute(worker, ...args) {
+      const payload = structuredClone(args)
+      reportWrite()
+      await held
+      return worker(...payload)
+    },
+  } }]]))
+  try {
+    const context = { filesDir: '/chapter-batch' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore, AppFilesReaderSessionPersistenceAdapter,
+      prepareLiveReaderStorage } = env.load('ReaderSessionStore')
+    const reader = new ReaderRdbStorage(db)
+    const chapters = Array.from({ length: 200 }, (_, i) =>
+      ({ comicId: 'book', chapterId: 'c' + i, isRead: false, bookmarked: i === 0, updatedAt: 1 }))
+    await reader.migrate({ chapters, progress: [], sourceHistory: [] })
+    await prepareLiveReaderStorage(context, false)
+    const session = new PersistentReaderSessionStore(new AppFilesReaderSessionPersistenceAdapter(context.filesDir))
+    const edits = chapters.map(row => ({ comicId: row.comicId, chapterId: row.chapterId, isRead: true }))
+    const commit = session.commitSelectedRead(edits, () => true)
+    await Promise.race([writing, commit])
+    assert.equal(session.isChapterRead('book', 'c0'), false)
+    session.saveProgress({ comicId: 'book', chapterId: 'c0', pageIndex: 2, totalPages: 5,
+      progressRatio: 0.6, completed: false, updatedAt: 50 })
+    const pending = session.flushAsync()
+    release()
+    assert.deepEqual(await commit, { committed: true, changedCount: 200 })
+    assert.equal(await pending, true)
+    session.reload()
+    assert.equal(session.isChapterBookmarked('book', 'c0'), true)
+    assert.equal(session.getProgress('book').pageIndex, 2)
+    assert.equal(session.getProgress('book').completed, true)
+    assert.equal(session.listChapterStates('book').filter(row => row.isRead).length, 200)
+    env.failNextCommit()
+    const rejected = await session.commitSelectedRead(edits.map(row => ({ ...row, comicId: 'second' })), () => true)
+    assert.deepEqual(rejected, { committed: false, changedCount: 0 })
+    assert.equal(session.isChapterRead('second', 'c0'), false)
+    assert.deepEqual(reader.readChapters('second'), [])
+  } finally {
+    release()
+    env.close()
+  }
+})
+
 test('page turns atomically update the current and chapter positions with the corresponding pending operations', async () => {
   const env = fixture()
   try {

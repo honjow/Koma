@@ -402,7 +402,7 @@ export struct LibraryUpdatesPage {
       primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
       secondaryButton: { value: AppStrings.get('common_confirm'), action: () => {
         if (downloading) void this.downloadSelected(targets)
-        else this.markSelectedRead(targets)
+        else void this.markSelectedRead(targets)
       } },
     })
   }
@@ -419,30 +419,57 @@ export struct LibraryUpdatesPage {
     }
   }
 
-  private markSelectedRead(targets: ChapterUpdateRow[]): void {
-    let current: ChapterUpdateRow[]
+  private async markSelectedRead(targets: ChapterUpdateRow[]): Promise<void> {
+    if (this.chrome.busy) return
+    const reader = this.readerSessionStore
+    const libraryRevision = this.libraryRevision
+    const readingRevision = this.readerProgressRevision
+    const current = (): boolean => this.libraryRevision === libraryRevision &&
+      this.readerProgressRevision === readingRevision && this.readerSessionStore === reader
+    const mutations: ChapterReadMutation[] = []
+    const affected = new Set<string>()
+    const live = new Map<Comic, Map<string, string>>()
+    const missing = new Set<string>()
+    const large = targets.length > 100
+    if (large) this.chrome.busy = true
+    let changed = 0
     try {
-      current = this.libraryStore.chapterUpdateRows(targets, (): boolean => true)
+      let deadline = Date.now() + UPDATE_SLICE_MS
+      for (let offset = 0; offset < targets.length; offset += 100) {
+        const rows = this.libraryStore.chapterUpdateRows(targets.slice(offset, offset + 100), (): boolean => true,
+          live, missing)
+        reader?.prepareUpdateChapterStates(rows)
+        for (const row of rows) {
+          if (reader?.isChapterRead(row.comicId, row.chapterId)) continue
+          mutations.push({ comicId: row.comic.id, chapterId: row.chapterId, isRead: true })
+          affected.add(row.comic.id)
+        }
+        if (offset + 100 < targets.length && Date.now() >= deadline) {
+          await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, UPDATE_YIELD_MS) })
+          if (!current()) throw new Error('reader_batch_stale')
+          deadline = Date.now() + UPDATE_SLICE_MS
+        }
+      }
+      if (mutations.length === 0) {
+        this.toast('manga_detail_no_markable_chapters')
+        return
+      }
+      const result = large ? await reader?.commitSelectedRead(mutations, current) : reader?.commitChapterReadStates(mutations)
+      if (result?.committed !== true) {
+        this.toast('reader_progress_save_failed')
+        return
+      }
+      changed = result.changedCount
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'chapter_recheck_failed', error as Error)
       this.toast('reader_progress_save_failed')
       return
-    }
-    const mutations: ChapterReadMutation[] = current.filter((row: ChapterUpdateRow): boolean =>
-      !this.readerSessionStore?.isChapterRead(row.comicId, row.chapterId))
-      .map((row: ChapterUpdateRow): ChapterReadMutation => ({ comicId: row.comic.id, chapterId: row.chapterId, isRead: true }))
-    if (mutations.length === 0) {
-      this.toast('manga_detail_no_markable_chapters')
-      return
-    }
-    const result = this.readerSessionStore?.commitChapterReadStates(mutations)
-    if (result?.committed !== true) {
-      this.toast('reader_progress_save_failed')
-      return
+    } finally {
+      if (large) this.chrome.busy = false
     }
     this.chrome.exitSelection()
-    this.onReadingStateChanged(Array.from(new Set(mutations.map((row: ChapterReadMutation): string => row.comicId))))
-    this.toast('manga_detail_marked_count_read', result.changedCount)
+    this.onReadingStateChanged(Array.from(affected))
+    this.toast('manga_detail_marked_count_read', changed)
   }
 
   private async downloadSelected(targets: ChapterUpdateRow[]): Promise<void> {

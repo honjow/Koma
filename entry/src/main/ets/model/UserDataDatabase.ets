@@ -752,11 +752,25 @@ async function initializeTables(store: relationalStore.RdbStore, version: number
   }
 }
 
-/** @throws 打开或升级失败时向 openUserDataDatabase 传播，以清除缓存并允许重试。 */
-async function initializeUserDataDatabase(context: common.Context): Promise<relationalStore.RdbStore> {
-  const store = await relationalStore.getRdbStore(context, {
+function openWritableStore(context: common.Context): Promise<relationalStore.RdbStore> {
+  return relationalStore.getRdbStore(context, {
     name: DATABASE_NAME, securityLevel: relationalStore.SecurityLevel.S3, allowRebuild: false,
   })
+}
+
+/** A worker owns this handle only for one transaction. Never run upgrades or
+ * legacy imports concurrently with the initialized application's writers.
+ * @throws 数据库未就绪时中止写入，不在后台创建业务表或重新迁移。 */
+export async function openPreparedUserDataWriter(context: common.Context): Promise<relationalStore.RdbStore> {
+  const store = await openWritableStore(context)
+  if (store.version === DATABASE_VERSION) return store
+  await store.close()
+  throw new Error('user_data_not_ready')
+}
+
+/** @throws 打开或升级失败时向 openUserDataDatabase 传播，以清除缓存并允许重试。 */
+async function initializeUserDataDatabase(context: common.Context): Promise<relationalStore.RdbStore> {
+  const store = await openWritableStore(context)
   return upgradeUserDataDatabase(context, store)
 }
 
