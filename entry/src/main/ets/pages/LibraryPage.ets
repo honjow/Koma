@@ -355,6 +355,15 @@ class LibraryCategoryPane {
     return end
   }
 
+  hasPendingCover(limit: number): boolean {
+    const slots = this.coverAdmissions.byIndex
+    if (!this.attached || !this.gridBuilt || !slots.has(0)) return true
+    for (const entry of slots) {
+      if (entry[0] < limit && !entry[1].ready) return true
+    }
+    return false
+  }
+
   setCoverLimit(limit: number): void {
     this.cardLimit = limit
     const byIndex = this.coverAdmissions.byIndex
@@ -1047,8 +1056,8 @@ export struct LibraryPage {
   }
 
   private async prepareModernGridFrame(pane: LibraryCategoryPane, isFresh: () => boolean): Promise<void> {
-    // Keep the scroll extent from the start. Warm hidden covers individually;
-    // an explicit switch can still prepare a row at a time for the animation.
+    // Keep the scroll extent from the start. The first frame also lays out
+    // the lazy list. Don't build a whole row on top of that work on a tap.
     // The cold layout can report its actual height while warmup is waiting.
     // Keep the limit on an inactive page so finishing warmup cannot unlock
     // every other mounted placeholder in the same frame.
@@ -1058,7 +1067,14 @@ export struct LibraryPage {
       const limit = this.modernGridWarmLimit(pane)
       if (pane.cardLimit >= limit) break
       const cover = pane.cardLimit
-      const count = this.modernPaneRequested(pane) ? this.libraryGridColumnCount() : 1
+      const tapped = pane === this.modernDockPage || pane === this.modernTapTarget
+      // Once the List has built its first viewport and filled every mounted
+      // slot, the extra estimate no longer needs a frame per offscreen row.
+      if (tapped && cover > 0 && !pane.hasPendingCover(limit)) {
+        pane.setCoverLimit(limit)
+        break
+      }
+      const count = this.modernPaneRequested(pane) && !(tapped && cover === 0) ? this.libraryGridColumnCount() : 1
       hiTraceMeter.startTrace('KomaModernWarmCover', cover)
       pane.setCoverLimit(Math.min(limit, cover + count))
       hiTraceMeter.finishTrace('KomaModernWarmCover', cover)
