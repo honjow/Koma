@@ -332,12 +332,23 @@ export class ReaderRdbStorage {
     const states: ChapterReadingState[] = []
     for (let start = 0; start < keys.length; start += 200) {
       const batch = keys.slice(start, start + 200)
+      const grouped = new Map<string, string[]>()
+      for (const key of batch) {
+        const ids = grouped.get(key.comicId)
+        if (ids === undefined) grouped.set(key.comicId, [key.chapterId])
+        else ids.push(key.chapterId)
+      }
+      // Keep the comic equality in each branch of the union view. Tuple
+      // IN (VALUES ...) scanned the view on 197, while one OR per chapter
+      // makes a single large release expensive to prepare.
       const args: string[] = []
-      for (const key of batch) args.push(key.comicId, key.chapterId)
-      // On 197 the tuple IN (VALUES ...) form took 38 ms even for nine
-      // keys through the union view. Use the same paired lookup as readChapters.
-      const where = batch.map((): string => '(comic_id = ? AND chapter_id = ?)').join(' OR ')
-      states.push(...readerChapterStates.readComplete(this.store, where, args))
+      const conditions: string[] = []
+      grouped.forEach((ids: string[], comicId: string): void => {
+        args.push(comicId, ...ids)
+        conditions.push(ids.length === 1 ? '(comic_id = ? AND chapter_id = ?)' :
+          '(comic_id = ? AND chapter_id IN (' + ids.map((): string => '?').join(', ') + '))')
+      })
+      states.push(...readerChapterStates.readComplete(this.store, conditions.join(' OR '), args))
     }
     return states
   }
