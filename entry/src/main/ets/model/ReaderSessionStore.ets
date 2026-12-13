@@ -38,8 +38,8 @@ import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
-import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderRdbStorage, ReaderSyncWorkScope,
-  ShelfChapterFacts } from './ReaderRdbStorage'
+import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
+  ReaderRdbStorage, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openPreparedUserDataWriter, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -303,6 +303,11 @@ export interface ReaderSessionPersistenceAdapter {
   requiresMigration?(): boolean
 }
 
+interface FocusedReadingOutbox {
+  positions: () => SyncReadingCapture[]
+  actions: () => SyncReadingActionCapture[]
+}
+
 interface ReaderSessionPersistPlan {
   snapshot: ReaderSessionDocumentSnapshot
   syncPositions: SyncReadingCapture[]
@@ -396,8 +401,8 @@ export async function prepareLiveReaderStorage(context: common.Context, migrate:
       await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[],
     readShelfPositions: async (ids: string[]): Promise<ReadingProgress[]> =>
       await taskpool.execute(readShelfPositionsOnWorker, context, ids) as ReadingProgress[],
-    readOutbox: async (positions: boolean, actions: boolean): Promise<ReaderOutboxChunks> =>
-      await taskpool.execute(queryReaderOutbox, context, positions, actions) as ReaderOutboxChunks,
+    readOutbox: async (request: ReaderOutboxRequest): Promise<ReaderOutboxChunks> =>
+      await taskpool.execute(queryReaderOutbox, context, request) as ReaderOutboxChunks,
     writeChapters: async (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]): Promise<void> => {
       await taskpool.execute(writeChaptersOnWorker, context, reading, keepActions, chunks)
     }
@@ -1672,10 +1677,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   /** Fetch only the deferred sides of the queue. An ordinary turn, sync or
    * restore can publish a newer side while this snapshot is being decoded.
    * @throws 读取、解码或复核失败时不发布任何一侧的部分结果。 */
-  async prepareDeviceSyncOutbox(guard: () => void): Promise<void> {
+  async prepareDeviceSyncOutbox(guard: () => void, focus?: SyncReadingSource): Promise<FocusedReadingOutbox | undefined> {
     const database = this.deferredReadingDatabase
     const read = database?.workers?.readOutbox
-    if (read === undefined || (this.syncPositionsComplete && this.syncActionsComplete)) return
+    if (read === undefined || (this.syncPositionsComplete && this.syncActionsComplete)) return undefined
     const oldPositions = this.syncPositions
     const oldActions = this.syncActions
     const check = (): void => {
@@ -1684,7 +1689,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         (!this.syncPositionsComplete && oldPositions !== this.syncPositions) ||
         (!this.syncActionsComplete && oldActions !== this.syncActions)) throw new Error('sync_local_busy')
     }
-    const chunks = await read(!this.syncPositionsComplete, !this.syncActionsComplete)
+    // A pending flush can own a full replacement. Never feed it a work subset.
+    const work = this.persistPending || this.asyncPersistActive || this.chapterWrite !== undefined ? undefined : focus
+    const chunks = await read({ positions: !this.syncPositionsComplete, actions: !this.syncActionsComplete, focus: work })
     check()
     const budget = new DeviceSyncSliceBudget(check)
     const positions: SyncReadingCapture[] = []
@@ -1702,6 +1709,20 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       if (pause !== undefined) await pause
     }
     check()
+    if (work !== undefined) {
+      // A focused result belongs to this request only. The action pass may
+      // await commits before the position pass, so recheck on both accesses.
+      return {
+        positions: (): SyncReadingCapture[] => {
+          check()
+          return this.syncPositionsComplete ? this.pendingDeviceSyncPositions() : positions
+        },
+        actions: (): SyncReadingActionCapture[] => {
+          check()
+          return this.syncActionsComplete ? this.pendingDeviceSyncActions() : actions
+        }
+      }
+    }
     if (!this.syncPositionsComplete) {
       this.syncPositions = positions
       this.syncPositionsComplete = true
@@ -1711,6 +1732,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.persistedActions = actions
       this.syncActionsComplete = true
     }
+    return undefined
   }
 
   pendingDeviceSyncPositions(): SyncReadingCapture[] {

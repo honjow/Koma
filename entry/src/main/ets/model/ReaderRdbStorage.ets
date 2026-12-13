@@ -7,7 +7,7 @@ import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, Read
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
-import type { SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
+import type { SyncReadingActionCapture, SyncReadingCapture, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
 import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
@@ -25,6 +25,12 @@ interface ReaderSyncOutbox {
   syncActions?: SyncReadingActionCapture[]
 }
 
+export interface ReaderOutboxRequest {
+  positions: boolean
+  actions: boolean
+  focus?: SyncReadingSource
+}
+
 export interface ReaderOutboxChunks {
   positions: string[]
   actions: string[]
@@ -33,7 +39,7 @@ export interface ReaderOutboxChunks {
 interface ReaderStorageWorkers {
   readShelfFacts: (ids: string[]) => Promise<ShelfChapterFacts[]>
   readShelfPositions: (ids: string[]) => Promise<ReadingProgress[]>
-  readOutbox: (positions: boolean, actions: boolean) => Promise<ReaderOutboxChunks>
+  readOutbox: (request: ReaderOutboxRequest) => Promise<ReaderOutboxChunks>
   writeChapters: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>
 }
 
@@ -41,14 +47,14 @@ interface ReaderStorageWorkers {
  * Transfer strings instead of cloning the whole object graph into one UI task.
  * @throws 读取、校验或关闭失败时拒绝这次快照，保留待发记录供重试。 */
 @Concurrent
-export async function queryReaderOutbox(context: common.Context, positions: boolean, actions: boolean): Promise<ReaderOutboxChunks> {
+export async function queryReaderOutbox(context: common.Context, request: ReaderOutboxRequest): Promise<ReaderOutboxChunks> {
   const store = await openUserDataSnapshotDatabase(context)
   hiTraceMeter.startTrace('KomaReaderOutboxQuery', 0)
   try {
     const snapshot = await store.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
     try {
-      return { positions: positions ? outboxChunks(readPositionOutbox(snapshot)) : [],
-        actions: actions ? outboxChunks(readActionOutbox(snapshot)) : [] }
+      return { positions: request.positions ? outboxChunks(readPositionOutbox(snapshot, request.focus)) : [],
+        actions: request.actions ? outboxChunks(readActionOutbox(snapshot, request.focus)) : [] }
     } finally {
       await snapshot.rollback()
     }

@@ -1,7 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import type { SyncRecentValue } from '../deviceSync/DeviceSyncData'
 import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
-import type { SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
+import type { SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
 
 export function outboxChunks<T>(rows: T[]): string[] {
@@ -45,7 +45,10 @@ interface ActionVersionRow extends SyncVersion {
   order: number
 }
 
-const positionCaptures = new LocalDataRows<OrderedCapture<SyncReadingCapture>>('reader_outbox_positions', ['space', 'capture_id'],
+const POSITION_TABLE = 'reader_outbox_positions'
+const ACTION_TABLE = 'reader_outbox_actions'
+
+const positionCaptures = new LocalDataRows<OrderedCapture<SyncReadingCapture>>(POSITION_TABLE, ['space', 'capture_id'],
   ['list_order', 'source_id', 'source_work_id', 'comic_id', 'chapter_id', 'page_index', 'total_pages', 'completed',
     'saved_at', 'recent_chapter_id', 'recent_chapter_title', 'recent_title', 'recent_source_name', 'recent_source_version',
     'recent_saved_at', 'recent_page_index', 'recent_work_url'], 'list_order',
@@ -86,7 +89,7 @@ const positionActions = new LocalDataRows<RelatedActionRow>('reader_outbox_posit
     space: row.getString(0), id: row.getString(1), order: row.getLong(2), actionId: row.getString(3),
   }))
 
-const actionCaptures = new LocalDataRows<OrderedCapture<SyncReadingActionCapture>>('reader_outbox_actions', ['space', 'capture_id'],
+const actionCaptures = new LocalDataRows<OrderedCapture<SyncReadingActionCapture>>(ACTION_TABLE, ['space', 'capture_id'],
   ['list_order', 'source_id', 'source_work_id', 'chapter_id'], 'list_order',
   (record: OrderedCapture<SyncReadingActionCapture>): LocalColumnValue[] => [
     record.capture.space, record.capture.id, record.order, record.capture.source,
@@ -185,17 +188,29 @@ export class ReaderOutboxRows {
   }
 }
 
+// A resume request includes whole-work actions as well as every chapter.
+// Child rows share the full primary key; capture IDs alone can repeat across spaces.
+/** @throws 读取不完整时中止本次同步检查。 */
+function captureRows<T>(store: LocalDataReader, rows: LocalDataRows<T>, focus?: SyncReadingSource, parent?: string): T[] {
+  if (focus === undefined) return rows.readComplete(store)
+  const work = 'source_id = ? AND source_work_id = ?'
+  const filter = parent === undefined ? work :
+    '(space, capture_id) IN (SELECT space, capture_id FROM ' + parent + ' WHERE ' + work + ')'
+  return rows.readComplete(store, filter, [focus.source, focus.work])
+}
+
 /** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
-export function readPositionOutbox(store: LocalDataReader): SyncReadingCapture[] {
-  const captures = positionCaptures.readComplete(store).map((record: OrderedCapture<SyncReadingCapture>): SyncReadingCapture => record.capture)
+export function readPositionOutbox(store: LocalDataReader, focus?: SyncReadingSource): SyncReadingCapture[] {
+  const captures = captureRows(store, positionCaptures, focus)
+    .map((record: OrderedCapture<SyncReadingCapture>): SyncReadingCapture => record.capture)
   const byId = new Map<string, SyncReadingCapture>()
   for (const capture of captures) byId.set(captureKey(capture.space, capture.id), capture)
-  for (const row of positionVersions.readComplete(store)) {
+  for (const row of captureRows(store, positionVersions, focus, POSITION_TABLE)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_position_version')
     positionVector(capture, row.field).push({ replica: row.replica, sequence: row.sequence })
   }
-  for (const row of positionActions.readComplete(store)) {
+  for (const row of captureRows(store, positionActions, focus, POSITION_TABLE)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_position_action')
     capture.observedActions.push(row.actionId)
@@ -204,16 +219,17 @@ export function readPositionOutbox(store: LocalDataReader): SyncReadingCapture[]
 }
 
 /** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
-export function readActionOutbox(store: LocalDataReader): SyncReadingActionCapture[] {
-  const captures = actionCaptures.readComplete(store).map((record: OrderedCapture<SyncReadingActionCapture>): SyncReadingActionCapture => record.capture)
+export function readActionOutbox(store: LocalDataReader, focus?: SyncReadingSource): SyncReadingActionCapture[] {
+  const captures = captureRows(store, actionCaptures, focus)
+    .map((record: OrderedCapture<SyncReadingActionCapture>): SyncReadingActionCapture => record.capture)
   const byId = new Map<string, SyncReadingActionCapture>()
   for (const capture of captures) byId.set(captureKey(capture.space, capture.id), capture)
-  for (const row of actionEdits.readComplete(store)) {
+  for (const row of captureRows(store, actionEdits, focus, ACTION_TABLE)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_action_edit')
     capture.edits.push(row.edit)
   }
-  for (const row of actionVersions.readComplete(store)) {
+  for (const row of captureRows(store, actionVersions, focus, ACTION_TABLE)) {
     const capture = byId.get(captureKey(row.space, row.id))
     const edit = capture?.edits[row.editOrder]
     if (edit === undefined) throw new Error('reader_outbox_orphan_action_version')

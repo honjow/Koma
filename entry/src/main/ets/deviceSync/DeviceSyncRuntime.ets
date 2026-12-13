@@ -902,16 +902,16 @@ class DeviceSyncRuntime {
       if (engine.readingScope() !== scope) throw new Error('sync_connection_changed')
     }
     const reader = appReaderSessionStore(context.filesDir)
-    await reader.prepareDeviceSyncOutbox(guard)
+    const scoped = await reader.prepareDeviceSyncOutbox(guard, focus)
     guard()
     if (!(await reader.flushAsync())) throw new Error('sync_local_reading_save_failed')
     guard()
-    const allActions = reader.pendingDeviceSyncActions()
+    const allActions = scoped?.actions() ?? reader.pendingDeviceSyncActions()
     const actions = focus === undefined ? allActions : allActions.filter((capture: SyncReadingActionCapture): boolean =>
       capture.source === focus.source && capture.work === focus.work)
     await this.recordReaderActions(actions, scope, guard)
     guard()
-    const pending = reader.pendingDeviceSyncPositions()
+    const pending = scoped?.positions() ?? reader.pendingDeviceSyncPositions()
     // Index the fixed outbox only when several positions can use it. An ID
     // can occur more than once in restored records. Preserve outbox order and
     // recheck the current receipts after each asynchronous position commit.
