@@ -9,9 +9,9 @@ import { InMemoryLibraryStore, LibraryContents } from './LibraryStore'
 import { ReadOnlyLibraryStorePersistenceAdapter, LibraryStorePersistenceService } from './LibraryPersistence'
 import { ChapterReadingState, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { MihonImportLabels, MihonImportSummary, importMihonWorks, mihonImportKey, linkMihonWork, mihonDeclaredWork,
-  changedMihonSourceMatch, mihonSourceMatcher, MihonMatchingSource, MihonSourceMatch,
+  changedMihonSourceMatch, mihonSourceMatchChanged, mihonSourceMatcher, MihonMatchingSource, MihonSourceMatch,
   ResolvedMihonImport, withMihonTrackerCandidates } from './MihonImportPlanning'
-import { MihonBackupWork, MihonImportRecord, MihonImportWork, readMihonBackup } from './MihonBackupReader'
+import { MihonBackupWork, MihonImportIdentity, MihonImportRecord, MihonImportWork, readMihonBackup } from './MihonBackupReader'
 import { MihonSourceIdentity } from '../sourceRuntime/MihonSourceIdentity'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { ComicTrackerMapping } from './TrackerModels'
@@ -130,15 +130,30 @@ export async function readMihonImportWorksTask(context: common.UIAbilityContext,
   const database = await openUserDataSnapshotDatabase(context)
   hiTraceMeter.startTrace('KomaMihonWorkSnapshot', 0)
   try {
-    const works = new LibraryRdbStorage(database).readMihonImportWorks()
-    if (direct === undefined) return { works }
+    const shelf = new LibraryRdbStorage(database)
+    if (direct === undefined) return { works: shelf.readMihonImportWorks() }
     const match = mihonSourceMatcher(direct.sources, direct.identities)
     const selected = direct.sourceIds === undefined ? undefined : new Set(direct.sourceIds)
+    const selectedSource = (record: MihonImportIdentity): MihonMatchingSource | undefined => {
+      const source = match(record)
+      return source !== undefined && (selected === undefined || selected.has(source.sourceId)) ? source : undefined
+    }
     const matches: MihonSourceMatch[] = []
+    const needsWorks = shelf.someUnresolvedMihonWork((record: MihonImportIdentity): boolean => {
+      const source = selectedSource(record)
+      return source !== undefined && mihonSourceMatchChanged(record, source.sourceId, direct.identities.get(source.sourceId))
+    })
+    if (!needsWorks) {
+      hiTraceMeter.traceByValue('KomaMihonDirectMatches', 0)
+      return { matches }
+    }
+    // Recheck against the actual full rows. An import or a manual link can
+    // land between the identity scan and this read.
+    const works = shelf.readMihonImportWorks()
     for (const record of works) {
       if (record.targetComicId) continue
-      const source = match(record)
-      if (source === undefined || (selected !== undefined && !selected.has(source.sourceId))) continue
+      const source = selectedSource(record)
+      if (source === undefined) continue
       const changed = changedMihonSourceMatch(record, source.sourceId, direct.identities.get(source.sourceId))
       if (changed !== undefined) matches.push(changed)
     }

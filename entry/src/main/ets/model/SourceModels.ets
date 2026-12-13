@@ -6,9 +6,12 @@ import { normalizeSourceMangaListInfo, SourceMangaListInfo } from './SourceManga
 export type SourceMangaStatus = 'ongoing' | 'completed' | 'hiatus' | 'cancelled' | 'unknown'
 export type SourceCoverHeaders = Record<string, string>
 
-export interface SourceManga {
+export interface SourceMangaIdentity {
   id: string
   sourceId: string
+}
+
+export interface SourceManga extends SourceMangaIdentity {
   title: string
   subtitle?: string
   author?: string

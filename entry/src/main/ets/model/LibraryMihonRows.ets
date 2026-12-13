@@ -1,5 +1,5 @@
 import type { relationalStore } from '@kit.ArkData'
-import type { MihonBackupChapter, MihonBackupHistory, MihonBackupTracking, MihonBackupWorkSummary, MihonImportRecord,
+import type { MihonBackupChapter, MihonBackupHistory, MihonBackupTracking, MihonBackupWorkSummary, MihonImportIdentity, MihonImportRecord,
   MihonImportWork } from './MihonBackupReader'
 import type { SourceManga, SourceMangaStatus } from './SourceModels'
 import { booleanColumn, booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRecord, realColumn, textColumn } from './LocalDataRows'
@@ -294,6 +294,28 @@ export async function stageMihonCatalogLink(transaction: relationalStore.Transac
   await importedWorks.importRows(transaction, [mihonImportRow(record, order)])
   await importText.replaceWorkRows(transaction, tags, record.id, 'import_id', "item_kind = 'linked_tag'")
   await importHeaders.replaceWorkRows(transaction, mihonLinkedHeaders(record), record.id, 'import_id')
+}
+
+/** An unchanged source registry usually needs just one pass over identities.
+ * A hit only requests the normal full read. Never publish these partial rows.
+ * @throws 游标读取不完整或关闭失败时不能报告没有变更。 */
+export function someUnresolvedMihonWork(store: LocalDataReader, test: (work: MihonImportIdentity) => boolean): boolean {
+  const rows = store.querySqlSync('SELECT source_name, matched_source_id, source_id, url, has_linked_work, ' +
+    "linked_manga_id, linked_source_id FROM shelf_mihon_imports WHERE target_comic_id IS NULL OR target_comic_id = ''")
+  try {
+    let visited = 0
+    while (rows.goToNextRow()) {
+      const row = new LocalRecord(rows)
+      if (test({ sourceName: row.text(0) as string, matchedSourceId: row.text(1),
+        work: { sourceId: row.text(2) as string, url: row.text(3) as string },
+        linkedWork: row.long(4) === 0 ? undefined : { id: row.text(5) as string, sourceId: row.text(6) as string } })) return true
+      visited++
+    }
+    if (visited !== rows.rowCount) throw new Error('incomplete_local_rows')
+    return false
+  } finally {
+    rows.close()
+  }
 }
 
 /** Shelf restore and source discovery use the work information. Original

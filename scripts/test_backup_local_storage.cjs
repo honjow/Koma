@@ -734,6 +734,7 @@ test('a failed Mihon import lookup remembers its source and history retries the 
   './MihonImportPlanning': planning,
   './UserDataDatabase': { async openUserDataSnapshotDatabase() { return { async close() {} } } },
   './LibraryRdbStorage': { LibraryRdbStorage: class {
+   someUnresolvedMihonWork(test) { return stored.some(row => !row.targetComicId && test(row)) }
    readMihonImportWorks() { snapshotReads++; return structuredClone(stored) }
   } },
   '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {}, traceByValue() {} } },

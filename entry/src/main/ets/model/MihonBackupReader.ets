@@ -1,6 +1,6 @@
 import { buffer } from '@kit.ArkTS'
 import { visitBackupGzip } from './BackupGzipStream'
-import { SourceManga } from './SourceModels'
+import { SourceManga, SourceMangaIdentity } from './SourceModels'
 
 export interface MihonBackupChapter {
   url: string
@@ -37,9 +37,12 @@ export interface MihonBackupTracking {
   private: boolean
 }
 
-export interface MihonBackupWorkSummary {
+interface MihonWorkPath {
   sourceId: string
   url: string
+}
+
+export interface MihonBackupWorkSummary extends MihonWorkPath {
   title: string
   artist: string
   author: string
@@ -62,12 +65,18 @@ export interface MihonBackupWork extends MihonBackupWorkSummary {
   tracking: MihonBackupTracking[]
 }
 
-export interface MihonImportWork {
-  id: string
+/** The matching rules need no catalog, presentation or reading data. */
+export interface MihonImportIdentity {
   sourceName: string
+  work: MihonWorkPath
+  matchedSourceId?: string
+  linkedWork?: SourceMangaIdentity
+}
+
+export interface MihonImportWork extends MihonImportIdentity {
+  id: string
   work: MihonBackupWorkSummary
   categoryIds: string[]
-  matchedSourceId?: string
   targetComicId?: string
   linkedWork?: SourceManga
 }

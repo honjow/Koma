@@ -11,7 +11,7 @@ import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, loca
   readingProgressInPageOrder } from './ComicModels'
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
-import type { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
+import type { MihonImportIdentity, MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 import { shelfChapters, shelfPages, shelfWorks, shelfWorkDetails, ShelfChapterRow, ShelfPageRow, ShelfWorkRow } from './LibraryCoreRows'
 import { appendMetadataItem, appendPageContent, metadataItems, metadataRow, shelfMemberships, shelfMetadataLists,
   ShelfSharedChapter, shelfSharedChapters, shelfSharedChaptersAll, shelfSharedChaptersLocal, shelfMembershipsAll, shelfMembershipsLocal,
@@ -19,7 +19,7 @@ import { appendMetadataItem, appendPageContent, metadataItems, metadataRow, shel
 import { orderShelfRows, readShelfMoves, readSmartCategories, shelfCategories, shelfCollectionRow, shelfCollections,
   shelfDisplayStrategies, shelfMoveCategories, shelfMoveCategoryRows, shelfMoves, shelfSmartCategories, shelfSmartFilters,
   smartFilterRows } from './LibraryListRows'
-import { readMihonImports, readMihonImportWorks, ShelfMihonImports, stageMihonCatalogLink } from './LibraryMihonRows'
+import { readMihonImports, readMihonImportWorks, ShelfMihonImports, someUnresolvedMihonWork, stageMihonCatalogLink } from './LibraryMihonRows'
 import { collectLocalRows, integerColumn, LocalDataReader, textColumn } from './LocalDataRows'
 import { hasUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
@@ -886,6 +886,10 @@ export class LibraryRdbStorage {
     return collectLocalRows(this.store.querySqlSync(
       'SELECT chapter_id FROM shelf_chapters WHERE comic_id = ? ORDER BY list_order', [comicId]),
       (row: relationalStore.ResultSet): string => row.getString(0))
+  }
+
+  someUnresolvedMihonWork(test: (work: MihonImportIdentity) => boolean): boolean {
+    return readShelfRecords('mihon_identity', () => someUnresolvedMihonWork(this.store, test))
   }
 
   readMihonImportWorks(id?: string): MihonImportWork[] {

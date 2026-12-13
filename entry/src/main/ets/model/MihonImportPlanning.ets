@@ -5,7 +5,7 @@ import { LibraryStore } from './LibraryStore'
 import { ChapterReadingState, ReaderSessionReadingSnapshot } from './ReaderSessionStore'
 import { SourceReadHistoryEntry } from './SourceReaderSession'
 import { MihonBackup, MihonBackupChapter, MihonBackupHistory, MihonBackupTracking, MihonBackupWork, MihonBackupWorkSummary,
-  MihonImportRecord, MihonImportWork } from './MihonBackupReader'
+  MihonImportIdentity, MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 import { mangaHttpUrl } from './MangaWebLink'
 import { MangaStatus } from './MangaDetailModels'
 import { SourceManga } from './SourceModels'
@@ -283,10 +283,14 @@ function mihonLinkedWork(comic: Comic): SourceManga | undefined {
 
 // A source-declared identity is sufficient to open the real work. Keep the
 // original reading records until its current chapter list can be matched.
+function declaredWorkId(record: MihonImportIdentity, identity?: MihonSourceIdentity): string | undefined {
+  if (identity === undefined || !identity.sourceIds.includes(record.work.sourceId)) return undefined
+  return mihonPathIdentity(record.work.url, identity.work)
+}
+
 export function mihonDeclaredWork(record: MihonImportWork, sourceId: string,
   identity: MihonSourceIdentity | undefined): SourceManga | undefined {
-  if (identity === undefined || !identity.sourceIds.includes(record.work.sourceId)) return undefined
-  const id = mihonPathIdentity(record.work.url, identity.work)
+  const id = declaredWorkId(record, identity)
   return id === undefined ? undefined : { id, sourceId, title: record.work.title, coverUrl: mangaHttpUrl(record.work.coverUrl) }
 }
 
@@ -511,7 +515,7 @@ export function mergeMihonReading(snapshot: ReaderSessionReadingSnapshot,
 }
 
 export function mihonSourceMatcher<T extends MihonMatchingSource>(sources: T[],
-  identities: Map<string, MihonSourceIdentity>): (record: MihonImportWork) => T | undefined {
+  identities: Map<string, MihonSourceIdentity>): (record: MihonImportIdentity) => T | undefined {
   const byId = new Map<string, T>()
   const declared = new Map<string, T[]>()
   const byName = new Map<string, T[]>()
@@ -539,7 +543,7 @@ export function mihonSourceMatcher<T extends MihonMatchingSource>(sources: T[],
       byName.set(name, matches)
     }
   }
-  return (record: MihonImportWork): T | undefined => {
+  return (record: MihonImportIdentity): T | undefined => {
     const matches = declared.get(record.work.sourceId)
     if (matches !== undefined) return matches.length === 1 ? matches[0] : undefined
     const remembered = byId.get(record.matchedSourceId ?? '')
@@ -549,11 +553,19 @@ export function mihonSourceMatcher<T extends MihonMatchingSource>(sources: T[],
   }
 }
 
+// The cold scan and the full commit must agree on ambiguous paths and
+// existing links, including a remembered source with no declared work ID.
+export function mihonSourceMatchChanged(record: MihonImportIdentity, sourceId: string,
+  identity?: MihonSourceIdentity): boolean {
+  if (record.matchedSourceId !== sourceId) return true
+  const id = declaredWorkId(record, identity)
+  return id !== undefined && (sourceId !== record.linkedWork?.sourceId || id !== record.linkedWork?.id)
+}
+
 export function changedMihonSourceMatch(record: MihonImportWork, sourceId: string,
   identity?: MihonSourceIdentity): MihonSourceMatch | undefined {
+  if (!mihonSourceMatchChanged(record, sourceId, identity)) return undefined
   const work = mihonDeclaredWork(record, sourceId, identity)
-  if (sourceId === record.matchedSourceId && (work === undefined ||
-    (work.sourceId === record.linkedWork?.sourceId && work.id === record.linkedWork?.id))) return undefined
   return { id: record.id, sourceId, work: work ?? (record.linkedWork?.sourceId === sourceId ? record.linkedWork : undefined) }
 }
 
