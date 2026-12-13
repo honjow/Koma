@@ -345,11 +345,52 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
     return shared
   }
 
+  /** Only a single work can share this negative lookup across batches.
+   * @throws 查询不完整时不假定本机表为空。 */
+  private noLocalChapters(store: relationalStore.RdbStore, rows: ChapterReadingState[]): boolean {
+    if (rows.length < 800) return false
+    const comicId = rows[0].comicId
+    if (rows.some((row: ChapterReadingState): boolean => row.comicId !== comicId)) return false
+    return collectLocalRows(store.querySqlSync('SELECT 1 FROM ' + this.table +
+      '_local WHERE comic_id = ? LIMIT 1', [comicId]), (row: relationalStore.ResultSet): number => row.getLong(0),
+      true).length === 0
+  }
+
+  /** Bind each work identity once for a long run of marks without saved pages.
+   * The ordinal preserves insertion order, including repeated chapter keys.
+   * @throws 任一记录写入失败时由外层事务回滚。 */
+  private putRun(store: relationalStore.RdbStore, target: LocalDataRows<ChapterReadingState>,
+    run: ChapterReadingState[]): void {
+    const withoutPages = run.length > 1 && run.every((row: ChapterReadingState): boolean =>
+      row.position === undefined)
+    const nulls = 2 + POSITION_FIELDS.length
+    const first = run[0]
+    // At 8 values per row, 113 rows no longer fit a single 900-argument insert.
+    if (!withoutPages || run.length < 113 || run.some((row: ChapterReadingState): boolean =>
+      row.comicId !== first.comicId || row.sourceIdentity?.source !== first.sourceIdentity?.source ||
+      row.sourceIdentity?.work !== first.sourceIdentity?.work)) {
+      target.putMany(store, run, withoutPages ? nulls : 0)
+      return
+    }
+    const args: LocalColumnValue[] = [first.comicId, first.sourceIdentity?.source ?? null,
+      first.sourceIdentity?.work ?? null]
+    const slots: string[] = []
+    for (let i = 0; i < run.length; i++) {
+      const row = run[i]
+      slots.push('(' + i + ', ?, ?, ?, ?)')
+      args.push(row.chapterId, booleanValue(row.isRead), booleanValue(row.bookmarked), row.updatedAt ?? null)
+    }
+    // Explicitly clear both overrides and all position columns on conflict.
+    target.putFromSelect(store, 'SELECT ?, column2, column3, column4, column5, ?, ?, 0' +
+      ', NULL'.repeat(nulls) + ' FROM (VALUES ' + slots.join(', ') + ') ORDER BY column1', args)
+  }
+
   /** Keep consecutive runs in their original order. Removing the last local
    * row can change the rowid of the next insert and thus the merged order.
    * @throws 任一批次失败时由外层阅读事务整体回滚。 */
   putSelected(store: relationalStore.RdbStore, rows: ChapterReadingState[],
     share: (row: ChapterReadingState) => boolean): void {
+    let localEmpty = this.noLocalChapters(store, rows)
     for (let i = 0; i < rows.length; i += 200) {
       const batch = rows.slice(i, i + 200)
       const shared = this.scopes(store, batch, share)
@@ -358,17 +399,16 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
         let end = start + 1
         while (end < batch.length && shared[end] === shared[start]) end++
         const run = batch.slice(start, end)
-        // The last two overrides and all position fields are NULL for
-        // ordinary bookmark/read edits. A single saved page needs the full row.
-        const emptyTail = run.length > 1 && run.every((row: ChapterReadingState): boolean =>
-          row.position === undefined) ? 2 + POSITION_FIELDS.length : 0
         if (shared[start]) {
-          this.shared.putMany(store, run, emptyTail)
-          const filter = new ChapterFilter(run)
-          store.executeSync('DELETE FROM ' + this.table + '_local WHERE ' + filter.where, filter.args)
+          this.putRun(store, this.shared, run)
+          if (!localEmpty) {
+            const filter = new ChapterFilter(run)
+            store.executeSync('DELETE FROM ' + this.table + '_local WHERE ' + filter.where, filter.args)
+          }
         } else {
           // The lookup in this transaction already proved absence in shared.
-          this.local.putMany(store, run, emptyTail)
+          localEmpty = false
+          this.putRun(store, this.local, run)
         }
         start = end
       }

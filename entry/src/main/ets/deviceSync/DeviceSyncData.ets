@@ -158,9 +158,13 @@ function safeSharedWorkUrl(value: string, max: number): boolean {
     !/(?:^|:)file:\/\/|\/\/[^/?#\s]*@|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/i.test(decoded)
 }
 
+export function syncReadingChapterId(chapter?: string): boolean {
+  return chapter === undefined || safeReadingId(chapter)
+}
+
 export function syncReadingIdentity(source: string, work: string, chapter?: string): boolean {
   return typeof source === 'string' && source.length <= 96 && source.trim() === source && safeReadingId(source) &&
-    safeReadingId(work) && (chapter === undefined || safeReadingId(chapter))
+    safeReadingId(work) && syncReadingChapterId(chapter)
 }
 
 export function syncReadingPosition(page: number, total: number, date?: number): SyncPositionValue | undefined {

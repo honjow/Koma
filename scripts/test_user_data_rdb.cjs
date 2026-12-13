@@ -1248,6 +1248,22 @@ test('a large reading draft still detects changes to child rows, queue order and
     assert.equal(entire.current(), true)
     db.executeSync("UPDATE reader_chapter_states SET is_read = 0 WHERE comic_id = 's:dense' AND chapter_id = 'd99'")
     assert.equal(entire.current(), false)
+
+    // A journal replay across batch boundaries must clear a stale anchor
+    // and a local duplicate without deleting the neighboring local chapter.
+    db.executeSync("UPDATE reader_chapter_states SET has_position = 1, page_index = 15 WHERE comic_id = 's:dense' AND chapter_id = 'd199'")
+    db.executeSync("INSERT INTO reader_chapter_states_local (comic_id, chapter_id, has_position) VALUES ('s:dense', 'd200', 0), ('s:dense', 'keep', 0)")
+    const marks = full.map((row, i) => ({ ...row, isRead: i % 3 === 0, bookmarked: i % 7 === 0 }))
+    reader.writeSyncEdits(all, { ...entire.before, chapters: marks })
+    assert.deepEqual(plain(reader.readSyncEdits(all).chapters), marks)
+    const local = db.querySqlSync("SELECT chapter_id FROM reader_chapter_states_local WHERE comic_id = 's:dense'")
+    try {
+      assert.equal(local.rowCount, 1)
+      assert.equal(local.goToNextRow(), true)
+      assert.equal(local.getString(0), 'keep')
+    } finally {
+      local.close()
+    }
   } finally {
     env.close()
   }

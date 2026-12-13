@@ -10,7 +10,7 @@ import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncCaptureId, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId,
   SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
-import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
+import { syncReadingChapterId, syncReadingIdentity } from '../deviceSync/DeviceSyncData'
 import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
@@ -155,28 +155,24 @@ function cloudMovedReadingPosition(received: ReadingProgress, before: ReadingPro
 /** Identity comes from the same staged reading snapshot as the pages. It
  * needs neither catalog hydration nor a cross-library scan during a turn. */
 class ReadingScope {
-  private readonly sources = new Map<string, string>()
-  private readonly works = new Map<string, string>()
+  private readonly validatedWorks = new Set<string>()
 
   constructor(snapshot: ReaderSessionDocumentSnapshot, turns: ChapterReadingState[] = snapshot.chapters) {
     for (const row of snapshot.sourceHistory) {
-      if (!sharedHistory(row)) continue
-      this.sources.set(row.comicId, row.sourceId)
-      this.works.set(row.comicId, row.mangaId)
+      if (sharedHistory(row)) this.validatedWorks.add(row.comicId)
     }
     for (const row of turns) {
       const identity = row.sourceIdentity
-      if (identity === undefined || this.sources.has(row.comicId) ||
+      if (identity === undefined || this.validatedWorks.has(row.comicId) ||
         !sameSourceWork(row.comicId, identity.source, identity.work)) continue
-      this.sources.set(row.comicId, identity.source)
-      this.works.set(row.comicId, identity.work)
+      this.validatedWorks.add(row.comicId)
     }
   }
 
   shares(comicId: string, chapterId: string): boolean {
-    const source = this.sources.get(comicId)
-    const work = this.works.get(comicId)
-    return source !== undefined && work !== undefined && syncReadingIdentity(source, work, chapterId)
+    // The source/work pair was checked when this snapshot was staged.
+    // A different chapter can still be local-only.
+    return this.validatedWorks.has(comicId) && syncReadingChapterId(chapterId)
   }
 }
 

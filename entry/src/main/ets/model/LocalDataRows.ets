@@ -93,7 +93,7 @@ export class LocalDataRows<T> {
   private readonly select: string
   private readonly orderBy: string
   private readonly upsert: string
-  private readonly insertPrefix: string
+  private readonly insertTarget: string
   private readonly orderedInsertPrefix: string
   private readonly valueSlots: string
   private readonly conflictClause: string
@@ -117,12 +117,12 @@ export class LocalDataRows<T> {
     this.deleteRows = 'DELETE FROM ' + table
     const assignments = fields.map((field: string): string => field + '=excluded.' + field).join(', ')
     const changed = fields.map((field: string): string => field + ' IS NOT excluded.' + field).join(' OR ')
-    this.insertPrefix = 'INSERT INTO ' + table + ' (' + columns.join(', ') + ') VALUES '
+    this.insertTarget = 'INSERT INTO ' + table + ' (' + columns.join(', ') + ') '
     this.orderedInsertPrefix = 'INSERT INTO ' + table + ' (rowid, ' + columns.join(', ') + ') VALUES '
     this.valueSlots = '(' + columns.map((): string => '?').join(', ') + ')'
     this.conflictClause = ' ON CONFLICT(' + keys.join(', ') + ') ' +
       (fields.length === 0 ? 'DO NOTHING' : 'DO UPDATE SET ' + assignments + ' WHERE ' + changed)
-    this.upsert = this.insertPrefix + this.valueSlots + this.conflictClause
+    this.upsert = this.insertTarget + 'VALUES ' + this.valueSlots + this.conflictClause
     this.encode = encode
     this.decode = decode
   }
@@ -168,6 +168,12 @@ export class LocalDataRows<T> {
   /** @throws 编码或写入失败时向调用者传播。 */
   put(store: relationalStore.RdbStore, record: T): void {
     store.executeSync(this.upsert, this.encode(record))
+  }
+
+  /** Use the same complete column list and change predicate for a bound SELECT.
+   * @throws 任何一行写入失败时由所属事务整体回滚。 */
+  putFromSelect(store: relationalStore.RdbStore, select: string, args: LocalColumnValue[]): void {
+    store.executeSync(this.insertTarget + select + this.conflictClause, args)
   }
 
   /** Upsert only the given rows; callers that already know the affected scope avoid replacing an owner snapshot.
@@ -285,7 +291,7 @@ export class LocalDataRows<T> {
     const inserts: string[] = []
     const slots = ordered ? '(?, ' + values.slice(1) : values
     for (let index = 0; index < count; index++) inserts.push(slots)
-    return (ordered ? this.orderedInsertPrefix : this.insertPrefix) + inserts.join(', ') + this.conflictClause
+    return (ordered ? this.orderedInsertPrefix : this.insertTarget + 'VALUES ') + inserts.join(', ') + this.conflictClause
   }
 }
 
