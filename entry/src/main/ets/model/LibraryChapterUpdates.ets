@@ -4,10 +4,13 @@ import { newlyAddedChapterIds } from './LibraryAutomationPolicy'
 import type { LibraryStore } from './LibraryStore'
 import type { ReaderSessionStore } from './ReaderSessionStore'
 
-export interface LibraryChapterUpdate {
+export interface LibraryChapterUpdateTime {
   comicId: string
-  chapterId: string
   discoveredAt: number
+}
+
+export interface LibraryChapterUpdate extends LibraryChapterUpdateTime {
+  chapterId: string
 }
 
 export interface LibraryChapterUpdateRow extends LibraryChapterUpdate {
@@ -62,15 +65,40 @@ export function setCachedLibraryChapterUpdates(value: LibraryChapterUpdate[] | u
   cachedUpdateTimes = undefined
 }
 
+function updateTimes(times: Map<string, number>, records: LibraryChapterUpdateTime[]): void {
+  for (const record of records) {
+    if (record.discoveredAt > (times.get(record.comicId) ?? 0)) times.set(record.comicId, record.discoveredAt)
+  }
+}
+
+export function cacheLibraryChapterUpdateTimes(records: LibraryChapterUpdateTime[]): void {
+  if (cachedUpdates !== undefined || cachedUpdateTimes !== undefined) return
+  const times = new Map<string, number>()
+  updateTimes(times, records)
+  cachedUpdateTimes = times
+}
+
+// A write while the page is opening invalidates its pending snapshot, even
+// when the shelf only holds the per-work maxima. Do not lose the sort keys.
+export function publishInsertedChapterUpdates(records: LibraryChapterUpdate[]): void {
+  if (cachedUpdates !== undefined) {
+    setCachedLibraryChapterUpdates(mergeLibraryChapterUpdates(cachedUpdates, records))
+    return
+  }
+  cacheEpoch++
+  if (cachedUpdateTimes !== undefined) {
+    const next = new Map<string, number>(cachedUpdateTimes)
+    updateTimes(next, records)
+    cachedUpdateTimes = next
+  }
+}
+
 // Derive the shelf key from the same persisted discoveries as the Updates page.
 // Reuse the index across shelf projections until the owner publishes new records.
 export function cachedLibraryChapterUpdateTimes(): Map<string, number> | undefined {
-  if (cachedUpdates === undefined) return undefined
-  if (cachedUpdateTimes === undefined) {
+  if (cachedUpdateTimes === undefined && cachedUpdates !== undefined) {
     const times = new Map<string, number>()
-    for (const record of cachedUpdates) {
-      if (record.discoveredAt > (times.get(record.comicId) ?? 0)) times.set(record.comicId, record.discoveredAt)
-    }
+    updateTimes(times, cachedUpdates)
     cachedUpdateTimes = times
   }
   return cachedUpdateTimes

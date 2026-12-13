@@ -402,6 +402,20 @@ async function main() {
   chapterUpdates.setCachedLibraryChapterUpdates(undefined);unblock()
   assert.deepEqual(await staleRead,restored)
   assert.deepEqual(await sameRead, restored)
+  // A restored history need not be in discovery-time order. The shelf and
+  // badge need the maxima, while opening Updates still needs the original list.
+  const history = Array.from({ length: 512 }, (_, i) => ({
+    comicId: 'book-' + (i % 2), chapterId: String(i), discoveredAt: checkedAt + i,
+  }))
+  await new MigratedPreferenceRecords(result.LIBRARY_UPDATE_RESULT_STORE_NAME,
+    'libraryUpdate.chapterUpdatesJson', [], orderedPreferenceRecords(['comicId', 'chapterId']))
+    .restoreBackupValue({}, JSON.stringify(history))
+  chapterUpdates.setCachedLibraryChapterUpdates(undefined)
+  const [times, unseen] = await Promise.all([store.loadChapterUpdateTimes(), store.hasUnseenChapterUpdates()])
+  assert.deepEqual(times, new Map([['book-0', checkedAt + 510], ['book-1', checkedAt + 511]]))
+  assert.equal(unseen, true)
+  assert.equal(chapterUpdates.cachedLibraryChapterUpdates(), undefined)
+  assert.deepEqual(await store.loadChapterUpdates(), history)
   // A large shelf must retain every work and source after the result is reopened.
   const large = summary(Array(250).fill('updated'), checkedAt + 200)
   large.results.forEach((item, index) => { item.sourceKey = `source:${(index % 100).toString(36)}` })

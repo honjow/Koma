@@ -1,4 +1,4 @@
-import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
+import type { LibraryChapterUpdate, LibraryChapterUpdateTime } from './LibraryChapterUpdates'
 import type { relationalStore } from '@kit.ArkData'
 import type { LibraryUpdateJobState, PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateProviderSummary,
   PersistedLibraryUpdateResult, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
@@ -7,6 +7,44 @@ import { collectLocalRows, integerColumn, LocalRecord, textColumn } from './Loca
 
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'
 export const REPORT_JOB_KEY = 'libraryUpdate.latestJobJson'
+
+export interface LibraryDiscoverySnapshot {
+  records?: LibraryChapterUpdate[]
+  times?: LibraryChapterUpdateTime[]
+}
+
+// The shelf only sorts by the latest discovery per work. Keep short histories
+// ready for immediate opening. For a large one do not transfer every chapter
+// through the UI runtime merely to compute the badge and sort keys.
+/** @throws 聚合发现异常记录或游标中断时拒绝更新书架排序和红点。 */
+export async function readDiscoveryData(database: relationalStore.RdbStore,
+  details: boolean): Promise<LibraryDiscoverySnapshot> {
+  if (!details) {
+    const probe = database.querySqlSync('SELECT 1 FROM library_chapter_discoveries LIMIT 1 OFFSET 256')
+    let large = false
+    try {
+      large = probe.goToNextRow()
+    } finally {
+      probe.close()
+    }
+    if (large) {
+      const rows = database.querySqlSync('SELECT comic_id, MAX(discovered_at), MIN(discovered_at), ' +
+        'COUNT(*), COUNT(chapter_id), COUNT(discovered_at) FROM library_chapter_discoveries GROUP BY comic_id')
+      const times = collectLocalRows(rows, (row: relationalStore.ResultSet): LibraryChapterUpdateTime => {
+        const latest = row.getDouble(1)
+        const earliest = row.getDouble(2)
+        const count = row.getLong(3)
+        if (row.isColumnNull(0) || !Number.isFinite(latest) || !Number.isFinite(earliest) ||
+          earliest <= 0 || latest <= 0 || count !== row.getLong(4) || count !== row.getLong(5)) {
+          throw new Error('library_updates_invalid')
+        }
+        return { comicId: row.getString(0), discoveredAt: latest }
+      }, true)
+      return { times }
+    }
+  }
+  return { records: await readDiscoveryRows(database, false) }
+}
 
 // Keep the backup codec for migration and export. On the normal path retain
 // its stable list_order sort (ties in rowid order), including legacy duplicates.

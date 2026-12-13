@@ -1,5 +1,6 @@
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { LibraryChapterUpdate, cachedLibraryChapterUpdates, setCachedLibraryChapterUpdates, libraryChapterUpdatesEpoch,
+  cacheLibraryChapterUpdateTimes, cachedLibraryChapterUpdateTimes, publishInsertedChapterUpdates,
   mergeLibraryChapterUpdates } from './LibraryChapterUpdates'
 import { common, wantAgent } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
@@ -7,8 +8,7 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { MigratedPreferenceRecords, orderedPreferenceRecords, LegacyPreferenceValue,
   PreferenceRecordCodec } from './MigratedPreferenceRecords'
 import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
-import { readDiscoveryRows, readLibraryUpdateJobRow, readLibraryUpdateSummaryRow, writeLibraryUpdateJobRow,
-  writeLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
+import { LibraryDiscoverySnapshot, readDiscoveryData, readDiscoveryRows } from './LibraryUpdateReportRows'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { notificationManager } from '@kit.NotificationKit'
@@ -49,19 +49,19 @@ const chapterUpdateRecords = new MigratedPreferenceRecords(LIBRARY_UPDATE_RESULT
 interface PendingChapterUpdates {
   directory: string
   epoch: number
-  rows: Promise<LibraryChapterUpdate[]>
+  rows: Promise<LibraryDiscoverySnapshot>
 }
 
 let pendingUpdates: PendingChapterUpdates | undefined = undefined
 
 /** @throws 读取或关闭失败时由入口重试实时库。 */
 @Concurrent
-async function readDiscoverySnapshot(context: common.UIAbilityContext): Promise<LibraryChapterUpdate[]> {
+async function readDiscoverySnapshot(context: common.UIAbilityContext, details: boolean): Promise<LibraryDiscoverySnapshot> {
   hiTraceMeter.startTrace('KomaChapterDiscoveries', 0)
   try {
     const store = await openUserDataSnapshotDatabase(context)
     try {
-      return await readDiscoveryRows(store, false)
+      return await readDiscoveryData(store, details)
     } finally {
       await store.close()
     }
@@ -71,14 +71,14 @@ async function readDiscoverySnapshot(context: common.UIAbilityContext): Promise<
 }
 
 /** @throws 迁移或实时重试失败时保留未加载状态。 */
-async function loadDiscoveries(context: common.UIAbilityContext): Promise<LibraryChapterUpdate[]> {
+async function loadDiscoveries(context: common.UIAbilityContext, details: boolean): Promise<LibraryDiscoverySnapshot> {
   const records = await chapterUpdateRecords.prepare(context)
-  if (!records.collectionExists()) return []
+  if (!records.collectionExists()) return { records: [] }
   try {
-    return await taskpool.execute(readDiscoverySnapshot, context) as LibraryChapterUpdate[]
+    return await taskpool.execute(readDiscoverySnapshot, context, details) as LibraryDiscoverySnapshot
   } catch (_error) {
     console.warn('[LibraryUpdates] step=discovery_snapshot_failed')
-    return readDiscoveryRows(await openUserDataDatabase(context), true)
+    return { records: await readDiscoveryRows(await openUserDataDatabase(context), true) }
   }
 }
 
@@ -991,32 +991,56 @@ export class LibraryUpdateResultStore {
   }
 
   /** @throws 历史读取失败后允许下一次刷新重试。 */
-  async loadChapterUpdates(): Promise<LibraryChapterUpdate[]> {
-    const cached = cachedLibraryChapterUpdates()
-    if (cached !== undefined) return cached
+  private async prepareDiscoveries(details: boolean): Promise<void> {
+    if (cachedLibraryChapterUpdates() !== undefined || (!details && cachedLibraryChapterUpdateTimes() !== undefined)) return
     const epoch = libraryChapterUpdatesEpoch()
     // The badge and shelf start together. Share a single read, but never
     // join a previous restore epoch or let it retire a newer in-flight read.
     const directory = this.context.filesDir
     if (pendingUpdates === undefined || pendingUpdates.epoch !== epoch || pendingUpdates.directory !== directory) {
-      pendingUpdates = { directory, epoch, rows: loadDiscoveries(this.context) }
+      pendingUpdates = { directory, epoch, rows: loadDiscoveries(this.context, details) }
     }
     const pending = pendingUpdates
     try {
       const received = await pending.rows
-      if (epoch !== libraryChapterUpdatesEpoch()) return this.loadChapterUpdates()
-      if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received)
-      return cachedLibraryChapterUpdates()!
+      if (epoch !== libraryChapterUpdatesEpoch()) return this.prepareDiscoveries(details)
+      if (received.records !== undefined) {
+        if (cachedLibraryChapterUpdates() === undefined) setCachedLibraryChapterUpdates(received.records)
+      } else if (received.times !== undefined) {
+        cacheLibraryChapterUpdateTimes(received.times)
+      } else {
+        throw new Error('library_updates_incomplete')
+      }
     } finally {
       if (pendingUpdates === pending) pendingUpdates = undefined
     }
+    // An early tap can join the shelf's smaller request. Start the detailed
+    // read only after retiring that request, so concurrent page loads share it.
+    if (details && cachedLibraryChapterUpdates() === undefined) return this.prepareDiscoveries(true)
+  }
+
+  /** @throws 无法确认排序或红点时保留书架原状态。 */
+  async loadChapterUpdateTimes(): Promise<Map<string, number>> {
+    await this.prepareDiscoveries(false)
+    const times = cachedLibraryChapterUpdateTimes()
+    return times ?? this.loadChapterUpdateTimes()
+  }
+
+  /** @throws 只有明细成功读回，才允许更新页结束加载及确认已看。 */
+  async loadChapterUpdates(): Promise<LibraryChapterUpdate[]> {
+    await this.prepareDiscoveries(true)
+    const updates = cachedLibraryChapterUpdates()
+    return updates ?? this.loadChapterUpdates()
   }
 
   /** @throws 未读状态读取失败交给调用方处理，不把失败当成已读。 */
   async hasUnseenChapterUpdates(): Promise<boolean> {
-    const updates = await this.loadChapterUpdates()
+    const times = await this.loadChapterUpdateTimes()
     const seen = Number((await updateFields.prepare(this.context)).get(LIBRARY_CHAPTER_UPDATES_SEEN_KEY) ?? '0')
-    return updates.some((update: LibraryChapterUpdate): boolean => update.discoveredAt > seen)
+    for (const time of times.values()) {
+      if (time > seen) return true
+    }
+    return false
   }
 
   /** @throws 已读状态读取或写入失败时不报告成功。 */
@@ -1054,9 +1078,8 @@ export class LibraryUpdateResultStore {
       }
     })
     if (inserted !== undefined && inserted.size > 0) {
-      const cached = cachedLibraryChapterUpdates()
-      setCachedLibraryChapterUpdates(cached === undefined ? undefined : mergeLibraryChapterUpdates(cached,
-        updates.filter((row: LibraryChapterUpdate): boolean => inserted?.has(JSON.stringify([row.comicId, row.chapterId])) === true)))
+      publishInsertedChapterUpdates(updates.filter((row: LibraryChapterUpdate): boolean =>
+        inserted?.has(JSON.stringify([row.comicId, row.chapterId])) === true))
     }
   }
 
