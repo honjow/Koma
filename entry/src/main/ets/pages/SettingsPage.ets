@@ -751,6 +751,9 @@ export struct SettingsPage {
   @Param active: boolean = true
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   private searchToClear?: string
+  private rebuildingCoveredRoot: boolean = false
+  private rootHeights = new Map<string, number>()
+  private rootHeightWidth: number = -1
   @Local private rootSectionCount: number = SETTINGS_ROOT_QUICK_SECTION_COUNT
   private rootSectionFrame?: SettingsSectionFrameCallback
   @Event onOpenMembershipAccount: () => void = () => {}
@@ -3407,13 +3410,29 @@ export struct SettingsPage {
   private finishSearchNavigation(): void {
     // The navigation bar can hide before the outgoing page has left the
     // screen. A quick reversal can also skip the fully hidden state.
-    if (this.rootNavigation.visible) this.clearCoveredSearch()
+    if (!this.rootNavigation.visible) return
+    this.clearCoveredSearch()
+    if (this.rebuildingCoveredRoot) {
+      this.rebuildingCoveredRoot = false
+      this.rootSectionFrame = undefined
+      this.rootSectionCount = settingsRootSections().length
+    }
   }
 
-  private clearCoveredSearch(): void {
+  private clearCoveredSearch(covered: boolean = false): void {
     const query = this.searchToClear
     this.searchToClear = undefined
     if (query !== undefined && query === this.settingsSearchText) {
+      // Keep the exact previous extent behind a full-screen destination.
+      // Shortening a scrolled list would clamp the offset on return.
+      if (covered && this.active && (this.scroller.currentOffset().yOffset === 0 ||
+        (this.rootHeightWidth === this.settingsSafeArea.windowWidthVp &&
+          settingsRootSections().slice(SETTINGS_ROOT_QUICK_SECTION_COUNT)
+            .every((section: SettingsPaneSection): boolean => this.rootHeights.has(section.key))))) {
+        this.rebuildingCoveredRoot = true
+        this.rootSectionCount = SETTINGS_ROOT_QUICK_SECTION_COUNT
+        this.scheduleRootSection()
+      }
       this.settingsSearchText = ''
     }
   }
@@ -3610,10 +3629,24 @@ export struct SettingsPage {
       this.RootQuickActions(sections[0].items[0], sections[1].items[0])
     }
     .onAppear(() => { this.scheduleRootSection() })
-    ForEach(sections.slice(SETTINGS_ROOT_QUICK_SECTION_COUNT, this.rootSectionCount), (section: SettingsPaneSection) => {
+    ForEach(sections.slice(SETTINGS_ROOT_QUICK_SECTION_COUNT,
+      this.rebuildingCoveredRoot ? sections.length : this.rootSectionCount), (section: SettingsPaneSection, index: number) => {
       ListItem() {
-        this.RootSection(section)
+        if (index + SETTINGS_ROOT_QUICK_SECTION_COUNT < this.rootSectionCount) {
+          this.RootSection(section)
+        } else {
+          Column().width('100%').height(this.rootHeights.get(section.key) ?? 0)
+        }
       }
+      .onSizeChange((_before: SizeOptions, size: SizeOptions) => {
+        if (index + SETTINGS_ROOT_QUICK_SECTION_COUNT >= this.rootSectionCount || !(Number(size.height) > 0)) return
+        const width = this.settingsSafeArea.windowWidthVp
+        if (width !== this.rootHeightWidth) {
+          this.rootHeights.clear()
+          this.rootHeightWidth = width
+        }
+        this.rootHeights.set(section.key, Number(size.height))
+      })
     }, (section: SettingsPaneSection) => section.key)
   }
 
@@ -4000,7 +4033,7 @@ export struct SettingsPage {
       .height('100%')
       .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
       .onVisibleAreaChange([0], (visible: boolean, ratio: number) => {
-        if (!visible && ratio === 0 && this.pane === 'root') this.clearCoveredSearch()
+        if (!visible && ratio === 0 && this.pane === 'root') this.clearCoveredSearch(true)
       })
       .bindSheet($$this.readerDisplaySheetShown, this.ReaderDisplaySheet, komaSheetOptions({
         detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, enableOutsideInteractive: false,
