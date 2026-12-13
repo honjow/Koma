@@ -84,6 +84,12 @@ export class LibraryChapterUpdateList {
     return Math.min(limit, this.unreadOnly ? this.matches.length : this.preparedCount)
   }
 
+  // The display projection also runs in slices. Don't copy the entire
+  // prefix or advance a failed badge read just to format the next batch.
+  preparedRows(start: number, limit: number): LibraryChapterUpdateRow[] {
+    return this.matches.slice(start, this.preparedSize(limit))
+  }
+
   // An unbounded batch command only needs eligible chapters. Mark Read
   // checks its own targets separately.
   /** @throws 筛选或读取失败时保留已确认的前缀。 */

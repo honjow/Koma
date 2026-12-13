@@ -43,8 +43,69 @@ interface ChapterDisplayRow {
   last: boolean
 }
 
+// A cursor only appends. A new shelf, reading revision, filter or history
+// replaces the cursor. Legacy discoveries can still revisit an earlier day
+// or repeat the same chapter, including across a page boundary.
+class ChapterUpdateGroups {
+  private list?: LibraryChapterUpdateList
+  private locale: string = ''
+  private zone: string = ''
+  private size: number = 0
+  private readonly days = new Map<string, ChapterDisplayRow[]>()
+  private readonly occurrences = new Map<string, number>()
+
+  // Rebuilding a deep page after a reading change must also yield. A bulk
+  // selection may already have resolved every row before the next scroll.
+  /** @throws 本批读取失败时由页面保留原列表及重试位置。 */
+  prepare(list: LibraryChapterUpdateList, limit: number, reader: ReaderSessionStore | undefined,
+    locale: string): boolean {
+    const ready = list.preparePage(limit)
+    const format = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
+    const zone = format.resolvedOptions().timeZone
+    if (this.list !== list || limit < this.size || this.locale !== locale || this.zone !== zone) {
+      this.days.clear()
+      this.occurrences.clear()
+      this.size = 0
+      this.list = list
+      this.locale = locale
+      this.zone = zone
+    }
+    const end = list.preparedSize(limit)
+    if (this.size === end) return ready
+    const labels = new Map<number, string>()
+    for (const row of list.preparedRows(this.size, Math.min(this.size + 100, end))) {
+      let day = labels.get(row.discoveredAt)
+      if (day === undefined) {
+        day = format.format(new Date(row.discoveredAt))
+        labels.set(row.discoveredAt, day)
+      }
+      const base = JSON.stringify([day, row.comic.id, row.chapterId, row.comic.title, row.chapterTitle,
+        row.comic.coverUri, reader?.isChapterRead(row.comic.id, row.chapterId)])
+      const occurrence = this.occurrences.get(base) ?? 0
+      this.occurrences.set(base, occurrence + 1)
+      let group = this.days.get(day)
+      if (group === undefined) {
+        group = []
+        this.days.set(day, group)
+      } else {
+        // Repeat may still display the previous snapshot. Replace only
+        // the old tail instead of mutating its rounded edge in place.
+        const last = group[group.length - 1]
+        group[group.length - 1] = { row: last.row, key: last.key, heading: last.heading, last: false }
+      }
+      group.push({ row, key: base + ':' + occurrence, heading: group.length === 0 ? day : undefined, last: true })
+      this.size++
+    }
+    return ready && this.size === end
+  }
+
+  rows(): ChapterDisplayRow[] {
+    return Array.from(this.days.values()).flat()
+  }
+}
+
 interface ChapterUpdatePage {
-  rows: ChapterUpdateRow[]
+  rows: ChapterDisplayRow[]
   pending: boolean
 }
 
@@ -89,6 +150,7 @@ export struct LibraryUpdatesPage {
   @Local private visibleLimit: number = 80
   @Local private pageRevision: number = 0
   @Local private listRetry: number = 0
+  private readonly groups = new ChapterUpdateGroups()
   private pageTimer: number = -1
   private failedPage?: LibraryChapterUpdateList
   private loadRevision: number = 0
@@ -158,44 +220,13 @@ export struct LibraryUpdatesPage {
   }
 
   @Computed
-  private get displayRows(): ChapterDisplayRow[] {
-    const groups: Record<string, ChapterUpdateRow[]> = {}
-    const dateFormat = new Intl.DateTimeFormat(this.language.effectiveLocale,
-      { year: 'numeric', month: 'long', day: 'numeric' })
-    const labels = new Map<number, string>()
-    this.filteredRows.forEach((row: ChapterUpdateRow): void => {
-      let date = labels.get(row.discoveredAt)
-      if (date === undefined) {
-        date = dateFormat.format(new Date(row.discoveredAt))
-        labels.set(row.discoveredAt, date)
-      }
-      if (groups[date] === undefined) groups[date] = []
-      groups[date].push(row)
-    })
-    const items: ChapterDisplayRow[] = []
-    const occurrences = new Map<string, number>()
-    for (const day of Object.keys(groups)) {
-      const rows = groups[day]
-      rows.forEach((row: ChapterUpdateRow, index: number): void => {
-        const base = JSON.stringify([day, row.comic.id, row.chapterId, row.comic.title, row.chapterTitle,
-          row.comic.coverUri, this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)])
-        const occurrence = occurrences.get(base) ?? 0
-        occurrences.set(base, occurrence + 1)
-        items.push({ row, key: base + ':' + occurrence, heading: index === 0 ? day : undefined,
-          last: index === rows.length - 1 })
-      })
-    }
-    return items
-  }
-
-  @Computed
   private get visiblePage(): ChapterUpdatePage | undefined {
     void this.pageRevision
     const list = this.updateList
     if (this.failedPage === list) return undefined
     try {
-      const ready = list.preparePage(this.visibleLimit)
-      return { rows: list.take(list.preparedSize(this.visibleLimit)), pending: !ready }
+      const ready = this.groups.prepare(list, this.visibleLimit, this.readerSessionStore, this.language.effectiveLocale)
+      return { rows: this.groups.rows(), pending: !ready }
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
       return undefined
@@ -203,7 +234,7 @@ export struct LibraryUpdatesPage {
   }
 
   @Computed
-  private get filteredRows(): ChapterUpdateRow[] {
+  private get displayRows(): ChapterDisplayRow[] {
     return this.visiblePage?.rows ?? []
   }
 
@@ -237,7 +268,7 @@ export struct LibraryUpdatesPage {
     const deadline = Date.now() + UPDATE_SLICE_MS
     try {
       do {
-        if (list.preparePage(limit)) {
+        if (this.groups.prepare(list, limit, this.readerSessionStore, this.language.effectiveLocale)) {
           if (limit === this.visibleLimit) this.pageRevision++
           else {
             const count = list.preparedSize(limit)
@@ -263,7 +294,7 @@ export struct LibraryUpdatesPage {
     this.finishPage(this.updateList, this.visibleLimit + 80)
   }
 
-  @Monitor('filteredRows', 'chrome.selectedKeys', 'loading')
+  @Monitor('displayRows', 'chrome.selectedKeys', 'loading')
   private reconcileSelection(): void {
     const keys = UIUtils.getTarget(this.chrome.selectedKeys)
     if (keys.size === 0) {
@@ -645,7 +676,7 @@ export struct LibraryUpdatesPage {
           }
           // Refresh updates the saved snapshot in the background. Its activity
           // must not replace either existing rows or the confirmed empty state.
-          if (this.filteredRows.length === 0) {
+          if (this.displayRows.length === 0) {
             ListItem() {
               if (this.loading || this.visiblePage?.pending) {
                 LoadingProgress().width(32).height(32).color(ThemeConstants.BRAND_PRIMARY)
