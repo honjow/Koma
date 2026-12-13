@@ -504,6 +504,7 @@ class DeviceSyncRuntime {
     })
   }
 
+  /** @throws 无法读取待发记录或暂存恢复前状态时，通知调用方停止恢复。 */
   async beginRestore(catalogMerge: boolean = false): Promise<void> {
     appHuaweiCloudSync.setRestoring(true)
     if (catalogMerge) {
@@ -616,6 +617,7 @@ class DeviceSyncRuntime {
     return undefined
   }
 
+  /** @throws 无法核对本地记录或请求过期时交给续读入口处理。 */
   private async syncReadingResumeWork(request: SourceReaderSessionRequest,
     guard: () => void): Promise<SyncReadingWorkResult | undefined> {
     const waiting = this.activeSync
@@ -903,6 +905,7 @@ class DeviceSyncRuntime {
     return progress === undefined || progress.totalPages === totalPages
   }
 
+  /** @throws 待发记录不完整或同步空间改变时放弃本次提交。 */
   private async recordPositions(reviewGuard?: () => void, focus?: SyncReadingSource, pageVersions?: SyncVersion[]): Promise<void> {
     const context = this.context
     const owners = this.owners

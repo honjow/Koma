@@ -476,6 +476,7 @@ class SyncStateJson {
     }
   }
 
+  /** @throws 无法编码文件或记录时放弃本次准备。 */
   async writeRecord(record: Object, owner: string = 'metadata'): Promise<void> {
     const fields = record as Record<string, Object | undefined>
     this.append('{')
@@ -520,6 +521,7 @@ class SyncStateJson {
     this.append('}')
   }
 
+  /** @throws 子记录编码失败时放弃整个文档。 */
   private async writeArray(rows: Object[], nested: boolean, owner: string): Promise<void> {
     this.append('[')
     const step = nested ? 1 : SYNC_STATE_BATCH_ROWS
