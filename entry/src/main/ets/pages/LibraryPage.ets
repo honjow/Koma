@@ -744,7 +744,7 @@ export struct LibraryPage {
   @Local private activeModernPane?: LibraryCategoryPane = undefined
   @Local private modernPagerIndex: number = 0
   @Local private modernWarmIndex: number = 0
-  @Local private retiringModernGrid?: LibraryCategoryPane = undefined
+  @Local private retiringModernGrids: LibraryCategoryPane[] = []
   private readonly modernPager = new SwiperController()
   private readonly modernOuterScroller = new Scroller()
   private modernOuterOffset: number = 0
@@ -880,7 +880,7 @@ export struct LibraryPage {
     if (panesChanged || !this.modernPagerMounted || this.activeModernPane === undefined ||
       !this.modernPanes.includes(this.activeModernPane)) {
       this.modernPagerIndex = Math.max(0, this.modernCategoryIndex(this.filterCategory))
-      this.retiringModernGrid = undefined
+      this.retiringModernGrids = []
       this.modernWarmIndex = this.modernPagerIndex
       this.activeModernPane = this.modernPanes[this.modernPagerIndex]
       this.modernHeader.selectCategory(this.filterCategory)
@@ -919,7 +919,7 @@ export struct LibraryPage {
     this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
       if (!this.active || !this.rootNavigation.visible || this.layoutMode !== 'modern' || !this.modernPagerMounted ||
         this.modernDocking || this.modernDockPage !== undefined || this.modernPageAnimating) return
-      if (this.modernWarmIndex !== this.modernPagerIndex) this.releaseOldModernGrid()
+      if (this.modernWarmIndex !== this.modernPagerIndex) this.releaseOldModernGrids()
       this.modernWarmIndex = this.modernPagerIndex
       this.modernPanes.forEach((pane: LibraryCategoryPane, index: number): void => {
         if (pane === this.activeModernPane) return
@@ -933,36 +933,44 @@ export struct LibraryPage {
     }))
   }
 
-  // A long jump can discard both the previous page and a full warmed
-  // neighbor in the final animation frame. Keep only the largest hidden
-  // grid long enough to release its already mounted slots one row at a time.
-  private releaseOldModernGrid(): void {
-    this.retiringModernGrid = undefined
-    if (this.viewMode === 'list' || this.privateShelf) return
+  // A long jump can discard the previous page AND its fully warmed neighbors.
+  // Release at most one row across that old viewport per frame. Never retain
+  // a private grid, or change real row heights under a saved scroll position.
+  private releaseOldModernGrids(): void {
+    const hidden: LibraryCategoryPane[] = []
+    if (this.viewMode === 'list' || this.privateShelf) {
+      this.retiringModernGrids = hidden
+      return
+    }
     const columns = this.libraryGridColumnCount()
-    let end = columns
     for (let i = Math.max(0, this.modernWarmIndex - 1); i <= this.modernWarmIndex + 1; i++) {
       const pane = this.modernPanes[i]
       if (pane === undefined || Math.abs(i - this.modernPagerIndex) <= 1 || pane === this.activeModernPane ||
         this.privateCategoryIds.has(pane.id) || !pane.attached || pane.waiting || pane.restoring || pane.offset > 0) continue
       const ready = pane.warmedCoverEnd()
-      if (ready > end && ready <= this.modernGridWarmLimit(pane)) {
-        this.retiringModernGrid = pane
-        end = ready
-      }
+      if (ready > columns && ready <= this.modernGridWarmLimit(pane)) hidden.push(pane)
     }
-    const grid = this.retiringModernGrid
-    if (grid === undefined) return
+    this.retiringModernGrids = hidden
+    if (hidden.length === 0) return
+    let queue = this.retiringModernGrids
     const release = (): void => {
-      if (this.retiringModernGrid !== grid) return
-      if (end <= columns || grid.waiting || !grid.attached || !this.active || !this.rootNavigation.visible ||
+      if (this.retiringModernGrids !== queue) return
+      if (!this.active || !this.rootNavigation.visible || this.privateShelf ||
         this.modernDockPage !== undefined || this.modernPageAnimating || this.modernSwipeOrigin !== undefined ||
-        grid === this.activeModernPane || this.privateCategoryIds.has(grid.id) || this.viewMode === 'list') {
-        this.retiringModernGrid = undefined
+        this.viewMode === 'list') {
+        this.retiringModernGrids = []
         return
       }
-      end -= columns
-      grid.setCoverLimit(end)
+      const grid = queue[0]
+      const end = grid.warmedCoverEnd()
+      if (end <= columns || grid.waiting || !grid.attached || grid.restoring || grid.offset > 0 ||
+        grid === this.activeModernPane || this.privateCategoryIds.has(grid.id)) {
+        this.retiringModernGrids = queue.slice(1)
+        queue = this.retiringModernGrids
+        if (queue.length === 0) return
+      } else {
+        grid.setCoverLimit(end - columns)
+      }
       this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
     }
     this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
@@ -4430,7 +4438,7 @@ export struct LibraryPage {
         ForEach(this.modernPanes, (pane: LibraryCategoryPane, index: number) => {
           Stack({ alignContent: Alignment.TopStart }) {
             if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 ||
-              pane === this.modernDockPage || pane === this.retiringModernGrid) {
+              pane === this.modernDockPage || this.retiringModernGrids.includes(pane)) {
               Stack() {
                 Stack() {
                   if (this.viewMode === 'list') this.ModernListPane(pane)
