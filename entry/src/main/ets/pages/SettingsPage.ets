@@ -759,8 +759,8 @@ export struct SettingsPage {
   @Local private sourceBrowseState: SourceBrowseState = connectSourceBrowseState()
   @Local private continuationState: ContinuationState = connectContinuationState()
   private positionedSearchTarget: boolean = false
-  private readerSearchGroupRequested: boolean = false
-  private readerSearchGroupFrame?: SettingsSectionFrameCallback = undefined
+  private searchGroupRequested: boolean = false
+  private searchGroupFrame?: SettingsSectionFrameCallback = undefined
   @Event onOpenKomgaSettings: () => void = () => {}
   @Event onOpenKavitaSettings: () => void = () => {}
   @Event onOpenOpdsSettings: () => void = () => {}
@@ -3614,43 +3614,47 @@ export struct SettingsPage {
     .width('100%')
   }
 
-  private readerPaneSections(): SettingsSection[] {
+  private visiblePaneSections(): SettingsSection[] {
     return this.paneSections().filter((section: SettingsSection): boolean =>
       section.key !== 'reader-images' || this.readerPreferencesReady)
   }
 
-  private positionReaderSearchGroup(): void {
-    if (this.searchTarget.length === 0 || this.positionedSearchTarget || this.readerSearchGroupRequested) return
-    const sectionIndex = this.readerPaneSections().findIndex((section: SettingsSection): boolean =>
+  private positionPaneSearchGroup(onAttach: boolean = false): void {
+    if (this.pane !== 'reader' && this.pane !== 'library') return
+    if (this.searchTarget.length === 0 || this.positionedSearchTarget || this.searchGroupRequested) return
+    const sectionIndex = this.visiblePaneSections().findIndex((section: SettingsSection): boolean =>
       section.rows.some((row: SettingsRow): boolean => row.key === this.searchTarget))
     if (sectionIndex < 0) return
-    this.readerSearchGroupRequested = true
+    this.searchGroupRequested = true
     // SecondaryListScaffold supplies the title reserve as the first item.
-    // First materialize the group, then align the specific row after it has a measured position.
+    // Start layout at the target card. The row's measured area still decides
+    // its final alignment. A device-specific setting can arrive after attach.
+    if (onAttach) {
+      this.scroller.scrollToIndex(sectionIndex + 1, false, ScrollAlign.START)
+      return
+    }
     const frame = new SettingsSectionFrameCallback((): void => {
-      if (this.readerSearchGroupFrame !== frame || this.positionedSearchTarget) return
-      this.readerSearchGroupFrame = undefined
+      if (this.searchGroupFrame !== frame || this.positionedSearchTarget) return
+      this.searchGroupFrame = undefined
       this.scroller.scrollToIndex(sectionIndex + 1, false, ScrollAlign.START)
     })
-    this.readerSearchGroupFrame = frame
+    this.searchGroupFrame = frame
     this.getUIContext().postFrameCallback(frame)
   }
 
   @Builder
-  private ReaderPaneItems() {
-    if (this.searchTarget.length === 0 || this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
-      // Keep the existing cards and spacing. Giving the List each card separately lets ArkUI
-      // measure the visible groups and prepare adjacent cards while idle.
-      Repeat<SettingsSection>(this.readerPaneSections())
-        .each((section: RepeatItem<SettingsSection>) => {
-          ListItem() {
-            this.PaneSection(section.item)
-          }
-          .onAppear(() => { this.positionReaderSearchGroup() })
-        })
-        .key((section: SettingsSection) => `${section.key}-${section.rows.length}`)
-        .virtualScroll()
-    }
+  private SettingsPaneItems() {
+    // Keep the existing cards and spacing. Giving the List each card separately lets ArkUI
+    // measure the visible groups and prepare adjacent cards while idle.
+    Repeat<SettingsSection>(this.visiblePaneSections())
+      .each((section: RepeatItem<SettingsSection>) => {
+        ListItem() {
+          this.PaneSection(section.item)
+        }
+        .onAppear(() => { this.positionPaneSearchGroup() })
+      })
+      .key((section: SettingsSection) => `${section.key}-${section.rows.length}`)
+      .virtualScroll()
   }
 
   @Builder
@@ -3824,24 +3828,32 @@ export struct SettingsPage {
     }
     this.modalGroupedCards = this.inModal
     this.loadPanePreferences()
-    void supportsReaderSmartKeyNavigation().then((available: boolean): void => {
-      this.readerSmartKeyAvailable = available
-    })
+    // Only the reader settings and the root search can expose this row.
+    // Probing other panes would perform synchronous IPC per input device.
+    if (this.pane === 'reader' || this.pane === 'root') {
+      void supportsReaderSmartKeyNavigation().then((available: boolean): void => {
+        this.readerSmartKeyAvailable = available
+      })
+    }
   }
 
   aboutToDisappear(): void {
     this.rootSectionFrame = undefined
-    this.readerSearchGroupFrame = undefined
+    this.searchGroupFrame = undefined
     this.downloadNotificationRefreshEpoch++
   }
 
   build() {
     if (this.embeddedTracking) {
       this.PaneSettings()
-    } else {
+    } else if (this.pane !== 'reader' || this.searchTarget.length === 0 ||
+      this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
+      // The image group can move the search destination. Attach the List
+      // when the order is known, without delaying an ordinary reader entry.
       Column() {
         SecondaryListScaffold({
           scroller: this.scroller,
+          onListAttach: () => { this.positionPaneSearchGroup(true) },
           onDidScroll: this.onRootScroll,
           listSpace: ThemeConstants.SPACE_LG,
           horizontalPadding: this.pane === 'grid-column-width' ? 0 : SETTINGS_LIST_HORIZONTAL_PADDING,
@@ -3887,8 +3899,8 @@ export struct SettingsPage {
           }
           if (this.pane === 'root' && !this.isSettingsSearchActive()) {
             this.RootSettings(settingsRootSections())
-          } else if (this.pane === 'reader') {
-            this.ReaderPaneItems()
+          } else if (this.pane === 'reader' || this.pane === 'library') {
+            this.SettingsPaneItems()
           } else {
             ListItem() {
               this.SettingsContent()
