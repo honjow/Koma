@@ -375,8 +375,14 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   /** @throws 写入或删除失败时向同步提交或日志恢复流程传播。 */
-  private writeOwnerFile(name: string, body?: string): void {
-    if (name === this.projectionName) this.projectionIndex = undefined
+  private writeOwnerFile(name: string, body?: string, stagedProjection?: string): void {
+    if (name === this.projectionName) {
+      this.projectionIndex = undefined
+      if (stagedProjection !== undefined) {
+        fs.renameSync(stagedProjection, this.path(name))
+        return
+      }
+    }
     if (name === LIBRARY_STORE_PERSISTENCE_FILE_NAME) {
       writeLiveLibrarySnapshot(this.context.filesDir, body)
     } else if (name === READER_PROGRESS_PERSISTENCE_FILE_NAME) {
@@ -1408,7 +1414,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const resolved = projection ?? await this.commitProjection(request)
       const nextProjection = resolved.text
       let nextIndex = resolved.lookup
-      if (originalProjection === undefined ? resolved.changed : originalProjection !== nextProjection) {
+      const projectionChanged = originalProjection === undefined ? resolved.changed : originalProjection !== nextProjection
+      if (projectionChanged) {
         this.addImage(files, this.projectionName, admittedFiles[2], nextProjection)
         if (nextIndex === undefined && this.projectionName === SYNC_PROJECTION) {
           nextIndex = nextProjection.length > BACKGROUND_PROJECTION_CHARS ?
@@ -1445,8 +1452,10 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         previousSubscriptions, nextSubscriptions }
       const journalPath = this.path(this.journalName)
       const startedPath = journalPath + '.tmp'
+      const stagedProjection = projectionChanged && nextProjection.length > BACKGROUND_PROJECTION_CHARS ?
+        journalPath + '.projection' : undefined
       let startedParts: string[] | undefined
-      if (largeOwnerJournal(journal)) {
+      if (stagedProjection !== undefined || largeOwnerJournal(journal)) {
         startedParts = await prepareSyncOwnerJournal(journalPath, journal, checkReading)
       } else {
         writeAppTextFile(journalPath, JSON.stringify(journal))
@@ -1458,8 +1467,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         if (nextSearch !== undefined) await new SearchHistoryStore(this.context).applyDeviceSyncEntries(nextSearch)
         if (nextSubscriptions !== undefined) await new SourceIndexService(this.context).applyDeviceSyncSnapshot(nextSubscriptions)
         receipt = await prepareCursor(id)
-        // Stage the verified sibling off-thread. A crash or a local edit here
-        // still sees filesStarted=false. Never await after the final checks.
+        // Stage and verify large files while the durable journal still says
+        // filesStarted=false. A local edit can cancel both staged writes.
+        // Use the journal's namespace, separate from a live owner's own temp file.
+        if (stagedProjection !== undefined) {
+          await writeSyncParts(stagedProjection, [nextProjection])
+          checkReading()
+        }
         if (startedParts !== undefined) await writeSyncParts(startedPath, startedParts)
         if (localChanged()) throw new Error('sync_local_changed')
         receipt.check()
@@ -1471,7 +1485,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           journal.filesStarted = true
           writeAppTextFile(journalPath, JSON.stringify(journal))
         }
-        for (const image of files) this.writeOwnerFile(image.name, image.after)
+        for (const image of files) this.writeOwnerFile(image.name, image.after, stagedProjection)
         if (readingEdits !== undefined) {
           writeLiveReadingEdits(this.context.filesDir, readingEdits.scope, readingEdits.after, readingEdits.before)
         }
@@ -1537,11 +1551,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const raw = readFile(this.path(this.journalName))
     if (raw === undefined) return
     // An unpublished sibling is never a recovery source, even if its flag is true.
-    const sibling = this.path(this.journalName) + '.tmp'
-    try {
-      if (fs.accessSync(sibling)) fs.unlinkSync(sibling)
-    } catch (_error) {
-      console.warn('[Sync] step=discard_staged_owner_journal_failed')
+    for (const suffix of ['.tmp', '.tmp.tmp', '.projection', '.projection.tmp']) {
+      const sibling = this.path(this.journalName) + suffix
+      try {
+        if (fs.accessSync(sibling)) fs.unlinkSync(sibling)
+      } catch (_error) {
+        console.warn('[Sync] step=discard_staged_owner_journal_failed')
+      }
     }
     const journal = JSON.parse(raw) as LocalJournal
     if (!Array.isArray(journal.files) || journal.files.some((image: SyncFileImage): boolean =>
