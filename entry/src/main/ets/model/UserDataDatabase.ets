@@ -687,7 +687,8 @@ async function upgradeCloudTableConstraints(transaction: relationalStore.Transac
  * and all remote transport tables stay outside the new business store.
  * @throws 创建、迁移、提交或回滚事务失败时向数据库打开路径传播。
  */
-async function initializeTables(store: relationalStore.RdbStore, previous?: relationalStore.RdbStore): Promise<void> {
+async function initializeTables(store: relationalStore.RdbStore, version: number,
+  previous?: relationalStore.RdbStore): Promise<void> {
   const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
   try {
     const statements = CONFIG_TABLES.concat(READER_TABLES, SHELF_TABLES)
@@ -740,7 +741,7 @@ async function initializeTables(store: relationalStore.RdbStore, previous?: rela
     await movePublicReadingAddresses(transaction, 'reader_source_history_local')
     await splitShelfScope(transaction)
     await splitBookReaderModes(transaction)
-    if (store.version === 8) await upgradeCloudTableConstraints(transaction)
+    if (version === 8) await upgradeCloudTableConstraints(transaction)
     await addShelfCoverEnhancement(transaction)
     await addLocalReaderPreferenceColumns(transaction)
     await transaction.execute('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [RENAMED_DATABASE])
@@ -761,10 +762,13 @@ async function initializeUserDataDatabase(context: common.Context): Promise<rela
 
 /** @throws 旧库打开、迁移或关闭失败时向数据库打开路径传播。 */
 async function upgradeUserDataDatabase(context: common.Context, store: relationalStore.RdbStore): Promise<relationalStore.RdbStore> {
-  if (store.version > DATABASE_VERSION) throw new Error('user_data_newer_schema')
-  if (store.version === DATABASE_VERSION) return store
-  if (store.version >= 6) {
-    await initializeTables(store)
+  // Read once before schema changes. Querying the outer handle while the
+  // migration owns the schema lock can fail with 14800025 on ArkData.
+  const version = store.version
+  if (version > DATABASE_VERSION) throw new Error('user_data_newer_schema')
+  if (version === DATABASE_VERSION) return store
+  if (version >= 6) {
+    await initializeTables(store, version)
     store.version = DATABASE_VERSION
     return store
   }
@@ -780,7 +784,7 @@ async function upgradeUserDataDatabase(context: common.Context, store: relationa
     if (oldVersion === 0 && (await schemaNames(previous)).size > 0) {
       throw new Error('previous_user_database_version_missing')
     }
-    await initializeTables(store, oldVersion > 0 ? previous : undefined)
+    await initializeTables(store, version, oldVersion > 0 ? previous : undefined)
   } finally {
     await previous.close()
   }
