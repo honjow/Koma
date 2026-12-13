@@ -1254,6 +1254,7 @@ export class LibraryStorePersistenceService {
     const categorySnapshot = this.categorySnapshot
     this.libraryStore.deferWorkSummaries(category, {
       works: (ids: ComicId[]): Comic[] => database.readWorkSummariesByIds(ids).map(summarizeShelfComic),
+      workOrder: (ids: ComicId[]): string[] => database.readWorkOrder(ids),
       workIds: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean): Set<ComicId> =>
         database.readShelfWorkIds(ids, visible),
       work: (id: ComicId): Comic | undefined => {

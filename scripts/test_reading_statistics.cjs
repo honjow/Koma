@@ -223,8 +223,17 @@ test('history clear stops before deletion when reading or filtering history fail
     listAllHistoryComicIds: () => ['work'],
     removeHistoryEntries() { removed = true; return true },
   })
-  page.canShowHistory = () => { throw new Error('visibility unavailable') }
+  let checked = false
+  page.libraryStore = { loadWorkSummaries() { throw new Error('partial shelf') } }
+  page.canShowHistory = () => { checked = true; throw new Error('visibility unavailable') }
   page.clearHistory()
+  assert.equal(failed, true)
+  assert.equal(checked, false)
+  assert.equal(removed, false)
+  failed = false
+  page.libraryStore = { loadWorkSummaries() {} }
+  page.clearHistory()
+  assert.equal(checked, true)
   assert.equal(failed, true)
   assert.equal(removed, false)
 })

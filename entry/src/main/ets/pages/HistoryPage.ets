@@ -22,6 +22,7 @@ import {
   ReadingProgress,
 } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
+import { loadHistoryWorks } from '../model/UserDataSnapshot'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import {
   appReaderSessionStore,
@@ -125,6 +126,7 @@ export struct HistoryPage {
   private historyPreparation?: Promise<void>
   private presentedReadingRevision: number = -1
   private presentedLibraryRevision: number = -1
+  private historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
   @Local private failedCoverUris: string[] = []
   @Event onOpenDetail: (comicId: ComicId, source?: SourceReadHistoryEntry, remote?: RemoteReadHistoryEntry) => void = () => {}
@@ -137,9 +139,10 @@ export struct HistoryPage {
   @Monitor('active', 'rootNavigation.visible')
   private onActiveChanged(): void {
     if (this.active && this.rootNavigation.visible) {
-      if (this.presentedLibraryRevision === this.libraryRevision) {
+      if (this.currentMissingBooks() !== undefined) {
+        const previous = this.historyItems
         this.onReaderProgressRevisionChanged()
-        this.publishHistoryRows()
+        if (this.historyItems === previous) this.publishHistoryRows()
       } else this.reloadHistory('tab_active')
     }
   }
@@ -156,7 +159,7 @@ export struct HistoryPage {
     if (!this.active || !this.rootNavigation.visible || this.presentedReadingRevision === this.readerProgressRevision) return
     const change = this.readingPresentationChange
     if (change?.revision === this.readerProgressRevision && this.presentedReadingRevision + 1 === change.revision &&
-      this.presentedLibraryRevision === this.libraryRevision) {
+      this.currentMissingBooks() !== undefined) {
       this.applyReadingChanges(change.comicIds)
       this.presentedReadingRevision = this.readerProgressRevision
     } else this.reloadHistory('reader_progress')
@@ -173,8 +176,22 @@ export struct HistoryPage {
     return privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
   }
 
-  private canShowHistory(comicId: ComicId, visibleCategoryId: string): boolean {
-    return showLibraryComic(this.libraryStore.getComicSummary(comicId), this.privateCategoryIds, visibleCategoryId)
+  private canShowHistory(comicId: ComicId, visibleCategoryId: string, missing?: Set<ComicId>): boolean {
+    return showLibraryComic(this.libraryStore.getComicSummary(comicId, missing), this.privateCategoryIds, visibleCategoryId)
+  }
+
+  private currentMissingBooks(): Set<ComicId> | undefined {
+    return this.presentedLibraryRevision === this.libraryRevision ? this.historyLookups.get(this.libraryStore) : undefined
+  }
+
+  // A source or remote entry need not be shelved. Only the same history
+  // snapshot can skip looking up a missing book. Always check live changes.
+  private visibleHistory(items: HistoryItem[], unlocked: string = this.privacy.visibleCategoryId): HistoryItem[] {
+    const categories = this.privateCategoryIds
+    if (categories.size === 0 || items.length === 0) return items
+    const missing = this.currentMissingBooks()
+    return items.filter((item: HistoryItem): boolean =>
+      showLibraryComic(this.libraryStore.getComicSummary(item.comicId, missing), categories, unlocked))
   }
 
   private createReaderSessionStore(): ReaderSessionStore | undefined {
@@ -199,9 +216,16 @@ export struct HistoryPage {
     if (this.historyPreparation !== undefined) return
     const sessionStore = this.createReaderSessionStore()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const preparation = sessionStore?.prepareHistory(context)
+    const library = this.libraryStore
+    const revision = this.libraryRevision
+    const current = (): boolean => this.libraryStore === library && this.libraryRevision === revision
+    const missing = this.currentMissingBooks() ?? new Set<ComicId>()
+    const prepareWorks = (): Promise<void> | undefined => sessionStore === undefined || !current() ? undefined :
+      library.prepareHistorySummaries(sessionStore, missing, (ids: ComicId[]) => loadHistoryWorks(context, ids), current)
+    const positions = sessionStore?.prepareHistory(context)
+    const preparation = positions === undefined ? prepareWorks() : positions.then(prepareWorks)
     if (preparation === undefined) {
-      this.publishHistory(reason, sessionStore)
+      this.publishHistory(reason, sessionStore, missing)
       return
     }
     this.historyPreparation = preparation
@@ -212,13 +236,17 @@ export struct HistoryPage {
     }).then((): void => {
       if (this.historyPreparation !== preparation) return
       this.historyPreparation = undefined
-      this.publishHistory(reason, sessionStore)
+      // Re-read live progress after the worker completes. A later turn may
+      // have added a position or replaced the entire shelf in the meantime.
+      if (!current()) {
+        this.reloadHistory('shelf_replaced')
+        return
+      }
+      this.publishHistory(reason, this.createReaderSessionStore(), missing)
     })
   }
 
-  private publishHistory(reason: string, sessionStore?: ReaderSessionStore): void {
-    this.presentedReadingRevision = this.readerProgressRevision
-    this.presentedLibraryRevision = this.libraryRevision
+  private publishHistory(reason: string, sessionStore?: ReaderSessionStore, missing: Set<ComicId> = new Set<ComicId>()): void {
     console.info(`[History] step=load_start reason=${reason}`)
     const sourceEntries = sessionStore?.listSourceHistory() ?? []
     const sourceByComic = new Map<ComicId, SourceReadHistoryEntry>()
@@ -229,7 +257,7 @@ export struct HistoryPage {
         progressByComicId.set(progress.comicId, progress)
       })
     }
-    const libraryItems: HistoryItem[] = this.libraryStore.listReadLibraryItems(progressByComicId)
+    const libraryItems: HistoryItem[] = this.libraryStore.listReadLibraryItems(progressByComicId, missing)
       .map((item: LibraryItem): HistoryItem => this.libraryHistoryItem(item, sourceByComic.get(item.comicId)))
     const libraryComicIds: Set<ComicId> = new Set<ComicId>()
     libraryItems.forEach((item: HistoryItem): void => {
@@ -252,8 +280,11 @@ export struct HistoryPage {
       })
     }
     // History keeps every visible saved position; Repeat virtualizes the rendered rows.
+    this.presentedReadingRevision = this.readerProgressRevision
+    this.presentedLibraryRevision = this.libraryRevision
+    this.historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
+    this.historyLookups.set(this.libraryStore, missing)
     this.publishHistoryItems(libraryItems.concat(sourceItems, remoteItems)
-      .filter((item: HistoryItem): boolean => this.canShowHistory(item.comicId, this.privacy.visibleCategoryId))
       .sort((a: HistoryItem, b: HistoryItem): number => {
         return (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)
       }))
@@ -265,24 +296,43 @@ export struct HistoryPage {
     const store = this.createReaderSessionStore()
     if (store === undefined || comicIds.length === 0) return
     const changed = new Set(comicIds)
-    const next = this.historyItems.filter((item: HistoryItem): boolean => !changed.has(item.comicId))
+    const missing = this.currentMissingBooks() ?? new Set<ComicId>()
+    this.libraryStore.loadWorkSummaries(Array.from(changed), missing)
+    const dates = new Set<number | undefined>()
+    const updates: HistoryItem[] = []
     for (const id of changed) {
-      const updated = this.historyItemsForWork(store, id)
+      const updated = this.historyItemsForWork(store, id, missing)
       // Preserve the original library/source/remote tie order on exact dates.
-      if (updated.some((item: HistoryItem): boolean => next.some((row: HistoryItem): boolean => row.lastReadAt === item.lastReadAt))) {
+      if (updated.some((item: HistoryItem): boolean => dates.has(item.lastReadAt))) {
         this.reloadHistory('history_date_tie')
         return
       }
-      next.push(...updated)
+      for (const item of updated) {
+        dates.add(item.lastReadAt)
+        updates.push(item)
+      }
     }
+    // Compare each retained date once, even after a large sync. Two entries
+    // for the same changed work retain their source-before-remote order.
+    const next: HistoryItem[] = []
+    for (const item of this.historyItems) {
+      if (changed.has(item.comicId)) continue
+      if (dates.has(item.lastReadAt)) {
+        this.reloadHistory('history_date_tie')
+        return
+      }
+      next.push(item)
+    }
+    for (const item of updates) next.push(item)
     this.publishHistoryItems(next.sort((a: HistoryItem, b: HistoryItem): number =>
       (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)))
   }
 
-  private historyItemsForWork(store: ReaderSessionStore, id: ComicId): HistoryItem[] {
+  private historyItemsForWork(store: ReaderSessionStore, id: ComicId, missing: Set<ComicId>): HistoryItem[] {
     const progress = store.getProgress(id)
-    if (progress === undefined || !this.canShowHistory(id, this.privacy.visibleCategoryId)) return []
-    const comic = this.libraryStore.getComicSummary(id)
+    if (progress === undefined) return []
+    const comic = this.libraryStore.getComicSummary(id, missing)
+    if (!showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)) return []
     const history = store.getSourceHistory(id)
     if (comic !== undefined) return [this.libraryHistoryItem(comicToLibraryItem(comic, progress), history)]
     const rows: HistoryItem[] = []
@@ -482,8 +532,12 @@ export struct HistoryPage {
     }
     let comicIds: ComicId[]
     try {
-      comicIds = sessionStore.listAllHistoryComicIds()
-        .filter((id: ComicId): boolean => this.canShowHistory(id, ''))
+      const ids = sessionStore.listAllHistoryComicIds()
+      // Include session-only records. A destructive action must check the
+      // current shelf independently of the history view's earlier snapshot.
+      const missing = new Set<ComicId>()
+      this.libraryStore.loadWorkSummaries(ids, missing)
+      comicIds = ids.filter((id: ComicId): boolean => this.canShowHistory(id, '', missing))
     } catch (_error) {
       this.showHistorySaveFailed()
       return
@@ -506,7 +560,7 @@ export struct HistoryPage {
   }
 
   private confirmClearHistory(): void {
-    const publicCount = this.historyItems.filter((item: HistoryItem): boolean => this.canShowHistory(item.comicId, '')).length
+    const publicCount = this.visibleHistory(this.historyItems, '').length
     if (publicCount === 0) {
       return
     }
@@ -533,11 +587,10 @@ export struct HistoryPage {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   }
 
-  private historyGroupKey(timestampMs: number | undefined): HistoryGroupKey {
+  private historyGroupKey(timestampMs: number | undefined, todayStart: number): HistoryGroupKey {
     if (timestampMs === undefined || timestampMs <= 0) {
       return 'older'
     }
-    const todayStart = this.todayStartMs()
     if (timestampMs >= todayStart) {
       return 'today'
     }
@@ -563,7 +616,7 @@ export struct HistoryPage {
     return s('history_group_older')
   }
 
-  private historySections(): HistorySection[] {
+  private historySections(visible: HistoryItem[]): HistorySection[] {
     const sectionKeys: HistoryGroupKey[] = ['today', 'yesterday', 'last_7_days', 'older']
     const sections: HistorySection[] = sectionKeys.map((key: HistoryGroupKey): HistorySection => {
       return {
@@ -572,9 +625,9 @@ export struct HistoryPage {
         items: [],
       }
     })
-    this.historyItems.forEach((item: HistoryItem) => {
-      if (!this.canShowHistory(item.comicId, this.privacy.visibleCategoryId)) return
-      const key = this.historyGroupKey(item.lastReadAt)
+    const todayStart = this.todayStartMs()
+    visible.forEach((item: HistoryItem) => {
+      const key = this.historyGroupKey(item.lastReadAt, todayStart)
       const section = sections.find((candidate: HistorySection): boolean => candidate.key === key)
       if (section !== undefined) {
         section.items.push(item)
@@ -584,16 +637,20 @@ export struct HistoryPage {
   }
 
   private publishHistoryItems(items: HistoryItem[]): void {
-    this.historyItems = items
-    this.publishHistoryRows()
+    this.historyItems = this.visibleHistory(items)
+    this.updateHistoryRows(this.historyItems)
   }
 
   @Monitor('languageState.effectiveLocale')
   private publishHistoryRows(): void {
+    this.updateHistoryRows(this.visibleHistory(this.historyItems))
+  }
+
+  private updateHistoryRows(visible: HistoryItem[]): void {
     const existing = new Map<string, HistoryListRow>()
     for (const row of this.historyRows) existing.set(row.key, row)
     const rows: HistoryListRow[] = []
-    this.historySections().forEach((section: HistorySection): void => {
+    this.historySections(visible).forEach((section: HistorySection): void => {
       const key = `group:${section.key}`
       const header = existing.get(key) ?? new HistoryListRow(key)
       if (header.section?.title !== section.title || header.section.items.length !== section.items.length) {

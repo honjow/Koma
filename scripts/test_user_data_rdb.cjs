@@ -1539,6 +1539,43 @@ test('the first shelf only takes a prepared snapshot for the same category befor
   }
 })
 
+test('partial shelf history merges a worker snapshot with newer edits, removals and unshelved source entries', async () => {
+  const env = fixture(new Map(), new Map([['./ComicZipPage', {}], ['../deviceSync/DeviceSyncShelfApply', {}],
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}]]))
+  try {
+    const context = { filesDir: '/history-works' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const storage = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    const { loadHistoryWorks } = env.load('UserDataSnapshot')
+    const { summarizeShelfComic } = env.load('LibraryPersistence')
+    const shelf = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    const work = id => ({ id, title: id, sortTitle: id, sourceKind: 'komga_remote', sourcePath: id,
+      preferredDirection: 'left_to_right', lastImportedAt: 1, chapterCount: 0, pageCount: 0,
+      createdAt: 1, updatedAt: 1, chapters: [], categoryIds: ['private'] })
+    await storage.migrate({ schemaVersion: 1, comics: ['keep', 'gone', 'unread', 'live'].map(work) })
+    shelf.deferWorkSummaries('other', { works: ids => storage.readWorkSummariesByIds(ids).map(summarizeShelfComic) })
+    const positions = ['keep', 'gone', 'live', 'source'].map((comicId, i) =>
+      ({ comicId, chapterId: 'c', pageIndex: 1, totalPages: 20, updatedAt: i + 1 }))
+    const missing = new Set()
+    await shelf.prepareHistorySummaries({ listProgress: () => positions }, missing, async ids => {
+      const rows = await loadHistoryWorks(context, ids)
+      shelf.upsertComic({ ...work('live'), title: 'Edited' })
+      shelf.removeComic('gone')
+      return rows
+    }, () => true)
+    assert.deepEqual(missing, new Set(['source']))
+    positions[0].updatedAt = 12
+    const items = shelf.listReadLibraryItems(new Map(positions.map(row => [row.comicId, row])), missing)
+    assert.deepEqual(items.map(item => item.title), ['keep', 'Edited'])
+    assert.deepEqual(shelf.getComicSummary('keep').categoryIds, ['private'])
+    assert.equal(shelf.getComicSummary('source', missing), undefined)
+    shelf.upsertComic(work('source'))
+    assert.deepEqual(shelf.getComicSummary('source', missing).categoryIds, ['private'])
+  } finally {
+    env.close()
+  }
+})
+
 test('private library favorites can be removed together without removing other works, and added again', async () => {
   const env = fixture()
   try {

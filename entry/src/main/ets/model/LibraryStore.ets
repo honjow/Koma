@@ -90,6 +90,7 @@ export type LibraryCategorySnapshotReader = (id: LibraryCategoryFilter, known: C
 export interface LibraryWorkSummaryReader {
   work: (id: ComicId) => Comic | undefined
   works?: (ids: ComicId[]) => Comic[]
+  workOrder?: (ids: ComicId[]) => ComicId[]
   workIds?: (ids: ComicId[], visible?: (categories: string[] | undefined) => boolean) => Set<ComicId>
   category: (id: LibraryCategoryFilter) => Comic[]
   categoryAsync?: LibraryCategorySnapshotReader
@@ -134,7 +135,8 @@ export interface LibraryStore {
   replaceSyncShelfMoves(moves: SyncLocalShelfMove[]): void
   listSmartCategories(): LibrarySmartCategory[]
   replaceSmartCategories(categories: LibrarySmartCategory[], allowSavedNameCollisions?: boolean): void
-  getComicSummary(comicId: ComicId): Comic | undefined
+  getComicSummary(comicId: ComicId, missingBooks?: Set<ComicId>): Comic | undefined
+  loadWorkSummaries(ids: ComicId[], missingBooks?: Set<ComicId>): void
   matchingMembershipIds(ids: ComicId[], matches: (categories: string[] | undefined) => boolean): Set<ComicId>
   chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
     live?: Map<Comic, Map<ChapterId, string>>, missingBooks?: Set<ComicId>): LibraryChapterUpdateRow[]
@@ -169,7 +171,9 @@ export interface LibraryStore {
   listComics(sortByTitle?: boolean): Comic[]
   listOrderedShelfSummaries(positions: Map<ComicId, ReadingProgress>, options: LibraryListOptions): Comic[]
   listLibraryItems(progressByComicId?: Map<ComicId, ReadingProgress>, options?: LibraryListOptions): LibraryItem[]
-  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>): LibraryItem[]
+  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>): LibraryItem[]
+  prepareHistorySummaries(session: ReaderSessionStore, missingBooks: Set<ComicId>,
+    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean): Promise<void> | undefined
   addComic(comic: Comic): void
   upsertComic(comic: Comic): void
   removeComic(comicId: ComicId): void
@@ -368,9 +372,11 @@ export class InMemoryLibraryStore implements LibraryStore {
     return comic
   }
 
-  getComicSummary(comicId: ComicId): Comic | undefined {
+  getComicSummary(comicId: ComicId, missingBooks?: Set<ComicId>): Comic | undefined {
     const current = this.comics.get(comicId)
-    if (current !== undefined || this.removedSummaries.has(comicId)) return current
+    // Only the requesting list may remember a complete lookup's misses.
+    // A newly added or edited comic still wins before its next publication.
+    if (current !== undefined || this.removedSummaries.has(comicId) || missingBooks?.has(comicId)) return current
     const stored = this.workSummaries?.work(comicId)
     if (stored !== undefined) this.comics.set(comicId, stored)
     return stored
@@ -397,28 +403,53 @@ export class InMemoryLibraryStore implements LibraryStore {
     return selected
   }
 
-  private updateSummaries(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
-    missingBooks?: Set<ComicId>): Map<ComicId, Comic> {
-    const ids = Array.from(new Set(records.map((record: LibraryChapterUpdate): ComicId => record.comicId)))
-    const reader = this.workSummaries?.works
-    if (reader !== undefined) {
-      const missing = ids.filter((id: ComicId): boolean =>
-        !this.comics.has(id) && !this.removedSummaries.has(id) && !missingBooks?.has(id))
-      if (missing.length > 0) {
-        const fetched = new Map<ComicId, Comic>()
-        for (const comic of reader(missing)) fetched.set(comic.id, comic)
-        // Preserve insertion order of the old on-demand summary lookups.
-        for (const id of missing) {
-          const comic = fetched.get(id)
-          if (comic !== undefined) this.comics.set(id, comic)
-          else missingBooks?.add(id)
-        }
-      }
+  private acceptSummaries(ids: ComicId[], works: Comic[], missingBooks?: Set<ComicId>): void {
+    const fetched = new Map<ComicId, Comic>()
+    for (const comic of works) fetched.set(comic.id, comic)
+    // Keep the original lookup order. An in-flight read cannot resurrect a
+    // removed comic or overwrite changes made since the snapshot started.
+    for (const id of ids) {
+      if (this.comics.has(id) || this.removedSummaries.has(id)) continue
+      const comic = fetched.get(id)
+      if (comic !== undefined) this.comics.set(id, comic)
+      else missingBooks?.add(id)
     }
+  }
+
+  /** @throws 后台读取失败时不记住未完成的查询结果。 */
+  prepareHistorySummaries(session: ReaderSessionStore, missingBooks: Set<ComicId>,
+    readAsync: (ids: ComicId[]) => Promise<Comic[]>, isCurrent: () => boolean): Promise<void> | undefined {
+    const source = this.workSummaries
+    if (source?.works === undefined) return undefined
+    const ids: ComicId[] = []
+    for (const row of session.listProgress()) {
+      if (!this.comics.has(row.comicId) && !this.removedSummaries.has(row.comicId) &&
+        !missingBooks.has(row.comicId)) ids.push(row.comicId)
+    }
+    if (ids.length === 0) return undefined
+    return readAsync(ids).then((works: Comic[]): void => {
+      if (this.workSummaries === source && isCurrent()) this.acceptSummaries(ids, works, missingBooks)
+    })
+  }
+
+  /** @throws 查询失败时不得把未知作品当作已移出书架。 */
+  loadWorkSummaries(ids: ComicId[], missingBooks?: Set<ComicId>): void {
+    const reader = this.workSummaries?.works
+    if (reader === undefined) return
+    const missing = ids.filter((id: ComicId): boolean =>
+      !this.comics.has(id) && !this.removedSummaries.has(id) && !missingBooks?.has(id))
+    if (missing.length > 0) this.acceptSummaries(missing, reader(missing), missingBooks)
+  }
+
+  /** @throws 书目查询失败时不返回部分结果。 */
+  private summariesById(ids: ComicId[], visible?: (comic: Comic) => boolean,
+    missingBooks?: Set<ComicId>): Map<ComicId, Comic> {
+    this.loadWorkSummaries(ids, missingBooks)
+    const reader = this.workSummaries?.works
     const summaries = new Map<ComicId, Comic>()
     for (const id of ids) {
       const comic = reader === undefined ? this.getComicSummary(id) : this.comics.get(id)
-      if (comic !== undefined && visible(comic)) summaries.set(id, comic)
+      if (comic !== undefined && (visible === undefined || visible(comic))) summaries.set(id, comic)
     }
     return summaries
   }
@@ -429,7 +460,8 @@ export class InMemoryLibraryStore implements LibraryStore {
   chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
     live: Map<Comic, Map<ChapterId, string>> = new Map<Comic, Map<ChapterId, string>>(),
     missingBooks?: Set<ComicId>): LibraryChapterUpdateRow[] {
-    const comics = this.updateSummaries(records, visible, missingBooks)
+    const ids = Array.from(new Set(records.map((record: LibraryChapterUpdate): ComicId => record.comicId)))
+    const comics = this.summariesById(ids, visible, missingBooks)
     const local = new Set<ComicId>()
     const deferred: LibraryChapterUpdate[] = []
     const catalog = this.catalog
@@ -888,12 +920,16 @@ export class InMemoryLibraryStore implements LibraryStore {
       compareShelfTime(values.get(a.id), values.get(b.id), direction) || b.createdAt - a.createdAt || this.compareTitles(a, b))
   }
 
-  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>): LibraryItem[] {
-    this.loadShelfWorks('all')
-    // History only needs works with a saved position. Project those works
-    // directly and keep the shelf's recent-reading tie break.
+  /** @throws 书架摘要或排序查询失败时不发布部分历史。 */
+  listReadLibraryItems(progressByComicId: Map<ComicId, ReadingProgress>, missingBooks?: Set<ComicId>): LibraryItem[] {
+    if (progressByComicId.size === 0) return []
+    // Opening history from a category must not hydrate the whole shelf.
+    // Live additions, removals and edits take priority over the stored rows.
+    if (this.workSummaries?.works === undefined) this.loadShelfWorks('all')
+    const comics = this.workSummaries === undefined ? this.comics :
+      this.summariesById(Array.from(progressByComicId.keys()), undefined, missingBooks)
     const rows: LibraryItem[] = []
-    for (const comic of this.comics.values()) {
+    for (const comic of comics.values()) {
       const progress = progressByComicId.get(comic.id)
       if (progress !== undefined) {
         const item = comicToLibraryItem(comic, progress)
@@ -901,8 +937,36 @@ export class InMemoryLibraryStore implements LibraryStore {
         rows.push(item)
       }
     }
-    return rows.sort((a: LibraryItem, b: LibraryItem): number =>
-      (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0) || this.compareByAddedDesc(a, b))
+    const tied = new Set<ComicId>()
+    rows.sort((a: LibraryItem, b: LibraryItem): number => {
+      const order = (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0) || this.compareByAddedDesc(a, b)
+      if (order === 0 && a.comicId !== b.comicId) {
+        tied.add(a.comicId)
+        tied.add(b.comicId)
+      }
+      return order
+    })
+    if (tied.size > 0 && this.workSummaries !== undefined) {
+      // Neither progress order nor IN batches prove the original shelf order.
+      // Newly added works follow stored ones, as in acceptShelfWorks('all').
+      const read = this.workSummaries.workOrder
+      if (read === undefined) this.loadShelfWorks('all')
+      const ranks = new Map<ComicId, number>()
+      if (read !== undefined) {
+        for (const id of read(Array.from(tied))) {
+          if (tied.has(id)) ranks.set(id, ranks.size)
+        }
+      }
+      if (read === undefined || ranks.size < tied.size) {
+        for (const id of this.comics.keys()) {
+          if (tied.has(id) && !ranks.has(id)) ranks.set(id, ranks.size)
+        }
+      }
+      rows.sort((a: LibraryItem, b: LibraryItem): number =>
+        (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0) || this.compareByAddedDesc(a, b) ||
+          (ranks.get(a.comicId) ?? 0) - (ranks.get(b.comicId) ?? 0))
+    }
+    return rows
   }
 
   private compareByAddedDesc(a: LibraryItem, b: LibraryItem): number {

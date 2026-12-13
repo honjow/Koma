@@ -513,6 +513,15 @@ export class LibraryRdbStorage {
       (row: relationalStore.ResultSet): string => row.getString(0))
   }
 
+  /** Only needed if reading time, addition time and title collation all tie.
+   * @throws 查询不完整时不能推断同序作品的位置。 */
+  readWorkOrder(ids: string[]): string[] {
+    const filter = ids.length <= 200
+    const where = filter ? ' WHERE comic_id IN (' + ids.map((): string => '?').join(', ') + ')' : ''
+    return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM shelf_works_all' + where +
+      ' ORDER BY list_order', filter ? ids : []), (row: relationalStore.ResultSet): string => row.getString(0), true)
+  }
+
   /** The live archive cleanup calls this on a read-only worker. Consuming the
    * async cursor can still execute the scan synchronously on its owner thread.
    * @throws 查询导入目录引用失败时向调用者传播，不能把失败视为空引用。 */
@@ -550,19 +559,39 @@ export class LibraryRdbStorage {
   }
 
   /** @throws 作品或关联表读取失败时不发布部分作品。 */
-  readWorkSummariesByIds(ids: string[]): PersistedComic[] {
+  private completeSummaries(reader: LocalDataReader, where?: string, args?: string[]): PersistedComic[] {
+    const found = shelfWorks.readComplete(reader, where, args)
+    if (found.length === 0) return []
+    return assembleShelfWorks(found, shelfMembershipsAll.readComplete(reader, where, args),
+      shelfMetadataLists.readComplete(reader, where, args), shelfSharedChaptersAll.readComplete(reader, where, args))
+  }
+
+  /** A history snapshot can cover nearly every work. Only on the worker,
+   * bound the membership scan by the request size. Dense histories avoid
+   * hundreds of repeated IN queries. Never send unrelated works back.
+   * @throws 列表会记住未收藏的作品，查询不完整时不能发布或记住缺项。 */
+  readWorkSummariesByIds(ids: string[], snapshot?: relationalStore.Transaction): PersistedComic[] {
     return readShelfRecords('work', () => {
+      const reader = snapshot ?? this.store
+      let requested = ids
+      if (snapshot !== undefined && ids.length > 400) {
+        const limit = ids.length * 2 + 1
+        const stored = collectLocalRows(snapshot.querySqlSync('SELECT comic_id FROM shelf_works_all LIMIT ?', [limit]),
+          (row: relationalStore.ResultSet): string => row.getString(0), true)
+        if (stored.length < limit) {
+          const wanted = new Set(ids)
+          requested = stored.filter((id: string): boolean => wanted.has(id))
+          if (requested.length === 0) return []
+          if (requested.length * 3 >= stored.length * 2) {
+            return this.completeSummaries(reader).filter((row: PersistedComic): boolean => wanted.has(row.id))
+          }
+        }
+      }
       const works: PersistedComic[] = []
-      for (let start = 0; start < ids.length; start += 200) {
-        const batch = ids.slice(start, start + 200)
+      for (let start = 0; start < requested.length; start += 200) {
+        const batch = requested.slice(start, start + 200)
         const where = 'comic_id IN (' + batch.map((): string => '?').join(', ') + ')'
-        // The updates cursor remembers absent IDs. A truncated result must
-        // never suppress a book or lose the membership that makes it private.
-        const found = shelfWorks.readComplete(this.store, where, batch)
-        if (found.length === 0) continue
-        works.push(...assembleShelfWorks(found, shelfMembershipsAll.readComplete(this.store, where, batch),
-          shelfMetadataLists.readComplete(this.store, where, batch),
-          shelfSharedChaptersAll.readComplete(this.store, where, batch)))
+        works.push(...this.completeSummaries(reader, where, batch))
       }
       return works
     })

@@ -82,6 +82,19 @@ interface ShelfCategorySnapshot {
   order?: string[]
 }
 
+/** @throws 书架查询不完整时由历史页按当前进度重新核对。 */
+@Concurrent
+async function readHistoryWorks(context: common.UIAbilityContext, ids: string[]): Promise<Comic[]> {
+  const rows = await withShelfSnapshot(context, (database: LibraryRdbStorage, snapshot: relationalStore.Transaction):
+    PersistedComic[] => database.readWorkSummariesByIds(ids, snapshot))
+  return rows.map(summarizeShelfComic)
+}
+
+/** @throws 后台读取失败时保留已有历史。 */
+export async function loadHistoryWorks(context: common.UIAbilityContext, ids: string[]): Promise<Comic[]> {
+  return await taskpool.execute(readHistoryWorks, context, ids) as Comic[]
+}
+
 /** Async querySql alone leaves cursor traversal, grouping and hydration on the
  * UI thread. Read the four related tables together, without chapter/page catalogs.
  * @throws 读库、关闭或摘要校验失败时由实时书架重试原查询。 */
