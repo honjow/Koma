@@ -15,11 +15,17 @@ ui_enable_source_first="${KOMA_SOURCE_BROWSE_ENABLE_SOURCE_VIA_UI:-false}"
 entry_mode="${KOMA_SOURCE_BROWSE_ENTRY:-browse}"
 source_search_query="${KOMA_SOURCE_BROWSE_SEARCH_QUERY:-1}"
 seed_mode="${KOMA_SOURCE_BROWSE_SEED_MODE:-local-package}"
-source_repo="${KOMA_SOURCES_REPO:-$repo/../source-packages}"
-source_build_name="${KOMA_SOURCE_BROWSE_BUILD_SOURCE:-mangadex}"
-build_source_first="${KOMA_SOURCE_BROWSE_BUILD_SOURCE_FIRST:-false}"
-source_package_path="${KOMA_SOURCE_PACKAGE_PATH:-$source_repo/dist/sources/mangadex/mangadex-0.1.0.koma}"
+source_package_path="${KOMA_SOURCE_PACKAGE_PATH:-}"
 source_disabled_marker="$artifact_dir/source-disabled-by-smoke.txt"
+
+if [ "${KOMA_SOURCE_BROWSE_BUILD_SOURCE_FIRST:-false}" = "true" ]; then
+  echo "source browse detail reader smoke failed: build the fixture separately and supply KOMA_SOURCE_PACKAGE_PATH, KOMA_SOURCES_DIST or KOMA_SOURCE_INDEX_URL" >&2
+  exit 1
+fi
+if [ "$seed_mode" != "index" ] && [ ! -f "$source_package_path" ]; then
+  echo "source browse detail reader smoke failed: set KOMA_SOURCE_PACKAGE_PATH to a prepared package" >&2
+  exit 1
+fi
 
 mkdir -p "$artifact_dir"
 
@@ -780,16 +786,6 @@ click_path.write_text(f'{(left + right) // 2} {(top + bottom) // 2}\n', encoding
 PY
 }
 
-rm -f "$artifact_dir"/*.json "$artifact_dir"/*.png "$artifact_dir"/*.txt
-
-if [ "$build_source_first" = "true" ]; then
-  if [ ! -x "$source_repo/build.sh" ]; then
-    echo "source browse detail reader smoke failed: source build script not found: $source_repo/build.sh" >&2
-    exit 1
-  fi
-  (cd "$source_repo" && ./build.sh --source "$source_build_name")
-fi
-
 if [ "$seed_mode" = "index" ]; then
   KOMA_SOURCE_READER_PHASE=source-index-browse \
   KOMA_SOURCE_READER_CAPTURE_UI=false \
@@ -797,10 +793,6 @@ if [ "$seed_mode" = "index" ]; then
   KOMA_SOURCE_READER_SOURCE_ID="$source_id" \
     scripts/run_source_reader_smoke.sh
 else
-  if [ ! -f "$source_package_path" ]; then
-    echo "source browse detail reader smoke failed: source package not found: $source_package_path" >&2
-    exit 1
-  fi
   KOMA_SOURCE_READER_PHASE=local-source-package-visible-reader \
   KOMA_SOURCE_READER_REQUIRES_INDEX=false \
   KOMA_SOURCE_READER_CAPTURE_UI=false \
@@ -809,6 +801,8 @@ else
   KOMA_SOURCE_PACKAGE_PATH="$source_package_path" \
     scripts/run_source_reader_smoke.sh
 fi
+
+rm -f "$artifact_dir"/*.json "$artifact_dir"/*.png "$artifact_dir"/*.txt
 
 if [ "$ui_enable_source_first" = "true" ]; then
   enable_source_via_ui

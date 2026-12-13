@@ -1,10 +1,12 @@
 # Koma 本地验证产物
 
-产物服务于具名问题及普通使用路径，不作为另一套任务队列。状态、剩余动作和 owner 只维护在 CURRENT_STATUS 原项。
+这里只存应用自身的验证产物。先按[工作归属](agent-guides/koma-rules.md#工作归属)确定测试对象，再在所属项目选择输出目录。原始证据保留原路径，应用进度只维护在 CURRENT_STATUS 原项。
+
+验证宿主的导入、阅读或离线下载时，用 `KOMA_SOURCE_PACKAGE_PATH` 指定已准备的包。订阅用 `KOMA_SOURCE_INDEX_URL` 指定地址，或用 `KOMA_SOURCES_DIST` 指定含 `index.json` 的目录。应用脚本不查找其他项目或代为构建。调试临时包限于发版已排除的 `rawfile/test/`，不得替换已有样本。设备操作仍按项目受检协议执行。
 
 ## 位置与身份
 
-- 当前用户会话的原进度服务使用 `scripts/serve-reader-progress.py` 和 `http://127.0.0.1:8766/`；临时 launchd 配置为 `/private/tmp/koma-progress-8766-session.plist`，日志为 `/private/tmp/koma-progress-8766-launchd.log`。该配置由当前用户会话加载，启用 RunAtLoad 与 KeepAlive；它不是登录自启动文件，重启或退出登录后的保留未验证。工作单仍是唯一数据来源。
+- 应用进度服务用 `python3 scripts/serve-reader-progress.py` 在本机启动，地址为 `http://127.0.0.1:8766/`。它只读取本仓工作单，使用前确认服务实际在线。
 - 新产物接续当前场景已使用的根目录：设备流程通常在 .hvigor/outputs/user-flow-audit/，既有 controller 场景在 .hermes-artifacts/。不为统一目录搬动或覆盖有效证据。
 - 按稳定设备别名/型号、折叠方向及有效尺寸分区；连接 target 单独记录。一次运行用新的 runId，已有来源 manifest/语义场景继续复用，不按每个点击复制一份。
 - 只保留与当前结论相关的实际 diff、命令、运行结果、截图/录像、布局或有界日志；不要求每个简单修改凑齐一组模板文件，不上传原始凭据、私库内容或敏感日志。

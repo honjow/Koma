@@ -6,6 +6,9 @@ build/
 **/.cxx/
 .hvigor/
 /entry/.test/
+# Imported smoke inputs stay local. Keep the built-in runtime fixture tracked.
+/entry/src/main/resources/rawfile/test/*.koma
+!/entry/src/main/resources/rawfile/test/local_source_runtime_fixture.koma
 .hermes-artifacts/
 .env.local
 /.device-local/

@@ -1,6 +1,6 @@
 # Koma WASM 源运行职责
 
-本文件描述当前运行边界。包与操作合同见 [source-runtime-abi.md](source-runtime-abi.md)。开发状态与验收证据由项目工作单维护。
+本文件描述当前运行边界。包与操作合同见 [source-runtime-abi.md](source-runtime-abi.md)。宿主与站点实现分别按[工作归属](agent-guides/koma-rules.md#工作归属)维护开发和验收记录。
 
 ## 当前链路
 

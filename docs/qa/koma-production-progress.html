@@ -167,7 +167,7 @@ function render(d){
   n.append(evidence);queue.append(n);
  }
  grid.append(queue);
- const side=el('div'),source=panel('书源进展');source.append(badge(d.source.status,d.source.kind),el('h3',d.source.title),el('p',d.source.result),el('p','尚未覆盖：'+d.source.remaining,'small muted'));side.append(source);const release=panel('仍需完成');const list=el('ul');for(const s of d.releaseGates)list.append(el('li',s));release.append(list,el('p',d.stopRule,'small muted'));side.append(release);grid.append(side);f.append(grid);
+ const side=el('div'),release=panel('仍需完成');const list=el('ul');for(const s of d.releaseGates)list.append(el('li',s));release.append(list,el('p',d.stopRule,'small muted'));side.append(release);grid.append(side);f.append(grid);
  const evidencePanel=panel('可查看的原生证据'),evidenceDetails=el('details'),links=el('div',null,'evidence');rememberDetails(evidenceDetails,'evidence-links');for(const entry of d.evidence||[]){const a=el('a',entry.label);a.href='/evidence?id='+encodeURIComponent(entry.id);a.target='_blank';a.rel='noopener';links.append(a)}evidenceDetails.append(el('summary','查看证据链接'),links,el('p',d.evidenceNote,'small muted'));evidencePanel.append(evidenceDetails);f.append(evidencePanel);
  content.replaceChildren(f);const timelineBody=document.querySelector('.timeline-body');if(timelineBody)timelineBody.scrollTop=timelineScroll;tick();
 }

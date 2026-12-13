@@ -7,7 +7,7 @@
 
 ## 范围
 
-本计划只覆盖 Koma App 本体。漫画源生态不列为缺口：source index、source package、真实漫画源维护放在独立仓库 `/Users/honjow/git/koma-sources`，Koma App 侧只保留安装、信任、运行、设置、升级、错误恢复这些 host/runtime 能力。
+本计划只覆盖 Koma App 本体。漫画源生态不列为缺口：source index、source package、真实漫画源维护放在独立仓库，Koma App 侧只保留安装、信任、运行、设置、升级、错误恢复这些 host/runtime 能力。
 
 ## 当前判断
 

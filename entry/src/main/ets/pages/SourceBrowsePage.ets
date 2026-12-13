@@ -406,7 +406,7 @@ export struct SourceBrowsePage {
   private setRuntimeFilterValue(filter: SourceFilter, value: SourceFilterControlValue | undefined): void {
     // This page owns both listings and source search. The shared sheet must
     // target the visible result's scope, including its saved values and busy
-    // state (CURRENT_STATUS: SOURCE_SETTINGS_MIGRATION_AUDIT / SOURCE_FILTERS).
+    // state (CURRENT_STATUS: SOURCE_FILTERS).
     if (this.hasSearchFilterQuery()) {
       if (this.viewModel.setSearchFilterValue(filter.id, value)) {
         this.submitFilterSearch()

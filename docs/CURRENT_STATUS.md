@@ -1,16 +1,16 @@
 # Koma 当前工作单
 
-本文件是唯一任务队列。当前有效任务、已接受范围、权限、未验边界及证据以以下 snapshot 为准；不另建重复队列。
+本页只跟踪 Koma 应用。当前事项、已接受范围、权限、未验边界及证据以本页数据为准。
 
-当前结果：237 已复核 Koma、NextE、NextN 公共半模态的滚动透底。覆盖源详情和普通自定义主题色，漫画源设置沿用相同标题栏。详情章节操作已改为标题栏多选与底部 HDS 操作栏。197 单栏和 103 双栏已验收多选及批量确认路径。操作栏背板边界已在 103 复验，197 和 103 已核对全选、取消全选和退出后恢复原生返回键。图像设置搜索已验收。备份与恢复使用同页记录与居中 Dialog，197 已核对普通与加密文件的直接导出和恢复预览，103 已核对口令字段展开和收起。197 已确认备份页重进直接显示现有记录。Bangumi 话数保存及第 33 话章末即时同步已实机核对。199 已验证 Bangumi 网页授权回跳。其他追踪首次授权、追踪重连和 MyAnimeList 手动上传仍待核对。条漫模式进入阅读器时顶部闪烁的修复已验证并发布。正式版已发布，公开下载包已核对。92漫画章节修复已发布并在 237 核对，双端拒绝的样本继续等待站点响应。1.2.3 已发布，公开下载包已核对。197 已复核图片插件开关动画和空心收藏图标。197 已对照复测迁移选源，确认点选不再重建后续书源行。237 已复现部分 92 漫画正文被站点拒绝，问题仍开放。WebDAV 已在 197 和 103 的原连接复测旧进度保护、续读选择和立即同步计数。详情页书源不可用状态已收敛：有可读缓存时只在书源名后显示实心红色警告，无缓存时失败区提供查找书源；197 已实测。公开下载目录迁移和单源可读路径已通过，但两个真实书源同名作品下载仍未验收：漫画柜留下空目录，MangaBz 未完成“加入书架并下载”确认。
+237 已复核 Koma、NextE、NextN 公共半模态的滚动透底。覆盖源详情和普通自定义主题色，漫画源设置沿用相同标题栏。详情章节操作已改为标题栏多选与底部 HDS 操作栏。197 单栏和 103 双栏已验收多选及批量确认路径。操作栏背板边界已在 103 复验，197 和 103 已核对全选、取消全选和退出后恢复原生返回键。图像设置搜索已验收。备份与恢复使用同页记录与居中 Dialog，197 已核对普通与加密文件的直接导出和恢复预览，103 已核对口令字段展开和收起。197 已确认备份页重进直接显示现有记录。Bangumi 话数保存及第 33 话章末即时同步已实机核对。199 已验证 Bangumi 网页授权回跳。其他追踪首次授权、追踪重连和 MyAnimeList 手动上传仍待核对。条漫模式进入阅读器时顶部闪烁的修复已验证并发布。正式版已发布，公开下载包已核对。1.2.3 已发布，公开下载包已核对。197 已复核图片插件开关动画和空心收藏图标。197 已对照复测迁移选源，确认点选不再重建后续书源行。WebDAV 已在 197 和 103 的原连接复测旧进度保护、续读选择和立即同步计数。详情页书源不可用状态已收敛：有可读缓存时只在书源名后显示实心红色警告，无缓存时失败区提供查找书源；197 已实测。公开下载目录迁移和单源可读路径已通过，但两个真实书源同名作品下载仍未验收：漫画柜留下空目录，MangaBz 未完成“加入书架并下载”确认。
 
-设备：197与103已完成本次同步验证，原设置、电源及租约均已恢复，两机保留无测试CA的正常包。临时WebDAV已关闭，私钥和随机凭据已清理。此前的备份验证临时记录已清理。237 本次完成龙禁漫 P2 验证后已删除临时包、恢复 10 秒超时并释租，保留 1.4.2 code15 同签包和已安装的龙禁漫 0.1.2。 237 本轮复现并验证哔哩漫画书架续读，已删除临时包、恢复 10 秒超时并释租，保留 1.4.2 code15 与哔哩漫画 0.1.5。237 本轮阅读失败态复验未触发失败瞬间：临时 WLAN 代理只影响系统检查、应用图片请求未经过它，代理已恢复为“无”，临时截图/布局已删除，超时恢复 10000ms 读回后休眠并释租。200 本轮两项问题已复测，原超时已恢复并释租。197 本轮详情缺源提示验证后已恢复电源并释租；测试临时停用的动漫屋仍保持停用，由用户自行启用。四私库搁置。
+197与103已完成本次同步验证，原设置、电源及租约均已恢复，两机保留无测试CA的正常包。临时WebDAV已关闭，私钥和随机凭据已清理。此前的备份验证临时记录已清理。237 本轮阅读失败态复验未触发失败瞬间：临时 WLAN 代理只影响系统检查、应用图片请求未经过它，代理已恢复为“无”，临时截图/布局已删除，超时恢复 10000ms 读回后休眠并释租。200 本轮两项问题已复测，原超时已恢复并释租。197 本轮详情缺源提示验证后已恢复电源并释租；测试临时停用的动漫屋仍保持停用，由用户自行启用。四私库搁置。
 
-书源检查：CosplayTele、Buon Dua、哔咔、拷贝漫画、绅士会所和紳士漫畫已公开。CosplayTele 可用当前正式版，其余最低 Koma 1.2.0。237 已验两绅士源真实列表、封面和阅读。拷贝漫画封面修复、Komiic新图标、东立、科技大观园、漫画柜及zero搬运网的具名修复均已公开。Koma 1.2.2 已发布。六漫画、咚漫、Cartoon18 的具名栏目或筛选修复已上线，新增 Utifa 已进入正式索引。点名的八个新源均已进入正式订阅。嗶哩漫畫 0.1.0、禁漫天堂 0.1.1 和 Komiic 0.1.15 已公开，最低 Koma 1.2.1。禁漫天堂 0.1.1 补齐正式包的正文解扰声明；Komiic 双镜像真实登录通过，237 已核对 .cc 登录、正文和退出。拷贝漫画新图标已公开，237 已核对同位置的新旧显示。绅士会所的网格空首行修复已公开，237 已核对长标题正常使用两行。Kiutaku 与 Xiutaku 0.1.1 已上正式订阅，分别最低要求 Koma 1.2.0 与 1.2.2。现有源继续核对上游功能、补足样本并逐项修复。MYCOMIC 0.1.29 已在 237 打通列表、封面、详情、章节、阅读和历史直读，并已发布，最低 App 版本 1.4.2；App 1.4.2 已发布。 哔哩漫画加入书架后继续阅读报错已定位为宿主 source:// 内部定位串被书源当成作品 URL 校验；0.1.5 修复后已在 237 看到正文图片。0.1.5 已发布，公开索引与包已核。龙禁漫 0.1.2 已发布，最低 App 1.4.2，公开索引与包已核。 237 已对禁漫天堂做三部作品 41 章全量下载抽样，队列全部完成、无卡死页；《秘密教学》第 1 话 112/125 已证实为下载完成时旧页面条目未刷新，重进下载管理显示 125/125。 禁漫天堂 0.1.6 已发布并锚定 Koma 1.4.3；App 1.4.3 / code16 已发布，公开包已核对。
+下载完成时，列表曾停留在 112/125，重进后显示 125/125。下载状态刷新见 #284。
 
 事项使用固定编号，重新打开问题沿用原号。进度页默认按「最近活动」排列，可切到「最近提出」或在「全部」里按编号查找。
 
-哔哩漫画部分章节的图片显示已在 237 复测通过。修复随应用发布，书源无需更新。
+含 ICC 配置的图片解码修复已在 237 复测并随应用发布，见 #290。
 
 任务状态、首次报告时间及证据索引不因文档整理改变。局部验收、构建、CI或发布不代表全部缺陷完成。
 
@@ -18,10 +18,10 @@
 {
   "schemaVersion": 1,
   "title": "Koma 当前工作",
-  "state": "Koma 1.5.6 已发布",
-  "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-13T20:42:45+08:00",
-  "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
+  "state": "应用开发与验证",
+  "outcome": "查看应用问题、已验收范围和剩余工作。",
+  "updatedAt": "2026-12-13T21:31:54+08:00",
+  "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
   "nextAction": "核查首次打开大分类的等待时间、书源管理首屏布局和滚动中的送显尖峰，保持玻璃、网格密度与交互不变。",
@@ -30,7 +30,7 @@
       "label": "正式主仓",
       "state": "各一工作树/分支",
       "kind": "accepted",
-      "detail": "Koma/master、reader-kit/main、source packages/master；没有新增副本。"
+      "detail": "Koma/master、reader-kit/main；没有新增副本。"
     },
     {
       "label": "本地未加密备份",
@@ -42,19 +42,13 @@
       "label": "远端同步",
       "state": "既有具名提交与公开实体已核",
       "kind": "accepted",
-      "detail": "既有App与源提交、公开实体及精确CI证据保留；后续工作按各原事项的实际状态跟踪。"
+      "detail": "既有App 提交、公开实体及精确CI证据保留；后续工作按各原事项的实际状态跟踪。"
     },
     {
       "label": "共享阅读器",
       "state": "阅读器具名路径已核",
       "kind": "accepted",
       "detail": "既有阅读器及真实Torii试译、未来页具名路径已核；其他提供方及未覆盖路径仍按原事项跟踪。 2026-11-02 公共裁切迁入reader-kit后，用户明确同意三宿主统一至main同一提交7c90c6d；新增兼容分支已删除、历史保留。Koma库源码与原dc730f2完全一致，签名构建通过；N/E接入及设备结果见共同工作单。原有WIP保留。"
-    },
-    {
-      "label": "图标全范围",
-      "state": "用户已确认完成",
-      "kind": "accepted",
-      "detail": "按本会话最新人类决定关闭；后继K应用图标也已安装交付，不从旧OPEN重开图标矩阵。"
     },
     {
       "label": "本地CBZ普通路径",
@@ -83,40 +77,9 @@
       "hap": "本轮同签名Release候选已安装237；普通自定义主题色半模态浅深色及滚动具名检查通过，原外观与电源已恢复。"
     }
   ],
-  "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
+  "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
+  "numberFloor": 486,
   "items": [
-    {
-      "id": "BILIMANGA_DYNAMIC_SCRIPT",
-      "number": 486,
-      "title": "哔哩漫画章节无法读取页序及搜索验证页误判",
-      "kind": "done",
-      "reportedDate": "2026-12-13",
-      "reportedAtSource": "用户要求实测修复哔哩漫画。",
-      "updatedAt": "2026-12-13T19:34:52+08:00",
-      "status": "0.1.27 已正式发布",
-      "result": "网站更换排页脚本文件名，旧包固定查找 chapterlog.js 失败。现按章节引用读取，搜索验证表单兼容不支持 :has 的环境。",
-      "remaining": "未验证真机及自动验证成功后的搜索结果，图床有间歇超时。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/49103126428",
-        ".hvigor/outputs/bilimanga-20261213/retrylog"
-      ]
-    },
-    {
-      "id": "SOURCE_COPYMANGA_PRESETS",
-      "number": 485,
-      "title": "拷贝漫画分类预设与列表摘要",
-      "kind": "done",
-      "reportedDate": "2026-12-13",
-      "reportedAtSource": "用户要求只优化预设，保留源内设置功能。",
-      "updatedAt": "2026-12-13T19:00:54+08:00",
-      "status": "0.1.18 已正式发布",
-      "result": "新增四个周期榜、日漫、韩漫、美漫、已完结和短篇。榜单显示名次，缺少日期与人气时仍显示已有作者和状态。最新设置表单、四种排序、地区状态题材组合与榜单频道请求保持一致。",
-      "remaining": "未做真机界面复测。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
-        ".hvigor/outputs/copy-presets-20261213/published-report"
-      ]
-    },
     {
       "id": "LOCAL_ARCHIVE_TRANSFER",
       "number": 484,
@@ -1128,64 +1091,6 @@
       ]
     },
     {
-      "id": "SOURCE_GUAZI_READER_IMAGES",
-      "number": 447,
-      "title": "瓜子漫画章节正文图片无法加载",
-      "kind": "done",
-      "owner": "瓜子漫画书源",
-      "reportedAt": null,
-      "reportedDate": "2026-12-05",
-      "reportedAtSource": "用户在本会话反馈瓜子漫画源不能正常加载图片。",
-      "updatedAt": "2026-12-05T18:37:22+08:00",
-      "status": "0.1.19 已发布，197 正文及正式包实网复验通过",
-      "result": "官网换了正文图片容器，正式 0.1.18 无法取得章节页表。0.1.19 识别新版容器并保留旧版读取。现网四个章节页表与原站一致，抽查首、中、末页均可下载及解码。 197 从源内搜索打开作品第 2 卷，阅读器正常显示第 1/170 页。 0.1.19 已进入正式订阅，线上安装包和更新日志已核对。",
-      "remaining": "本次阅读器验收覆盖 197 从源内搜索进入的第 2 卷，公开包实网复验覆盖四章。",
-      "evidence": [
-        ".hvigor/outputs/guazi-images-20261205/baseline-report.json",
-        ".hvigor/outputs/guazi-images-20261205/candidate/parity.json",
-        ".hvigor/outputs/guazi-images-20261205/candidate/report.json",
-        ".hvigor/outputs/guazi-images-20261205/package/sources/guazimanhua/guazimanhua-0.1.19.koma",
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/open-guazi-source/read-installed-version.json",
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/guazi-reader-first-page/view.png",
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/restore-guazi-test/run-metadata.json",
-        "https://github.com/honjow/koma-sources/releases/tag/source-library-a",
-        "https://github.com/honjow/koma-sources/actions/runs/47509104289",
-        ".hvigor/outputs/guazi-images-20261205/release/online-verification.json",
-        ".hvigor/outputs/guazi-images-20261205/published/report.json"
-      ],
-      "closedAt": "2026-12-05T18:37:22+08:00"
-    },
-    {
-      "id": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
-      "number": 446,
-      "title": "Mitaku 遇到 Cloudflare 挑战未自动弹出验证",
-      "kind": "done",
-      "owner": "Mitaku 书源",
-      "reportedAt": null,
-      "reportedDate": "2026-12-05",
-      "reportedAtSource": "用户在本会话报告 Mitaku 遇到 Cloudflare 挑战时没有自动弹出半模态。",
-      "updatedAt": "2026-12-05T18:16:17+08:00",
-      "status": "0.1.3 已进入正式订阅，197 核对自动验证半模态",
-      "result": "正式 0.1.2 缺少验证域。0.1.3 补齐后，197 从书源的「浏览」入口自动弹出 Cloudflare 验证，点右上角关闭回到原浏览页。普通 403 在回放中仍显示访问拒绝。 0.1.3 已发布，线上安装包与更新日志已核对。",
-      "remaining": "自动弹出和关闭已验证。挑战成功后的列表加载未纳入这次验收。",
-      "relatedItems": [
-        "SOURCE_WEB_SESSION"
-      ],
-      "evidence": [
-        ".hvigor/outputs/mitaku-verification-20261205/challenge-replay.json",
-        ".hvigor/outputs/mitaku-verification-20261205/package/sources/mitaku/mitaku-0.1.3.koma",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/mitaku-source-detail/layout.json",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/live-browse-challenge/view.png",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/before-close.json",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/after-close.json",
-        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
-        "https://github.com/honjow/koma-sources/actions/runs/47507144113",
-        ".hvigor/outputs/mitaku-verification-20261205/release/online-verification.json",
-        ".hvigor/outputs/mitaku-verification-20261205/release/challenge-replay.json"
-      ],
-      "closedAt": "2026-12-05T18:16:17+08:00"
-    },
-    {
       "id": "BOTTOM_BAR_ADAPTIVE_DISPLAY_MODE",
       "number": 445,
       "title": "底栏显示三档与窗口自适应",
@@ -1575,22 +1480,20 @@
       "title": "4KHD 部分原图被 CDN 拒绝",
       "kind": "pending_verification",
       "progressPhase": "verification",
-      "owner": "Koma 书源维护",
+      "owner": "Koma 图片传输与下载",
       "reportedAt": null,
       "reportedDate": "2026-12-04",
       "reportedAtSource": "本会话用户反馈 199 书架相册第 11 页持续加载失败。",
       "registeredAt": "2026-12-04T02:26:44+08:00",
       "updatedAt": "2026-12-04T03:26:21+08:00",
-      "status": "4KHD 0.1.3 已上线，199 实网 429 回退待复现",
-      "result": "199 的 Koma 1.7.3 点击重试后刷新页表、绕过缓存，原图 CDN 返回 429。同一原图地址在 Mac 也返回 429，相邻页原图返回 200。该页官网内嵌图在 Mac 返回 200，尺寸为 1300×1949。199 已恢复作品详情、第 10 页进度和原熄屏设置。 200 从书架打开同一页，再用「重新加载图片来源」击穿缓存：官网页表刷新成功，原图地址返回 200，实际尺寸 1300×1949。此前看到的 5056×7580 是超分结果。Mac 对照同一原图仍为 429；200 已恢复到原书架和第 10 页。 宿主在同一图片传输里应用书源声明的同域备用参数，4KHD 仅在该原图目录返回 429 时尝试官网页内地址。成功、429 回退、备用失败、权限与等待提示、旧 404 换域行为经有界请求回放。签名候选覆盖 199 后，从书架续读第 11、19 页，并分别强制重新加载，原图均返回 200 且显示正常。 4KHD 0.1.3 已在公开订阅索引核验，下载包的版本、回退规则和校验和一致。",
+      "status": "已核对强制刷新，真实 429 的回退仍待复现",
+      "result": "199 的 Koma 1.7.3 点击重试后刷新页表、绕过缓存，原图 CDN 返回 429。同一原图地址在 Mac 也返回 429，相邻页原图返回 200。该页官网内嵌图在 Mac 返回 200，尺寸为 1300×1949。199 已恢复作品详情、第 10 页进度和原熄屏设置。 200 从书架打开同一页，再用「重新加载图片来源」击穿缓存：官网页表刷新成功，原图地址返回 200，实际尺寸 1300×1949。此前看到的 5056×7580 是超分结果。Mac 对照同一原图仍为 429；200 已恢复到原书架和第 10 页。 宿主在同一图片传输里应用书源声明的同域备用参数，4KHD 仅在该原图目录返回 429 时尝试官网页内地址。成功、429 回退、备用失败、权限与等待提示、旧 404 换域行为经有界请求回放。签名候选覆盖 199 后，从书架续读第 11、19 页，并分别强制重新加载，原图均返回 200 且显示正常。",
       "remaining": "使用包含图片自动回退的 Koma 构建才能启用该规则。等 429 实网复现后核对阅读、下载的备用分支。",
       "evidence": [
         ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/12-retry-live-021955/app-hilog.txt",
         ".hvigor/outputs/reader-page11-199-20261204/device200__HOP-AL10/folded/portrait-1264x1848/page11-comparison/08-200-open-and-force-reload-023745/app-hilog.txt",
         ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/26-199-candidate-force-page11-025640/app-hilog.txt",
-        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/reader-page11-199-20261204/device199__ACO-AL00/not-applicable/portrait-1320x2232/page11-retry/27-199-candidate-page19-025815/app-hilog.txt"
       ]
     },
     {
@@ -1683,7 +1586,7 @@
       "title": "迷雾漫画阅读时弹出无挑战的 WebView",
       "kind": "pending_verification",
       "progressPhase": "verification",
-      "status": "迷雾 0.1.15 已发布，正文待复验",
+      "status": "预载和自动重试已静默，原反馈正文待复验",
       "owner": "Koma 阅读器",
       "reportedAt": null,
       "reportedDate": "2026-12-03",
@@ -1691,8 +1594,8 @@
       "registeredAt": "2026-12-03T17:29:04+08:00",
       "updatedAt": "2026-12-03T19:10:57+08:00",
       "stage": "书源 0.1.15 / App 本地提交",
-      "result": "迷雾的章节页表会试取图域首图。共享相邻章节窗口和 Koma 图片自动重试原来都可借开章或重取页表弹出验证。现相邻章节预载和自动重试静默处理，主动跨章、切章和手动重试保留验证。回放核对静默失败、主动操作恢复及请求取消。237 用最终签名候选在 Komiic 无痕从第 1 卷切换到第 2 卷，两处均显示真实正文。 后续另确认迷雾同站图片会把普通 403 升格为挑战信号，足以误触发网页验证。已移除这一映射，旧新版 WASM 对照确认普通 403 与真实挑战各自保留正确含义。这个修正仅需更新书源。",
-      "remaining": "237 这次按 Cloudflare 提示刷新，并操作「完成并重试」。原生列表仍提示验证未通过，账号管理页也停在站点安全检查。201 和 237 均未进入迷雾正文，无法对应用户报告那次空窗口的原始请求。App 本地提交 7d32311c，依赖 reader-kit 743c4b4 已推并由公共地址取回。迷雾 0.1.15 已进入正式订阅 source-library-a，从线上取回的安装包 SHA-256 与索引一致。",
+      "result": "迷雾的章节页表会试取图域首图。共享相邻章节窗口和 Koma 图片自动重试原来都可借开章或重取页表弹出验证。现相邻章节预载和自动重试静默处理，主动跨章、切章和手动重试保留验证。回放核对静默失败、主动操作恢复及请求取消。237 用最终签名候选在 Komiic 无痕从第 1 卷切换到第 2 卷，两处均显示真实正文。",
+      "remaining": "237 这次按 Cloudflare 提示刷新，并操作「完成并重试」。原生列表仍提示验证未通过，账号管理页也停在站点安全检查。201 和 237 均未进入迷雾正文，无法对应用户报告那次空窗口的原始请求。App 本地提交 7d32311c，依赖 reader-kit 743c4b4 已推并由公共地址取回。",
       "evidence": [
         ".hvigor/outputs/miwu-reader-verification-20261203/baseline-edge-replay.log",
         ".hvigor/outputs/miwu-reader-verification-20261203/core-tests.log",
@@ -1709,17 +1612,13 @@
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/16-next-chapter/reader.json",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/21-restore-incognito/detail.json",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/final/27-restore-power/run-metadata.json",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay.log",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/package.log",
         ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/13-miwu-final-state/source.png",
         ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/18-restore-incognito/info.json",
         ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/22-restore-power/run-metadata.json",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay-0.1.15.log",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/08-verification-result/source.png",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/09-verify-and-retry/source.png",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/14-account-verification-final/source.png",
-        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/27-restore-power/run-metadata.json",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-release/online-result.json"
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/27-restore-power/run-metadata.json"
       ]
     },
     {
@@ -2003,13 +1902,13 @@
       "title": "书源更新日志按需查看",
       "kind": "pending_verification",
       "progressPhase": "verification",
-      "owner": "Koma 书源管理与书源发布",
+      "owner": "Koma 书源管理",
       "reportedAt": null,
       "reportedDate": "2026-12-03",
       "reportedAtSource": "本会话提出在查看可更新的书源时在线获取更新日志，并要求继续处理。",
       "registeredAt": "2026-12-03T02:46:01+08:00",
       "updatedAt": "2026-12-03T04:31:37+08:00",
-      "status": "197 已验证日志转场与原位返回，花火两条日志已上线",
+      "status": "197 已验证日志转场与原位返回",
       "result": "「更新日志」在书源详情半模态内推入独立页面，沿用设置的转场和关于页的版本切换组件。197 用正式订阅验证未安装和已安装的花火漫画，连续录像确认标题和正文一起移动、系统返回及标题栏返回均原位恢复，关闭按钮退回书源列表。103 此前验证了 0.1.6 到 0.1.7 的更新流程、失败重试和缓存复用，确认了哈希任务转移原缓冲区造成的解析失败已修复。两台设备本次所装的花火测试书源均已移除。",
       "remaining": "支持日志的 App 仍为本地候选，尚待随 App 发版交付。",
       "evidence": [
@@ -2035,10 +1934,7 @@
         ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/46-pager-body-swipe/latest-after-swipe.png",
         ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/56-pager-fixture-reopen/reopened.json",
         ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/62-pager-restored-repositories/restored.json",
-        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/64-pager-power-restored/run-metadata.json",
-        ".hvigor/outputs/source-changelog-20261203/official-log-verification.json",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/source-changelog-20261203/device103__MLR-AL00/not-applicable/portrait-1600x2560/source-changelog/64-pager-power-restored/run-metadata.json"
       ]
     },
     {
@@ -2153,74 +2049,6 @@
         ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-shelf/layout.json",
         ".hvigor/outputs/manga-copy-return-chrome-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/candidate/cleanup-original-power/run-metadata.json",
         ".hvigor/outputs/manga-copy-return-chrome-20261203/lease-final-201.txt"
-      ]
-    },
-    {
-      "id": "SOURCE_HANABIMANGA_CATALOG_LOAD",
-      "number": 417,
-      "title": "花火漫画章节目录加载失败复报",
-      "kind": "bug",
-      "progressPhase": "verification",
-      "owner": "Koma 书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-12-03",
-      "reportedAtSource": "用户反馈没有返回有效章节目录，并确认仍是《那个反派贵族太喜欢妈妈角色了》。",
-      "registeredAt": "2026-12-03T00:49:48+08:00",
-      "updatedAt": "2026-12-03T01:18:00+08:00",
-      "status": "用户报告的第 7 话在 201 已实读到第 2 页",
-      "result": "201 的正式 0.1.6 与 0.1.7 候选均在线显示 70/70 章，未复现用户的目录错误。0.1.6 首次打开《古见同学有交流障碍症》时资料接口 HTTP 500，手动重试恢复完整 494 章。0.1.7 在同一公共 GET 对明确 5xx 重试一次；真机样本的真实目录响应回放验证可从 500 恢复且保留登录、限流和取消状态。同一部作品第 07 话的 201 原生图片请求与作品网页均在收到 HTTP 响应之前断开，未取得额度响应。 公开订阅的 0.1.7 下载包已核对校验和。正式包在目录 500 后收到有效响应时恢复 494 章，额度提示回放通过。 用户调整代理后，201 在线打开之前同一作品第 07 话，HTTP 200 返回 15 页，实际显示第 1、2 页。其余两部在本机正式 WASM 可取 12、14 页，真机样本则分别触发真实额度；《古见同学》第 501 话首次仍超时。",
-      "remainingActions": [
-        "用户最初所见目录提示在 201 未复现；记录同作 70 章目录与第 07 话原生阅读已验证的范围。"
-      ],
-      "relatedItems": [
-        "SOURCE_HANABIMANGA_READING_QUOTA",
-        "SOURCE_HANABIMANGA_READER_UNAVAILABLE"
-      ],
-      "evidence": [
-        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/exact-work-directory/layout.json",
-        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/official-read-seven/hilog.txt",
-        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/long-catalog-retry/hilog.txt",
-        ".hvigor/outputs/source-hanabi-directory-20261203/0.1.6-catalog-retry.json",
-        ".hvigor/outputs/source-hanabi-directory-20261203/0.1.7-catalog-retry.json",
-        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/candidate-exact-directory/layout.json",
-        ".hvigor/outputs/source-hanabi-directory-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/chapter-directory/official-webview/hilog.txt",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-hanabi-directory-20261203/public-a679c10f/verification.json",
-        "[external project]",
-        ".hvigor/outputs/source-hanabi-live-reading-20261203/verification.json"
-      ]
-    },
-    {
-      "id": "SOURCE_HANABIMANGA_READING_QUOTA",
-      "number": 416,
-      "title": "花火漫画额度耗尽时显示明确提示",
-      "kind": "bug",
-      "progressPhase": "completed",
-      "owner": "Koma 书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户提供官网第 07 话「今日免费阅读额度已用完」截图，反馈 Koma 持续报错。",
-      "registeredAt": "2026-12-03T00:08:06+08:00",
-      "updatedAt": "2026-12-03T01:18:00+08:00",
-      "status": "103 与 201 均收到线上额度响应并显示耗尽提示",
-      "result": "书源把原站明确返回的游客和免费额度耗尽码交给 Koma 的日额度提示。真实 401 和未标识额度的 429 保留原处理。0.1.5 与 0.1.6 对照回放覆盖首批页表和延迟取图，并复核短章、长章与超分票据。201 在线第 07 话未收到响应头，显示网络连接错误。 201 通过本地源样本进详情第 07 话，显示「今日图片阅读额度已用完」「未登录可先登录，或等待额度重置」。等待约 10 秒只请求一次，手动重试只新增一次请求并保留额度提示。 正式订阅已下载并通过 SHA-256 校验，正式 WASM 复验了两类额度、普通限速、登录错误及短章、长章读图。 12 月 3 日调整代理后，103 正式 0.1.7 打开《孤独摇滚！》真实收到 HTTP 429，201 的《古见同学有交流障碍症》第 501 话重试也收到 429。两台阅读器均显示今日图片阅读额度已用完及登录或等待重置指引。此次是线上回包。",
-      "remainingActions": [],
-      "relatedItems": [
-        "SOURCE_HANABIMANGA_READER_UNAVAILABLE"
-      ],
-      "evidence": [
-        ".hvigor/outputs/source-hanabi-quota-20261202/official-0.1.5-replay.jsonl",
-        ".hvigor/outputs/source-hanabi-quota-20261202/candidate-0.1.6-replay.jsonl",
-        ".hvigor/outputs/source-hanabi-quota-20261202/actual-host-quota-presentation.json",
-        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/official-one-retry/layout.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/quota-native-confirmed/layout.json",
-        ".hvigor/outputs/source-hanabi-quota-20261202/device201__LMR-AL00/not-applicable/portrait-1276x2848/reader-quota/quota-native-manual-retry/hilog.txt",
-        ".hvigor/outputs/source-hanabi-quota-20261202/public-00697e13/verification.json",
-        "[external project]",
-        ".hvigor/outputs/source-hanabi-live-reading-20261203/verification.json"
       ]
     },
     {
@@ -2356,97 +2184,6 @@
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/left-author-search.json",
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/right-artist-search.png",
         ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search/artist-returned.json"
-      ]
-    },
-    {
-      "id": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
-      "number": 411,
-      "title": "书源发布保留过多旧附件",
-      "kind": "bug",
-      "progressPhase": "completed",
-      "owner": "Koma 书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户反馈书源 Release 达到 GitHub 附件上限，询问旧版本检查和删除。",
-      "registeredAt": "2026-12-02T20:08:00+08:00",
-      "updatedAt": "2026-12-02T20:23:37+08:00",
-      "status": "已上线清理，正式安装 Release 附件从 1000 降到 760",
-      "result": "两份公开索引核对发现，source-library-b 当时另有 242 个两份索引均不引用的附件。旧流程只在需要腾位置时删除过期文件。5c2ef0a8 在新索引校验并切换 latest 后删除剩余旧附件。正式 CI 46877993618 成功，当前 source-library-b 共有 760 个上传附件，现行索引引用的 758 个附件全部存在，额外只有上一版哔哩 0.1.18、花火 0.1.4 两个包。交付包由已有的独立归档分卷处理。",
-      "remainingActions": [],
-      "relatedItems": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-bilimanga-order-20261202/public-5c2ef0a8/verification.json"
-      ]
-    },
-    {
-      "id": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "number": 410,
-      "title": "哔哩漫画正文页序错乱",
-      "kind": "bug",
-      "progressPhase": "completed",
-      "owner": "Koma 书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-12-02",
-      "reportedAtSource": "用户报告网页正常、Mihon 与 Koma 同样错序，指定《平行天堂》第 1 话。",
-      "registeredAt": "2026-12-02T19:37:00+08:00",
-      "updatedAt": "2026-12-06T08:39:00+08:00",
-      "status": "0.1.25 已发布，237 同作品两话阅读通过",
-      "result": "重新取《平行天堂》第 1、2 话的官网原始响应，按浏览器脚本执行后的可见排列逐页对照。正式 0.1.19 WASM 使用上游旧种子，只命中 8/42 和 6/25；改用当前官网 chapterlog.js 种子后，0.1.20 WASM 分别命中 42/42、25/25。201 的正式 0.1.19 也已看到在线 get_pages 重新执行，旧计算得到的结果会在新请求里重现。详情刷新只更新作品和目录，阅读器重载重取单图，已下载副本保留自己的页序。 201 原生阅读器中，0.1.19 第 32 页和 0.1.20 第 6 页的正文图像像素相同，和官网的位置一致。 公开订阅已提供 0.1.20，下载包校验和一致，正式 WASM 再次命中两话的完整网页顺序。 12 月 6 日站点排页种子变更后，0.1.24 正式包两话仅命中 5/42 和 5/25，0.1.25 按章节引用的脚本读取规则，正式 WASM 对照网页命中 42/42 和 25/25。237 原生阅读实看第一话第 19 页、第二话第 6 页，历史恢复到测试前第一话第 19 页。公开订阅、安装包和更新日志校验通过。",
-      "remainingActions": [],
-      "relatedItems": [],
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/47587710880",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/bilimanga-delivery-publication.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/public-wasm-parity.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/device-reading-verification.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/browser-order.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json",
-        "https://github.com/keiyoushi/extensions-source/pull/21682/files",
-        "https://github.com/keiyoushi/extensions-source/pull/21600/files",
-        ".hvigor/outputs/source-bilimanga-order-followup-20261202/official-browser-order.json",
-        ".hvigor/outputs/source-bilimanga-order-followup-20261202/published-wasm-page-order.json",
-        ".hvigor/outputs/source-bilimanga-order-followup-20261202/candidate-wasm-page-order.json",
-        ".hvigor/outputs/source-bilimanga-order-20261202/page-order-replay.json",
-        ".hvigor/outputs/source-bilimanga-order-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/bili-page-order/page-order-visual-comparison.json",
-        ".hvigor/outputs/source-bilimanga-order-followup-20261202/device201-native-image-order.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-bilimanga-order-followup-20261202/public-d5081c2a/verification.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
-      "number": 409,
-      "title": "花火漫画正文大图打不开",
-      "kind": "external",
-      "progressPhase": "completed",
-      "owner": "Koma 书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-12-02",
-      "reportedAtSource": "本会话用户先反馈详情无法查看，随即明确正文大图不能看。",
-      "registeredAt": "2026-12-02T18:50:19+08:00",
-      "updatedAt": "2026-12-02T20:23:37+08:00",
-      "status": "197 实测原长卷读通，0.1.5 已上线",
-      "result": "197 正式源 0.1.3 登录后《孤独摇滚！》02 卷彩页实际翻至 2/12，同一会话打开《薰香花朵凛然绽放》第 20 卷失败。0.1.5 按原站 30 页对齐的页表窗口取图，随阅读器取图请求分批解析大图，同一长卷已实际显示第 1、44、196 页。237 和本机此前的 TLS 失败未作为站点全局结论。",
-      "remainingActions": [],
-      "relatedItems": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "evidence": [
-        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-turn-forward/layout.json",
-        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-long-baseline-settled/layout.json",
-        ".hvigor/outputs/source-hanabi-20261202/page-window-aligned-replay.json",
-        ".hvigor/outputs/source-hanabi-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/hanabi-login/hanabi-aligned-last-page/layout.json",
-        ".hvigor/outputs/source-hanabi-20261202/live-source-summary.json",
-        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/source-detail/layout.json",
-        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/baseline-reader/hilog.txt",
-        ".hvigor/outputs/source-hanabi-20261202/device237__VDE-AL00/unfolded/portrait-1320x2120/hanabi-reading/browser-done/screen.png",
-        "https://github.com/keiyoushi/extensions-source/pull/21505"
       ]
     },
     {
@@ -3757,8 +3494,7 @@
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-last-category/backup-settings-check.log"
       ],
       "relatedItems": [
-        "SOURCE_BROWSE_DESTINATION_CACHE",
-        "SOURCE_BROWSE_HOME_STRUCTURE"
+        "SOURCE_BROWSE_DESTINATION_CACHE"
       ],
       "closedAt": "2026-11-22T21:07:57+08:00"
     },
@@ -4079,29 +3815,6 @@
       ]
     },
     {
-      "id": "EQUIPMENT_CLOUD_WATERMARK",
-      "number": 329,
-      "title": "装备我最强第 15 话集云数据水印",
-      "kind": "active",
-      "priority": "用户反馈",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-19",
-      "reportedAtSource": "用户要求在 197 无痕查看《装备我最强》第 15 话水印，并指出固定像素匹配过于死板。",
-      "registeredAt": "2026-11-19T19:53:14+08:00",
-      "updatedAt": "2026-11-19T20:28:25+08:00",
-      "status": "197 白底样本通过，v5 已发布",
-      "result": "197 无痕安装独立编号测试插件，在《装备我最强》15 话第 17 页确认集云数据白底水印清除。源码 81a8edb 已推送，v5 只上传已验 WASM 和清单后更新正式索引；包子横幅仍为 v9。测试插件和订阅已移除，无痕开关、电源及章节排序恢复，租约已释放。全章本地 80 页中 15 处白底已处理，209 张旧样本输出与旧版一致。",
-      "remaining": "5 处与画面或文字重叠的水印保留；640 像素部分缩放样本未命中；手机实际处理耗时未量化。",
-      "evidence": [
-        ".hvigor/outputs/equipment-watermark-20261119/v5/batch-results.json",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/comparison.jpg",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/package/index.json",
-        ".hvigor/outputs/equipment-watermark-20261119/device197__ALN-AL80/not-applicable/portrait-1260x2720/v5-page17/screen.png",
-        ".hvigor/outputs/equipment-watermark-20261119/device197__ALN-AL80/not-applicable/portrait-1260x2720/v5-final-restore/run-metadata.json"
-      ]
-    },
-    {
       "id": "RESUME_MINIBAR_SETTING",
       "number": 328,
       "title": "可关闭续读迷你栏",
@@ -4152,24 +3865,13 @@
       "reportedAtSource": "本会话用户提出查看原站评论，确认作品和章节入口及半模态，原始时刻未核实。",
       "registeredAt": "2026-11-19T01:29:27+08:00",
       "updatedAt": "2026-12-06T06:14:00+08:00",
-      "status": "禁漫天堂和紳士漫畫已上线，哔咔待登录态实测",
-      "result": "禁漫天堂0.1.11和哔咔0.1.8此前已发布。拷贝漫画0.1.9、漫画柜0.1.16、東立0.1.16、腾讯动漫0.1.8、紳士漫畫0.1.12、无限动漫0.1.16已发布，197实际展示作品评论；拷贝漫画另验章节评论。漫本0.1.2和漫小肆韩漫0.1.3已发布，237分别展示《妖神记》和《寄生惡女》作品评论；两源正式包与公开索引校验和已读回。",
-      "remaining": "漫本原站首屏与接口第一页不一致，当前沿用站点从接口第二页续接，可能遗漏条目。漫小肆韩漫桌面模板未做WASM回放。哔咔最低要求App1.6.1；本次不发布App。此前其他评论源的验收范围与待办保留。",
+      "status": "已验证作品与章节评论展示，登录后的路径仍待核对",
+      "result": "197 实测作品评论及章节评论。237 在两部作品的详情页打开了原站评论。楼内回复和翻页依赖当前书源声明的能力。",
+      "remaining": "保留需要登录才能查看的评论和未实测的楼内回复路径。",
       "remainingActions": [
-        "紳士漫畫 0.1.18 已随 a4e577b1 发布，正式包与订阅 SHA-256 已核对。NamiComi 韩文候选的实际接口在韩文样本返回父帖但无楼内回复，同站英文样本的回复分页已独立对照，继续走韩文入口验收。",
-        "禁漫天堂 0.1.18 已进入正式订阅，公开包 SHA-256 和版本日志均已读回。紳士漫畫 0.1.18 在 237 原生详情展开真实父帖的 3 条回复，收起、再展开、返回同一详情均通过，随 a4e577b1 推送。哔咔 0.1.14 已在 237 读回安装版本，进入搜索时正常显示请先登录，旧宿主兼容和楼内游标已做线下回放；未按登录态发布。",
-        "禁漫天堂 0.1.18 真机从《秘密教学》走普通详情入口，实际展开 2 条回复、收起、再展开和返回同一详情。独立源仓已推 d05d23dc，发行任务 47572703165 正在执行。紳士漫畫候选的真实网页两页主评论及两楼回复已独立读回，哔咔完成兼容性回放。二者的 237 普通入口继续验证。",
-        "禁漫天堂 0.1.18 候选沿原站 forum 根帖回包取嵌套回复；原正式包与候选以同一份受控样例执行，旧宿主结果完全相等。新宿主的根分页、按父帖隔离、非法游标和原站楼层位置变更已经回放。哔咔 0.1.14 沿原 childrens 接口，紳士漫畫 0.1.18 沿原站回复节点；三源的真机与发布结论独立记录。",
-        "咚漫 0.1.16 和韩文 NAVER 0.1.6 的最终包已复核 SHA-256，并从包内 WASM 实网确认《女神降临》序幕和《빨간 유치원》형的章节入口。咚漫样本父帖返回一条回复，NAVER 样本父帖返回两条。咚漫已经从 197 的普通阅读路径确认章节评论可展开、收起、重开。咚漫与 NAVER 已进入正式索引并读回包和更新日志。再漫画仍缺按父帖读取完整回复的公开路径，MangaBall 中文旧评论地址重定向后返回 403。后续候选继续从 #348 的订阅全目录核查结果接入。",
-        "韩文 NAVER 0.1.6 在 197 从源内搜索打开《육아일기》第 283 话。编号为 KW-comic_webtoon:0-webtoon_812354_283-o 的父帖显示 19 条回复，展开时核对 이스하벳 的实际回复，收起后消失，重开后只显示一次，关闭评论面板回到同一章位置。《빨간 유치원》由原站挑战漫画分区提供，现有正式连载搜索不返回它。带 source_comment_replies_v1 的宿主显示楼内回复，旧宿主保留根评论及续页。",
-        "快看候选 0.1.20 已接入原站章节页评分排序的热门评论。《我就想蹭你的气运》591007、605299 各返回 100 条顶层评论，591007 的公开正文仍返回 15 页。197 已导入候选，但普通搜索进入作品详情时原站作品页返回 HTTP 200、业务码 4003，缺少作品和目录。旧正式包同样失败，六个作品页样本表现相同。已核当前 Keiyoushi 仍用相同的公开作品页。阅读器内评论入口待真机验证，候选暂未发布。",
-        "再漫画官方网页打开「展开」只显示同一回包已带的正文或引用，分页请求针对整部作品的评论流。已复核三份章节吐槽分别返回 15、14 和 0 条。尚未证实按父帖读取楼内回复的接口，故保留现有顶层评论。"
+        "在具备授权和实际回复的样本上核对登录后的评论和楼内回复。"
       ],
       "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/first-delivery-publication.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/wnacg-054832/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/jinmantiantang-053817/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/jm-replies/wasm-replay.json",
         ".hvigor/outputs/kuaikan-chapter-comments-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-040911/018-directory-ready/screen.png",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/024-expanded-dongman/screen.png",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-025812/013-expanded-naver/screen.png",
@@ -4178,28 +3880,15 @@
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-024152/026-reopened-dongman/screen.png",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/dongman-list-geometry-197.json",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/routes.json",
-        ".hvigor/outputs/source-comments-323/dongman-0.1.16-combined/result.json",
-        ".hvigor/outputs/source-comments-323/naver-dongman-replies-20261206/result.json",
-        ".hvigor/outputs/source-comments-323/chinese-replies-20261206/evidence.json",
-        ".hvigor/outputs/source-comments-323/live-source-report.json",
         ".hvigor/outputs/source-comments-323/197-result.json",
-        ".hvigor/outputs/source-comments-extension/wasm-live.json",
-        ".hvigor/outputs/source-comments-extension/wasm-live-additions.json",
-        ".hvigor/outputs/source-comments-extension/wasm-live-publishers.json",
-        ".hvigor/outputs/source-comments-extension/candidates.json",
-        ".hvigor/outputs/source-comments-extension/catalog-inventory.json",
         ".hvigor/outputs/source-comments-extension/197-result.json",
         ".hvigor/outputs/user-flow-audit/source-comments-tier1-20261124/device197__ALN-AL80/not-applicable/portrait-1260x2720/comments/43-wnacg-popular-comments/screen.png",
         ".hvigor/outputs/user-flow-audit/source-comments-tier1-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/10-manben-comments/screen.png",
         ".hvigor/outputs/user-flow-audit/source-comments-tier1-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/16-ikanmh-comments/screen.png",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/comments-replay-results.json",
         ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/73-pica-comments-schema-ready/hilog.txt",
         ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/100-pica-next-root-comments/app.log",
         ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/108-jm-reopen-comments/app.log",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/112-cleanup-and-restore-power/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/scope.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/public-verification.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/comments-replay-results.json"
+        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/112-cleanup-and-restore-power/run-metadata.json"
       ]
     },
     {
@@ -4428,43 +4117,6 @@
       ]
     },
     {
-      "id": "SOURCE_JM_CATEGORY_FILTER",
-      "number": 314,
-      "title": "禁漫天堂按类型筛选只剩默认项可用",
-      "kind": "done",
-      "progressPhase": "completed",
-      "priority": "用户反馈",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-17",
-      "reportedAtSource": "本会话用户转述 JM 按类型筛选只剩「最新 A 漫」可用，原始时刻未核实。",
-      "registeredAt": "2026-11-17T20:22:03+08:00",
-      "updatedAt": "2026-11-17T20:49:05+08:00",
-      "status": "0.1.9 已发布，237 已验证",
-      "result": "公开 0.1.8 的分类数据正常，提交时数字白名单错误拒绝同人、单本、韩漫等 slug。0.1.9 候选按站点原值编码，保留最新 A 漫默认项。18scan 的空标题作品保留原 ID 并沿用宿主备用标题；禁漫汉化组按官网入口走站内搜索。最终包核对 34 个菜单选项（33 个不同值），含 3 个分类的续页、排序和关键词搜索。短篇 · 禁漫上色由站点返回 0 条。最低 Koma 1.4.3。 237 的 Koma 1.5.1 通过系统文件选择器导入 0.1.9，设备 WASM 与候选逐字一致。默认、同人、单本各显示不同列表；18scan 显示作品，向下滚动见两个原空标题作品的编号。测试结束后恢复原 0.1.6、筛选偏好与息屏状态，临时包已移除并释租。 0.1.9 正式订阅已可更新。公开包清单及图标与候选一致，WASM 构建字节不同。使用公开包运行全部分类及代表性续页、搜索，结果与候选一致。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/jm-category-filter-20261117/verify-result.json",
-        ".hvigor/outputs/jm-category-filter-20261117/jinmantiantang-0.1.9.koma",
-        "https://github.com/keiyoushi/extensions-source/blob/main/src/zh/jinmantiantang/src/eu/kanade/tachiyomi/extension/zh/jinmantiantang/Jinmantiantang.kt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/08-import-finish/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/16-doujin-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/20-single-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/25-18scan-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/26-18scan-blank-title/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/27-original-source-restored/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/29-original-power-restored/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/jm-category-filter-20261117/published/replay-result.json"
-      ],
-      "boundaries": [
-        "237 验证默认、同人、单本和 18scan；其余选项、禁漫汉化组站内搜索与续页在本机验证。",
-        "Mihon 热门使用浏览量，Koma 浏览筛选默认最新；该排序差异独立于本次类型筛选修复。"
-      ],
-      "closedAt": "2026-11-17T20:49:05+08:00"
-    },
-    {
       "id": "WEBDAV_MERGE_TASKPOOL_PROXY",
       "number": 313,
       "title": "WebDAV 确认合并失败",
@@ -4624,12 +4276,10 @@
         ".hvigor/outputs/mihon-large-mapping-audit/history-manual-repeat.log",
         ".hvigor/outputs/mihon-large-mapping-audit/last-reader-recheck.log",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/restore-20261117T044229330815",
-        "[external project]",
         ".hvigor/outputs/mihon-large-mapping-audit/final-device-run.log",
         ".hvigor/outputs/mihon-large-mapping-audit/pica-official-retest.log",
         ".hvigor/outputs/mihon-large-mapping-audit/wnacg-fast-retest.log",
         ".hvigor/outputs/mihon-large-mapping-audit/reader-blank-trace.log",
-        "[external project]",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/read-results-20261117T035034332187/summary.json",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/shelf-performance-20261117T035053163933",
         ".hvigor/outputs/mihon-large-mapping-audit/user-review-shelf-result.json",
@@ -4667,8 +4317,7 @@
         "https://github.com/honjow/Koma/releases/tag/v1.5.1",
         ".hvigor/outputs/mihon-large-mapping-audit/summary.json",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/source-catalog-20261116T095957653146/registry.json",
-        ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/large-cold-20261116T200042390862/run-metadata.json",
-        "[external project]"
+        ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/large-cold-20261116T200042390862/run-metadata.json"
       ],
       "progressPhase": "needs_work"
     },
@@ -5182,8 +4831,8 @@
       "owner": "Root",
       "registeredAt": "2026-11-13T17:12:23+08:00",
       "updatedAt": "2026-11-17T20:54:36+08:00",
-      "status": "0.1.24 已发布，197 验证受控正文挑战",
-      "result": "阅读器将正文挑战交给现有验证弹窗，包子源声明正文域并识别 Cloudflare 的响应头。197 实际续读《大象無形》第十章第 3 页成功。对同一正文请求回放一次 503 挑战，弹窗打开的是该章官网，完成后回到原页；取消后可重试，并能回到原页。197 已装回正常候选并复核正文，删除临时导入文件，恢复原电源状态并释租。后续候选通过系统返回关闭验证弹窗，手动重试回到原页。 包子漫画 0.1.24 已进入正式订阅，最低 Koma 1.4.1。公开包核对到原书源域和正文域，执行验证带挑战标记的 503 会请求验证，普通 503 按服务器错误处理。",
+      "status": "197 已验证受控正文挑战、取消和重试",
+      "result": "阅读器将正文挑战交给现有验证弹窗，包子源声明正文域并识别 Cloudflare 的响应头。197 实际续读《大象無形》第十章第 3 页成功。对同一正文请求回放一次 503 挑战，弹窗打开的是该章官网，完成后回到原页；取消后可重试，并能回到原页。197 已装回正常候选并复核正文，删除临时导入文件，恢复原电源状态并释租。后续候选通过系统返回关闭验证弹窗，手动重试回到原页。",
       "remaining": "站点未自然触发正文 Cloudflare 挑战，保留该验证边界。",
       "evidence": [
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/production-evidence-20261113T203314888708",
@@ -5196,10 +4845,7 @@
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/observe-20261114T000220837681/screen.png",
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/observe-20261114T000227453532/screen.png",
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/observe-20261114T000235716914/screen.png",
-        ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/restore-20261114T000253671467/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/daily-flow-293/published-reader-fixes/replay-result.json"
+        ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/restore-20261114T000253671467/run-metadata.json"
       ],
       "relatedItems": [
         "SOURCE_WEB_SESSION"
@@ -5214,8 +4860,8 @@
       "owner": "Root",
       "registeredAt": "2026-11-13T17:12:23+08:00",
       "updatedAt": "2026-11-17T20:54:36+08:00",
-      "status": "MangaDex 三版本同组续章已发布",
-      "result": "1. 更新页：197 用两部测试作品实际批量下载和标为已读，未选译本仍未读；隔离数据另验写入失败恢复。\n2. 详情标题：197 验到短按搜同作、长按复制。\n3. 同名收藏：197 验到同名提示及继续选分类。\n4. 未收藏下载：197 的《Yotsuba to!》完成 51/51 页，冷启动可从下载管理打开正文；先前一次退出未复现。\n5. 源内搜索预设：197 在 MangaDex 验到保存及重新应用。\n6. 同组续章：测试源为下一话提供 Red、Blue 两个版本，197 在条漫中从第一话 Blue 向下滑，实际显示第二话 Blue。正式 MangaDex 源在 197 用《Yotsuba to!》从 James Burner Scanlations 第 1 话续到同组第 2 话，已按实际章节 ID 核对。简体和繁体候选与英文版共用顺序实现。 MangaDex 英文 0.1.28、简体及繁体 0.1.15 已进入正式订阅。三个公开包均执行目录回放，保留各译本组与旧宿主响应，新宿主可读取同语言候选组。197 实测范围为英文源。",
+      "status": "已在 197 验证下载、搜索、收藏及同组续章",
+      "result": "1. 更新页：197 用两部测试作品实际批量下载和标为已读，未选译本仍未读；隔离数据另验写入失败恢复。\n2. 详情标题：197 验到短按搜同作、长按复制。\n3. 同名收藏：197 验到同名提示及继续选分类。\n4. 未收藏下载：197 的《Yotsuba to!》完成 51/51 页，冷启动可从下载管理打开正文；先前一次退出未复现。\n5. 源内搜索预设：197 在 MangaDex 验到保存及重新应用。\n6. 同组续章：测试源为下一话提供 Red、Blue 两个版本，197 在条漫中从第一话 Blue 向下滑，实际显示第二话 Blue。正式 MangaDex 源在 197 用《Yotsuba to!》从 James Burner Scanlations 第 1 话续到同组第 2 话，已按实际章节 ID 核对。197 实测范围为英文源。",
       "remaining": "",
       "relatedItems": [
         "BAOZI_READER_CF_20261113",
@@ -5229,10 +4875,7 @@
         ".hvigor/outputs/daily-flow-293/qa/updates-write.cjs",
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/actions-20261113T191938372927/screen.png",
         ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/actions-20261113T192030018124/screen.png",
-        ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/restore-20261113T192446832081/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/daily-flow-293/published-reader-fixes/replay-result.json"
+        ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/restore-20261113T192446832081/run-metadata.json"
       ]
     },
     {
@@ -5273,9 +4916,9 @@
       "reportedAtSource": "本会话用户报告并指定 237 开无痕模式复测，原始消息时刻未核实。",
       "registeredAt": "2026-11-13T11:58:20+08:00",
       "updatedAt": "2026-11-20T19:49:52+08:00",
-      "status": "包子 0.1.26 已发布，第 24→25 章已在 197 实测",
-      "result": "237 上 Koma 1.4.5 与包子漫画 0.1.21 在无痕模式下复现第十章末页无法翻入第十一章，手动选择第十一章可读。官网的最新章节区和完整目录方向不同。0.1.22 在完整主目录中验证同作品的连续槽位后提供阅读顺序，沿用原章节 ID。最终包已核对第十章与第十一章的条漫与分页跨章；停在第十三章 38/38 时第十四章前四图已入缓存，翻页后显示第十四章 1/46。已恢复无痕开关、亮屏超时和休眠，原历史仍为第十章 37/38，临时导入文件已删，237 保留新源。 章节接口增加编译检查。核查 96 个已发布源，18 个缺少阅读顺序的源变体完成修复和目录回放，18 个新版本均已进入公开订阅，安装包与其中的 WASM 已逐个核对并重新回放。 《大象无形》官网初始目录仅 24 个槽位，展开区余下 580 个。包子漫画 0.1.26 验证两区连续槽位，保持原 ID。197 在无痕下由第二十四章 34/34 自然滑入第二十五章 3/35；该机安装的是目录修复候选。最后构建同时识别明确的中文数字章号。 正式订阅仅更新了包子。公开包的同作品完整目录、ID、章节编号和续章位置与最终候选一致。",
-      "remaining": "包子漫画从历史详情首次进阅读曾临时只有一章，重开后读取 603 章并可跨章，首次触发条件未确定。官网无完整主目录的作品仍按手动选章处理。公开 0.1.22 与 237 候选的 WASM 字节不同，公开版未另上机。NoyAcg 的同源 WebView 会话复用已做本地回放，登录后的真实接口和目录待核对。",
+      "status": "第 10→11 章与第 24→25 章已实测，历史首次进入偶发单章待复现",
+      "result": "237 上 Koma 1.4.5 与包子漫画 0.1.21 在无痕模式下复现第十章末页无法翻入第十一章，手动选择第十一章可读。官网的最新章节区和完整目录方向不同。最终包已核对第十章与第十一章的条漫与分页跨章；停在第十三章 38/38 时第十四章前四图已入缓存，翻页后显示第十四章 1/46。已恢复无痕开关、亮屏超时和休眠，原历史仍为第十章 37/38，临时导入文件已删，237 保留新源。197 在无痕下由第二十四章 34/34 自然滑入第二十五章 3/35；该机安装的是目录修复候选。",
+      "remaining": "包子漫画从历史详情首次进阅读曾临时只有一章，重开后读取 603 章并可跨章，首次触发条件未确定。官网无完整主目录的作品仍按手动选章处理。",
       "evidence": [
         ".hvigor/outputs/baozi-daxiang-incognito-237/summary.json",
         ".hvigor/outputs/baozi-daxiang-incognito-237/device237/baseline-boundary",
@@ -5284,17 +4927,9 @@
         ".hvigor/outputs/baozi-daxiang-incognito-237/device237/final-prefetch-before-cross",
         ".hvigor/outputs/baozi-daxiang-incognito-237/device237/final-prefetch-cross",
         ".hvigor/outputs/baozi-daxiang-incognito-237/device237/final-device-restore",
-        ".hvigor/outputs/source-chapter-contract-20261113/catalog-audit.json",
-        "[external project]",
-        ".hvigor/outputs/source-chapter-contract-20261113/publication.json",
-        ".hvigor/outputs/source-chapter-contract-20261113/local/web-session-controlled.log",
-        "[external project]",
         ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/10-baozi-import-confirm",
         ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/22-baozi-seek-last",
-        ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/24-baozi-beyond-last-page",
-        ".hvigor/outputs/elephant-chronology-20261120/final-source-catalogue-replay.json",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/24-baozi-beyond-last-page"
       ]
     },
     {
@@ -5310,8 +4945,8 @@
       "reportedAtSource": "本会话用户报告《碧蓝之海》73–77 话和《葬送的芙莉蓮》121–127 话加载失败，碧蓝之海 78 话正常。原始消息时刻未核实。",
       "registeredAt": "2026-11-12T22:57:22+08:00",
       "updatedAt": "2026-11-15T21:45:02+08:00",
-      "status": "Koma 1.4.5 已含 ICC 修复，哔哩漫画 0.1.6 已发布；237 已实显第 56 话",
-      "result": "哔哩漫画 0.1.5 WASM 与 Keiyoushi 的取图在 14 话 428 个位置一致，4 张对照图加 night=1 后字节相同。旧备用解码拒绝含 ICC 的 20 张故障样本。应用补齐灰阶和 RGB ICC 转换后，26 张原图及额外 8 部作品 24 话的 72 张 AVIF 都可解码。237 旧包复现《碧蓝之海》77 话首图失败，新包实显 73–78 话首图、77 话第 19 页和《葬送的芙莉蓮》121–127 话首图，并抽查《護城花巫女》和《齊木楠雄的災難》。74 话手动重载后重建展示缓存并回到原页。显示失败与取图失败的文案已在本地执行核对。237 返回碧蓝之海第 78 话原续读位置，恢复休眠及原超时后释租，保留同签调试包。 11 月 15 日另复现《碧蓝之海》79 话：Koma 1.4.5 和书源 0.1.5 的章节 GET 200，书源把站点新的数字分桶图片路径当成无效地址。0.1.6 保留旧哈希路径、原图域、页 ID 和请求头，兼容新路径并校验作品与章节。237 原 App 导入后第 79 话可取齐 25 页并发出原图请求，第 56 话第 3/48 页真实下载及显示。两官方图域各有完整可解码样本。提交 88168b7 的发布 CI 成功，正式订阅与压缩包 SHA-256 已核，实际 WASM 回放与 237 候选的 31 话 950 个位置一致。",
+      "status": "Koma 1.4.5 已含 ICC 修复，原故障话首图可见，慢请求仍待核对",
+      "result": "旧备用解码拒绝含 ICC 的 20 张故障样本。应用补齐灰阶和 RGB ICC 转换后，26 张原图及额外 8 部作品 24 话的 72 张 AVIF 都可解码。237 旧包复现《碧蓝之海》77 话首图失败，新包实显 73–78 话首图、77 话第 19 页和《葬送的芙莉蓮》121–127 话首图，并抽查《護城花巫女》和《齊木楠雄的災難》。74 话手动重载后重建展示缓存并回到原页。显示失败与取图失败的文案已在本地执行核对。237 返回碧蓝之海第 78 话原续读位置，恢复休眠及原超时后释租，保留同签调试包。 11 月 15 日另复现《碧蓝之海》79 话：Koma 1.4.5 和书源 0.1.5 的章节 GET 200，书源把站点新的数字分桶图片路径当成无效地址。237 原 App 导入后第 79 话可取齐 25 页并发出原图请求，第 56 话第 3/48 页真实下载及显示。",
       "remaining": "237 的第 79 话页表已恢复，原图仍遇传输超时。一次请求在第 54.5 秒收到响应头，第 60 秒触发阅读器普通图片时限。电脑对同图的慢请求响应标记 LAX；复测时电脑走 TPE，单请求和三图并发都完整下载。同一时段 237 系统浏览器访问同图域的自检回显 LAX，Koma 同话仍在等待原图；设备原生请求本身未记录节点。旧 ICC 验证覆盖静态 8 位图片。",
       "evidence": [
         ".hvigor/outputs/bilimanga-icc-20261112/summary.json",
@@ -5325,8 +4960,6 @@
         ".hvigor/outputs/bilimanga-icc-20261112/device237/32-restore-237",
         ".hvigor/outputs/bilimanga-016/device237/16-read-original-56/hilog.txt",
         ".hvigor/outputs/bilimanga-016/device237/08-read-grand-blue-79/hilog.txt",
-        ".hvigor/outputs/bilimanga-016/public/verification.json",
-        ".hvigor/outputs/bilimanga-016/public/package-replay.json",
         ".hvigor/outputs/bilimanga-016/timeout-edge-evidence.json",
         ".hvigor/outputs/bilimanga-016/timeout-phone-route.json"
       ]
@@ -5540,77 +5173,6 @@
       ]
     },
     {
-      "id": "SOURCE_ICON_IDENTITY_20261112",
-      "number": 281,
-      "title": "六个书源图标的辨识度与官网素材",
-      "kind": "active",
-      "progressPhase": "needs_work",
-      "priority": "用户需求",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-12",
-      "reportedAtSource": "用户反馈 92漫画、爱看漫、动漫屋、瓜子漫画、绅士会所和紳士漫畫图标需要核实与优化。",
-      "registeredAt": "2026-11-12T01:01:27+08:00",
-      "updatedAt": "2026-11-12T03:17:44+08:00",
-      "status": "五个书源图标更新已发布；爱看漫素材待确认",
-      "result": "92漫画官网标志及上游图标相互印证；按用户要求将参考官网的重绘蓝圆尽量放大贴近方形边缘，0.1.11 候选包已构建并从包内读回图标，237 浅色书源管理列表已读回 v0.1.11 并检查图标，深色及浏览首页未验。爱看漫上游图标实际是动漫屋标识，官网当前请求遭拒。绅士会所取得官网字标，紳士漫畫现有图标来自官网字标；瓜子漫画保留原标志并加深灰底，0.1.7 候选；紳士漫畫保留官网字形改两行，0.1.6 候选；均从包内读回素材，并在237浅色书源管理列表读回版本及核对图标。动漫屋 0.1.28 提取官网字标的 5 与龙图案；绅士会所 0.1.6 修订稿经237浅色列表核对后，用户指出两行间距太大且文字轮廓不平滑，该稿未获接受；重新排字预览因字形与官网不符也被用户否定。按用户要求以原字形候选和官网图为参考生图，用户认可方向；清理透明边缘散点及蓝色区域裂缝后写入 0.1.6 候选，已从最终包读回并在237浅色书源管理列表核对，已发布。其他自动高清化试稿存在字形或图形变化，未替换正式素材。爱看漫 2022 年历史首页标题和 favicon 已取回：favicon 为紫底白 K，但该首页实际引用的 logo 是“波洞 boodo”图案；第三方统计站所附站点截图为404，历史页面品牌和本源的身份关系不明，未据此替换。五个图标更新已由独立源仓 b1e81664516033ddaf6b46c9284147e3bc8b4f6b 发布：92漫画 0.1.11、动漫屋 0.1.28、瓜子漫画 0.1.7、绅士会所 0.1.6、紳士漫畫 0.1.6；CI 成功，已下载公开索引和五个包核对版本、包哈希及图标字节。",
-      "remaining": "五款图标均未验证设备深色背景和浏览首页；爱看漫继续等待可确认的官网或上游图标。237 本次临时包已删除并读回确认，原超时和休眠状态已恢复并释租。",
-      "evidence": [
-        ".hvigor/outputs/source-icon-audit-20261112/",
-        "/Users/honjow/git/source packages/dist/sources/jiuermanhua/jiuermanhua-0.1.11.koma",
-        ".hvigor/outputs/source-icon-audit-20261112/candidates/92-final-package.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/92-icon-20261112/import-006/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/search-guazi-011/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/search-wnacg-012/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/import-dm5-021/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/search-club-022/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/club-revision-readback-042/screen.png",
-        ".hvigor/outputs/source-icon-audit-20261112/candidates/club-rounded-review-for-user.png",
-        "[external project]",
-        ".hvigor/outputs/source-icon-audit-20261112/candidates/club-imagegen-preview.png",
-        ".hvigor/outputs/source-icon-audit-20261112/candidates/club-imagegen-clean-light-dark.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-icons-20261112/club-imagegen-readback-048/screen.png"
-      ]
-    },
-    {
-      "id": "YOUKU_BROWSE_WEBVIEW_20261112",
-      "number": 282,
-      "title": "优酷漫画源浏览失败",
-      "kind": "pending_verification",
-      "progressPhase": "verification",
-      "priority": "用户需求",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-12",
-      "reportedAtSource": "用户报告优酷漫画进入源浏览失败，随后明确说明 WebView 访问正常。",
-      "registeredAt": "2026-11-12T01:01:27+08:00",
-      "updatedAt": "2026-11-19T07:02:03+08:00",
-      "status": "0.1.7 已发布，237 验证热门和搜索",
-      "result": "237 已通过系统文件选择器导入 0.1.6，书源管理读回已启用。热门列表及首屏封面可见，但未排除缓存，不能证明新请求成功。搜索一拳超人失败；设备日志显示 WebView fetch 超时，普通请求分别返回 520 和 403。用户反馈之前 WebView 可正常访问；01:20 同设备 WebView 一度显示 520；02:11–02:12 再次打开后，约一分钟内显示站点导航和漫画封面，印证用户的网页可访问反馈。随后搜索一拳超人仍失败，日志显示桥接 fetch 在20秒超时；不确定原因是站点慢、对应搜索请求被拒还是桥接本身。02:04 本机直连首页为520、列表为403，移动域名和裸域名亦返回403。0.1.6 候选仍在237，未发布。 本轮发布五个图标源时，优酷漫画 0.1.6 未纳入提交；该候选及其版本、桥接声明仍保留在独立书源仓工作区。 2026-11-18 在 Koma 1.5.2（21）和已装 0.1.6 复测，源内搜索《一拳超人》仍显示站点限制。随后打开同 App 的普通 WebView，首页导航和真实封面可见，站内搜索未得到结果。本机直连首页、热门及搜索三个端点一致返回 403，响应明确标记 Cloudflare challenge。 2026-11-19，0.1.7 识别 Cloudflare 挑战。早期候选验证后的页面跨域，不能交回原请求。请求改为官网移动站后，实测确认热门与搜索分别用了新的卡片结构，修正选择器后 237 普通浏览显示热门作品，搜索《一拳超人》从网页验证自动返回并显示作品。原重试请求实际取得 HTTP 200。",
-      "remaining": "0.1.7 已发布，正式索引、包及 SHA256 已核对。真机验收覆盖热门首屏和具名搜索，分页未验证。发布 [external project]",
-      "evidence": [
-        "/Users/honjow/git/source packages/dist/sources/manhuadui/manhuadui-0.1.6.koma",
-        "entry/src/main/ets/sourceRuntime/SourceWebFetchBridge.ets",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/version-readback-010/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/list-settle-015/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/search-diagnostic-018/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/webview-reload-result-023/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/webview-recheck-settle-030/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/search-recheck-031/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/search-recheck-settle-032/screen.png",
-        ".hvigor/outputs/source-wip-20261118/237/08-youku-query-result/screen.png",
-        ".hvigor/outputs/source-wip-20261118/237/10-youku-webview-result/screen.png",
-        ".hvigor/outputs/source-wip-20261118/youku-http-receipt.txt",
-        ".hvigor/outputs/source-browse-regressions-20261119/youku-list.headers",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/51-youku-log-and-dismiss/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/71-youku-inspector-popular/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/74-youku-inspector-search-markup/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/78-youku-verify-final-popular/layout.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/79-youku-verify-final-search/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/79-youku-verify-final-search/layout.json"
-      ]
-    },
-    {
       "id": "HOME_BOTTOM_BAR_AUTO_HIDE",
       "number": 280,
       "title": "主页导航栏自动隐藏",
@@ -5766,33 +5328,6 @@
       "progressPhase": "verification"
     },
     {
-      "id": "SOURCE_LONGJM",
-      "number": 283,
-      "title": "新增龙禁漫书源",
-      "kind": "done",
-      "priority": "用户需求",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-11",
-      "reportedAtSource": "用户在本会话要求新增 longjm.com 龙禁漫书源，并指定栏目、备用域名和热门榜单设置。",
-      "registeredAt": "2026-11-11T02:10:41+08:00",
-      "updatedAt": "2026-11-11T05:55:00+08:00",
-      "status": "已关闭：0.1.2 已发布，237 已验证 P2 域名回退与整页出图",
-      "result": "已建立 sources/longjm，支持热门、最近更新、新书发布、推荐漫画、热搜榜、周榜、日榜、月榜、总榜九栏；关键词搜索支持站点 page/N 分页。详情、336 章目录、首章 55 张正文图和图片 Referer 均用真实站点 CLI 跑通。设置提供备用域名（15 个，默认 longjm.com）和热门使用的排行榜（周/日/月，默认周榜）。搜索页的已完结/更新中和分类链接实测不改变结果集，未伪造筛选。0.1.2 包 manifest 读回 minAppVersion=1.4.2 和 websitePolicy.imageUrlFallbacks（img.nnpic.xyz→thumb.niaopic.com）；已安装到 237，版本显示 v0.1.2。宿主新增通用 host 回退：图片 GET 仅在 404 时替换 host、保留 path/query，缓存身份仍是原 URL；书源只声明域名映射。237 实测第 36 话：img.nnpic.xyz 对 P2 返回 404（316 字节），日志 host_fallback 后 thumb.niaopic.com 返回 200 167358 字节，页面从 1/23 滚到 2/23 完整出图，无错误面板；同章其余图片仍走 img 200。App 1.4.2 code15（04:25 构建）于 04:37 安装到 237 后复测通过；此前 03:47 安装的旧包没有回退分支，重启后 P2 仍失败，已据安装时间与构建时间区分。另加入每页最多 3 次自动重试、300/800/1500ms 退避，仅对 NetworkKit 网络类和 HTTP 408/429/5xx 生效；403/404/410、验证挑战、TLS 和解码错误不自动重试。条漫失败行不再缩到 220：rowHeight 改为 Math.max(220, imageHeight)，失败面板复用 imageHeight；旧包失败现场页高约 1760（默认 0.75 比例），未缩成提示框高度。 已提交 a00c6dd（feat(longjm): add 0.1.2 source）并推送 master；CI 42899658035 成功，release sources-a00c6dd24ae5ddaa283152e9fcf659a450bf5b11 非 draft 且为 latest。公开 index.json 共 96 源，龙禁漫条目 version=0.1.2、minAppVersion=1.4.2、pkg=longjm-0.1.2.koma、sha256=73cef6c45049fd26400d58fa89fb42efe91452d6c9c62772aa5126a56ccdfb66；下载公开包实核哈希一致，manifest 保留 imageUrlFallbacks，包内图标 SHA-256 与源文件相同 aa09c944fd0aced6842bf9b72e806ff3f7997cf679bc476778c627c16822fd53。 原编号与下载通知事项重复，本次调整为 #283，内部标识及原历史保持。",
-      "remaining": "0.1.2 和所需的 App 1.4.2 均已发布。备用域名只实测 long52.com 与默认域；三次自动重试未在设备上自然触发 5xx，失败行高只在新包前现场与代码核对。",
-      "evidence": [
-        "sources/longjm/src/lib.rs",
-        "sources/longjm/README.md",
-        "/tmp/koma-longjm-001/sources/longjm/longjm-0.1.0.koma",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/koma-p2-debug-20261111/p2-fallback-003/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/koma-p2-debug-20261111/p2-fallback-003/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/koma-p2-debug-20261111/p2-fallback-003/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/koma-p2-debug-20261111/nav-fix/app-restart-001/layout.json",
-        "/tmp/koma-longjm-005/sources/longjm/longjm-0.1.2.koma"
-      ],
-      "progressPhase": "completed"
-    },
-    {
       "id": "SOURCE_MYCOMIC_CLOUDFLARE_403",
       "number": 266,
       "title": "MYCOMIC 浏览 HTTP 403 与网页验证入口",
@@ -5804,8 +5339,8 @@
       "reportedAtSource": "用户在本会话报告 MYCOMIC 浏览返回 HTTP 403；同一入口用 WebView 能正常浏览并出现 Cloudflare 验证，但应用页不弹 CF；随后指定用 237 验证。",
       "registeredAt": "2026-11-10T12:44:00+08:00",
       "updatedAt": "2026-11-12T03:19:45+08:00",
-      "status": "已关闭：0.1.30 已发布，237 已验证列表、封面、详情、章节、阅读与历史直读",
-      "result": "确实不存在可复用的 cf_clearance，WebView 验证成功后清除率仍为 missing。宿主为显式声明 websitePolicy.renderedDocumentFallback 的源新增一次性的验证页文档回放：验证页加载完成后读取当前可见 HTML，与原 GET 的源、操作 guard、请求文本精确绑定，重试时以 200 bodyText 交给源解析，不新增 WASM ABI，也不后台自动开 WebView。0.1.17 在真实 237 上手动完成即回放成功。0.1.18 把声明升级为 readySelector（div.grid > div.group）：宿主在每次主文档加载后检查该选择器，站点真实列表出现才暂存文档、自动关闭验证半模态并重试。237 实测只点浏览、没有点完成并重试，日志为自动路径 complete_enter automatic=true、document_handoff_reused=used_once、get_manga_list completed，页面显示「美丽新世界！」「艳母」等真实作品网格。 站点不写 cf_clearance，原生网络栈无法复用验证会话。新增通用 WebView fetch bridge：源声明 webFetchBridge 后，浏览页保持一个隐藏的持久 WebView；验证完成后在同一会话内 fetch 详情/章节 URL，通过 runJavaScript 回传（230-335KB 已验证），宿主作为 200 bodyText 交给源。237 实测列表自动完成、详情 web_fetch_bridge status=200 bytes=335475、get_pages status=200 bytes=114876、5 张阅读图片全部 200，阅读页显示 1/60。不改变阅读界面。 用户随后在 237 截图（mycomic-auto-close-127）指出列表没有任何封面，卡片只有灰底书本占位。自动条漫判断连续失败：onImageInfo 不触发、裸 http 取图 403、imageUri 非 file:// 被跳过、displayUri 为空或不可解码使显示端测量从未进入。阅读图实际由 biccam.com 直连返回 200，content-type 为 image/jpeg，单张 951B–293KB，说明图床不受 Cloudflare 保护，失败集中在尺寸测量接线而不是取图本身。 0.1.29 在 237 列表封面已正常显示。历史直接进阅读的 403 也已修复：bridge 的隐藏 WebView 改由应用根常驻持有（SourceWebFetchBridgeHost），历史入口实测正常出图。自动条漫改在共享阅读器生效：KomaReaderLabAdapter 在同一次图片下载或缓存探测中取得原图尺寸，reader-core 的 ReaderImageHeaderProbe 与 readerReadingShape 负责解析和判定；237 实测原图 720x4200，known=1 即判 webtoon，会话切到连续滚动，并把本书 pageMode=continuous_scroll 写入 seriesModeOverrides。旧版 ReaderPage 的同类接线保留给 legacy 阅读实现，设备未验。 用户随后锚定 App 下个版本为 1.4.2（versionCode 15），MYCOMIC 0.1.29 的 minAppVersion 同步改为 1.4.2；单独构建的源包 manifest 已读回 1.4.2，宿主 assembleHap 的 pack.info 读回 1.4.2/15。0.1.29 已随源仓 master 238d972 发布到 latest release；正式 index.json 读回 version=0.1.29、minAppVersion=1.4.2，包 sha256 b07a8656c734fe898cb36854610e3156163cdf54587446cad7afbe44679a5a3c 与索引一致。 0.1.30 已补 get_manga 的 links（公开作品页），把详情封面在章节刷新前单独写回书库并刷新书架，并在 webFetchBridge 首读失败时丢弃未稳定会话、重新准备后重试一次；App 1.4.2 构建通过，0.1.30 包已生成，待 197 复测。 0.1.30 已提交 d6a2282（feat(mycomic): release 0.1.30）并推送 master；CI 42903077678 成功；latest 公开 index 读回 com.mycomic.koma version=0.1.30、minAppVersion=1.4.2、sha256=68c8b7611e78abb06a51a2b7b5b6df2495b0c68ad4adb08d2dccb32a114862e9。详情 links 已进入正式包，App 1.4.2 详情标题栏据此显示 WebView 与分享。 关闭依据：237 实测浏览列表自动完成验证并显示真实作品网格，详情、章节、阅读图片与历史直读均正常；0.1.30 已发布并在公开索引核到 version=0.1.30、minAppVersion=1.4.2、sha256=68c8b761…。",
+      "status": "237 已验证列表、封面、详情、章节、阅读与历史直读",
+      "result": "确实不存在可复用的 cf_clearance，WebView 验证成功后清除率仍为 missing。宿主为显式声明 websitePolicy.renderedDocumentFallback 的源新增一次性的验证页文档回放：验证页加载完成后读取当前可见 HTML，与原 GET 的源、操作 guard、请求文本精确绑定，重试时以 200 bodyText 交给源解析，不新增 WASM ABI，也不后台自动开 WebView。0.1.17 在真实 237 上手动完成即回放成功。0.1.18 把声明升级为 readySelector（div.grid > div.group）：宿主在每次主文档加载后检查该选择器，站点真实列表出现才暂存文档、自动关闭验证半模态并重试。237 实测只点浏览、没有点完成并重试，日志为自动路径 complete_enter automatic=true、document_handoff_reused=used_once、get_manga_list completed，页面显示「美丽新世界！」「艳母」等真实作品网格。 站点不写 cf_clearance，原生网络栈无法复用验证会话。新增通用 WebView fetch bridge：源声明 webFetchBridge 后，浏览页保持一个隐藏的持久 WebView；验证完成后在同一会话内 fetch 详情/章节 URL，通过 runJavaScript 回传（230-335KB 已验证），宿主作为 200 bodyText 交给源。237 实测列表自动完成、详情 web_fetch_bridge status=200 bytes=335475、get_pages status=200 bytes=114876、5 张阅读图片全部 200，阅读页显示 1/60。不改变阅读界面。 用户随后在 237 截图（mycomic-auto-close-127）指出列表没有任何封面，卡片只有灰底书本占位。自动条漫判断连续失败：onImageInfo 不触发、裸 http 取图 403、imageUri 非 file:// 被跳过、displayUri 为空或不可解码使显示端测量从未进入。阅读图实际由 biccam.com 直连返回 200，content-type 为 image/jpeg，单张 951B–293KB，说明图床不受 Cloudflare 保护，失败集中在尺寸测量接线而不是取图本身。 0.1.29 在 237 列表封面已正常显示。历史直接进阅读的 403 也已修复：bridge 的隐藏 WebView 改由应用根常驻持有（SourceWebFetchBridgeHost），历史入口实测正常出图。自动条漫改在共享阅读器生效：KomaReaderLabAdapter 在同一次图片下载或缓存探测中取得原图尺寸，reader-core 的 ReaderImageHeaderProbe 与 readerReadingShape 负责解析和判定；237 实测原图 720x4200，known=1 即判 webtoon，会话切到连续滚动，并把本书 pageMode=continuous_scroll 写入 seriesModeOverrides。旧版 ReaderPage 的同类接线保留给 legacy 阅读实现，设备未验。 0.1.30 已补 get_manga 的 links（公开作品页），把详情封面在章节刷新前单独写回书库并刷新书架，并在 webFetchBridge 首读失败时丢弃未稳定会话、重新准备后重试一次；App 1.4.2 构建通过，197 复测待补。App 1.4.2 详情标题栏根据作品链接显示 WebView 与分享。237 实测浏览列表自动完成验证并显示作品网格，详情、章节、阅读图片与历史直读均正常。",
       "remaining": "App 1.4.2 已发布；197 复测未做。bridge 仍是单源单实例，第二个需要 webFetchBridge 的源会覆盖当前会话；书架继续阅读入口与 legacy 阅读实现未单独设备验证。",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/mycomic-cf-20261110/mycomic-open-008/run-metadata.json",
@@ -6072,18 +5607,11 @@
         ".hvigor/outputs/source-policy-20261108/compat-123/current-app-build.log",
         ".hvigor/outputs/source-policy-20261108/compat-123/targeted-regression.log",
         ".hvigor/outputs/source-policy-20261108/compat-123/host-test-baseline.log",
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-policy-20261108/compat-123/public-final/release-receipt.json",
         ".hvigor/outputs/source-policy-20261108/compat-123/public-final/compatibility.json",
         ".hvigor/outputs/source-policy-20261108/compat-123/public-final/app-manifests.log",
         ".hvigor/outputs/source-policy-root-20261109/public-upgrade-replay.log",
         ".hvigor/outputs/source-policy-root-20261109/regression.log",
-        ".hvigor/outputs/source-policy-root-20261109/release-build.log",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/source-policy-root-20261109/release-build.log"
       ],
       "relatedItems": [
         "SOURCE_KOMIIC_IMAGE_QUOTA",
@@ -6103,29 +5631,16 @@
       "reportedAtSource": "本会话用户反馈Komiic阅读多次重试仍无法加载，要求核对游客额度和上游处理。",
       "registeredAt": "2026-11-08T11:41:39+08:00",
       "updatedAt": "2026-11-08T13:22:26+08:00",
-      "status": "Komiic 0.1.17已公开，最低Koma 1.3.0",
-      "result": "Mac当前网络的两个游客镜像均返回300/300。官网直取原图为HTTP 402，实际WASM取票为HTTP 200和GraphQL QUOTA_EXCEEDED。旧源丢掉业务码，重试再次取票也会失败。源候选保留额度错误，并声明实际图片GET的402和429映射。宿主按通用ABI解释声明，准确显示额度重置和未登录可登录的提示，403不冒称额度。新旧宿主分支经双镜像真实WASM复验，登录分支用模拟会话回放。宿主HTTP错误分类回归通过。职责检查已写入运行方向，生产代码有15个具名源分支及7个版本图标补偿，去重21个。 源候选版本提高至0.1.17，包清单与索引均声明最低1.3.0。1.2.3的正式安装实现返回版本不支持，未查找下载地址。候选WASM复验额度错误及原图GET的状态映射。 用户将下一版App锚定为1.3.0，并授权书源先发布。只将Komiic额度修复和对应版本门槛提交到源仓正式主分支。 最终正式索引和包内最低1.3.0，公开包内容与首发逐文件相同。",
-      "remaining": "1.2.3已安装的0.1.16仍可使用，点更新会提示需要Koma 1.3.0。公开WASM对照.com与.cc官网真实游客额度和402均复验通过。237的原账号或原网络额度页面尚未复现。",
+      "status": "已验证额度错误分类与版本提示，原账号或网络环境待复现",
+      "result": "Mac当前网络的两个游客镜像均返回300/300。官网直取原图为HTTP 402，实际WASM取票为HTTP 200和GraphQL QUOTA_EXCEEDED。宿主按通用ABI解释声明，准确显示额度重置和未登录可登录的提示，403不冒称额度。宿主HTTP错误分类回归通过。职责检查已写入运行方向，生产代码有15个具名源分支及7个版本图标补偿，去重21个。1.2.3的正式安装实现返回版本不支持，未查找下载地址。",
+      "remaining": "1.2.3已安装的0.1.16仍可使用，点更新会提示需要Koma 1.3.0。237的原账号或原网络额度页面尚未复现。",
       "evidence": [
-        ".hvigor/outputs/komiic-retry-20261108/final-live-com.log",
-        ".hvigor/outputs/komiic-retry-20261108/final-live-cc.log",
-        ".hvigor/outputs/komiic-retry-20261108/wasm-quota.json",
         "docs/WASM_SOURCE_RUNTIME_DIRECTION.md",
         "scripts/test_shared_reader_failure_classifier.cjs",
         ".hvigor/outputs/source-policy-20261108/compat-123/komiic-quota.json",
-        ".hvigor/outputs/source-policy-20261108/compat-123/update-gates.json",
-        ".hvigor/outputs/source-policy-20261108/compat-123/pack-komiic.log",
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-policy-20261108/compat-123/public-komiic/live-com.log",
-        ".hvigor/outputs/source-policy-20261108/compat-123/public-komiic/live-cc.log",
-        "[external project]",
-        ".hvigor/outputs/source-policy-20261108/compat-123/public-final/komiic-quota.json"
+        ".hvigor/outputs/source-policy-20261108/compat-123/update-gates.json"
       ],
-      "relatedItems": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ]
+      "relatedItems": []
     },
     {
       "id": "MODEL_PROVIDER_MANAGEMENT_CHROME",
@@ -6192,7 +5707,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bili-synopsis-1108-018-browse-scroll-back/screen.jpeg"
       ],
       "relatedItems": [
-        "SOURCE_BILIMANGA_COVER_CDN",
         "SOURCE_BROWSE_DESTINATION_CACHE"
       ]
     },
@@ -6268,10 +5782,7 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-class-switch-v2-1108.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-guest-motion-1108.json"
       ],
-      "relatedItems": [
-        "SOURCE_KOMIIC_RECOMMENDATIONS",
-        "SOURCE_BROWSE_HOME_STRUCTURE"
-      ],
+      "relatedItems": [],
       "progressPhase": null
     },
     {
@@ -6316,34 +5827,6 @@
         ".hvigor/outputs/reader-stall-source-refresh-20261108/manager-pull-fixed-frames.jsonl",
         ".hvigor/outputs/reader-stall-source-refresh-20261108/profile-manager-pull-fixed.log"
       ]
-    },
-    {
-      "id": "SOURCE_KOMIIC_RECOMMENDATIONS",
-      "number": 245,
-      "title": "Komiic 读者榜和 AI 推荐",
-      "kind": "done",
-      "priority": "用户直接要求",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-08",
-      "reportedAtSource": "本会话用户提出，随后确定并列成分类。原始消息精确时刻未核实。",
-      "registeredAt": "2026-11-08T08:11:09+08:00",
-      "status": "Komiic 0.1.16 已发布，237 验过分类与月榜续页",
-      "remaining": "最低 Koma 1.2.1。三个读者榜在 237 实显，月榜滚动到第二批。游客 AI 登录提示在原榜末尾，右上角账号也可登录；有会话的 25 条排序通过模拟会话回放，未实测真实账号推荐。237 已恢复。GitHub 最新发布已指向 0.1.16，带查询参数回查的索引一致；原无参数订阅 URL 在本地线路仍命中 0.1.15 缓存。",
-      "updatedAt": "2026-11-08T08:16:43+08:00",
-      "result": "在现有分类菜单并列本周、本月、年度读者榜及 AI 推荐。两个镜像的网页前端均以 30 部为榜单偏移。游客 API 样本的本周 16 部、本月 77 部、年度 443 部，与用户在网页看到的数量分别记录。WASM 对照两域首批、续页、榜尾及 AI 游客与会话回放。",
-      "evidence": [
-        ".hvigor/outputs/komiic-recommendations/replay.json",
-        ".hvigor/outputs/komiic-recommendations/auth-regression.json",
-        ".hvigor/outputs/komiic-recommendations/source-commit.txt",
-        "[external project]",
-        ".hvigor/outputs/komiic-recommendations/official/verification.json",
-        ".hvigor/outputs/komiic-recommendations/official/wasm-replay.json",
-        ".hvigor/outputs/komiic-recommendations/native-captures.json",
-        ".hvigor/outputs/komiic-recommendations/native-pagination.json",
-        ".hvigor/outputs/komiic-recommendations/official/latest-index-recheck.json"
-      ],
-      "closedAt": "2026-11-08T08:16:43+08:00"
     },
     {
       "id": "READER_THUMBNAIL_COLD_LOAD",
@@ -6439,34 +5922,6 @@
         ".hvigor/outputs/sync-reading-time-20261108/management.log",
         ".hvigor/outputs/sync-reading-time-20261108/sync-terminal.log"
       ]
-    },
-    {
-      "id": "SOURCE_BILIMANGA_COVER_CDN",
-      "number": 241,
-      "title": "嗶哩漫畫封面不显示",
-      "priority": "用户反馈",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-08",
-      "reportedAtSource": "本会话用户反馈，原始消息精确时间未核实。",
-      "registeredAt": "2026-11-08T06:34:31+08:00",
-      "kind": "done",
-      "status": "嗶哩漫畫 0.1.1 已发布，237 列表与详情封面实显",
-      "result": "官网列表和详情切到 c.motiezw.com，原发布源拒绝该地址。当前全局代理下该 CDN 返回 403，同作品的官网同域地址可解码。修复校验作品归属并保留图片后缀和时间戳。用官网页面回放 50 个列表封面、详情及旧地址回读，12 部作品的同域 JPEG 实际下载解码。",
-      "remaining": "封面修复已回查正式订阅和实际 WASM，最低 Koma 1.2.1。237 核对热门网格与作品详情封面并恢复原状态。该作章节在 237 的观察窗口仍在加载，网页与 WASM 回放读到 201 章。本次使用用户临时开启的全局网络，未验证直连。",
-      "evidence": [
-        ".hvigor/outputs/bilimanga-cover-20261108/wasm-replay.json",
-        ".hvigor/outputs/bilimanga-cover-20261108/source-commit.txt",
-        "[external project]",
-        ".hvigor/outputs/bilimanga-cover-20261108/official/verification.json",
-        ".hvigor/outputs/bilimanga-cover-20261108/official/wasm-replay.json",
-        ".hvigor/outputs/bilimanga-cover-20261108/917-web-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bili-cover-1108-v3-021-cover-grid/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bili-cover-1108-v3-029-cover-detail/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bili-cover-1108-v3-033-restore-original-power/run-metadata.json"
-      ],
-      "updatedAt": "2026-11-08T06:39:01+08:00",
-      "closedAt": "2026-11-08T06:39:01+08:00"
     },
     {
       "id": "HISTORY_COVER_OPENS_DETAIL",
@@ -6574,32 +6029,6 @@
       "number": 2
     },
     {
-      "id": "SOURCE_GUAZI_DISPLAY_TEXT",
-      "title": "瓜子漫画作者与章节标题残留 HTML 数字实体",
-      "kind": "done",
-      "priority": "用户直接反馈",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedAtSource": "本会话用户报告《装备我最强》作者转义异常，随后明确要求发布。精确消息时刻未核实。",
-      "registeredAt": "2026-11-08T03:45:37+08:00",
-      "status": "0.1.6 已进入正式订阅，公开包复验通过",
-      "stage": "正式书源包已发布",
-      "result": "197 本地候选显示正确作者。正式 CI 已发布 0.1.6；从最新公开索引下载公开包，执行《装备我最强》真实详情和目录请求，作者显示 Monohumbug(Redice Studio)，目录 273 章。源提交基于正式主分支，仅包含文字修复和源版本，继续使用原图标。",
-      "remaining": "正式包已验证公开下载和真实源请求；197 设备证据来自相同行为的本地候选。",
-      "closedAt": "2026-11-08T03:46:46+08:00",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261108/guazi-display-text/public-0.1.6/equipment-detail.json",
-        ".hvigor/outputs/source-coverage-20261108/guazi-display-text/public-0.1.6/equipment-chapters.json"
-      ],
-      "relatedItems": [
-        "SOURCE_GUAZI_EMPTY_CHAPTERS",
-        "MANGA_DETAIL_INITIAL_LOAD_REGRESSION"
-      ],
-      "number": 4
-    },
-    {
       "id": "READER_FIRST_OPEN_FORMAT",
       "title": "首次打开按作品自动选择条漫或从右到左分页",
       "kind": "pending_verification",
@@ -6641,8 +6070,7 @@
       "relatedItems": [
         "DETAIL_CHAPTER_LIST_ACTIONS",
         "MANGA_DETAIL_LOADING_LAYOUT_SHIFT",
-        "MANGA_DETAIL_PERSISTED_BACKGROUND_REFRESH",
-        "SOURCE_GUAZI_EMPTY_CHAPTERS"
+        "MANGA_DETAIL_PERSISTED_BACKGROUND_REFRESH"
       ],
       "evidence": [
         ".hvigor/outputs/download-source-slots-20261127/checks.log",
@@ -6802,26 +6230,6 @@
       ]
     },
     {
-      "id": "SOURCE_KOMIIC_ICON_SCALE",
-      "number": 11,
-      "title": "Komiic 图标移除外留白并放大标志",
-      "kind": "accepted",
-      "owner": "Terra 素材和源包，Root 237及发布",
-      "priority": "用户直接反馈",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户指出图标白底外留白显小，明确提议铺满正方形并放大主体。",
-      "status": "0.1.14已公开，237实机确认新版图标",
-      "result": "官网PWA图标的标志相对方形约69%宽，原180px约51%。用原底色填满外围透明区域，保留原图不透明像素及原配色。两背景列表尺寸对照已亲审，源正常行为在117次固定体回放保持。 237已对照源列表实际图标，新图使用正式源包相同素材；正式索引及包资产已读回。",
-      "remaining": "已完成本次图标调整。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/komiic-icon-review/list-size-comparison.png",
-        ".hvigor/outputs/source-coverage-20261105/komiic-icon-review/business-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-release-host-120-051-komiic-icon-new-list-row/screen.jpeg",
-        "[external project]"
-      ]
-    },
-    {
       "id": "SOURCE_ROUTE_TITLE_MENU_CAPACITY",
       "number": 12,
       "title": "单源页面标题栏外露常用操作",
@@ -6848,27 +6256,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-103-v120-localized-pica-search-overflow/layout.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-116-v120-final-pica-browse-no-period/screen.jpeg",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-123-v120-final-pica-search-no-period/screen.jpeg"
-      ]
-    },
-    {
-      "id": "SOURCE_TONGLI_PAGINATION_SEARCH",
-      "number": 13,
-      "title": "东立最近更新重复第一页及搜索截断",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "Terra 源侧；Root 237 与发布",
-      "status": "0.1.9 已正式上线，237 与公开包回放已核",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话现有源功能审计发现。",
-      "result": "原实现把App嵌套游标读成数值page而重复首页，且一次性搜索固定截20。真实「漫畫」站点50项，候选全50顺序与网站一致；最近更新前2页各20与网站一致，周榜20原结果保持。 237热门后切最近更新，滑到第二页《給和平國度的島崎》。实际搜索「漫畫」显示旧第20条后《ONE-PUNCH MAN 一拳超人》等七个候选。正式索引0.1.9与正式WASM回放已核；正文及全站另按原覆盖范围。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/tongli-web/candidate-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-058-tongli-latest-scroll-a/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-062-tongli-search-past-old-limit-0/layout.json",
-        ".hvigor/outputs/source-coverage-20261105/tongli-web/public-019/replay.json",
-        "[external project]"
       ]
     },
     {
@@ -6921,12 +6308,12 @@
       "title": "书源冷缓存下的封面和页面加载慢",
       "kind": "pending_verification",
       "priority": "用户直接要求",
-      "owner": "Root负责宿主、源修复及237验证；Terra已完成71源静态分类",
+      "owner": "Root 负责宿主与 237 验证",
       "status": "237原版六漫画冷封面已验，宿主修复已合入本地主分支",
       "reportedAt": null,
       "reportedDate": "2026-11-06",
       "reportedAtSource": "本会话用户报告同网络同源慢于Mihon，冷封面逐张显示并明确要求修正。",
-      "result": "源码确认无缓存时Koma每张封面先经过ArkTS及WAMR同源串行，再发图片下载；Mihon从缓存/普通GET直接消费封面。磁盘清单的旧逐命中写入已由现有改动合并刷新，文件提交仍需保证身份。新增公共cover.headers解析及卡片直连，实际生产函数本地验证两张独立冷图可重叠开始，缓存键、限速、动态旧入口保留。Komiic真实180封面及两个镜像的请求头回放等价，App同签候选构建通过。 237 Koma候选的同一Komiic列表滚动阶段，3张独立冷封面在54ms内开始，早于最先一张完成，全部HTTP200；真实滚动已显示新的封面。首屏前get_listings/get_settings/get_filters在同源队列耗时约2.8秒，实际作品API约1.2秒，和已优化的封面阶段分开。 拷贝漫画同候选从get_listings到get_manga_list发起由3.061秒缩到2.038秒，设置探测后移到列表结果之后。第二次App候选在两秒空闲期复用WAMR运行池，237实测连续的同一WASM调用约43至56ms。每次仍独立模块与请求上下文。拷贝的列表封面候选未声明公开头，旧逐图解析出现失败，列入后续针对源的修正。 拷贝封面修复版保留正文身份验证，独立处理作品封面MID。237普通导入后实显6张列表封面。该次同源新版的元数据首请求到正式列表发起为0.675秒，设置探测仍在列表返回之后。此样本WASM版本也变了，不能当作仅宿主的对比。 拷贝0.1.1已公开，下载的正式WASM已对原36个操作、8个真实封面与32个错误身份边界重放；新版索引仍列六个本批优先源。 用户具名复现紳士漫畫。此前0.1.0逐封面读取私有镜像会话，237连续解析尾部排队近4秒。运行时增加版本化能力 source_public_cover_user_agent_v1：源随列表声明已有公开GET的URL、镜像Referer和原UA，宿主负责并发、限速及缓存。新版保持旧宿主回退。163张固定真实封面与旧解析请求等价。237同签1.2.0候选+0.1.1源包普通滚动进入新页，5个HTTP200请求在110毫秒内发出且重叠，同段无逐图WASM。首屏列表本身另耗4.861秒。正式90源中84声明自定义图片请求，75个源有可用的历史列表/搜索封面响应，其中71个样本源存在会进旧解析队列的封面；不能据此推算逐源时延。 紳士漫畫0.1.1正式索引及包已读回，公开WASM对163个真实封面请求与候选一致。 补核同批剩余三源：会所和拷贝在列表声明完整公开封面请求，运行时新增版本化公开客户端标记头；会所3个HTTP200冷封面请求76ms内发出，拷贝3个50ms内发出，均早于最先完成，无逐图WASM。公开WASM回放144个会所及100个拷贝真实列表封面，与旧请求地址和头一致。哔咔普通线路或外部CDN可直接声明，分流2同站图片保留会话和专用DNS，离线边界通过。Terra对71个历史样本在固定发布源码逐项分类：46纯计算，4依设置，18远端归属核验，2混合，1未判明。 新增宿主旧包受限并行。原版六漫画0.1.9的20张真实列表封面描述与旧路径逐字相同；原版幻塔0.1.2的4张封面在受限路径未进入模拟HTTP，原通道仍请求远端。反序完成时，依赖请求按提交顺序进入原队列。无需更新源包。 237普通浏览原版六漫画，进入下一批作品后7张冷封面154毫秒内发出且早于其中第一张完成，全部HTTP200。Native受限路径命中，末态实图已亲看。 宿主提交9e8d78b6。公开源不需要随该能力升级。",
+      "result": "源码确认无缓存时Koma每张封面先经过ArkTS及WAMR同源串行，再发图片下载；Mihon从缓存/普通GET直接消费封面。磁盘清单的旧逐命中写入已由现有改动合并刷新，文件提交仍需保证身份。新增公共cover.headers解析及卡片直连，实际生产函数本地验证两张独立冷图可重叠开始，缓存键、限速、动态旧入口保留。Komiic真实180封面及两个镜像的请求头回放等价，App同签候选构建通过。 237 Koma候选的同一Komiic列表滚动阶段，3张独立冷封面在54ms内开始，早于最先一张完成，全部HTTP200；真实滚动已显示新的封面。首屏前get_listings/get_settings/get_filters在同源队列耗时约2.8秒，实际作品API约1.2秒，和已优化的封面阶段分开。 拷贝漫画同候选从get_listings到get_manga_list发起由3.061秒缩到2.038秒，设置探测后移到列表结果之后。第二次App候选在两秒空闲期复用WAMR运行池，237实测连续的同一WASM调用约43至56ms。每次仍独立模块与请求上下文。拷贝的列表封面候选未声明公开头，旧逐图解析出现失败，列入后续针对源的修正。237普通导入后实显6张列表封面。该次同源新版的元数据首请求到正式列表发起为0.675秒，设置探测仍在列表返回之后。此样本WASM版本也变了，不能当作仅宿主的对比。 用户具名复现紳士漫畫。此前0.1.0逐封面读取私有镜像会话，237连续解析尾部排队近4秒。运行时增加版本化能力 source_public_cover_user_agent_v1：源随列表声明已有公开GET的URL、镜像Referer和原UA，宿主负责并发、限速及缓存。新版保持旧宿主回退。237同签1.2.0候选+0.1.1源包普通滚动进入新页，5个HTTP200请求在110毫秒内发出且重叠，同段无逐图WASM。首屏列表本身另耗4.861秒。 补核同批剩余三源：会所和拷贝在列表声明完整公开封面请求，运行时新增版本化公开客户端标记头；会所3个HTTP200冷封面请求76ms内发出，拷贝3个50ms内发出，均早于最先完成，无逐图WASM。 新增宿主旧包受限并行。原版六漫画0.1.9的20张真实列表封面描述与旧路径逐字相同；原版幻塔0.1.2的4张封面在受限路径未进入模拟HTTP，原通道仍请求远端。反序完成时，依赖请求按提交顺序进入原队列。无需更新源包。 237普通浏览原版六漫画，进入下一批作品后7张冷封面154毫秒内发出且早于其中第一张完成，全部HTTP200。Native受限路径命中，末态实图已亲看。 宿主提交9e8d78b6。公开源不需要随该能力升级。",
       "remaining": "已发布的 Koma 1.2.2 包含宿主并发优化。旧幻塔仅核对了原通道回退，哔咔登录后和其他书源的冷封面表现仍待核对。",
       "evidence": [
         ".hvigor/outputs/source-coverage-20261105/komiic-live/cover-clean-replay.json",
@@ -6936,25 +6323,9 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-release-host-120-132-copy-runtime-warm-initial/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-110-copy-cover-observe-0/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-111-copy-cover-startup-timings/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-cover-hotfix/public/semantic-result.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-cover-hotfix/public/cover-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/protocol-equivalence.json",
         ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/device-cover-overlap.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/catalogue-image-request-audit.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/catalogue-cover-payload-evidence.json",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/public/receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/wnacg-parallel-covers/public/protocol-equivalence.json",
-        "[external project]",
         ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/hentaiclub-device-overlap.json",
         ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/copymanga-device-overlap.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/catalogue-source-classification.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/pica/source-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/public/receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/public/protocol-equivalence.json",
-        "[external project]",
         ".hvigor/outputs/source-coverage-20261105/legacy-cover-runtime/native-replay-result.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-legacy-cover-runtime-025-sixmh-cold-covers/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-legacy-cover-runtime-026-sixmh-settled-covers/screen.jpeg"
@@ -6962,120 +6333,6 @@
       "commit": "9e8d78b6c535ad3b0e2f118c736856fedf11ca98",
       "progressPhase": null,
       "updatedAt": null
-    },
-    {
-      "id": "SOURCE_KOMIIC_CC_DIRECT",
-      "number": 16,
-      "title": "Komiic 切换 .cc 后偶发连接失败及正文大图问题",
-      "kind": "exception",
-      "progressPhase": "needs_work",
-      "priority": "用户直接反馈",
-      "owner": "Root 真机和设置；source_known_fixes 正式源和现网对照",
-      "status": "0.1.15 已公开，双镜像真实账号与 237 .cc 阅读已验",
-      "reportedAt": "2026-11-06T18:33:50+08:00",
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户询问 Komiic 设置 .cc 后无代理仍不能请求，是否镜像未保存。",
-      "result": "237 原装正式 Komiic 0.1.11，系统 WLAN 代理设置为无。用户随后明确当前路由器仍有代理。原测试只核到设备代理层，不能当作整条线路直连。通过普通设置选 .cc 保存并读盘 preferredMirror=https://komiic.cc。保存后首次热门刷新在响应头前失败，随后「間諜」搜索及两次相同热门刷新均成功。正式 0.1.11 和 0.1.14 的 WASM 回放确认持久值进入列表、搜索、目录、页表和票据请求的 .cc/api/query。Mac Surge 标记 DIRECT 时，.cc 具名请求和共用 .com CDN 图片为 200。该对照仍经过当前路由网络，且只取了一张正文图。通用网页入口另读包固定 .com 首页。 237 临时普通导入并核对正式 0.1.14 原包，再选 .cc 保存读盘。《入間同學入魔了》01 話第 3/46 页 JPEG 423204 字节完整下载并实显。《航海王》1197 話第 7/15 页 WebP 实显，记录内近邻正文最大 727558 字节完整下载；Mac 同一具名页另取到 977804 字节。该次定位附近取票操作最长约 3.9 秒（含排队），几张原图请求约 0.2–0.4 秒。两部未复现正文打不开。原章序、原包、设置、读态与电源恢复，租约释放。 正式 0.1.14 的取图实现会调用所选 .cc 的 getImageTicket，但只接受响应中的 img.komiic.com，随后按该 URL 下载。Keiyoushi 参考从镜像自己的 /api/image/<kid> 请求图片。 用同两张正文图，在当前有路由代理的 Mac 网络上禁用 HTTP 重定向，komiic.cc/api/image 直接返回 JPEG/WebP，img.komiic.cc 配同一服务端票据也为 HTTP 200，完整长度与 .com 一致。 用户补充 Komiic 登录方案，优先参考 Hyperion 1.6.13。已读 Account.kt 和公开验证记录，并实取两镜像前端，均含 /api/login、account、/auth/refresh。 Koma 1.2.0 与主线的原生登录都只授权包内固定 loginUrl，普通 HTTP 响应也没有原生登录 Cookie 回传或存储，现有 Set-Cookie 写回依赖已授权 Web 会话。 现有原生账号表单、按源的 Asset 会话及代际替换可复用。双镜像原生登录仍需宿主支持按包声明在所选镜像授权，以及在原生会话中接收并按域与路径复用 Cookie。 用户明确同意实现并锚定 1.2.1。现有表单和 Asset 会话复用，App 新增按当前镜像授权、同域原生 Cookie 响应以及跳转阻断；既有凭据和 WebView 机制保持原合同。选镜像授权、跨域拒绝、迟到取消及旧网页/Bili 会话的控制测试通过。Hyperion 1.6.13 作为登录协议参考，源端正在实现两个域独立会话、官网确认身份及 .cc 正文。 按 Hyperion 1.6.13 实现按当前镜像授权、Cookie 与账号确认、续期及独立私有会话。App 宿主复用原生表单和 Asset，读取会话不等待初始化。冻结 Komiic 0.1.15 的 `.cc` 现网 WASM 三作六页通过，默认 `.com` 两页对照通过。237 同签 1.2.1 正常导入候选，核 .com 默认表单、保存 .cc 后的表单目的地和游客页面。碧藍之海第 3/193 页、航海王第 3/23 页已亲审。用户本轮选择只验游客和表单，登录、续期和退出用控制回放。普通移除测试源并恢复 237 原 Komiic 0.1.11、数据和原电源，已释租，保留 1.2.1 同签验收包。宿主与版本定义已推 master。 用户提供测试账号后，冻结 0.1.15 生产 WASM 直请求两个官网镜像，均获新会话并经 account 查询确认身份，带会话取到正文票据，实际从各自 img.komiic.cc 和 img.komiic.com 下载同一张 423204 字节 JPEG。.cc 使用本地时钟模拟临期触发真实官网续期，返回新 Cookie，身份复查和续期后取图通过。237 保留同签 1.2.1 构建 10，原生表单实登 .cc，重开显示已登录，从详情读到《入間同學入魔了》01 話第 3/46 页，退出后邮箱与密码框均为空。已普通卸载测试源并读回原 Komiic 0.1.11、测试前的数据和电源状态，清理临时输入文件并释租。 Komiic 0.1.15 已进入正式订阅，最低 Koma 1.2.1。正式包读回双镜像登录授权、会话 Cookie 声明和正确图标，下载的 WASM 登录、临期续期、退出及图片域边界控制回放通过。当前 Mac 路线 GH-Proxy 默认索引、三包和三个图标与正式内容一致。App 1.2.1 标签构建由另一会话执行。",
-      "remaining": "237 实登使用 .cc 和当前带路由代理的网络。续期使用本地临期触发及真实 .cc HTTP，尚无 237 自然临期观察；原故障线路绕开路由代理仍未测。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/official-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/mirror-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/import-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/komiic-final-official-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/komiic-0.1.15/real-account-live.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/komiic-0.1.15/real-account-live-renewal.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-real-account-121.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-real-account-121-055-komiic-native-account-komiic.cc/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-real-account-121-063-komiic-cc-reader-swipe-to-3/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-real-account-121-068-komiic-logout/layout.json",
-        "https://github.com/honjow/Koma/commit/634392cee40a56b03e60e34a93b0bbddf9193e64",
-        "https://github.com/honjow/Koma/actions/runs/42217059923",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/komiic-0.1.15/komiic-0.1.15.koma",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/komiic-0.1.15/replay-auth.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/komiic-0.1.15/guest-live-cc.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-native-login-121.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-native-login-121-024-komiic-native-account-komiic.com/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-native-login-121-032-komiic-native-account-komiic.cc/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-native-login-121-040-komiic-cc-reader-swipe-to-3/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-native-login-121-053-komiic-cc-reader-swipe-to-3/screen.jpeg",
-        "https://github.com/HyperionHXH/E-extensions/blob/komiic-v1.6.13/src/zh/komiic/src/eu/kanade/tachiyomi/extension/zh/komiic/Account.kt#L21-L72",
-        "https://github.com/HyperionHXH/Mihon-Extensions/blob/main/repo/komiic-ehentai-verification.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/cc-image-endpoint-comparison.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-cc-reader-public.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-reader-public-039-komiic-cc-reader-next-image/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-reader-public-052-komiic-cc-reader-page-7/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-reader-public-053-komiic-reader-network-receipt/run-metadata.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/cold-sample-receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-cc-original.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-original-017-komiic-cc-network-readback/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-original-020-komiic-cc-search-readback/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-cc-original-023-komiic-cc-popular-retry2/run-metadata.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/wasm-replay-0.1.11.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-mirror-20261106/surge-live.log"
-      ],
-      "updatedAt": null
-    },
-    {
-      "id": "SOURCE_KOMIIC_REFERENCE_PARITY",
-      "number": 17,
-      "title": "Komiic 重复首屏、缺最近更新和筛选",
-      "kind": "done",
-      "priority": "用户直接反馈",
-      "owner": "Terra 源侧；Root 宿主、验收与发布",
-      "status": "0.1.13 已公开。237 核对续页、最近更新和筛选，正式源包已回放。",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户指出热门只显示30本、滚底持续加载、缺最近更新及Popular。精确时刻未核实。",
-      "result": "公开0.1.12源码只声明英文Popular，缺参考的最近更新与类型、排序、状态、尺度筛选。App实际传args.page.cursor，源只读数字page。生产limit20的真实体WASM回放连续3页均请求offset=0、返回同30个ID且一直宣称还有更多。237原装0.1.11普通入口观察到Popular及30本；30是首屏加载数。宿主已将计数限于首请求明确返回完整目录的列表，构建和候选待验。源仓规则新增实现前的静态调用链对照，且更正了数字page的目录请求例子。 237旧0.1.11普通滚底真实出现加载中。修正候选按App limit20实际执行热门与最近更新各3页，各组90个不重复ID；筛选和切类后实际请求另有参考同体证据。参考还将warnings合入作品标签，站点真实同作已核，此缺项正补。 最终0.1.13的50个真实详情体中31个有警示、19个为空；除追加原文warnings外原详情和完整目录与旧同体一致。237正常滚动出现新卡，切最近更新后单一分类标题，选择真实愛情类别并回到列表。冷封面重叠请求已独立读回。源和数据、电源已恢复并释租。 正式索引已列 0.1.13，下载的正式 WASM 再通过热门与最近更新各三页、筛选、50 作真实警示标签及普通封面请求头回放。公开包与本地237候选构建字节不同，按上述两类证据分别记录。",
-      "updatedAt": "2026-11-08T10:12:52+08:00",
-      "closedAt": "2026-11-08T10:12:52+08:00",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/production-limit-offline.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/site-graphql-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/site-filters-receipt.json",
-        "https://github.com/keiyoushi/extensions-source/tree/4591fbc9bb571ad03aaea0f7428f7f403350e90e/src/zh/komiic",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-parity-baseline-015-komiic-real-tail/layout.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/candidate-live-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/clean-cover-build-receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-source-host-v2.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/warning-50-clean-replay.json",
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/public-013/candidate-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/public-013/warning-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/public-013/cover-replay.json"
-      ]
-    },
-    {
-      "id": "SOURCE_COSPLAYTELE_URL_COVER",
-      "number": 18,
-      "title": "CosplayTele通过网址打开作品详情没有封面",
-      "kind": "accepted",
-      "priority": "用户截图新报",
-      "owner": "new_source_ports源侧修复；Root网页对照与237验收",
-      "status": "两作真实封面237通过，已正式分发并核镜像",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户附237 Robin详情占位封面截图并问“这个没有封面吗”；精确消息时刻未核实。",
-      "result": "截图显示默认绿色书本占位。原站Robin文章明确声明WordPress单文章JSON endpoint，该endpoint的文章id／link与featured_media／embedded media归属已核，原UA实际图片响应200；原站有封面。现参考的URL搜索／详情未填thumbnail，不能据此把缺失视为正常。源侧已给URL卡片及详情补真实特色封面解析；辅助元数据失败须保已可用详情与目录，不能取正文首图或相关推荐冒该作封面。 V3已给网址搜索卡片和详情共用原站特色封面解析；4真实文章元数据与图片核对、错归属／无封面／辅助请求失败恢复已执行，55作原章节与3204图片位置完整响应保持。Root在237普通导入V3后，通过原网址搜索实际亲审Robin与Evanescia详情封面，均由占位恢复真实原站图；一章目录与空心收藏保持。随后本事务原六份数据／筛选偏好逐字等、原源presence与电源恢复，租约已独立释放。 已将CosplayTele及其必需的opt-in strict协议模块精确注册并正常推送，未混入Auth／CLI或其他源WIP；既有流水线已产生公开版本，索引与包的下载／一致性已核。 精确CI已成功。正式索引／目录／源包／图标／许可交付ZIP均已按GitHub资产大小及digest核对；包与源声明的名称、语言、版本和主页一致，原图标保持。公开WASM与237候选构建字节不同，已对55作3204原位置、四作双封面入口、归属／传输／恢复边界逐个比较完整响应和Host请求，全等；不冒另一次公开包实机。现有订阅镜像的索引、包和图标均实际200且逐字等公开资产。",
-      "remaining": "本项已交付；冻结具名范围。出现新的封面、站点结构或实际加载反例时再定位。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-cosplay-v1-053-cosplay-robin-detail-ready/screen.jpeg",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/cosplaytele-candidate-v3/candidate-files.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/host-ui-v1-root-review.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/ci.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/public-downloads.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/public-package-check.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/public-oracle.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/mirror-check.json",
-        "[external project]"
-      ]
     },
     {
       "id": "SOURCE_CATALOG_NAME_SEARCH",
@@ -7128,39 +6385,12 @@
       ]
     },
     {
-      "id": "SOURCE_EXISTING_NAME_AUDIT",
-      "number": 21,
-      "title": "现有书源名称与真实站点身份核对",
-      "kind": "accepted",
-      "priority": "用户直接要求",
-      "owner": "Terra名称审计；Root复核与发布",
-      "status": "本轮85项名称对照完成；HANMAN18与喵趣已实机核对并公开",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户指出原禁漫天堂实际为manhua18并要求全面检查其他错名，随后再次询问是否还有更多可能错名；精确消息时刻未核实。",
-      "result": "85生产条目已逐项核包、运行时与索引，84有公开包、1 unavailable。已确认原“禁漫天堂”实际为hanman18.com/HANMAN18，候选仅更正显示名并保源及内容身份。用户最新明确“那就喵趣，和图标一致”，已将运行时、简繁metadata和README当前依据统一喵趣漫画／喵趣漫畫；重打候选已通过28作品完整内容响应与下架边界回放，原图标保持。漫小肆由原官网标题证实中文字形；作者名后的分类／范围说明与品牌分开，未判成错站。简称、翻译、语言后缀及主页／后端域差异单列，不把它们全报成错名。 237两场普通FilePicker更新后源页实际显示HANMAN18、喵趣漫画，搜索框同步正确，真实目录分别20和35卡；Root已亲审。两场安装WASM/图标与冻结一致，原源/registry/用户数据各九项字节匹配恢复，原电源读回并释租。仅名称与普通列表范围，不把未显示的封面或全部正文算通过。 237进一步从真实热门列表打开《某天成为公主》，实际显示明确站点未提供内容、可能下架或链接失效的网页确认指引，没有原书源运行异常；未将原站歧义强写为作品已下架。该事务九项原字节与电源再次恢复并释租。 两源精确提交已推送且发布CI成功，正式索引／清单／运行时名称版本一致，两个图标保持原字节。HANMAN18公开WASM对30部61完整响应及Host轨迹与设备候选一致；喵趣公开WASM对28正常作品、真实移除体、边界与恢复完整回放一致。镜像索引、包和图标均核一致，喵趣包首次TLS失败保留、同身份一次普通恢复成功。公开WASM构建字节不同，未冒另作公开包Native。",
-      "remaining": "本轮已确认错名和用户指定名称均已交付。嗨皮当前无可安装包，独立作者／官方源按既有实际收录范围标注，不据此宣称每站当前品牌或历史授权关系均已独立证明。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/name-audit/final-review.json",
-        ".hvigor/outputs/source-coverage-20261105/hanman18-web/name-regression.json",
-        ".hvigor/outputs/source-coverage-20261105/miaoqu-web/name-decision.json",
-        ".hvigor/outputs/source-coverage-20261105/miaoqu-web/name-v2-package.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-name-regression/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/name-release/release.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/name-release/public/oracle.json",
-        ".hvigor/outputs/source-coverage-20261105/name-release/public/mirror-check.json",
-        ".hvigor/outputs/source-coverage-20261105/name-release/public/mirror-miaoqu-recovery.json"
-      ]
-    },
-    {
       "id": "SOURCE_EXPLICIT_LOGIN_ENTRY",
       "number": 22,
       "title": "需要登录的书源明确提示并提供快捷登录入口",
       "kind": "pending_verification",
       "priority": "用户直接要求",
-      "owner": "device_preparation宿主实现；new_source_ports源侧接入；Root审查和237验收",
+      "owner": "device_preparation 宿主实现，Root 审查和 237 验收",
       "status": "登录入口及账号缓存修复已发布，真实账号登录待验证",
       "reportedAt": null,
       "reportedDate": "2026-11-05",
@@ -7185,316 +6415,9 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-084-v120-pica-manager-settings-after-account/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-087-v120-pica-manager-settings-close/layout.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-129-cleanup-source-removed-pica/run-metadata.json",
-        "[external project]",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/pica-settings-tongli-release.log"
       ],
       "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "number": 23,
-      "title": "继续发现并移植中文及高使用量书源",
-      "kind": "active",
-      "priority": "用户指定独立子代理",
-      "owner": "new_source_ports 开发新源；Root 核对候选、237 和发布",
-      "status": "13个候选已进入订阅，部分阅读能力与版本门槛存在缺口",
-      "updatedAt": "2026-11-28T21:38:50+08:00",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户指出Mihon有哔哩漫画而当前未移植，随后明确要求开子代理负责新移植源；精确消息时刻未核实。 用户随后明确扩大为更多可移植源的检查与实际移植，不止BiliManga。 用户最新明确将哔咔、拷贝漫画、Buon Dua和CosplayTele列入优先移植队列，未指定五源内部排序。 用户随后明确优先真正禁漫天堂JM、绅士会所与紳士漫畫；要求按给定Keiyoushi index.pb和现有Mihon完整源行为直接移植，并反馈JM实测可用。",
-      "result": "当前源仓目录及公开发布索引未找到BiliManga。已查上游keiyoushi当前定义，源名嗶哩漫畫、语言zh、地址https://www.bilimanga.net；与B站官方漫画不是同一个源，前者才是本项。新移植按完整参考行为独立实现Rust/WASM，先本地与网页/API足量分层核对，再由Root在237普通入口验收；不改App样式、不创建工作树或项目副本，不把构建或两本成功当全源完成。 已实际建立独立子代理new_source_ports并收到接管回执。范围为上游中文及支持中文的multi源，逐个与当前sourceId/域名/别名去重，核真实可用性和宿主兼容后实际移植；不以候选列表或目录存在当交付。 当前优先组为BiliManga、哔咔、拷贝漫画、Buon Dua、CosplayTele，已实际同步独立执行者。BiliManga及CosplayTele有未发布可编译候选；CosplayTele真实WASM最新入口已返回12张卡，扩大相册及原图样本中。BiliManga搜索Cookie流程和哔咔私密账号输入需要核现有宿主能力，不能把密码放普通设置；拷贝仍核真实参考及许可，Buon Dua首页已实际响应。以上尚无237验收或发布结论。 CosplayTele已核55个去重相册、3204个原图位置及12图解码/10图目视，完整页表和网页解析一致；真实CLI入口已成功，可review候选已冻结，尚未237或公开发布。独立代理继续Buon Dua，不能把本地单源候选index当完整公开索引。 CosplayTele V2已修正文网络失败分类、严格JSON输入与owner、精确HostFeature判定，保持55作/3204位置；旧包保留，尚未实机或公开。Buon已完成55相册269网页/4888位置拆合模式对照，现沿既有章节排除合同完善普通设置双向切换，Host专属限流已本地实现但新HAP未构建/实机；旧CLI成功发生在加门控前，最终不冒真实限流支持。拷贝已找到完整固定Apache参考，并取得公开列表、搜索与402条目录；正文仍为空键/独立API210，未绕取。BiliCookie与哔咔私密输入仍按真实缺口推进，不把部分metadata或编译当可用移植。 已解码用户指定Keiyoushi GZIP Protobuf索引，真实条目含禁漫天堂、HANMAN18、绅士会所、紳士漫畫，名称与站点身份分别核对。JM独立匿名WASM已实际运行，目录/搜索/详情/章节/页表API成功且已有70部以上完整分层作品；真实数据库明文错误和TLS失败保留，不算通过。Root已确定独立必需解扰能力合同及选定API域的3请求/2秒限流边界，Host实现尚未完成，未冒已可直接阅读或已安装。其余候选冻结范围保留，八源互不因单个账号/API缺口停工。 JM匿名V2已按真实75作品分层取样保73完整成功（55热门、10最新、8搜索），4842原章节／9142页位置独立核对；两作数据库异常与三次TLS失败独立保留，不算健康。229次既有成功操作原体回放与66个身份／错误边界已核，图片请求补PID与URI章归属，实际12不同作品中间图含8解扰与4旧aid无hint。Host解扰核心8张真实图逐像素等于独立参考，主线程整图I/O已移至后台，离线canonical标记避免重复解扰；真实Harmony解码与完整消费者尚待统一HAP和237，不声明已可Native阅读。CosplayTele237新事务已独立备份，原机无该源，普通导入核验进行中；Buon仍等待精确新能力HAP。绅士会所独立匿名源已实际编码，当前同身份两次TLS失败，无HTTP状态，不能说全站不可用；紳士漫畫匿名与可选网页登录合同继续实际移植。 CosplayTele V2已在237按普通FilePicker导入、URL搜索和Gallery入口实际核对Robin的1/62与62/62、Evanescia的1/99与99/99真实照片，稳定源／作品／章节身份已读回；Root已亲审。原筛选偏好、registry与四份测试数据共六份原字节已恢复，本次新增源目录及上传文件已精确移除，原电源读回并释租。详情封面仍为占位，用户反馈后单列修复，不能把正文验收扩大为完整交付或公开发布。JM V3已通过标准metadata透传必需解扰声明，新宿主同签HAP已实际构建，尚未安装或平台图像链验收。 CosplayTele V3两作真实封面补齐已在237普通网址入口亲审，原目录及55/3204固定回放保持；本事务数据偏好源与电源全部恢复释租，候选未公开。宿主源列表常驻搜索已被用户否决，正在改为标题栏按需进入；不拿功能筛选结果抵消该UI未通过。 CosplayTele已连同真实特色封面修复正式分发，公开包／索引／图标／许可及镜像核一致，公开WASM固定体行为等于具名237候选，未混其它源WIP。紳士漫畫WN已实际编码并离线编译，以预先固定60作计划保59完整、1连接原失败；59作92章／5807页与独立网页固定体逐项等，12不同作品中间原图已解码目视。镜像更新、严格身份、黑名单跳页和失败恢复本地执行；扫描页数正整数保存校验尚需宿主最小增量，未冒完整Native或发布。 JM内部V3归档包含额外许可文件，被当前完整Importer真实执行拒为unsafe_archive_entry；原失败保留。V4仅重新封装允许的3项，WASM/manifest/icon逐字不变，许可旁置交付；当前生产完整导入流程的平台适配执行已通过，不冒HarmonyNative。237新租约/新事务备份及唤醒门禁进行中。 用户反馈JM图标后，Root与两执行者已实际逐图审八个新源、13内部包及2公开/镜像包：JM圆角底板/外阴影/外留白未处理；哔咔字标有全白额外底板，且原取图网页为第三方PicaWeb，不能称官方身份已证；哔哩/拷贝/绅士会所尚缺图。Buon/Cosplay/WN本次未见外板/外罩/外阴影，不扩为全部源功能通过。已查原始工具记录，执行者在20:19读到了既有规范，缺陷发生于未执行和主审未拦截，不归咎文档不存在。两仓AGENTS已接入源仓唯一素材规范的双人强制读取与最终包/列表实图亲审流程；正在实际修正五项，不以写规则当完成。JM V4已在237普通导入并核实际WASM/图标，正常搜索和93章目录可见，但封面get_image_request实际失败，未进入Reader或验收。 237已走正常UI删除本次JM，原registry、七文件字节及两项原缺失状态、单独新增导入目录/上传缺失与原电源均读回；保留App，03:14:33释租。未运行Reader或Buon。后续素材图像编辑三稿分别留反例：用户指出JM重画了主体，哔哩稿外缘杂色、绅士会所稿变形，不把用户对JM的否定扩成其它稿的要求。Root已逐图审并写入五项原像素资产：JM与Pica来自同固定上游192原图，移除额外底板/影保原人物字形；哔哩/绅士会所由同固定上游原图提取原粉圆漫/青字；拷贝按实际页面CSS精确取原sprite区域，逐RGBA同。所有保留素材的原RGB像素未改，无生成稿入源或包；Buon/Cosplay/WN原图不动。现规范明确禁止重画主体替代抠背景。JM封面独立真实MID分支已本地修好，238真实封面及Reader原分支回放通过，尚未新包/Native。 用户明确：原图画面内部填色不当成外加底板，去外影/外遮罩并恢复旧圆角缺角，App自行做圆角；先裁边和阴影，低清才恢复或严格重绘。此前按颜色抠的四图方案作废，原审计不能仅因哔咔原白底就认定多余外板，PicaWeb素材身份仍待源完整核对。只否定JM重绘，哔哩/绅士会所原可用稿恢复，拷贝原CSS提取不重做。JM V6只切外影/留白并恢复172个旧遮罩边缘像素，其余22932原RGB逐字保持，原画内蓝底无透色；包内与现Importer核对通过。237实际新图标和同一作品真实封面及原93章已亲审，具名通过；未进入Reader。原数据和电源读回，正常卸载私有scope与本次目录缺失均核，已释租。 本轮按当前正式订阅索引核，点名的四源只有CosplayTele已公开。哔咔默认线路2在受控WASM接入真实宿主协议形状，进程复用、封面及真人登录后路径未完成；拷贝真实正文仍未成功。 Buon Dua在237切换分页与整本，实际分别显示1/20及20/20、1/152及152/152。旧候选的详情/网址入口漏站点封面；修复候选本地55相册110调用均与原站og:image一致，其余响应与请求相同。用户明确改为后续统一按1.2.0发布App，目前继续开发，未改版本名和版本号。 Buon Dua新版真实封面237可见、原阅读位置152/152与目录保持；包候选已按minAppVersion 1.2.0打包，未进当前正式索引。哔咔237已实际点开未登录提示与账号表单并取消，未提交账号；App已修正误导的“打开网页或官方 App”文案。拷贝普通/榜单动态设置、默认空选项和拒绝空白UA在实际WASM+宿主逻辑验证通过；正文210仍是独立外部访问限制。 App 版本定义现为1.2.0/9，已构建同签候选，普通安装读回。Buon Dua 正式工作区构建在55个真实固定样本502次操作与具名真机候选等价，旧1.1.1拒绝其1.2.0门槛，正式源码已推。哔咔237两处账号入口与四项设置已验；正式Pica生产包回放继续。Copy以站点HTTP210与宿主必要协议差距分别跟踪。 Buon Dua 和哔咔 0.1.0 均已生成正式订阅条目与公开附件，最低 App 1.2.0，正式 App 仍是 1.1.1。公开 Buon 的正式 WASM 复跑 55 个真实固定体通过。拷贝宿主新增 API 26 专用 HTTP/1.1，无 Cookie／缓存、禁连接复用及动态主页，原 App 最低系统不变；API 23–25 的缺能力范围已单列。新宿主同签构建已进237。 本次优先四源已公开：CosplayTele 0.1.0最低0.1.4，Buon Dua、哔咔、拷贝漫画各0.1.0最低1.2.0。拷贝候选已在237进入真实列表、《啟示錄四騎士》280章与1/190阅读，公开包索引与36项固定响应回放已核。用户再次明确绅士会所与紳士漫畫均在优先交付范围，身份分别为com.hentaiclub.koma和com.wnacg.koma。 绅士会所和紳士漫畫已分别在237正常导入、打开列表、目录和实际首图。绅士会所33页，紳士漫畫99页。两源按App实际封面字段纠正独立请求，具名正式候选分别显示6张封面。会所一次主站连接失败，通过普通重试后返回。两源提交744a55e9及8f9b0dee已推，工作流42127940379。 绅士两源正式索引与0.1.0包已读回，最低均为1.2.0。公开WASM与237候选编译字节不同。会所公开275个真实固定体操作、22个边界及实际WAMR封面同响应，紳士漫畫公开241个操作、67个边界和163个实际封面请求均与候选一致。 11月6日继续按公开目录和域名去重寻找中文及高使用量源。CCC 追漫台官网公开自报注册逾33万、月均165万浏览次数，未注明统计截止；实际匿名 API 总数523部。实测三部免费章节由站点公开签发并交付加密图片，现宿主无通用处理；未请求付费图或使用账号。第二个中文 Utifa 已查到 Mihon zh.utifa 1.6.1，域名 bx.yaimer.com，正在核正常免费签名图片和过期刷新，当前未出候选。 Utifa 0.1.0 内测版本已对照74部目录、34部真实详情、644章及10部实图，另核同章过期签名复用。首轮237实证本地 oracle 错误解码 POST 字段，热门及搜索的真实POST返回HTTP200业务坏响应。V2使用原始JSON正文，本地CLI实网热门和精确搜索均通过，真机复测中。Tapas Google Play标注千万级下载，非活跃数；匿名网页参考样本已核热门、最新、搜索和一章免费50图，付费锁无正文，继续独立移植。 Utifa POST 修正后在237核热门、精确搜索、三部实际目录和图片。《龙珠完全版》1/121及121/121，《龙珠单行本》42章及1/186，正式依赖锁包《魔导少年》69章及1/200。正式依赖包与V2在相同真实原体上170次响应和请求轨迹全等。Native 已看见「最近更新」菜单，测试断言使用原字样「最新」而未点击；实际最新内容有官网与WASM证据。设备原包、数据、电源恢复后释租。Utifa 0.1.0 已推书源 master 8298d2b，等待正式索引。 精确源CI 42178845528成功，正式索引确认Utifa 0.1.0最低App1.2.0。公开包及图标SHA已核，公开WASM对保存的真实原体170次请求与响应轨迹与正式锁候选完全一致。237用同一公开包确认热门→最近更新，实际显示两部已知作品，原设备数据及电源恢复并释租。Tapas已扩大匿名路径到39个完整目录与12部实际原图，免费阅读和明确付费锁分别回放，真实账号仍待验。 本次下载核对当前正式索引，91 条均无 net.bilimanga.koma；原源仓已存在独立未发布草稿，取代上文旧的目录不存在结论。此前接管进度没有单列当前交付差距。旧原网目录曾取到 201 章，正文未建立可读证据；当前由 new_source_ports 核对固定上游和真实路径。 本轮当前上游 1.6.15，原站仍为 www.bilimanga.net。官方标注简体入口会跳回原域。旧网页原体重放最新 50 项和目录 201 项。当前《別當歐尼醬了！》第 1 话移动 UA 收到 HTTP 200 但正文显示桌面限制且无页图，其余探测在 HTTP 前断开；不能据此判断站点全域故障。关键词搜索需要站点实际游客 Cookie 及兑换票据，草稿未实现。 237 原生浏览器具名《別當歐尼醬了！》第 1 话主域和网页声明的简体入口无可读正文，已关闭唯一测试私密标签，保留原两标签并恢复电源、释租。用户另反馈 Mihon 正常，该设备浏览器对照不能代表 Mihon。核固定上游为移动 UA 与文档请求头、共享 CookieJar、真实游客凭据、邻章导航变体；Koma 草稿部分请求语义和游客搜索能力缺失，阅读差异由 new_source_ports 接回修正。 用户指出本机使用 Surge。198.18 为其正常 Fake IP，不能据此判 DNS 故障。Surge 当前规则选择直连并失败，单次选用已有代理时真实正文返回 15、14、19 张页图，逐张在源 WASM 重放。50 部作品真实详情和目录已初步重放。游客 CSS/JS 及兑换 HTTP 200，关键词查找 302 站内详情，最终 HTTP 200；较宽关键词两页也实际成功。宿主加入有限同源游客 Cookie 和统一限速开发候选，正式 App 尚未包含该接口。 已用固定上游、官网和源 WASM 逐项对照 50 部作品、9754 个目录位置和 15 章 400 个页图位置。真实关键词覆盖前两页与站内直达详情；宿主新增同源游客头隔离和统一限速，已通过针对性实际函数测试和签名构建。正式 App 1.2.0 尚无新增能力。 已完成可安装 0.1.0 内部包，包内图标采用官网真实 favicon 还原方形原白底，主代理亲看实际包内图。宿主 060857dc 已合入 Koma 主分支，正式 1.2.0 未包含两项能力。内部包使用开发宿主，仅供下一步联测，旧宿主门控不发网络。 最终内部 v2 按用户要求去掉短提示末尾句号，安装包、旧宿主门控与扩展后 16 章 413 页图位置、原列表和真实搜索用同一最终 WASM 重验。v1 保留历史证据。 最终内部 v3 补齐 Mihon 的目录日期，以站点东八区日期传入原章节模型。50 部 9754 个位置在包内 WASM 和 Koma 生产解析器逐项通过，其余章节字段和请求与 v2 一致。宿主主分支 CI 42193647828 通过，未打 App 标签。 237 已覆盖安装含游客搜索和共享限流的同签 Koma，并在书源管理正常导入 v3，设备 WASM 和图标字节与候选一致。热门列表普通重试和关键词「學生會也有洞」都在收到响应头前失败，HTTP=0、NetworkKit 2300999。Mac 同时经现有 Surge 路线实取游客 Cookie，换票 HTTP 200，关键词 HTTP 302 并打开对应作品。首次 237 事务已还原原书源、测试数据和电源并释租，按覆盖安装约定保留签名测试 App。 用户允许临时代理后，237 实际加载热门，搜索「學生會也有洞」先获三个游客流程 HTTP 200，再收到搜索 HTTP 302 并跟至作品；201 章目录完整显示。首话 19 页，原 AVIF 169223 字节 HTTP 200，与 Mac 对照大小一致，阅读器报 reader_decode_failed，重试同样失败。237 实读 API 26，样本是 AV1 High 4:4:4；同 URL 请求 JPEG 仍返回同 AVIF，替换扩展名返回 404。App 正在修原图兼容。WLAN 已从手动代理恢复为无，Mac 三条临时规则移除，237 原数据、电源恢复并释租。最新公开索引核对原八个点名源，公开六个，缺哔哩漫画和 JM。JM 公开宿主 v1.2.0 已有必需解扰和限流，匿名 v7 候选已普通导入并进入正文验收。 JM v7 在 237 普通导入并搜索 JM356488，显示具名封面及 93 章，第一话页表 49 页，正文 HTTP 200；宿主后台任务在解码完成前返回 Promise，原图未显示。已改为等待解码完成，现有解扰和离线检查通过，a67d9f7f 已推。原签名未改，并行同步开发使本地构建门禁失败，干净提交独立跑 CI。 JM 同签修复包在 237 实显 JM356488 首、中、末页，第 25 页六条还原与独立参考比对通过；JM145504 无需解扰旧章也实际显示首、中、末页。 哔哩漫画经用户允许的临时线路在同包实显《學生會也有洞！》首话第 1/19 和 3/19 页，确认原 AVIF 走兼容解码，保留原图下载文件。自动点滑块目标为第 4 页，实际落在第 3 页，按实际页码记录。 同签设备候选包含并行同步工作区代码，测试仅覆盖书源路径。公开 App 主分支已合入游客 Cookie、JM 解码等待和 AVIF 兼容。 237 已读回原源数据、WLAN 无手动代理和电源设置，移除三条 Surge 临时规则并释放租约。用户明确先合入修复，App 版本另定。 用户已锚定 Koma 1.2.1（构建 10）。哔哩漫画与 JM 的正式候选由原开发者以既有具名验收包为基础准备，并核最终包业务 WASM 与 237 验收版本。App 正式发布与书源公开是两道独立状态。 用户已锚定 Koma 1.2.1（构建 10）。哔哩漫画和 JM 正式候选的最低版本均为 1.2.1，WASM 与图标和 237 验收包逐字一致，实际导入及版本门禁回放通过。哔哩漫画已验搜索、201 章、第 1 和第 3 张 AVIF；JM 两部实际读到首、中、末页。主分支含游客会话、AVIF 和解扰修复。当前 GitHub 无 1.2.1 正式发布，也未推触发书源上架的变更。 用户明确允许先上线依赖 Koma 1.2.1 的书源，旧版门禁仍生效。master 首发嗶哩漫畫 0.1.0、禁漫天堂 0.1.0 与 Komiic 0.1.15。公开回查发现首发禁漫天堂包遗漏 requiredImageDecodes，已修正式打包投影并升级 0.1.1，已安装旧包可通过书源管理更新。三条正式包重新下载和实际导入通过，1.2.0 拒绝、1.2.1 放行。嗶哩漫畫与禁漫天堂的公开 WASM 均执行了各自具名真实响应回放。当前 Mac 路线 GH-Proxy 默认索引、三包和三个图标与正式内容一致。App 1.2.1 标签构建由另一会话执行。 依用户点名，新增 Xiutaku 与 Kiutaku 0.1.0（最低 Koma 1.2.0，源仓本地 e5c8930）。两条通过现网热门和最新续页、关键词及空结果、站内网址、详情、目录及正文，实际封面和正文图可解码；最终包均通过生产导入代码。逐项对照官网，Xiutaku 20 个相册，Kiutaku 18 个相册，其中 2 个 Video 条目官网无图片，源明确提示无图。Kiutaku 正文按上游不发送 Referer；上游相关推荐保留在原站，Xiutaku 上游共用 10 请求/秒限制未接入。237 当前 Koma 1.2.1 的普通入口被系统隐私同意页拦截，没有安装源包或写入阅读数据，电源和超时已读回原值并释租。 续场按用户明确允许在 237 点击系统隐私同意，普通浏览页已到达，替代上一轮隐私页阻断。Xiutaku 0.1.1 对接主域 10 次/秒共享限流，图片 CDN 不受该窗口限制；Kiutaku 0.1.1 同一次详情读取原站关联作品，现有详情更多菜单打开原生书源网格。源码已本地提交 fe3961d，最终 WASM 与 18 个官网 Kiutaku 相册的 344 张关联卡片一致；生产导入和限流检查通过。正式分发签名的 HAP 被 237 拒绝侧载（9568322），改用同版本的设备签名候选。 237 同签验收 HAP 安装通过（对应 App 主分支 9987197d）。两条 0.1.1 均由文件选择器导入并在源管理读回版本；搜索、详情和正文首图各验一部，实际显示 1/20。Kiutaku 从详情更多进入相关作品，点开卡片并返回原作通过。仅移除本轮新增历史及两条测试源，读回原多语言开关、原超时和睡眠，清除两个临时上传；按授权保留同意结果和新测试 App。 用户授权先发兼容源并把宿主锚定为 1.2.2。Kiutaku 0.1.1 已正式发布，最低 1.2.0；下载公开包重放确认旧宿主正常加载详情，新宿主额外显示相关作品。Xiutaku 的正式注册最低要求 1.2.2；实际旧版安装门禁对 1.2.0/1.2.1 返回不兼容，1.2.2 放行。Xiutaku 的精确提交已推送，等待正式发布。 Xiutaku 发布成功，正式最新索引、两份实际包、图标及各自最低版本已读回；公开 WASM 对照实际官网样本回放两源详情、目录和首章图序。Xiutaku 无宿主能力时拦截联网；Kiutaku 的旧宿主基本阅读保持兼容。正式公开包本轮未重装真机。 巴卡漫画0.1.2已通过237具名完整验收并正式发布，最低Koma1.6.1。补齐上游普通HTTP客户端的共享UA、完整IMAGE请求头、独立CookieJar和全client限速；原104话稳定403首图现正常显示，1/37/73页、103→104连续跨章、73页整章下载及冷启动本地首尾读取均通过。原11个下载及完整队列/设置恢复，自有下载与上传清除，设备休眠并释租。正式订阅保留旧119源并仅新增巴卡至120，优酷旧版pin不动；正式清单及关键图片请求与已验候选一致。App通用重定向小修已本地提交a70247f0，未推送或发布；本轮未新增Host接口或C++能力。",
-      "remaining": "Tapas 0.1.2 已进入正式订阅；以下为既有验收范围：官网公告 2027 年 3 月 31 日停服；已接入本地标准构建并通过真实响应回放，237 已从文件导入候选，验证热门、最近更新、搜索、详情、63 章目录及免费正文滑至第 3 页；搜索标题中的站点高亮标记已修复。系统 WebView UA 能打开移动登录表单，但跳至 m.tapas.io，宿主按精确域名完成授权，真实账号登录及会话回流尚未验证。動漫戲說 0.1.1 已发布，最低 Koma 1.4.0。官网三个最新列表标签合并为「最新漫畫」，下拉可选 33 个官网题材分类。官网热血页的第 1、2 页及停止条件已通过真实 WASM 执行。237 实测导入、最新列表、热血分类、FAVO 搜索、详情 137 章和此前 522 的首话首图正常显示。两张旧作品的官网封面地址仍返回 404。237 本轮上传文件已删除，恢复原电源并释租。90漫画网 0.1.0 已进入正式订阅，最低 Koma 1.4.1。201 已验热门、最近更新、日本筛选和词搜；197 验证两个作品的完整目录，能读原故障第 12 页，对照章节在线与下载都读至第 5 页。详情成功后直接复用完整目录，站点首次响应仍可能超过现有 60 秒上限或返回 502。肉漫屋 0.1.0 已进入正式订阅，最低 Koma 1.5.5。201 验证热门、最近更新、搜索和目录。197 默认域的公开章收到不完整文档，书源改在同一章路径请求官网备用域，校验章节后取得完整 260 页，首图与手选备用域一致。原 16 个候选现在剩 14 个未公开。Hanime1.me 候选已导入 237，站点拒绝目录访问。喜漫漫画和漫蛙漫画需要在解码前还原图片响应，花火漫画需要在解码后重排图块。宿主和书源打包已实现随包 WASM 还原。237 用同一验收包从系统文件选择器导入，核对封面、三页在线阅读、下载 3/3 和下载入口的离线出图。下载原图字节与输入一致，像素输出与串联输出一致，三个本地页均有已还原标记。 验收源、临时下载和暂存包已清理，原 11 个下载条目及暂停状态逐项相同，237 恢复原超时和休眠并释租。现有 JM 声明及旧像素插件通过本地兼容检查。三个站点已继续接入。漫蛙在 237 从正常浏览进入《一拳超人原作版》，首话第 1/17 页正常显示，实际首图为加密路径，作品评论已读回。花火走当前官网的普通网页接口，实际 27 页和错位首图在本机成功还原；237 验过热门、搜索、详情及作品评论。正文收到官网游客额度耗尽，最终候选提示官网登录，登录后续读仍待验。喜漫已按上游接入四个备用域名，并让浏览、搜索、详情、目录、图片、作品和网页登录统一使用所选站点。237 实测可保存 .cc，网页确实进入 favcomic.cc/lander，.com 和 .cc 的实际榜单未加载。官网公开脚本已核实带 token 的网页登录流程，原生自动登录后的章节会话仍待活站验证。此次 17 个新源图标已换成官网或官网存档原件，完整方形、无外部阴影和蒙版，已逐个核对本地候选包，替换后的素材尚未发布。App 随包图片还原改动已在原仓本地提交。两个真实评论源分别验证了实际条目和花火的下一页。漫蛙漫画 0.1.0 已进入正式书源订阅，要求 Koma 1.5.5 或以上。当时的 App 1.5.4 尚无随包图片还原能力。花火和喜漫仍是本地候选。CCC 的上游也需要还原加密图像；继续按正式索引去重发现。JM 收藏夹和签到走官网；哔哩漫画具名真机验证使用临时线路。Xiutaku 需 App 1.2.2，Kiutaku 支持 1.2.0。 2026-11-20 以正式索引核对原 18 个具名候选，已发布 6 个、未发布 12 个；加上前批 4 个候选，逐源保留 16 个未发布项。下列为当前验收边界，候选打包及本机回放与正式发布分别记录。",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/roumanwu010/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/roumanwu-document/43-roudoc-197-final-default-reader/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/roumanwu-document/53-roudoc-197-recovered/run-metadata.json",
-        ".hvigor/outputs/two-source-browse-20261120/publication/jiulingmanhua010/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/chapter-context/RESULT.md",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/roumanwu/23-rou-201-exact-page-shape/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/roumanwu/25-rou-201-official-chapter/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/candidate-source-006/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/listings-008/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/category-009/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/keyword-010/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/reader-013/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-v011-20261115/cleanup-014/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/user-flow-audit/acgn-011-20261115/public-verification.json",
-        "https://tapas.io/notices/detail/272",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/acgn-discovery-20261112/live-wasm-result.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/acgn-discovery-20261112/generated-icon-preview-01.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-detail-013/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-reader-retry-full-019/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-site-first-chapter-022/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-search-024/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-filter-result-027/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/acgn-source-20261112/acgn-cleanup-readback-031/run-metadata.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/acgn-discovery-20261112/extra-live-works.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/tapas-discovery/standard-build-20261112/replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/tapas-source-20261112/tapas-read-next-012/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/tapas-source-20261112/tapas-v2-email-form-027/screen.png",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261107/taku-release-122/official-final/receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-release-122/official-final/wasm-receipt.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261107/taku-release-122/kiutaku-public/receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-release-122/xiutaku-version-gate.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-taku-parity-20261107.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-008-install-parity-hap/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-068-kiutaku-related-grid/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-069-kiutaku-related-work/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-072-kiutaku-reader/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-083-xiutaku-reader/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-152-restore-original-power/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-122-remove-test-downloads/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-parity-20261107-005-authorized-system-privacy-consent/layout.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/parity/xiutaku-wasm-web-receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/parity/kiutaku-wasm-web-receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/parity/xiutaku-import.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/parity/kiutaku-import.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/dist/release-packages/xiutaku-0.1.0.koma",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/dist/release-packages/kiutaku-0.1.0.koma",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/xiutaku-wasm-web-receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/kiutaku-wasm-web-receipt.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/xiutaku-import.json",
-        ".hvigor/outputs/source-coverage-20261107/taku-ports/kiutaku-import.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-20261107-006-browse/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-taku-20261107-007-restore-original-power/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/official-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/mirror-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/import-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/bili-final-official-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/publication-121-20261106/jm-final-official-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/release-121-bili-jm/bilimanga/bilimanga-0.1.0-koma-1.2.1.koma",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/release-121-bili-jm/jinmantiantang/jinmantiantang-0.1.0-koma-1.2.1.koma",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/release-121-bili-jm/app-minimum-gate.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/release-121-bili-jm/device-evidence.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/release-121-bili-jm/clean-production.patch",
-        "https://github.com/honjow/Koma/commit/b00b517bf50f9961e2a8355c0d532d053a71842a",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-bilimanga-avif-fix.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-avif-fix-037-bili-reader-first-1/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-avif-fix-039-bili-reader-seek/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-avif-fix-057-bili-wifi-profile-advanced/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-avif-fix-061-restore-original-power/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-jm-release-avif-fix.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-jm-release-avif-fix-030-jm-356488-middle-observation/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-jm-release-avif-fix-049-jm-145504-middle-observation/screen.jpeg",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-release-120/live-now/native-p25-pixel-match.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-jm-release-120-v7.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-jm-release-120-v7-053-jm-356488-first-observation/run-metadata.json",
-        "https://github.com/honjow/Koma/commit/a67d9f7fbb020c74f9853af2f547c7d0d8285fa2",
-        "https://github.com/honjow/Koma/actions/runs/42205204825",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-bilimanga-proxy-v3.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-proxy-v3-050-bili-keyword-result/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-proxy-v3-052-bili-detail-ready-1/screen.jpeg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-proxy-v3-065-bili-reader-retry-avif/run-metadata.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-release-120/live-now/live-summary.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-bilimanga-native-v3.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-native-v3-026-bili-ordinary-list-retry/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-bilimanga-native-v3-029-bili-keyword-unready/screen.jpeg",
-        "https://github.com/keiyoushi/extensions-source/blob/main/src/zh/bilimanga/build.gradle.kts",
-        ".hvigor/outputs/source-coverage-20261105/bilimanga-current/index.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/REPORT.md",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/mihon-document-probe/surge-reader-receipts.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/mihon-document-probe/surge-search-followup-receipts.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/corpus/wasm-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/candidate/bilimanga-0.1.0-internal237.koma",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/candidate-v2/bilimanga-0.1.0-internal237-v2.koma",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/candidate-v3/bilimanga-0.1.0-internal237-v3.koma",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/bilimanga-current/candidate-v3/date-replay.json",
-        "https://github.com/honjow/Koma/actions/runs/42193647828",
-        "https://github.com/honjow/Koma/commit/060857dc400ebbbbb89401e84eff93bde89998a1",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-bilimanga-native-browser.json",
-        "https://github.com/keiyoushi/extensions-source/blob/main/src/zh/bilimanga/src/eu/kanade/tachiyomi/extension/zh/bilimanga/BiliManga.kt",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/cosplaytele-candidate/candidate-files.json",
-        ".hvigor/outputs/source-coverage-20261105/upstream-index-20261105/decoded-extensions.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-internal-237-v2/candidate-files.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-contract.md",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-cosplay-v1.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/cosplay-v1-root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-internal-237-v3/candidate-files.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/auth-app-candidate.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/host-ui-v1-root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/cosplay-release/public-oracle.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-internal-237-v4/validation/current-importer-result.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-jm-buon-v1.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/REVIEW.md",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/raw-inventory.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/separate-cover-request-counterexample.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/rejected-generated-attempts.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/original-pixel-candidates/records.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-cover-fix/cover-request-result.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/source-icon-audit/jm-outer-mask-only/receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/jm-internal-237-v6/validation/importer-result.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-jm-icon-v6.json",
-        "[external project]",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-komiic-parity-baseline.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buon-cover-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buondua-internal-237-v2/candidate-files.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buondua-internal-237-v2/buondua-0.1.0.koma",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-komiic-parity-baseline-134-buon-merged-detail-ready/screen.jpeg",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/picacomic-channel-cover-replay/source-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buon-production/release-review.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buon-production/push-receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-pica-settings-tongli-109-install-approved-feature-app/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/buon-production/public/replay.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copymanga-protocol/host-transport-evidence.json",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-production/public/semantic-result.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-034-hentaiclub-reader-wait-0/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-052-wnacg-reader-wait-3/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-076-hentaiclub-cover-observe-0/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-priority-two-120-093-wnacg-cover-observe-1/run-metadata.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/priority-two-release/public/hentaiclub-oracle/public-equivalence.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/priority-two-release/public/wnacg-replay/equivalence.json",
-        "https://www.creative-comic.tw/en/about",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/utifa-discovery/native-routes.json",
-        "https://play.google.com/store/apps/details?id=com.tapastic",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-utifa-new-source.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/utifa-discovery/formal-v2/equivalence.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/utifa-discovery/public-8298d2b/receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-utifa-public-latest.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/11-manwa-reader/screen.png",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/25-manwa-live-comments/layout.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/19-hanabi-reader/layout.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/30-hanabi-live-comments/layout.json",
-        ".hvigor/outputs/source-image-processor-validation/hanabimanga-comments-device/anonymous-quota-result.json",
-        ".hvigor/outputs/source-image-processor-validation/hanabi-real/restored.png",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/41-remove-manwa-history/layout.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/55-remove-hanabi-and-files/run-metadata.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/59-restore-browse-and-power/run-metadata.json",
-        "[external project]",
-        ".hvigor/outputs/source-image-processor-validation/manwa-release/published/verified.json",
-        ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/official-icon-audit/packaged-verified.json",
-        ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/mirror-replay.json",
-        ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/device237__VDE-AL00/unfolded/portrait-1320x2120/favcomic-mirrors/16-readback-cc/layout.json",
-        ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/device237__VDE-AL00/unfolded/portrait-1320x2120/favcomic-mirrors/19-webview-cc/layout.json",
-        ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/device237__VDE-AL00/unfolded/portrait-1320x2120/favcomic-mirrors/27-restore-237/run-metadata.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/batch-pack-manifests.json",
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/device-201-result.md",
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/timeout60/device-result.md",
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/timeout60/desktop-oracle/RESULT.md",
-        "[external project]",
-        ".hvigor/outputs/bakamh-client-parity-20261124/app-candidate-ready.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/frozen/freeze.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/final-acceptance-protocol.md",
-        ".hvigor/outputs/bakamh-client-parity-20261124/client012-final-result.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/client012-scoped-result.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/public-release-dd4576f/publication-verification.json",
-        "[external project]"
-      ],
-      "remainingActions": [
-        "香香腐宅（boylove）｜已修复官网标签选择器。197 在主站和备用域名均加载动态标签、使用「香香汉化」得到作品。官网另有个别标签返回业务 500。此前已验 43/43 下载、冷启动离线、真实乱序图、游客打开 VIP 章时的锁定提示。真实 VIP 登录与授权后阅读待验；0.1.0 已进入正式订阅。",
-        "CCC追漫台（creativecomic）｜目录补回与 Mihon 一致的锁标，197 实测《無能戀愛諮商中心》76 章目录，点击受限第 13 话后从阅读器直达官网登录表单。此前已验免费章首图、游客完成提示和 201 免费章离线。Koma 1.5.5 缺少会员令牌能力（1.5.6 起声明），真实会员登录、授权章和离线权益仍待验；0.1.0 已进入正式订阅。",
-        "花火漫画（hanabimanga）｜237 已验热门、搜索、详情和评论。本机已还原真实首图；真机游客额度用尽，登录后正文及会话回流待验。",
-        "喜漫漫画（favcomic）｜237 已确认四个备用域选项和网页入口。现有测试中目录未加载、部分入口进入停放页；需要核实可用入口与登录后重载。",
-        "BookWalker Taiwan（bookwalkertw）｜0.1.3 已发布，修正最低 App 版本为 1.5.6；0.1.2 的解析代码未变。197 此前已验网页验证后的热门、搜索、目录和两部作品公开试读；真实重排页、已购和租阅仍待验。",
-        "哔哩漫画（bilimanga）｜0.1.12 已正式发布，最低 App 仍为 1.4.1。自动输入搜索验证码默认关闭；只在 App 同时具备二进制响应与原生 Cookie 会话能力时显示，缺任一项就隐藏并保留手动验证，即使旧设置保存过开启值也不调用新接口。237 已验证自动搜索、同词及换词重搜、封面、详情和 147 章目录；公开最终包又通过四种能力组合及真实网站自动搜索验证，包和索引哈希一致。发布提交 ddc0546（功能提交 2fb8e12），完整 CI 成功，latest 已核对。本次只发布哔哩漫画、SDK 依赖及必要清单/流水线修正，原有 WIP 保留。App 能力本地提交 97da5605 尚未推送发布。",
-        "18漫画（eighteenmanhua）｜0.1.3 已发布，最低 Koma 1.6.1。237 已验 CF 后自动收起、连续三次下拉未重弹、筛选、详情、章节和阅读。年龄确认留在站点流程。本次只更新书源。",
-        "巴卡漫画（bakamh）｜原站仍返回 522，官方发布页暂无迁址公告。miwumh.com 自称迷雾漫画，游客首页和韩漫分类无作品，旧站样本路径返回页面未找到。登录后的目录与正文、旧作品身份能否沿用均待核。",
-        "迷雾漫画（miwumh）｜201 使用 0.1.6 实读 17 部作品、19 话，覆盖最近更新、新作、全年龄、BL、GL、英文、连载、完结、周榜与源内搜索。目录和封面、起始及后续图片、分页与条漫滚动均已抽验；《墮落城市》第 45 话可切第 46 话，两种阅读模式的续读回到原位置。周榜触发主站网页验证一次，完成后自动关闭并返回实际榜单；扩大抽样期间图域未重复验证。作品及章节评论已验空列表，非空留言与分页缺真实样本。0.1.6 已由独立书源仓提交 ec30cab 发布。列表摘要后续更新至正式 0.1.9，201 已复核最近更新、搜索和日榜。最低 Koma 1.6.1。",
-        "Hanime1.me（hanime1）｜237 和普通浏览器都收到直接拒绝，未出现可操作的挑战。目录和阅读仍待可访问条件。",
-        "Hikarinagi（hikarinagi）｜0.1.1 本地提交 423a6d7，修正空筛选默认值、连载/单行本/番外分组和图片 POST 解密，最低 App 1.6.0；103 已验列表和《链锯人》270 章及分组。本机模拟宿主核对图片分块解密和错误处理；真实正文接口要求登录，登录后图片和下载未验，尚未发布。",
-        "JComic（jcomic）｜开发宿主已验最新、分类、搜索、连载和单章页表。首图 CDN 返回 403，待核实页图及下载。",
-        "漫蛙（manwa）｜manwa.me 与正式的漫蛙漫画为独立入口。此前有首图和存档证据，之后主域及镜像均未取得可读目录，需确认可用入口。",
-        "如漫画（同名站）（rumanhuaunoriginal）｜独立于已发布的如漫画。网站首页可达，实测详情返回 500，待核对正常作品的详情、目录和正文。",
-        "TOPTOON頂通（toptoon）｜开发宿主已验热门、最新、搜索和章节列表。游客公开样本回到目录，待核公开章实际正文与上游访问行为。",
-        "vomic（vomic）｜开发宿主已验栏目、37 个分类、两组目录及游客登录要求。账号续期和登录后页图待验。"
-      ]
-    },
-    {
-      "id": "SOURCE_COPYMANGA_ICON_BOUNDS",
-      "number": 24,
-      "title": "拷贝漫画书源图标视觉偏小",
-      "kind": "accepted",
-      "priority": "用户新报",
-      "owner": "Root",
-      "status": "拷贝漫画 0.1.3 已公开，正式索引和包内图标与 237 验收一致",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户反馈拷贝漫画图标看着小一圈；精确消息时刻未核实。",
-      "result": "正式源使用 68×67 页头精灵图，实际蓝白标识只占 60×60 且自带圆角。采用官网提供的 Android 客户端 120×120 同一标识，按原蓝补齐外角，原不透明像素完整保留，浅深对照已查看。 237 同一列表位置按普通本地导入对照 0.1.2 与 0.1.3，图案覆盖整个系统图标框，App 裁切一致。候选回放 100 个列表位置与原结果全等。验收后恢复原源、数据和电源，释租。 正式 CI 42192627385 通过，重下载当前正式索引图标和包内图标，二者都与 237 候选字节相同。正式 WASM 复核同 100 个卡片与原输出一致。",
-      "remaining": "已完成该具名图标修复。",
-      "evidence": [
-        "https://www.mangacopy.com/download",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-icon-size/asset-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-icon-size/light-dark-review.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-copymanga-icon-square.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/copy-icon-size/public/receipt.json"
-      ]
-    },
-    {
-      "id": "SOURCE_HENTAICLUB_GRID_TITLE_WHITESPACE",
-      "number": 25,
-      "title": "绅士会所网格标题空第一行",
-      "kind": "accepted",
-      "priority": "用户新报",
-      "owner": "Root",
-      "status": "绅士会所 0.1.2 已公开，237 验证网格首行和长标题自然换行",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话用户反馈绅士会所网格标题留空首行；消息精确时刻未核实。",
-      "result": "正式 0.1.1 源解析卡片时只用 trim 判断是否为空，返回仍含换行和制表符的原字符串。已核源码和原网页冻结回放。沿用现有网格两行与列表布局，只清理源标题首尾空白。 生产锁候选回放现网页与七份冻结网页，共 168 个卡片位置，热门、分页、分类、搜索和标签的请求、封面、排序与游标一致。237 普通导入后看到同一批长标题从第一行起排，短标题只占第一行；恢复原源包、数据和电源。 官方 CI 42188085798 成功，正式索引列出 0.1.2。重下载正式包校验，正式 WASM 与真机候选二进制不同，但正式 WASM 已按相同 168 个卡片位置重放并逐项同结果。",
-      "remaining": "已完成该具名修复。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/parallel-covers-followup/public/receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/hentaiclub-title/wasm-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-hentaiclub-title-trim.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/hentaiclub-title/public/receipt.json"
-      ]
-    },
-    {
-      "id": "SOURCE_KUAIKAN_CHAPTER_ACCESS_FEEDBACK",
-      "number": 26,
-      "title": "快看三部漫画正文被拒绝及提示不清楚",
-      "kind": "accepted",
-      "priority": "用户新报",
-      "owner": "Terra具名对照；Root提示与237验收",
-      "status": "快看0.1.7已公开且正式／镜像及完整回放核毕；具名免费与付费提示已实机核对",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户反馈：死灵法师！我即使天灾、登录未来一万年、全民末日：我，病毒君王提示书源请求被拒绝，认为提示不友好；精确消息时刻未核实。",
-      "result": "此前App合同采样47不同作品，43详情及目录成功，10个正文页表9成功；另1次付费/锁定语义permission_denied没有跟进明确提示，且三部用户新报均未在原样本。现在已原公开源普通搜索定位kkt:18819死灵法师！我即是天灾、kkt:17161登陆未来一万年、kkt:21991全民末日：我，病毒君王，三搜索正常。现实现把缺失访问字段、明确锁定/非免费和无公开图均归permission_denied，App又与HTTP401/403共用模糊被拒绝提示；各新报章实际原因仍待逐例原网页核实，不断言付费、下架或全站拒绝。 用户后续明确要求免费章节应正常读取，付费或需要登录时明确提示。三部已分别核到320/385/142章目录及免费首话257/301/228页；另两部中段实际原图HTTP200完整解码，死灵法师首次现场详情失败但同UA固定真实体Native详情与320章成功，现场原体未知，不能断言源已修。三部六个中后段章节原网页均明确locked:true/locked_code10103。后续固定该页实际引用的官方JS，确认comic_info.locked_code赋页面status且10103精确进入购买弹窗，故这六章可明确付费；通用付费埋点不能作证，其他只有locked的章仍不猜付费或登录。App候选新增明确付费/会员、登录、锁定及无正文图片分流；原HTTP403仍拒绝分类，通用文案加网页查看指引，阅读器真实错误传递已核，同签1.1.1/code8构建通过，尚未安装237验收。 最终0.1.7付费分类候选已完成固定体及边界回放；同签App候选已覆盖安装237并读回1.1.1/code8。原0.1.6死灵法师基线也实际成功320章及免费257页首/中段，不能将旧CLI失败反推Native失败；候选保留原129/257续读且第161话准确显示付费/会员购买或解锁指引。《登陆未来一万年》385章及普通开始阅读1/301成功，中点151/301首次有界等待仍加载；后续加载完成，其原图确为纯白1200×332，不能充当中段叙事画面或抹去原长等待。当前定位每页image_request重新拉取并解析同一大章节网页，过期预取任务仍排队；具体最小修复调查中。237会话仍持租，未恢复释租。 本轮237三部普通入口均实际取得完整目录；死灵法师候选按既有进度续读129/257，登陆未来一万年普通开始阅读首图1/301成功、151/301首次等待超时后加载原站纯白页，全民末日普通开始阅读1/228及115/228实际漫画画面均亲审。三部第161/173/71话受限章节均实际显示准确付费/会员购买或解锁文案，日志对应paid_chapter。源、registry及reader/search/settings/observations九项原字节全部匹配恢复，原SLEEP/normal120000/override10000已读回，租约已释放，新App保留。长等待未因后续成功关闭；已定位Nuxt大量变量线性查找的平方复杂度，最小索引候选同体结果相等，设备收益尚未证明。 App准确提示及搜索修复已实际推送，仍保源长加载开放；本地WAMR同301页固定体七次中位1255ms到509ms，完整响应相等，不冒237耗时。标准本地CLI另已独立推送一文件修复，HTTP状态成功后正文读取失败会保network_error/response_body，避免伪空HTML；不倒推原首次Nuxt失败原因。 性能候选已用新租约在237重新备份真实当前源/registry/reader/search/settings/observations及电源，保持原App普通启动并读回1.1.1/code8；新包已普通导入且读回WASM/图标一致，实际加载尚在核对。原事务已恢复与原失败记录不覆盖。 性能候选237普通开始阅读1/301实际显示，151原白图在7.688秒含UI轮询的观察窗口中显示，未再出现原首次等待超时；该窗口不能当纯绘制耗时或与旧流程算倍率。目标101的滑条选择及一次基于真实控件的拖动均未命中，失败保持；实际96/301漫画搬箱叙事画面已亲审，不能冒101通过。旧保存网页的96原签名图首次403后未重试，原因未知；不据此否定当前设备刷新签名后已显示的画面。新事务再次九项字节恢复一致、原SLEEP/120000/10000电源读回并释租。此次只证明具名页面与解析改善，不宣全部退役预取可取消或全章流畅。App精确CI及独立CLI精确CI均已成功。 公开0.1.7的包、索引、目录和原图标已与GitHub附件摘要核对，镜像索引／包／图标均逐字相等。公开WASM相对237实际测过的性能候选，以18章真实体（12免费、6受限）及访问字段/HTTP边界执行63个唯一调用，完整响应与Host调用序列相等；公开WASM字节与设备候选不同，未冒另作公开包Native。 2026-11-06 登录调研：官网 /webs/loginh 实际显示短信、手机号密码及微信／QQ／微博入口，切到密码显示腾讯人机验证。Rulia 源复用官网网页 Cookie；Keiyoushi 与 Triomi 的快看实现没有自有账号流程。游客 /v2/pweb/user_info/get HTTP 和业务码均 200，但 data.user_info.authenticate 为 0。死灵法师两条具名访客请求通过正式 0.1.7 WASM 读取官网 HTML，免费首话 257 页，付费话返回 paid_chapter；直接 JSON 接口在本次两个样本都返回业务码 3504。宿主已支持官网 WebView 与同源 Cookie，当前快看源仍限制免费章。拟复用网页会话，依据官网账号确认和实际正文授权区分登录、付费、会员、App 专享。尚无真实快看账号或 237 登录证据。本轮调研不变更已验收的免费与付费提示。",
-      "remaining": "本次三部具名免费、准确付费提示和解析性能改善已完成分发；未宣整章滚动均流畅，退役预取任务取消及首次旧CLI失败具体原因仍在全源质量项保留未知。",
-      "evidence": [
-        "https://www.kuaikanmanhua.com/webs/loginh",
-        "https://github.com/RuliaReader/plugin.kuaikan-manga",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-login-research/guest-wasm-comparison.json",
-        ".hvigor/outputs/source-coverage-20261105/coverage-app-v2/com.kuaikan.koma/summary.jsonl",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/search-summary.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/chapter-fields.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/18819-pages-summary.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/app-candidate.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/official-js-fetch.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/kuaikan-user-regression/session.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/kuaikan-user-regression/kuaikan-1105-138-future-free-middle",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/kuaikan-user-regression/kuaikan-1105-139-future-middle-after-observed-queue",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/kuaikan-user-regression/root-review.json",
-        "https://github.com/honjow/Koma/commit/e54a684bcfbff621dd7828f80c35a1d5f392451c",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-perf/wamr-benchmark.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/kuaikan-user-regression/perf-root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-user-report/free-image-supplement96.json",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-public/asset-check.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-public/mirror-check.json",
-        ".hvigor/outputs/source-coverage-20261105/kuaikan-public/full-oracle.json"
-      ]
     },
     {
       "id": "SOURCE_BROWSE_INITIAL_LIST_CANCELS_SEARCH",
@@ -7516,70 +6439,6 @@
         "https://github.com/honjow/Koma/commit/e54a684bcfbff621dd7828f80c35a1d5f392451c",
         "https://github.com/honjow/Koma/actions/runs/42032639854"
       ]
-    },
-    {
-      "id": "SOURCE_MANHUAREN_EXPLICIT_BLOCKED",
-      "number": 28,
-      "title": "漫画人明确屏蔽且无游客章节仍显示通用失败",
-      "kind": "pending_verification",
-      "priority": "全源覆盖发现",
-      "owner": "device_preparation候选；Root验收",
-      "status": "漫画人修复已公开，准确提示及正常阅读待真机核对",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖发现；不是用户单独报告时间。",
-      "result": "50部按App私有会话与body合同完成真实API目录，45非空、5空；ID/标题/章号/分组顺序已与独立API投影相同，50同作网页200。5空目录API明确三章节数组各空、owner匹配并给出抱歉,该漫画已经被屏蔽；不据此推断付费或下架。正在制作严格no_chapters及详情保留原简介后附站点原话的最小候选；10不同作品均已补核实际剧情正文，原海报另存不计。 Terra已重新运行冻结候选WASM及正常对照，真机和公开仍按本项单独核对。 漫画人 0.1.12 已进入正式订阅；其源码保留此前 0.1.9 的明确屏蔽和游客章节处理。",
-      "remaining": "237 准确提示与正常阅读仍待核对；不能以已发布代替真机结果。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/manhuaren-web"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00",
-      "progressPhase": "verification"
-    },
-    {
-      "id": "SOURCE_GODA_REMOVED_AND_LONG_CHAPTER",
-      "number": 29,
-      "title": "GoDa明确章节下架与长章正文加载失败",
-      "kind": "done",
-      "priority": "全源覆盖发现",
-      "owner": "pixiv_public_catalogue候选；Root验收",
-      "status": "GoDa 0.1.6 已公开。237 核对明确下架提示和 221 页章节的阅读入口。",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖发现；不是用户单独报告时间。",
-      "result": "2部原作品目录页明确章節下架且无章节节点，0.1.6仅该状态返回not_found，未知缺节点仍parse_error。另一章独立Dto解码得到221唯一图片URL，旧局部缓冲不足；候选复用既有1MiB payload，页序及URI与独立解码相同，原36成功响应相同，24边界保留。10不同作品实际剧情正文已独立HTTP200、完整解码并目视；原后记/留白等保留但不充样本。 Terra已重新运行冻结候选WASM及正常对照，真机和公开仍按本项单独核对。 237《我独自升级》准确命中 GoDa 0.1.6 的站点下架分支，但原 App 按普通 not_found 映射为可能已下架或链接已失效。改用可信结构化 content_removed 并保留旧宿主 not_found 回退；未采信任意错误消息。 237《我独自升级》明确显示站点已下架，《八女帝全背叛，重生悔到肠断》普通进入第1话后实际显示第一页及1/221。正式WASM重新核两作明确下架、完整221页URL、36正常和32边界。App提示提交dd3c32e1，随1.2.0。",
-      "updatedAt": "2026-11-08T10:12:52+08:00",
-      "closedAt": "2026-11-08T10:12:52+08:00",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/goda-web",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-legacy-cover-runtime-044-goda-detail/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-feedback-goda-027-goda-down-verified-detail/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-feedback-goda-043-goda-reader-ready/run-metadata.json",
-        "[external project]"
-      ],
-      "commit": "b9c2f7d231ed7efa1072a1a87c286e7d4ef3920d"
-    },
-    {
-      "id": "SOURCE_COMICFURY_OPTIONAL_PROFILE",
-      "number": 30,
-      "title": "ComicFury真实缺省简介或封面导致详情加载失败",
-      "kind": "done",
-      "priority": "全源覆盖发现",
-      "owner": "Terra候选；Root验收",
-      "status": "Comic Fury 0.1.8 已公开。237 核对缺省资料的详情和正文。",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖发现；不是用户单独报告时间。",
-      "result": "当前中文latest12部中9部详情parse_error，原网页在源原UA合同下均200；6部缺简介、2部缺封面、1部两者均缺。0.1.8仅在唯一profile、精确作品标题与同作reader链接均成立时允许真实缺省。9部恢复、3部原正常响应相同，12部213章ID/标题/顺序逐网页相等，10不同作品正文实体已核。 Terra已重新运行冻结候选WASM及正常对照，真机和公开仍按本项单独核对。 237《普起漫画》缺简介仍打开并显示第4章实图；MyDiary保留站点占位图，成功打开且显示1章。正式包独立回放9个缺省、3个正常、213章及错误边界。",
-      "updatedAt": "2026-11-08T10:12:52+08:00",
-      "closedAt": "2026-11-08T10:12:52+08:00",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/comicfury-web",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-feedback-goda-069-comicfury-reader-ready/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-feedback-goda-080-comicfury-missing-cover-verified-detail/run-metadata.json",
-        "[external project]"
-      ],
-      "commit": "6cf89c812bc73b1dccaa41ee40834c288bb596e8"
     },
     {
       "id": "ABOUT_COMMUNITY_GROUP_LINK",
@@ -7605,238 +6464,6 @@
         "python3 scripts/check_i18n_duplicates.py：3 locales，键集一致且无重复。",
         "hvigorw --no-daemon --warn --mode module -p product=default -p buildMode=debug -p module=entry@default assembleHap：exit 0。"
       ]
-    },
-    {
-      "id": "SOURCE_HUANTA_DETAIL_OWNER",
-      "number": 32,
-      "title": "幻塔官方中文漫画多部加载失败并显示书源运行异常",
-      "kind": "accepted",
-      "priority": "用户直接反馈，当前优先",
-      "owner": "Root",
-      "status": "0.1.2已公开；16部本地、三类237修复与分发均通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户最新反馈：幻塔官方中文漫画很多加载失败，提示书源运行异常；原始报告具体时刻未核实。",
-      "result": "官网16个详情均HTTP200。原源有三种错误假设：8篇省略于列表的系列标题前缀被拒、滑板少女/足球的官方PNG路径被JPG路径限定拒绝、自我介绍的发布日期07-11与URL07-14不同被拒。限定修复只支持真实精确前缀、官方同格式文件夹/后缀和独立日期格式；列表短标题、稳定ID和正文同作品校验保留。候选16部详情/目录/页表/图片请求全部成功，原6正常作品四类完整响应及两页列表完全相同；13个错作、错域、错图、未知格式和非法请求仍拒绝。此前该批失败留在统计未立项，现已纠正并作为当前优先处理。 16幅官方原图均HTTP200、完整解码并已目视联系表；滑板少女/足球是PNG URL路径，服务端实际返回JPEG字节，源保持原URI且不转码。 237原0.1.1普通打开滑板少女复现详情失败（当前测试包实际显示“源详情加载失败。”，不冒用户旧包原文）。导入0.1.2后，滑板少女、破坏狂、自我介绍及原正常试用体验均从普通目录进入，1章与完整1/1漫画正文已亲审；稳定漫画ID、短标题和章节ID读回一致，目录全部16部已枚举。原源四文件、注册信息、reader/search数据逐字节恢复；原SLEEP、normal120000/override10000读回一致，租约已释放。返回第二页时标题已滚出导致一次脚本断言失败，已保留原失败并按真实Grid卡片确认返回，未重读制造通过。 已公开c157573e2c0c2a576f400f7affb16f7ba7ac5442，精确CI42008501764成功；仅幻塔3文件和Cargo.lock单版本行，其他WIP及原暂存内容保留。 公开Release原包与索引摘要通过，身份/版本/原图标一致；公开WASM编译字节与本地候选不同，但16部详情/目录/页表/图片请求完整响应逐项相同，正式与备用镜像index及包逐字相同。",
-      "remaining": "本反馈已修复并公开；真实网站之后变化按新反例重开，不由本地16部外推全部官方漫画站或全部源正常。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/coverage/com.huanta.zh.koma/summary.jsonl",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web/detail-fetch.json",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web/regression.json",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web/negative.json",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web/images.json",
-        ".hvigor/outputs/source-coverage-20261105/huanta-web/contactsheet.jpg",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/huanta-regression/session.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/huanta-regression/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/huanta-public/receipt.json"
-      ]
-    },
-    {
-      "id": "SOURCE_GUAZI_EMPTY_CHAPTERS",
-      "number": 33,
-      "title": "瓜子漫画明确零章节仍报目录解析失败",
-      "kind": "done",
-      "priority": "全源覆盖发现",
-      "owner": "Terra候选；Root验收",
-      "status": "瓜子漫画 0.1.5 已公开。237 核对明确零章节提示和正常阅读。",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖50样本逐例网页对照发现；不是用户单独报告时间。",
-      "result": "50部不同作品中43部真实网页目录7527条ID/标题/顺序与公开源一致；7部官网明确暂无章节/0话且桌面目录容器唯一为空，旧源因无移动目录而parse_error。0.1.5仅在同作品config、精确零更新卡及无移动目录/完整空桌面容器相互一致时返回no_chapters，不猜下架；7真实零章候选通过，原正常目录保持同体等价，缺容器/矛盾/非空/错作及403等仍为原错误。10不同作品实际漫画正文实体已核，公告/题字保留并另补，不充作品计数。 Terra已重新运行冻结候选WASM及正常对照，真机和公开仍按本项单独核对。 237《魔导师的假期》明确无可读章节；《从姑获鸟开始》341章并读取334话的真实第一页。正式包复验7个零章与16部正常站点目录。",
-      "updatedAt": "2026-11-08T10:12:52+08:00",
-      "closedAt": "2026-11-08T10:12:52+08:00",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/guazi-web/website-catalogues.json",
-        ".hvigor/outputs/source-coverage-20261105/guazi-web/candidate-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/guazi-web/new20-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/guazi-web/images.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-legacy-cover-runtime-070-guazi-zero-verified-detail/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-legacy-cover-runtime-083-guazi-reader-ready/run-metadata.json",
-        "[external project]"
-      ],
-      "commit": "9c84c47d4a8c02d14d4c257311c8217bf656da27"
-    },
-    {
-      "id": "SOURCE_SCITECHVISTA_MULTI_AUTHOR",
-      "number": 34,
-      "title": "科技大观园双作者作品详情误判解析失败",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "pixiv_public_catalogue修复；Root定位与验收",
-      "status": "0.1.2已公开，官网目录和237两部双作者及普通对照已验",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖及Root逐例网页对照发现；不是用户单独报告时间。",
-      "result": "28部原采样有26正常，AHCOO与颱風騎士團两篇详情和目录parse_error。两份官网原体本次同源UA/Referer均HTTP200，列表只显示第一作者与学校，详情实际各有两组作者/学校；原实现要求.Author/.Division只命中1个元素，错误拒绝真实双作者页。修复需保主作者/学校元数据及同作品归属，不能猜选择器序号或丢正文图。 最终v2要求1或2行与Article JSON作者数量/顺序/姓名/学校精确对应，保列表第一作者和学校输出；v1缺失第二DOM行但JSON仍双作者的漏拒反例保留且包禁用。6官网目录页28部、67图URL原序通过，26正常110完整响应等价，6空学校保留；两失败全7图和8正常中段原图均200完整解码，标题卡与同像素不同编码单列，10作品实际繁中正文已目视。AHCOO原JPEG57,721,012字节/4907×14174 CMYK，原件不转码，本地解码不冒Native通过。 Root已审最终v2作者行/JSON-LD归属校验，完成本地包及既有helper边界核对；237新事务已备份原源/registry/reader/search/settings/observations及原电源，已唤醒解锁常亮并启动普通导入。目标为AHCOO、颱風騎士團及守護珊瑚，不以导入或节点替实际原图显示；大CMYK原图仍待真实观察。 本次237普通入口已显示AHCOO正确标题、首作者、学校及1章，但原图尚未显示：接收头声明57,721,012字节，读取约60秒后平台2300028失败，具体传输原因未知，不归因CMYK解码或站点拒绝。后续读回仍为失败页，未手点重试。颱風騎士團和守護珊瑚本轮未执行；已独立恢复原源、registry及用户数据九项字节一致，原SLEEP/正常120000/override10000读回并释租。 237同一原图HTTP200完整收到57,721,012字节，耗时35.210秒，Reader显示1/1并亲看实图。App同一次请求给明确大正文图额外传输预算，普通图片仍沿原超时。提交d0ee747a。 237补验《颱風騎士團》一章六页首图与《守護珊瑚》一章一页正文，原源、测试数据及电源恢复并释租。0.1.2直推书源主分支且CI通过。公开索引与正式包身份和图标一致，实际正式WASM复核六页28部和67张图的URL顺序，原正常110个响应完全一致。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/scitechvista-web/fetch.json",
-        ".hvigor/outputs/source-coverage-20261105/coverage-app-v2/com.scitechvista.zh-hant.koma/summary.jsonl",
-        ".hvigor/outputs/source-coverage-20261105/scitechvista-web/candidate-review.json",
-        ".hvigor/outputs/source-coverage-20261105/scitechvista-web/body-verified.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/science-regression/ahcoo-failure-root-review.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/science-regression/root-session-restoration.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-large-reader-055-scitech-reader-ready/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-source-science-followup.json",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/scitechvista-web/verified-release/current-site/public-012-replay.json",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-06T13:02:34+08:00",
-      "commit": "b87e9bf18ab3a1310acd5919c6783def6a221441"
-    },
-    {
-      "id": "SOURCE_MANGABALL_CATALOGUE_LIMIT_AND_EMPTY",
-      "number": 35,
-      "title": "MangaBall大目录读取失败及无中文章节提示不准确",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "device_preparation定位与候选；Root验收",
-      "status": "目录与无章提示修复已发布，237及公开包通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖对30个原API逐例核对发现；不是用户单独反馈时间。",
-      "result": "30个同参目录API原体均HTTP200，其中真实原体最大约6.3MiB/9847条；原Host返回-3是JSON响应超过源缓冲区，不能冒网络故障。另有完整API确无中文或全空章节的条目，将按用户要求准确提示暂无可用章节，不能当下架或运行异常。原记录中另1次真实TLS失败单独保留。 冻结候选30原体：7部中文目录正常、23部确无中文或全空返回no_chapters；原3正常目录payload、7部页表完整输出不变，真实章节ID/标题/顺序逐项同API，20关键边界保持。全语言末尾合法Chapter -1保有符号章节号原义，卷号仍非负。7作品实际正文图已目视（留白/介绍页另补，不充作品数）；Node最大线性内存20,381,696字节，原生内存与并发未验。 237已普通导入实核WASM/icon；Log into the Future实际329章及真实第333话160页首图和末页原附页可显示，正常Kage实际88章及第85话32页首尾繁中剧情正文通过，两章实际MID/CID已读回。Touken全语言空数组和One Piece无中文均显示准确暂无可阅读章节且禁读。Native未逐条提取全部329/88章ID，未做峰值内存/并发测量。正常首次需普通Retry，One Piece首次快速搜索被取消，初始列表卡片ready后成功，竞态另立项。原包/注册/阅读搜索/settings/observations均逐字恢复，原电源读回并释租；封面仍存在原HTTP403，不冒已修。 公开版本0.1.5的索引/包/清单/runtime/原图标/推荐镜像已核；公开WASM虽与设备候选字节不同，全部69项固定原体和反例的完整响应及Host调用逐项相等。本项按目录与准确无章提示验收，搜索竞态另项继续，原封面限制仍不宣已修。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/mangaball-web",
-        ".hvigor/outputs/source-coverage-20261105/mangaball-web/summary.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/mangaball-regression/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/mangaball-public/verify.json"
-      ]
-    },
-    {
-      "id": "SOURCE_MIXFLAVOR_BODY_FORMATS",
-      "number": 36,
-      "title": "综合口味多种真实正文结构与图片地址解析失败",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "pixiv_public_catalogue定位与候选；Root验收",
-      "status": "修复已发布，237故障与正常对照均通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖逐例官网对照发现；不是用户单独反馈时间。",
-      "result": "30份原网页HTTP200，旧版3成功27解析失败。0.1.3支持已见的无srcset正文、表格/直系图片及作者上传地址，保留同作归属、全部附图及顺序；30篇44图页表与32边界已核，原成功与out_of_scope分别保留等价。Root对全部44张原图HTTP200完整解码并亲审，包含原文附照，不把44张全称为漫画正文。237普通搜索打开原失败#75洗碗機，1/3漫画和3/3原猫照实际显示，返回后正确封面已亲审；原正常你的事，我都知道。首尾2页均通过。 三源同场景已逐字节恢复原源包四文件、原注册表、阅读会话和搜索历史，原电源状态已读回并释租。正式公开包与索引、清单版本、原图标及推荐镜像均已核；公开WASM对冻结网页和全部负例重放与237已验候选完整响应相同。验收限上述具名首尾路径，不称所有页均已Native逐页阅读。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/mixflavor-web",
-        ".hvigor/outputs/source-coverage-20261105/mixflavor-web/candidate-review.json",
-        ".hvigor/outputs/source-coverage-20261105/mixflavor-web/root-images.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/blog-regressions/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/blog-public/public-verify.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "SOURCE_FJUMONKEY_IMAGE_QUERY",
-      "number": 37,
-      "title": "輔大猴部分漫画正文图片版本参数被误拒",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "Terra候选；Root验收",
-      "status": "修复已发布，237故障与正常对照均通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖逐例官网对照发现；不是用户单独反馈时间。",
-      "result": "真实正文图片含单个?v=后10位数字，旧版仅允许.jpg结尾，导致6篇原网页HTTP200仍解析失败。候选保原URI，仅兼容已见参数格式，正文仍按同篇重取与精确URL/ordinal绑定。30篇真实体中24正常作品72响应全等，6原失败18响应恢复，23张正文URL逐网页DOM顺序一致；6篇各1幅实际图200完整解码，跨作、错序、未知参数等36边界仍拒。 新增正常图中的三幅标题卡已保留并另补中部人物对话原图，不充作品数；6修复加4正常共10篇各有实际漫画正文实体，正文原URI保留。 237普通导入0.1.3实际WASM/icon已核；雪中送炭1章及1/2原题字、带版本参数的2/2漫画正文均实际显示，原正常夏日玩水須知1/5题字和5/5漫画末幅亦通过。源入口定位脚本在列表底部误向下，保留失败后按实际列表向上恢复；书源读取未重置或改参数。 三源同场景已逐字节恢复原源包四文件、原注册表、阅读会话和搜索历史，原电源状态已读回并释租。正式公开包与索引、清单版本、原图标及推荐镜像均已核；公开WASM对冻结网页和全部负例重放与237已验候选完整响应相同。验收限上述具名首尾路径，不称所有页均已Native逐页阅读。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/fjumonkey-web/regression30.json",
-        ".hvigor/outputs/source-coverage-20261105/fjumonkey-web/recovered-images.json",
-        ".hvigor/outputs/source-coverage-20261105/fjumonkey-web/normal-body-images.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/blog-regressions/session.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/blog-regressions/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/blog-public/public-verify.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "SOURCE_IMMARK_ALBUM_IMAGES",
-      "number": 38,
-      "title": "我是马克后续分页和相簿图片被误拒",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "Root；pixiv_public_catalogue候选",
-      "status": "修复已发布，237故障与正常对照均通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话全源覆盖第3页及原文章发现；不是用户单独报告时间。",
-      "result": "分类第3页3篇原文章各9张相簿图片被仅post路径校验误拒，选择器本来已支持该DOM。候选只接受作者namespace下相簿地址，文章归属仍由重取后DOM精确URL及序号决定，不能由相簿号推作品。34篇真实原体共286图、前4页48条ID/顺序及29个关键反例已核，31篇原正常作品115完整响应相同；Root补下载3篇全部27图和7篇正常对照首图，共10篇34图均HTTP200完整解码。分类实际链接后续49页，前24篇不是穷尽。 237已普通FilePicker导入并核实际候选WASM/icon.webp；从真实分类翻至第3页打开成年人的笑，1章及1/9首图、9/9末页真实显示，原正常活人對AI作品同样首尾通过。首次入详情封面暂未显示，返回详情后正确封面和9/9进度已亲审，未误计失败或略过观察。 三源同场景已逐字节恢复原源包四文件、原注册表、阅读会话和搜索历史，原电源状态已读回并释租。正式公开包与索引、清单版本、原图标及推荐镜像均已核；公开WASM对冻结网页和全部负例重放与237已验候选完整响应相同。验收限上述具名首尾路径，不称所有页均已Native逐页阅读。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/immark-web/candidate-review.json",
-        ".hvigor/outputs/source-coverage-20261105/immark-web/root-images.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/blog-regressions/session.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/blog-regressions/root-review.json",
-        ".hvigor/outputs/source-coverage-20261105/blog-public/public-verify.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "number": 39,
-      "title": "所有现有书源的分层覆盖检查",
-      "kind": "active",
-      "priority": "用户直接要求",
-      "owner": "Terra 专职既有源功能对照、样本覆盖与修复；Root 负责宿主、237与分发",
-      "status": "多源修复已公开；逐源功能覆盖及 MANGA Plus 真机验证仍待完成",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户要求开 Terra 子代理，逐源使用足量漫画样本，不能以一两个成功代表源正常。",
-      "result": "85个生产源中84可安装，嗨皮漫画暂不可用，demo排除。截至本次统计，全轮次75源2013部唯一作品实际发起过详情（含失败），45源达到各自30/50本取样数量目标，不等于通过。完整App合同处理1145部，详情1128次有效/1058成功，目录1117次有效/1058成功；网页/API目录和真实图像另列。漫画人临时宿主已按App原实现补游客会话，CLI漏body的411有loopback反例并已修，同源真实POST/GET200，原矩阵50部详情/目录和10部页表完成；5个0目录需独立核状态，不猜下架。官方和小站当前栏目真实分母分别保留，章数不充作品数。 幻塔原16部中10失败已落实修复并公开0.1.2：本地16部四操作/实图、237三类与正常对照具名通过。其余我是马克、輔大猴、综合口味、MangaBall及科技大观园分别登记原事项并分工修复，避免失败只留统计。官方10源已另核66作品目录、18完整页表和39不同作品实际图片；原神倒序及DOTA48页/6章偏移差异保留，不冒所有入口覆盖。CLI49a精确CI成功，正式/备用分发回查完成。 当前公开索引有90个可安装源，另有嗨皮漫画暂不可安装。功能审计底表原有85个可安装源，新增Buon Dua、拷贝漫画、哔咔漫画、绅士会所、紳士漫畫需按各自已验路径接续统计。既有覆盖按已核具名路径计。发布源码静态确认东立最新列表也把App嵌套page当标量，另见龙珠多元宇宙、东立和Zerobyw中文变体含通用英文目录名。完整参考能力缺项总数仍待逐项对齐。 从六漫画本轮首修到当前正式索引，12个源具名修复，25个源随共享解析修复更新（DM5重合），合计36；另有2个名称更正。对应38个版本均已公开索引确认，不外推每个源所有行为。 静态对照另核两种 WEBTOON、Pixiv、MYCOMIC、Cartoon18、Ikmmh、漫画柜、3Hentai、AsmHentai 的具名栏目或筛选差异，覆盖只按已核维度计算。Zerobyw 搜索旧第2页仍请求第1页，候选真实响应前后页24/23均与站点作品顺序一致。 东立0.1.9公开索引与实际包已核。 原始详情快照为85源中84可安装，75源对2079部不同作品发起详情（含失败、跨合同）；早先2013为工作单旧统计。独立功能对照固定另一版索引，85可用加1不可用共86条，76条未审、10条只审部分功能。功能缺失沿真实上游入口核栏目、搜索、分页、筛选、登录和设置，按实际消费和结果登记。Zerobyw 0.1.9仍在线，0.1.10修复两页24/23且第一响应不变，候选未发布。Cartoon18缺最近更新、排序和分类筛选。 Cartoon18与MYCOMIC缺项已对接App opt-in空词筛选合同，保留独立热门/最新。Cartoon18有真实网页WASM对照，MYCOMIC以合成响应核对请求逻辑且保留原403，两个候选未公开。Pixiv已核实匿名热门日榜和最近更新存在且当前缺失。 空词筛选App提交945945fd并在237验收；Cartoon18 0.1.3 v3为具名接口验证包。Pixiv已有真实匿名榜单/最近更新及现有游标的WASM候选；繁中WEBTOON可用既有时钟能力，不增加App时钟接口。 3Hentai实际需求促成按栏目关闭筛选的可选合同，已提交4990fc32。空词筛选、逐栏目筛选、旧源封面并行、明确下架提示和大图宿主修复均在本地现有1.2.0准备分支。正式App版本名/构建号沿已定1.2.0/9；候选源发布与宿主开发分开记录。 已独立验收并发布科技大观园、漫画柜和zero搬运网，正式分发回放通过。Terra补齐英／繁中WEBTOON候选和Pixiv匿名标签筛选，并核無限動漫热门、最新、简转繁搜索和两个真实目录；同一阅读域两部均回到无正文的桌游页，继续核原入口。老夫子补取官网现行25部、10部正文原图，菇菇单合集按官网34章分层，既有宿主批量能力可合并独立目录页。 11月6日继续修复：六漫画0.1.10 v3 的100动态标签、实际分类前两页及末页40和空态已本地回放。咚漫0.1.6补独立最近更新并去重原每日连载，实际日程1327→1321；92漫画网0.1.9修两栏共走热门，实际最新两页各36项。这三项待237。ComicABC 0.1.12 已本地证实两部作品阅读回退，但现候选的源图标有内置圆角，官网同标识也有裁角，暂停发布。NHentai.xxx/to、Pixiv其余候选保留原边界。已知问题修复继续核战双、剑灵无尘篇、那些需要守护的、TIPO 冷封面请求；各自独立候选待237。爱奇艺叭嗒两章实证付费提示误报，修复进行中。 237 实验确认六漫画「校园」首屏与真实第二页，重置后字段「全部」并实际调用 get_manga_list。咚漫「每日连载→最近更新→每日连载」与官网周五54部作品对应。两次均恢复数据及电源并释租。六漫画0.1.10、咚漫0.1.6、Cartoon18 0.1.3 三个独立提交推至书源 master ffe7341，等待精确发布。另收到 H-Comic 随机栏目、漫小肆最新、叭嗒付费提示、再漫画／阴阳师封面及杂志迷地址编码候选，保留各自网站和Native边界。 精确书源 CI 42177693808 完成，六漫画0.1.10、咚漫0.1.6及Cartoon18 0.1.3 正式索引、资产 SHA-256 与公开 WASM 对真实保存网页回放均确认。此轮未另用公开编译实体重复 Native。源修复继续保留三条线。TIPO 和泰拉需先补旧宿主 User-Agent 能力门控。战双两页明确 OSS 400 ImageTooLarge，原图可取，正文降级另列兼容性边界。 TIPO和泰拉已换成带宿主能力门控的候选，旧宿主各91／90操作同原版，待各自Native。XCOMIC 发现空词筛选搜索的全局路由会改变原栏目排序，先保既有路径。HentaiHand 独立最新及实测 WebP 封面候选、简繁MangaDex及XCOMIC文案候选分别保留其未验边界。Simply Hentai线上仍403。 MANGA Plus Creators 公开 0.1.5 的真实网页回放复现相对地址 ?page=2 失败。0.1.6 候选对照网页取齐 Star Guardian 64 章、The Thirteenth Clock 39 章和 Black Dragon 50 章，顺序一致；既有正常响应和终页/无效链接对照通过。候选用正式版同一图标，实际包可导入，尚无本轮真机或公开结论。 MANGA Plus Creators 0.1.7 已进入正式索引；对照 0.1.6 翻页候选，当前源实现仅调整版本和名称，未补做 237 真机验证。",
-      "remaining": "继续按原功能矩阵检查各源缺项、错误及具名验证，不以发布代替设备验收。远端工作单所列快看退役预取任务取消与首次旧 CLI 失败原因仍未证明。MANGA Plus Creators 已发布 0.1.7，仍待 237 搜索 Star Guardian，确认 64 章目录包含官网第 2 页章节。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/mangapluscreators-web/current-public-recheck.json",
-        ".hvigor/outputs/source-coverage-20261105/mangapluscreators-web/mangapluscreators-en-0.1.6.koma",
-        ".hvigor/outputs/source-coverage-20261105/progress.json",
-        ".hvigor/outputs/source-coverage-20261105",
-        ".hvigor/outputs/source-coverage-20261105/official-denominators.json",
-        ".hvigor/outputs/source-coverage-20261105/guard-enabled.json",
-        ".hvigor/outputs/source-coverage-20261105/manhuaren-local-host/body-alias-wire-after.json",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/manhuaren-web/summary.json",
-        ".hvigor/outputs/source-coverage-20261105/functional-audit/progress.json",
-        ".hvigor/outputs/source-coverage-20261105/zerobyw-web/candidate-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/cartoon18-web/filter-followup.json",
-        ".hvigor/outputs/source-coverage-20261105/mycomic-function/fixture-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-filter-search-v2-042-cartoon-filter-search-settled/run-metadata.json",
-        ".hvigor/outputs/source-coverage-20261105/3hentai-web/latest-scope-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/release-6cf89c81/index.json",
-        ".hvigor/outputs/source-coverage-20261105/comicabc-listings-20261106.json",
-        ".hvigor/outputs/source-coverage-20261105/oldmasterq-web/current-25-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/sixmh-0.1.10-internal-v3.koma",
-        ".hvigor/outputs/source-coverage-20261105/dongmanmanhua-0.1.6-internal.koma",
-        ".hvigor/outputs/source-coverage-20261105/jiuermanhua-0.1.9-internal.koma",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-sixmh-dynamic-filters.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-dongman-latest-listing.json",
-        "[external project]",
-        "[external project]"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_SOC_OFFICIAL_PAGINATION",
-      "number": 40,
-      "title": "铃兰之剑官方源只显示首屏且未支持后页多图正文",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "soc_official_pagination实现，Root复验和分发",
-      "status": "0.1.1已公开，237末页搜索与四页作品首末图通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话逐源对照实际TapTap公开网页发现。",
-      "result": "旧源固定10条、目录声明不可分页，并只接收单张固定尺寸图片。官网公开HTML逐页声明下一页，留存6页57个唯一官方作品和85张原图。0.1.1候选保留作品和首图ID，按原网页游标及正文图组顺序输出。官网当前57份详情均有原件，实际WASM逐项核对，10部22张原图已下载解码。237已在普通列表实际显示第2页作品。《中秋特别篇》按留存页可检索，237及同包直连当前末页均为空，实际末页还有其它作品，已保留两条证据。 237显式提交搜索命中当前在列末页《十一特别篇》，普通阅读首图和4/4末图已亲审。两次末页站点回包字数不同，具体条目差异仍未知。设备原数据和设置已恢复。0.1.1正式安装包及图标回读一致，正式WASM复核6页57部和85个页面计划。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/soc-web/public-feed-parity.json",
-        ".hvigor/outputs/source-coverage-20261105/soc-web/wasm-feed-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-source-official-paging.json",
-        ".hvigor/outputs/source-coverage-20261105/soc-web/public-011/wasm-replay.json",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-06T13:37:24+08:00",
-      "commit": "2a904b8de4272da686173973651e5c3f3eb840df"
     },
     {
       "kind": "accepted",
@@ -7899,459 +6526,25 @@
       "updatedAt": "2026-11-12T03:19:45+08:00"
     },
     {
-      "kind": "accepted",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "id": "SOURCE_PICA_HIGH_RES_ICON",
-      "number": 43,
-      "title": "哔咔书源图标模糊",
-      "priority": "用户直接反馈",
-      "reportedAtSource": "本会话用户指出哔咔图标模糊并要求核高清或重绘。",
-      "status": "0.1.1已公开，237新旧图标对比通过",
-      "result": "当前正式包实际为32×32 PicaWeb favicon。同一 PicaWeb manifest 明示512×512白底红黑字标，采用未修改原图，保留完整白色画布及 App 显示圆角。独立对照包除图标与旧正式包字节相同。 237在同一书源管理列表对比32和512图标，高清原图字标更清楚。正式0.1.1索引图标和包内字节与原图一致，实际正式WASM通过原登录与请求合同回放。",
-      "remaining": "",
-      "evidence": [
-        "https://manhuabika.com/manifest.json",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/pica-icon/web-icon-512.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/new-sources-source-layout-and-pica-icon-041-pica-new-icon/screen.jpeg",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-06T13:55:00+08:00",
-      "commit": "364371ceed532fcb8a5f82df231535edf56e12c8"
-    },
-    {
       "id": "SOURCE_UNAVAILABLE_FEEDBACK",
       "number": 44,
       "title": "优化站点不再提供或下架内容的提示",
       "kind": "accepted",
       "priority": "用户直接要求",
       "owner": "Root",
-      "status": "App代码已推送，六漫画公开包及237两类提示验收完成",
+      "status": "237 已核对下架及暂无章节两类提示",
       "reportedAt": null,
       "reportedDate": "2026-11-05",
       "reportedAtSource": "本会话用户要求优化不再提供、下架等情况的提示。",
-      "result": "站点未提供内容、可能下架或链接失效的提示已补充网页确认路径；网络、拒绝及网页验证保持各自分类。no_chapters仅消费源明确核定的暂无章节状态，不由空数组或消息猜测。六漫画0.1.9仅在真实空目录容器、准确待浏览标记及空链接同时成立时使用该码。237普通入口真实下架与待浏览提示完整可见，源和订阅登记、测试数据及电源已恢复并释租。App代码推送及CI成功，未改变App版本号或发布新App版本；六漫画公开0.1.9及镜像索引正确，公开WASM原始网页回放与候选相同。",
+      "result": "站点未提供内容、可能下架或链接失效的提示已补充网页确认路径；网络、拒绝及网页验证保持各自分类。no_chapters仅消费源明确核定的暂无章节状态，不由空数组或消息猜测。237普通入口真实下架与待浏览提示完整可见，源和订阅登记、测试数据及电源已恢复并释租。App 代码已推送且 CI 成功，未变更版本。",
       "remaining": "",
       "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/sixmh-public-replay.json",
         ".hvigor/outputs/source-unavailable-feedback",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-availability",
         "https://github.com/honjow/Koma/commit/261ec84b7575528ca75cd215caae81439db9bad7",
-        "https://github.com/honjow/Koma/actions/runs/41974270417",
-        "[external project]"
+        "https://github.com/honjow/Koma/actions/runs/41974270417"
       ],
       "closedAt": "2026-11-05T14:00:18+08:00"
-    },
-    {
-      "id": "SOURCE_MANHUASHE_LONG_CATALOGUE_AND_AUTHOR",
-      "number": 45,
-      "title": "漫画社长目录获取失败及空作者误报解析失败",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Terra实施，Root审核与237验收",
-      "status": "0.1.11公开包与备用镜像已核，237具名目录验收完成",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话Terra完整App参数分层50本检查。",
-      "result": "武炼巅峰官网3874章超过旧选择器及单次结果容量；四个作品有当前作者节点但值为空，旧源误拒。候选仅扩大章节专用节点缓冲，保8192上限；短目录原返回不变，超长目录按512KiB预算每页最多1000项并可缩小。3874条四次实际请求已完整取全并逐条对官网，四个空作者有真实体确认，10份正常作品的详情及目录20份响应全字段不变。原100项方案需要39次下载且第37次TLS中断，已被四页方案取代。 237普通入口已完整显示3874/3874章；公主的卧室玩偶64章和Love Nico催眠術1章正常打开，作者空值显示未知。原源包四文件、源登记、阅读搜索文件逐字节恢复，电源读回并释租。已精确推送0.1.11，发布CI成功，未夹带其他WIP。 公开WASM的3874章四页、4个空作者及16作品35份完整响应与冻结候选一致；正式资产digest/实体/manifest/runtime版本一致，README推荐备用镜像索引与实际包同正式资产。当前index未带sha256，未把该缺失冒充索引摘要通过；镜像核验不代表237当前配置已确认。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/manhuashe-web/timed1000-live.json",
-        ".hvigor/outputs/source-coverage-20261105/manhuashe-web/timed1000-web-compare.json",
-        ".hvigor/outputs/source-coverage-20261105/manhuashe-web/regression-equality.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-manhuashe",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/manhuashe-public/verified-receipt.json"
-      ],
-      "closedAt": "2026-11-05T16:34:35+08:00"
-    },
-    {
-      "id": "SOURCE_SDK_UTF16_SURROGATE",
-      "number": 46,
-      "title": "WEBTOON章节表情的UTF16代理对导致非法UTF8",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root；Terra实施及本地验证",
-      "status": "公开包及运行时身份已核，237具名路径验收完成",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话足量覆盖检查发现。",
-      "result": "Lost Love真实10章含合法代理对；旧SDK写出非法UTF8导致章节失败，候选正确组成Unicode码点，其余响应字节不变。孤立或错误代理对继续失败，3份正常作品完整输出不变。共享helper有23个可安装源消费者，需同步各自补丁版本才能给已安装用户提供更新。 237普通入口完整显示10/10章并实际显示Stay safe口罩表情。原语言筛选隐藏英语，先备份后临时开启，结束已逐字节恢复；原源及数据电源恢复释租。 已精确推送公开修复，发布CI成功；SDK共享使用源各升补丁版本，非版本WIP未夹带。 公开25包均核资产digest/实际SHA、manifest/runtime/Cargo/lock版本及原图标；Root另实际离线执行25个source_info。WEBTOON、Pixiv及NHentai.to固定真实体与候选完整结果等价。推荐备用镜像index25版正确；NHentai.to镜像latest本次504保留，正式tag镜像包200且与正式资产同字节，不把两者混写。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/webtoons-web/candidate-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/webtoons-web/dependent-version-plan.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-format-regressions",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/verified-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/root-offline-identity.json"
-      ],
-      "closedAt": "2026-11-05T17:19:26+08:00"
-    },
-    {
-      "id": "SOURCE_PIXIV_PUBLIC_SERIES_COUNT",
-      "number": 47,
-      "title": "Pixiv公开可见目录数与总作品数不同被误拒",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root；Terra实施及本地验证",
-      "status": "公开包及运行时身份已核，237具名路径验收完成",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话足量覆盖检查发现。",
-      "result": "候选0.1.14按API明确公开可见数验证，保留原readingOrder空隙，必须取到真实空尾页。两个系列实际24/26、1/2公开作品已与API全项一致；28本正常作品的56份详情目录完整响应不变。 237普通搜索/详情已目视24/24及1/1目录，两系列第1/4页、第1/11页正文均实际渲染，源与测试数据恢复释租。 已精确推送公开修复，发布CI成功；SDK共享使用源各升补丁版本，非版本WIP未夹带。 公开25包均核资产digest/实际SHA、manifest/runtime/Cargo/lock版本及原图标；Root另实际离线执行25个source_info。WEBTOON、Pixiv及NHentai.to固定真实体与候选完整结果等价。推荐备用镜像index25版正确；NHentai.to镜像latest本次504保留，正式tag镜像包200且与正式资产同字节，不把两者混写。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/pixiv-web/candidate-review.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-format-regressions",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/verified-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/root-offline-identity.json"
-      ],
-      "closedAt": "2026-11-05T17:19:26+08:00"
-    },
-    {
-      "id": "SOURCE_NHENTAITO_FORMAT_AND_TAGS",
-      "number": 48,
-      "title": "NHentai.to合法WebP、PNG及大量标签误报失败",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root；Terra实施及本地验证",
-      "status": "公开包及运行时身份已核，237具名路径验收完成",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话足量覆盖检查发现。",
-      "result": "候选0.1.6在原48本正常详情目录96份响应不变的基础上，修复638591标签误读及原10本正文中的7个格式/资源域问题；旧3本正常正文不变。按真实封面、缩略图、阅读数据的册号、页序、格式及一致域核定，不任意放开CDN。 638602传输缺口原参补一次后真实网页复现旧详情/目录容量失败，候选恢复。237已目视568858的122页首图、638591的157页CDN首图。409104第57页是JPEG，跳至该页后图片传输code2300999且无HTTP响应；第55页才是PNG，网页两图均200解码，设备PNG尚未验证。 237准确第55/57页PNG已目视渲染，122页和157页两WebP路径已验。所有原四源、登记、阅读搜索及临时语言筛选逐字节恢复，电源读回后释租；先前第57页JPEG传输错误仍保留，未虚称该页后续复验。 已精确推送公开修复，发布CI成功；SDK共享使用源各升补丁版本，非版本WIP未夹带。 公开25包均核资产digest/实际SHA、manifest/runtime/Cargo/lock版本及原图标；Root另实际离线执行25个source_info。WEBTOON、Pixiv及NHentai.to固定真实体与候选完整结果等价。推荐备用镜像index25版正确；NHentai.to镜像latest本次504保留，正式tag镜像包200且与正式资产同字节，不把两者混写。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/nhentaito-web",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-format-regressions",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/verified-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/unicode-public/root-offline-identity.json"
-      ],
-      "closedAt": "2026-11-05T17:19:26+08:00"
-    },
-    {
-      "id": "SOURCE_MANHUAGUI_PACKER_RADIX",
-      "number": 49,
-      "title": "漫画柜部分正常正文的字典进制被固定62误拒",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root",
-      "status": "0.1.8已公开，237第286话首图及公开WASM回放通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话Terra分层50本及10本正文检查。",
-      "result": "10份真实正文中5份旧版失败，实际字典进制42/51/52/61；候选静态解包支持合法2..62，不执行网站JS。五个失败全部恢复，五个正常完整响应和图片请求不变；页数与原HTML一致、页序唯一，非法进制及字典数量继续拒绝。10本首图均HTTP200且实际解码成功。 237两次原参数搜索和独立热门入口均连接超时code2300028；应用内WebView最终白页没有可用内容，未到目标章，不推断站点下架或解包修复失败。原源及测试数据电源已恢复释租。 本轮237普通搜索已打开《一拳超人》第286话，实际显示首图与1/14。恢复原源及测试数据和电源后释租。0.1.8正式索引、安装包和图标回读一致，发布WASM复核5个旧失败和5个正常对照通过，进制49的真实页14图。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/manhuagui-web/public-native-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/manhuagui-web",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-format-regressions",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-source-catalogue-followup.json",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/radix-zero-public/manhuagui-replay.json",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-06T13:10:09+08:00",
-      "commit": "ae0768d"
-    },
-    {
-      "id": "SOURCE_ZEROBYW_SEARCH_PAGINATION",
-      "number": 50,
-      "title": "zero搬运网关键词搜索第2页重复首屏",
-      "kind": "accepted",
-      "priority": "全源覆盖发现",
-      "owner": "Terra定位修复，Root验收和分发",
-      "status": "0.1.10已公开，237搜索第二页显示新作品",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话上游源码及正式WASM对照发现。",
-      "result": "旧源从错误字段取页号，App续页请求重新读取同一关键词第1页。0.1.10按嵌套游标请求实际页号，官网关键词「漫画」24＋23部逐ID、顺序一致，第2页正确终止。237普通入口实显《怪医黑杰克 全彩色卡通漫画》《七大罪 金恩的漫画之道》《监狱漫画家》。正式WASM复核同网页通过。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/new-source-regressions/session-source-catalogue-followup.json",
-        ".hvigor/outputs/source-coverage-20261105/radix-zero-public/zerobyw-replay.json",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-06T13:10:09+08:00",
-      "commit": "9ff77d1adbdb3fcb0e6ff049e68a1388be24e7d3"
-    },
-    {
-      "id": "SOURCE_OLDMASTERQ_HTTP_ERRORS",
-      "number": 51,
-      "title": "老夫子将站点拒绝显示为通用错误",
-      "kind": "pending_verification",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "老夫子 0.1.2 已公开，原故障和正常路径待 237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "原覆盖的真实 HTTP 403 被源归为通用 http_error。候选分别保留拒绝、缺失、限流和服务端错误，正常路径及请求不变。本轮官网列出的 25 部详情均返回 200，128 个正常操作与原正式 WASM 一致，抽查 10 张正文原图完整解码。原正式 WASM 对相同 403 信封仍复现误报。 老夫子 0.1.2 已进入正式订阅，发布源码保留拒绝、缺失和限流错误分类修复。",
-      "remaining": "237 普通入口对照《收效不同》《人為財死》尚未完成。本轮 Mac 网络未再出现原 403，无法据此判断原网络限制已解除。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/oldmasterq-web/current-25-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/oldmasterq-web/image-entities/receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/oldmasterq-web/status-green.json",
-        ".hvigor/outputs/source-coverage-20261105/oldmasterq-web/package.json"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_NAMEPARA_ARCHIVE_CONCURRENCY",
-      "number": 52,
-      "title": "菇菇四格每次开章串行重取四页目录",
-      "kind": "pending_verification",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "菇菇四格 0.1.2 已公开，并发效果待 237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "保留首请求核实目录归属和后续页链接，后三页交给现有 Host 批量能力并发。旧 Host 原路径、34 章顺序和失败校验保持。16 个实际章节、32 张原图描述、52 项正式 WASM 对照和 11 个边界通过。Mac 上包内 WASM 的实际 HTTPS 观测到后三请求重叠约 1.17 秒，返回 34 章。 菇菇四格 0.1.2 已进入正式订阅，发布源码保留并行读取后续目录页的修复。",
-      "remaining": "237 普通打开首章、较后章节、实图与实际等待时间待核。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/namepara-web/chapter-sample/replay-package.json",
-        ".hvigor/outputs/source-coverage-20261105/namepara-web/current-archive/live-batch-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/namepara-web/package.json"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_TENCENT_PUBLIC_CHAPTER_AND_PAID",
-      "number": 53,
-      "title": "腾讯动漫《铳火》免费正文解析失败，明确付费章节误报拒绝",
-      "kind": "pending_verification",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "腾讯动漫 0.1.4 已公开，免费阅读与付费提示待 237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "官网免费章「1弹：平安镇的警探」的确切常量式由候选折算，恢复 44 页原图计划，首、中、末三张实际原图返回 200 并解码。两部正常免费章的 17 和 18 页逐字不变，六部共 2553 条目录的章序与锁定输出一致。三个实际目录明确标付费的章节返回 paid_chapter，且只读取目录。权限标记缺失或冲突保持拒绝，其他文档表达式仍无法通过解析。 腾讯动漫 0.1.4 已进入正式订阅，发布源码保留免费章节解析与付费章节分类修复。",
-      "remaining": "237 免费阅读和付费提示仍待完成。源图标原件含透明圆角，本次没有新的视觉验收。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/tencent-web/current-samples/package-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/tencent-web/current-samples/public-image-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/tencent-web/package.json"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_IKMMH_REGION_DENIAL",
-      "number": 54,
-      "title": "爱看漫明确地区限制被当成书源运行异常",
-      "kind": "done",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "0.1.17 已发布，103 已核对完整榜单封面",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "真实分类和作品详情均曾返回 HTTP 403，正文明确写当前区域禁止访问。候选仅在实际 403 与明确站点标记同时存在时返回 region_restricted，普通 403 仍返回 permission_denied。无标记、未知 404、畸形 200 及合成正常目录回放通过。 爱看漫 0.1.3 已进入正式订阅，发布源码保留地区限制分类修复。",
-      "remaining": "正式版最低需要 Koma 1.6.0。103 的访问结果基于调整后的路由，原站地区限制依然适用。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/ikmmh-web/list.headers",
-        ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-green.json",
-        ".hvigor/outputs/source-coverage-20261105/ikmmh-web/http-403-only.patch"
-      ],
-      "updatedAt": "2026-12-11T19:44:09+08:00"
-    },
-    {
-      "id": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-      "number": 55,
-      "title": "HentaiFox 中文 TLS 失败被当成缺 HTTP 状态的运行异常",
-      "kind": "active",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "HentaiFox 0.1.7 已发布，账号收藏待验证",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "Koma 1.5.5 在 201 用正式源 0.1.5 收到热门页 HTTP 200，随后可选图片属性缺失被当成整页错误。0.1.6 沿用上游属性顺序并跳过缺失项；缩略图完整路径通过同一作品详情核验后，允许站点已有 CDN 副本。201 普通热门、搜索与两张原失败封面恢复，内置 WebView 首页也能打开。复现的两张封面图片均在普通网格显示。",
-      "remaining": "0.1.7 已进入正式订阅。197 验证最近更新、题材、四个榜单、数字 ID、随机、游客官网登录入口。普通阅读第 2、3 页原被 CDN 主机变化误拒，修复后均已翻到并出图。真实账号的收藏列表及原站缺静态页表时的后备路径仍待验证。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/triage-v2/com.hentaifox.zh.koma--get_manga_list.log",
-        ".hvigor/outputs/source-coverage-20261105/hentaifox-web/transport-green.json",
-        ".hvigor/outputs/source-coverage-20261105/hentaifox-web/transport-only.patch",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/03-hentaifox-open/layout.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/02-open-import-menu/run-metadata.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/07-hf-native/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/37-hf-web-home/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/47-hf-cover-probe-scroll/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/51-hf-final-install/registry.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/53-hf-final-cover-scroll/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/53-hf-final-cover-scroll/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/54-hf-final-search/layout.json",
-        "[external project]",
-        "[external project]"
-      ],
-      "updatedAt": "2026-11-20T03:24:24+08:00",
-      "progressPhase": "verification"
-    },
-    {
-      "id": "SOURCE_MH1234_EXPLICIT_EMPTY_CATALOGUE",
-      "number": 56,
-      "title": "漫画1234网《未成年lovers》空目录误报解析失败",
-      "kind": "pending_verification",
-      "priority": "全源覆盖发现",
-      "owner": "具名源修复，Root 验收",
-      "status": "漫画1234 0.1.13 已公开，空目录提示待 237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-06",
-      "reportedAtSource": "本会话书源覆盖中的具名核对时间。",
-      "result": "真实网页明确对应当前作品，开始链接为空，最新文案为待浏览，公开目录存在且为空。官网声明脚本只重排或展开已有目录项。候选在这些证据同时存在时返回 no_chapters。八个真实正常目录的 1559 条记录逐字不变，7 个错误边界回放通过。 漫画1234 0.1.13 已进入正式订阅；相对 0.1.9 修复版，源实现仅调整名称和版本读取。",
-      "remaining": "237 空目录提示与正常对照尚未完成。原包图标仍有内侧残色及毛边，未通过新的视觉验收；另一部作品的真实图链返回 404，保留独立故障边界。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/mh1234-web/empty-package-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/mh1234-web/mint-declared.js",
-        ".hvigor/outputs/source-coverage-20261105/mh1234-web/package.json"
-      ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
-    },
-    {
-      "id": "SOURCE_CMANHUA_EMPTY_CHAPTERS",
-      "number": 57,
-      "title": "CManhua官网明确0章仍提示解析失败",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root",
-      "status": "0.1.8已公开，237明确0章提示及公开包回放通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话Root对既有50本CManhua样本逐本网页核对发现。",
-      "result": "Ready Shoot, For Love网页有唯一章节数节点且值为0，唯一章节列表容器完全为空，且无目录区间，公开0.1.7却报missing public catalogue。0.1.8仅在以上条件同时成立时返回no_chapters；缺节点、非0、重复节点及未知子元素继续源错误，正常目录不变。真实网页正例与6个必要反例通过。 237普通搜索打开真实作品后，暂无章节提示完整可见；原源与登记、阅读搜索文件及电源已恢复并释租。0.1.8已单独推送且发布CI成功；公开包与237镜像索引及实际包一致，公开WASM同体50本验证仅此1个状态改变，99份正常响应完全相同。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/cmanhua-web/empty-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/cmanhua-web/coverage50-v2/summary.jsonl",
-        ".hvigor/outputs/source-coverage-20261105/cmanhua-web/empty-public-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/cmanhua-web/empty-public-regression.json",
-        ".hvigor/outputs/source-coverage-20261105/root-cmanhua-verification.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-cmanhua-empty",
-        "[external project]",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-05T14:52:44+08:00"
-    },
-    {
-      "id": "SOURCE_CMANHUA_ENTITY_DECODE",
-      "number": 58,
-      "title": "CManhua 把合法网页文本误报为容量溢出",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Root",
-      "status": "0.1.7已发布，237两本详情目录及公开包回放通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话 Terra 足量抽样发现。",
-      "result": "《放肆》秦&唐裸&和《新52超人动作漫画》缺分号数字实体曾被误报容量溢出。限定实体解码修复后，原网页输出与旧版等价转义网页完全一致；未知实体、无效码点和缓冲不足仍失败。237普通入口已目视核对两本详情和31/31、64/64目录；原源包与登记、阅读搜索数据及电源已恢复并释租。修复单独推送，公开0.1.7附件摘要与发布资产一致，公开WASM回放通过。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/cmanhua-web/public-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-regressions",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-05T14:00:18+08:00"
-    },
-    {
-      "id": "SOURCE_3HENTAI_ASSET_OWNER",
-      "number": 59,
-      "title": "3Hentai 正文资源册号与作品号不同时被误拒",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Terra 实施，Root 审核",
-      "status": "0.1.6已公开，237正文与公开包回放通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话 Terra 足量抽样发现。",
-      "result": "作品718860与资源册2432606的别名关系沿封面、全册缩略图、作品阅读链接和页序共同核定；保留域名、作品、册身份及页序边界，原同号输出不变。237普通入口已目视第1/8页真实漫画并正常返回；原源、订阅登记、阅读搜索文件及电源已恢复并释租。导出版本遗漏已单独补正，公开0.1.6的运行时信息、manifest和索引一致，公开WASM正反例回放通过；237所用镜像索引及包摘要匹配该发布附件。无状态image_request仅核输入一致性，不提供密码学绑定。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/3hentai-web/public-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/3hentai-version-public/verified-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/mirror-package-receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-regressions",
-        "[external project]",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-05T14:10:31+08:00"
-    },
-    {
-      "id": "SOURCE_DM5_CATALOGUE_AND_UNAVAILABLE",
-      "number": 60,
-      "title": "DM5 新式目录被截断，站点停供却提示解析失败",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Terra 实施，Root 审核",
-      "status": "0.1.26已发布，237目录阅读及停供提示验收通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话 Terra 足量抽样发现。",
-      "result": "限定匹配完整目录容器并从新卡片章名节点取文本，修复嵌套div使目录截断；7个明确停供样本只在缺目录时核当前作品主栏和准确作品名。真实网页回放取得613条完整ID、标题、页数和排序，42份旧正常目录完整响应不变；属性与注释中的假标签、错作品和推荐栏负例通过。237普通入口已目视核对613/613和第1回1/19实图，以及海贼王停供提示；原源、登记、测试数据及电源已恢复并释租。公开0.1.26附件摘要核对及原网页回放通过。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/dm5-web/public-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/dm5-web/regression-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-regressions",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-05T14:00:18+08:00"
-    },
-    {
-      "id": "SOURCE_ASMHENTAI_SEARCH_PAGINATION",
-      "number": 61,
-      "title": "AsmHentai合法搜索下一页被URL逐字比较误拒",
-      "kind": "accepted",
-      "priority": "全量覆盖中发现",
-      "owner": "Terra实施，Root审核",
-      "status": "0.1.5已公开，237搜索分页和公开包回放通过",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话Terra足量抽样发现。",
-      "result": "普通搜索下一页的协议相对地址、原文关键词和省略默认popular曾触发逐字URL比较误拒。候选复用既有同域、解码关键词、页序和排序检查，实际请求仍保留popular；外域、换词、错页、latest及额外参数负例通过。237普通搜索漫画已显示与网页前两页完全一致的2+3个作品，滚动继续加载后续作品且无错误，正常返回。原源及登记、阅读搜索文件逐字节恢复，原电源读回并释租；修复单独推送。 公开0.1.5运行时、manifest及索引一致，公开WASM两页原始网页和负例回放通过；237所用镜像索引与官方相同，实际包逐字节一致。",
-      "remaining": "",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/asmhentai-web/candidate-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-asm-pagination",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/source-coverage-20261105/asmhentai-web/public-replay.json",
-        ".hvigor/outputs/source-coverage-20261105/asm-public/verified-receipt.json",
-        "[external project]"
-      ],
-      "closedAt": "2026-11-05T14:17:33+08:00"
-    },
-    {
-      "id": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "number": 62,
-      "title": "六漫画《全职法师》章节列表获取失败",
-      "kind": "accepted",
-      "priority": "P1（用户直接反馈）",
-      "owner": "书源：sixmh",
-      "status": "0.1.8 已发布，237 目录与首章阅读已验收",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户直接反馈；消息原始时分未核实。",
-      "result": "用户实测 WebView 能显示章节并阅读。六漫画源内搜索有四个同名结果，0.1.7 在 HTTP 200 后拒绝超过源内 2048 条容量的三份目录。0.1.8 仅提高章节容量；实站 WASM 和原生 HTML 解析回放取全 3277、1025、2206、2197 条，逐条对应网页原 ID、标题和顺序。小目录与下架结果未变，两个样本的首章各返回原有 29 页。Pura X 237 上，Koma 1.1.1 普通本地导入并读回 0.1.8，源内搜索四份详情实际显示 3277/3277、1025/1025、2206/2206、2197/2197；最大目录点开始阅读，首章《01 世界大变》前两页实图可见，返回详情后正常返回搜索和浏览。237 已逐字节恢复原 0.1.7 源包、原订阅登记及本次涉及的阅读和搜索文件，原休眠和超时已读回并释租。修复已推送并通过发布流水线，官方和 237 使用的公开镜像均返回 0.1.8 且下载包与发布附件逐字节一致；公开包的原生 HTML 回放与真机候选结果一致。",
-      "remaining": "",
-      "registeredAt": "2026-11-05T12:08:58+08:00",
-      "closedAt": "2026-11-05T12:29:46+08:00",
-      "evidence": [
-        ".hvigor/outputs/sixmh-full-time-magister/installed-baseline-replay.json",
-        ".hvigor/outputs/sixmh-full-time-magister/public-native-replay.json",
-        ".hvigor/outputs/sixmh-full-time-magister/public-receipt.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/sixmh-magister",
-        "[external project]",
-        "[external project]"
-      ]
     },
     {
       "id": "BACKUP_SETTINGS_COVERAGE_GATE",
@@ -8580,29 +6773,6 @@
       ]
     },
     {
-      "id": "SOURCE_92_CHAPTER_PAGES_UNAVAILABLE",
-      "number": 69,
-      "title": "92 漫画有章节列表但正文打不开",
-      "kind": "external",
-      "progressPhase": "needs_work",
-      "priority": "用户直接反馈",
-      "owner": "书源子代理（237），Root 维护工作单",
-      "status": "237 已复现正文请求被站点拒绝",
-      "reportedAt": null,
-      "reportedDate": "2026-11-05",
-      "reportedAtSource": "本会话用户直接反馈，原消息精确时间未核实。",
-      "registeredAt": "2026-11-05T02:20:05+08:00",
-      "result": "237 上公开 0.1.7 的《枯萎之花上的眼泪》显示 91 章，第 01 话请求正文返回 403。候选走同一路径并尝试官方 HTTPS，正文仍返回 403。同一设备《脑洞学生会》第 01 话可显示第 1/17 页。实网对照 12 章，6 章原包与候选同样可读，另外 6 章均未恢复。237 已恢复原源包和测试数据并释租。",
-      "remaining": "保留开放。试验已撤回，待正文入口出现可重复、可完整读取的响应再验证修复。",
-      "relatedItems": [
-        "SOURCE_92_CHAPTER_LIST_MISSING"
-      ],
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-reading/read92-1105-f-result.json",
-        ".hvigor/outputs/source-92-reading/wasm-parity-summary.json"
-      ]
-    },
-    {
       "id": "DETAIL_BOOKMARK_OUTLINE_WEIGHT",
       "number": 70,
       "title": "详情未收藏图标线条偏细",
@@ -8652,7 +6822,7 @@
       "reportedAt": null,
       "reportedDate": "2026-11-04",
       "reportedAtSource": "本会话用户报告两个订阅提供同一插件时安装前显示两条，随后要求在 237 验证。首次消息的精确时刻未核实。",
-      "result": "237 通过普通入口同时添加 GitHub 与 GH-Proxy 的同一示例插件订阅，安装前只出现一条反色示例。停用 GitHub 后，订阅行显示「已停用」，反色示例从仍启用的镜像安装成功。停用书源原站时，启用的镜像仍显示更新候选。原有横幅插件 v8 和两级开关保留，临时示例及订阅已移除，设备恢复休眠与原超时并释租。 本轮实际读回正式书源索引，96 个条目均含 SHA-256；五个新发布的书源包与索引摘要一致。",
+      "result": "237 通过普通入口同时添加 GitHub 与 GH-Proxy 的同一示例插件订阅，安装前只出现一条反色示例。停用 GitHub 后，订阅行显示「已停用」，反色示例从仍启用的镜像安装成功。停用书源原站时，启用的镜像仍显示更新候选。原有横幅插件 v8 和两级开关保留，临时示例及订阅已移除，设备恢复休眠与原超时并释租。",
       "remaining": "书源包从原地址失败后切换到已启用镜像仍待真机验证；首选下载返回 HTTP 503/500 后自动切换目前只有本地逻辑覆盖。此前 237 验证的是停用原地址后从镜像安装图片插件，以及书源镜像仍显示更新候选。",
       "boundaries": [
         "下载只用已添加且启用的地址；只允许同版本同摘要包失败回退。",
@@ -8828,7 +6998,7 @@
       "reportedAtSource": "本会话用户要求按版本差异编写日志、合入工作区改动并推送发版，原消息时间未核实。",
       "status": "GitHub v1.2.1 已重发，新包已回查",
       "result": "以 v1.2.0 标签核对完整差异，合入工作区 WebDAV、通用网页菜单、验证及对应文档。本机签名配置保留在本地。发布提交及标签指向一致，主分支与标签构建通过。下载公开 HAP 和构建清单，核对标签、提交、共享阅读器、初始日志、字节数和 SHA-256，HAP 为 1.2.1 / 10 的 Release 未签名包。附加阅读器和书源宿主测试的四条失败在 v1.2.0 已复现，候选未新增失败。发布后按规范更正原 Release 正文，已回查正文与主分支日志一致，并核对原标签及两个附件的 ID 和摘要。 原发布随后撤回。本次沿用同一版本名和版本号，原草稿换成取消阅读同步书源限制的构建。已核对重发标签、公开日志、HAP 和构建清单。",
-      "remaining": "GitHub 发布完成。书源包上线与未验收场景按各自原事项跟进。",
+      "remaining": "GitHub 发布完成。未验收场景按各自原事项跟进。",
       "evidence": [
         "changelog/v1.2.1.md",
         "https://github.com/honjow/Koma/releases/tag/v1.2.1",
@@ -8925,36 +7095,6 @@
       "stage": "同版本替换及公开下载核验完成",
       "closedAt": "2026-11-04T13:54:47+08:00",
       "registeredAt": "2026-11-04T13:07:22+08:00"
-    },
-    {
-      "id": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "number": 80,
-      "title": "92漫画网页有章节，App 获取不到",
-      "priority": "P1（用户直接反馈）",
-      "kind": "external",
-      "progressPhase": "needs_work",
-      "status": "0.1.7 章节修复已实机验收，双端拒绝样本待站点响应",
-      "owner": "书源：source_92，Root 维护工作单",
-      "reportedAt": "2026-11-04T13:02:03+08:00",
-      "reportedAtSource": "本会话用户直接反馈。",
-      "result": "用户报告多部作品网页能显示章节列表，App 获取不到。本项归书源，先用可重现的实际作品核对页面、已发布 WASM 及宿主普通入口，原因待证。 书源执行者用公开 0.1.6 WASM 对照 12 本。具名 HTTP 200 样本中，《他的女友》网页 67 连载加 1 番外，WASM 仅 67；《脑洞学生会》网页 197 连载加 22 番外和 1 单行本，WASM 仅 197；单组《掠食者之侣》8/8。另有 9 本在该次请求收到 HTTP 403 与同址自跳脚本，单独调查，现有证据不将两类归为同一原因。 0.1.7 候选在实站把《他的女友》67→68、《脑洞学生会》197→220，旧条目和详情字段一致；单组样本 8/8。7695 桌面收到 403 自跳响应、官方移动详情返回 17 章，沿原桌面章节路径取到 11 页；73 新补单行本章取到 24 页。199 双端 403 仍报错，226 后续桌面 200 返回 230 章。 新提交固定回放证据下，112、73 的原主组 ID、字段与顺序逐条一致，7638 全组一致。官方移动详情另补通 2174（91 章）、7692（48 章）。370、95、91、7667 仍双端拒绝，等待可用响应继续核对。 精确源发布 CI 通过。下载实际公开 0.1.7 源包后，核对索引、摘要并重复 Koma 原生 HTML 桥回放，具名分组与正文对照通过。237 当前 App 1.0.0 code6、旧源 0.1.5，实机验证沿普通源更新路径。 237 从 Koma 原生书源管理本地导入公开 0.1.7，设备导出的 WASM、图标与公开包逐字节一致。沿源内搜索打开《脑洞学生会》，详情实际显示 220 章。 237 同一实际公开包再从源内搜索打开《作为连环杀人魔的妻子活下来》，详情与章节列表均显示 17/17，第一本确认 220/220、源目录正序。已逐字节回装原 0.1.5 源 WASM 和图标，删除临时文件并读回原休眠及超时，已释租。真机范围为 App 1.0.0 code6 的章节目录，正文为公开 WASM 实站回放范围。",
-      "remaining": "《间谍过家家》等具名样本在生产源实站回放中两端均拒绝。恢复条件是其中一个官方详情入口有可用响应，或取得用户遇到的新可复现作品。",
-      "remainingActions": [
-        "等待双端拒绝样本至少一个官方详情入口返回可用目录，或收到新的具名反例再核对。"
-      ],
-      "closedAt": null,
-      "registeredAt": "2026-11-04T13:03:07+08:00",
-      "evidence": [
-        "/tmp/koma-92.6X2MpF/native-html-replay.json",
-        "源仓 0e114ede5d0b46edc3620f5cf1ea604625bedfad，发布 CI 41777869726。",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/native-html-replay.json",
-        "[external project]",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/public-0.1.7-native-html-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/chapter92-app-window-1104-16-read-detail",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/chapter92-app-window-1104-22-read-detail",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/chapter92-app-window-1104-result.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-chapters/public-0.1.7-live-network.jsonl"
-      ]
     },
     {
       "id": "TRACKER_LOGIN_DIALOG_ACTIONS",
@@ -9104,34 +7244,6 @@
       ]
     },
     {
-      "id": "SOURCE_CHAPTER_ORDINAL_AUDIT",
-      "number": 87,
-      "title": "排查书源章节编号缺失",
-      "priority": "P1（用户直接反馈）",
-      "kind": "external",
-      "progressPhase": "needs_work",
-      "status": "七个书源修复已发布，实站目录受限",
-      "owner": "Root：中文书源",
-      "dependencies": [],
-      "relatedItems": [
-        "TRACKER_CHAPTER_COMPLETE_SYNC"
-      ],
-      "result": "静态检查 86 个书源目录，并按目录的实际用途核对空话数。已修六漫画、漫画160、CManhua、92漫画网、我的漫畫、漢漫18、東立。漫画160 0.1.8 和 CManhua 0.1.6 实时目录分别从 0/1028 到 1020/1028、从 0/110 到 110/110。92漫画网 0.1.6 以保存的真实目录回放从 0/220 到 220/220，当前公开请求仍返回 client_error。漢漫18 0.1.4 以三份实时下载的站点目录回放从 0/810 到 803/810；休刊公告、無数字的最終話和後記保持空。東立 0.1.7 实时《膽大黨》目录正确输出 1、249、250、251 話；新旧 WASM 回放覆盖卷号、锁定章节、JSON 转义和原地区限制。我的漫畫 0.1.6 以官网标签格式回放简繁目录，四条明确话数正确，卷号、番外和裸数字保持空；公开详情 HTTP 403。具名对照中章节 ID、标题、顺序及其余字段一致。 爱看漫与我的漫畫的具名目录请求曾返回 HTTP 403。爱看漫缺原始目录可核对话数；我的漫畫已用留存目录验证新版。",
-      "remaining": "取得爱看漫可读的真实目录后核对原站编号；取得我的漫畫可读的真实目录后回验新版。",
-      "remainingActions": [
-        "爱看漫与我的漫畫的具名目录请求曾返回 HTTP 403。爱看漫缺原始目录可核对话数；我的漫畫已用留存目录验证新版。",
-        "取得爱看漫可读的真实目录后核对原站编号；取得我的漫畫可读的真实目录后回验新版。"
-      ],
-      "reportedAt": "2026-11-04T05:33:10+08:00",
-      "reportedAtSource": "本轮登记时间。",
-      "closedAt": null,
-      "boundaries": [
-        "源码仍有 28 处书源实现命中固定空值模式，含单篇图集、按发布日期组织的内容和 Pixiv 独立系列顺序。Zerobyw 裸数字实测混有卷号和 6006 类条目，保留未知。优酷漫画旧包实测漏话数，当前源码不开放目录能力。王者荣耀沿用已核的官网导航序号，Webtoons 繁中仍只在显式开启连续编号后用序位。爱看漫已知作品的目录 API 实际返回 HTTP 403，无法取得章节标题核对。七源修复提交 100c42b5ff917f1a71fe5689aa6ae5627797082c 和我的漫畫上报版本修正 f2440ee90bf0d7d3f8c6d3b5e1700baa7a2e6e60 已推送独立书源仓库 the external source project 的 master。精确 Actions 41759343435 成功。已下载最终公开索引及七个安装包，索引、清单和 WASM 版本逐项一致。公开包另跑六漫画、漫画160、CManhua 真实目录及 92漫画网、漢漫18、我的漫畫和東立目录回放，结果与发布前一致。设备验证范围为既有六漫画路径。"
-      ],
-      "stage": "等待外部条件",
-      "updatedAt": "2026-11-04T11:18:17+08:00"
-    },
-    {
       "id": "TRACKER_SYNC_PROGRESS_MISSING",
       "number": 88,
       "title": "已读几十话仍提示无可同步进度",
@@ -9234,311 +7346,6 @@
         "https://github.com/honjow/Koma/actions/runs/40742436354"
       ],
       "reopenedAt": "2026-10-29T01:46:02+08:00"
-    },
-    {
-      "id": "MIXFLAVOR_SEARCH_MISSING",
-      "number": 91,
-      "title": "綜合口味搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.2普通搜索具名验证",
-      "owner": "source_terra：源修复；Root：237具名验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "本轮全源搜索自检发现原源搜索遗漏；0.1.2提交5fa311a已推且CI40697052579成功，公开WASM以真实保存HTML及原Host具名核对。237普通更新后实际ZIP/WASM与公开一致、设置同002；普通源内搜索食返回原栏目5个作品#64/#57/#45/#30/#18及没有更多了，未混入排除8481；未进入Reader。",
-      "remaining": "本源具名搜索漏实现范围已验证。",
-      "remainingActions": [
-        "本源具名搜索漏实现范围已验证。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；不外推Reader及其他站点。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "closedAt": "2026-10-28T21:51:06+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-index-124/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-update-125/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-target-126/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-browse-target-127/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-ordinary-search-128/"
-      ]
-    },
-    {
-      "id": "FJUMONKEY_SEARCH_MISSING",
-      "number": 92,
-      "title": "輔大猴搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.2普通搜索及续页具名验证",
-      "owner": "source_terra：源修复；Root：237具名验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "本轮全源搜索自检发现原源搜索遗漏；0.1.2提交5e397ee已推，本地生产WASM搜索分页及旧ID详情具名。117安装ZIP/WASM与当前公开实体完全相等；237同HAP0db普通源内搜索四格，121首批可见、122正常滚动见后续结果且查询保持。只验证具名搜索及续页，不冒正文或首末全页。先前5e旧CI查询因EOF及审批拒绝未核，不由当前实体反推。",
-      "remaining": "本源具名搜索及续页范围已验证。",
-      "remainingActions": [
-        "本源具名搜索及续页范围已验证。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；不外推正文及全部搜索分页。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "closedAt": "2026-10-28T21:41:25+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-browse-target-120/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-ordinary-search-121/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-search-next-122/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/fjumonkey-search012/"
-      ]
-    },
-    {
-      "id": "PEOPLE2_SEARCH_MISSING",
-      "number": 93,
-      "title": "人2搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.2普通搜索具名验证",
-      "owner": "source_terra：源修复；Root：237具名验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "本轮全源搜索自检发现原源搜索遗漏；人2 0.1.2提交aacee1f已推、精确CI40685768520成功，公开WASM及原Host真实保存HTML回放已核。237同HAP0db普通源内搜索春節，返回原生活：春節將至，從生肖交接看過年那些事，并显示没有更多了；未进入正文。117设备WASM与公开完全一致；实际安装ZIP与先前公开ZIP容器哈希不同，但每个成员内容全部相等，不误判可执行实体不同。",
-      "remaining": "本源具名搜索漏实现范围已验证。",
-      "remainingActions": [
-        "本源具名搜索漏实现范围已验证。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；不外推正文及其他搜索情况。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "closedAt": "2026-10-28T21:36:04+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/public-search-packages-and-people2-target-117/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/people2012-ordinary-search-118/"
-      ]
-    },
-    {
-      "id": "IPMINI_SEARCH_MISSING",
-      "number": 94,
-      "title": "IP手札mini搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.2普通搜索具名验证",
-      "owner": "source_terra：源修复；Root：237具名验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "本轮全源搜索自检发现原源搜索遗漏；0.1.2提交430b767已推且精确CI40688772764成功，公开WASM以真实保存HTML和原Host具名核对。237同HAP0db普通Browse搜索強化IP管理制度，返回原IP手札mini!#3待辦事項-強化IP管理制度并显示没有更多了。仅该搜索具名路径通过，不冒Reader或全部负例验收。",
-      "remaining": "本源具名搜索漏实现范围已验证。",
-      "remainingActions": [
-        "本源具名搜索漏实现范围已验证。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；不外推Reader及未覆盖搜索情况。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "closedAt": "2026-10-28T21:29:40+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/ipmini012-browse-target-115/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/ipmini012-ordinary-search-116/"
-      ]
-    },
-    {
-      "id": "NHENTAIXXX_SEARCH_MISSING",
-      "number": 95,
-      "title": "NHentai.xxx搜索遗漏与空页续取",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.4普通搜索及空页续取已验证",
-      "owner": "Root：宿主空页续取及237恢复；source_terra_resume：源合同核对",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT",
-        "SIXMH_SEARCH_UNSUPPORTED"
-      ],
-      "result": "本轮全源搜索自检确认搜索遗漏；237保存原0.1.3包，普通Picker安装冻结0.1.4候选并核安装字节、设置不变。english搜索显示首个中文421586；普通上滑后无终点且未再发搜索请求，单源日志op530/533有result552、op537有result249后无后续请求。候选未公开，未通过；原0.1.3恢复仍待完成。 BrowseViewModel已接空首批或续页按源明确nextCursor继续取到新条目或真结束，成功cursor逐批提交、失败验证只处理原失败页，包/设置/query过期即停止；SourceBrowse/Search现有重试入口共用。现有web_sessions与补充关键执行回归通过，旧测试和期望保留；空页合同已补入现有ABI文档。尚未构建或安装，237仍为候选0.1.4，原0.1.3待恢复。 首次release构建因嵌套响应对象ArkTS类型失败，改显式SourceRuntimeCallResponse后二次构建及签名校验成功；HAP 0db49bbb547640a9d5b1cf488d440c424ebe464e489a25c92bba623500bbcd24 debugfalse、profile debug并绑定当前237 UDID。102/103安装并普通启动后registry/settings/library JSON均与安装前相等；105 english首中文421586可见，106收键盘后同query原生触底，op8空批后op12成功至真实终点，首项保留并显示没有更多了。此为冻结候选及修复宿主的具名实机路径，原0.1.3恢复、公开源包及宿主提交/CI未完成。 Host 83f19391d454311e33aa85f95b1ae82f5353fe8a已推，CI40693094111成功；源c8f72ea及CI40690590752成功。108普通Picker恢复原0.1.3，109接收ZIP/WASM与094原包逐字相等，设置同002；随后自动更新事件后112当前公开包ZIP及WASM与公开实体完全相等，WASM f70e2d3c…不同于已验冻结9f2b5a89…，公开Native仍待验证。 113已删除本轮candidate014及restore013两项临时Downloads并读回不存在；114以当前公开0.1.4及HAP0db普通Browse搜索english，首中文421586保留且显示没有更多了，日志op31空批后op35至真实终点，无重试或清数据。此具名搜索遗漏及空页消费范围通过；237整体会话仍进行中，未称休眠或释租。",
-      "remaining": "本源具名公开搜索及空页续取范围已验证；其他源及设备会话独立继续。",
-      "remainingActions": [
-        "本源具名公开搜索及空页续取范围已验证；其他源及设备会话独立继续。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；不以候选安装或首个结果代替完整分页验收。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "closedAt": "2026-10-28T21:25:34+08:00",
-      "stage": "公开包具名范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-baseline-094/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-import-097/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-browse-098/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-english-100/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-empty-next-101/",
-        "/private/tmp/koma-empty-search-tests.log",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-host-preinstall-102/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-host-install-103/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-target-104/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-english-105/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-tail-106/",
-        "/private/tmp/koma-empty-search-build.log",
-        "/private/tmp/koma-empty-search-build-v2.log",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-original-restore-picker-107/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-original-restored-108/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-update-index-109/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-update-target-110/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-update-state-readback-111/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-bytes-and-update-events-112/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-browse-113/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-english-114/"
-      ]
-    },
-    {
-      "id": "IMMARK_SEARCH_MISSING",
-      "number": 96,
-      "title": "我是馬克搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.1搜索及旧格式结果详情已验证",
-      "owner": "source_terra_resume：源搜索修复；Root：237普通入口回验",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT",
-        "SIXMH_SEARCH_UNSUPPORTED"
-      ],
-      "result": "本轮全源搜索自检发现原源无搜索，官网目标分类有真实搜索；0.1.1提交699a3c7已推且CI40679769440成功，公开WASM search=true、職場第二页返回12个10位旧文章及nextCursor=3；保留18位旧ID兼容。Native未验。 237普通manager更新公开0.1.1，registry search=true/hashOk；普通源内搜索職場成功，首3封面可见，滚动真实第二页时旧10位文章封面可见。2036573392先显示加载，随后同一次请求成功显示1章详情；未进入正文。",
-      "remaining": "本源具名搜索及旧格式结果详情范围已验证。",
-      "remainingActions": [
-        "本源具名搜索及旧格式结果详情已验证。"
-      ],
-      "boundaries": [
-        "本项来自执行自检，非用户亲报；公开WASM不代替Native验收。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现时间未核实。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-28T19:42:42+08:00",
-      "stage": "具名搜索及旧格式详情已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/immark-search011/public-search2.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-public-update-087/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-ordinary-search-090/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-search-next-091/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-old-search-result-092/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-old-detail-settled-093/"
-      ]
-    },
-    {
-      "id": "NHENTAITO_SEARCH_MISSING",
-      "number": 97,
-      "title": "NHentai.to搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.4普通入口搜索已通过",
-      "owner": "source_terra_resume：源修复；Root：237普通入口回验",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT",
-        "SIXMH_SEARCH_UNSUPPORTED"
-      ],
-      "result": "本轮全源搜索自检确认参考支持搜索而旧源未实现；0.1.4提交e8fa055已推，CI40676656848成功，公开包SHA256 43ee84bc40ac47a6a31bb8342788dd9e6cd6fa605d34abfebd961802685abdc3，公开WASM search=true及真实love搜索nextCursor=2；Native未验。 237普通manager更新到公开0.1.4，049 registry确认search=true；同0cd HAP普通Browse源内搜索love成功，053前6结果封面可见。仅该源搜索漏实现范围通过。",
-      "remaining": "本源具名搜索修复已验证；其他源单独核对。",
-      "remainingActions": [
-        "本源具名搜索修复已验证，其他源单独核对。"
-      ],
-      "boundaries": [
-        "仅记录本源自检发现；公开WASM不代替Native验收。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；首次发现原始时间未核实，非用户亲报。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-28T19:14:40+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/nhentaito-search014/public-search.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito014-public-update-049/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito014-ordinary-search-053/"
-      ]
-    },
-    {
-      "id": "THREE_HENTAI_SEARCH_MISSING",
-      "number": 98,
-      "title": "3Hentai搜索未移植",
-      "priority": "P1（全源搜索自检发现）",
-      "kind": "accepted",
-      "status": "237公开0.1.4普通入口搜索已通过",
-      "owner": "source_terra_resume：搜索修复；Root：237普通入口回验",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT",
-        "SIXMH_SEARCH_UNSUPPORTED"
-      ],
-      "result": "本轮全源搜索自检发现：当前0.1.3 search=false且未实现；固定参考Hentai3.kt有搜索，真实官网搜索love及中文语言条件返回HTTP200、作品和下一页。Native未验；后续候选love.json记录了unobserved asset host错误，不能算候选成功。 0.1.4提交32de784已推，CI40675283851成功；公开包SHA256 40ba78730da4db743c3c7862b5071f8bccf0e9d0777dbeb8c3748c302b187b69，公开WASM search=true，真实love搜索25本、nextCursor=2。旧ID及默认标题不变，Native尚未验。 237同0cd HAP普通Browse进入3Hentai，公开0.1.4搜索love成功，前6个结果封面可见；公开WASM full_title true/false同一ID分别返回完整及短标题，Native设置持久仍沿既有0.1.3具名范围。",
-      "remaining": "本源具名搜索漏实现已验证，其他源单独核对。",
-      "remainingActions": [
-        "本源具名搜索范围已验证；其他源单独核对。"
-      ],
-      "boundaries": [
-        "不将固定参考不支持搜索的源认作漏移植；不凭源码或官网响应代替Native验收。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户要求全源搜索核查后的执行自检；未取得原始发现记录的可靠时间，不冒充用户亲报。",
-      "firstEvidenceAt": "2026-10-28T18:48:25+08:00",
-      "firstEvidenceAtSource": "候选love.json文件修改时间，只证明该候选错误记录的时间，不等于搜索遗漏首次发现时间。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-28T19:09:59+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/love.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-search.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/threehentai014-ordinary-search-046/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-title-true.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-title-false.json"
-      ]
-    },
-    {
-      "id": "SIXMH_SEARCH_UNSUPPORTED",
-      "number": 99,
-      "title": "六漫画搜索提示书源不支持，排查其他无法搜索的源",
-      "priority": "P1（用户本轮直接反馈）",
-      "kind": "accepted",
-      "status": "237公开0.1.5普通源内搜索已通过",
-      "owner": "Root：237普通源内入口验证；source_terra_resume核对参考及其他不能搜索源",
-      "dependencies": [],
-      "result": "237真实统一搜索日志中com.sixmh.koma为unsupported，是具名线索；尚不能代替源内入口复现。 固定参考SixMH继承MCCMS搜索，官网有搜索表单；真实/search/一人之下/1返回HTTP200及两项。Koma 0.1.4声明search=false且run_search未实现，确认为漏移植，源侧实施中；237旧版普通Browse入口仍在定位，未称修复完成。原85快照17个search=false中六漫画确认遗漏、Simply旧记录过时，余15待核；设置/镜像另15项未收口，两组重叠不能相加为bug总数。 237同0cd HAP及已装六漫画0.1.4，普通Browse进入源目录30本正常；源内搜索一人之下实际显示“源搜索失败”“此书源暂不支持该操作。”“重试”。0.1.5候选09adb5486ab8ba1e75af5806425320819ea6a8ba已推，CI40674075133运行中；本地生产WASM真实搜索2结果、分页及空结果具名，官网繁忙JSON保留为错误，不伪造空结果。公开包及Native修复回验尚未完成。 六漫画0.1.5公开包及精确CI40674075133成功，公开WASM source_info search=true，真实一人之下返回两项；237普通入口升级回验仍进行中。 041普通公开索引更新后registry为0.1.5且实际具search；042同237及0cd HAP从普通Browse进入六漫画，搜索一人之下返回两本《一人之下（《异人之下》原著漫画》和《一人之下番外·锈铁》，两封面显示且没有更多，不再出现旧036不支持提示。仅本源搜索漏实现范围通过。",
-      "remaining": "本源具名搜索修复已验证；其他不能搜索的书源继续逐项核对，不由本项外推。",
-      "remainingActions": [
-        "本源具名范围已验证；其他源搜索能力继续逐项核对。"
-      ],
-      "boundaries": [
-        "保留现有已验收行为与样式；统一搜索unsupported线索不等于源内路径已复现。"
-      ],
-      "reportedAt": "2026-10-28T18:29:29.665+08:00",
-      "reportedAtSource": "本会话首次可核的直接反馈：rollout-2026-10-25T19-19-24-01a172c9-6743-7cb0-81ac-5dd8e05d5c0c.jsonl 第78698行，UserMessage item.id=01a1820e-c9a8-7cd0-8df7-9755ba10eb39；不排除跨会话更早历史。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-28T18:57:32+08:00",
-      "stage": "具名搜索范围已验证",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/real-source-parallel-search-008/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh-ordinary-source-035/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh014-search-failure-036/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/sixmh-search015/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh015-update-completed-041/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh015-ordinary-search-042/"
-      ],
-      "reportedDate": "2026-10-28"
     },
     {
       "id": "READER_THUMBNAIL_LOADING_REGRESSION",
@@ -9927,8 +7734,8 @@
       "priority": "P1",
       "owner": "Root：原人类具名范围已交付，保未外推边界",
       "dependencies": [],
-      "result": "原Mihon源序/最早未读规则及漫画屋/漫画160方向交付保持，斗破普通首次01/36已有具名证据。新增BlueArchive011已核当前官网15→1及互逆1→15链、标准包/实际WASM/生产firstReaderChapter回放，d936a31e已推且精确CI40231212151含原子发布成功；固定tag公开包325356B实际ZIP/011/newest_first/icon字节已核。237358一次普通本地更新成功，359原81顺序/enabled保持；361真实旧PID→ABSENT→新PID冷恢复后方向声明及五域同359。保已有读态，不冒Native新首次正文，也不把改余源前核合同变成必须给其他源全声明。",
-      "remaining": "本项原首次选择规则已具名闭环；其他源改前核方向是实施门禁，不是必须全源声明。元尊挑战/漫画160与漫画柜正文网络归各自源项，不冒Native新首次正文。",
+      "result": "沿用源声明的方向和最早未读规则。无阅读历史时，普通入口实测首次打开落到第 01/36 页。生产 firstReaderChapter 按原序与逆序回放，冷恢复后保留方向声明和既有读态。未把旧阅读状态当成首次进正文。",
+      "remaining": "首次选择规则已按原范围核验，未覆盖所有作品的首次正文。",
       "reportedAt": "2026-10-22T18:44:10.746Z",
       "reportedAtSource": "原始会话JSONL response_item/user；本轮限定原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 171556010 重新读原文与时间戳，不是摘要/登记时间。",
       "firstEvidenceAt": "2026-10-22T18:44:10.746Z",
@@ -9936,10 +7743,11 @@
       "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
       "closedAt": "2026-10-25T21:46:33+00:00",
       "evidencePoints": [
-        "直接产物索引：.hvigor/outputs/user-flow-audit/bluearchive-current-catalogue-20261026.json及同目录bluearchive-current-chain-20261026.json；.hvigor/outputs/user-flow-audit/bluearchive-current-catalogue-20261026.json；bluearchive-current-chain-20261026.json；bluearchive011-chronology-replay-20261026.json；manifest/source.wasm/icon.png；bluearchive011-publication-20261026.json；bluearchive011-cold-rejected-multiline-361.json"
+        ".hvigor/outputs/user-flow-audit/bluearchive011-chronology-replay-20261026.json",
+        "bluearchive011-cold-rejected-multiline-361.json"
       ],
       "remainingActions": [
-        "本项原首次选择规则已具名闭环；其他源改前核方向是实施门禁，不是必须全源声明。元尊挑战/漫画160与漫画柜正文网络归各自源项，不冒Native新首次正文。"
+        "首次选择规则已按原范围核验，未覆盖所有作品的首次正文。"
       ],
       "boundaries": [
         "197只验同ID信息保存和原Extra2进度保持；没有清历史伪造首次阅读，不称全源首章/排序已完成。",
@@ -9962,7 +7770,7 @@
       "continuationGate": {
         "checkedAt": "2026-10-25T20:46:46.183996+00:00",
         "owner": "Root",
-        "condition": "本次三源实际交付/公开包/普通更新/冷恢复已闭环，不再写可提交或待更新，不重跑已交付三源。仅新实际反例/某源拟修改时核其合同，不自行扩成其他源矩阵；相关网页可用性另归源项。"
+        "condition": "普通更新与冷恢复已核对。保留原有验收范围，出现实际反例再查对应合同，不扩大为全量检查。"
       },
       "reportedAgeAtAudit": "3天0小时49分41秒",
       "reportedAgeSecondsAtAudit": 262181,
@@ -9980,7 +7788,7 @@
       "owner": "本会话：章节排序与全部已发布源章序检查",
       "dependencies": [],
       "result": "237784章全unknown的源原序/整表反序、独立依据/方向对勾、同项禁重选均成立；最终109反序后实际重置回源目录正序，无重置按钮，首行恢复第2季354。64相关检查通过。 对照 Mihon 的四种章排序，Koma 增加「按上传日期」「名称」并对齐「按图源」「按章节编号」。保留默认按图源及原生菜单正反序。所选依据用于同一已核实阅读组的阅读起点和正向邻章，反转显示不改变邻章。漫画1234 0.1.15 的 711 条具名目录遵守原站及 Keiyoushi 顺序，章节 ID 与阅读位置先后保持。 197 使用本轮同签候选和漫画1234 0.1.15。默认按图源的首行是第五百七十六章。无记录开始阅读打开原站入口《鸽之魔界大门—— 2》。按名称后列表前两项是《40进20PK赛》和《超紧急事态！！》。反转显示后仍从前者开始，末页滑到后者，后者首页滑回前者末页。章节编号和上传日期选项也在真机选中。该目录未提供上传时间，日期比较另外用有日期值和缺日期值的执行用例覆盖。 2026-11-23：c263ce77 修正图源方向标签与四项文案；3bafce88 使新作品默认倒序，已有排序记录保持。两个候选均 assembleHap 成功。237 普通导入瓜子0.1.9并下拉刷新，341章目录完整保留，两个档案及预告获得0/1/2位置。真实条漫滚动验证封面档案→人物档案→预告→001，档案间向前/向后均可跨章；恢复倒序显示后，人物档案向前仍回封面档案。原当前进度、页码与saved_at逐字段未变。 最终 App 候选在237验证漫画1234《我的微信连三界》原目录最早在前、新作品无排序记录时默认倒序，实际首行为最终话。瓜子最终公开0.1.9普通导入后刷新341章，全部有唯一阅读位置。原进度人物档案、场景第1/12页及saved_at未改，原source_order/forward保留，临时源无痕恢复关闭，两份临时导入文件及自有设备截图布局已清理。独立恢复SLEEP/OverrideTimeout10000ms并释租。 2026-11-23发布后补正：先前验收漏查底部章序。KomaReaderLabPage原取手动选章目录下标；现由Adapter与adjacent共用readingChapterIds计算章序/总数，目录未完整时不显示误导的1/1。本次不改书源、共享Kit、版本号或持久进度。 2682eb51补丁最终237验收：普通源内搜索进入瓜子《从姑获鸟开始》，原图源倒序目录341章，继续人物档案第1/12页，实际底部为章节2/341。临时源无痕false已读回，原详情倒序目录、SLEEP和OverrideTimeout10000ms已恢复并释租。读取到的较新读态时间早于本次阅读，未用旧快照覆盖。 131e70b9统一完整手动目录的正向投影，书架/历史、未入库源直读和后台补目录均接入。16项实际逻辑覆盖四依据；237瓜子341章实见图源首四项封面→人物→预告→001，详情反转后半模态不反转、人物仍2/341。名称依据下人物338/341，明确菜单上一章公告339→人物338、下一章人物338→公告339。原图源倒序、源无痕false及读态四字段已精确恢复。设备本轮仅图源和名称，未把编号/日期逻辑检查写作设备验收。 2026-11-24用户补报连载/单行本过滤仅影响详情，阅读器仍混合。已定位为创建会话和后台补目录只读取排序、不读取分组；正在公共管线修复，并核对旧目录元数据恢复。 公共过滤已覆盖详情起读、书架与源直读会话、后台补目录、邻章和预载；旧库缺元数据时补齐，失效组选择只在完整目录确认后同步撤销。App候选已构建、本地提交a0d426a6；相关执行检查通过，普通设备验收进行中。 237最终使用Komiic0.1.25《腦洞學生會》204项具名目录：旧包详情連載192/204但阅读器选章混入卷；原1/192计数本来正确。新候选連載192项只列话，00↔01实际上下章为1↔2/192；單行本12项只列卷，01↔02为1↔2/12，重入保持12/204。清空后详情204/204且选章恢复两组，重入仍为全部。原連載/正序、源设置与无痕false恢复，原11任务及队列逐字段相同；本作现存读态时间均早于会话，未做猜测写回。02:22:04独立读回SLEEP/10000ms，02:22:34释租。候选App1.6.1留在237，未公开；未把单源普通详情路径冒全部源、历史或独立预载HTTP验收。",
-      "remaining": "本轮阅读分组一致性修复已完成，本地提交a0d426a6；App按原约定未推送或发布。原全部书源章序审计仍见#343。",
+      "remaining": "本轮阅读分组一致性修复已完成，本地提交a0d426a6；App按原约定未推送或发布。",
       "reportedAt": "2026-10-22T18:49:32.812Z",
       "reportedAtSource": "原始会话 JSONL response_item/user 时间戳（UTC）；不是摘要推算。",
       "firstEvidenceAt": "2026-10-22T18:49:32.812Z",
@@ -10144,8 +7952,8 @@
       ],
       "status": "原源目录续接候选已构建，真机待验",
       "kind": "pending_verification",
-      "result": "此前 197 具名跨章预载、方向与点击路径已验证。2026-11-19 新反例是读到章末继续翻页或滚动时无法自动进入下一话。瓜子《一人之下》真实目录 812 条且 ID 唯一，旧逻辑遇显示话号重复后只剩当前章。Koma 改用完整原源目录中的位置生成续读序列，保留书源明确允许的无号章，旧收藏在后台升级。瓜子 0.1.9 让所有作品按原站导航交付顺序。新旧 WASM 真实目录对照核对了 812、273、3853 条的 ID 和标题，3853 条经三页完整合并；宿主读回复现新766→新767→768，且新767取得 6 页页表。签名 Debug HAP 和候选 WASM 构建通过。",
-      "remaining": "设备上通过普通入口核对章末翻页、滚动和跨章预载。App 与瓜子候选尚未发布。",
+      "result": "此前 197 具名跨章预载、方向与点击路径已验证。2026-11-19 新反例是读到章末继续翻页或滚动时无法自动进入下一话。瓜子《一人之下》真实目录 812 条且 ID 唯一，旧逻辑遇显示话号重复后只剩当前章。Koma 改用完整原源目录中的位置生成续读序列，保留书源明确允许的无号章，旧收藏在后台升级。新旧 WASM 真实目录对照核对了 812、273、3853 条的 ID 和标题，3853 条经三页完整合并；宿主读回复现新766→新767→768，且新767取得 6 页页表。签名 Debug HAP 和候选 WASM 构建通过。",
+      "remaining": "设备上通过普通入口核对章末翻页、滚动和跨章预载。App 候选尚未发布。",
       "reportedAt": "2026-10-23T04:55:39.469Z",
       "reportedAtSource": "原始会话JSONL response_item/user；本轮限定原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 372447921 重新读原文与时间戳，不是摘要/登记时间。",
       "firstEvidenceAt": "2026-10-23T04:55:39.469Z",
@@ -10153,7 +7961,6 @@
       "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
       "closedAt": null,
       "evidencePoints": [
-        "2026-11-19 续查源码和真实目录后，快看漫画 0.1.10、崩坏3 IP站 0.1.4、战双帕弥什官方漫画 0.1.5 改按原站目录提供阅读位置，书源仓本地提交 472a7dc。快看实时两部作品 254 和 153 条保原 ID、标题及锁定状态，第13话上篇下一话为下篇，下篇返回156页。崩坏3的23份原站目录248章、战双的5份原站目录92章均回放通过。MangaBZ 具名无号最终话有原站上一话链接，但同作品还包含独立卷条目，分组顺序尚未确认。",
         "直接产物索引：.hvigor/outputs/continuous-position-rejected-072.patch；reader-kit提交7744665155743b4c62b2e21166e22ace76b9e27c，119关键回归通过；Koma接入提交5d966878；197清理HAP SHA-256 f6749b58303015d413fea24d2baf4030375a9958c27f7a760defb9793d8fe889。自然终点反例58/59；MeasuredPosition改用原生getItemRect实际边界而非推算imageHeight，参考官方API与Mihon同规则，61/62设备回验。reader-kit 7744665与cab2118已推main并读回cab；Koma 229daf3c精确CI40651937090失败，漏偏好/state/bridge等调用依赖；补齐提交091d2b6758c94bb0d58130f6b9626a052f6ce787已推master，精确CI40655062200 completed/success，连接器读回head_sha一致。",
         "重开前原result逐字保留：197 Blue横向双方向及连续章、MH1234多页RTL、Nemo多页纵向往返具名范围已核，精确CI成功，设备已恢复。",
         "用户本轮直接反馈跨章节预载仍未发生；精确消息时刻未知，此为登记时间。原具名验收与证据保留，不推断根因。",
@@ -10161,11 +7968,8 @@
         "候选进一步发现持久库数组可能经历史合并而不再保持源序，不能简单反转旧库数组；正在补从完整源目录生成并持久保存阅读序号，尚未验收。",
         "SourceChapterChronology仅完整get_chapters分页终点、无显式组/序且chapterOrder明确时生成source-catalog+readingOrder，持久化现有字段；旧库缺序时后台解析完整目录，当前页不等待，refreshAdjacency仅发布邻章并续预载不重载图片；同卷(卷,章)比较，显式ordinal不与卷/话号混比。关键回归及本地构建通过，197未装新候选。根目录mh160-retained-catalog-chronology.json为早期未含持久数组反例的执行记录，不冒最终after算法，待后继记录取代。",
         "reader-kit 9afdada已推，refreshAdjacency仅刷新邻接/预载，保当前anchor/topology/解码图；Koma workflow已pin。197 boundary-014-install-313安装并启动0.1.4/code5/release/debugfalse同签候选HAP 27f332dd881ab4820dd3487278ae627dc6d75473308bfbd875b718ea572bd57d；临时xkcd候选按sourceOrder无组路径验新ordinal，原源四成员已备，197/237仍持租。版本未tag发布。",
-        "完整源目录source-catalog ordinal后台补齐旧库676章；322真实next_unit depth2及两未来页ready。326 RTL 2937→2974→2975并反向返回，连续原片14表全审，无加载面板/空白、Toast正确。328 LTR左滑两次到2974，329左点击两次到2975，330右点击两次回2974；331用户原配置tapZonePreset=right_left、tapZoneInvert=horizontal，329/330动作名写反而非新方向bug，原收据不改。点击跨章原片与恢复仍待；证据reader-continuation/boundary-xkcd-*及xkcd-rtl-chronology-motion-326。",
-        "书源章序本地候选未提交发布：六漫画newest_first（固定949/真实DOM）、无限动漫oldest_first（固定949反转/30513真实1→6）、ComicFury newest_first、嗨皮oldest_first（order=asc，DNS边界保留）、MANGA Plus Creators newest_first。Zero PC真实完整数组ordinal含锁章，真实23185 HTML回放32项且旧Host/请求不变；Pixiv按唯一content_order，受控WASM及两份真实搜索系列对照；漫画人原数组group/有效sectionSort含锁章，缺值不自动续读，受控WASM旧Host相等。MHR编译含原WIP，均未发布/设备验收；妙趣同编号不同路径、MangaDex多组及Nami组织身份未安全统一，不称全部覆盖。",
-        "332 LTR+原horizontal反转，2974左半→右半→2975及反向，211帧/6表全审，实际无2976，manifest动作名多算拆页；一进一退Toast匹配、无加载/空白。341 library76与302逐字同、registry与304同、xkcd原4成员337与314同；方向恢复RTL、其他Reader key同331，sessions仅Blue三个updatedAt变化；339/340 Blue第四话1/1亲审。临时包目录/下载不存在，SLEEP/120000/Override10000，lease20261030-041655-fcce974d released。App保无诊断0.1.4/code5 final HAP38d2456b09842e9f8b689dc3cc6f7968416a088be4ca1ea829a0ec4e0389dea5，同db31 cert/profile，不称原HAP恢复。App b4a4f990已推，CI41009239020版本一致性失败因未同步oh-package，补995ba6bb推送中、新CI待；源04fa4a9已推、CI41009585265待。",
-        "source packages 04fa4a9b2c134ac8261eb55eb37ce124b8457aff精确CI41009585265 completed/success；14正式ZIP匹配release digest、manifest等候选，index版本/方向一致，公开WASM source_info版本已执行；/private/tmp/koma-order-published-04fa4a9/identity.json。14源不冒全部Native，xkcd Native为旧015+本地metadata016候选、正式017仅版本/metadata变化。Zero/Pixiv/MHR/Iqiyi/XCOMIC代码候选未交付，MangaDex/Nami/妙趣未知不扩大。",
-        "Koma 995ba6bb101d091c1ba0bab2842ff9a2e5037dc7精确CI41009792919 completed/success、artifact已上传、tag发布job skipped；14源04fa4a9精确CI41009585265及正式实体已核。"
+        "332 LTR+原horizontal反转，2974左半→右半→2975及反向，211帧/6表全审，实际无2976，manifest动作名多算拆页；一进一退Toast匹配、无加载/空白。341 library76与302逐字同、registry与304同、xkcd原4成员337与314同；方向恢复RTL、其他Reader key同331，sessions仅Blue三个updatedAt变化；339/340 Blue第四话1/1亲审。临时包目录/下载不存在，SLEEP/120000/Override10000，lease20261030-041655-fcce974d released。App保无诊断0.1.4/code5 final HAP38d2456b09842e9f8b689dc3cc6f7968416a088be4ca1ea829a0ec4e0389dea5，同db31 cert/profile，不称原HAP恢复。App b4a4f990已推，CI41009239020版本一致性失败因未同步oh-package，补995ba6bb推送中、新CI待。",
+        "Koma 995ba6bb101d091c1ba0bab2842ff9a2e5037dc7精确CI41009792919 completed/success、artifact已上传、tag发布job skipped。"
       ],
       "remainingActions": [
         "从书架续读与源详情进入阅读，在真机观察章末翻页或滚动跨入无号正文，核对预载目标和实际进入章节。"
@@ -10417,43 +8221,6 @@
       "boundaries": []
     },
     {
-      "id": "BAOZIMH_BROWSE_FAILURE",
-      "number": 112,
-      "title": "包子漫画安装后源浏览失败/重试无效",
-      "status": "两书具名恢复/已推7b3f196，精确CI成功",
-      "kind": "accepted",
-      "priority": "P1",
-      "owner": "Root：7b3f196实际push/精确CI；已过样本冻结",
-      "dependencies": [
-        "SOURCE_WEB_SESSION"
-      ],
-      "result": "包子两书详情、强刷与一书正文已恢复；挑战会话稳定性与自动成功回流仍由WEB项继续。 0.1.21 已提交 304ec14 并推送 master；CI 42906517202 成功；release sources-304ec14 的 index 读回 online.baozimh.koma version=0.1.21、minAppVersion=1.4.1、sha256=f1219761a521ac8531a94eb08140bfde69e507c464203954c7bc912717e84209；下载公开包实核哈希一致，manifest 含 websitePolicy.webSessionAndroidAgent=true。该声明只影响包子自身的 WebView 会话 UA，1.4.1 旧宿主会忽略，其他源不变。",
-      "remaining": "继续WEB项的会话revision、自动确认成功回流及自然失败恢复；重复章与排序分别维护。",
-      "reportedAt": "2026-10-22T18:40:36.532Z",
-      "reportedAtSource": "原始会话 JSONL response_item/user 时间戳（UTC）；不是摘要推算。",
-      "firstEvidenceAt": "2026-10-22T18:40:36.532Z",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": null,
-      "reopenedAt": "2026-10-23T05:31:18.350Z",
-      "latestCounterexampleAt": "2026-10-23T05:37:16.993Z",
-      "feedbackReports": [
-        {
-          "reportedAt": "2026-10-23T05:37:16.993Z",
-          "source": "原JSONL response_item/user",
-          "summary": "网页完成后列表恢复、多详情失败部分有章、重入不恢复，缺不带缓存刷新；缓存根因未证。"
-        }
-      ],
-      "evidencePoints": [],
-      "remainingActions": [
-        "继续WEB项的会话revision、自动确认成功回流及自然失败恢复；重复章与排序分别维护。"
-      ],
-      "boundaries": [
-        "仅033–038两书与一书正文/返回冻结，不泛化所有书/源，不把所有403当CF或失败缓存。"
-      ],
-      "updatedAt": "2026-11-11T05:40:00+08:00"
-    },
-    {
       "id": "SOURCE_RUNTIME_ERRORS",
       "number": 113,
       "title": "源错误只显示source_runtime且日志不可诊断",
@@ -10533,11 +8300,11 @@
       "priority": "P2（后续处理）",
       "owner": "source_terra：源故障及237具名路径；Root：App/Reader发版故障与交付",
       "dependencies": [],
-      "status": "Simply 0.1.10 验证页 UA 兼容已发布。漫画160 宿主修复已复验，待正式发布",
+      "status": "跨站点验证后回到原请求的修复已在 237 验证，待随应用发布。",
       "kind": "pending_verification",
       "updatedAt": "2026-11-15T07:51:51+08:00",
-      "result": "此前 Simply 浏览、搜索及封面争用下的后续查询已验证。本轮确认漫画160、Simply 的桌面请求 UA 可进入挑战页，宿主已统一验证页使用带 Android 兼容标记的 ArkWeb UA，保留漫画屋已验证的原生 UA 例外。 237 复现漫画160 v0.1.12 搜索《王牌御史》返回 WWW HTTP 403，验证网页跳到源包已声明的另一站点 origin 并显示结果，宿主因 origin 不同拒绝自动和手动完成。修复候选只重试原 origin 的原始 GET，成功后才关闭验证页，并合并输入后对同一查询的重复提交。237 最终候选号 1ce5bec5 复测真实验证页自动关闭，Koma 显示《王牌御史》。 本轮在 237 使用正式版 1.4.5 的实际发行包对照。漫画160：旧源在 WebView 显示搜索结果后宿主未关闭验证页。直走移动站候选主文档返回 404；原站移动 Chrome 和 Firefox 请求配置均实测命中且返回 HTTP 403，网页显示结果后仍出现跨 origin 等待，移动 Chrome 候选手点完成出现原拒绝提示。Simply 0.1.9 和 0.1.10 列表、搜索均直接 200，正式 1.4.5 加载逻辑受控对照确认新版采用 ArkWeb 的 Android 兼容 UA。Simply 0.1.10 正式发布、索引和包的版本及哈希已核对。 237 恢复官方漫画160 0.1.12 后，在带修复的本地 App 复现原 403，验证过后以原 origin 的 GET 测得成功，原生搜索显示《王牌御史》。",
-      "remaining": "漫画160 只换源的三个候选均未修复具名路径，公开源保留 0.1.12。跨 origin 回流 App 修复已经过 237 上一轮验证，正式 App 待发布。Simply 0.1.10 已解决旧宿主验证页继承桌面 UA，本轮网络未触发挑战，实际挑战后回流另待复现。",
+      "result": "此前 Simply 浏览、搜索及封面争用下的后续查询已验证。本轮确认漫画160、Simply 的桌面请求 UA 可进入挑战页，宿主已统一验证页使用带 Android 兼容标记的 ArkWeb UA，保留漫画屋已验证的原生 UA 例外。 237 复现漫画160 v0.1.12 搜索《王牌御史》返回 WWW HTTP 403，验证网页跳到源包已声明的另一站点 origin 并显示结果，宿主因 origin 不同拒绝自动和手动完成。修复候选只重试原 origin 的原始 GET，成功后才关闭验证页，并合并输入后对同一查询的重复提交。237 最终候选号 1ce5bec5 复测真实验证页自动关闭，Koma 显示《王牌御史》。 本轮在 237 使用正式版 1.4.5 的实际发行包对照。漫画160：旧源在 WebView 显示搜索结果后宿主未关闭验证页。 237 恢复官方漫画160 0.1.12 后，在带修复的本地 App 复现原 403，验证过后以原 origin 的 GET 测得成功，原生搜索显示《王牌御史》。",
+      "remaining": "跨 origin 回流修复待随 App 发布。验证页 UA 兼容已核对，未自然触发的挑战仍需复验回流。",
       "reportedAt": "2026-10-23T01:44:08.576Z",
       "reportedAtSource": "原始会话JSONL response_item/user；本轮限定原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 254529135 重新读原文与时间戳，不是摘要/登记时间。",
       "requestedAt": "2026-10-23T01:46:03.842Z",
@@ -10562,8 +8329,7 @@
         "SOURCE_SETTINGS_DIRECT_ENTRY"
       ],
       "evidencePoints": [
-        "直接产物索引：[external project]",
-        "原历史result归档（本次更新当前结论前保留）：App12204da8edfb707bf3e53710e3daf279f8556c4d八文件Host/Worker/ABI/检查已push且精确CI40458243006 completed/success。197989安装同签18910496 Release/debugfalse/0.1.3/code4，987中性awake86400000/988→990七文件逐字同；default-result无errors，默认Browse鬼灭之刃/炎炎之消防队/高木同学简体12卡9图及detail标题简介235章亲审；traditional-result无errors，true普通Browse鬼滅之刃/消防隊/同學繁体12卡9图亲审，随后仅清本次Bz设置回原书架。991日志四实际HTTP session cookieState=present/200含default metadata/detail/chapters及trueBrowse；无Reader入场。992系统120000无Override/c14761b7释租，mangabz-worker197-restoration-comparison.json及worker-identity/identity.json具据。 浏览页、源内搜索与统一搜索的网页验证共用prepareSourceWebSession；该入口已按sourceId解析安装包当前语言名称，解析不可用回退原传入名，URL与验证状态流程保持。App5748d0a83c0b37653f5c20f097f6ece4c479cf29已提交推送，现有验证/session执行检查及Release HAP构建通过，精确CI40486939289 completed/success；真实验证窗口Native仍未验证，不写名称窗口已验收。 237新会话普通统一搜索斗破苍穹：漫画160真实HTTP403触发验证sheet，随后无用户输入自动返回并显示10条作品；同次包子challenge_required排队，DM5、快看、腾讯、再漫画等已解析ready。007输入参数错误未产生查询或请求，不计验证。003安装最终0cd18 HAP，前后registry/settings JSON完全相等，原斗破01第1页3%保留；当时临时scope source，原local；013已恢复local，目前仍持租。 012单源过滤日志显示包子原请求验证一次、搜索完成并ready 6条；008后无点击、重试或关闭输入，漫画160的10条和包子6条分别自动回流。009零动作日志为空、010全量日志尾部无关，不作缺事件依据；包子Native标题未截图，不称第二标题亲验。 23个相关依赖文件e2946421152596bf766ce8acacb572f3cb21ede5已推master，精确CI40670008826 completed/success，连接器读回head一致；相关回归51通过，XCOMIC detailContext ABI仍为未提交WIP。013已Native确认sourceFilter恢复及返回书架；015手动检查，016尚未完成但确认13个更新。017–018漫画1234公开0.1.4更新成功且Native显示漫画1234网；019–020漫画社公开0.1.9安装成功，设置及正文未验；021–022妙趣0.1.3公开更新成功，registry 0.1.3及Native显示妙趣漫画。升级后对应源包版本允许变化，其他设置与设备仍待总恢复。 本轮237已回原书架、恢复设置及筛选，最终SLEEP/正常120000无override并释租；原404、取消防重复及未命中窗口标题等仍独立未验。 Simply Hentai旧日志显示challenge信号被源降为http_error；012候选在旧Host仍403。Host普通目录和首搜索缺guard及requestHandle接线，三文件候选正构建并待237回验；默认403保持，API origin限定api.simply-hentai.com，不假定www共享会话。 Simply第一轮联合候选完成并重试后原请求仍403，无自动循环；原包、四份用户数据及会话记录已恢复，临时文件清除，237电源恢复并释租。发现原请求与验证页UA不一致，最小修正及单次回验中，403原因尚未确定。 Simply UA一致性候选在237手动点击完成并重试后仍403；日志显示UA不一致及Cookie读取为空，不认定根因。原宿主、原011包、五份数据及会话恢复，临时文件清除，设备休眠释租。 宿主验证请求关联及原UA传递6d6ae7a已推，精确CI进行中；Simply仍403，get_home因果ID尚未接通，不称验证完成。 宿主验证请求关联及原UA传递6d6ae7a精确CI40779011098成功；Simply及get_home原未验边界保留。 6d6ae7a精确CI40779011098 completed/success。 Zero公开017游客锁章拒绝及本站登录入口具名已核，登录态正文未验；原源、数据和电源已恢复，reader自然新增第二章记录。 本轮手动全页包子官网标题由站点覆盖，仅为全页观察，不是自动验证sheet标题证据；sheet标题仍未验。 本轮197手动网页观察后，原源包、七域及电源已恢复并释租；不改变自动验证sheet标题未验边界。 包子首页验证请求关联已形成受控源候选，宿主接线修正中；自然挑战未验。 既有包子自然首页挑战布局含中文源名及完成重试节点；无截图，不外推其他语言或挑战成功。 包子首页宿主关联修复已推；237普通首页12部，自然挑战未出现，设备已恢复。 包子0.1.14公开实体与受控回放已核，自然挑战未出现；漫画屋首页及Simply原边界保持开放。",
+        "原历史result归档（本次更新当前结论前保留）：App12204da8edfb707bf3e53710e3daf279f8556c4d八文件Host/Worker/ABI/检查已push且精确CI40458243006 completed/success。197989安装同签18910496 Release/debugfalse/0.1.3/code4，987中性awake86400000/988→990七文件逐字同；default-result无errors，默认Browse鬼灭之刃/炎炎之消防队/高木同学简体12卡9图及detail标题简介235章亲审；traditional-result无errors，true普通Browse鬼滅之刃/消防隊/同學繁体12卡9图亲审，随后仅清本次Bz设置回原书架。991日志四实际HTTP session cookieState=present/200含default metadata/detail/chapters及trueBrowse；无Reader入场。992系统120000无Override/c14761b7释租，mangabz-worker197-restoration-comparison.json及worker-identity/identity.json具据。 浏览页、源内搜索与统一搜索的网页验证共用prepareSourceWebSession；该入口已按sourceId解析安装包当前语言名称，解析不可用回退原传入名，URL与验证状态流程保持。App5748d0a83c0b37653f5c20f097f6ece4c479cf29已提交推送，现有验证/session执行检查及Release HAP构建通过，精确CI40486939289 completed/success；真实验证窗口Native仍未验证，不写名称窗口已验收。 237新会话普通统一搜索斗破苍穹：漫画160真实HTTP403触发验证sheet，随后无用户输入自动返回并显示10条作品；同次包子challenge_required排队，DM5、快看、腾讯、再漫画等已解析ready。007输入参数错误未产生查询或请求，不计验证。003安装最终0cd18 HAP，前后registry/settings JSON完全相等，原斗破01第1页3%保留；当时临时scope source，原local；013已恢复local，目前仍持租。 012单源过滤日志显示包子原请求验证一次、搜索完成并ready 6条；008后无点击、重试或关闭输入，漫画160的10条和包子6条分别自动回流。009零动作日志为空、010全量日志尾部无关，不作缺事件依据；包子Native标题未截图，不称第二标题亲验。 23个相关依赖文件e2946421152596bf766ce8acacb572f3cb21ede5已推master，精确CI40670008826 completed/success，连接器读回head一致；相关回归51通过，XCOMIC detailContext ABI仍为未提交WIP。013已Native确认sourceFilter恢复及返回书架；015手动检查，016尚未完成但确认13个更新。升级后对应源包版本允许变化，其他设置与设备仍待总恢复。 本轮237已回原书架、恢复设置及筛选，最终SLEEP/正常120000无override并释租；原404、取消防重复及未命中窗口标题等仍独立未验。 Simply Hentai旧日志显示challenge信号被源降为http_error；012候选在旧Host仍403。Host普通目录和首搜索缺guard及requestHandle接线，三文件候选正构建并待237回验；默认403保持，API origin限定api.simply-hentai.com，不假定www共享会话。 Simply第一轮联合候选完成并重试后原请求仍403，无自动循环；原包、四份用户数据及会话记录已恢复，临时文件清除，237电源恢复并释租。发现原请求与验证页UA不一致，最小修正及单次回验中，403原因尚未确定。 Simply UA一致性候选在237手动点击完成并重试后仍403；日志显示UA不一致及Cookie读取为空，不认定根因。原宿主、原011包、五份数据及会话恢复，临时文件清除，设备休眠释租。 宿主验证请求关联及原UA传递6d6ae7a已推，精确CI进行中；Simply仍403，get_home因果ID尚未接通，不称验证完成。 宿主验证请求关联及原UA传递6d6ae7a精确CI40779011098成功；Simply及get_home原未验边界保留。 6d6ae7a精确CI40779011098 completed/success。 Zero公开017游客锁章拒绝及本站登录入口具名已核，登录态正文未验；原源、数据和电源已恢复，reader自然新增第二章记录。 本轮手动全页包子官网标题由站点覆盖，仅为全页观察，不是自动验证sheet标题证据；sheet标题仍未验。 本轮197手动网页观察后，原源包、七域及电源已恢复并释租；不改变自动验证sheet标题未验边界。 包子首页验证请求关联已形成受控源候选，宿主接线修正中；自然挑战未验。 既有包子自然首页挑战布局含中文源名及完成重试节点；无截图，不外推其他语言或挑战成功。 包子首页宿主关联修复已推；237普通首页12部，自然挑战未出现，设备已恢复。 自然挑战未出现；漫画屋首页及Simply原边界保持开放。",
         "本轮1633滚动被自动审批拒绝，因1632可能仍运行、存在并行重复风险；未重试、未发Simply GET，无新header或网络证据。1635原包四成员等1624；1636原db31及六JSON等1622；1637临时文件清理；1638 SLEEP/120000无override，租约22:59:06 released；两产品文件临时patch reverse、无diff。",
         "临时诊断HAP db9b0c933509a533767c124a76b518d60cb44e0bbf6be9b0af7eca4ec4b9ac7e已构建、验签同db31，未装；仅请求头分类及主帧安全performance数值/支持位，不改验证、缓存、UA或完成条件，后续不提交且恢复。237 lease20261029-181615-230f7416，1748完成awake/中立解锁/86400000读回及六域、Simply011四成员基线，registry/路径对应；目标HTTP及验证页尚未触发。",
         "1750诊断Host db9 installer明确success并启动；1752普通导入源012，1753 ZIP/WASM与冻结a6d77d50…/31759fff…精确相等。原011缺API webSessionOrigins及challenge关联，012仅补两处，UA/Referer/Origin/Cache-Control不变；尚无新GET/挑战，同租约常亮，结束须恢复原包/六域/电源。",
@@ -10575,7 +8341,6 @@
         "Simply旧499原日志原GET op5、首次probe op6、完成重试op9均HTTP403且Host access_signal=challenge_required，其判定仅基于响应头cf-mitigated: challenge，故该场有Cloudflare挑战特征；496验证页呈API JSON，不是人工挑战完成。499原GET无会话/source UA，probe附Web会话/UA来自WebView，不能称完全同身份。1769–1772安全日志未保存marker或原始/自定义UA相等布尔，Web拦截对象未显示UA/Referer/Origin，Native probe入参带Referer/Origin，均为对象分类而非线路头；不推广499到所有场景。证据 source-web-session-concurrent/simply-ua-log-499/app.log及1769–1772 run-metadata。",
         "source_terra在237同场进行最小cause-UA/CF分类诊断，非重复原无诊断失败；结果与恢复尚待回执。",
         "237 Simply 012诊断Host351e一次普通入口008：原GET及自动probe均403且cf-mitigated=challenge；因果ID selected，原UA存在、Web custom与原UA相等、probe最终入参与两者相等。排除该场App对象UA接线差异，不证明Web线路身份/TLS，不解决403；未改UA/Cookie/代理或重复请求。010原011四成员等002，011原27f332安装成功、六JSON等001，012清候选/下载、SLEEP/120000无override，lease d6fe5cf7 released；临时patch已撤。证据 source-web-session-concurrent/simply-cause-ua-open-20261030-008及restore 010–012。",
-        "两源接线f624c85389b528d3304beb65ca9a440c169e46f2已推，精确CI41024411724 success，release428782014同SHA非draft；漫画屋018/Simply012正式包公开，摘要/manifest/index及Simply精确origin已核，公开WASM与本地不同，两个正式WASM既有四合同执行通过。稳定索引 .hvigor/outputs/user-flow-audit/source-settings-repair/source-challenge-cause-published-f624c85/evidence.json；仅接线交付，可用性仍open，不冒公开实体Native。",
         "Mihon WebView loadUrl原公开头对照发现Koma遗漏Referer/Cache-Control；候选受因果ID/URL/origin约束，不传Origin或凭据，尚不能证明403根因；同签编译及237准备中。",
         "本轮Simply CDP受限采样：同请求UA/Referer/Cache-Control匹配，Web response 200、disk=false/SW=false，精确URL限域Network.getCookies当时无cf_clearance，不能外推所有分区；Native probe仍403。临时端口、原包、六域及电源恢复、租约released。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/simply-cdp-20261030/evidence.json。当前仅新Origin单变量A/B，未修复403。",
         "Simply Origin A/B：公开012 A实装e0e60001…普通首页403，仅删API Origin本地B cd8890cb…同首页仍403，不视为修复；候选未提交，原源四成员及六域恢复、原宿主未换，清候选/下载，SLEEP/120000无override、lease8dec8f45 released。source_terra按已授权197进行同URL/同公开头HTTP与RCP单次对照，尚无RCP结论，不称改架构。",
@@ -10598,11 +8363,10 @@
         "237候选5d397b46：007中文列表24本，010详情1章，012正文首图1/250可见；015回顶部仍24不能证明分页，017搜索dragon显示源搜索失败/书源运行异常，018日志无具体错误。020原C6安装成功、源四成员及六域逐字恢复；021 SLEEP/120000无override、临时清理，lease08ee2005 released。公开012 WASM结合旧真实search 200 body的V8离线执行成功仅排除该受控样本必然失败，WAMR根因仍待查。正式原生兼容配方、CMake和许可收尾中，尚未正式build/CI/push。证据 source-web-session-concurrent/simply-runtime237-{open-20261031-007,detail-20261031-010,reader-20261031-012,search-20261031-017,restore-20261031-020,final-20261031-021}。",
         "旧017搜索持久日志最终op235 HTTP200/37229字符后源失败（unknown/kind runtime），首个op233因输入取消；原错误内容未记录，不能判定解析或其他原因。旧WAMR受控响应成功不证明本次实际响应成功。稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/simply-runtime-curl-20261031/evidence.json。新候选同场核搜索固定合同；原生配方及许可仍在收尾。",
         "本次固定HOST_LOG为image filename，下一分类017已证PNG；原后缀白名单拒绝PNG导致整页搜索失败。source_terra正在验证去掉后缀白名单的候选，尚未Native通过或交付。",
-        "仅移除后缀白名单的093aa714候选：237 simply-fix237-search-screen-20261031-025普通dragon结果与封面已由Root亲看；024日志op20 source.operation completed/7831字符，HTTP op21=200。正式源提交/公开及本场恢复尚待source owner回执，不关项。",
-        "Simply 0.1.3提交2c4bc7bab610f4f602e02d8c81f1e1b83d61cee9、精确CI41114185742 success并公开；正式ZIP229f6e82…/WASM2da51c9e…，公开实体版本、PNG原URL、旧样本及遍历拒绝已执行，不冒公开WASM重复Native。022/025同词dragon结果及封面已亲审；027第二页失败，028多条HTTP 15秒超时，旧日志无HTTP→operation关联，不能归因自动重试；只读后核59/61/62为get_image_request与65搜索排队重叠，根因未知。正式013 WASM结合真实Host timeout envelope执行确认误报required field missing；014仅错误分类候选待Native/未提交，不改请求、UA、成功解析或新文案。诊断HAP仅加HTTP operation及累计耗时，编译成功，237新场测量中。前场030原C6/Simply四成员及六域全等，031 SLEEP/120000无override，lease8d024fe2 released。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/simply-filename-fix-20261031/evidence.json 及 public-2c4bc7b/。",
-        "Simply 0.1.4 d83fafd792ea4de26b24eb1199ca2c2a2208b688已公开、精确CI41117632213 success；正式WASM timeout分类、旧成功/PNG及遍历负向合同执行通过，证据 .hvigor/outputs/user-flow-audit/source-settings-repair/simply-timeout-fix-20261031/public-d83fafd/。共同Worker调度237带封面争用：活动封面op102于04:03:10.550结束，search141的HTTP143于.576先于旧待封面发，总1974ms；真实simply-cover237-screen-20261031-012/screen.png已Root亲看。十次滚动实际触发两后续查询，不称仅一次或比较倍数；前scheduler237-evidence-011截图不存在，误报撤回、原失败回执保留。原C6、四成员及六域恢复，SLEEP/120000无override、lease572e1071 released。完整索引 .hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json。App十五文件准备提交推送及精确CI，尚未完成。",
+        "仅移除后缀白名单的093aa714候选：237 simply-fix237-search-screen-20261031-025普通dragon结果与封面已由Root亲看；024日志op20 source.operation completed/7831字符，HTTP op21=200。本场恢复仍待核。",
+        "共同Worker调度237带封面争用：活动封面op102于04:03:10.550结束，search141的HTTP143于.576先于旧待封面发，总1974ms；真实simply-cover237-screen-20261031-012/screen.png已Root亲看。十次滚动实际触发两后续查询，不称仅一次或比较倍数；前scheduler237-evidence-011截图不存在，误报撤回、原失败回执保留。原C6、四成员及六域恢复，SLEEP/120000无override、lease572e1071 released。完整索引 .hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json。App十五文件准备提交推送及精确CI，尚未完成。",
         "共同调度App提交0eadd9a3c4e2deb5df7804054f05561d39d97d95已推Koma/master，精确CI41121496728当前queued；尚未完成。",
-        "App 0eadd9a3c4e2deb5df7804054f05561d39d97d95已推，精确CI41121496728 completed/success，build/inspect/upload通过、tag发布步骤跳过；未新增App release/tag/AGC。Simply浏览器HTTP、PNG搜索、timeout错误分类及共同Worker封面让位已有具名验证，正式源014公开。旧网络15秒timeout根因未完全归因，不称所有网络超时消失，不外推全站、全部格式或漫画屋自动验证。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json 及 https://github.com/honjow/Koma/actions/runs/41121496728。"
+        "App 0eadd9a3c4e2deb5df7804054f05561d39d97d95已推，精确CI41121496728 completed/success，build/inspect/upload通过、tag发布步骤跳过；未新增App release/tag/AGC。Simply浏览器HTTP、PNG搜索、timeout错误分类及共同Worker封面让位已有具名验证。旧网络15秒timeout根因未完全归因，不称所有网络超时消失，不外推全站、全部格式或漫画屋自动验证。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json 及 https://github.com/honjow/Koma/actions/runs/41121496728。"
       ],
       "remainingActions": [],
       "boundaries": [
@@ -10664,11 +8428,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-only-compat-20261115/candidate-mh160-search-010/layout.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-only-compat-20261115/profile-mh160-manual-019/layout.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-only-compat-20261115/firefox-mh160-search-023/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-only-compat-20261115/baseline-simply-search-006/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-only-compat-20261115/candidate-simply-search-014/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/source-only-compat-20261115/simply-formal-ua-policy.json",
-        ".hvigor/outputs/user-flow-audit/source-only-compat-20261115/simply-public/public-verification.json",
-        "[external project]",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/mh160-cf-return-20261115/search-009/hilog.txt",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/mh160-cf-return-20261115/manual-010/layout.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/mh160-cf-return-20261115/candidate-single-014/hilog.txt",
@@ -10682,7 +8441,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/automatic-retry-receipts-010/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/filtered-web-receipts-012/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/restore-original-scope-013/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/public-update-targets-016/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mh1234-public-completion-018/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe-public-completion-020/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/miaoqu-public-completion-022/",
@@ -10692,8 +8450,6 @@
         "https://github.com/honjow/Koma/actions/runs/40779011098",
         "包子get_home旧源错误无challengeRequestId，宿主首页调用未带guard/handle。冻结源014 /private/tmp/baozi-home-cause014.koma；/private/tmp/baozi-home-cause-replay.json：旧Host与公开013错误及请求深等，新feature受控挑战回相同ID、普通403不附ID。原包子WIP补丁逐字恢复；受控执行非自然挑战或站点成功，未发布。",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/baozi-search-home-1104/layout.json：半模态Text包子漫画与完成并重试，底层HTTP403验证提示；无截图，不冒像素/其他语言/挑战成功。",
-        "宿主7e18b619已推；237 1616普通首页12部，无自然挑战；1618原包四成员、1619原db31及六JSON恢复一致，1621 SLEEP/120000无override并释租。源be69d618经Root核可信持续授权后正常HTTPS推送，CI/公开实体待核；此前子代理自动审批拒绝历史保留。Simply原API GET403 challenge，验证文档同origin且首方Cookie允许，按完整URL读取为空、自动probe及手动重试仍403；空值不证明站点未签发或根因，不重发。",
-        "源be69d6180a5212d851fb27c5fa24a9f088c18383精确CI40878834593 success；/private/tmp/baozi-be69-public/公开ZIP 88e6c13a60e53df84cf3a0ba55662e2ffa9a8770b5d4591433d1c51921d5c255、WASM 1bc6e846f5c17ab6b3f1ccb3c6ae39a91895286f7fde022cb61ba4271b8b3a2d。get_home/search受控回放旧Host等价、cause精确ID、普通403原错误保持；公开WASM不同候选未另Native，自然挑战未出现。漫画屋首页get_manga_list自然403不受此次get_home直接覆盖；Simply403原因未知。",
         "Simply验证sheet复用MangaWebView，JavaScript/DOM storage/在线图片开启，主帧与子资源导航不主动阻断；499日志无资源失败或Turnstile错误，但无完整资源成功清单，不能推断全部资源加载。403仍未解决、原因未证，不称纯外部限制。",
         "simply-ua-browse-496实际sheet显示API albums JSON，无可见Turnstile；497仅点击完成并重试后源浏览403，不能称人工挑战已完成。499同URL Web显示JSON、读取无cookie，原因未知。/private/tmp/simply-empty-ua-check.cjs受控执行确认Native HttpRequest应用Web UA、删除原UA/Cookie并保Referer/Origin/Cache-Control；缺线上Web/NetworkKit实际headers及传输身份，不断定403根因。",
         "Simply 496截图只证明Web显示API JSON，不证明当次线上HTTP200；MangaWebView未设cacheMode，默认可能使用未过期缓存，499无主文档缓存命中/响应状态。Native明确usingCache:false及403；缓存可能性未排除也未证，不清缓存或重试。"
@@ -10841,7 +8597,7 @@
       "title": "已批准源筛选行为的当前设备路径",
       "status": "原反馈普通及快切筛选具名验证完成",
       "kind": "done",
-      "result": "普通、快速切换、清除及Comic Fury筛选分流已具名验证，按原反馈范围完成。 1.2.0新增源 opt-in 的空词筛选搜索。237用 Cartoon18 0.1.3 v3，从热门切独立最近更新，空关键词选择推荐返回作品并滚底真实续页成功，重置回原最近更新。首轮状态读取遗漏已改；一次续页站点请求失败后重跑成功。 1.2.0也已支持栏目关闭浏览筛选。237用3Hentai 0.1.7测试包实际改变热门排序，最近更新无浏览筛选，切回热门时入口和所选值恢复。真实网页回放最新两页各25项，旧热门默认及指定标签与正式旧包逐字段相同。App提交4990fc32。",
+      "result": "普通、快速切换、清除及Comic Fury筛选分流已具名验证，按原反馈范围完成。 1.2.0新增源 opt-in 的空词筛选搜索。237用 Cartoon18 0.1.3 v3，从热门切独立最近更新，空关键词选择推荐返回作品并滚底真实续页成功，重置回原最近更新。首轮状态读取遗漏已改；一次续页站点请求失败后重跑成功。 1.2.0也已支持栏目关闭浏览筛选。237用3Hentai 0.1.7测试包实际改变热门排序，最近更新无浏览筛选，切回热门时入口和所选值恢复。App提交4990fc32。",
       "remaining": "",
       "reportedAt": null,
       "reportedAtSource": "最初用户提出时间仍未找到；已查到原会话2026-10-19T16:05:45.582Z明确采用筛选并发/失败提示重试三项并要求实施后验收，不以这次批准冒初次首报。",
@@ -10918,25 +8674,6 @@
       "evidencePoints": [],
       "remainingActions": [
         "本次Koma237001第6/24页上下栏、正常返回与三域保持范围冻结；入场时机、缓存及失败恢复继续各自未闭项。"
-      ],
-      "boundaries": []
-    },
-    {
-      "id": "ICONS",
-      "number": 122,
-      "title": "完整书源图标质量",
-      "status": "用户确认完成",
-      "kind": "accepted",
-      "result": "用户确认完成",
-      "remaining": "不自主重开已关闭图标；官方高清原件的出处限制仍如实保留。",
-      "reportedAt": null,
-      "reportedAtSource": "不以摘要、当前时间或Git提交猜测原始人类提出时间。",
-      "firstEvidenceAt": null,
-      "closedAt": null,
-      "owner": "冻结路径：无当前执行者",
-      "evidencePoints": [],
-      "remainingActions": [
-        "不自主重开已关闭图标；官方高清原件的出处限制仍如实保留。"
       ],
       "boundaries": []
     },
@@ -11240,22 +8977,6 @@
       "reportedAgeSecondsAtAudit": null
     },
     {
-      "id": "WEBTOON_READING",
-      "number": 134,
-      "title": "WEBTOON繁中普通公开阅读",
-      "status": "具名路径通过",
-      "kind": "accepted",
-      "result": "具名路径通过",
-      "remaining": "全章、下载与Shared不在本次通过范围；分季标题未解析话数，稳定原序保持。",
-      "closedAt": "2026-10-20T00:20:25Z",
-      "owner": "冻结路径：无当前执行者",
-      "evidencePoints": [],
-      "remainingActions": [
-        "全章、下载与Shared不在本次通过范围；分季标题未解析话数，稳定原序保持。"
-      ],
-      "boundaries": []
-    },
-    {
       "id": "BROWSE_HEADER_REFRESH",
       "number": 135,
       "title": "书源分页后的当前数据刷新",
@@ -11436,32 +9157,6 @@
       "reportedDateSource": "按上述原始UTC首报换算Asia/Shanghai日期，不使用登记日。"
     },
     {
-      "id": "SOURCE_README_USER_GUIDE",
-      "number": 143,
-      "title": "重新整理source packages用户README",
-      "priority": "待分配（本次未指定）",
-      "owner": "/root/koma_sources_readme（已完成）",
-      "dependencies": [],
-      "status": "README防御性话术已删并推送",
-      "kind": "accepted",
-      "result": "使用说明保留订阅、安装、编辑复制和本地导入；删除图标处理履历、重复验收免责及未经证实的站点归因。内容权利说明压为一句。",
-      "remaining": "无本轮剩余动作。",
-      "reportedAt": null,
-      "reportedDate": "2026-10-23",
-      "reportedAtSource": "本次人类消息；提出日期为2026-10-23，未提供精确时分秒，不猜填。",
-      "firstEvidenceAt": "2026-10-23T03:16:03.446263+00:00",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": null,
-      "evidencePoints": [
-        "用户2026-11-02指出公开README防御免责话术；Root通过GitHub connector读取当前公开文件确认。home_terra仅改README，Root审查diff后提交f173a38并推master，其他源WIP保持；文档变更不重跑源构建。"
-      ],
-      "remainingActions": [
-        "本轮README整理范围已完成并冻结；后续仅随真实源发布/用户反馈按需更新，不重开已完成整理。"
-      ],
-      "boundaries": []
-    },
-    {
       "id": "SOURCE_PACKAGE_INSTALL_LIST_UI",
       "number": 144,
       "title": "源包管理按软件安装列表整理版本、动作、分组及标记",
@@ -11491,35 +9186,6 @@
         "保既有SectionHeader字号/左右及原生绿Button，不改其他页面、卡片/行或队列行为。",
         "当前用户公共封装要求允许普通分组统一至共同组件；不继续页面临拼，保原几何和业务状态。",
         "特殊搜索结果标题、章节ListItemGroup、源首页及备份多段说明不强套普通卡片；方法/build不替代可见验收，不宣称全App通过。"
-      ]
-    },
-    {
-      "id": "SOURCE_CHAPTER_DUPLICATE_TITLE_REVIEW",
-      "number": 145,
-      "title": "两书目录顶部同标题章节重复现象调查",
-      "priority": "P2（目录身份只读核查）",
-      "owner": "source_unknown_metadata：parser精确重复/冲突保留；Root：实机与诊断提交",
-      "dependencies": [],
-      "relatedItems": [
-        "FIRST_CHAPTER_SELECTION",
-        "CHAPTER_SORT_MENU"
-      ],
-      "status": "015精确重复合并197已验，远端CI发布完成",
-      "kind": "done",
-      "result": "包子015精确重复合并后197目录206/206且旧阅读位置保留；输出ID冲突不等于真实同章。",
-      "remaining": "本具名精确重复范围冻结；仅新的输出身份冲突反例重开。",
-      "reportedAt": null,
-      "reportedAtSource": "Root本轮调查回传，未给原始提出精确时间，不猜填。",
-      "firstEvidenceAt": "2026-10-23T06:17:05.337142+00:00",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": null,
-      "evidencePoints": [],
-      "remainingActions": [
-        "本具名精确重复范围冻结；仅新的输出身份冲突反例重开。"
-      ],
-      "boundaries": [
-        "不得按标题、仅输出ID或统计24直接删除条目；href/title或输出字段冲突必须保留。"
       ]
     },
     {
@@ -11684,37 +9350,6 @@
       "previousClosedAt": "2026-10-25T21:46:33+00:00"
     },
     {
-      "id": "CMANHUA_ZH_ICON_REGRESSION",
-      "number": 149,
-      "title": "創漫繁中图标回退为默认菱形",
-      "priority": "P1（已交付图标的新具名回退）",
-      "owner": "Root：197普通更新与采用验收；源owner只读发布侧核查已完成",
-      "dependencies": [],
-      "relatedItems": [
-        "ICONS",
-        "SOURCE_PACKAGE_INSTALL_LIST_UI"
-      ],
-      "kind": "accepted",
-      "status": "197旧包缺图经正常更新恢复，具名范围冻结",
-      "result": "197旧010安装包缺图，正常更新012后浏览显示既定蓝白W；未证实远端资源曾回退。",
-      "evidencePoints": [],
-      "remainingActions": [],
-      "remaining": "仅197旧包缺图、普通更新与浏览采用范围冻结；新具名反例再开。",
-      "boundaries": [
-        "本次没有证明真正的资源回退；不外推全设备/所有源，也不重开ICONS素材矩阵。",
-        "210工具超时原件保留，不误判更新失败；未清用户数据，库和reader完整内容保持。"
-      ],
-      "reportedAt": null,
-      "reportedDate": null,
-      "reportedAtSource": "最新人类原文“创漫繁中的图标怎么又变成默认了？”；当前无可信原始UTC时刻，精确时间留空；原始提出日期亦未核，reportedAt/reportedDate均未知。",
-      "firstEvidenceAt": "2026-10-23T18:12:56.863520+00:00",
-      "firstEvidenceAtSource": "本次登记时刻；Root已亲审具名原图，不作为用户精确首报时间。",
-      "firstHandlingAt": "2026-10-23T18:21:28.577481+00:00",
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": "2026-10-23T18:26:12.662508+00:00",
-      "reportedDateSource": "原始提出日期未核实；此前登记日2026-10-24不是独立首报日期证据，撤回该日期推定。"
-    },
-    {
       "id": "BROWSE_PULL_REFRESH_STALL",
       "number": 150,
       "title": "浏览页下拉刷新停住数秒才收回",
@@ -11778,7 +9413,7 @@
       "remaining": "原源行尾部箭头视觉/点击具名闭环；同类批准未知不等于全局重做待办，3H正文另项、私库PARKED保持。",
       "boundaries": [
         "具体实施授权仍限定源行尾部，保图标、行高、动作；同类审计不等于全局重做授权。",
-        "不擅改已批准定制或冻结界面，不重开ICONS矩阵；预加载及其他WIP保留。"
+        "不擅改已批准定制或冻结界面，不重新审查已确认的图标；预加载及其他WIP保留。"
       ],
       "reportedAt": "2026-10-23T18:59:53.159Z",
       "reportedDate": "2026-10-24",
@@ -11887,37 +9522,27 @@
       "number": 154,
       "title": "无设置描述符的源仍显示可点击设置入口",
       "priority": "P1（无效操作入口）",
-      "owner": "source_owner_terra负责源代码及已推祖先公开实体核验；Root核双X重复探测复用方案及ABI/失败恢复/源身份边界",
+      "owner": "Root 负责设置入口、单次探测与失败恢复",
       "dependencies": [],
       "relatedItems": [
         "SOURCE_SETTINGS_DIRECT_ENTRY"
       ],
       "kind": "accepted",
-      "status": "XCOMIC一次检查具名交付已核",
-      "result": "App91f7ae41ee172bdea60d2079c2874f830eddd849已推master，精确CI40465425869 success；get_settings只读本源settingValues/context feature已交付。197998装final18910787同签包，新EN.18继承旧Safe菜单仅Safe勾选、1000继承readback与legacy字节同，显式Safe保存重入及普通Home十本九真封面具名，清own EN回参考Safe/Suggestive。1001对994六非Registry文件逐字同、85 IDs/order/enabled与其它84DTO同，仅EN.12→.18；own上传删空，1003系统120000无Override/ead21ec9释租。源e44 SOURCE_INCLUDE实际237 BERSERK13→madex4→clearown13，繁中保存重入清空；de041网页类别黑名单双开关持久、简中true Browse12卡具名。Nami c5受控/Native范围：默认false/旧Host保持，true仅锁定元数据，受控WASM保正文gating；237633–636设置与荆棘1/1自然目录通过，无自然锁章，不冒锁章Native或新正文。637本批七状态文件对632逐字同、81身份/enabled/序及other79同、own两包删空。精确源push/CI/公开由Root按串行批核。 de041准确release425150163/tag sources-de0413989d130811a03f742f123ed26fe67bdeaf已公开，实取85唯一索引与三Linux包manifest/index一致：XCOMIC Hans.5 210966/572250B、Hant.5 210571/571244B、EnglishMD.18 32419/115171B。原三WASM消费脚本改指真正公开实体，edition旧默认/过滤/归属、ignore两个query消费及EN context继承全部过；原回执不覆盖，public-de041/inspection.json、*-result.json、*-public-execution.mjs有据，不冒public新Native。Nami c5b2bb000425faace57a74e3bcab0cd5133871f6已精确push，CI40471172293 build/tests通过、最后发布HTTP500使conclusion=failure，准确release425173267已公开且实核，不重跑发布。 Nami准确sources-c5b2bb... release425173267非draft、08:07:59Z/211非空assets，与前版数同；85唯一index/双包manifest匹配，Hans.3 36516B-WASM79997B、Hant.3 36507B-WASM80001B，原生产runner改指公开两实体全通过，source-settings-repair/public-c5b2bb0/inspection.json及执行结果副本保原。CI failure不改成成功，真实公开不因最后API500重发。 当前源description已19718909972本批具名：公开XCOMIC Hans.5完整源说明三行/输入madex后仍在两原图、Simply.1 blacklist格式说明原图Root亲审，普通返回原书架；1009对1005六非Registry字节同、85IDs/order/enabled及other83DTO同，仅Hans.1→.5/Simply.0→.1，两个own上传删空，1010系统120000无Override/1ac1fa23实际release。证据source-settings-repair/source-text-description197-restoration-comparison.json及197 diagnostics/source-text-description197-ordinary-1004。首脚本Simply搜索方向假设失败原件保留，普通续接未重跑XCOMIC。产品两文件0510b5c20510b84a4bf4fcc134fbe749593d4134已精确push，CI40473371352 completed/success，说明本批交付等待已清。 当前XCOMIC真实625日志get_manga约93235/93340ms、get_chapters101015/100738ms，串行逐comic_ids probe与固定参考每批五async不同。Root有界公开请求中五alias被multiple root fields not allowed拒绝，原件保留不重试，第三single未发；Host additive source_http_batch_v1沿原import接受一至五请求Promise.all，保逐项身份/限速/CookieUA/redirect/timeout/错误与原序，不增import/C++/缓存/自动重试/超时改动。197使用Host18928136与双XCOMIC简繁0.1.6，普通Browse各12卡→目录13/13及582/582后返回，未入Reader/未加库；四个get_manga/get_chapters同次操作实际峰值并发5、全部HTTP200且结束无残留，耗时23487/22592/22482/26896ms。与旧237不同时机/设备，不作严格性能AB或全卡顿闭环。六非Registry文件逐字同、85源ID/order/enabled及other83DTO同，仅双X升级；own上传已删，941a租约已释放。App batch五文件已提交并精确推送7230d110，CI40485480396 completed/success；源668c785257b959f006bece2fe2ead56dcec90480已精确推送，CI40485503849 completed/success，release425283341/tag sources-668c785257b959f006bece2fe2ead56dcec90480已发布、211非空assets，公开实体核验完成。 原传输/会话检查及旧Host/新Host5/5/2子请求DTO受控结果保留。此前237新设置场两次审批在执行前拒绝，原租约已释放；后续用户明确授权并已完成五包设置场，见下方source项回执。 237最终归还receipt已由doc writer实际读取核：最终18910787安装启动成功，655原斗破Continue P1/3%图有据；653原62progress/30history、49库身份序及Saya原PNG/20页保持，656八文件逐字同654，正式81源升级保。原CF/Global真实阅读时间戳差与11新增ledger按GUI语义保留，非全reader同393。十九own上传/agentbackup/owndaemon/8012清理，657仅SLEEP下timeout-r与Power读回，normal120000/noOverride且SLEEP，新a8de0540短lease已release exit0，无wake/UI/安装/app写入或suspend。 公开实体已核：85唯一ID索引及所有索引包/图标assets齐，211 assets非空；Linux Hans211635B/WASM575856B、Hant211320B/WASM574874B，manifest与index一致。复用原生产WASM runner指向公开实体，两源旧/新Host受控执行通过；197普通路径使用本地编译包，不冒公开包新安装。证据source-settings-repair/public-668c785/inspection.json及xcomic-batch-wasm-result.json。 MangaDex三源标题优先独立本地commit0e276ecb39bb7bc7f1f0159c0ac39e2b31a782a7（父29a3d32）已随e36推送；EN.20包33614B/WASM118345B、Hans.8 49027B/102211B、Hant.8 49111B/102397B。实际生产WASM默认/true保持原DTO与HTTP，false按参考标题顺序；EN列表/搜索/详情/Home及双中文消费者已执行，三源章节DTO/HTTP深同。无新provider HTTP或Native，原五包保持。直接证据source-settings-repair/mangadex-title-preference-wasm-result.json及candidates.json。 XCOMIC双源候选在237具名详情与完整目录已核；公开实体简体具名目录已核，繁体公开实体仅安装核字节。宿主一次检查提交已推、精确CI进行中；原宿主、两源及数据恢复释租。 Host 2980ba6精确CI40788305052成功；繁体公开实体详情仍未Native验证。",
+      "status": "设置入口、说明及批量请求已实测",
+      "result": "App91f7ae41ee172bdea60d2079c2874f830eddd849已推master，精确CI40465425869 success；get_settings只读本源settingValues/context feature已交付。197998装final18910787同签包，新EN.18继承旧Safe菜单仅Safe勾选、1000继承readback与legacy字节同，显式Safe保存重入及普通Home十本九真封面具名，清own EN回参考Safe/Suggestive。1001对994六非Registry文件逐字同、85 IDs/order/enabled与其它84DTO同，仅EN.12→.18；own上传删空，1003系统120000无Override/ead21ec9释租。 当前源description已19718909972本批具名：公开XCOMIC Hans.5完整源说明三行/输入madex后仍在两原图、Simply.1 blacklist格式说明原图Root亲审，普通返回原书架；1009对1005六非Registry字节同、85IDs/order/enabled及other83DTO同，仅Hans.1→.5/Simply.0→.1，两个own上传删空，1010系统120000无Override/1ac1fa23实际release。证据source-settings-repair/source-text-description197-restoration-comparison.json及197 diagnostics/source-text-description197-ordinary-1004。产品两文件0510b5c20510b84a4bf4fcc134fbe749593d4134已精确push，CI40473371352 completed/success，说明本批交付等待已清。 当前XCOMIC真实625日志get_manga约93235/93340ms、get_chapters101015/100738ms，串行逐comic_ids probe与固定参考每批五async不同。197使用Host18928136与双XCOMIC简繁0.1.6，普通Browse各12卡→目录13/13及582/582后返回，未入Reader/未加库；四个get_manga/get_chapters同次操作实际峰值并发5、全部HTTP200且结束无残留，耗时23487/22592/22482/26896ms。与旧237不同时机/设备，不作严格性能AB或全卡顿闭环。六非Registry文件逐字同、85源ID/order/enabled及other83DTO同，仅双X升级；own上传已删，941a租约已释放。App batch五文件已提交并精确推送7230d110，CI40485480396 completed/success。 原传输/会话检查及旧Host/新Host5/5/2子请求DTO受控结果保留。 237最终归还receipt已由doc writer实际读取核：最终18910787安装启动成功，655原斗破Continue P1/3%图有据；653原62progress/30history、49库身份序及Saya原PNG/20页保持，656八文件逐字同654，正式81源升级保。原CF/Global真实阅读时间戳差与11新增ledger按GUI语义保留，非全reader同393。十九own上传/agentbackup/owndaemon/8012清理，657仅SLEEP下timeout-r与Power读回，normal120000/noOverride且SLEEP，新a8de0540短lease已release exit0，无wake/UI/安装/app写入或suspend。",
       "evidencePoints": [
-        "直接产物索引：Komiic.kt；all85-source-settings-comparison.json；index.pb",
-        "当前源功能/边界直接证据：Noya day/week/month设置持久（非auth/ADULT内容）见source-settings-repair/noyacg-ranking-restoration-comparison.json、public-ae71f7c/inspection.json；Global默认锁定目录/开关恢复（非付费正文或Native精确mobileURI）见public-44189ba/inspection.json；MangaBall已入库明确排除/清配置复原见public-5ed3d78/inspection.json及原575–579恢复receipts；XCOMIC默认/题名清理有限Native与实体执行见xcomic-title-restoration-comparison.json、public-037ce4f/entity-wasm-result.json；Gallery仅开关持久/临时Hfox移除与81恢复见gallery-short-title-restoration-comparison.json（非短标题内容Native/全场恢复）。以上路径均在source-settings-repair下，具体已验/未验不由后批摘要替换。",
-        "Gallery公开生产合同直接证据：source-settings-repair/public-34f7f78/inspection.json与short-title-wasm-result.json；真正公开四Linux WASM受控执行通过，非新站点HTTP/Native内容验收。",
-        "MD HTTPS443直接证据：source-settings-repair/mangadex-port443-restoration-comparison.json及wasm-result.json；Native仅设置持久/保全，生产受控query唯一forcePort443=true不代Native URI。",
-        "本批四源准确公开直接证据：source-settings-repair/public-6544211/inspection.json及该目录四*-wasm-result.json；Linux真实生产WASM受控复用原fixture，Native各local实体/原baseline分别保持，不冒public新安装。",
         "本批与总场恢复基线：source-settings-repair/{xcomic-editions-restoration-comparison,xcomic-ignore-genres-restoration-comparison,namicomi-show-locked-restoration-comparison,device237-total-reader-current-differences}.json；237原reader/library/registry/settings为source-settings237-host-installed-393，初settings另有384；Nami该批次对照637，最终归还656/657见下项。web/search/reader-preferences仅有后来基线，不冒本场起始逐字同。",
-        "EN只读context/旧Safe继承与恢复直接证据：source-settings-repair/mangadex-en-context197-restoration-comparison.json；197 diagnostics/settings-context197-ordinary-993。源de0413989d130811a03f742f123ed26fe67bdeaf已精确push/CI40468122999 success，准确release425150163/85唯一索引三公开包及生产消费脚本已核，见source-settings-repair/public-de041/inspection.json与各result/execution文件。",
-        "Nami准确公开与执行直接证据：source-settings-repair/public-c5b2bb0/inspection.json及result/执行副本；CI40471172293最终failure与真实release425173267非空完整公开分别记，不重跑发布。",
         "源description197直接证据：source-settings-repair/source-text-description197-restoration-comparison.json；197 diagnostics/source-text-description197-ordinary-1004。1009六非Registry同1005/两源预期更新与1010系统释租具名，未重跑XCOMIC。",
         "XCOMIC串行probe/批量请求边界直接证据：source-settings-repair/xcomic-probe-batching；五alias请求被站点拒绝的原件保留、不重试，Host一至五请求并行合同已build/真实传输会话执行，并在197双X .6普通浏览→目录路径具名：四操作实际峰值并发5、HTTP200、结束无残留；未入Reader，不作跨设备严格性能AB。直接回执见同目录xcomic-batch197-native-runtime-review.json及xcomic-batch197-restoration-comparison.json。",
         "237最终归还直接证据（已实际读取）：source-settings-repair/device237-final-handback-receipt.json；原category-membership/source-settings237-sleep-timeout-final-657/run-metadata.json。最终Host18910787/原Continue与653数据有限保持、656八文件同654、657SLEEP+120000无Override/release0核验，正式升级保/读态时间及11ledger差异不冒全字节同。",
         "source-settings-repair/xcomic-batch197-native-runtime-review.json",
         "source-settings-repair/xcomic-batch197-restoration-comparison.json",
-        "source-settings-repair/public-668c785/inspection.json；xcomic-batch-wasm-result.json：真正公开Linux两源旧/新Host受控执行通过，非公开包新Native安装。",
-        "source-settings-repair/mangadex-title-preference-wasm-result.json；candidates.json：本地三源标题偏好与章节不变合同，非Native验收。",
-        "源8ff201b9095e9b17487323915f5a3e857d40bfce CI40787019789 success；候选简13/13、繁582/582，公开简Perle2/2及detail22→chapters3 HTTP200；Host 2980ba6cd5e0af679d6da18857fa9a2161a0e14f CI40788305052进行中。",
         "https://github.com/honjow/Koma/actions/runs/40788305052"
       ],
       "remainingActions": [
-        "source_owner_terra负责源代码与已推祖先公开实体核验；Root核双X重复探测复用的ABI及失败恢复/源身份边界。MangaDex标题偏好0e276ecb已随e36推送，真实标题两状态Native未验；书源验证默认237并按流程取得租约及恢复。"
+        "保留空描述符、设置读取失败及旧宿主兼容边界。繁体详情尚未实机确认。"
       ],
-      "remaining": "一次检查宿主交付已核；繁体公开详情及其他原范围保持。",
+      "remaining": "繁体详情仍待实机确认。",
       "boundaries": [
         "只收口manager/Browse/独立Search已有具名空设置入口；未知或失败不能误当无设置，不称所有源描述符已验。",
         "保设置直接弹出、保存/清除和关闭返回范围；3Hentai无search能力不构成新导航缺陷。"
@@ -12350,17 +9975,16 @@
     {
       "id": "BAOZIMH_DAFENG_PAGE_LOAD_FAILURE",
       "number": 160,
-      "title": "包子《大奉打更人》《一人之下》正文无法加载",
+      "title": "单章保存失败导致阅读器未能加载正文",
       "priority": "P1（具名正文不可读）",
-      "owner": "本会话检查图片选路、书源修复和真机证据；Planck 独占 197 执行",
+      "owner": "阅读器单章保存与恢复",
       "dependencies": [],
       "relatedItems": [
-        "BAOZIMH_BROWSE_FAILURE",
         "SOURCE_RUNTIME_ERRORS"
       ],
       "kind": "active",
-      "status": "包子 0.1.36 已发布，197 与 237 真机验证；App 保存修复已本地提交",
-      "result": "修复已交付；237同一作品自然未缓存第9页六图成功并返回第3页，按具名范围关闭。 11 月 26 日用户反馈《大奉打更人》《一人之下》阅读器正文加载失败。197 同一默认镜像，旧图片选路页表正常，首屏 s1.baozicdn.com 图请求反复失败。源 0.1.35 改用上游直连，HTTP 404 复用 App 现有回退；197 两部首屏三图分别从 s1.baozimh.com 返回 HTTP 200 并显示实图，两部均翻至第 2 页，另抽测《大奉打更人》最新章第 1、2 页。最终包只调整最低 Koma 1.4.2，WASM 字节及网站策略与 197 候选等同。 237 最终包在续读《大奉打更人》001 话时，收到页表后命中单章 SQL 写错列名。更正为已经存在的 settings_fingerprint 后，原书架从第 3/24 页正常显示正文。 237 继续验证 002 妖物作祟，旧包第二分片反复失败。源 0.1.36 同样改为 s2 直连并声明已存在的 404 回退。真机预载响应恢复，同章进入第 1/22 页显示实图。 正式订阅已读回 0.1.36，最低 Koma 1.4.2。公开索引、包校验和、manifest 及实际 WASM 两条图片线路已核对。",
+      "status": "237 已复验单章保存修复，应用改动已本地提交",
+      "result": "修复已交付；237同一作品自然未缓存第9页六图成功并返回第3页，按具名范围关闭。 11 月 26 日用户反馈《大奉打更人》《一人之下》阅读器正文加载失败。 237 最终包在续读《大奉打更人》001 话时，收到页表后命中单章 SQL 写错列名。更正为已经存在的 settings_fingerprint 后，原书架从第 3/24 页正常显示正文。",
       "evidencePoints": [
         "直接产物索引：open-001-failure-002/library.json；koma-log-20261025-053239.txt；failure.png；failure.json；baozi-image-worker-cache197-session-653/cache-coverage.json；page9-original-observed.png；original-page3-restored.png",
         "96a2123已推及精确CI成功；237同001自然冷页9六图HTTP200并返回3页。依据用户本轮“验证过了就过了，不要总是想要具体设备复测”，不将原机复测设为关闭门槛。",
@@ -12369,17 +9993,12 @@
         ".hvigor/outputs/source-summary-197-20261126/dafeng-135-page2/screen.png",
         ".hvigor/outputs/source-summary-197-20261126/dafeng-latest/screen.png",
         ".hvigor/outputs/source-summary-197-20261126/yiren-reader/screen.png",
-        ".hvigor/outputs/source-summary-197-20261126/yiren-135-page2/screen.png",
-        ".hvigor/outputs/baozi-popular-load-20261126/route-candidate-replay.json",
-        ".hvigor/outputs/baozi-popular-load-20261126/route-final-manifest-verified.json",
-        ".hvigor/outputs/baozi-popular-load-20261126/native-237-fixed-routes.json",
-        ".hvigor/outputs/baozi-popular-load-20261126/release-0.1.36/public-verification.json",
-        "[external project]"
+        ".hvigor/outputs/source-summary-197-20261126/yiren-135-page2/screen.png"
       ],
       "remainingActions": [
         "在 App 更新交付时核实公开版本是否包含单章保存修复。"
       ],
-      "remaining": "237 复验过的 App 单章保存修复仍在本地提交。其它分片与真实缺图重定向回退保留既有验证边界。",
+      "remaining": "在应用交付时核对是否包含单章保存修复。",
       "boundaries": [
         "允许差异仅source图片选路与Host请求方法；保ID/章节/页数/进度，Reader布局不动。",
         "不写死rsa、不绕TLS、不新增UI或Cookie权限；五CDN仅按站点声明有界选择，每章一次，不盲目多路下载。",
@@ -12411,200 +10030,6 @@
       "reopenedAt": "2026-11-26T03:20:40+08:00"
     },
     {
-      "id": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "number": 161,
-      "title": "源浏览分类下拉与首页分区结构待整理",
-      "priority": "P2（设计结构调查）",
-      "owner": "Root：审查；home_terra：离线源修复；source_terra：237验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_FILTERS",
-        "BROWSE_HEADER_REFRESH",
-        "HAPPYMH_SOURCE_UNAVAILABLE"
-      ],
-      "kind": "done",
-      "status": "重复首页结构具名范围已修复",
-      "result": "动漫屋、东立、Komiic及嗨皮的重复首页结构已修正；嗨皮连接失败另行跟踪。",
-      "evidencePoints": [
-        "直接产物索引：https://www.dm5.cn实际title“动漫屋”",
-        "本轮用户直接反馈：动漫屋首页已有热门，独立热门/最近更新tab及首页打开列表重复热门；东立同结构。精确发送时间未知，本次为登记时间；原已验范围与证据保持。",
-        "原已验result完整保留：最终签名Release8577441B已明确装237。包子首页/熱門为互斥内容，原生分类菜单在搜索下方，首页/熱門对勾随实际选择切换。熱門36本单一列表，首页不再额外请求默认栏目。正常下拉刷新仍选熱門、旧封面与内容保留；首页地区筛选进入原默认熱門，重置后原内容恢复。 本轮193–194无首页Comic Fury默认热门12本，菜单仅热门/最新，选最新后单一12本且首排实际变化，对勾正确；自然返回原大奉001第6页25%。",
-        "原已交付remaining完整保留：e6404c5b543653e2684ef4c5559f683484d64ceb已推master，精确CI40188955447 completed/success；没有新tag或发布。",
-        "新定位：dm5 run_get_home拼popular/latest首屏，tongli包装原周榜，并非App同时叠两份内容。home_terra离线候选dm5.23/tongli.6 home=false且not_implemented，Root已审，237待验。",
-        "237动漫屋.23：1666热门70、1667仅热门漫画/最新更新无首页/打开列表，1668最新70首项不同；东立.6：1670 Popular20、1671仅Popular/Latest、1672 Latest20首项不同。候选未提交公开。Happymh.7空首页/导航ABI错误已修，1682普通入口仍无法连接，未见选择器；Komiic同热门首屏包装，搜索WIP未隔离尚未修改。本场恢复进行中。",
-        "源e6e2eeee3280f4c4a6c03577f38fdf0d71c02cec精确CI40907631439 completed/success；/private/tmp/koma-home-e6-public/contracts.jsonl公开WASM核dm5/tongli home=false、get_home not_implemented及各自热门/最新listing；公开WASM与设备候选不同，合同核验不冒公开实体Native。1683原三源12成员逐字等1652/1673备份，1684六JSON逐字等1639，1685临时包删除、1686 SLEEP/120000，source_terra回报已释租。嗨皮入口未连接、Komiic待修。",
-        "Komiic隔离Home候选提交04c9686df3fe9368dfc774cfc911b0c63f0de75f已推，CI40918105665 in_progress；/private/tmp/komiic-home-0.1.11.koma 生产WASM home=false、NI零HTTP，旧新版列表/热门GET合同及合成data等价；未Native或实网通过。",
-        "Komiic 04c9686df3fe9368dfc774cfc911b0c63f0de75f精确CI40918105665 completed/success，公开release非draft、index/manifest 0.1.11；公开ZIP 049e95e274ec0b11e1c85b27f7ed269c69ebc4b92eef78085a1567feee3798ea / WASM a67411610232e6ba44b8789453c5c20e9d14ac82a4b589dc6fba37ec7ed4d39c，与隔离候选不同。/private/tmp/komiic-04c-public/contract.json实际公开WASM home=false、get_home not_implemented零HTTP、get_listings popular零HTTP；无新Native或实网列表，不误称公开Native。",
-        "本次将嗨皮1682连接失败与首页结构修复分开：结构生产能力/导航已修，连接故障未解决；动漫屋/东立237普通菜单及热门最新具名通过，其他公开合同证据保留。"
-      ],
-      "remainingActions": [],
-      "remaining": "",
-      "boundaries": [
-        "人类已明确允许所列入口位置与内容组合差异；菜单材质、网格、筛选、搜索及原默认栏目语义保持。",
-        "安装残余、包子正文及其他原队列继续保留；不把本项批准扩大为重构根导航或共享阅读器。"
-      ],
-      "reportedAt": null,
-      "reportedDate": null,
-      "reportedAtSource": "最新人类质疑，无可信UTC精确首报，留空不猜；原始提出日期亦未核，reportedAt/reportedDate均未知。",
-      "firstEvidenceAt": "2026-10-23T21:19:47.404038+00:00",
-      "firstEvidenceAtSource": "本次登记，非用户精确首报。",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": "2026-10-30T02:40:32+08:00",
-      "reportedDateSource": "原始提出日期未核实；此前登记日2026-10-24不是独立首报日期证据，撤回该日期推定。",
-      "modificationBasis": {
-        "object": "BrowseViewModel.loadBrowseHome/selectBrowseListing与SourceBrowsePage分类入口和内容投影",
-        "history": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "originalReason": "支持源推荐摘要与可分页栏目两种合同；移除独立选择器的具体产品取舍未查明，不能自行取代。",
-        "reopenEvidence": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "references": [
-          "https://github.com/mihonapp/mihon/blob/main/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/browse/BrowseSourceScreen.kt"
-        ],
-        "allowedDifference": "移动分类入口至搜索框下方；仅列源支持的首页/热门/最新/其他栏目并一次只显示所选内容。有首页默认首页，其他保原默认列表；不再首页后拼热门。现有菜单材质、网格和筛选不改。"
-      },
-      "userDecision": {
-        "source": "本会话实际异步答复 call_95fb60c14900499080e9c7ec34d82b91",
-        "decision": "采用统一入口和单一内容区",
-        "recordedAt": "2026-10-25T10:19:40.067847+00:00",
-        "allowedDifference": "移动分类入口至搜索框下方；仅列源支持的首页/热门/最新/其他栏目并一次只显示所选内容。有首页默认首页，其他保原默认列表；不再首页后拼热门。现有菜单材质、网格和筛选不改。"
-      },
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-single-content-installed-182",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-popular-selection-183",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-popular-refresh-motion-184",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-filter-home-route-188",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-migration-natural-return-189",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-migration-final-readback-190",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-nohome-preflight-191",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-nohome-comicfury-193",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-nohome-latest-return-194",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-browse237-nohome-final-readback-195"
-      ],
-      "stage": "具名范围已交付",
-      "reopenedAt": "2026-10-29T23:15:21+08:00"
-    },
-    {
-      "id": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "number": 162,
-      "title": "漫画屋首页403及原错误状态反馈",
-      "priority": "P2（后续处理）",
-      "owner": "source_terra：源故障及237具名路径；Root：App/Reader发版故障与交付",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_RUNTIME_ERRORS"
-      ],
-      "kind": "pending_verification",
-      "status": "0.1.18 已发布，201 验证列表、详情及正文",
-      "result": "201 确认网页验证使用带 Android 10 的兼容 UA，并成功返回原生热门列表。更新手机模板解析后，列表可加载更多，《元尊》显示 1270 章，第一话 1/10、2/10 均显示正文。另核对《斗破苍穹》517–519 回原站 HTML，三回的第一张都是同一张推广图，第二张原始图片均为 404。",
-      "evidencePoints": [
-        "直接产物索引：koma-log-20261024-120407.txt；405/history-result-receipt.json；228/search-baseline-wasm.json；search-current-http.json；228/search017-wasm-cases.json；manager-after-real-update.png；failure.png；manhuawu017-search197-only-session-507/result.json；native-source-search-results.png；recovery-773/runtime.log/reader-terminal.png；recovery-773/reader-records-review.json",
-        "run773原证显示当前403进入challenge导航，排除该次错误状态丢失反例；不称验证完成或403已修。",
-        "原已验结果完整保留：770–775漫画屋017单次元尊搜索→详情→最早第1话 周家圣龙（上）→真实首图1/10已亲审，search/detail/chapters/get_pages均200；新增元尊外旧91progress/8sourceHistory/151chapters及remoteHistory原对象/顺序全同。首页get_manga_list仍403挑战，当前成功不追认旧460 timeout原因；不外推完整叙事/十页或全CF，数据/系统/原Library已恢复。",
-        "固定参考Firefox150身份一次GET仍403，证据 /private/tmp/manhuawu-ref150-once.headers 与 /private/tmp/manhuawu-ref150-once.body；仅排该身份小修假设，未改UA、不称根因已解。",
-        "source_terra准备237漫画屋018候选一条首页路径：旧017未传因果ID，Host仅causal-selected才借原UA；新接线差异不同于旧无诊断失败，结果尚未取得。",
-        "017→018因果ID候选接selectedByChallengeId，受控WASM核挑战/普通错误/旧Host及保存真实详情等价。237第二场021首页HTTP403出现CF真人复选框，022点击一次并等30秒仍要求真人验证，未观察列表；024原017四成员及六域逐字恢复，025清本轮临时文件、SLEEP/120000无override，lease054f5353 released，HAP未更换。两源接线暂存待审、未公开。证据 source-web-session-concurrent/manhuawu-cause-resume-*。",
-        "两源接线f624c85389b528d3304beb65ca9a440c169e46f2已推，精确CI41024411724 success，release428782014同SHA非draft；漫画屋018/Simply012正式包公开，摘要/manifest/index及Simply精确origin已核，公开WASM与本地不同，两个正式WASM既有四合同执行通过。稳定索引 .hvigor/outputs/user-flow-audit/source-settings-repair/source-challenge-cause-published-f624c85/evidence.json；仅接线交付，可用性仍open，不冒公开实体Native。",
-        "当前018热门、最新、搜索及selector与固定949及上游dbf6c05对照；参考latest入口 /category/order/addtime/page/1 按原121身份且不带Referer/Origin单次读取返回403、cf-mitigated challenge、5629字节。该结果不能替代热门入口或证明全部路由永久不可用。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-latest-20261030/。",
-        "197公开018普通首页进入验证，真实复选框单击一次后20秒仍停验证页；限定日志main 403、challengeHost 400/401，无Turnstile六位码，不能将401判为根因。系统浏览器021显示漫画屋页面“更新/分类”，但请求站根 /，不同于Native热门 /category/order/hits/page/1，不能当同路径通过。该场原017四成员、六JSON、诊断偏好与电源均恢复，租约c90abe7a已释放；随后新租约仅作同热门路径浏览器对照，不重装App。证据 diagnostics/manhuawu-browser197-result-20261030-021/layout.json 及该场回执。",
-        "197浏览器024提交与Native相同热门路径，025可见漫画大全及作品链接、无验证文字；最终完整URL、重定向和HTTP状态未观测，不代表Native成功。026恢复SLEEP/120000及原Override10000，lease27ad1054 released；前场lease c90abe7a亦released，原017四成员、六域及诊断偏好恢复，原38d包未换。稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-validation197-20261030/evidence.json。仅漫画屋及 https://www.mhua5.com 验证窗口使用引擎默认身份的候选尚未应用或构建，已询问用户采用决定；不将UA认定为根因。候选依据 .hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/。",
-        "用户最新明确采用并验证候选；仅com.manhuawu.koma及https://www.mhua5.com验证窗口和完成后的同站UA使用默认Web引擎身份，其他源、UI和Cookie权限保持。此具体决定取代原UA不变边界，旧记录保留；source_terra在237执行，尚未验证完成。",
-        "237限定默认UA候选取得clearance并自动回流，但op6实际cookieState present、clearance present、uaSource webview仍403，首页未修好。原Host27f及原MHW源已恢复，Noy019及本次MHW会话保留，电源恢复释租；代码WIP待Root审交付。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/native237-evidence.json。",
-        "原边界（用户具体采用漫画屋UA例外前）：保持原Cookie/UA/网络/端点/超时和目录/章节身份，不为取证重复已验查询/升级或造挑战；当前产品操作服从人类当前沟通指令。",
-        "限定身份代码2e1fa9af已推master，后续精确CI41084355441成功；237候选009 op6已取得clearance但仍403，access_signal=challenge_required。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/native237-evidence.json；不称首页已修复。",
-        "真实top/hot页面200但hot仅99条且无分页，分类官方index.php路径403；不能用它替代旧完整hits/addtime合同。",
-        "正式候选9424b350本地编译成功、固定配方已接，CI未跑。237日志015：op3无会话403、op6自动回流仍403；正常网页验证完成后op10同源session及clearance、实际WebUA返回200/49926字符。complete-013原生layout显示热门30本及斗破苍穹、元尊等；013仅layout无原生截图，网页011有截图，不冒原生图片亲审或自动流程全过。当前lease f4497748，恢复尚在进行。",
-        "Host ad533787e00fa637c19014d99db1ea0964e60361已推，精确CI41111246354 completed/success；正常网页验证后原GET200/49926字符，013原生layout显示热门30本，015原日志已亲读。自动op6仍403；013无原生截图，仅具名布局语义，不扩为无需验证或全站通过。023原C6安装成功、两源八成员及六域逐字相等，024 SLEEP/120000无override、候选清理，lease f4497748 released；Root复核原件中。未新发App、tag或AGC。https://github.com/honjow/Koma/actions/runs/41111246354"
-      ],
-      "remainingActions": [],
-      "remaining": "0.1.18 已进入正式订阅，最低 Koma 1.4.2，公开索引和包校验和一致。《斗破苍穹》517–519 回原站图片异常单独保留。",
-      "boundaries": [
-        "017搜索分页修复已交付；770–775元尊搜索→最早第1话→首图1/10具名，非完整叙事/全10页或全CF。首页get_manga_list仍403挑战，当前页表成功不追认旧460 timeout原因。",
-        "漫画屋验证仅绑定 https://www.mhua5.com，使用带 Android 10 标记的兼容 UA。手机模板继续沿用已有请求路径、章节 ID 和页序。",
-        "旧460超时原因未知，原失败证据保留，不要求重现旧原因。"
-      ],
-      "reportedAt": "2026-10-23T21:26:00.332Z",
-      "reportedDate": "2026-10-24",
-      "reportedAtSource": "当前定位的10-22续接窗口内最早明确人类反馈，原始timestamp实值；尚未排除原主档有更早同问题，不冒全历史首次。原始会话JSONL response_item/user实际反馈；已限定唯一原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 946200498 读取原文，不是登记/处理/取证时间。",
-      "firstEvidenceAt": "2026-10-23T21:26:41.632173+00:00",
-      "firstEvidenceAtSource": "本次登记，非用户首报精确时间。",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": null,
-      "reportedDateSource": "按上述当前定位窗口内原始反馈UTC时间换算Asia/Shanghai日期；不是已排除更早历史的绝对首次日期，不使用登记日。",
-      "modificationBasis": {
-        "object": "SourceRuntimeHttpTransport HTTP envelope与漫画屋fetch/单域会话声明",
-        "history": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "originalReason": "不向源暴露Cookie/任意响应头，不把全部403认挑战",
-        "reopenEvidence": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "allowedDifference": "仅将精确标准响应头转可选accessSignal常量；保status/body/原错误；源仅对受支持状态消费并声明www.mhua5.com，保现有半模态/UI/权限边界；本轮按用户最新要求使用带 Android 10 标记的验证 UA，解析适配同站手机模板"
-      },
-      "continuationGate": {
-        "checkedAt": "2026-10-26T19:34:00+00:00",
-        "owner": "Root",
-        "condition": "Root精确复核新增元尊外原91progress/8sourceHistory/151chapters；当前页表200/首图仅本次具名，不等旧460根因或首页CF解决。原搜索/目录修复不重开、不重复查询取样；保网络/UA/Cookie/端点/超时，未知仍调查。"
-      },
-      "reportedAgeAtAudit": "至少1天22小时7分51秒",
-      "reportedAgeSecondsAtAudit": null,
-      "reportedAtScope": "earliest_located_in_current_window_not_proven_global_first",
-      "knownFeedbackAgeSecondsAtAudit": 166071,
-      "stage": "具名范围已交付",
-      "progressPhase": "verification",
-      "updatedAt": "2026-11-29T05:34:26+08:00",
-      "evidence": [
-        ".hvigor/outputs/source-browse-regressions-20261119/manhuawu-list.headers",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/59-manhuawu-open/layout.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/60-manhuawu-result/layout.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/60-manhuawu-result/run-metadata.json"
-      ]
-    },
-    {
-      "id": "MANHUAGUI_RUNTIME_TIMEOUT",
-      "number": 163,
-      "title": "漫画柜0.1.6列表请求超时",
-      "priority": "P1（具名源运行失败）",
-      "owner": "Root：当前成功及历史只读查询已核；本机未取得旧失败阶段记录，原项仍open",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_RUNTIME_ERRORS",
-        "FIRST_CHAPTER_SELECTION"
-      ],
-      "kind": "done",
-      "status": "普通列表超时已回验恢复",
-      "result": "197漫画柜0.1.6普通入口显示42本及真实封面，原阅读数据和设备状态已恢复。",
-      "evidencePoints": [
-        "直接产物索引：.hvigor/outputs/user-flow-audit/manhuagui-network-phase-review；.hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/diagnostics/manhuagui-netphase197-single-browse-399。取证当时400/401返回恢复待回执；koma-log-20261024-092500.txt；399/network-result-receipt.json；401/restoration-receipt.json；405/history-result-receipt.json"
-      ],
-      "remainingActions": [
-        "本次具名普通入口回验完成。"
-      ],
-      "remaining": "本次原列表超时反馈的具名普通入口已回验恢复；旧失败具体原因未知，不由本次成功倒推。",
-      "boundaries": [
-        "保当前源UI/安装性能主线；旧证据不冒本次复现，不盲重试或清缓存。"
-      ],
-      "reportedAt": "2026-10-23T21:27:27.072Z",
-      "reportedDate": "2026-10-24",
-      "reportedAtSource": "当前定位的10-22续接窗口内最早明确人类反馈，原始timestamp实值；尚未排除原主档有更早同问题，不冒全历史首次。原始会话JSONL response_item/user实际反馈；已限定唯一原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 947813847 读取原文，不是登记/处理/取证时间。",
-      "firstEvidenceAt": "2026-10-23T21:28:34.289082+00:00",
-      "firstEvidenceAtSource": "本次登记，非用户精确首报。",
-      "firstHandlingAt": null,
-      "handling": "当前执行者与未完成动作以owner/remainingActions为准。",
-      "closedAt": "2026-10-29T15:18:53+08:00",
-      "reportedDateSource": "按上述当前定位窗口内原始反馈UTC时间换算Asia/Shanghai日期；不是已排除更早历史的绝对首次日期，不使用登记日。",
-      "continuationGate": {
-        "checkedAt": "2026-10-26T19:28:10+00:00",
-        "owner": "Root",
-        "condition": "399成功主trace无HttpRequest细分，402–405官方历史事件通道已实际核：本项24日10:09:56四分钟窗及同故障整日/成功事件对照均无返回记录，未得到可回溯旧失败阶段；不能断言事件从未产生、设备编译同源码或空输出原因/旧网络根因。405五域/timeout保持、系统锁屏Focus16、租约已release，无活设备操作。不盲重试、无新取证目的不重复请求；若出现合法新阶段证据再针对原项续接，保请求栈/UA/网络，原项仍open。"
-      },
-      "reportedAgeAtAudit": "至少1天22小时6分24秒",
-      "reportedAgeSecondsAtAudit": null,
-      "reportedAtScope": "earliest_located_in_current_window_not_proven_global_first",
-      "knownFeedbackAgeSecondsAtAudit": 165984,
-      "stage": "具名普通入口已完成",
-      "evidence": [
-        "原过程及旧原因边界：399当前197漫画柜016正常get_manga_list成功42本，HTTP200/27920chars及成功请求阶段数据具名，400/401恢复闭环；旧timeout具体阶段/根因未知，成功不倒证旧失败。原超时原因尚未查明，原项仍未关闭。；399当前正常016成功及400/401恢复保其具名范围；402–405历史故障事件只读查询四次均空，未获得旧失败阶段记录，不解释空输出原因或旧超时。待合法新阶段证据再针对原项续接，不盲重试、无新取证目的不重复请求，保请求栈/UA/网络。"
-      ]
-    },
-    {
       "id": "SOURCE_BROWSE_ALWAYS_WEB_ENTRY",
       "number": 164,
       "title": "源浏览菜单常驻使用WebView打开",
@@ -12616,8 +10041,8 @@
         "SOURCE_RUNTIME_ERRORS"
       ],
       "kind": "accepted",
-      "status": "原人类具名范围已交付并有精确CI；未外推边界保留",
-      "result": "源62a1d185精确CI40079042677成功，08:43:50Z公开非draft/pre，原latest85条/MH1600.1.3。553唯一普通远端更新成功；554源85→85仅MH160变且原顺序/书库/reader保持。556两原网页MenuItem均enabled/clickable，557实际WebView已打开；558只有站点标题/加载指示，未证明正文可见。",
+      "status": "菜单与网页入口已验，未证明网页正文可见",
+      "result": "553唯一普通远端更新成功；554源85→85仅MH160变且原顺序/书库/reader保持。556两原网页MenuItem均enabled/clickable，557实际WebView已打开；558只有站点标题/加载指示，未证明正文可见。",
       "evidencePoints": [],
       "remainingActions": [
         "常驻合法站点入口具名闭环；白屏/跳转循环及漫画160搜索404归SOURCE_WEB_SESSION，不将入口可达冒网站正文可用。"
@@ -12771,55 +10196,6 @@
       }
     },
     {
-      "id": "TONGLI_CHAPTERS_SETTINGS_FAILURE",
-      "number": 167,
-      "title": "東立任意作品章节加载失败、设置提示验证失败",
-      "priority": "P1",
-      "kind": "done",
-      "status": "目录及设置契约修复已交付，地区限制正确映射",
-      "owner": "source_terra：源故障及237具名路径；Root：App/Reader发版故障与交付",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_RUNTIME_ERRORS",
-        "MANXIAOSI_SETTINGS_VALIDATION_FAILURE"
-      ],
-      "result": "东立目录与设置契约已修复、API地区限制已正确映射；首页空白亦已具名修复。",
-      "remaining": "",
-      "reportedAt": "2026-10-24T11:59:14.391Z",
-      "reportedAtSource": "当前定位的10-22续接窗口内最早明确人类反馈，原始timestamp实值；尚未排除原主档有更早同问题，不冒全历史首次。原始会话JSONL response_item/user实际反馈；已限定唯一原会话归档 rollout-2026-10-22T17-43-28-01a11fb1-9f44-7123-8590-b6e849190eab_01a162fe-7f97-7eb1-8c44-fa263235b9de.jsonl，字节偏移 1302381904 读取原文，不是登记/处理/取证时间。",
-      "firstHandlingAt": "2026-10-24T12:02:09.354493+00:00",
-      "closedAt": "2026-10-29T21:38:18+08:00",
-      "evidencePoints": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/tongli-home-fixed-263/screen.png",
-        "012目录4章及无设置契约修复，013准确映射官方API3166地区限制，015首页空白237具名修复均已交付；原站授权及黑页证据不作额外设备重测门槛。"
-      ],
-      "remainingActions": [],
-      "boundaries": [
-        "本次只接受東立认证/目录/无设置契约/准确地区原因；正文未通过，其他作品和授权地区未扩大。",
-        "未更改网络/账户或绕过站点地区限制；197/237原阅读数据保持，私库PARKED_USER不复活。",
-        "官网明确台湾授权，237同网首话黑页；原因不能强归API 3166，正文未验，不外推其他作品或地区。"
-      ],
-      "modificationBasis": {
-        "object": "東立认证回退、无设置响应及明确3166错误；App既有SourceRuntimeError受控原因映射",
-        "history": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "originalReason": "仅用已有公开认证分支；不能解锁付费或地区授权，未知服务端正文不得泄露到UI/诊断。",
-        "reopenEvidence": "当前有效边界以本项allowedDifference、boundaries及remainingActions为准。",
-        "allowedDifference": "恢复既有400备用分支、返回not_supported；只认HTTP400+Succeeded=false+Errors.Code3166，源发固定region_restricted原因，App固定本地化并保HTTP优先级/未知脱敏。网址/身份/原认证key/图标/布局/网络与账户保持。"
-      },
-      "continuationGate": {
-        "checkedAt": "2026-10-25T21:56:53+00:00",
-        "owner": "Root",
-        "condition": "原生3166地区限制已证，同机同网官网首话黑页无正文是另一有限观察；当前合法网络不能完成正文验收。待合法可读环境/真实新样本，不自行改账户/地区/网络或重放失败，原缺陷仍open。 此项样本条件不代表整体目标完成；当前设备执行以顶部为准。"
-      },
-      "reportedDate": "2026-10-24",
-      "reportedDateSource": "按上述当前定位窗口内原始反馈UTC时间换算Asia/Shanghai日期；不是已排除更早历史的绝对首次日期，不使用登记日。",
-      "reportedAgeAtAudit": "至少1天7小时34分37秒",
-      "reportedAgeSecondsAtAudit": null,
-      "reportedAtScope": "earliest_located_in_current_window_not_proven_global_first",
-      "knownFeedbackAgeSecondsAtAudit": 113677,
-      "stage": "实现故障具名范围已交付"
-    },
-    {
       "id": "PROGRESS_TIMELINE_THEME",
       "number": 168,
       "title": "进度页工作时间线与自动明暗主题",
@@ -12965,398 +10341,6 @@
         "原reportedAt 2026-10-27T20:18:00Z来自监督转述，无直接原文依据；由本会话原始UserMessage取代。"
       ],
       "reportedDate": "2026-10-27"
-    },
-    {
-      "id": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "number": 172,
-      "title": "书源官方中文名未整体核验",
-      "priority": "P2（后续处理）",
-      "kind": "external",
-      "progressPhase": "needs_work",
-      "status": "等待两处书源的官方名称原件",
-      "owner": "source_terra：源故障与官方名称核对",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_EMPTY_SETTINGS_ENTRY"
-      ],
-      "result": "85源名称已逐项盘点：76项有品牌或栏目依据，7项仅英文参考，2项官方对应关系仍未知。 爱看漫官网未能读取；漫画柜直接访问受限，“看漫画”只找到转述。两处官方名称仍未知。",
-      "remaining": "取得可访问的官网、官方品牌素材或可追溯的官方存档后核对名称。",
-      "remainingActions": [
-        "爱看漫官网未能读取；漫画柜直接访问受限，“看漫画”只找到转述。两处官方名称仍未知。",
-        "取得可访问的官网、官方品牌素材或可追溯的官方存档后核对名称。"
-      ],
-      "boundaries": [
-        "保留既有已验收行为与样式；不以构建、静态检查或模拟器替代真机验收。",
-        "继续核实爱看漫及漫画柜的官方对应关系；图标保原边界。"
-      ],
-      "reportedAt": "2026-10-25T12:00:00Z",
-      "reportedAtSource": "用户于10-25要求核对各书源官方中文名；精确时刻未记录。",
-      "reopenedAt": null,
-      "closedAt": null,
-      "stage": "等待外部条件",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/",
-        "漫画1234名称修正 eb347401 已于0.1.4发布；现源码、metadata及README均对应漫画1234网，既有已接受图标保持。",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/pixiv-help-20261029.json：官方简体帮助页title为pixiv帮助，正文使用pixiv；pixiv漫画另指comic.pixiv.net，不作为当前www.pixiv.net源名称。",
-        "九源名称证据 .hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/nine-source-followup-20261030.json：protectors官方论坛/四格既有原页、再漫画官网标题、Zero上月缓存标题、創漫官网自称及隆少年支持现名；再漫画正文0行、Zero非新鲜直连。創漫此前已有406，本次误重试如实保留。GoDa原页title G站漫畫、description GaDa漫畫，现GoDa漫画有字面差异且官网自称不一，暂保留现名，正式中文名仍待可靠依据。包子既有403未重试，东立本次403、soc cache miss、LoL timeout停止；图标无新验收。",
-        "GoDa名称疑点具名解决：.hvigor/outputs/user-flow-audit/source-settings-repair/goda-identity/koma-goda-home.html 页头主页链接、Logo.png旁直接显示GoDa漫畫，支持当前简繁名；同页og:site_name G站漫畫、description GaDa漫畫为并存称法。图标来源见 /Users/honjow/git/source packages/sources/goda/ASSET_SOURCES.md，本轮不改或重验图标。",
-        "原85矩阵各行officialNameCoverage20261030：正式注册源逐一对应，webtoons_zh_hant别名映射、example不计。70有品牌/明确栏目依据；7仅固定949英文参考品牌（3Hentai、AsmHentai、MangaBall、MangaDex三语言、NHentai.to），不能推无中文别名；8缺官网中文名/对应：包子403、阴阳师安全拦截、爱看漫不可达、漫画柜缓存看漫画关系未知、LoL超时、铃兰TapTap cache miss、东立403、杂志迷官网我是Zazhimi而中文名依据不足。优酷既有name-web-g6.txt官方title支持；无新访问/改产品或新确定错名。92/1234官网logo与源不同、妙趣404、嗨皮/叭嗒图标未核，不称85图标完成。",
-        "漫画柜限定搜索受robots限制；Zazhimi旧页title/logo/footer仅见我是Zazhimi、限定搜索无可用结果。无新名称结论，不刷新访问或改名。",
-        "铃兰官网作品与官方论坛趣味漫画栏目支持当前名称；栏目逐篇作者及图标未验，索引结果与直接读取区分。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/soc-official-name-20261030.json；原矩阵soc-zh改brand_supported，其余七项未知保留。",
-        "包子同注册域cn官网搜索索引多条标题/首页使用包子漫画，固定949 Baozi.kt同源列cn/www，结合既有static-tw素材支持现名；www当前403未直读，繁体为繁简转换而非独立官网文字。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/baozimh-official-name-20261030.json，矩阵brand_supported。",
-        "东立出版社官方域文件索引称東立出版社有限公司及电子书同注册域，支持现名；ebook首页403未直读。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/tongli-official-name-20261030.json；图标不随之验收。",
-        "阴阳师现实现使用comic.163.com及huajia.tongren.163.com；README所指官方父页→漫画域原始证据 /private/tmp/koma-onmyoji-zh-contract-20261014 已不存在，README不代原始href。本次只读一次此前未访问 https://yys.163.com/index.html 返回不可重试错误，未重打旧漫画页；名称仍未知，不判错。"
-      ],
-      "evidencePoints": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/browser-20261029.json",
-        "更新当前结果前原result逐字保留：已开始逐站核对，未全部完成。2026-10-28只读核对：CManhua主页标题与当前中文环境显示名一致，同页Mgeko.cc关联或迁移未知；NoyAcg主页标题与现显示名一致。未修改这两源，不外推全源。 妙趣漫画桌面及移动官网名称已核，0.1.3更正名称已发布，公开Native未验；官网当前icon/logo链接404，保留既有参考图且当前官网图标未核。Zazhimi中文品牌依据不足不改名，官网192px图标实体与源icon SHA256相同；无限动漫标题与图标均与主站匹配。 本批只读核对：叭嗒官方隐私政策支持爱奇艺叭嗒名称；92漫画网、瓜子、六漫画、漫画人、漫画社、漫画屋、漫画160、快看、腾讯、色漫网、菇菇四格、鸟鸟韩漫、醫院也瘋狂、綜合口味、老夫子、幻塔、DOTA2、魔法纪录、輔大猴、我是馬克、人2、科技大觀園名称具名对应；漫小肆为品牌简称，原神页支持品牌但未见漫画内容，H-Comic未见中文品牌。漫画1234官网使用漫画1234网；该后缀差异已于0.1.4修正，现源码及metadata与官网名称对应。漫画柜、Happy、咚漫、爱看漫、阴阳师漫画屋、战双、雀魂漫画栏目与王者荣耀等因超时、无法访问或动态壳未核。92漫画网和漫画1234官网当前标志与既有源图不同，未修改；叭嗒图标身份未核，六漫画官网favicon与原图一致。除具名证据外未扩大到图标或设备验收。 咚漫官网名称及同站官方图标与当前源具名一致；嗨皮漫画缓存同域详情支持现名但主页当前502、图标未知。漫画柜受工具限制，阴阳师及爱看漫等主页不可访问，雀魂漫画栏目JS空壳仍未核；85设置行矩阵不提供完整身份审核差集，不据旧数推全源完成数。 搜索抓取的原神官方漫画页面含品牌及具体章节列表，支持现名称与漫画栏目；直接打开为动态空壳，不冒当前正文或图标验收。 漫画柜同域搜索缓存使用“看漫画”，当前源名漫画柜；直接访问受限，正式名与别名关系及图标未核。爱看漫官方地址不可达，第三方名称仅线索；雀魂、战双、王者及阴阳师栏目全称与图标仍缺可核官方证据，不改名。 本轮官网浏览支持雀魂品牌与漫画栏目、王者品牌与漫画栏目；现源名为描述性名称，非官网全称逐字相同。战双页面仅标题可核，阴阳师站点安全策略拦截未绕过；图标和其他未知范围不外推。 本轮官网核对支持MYCOMIC、HANMAN18、泰拉、DB Multiverse、繁中WEBTOON及多站英文品牌的现有对应；单部作品名不扩为全站名，未据英文页面断言无中文别名。部分站点访问失败或超时，保未知。 官网具名证据补充H-Comic、NHentai.xxx及XCOMIC现有品牌；NHentai.to未访问，MangaDex网页安全策略拦截未绕过，不从英文页面推断全站无中文别名。 pixiv官方简体帮助页与当前pixiv名称对应，未改名或图标。 本轮具名名称复核支持部分现名；GoDa官网页头直接使用GoDa漫畫，支持现名；同页另有并存称法。",
-        "197原件确认阴阳师 comic.163.com 页面标题“阴阳师漫画屋”及官方漫画、阴阳师工作室；杂志迷 zazhimi.net 截图显示“杂志迷”logo。矩阵现为75有依据、7仅英文参考、3未知。爱看漫与漫画柜系统浏览器风险拦截未绕过；LoL原页内容与源合同吻合，但Riot与具体内容关系未证。未改名称或图标。证据 .hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json 相应行。",
-        "腾讯官方根页标题及元数据支持英雄联盟品牌，197 yz.lol.qq.com实际宇宙/织星/欣赏漫画栏目与源合同对应；据同站命名空间及栏目支持“英雄联盟官方漫画”描述性名称，为推论而非官网逐字标题，Riot独立对应未知的原证据保留。未改名称或图标。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/lol-root-official-20261030.json 及原85矩阵。导航main.shtml旧失败路径本轮误重试一次Timeout，已停止，不视为新突破。",
-        "漫画柜“同域缓存看漫画”目前仅见all85-source-settings-comparison.json转述note，未定位原始URL、HTML或搜索片段，不能作为官网自称证据；缺少的是可追溯原件，不另设必须证明两别名关系的门槛。名称及图标未改，仍计未知。"
-      ],
-      "updatedAt": "2026-11-04T11:18:17+08:00"
-    },
-    {
-      "id": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "number": 173,
-      "title": "书源设置项未与Mihon/参考扩展整体对照",
-      "priority": "P2（后续处理）",
-      "kind": "active",
-      "progressPhase": "needs_work",
-      "status": "包子17镜像与设置修复已公开；其余已确认缺项按原账本保留",
-      "owner": "本会话补齐包子源；Aristotle独占237验证；原缺项账本与Noy账号边界保留",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_EMPTY_SETTINGS_ENTRY",
-        "ASM_HENTAI_BROWSE_RUNTIME_FAILURE",
-        "ZEROBYW_MANGA_WEB_ENTRY_MISSING",
-        "ZEROBYW_CHAPTERS_TRUNCATED",
-        "MH160_COVER_IMAGES_REJECTED"
-      ],
-      "result": "DB第117章的正文对白已恢复，实际阅读、四页下载、离线重开及CBZ已核；正式书源0.1.2已公开。Noy已安装登录入口，但用户没有账号，登录后内容和镜像未验。 Noy 登录入口已交付。登录后正文和镜像兼容需要有效账号，目前没有。 本轮用户指出包子缺镜像，已核实原85源矩阵早已记录17个上游镜像，后续缺项摘要和交付只覆盖横幅及章节身份选项，镜像遗漏。现有App通用设置和主页声明已足够，源候选新增镜像及网页/App路由、最近更新；保留WWW默认、原默认地区/状态和既有章节身份。已编译，原四完整目录、195/182图及标题身份完整回放不变；新增镜像普通路径尚待237验证。 包子0.1.28最终候选已在237核17镜像设置与保存、CN实际主页URL、标题开头筛选及最近更新，AppCN/AppGB旧稳定ID完整194条主线关系和明确下一话清晰正文通过；正常返回后绍宋起读实图通过，原设置及位置恢复。精确源提交已推送，公开包仍待本次CI完成核对。 包子0.1.28现已正式公开，119源身份、最低App1.4.1及公开包清单/实际版本/原正方形图标已核；七份完整响应与已验候选在同原件相等，正式二进制与本机不同则不冒字节相同。",
-      "remaining": "其余已确认设置缺项继续原账本；Noy登录后内容仍待有效账号。包子17站点并非逐个可达保证，原长会话停详情的原因未证，沿#343保留。",
-      "remainingActions": [
-        "正式索引快照 117 包均核实版本和校验值，92 包有固定上游；两轮共确认 35 个包有缺项，按上游模块合并为 30 个。3Hentai 的最新列表原已存在，基线缺少的详情相关图集由 0.1.9 补齐。",
-        "先实施已有实证的具名差异，未发布候选按 #023 登记。站点故障、同等入口和用户明确延后项按账本分别保留。",
-        "Noy 登录入口已交付。登录后正文和镜像兼容需要有效账号，目前没有。",
-        "取得真实且获授权的 Noy 登录会话后核对目录、正文和镜像兼容。"
-      ],
-      "boundaries": [
-        "保留既有已验收行为与样式；不以构建、静态检查或模拟器替代真机验收。",
-        "Zero旧作品身份在现站的具体映射未知，不称已通过；仅有具名失败或参考硬性差异才重开，不重验已接受路径。",
-        "Noy登录后内容与镜像未验；用户目前没有账号。"
-      ],
-      "reportedAt": "2026-10-25T12:30:00Z",
-      "reportedAtSource": "用户要求全部对比核验书源设置项；精确时刻未记录。",
-      "reopenedAt": null,
-      "closedAt": null,
-      "stage": "包子镜像具名范围已交付，其余原缺项继续",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/xcomichant016/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/xcomic-hant-parity/result-0.1.16.md",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/xcomic-hant-parity/formal-merged-sort-0.1.16.json",
-        ".hvigor/outputs/two-source-browse-20261120/publication/3hentai019/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/3hentai-zh-0.1.9/verified-device.json",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/3hentai-candidate-0.1.9/formal-live-paths.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai237-current/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-3hentai237-final-20261028/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-public/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-default015/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-public015/public-wasm-default-list.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xkcd-organization-reference/candidate-016/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuashe-mirror019/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/goda-mirror014/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-picker-import-031/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-proof-to-browse-032/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-public-update-024/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-completion-zero-identity-025/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simplyhentai011-ordinary-search-054/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-ordinary-entry-056/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-year-save-060/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-year-reentered-061/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-yearmonth-save-062/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-yearmonth-reentered-063/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-restore-confirm-064/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-restored-065/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-library-before-066/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-book-067/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-body-068/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-return-069/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-settings-077/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-mirror-options-078/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-official-mirror-save-079/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-mirror-reentered-080/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-restore-confirm-081/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-restored-082/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-book-083/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-body-084/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-return-085/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/fjumonkey-search012/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-public-browse-132/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-search-133/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-pagination-134/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-originals-visible-135/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-default-browse-142/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-m206-saved-146/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-m206-reentered-147/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicfury-filter016/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-default-restored-149/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-book-150/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-reader-151/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-return-152/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-default-browse-160/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-filter-controls-162/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-sort-last-update-164/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-filter-cleared-and-rest-165/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-default-search-166/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-search-sort-options-167/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-search-sort-popularity-168/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-178/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-popularity-179/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-reset-180/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-browse-reset-181/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-browse-192/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-browse-newest-195/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-search-newest-199/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-search-reset-200/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-installed-204/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-browse-209/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-browse-recent-212/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-search-popular-217/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-search-reset-218/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/restore-reading-return-226/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-closeout-final-227/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-closeout-sleep-timeout-228/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/guazi-search-category-246/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/hcomic-search-fullcolor-255/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-session-return-264/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-session-sleep-265/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simply-old-log-439/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simply-host-sleep-487/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simply-ua-sleep-509/",
-        "2026-11-01 237/043更新入口验收：DB Multiverse真实目录117章、更新ID dbmch:zh:/cn/chapters.html?comic=page&chapter=117；get_pages失败kind=runtime，http=0，根因未知。source-catalog/updates-row-opens-chapter-052、updates-meme-reader-055/diagnostics。Meme Girls指定新章408正文成功，不能据此掩盖DB失败。",
-        "已复用原source_terra接续DB具名反例本地归因，Root保持原工作单owner，不另建任务或新代理。",
-        "本轮source_terra只读结论：source packages/sources/dbmultiverse-zh/src/lib.rs:413–422、449–473、493–500及README:3–5；fe2190b已含guard。固定参考full-949的DbMultiverse.kt:132、139–175、183起含取图与气泡合成。无代码/设备/站点请求修改。",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/host-compatibility.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/host-173-baozi-original-row.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/candidate-build-and-retained.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/parent-native-acceptance.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication/tag-verification/sources-c5dcc166a47383f89202f63ebfa0e0c87a90285d/baozimh/tag-verification.json"
-      ],
-      "evidencePoints": [
-        "/private/tmp/koma-filter-scope-header-build.log",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-failure-273/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-log-recv-277/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-final-shelf-407/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-final-sleep-408/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-ui-431/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-cleared-432/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-final-433/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-sleep-437/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-cold-read-518/",
-        "Koma 59a1edb17cc7a7afadc20f18fd3c914558023aa5已推；b2 release构建及两条既有执行检查通过，CI待核。",
-        "https://github.com/honjow/Koma/actions/runs/40784063216",
-        "源2bf64894d8b190db9aabf274d06d5c4d707d06dc CI40790029849 success；公开ZIP/WASM与237本地候选不同。",
-        "NNH源355cd077722882abf5ce3ecf51bb6fdb51e0f677 CI40795329287 success；公开ZIP 026e24ca017ec70fb4b00009779e429bb7310593eb0f3c2d33f27e9e3c7a437e/WASM ed46e610a18caf00ba2e7a9906a1a17be72a14d2ae161b60baff46aab3c7c63c。",
-        "MangaDex run775新截图及718/728/729布局；755旧图路径误配无效。Host 5ef0fea7已推，CI待核。",
-        "237 run795/799/800：22→15；真实feed重放 /private/tmp/md-consumption-real-replay.mjs；Host 5ef0fea7 CI40796472276 success，源9e6b3f8本地提交推送中。",
-        "/private/tmp/mangadex-hans-public-9e6b3f8/real-feed-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-before-839/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-add-841/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-group-843/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-save-844/",
-        "源c4daf043f77f82e8a7455780e554f993ece157b1，CI40801323923进行中。",
-        "繁中c4daf043f77f82e8a7455780e554f993ece157b1 CI40801323923 success；公开WASM真实feed重放0项/49排除/exact可取。英文真实155原/84过滤→53托管+71排除，候选未发布。",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/md-en-uuid021-live-consumers/verification.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/md-en-cover022-live/verification.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/md-en-cover022-v3-replay/verification.json",
-        "英文源7cc96d701a9a03e7b3b97bbf640f947fb206d6bf CI40804860757 success；237候选run885/892 124→53，901–903原包数据及电源恢复；022首卷候选未提交。",
-        "237 run908实体同冻结，915/918/919设置重入，921首页10项，922/923详情返回；924选择器未打开，932–934原状态恢复。真实响应v3回放见source-settings-repair/md-en-cover022-v3-replay/verification.json。",
-        "/private/tmp/md-en-public-ba9d1bc/replay/verification.json；源ba9d1bc911d0699979555b58116e86cd81e320af CI40807521539 success。",
-        "237 run939实体同冻结、950/951独立Latest、973/975自动搜索Haimiya引号；953输入协议失败保留，未点提交按钮。Koma 7ba7d201 CI40808199234 success。",
-        "/private/tmp/md-en-public-65695db/real-feed-replay.json；源65695db495e6f76ca5b8f96e07481b3e71e3a418 CI40809265668 success，237两场恢复961–963及980–982独立核。",
-        "run987为脚本在已打开sheet上误点导致导航偏航，非产品失败；994–996恢复，1000/1003/1006导入成功，1007实体与冻结一致。",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/happymh-search-dns-20261029.json",
-        "/private/tmp/source-four-170ba07-ci/publication-preflight.json",
-        "/private/tmp/source-four-170ba07-ci/publication-final.json",
-        "/private/tmp/source-four-170ba07-ci/public/delivery.json",
-        "源170ba076d02b52b1dae7e9add22b56de20ebaf3c CI40812037522发布步骤HTTP500整体failure，既有草稿核对后发布恢复；不称CI成功。",
-        "237 run1061/1065/1078引号搜索、1072空结果及1082普通词；1074日志自动审批拒绝未读取，1095–1097恢复由源owner报告待Root复核。",
-        "run1095/1096五数据及四源实体逐字恢复，81项registry元数据/启用/顺序相同，仅四重导入路径变化；1097 SLEEP/120000无override。源f83d819300cd806a73be78580dd79a5d260ae251已推，CI40814846051进行中。",
-        "/private/tmp/source-f83-public/delivery.json；源f83d819300cd806a73be78580dd79a5d260ae251 CI40814846051 completed/success，公开release 427451027。",
-        "run1102/1104/1111–1113：候选首页403及验证、原012回装后会话仍指候选；SourceWebSessionStore:78–80身份含wasmPath，原路径与Registry需一并恢复，不读写系统Cookie或伪造grant。",
-        "run1120原包四成员逐字同1099；1121 registry/session/library/reader/settings/filters同1098；1122旧路径存在且孤立目录删除；1123 SLEEP/120000无override。1116/1119 OS权限失败保留，按同bundle正规收发恢复，未写系统Cookie或重绑定grant。puredecode 033c673本地提交，推送进行中；Koma 75b77fe9 CI40815289504 success。",
-        "/private/tmp/source-033-public/delivery.json；源033c6736a1ee52b5784ae1cdd05c233d064bc153 CI40816264651 success，release427458526公开。NamiComi固定参考含章节/评级/状态/排序及四组动态三态标签，现源filters=false。",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/namicomi-tags-reference-20261029.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/namicomi-filtered-hans-live-20261029.json",
-        "简繁014候选核真实95标签、旧013默认请求一致；组合API HTTP200空结果，不冒非空或Native通过。",
-        "237 run1147默认目录、1150四组动态标签、1152包含Action与1153排除Action；图像待Root亲审，最终验收未完成。",
-        "237 run1149/1152/1153模式及Action包含排除画面Root亲审；1155重入、1157忽略恢复；1160繁中目录，1172独立搜索仅search域。最终6b4c与简繁v5冻结，恢复进行中。",
-        "237 run1175原包八成员与1125逐字同，1176六JSON同1124及原7f9安装成功，1177清临时文件，1178 SLEEP/120000无override并释租；Koma 6dbb621d24048ca297f0caaa8250e7b0f03e904a CI40820669074进行中。",
-        "/private/tmp/source-1ce-public/delivery.json",
-        "Koma 6dbb621d CI40820669074 success；源1ce628e0c5c6e64898126fea295de0aca5da12ff CI40821026680 success，公开简繁014实体与本地v5不同。",
-        "237 run1187搜索被拒未重试、1188三项筛选仅可见；1190原本地015四成员同1180、1191六JSON同1179、1193 SLEEP/120000无override并释租。v1不代最终v2验收。",
-        "Komiic run1204 VERSUS引号为空；1194–1209恢复由source owner报告，Root待核。源b193dcf及71924a4已推，CI40823266506进行中。",
-        "237 run1214实体同冻结、1216/1218/1219/1221/1222/1223目录筛选及重置；1225/1226原包与六数据恢复，1228 SLEEP/120000无override并释租。",
-        "源f25d750ee47f2fdce68e628b3553d609bed24c77 CI40824563757 success；公开ZIP 5ba3484879eafec473c1f8e0d82f51a9fc03f0c0d08090960965ebf61bd48f71，WASM 7564c0af4d5d26b72372735a91939b420cd028c201e7a6cff31a41cb873d9114。",
-        "MangaBall014候选按双Host feature门控，96静态标签来自固定参考；公开013与候选默认请求/默认注入相同，显式组合保no_18；官网一次GET 403，未重试。",
-        "源71924a4 CI40823266506 success；Noy015及Komiic0.1.10公开ZIP/WASM已核，公开WASM默认/筛选及查询编码受控回放通过。",
-        "源MangaBall 37a38f5与繁中WEBTOON 0af71d0已推；WEBTOON生产WASM真实HTML回放Originals/Canvas，237 run1239–1244界面筛选但前后首项相同；1246/1247/1249原包六数据及电源恢复释租。",
-        "源0af71d0 CI40826707852 success，公开实体位于/private/tmp/source-0af-public/；漫画柜rank/week.html首次请求TLS阶段curl35、HTTP000，未重试，不外推全站。",
-        "漫画柜018候选：受控HTML核七项与默认/非空查询兼容，rank真实GET HTTP000；人工最小HTML仅验证解析形状，不冒真实排行结果。",
-        "真实官网 /private/tmp/tencent-filter-romance-live.html；237 run1254/1257/1258/1260/1262/1263筛选及重入重置，1265/1266/1268原包六数据及电源恢复释租。",
-        "本地ea5be93，HTTPS推送自动审批拒绝：尚未核实该批代码向指定仓库推送的明确授权、仓库公开性及敏感性，明确不得间接绕过。",
-        "ea5be93经当前可信授权与仓库/提交范围核实后同一HTTPS fast-forward成功；此前自动审批拒绝历史保留。",
-        "/private/tmp/zazhimi-filter-fashion-live.json；237 run1273/1276/1277/1279/1281/1282具名筛选与重置，1284/1285/1287原包六数据与电源恢复释租。",
-        "本地566d980向GitHub正常HTTPS推送自动审批拒绝：当前可信用户消息未直接授权该具体目的地及代码外发，不能仅凭代理转述；禁止间接绕过。",
-        "/private/tmp/tencent-ea5-public/tencentcomics-0.1.3.koma；源ea5be93 CI40829103714 success，公开ZIP e44ecc19eff1686a118b075566e7049a2150d5d727fa01129a50c17867465bd8，WASM d156c6b7560db31049f34d1fe24208e9355090c5d54a75b1e4dad98c08cd3740。",
-        "237 run1292/1294/1295/1297–1299/1301/1302；1304/1305/1307原包、六数据及电源恢复释租。真实官网两页各28项及首图200，候选未公开。",
-        "漫小肆v2 ZIP /private/tmp/mangaxiaosi-filter014-v2.koma SHA256 f0142c14071e8bf8a185fdadd08d9f6d8857e27b82ec5516ed81b0ef415066c7，WASM 54dee6a8d81967c1211400453674907b4c6dc06bd543fa3122a0ba164ae44e7a；本地18355a3未推，v2未Native。",
-        "官网动态8组235选项及儿童分类真实HTTP200；237 run1310/1313/1315–1318/1320/1322具名筛选，1324/1325/1327原包六数据与电源恢复释租。",
-        "92漫画190f511本地提交，lib SHA256 662fcd5ddd82cdb20225df05190613cfeb2b7e29535a0f4b9f1253fdf737eb52与237冻结一致；漫小肆18355a3待审。",
-        "HentaiFox原UA/headers首次热门请求curl35 SSL_ERROR_SYSCALL、HTTP000无响应；不以schema或源码消费代Native验收。",
-        "/private/tmp/jiuermanhua-sort-only-post-live.html",
-        "/private/tmp/jiuer-filter-sort-only-replay.json",
-        "/private/tmp/zazhimi-566-public/zazhimi-0.1.2.koma：566d980 CI40830219869 success，公开WASM与237候选分类回放一致但实体不同。",
-        "/private/tmp/cartoon18-sort-created-live.html：不同UA一次HTTP200站点错误页，不代表源同身份请求或全站状态。",
-        "/private/tmp/source-190-public/：源190f511 CI40833609436 success，92漫画015及漫小肆014公开WASM与各最终候选真实HTML回放一致，未另Native。",
-        "官网动态三组及恋爱/连载组合HTTP200；237 run1332/1336/1337/1339/1341/1343/1344，1346/1347/1349原包六数据及电源恢复释租。",
-        "本地17e49b4仅Cargo/lib及lock版本，lib SHA256 be24a9e7c948536c1fbaf401ec6a127bffda53b1ea729c1183573dbfd421e634与237冻结一致；旧description/query WIP保留。",
-        "已移除过期待办：MH1234动态筛选、英文MangaDex Latest、英文WEBTOON/动漫屋普通搜索均已有具名结果；嗨皮2300006 DNS无Answer非NXDOMAIN，包子challenge时查询未发。",
-        "/private/tmp/cmanhua-filter-ongoing-live.html",
-        "/private/tmp/cmanhua-filter-completed-live.html",
-        "237 run1358/1362/1364–1369筛选及重入，1371/1372/1374原包六数据电源恢复；本地6681f21未推，真实第二页未验。",
-        "爱看漫：固定参考 /booklists 消费地区、题材、状态及页面 next；现源仅默认分类并以48卡数量判断续页。真实筛选页面未保存，原站不可达，未修。漫画160：固定参考 CategoryFilter 使用移动分类及 #listbody，现源仅热门/最新 .itemBox、无分类筛选；此前搜索自动挑战通过不能代替分类验收，独立 challengeRequestId WIP 未改。",
-        "MangaBz 17e49b4 与 CManhua 6681f21a57903c743e3f8de07378134164ead52d 已推；精确 CI 40840714068 success，公开索引为 MangaBz 0.1.10 / CManhua 0.1.5。公开 WASM 使用保存的官网恋爱+连载、Completed HTML 回放，data 分别与设备候选逐字相同；公开 WASM 字节不同于设备候选，未另作 Native。CManhua 两状态官网首12相同、真实第二页未验。实体 /private/tmp/source-668-public/。",
-        "漫画160隔离016 v2：固定参考68项；真实日韩页面同域301→200、生产WASM回放12本。237 1381实体与冻结一致，1383热门50，1386日韩12本首三与保存官网响应一致，1387重入、1388重置；1390原015四成员等1376、1392 Registry及六JSON等1375且原会话路径恢复，1394 SLEEP/120000无override并释租。自然验证sheet未出现，候选未提交公开，独立challengeRequestId WIP保留。证据 source-web-session-concurrent 对应run。",
-        "漫画160分类独立本地提交 89cfc7b，仅源 lib/Cargo 和锁文件该源版本；原 challengeRequestId WIP 保留，未推送。",
-        "再漫画019候选：真实API连载20、周榜10及生产WASM回放；237 1401实体匹配，1403默认20，1406周榜10首三与官网一致，1409连载20首三与官网一致但同默认首屏，1410重入、1411重置。1413原018四成员等1396，1414六JSON等1395，1416 SLEEP/120000无override并释租。数字搜索先查详情行为保持，按ID开关差异未覆盖；候选未提交公开。证据 source-web-session-concurrent 对应run。",
-        "再漫画独立提交 c5e2022 未推；最终v4按真实 data.totalNum 判断分类分页。保存的真实首页与周榜回放同237 v3；真实total5792配受控page290末页判断通过，真实末页未验。冻结 /private/tmp/zaimanhua-filter019-v4.koma，v4未另Native。",
-        "MyComic固定参考排序、地区、类型、受众、年份和进度由目录及搜索消费，显式排行走独立路径；现015 filters=false。一次日本分类请求以同站Referer和curl默认UA返回403，原因未知且请求身份不同于设备，未重试；原语言设置验收不代替筛选验收。",
-        "Komiic 0.1.11 v3：allCategory真实HTTP200共71标签，爱情ID1参考GraphQL HTTP200 30项；生产WASM核静态schema零网络、动态71及爱情30，默认热门受控请求响应同公开010。237 1423候选实体匹配，1425首页无法连接书源，未进入筛选、未重试，原因未知；1427原019四成员等1418、1428 registry与六JSON等1417、1430 SLEEP/120000无override并释租。候选未提交公开，镜像等WIP已恢复。证据 source-web-session-concurrent 对应run。",
-        "源提交89cfc7b与c5e2022已推，精确CI 40849389869 success；公开归档实体及WASM回放尚核，不冒App采用。",
-        "公开实体 /private/tmp/source-c5-public/identity.json 与 candidate-public-equality.json：漫画160 0.1.6、再漫画0.1.9，公开WASM真实响应回放data与候选逐字相同；公开包未另Native，再漫画v4真实末页未验。",
-        "快看0.1.6候选：参考题材、区域、属性、进度、排序；真实恋爱页HTTP200、生产WASM回放41本。237 1437候选实体精确，1439热门42，1442恋爱41首三与官网对应，1443重入、1444重置；1446原014四成员等1432，1447 registry及六JSON等1431，1449 SLEEP/120000无override并释租。仅候选Native，未提交公开，原搜索WIP保留。证据 source-web-session-concurrent 对应run。",
-        "快看0.1.6筛选独立本地提交225468b，尚未推送公开；原搜索WIP保留。",
-        "AsmHentai参考继承GalleryAdults排序和动态标签，现source_info filters=false；默认中文及短标题验收不代筛选。固定参考取前5页解析a.tag_btn，当前同源UA/headers tags/popular/?page=1 HTTP200、120个a.badge.tag及69页，DOM不匹配。标签目录、单/多标签搜索和中文过滤待按真实站点核；收藏登录/随机未完成，候选未实现或Native验收。",
-        "XCOMIC简繁固定参考Search消费排序、语言、原作状态、分级、类型、受众、格式/题材三态、年代及章节范围等；现公开源filters=false。既有一次检查仅优化详情→章节，不代筛选完成；API、默认值及语言约束待核，未做新包或设备。",
-        "AsmHentai同源UA标签第2–5页各一次HTTP200，前五页共600个不同slug；big-breasts单标签首20无中文、chinese-dress首20含中文 /g/281484/，均HTTP200。仅具名样本，参考tag_btn与当前badge.tag差异保留；未改源、未Native，不外推所有标签。",
-        "AsmHentai 0.1.4候选：五份真实标签页生产WASM回放600项/600唯一，单标签3d真实页中文6本、多标签真实搜索8本。237 1456候选实体一致、1458原19、1459筛选、1460菜单首3d、1461选3d共16项且前6与官网第一页一致、1462重入、1463重置。1465原013四成员等1451、1466 registry及六JSON等1450、1468 SLEEP/120000无override并释租。候选未提交公开；收藏、随机、speechless及参考字母组UI未实现。",
-        "AsmHentai 0.1.4标签/排序独立提交b035012，未推公开；真实Latest中文页HTTP200、WASM 20项/next2，未Native。收藏、随机、speechless及字母分组仍未覆盖。",
-        "AsmHentai 0.1.4标签 big breasts + 关键词 school：原源UA真实HTTP200，v4生产WASM返回中文12/next2；真实回放，未Native该搜索。证据 /private/tmp/asmhentai-tag-query-live.html 与 /private/tmp/asmhentai-tag-query-replay-v4.json。",
-        "Zero 0.1.8本地候选：237 1476 ZIP/WASM与冻结一致，1479默认24，1483战斗24首三与保存官网响应一致，1484重入；1487原包四成员等1470，1488六JSON等1469，1490睡眠120000且租约释放。候选未提交公开，网站登录窗口标题未验。证据 source-web-session-concurrent/zerobyw-filter-*。",
-        "Zero 0.1.8筛选本地提交1a8ff43，未推送公开；237及官网首屏对照为候选证据，不冒公开包验收。",
-        "源提交4e3b8fd42475d540454c120d54f73bddc1b5b9f2精确CI40856810217 completed/success；快看0.1.6及AsmHentai中文0.1.4已推，公开实体尚在核验。Zero 1a8ff43仍本地未推。",
-        "源4e3b8fd精确CI40856810217 success；/private/tmp/source-4e3-public/identity.json 与 candidate-public-equality.json：快看0.1.6恋爱及AsmHentai中文0.1.4 3d真实官网HTML回放data与最终237候选逐字相同。公开WASM字节不同、未另Native；Asm收藏、随机、speechless及字母组等仍未完成。",
-        "XCOMIC排序候选：固定949dea参考9项，当前公开/search HTML HTTP200但参考动态4组缺失；候选仅排序、默认路径保持。237简中1498实体、1500热门12、1503 Most Follows、1504重入、1505重置，1507原包四成员及1508六JSON逐字同基线、1510睡眠及释租。繁中仅WASM请求对照，真实标签、繁中Native和发布未完成。证据 source-web-session-concurrent/xcomic-sort-*。",
-        "XCOMIC简繁排序独立本地提交e271800，未推公开；简中237具名，繁中仅WASM请求对照，动态筛选未实现。",
-        "Zero及XCOMIC e271800已推，精确CI40862486606 success；公开实体待核，不冒公开包Native。",
-        "源e271公开 /private/tmp/source-e271-public/identity.json 与 candidate-public-equality.json：Zero 0.1.8真实战斗HTML data等候选；XCOMIC简中0.1.8双真实GraphQL data及requests等候选；繁中仅实体，不冒真实繁中或Native。",
-        "Root执行公开e271 XCOMIC繁中0.1.8 WASM source_info为filters=false，简中为true；手写导出与常量不一致，繁中排序菜单不可达。正在修繁中导出并升0.1.9，filters从SOURCE_CAPS派生，保locale、请求、默认及设置；候选未验。MangaDex候选1546同类入口缺失，v2修实际导出并继续验证。Pixiv 59d3795精确CI40866448544 success，公开实体待核。",
-        "MangaDex简繁状态候选仅4项多选，默认请求保持；v1 1546 source_info漏filters无菜单，v2修实际info双源true。237简中1551实体精确v2、1558 Completed 20首三与真实官方API/WASM回放同、1559重入、1560重置；1562原018四成员等1536，1563六JSON等1535，1565睡眠120000并释租。繁中仅默认请求/WASM info，未Native；候选未提交公开，其余参考筛选未实现。证据 source-web-session-concurrent/md-status-* 与 /private/tmp/md-status-live-replay-v2.json。",
-        "MangaDex简繁0.1.10状态筛选独立本地提交118bdaa，未推公开；简中237具名，繁中未Native，其他参考筛选未实现，v1漏info反例保留。",
-        "XCOMIC繁中019候选：237 1572 ZIP/WASM与冻结匹配，1575筛选入口可达，1577 Most Follows结果改变，1578重入、1579重置；1581原016四成员等1567、1582六JSON等1566、1584睡眠120000并释租。候选非公开，动态标签组未实现。证据 source-web-session-concurrent/xcomic-hant-*。",
-        "英文MangaDex 1600三条件结果首三与官网回放一致，1601后按用户要求不再功能验证；1603原020四成员等1586，1604六JSON等1585，1606睡眠120000并释租。024候选WIP未提交，不列新增待测或本轮发布阻碍。",
-        "7cbcfa04de294a3623bac4921d0174c8e37a0799精确CI40884954501 success，公开0.1.24 ZIP 3a1970d18536ad7567b8c247131c8d08b9762ebd3a2b40a34738a76834e7b7e2 / WASM fb3d6e2bf00f2bde971dd82751b4bd7038e120d0897fb883e8b4fcd95ea291f4；/private/tmp/md-en-7cbc-public/真实API20项请求/data与237 1600候选逐字相等，completed/shoujo/followedCount消费及defaultEqual=true。公开WASM不同候选未另Native；不重跑已验路径。",
-        "简繁MangaDex 118bdaa 与XCOMIC繁中8802936已在master，精确CI40872000708 success；不再列工程待交付，既有具名Native与未覆盖范围保留。",
-        "Zero默认域发现df2c2f9已交付，公开015及237普通目录/正文具名；旧manga:/chapter:由5de9e98保留，新pc-数字ID独立。旧显式域www.zerobywgbo2.com目录EOF见source-settings-repair/zerobyw237-default015/zerobyw015-old.log；现无具名旧书slug映射结果，不能据EOF推断映射失败或成功。用户网页入口及5章对应事项均accepted。",
-        "Noy固定949三个API镜像与当前默认web域不同；公开015普通热门POST noymanga.com/api/readLeaderboard type=day&page=1与既存013构造相同，旧实网返回login/auth_required。参考api.noymanga.com同形无Cookie一次200/statuslogin，公开015回放auth_required；/private/tmp/noyacg-api-mirror-once.headers、.body及noyacg-public015-mirror-replay.mjs。镜像详情/页图兼容未证，未改UI/默认/源，不称已证可直接修。",
-        "真实样本《情敵好像怪怪的？？》title_no1127879/episode1既有59图片及1作者文字；公开源010与无诊断c274实际链待Native末页验。237 lease…f797a065，1785原019四成员及六域基线、AWAKE/86400000；原设置无该源条目，目标chapter原pageIndex0记录需原样恢复。1786同签HAP及公开源准备进行中，尚未源请求。",
-        "更新当前结果前的原result逐字保留：既有a6a36a8的3Hentai 0.1.3在237普通导入后，真实官网目录25本；默认完整标题，关闭设置并保存后同目录显示短标题，清除本次设置后完整标题恢复。前后settings JSON相等，原书架及斗破继续阅读已恢复，临时上传已清除；超时120000ms、休眠及释租已完成，设备保留升级的3Hentai 0.1.3。仅该源具名设置范围通过。Zerobyw 0.1.2原路由真实404，固定参考949dea2为新/pc/路由；0.1.4保原默认与旧manga:/chapter:身份，新身份为pc-。源5de9e98精确CI40639208193成功；公开0.1.4在237普通导入→目录24→详情5章→真实正文1/149，并已恢复。原默认域名EOF、旧ID及参考域名失败更新链路仍待调查。 Zerobyw 0.1.5的df2c2f9已推且CI 40646153719成功，公开索引与包已核；237本地候选在未保存地址时目录24、详情5章、正文1/162实图，设置、历史、书架及设备已恢复并释租。公开WASM真实默认目录24项、nextCursor 2；公开WASM字节与设备本地候选不同，公开0.1.5已在237普通picker导入，安装ZIP及WASM与公开包逐字一致，settings与002相等，唯一临时下载文件已删且读回通过，正常返回Browse；原有已存地址保留。 xkcd-zh 0.1.6已推，保SINGLE默认及旧ID；本地生产WASM分组、分页、正文URL与旧单本fixture通过，英文归档503的受控失败保持独立。公开WASM与本地字节不同，真实按年目录10项、首项2024和下一页2通过；237设置持久、分组浏览、旧书及正文未验。 源码复核WEBTOON繁中实际消费最高画质、连续章号、作者附言三项，默认均false，附言依赖宿主text_page_image_v1；MyComic既有默认cn、original为显式繁中，参考默认差异已记录。此为源码核对，不冒设备验收。 漫画社0.1.9提交ee13701已推且CI40667731479成功，默认311s、用户可显式选m206，保旧路径书章ID；具名作品m206目录20、搜索2、旧书800章、首章18页及首图200 WebP，公开WASM另核搜索及旧章。237公开包已安装，设置持久与正文未验，全旧库映射未验。GoDa 0.1.4提交2f7ade3已推且CI40669312858成功，固定参考六镜像均实测目录、搜索、详情、章节与首章44页；公开WASM明确godamh具名详情及旧首章通过，公开Native、设置持久、图片显示及全库身份未验。 xkcd 0.1.6公开包024–025已安装，设置及原缓存正文具名验证，新作品冷网络正文未验。 Simply Hentai旧search=false记录已过时：237公开0.1.1普通入口love搜索发出真实请求，但返回HTTP403，Native显示源搜索失败、请求被拒绝；不是不支持搜索，亦不能算搜索可用，拒绝原因待核。 237公开xkcd 0.1.6普通源内设置：默认Single目录1本；BY_YEAR保存后年度目录10本并重入读回；BY_YEAR_MONTH保存后月份标题目录并重入读回。经现有确认清除本次xkcd测试设置后默认恢复1本，整份settings JSON与002一致；旧书及正文Native仍未验。 237原库xkcd旧ID原书676章，普通Continue原缓存2978困住第1/1页真实可见，未翻页；返回同详情同章同页，library JSON与066完全一致、49本无增删或字段变化。仅原缓存页具名通过，不冒冷网络正文。 237 GoDa公开0.1.4默认baozimh.org保持，六镜像菜单中选godamh.com后目录18本，保存重入及preferredMirror读回一致；清除本次设置后整份settings与002相等。旧书武炼巅峰3875章，Continue夺酒第2/70原正文可见并返回同章同页，49本无增删、chapterId不变；库并非完全相等：该书自然预载3865章由0变77页、页表指纹与updatedAt及总页数87→164，其余48本和旧缓存章未变。公开WASM godamh具名旧4 chapterId存在，两个缓存章70/17页与首pageId/URL一致，首图200；不外推六镜像Native。 輔大猴0.1.2提交5e397ee已推，本地生产WASM搜索分页、空结果及旧ID详情具名；CI查询遇EOF后重复查询被自动审批拒绝，旧CI未核；当前公开实体与237实装ZIP/WASM一致，普通搜索及真实续页具名通过。 人2 aacee1f CI40685768520及IP手札mini 430b767 CI40688772764成功，公开WASM与原C++ Host按真实保存HTML具名回放；人2及IPmini普通搜索已具名验证，正文未验。devrunner 9a46bc3 CI40687391567成功。 綜合口味0.1.2提交5fa311a已推、CI40697052579成功；公开WASM及原Host以真实保存HTML核漫画分页、食分类及空结果，旧浏览两页数据一致；237公开包普通搜索食返回具名5项及终点，Reader未验。117实装IPmini及人2 ZIP与先前公开容器哈希不同，但所有成员内容相等，人2 WASM与公开一致；輔大猴实装ZIP/WASM与当前公开完全相等。 繁中WEBTOON公开0.1.8自检：真实搜索愛仅返回All首屏22且hasMore=false，漏取官网两分类分页。0.1.9提交bc9c66e、精确CI40700016006成功；237实装ZIP/WASM与公开字节一致，普通搜索愛并滚动后观察到旧All尾部之后的Originals后续作品与6张封面正常。同次搜索日志完成；仅具名普通续页通过，不冒全部411项Native通过，不混英文源WIP。 237漫画社0.1.9默认目录20本成功；显式选m206保存preferredMirror为https://www.m206.com，自动目录请求op217 531ms network_error/http0failed，旧20本保留；普通重入设置仍显示m206，故不是保存丢失。传输原因未知，桌面成功不代Native；当前正在清除本轮设置并核默认旧书。Comic Fury 0.1.6提交af3cd7b、CI40703509316成功；公开WASM在Host注入默认filter后热门、最新、搜索与0.1.5逐字段一致，显式筛选具名返回19项、非法值网络前拒绝；Native控件持久及消费待验。 149清除本轮m206后整份settings与131/002相等、无该源override，默认311s目录20本成功。150–152默认旧一人之下13871详情800章，Continue反杀第2/17缓存正文可见并返回同章同页；49本及800章ID保持，两个旧缓存页表及其他48本相同。库非逐字相等：786章正常补chapterNumber/sortKey。实装ZIP/WASM与公开完全一致。152日志op218在收到响应头前失败，platformCode2300999，限定header前失败，不推断DNS或TLS。 237公开Comic Fury 0.1.6普通目录默认热门12本，八个筛选控件已观察；目录按更新时间排序实际成功，清除恢复默认。源内搜索a后选择Popularity，实际发目录请求而搜索结果不变。宿主已按搜索状态分流筛选读取、忙碌、修改与重置，保独立持久化及原样式；本地构建成功，修复包尚未真机回验。169日志为空不推断具体传输错误。 NHentai.to 0.1.5 sort/exclude提交ec03651已推，CI40706302986成功；公开WASM在原Host以真实保存HTML验证默认搜索、显式筛选和热门页，默认热门旧游标对比使用受控分页HTML；Native筛选未验，参考登录收藏及跨语言随机未实现。 3Hentai 0.1.5筛选提交53098e1已推，参考排序及9文本筛选显式供Browse/Search消费，保默认URL、旧游标及full_title；真实筛选搜索/热门前两页各25项，本地Host回放具名，CI、公开及Native待验。参考静态提示行当前Host模型不支持，不冒UI说明全量完成。 237冻结release 0755：178–179搜索a选Popularity实际search op21成功，首Maor/慢话/MyDiary；180搜索重置实际search op23恢复原结果，search保存值删除且browse保持；181清查询后目录重置实际get_manga_list op25恢复12本首Maor。Comic Fury本轮筛选项已清除，其他源筛选与169逐字相同、全source-settings与131/002基线相等。旧168误发目录反例保留。宿主3文件4232f2a3已本地提交，推送进行中、精确CI未核；本地执行回归、release构建及同签冻结包与设备验证分别成立。 237公开NHentai.to 0.1.5与3Hentai 0.1.5普通Browse及Search分别选排序、观察结果变化并重置，源设置和filterprefs恢复基线；NH安装WASM与公开一致且ZIP成员一致，3H以系统picker导入，ZIP/WASM与公开一致且临时下载已清除。仅具名排序路径通过，其他筛选值及参考静态说明未验。226原斗破01第1/36回书架第1页3%，漫画屋身份为缓存推断；227库49本，228 SLEEP、正常120000无override并释租。 237公开瓜子0.1.4及H-Comic0.1.3普通目录和搜索筛选已具名验收；本次设置及筛选恢复基线，原书架和设备状态恢复并释租。 具名范围：瓜子目录恋爱筛选36本，搜索爱后选恋爱实际search完成；H-Comic目录全彩10本，搜索love后选全彩实际search完成；两者重置后filterprefs为空。证据为layout及运行记录，筛选过程无截图，不扩其他值。 Host筛选scope/Header核心和两页面已接，能力门槛保旧Host旧schema；release候选7f9cfe本地构建成功，237具名MH1234 Native待验。AsmHentai 0.1.2在237普通目录失败；持久脱敏日志显示get_manga_list HTTP200后runtime unknown，不是HTTP403或传输失败。同真实HTML及原C++ Host复现图片属性问题，缺失可选属性回退后目录19本、短标题ID不变及详情通过；源f8ecf37已推，CI、公开和Native待核。237当次会话已恢复SLEEP/120000无override并释租。 237 MPC本地014候选普通目录显示原参考提示及筛选，Action结果变化、love搜索与重置具名已核；搜索态筛选隐藏未单独证实。原013包、数据与设置已恢复，临时文件删除，设备SLEEP/120000无override并释租；候选未发布。 MPC公开0.1.4已推且CI成功，237普通更新后包与公开一致；Header、Action目录及重置具名核验，原数据/设置及设备状态恢复并释租。搜索态是否隐藏筛选仍未单独验证。 MPC公开0.1.4 Header及Action筛选具名范围已验收，整体85源审计继续开放。 Comic Fury 0.1.6精确CI40703509316成功及237具名筛选已核，页面筛选不冒持久sourceSettings验收。AsmHentai公开013具名目录及短标题设置已核。 237 MPC公开014普通love搜索标题栏无筛选入口，清查询后目录菜单恢复筛选；数据及设备状态恢复释租。 Simply Hentai旧日志显示challenge信号被源降为http_error；012候选在旧Host仍403。Host普通目录和首搜索缺guard及requestHandle接线，三文件候选正构建并待237回验；默认403保持，API origin限定api.simply-hentai.com，不假定www共享会话。 Simply第一轮联合候选验证后原请求仍403，无自动循环；原包、四份用户数据及会话记录已恢复，临时文件清除，237电源恢复并释租。发现原请求与验证页UA不一致，最小修正及单次回验中，403原因尚未确定。 Simply UA一致性候选在237手动验证后仍403；日志显示UA不一致及Cookie读取为空，不认定根因。原宿主、原011包、五份数据及会话恢复，临时文件清除，设备休眠释租。 237 xkcd按年月分组2024-08的2977冷页真实中文图已核；原书库及设置保持，reader自然新增本次组的进度、章节与来源历史各一条，设备恢复释租。 Host筛选scope/Header已推Koma master，保目录与搜索独立值、旧schema兼容及Header仅展示；既有237 MPC具名结果保持，精确CI待核。 Koma 59a1edb精确CI40784063216成功。 MH1234筛选0.1.6本地候选在237具名验证；源已公开且精确CI成功，公开WASM固定真实HTML回放通过，公开实体未新Native验证。设备原宿主、源包及数据已恢复释租。 UUID设置候选已补宿主能力声明与ABI，本地执行检查及同签release构建通过，237 Native待验。 NNHanman真实搜索错误已以生产WASM定位为声明分页但缺next链接，v5候选待237验证；MangaDex原生错误与合法重入已有节点证据，画面待亲审，不称全部消费者通过。 NNHanman候选在237真实love搜索列表不再报错，设备实体与冻结相等；源已推，公开CI待核。MangaDex旧截图路径误配导致画面无效，修正场景中；原包、五份数据及电源已恢复，实体字节仍待补核。 NNHanman源精确CI成功，公开WASM真实HTML搜索、分页及Header/schema具名通过；公开包未新Native验收。237原NNH/MD实体已与备份一致，MangaDex错误画面正在重验。 237 MangaDex UUID非法输入错误画面及禁用保存已亲审，合法值保存重入已核；真实章节feed消费仍待验证。Host提交已推、精确CI待核，原包、数据及设备已恢复释租。 237 MangaDex同作品保存真实组UUID后目录从22章变15章，保留其他组章节；真实feed重放确认排除7章，旧章exact请求仍可取，非设备exact阅读。原宿主、源包及设备恢复；源提交推送中。 MangaDex公开WASM真实feed重放确认15保留、7排除及旧章exact未过滤可取；公开包未新Native。 237繁中MangaDex候选已有库作品按真实组UUID过滤，目录由49章变0章，具名结果已核；公开包Native及其他语言未外推，设备恢复中。 繁中MangaDex源提交c4daf043已推，精确CI进行中；先前候选实体与冻结一致及原状态恢复已由Root核实。 繁中MangaDex公开包CI及真实feed重放已核，公开包未另Native；英文候选已修分页过滤组合，真实响应执行通过，237 Native及英文独有消费路径待验。 237英文候选已有库作品真实组过滤已核，原包数据和设备恢复；英文源提交及CI成功。较大结果集首卷封面存在遗漏，新候选已补全，待普通设置与目录回验；搜索转义仍待后续核实。 237英文首卷候选开关保存重入、真实组值及首页封面具名已核；独立Latest菜单未打开，仍未Native验证。原源包、数据及电源已恢复释租；候选尚未提交发布。 英文首卷0.1.22已公开，公开WASM按真实响应核Latest、Home及排序覆盖；公开包未新Native，独立Latest随新会话验证。 237英文023候选在已保存首卷和组设置下独立Latest具名显示，带引号搜索实际请求成功；未逐个验证全部封面，公开022未另Native。恢复已由Root独立核实；023已提交推送。 MangaDex英文023搜索已推且精确CI成功，公开WASM真实响应重放已核；两场原包、五份数据及电源恢复已独立核实。英文WEBTOON、动漫屋及嗨皮同类候选待237验证。 237三源候选已普通导入并核实体，正在验证搜索。 237动漫屋及英文WEBTOON搜索具名已核；嗨皮本次域名解析失败，未证站点停运。四源公开包已恢复发布并核实体；原CI因发布步骤HTTP500失败，设备原状态已恢复。下一批搜索候选待审及Native。 237快看、漫画人及MangaBz引号搜索有结果；CManhua引号空结果、普通词有结果。诊断日志读取被自动审批拒绝，未推HTTP状态；设备恢复已独立核实，源提交已推。 四源会话原宿主、源包、用户数据及电源恢复已由Root独立核实；源提交已推，精确CI进行中。 四源精确CI成功并公开，索引及包实体已核；公开WASM与设备冻结实体不同，未另作公开包Native。 包子候选进入首页即触发站点验证，新转义查询尚未发出；原包与会话身份已恢复。 包子原包、原路径、会话及用户数据已逐字恢复，设备休眠并释租；首页挑战前新查询未发出，搜索未验。puredecode源提交已本地完成，推送进行中。 包子纯decode提交及公开实体已核，搜索Native仍未验。NamiComi简繁当前未实现参考筛选，正在核对宿主筛选适配及真实标签接口。 NamiComi动态筛选宿主已完成首次构建，简繁源候选已核真实标签及默认请求；237尚未导入源候选，设备验收未开始。 237简中NamiComi动态标签包含和排除已取得不同真实目录结果；保存重入、忽略恢复、繁中与设备恢复仍在核验。 237简中包含、排除、重入及忽略恢复已核；繁中目录和动态组、独立搜索筛选具名已核。设备恢复及公开交付尚未完成。 237原包、六份数据及电源已独立核实恢复并释租；宿主提交已推，精确CI进行中，两源提交待完成。 NamiComi宿主及简繁源精确CI、公开索引和包实体已核；公开WASM与设备候选不同，未另作公开包Native。NoyAcg搜索筛选候选已冻结，237验证中。 237独立搜索被拒，HTTP状态和原因未知；三项筛选可见但未修改，消费及重入未验。原本地源、六份数据及电源已恢复释租；旧宿主筛选兼容正在修正，首候选未公开。 Komiic候选普通引号搜索自然显示空结果，不冒命中或HTTP200；NoyAcg兼容修正与Komiic提交已推，精确CI进行中。 237 MH1234本地候选动态题材恋爱选择、普通重入及重置具名已核，原包、数据及设备已恢复；候选尚未公开。 MH1234 0.1.7已公开，公开WASM真实HTML回放与设备候选一致；公开实体不同且尚未另作Native采用。 MangaBall参考筛选仅搜索消费，本地候选默认请求保持；一次真实组合请求返回403，原因未知，未重试或改请求身份。真实结果、Native及公开交付未验。 NoyAcg与Komiic源精确CI及公开实体已核，公开WASM受控回放通过；公开实体未另Native。NoyAcg设备搜索被拒原因未知，Komiic设备引号查询为空且HTTP未观测。 MangaBall与繁中WEBTOON候选已推，精确CI待核；237 WEBTOON筛选界面和选择已观察，但分类请求未证实，原包及设备状态已恢复。MangaBall真实组合仍仅有一次403反例。 两源精确CI及公开实体已核，公开WASM受控回放通过；公开实体不同于设备候选且未另Native。MangaBall真实组合403及WEBTOON设备分类请求未独立观测的边界保持。 漫画柜本地筛选候选核参考空查询及默认请求兼容；真实排行请求TLS失败，站点结果、Native及公开交付均未验。 237腾讯动漫候选恋爱筛选与官网具名结果对应，重入和重置已核，原包数据及电源恢复；候选尚未提交公开。 腾讯动漫候选已本地提交，向源仓推送被自动审批拒绝；CI及公开尚未开始，既有237具名结果保留。 腾讯动漫提交在核实持续推送授权、公开仓及精确提交范围后已正常推送，精确CI待核。 237杂志迷分类候选与真实官网具名结果对应，保存重入和重置已核；原包、数据及设备已恢复，候选尚未提交公开。 杂志迷候选已本地提交，推送被自动审批拒绝；CI和公开未开始，既有官网及237结果保持。 腾讯动漫精确CI及公开实体已核，公开WASM对真实保存页面回放与设备候选一致；公开WASM不同候选，未另Native。 237漫小肆候选韩国分类与官网具名结果对应，封面、续页、重入和重置已核；原包数据及电源恢复，候选尚未提交公开。 漫小肆最终候选将新域限定于已实证封面，正文域边界保持；真实分类回放与设备候选相同，但最终实体尚未Native或推送。 237 92漫画候选儿童分类与官网具名结果对应，重入和重置已核；原源包、数据及电源恢复，候选尚未提交公开。 92漫画候选已独立本地提交，与漫小肆提交等待Root统一审查推送，均未公开。 HentaiFox公开0.1.2源码在目录和详情消费短标题设置；本次首次真实目录请求TLS失败且未重试，237基线未安装，真实站点及Native消费未验。 92漫画单独排序的真实站点请求及WASM回放已核，未选筛选路径保持；排序操作尚未Native验证。 杂志迷精确CI及公开WASM分类回放已核；公开实体不同于设备候选，未另Native。色漫网一次不同UA请求返回站点错误页，不能代表源同身份或全站状态。 92漫画儿童分类真实第二页单次请求403，原因未知且未重试；首页和next游标结果不代替第二页验收。 92漫画和漫小肆精确CI及正式包公开回放已核；公开WASM未另Native，92儿童第二页403原因仍未知。 237 MangaBz候选动态筛选及组合结果与官网具名对应，重入和重置已核；原源包、数据和电源恢复，候选未提交公开。 MangaBz具名候选已独立本地提交，尚未推送公开。 237 CManhua候选筛选选择、重入及重置已核，官网两种状态首屏结果相同；真实第二页未验，原包数据与设备已恢复，候选本地提交待推。 爱看漫与漫画160的参考分类筛选差异已定位，真实分类路径尚未验证；MangaBz和CManhua候选已审，正式推送进行中。 MangaBz与CManhua正式源包已公开，保存的官网页面回放与设备候选结果一致；公开WASM与设备候选不同，尚未另做Native验证。 漫画160分类候选在237具名验证日韩分类、重入和重置，原包、数据及电源已恢复；候选尚未公开，自然验证窗口未出现。 漫画160分类已独立本地提交，尚未推送公开。 再漫画本地候选周榜与连载筛选、重入及重置具名已核，原包数据及电源已恢复；候选尚未提交公开。 再漫画最终候选已独立本地提交并修正分类分页，最终版本未另作Native，尚未推送。 MyComic参考筛选差异已定位，真实筛选与Native未验。 Komiic动态筛选候选真实标签及回放已核；237首页无法连接，筛选未进入，原因未知。原状态已恢复，候选未公开。 漫画160与再漫画源提交已推，精确CI成功；公开实体及WASM回放正在核对。 漫画160及再漫画公开实体已核，公开WASM按真实保存响应回放与候选数据相同；公开包未另Native，再漫画真实末页未验。 快看筛选候选恋爱分类、重入和重置已在237具名验证；原状态已恢复，候选未公开。 快看筛选已独立本地提交，尚未推送公开。 AsmHentai参考筛选与当前官网标签结构差异已定位，筛选尚未实现及真机验收。 XCOMIC简繁参考搜索筛选差集已定位，具体API与默认值仍在核。 AsmHentai动态标签候选真实页面回放及237具名筛选、重入重置已核；原状态恢复，候选未公开。 AsmHentai标签和排序已独立本地提交；真实Latest页回放已核，尚未推送公开或作该路径Native验证。 Zero分类候选在237具名验证战斗分类与重入，原状态恢复；候选尚未提交公开。 Zero筛选已独立本地提交，尚未推送公开。 快看及AsmHentai源提交已推，精确CI成功；公开实体正在核验。 快看及AsmHentai公开实体已核，公开WASM对真实保存页面回放与设备候选数据一致；公开实体未另Native。 XCOMIC简中排序候选在237具名验证、重入重置及恢复；动态标签、繁中Native和发布未完成。 XCOMIC简繁排序已独立本地提交，尚未推送公开。 Zero和XCOMIC排序源提交已推、精确CI成功，公开实体正在核验。 Zero及XCOMIC公开实体与具名真实响应回放已核；XCOMIC繁中仅核实体，未冒繁中Native。 XCOMIC繁中公开0.1.8实际导出filters=false，排序入口不可达；修正候选尚未验证。 MangaDex简中状态筛选候选在237具名验证并恢复；繁中Native及其他参考筛选未完成。 MangaDex简繁状态筛选已独立本地提交，尚未推送公开。 XCOMIC繁中019修正候选排序入口、消费及重入重置已在237具名验证并恢复；候选未公开，动态标签未实现。 按用户要求停止新增筛选测试，英文MangaDex当前场已恢复；候选WIP保留。 英文MangaDex搜索筛选具名子范围已公开交付，公开真实响应回放与237候选一致。 简繁MangaDex状态筛选及XCOMIC繁中导出修正已推并通过精确CI；原候选及设备证据保持范围。 Zero默认域发现已交付并具名验证；旧身份在现站的具体映射仍未知，现有旧域失败不证明旧作品映射失败。 WEBTOON作者附言具名普通路径准备验收，尚未发源请求。",
-        "公开LINE WEBTOON繁中010 ZIP/WASM实装与公开一致、正常c274宿主；1797开启保存重入true，1805同第一章60/60末页完整作者文字；1809关闭保存重入false，1811/1812同章59/59末页漫画图，Root亲审。仅作者附言消费者具名通过，不外推最高画质、编号或其他源。1806误开搜索筛选未改作者设置，非成功证据，1807/08恢复源页后1809正式关闭。1812 registry/reader/settings不同、其余三域同；原019目录导入时删除，1813精确四成员恢复准备中，lease f797a065有效。",
-        "1813原019四成员与1785一致；1814六JSON逐字一致、原db31安装成功；1815本轮候选目录及下载不存在，SLEEP/120000无override，lease f797a065于05:43:31 released且status读回。证据 category-membership对应run。",
-        "固定949完整官方归档4285个kt/kts与tree blob全同；原矩阵25个未匹配行按已知域及别名查全文未找到可确认同站参考，未发现可证普通设置遗漏，不等于证明绝无上游。证据 all85-source-settings-comparison.json对应25行fixed949FullTreeAudit20261030及 upstream-settings-reference/keiyoushi-949-reference.tar.gz。",
-        "XCOMIC简繁当前仅有既有版本清理，缺参考自定义标题删除规则；现有SDK/Host无可复用Java正则执行器，Rust regex与参考表达式不完全等价，正在核适配及其他普通设置，字段尚未实现。默认标题边界保持。",
-        "固定949另24条参考模块及manga18/sinmh/mccms、KeiSource继承链未发现普通偏好，单一baseUrl未声明镜像或自定义URL；H-Comic getInt为数据解码而非偏好。逐项见 .hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json 的fixed949InheritanceAudit20261030；外部生成器内部未核，不称Native验收。",
-        "34行 currentSettingsConsumerAudit20261030见 .hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json：固定949 MangaDex三语言includeUnavailable默认false开关未提供，简繁查询固定0并过滤isUnavailable，需核不可读章目录及点击合同；包子CHAPTER_ORDER与BAOZI_BANNER偏好未迁，涉及章身份/图片处理及当前挑战；漫小肆参考两镜像，当前无镜像，死域与身份待证。其余已列消费者/默认差异及具名证据；敏感凭据和漫画柜成人VIEWSTATE不开放。保各源WIP，本轮未改产品或设备。",
-        "source_terra正在补XCOMIC简繁去重/版本分组设置：按当前源码保简中去重true、繁中false，两版分组默认false，章节ID与进度保持；不称参考默认相同，尚未构建或设备验收。自定义正则仍缺。home_terra核MangaDex不可用章目录及点击合同，未知不等于阻塞。",
-        "Host会并回远端缺失的已存章，XCOMIC仅切去重API会使旧库重复章仍显示；先交独立版本分组，去重差异待处理，不加全量双查、不改变保留进度合同。MangaDex includeUnavailable开→关正在核源侧excludedChapterIds适配，候选已构建、受控WASM通过；唯一真实feed49章不含不可用章，不称真实标识或Native已验。",
-        "固定949 DEDUPLICATE_CHAPTERS默认true；现简中uniqList/1000、繁中fullList/100，Host保留库内缺席章，切uniq不能保证隐藏旧库重复，字段未提交发布，完整差异 /private/tmp/xcomic-dedup-group-candidate.diff。GROUP_BY_SOURCE默认false，简繁独立候选已构建，受控WASM保各自默认请求/data，显式分组保ID并按版本排序；真实Native及公开待核。",
-        "MangaDex三语言includeUnavailable修正独立本地提交d739904，未推/公开/Native。能力门槛下复用feed生成excluded IDs，真实当前Host合并函数+生产WASM核开→关旧行消失且模拟进度原对象不变；黑名单并集、失败不返半排除、旧Host原行为保持。当前Host必要query含unavailable元数据，默认可见章保持，可能增分页。唯一真实公开繁中feed200共49章、无isUnavailable，开关均49，不冒真实标识/Native。XCOMIC简繁候选普通导入且实体匹配；1823误开筛选未改值，正在按本源入口恢复，分组未验。",
-        "d739904详细证据 .hvigor/outputs/user-flow-audit/source-settings-repair/mangadex-unavailable-real-feed-20261030-receipt.json 及 /private/tmp/koma-md-unavailable-replay.mjs；三源生产参数构建通过，原英文README WIP保留。",
-        "MangaDex本轮稳定证据索引：.hvigor/outputs/user-flow-audit/source-settings-repair/mangadex-unavailable-20261030/evidence.json；同目录含受控WASM及原Host合并、旧Host默认对照、真实feed脚本和构建日志，真实49章无不可用目标、Native未验。",
-        "XCOMIC分组5c1f378已推，精确CI40967606642进行中。237简中1829 GROUP_BY_SOURCE true保存重入，1832 BERSERK真实13章，1833源目录正序Madex 382/381/380/379后Mpark 382/381/380，Root亲看；繁中Native未跑、false仅旧/新生产WASM受控对照。1816原简017/繁016，1836八成员逐字同；1837六域对1816全等、db31 install success；1838两候选及下载消失、SLEEP/120000无override，lease07f2ddf6于06:40:40 released/status读回。证据category-membership/source-settings237-xcomic-group-*。DEDUP及Host保留章语义、自定义Java正则差集待处理。",
-        "Root独核1829保存重入、1833真实13章正序分组两图；未点章，false仅WASM，繁中未Native。1836八成员、1837六域及原db31、1838清理/电源与lease释放已核。source master已推d739904/b7e56bf/5c1f378，精确head 5c1f37889e8580bace76649cfe9c97dad63d02b1 CI40967606642 in_progress，见 source-settings-repair/source-settings-final-20261030-ci.json。",
-        "XCOMIC已存真实单GraphQL operation多个根字段返回multiple root fields not allowed，见 source-settings-repair/xcomic-probe-batching/five-original-fields-one-request-{request,response}.json；不能依赖合并双根解决完整目录和去重差集，不绝对断言未来所有形式。两个单根查询仍可行但需各自fullList/uniqList分页、增加版本请求，须处理保留章excludedChapterIds及默认请求成本；本轮无新请求/源码/设备操作。",
-        "精确run40967606642 head5c1f37889e8580bace76649cfe9c97dad63d02b1 completed/success，唯一build job123775965290全部成功含原子发布；公开索引/实体Root正核。XCOMIC去重正在实现两个支持的单根查询遍历必要元数据并输出真实ID差集，不重复225 probe，尚未构建/验收/推送，不影响已验分组冻结。",
-        "release sources-5c1f37889e8580bace76649cfe9c97dad63d02b1 target同提交、非draft；MD三语言0.1.25/0.1.11/0.1.11及XCOMIC简繁0.1.9/0.1.10五包已下载，GitHub摘要、index/manifest版本与相对路径核对。证据 source-settings-repair/source-settings-final-20261030-ci-complete.json及source-settings-published-5c1f378/{release-metadata,index,entity-check}.json。公开WASM不同候选，info/settings ABI正在核；MD真实不可用目标缺样本/Native未验，XCOMIC去重尚未发版实现。",
-        "公开五包ABI结果 .hvigor/outputs/user-flow-audit/source-settings-repair/source-settings-published-5c1f378/abi-results.json：三种MD includeUnavailable均toggle false、旧Host不显示；XCOMIC简繁GROUP_BY_SOURCE均toggle false；get_settings零HTTP。仅证明公开WASM info/schema，不冒feed或公开包Native。",
-        "source-settings-repair/xcomic-dedup-real-single-roots/：BERSERK aerk8成员8r2va原身份单次metadata POST HTTP200，确认父作品aerk8、公有normal、英文390章，非中文源Native；同版本uniqList单根首页Mac匿名精简字段查询一次403，Referer https://xcomic.me/、Origin https://xcomic.me，curl可能自行加Accept；与源原具名完整查询不相同，不称完整Native请求相同、不推翻既有Native目录成功。按约停止，fullList未请求、不重试，原因未知。简0.1.10/繁0.1.11仅本地，受控Host合并通过，真实去重/Native/公开未验。",
-        "候选移除精简FULL模板，改由现有具名完整单根常量替字段和类型；重新编译及一次受控WASM+Host关键链通过，真实去重/Native/发布未验。",
-        "简0.1.10/繁0.1.11去重候选复用原完整单根query，本地构建、受控WASM+实际Host合并通过，不重发Mac 403试验。237 lease aa28f67b，1839原六域及简中四成员基线/AWAKE86400000，1840正常c274安装、1841本地导入选择器；仅核简中默认去重请求链，不重复分组或跨语言、不点章。Native未完成、未提交推送。",
-        "简0.1.10/繁0.1.11受控生产WASM+实际Host保留行合并核202→2/200排除、SOURCE_INCLUDE并集、关闭恢复、旧章/页与分页失败原子性。237简中冻结665157…/WASM1cc57…，1845/1847 BERSERK 13/13，1848 get_chapters op235完成4705ms、窗口9个HTTP200；日志无请求body，不能直接证明full字段，未自然命中重复，不称实机隐藏通过，繁中Native未验。1850原4成员、1851六JSON同1839及db31安装成功；1852清候选/下载、SLEEP120000无override，lease aa28f67b 07:26:39 released/status读回。证据 source-settings-repair/xcomic-dedup-wasm-native-20261030.json 与 xcomic-dedup-wasm-host-exec-20261030.mjs。提交公开待审。",
-        "XCOMIC去重f306a8fe586c56475acb5954b9daf7d08cc3ab39已推source master，精确CI40974179677 in_progress；公开尚未核。已交付MD三语言includeUnavailable和XCOMIC简繁分组对应矩阵当前状态已校正，旧审计文字保为历史。",
-        "f306a8fe586c56475acb5954b9daf7d08cc3ab39精确CI40974179677 completed/success，job123798016729含原子发布成功；release428500991非draft、target同SHA。公开XCOMIC简0.1.10/繁0.1.11及index已核摘要、大小、manifest/ABI版本及路径；公开WASM get_settings DEDUP默认简true/繁false、旧Host不显示且零HTTP，GROUP false。证据 source-settings-repair/xcomic-dedup-published-f306a8f/{release-ci-metadata,entity-check,abi-results}.json及abi-execution.mjs；既有候选Native范围冻结，不冒自然重复隐藏或繁中Native通过。",
-        "包子参考CHAPTER_ORDER通过标题追加URL改变章身份，现Host按ID合并，原样迁移影响旧进度，兼容方案待核；BAOZI_BANNER需Reader图片解码/识别/裁剪/重编码，现源URL/header接口不能单独承载，不能只补schema。本轮无源修改/网络/设备。",
-        "java_regex 0.1.0独立执行反例：合法200层分组包a，Java17 replaceAll返回空而该库replace_all返回a；私有固定深度/预算超限当false且公开String返回不能识别，不改依赖不能称完整Java合同。证据 /private/tmp/java-regex-contract，生产/锁未动。",
-        "漫小肆参考备域rank/book281/chapter9821各HTTP200，60页描述及首图JPEG200；候选默认主站不变、固定ID保留，但需将此前仅封面jjmhw11扩至精确正文host，Root已问用户待决定。候选未采用未提交，稳定证据落盘中。",
-        "稳定合同证据：.hvigor/outputs/user-flow-audit/source-settings-repair/java-regex-contract-20261030/{Cargo.toml,Cargo.lock,src/main.rs,result.txt}；漫小肆备域候选及真实响应、回放脚本、构建日志见同父目录mangaxiaosi-mirror-20261030/evidence.json。候选未采用，用户决定待复；原临时证据及边界保留。",
-        "TeaVM路线仅非编译核对：自有classlib非直接OpenJDK，现WasmGC后端需JS runtime；Koma当前WAMR未启GC/异常且WASI/多模块关闭，不能直接接入、不改生产runtime。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-teavm-regex-20261030/assessment.md。",
-        "包子CHAPTER_ORDER fragment只用于身份，参考正文保section/current固定0；现大象24个重复ID组的title/path/pages相同，缺真实不同section样本，不冒错读。旧持久信息无section，需唯一映射方案才可保进度。",
-        "包子横幅拟保原下载字节/hash，仅派生处理；采用加法能力协商以兼容旧Host、无声明及未启用场景。source_terra准备候选，尚未采用或提交，默认及真实横幅正样本未决定/未验，不称已实现修复。",
-        "包子横幅完整本地候选：Root审代码并修原图替换key竞态及LOCAL下载绕派生，Host release编译通过HAP 7dd153…；源WASM 735e54…能力/schema/description/descriptor及生产检测器受控模板、真实负例、缓存协调执行证据见 .hvigor/outputs/user-flow-audit/source-settings-repair/baozi-banner-candidate-20261030/evidence.json。真实横幅正例和Native未验、源码未提交推送；源WASM含原搜索WIP及版本回退，非可发布实体。默认保原图手动开启或参考默认普通的具体选择已询问，尚无答复，不视为采用。",
-        "TeaVM 0.13.1非GC Wasm实际编译运行200层分组replaceAll单例，与Java17该例一致但不证明完整兼容；真实生成物含teavm命名空间5 imports及main，与Koma ABI不同，当前宿主不能直接使用，未认定永久不可行。0.14移除旧后端及GC/JS限制独立，不称0.13需GC。精确SHA、官方来源及fixture/命令见 .hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-teavm-regex-20261030/assessment.md；未改runtime或生产锁。",
-        "用户本轮直接决定“那就默认开启”，采用包子横幅普通默认；schema、缺省请求及Host未存key语义已调整。候选source0.1.15 ZIP802be9…/WASM05715d…，release HAP f6d2bf…验签同db31；237 lease20261030-012643-dd9bbeac，baozi-banner237.protocol.json / source-baozi-banner场景001唤醒及基线进行中，Native未验。漫小肆原问题仍待答。",
-        "001原BAOZI_BANNER key缺失；006普通导入015、007实装WASM匹配；014 Native默认普通及说明Root亲审；016禁用保存、017重入仍禁用且settings值0。008首页自然403及009取消后回Browse保原回执，不称首页修复。新下载仅保包子无凭据query的公开原图URL，原文件/hash不变；完整旧下载不回填，旧manifest无URL仍原图。新同签HAP b30ce… 019安装success；受控fixture未上设备，不冒自然横幅正例/HTTP。237 lease dd9bbeac仍常亮，临时关闭缓存自动清理保护旧缓存；须恢复原absent偏好、原源012/六域/缓存/db31及电源释租。",
-        "sources 5b87942b2e137602598816e1995c5db0c668a460已推、CI40990993643 success；公开015 ZIP 1a6708f75fb8f7bf6652acb0e76e8c396c7b979cf15094f79bbeeb0ac8517467 / WASM dd2661178c73c3628c1af7973ff19bc691decc5adceac5818afe7359c1fa6cbc，/private/tmp/baozimh-5b879-public/实际执行旧Host无描述、新Host默认1及未存1/显式0/1/2一致。公开WASM不同237候选05715，未另Native。Root亲看237受控合成正例关闭保横幅、默认去横幅，不是自然站点正例或首页403解决；设备恢复进行中。",
-        "包子横幅公开实体与CI稳定索引：.hvigor/outputs/user-flow-audit/source-settings-repair/baozimh-banner-published-5b87942/evidence.json；原矩阵baozimh行同步源015公开、Host待提交CI、Native受控合成边界，CHAPTER_ORDER仍未完成。",
-        "237 source-baozi-banner：014默认普通、016/017禁用保存重入；028受控固定949横幅+真实正文输入保横幅，031缺省裁边、032 JPEG 1500x2798/217213B SHA103481923a762ff7210c4cba42966a11ad28f04ce348ffedd2454957230d2b8a。042菜单时序修正后系统分享面板Root亲审，043分享副本与032逐字一致，044取消后新目录消失仅旧KPgKbO保留。046六域及原cache023逐字恢复，047源012四成员逐字恢复、原db31及斗破1页3%；048 SLEEP/120000无override、偏好absent，lease dd9bbeac released，未动Torii凭据。Kit 12b8c5fee7dab206bf7a112d51ed89120beb2b2c已推main，NextE/NextN默认分享按钮分支未改；AppHost提交/CI待核。受控缓存合成输入非自然网站横幅，不称首页403解决。",
-        "App scoped本地提交775bdeb53a6134356ceec21073fbf9d81fb52ed1，12源码/ABI及workflow pin共13文件，尚未推送/CI；Kit12b已推。装机HAP 6d924f12…默认debug签/release build，cert/profile同db31。候选索引 .hvigor/outputs/user-flow-audit/source-settings-repair/baozi-banner-candidate-20261030/evidence.json已补Native及恢复，017实际路径disabled-reentered-017。",
-        "Host775bdeb及docs8aa21a80c1ba2e085ef643d004c89422ddde8702已推，精确CI40993971192 completed/success；Kit12b远端已核。包子横幅源公开、受控Native/分享及恢复已核，真实自然站点正例及相册保存未验，首页403仍未解决。CHAPTER_ORDER固定949、当前生产身份、三调用方及同slot歧义见 .hvigor/outputs/user-flow-audit/source-settings-repair/baozimh-chapter-order-identity-20261030.md；默认关闭，歧义需产品决定，不称无损兼容或完成。",
-        "用户本轮明确CHAPTER_ORDER歧义时保留旧目录和进度、本次刷新失败。Root实施Host严格身份协调、不改排序或首次阅读；source_terra实施源default0及featuregate 0.1.16候选。少量生产helper执行已过，尚未构建或Native；原横幅CI成功保留。",
-        "Host协调、真实详情失败回退及真实书架更新失败回退已执行：歧义不写库/snapshot，显式失败及静默后台均保原内容。release同debug签HAP 8c9fe79e…已在237安装；源016隔离v2 ZIP20ac055c…/WASM f27d732d…受控WASM门槛、两模式及完整title已核。普通导入/Native设置验收中，未提交推送；lease20261030-031322-27a5a243常亮，六域及原012基线已备，结束需恢复db31/源012/六域/睡眠。",
-        "008默认0、009三参考选项、011保存1、012重入保持；014缓存库详情696及原6/24，016显式刷新自然403进入自动验证，017自动关闭后UI 697/697及新简介状态，Root亲审。018原库696存章ID/isRead/pages/pageCount全保，reader逐字同基线，sourceMetadata/settingsFingerprint推进；持久合同只enrich匹配旧章，库696/UI697正常，不称库加新章。19续读进行中；真实歧义/强力模式Native未自然命中，生产WASM及实际详情/Library方法受控执行已核。源016提交推送及设备恢复进行中。",
-        "020原001章6/24真实图片Root亲审，019首帧spinner不计通过；021原db31安装成功、源012四成员及六公共域逐字恢复，022原App普通启动继续斗破1页3%、SLEEP/120000无override，lease27a5a243 released。Host本地提交b138a8a4fa3404450d48c868722dcd0f0d47ceb5待推CI；源0111c1a7650897181bb26e9dbdce151da9e697fb已推、精确CI40998231797 success，公开WASM实际执行但不同设备候选，不冒公开Native。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/baozimh-chapter-order-016/evidence.json及native-catalog-result.json。",
-        "Host b138及docs随Koma head dde3f68d15618c86b00dbcf41c74a30d3e1f46cb已推，精确CI40999264229 completed/success；源0111及既有237具名验证与恢复保留。",
-        "用户本轮反馈源码构建仍提示漫画人需新版Koma。isSourcePackageMinAppVersionSatisfied比较运行安装包bundleInfo.versionName与源minAppVersion，等号-pre不满足正式；当前AppScope 0.1.3/code4，source packages/build.sh第93行漫画人最低0.1.4。未读取用户实际安装包版本，未改版本/源门槛/tag或发布。",
-        "237漫画160列表50本有数据、首屏6封面均占位；日志图片GET403，非解码失败，正在核请求身份。197普通get_pages/原图network_error，跨章Native尚未验成。两设备均持有效租约，未恢复。",
-        "237漫画160 0.1.7参考头候选封面先3/6后自然5/6实图，同一斗罗正文1/26显示，最后1项未确认，不关闭；source owner继续。App版本声明同步0.1.4/code5解决当前源码0.1.3被漫画人min0.1.4挡住，未降低源门槛、未tag发布，用户实际安装包未知。",
-        "237原015首屏六封面占位、原生图片403；本地017候选按固定参考补图片Referer/Origin，同列表先3/6后正常返回5/6实图，余1占位原因未绑定；斗罗大陆详情1103章及正文1/26实图可见。另有非具名2300999，不推定作品或站点原因；候选未提交公开。证据category-membership/mh160-cover-{observe-20261030-007,candidate-20261030-016,reader-20261030-018,return-candidate-20261030-020,image-log-20261030-019}。022原包四成员、023六域全等；024清候选、SLEEP/120000无override，lease390e46df released，原HAP未变。",
-        "漫画160 031临时受限关联首屏《斗罗大陆2绝世唐门》占位与同图片请求2300028，未取得HTTP响应；其他5张可见实图来自已有成功缓存。033原015四成员、036六域与025基线逐字同；原db31降级安装被OS code9568263拒绝，035同签无诊断27f332 0.1.4/code5安装成功、书架继续斗破第1页3%；036唯一候选/下载清理、SLEEP/120000无override，lease886f9fef released。原HAP未恢复，当前为0.1.4候选，不冒原版恢复。",
-        "漫画160 db1e6ad精确CI41005769688 success，公开index 0.1.7、ZIP f1e4a8f0bad1f01c0372bcfdb3b487adde509edc60c978178e8d5e2e4636e160与release digest一致，WASM 3dd020eda5d6fbb02da12f761370711b881e48099da185f474b172b9bfdad75b；/private/tmp/mh160-db1-public/wasm-contract.json执行imageRequest=true、原URL及参考Referer/Origin、零HTTP。设备候选5/6实图及同作品正文1/26已核，剩具体一图超时保留，不冒公开WASM Native。",
-        "漫画160已存官方移动页《斗罗大陆2绝世唐门》封面src稳定hash与237 031失败的7a43e1fd25131834一致；Mac同公开URL携参考Referer/Origin、无Cookie/无显式UA单次GET 20秒curl28、无HTTP及0字节，未重试。支持该URL本次跨客户端超时，不判DNS/TLS/服务器根因或全站故障；证据 /private/tmp/mh160-11140-image-url.txt、/private/tmp/mh160-11140-control/。",
-        "章节续读：Zero/Pixiv/MHR/Iqiyi/XCOMIC六源合同候选待审发布，MangaDex/Nami/妙趣复杂组织未安全统一，不称所有源已补齐。漫画160第三本封面hash与031匹配，同URL Mac带Referer/Origin、无Cookie/额外UA单次GET 20秒curl28、0字节无HTTP；/private/tmp/mh160-11140-control及image-url.txt，不归因全站或DNS/TLS。全首屏403缺头修复已交付，具体单图外部超时保留。",
-        "sources 1f119efa451004dc4ef4f476c73b5cc123be32ac精确CI41010435758 success；公开6包digest/manifest/index及生产WASM执行已核。爱奇艺及XCOMIC双源最低App0.1.4、MHR原为0.1.4，Zero/Pixiv保原；Zero真实保存HTML、其余受控WASM新旧Host对照，不冒Native。证据 /private/tmp/koma-chapter-contract-public-1f119ef/identity.json及各-result.json；多组未核差异保留。",
-        "Root审14 metadata+6显式组合同共20源公开交付冻结，Native范围依既有具名证据不外推。source_terra核XCOMIC规则Host执行：官方公开ICU API无uregex、固定参考Android用ICU，正在做本地静态ICU/Worker既有RPC适配候选；尚未实现/构建/Native，不新增UI或改默认。漫画160首屏403缺头修复017已交付，单张同URL跨客户端超时原因未知；公开版本工作树残留已精确对齐017、无其他WIP丢失。",
-        "Koma原仓候选接固定官方ICU74.2静态正则、独立NAPI async worker及既有java_regex RPC，Release HAP构建完成；首版约51MiB、原约21MiB。Root要求裁去正则不用的ICU数据，保Unicode、字边界及规范化等实际依赖；未安装/验收/提交发布。进度提交1615c585已推，功能代码995精确CI仍success。",
-        "237 API26 Host de422及简中本地源0829：012非法(显示Invalid regular expression且保存disabled；013有效(BERS)、014保存、015重入相同；016真实热门12本中BERSERK显示ERK。018原包四成员等002，019六JSON等001且原27f332安装成功；020清候选/下载、SLEEP/120000无override，lease ceeba62a released。候选未提交公开，API23 Native未验；证据category-membership/xcomic-regex-* 012–020。",
-        "XCOMIC正则精确暂存候选简0.1.12、繁0.1.13标准包已构建；旧Host schema同已发布1f119，新feature才暴露空默认设置。WASM受控有效/非法/执行失败保原及其余请求相等；237具名仅先前简中本地0.1.11候选，繁中不冒Native。当前未commit/push，Host交付中；证据 /private/tmp/koma-icu74/release-candidates/contract-result.json、/private/tmp/koma-icu74/release-regex-results.txt。",
-        "Host06f18e5f已推，CI41016110323 Linux ICU host configure报C compiler cannot create executables；43a3bbba隔离host CC/flags后CI41016751992仍同处失败，根因未确定。workflow原仅安装xxd，Root e9efcf01补build-essential及输出有效configure错误段，提交推送中、新CI待核。XCOMIC简012/繁013源8文件已精确审但暂存未push，等待HostCI；237非法/有效输入、保存重入及BERSERK→ERK与恢复不重跑。章关系矩阵24单章/明确组及方向复用，不称85全通过。",
-        "sources c4b04e940a493ffa931fd31f86e5b7bee6daa1c5精确CI41018356180 success、同SHA release公开；XCOMIC简0.1.12/繁0.1.13及爱看漫0.1.2三包/index/实际WASM已核。简繁公开WASM受控新旧Host及有效/非法/失败回放通过；爱看漫公开WASM info/listings/filters/settings同候选、manifest newest_first。公开WASM不同本地构建，未重复Native；237先前仅简中本地候选，繁中及爱看漫未Native，爱看漫原403保留。证据 /private/tmp/koma-source-public-c4b04e9/{identity.json,contract-equality.json,regex-replay.txt}。",
-        "c4b公开证据稳定目录 .hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-ikmmh-published-c4b04e9/，含三正式包、index、WASM、identity及合同对照，脚本已用该路径重跑通过。",
-        "Koma e9efcf01707196225061ea762e3be270e3762fc3精确CI41017177110 completed/success，Linux ICU工具链依赖已交付；XCOMIC简012/繁013及爱看漫012公开包CI41018356180成功，稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-ikmmh-published-c4b04e9/。",
-        "XCOMIC正则由Host 06f/e9及源0cf/c4b交付；漫画人源最低门槛与当前源码版本由b4/995同步0.1.4解决，未读取用户实际安装版本。原历史反例及具名验收保留，不再作为当前待实现动作。",
-        "NoyAcg漏ADULT范围设置隔离4文件commit b854577，push中；默认图片由原capfalse空headers fallback改captrue同URL无headers，absent/both/invalid六业务请求对公开015逐字段等，显式true/false实际消费，已有filters和身份不改。生产WASM受控证据 .hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-adult-016/evidence.json；不冒站点筛选效果或Native。",
-        "b8545778e7871b26e7c82c2b6f8a399f9aa08f49已推，CI41021822880 completed/success，release428763807同SHA非draft、0.1.6 index公开；GitHub digest a585e8d6…、正式WASM88841ddd…，对公开015既有受控请求等价。稳定证据 source-settings-repair/noyacg-adult-published-b854577/{evidence.json,verify.mjs}；仅设置合同交付，不冒网站或Native。",
-        "本轮实际request_user_input_async提出漫小肆：补首选镜像两参考站、当前默认不变，允许备用站实际正文图片（此前精确域仅封面）；等待答复，不将旧摘要冒原始提问证明，不提前采用。",
-        "用户本轮async call_de71d9a10e3c44b9931fec8f045448f6明确“采用完整镜像修复”：补两固定参考镜像、原默认jjmhw2不变，允许备用站实际返回jjmhw11精确正文域，保work/chapter/file归属。source_terra接续原仓016候选及237设置/重入/281旧章9821图像与恢复；候选尚未出，不冒完成。",
-        "237 012 settings本源preferredMirror=https://www.jjmh.top，013 layout重入显示相同；016候选ZIP a0656f7c…/WASM397880d0…冻结，005设备WASM一致。原013四成员/六域已备，lease cb954231，001 AWAKE/86400000；正文、恢复、提交尚未完成。证据category-membership/mxs-mirror-{save-20261030-012,reentry-20261030-013,manager-20261030-005}。",
-        "237 012/013备用www.jjmh.top保存重入、014榜单10本、015《美麗新世界》281目录262章；018此前0页未下载的44073真实页表228页、首屏漫画1/228可见，首URI www.jjmhw11.top/static/upload/book/281/44073/2623392.jpg，缓存与本次HTTP归属未区分，不冒单图HTTP200。旧9821已有60页未用作冷页证明。020原013四成员及六域逐字恢复，021清临时、SLEEP/120000无override、lease cb954231 released，HAP未换。Root执行candidate-016/verify通过默认行为/旧60页身份/归属；5文件提交a1e6d6e推送中，CI/公开待核。证据 category-membership/mxs-mirror-read-evidence-20261030-018、source-settings-repair/mangaxiaosi-mirror-20261030/candidate-016/evidence.json。",
-        "a1e6d6e842160974b86b612067ef183bf2eb3a4b已推，精确CI41027778858 completed/success，release428806163同SHA非draft；公开016 ZIP b83a14c4…/WASM67b9f2f8…，index/manifest版本、原homepage www.jjmhw2.top、newest_first已核。公开WASM基于真实HTML执行verify，默认请求/data、镜像榜单、281/9821 60页及错误归属通过；稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/mangaxiaosi-mirror-published-a1e6d6e/evidence.json。237候选Native及恢复范围保留；公开WASM不同、不冒重复Native。Noy三个api域是否生成普通镜像偏好正在只读核对，不由字符串列表断定缺口。",
-        "固定949 SourceProcessor/MirrorPreferences生成器确认Noy/MangaBz普通镜像偏好而非三个独立variant。Noy preferred_mirror默认0 api.noyteam.online，另api.noymanga/api.noy.asia；旧b1与参考v4差异未证兼容，官网+9JS/列表均缺真实bookId，不猜ID或重发login，待官方作品链接/真实成功响应。MangaBz同键默认mangabz.com，另xmanhua/yymanhua，bz/xm/yy身份与各域公开languageCookie须配套；source_terra按保存真实ID一次新备用域GET核身份，不改默认/Host名单/设备。证据 source-settings-repair/{noyacg-reference-mirror-20261030,mangabz-reference-mirror-20261030}/evidence.json。嗨皮/漫画屋/Simply/古见可用性按各原项，不重复算设置遗漏。",
-        "MangaBz两个备域已取得同73/MID/235目录；证据 .hvigor/outputs/user-flow-audit/source-settings-repair/mangabz-reference-mirror-20261030/sample-73/result.json 与 sample-73-yy/result.json。完整镜像/按域语言/旧身份方案尚未实施，未称已向用户提出采用问题。",
-        "本轮async call_fa5dd72e95e24268a7c241c64012139b用户选“补齐完整镜像切换”：mangabz.com/xmanhua.com/yymanhua.com三站，当前默认及旧进度保持，列表/搜索/正文及简繁跟随，各站独立验证/登录。source_terra已开始源及相关Host/ABI完整实施；不影响冻结的v0.1.4标签，尚未完成验收或交付。",
-        "237 category-membership/mangabz-mirror-settings-20261030-009默认mangabz.com；choices-20261030-010三项域名；select-x-20261030-011普通选择/保存/重入xmanhua.com，原繁体开关与说明仍在。Root亲读layout；仅设置语义具名，不冒正文/图片或会话全通过。旧作品正文继续、设备持租尚未恢复。",
-        "MangaBz完整镜像011本地候选：默认bz/旧ID，x保存重入、yy繁体保存重入及列表，yy手动网页和旧作品网页、鬼灭235章/旧进度及第23卷1/230具名；015旧卷2/190与025正文画面Root亲看，图片网络/缓存来源未确认、未登录账户。027原27f332安装成功，六JSON对001及原源四成员对002逐字同；028清候选、SLEEP/120000无override，lease d0c8699a据source owner释放。Host新feature及源011尚未提交公开；证据 .hvigor/outputs/user-flow-audit/source-settings-repair/mangabz-mirror-candidate-20261030/evidence.json。",
-        "Koma f8bda2277ff0ed9b32934145fd7fe2d4629fb2d0已推，精确CI41042962997 in_progress；source packages 6e0d6b85863f544850a627b2fb7f57766e61f4ec已推，精确CI41042955770 in_progress。正式0.1.4已发布事实不变。",
-        "Host f8bda2277ff0ed9b32934145fd7fe2d4629fb2d0精确CI41042962997 success；source 6e0d6b85863f544850a627b2fb7f57766e61f4ec精确CI41042955770 success、Release428915480同SHA非draft。公开011 ZIP c4ffaafd2df42bf672e048527e080e5165e4944c6dd9283771e5eba5a81e87c2 / WASM 6761d9f09aa9f3e6a66289dcd9da0b005b317aa72d227276c06f8bbe4809b939；index版本/三origins/default主页正确，公开WASM真实HTML、旧Host回退、旧bz身份、图片referer/按域语言/外CDN不带cookie执行通过。公开WASM不同Native候选，不冒重复Native；账号登录及图片冷网归属未验。新入口需后续含mangabz_mirror_session_v1 Host，已发布0.1.4旧Host仅默认站。Noy 237基线library/reader匹配0条、registry仅015已装无作品ID，待官方作品链接或成功响应。",
-        "当前Noy输出/book/id，固定949 getMangaUrl及已保存官网JS路由均/manga/id；home_terra已出017单行修复候选，合成DTO仅逻辑对照、不冒站点。官网客户端新/api/v4/book/random POST单次HTTP200/status=login，表明该入口也要求登录；不把缺ID转嫁用户或重复请求。",
-        "用户call99f明确接同站登录入口；017链接修复b296670已推CI41046193778 success；018入口5612d7bcb273fa4bb39c45791220cebcd88bc884已推、CI41049335130进行中。237 Noy008普通源自然显示官网登录页、009菜单网页验证/登录，005/006唯一origin及实装WASM同候选；未输入账号、登录内容未验。011原015四成员及六域全等、012 SLEEP/120000无override，lease73272b93 released。原Noy evidence/session-018稳定记录。",
-        "Noy018 commit5612d7bcb273fa4bb39c45791220cebcd88bc884 CI41049335130 completed/success、release428962179同SHA非draft；公开包/索引/manifest仅许可https://noymanga.com，ZIP 681761536ec152a5ae26342e54aacc5a3fcb2219aa6aa726196f7a4dcda43121、WASM ab254b54…；公开WASM受控DTO比016仅网页路由变、API旧请求保持。未冒账号内容验证；237已恢复释租并交用户，登录后内容待账号询问答复。",
-        "Noy019 6d5e7ab8f37d935d304b55fda6da8c021f8769cf已推，精确CI41052932223 success并公开；普通词请求不变，引号词不再多反斜线，公开WASM受控执行已核。未重测Native/登录后真实内容，b1/v4镜像兼容未知；证据 /private/tmp/noy-search-019。",
-        "Noy019稳定公开实体及精确CI证据 .hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-reference-mirror-20261030/search-019/evidence.json。",
-        "237只读状态显示Koma 0.1.4/code5、Noy 0.1.5，未发现Noy书库或阅读状态项；设备端按sourceId的会话计数为0，不能据此断言用户登录失败。设备保持睡眠无输入，lease a4c6364f released；回执 source-web-session-concurrent/noy-state237-{read-001,data-002,session-003}。公开0.1.9 ZIP d966ef52…的minApp 0.1.0与当前Host兼容，现按普通路径升级并保留正式版本，不更换Host、不清写Cookie或其他源数据；升级及入口尚待回执。",
-        "237正式0.1.9：005普通导入成功，registry版本及唯一 https://noymanga.com origin正确；006 ZIP/WASM与公开实体逐字相等；010菜单“网页验证 / 登录”，011布局显示NoyAcg/登入，未输入账号。002→012 library、reader、settings、filters、web-sessions五域逐字相等，registry sourceIds相同且仅Noy从0.1.5升0.1.9，Host未换。013最终SLEEP/120000无override，两租约22383f87/758516da released，下载已清；保留正式0.1.9，不回装旧015或覆盖未来Cookie。稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-reference-mirror-20261030/search-019/device237-delivery.json。",
-        "用户最新明确目前没有Noy账号；不代建账号，237保留正式0.1.9及登录入口，不将未执行的账号内容验收写成通过。",
-        "source-settings-repair/dbmultiverse-ch117-20261101/evidence.json：本机单次真实WASM结构化unsupported_chapter_overlay，两GET200；参考949 DbMultiverse.kt132–225与现有SourceTextPageRenderer/SourceBaoziBannerService边界已对照。",
-        "Root审SourceTextOverlayService、页表/清单/Reader consumer；host-root-check.txt实际存取及失败传播执行通过；build078为并发期间中间包不作最终身份，冻结后build079成功。生产源WASM8d206cddf4124992e6f6968eb03ccc8fdf8381b4f22f9157dba1f948239ddd19，包candidate/dbmultiverse-overlay-011.koma；237 fresh273已存原DB四成员/七JSON及18prefs并解锁常亮；274已安装079普通管理入口，尚未章117正文验收。",
-        "237 source-catalog：288/289线上第1/4及2/4页实图亲审，289/library.json四页overlay持久读回；297下载4/4、原始四图和manifest.v1.json保1/5/11/1气泡；080只新增CBZ消费，302真实系统CBZ面板未发送，304 app-sandbox接收实际CBZ(4JPEG+ComicInfo)，00002.jpg亲审与原图同800x1131、对白完整，captionInteriorComparison原图0/导出711黑像素；304离线重进第2/4页亲审。295直接cache file recv系统permission denied且无文件，保失败，不计字节通过；本轮实际CBZ已用-b取得。",
-        "305/restoration-comparison.json：原包明确安装成功，fresh273七JSON+18prefs+DB原四成员均逐字相同，无extra；本场新增DB下载目录/导入目录/候选文件/CBZ副本精确清理；306 SLEEP/120000/noOverride，lease20261101-061934-230f452f released。Host5cfcb808已提交正推送；源正式0.1.2由原source_terra交付中。",
-        "源b8111622805bf7f6c7cd440e208825dd013c6a9f正式0.1.2、精确CI41282098661 success；公开index/manifest及包791e02a6ccbfc038cfc231fd8344e12067c4864d7553ab0699f807d25a4907f1已核，公开WASM独立实际执行能力协商/描述/无气泡兼容/非法坐标保护。见delivery-012/evidence.json；公开产物字节不同，237属于079/080发布前候选范围，不冒同字节验证。Host5cfcb808e132cc812d556e033ffafbbd8168a948已推，精确CI41282246019运行。",
-        "本轮完整交付绑定见 source-settings-repair/dbmultiverse-ch117-20261101/host-delivery-binding.json；Host CI运行中，原源码和设备范围不外推。",
-        "Host5cfcb808e132cc812d556e033ffafbbd8168a948精确CI41282246019 completed/success，Release构建/Inspect/Upload成功，标签发布skipped；host-ci-final.json及host-delivery-binding.json保存。DB已交付，Noy无账号边界不冒通过。"
-      ],
-      "updatedAt": "2026-11-23T09:42:44+08:00"
     },
     {
       "id": "MANAGER_REFRESH_BACKGROUND",
@@ -13619,7 +10603,7 @@
         "AUTO_CHAPTER_BOUNDARY_TARGET",
         "READER_DIRECTION_MENU"
       ],
-      "result": "197具名跨章预载、方向和点击路径已验证，App及书源提交精确CI成功。",
+      "result": "197具名跨章预载、方向和点击路径已验证，App 提交精确CI成功。",
       "remaining": "",
       "remainingActions": [],
       "boundaries": [
@@ -13656,8 +10640,8 @@
         "SourceChapterChronology仅完整get_chapters分页终点、无显式组/序且chapterOrder明确时生成source-catalog+readingOrder，持久化现有字段；旧库缺序时后台解析完整目录，当前页不等待，refreshAdjacency仅发布邻章并续预载不重载图片；同卷(卷,章)比较，显式ordinal不与卷/话号混比。关键回归及本地构建通过，197未装新候选。根目录mh160-retained-catalog-chronology.json为早期未含持久数组反例的执行记录，不冒最终after算法，待后继记录取代。",
         "reader-kit 9afdada已推，refreshAdjacency仅刷新邻接/预载，保当前anchor/topology/解码图；Koma workflow已pin。197 boundary-014-install-313安装并启动0.1.4/code5/release/debugfalse同签候选HAP 27f332dd881ab4820dd3487278ae627dc6d75473308bfbd875b718ea572bd57d；临时xkcd候选按sourceOrder无组路径验新ordinal，原源四成员已备，197/237仍持租。版本未tag发布。",
         "完整源目录source-catalog ordinal后台补齐旧库676章；322真实next_unit depth2及两未来页ready。326 RTL 2937→2974→2975并反向返回，连续原片14表全审，无加载面板/空白、Toast正确。328 LTR左滑两次到2974，329左点击两次到2975，330右点击两次回2974；331用户原配置tapZonePreset=right_left、tapZoneInvert=horizontal，329/330动作名写反而非新方向bug，原收据不改。点击跨章原片与恢复仍待；证据reader-continuation/boundary-xkcd-*及xkcd-rtl-chronology-motion-326。",
-        "332 LTR+原horizontal反转，2974左半→右半→2975及反向，211帧/6表全审，实际无2976，manifest动作名多算拆页；一进一退Toast匹配、无加载/空白。341 library76与302逐字同、registry与304同、xkcd原4成员337与314同；方向恢复RTL、其他Reader key同331，sessions仅Blue三个updatedAt变化；339/340 Blue第四话1/1亲审。临时包目录/下载不存在，SLEEP/120000/Override10000，lease20261030-041655-fcce974d released。App保无诊断0.1.4/code5 final HAP38d2456b09842e9f8b689dc3cc6f7968416a088be4ca1ea829a0ec4e0389dea5，同db31 cert/profile，不称原HAP恢复。App b4a4f990已推，CI41009239020版本一致性失败因未同步oh-package，补995ba6bb推送中、新CI待；源04fa4a9已推、CI41009585265待。",
-        "Koma 995ba6bb101d091c1ba0bab2842ff9a2e5037dc7精确CI41009792919 completed/success、artifact已上传、tag发布job skipped；14源04fa4a9精确CI41009585265及正式实体已核。"
+        "332 LTR+原horizontal反转，2974左半→右半→2975及反向，211帧/6表全审，实际无2976，manifest动作名多算拆页；一进一退Toast匹配、无加载/空白。341 library76与302逐字同、registry与304同、xkcd原4成员337与314同；方向恢复RTL、其他Reader key同331，sessions仅Blue三个updatedAt变化；339/340 Blue第四话1/1亲审。临时包目录/下载不存在，SLEEP/120000/Override10000，lease20261030-041655-fcce974d released。App保无诊断0.1.4/code5 final HAP38d2456b09842e9f8b689dc3cc6f7968416a088be4ca1ea829a0ec4e0389dea5，同db31 cert/profile，不称原HAP恢复。App b4a4f990已推，CI41009239020版本一致性失败因未同步oh-package，补995ba6bb推送中、新CI待。",
+        "Koma 995ba6bb101d091c1ba0bab2842ff9a2e5037dc7精确CI41009792919 completed/success、artifact已上传、tag发布job skipped。"
       ]
     },
     {
@@ -13707,7 +10691,7 @@
       "relatedItems": [
         "PROGRESS_TIMELINE_THEME"
       ],
-      "result": "浏览器已核近期问题、动态计数、已验收筛选、时间来源、证据链接和时间线；原始时间无直接依据的事项显示未核实。 本轮修正事项顺序。默认最近活动使用事项自身时间和关联时间线，最近提出保留原始日期精度并在缺失时回退到登记或最早记录。Edge 430 px 实测未完成列表 #001、#003、#005 排到前三。切换最近提出后 #005、#003 排在前两项，切换全部能找到 #002 和 #004。状态筛选、固定编号和轮询后选项均已核对。",
+      "result": "浏览器已核近期问题、动态计数、已验收筛选、时间来源、证据链接和时间线；原始时间无直接依据的事项显示未核实。 本轮修正事项顺序。默认最近活动使用事项自身时间和关联时间线，最近提出保留原始日期精度并在缺失时回退到登记或最早记录。Edge 430 px 实测未完成列表 #001、#003、#005 排到前三。切换最近提出后 #005、#003 排在前两项，切换全部能找到 #002。状态筛选、固定编号和轮询后选项均已核对。",
       "remaining": "",
       "remainingActions": [],
       "boundaries": [
@@ -13823,143 +10807,6 @@
         "源码ae693048已推Koma/master，7文件仅分享服务/现有菜单/清单转换/三语言及对应规则；未tag或AGC，精确CI run待核。",
         "ae693048a7a85536c13c48f0c2d3869a25f5b3eb精确CI40982238148 completed/success，build job123824804544含Release HAP与metadata全部成功；Publish tagged Release job123826043929 skipped，无tag/AGC/发布。证据 .hvigor/outputs/user-flow-audit/source-share/ci-ae693048.json。"
       ]
-    },
-    {
-      "id": "TONGLI_HOME_BLANK",
-      "number": 186,
-      "title": "东立书源首页空白",
-      "priority": "P1（用户直接反馈）",
-      "kind": "accepted",
-      "status": "237公开0.1.5首页具名验证通过",
-      "stage": "具名首页范围已验收",
-      "owner": "source_terra：东立首页修复及237验收",
-      "dependencies": [],
-      "relatedItems": [
-        "TONGLI_CHAPTERS_SETTINGS_FAILURE"
-      ],
-      "result": "用户本轮反馈东立空白首页仍未处理。237实机复现首页返回空内容；公开0.1.5修复后首页Popular六个封面和标题实际显示。原章节正文的地区限制和官网黑页仍由关联事项跟踪，不由本项结论代替。 237本次会话已恢复原斗破书架、设置及数据基线，最终SLEEP/120000无override并释租。",
-      "remaining": "本次237具名首页空白范围已完成；关联正文问题继续开放。",
-      "remainingActions": [
-        "本次具名首页范围已完成。"
-      ],
-      "boundaries": [
-        "首页显示验收不等于章节正文或其他作品验收。"
-      ],
-      "reportedAt": null,
-      "reportedDate": "2026-10-29",
-      "reportedDateSource": "本轮用户反馈可见日期；精确消息时刻未核实。",
-      "reportedAtSource": "本轮用户原话：东立的空白首页还是没处理。由Root可信转交；精确时间未核实，不以登记时间冒充。",
-      "closedAt": "2026-10-29T02:13:00+08:00",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/tongli-home-fixed-263/screen.png",
-        "本会话可核重复反馈：2026-10-29T01:31:24.892+08:00，rollout-2026-10-25T19-19-24-01a172c9-6743-7cb0-81ac-5dd8e05d5c0c.jsonl第84880行，item.id=01a18391-115a-7072-8c48-57716f4cb689；不冒首次。"
-      ]
-    },
-    {
-      "id": "ASM_HENTAI_BROWSE_RUNTIME_FAILURE",
-      "number": 187,
-      "title": "AsmHentai普通目录加载失败",
-      "priority": "P1（本轮实机自检）",
-      "kind": "accepted",
-      "status": "237目录及短标题设置具名验证完成",
-      "stage": "具名范围已验收",
-      "owner": "source_terra",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "公开0.1.3普通目录显示19本；237短标题开启、保存重入及清除后长标题恢复已核，设置及设备状态恢复并释租。",
-      "remaining": "本次具名目录与短标题设置范围完成，不外推其他作品和路径。",
-      "remainingActions": [
-        "本次具名范围已完成。"
-      ],
-      "boundaries": [
-        "本项来源为代理实机自检，非用户直接报告；不扩其他路径验收。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮代理实机自检发现，非用户报告；协议开始时间不冒充精确失败发生时间。",
-      "firstHandlingAt": "2026-10-29T02:45:45.147213+08:00",
-      "firstHandlingAtSource": "asmhentai-default-272/run-metadata.json startedAt，实机自检协议开始时间。",
-      "closedAt": "2026-10-29T05:04:31+08:00",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-default-272/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-failure-273/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-log-recv-277/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-public-browse-293/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-setting-295/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-short-enabled-296/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-clear-setting-297/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-setting-restored-298/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-shelf-373/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-sleep-374/"
-      ]
-    },
-    {
-      "priority": "P1（本轮用户反馈）",
-      "kind": "accepted",
-      "status": "237漫画网页及浏览器入口已验收",
-      "stage": "具名入口已验收",
-      "owner": "source_terra：237复现及参考/站点核查；Root：宿主入口消费者审查",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "reportedAt": "2026-10-29T03:24:39.203+08:00",
-      "reportedDate": "2026-10-29",
-      "reportedDateSource": "本轮用户反馈的可见日期。",
-      "reportedAtSource": "本会话首次可核的直接反馈：rollout-2026-10-29T02-01-17-01a172c9-6743-7cb0-81ac-5dd8e05d5c0c_01a183ac-6c21-7c20-b914-df42c0cb41e5.jsonl 第1865行，UserMessage item.id=01a183f8-bda0-7760-84eb-34497aa5a660；不排除跨会话更早历史。",
-      "closedAt": "2026-10-29T03:56:37+08:00",
-      "id": "ZEROBYW_MANGA_WEB_ENTRY_MISSING",
-      "number": 188,
-      "title": "Zero搬运网漫画页面缺少网页打开入口",
-      "result": "公开Zero 0.1.6在237普通详情菜单提供两种网页入口，实际WebView及外部浏览器均打开该作品；本站登录及锁章目录另由关联事项跟踪。",
-      "remaining": "本次具名漫画网页入口范围完成。",
-      "remainingActions": [
-        "本次具名入口范围已完成。"
-      ],
-      "boundaries": [
-        "用户反馈不代替实机复现；不预判原因。"
-      ],
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-detail-menu-343/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-webview-369/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-browser-371/"
-      ]
-    },
-    {
-      "priority": "P1（本轮用户反馈）",
-      "kind": "accepted",
-      "status": "公开017完整目录及游客路径具名验收",
-      "stage": "具名目录范围已验收",
-      "owner": "source_terra：237复现及参考/站点核查；Root：宿主入口消费者审查",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "reportedAt": "2026-10-29T03:24:39.203+08:00",
-      "reportedDate": "2026-10-29",
-      "reportedDateSource": "本轮用户反馈的可见日期。",
-      "reportedAtSource": "本会话首次可核的直接反馈：rollout-2026-10-29T02-01-17-01a172c9-6743-7cb0-81ac-5dd8e05d5c0c_01a183ac-6c21-7c20-b914-df42c0cb41e5.jsonl 第1865行，UserMessage item.id=01a183f8-bda0-7760-84eb-34497aa5a660；不排除跨会话更早历史。",
-      "closedAt": "2026-10-29T06:45:24+08:00",
-      "id": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "number": 189,
-      "title": "Zero搬运网章节显示不全",
-      "result": "237公开017显示32章、游客免费与锁章，未访问免费第二章中文原图已亲审，游客锁章拒绝及本站入口已核；原源包与设备已恢复。",
-      "remaining": "本次具名目录与游客范围完成；登录态正文及首页图像未知留原会话事项。",
-      "remainingActions": [
-        "本次具名目录范围已完成。"
-      ],
-      "boundaries": [
-        "5章为用户不确定观察，不作为已测事实。"
-      ],
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-detail-342/",
-        "237新候选562实体、566目录32/32、567锁章与568/569免费首章；画面待Root亲审。",
-        "源提交c5b82649b8d5cb2e7a84d719d981184a27fe92af，CI40780631285 success；公开ZIP b698535d6e33a4bd2aff41ce02c4375fbb9cfd47db488bfa6f526a7b7148d2e7、WASM d3e4d175651939754ed17b7af1287991e867a63b26d2b5ea89d12f1cc6586bc2，与冻结候选不同。",
-        "237 run588/590–597公开实体、目录、游客及免费页；601–604原源包及设备恢复，reader自然新增第二章记录，原记录保留。",
-        "237公开017 run588、590–597及601–604；593第二章1/31中文原图亲审。"
-      ],
-      "allowedDifference": "按用户明确决定显示全32章目录、🔒标识与本站登录入口。"
     },
     {
       "priority": "P1（本轮用户反馈）",
@@ -14244,9 +11091,9 @@
       "title": "漫画人提示书源请求被拒绝",
       "priority": "P1（用户直接反馈）",
       "kind": "done",
-      "status": "具名实机及两仓交付完成，随新版App生效",
+      "status": "普通路径与冷启动复用已验证，随新版应用生效",
       "stage": "具名范围已交付",
-      "owner": "source_terra：237书源故障",
+      "owner": "宿主请求及游客会话",
       "dependencies": [],
       "relatedItems": [
         "SOURCE_WEB_SESSION"
@@ -14263,97 +11110,14 @@
       "closedAt": "2026-10-30T02:04:01+08:00",
       "evidence": [
         "237 1644 get_manga_list GET200、body116字符，源返回permission_denied，HTTP错误字段0；不写403或CF。",
-        "固定参考fetchToken自动getAnonyUser2并缓存游客uid/token；当前列表缺完整会话链，正在核WIP与最小Host支持，不要求用户提供账号。",
         "Host及Rust游客协议候选构建完成，未Native；新租约审批一度误判授权，正在正常审批补充既有237授权，不视为永久阻塞。",
         "Root核出Host Buffer pool offset及源UUID variant字符问题后分别修正并重编：Host v3 a506f462700d9699e59e58e3c6b29c44ddc67d5ba579255d62e22aed27c871be，源v3 6180e360627ab4e8c2bec7862fa87a7cf891aa155ebc24675bc9798512d55675；237同场验证中，未称修复通过。",
-        "237 1698候选ZIP/WASM与冻结v3一致；1701列表无法连接，1702白名单固定日志begin ok=false reason=operation_failed，未到RSA/游客POST/业务GET，原因未定、未发布。1704原包四成员等1688；1705原db31安装及六JSON等1687；1706清候选，1707 SLEEP/120000无override且租约释放。证据 manhuaren-guest-{open-1701,stage-1702,restore-package-1704,restore-data-1705,clean-1706,sleep-1707}。",
         "237 1715 Host v4单次入口begin cache_read_unknown，未到RSA/游客POST/业务GET；同场租约常亮保留，等待只输出细阶段及安全错误码的v5，尚未恢复或修复。",
         "1721 v6缩至read_identity；Root依据官方OH Buffer源码撤回误按Node重复加offset的两处更改。1724 Host v7真实begin owner、RSA三次及clock成功后abort，未commit、不证明POST或业务GET。源v4按固定949参考准备API https及gpt/Yqci.pt标识修正，尚未通过；设备仍持租。",
         "Host v7 ac9417…+源v4 0353…，1728源ZIP/WASM与冻结一致；1734列表20、1737 love搜索Love is Love且begin=ready/clock无新游客，1738详情及1章，1739页表1/10，1740 screen原图Root亲看。1741冷启动stop/start成功、layout保存，普通重入验证中。早期run context误留v5 codeIdentity，真实v7以实际安装protocol1722及冻结HAP关联，不更改旧收据。",
-        "1743冷启动后列表20，begin ready→clock，无RSA/POST/commit，跨进程复用成立。1745原包四成员等1709，1746原db31 installer成功、六JSON等1708；1747两候选目录及两下载文件已清，SLEEP/120000无override；lease20261029-171636-0b411b83 released。未核Asset字节。App 55b30a61与sources 6b8c887本地提交未推；正式源minApp1.4，本地min1.3候选不发布，App 0.1.4未发布。",
-        "App55b30a6158ec3ff103368ce2bc768bd835adcee7已推，CI40926490356编译中；source6b8c8871cc1e63c7bde9a7ce13a936b4eb9cebc2精确CI40926531577 success、release同SHA，漫画人0.1.5/minApp1.4公开。公开WASM 49ad72d3e974e1252c2776ab6bf417bdedfae2a9eadae527f9ab8b9d1c13b01c不同Native候选，仅无feature六业务NI/零RPC零HTTP核验；/private/tmp/manhuaren-6b8-public/contract.jsonl。App 0.1.4尚未发版。",
-        "App55b30a6158ec3ff103368ce2bc768bd835adcee7精确CI40926490356 completed/success，unsigned Release HAP成功、tag发布skip；source6b8c887精确CI成功、0.1.5 minApp1.4公开。公开WASM不同Native候选，公开包未另Native；不冒0.1.4 App已发布。"
-      ]
-    },
-    {
-      "id": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "number": 199,
-      "title": "无限动漫《古见同学》加载失败",
-      "priority": "P2（后续处理）",
-      "kind": "external",
-      "progressPhase": "needs_work",
-      "status": "等待《古见同学》官方目录可用",
-      "stage": "等待外部条件",
-      "owner": "source_terra：237书源故障",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_WEB_SESSION"
-      ],
-      "result": "指定作品详情仍返回空正文；197系统浏览器打开该作品时也显示空白，原因未知。 指定官方详情曾返回 HTTP 200 空正文，官方别名跳回同址，系统浏览器也为空白。固定参考没有独立目录，具体原因未知。",
-      "remaining": "官方详情恢复有效内容，或出现可核实且指向同一作品的官方目录后复查。",
-      "remainingActions": [
-        "指定官方详情曾返回 HTTP 200 空正文，官方别名跳回同址，系统浏览器也为空白。固定参考没有独立目录，具体原因未知。",
-        "官方详情恢复有效内容，或出现可核实且指向同一作品的官方目录后复查。"
-      ],
-      "boundaries": [
-        "提示本身不证明HTTP403、CF或不支持。",
-        "指定作品官方详情仍为空，官方别名也跳回同址；未找到可用正文或有效替代入口，原因未知。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户直接反馈；精确发送时间未取得，登记时间不冒报告时间。",
-      "reopenedAt": null,
-      "closedAt": null,
-      "evidence": [
-        "237 1648首页48本可见，作品失败路径尚未定位。",
-        "1651搜索HTTP200成功；点该作品详情GET200空body，源返回client_error，未解决。",
-        "/private/tmp/comicabc-14884-control.headers及.body：Mac严格当前UA/Referer无cookie准确id14884一次GET，最终同URL HTTP/2 200、原始正文0字节、text/html，未见Length/Encoding/Transfer-Encoding；与237空字符串一致，不是237解码独有，不外推全源。",
-        "/private/tmp/comicabc-referer-ab：去Referer单次GET仍HTTP200/0字节，排除该单项差异，根因仍未知。",
-        "/private/tmp/comicabc-referer-ab/control-30513.{result,headers,body}及control-offline.jsonl：同源UA/Referer 30513 HTTP200、解压35355字节，真实HTML经生产0.1.10 WASM详情及6章成功；14884仍空。官方上游两文件blob与固定949一致，无新流程修复依据，不外推全站。",
-        "本地可证地址流程已核：原生产搜索输出归一指向/html/14884.html，与固定参考及当前详情一致；章节domain不能作为详情新地址。既有同URL 200空body、30513正常均未重发。",
-        "官方别名候选 https://www.comicabc.com/html/14884.html 基于旧官网mode链接，单次自动跳原8comic同路径，HTTP200/body0，不能修；不推断作品下架。稳定证据 .hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-official-alias-20261030/evidence.json。"
-      ],
-      "evidencePoints": [
-        "197系统浏览器017单次打开官方14884后截图空白，地址栏为8comic.com；最终完整URL与HTTP状态未知，不据此判定作品类型或网站根因。证据与Simply同场 source-settings-repair/simply-online-diagnostic-20261030/evidence.json。",
-        "离线搜索仅得到作品14884及封面，未含章节ID；固定949目录依详情章节ID，现无可证另一官方目录API。不猜章号、不重发失败请求、不改作品；197浏览器空白的既有边界不变。",
-        "30513真实详情引用的官网comicview.js一次GET HTTP200；脚本仅按详情提供的章节ID选择阅读路由，未提供独立详情/目录API或14884章节ID。本轮未重发14884、别名、搜索或章节请求，未操作设备。URL、状态、SHA及原件见 .hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/evidence.json。",
-        "本轮官方搜索原始HTML的正篇仍为 /html/14884.html，标示501集但未提供章节ID或其他入口；14883为独立短篇。global.js处理已有目录排序、历史、书签及评论，未发现独立目录或移动详情路由；未重发古见详情或请求章节，不能由数量构造目录。原件 .hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/search-body.html 与 global.js。",
-        "官网页面真实引用的PWA manifest一次HTTP200，仅含图标、颜色和standalone，无目录或API；两页未发现APP下载或独立移动客户端入口。三份既存搜索/30513/14884响应headers无Set-Cookie，不证明服务器永不依赖Cookie。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/evidence.json；不称详情修复。",
-        "精确上游1386f490对应两个blob与固定949相同，没有新目录入口；不称已修复。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/upstream-reference-1386f490.json。"
-      ],
-      "updatedAt": "2026-11-04T11:18:17+08:00"
-    },
-    {
-      "id": "HAPPYMH_SOURCE_UNAVAILABLE",
-      "number": 200,
-      "title": "嗨皮漫画普通入口无法连接",
-      "priority": "P2（后续处理）",
-      "kind": "accepted",
-      "status": "可安装入口已撤下",
-      "stage": "用户采用的目录处置已交付",
-      "owner": "source_terra：237书源故障",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_BROWSE_HOME_STRUCTURE",
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "嗨皮已从可安装目录撤下，已安装源和数据保留；站点仍不可用。",
-      "remaining": "",
-      "remainingActions": [],
-      "boundaries": [
-        "1682提示无法连接未证明具体原因；既有DNS无Answer不等于NXDOMAIN或站点停运，不重发已拒请求。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "本轮代理执行自检发现，首次精确时间未知，不冒用户反馈。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-30T23:34:04+08:00",
-      "evidence": [
-        "237 run1682普通入口仍无法连接，未见选择器；此前搜索GET平台2300006为域名解析失败，公开DNS A/AAAA NOERROR+SOA无Answer，非NXDOMAIN，证据 source-settings-repair/happymh-search-dns-20261029.json。",
-        "当前上游eec435735737a0b140f8f3a990391990b5f9437a于2026-08-25以dead source删除，删除前域与当前m.happymh.com相同；API路径差异不能解释DNS2300006。当前无可证小修或合法新域，不删除用户已装源。",
-        "本轮已异步询问是否从可安装目录撤下、保已装数据；尚未答，候选未实施。"
-      ],
-      "evidencePoints": [
-        "用户最新明确撤下可安装入口；home_terra正在原sources目录生成链最小实施，保已装源、书库、进度及旧公开实体，尚未验收交付。",
-        "c5ca337精确CI41078625088成功，正式index84移除Happy，其余84对象及顺序同旧；旧release包、图标可下载，manifest/WASM/icon内件同旧。237普通目录缓存84项ID/version/顺序与正式index一致，已安装嗨皮0.1.5保留，六域同基线，015 SLEEP/120000无override并释租。处置入口而非修复站点内容。证据 .hvigor/outputs/user-flow-audit/source-settings-repair/happymh-catalog-withdrawal-20261030/evidence.json。"
+        "1743冷启动后列表20，begin ready→clock，无RSA/POST/commit，跨进程复用成立。1745原包四成员等1709，1746原db31 installer成功、六JSON等1708；1747两候选目录及两下载文件已清，SLEEP/120000无override；lease20261029-171636-0b411b83 released。未核Asset字节。App 55b30a61本地提交，应用 0.1.4 尚未发布。",
+        "App55b30a6158ec3ff103368ce2bc768bd835adcee7已推，CI40926490356编译中。",
+        "App55b30a6158ec3ff103368ce2bc768bd835adcee7精确CI40926490356 completed/success，unsigned Release HAP成功、tag发布skip。当时尚未发布应用 0.1.4。"
       ]
     },
     {
@@ -14379,36 +11143,6 @@
       "reopenedAt": null,
       "closedAt": null,
       "evidence": []
-    },
-    {
-      "id": "MH160_COVER_IMAGES_REJECTED",
-      "number": 202,
-      "title": "漫画160原生列表封面全部加载失败",
-      "priority": "P1（用户直接反馈）",
-      "kind": "done",
-      "status": "图片请求头修复已交付",
-      "stage": "具名修复范围已交付",
-      "owner": "source_terra：书源修复与设备验证",
-      "dependencies": [],
-      "relatedItems": [
-        "SOURCE_SETTINGS_MIGRATION_AUDIT"
-      ],
-      "result": "漫画160图片请求头修复已公开；237候选同列表5/6封面及正文可见。",
-      "remaining": "",
-      "remainingActions": [],
-      "boundaries": [
-        "单张斗罗2封面关联2300028、同URL Mac单次20秒无HTTP响应，原因未知；不称所有封面通过或全站故障。",
-        "公开WASM不同设备候选，未另作公开包Native。"
-      ],
-      "reportedAt": null,
-      "reportedAtSource": "当前可见用户直接反馈，原始发送时刻未取得；不以执行或登记时间冒首报。",
-      "reopenedAt": null,
-      "closedAt": "2026-10-30T16:05:30+08:00",
-      "evidence": [
-        "原015首屏六封面占位、图片GET403；源017补参考Referer/Origin，db1e6ad公开及CI41005769688 success。",
-        "category-membership/mh160-cover-observe-20261030-007、candidate-20261030-016、return-candidate-20261030-020；候选5/6及斗罗正文1/26具名。",
-        "/private/tmp/mh160-11140-control/及image-url.txt：剩余具名同URL单次20秒超时、无HTTP。"
-      ]
     },
     {
       "id": "SOURCE_INSTALL_PIPELINE_SERIAL",
@@ -14727,9 +11461,8 @@
         "精确CI 41252261302 已completed/success，head cb2b0b2cfc98e27648379b7696f44b1c55b7caad；Build unsigned Release HAP构建/Inspect/Upload成功，Publish tagged Release skipped，未发布新版本或上传AGC。回执 .hvigor/outputs/source-catalog-acceptance/entry-updates-ci-final.json。",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-catalog/filter-delivered-disable-en-099/：五个Toggle实际全部false；此前098全部true。",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-catalog/filter-candidate-one-off-102/：All=false、English=false，其余三项true；103连续修改、105管理页共享结果一致。",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-repository-metadata-published-22b8c3c/evidence.json：源库元数据已公开，索引与前版逐字相同。",
         "订阅109/110实测发现：公开meta已入偏好，但URL键固定使旧行未重建；053候选改为展示字段变更时只更新该行，尚在验证。",
-        "054候选：117冷启动显示自定义名；118编辑后当前行立即更新；119清空自定义名称恢复Koma书源库并保存目录形式URL；120原生锚定菜单含编辑/复制/项目主页/移除。此前110/116的偏好已更新而界面未刷新的原因是共享缓存无revision发布，已在公共owner修正，修正前不算验收。",
+        "054候选：117冷启动显示自定义名；118编辑后当前行立即更新；119清空自定义名称恢复订阅原名并保存目录形式URL；120原生锚定菜单含编辑/复制/项目主页/移除。此前110/116的偏好已更新而界面未刷新的原因是共享缓存无revision发布，已在公共owner修正，修正前不算验收。",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-catalog/subscription-copy-consumed-121/：实际粘贴得到复制的订阅地址。122调起github.com系统浏览器，未以浏览器页面完整加载作为站点验收。124冷启动筛选状态保持。",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-catalog/subscription-uniform-labels-131/：055候选菜单实际为编辑订阅／复制地址／项目主页／移除订阅。",
         "Koma/master 6f6aa254及d93f81c6已推；当前精确CI 41259617566 / d93f81c6ae702a0a774779b20e498401bd2ce860；旧6f CI被新提交并发规则取消，不重跑。",
@@ -14945,69 +11678,6 @@
       }
     },
     {
-      "id": "SOURCE_DM5_ICON_IDENTITY",
-      "number": 212,
-      "title": "动漫屋错用漫画人极速版图标",
-      "kind": "accepted",
-      "priority": "P2",
-      "owner": "source_terra：原书源分工",
-      "status": "高清图标已交付",
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户直接反馈；原消息精确时间未提供，不以登记时刻冒充。",
-      "result": "按用户允许完成DM5高清重绘，237普通源列表主字清晰；动漫屋书源更新已公开，公开图标与实测图标一致。",
-      "remaining": "",
-      "remainingActions": [],
-      "boundaries": [
-        "197/237既有用户验收授权有效；操作前核实时占用和租约，不将助手对历史占用的推断视为长期禁令。"
-      ],
-      "relatedItems": [
-        "ICONS"
-      ],
-      "evidencePoints": [
-        "source-settings-repair/source-brand-icons-20261101/dm5-public/evidence.json",
-        "source packages a24440c74b7b66b590bcb436268115217ed73dbe；精确CI41271023010成功；公开0.1.24 index/manifest与图标实体已核。",
-        "category-membership/source-brand237-dm5-light-20261101-008、source-brand237-dm5-dark-20261101-015；sourceowner原包数据/主题/电源恢复及释租已核。",
-        "用户本轮直接反馈：动漫屋新图标太糊；原32×32 favicon放大候选不作为合格交付。",
-        "dm5-hd-research/evidence.json已核官网32favicon、官网204x50完整字标、固定949192白底图三者实际差异；参考主体134x32，原件SHA82c9211665ba0f8141f7cbb97fafe3c2c2915f71d1918534c4f0f0a22a0a96a3，原始制作出处未核。dm5-reference-candidate.png逐字复制原图供决定，未改源或设备。",
-        "source-catalog/dm5-imported025-323、dm5-browse025-324、dm5-redrawn-visible025-325：真实0.1.25及普通源行清晰主字；细字原尺寸小，不称清楚可读。source packages e0495f55887248f5d321a9581fd60929447e9b8a已推，CI41305891155运行中；资产来源见sources/dm5/ASSET_SOURCES.md。",
-        "源e0495f55887248f5d321a9581fd60929447e9b8a精确CI41305891155成功；公开0.1.25 index/manifest/包/独立icon已核，icon SHA b717d62038cb4902cd2f4cffb738de221013f420fb27887e2051b4b2092db32f逐字同237候选；公开WASM不同，不外推为同字节正文验收。证据dm5-redrawn-025/evidence.json。"
-      ],
-      "closedAt": "2026-11-01T20:22:12+08:00",
-      "reopenedAt": "2026-11-01T12:02:15+08:00",
-      "evidence": [
-        "已撤销的助手推断限制（非用户指令）：197由用户使用，禁止操作；用户当前明确允许依参考高清重绘，保留DM5字标与白色圆角底，不称官网原件。；原文取代依据 .hvigor/outputs/image-plugins-20261102/197-boundary-origin.json"
-      ]
-    },
-    {
-      "id": "SOURCE_MANHUAREN_ICON_IDENTITY",
-      "number": 213,
-      "title": "漫画人错用极速版App图标",
-      "kind": "accepted",
-      "priority": "P2",
-      "owner": "source_terra：原书源分工",
-      "status": "普通版官方图标已验收并公开交付",
-      "reportedAt": null,
-      "reportedAtSource": "本轮用户直接反馈；原消息精确时间未提供，不以登记时刻冒充。",
-      "result": "采用三星官方商店普通版App512×512原图；237普通本地导入和真实列表已看清晰，正式0.1.7图标与官方原件逐字一致。",
-      "remaining": "无；本轮未单独核深色，不扩原范围。",
-      "remainingActions": [],
-      "boundaries": [
-        "197/237既有用户验收授权有效；操作前核实时占用和租约，不将助手对历史占用的推断视为长期禁令。",
-        "用户当前未批准白底字标，要求普通版App图标；不能把只查网页素材当作已穷尽官方图。"
-      ],
-      "relatedItems": [
-        "ICONS"
-      ],
-      "evidencePoints": [
-        "source-catalog/mhr-standard-import-178、mhr-browse-visible-179、mhr-standard-icon-centered-181/screen.png；Root亲审。",
-        "source packages 195c02d1b3301a7d76157f16aaed9cfb7c094012，精确CI41273522981成功；source-settings-repair/source-brand-icons-20261101/manhuaren-standard/evidence.json；正式WASM与本地候选字节不同，不冒同包逐字验。"
-      ],
-      "closedAt": "2026-11-01T12:37:55+08:00",
-      "evidence": [
-        "已撤销的助手推断限制（非用户指令）：197由用户使用，禁止操作；不自绘或凭第三方图替换。；原文取代依据 .hvigor/outputs/image-plugins-20261102/197-boundary-origin.json"
-      ]
-    },
-    {
       "id": "SOURCE_USER_FACING_TERMINOLOGY",
       "number": 214,
       "title": "界面“源包”统一称为“书源”",
@@ -15178,12 +11848,10 @@
       "remaining": "本项具名加载路径已关闭；不外推所有作品或章节邻接验收。",
       "remainingActions": [],
       "boundaries": [
-        "保留MH160_COVER_IMAGES_REJECTED已有具名验收，不把新反馈直接归为同一原因或纯源问题。",
+        "保留先前封面请求被拒问题的验收范围，不把新反馈直接归为同一原因或纯源问题。",
         "197/237既有用户验收授权有效；操作前核实时占用和租约，不将助手对历史占用的推断视为长期禁令。"
       ],
-      "relatedItems": [
-        "MH160_COVER_IMAGES_REJECTED"
-      ],
+      "relatedItems": [],
       "evidencePoints": [
         "source-catalog/mh160-wangpai-query-337、mh160-wangpai-challenge-338、mh160-wangpai-detail-339：原装0.1.5搜索后详情失败。",
         "source-catalog/mh160-wangpai-host083-346：Root凭本会话持续验收授权通过正常审批安装083，current bundle/registry/常亮读回及普通书架均已核。",
@@ -15283,9 +11951,8 @@
       ],
       "evidencePoints": [
         "NextE/README.md截图部分使用Markdown表格；Koma/docs/screenshots五张原始PNG，来源readme-library-360、readme-detail-361、mh160-wangpai-084-controls-368、readme-browse-358、settings-colors-top-350。",
-        "source packages/master dfc560eda9a320559ddfe2d79703722512d8c695已推，GitHub精确提交仅README；更新当前多订阅、重试、本地导入及嗨皮84可安装目录说明。",
         "Koma 8bf7c37f本地提交五张237原图与README；相对图片/本地链接全部存在，PNG1320x2120有效；未重新启动设备。",
-        "主库8bf7c37f已推Koma/master；README五图表格与正式docs/screenshots实体已核。源库dfc560e已推；两仓均为纯文档，未重发App或书源。",
+        "主库8bf7c37f已推Koma/master；README五图表格与正式docs/screenshots实体已核。本次只变更文档，未重发 App。",
         "用户指出公开README混入内部设备信息后，删除截图标题下的设备编号/型号句；截图及表格原样保留，设备信息只在验收证据内维护。",
         "用户指出截图表格列宽不齐后，取消独立的三列/两列表格，改为同一三列表格、两排六图；第六张沿用同场readme-source-manager-359原图。",
         "f77ced7f与be2d67a7已推。GitHub实际页面亲审：六图均加载，同表各行三列边界及宽度一致，栏目标题居中；设备说明已移除。"
@@ -15331,12 +11998,12 @@
       "title": "可订阅的图片插件",
       "kind": "accepted",
       "priority": "P3",
-      "owner": "Root：App插件接入与237验收；home_terra：独立插件包和作者流程",
+      "owner": "Root 负责 App 插件接入与 237 验收",
       "status": "订阅与插件职责修正已交付",
       "reportedAt": null,
       "reportedAtSource": "当前会话用户提出其他站点转载包子图片也带横幅，希望讨论通用处理形式；消息精确时间未提供。",
       "registeredAt": "2026-11-02T00:59:55+08:00",
-      "result": "订阅只管理信息；插件独立安装、启停、配置和卸载。移除地址保留插件及设置，后台自动升级已移除。197实际路径及开关显示已核，数据与电源已恢复。 包子横幅 v10 已发布，197 阅读器验证两张反馈原图的首尾横幅和页尾白线均已去除。",
+      "result": "订阅只管理信息；插件独立安装、启停、配置和卸载。移除地址保留插件及设置，后台自动升级已移除。197实际路径及开关显示已核，数据与电源已恢复。",
       "remaining": "本轮修正已交付。",
       "remainingActions": [],
       "boundaries": [
@@ -15360,7 +12027,6 @@
         "用户当前原话：App内特殊处理并点名包子感觉不合适。此反馈改变的是能力归属与呈现方案，不只替换菜单文字；没有修改App或源包实现。",
         "用户本轮明确“这个方向不错。可以往这去做。细节再好好规划下”。",
         "docs/subscription-image-rules.md：已按当前代码核对repo.json扩展、SourcePackageManagerCache后台同步接线缺口、单本模式覆盖仅分页/方向、下载和CBZ原图合同；描述规则发布/兼容切换、预载、缓存、备份与验证对象。",
-        "用户本轮询问是否拆仓及独立订阅；已核source packages ci.yml会对master push完整构建并发布latest，docs.yml独占gh-pages。docs/subscription-image-rules.md补充独立规则分发分支/工作流及repo.json发现indexUrl候选；未改源库工作流、创建分发分支或发布规则资源。",
         "237 plugins-restore-package-519原包成功；plugins-restore-data-520七JSON逐字相同；plugins-restore-preferences-readback-523十八偏好逐字相同，520本地接收目录失败保留并由523替代。plugins-restore-power-521为SLEEP/120000ms且无Override；租约20261102-004355-6e9fc4a9已释放。",
         "237 plugins-preload-cache-514在09:59:44前已存在b1be208bd5f493a0.png；515在10:00:00点击到第2页。该PNG对应0aecf3054e40c6fc.jpg反色（同800x1333，均差0.5197），在翻页前已生成。",
         "197 plugins197-empty-395无默认插件；399由公开索引识别插件订阅；401已安装edge-banners v6且未开启；402实际弹层卡片有水平留白、仅一个HDS关闭按钮，设备API26。"
@@ -15370,7 +12036,7 @@
         ".hvigor/outputs/generic-banner-20261102/rules-delivery.json",
         ".hvigor/outputs/generic-banner-20261102/delivery-binding.json",
         ".hvigor/outputs/generic-banner-20261102/restoration-verified.json",
-        "Koma/master 27db7c8ceabc796b298d41771913bcb3c9b4c6be；source packages/master bfc9d67723c5d6d7fdf4d3687a1bc02183f19945；本地最终release构建exit0，规则独立CI41339069489成功。",
+        "Koma/master 27db7c8ceabc796b298d41771913bcb3c9b4c6be",
         "缓存回退收尾ad389bd52b5982e00c4f908dd963bce3bee9fd6a已推送；生产失败恢复测试及build-cache-fallback-fixed.log exit0，最终CI41340737991进行中。",
         "最终App提交ad389bd52b5982e00c4f908dd963bce3bee9fd6a，CI41340737991 completed/success；Release构建、Inspect、Upload均成功，正式发布skipped。具名原生与最终兼容修正范围见 .hvigor/outputs/generic-banner-20261102/delivery-binding.json。",
         ".hvigor/outputs/generic-banner-20261102/rules-rework-delivery.json",
@@ -15391,7 +12057,6 @@
         "home_terra候选协议复核 /private/tmp/koma-image-plugin-contract-check/；candidate2索引SHA256 6be71af9fb578f49017bc9355b956bdd8858644151cae279121d5ffe0dd9e841，尚未发布。",
         ".hvigor/outputs/image-plugins-20261102/core-binding.json：最终本地签名HAP已生成并绑定Native／ArkTS源码；native-install-inspection-result.json核正常模块接受、源Host导入及start section拒绝。未进行新插件管理页和普通真机验收。",
         "图片插件核心本地提交 94e3d1cd914c16851616c9c6b38eae9bdf857afd；构建及本地执行边界见 core-binding.json，尚未推送或发布；新界面待具体方案确认。",
-        "source packages a305bb5299539aef9f3791826ad607e3ed188484 独立插件发布CI41368677981 success；默认与示例索引分别发布，公开摘要见 /private/tmp/koma-plugin-delivery-a305bb5.json。",
         ".hvigor/outputs/image-plugins-20261102/build-plugin-ui-fixed.log：界面候选编译通过；候选SHA4b5271c9706c414f1f1c2554a2d192391382ecec8f60208d819eae6e892f0c7b。",
         "237 plugins-backup-472保存7JSON和18偏好；原包物理路径不可读，以既有同身份0.1.4/code5包恢复。plugins-install-476明确安装成功；实际设备横屏2120x1320，与原计划竖屏分区区分。",
         "237 landscape source-catalog/plugins-empty-481：从全局阅读设置打开共用管理页，无默认插件及订阅；显示处理方式和同一订阅管理入口。",
@@ -15404,12 +12069,10 @@
         "材质配置调用仍不等于视觉验收；当前只确认贴边修正，未以此宣告全部插件页面通过。",
         "plugins-example-config-500/layout.json显示公共HDS关闭与系统关闭Button同为[1612,114][1732,234]，为重叠根因；现komaSheetOptions统一showClose=false。",
         "plugins-close-single-503：仅保留公共关闭Button，保存/关闭均由HDS自适应材质；配置amount0冷启动保持。公共标题栏systemMaterialEffect与弹层systemMaterial独立消费。",
-        "source packages195d182284c956dddb482881b950e4568d85e192，独立CI41372280748成功；v6名称“去除包子漫画横幅”及完整用途，算法WASM与v5相同。",
         "plugins-refreshed-499证明目录v6与已装v5分开；plugins-config-saved-501证明显式更新到v6且原启用保持、反色示例仍默认关闭。",
         "plugins-reader-entry-505：实际斗破苍穹01第1/36页可阅读，已安装反色amount0为当前基线；不冒称100强度处理已通过。",
         "197限制来源亲核：.hvigor/outputs/image-plugins-20261102/197-boundary-origin.json；11-01 11:00助手无依据确认197、11:01误登记、11:31移入顶部、11:46扩为禁止操作；已纠正当前限制。",
         "197 plugins197-editor-402实际公共卡片留白与单一关闭按钮；403原生取消/卸载顺序；404卸载本轮临时插件。最终恢复见405/406/407/408。",
-        "source packages/master b11ac04及27be07054e664d2dac9a9663f6f2b797d7b4b265：书源与插件独立索引、共享添加框自动识别；README改为当前图片处理插件入口与锚点，未重发算法。",
         "Koma/master a5da46fdc8761fd0b78f3eb77d6bd8e46ea1278b已推送并由ls-remote逐字核对；包含94e3d1cd运行时、d3104974搜索、0c5b8f3f管理页及b580e5e6当前用法。",
         "Koma/master a5da46fdc8761fd0b78f3eb77d6bd8e46ea1278b 精确CI41386807116 success：Release构建、产物检查和上传成功；正式发布skipped。.hvigor/outputs/image-plugins-20261102/delivery-binding.json关联本轮代码、设备实际路径与恢复。",
         "用户指出三种处理方式难理解；亲核ImagePluginService.imagePluginPlans：source需sourceHints匹配，auto仅取application.automatic的已开启插件，不是宿主选择算法。README与当前协议补充实际范围、去横幅及反色例子；界面选项未擅自改名或改默认值。",
@@ -15425,7 +12088,6 @@
         "441回装411原0.1.4/code5明确成功；442本轮7JSON及30偏好逐字相同、偏好名称集相等、image-rules文件仍无；443最终SLEEP/120000ms/Override10000ms，原租约已释放。",
         ".hvigor/outputs/image-plugin-switches-20261102/restoration-verified.json",
         "Koma/master bb01371c266e64c3afcf20b7e8a8fd54611347ee已推（SSH22关闭后同库HTTPS成功）；精确CI41395319136进行中；reader-kit/main1866daf0cf7e29852e5a1aab7a5522cc03f0659c已推并固定为本Host依赖。",
-        "source packages/master6de64e86e489ad2a27d33330a81346d89da493b4已推，当前用法与automatic适用合同同步；主README作者指南已修正为image-rules/plugins/README.md。",
         "Koma/master bb01371c266e64c3afcf20b7e8a8fd54611347ee精确CI41395319136 completed/success，Release构建、检查及上传成功；实际ohos-hap-unsigned产物已核，正式发布skipped。",
         ".hvigor/outputs/image-plugin-switches-20261102/delivery-binding.json",
         "本地首次构建在reader-kit生成BuildProfile时被沙盒拒写；沙盒外主机Node26又触发Hvigor recursive选项不兼容。切到已核DevEco自带Node24后build-sdk-node.log成功，未改共享源码或证书。",
@@ -16119,34 +12781,6 @@
       ]
     },
     {
-      "id": "BILIMANGA_SHELF_RESUME",
-      "number": 273,
-      "title": "哔哩漫画加入书架后继续阅读报错",
-      "kind": "done",
-      "progressPhase": "completed",
-      "priority": "用户反馈",
-      "owner": "Root",
-      "reportedAt": null,
-      "reportedDate": "2026-11-11",
-      "reportedAtSource": "用户在本会话报告哔哩漫画加入书架后继续阅读报错，并要求先静态检查、237 实测复现、修复后再次验证；原始消息时间未核实。",
-      "registeredAt": "2026-11-11T07:45:00+08:00",
-      "updatedAt": "2026-11-11T09:10:00+08:00",
-      "status": "哔哩漫画 0.1.5 已发布并在 237 验证",
-      "stage": "237 真机实测",
-      "result": "237 先复现：作品加入书架后点继续阅读显示「无法加载页面」，日志 get_pages 无 HTTP 请求即失败。本地 CLI 对书架 sourcePath 复现 identity_mismatch。原因：宿主以 source://net.bilimanga.koma/bilimanga:917 作为 comic.sourcePath 传给 get_pages 的 mangaUrl，书源把任何非空 mangaUrl 当作品详情 URL 校验。0.1.5 只校验真实详情 URL，忽略 source:// 内部 locator，保留 mangaId 身份约束和错误 URL 拒绝。237 导入 0.1.5 后，书架作品继续阅读两次 get_pages 均 completed，随后 9 次 get_image_request 均 completed，18/19 页正文图片正常显示。 发布：提交 6be3542 推 master，Build and publish source library CI 42936051446 成功；release sources-6be354251293d3ebc91384ac2178ef08629f8c8a 非 draft、非 prerelease 且为 latest。公开 index.json 共 96 个源，哔哩漫画 version=0.1.5、minAppVersion=1.4.1、sha256=47363d7aff9551fcd1a039a9f429cad2dd5886b7d09bcff34773ddf44308fecf，与下载包一致。公开包复核：source:// 已不再触发 identity_mismatch，错误作品 URL 仍返回 identity_mismatch。",
-      "remaining": "宿主 get_pages 仍会把书架 source:// 占位传给 mangaUrl；本次按书源规范在 0.1.5 忽略该 locator，未改宿主。书架另一本哔哩漫画作品和真实网络异常分支未逐项复验；其他同样把 mangaUrl 当详情 URL 校验的源仍可能遇到同类问题。",
-      "closedAt": "2026-11-11T07:45:00+08:00",
-      "evidence": [
-        "docs/device-protocols/koma-bilimanga-shelf-237.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/bilimanga-shelf-237-20261111/repro/repro-024/library-store.v1.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/bilimanga-shelf-237-20261111/repro/verify-001/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/bilimanga-shelf-237-20261111/repro/verify-002/reader-settled.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/bilimanga-shelf-237-20261111/repro/cleanup-005/run-metadata.json",
-        "/Users/honjow/git/source packages/sources/bilimanga/src/lib.rs",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/bilimanga-shelf-237-20261111/repro/repro-022/imported.png"
-      ]
-    },
-    {
       "id": "READER_FAILURE_LOADING_OVERLAP",
       "number": 274,
       "title": "阅读失败态与加载指示器同时出现",
@@ -16187,14 +12821,13 @@
       "updatedAt": "2026-11-12T03:17:44+08:00",
       "status": "第26图与下载修复已验证并随 1.4.3 发布",
       "stage": "已完成；下载列表刷新另见 #284",
-      "result": "237 复现《秘密教学》264 话第 26 图：缓存清单确认 00026.webp 为 82 字节、720x1，宿主必解扰在 height<rows 时抛 source_required_decode_dimensions，页面被判不可用；重试仍失败。改为短图按无操作条带还原并重新编码 JPEG 后，237 阅读第 26 图不再出现 page_unavailable，缓存生成 825 字节 source-required.jpg。下载侧补 300/800/1500ms 自动重试，仅对网络类和 HTTP 408/429/5xx 生效；继续队列原先只改偏好不唤醒执行器，已在提交队列变更后发布 change 信号。237 抽样下载《秘密教学》5 章，最终显示 125/125、89/89、94/94、30/30、105/105；中途曾出现 112/125，自动重验后恢复。 随后在 237 继续抽样全量下载：《Body Position》16/16 章、《醉后关系》20/20 章全部完成，队列最终只有 downloaded，无 partial/failed；连同《秘密教学》5 章共 41 章，抽查期间未再出现一直重载不了的图片。阅读器打开《醉后关系》第 1 话 1/30 正常显示。同时观察到：下载管理在同一时段把《秘密教学》第 1 话显示为 112/125 部分完成，而队列仍记 125/125、磁盘目录 001–125.jpg 齐全、点「重试」不改变该显示。 复查确认：清单实际位于章节目录的 .koma/manifest.v1.json，记录 125 页、125 个文件大小与磁盘逐项一致；退出阅读器后重新进入下载管理，第 1 话显示 125/125，没有待处理任务。112/125 只是下载过程中旧的页面条目未随完成刷新，不是缺页。 清单位于 .koma 子目录（v1 目录重构后），此前按旧路径读取造成的“清单缺失”判断已撤回。 按用户决定执行 1.4.3 方案：App 版本步进为 1.4.3 / code16（仅改 AppScope/app.json5，未构建未发布）；禁漫天堂源版本 0.1.5→0.1.6，build.sh 最低 Koma 版本 1.4.1→1.4.3，提交 eff97a9 推送 master，CI 42992889127 成功，release sources-eff97a9 已核。公开 index 读回 com.jmcomic.koma 0.1.6 / minAppVersion 1.4.3，下载包 147604 字节 sha256 4703892f…，包内 manifest 保留 requiredImageDecodes jm_stripes_v1 与原图标。 短图修复及下载重试已进入正式 Koma 1.4.3；下载完成时列表未刷新的独立现象拆至 #284，原证据保留在本项。",
+      "result": "237 复现《秘密教学》264 话第 26 图：缓存清单确认 00026.webp 为 82 字节、720x1，宿主必解扰在 height<rows 时抛 source_required_decode_dimensions，页面被判不可用；重试仍失败。改为短图按无操作条带还原并重新编码 JPEG 后，237 阅读第 26 图不再出现 page_unavailable，缓存生成 825 字节 source-required.jpg。下载侧补 300/800/1500ms 自动重试，仅对网络类和 HTTP 408/429/5xx 生效；继续队列原先只改偏好不唤醒执行器，已在提交队列变更后发布 change 信号。237 抽样下载《秘密教学》5 章，最终显示 125/125、89/89、94/94、30/30、105/105；中途曾出现 112/125，自动重验后恢复。 随后在 237 继续抽样全量下载：《Body Position》16/16 章、《醉后关系》20/20 章全部完成，队列最终只有 downloaded，无 partial/failed；连同《秘密教学》5 章共 41 章，抽查期间未再出现一直重载不了的图片。阅读器打开《醉后关系》第 1 话 1/30 正常显示。同时观察到：下载管理在同一时段把《秘密教学》第 1 话显示为 112/125 部分完成，而队列仍记 125/125、磁盘目录 001–125.jpg 齐全、点「重试」不改变该显示。 复查确认：清单实际位于章节目录的 .koma/manifest.v1.json，记录 125 页、125 个文件大小与磁盘逐项一致；退出阅读器后重新进入下载管理，第 1 话显示 125/125，没有待处理任务。112/125 只是下载过程中旧的页面条目未随完成刷新，不是缺页。 清单位于 .koma 子目录（v1 目录重构后），此前按旧路径读取造成的“清单缺失”判断已撤回。 短图修复及下载重试已进入正式 Koma 1.4.3；下载完成时列表未刷新的独立现象拆至 #284，原证据保留在本项。",
       "remaining": "",
       "evidence": [
         "entry/src/main/ets/model/SourceRequiredImageDecodeWorker.ets",
         "entry/src/main/ets/model/SourceRequiredImageDecodePrimitives.ets",
         "entry/src/main/ets/model/ReaderPageSourceAdapter.ets",
         "entry/src/main/ets/pages/DownloadsPage.ets",
-        "docs/device-protocols/jinmantiantang-image-237.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/retry-011",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/verify-final-016",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/cleanup-049",
@@ -16205,9 +12838,7 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/cleanup-105",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/ch1-count-108",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/sample-113",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/sample-115",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/sample-115"
       ]
     },
     {
@@ -16394,149 +13025,6 @@
       ]
     },
     {
-      "id": "COMICABC_BROWSE_LAYOUT_20261119",
-      "number": 326,
-      "title": "无限动漫热门、最新与搜索目录加载失败",
-      "kind": "pending_verification",
-      "progressPhase": "verification",
-      "priority": "用户反馈",
-      "owner": "书源维护",
-      "reportedAt": null,
-      "reportedDate": "2026-11-19",
-      "reportedAtSource": "本会话用户反馈源浏览失败而普通 WebView 可看内容，精确发言时间未核实。",
-      "updatedAt": "2026-11-20T02:54:26+08:00",
-      "status": "无限动漫 0.1.14 已发布，201 核对目录及搜索通过",
-      "result": "官网热门、最近更新及搜索换了目录结构。201 正式源 0.1.13 收到完整 HTTP 200 后报 missing public catalogue。0.1.14 候选适配新目录、实际封面与分页，保留旧结构；201 同一网络恢复普通热门、最近更新、封面及搜索。内置 WebView 的官网最近更新页正常。真实 HTML 的 WASM 回放得到热门 48/42 部、最近更新 48 部、搜索 2 部，热门第二页正确停止。",
-      "remaining": "0.1.14 已进入正式订阅，安装包校验值已核。保持原 15 秒请求预算。此前 237 的 15 秒和 30 秒对照均未接收完网页，该网络条件未在本轮复验。",
-      "evidence": [
-        ".hvigor/outputs/source-browse-regressions-20261119/replay/run.mjs",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/10-comicabc-popular-result/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/comicabc-timeout-build.log",
-        ".hvigor/outputs/source-browse-regressions-20261119/comicabc-final-build.log",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/55-comicabc-30s-popular/layout.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/source-browse-regressions/55-comicabc-30s-popular/run-metadata.json",
-        ".hvigor/outputs/source-image-processor-validation/manwamanhua-device/device237__VDE-AL00/unfolded/portrait-1320x2120/manwamanhua-image/02-open-import-menu/run-metadata.json",
-        ".hvigor/outputs/source-browse-regressions-20261119/followup/comicabc-device-address-from-mac.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/14-comic-native/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/21-comic-import/registry.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/29-comic-candidate-native/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/32-comic-web-latest/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/34-comic-native-latest/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/35-comic-native-search/layout.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "number": 343,
-      "title": "全部已发布书源的章节方向与连续阅读核对",
-      "status": "包子0.1.29已正式发布，实际包及237目录均已核对；原外部条件保留",
-      "kind": "pending_verification",
-      "priority": "P1",
-      "owner": "本会话；Volta：包子实际目录与上游对照；Darwin：237普通详情目录",
-      "dependencies": [
-        "CHAPTER_SORT_MENU"
-      ],
-      "result": "119个正式源已逐源核代码并尝试真实请求，取得490份非空完整目录、56332章，覆盖105源，其中91源至少5份；原始响应、候选回放与普通设备结果分别计数。27源章序修复及漫画1234维护版已发布，最终公开资产与具名代表原件另有核对，未将构建当作阅读验收。\n原20个受限源的237普通宿主队列已逐项结算：15源完成约定的目录/代表阅读范围，5源保留具体访问或登录条件，不是20源全站通过。包子五作及两长章、明确邻章和镜像具名范围已验；无号章沿真实位置保有前后关系。额外漫画柜7580完整453条，四组唯一位置、132条无章号仍可续章；原四部599行另列。MYCOMIC原站自身含1→20等顺序，真实邻域已核，不擅自按标题数字重排。\n优酷当前最低1.6.1候选另四作78/6/3/36完整目录、两组关系及代表清晰正文/明确邻章已验；旧Cat7章为另候选与宿主，分列保留。漫画屋正常词搜取得非人哉1275章与明确1→2实图，但分类Native及同请求正常Web仍403；热门/最新路径与固定MCCMSWeb上游相同，无源路由改错依据，不称分类入口已恢复。\n237已恢复SLEEP/10000并释租，自有临时上传及取证文件已清理并读回；新App、合法源、用户新哔咔登录及较新阅读位置保留。App1.6.1和优酷按用户决定暂不公开。",
-      "remaining": "本次开局一座山1244章混向已修并公开；原490份/56332章冻结快照不改，本作新增原件单列。其余已发布修复具名范围保持，继续保留原外部访问/账号条件与优酷最低1.6.1本地候选的发版决定。此前Baka/下载验收已恢复释租；本轮分组阅读237验收也已独立恢复，结果见#103。",
-      "reportedAt": "2026-11-23T00:12:04+08:00",
-      "remainingActions": [
-        "原已确认的站点访问/账号条件发生变化时再复核，不重跑已接受路径。",
-        "优酷最低App1.6.1候选保持本地，不与包子发布混入。",
-        "237当前Baka与下载验收完成后独立恢复电源并释租；包子验收及源发布已完成。"
-      ],
-      "boundaries": [
-        "不靠补章节编号替代真实目录顺序。",
-        "不以编译、包校验或列表成功代替章序与实际阅读验收。",
-        "源仓提交和推送只在独立原仓；不在子模块提交，不盲推其它未验改动。"
-      ],
-      "evidencePoints": [
-        ".hvigor/outputs/published-source-order-audit-20261123/index.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/03-target-chapter-metadata/run-metadata.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/host-consumption.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/guazi-official/comparison.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/static-expanded-final.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/audit-blockers.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/seven-source-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/mh1234-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-audit-plan.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/coordinate-fix-progress.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/youku-investigation/candidate-ready.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/cmanhua-access-review/conclusion.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/coordinate-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/coordinate-fix-final.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication/sources-fcf7d22e0442f8b029ecbb003b09eda56616c21f-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tongli-audit-final.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/zero-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tongli-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tongli-fix-final.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/supplemental-samples/app-consumption.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/youku-investigation/mobile-order/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/picacomic-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/runtime-1/noyacg-order-contract-20261123/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-followup/diagnostic-ready.json",
-        ".hvigor/outputs/source-bridge-session/candidate-016bf2406895.json",
-        ".hvigor/outputs/source-bridge-session/targeted-session-tests-final.log",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/youku-d2-intermediate-native-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/weicomic-native-stage-terminal.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/external-access-followup/baozi-confirmed-direction-defect.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/tipo-order-followup/report.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/manhuaren-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/manhuadui-final-validation.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tipo-order-followup/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/external-access-followup/dedup-integration.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/audit-overview.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tipo-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication/sources-9dabb80fe5bbdfa42f57e1c5f933ad3d3dbd9cb3-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/tipo014-final-validation.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-order-followup/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/finite-source-sampling/namicomi-hans-followup/report.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-followup/a-candidate-local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-followup/a-candidate-freeze.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/sdk-manual-placement-review/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/sdk-manual-placement-review/sdk-to-app-contract.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/baozimh-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/baozimh-native-final.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/weicomic014-a-native-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/sdk-manual-placement-review/report.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/sdk-manual-placement-review/tongli-014/candidate-ready.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/sdk-manual-placement-review/tongli-014/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-order-followup/icon-square/package-proof.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-tongli-sdk-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication/sources-49d83b4216d204eb502e0d570ec29d3bf1a81376-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/baozi027-sdk-final-validation.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/baozi-final834e-native-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/bilimanga-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/tapas-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-followup/image-ua-candidate/local-protection.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-followup/image406-review.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/remaining-reconciliation.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/finite-source-sampling/manhuagui-fifth/report.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-order-followup/sdk-final/parser-provenance-correction.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/weicomic-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication/tag-verification/sources-744143944736ec2da1cf9f865d3bbd4c2cac9e1e/weicomic-ronshaonien/tag-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/weicomic014-aua-native-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/jmcomic-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/wnacg-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/xiutaku-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/youku-investigation/minimum-app161/version-decision.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/mycomic54348-x-data-original.txt",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/mycomic54348-provider-order-live.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/mycomic-provider-order-readonly.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/manhuagui-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/manhuadui-min161-four-work-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/youku-investigation/minimum-app161/parent-four-work-review.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/native-host-final-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/session-closeout.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-order-followup/kaijuyizuoshan-fix-20261123/publication/formal-assets/verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/source-array-direction-followup.json"
-      ],
-      "updatedAt": "2026-11-23T12:42:08+08:00",
-      "progressPhase": "verification",
-      "stage": "包子新混向修复已交付；原外部条件保留"
-    },
-    {
       "id": "READER_CACHED_CHAPTER_CROSSING_JANK",
       "number": 344,
       "title": "条漫缓存热跨章时随章节 Toast 顿一下",
@@ -16592,7 +13080,7 @@
       "priority": "P1",
       "kind": "pending_verification",
       "progressPhase": "verification",
-      "status": "237真实旧索引自动恢复已通过；归档修复已公开，App按用户要求暂不发布",
+      "status": "237 已验证旧索引自动恢复，应用按原决定暂不发布",
       "owner": "主代理：发布产物及工作单；Boole：安装恢复；Aristotle：237普通安装与原队列",
       "reportedAt": null,
       "reportedDate": "2026-11-23",
@@ -16600,11 +13088,10 @@
       "updatedAt": "2026-11-23T10:03:58+08:00",
       "relatedItems": [
         "SOURCE_INDEX_CACHE_REVALIDATE",
-        "SUBSCRIPTION_MIRROR_FALLBACK",
-        "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT"
+        "SUBSCRIPTION_MIRROR_FALLBACK"
       ],
-      "result": "已确认旧缓存索引与移动latest同名新包不一致。App自动恢复已本地提交并在237的1.6.1/code27实测：保留c5旧漫蛙未装条目，跨d200发布后仅点一次安装，没有下拉刷新、离开或重启；实际出现外层校验失败→自动刷新119项→重试下载→安装成功，最终已装/已启用及注册摘要正确。固定ZIP时间/权限/顺序已在源仓公开，90漫画网、肉漫屋及本次源的新旧正式包三成员逐字不变，新摘要均与索引相符。肉漫237另有普通新装成功；90原已装同版本无更新入口，未冒重装通过。",
-      "remaining": "App修复已验并本地留存；用户明确暂不发布1.6.1，待以后允许发版时随App交付。源打包修复已经公开。本项不阻断原119书源核验。",
+      "result": "已确认旧缓存索引与移动latest同名新包不一致。App自动恢复已本地提交并在237的1.6.1/code27实测：保留c5旧漫蛙未装条目，跨d200发布后仅点一次安装，没有下拉刷新、离开或重启；实际出现外层校验失败→自动刷新119项→重试下载→安装成功，最终已装/已启用及注册摘要正确。肉漫237另有普通新装成功；90原已装同版本无更新入口，未冒重装通过。",
+      "remaining": "App修复已验并本地留存；用户明确暂不发布1.6.1，待以后允许发版时随App交付。",
       "remainingActions": [
         "按用户决定保留1.6.1本地提交和237验证包，暂不推送或发布App。"
       ],
@@ -16621,9 +13108,7 @@
         ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/release-cache-comparison.json",
         ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/reproducible-archive/handoff.md",
         ".hvigor/outputs/published-source-order-audit-20261123/app161-validation/candidate-5a76b6ee7119.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/native-old-index-recovery-result.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/archive-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/final-archive-verification/verification.json"
+        ".hvigor/outputs/published-source-order-audit-20261123/checksum-investigation/native-old-index-recovery-result.json"
       ],
       "stage": "本地1.6.1已验，等待允许发布App"
     },
@@ -16634,134 +13119,39 @@
       "priority": "P2",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "本轮四批共 12 个书源进入正式订阅；已核对安装包",
-      "owner": "本会话整合、真机证据复核与本地交付；Terra 子代理分语言调查及 197 验证",
+      "status": "标题和摘要整体居中，已在 197 与 237 对照",
+      "owner": "App 列表摘要与排版",
       "reportedAt": "2026-11-23T10:44:10+08:00",
       "reportedAtSource": "用户本会话要求列表利用封面右侧空间展示书源自定标签、最新章节等有效信息，标题适度缩小；精确消息时间未提供。",
       "updatedAt": "2026-12-11T11:16:13+08:00",
-      "relatedItems": [
-        "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT"
-      ],
-      "result": "App可选listInfo/普通Browse解析及统一文字排版已本地提交；标题14fp靠上、摘要组靠下，去掉重复上下内距后与左侧同为8vp。237已装ac2d4d148c43候选，热门与最近更新普通列表实际封面、标题、作者/状态显示及一致内距由主代理亲审；该机长标题实际仍一行，197既有两行无重叠与真实题材验收分别保留。龙禁漫0.1.4、Komiic0.1.24正式发布，最低App仍1.4.2/1.3.0，119源ID不变；正式两包校验、元数据/图标与4份真实原件完整解析响应及calls均已核对。 本轮按正式订阅的 133 个唯一 ID 登记逐源证据。包子漫画、漫画柜、嗶哩漫畫、Tapas、MANGA Plus Creators 英文、WEBTOON 英文及繁中、瓜子漫画、科技大觀園、漫画社、嬉皮漫画、快看漫画、動漫戲說补充摘要。候选均打包，并用真实列表响应回放，旧宿主的响应和请求保持一致。197 普通列表已见包子的作者与题材，以及哔哩和快看的作者。漫画柜同版本已导入，普通浏览连接超时。197 已返回原设置页并释租。 237 安装间距候选前后使用同一个包子 0.1.35 热门列表，四张两行摘要卡片标题至第一行由 95px 缩到 12px，标题与封面坐标相同。 包子漫画 0.1.36、哔哩漫画 0.1.15、快看漫画 0.1.12 已进入正式订阅。哔哩和快看新包沿用最低 App 版本；四份真实响应在候选包和正式包中的解析、请求一致。正式索引其余 131 个条目不变。 13 个候选中，12 个的普通列表已在 197 看到实际摘要，正式订阅已发布 包子漫画 0.1.36、哔哩漫画 0.1.15、快看漫画 0.1.12、瓜子漫画 0.1.11、漫画社 0.1.16、嬉皮漫画 0.1.4、WEBTOON 繁中 0.1.15、動漫戲說 0.1.4、科技大觀園 0.1.3、Tapas 0.1.4、MANGA Plus Creators 0.1.9、WEBTOON 英文 0.1.11。其余 121 个条目与本轮发布前相同。列表摘要在支持它的 Koma 1.6.1 及以上显示。 核对当时正式索引的 250 个入口，并对照 49 个源已有的实际列表响应。201 逐一查看 14 个候选的普通列表。迷雾、花火、极速和 Dynasty Scans 用▤显示章名，香香腐宅新增原站章节和更新时刻，Hikarinagi 和科技大觀園的日期用◷。XComic 简繁以✎显示原站评价篇数，评分仍用★。MangaBall 从同一个列表响应展示作者、状态、题材和有效评分，無限動漫补上已有章名和更新日期，MangaDex 三版直接显示作者并保留状态和题材。保持最低 App 版本、无逐作品额外请求。独立书源仓 f26ed30 的 14 个版本、包校验和及图标均通过核对。漫画柜热门和最近更新在本机仍无法建立 TLS 连接，0.1.18 候选保留，正式仍为 0.1.17。",
-      "remaining": "漫画柜 0.1.18 在 197 与本机的访问失败持续，正式版仍为 0.1.17。其余源的 250 个静态入口和 49 个历史响应是本轮调查线索，逐源实时验证覆盖以 timeline 为准。",
-      "remainingActions": [
-        "正式订阅读回漫畫1234 0.1.23、漫小肆 0.1.17、Gangan Online 0.1.6 与紳士漫畫 0.1.18，四个安装包 SHA-256 均与索引一致（a4e577b1，Actions 47574131468）。197 实际核对 webアクション 0.1.5 的热门与最近更新，两栏均可见 ▤ 最新章节和 ◷ 更新日期，恢复原栏目、列表偏好与电源后释租。漫画人匿名热门、更新与关键词搜索已实网返回作者、状态与部分题材，真机验收进行中。",
-        "布丁漫画 0.1.9 正式包、校验和与更新日志均已读回。197 的漫画1234 0.1.23 在热门、最近更新和关键词搜索均显示 ▤ 章节，并核对标题和章节自然居中；Gangan Online 0.1.6 的连载目录实显 ◷ 与站点短简介，今日更新、连载和搜索分别在本机得到 15、283、4 张真实摘要。237 的漫小肆 0.1.17 实显人气榜、新书榜作者或题材，并验证最近更新和检索的封面；另有三个公开作品目录、页表与首图请求实网返回。三源闭环验证后随 a4e577b1 推送。漫画1234和漫小肆均恢复原栏目、网格、休眠并释租。",
-        "布丁漫画 0.1.9 的韩漫、日漫、国漫在 197 实际切换并显示不同作品，保留最近更新和正常关键词搜索。测试后恢复最近更新和 18+ 筛选与电源。独立源仓已推 d05d23dc。漫画1234 移动热门、最近更新及搜索的 21、21、13 个卡片均有真实最新章节，候选保留章节符号；漫小肆已修原站返回的封面域名变化并补上已验证的原站栏目，真机验收继续进行。龙禁漫现有的九个分类已在来源站核对，热门仍为周榜。",
-        "按 2026-12-06 05:16（北京时间）采集的两个 GitHub 轮换发行附件，418 个正式源的当前包均匹配索引 SHA-256。共 843 个留存安装包附件，上传时间为 12-02 20:01 至 12-06 05:05。附件下载量受重复下载、更新及不同上架时间影响，仅用于安排实查先后。禁漫天堂 237、哔咔漫画 176、92漫画 162、DM5 161、包子漫畫 158；全目录待查范围沿用。爱看漫目录、首页和搜索均由站点返回地区限制。布丁地区分类已接入候选，日漫候选及其他中文源实查继续进行。",
-        "漫画柜连接恢复后，核对普通列表的最新章摘要，验证通过再发布 0.1.18。",
-        "正式订阅 418 个源已读回。初始逐源底账已覆盖 148 个中文、65 个日语、2 个韩语和 27 个多语言版本，按正式 ID、版本、源目录映射；其中 137 个中文、50 个日语、2 个韩语和 7 个多语言源被现有目录归为漫画。分类、列表摘要、评论及回复的静态信号只用于挑选实查顺序。覆盖国漫、日漫译作、韩漫译作，分类与摘要以原站真实列表为依据，评论回复见 #323。",
-        "Boole 的 177 漫画和鸟鸟韩漫已完成同卡摘要改动并跑通真实 WASM：177 首页 28、分类 28、搜索 40 张，鸟鸟韩漫排行 100、更新 50、搜索 1 张。步进和真机待验。漫画屋已取得公开首页，栏目与卡片仍查；漫画柜实时 TLS 握手超时。肉漫屋公开目录已交 Boole 接手，Euclid 继续实查花火及其他已发布源。",
-        "Locke 从 pixiv 最近更新实取 30 张卡片，证实已显示作者、分类但可补章名；韩文 NAVER 最佳挑战 30 张卡片的作者字段与现有读取器不匹配，另有评分。继续实现两源候选，与 #323 的韩文 NAVER 回复改动按同一版整合。KadoComi 进入后续范围，NamiComi 韩语已有部分字段仍需逐项核对。",
-        "腾讯动漫 0.1.14 已发布并读回正式包。咚漫 0.1.16 每日连载 1328 张、最近更新 46 张卡片读回作者与题材，每日连载中 1036 张另有点赞数。237 普通每日连载列表实显作者及题材，已恢复网格和原搜索并释租。咚漫组合的楼内回复候选与旧宿主复核由 #323 推进。",
-        "爱奇艺叭嗒新增官网编辑推荐、新晋黑马、新作推荐，实际 WASM 分别跑通 4、5、6 张卡片及作者、有效评分、题材，未协商时保留普通字段。237 普通新晋黑马列表已核对 5 张卡片、封面和摘要；分类选择器已见三个新栏目。花火已核现有卡片覆盖的字段，官方榜单原件仍待确认；其他条目继续按逐源证据推进。",
-        "腾讯动漫 0.1.14 在 237 的同一作品卡片对照，标题与作者行间隔从 47 px 降到 12 px，文字组上下沿 625/824，封面上下沿 607/841。统一居中在 App 本地提交 fecfe1fc，公开 v1.7.4 尚未包含。保留候选，已恢复网格、原管理搜索、10 秒超时与息屏并释租。",
-        "177 0.1.9、鸟鸟韩漫 0.1.13 在 197 普通列表验收，叭嗒 0.1.13 在 237 验收。独立源仓提交 cc7b70a0 的正式索引及三个安装包已读回，校验和、WASM 版本及包内图标均一致。",
-        "看漫画 0.1.9 从同一个原站响应获取作者、最新章节和题材。最近更新、热血分类和「凤逆天下」搜索的真实 WASM 分别返回 7、48、17 张卡片。去掉可选字段后的完整结构及无能力响应，与正式 0.1.8 一致。197 的最近更新实显封面和三行摘要。四张实测卡片标题到作者行都间隔 13 px，文字组与封面中线偏差均为 0.5 px。",
-        "拷贝漫画 0.1.17 从原站同一响应补充更新日期和人气，保留已有作者、有效状态和题材。最新、热门、关键词搜索三个入口各实网返回 21 张卡片，关闭可选摘要后与正式 0.1.16 一致。候选按正式大小参数编译，197 普通最近更新和热门确认日期、人气与封面。两个候选均恢复原布局及设备超时，已释租。已用迁移后的 3003h 身份提交 a845e110。",
-        "肉漫屋 0.1.7 在 237 使用原站公布镜像验证热门与最近更新的最新章节、连载状态和类别，并进入目录及正文第 1 页。默认域名当时连接失败；真机未确认需要还原的第二页。同包处理器已通过本机真实图片验证。原搜索、分类、网格、镜像和电源均已恢复并释租，保留测试作品的阅读进度。与咚漫和 NAVER 一起完成正式发布，仓库历史改写后再次下载并核对三包和日志。",
-        "KadoComi 0.1.6 在 237 最近更新列表显示作者、连载状态、厂牌和短介绍，打开普通详情、目录和真实正文第 1/42 页。已恢复网格、删除导入原件并释租。与看漫画和拷贝漫画在组织仓 ffe770a8 发布，三源从正式 WASM 分别实网读回 7、21 和 30 张有摘要的卡片。",
-        "ComicDAYS 0.1.5 用该源自身的可选投影展示原站公开日期。197 最近更新首屏实显日期和封面，同一作品打开公开章节的第 1/22 页；恢复综合排行、网格、书架与原电源并释租。共用 GigaViewer 文件逐字同正式仓版本。独立源仓提交 29929a1f，正式 0.1.5 已发布。",
-        "漫画柜 0.1.23 依据原站公开目录开放六组浏览筛选和排序。原仓最终包读回候选的目录能力，旧宿主的可见入口保持以原有方式协商，组合分页实网返回 42 项，关键词搜索返回 1 项。237 实测组合筛选回作品、清空条件、再次普通搜索均正常。独立源仓 e7efb261 发布正式 0.1.23。正式包重新读取时完整声明筛选能力；联机追加复查中，正式包、已验候选和独立 HTTPS 请求访问同一原站分页时均在 TLS 握手阶段超时。此前实网组合第 2 页返回 42 项，237 已完成首屏组合、清除与搜索。ComicDAYS 正式包实网复查仍返回 80 张卡片与更新日期。漫画屋首页虽有作者与最新话，当前独立分类原件仍在要求网页验证，尚未用首页字段推断它的分类接口。",
-        "再漫画 0.1.21（新分类、题材和最新章）及漫蛙漫画 0.1.9（连载和完结状态）在 197、237 实测列表，已从正式订阅读回包、SHA-256、图标与更新日志。再漫画原站五条件组合实网返回 20＋2 张卡，第二页自然结束。构建首次缺少分类词表，补交后发布成功。",
-        "动漫屋 0.1.40 补齐同卡作者、章节、原站 5 级星级和最近更新时间；热门、最新各 70 张实网卡片输出，普通搜索《一拳超人》21 张带摘要。237 在热门和最新均实显新资料。章节使用 ▤、星级使用 ★、更新时间使用 ◷。",
-        "92漫画 0.1.20 的热门、最新各 36 张实网卡片含作者、状态、题材或章节，237 已确认 ▤ 章节行和空编号隐藏。官网原样搜索当前只返回 HTTP 403 和重复跳转脚本，列表更新沿用现有搜索路径。",
-        "再漫画 0.1.22 在 237 从漫画分类实显 ▤ 章节行，保留卷、番外与非编号作品章节的原题名。漫蛙漫画 0.1.9 热门卡片实显多作者、连载或完结及题材；各样本的真实榜单回包没有具体最新章节名。",
-        "漫画屋 0.1.25 使用原站桌面列表同卡的章节和人气。已保存的目录原件回放 30 张均有两项，去掉可选摘要后与旧输出一致。237 普通热门和最新均返回真实作品，但两栏都未显示这些字段；197 则出现了要求真人确认的网页验证。候选暂未发布。",
-        "动漫屋 0.1.40、92漫画 0.1.20、再漫画 0.1.22 和漫蛙漫画 0.1.9 已从正式订阅读回，核对安装包 SHA-256、图标和用户更新日志。主分支 c1aa971a 包含逐栏目核对真实字段、单色章节符号和真机卡片检查的制作规范，GitHub Actions 47567782372 已完成发布。"
-      ],
+      "relatedItems": [],
+      "result": "App可选listInfo/普通Browse解析及统一文字排版已本地提交；标题14fp靠上、摘要组靠下，去掉重复上下内距后与左侧同为8vp。237已装ac2d4d148c43候选，热门与最近更新普通列表实际封面、标题、作者/状态显示及一致内距由主代理亲审；该机长标题实际仍一行，197既有两行无重叠与真实题材验收分别保留。 237 安装间距候选前后使用同一个包子 0.1.35 热门列表，四张两行摘要卡片标题至第一行由 95px 缩到 12px，标题与封面坐标相同。列表摘要在支持它的 Koma 1.6.1 及以上显示。随后按用户反馈将标题和摘要作为一组，在封面旁整体居中。197 保留相同书源对照，237 复核同一卡片，标题至作者间距由 47 px 缩至 12 px。",
+      "remaining": "两行长标题在 197 验过。237 本轮样本只显示一行，未在该机复核两行。",
+      "remainingActions": [],
       "boundaries": [
         "源只提供纯文本内容和顺序，App统一排版；不接入任意样式或执行动作。",
         "不因可选摘要提高旧源最低App版本；不追加逐本详情请求。",
         "197原验收证据保留，本次新增内距复核按用户要求改用237；不重跑119源或无关功能。"
       ],
       "evidencePoints": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/first-delivery-publication.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/mh1234-054721/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/mangaxiaosi-zh-055108/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/ganganonline-ja-055132/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/mangaxiaosi-reading/live-reader-sample.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/budingmanhua-053703/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/downloads-by-source.tsv",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/downloads-snapshot.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-official-result.log",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-candidate-repeat.log",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/comicdays-official-result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-batch-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-release-live.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/fourth-card-batch-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/overall-source-handback/04-final-power/run-metadata.json",
-        ".hvigor/outputs/manhuagui-filter-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/combination/screen.png",
-        ".hvigor/outputs/jp-source-candidate-237/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/kado-list-metadata/screen.png",
-        ".hvigor/outputs/jp-source-candidate-237/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/kado-reader/screen.png",
-        ".hvigor/outputs/comicdays-197-20261206/device197__ALN-AL80/not-applicable/portrait-1260x2720/ordinary-032328/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/manhuagui-combined-page2.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/comment-and-rouman-batch-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/source-history-3003h.json",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/kanman-ordinary-030144/022-kanman-cards-center/screen.png",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/copymanga-ordinary-031026/009-copymanga-normal-list/screen.png",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/copymanga-ordinary-031026/012-copymanga-normal-list/screen.png",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-recent-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-recommended-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/copymanga-search-verified.json",
         ".hvigor/outputs/roumanwu-card-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/32-list/screen.png",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-latest-verified.json",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/kanman-197-ui-result.json",
         ".hvigor/outputs/source-comments-323/197-replies-preparation/device197__ALN-AL80/not-applicable/portrait-1260x2720/kanman-ordinary-030144/022-kanman-cards-center/screen.png",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-genre-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/kanman-search-verified.json",
         ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/visual-comparison.json",
         ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/06-centered-list/screen.png",
         ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/centered-tencent/09-final-device-state/run-metadata.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/registry-baseline.tsv",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/registry-baseline.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-popular-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-latest-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-published.json",
         ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/tencent-list/17-full-list-path/screen.png",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/dongman-dailySchedule-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/dongman-latest-verified.json",
         ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/dongman-list/06-list-visible/screen.png",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-recommended-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-rising-verified.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/iqiyi-new-verified.json",
         ".hvigor/outputs/source-list-info-20261123/final-result.json",
         ".hvigor/outputs/source-list-info-20261123/parent-insets-review.json",
-        ".hvigor/outputs/source-list-info-20261123/candidate.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/list-info-sdk-pilot/publication/publication-report.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/catalog-audit-summary.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/zh-evidence-worklist.tsv",
-        ".hvigor/outputs/source-summary-expansion-20261126/hant-all-review/sources-26.tsv",
         ".hvigor/outputs/source-summary-197-20261126/baozi-list/layout.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-bili-kuaikan/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-bili-kuaikan/public-wasm-replay.json",
-        ".hvigor/outputs/source-summary-197-20261126/terra-gui-list/layout.json",
-        "[external project]",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-summary.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-guazi/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-manhuashe/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-xipi-webtoon-acgn/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-final-four/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/online-list-recheck/wasm-results.json",
-        ".hvigor/outputs/source-summary-197-20261126/terra-final-cleanup/run-metadata.json",
-        "[external project]",
-        ".hvigor/outputs/source-summary-expansion-20261129/catalogue-static-and-history.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/device201-results.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/device201-handback.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/public-replay.log",
-        ".hvigor/outputs/source-summary-expansion-20261129/publication-readback.json",
-        "[external project]",
-        "[external project]"
+        ".hvigor/outputs/source-summary-197-20261126/terra-gui-list/layout.json"
       ],
       "stage": "通过验证的候选已发布，漫画柜等待访问恢复",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/batch-two-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/batch-one-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/dm5-043823/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/jiuermanhua-044253/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/zaimanhua-044633/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/manhuawu-045203/result.json"
-      ]
+      "evidence": []
     },
     {
       "id": "DOWNLOAD_CHAPTER_READING_ORDER",
@@ -16773,7 +13163,6 @@
       "reportedAt": "2026-11-23T12:21:22+08:00",
       "reportedAtSource": "用户本会话反馈添加下载任务仍乱序或优先后面的章节，要求从前到后；精确消息时间未提供。",
       "relatedItems": [
-        "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
         "CHAPTER_SORT_MENU"
       ],
       "updatedAt": "2026-11-23T13:42:17+08:00",
@@ -16942,18 +13331,17 @@
       "title": "书源设置、描述等界面文本的多语言支持",
       "kind": "done",
       "priority": "用户本轮新增要求",
-      "owner": "Root集成与237；Aristotle负责App；Boole负责源SDK及打包",
+      "owner": "Root 集成与 237 验证，Aristotle 负责 App",
       "status": "通用多语言已实现，237普通路径验证通过",
       "updatedAt": "2026-11-23T20:08:21+08:00",
       "reportedAt": null,
       "reportedDate": "2026-11-23",
       "reportedAtSource": "用户本会话要求重新检查此前讨论的书源多语言支持，先设计App提供的通用能力，并明确覆盖设置项、书源描述等位置；原消息精确时刻未核实。",
-      "result": "App语言环境、源SDK文案目录及静态简介/作者/认证标签投影均已实现并本地提交。237普通导入Komiic0.1.25，简体、繁体、英文及日语回退源默认繁体均通过；栏目、筛选、真实动态选项及选中值、原all/komiic.cc设置保持。新简介完整可见，旧MYCOMIC未接Catalog设置正常；普通单源分享包保留静态多语言资料。正常去临时诊断HAP覆盖安装成功，补核英文简介和设置通过，原System语言与原前台已恢复。Root已亲审实际新简介和正常包设置图。App1.6.1/27按用户要求只本地提交，未推送或发布；书源简介批量交付归#355，巴卡归#023。 用户要求赶在当前版本窗口补齐必要App支持；本轮调用链复核未发现新增Host接口缺口。已将根/entry包元数据由1.6.0补齐到1.6.1，code仍27，更新用户日志，发布检查通过。全量构建及编译闭包已核，新全量包正在237补核；不把旧包实测冒作新包验收，App仍未推发。",
+      "result": "App语言环境、源SDK文案目录及静态简介/作者/认证标签投影均已实现并本地提交。237普通导入Komiic0.1.25，简体、繁体、英文及日语回退源默认繁体均通过；栏目、筛选、真实动态选项及选中值、原all/komiic.cc设置保持。新简介完整可见，旧MYCOMIC未接Catalog设置正常；普通单源分享包保留静态多语言资料。正常去临时诊断HAP覆盖安装成功，补核英文简介和设置通过，原System语言与原前台已恢复。Root已亲审实际新简介和正常包设置图。App1.6.1/27按用户要求只本地提交，未推送或发布。 用户要求赶在当前版本窗口补齐必要App支持；本轮调用链复核未发现新增Host接口缺口。已将根/entry包元数据由1.6.0补齐到1.6.1，code仍27，更新用户日志，发布检查通过。全量构建及编译闭包已核，新全量包正在237补核；不把旧包实测冒作新包验收，App仍未推发。",
       "remainingActions": [],
       "evidence": [
         "docs/source-runtime-abi-design.md",
         "entry/src/main/ets/sourceRuntime/SourceLocalizedNames.ets",
-        "/Users/honjow/git/source packages/docs/WRITING_A_SOURCE.md",
         ".hvigor/outputs/source-localization-20261123/komiic-initial/actual-wasm-results.json",
         "entry/src/main/ets/sourceRuntime/SourceLocale.ets",
         "entry/src/main/ets/sourceRuntime/SourcePresentation.ets",
@@ -17053,47 +13441,6 @@
       ]
     },
     {
-      "id": "SOURCE_DESCRIPTION_QUALITY",
-      "number": 355,
-      "title": "书源简介补充站点信息，清理空白及技术套话",
-      "kind": "pending_verification",
-      "priority": "用户新增反馈",
-      "owner": "Root改进与集成；Aristotle核公开源资料",
-      "reportedAt": null,
-      "reportedDate": "2026-11-23",
-      "reportedAtSource": "用户本会话反馈“目前的书源简介太敷衍了”，原消息精确时刻未核实。",
-      "updatedAt": "2026-12-01T03:37:44+08:00",
-      "status": "46 个源简介已发布，GitHub 书源目录已修订并推送",
-      "result": "已保留32个已有有效介绍，并完成其余87个源的简介与简繁英资料整改；其中86个已正式发布。公开索引仍保留原119个源，更新简介与多语言资料均已回读核对。Komiic、包子及优酷公开包已下载校验并执行实际WASM；Komiic公开构建与237候选在既有语言、设置、栏目和筛选请求中结果一致。优酷新版依赖尚未正式发布的App，当前完整保留原可用旧版入口和原包，不阻塞其它简介更新。 用户再次指出简介模板化、像在介绍插件功能。复查当前 133 个公开条目，重写了 46 个有明确原站事实可核的简介，使用站点定位、主要内容、代表作品或真实阅读门槛。更新简中、繁中、英文与旧版固定简介。正式订阅与包内文案均已读回。",
-      "remainingActions": [
-        "正式App承接优酷新版能力后，验证并解除其发布保留；不提前覆盖当前可用旧包。",
-        "喜漫与旧漫蛙当前缺少可确认的公开目录，保留原文案。取得可信的原站目录后，再补充可区分的站点信息。"
-      ],
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/published-index-receipt.json",
-        ".hvigor/outputs/source-localization-20261123/komiic-description/candidate-ready.json",
-        ".hvigor/outputs/source-descriptions-20261123/description-quality-audit.json",
-        ".hvigor/outputs/source-descriptions-20261123/legacy-name-projection-check.json",
-        ".hvigor/outputs/source-descriptions-20261123/internal/ready-batches.json",
-        ".hvigor/outputs/source-descriptions-20261123/empty-boilerplate/ready-batches.json",
-        ".hvigor/outputs/source-descriptions-20261123/parent-integrated.json",
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/progress.json",
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/summary.md",
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/old-new-comparison.json",
-        ".hvigor/outputs/source-descriptions-20261123/index-metadata-restored/verification.json",
-        ".hvigor/outputs/source-descriptions-20261123/release-pin-validation/verification.json",
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/index-readback.json",
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/package-readback.json",
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/komiic-execution-parity/report.md",
-        "[external project]",
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/copy-plan.json",
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/local-readback.json",
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/public-readback.json",
-        "[external project]"
-      ],
-      "progressPhase": "verification"
-    },
-    {
       "id": "READER_REREAD_COMPLETED_CHAPTER",
       "number": 356,
       "title": "已读章节重开落到末页和全书读完后续读不可用",
@@ -17122,40 +13469,6 @@
         ".hvigor/outputs/reader-reread-20261123/device197__ALN-AL80/not-applicable/portrait-1260x2720/reread-and-continue/36-power-restored/run-metadata.json",
         ".hvigor/outputs/reader-reread-20261123/197-lease-final.json",
         ".hvigor/outputs/workspace-audit-20261124/ownership.json"
-      ]
-    },
-    {
-      "id": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "number": 357,
-      "title": "包子默认改台湾Webmota，核对镜像切换后的网页验证",
-      "kind": "done",
-      "progressPhase": "completed",
-      "priority": "用户当前新增要求",
-      "owner": "Root集成；Boole源配置；Aristotle宿主链只读核对；Darwin独占237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-23",
-      "reportedAtSource": "用户本会话要求将包子默认镜像改为tw.webmata.com，经问题回复确认实际指tw.webmota.com；随后补充部分镜像切换后CF难以通过，精确消息时刻未核实。",
-      "status": "包子 0.1.45 已发布，237 逐个验证 17 个镜像",
-      "updatedAt": "2026-12-11T17:13:18+08:00",
-      "result": "默认 tw.webmota.com 和 17 个镜像选项维持。正式 0.1.44 修复繁简镜像热门识别，237 复现 tw.baozimh.com 验证页显示站点内容后，App 请求仍返回 403。0.1.45 使用已有的网页正文交接和同源会话读取，237 验证热门、封面、两部作品的完整目录及首章前两页。正文通道继续沿用 AppCN 和 AppGB。 2026-11-23 的记录：包子0.1.32已正式发布，默认tw.webmota.com、17个原镜像值和已有显式选择保持，最低App1.4.1。237普通导入后，《劍尊歸來》第1話首/中/末195页及正常下一章、第2話正文通过；原设置、无痕false和阅读位置已读回恢复。正式119个源ID保持，优酷0.1.7完整pin及巴卡不可公开安装状态保持；正式包校验和、manifest、图标和4项关键执行输入已核。P2为正常漫画渐变，旧故障结论撤回，本次App reader对齐不能称P2修复。App验证入口接线修复仍仅本地1.6.1，暂不推送发布。用户忘记的其它镜像CF失败按明确要求留待下次复现。",
-      "remainingActions": [
-        "0.1.45 正式包最低 Koma 1.4.2。",
-        "按具体域名记录镜像异常和复测结果。"
-      ],
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/domain-check.json",
-        "/Users/honjow/git/source packages/sources/baozimh/src/mirror.rs",
-        "/Users/honjow/git/source packages/sources/baozimh/metadata.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/default-tw-031/candidate-ready.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/default-tw-031/report.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/app-detail-guard-validation/results.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-candidate-ready.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-7a9e34b/public-readback.json",
-        "[external project]",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32clean-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-6a5363b/publication-verification.json",
-        "[external project]"
       ]
     },
     {
@@ -17356,39 +13669,6 @@
       ],
       "boundaries": [],
       "stage": "201 书架普通路径已验收，用户确认保留并授权本地提交"
-    },
-    {
-      "id": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "number": 360,
-      "title": "包子正常渐变漫画页被误判为加载故障（误报撤销）",
-      "kind": "done",
-      "progressPhase": "completed",
-      "priority": "本轮源验收新增观察",
-      "owner": "Root定位与集成；Aristotle图像链只读核对；Darwin独占237",
-      "reportedAt": null,
-      "reportedDate": "2026-11-23",
-      "reportedAtSource": "本轮237包子0.1.31镜像验收中观察；不是用户原始反馈，不用登记时间冒充提出时刻。",
-      "status": "正常漫画内容，撤销错误故障结论",
-      "updatedAt": "2026-11-23T23:30:37+08:00",
-      "result": "该P2为正常渐变内容，错误故障结论已撤销。逐项审计发现两组源运行时调整：统一App reader有固定上游真实调用依据，清洁0.1.32已在237两章普通阅读通过并正式发布；缺少对应404回退的CDN主机改写已定点撤回，没有为本误报扩展App。P2不可读断言和误导注释、源README及工作单结论已更正。原始写入、Git和16个核心文件核对未发现本支线改动App生产运行时或测试预期，保留其它会话WIP。完整操作时间线和账户共享费用边界已记录，不把共享扣减冒充本项净费用。",
-      "remainingActions": [],
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/P2-original-enhancement-comparison.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-28-WWW2-image-settled-readonly/screen.png",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/P2-exact-device-files-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/p2-public-reference/metadata.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/upstream/Baozi.kt",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-reader-032/candidate-ready.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32-real-P2-counterexample.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32-62-active-221759-log-readback/diagnostics.log",
-        ".hvigor/outputs/baozi-p2-misdiagnosis-audit-20261123/audit.md",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-reader-032/final-no-r2/own-change-audit.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/p2-app-change-audit/report.md",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32clean-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-6a5363b/publication-verification.json",
-        "[external project]"
-      ]
     },
     {
       "id": "LIBRARY_SETTINGS_SWITCH_ANIMATION",
@@ -17612,19 +13892,10 @@
       "closedAt": "2026-11-27T01:00:57+08:00"
     }
   ],
-  "source": {
-    "status": "书源设置与搜索逐项核验中",
-    "kind": "open",
-    "title": "书源进展",
-    "result": "MangaBz和CManhua筛选正式包已公开，继续核漫画160及全85源能力差集。",
-    "remaining": "源设置、搜索、网页验证和未通过站点路径按原事项继续。",
-    "commit": "668c785257b959f006bece2fe2ead56dcec90480",
-    "authorization": "用户明确“书源相关的工作都默认使用237，不用重复问我。”书源相关验证默认237，当前五包具体验证授权继续有效；每次按流程取得租约，测试后恢复状态并释租，不扩为清用户数据或改账户/网络的许可。"
-  },
   "milestones": [
     {
       "at": "2026-10-19T22:26:49Z",
-      "text": "本地未加密备份创建/读回/清理完成；书源主分支已同步，Kit推送403已核权限。"
+      "text": "本地未加密备份创建/读回/清理完成；Kit推送403已核权限。"
     },
     {
       "at": "2026-10-19T23:20:11Z",
@@ -17637,7 +13908,6 @@
   ],
   "releaseGates": [
     "正式0.1.4已发布，下载产物及正文已核；现有Release为unsigned，未上传AGC。",
-    "Simply与漫画屋验证回流仍有未解决问题，原因未明；其余源故障和能力扩展按原事项保留。",
     "漫画翻译其他提供方真实网络未验，保留为具名验收边界。"
   ],
   "stopRule": "各事项按具名证据与原边界跟踪，未验范围保持开放。",
@@ -17652,12 +13922,6 @@
       "id": "app05-retirement",
       "label": "App05 r2实际管理退休结果",
       "path": "app-production05-exact-admin-retirement-2958a016-result.json",
-      "storage": "recovery"
-    },
-    {
-      "id": "comicabc-cleanup",
-      "label": "ComicABC十一证据父实际清理结果",
-      "path": "comicabc-eleven-evidence-parents-cleanup-result.json",
       "storage": "recovery"
     }
   ],
@@ -17706,37 +13970,15 @@
       ]
     },
     {
-      "id": "bilimanga-dynamic-20261213",
-      "at": "2026-12-13T19:34:52+08:00",
-      "itemId": "BILIMANGA_DYNAMIC_SCRIPT",
-      "kind": "release",
-      "title": "哔哩漫画 0.1.27 进入正式订阅",
-      "detail": "正式包哈希核对通过，两部四章共 106 页顺序与原站规则一致。抽样 12 张含重试全部下载解码成功。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/49103126428",
-        ".hvigor/outputs/bilimanga-20261213/retrylog"
-      ]
-    },
-    {
-      "id": "copymanga-presets-20261213",
-      "at": "2026-12-13T19:00:54+08:00",
-      "itemId": "SOURCE_COPYMANGA_PRESETS",
-      "kind": "release",
-      "title": "拷贝漫画 0.1.18 已进入正式订阅",
-      "detail": "候选实网验证 11 栏和周榜翻页。公开包 SHA-256 校验、同批数据回放和设置对照通过。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
-        ".hvigor/outputs/copy-presets-20261213/published-report"
-      ]
-    },
-    {
       "id": "local-archive-transfer-repro-20261213",
       "at": "2026-12-13T18:46:00+08:00",
       "itemId": "LOCAL_ARCHIVE_TRANSFER",
       "kind": "verification",
       "title": "ZIP 能阅读，分享 CBZ 却提示文件读取失败",
       "detail": "197 上用包含两章和附件的 ZIP 复现。分享检查误用了下载清单，读取第一章实际可见 3 页。另一个读取错误还不能确定发生在同一入口。",
-      "evidence": [".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/baseline-move-and-open/reader.png"]
+      "evidence": [
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/baseline-move-and-open/reader.png"
+      ]
     },
     {
       "id": "ui-thread-updates-sync-20261213",
@@ -17916,7 +14158,9 @@
       "kind": "validation",
       "title": "清除更新提醒时列表平滑上移",
       "detail": "197 临时内存样本分别点验失败和跳过明细的垃圾桶。录屏确认淡出期间保持原数量，后续行连续上移。样本绕过提醒写入，已覆盖安装无样本候选并核对原更新列表。",
-      "evidence": [".hvigor/outputs/update-notice-motion-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-motion/clear-025x.gif"]
+      "evidence": [
+        ".hvigor/outputs/update-notice-motion-20261212/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-motion/clear-025x.gif"
+      ]
     },
     {
       "id": "library-update-notices-197-20261212",
@@ -18222,36 +14466,6 @@
       "evidence": ".hvigor/outputs/independent-private-shelf/device197__ALN-AL80/not-applicable/portrait-1260x2720/final-selection/run-metadata.json"
     },
     {
-      "id": "ikmmh-0.1.17-rank-covers-release-20261211",
-      "at": "2026-12-11T19:44:09+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "delivery",
-      "title": "爱看漫榜单直接读取完整封面",
-      "detail": "五个桌面榜单各有 30 张封面，与移动榜单的书号、标题和顺序一一对应。榜单用一页 HTML 返回封面 URL，宿主直接加载封面图片，省掉旧逐本详情路径。桌面模板返回 404 时回退原移动榜单，原站明确地区限制继续返回。103 实测总点击榜从第 1 到第 30 名封面完整，总收藏榜首屏封面正常；总收藏榜取证只有一次 get_manga_list，没有 get_manga 或 get_image_request。b2c17b06 已发布，正式索引与 0.1.17 安装包校验和一致。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/21-total-views-shown/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/22-total-views-below-podium/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-rank-covers-20261211/25-favorites-shown/rank-log.txt",
-        "https://github.com/erosTeam/koma-sources/actions/runs/48773353834",
-        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-a"
-      ]
-    },
-    {
-      "id": "ikmmh-0.1.16-catalog-filter-release-20261211",
-      "at": "2026-12-11T19:15:55+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "delivery",
-      "title": "爱看漫接入原站目录筛选、更新和榜单",
-      "detail": "旧「分类」入口固定使用全部地区、题材和状态，并未声明筛选。0.1.16 保留目录 ID，提供三个原站组合筛选、本周更新、日／周／月／总点击榜和总收藏榜。关键词请求独立。103 的普通路径验证目录、更新、日点击榜、韩漫＋奇幻＋连载中返回 18 部、重置、《剑尊归来》详情、目录及正文前两页。五个榜单与七天更新已分别以实际公开请求核对。手机版榜单只提供前 3 名封面。源提交 ee94d6b3 已进入正式订阅，安装包与索引的 SHA-256 一致，最低 Koma 版本 1.6.0。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/21-real-site-listing-menu/layout.json",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/31-filter-result/layout.json",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-categories-20261211/40-reader-second-page/layout.json",
-        "https://github.com/erosTeam/koma-sources/actions/runs/48768920492",
-        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-b"
-      ]
-    },
-    {
       "id": "koma-197-shelf-gc-equal-idle-20261211",
       "at": "2026-12-11T19:27:15+08:00",
       "itemId": "LIBRARY_MODERN_SCROLL_JANK",
@@ -18308,18 +14522,6 @@
       ]
     },
     {
-      "id": "baozimh-0.1.45-all-17-mirrors-237-20261211",
-      "at": "2026-12-11T17:13:18+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "validation",
-      "title": "237 逐个验证包子 0.1.45 全部 17 个镜像",
-      "detail": "237 从正式安装包导入 0.1.45，依次覆盖 15 个网页镜像以及 AppCN、AppGB。逐镜像真实操作看到列表封面、详情封面、目录和至少一页正文。WWW Baozimh 验证自动恢复热门，并由已授权网页会话读取目录。AppCN、AppGB 按各自的漫画目录入口和章页表主机验证。抽到的《我！天命大反派》第 1、2 话均被原站因数据缺失屏蔽，多个镜像表现一致。相关镜像更换作品实际出图。237 读回原镜像、分类、无痕与临时排序设置，临时安装文件清理并释租。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-0.1.45-all-17-mirrors-20261211/mirror-results.md",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-0.1.45-all-17-mirrors-20261211/results.jsonl"
-      ]
-    },
-    {
       "id": "koma-197-cold-fling-source-catalog-native-20261211",
       "at": "2026-12-11T17:07:44.522774+08:00",
       "itemId": "LIBRARY_MODERN_SCROLL_JANK",
@@ -18340,49 +14542,6 @@
       "evidence": [
         ".hvigor/outputs/shelf-return-201-20261211/201书架回切与197偶发停顿对照.md",
         ".hvigor/outputs/shelf-return-201-20261211/197-rapid-tab-render-timeline.json"
-      ]
-    },
-    {
-      "id": "baozimh-0.1.45-public-release-20261211",
-      "at": "2026-12-11T13:35:12+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "delivery",
-      "title": "包子 0.1.45 已进入正式订阅",
-      "detail": "独立书源仓 c641d65c 发布完成。正式索引共 418 个源，只有包子的版本变动。安装包的身份、网页会话声明、最低 Koma 1.4.2 及图标已核对。公开文件 SHA-256 为 7b769ddc552bed4baaf0a7340feb29b7da162317ce409f13a97613d4ac2be3e0。237 的原镜像、分类和无痕已读回恢复，两份临时源包已清理，租约已释放。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/48719766718",
-        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-a"
-      ]
-    },
-    {
-      "id": "baozimh-0.1.45-tw-237-20261211",
-      "at": "2026-12-11T13:20:14+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "validation",
-      "title": "包子繁中镜像验证后恢复热门、章节和正文",
-      "detail": "正式 0.1.44 已核对。237 的 cn.baozimh.com 正常显示 12 本。tw.baozimh.com 的验证页已呈现热门漫画，收起后原生请求仍为 403。0.1.45 声明沿用原 GET 的文档交接，日志确认验证页自动关闭并让榜单取到真实页面。初版候选详情后独立目录 GET 仍 403，因此最终候选同时声明已有网页会话读取能力。在同一镜像抽样两部作品的 287 章和 272 章目录，第二部有章节请求通过网页会话返回 200 的证据。第一部首章 257 页，已翻到第 2 页并核对两页实际出图。最低 Koma 1.4.2，依赖该版本已有的两项能力。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-release-web-check-20261211/10-tw.baozimh.com-observed/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-release-web-check-20261211/28-live-frame-before-manual/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/19-tw-baozimh-saved/recent.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/23-detail-after-settle/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39b-bridge-detail/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39i-second-work-detail/recent.txt",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39d-bridge-reader/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-045-verified-document-20261211/39f-read-next-page-reverse/screen.png",
-        "https://github.com/erosTeam/koma-sources/actions/runs/48719766718"
-      ]
-    },
-    {
-      "id": "ikmmh-0.1.15-public-release-20261211",
-      "at": "2026-12-11T13:15:28+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "delivery",
-      "title": "爱看漫 0.1.15 已进入正式订阅",
-      "detail": "42e74fad 恢复作品浏览和签名图片。47e8e576 核准章节请求需要 Koma 1.6.0 起提供的响应头和 Cookie 能力。103 的普通路径已验证列表、详情、目录和首章第 1、2 页。CI 发布成功，读回正式订阅共 418 个源，只有爱看漫的版本变动。公开索引与实际安装包一致，最低 Koma 版本为 1.6.0，文件 SHA-256 为 5785dfb0feef0e3b47f91ae35c451c1fbf7600fe860cfd4b7411076e42f68fcb。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/48716854107",
-        "https://github.com/erosTeam/koma-sources/releases/tag/source-library-b"
       ]
     },
     {
@@ -18423,39 +14582,15 @@
       ]
     },
     {
-      "id": "ikmmh-0.1.15-route-and-reader-103-20261211",
-      "at": "2026-12-11T12:27:07.892+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "validation",
-      "title": "调整路由后爱看漫 0.1.15 在 103 正常出图",
-      "detail": "用户调整路由后，103 内置 WebView 正常显示首页。原站 HTTP 200 后旧源仍在新封面域名、作品资料字段和章节图片环节失败。42e74fad 兼容已确认的新封面和资料字段，章节请求沿用原站同站会话，保留图片 URL 上原站签发的参数。原图签名会随页表刷新而变，按同章页位置、图 ID 和路径核对后使用最新完整链接。103 普通分类、封面、《剑尊归来》详情和 220 章目录通过，从开始阅读进入第 1 话，195 页页表加载成功，正常翻页确认第 1、2 页均实际显示。无需新增 App 能力。本地提交，尚未发布。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/51-regular-detail/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89-final-verified-reader/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89b-final-reader-other-direction/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/89-final-verified-reader/recent.txt"
-      ]
-    },
-    {
       "id": "koma-source-settings-fixed-save-20261211",
       "at": "2026-12-11T12:05:38+08:00",
       "itemId": "APP_POPUP_SYSTEM_MATERIAL",
       "kind": "implementation",
       "title": "书源设置将保存按钮固定在半模态底部",
       "detail": "提交 1997cb82，复用公共半模态确认动作，在中档及大档可用高度内把保存放在滚动区下面并避让底部。保留清除、校验与原关闭归属。414ca8b6 在底栏加同底色半透明渐变，以减少滚动文字干扰。包含渐变的开发签名整包构建通过，未覆盖安装，拖动、长表单及键盘同屏仍待真机核对。",
-      "evidence": ["entry/src/main/ets/components/SourceSettingsSheetContent.ets", "entry/src/main/ets/components/KomaModalScaffold.ets"]
-    },
-    {
-      "id": "baozimh-0.1.44-mirrors-tags-and-author-20261211",
-      "at": "2026-12-11T12:10:58+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "validation",
-      "title": "包子 0.1.44 核对热门繁简、镜像、题材和作者",
-      "detail": "旧源用繁体标题识别热门。候选 02cc275a 识别繁简两种站点标题，将分类改称漫画目录并新增四个地区入口，目录和作品详情按真实节点取作者，清理重复和泛化题材摘要。12 个公开网页镜像实际返回热门作品。237 保存镜像后核对 tw.webmota.com、cn.webmota.com、cn.kukuc.co 三个榜单；www.baozimh.com 初次请求 403，内置网页显示首页，随后自动退出并显示 12 本。未连续捕获自动退出的时间点。237 核对《劍尊歸來》作者 BIGA、LICO，大档筛选选择戀愛会换一批结果。中档菜单超出半模态时，本次点菜单未应用，需单独复核宿主交互。保持默认镜像和原筛选。书源已本地提交。",
       "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/12-default-detail/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/28-www-before-completion/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-multimirror-20261211/40-selected-lianai/screen.png"
+        "entry/src/main/ets/components/SourceSettingsSheetContent.ets",
+        "entry/src/main/ets/components/KomaModalScaffold.ets"
       ]
     },
     {
@@ -18496,19 +14631,6 @@
       ]
     },
     {
-      "id": "ikmmh-0.1.12-region-and-icon-20261211",
-      "at": "2026-12-11T11:46:01+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "validation",
-      "title": "爱看漫区分地区限制和网络异常，103 核对提示与官网图标",
-      "detail": "正式 0.1.11 从实际分类与搜索请求收到 HTTP 403 地区限制，入口与 Keiyoushi 63529618 一致。浏览器请求也出现英文地区拒绝页。0.1.12 识别原站中英文拒绝页，传递宿主连接失败和超时，并换用官网 favicon 内嵌 256×256 PNG。103 已通过本地导入核对粉底白色 K 和普通浏览的地区限制说明。站点仍拒绝当前网络，正常列表和阅读未验。103 恢复成人源显示设置、清理临时包、回到桌面并释租。独立源仓本地提交 79aef5f7。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/15c-logo-in-manager/screen.png",
-        ".hvigor/outputs/user-flow-audit/device103__MLR-AL00/not-applicable/portrait-1600x2560/ikmmh-20261211/17-candidate-browse/screen.png",
-        ".hvigor/outputs/ikmmh-fix-20261211/wasm-replay.txt"
-      ]
-    },
-    {
       "id": "modern-resume-carousel-cover-refresh-20261211",
       "at": "2026-12-11T11:36:09+08:00",
       "itemId": "WORK_COVER_SUPER_RESOLUTION",
@@ -18525,18 +14647,6 @@
       ]
     },
     {
-      "id": "baozimh-0.1.43-published-20261211",
-      "at": "2026-12-11T11:16:13+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "delivery",
-      "title": "包子漫画 0.1.43 已发布到正式订阅",
-      "detail": "独立书源仓 3503bb0e 推送 master，Actions 48702688106 构建、增量发布成功。正式索引 418 个源，仅包子由 0.1.42 升到 0.1.43，其他安装包校验值一致。已读回正式包、图标及更新日志并核对 SHA-256。CI 的 WASM 与 237 候选字节有差异，正式包复查新旧宿主栏目与筛选数据等同候选，并实际请求热门名次、最新章节及日本与热血组合筛选。237 实机范围见前条。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/48702688106",
-        ".hvigor/outputs/source-release-baozi-20261211/verification.json"
-      ]
-    },
-    {
       "id": "koma-library-rail-cold-layout-197-20261211",
       "at": "2026-12-11T11:02:12.355487+08:00",
       "itemId": "LIBRARY_MODERN_SCROLL_JANK",
@@ -18545,21 +14655,6 @@
       "detail": "197 冷启动首帧布局中，现代标题及分类栏区域原有约 80 ms，其中标题栏构建约 45 ms，随后一次创建 23 个系统胶囊。保留原生标题槽，改由横向虚拟列表创建可见胶囊。最终包对照首帧 155.03→116.76 ms、布局 105.90→67.08 ms、胶囊创建 23→6 个。首个纵甩主线程峰值 57.40→56.13 ms、最长惯性送显 58.11→16.64 ms。已核对吸顶、分类栏的横向惯性和点按往返。",
       "evidence": [
         ".hvigor/outputs/cold-layout-197-20261211/device197__ALN-AL80/not-applicable/portrait-1260x2720/197冷启动首帧对照.md"
-      ]
-    },
-    {
-      "id": "baozimh-browse-metadata-237-20261211",
-      "at": "2026-12-11T10:57:43+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "validation",
-      "title": "包子漫画 0.1.43 的四个浏览栏目和列表资料通过 237 实测",
-      "detail": "默认网页镜像核对分类、热门、最近更新和最新上架。分类按地区、进度、题材和标题开头筛选，237 将地区切成日本后列表立即换成相应作品，重置回到初始列表。设备上分类与新上架实显作者及题材，热门与最近更新实显最新章节，热门另有名次。原站响应经实际 WASM 核对分类组合翻页与关键词搜索摘要。列表摘要沿用同卡资料，无逐作品请求。独立书源仓本地提交 3503bb0e，候选未发布。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/12b-classification-list/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/13-rank-list/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/14-recent-list/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/15-new-list/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/baozi-browse-20261211/19-japan-selected/screen.png"
       ]
     },
     {
@@ -18835,53 +14930,6 @@
         ".hvigor/outputs/browse-segment-tap-20261210/device197__ALN-AL80-portrait-1260x2720-20261210-084914-2478f628/manager-drag-then-tap/timeline-overview.jpg",
         ".hvigor/outputs/browse-segment-tap-20261210/device197__ALN-AL80-portrait-1260x2720-20261210-084914-2478f628/result.json",
         ".hvigor/outputs/browse-segment-tap-20261210/device197__ALN-AL80-portrait-1260x2720-20261210-085116-fc172557/result.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261210-xipimanhua-synced",
-      "at": "2026-12-10T16:17:28+08:00",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "kind": "verification",
-      "title": "嬉皮漫画 0.1.11 已同步刷新逻辑并在 237 验证",
-      "detail": "源库提交 dfc40a95。实网对照中，原固定地址命中约 21 小时前的最新列表缓存及约 19 小时前的目录缓存，加时间戳后均直接获得新响应。WASM 使用真实响应回放 18 条最新作品与两页共 77 章。237 在 Koma 1.7.5 从最近更新打开《这个婚绝对会成功》，确认详情显示别名、章节列表 77/77。已读回正式订阅 0.1.11，下载的源包 SHA-256、清单和图标与索引一致。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/15-xipi-recent/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/16-xipi-detail/layout.json",
-        "https://github.com/erosTeam/koma-sources/actions/runs/48500902857"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261210-ikmmh-synced-candidate",
-      "at": "2026-12-10T16:17:28+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "checkpoint",
-      "title": "爱看漫 0.1.11 已同步源码，真实正文待验证",
-      "detail": "源库本地提交 9264c342。候选 WASM 回放确认取得章节令牌后可请求两批共 12 页并定位末页，旧宿主兼容分支、令牌缺失与地区限制均有明确结果。237 上正式 0.1.10 从普通浏览入口收到原站地区限制，本机原站首页 HTTP 403，无法取得真实正文用于验收。候选保留本地。237 返回书架，临时文件已清除，屏幕超时已恢复并释租。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/21-ikmmh-browse/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sync-20261210/26-return-shelf/run-metadata.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261210-ikmmh-reader-token",
-      "at": "2026-12-10T15:39:03+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "kind": "checkpoint",
-      "title": "上游周检：爱看漫正文接口新增章节令牌",
-      "detail": "对照 NOTICE 固定的 1319949c 与最新 63529618。上游 Ikmmh.kt 从本章网页响应读取站点生成的章节令牌，各批页表请求携带令牌，Referer 使用该章地址。Dto.kt 使用站点返回的章节 num。Koma 目前仍直接请求旧页表端点，表单缺少令牌。在可访问地区，正文可能因页表请求格式变化而无法加载。已在本机完成源码对照，实网与真机行为待验证，未同步书源。",
-      "evidence": [
-        "https://github.com/keiyoushi/extensions-source/pull/21817"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261210-xipimanhua-cache-freshness",
-      "at": "2026-12-10T15:39:03+08:00",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "kind": "checkpoint",
-      "title": "上游周检：嬉皮漫画最新列表和目录绕开旧缓存",
-      "detail": "对照 README 固定的 f1d882a9 与最新 63529618。上游 XipiManhua.kt 给非热门列表及章节目录请求附上时间戳，同次章节翻页复用该时间戳。Koma 的对应请求仍使用固定地址，刷新时可能拿到旧列表。Dto.kt 也补入详情别名及站点 tags，Koma 目前使用 categories 和 genres 作为详情标签。已在本机完成源码对照，实网与真机行为待验证，未同步书源。",
-      "evidence": [
-        "https://github.com/keiyoushi/extensions-source/pull/21774"
       ]
     },
     {
@@ -19492,19 +15540,6 @@
       ]
     },
     {
-      "id": "koma-watermark-v6-subscription-audit-20261208",
-      "at": "2026-12-08T01:46:32+08:00",
-      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
-      "kind": "checkpoint",
-      "title": "水印清理 v6 正式发布并验证下载",
-      "detail": "用户发现正式订阅仍为 v5。201 曾通过临时订阅验证 v6，随后源码在本地提交 c6ac537b。源码仓 master 于 12 月 7 日 23:43 重置到 origin/master 后该提交离开主分支，已原样恢复为 33e1eb1d。用户确认发布后，版本提交 e43737e2 已推送，正式索引的水印为 v6，横幅仍为 v10。公开下载的 WASM 与 201 实测文件逐字节一致。另核对 199《海怪獄卒》原始追踪，横幅 v10 的 WASM 执行有六次 760–775 ms，图片解码另计 101–136 ms，该组未出现重新编码埋点。横幅长耗时尚未拆到具体内部阶段。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/releases/download/image-plugins-v1/index.json",
-        ".hvigor/outputs/koma-448-delta/201-results.json",
-        ".hvigor/outputs/koma-448-delta/199-factorial-results.json"
-      ]
-    },
-    {
       "id": "koma-local-zip-paged-fit-197-20261208",
       "at": "2026-12-08T01:58:27+08:00",
       "itemId": "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
@@ -19604,7 +15639,10 @@
     {
       "id": "koma-membership-sandbox-native-verifier-recovery-20261207",
       "at": "2026-12-07T22:44:53+08:00",
-      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "itemIds": [
+        "HUAWEI_MEMBERSHIP_ON_DEVICE",
+        "NATIVE_MEMBERSHIP_CENTER"
+      ],
       "kind": "verification",
       "title": "修复支付后原生闪退并恢复 237 的沙盒订阅",
       "detail": "证书公钥对象直接交给加密库导致 verifier.init 被系统原生保护终止。改为导入证书公钥 DER 后以加密库的公钥验签。同签名覆盖安装后的两次冷启动均成功，原华为账号和已购订单恢复为有效会员，恢复购买返回已核对购买记录且无新增进程崩溃。",
@@ -19616,7 +15654,10 @@
     {
       "id": "koma-membership-sandbox-cashier-20261207",
       "at": "2026-12-07T22:34:04+08:00",
-      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "itemIds": [
+        "HUAWEI_MEMBERSHIP_ON_DEVICE",
+        "NATIVE_MEMBERSHIP_CENTER"
+      ],
       "kind": "verification",
       "title": "237 读到三档沙盒商品并打开包月收银台",
       "detail": "华为下载的同名 Profile 与本机现用文件逐字节一致。追加用户授权的调试证书指纹并读回原指纹后，237 显示包月 ¥6、包年 ¥48、终身 ¥119 和包月 7 天试用。华为收银台显示首期 ¥0、之后 ¥6/月，停在支付密码前。退出未确认的订阅后，237 恢复到 Koma 未登录、10 秒亮屏超时和休眠，设备租约已释放。",
@@ -19625,7 +15666,10 @@
     {
       "id": "koma-membership-sandbox-catalogue-error-20261207",
       "at": "2026-12-07T22:23:49+08:00",
-      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER"],
+      "itemIds": [
+        "HUAWEI_MEMBERSHIP_ON_DEVICE",
+        "NATIVE_MEMBERSHIP_CENTER"
+      ],
       "kind": "verification",
       "title": "237 已登录，华为沙盒商品查询失败",
       "detail": "复核用户选用的调试 Profile 已含 IAP，前次把有效期起点视为签发时间有误。使用用户原 Profile 构建并安装调试包，包内核对三档商品。登录后，沙盒状态与商品查询返回不同的华为错误码，同时后台未见当前调试证书指纹。已保留原配置，尚未拉起收银台。",
@@ -19634,7 +15678,11 @@
     {
       "id": "koma-membership-sandbox-catalogue-configured-20261207",
       "at": "2026-12-07T22:09:00+08:00",
-      "itemIds": ["HUAWEI_MEMBERSHIP_ON_DEVICE", "NATIVE_MEMBERSHIP_CENTER", "HUAWEI_MEMBERSHIP_LAUNCH_REMOTE_CONFIG"],
+      "itemIds": [
+        "HUAWEI_MEMBERSHIP_ON_DEVICE",
+        "NATIVE_MEMBERSHIP_CENTER",
+        "HUAWEI_MEMBERSHIP_LAUNCH_REMOTE_CONFIG"
+      ],
       "kind": "checkpoint",
       "title": "华为商品草稿已读回，项目已接入商品配置",
       "detail": "核对华为后台包月、包年和终身三个商品草稿及包月一周新用户试用。项目使用同一订阅组查询两档续订商品，另查终身会员。本地回归通过，沙盒账号列表为空且调试 Profile 需更新，未执行真机支付。"
@@ -19908,79 +15956,6 @@
       "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/membership-model-tiers/18-guest-continuation-and-smart-key-availability/commercial-device-smart-key-search.json"
     },
     {
-      "id": "source-catalogue-dec06-release4-verified",
-      "at": "2026-12-06T07:09:02+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "漫画人、极速漫画、Komiic 和读漫屋正式上线",
-      "detail": "20156617 发布漫画人 0.1.20、极速漫画 0.1.10、Komiic 0.1.33 和读漫屋 0.1.8。正式安装包和更新日志均通过 SHA-256 验证。本轮四批共 12 个唯一书源。哔咔和 Komiic 的原站楼内回复仍需登录态回包，韩语 NamiComi 仍需有楼内回复的样本，见 #323。",
-      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/fourth-delivery-publication.json"
-    },
-    {
-      "id": "source-catalogue-dec06-chinese-fourth-wave",
-      "at": "2026-12-06T06:55:35+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "checkpoint",
-      "title": "漫画人、极速漫画、Komiic 和读漫屋完成真机验收",
-      "detail": "读漫屋六个独立榜单、分类冒险换热血及《海贼王》搜索在 197 已实查，回到原热门及冒险设置。Komiic 热门、更新、搜索实显章卷和收藏数，已恢复 197 原网格与内容筛选。极速漫画三条路径中仅最近更新显示实际时刻。漫画人四个目录在 197 显示作者、状态，237 搜索正常。四个候选随独立源仓 20156617 推送，正式发行任务为 47579548687。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/dumanwu-064250/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/dumanwu-064948/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/komiic-064000/result.json"
-      ]
-    },
-    {
-      "id": "source-catalogue-dec06-release3-readback",
-      "at": "2026-12-06T06:34:00+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "读回两个日语源的正式安装包",
-      "detail": "webアクション 0.1.5 与 Comic Fury 日文版 0.1.6 已进入正式订阅。两个包和更新日志的 SHA-256 均核对，独立源仓提交 8ea4882d。",
-      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/third-delivery-publication.json"
-    },
-    {
-      "id": "source-comments-dec06-komiic-and-mangadex-contract",
-      "at": "2026-12-06T06:41:00+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "kind": "checkpoint",
-      "title": "核对 Komiic 消息上下文和 MangaDex 论坛回复",
-      "detail": "Komiic 的 messageChan 在前端用于回看所点消息的上下文，登录后原始回包尚需确认其是否包含完整后继。正式 0.1.32 与列表候选 0.1.33 的既有评论请求与分页回放相等。MangaDex 简中作品能从统计读取主题号，公开论坛已对照首、次及末页；站点提供跨页引用，未确认按父帖查询完整回复及计数的接口。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/mangadex-live/stats.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/mangadex-live/thread.html"
-      ]
-    },
-    {
-      "id": "source-catalogue-dec06-japanese-third-wave",
-      "at": "2026-12-06T06:23:00+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "checkpoint",
-      "title": "webアクション 和 Comic Fury 日文版通过真机验收",
-      "detail": "197 的 webアクション 0.1.5 热门、更新均显示最新章节和日期。237 的 Comic Fury 日文版 0.1.6 热门、更新和搜索显示原站订阅数。范围经恢复与释租后随 8ea4882d 推送，正式发行任务 47576555751。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device197__ALN-AL80/not-applicable/portrait-1260x2720/comicaction-ja-060507/result.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/comicfury-ja-061620/result.json"
-      ]
-    },
-    {
-      "id": "source-catalogue-dec06-manhua-ren-ku",
-      "at": "2026-12-06T06:29:35+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "validation",
-      "title": "漫画人四个目录与搜索交叉复验",
-      "detail": "漫画人候选 0.1.20 在 197 的热门、更新、新作、完结实际显示作者和连载状态。197 搜索《一拳超人》出现连接失败，同一候选包在 237 搜索原路径展示作品和同人结果。本机使用同一原站匿名请求得到作者、状态和搜索题材。两台恢复设置和电源并释租。",
-      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/continued-candidates/device237__VDE-AL00/unfolded/portrait-1320x2120/manhuaren-062726/result.json"
-    },
-    {
-      "id": "source-catalogue-dec06-publication-2",
-      "at": "2026-12-06T06:13:00+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "正式订阅读回漫画1234、漫小肆和 Gangan Online",
-      "detail": "a4e577b1 的漫畫1234 0.1.23、漫小肆 0.1.17、Gangan Online 0.1.6 与紳士漫畫 0.1.18 已出现在正式订阅，四个安装包 SHA-256 均通过。197 核对漫画1234 的热门、最近更新和搜索，以及 Gangan Online 连载目录。237 核对漫小肆的人气榜和新书榜，另在本机抽三部作品核对目录、页表和首图。Gangan 今日更新、搜索留有本机真实响应。",
-      "evidence": ".hvigor/outputs/source-catalogue-coverage-20261206/public-downloads/second-delivery-publication.json"
-    },
-    {
       "id": "source-catalogue-dec06-namicomi-ko-root-check",
       "at": "2026-12-06T06:16:00+08:00",
       "itemId": "SOURCE_READ_ONLY_COMMENTS",
@@ -20017,22 +15992,6 @@
       ]
     },
     {
-      "id": "source-list-late-batches-published-20261206",
-      "at": "2026-12-06T03:57:42+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "看漫画、拷贝、角川、ComicDAYS 和漫画柜正式发布",
-      "detail": "组织仓已登记看漫画 0.1.9、拷贝漫画 0.1.17、KadoComi 0.1.6、ComicDAYS 0.1.5、漫画柜 0.1.23。正式索引 418 条，核对了本轮 12 个更新版本、新包与更新日志校验。237 已再次恢复整轮测试前的管理搜索「瓜子漫画」，息屏及 10 秒超时读回通过，租约释放。App 通用列表排版在本地提交 fecfe1fc。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-batch-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/third-card-release-live.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/fourth-card-batch-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/overall-source-handback/04-final-power/run-metadata.json",
-        ".hvigor/outputs/manhuagui-filter-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/acceptance/combination/screen.png",
-        "https://github.com/erosTeam/koma-sources/actions/runs/47561005104"
-      ]
-    },
-    {
       "id": "koma-webdav-hot-reading-shard-199-20261206",
       "at": "2026-12-06T03:51:38+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
@@ -20061,36 +16020,12 @@
       ]
     },
     {
-      "id": "dongman-naver-rouman-library-published-20261206",
-      "at": "2026-12-06T03:28:48+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "kind": "release",
-      "title": "咚漫、韩文 NAVER 与肉漫屋正式包已发布",
-      "detail": "咚漫 0.1.16、NAVER 0.1.6、肉漫屋 0.1.7 已进入 418 条正式索引。仓库改写提交身份后，通过新组织地址再次下载三包，校验 SHA-256、内嵌 WASM 版本、图标和更新日志均一致。肉漫屋列表、镜像和正文的具体验收范围见 #348。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/comment-and-rouman-batch-published.json",
-        "https://github.com/erosTeam/koma-sources/actions/runs/47557346491"
-      ]
-    },
-    {
       "id": "about-community-group-invite-update-20261206",
       "at": "2026-12-06T03:04:11+08:00",
       "itemId": "ABOUT_COMMUNITY_GROUP_LINK",
       "kind": "checkpoint",
       "title": "Koma 应用交流群换群",
       "detail": "按用户要求更新关于页的邀请链接，并同步六套语言的群号显示和设置搜索。语言资源检查通过，真机路径待验证。"
-    },
-    {
-      "id": "source-card-batch-cc7b70a0-published-20261206",
-      "at": "2026-12-06T03:00:25+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "177、鸟鸟韩漫、爱奇艺叭嗒列表更新已发布",
-      "detail": "197 通过 177 0.1.9 与鸟鸟韩漫 0.1.13 的普通列表，237 通过爱奇艺叭嗒 0.1.13 的分类选择与摘要。独立书源仓 cc7b70a0 的增量发行完成，按 418 条正式源索引核对三包版本、公开下载 SHA-256 与图标。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/card-batch-published.json",
-        "https://github.com/honjow/koma-sources/actions/runs/47555033952"
-      ]
     },
     {
       "id": "dongman-chapter-replies-197-20261206",
@@ -20120,19 +16055,6 @@
       ]
     },
     {
-      "id": "tencentcomics-catalogue-published-20261206",
-      "at": "2026-12-06T02:22:40+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "腾讯动漫 0.1.14 列表信息已发布",
-      "detail": "热门和最新各 12 张卡片由原列表提供作者、更新进度与题材，关闭可选摘要后与正式 0.1.13 输出一致。237 读回 0.1.14，在普通最近更新列表确认三行信息与封面，随后恢复网格、原管理搜索和息屏并释租。独立仓 37bfcb94 增量发布成功，索引、正式包 SHA-256 和正式 WASM 的 12 张最新卡片已经读回确认。本记录覆盖腾讯动漫，其他书源继续按工作单待查项推进。",
-      "evidence": [
-        ".hvigor/outputs/source-catalogue-coverage-20261206/tencent-published.json",
-        ".hvigor/outputs/source-catalogue-coverage-20261206/device237__VDE-AL00/unfolded/portrait-1320x2120/tencent-list/17-full-list-path/screen.png",
-        "https://github.com/honjow/koma-sources/actions/runs/47551930153"
-      ]
-    },
-    {
       "id": "local-work-metadata-dialog-tested-197-20261206",
       "at": "2026-12-06T01:45:01+08:00",
       "itemId": "LOCAL_WORK_METADATA_DIALOG",
@@ -20150,102 +16072,18 @@
       ]
     },
     {
-      "id": "source-card-enrichment-and-cover-20261206",
-      "at": "2026-12-06T01:07:41+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "补齐哔哩、MangaBZ 和 WEBTOON 的列表信息与封面",
-      "detail": "197 上哔哩 0.1.24 的新书榜只显示作者，分类浏览分别展示作者与状态、评分与分类以及题材。补回官网图片请求所需的语言头后，新书榜、分类和详情封面均实际显示。MangaBZ 0.1.26 在 197 的最近更新显示单独的章名，如《南宫世家的齐天大圣》的第77话，并保留短篇等独立名。英文 WEBTOON 0.1.18 补两个独立榜单。英文 0.1.18 和繁中 0.1.23 修复原站封面路径带空格导致的空白，237 已重看问题样本封面。繁中源详情读回 0.1.23，书源管理搜索结果卡片曾显示 0.1.22，单独保留这组 App 版本显示证据。四源提交 dd8b5fe8 已进入正式订阅。正式索引、安装包和更新日志摘要已比对，取正式 WASM 复查分类摘要、章名、榜单及封面请求。两台设备已恢复并释租。",
-      "evidence": [
-        ".hvigor/outputs/bilimanga-0124-final-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse/classification/classification.png",
-        ".hvigor/outputs/bilimanga-0124-final-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/covers/device-jpegs/jpeg-validation.json",
-        ".hvigor/outputs/mangabz-0126-r2-197/device197__ALN-AL80/not-applicable/portrait-1260x2720/qa/latest-final/screen.jpeg",
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/en-fix-trending-stable.png",
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh023-trending-scroll3.png",
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh023-source.png",
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/webtoon-correct-list.png",
-        ".hvigor/outputs/source-card-alignment-20261205/publication-02/publication.json",
-        ".hvigor/outputs/source-card-alignment-20261205/publication-02/official-behavior.json",
-        "external source CI run #47544710547"
-      ]
-    },
-    {
-      "id": "source-card-category-batch-20261206",
-      "at": "2026-12-06T00:48:28+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "扩充少年 Jump+ 和繁中 WEBTOON 的作品卡片与栏目",
-      "detail": "作品卡片的元数据以文字为主，含义明确且容易扫读的评分可用单色星号。少年 Jump+ 0.1.6 在 237 的连载列表显示《SPY×FAMILY》的官网作者和短简介，短篇栏目可正常切换。繁中 WEBTOON 0.1.22 在 237 核对趋势与人气两个榜单、人气榜封面加载完成后的列表题材以及作品详情。两源与 Tapas 0.1.11 同批提交为 2137dad8，已进入正式订阅。重新下载三个正式包核对安装包和更新日志摘要，并复查作者、榜单和楼内回复。扩大榜单取样发现部分 WEBTOON 原站封面地址含未编码空格，繁中 0.1.23 与英文 0.1.18 的修正随后复测。",
-      "evidence": [
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/jump-016-serial-list.png",
-        ".hvigor/outputs/source-card-alignment-20261205/catalogue-237/zh-022-popular-list.png",
-        ".hvigor/outputs/source-card-alignment-20261205/publication-01/publication.json",
-        ".hvigor/outputs/source-card-alignment-20261205/publication-01/official-behavior.json",
-        "external source CI run #47542753832"
-      ]
-    },
-    {
-      "id": "tapas-threaded-comments-20261206",
-      "at": "2026-12-06T00:30:12+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "kind": "verification",
-      "title": "Tapas 章节评论接入楼内回复",
-      "detail": "App 已本地提交 9f8e256e。在原评论面板展开对应楼内回复，收起后可复用已加载内容，根列表和各楼独立分页。197 在《Solo Leveling》Episode 0 验证了作品详情章菜单和阅读器评论两个入口，展开、收起、重开及单次关闭均按预期返回。Tapas 0.1.11 对旧宿主仍提供顶层评论。最终包把回复解析收进 Tapas，避免修改其他评论源使用的 SDK 入口。根评论续页、单楼 1 条和 41 条回复、空回复及错误游标均已对照。197 同版本覆盖导入最终包后读回了包与 WASM 摘要，从继续阅读进入 Episode 0 的第 1 页，展开评论后关闭，回到原页。设备测试完成后恢复并释租。Tapas 0.1.11 已进入正式订阅，已用正式包复查新旧宿主各自的评论输出。",
-      "evidence": [
-        ".hvigor/outputs/source-comments-323/tapastic-0.1.11-replies/package-verification.json",
-        ".hvigor/outputs/source-comments-323/tapastic-0.1.11-replies/hap-verification.json",
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/26-detail-expanded/26-detail-expanded.png",
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/37-reader-expanded/37-reader-expanded.png",
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/revised-install-readback.json",
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/69-final-reader-expanded/69-final-reader-expanded.png",
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/tapastic-0.1.11-replies/197-result.json"
-      ]
-    },
-    {
       "id": "source-card-vertical-center-20261205",
       "at": "2026-12-05T23:37:46.408746+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",
       "kind": "verification",
       "title": "书源列表文字组改为跟随封面居中",
-      "detail": "用户要求修正短摘要靠上导致的重心不平衡，并明确瓜子漫画作者和题材分行、等核对视觉再验收。同一台 197 保留瓜子旧书源进行覆盖安装前后对照，《从姑获鸟开始》的标题和摘要同时下移 71px，封面尺寸及卡片间距保持。瓜子 0.1.22 已在 197 核对标题、作者、题材及评分实际布局。搜索《我独自升级》与《巨大号蜘蛛侠(2024)》时显示可读括号，无作者的条目显示题材。独立视觉复核确认短摘要居中、三行摘要保持清楚，所见样本无裁切。瓜子 0.1.22 已进入正式订阅，已核对索引、包和更新日志校验和，并使用正式包复查热门、最近更新、搜索、详情和章节图片地址。App 布局修改已本地提交 fecfe1fc。",
+      "detail": "用户要求修正短摘要靠上导致的重心不平衡，并明确瓜子漫画作者和题材分行、等核对视觉再验收。同一台 197 保留瓜子旧书源进行覆盖安装前后对照，《从姑获鸟开始》的标题和摘要同时下移 71px，封面尺寸及卡片间距保持。瓜子 0.1.22 已在 197 核对标题、作者、题材及评分实际布局。搜索《我独自升级》与《巨大号蜘蛛侠(2024)》时显示可读括号，无作者的条目显示题材。独立视觉复核确认短摘要居中、三行摘要保持清楚，所见样本无裁切。App 布局修改已本地提交 fecfe1fc。",
       "evidence": [
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/06-before-list/popular.png",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/08-centered-same-source/popular.png",
-        ".hvigor/outputs/source-card-alignment-20261205/guazi-candidate-replay.json",
-        ".hvigor/outputs/source-card-alignment-20261205/guazi-published.json",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/13-final-popular/popular.png",
         ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/14-final-solo-search/solo.png",
-        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png",
-        "external source CI run #47537661604"
-      ]
-    },
-    {
-      "id": "guazimanhua-browse-published-20261205",
-      "at": "2026-12-05T23:16:57+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "release",
-      "title": "瓜子漫画 0.1.21 已进入正式订阅",
-      "detail": "正式索引、下载包、图标和更新日志校验通过。公开包实跑六个栏目、搜索、分页和组合筛选，最近更新、新上架及收藏榜抽查封面可下载，原章节页表和首图通过。配对候选已在 237 查看最近更新和新上架列表。仅发布瓜子漫画书源，最低 App 版本沿用原值。",
-      "evidence": [
-        ".hvigor/outputs/guazimanhua-browse-20261205/published.json",
-        "https://github.com/honjow/koma-sources/releases/latest/download/guazimanhua-0.1.21.koma",
-        "https://github.com/honjow/koma-sources/actions/runs/47533972371"
-      ]
-    },
-    {
-      "id": "guazimanhua-browse-cover-20261205",
-      "at": "2026-12-05T23:05:08+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "verification",
-      "title": "237 验证瓜子漫画列表和冷封面",
-      "detail": "237 的 Koma 1.7.4 已核对六个栏目、评分状态和最新章节。初版 0.1.20 在最近更新复现冷封面空白：旧图片入口把部分 CDN 上的作品 ID 当成了正文页 ID。0.1.21 在列表和详情声明完整公开封面请求头，旧入口按作品 ID 处理封面。本机核对最近更新、新上架、收藏榜各三张封面及《从姑获鸟开始》第 173 话页表、首图；237 已复核最近更新和新上架的封面、最新章节、题材及新上架日期实显。设备已恢复人气栏目、网格和原息屏超时，移除临时候选文件并释租。caf9fcac 已推送独立书源仓，发布流水线 47533972371 接替 0.1.20 的已取消任务。",
-      "evidence": [
-        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-cover-replay.json",
-        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/31-final-source-list-and-restore/final-latest-list.png",
-        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/31-final-source-list-and-restore/final-fresh-list.png",
-        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/20-read-real-card-summary/rating-and-status.png",
-        ".hvigor/outputs/guazimanhua-browse-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/30-final-latest-cover/latest.png",
-        "https://github.com/honjow/koma-sources/actions/runs/47533972371"
+        ".hvigor/outputs/source-card-alignment-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/source/15-final-spider-search/spider.png"
       ]
     },
     {
@@ -20267,7 +16105,7 @@
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
       "kind": "verification",
       "title": "201 最新增量包与水印 v6 在普通阅读时再次超过 40°C",
-      "detail": "本机 WebDAV 增量写入提交 575e0799。水印插件 v6 的算法优化已在独立源码仓提交 c6ac537b。201 同签包 1.7.4(35)，使用水印 v6 且关闭无痕，WebDAV 自动同步和华为云同步都开启。从《海怪獄卒》第 16 话第 1 页到第 7 页的六次翻页约 55 秒，后壳 39.0→40.3°C，电池 38→39°C。未充电段后壳峰值 42.369°C，电池峰值 41°C。接入充电后的后壳 44.22°C 单列。六次翻页的水印处理 11、11、447、610、485、14 ms，另外横幅插件最慢 885 ms，图片解码中位数 130 ms。WebDAV 做了六次完整规划，出现一次阅读基线超预算回退至 9204550 字符的完整写入。201 复测结束后恢复原插件订阅及休眠设置。",
+      "detail": "本机 WebDAV 增量写入提交 575e0799。201 同签包 1.7.4(35)，使用水印 v6 且关闭无痕，WebDAV 自动同步和华为云同步都开启。从《海怪獄卒》第 16 话第 1 页到第 7 页的六次翻页约 55 秒，后壳 39.0→40.3°C，电池 38→39°C。未充电段后壳峰值 42.369°C，电池峰值 41°C。接入充电后的后壳 44.22°C 单列。六次翻页的水印处理 11、11、447、610、485、14 ms，另外横幅插件最慢 885 ms，图片解码中位数 130 ms。WebDAV 做了六次完整规划，出现一次阅读基线超预算回退至 9204550 字符的完整写入。201 复测结束后恢复原插件订阅及休眠设置。",
       "evidence": [
         ".hvigor/outputs/koma-448-delta/201-normal-results.json",
         ".hvigor/outputs/koma-448-delta/201-normal-thermal.log",
@@ -20316,19 +16154,6 @@
       ]
     },
     {
-      "id": "koma-thermal-watermark-inner-loop-replay-20261205",
-      "at": "2026-12-05T23:23:28+08:00",
-      "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
-      "kind": "verification",
-      "title": "水印插件复用角落亮度和每个比例的模板统计量",
-      "detail": "独立书源原仓的水印插件改动保持原采样位置、匹配分数及填充检查。本地主机用与 201 所装 v5 同散列的旧 WASM 和候选 WASM 对同一识别输入回放。9 组原尺寸水印、缩放水印、白边和相似正文样本的命中与输出像素一致。重复回放中，1280 像素缩放水印的 CPU 耗时约 243→188 ms，1600 像素浅色正文近似样本未命中时约 1.0 秒→0.72 秒。另外确认 2400 像素缩放水印输出像素一致，CPU 约 2.22→1.59 秒。该算法改动在独立插件源码，201 温度对照仍使用已装 v5。",
-      "evidence": [
-        ".hvigor/outputs/koma-448-governance/watermark-luminance-comparison.json",
-        ".hvigor/outputs/koma-448-governance/watermark-2400-comparison.json",
-        ".hvigor/outputs/koma-448-governance/bench-watermark-luminance.py"
-      ]
-    },
-    {
       "id": "koma-thermal-coalesce-shared-pull-receipt-201-20261205",
       "at": "2026-12-05T23:14:59+08:00",
       "itemId": "KOMA_CONTINUOUS_USE_THERMAL_LOAD",
@@ -20354,18 +16179,6 @@
         ".hvigor/outputs/koma-448-governance/201-cache-long-read.log",
         ".hvigor/outputs/koma-448-governance/plugin-native-replay.json",
         ".hvigor/outputs/koma-448-governance/sync-regressions-verified.log"
-      ]
-    },
-    {
-      "id": "guazimanhua-browse-list-summary-20261205",
-      "at": "2026-12-05T22:51:25+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "implementation",
-      "title": "瓜子漫画 0.1.20 补齐原站栏目和列表摘要",
-      "detail": "新增今日热门、新上架、收藏榜和高分漫画。最近更新改用原站更新页，直接显示最新章节；人气、今日热门和高分提供原站筛选。列表读取原站评分、状态、题材、日期或热度等已有字段。本机实跑六个栏目、分页、组合筛选、旧宿主搜索和《从姑获鸟开始》第 173 话首图通过。候选已打包，本轮只改独立书源仓。",
-      "evidence": [
-        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-replay.json",
-        ".hvigor/outputs/guazimanhua-browse-20261205/candidate-commit.json"
       ]
     },
     {
@@ -20443,129 +16256,6 @@
       "evidence": [
         ".hvigor/outputs/reader-thermal-20261205/extended199.log",
         ".hvigor/outputs/reader-thermal-20261205/resource-summary.json"
-      ]
-    },
-    {
-      "id": "guazi-images-published-20261205",
-      "at": "2026-12-05T18:37:22+08:00",
-      "itemId": "SOURCE_GUAZI_READER_IMAGES",
-      "kind": "release",
-      "title": "瓜子漫画 0.1.19 已进入正式订阅",
-      "detail": "正式索引显示 0.1.19。公开包、图标和更新日志校验通过。正式 WASM 与 197 候选由不同环境编译，四章页表输出逐项相同，公开包抽取的十二张原图均可下载和解码。",
-      "evidence": [
-        "https://github.com/honjow/koma-sources/releases/tag/source-library-a",
-        "https://github.com/honjow/koma-sources/actions/runs/47509104289",
-        ".hvigor/outputs/guazi-images-20261205/release/online-verification.json",
-        ".hvigor/outputs/guazi-images-20261205/published/report.json"
-      ]
-    },
-    {
-      "id": "noyacg-browse-summary-comments-published-20261205",
-      "at": "2026-12-05T18:16:25+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
-      "kind": "release",
-      "title": "NoyAcg 0.1.21 已进入正式订阅",
-      "detail": "正式订阅已读到 0.1.21。公开包和更新日志的校验和通过，作品评论作用域、同源会话与最低宿主版本均与候选一致。公开 WASM 字节与 237 的本地候选不同，已在本机用公开包复跑全部栏目请求、摘要、详情标签回归和评论分页；正式包未重复上机。独立源仓 1ffe80df 随后继构建 47507144113 上线。",
-      "evidence": [
-        ".hvigor/outputs/noyacg-list-comments-20261205/published.json",
-        "https://github.com/honjow/koma-sources/releases/latest/download/noyacg-0.1.21.koma",
-        "https://github.com/honjow/koma-sources/actions/runs/47507144113"
-      ]
-    },
-    {
-      "id": "mitaku-cloudflare-sheet-published-20261205",
-      "at": "2026-12-05T18:16:17+08:00",
-      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
-      "kind": "release",
-      "title": "Mitaku 0.1.3 进入正式订阅",
-      "detail": "正式索引已指向 0.1.3。下载包、图标和更新日志校验通过。公开包清单与 197 候选一致，WASM 由 CI 独立构建且字节不同，公开包挑战及普通 403 回放结果与真机候选一致。",
-      "evidence": [
-        "https://github.com/honjow/koma-sources/releases/tag/source-library-b",
-        "https://github.com/honjow/koma-sources/actions/runs/47507144113",
-        ".hvigor/outputs/mitaku-verification-20261205/release/online-verification.json",
-        ".hvigor/outputs/mitaku-verification-20261205/release/challenge-replay.json"
-      ]
-    },
-    {
-      "id": "guazi-images-device197-20261205",
-      "at": "2026-12-05T18:13:56+08:00",
-      "itemId": "SOURCE_GUAZI_READER_IMAGES",
-      "kind": "validation",
-      "title": "197 真机确认瓜子漫画恢复正文",
-      "detail": "Koma 1.7.3 通过系统文件选择器导入 0.1.19，并从瓜子漫画源内搜索打开《转生哥布林有问题吗？》第 2 卷。阅读器实际显示首图和 1 / 170。临时安装文件已删，测试机回书架并恢复原超时和休眠，保留已授权安装的 0.1.19 候选。",
-      "evidence": [
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/open-guazi-source/read-installed-version.json",
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/guazi-reader-first-page/view.png",
-        ".hvigor/outputs/guazi-images-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/guazi/restore-guazi-test/run-metadata.json"
-      ]
-    },
-    {
-      "id": "guazi-images-candidate-20261205",
-      "at": "2026-12-05T18:07:44+08:00",
-      "itemId": "SOURCE_GUAZI_READER_IMAGES",
-      "kind": "implementation",
-      "title": "修复瓜子漫画新版正文图片容器",
-      "detail": "正式 WASM 对照章节重现无页表。原站 HTML 和阅读脚本已使用 data-reader-images 与 reading-image。候选恢复原图顺序和稳定 ID，四章共 511 页与页面 DOM 一致，抽取 12 张原图 HTTP 200 并解码。",
-      "evidence": [
-        ".hvigor/outputs/guazi-images-20261205/baseline-report.json",
-        ".hvigor/outputs/guazi-images-20261205/candidate/parity.json",
-        ".hvigor/outputs/guazi-images-20261205/candidate/report.json",
-        ".hvigor/outputs/guazi-images-20261205/package/sources/guazimanhua/guazimanhua-0.1.19.koma"
-      ]
-    },
-    {
-      "id": "noyacg-browse-summary-comments-237-20261205",
-      "at": "2026-12-05T17:58:46+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
-      "kind": "verification",
-      "title": "237 核对 NoyAcg 列表、两个新栏目和作品评论",
-      "detail": "用户完成官网登录后，NoyAcg 0.1.21 的阅读榜、最高评分和收藏日榜加载真实作品。列表中读到作者、完结状态、五星评分、收藏数与独立标签。作品详情的只读评论面板同时显示真实作者、时间和正文，实机覆盖首屏，翻页由打包 WASM 回放覆盖。恢复阅读榜、原网格样式与屏幕超时，保留登录会话并释放租约。只推送独立书源仓提交 1ffe80df，正式订阅读回待发布任务完成。",
-      "evidence": [
-        ".hvigor/outputs/noyacg-list-comments-20261205/candidate.json",
-        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/21-rank-list/list.json",
-        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/18-work-comments/work-comments.json",
-        "https://github.com/honjow/koma-sources/actions/runs/47506919221"
-      ]
-    },
-    {
-      "id": "mitaku-cloudflare-sheet-device197-20261205",
-      "at": "2026-12-05T17:55:23+08:00",
-      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
-      "kind": "validation",
-      "title": "197 普通浏览自动打开 Mitaku 的 Cloudflare 验证",
-      "detail": "197 使用 Koma 1.7.3，从系统文件选择器导入 0.1.3，并在书源管理读回版本和启用状态。点击「浏览」后，原生半模态自动显示 mitaku.net 安全验证及「完成并重试」。再次从同一入口进入，用右上角关闭键关闭后回到同一个 Mitaku 浏览页，保留手动验证按钮。未完成人工验证及验证后的内容加载。",
-      "evidence": [
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/mitaku-source-detail/layout.json",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/live-browse-challenge/view.png",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/before-close.json",
-        ".hvigor/outputs/mitaku-verification-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/mitaku/close-visible-sheet/after-close.json"
-      ]
-    },
-    {
-      "id": "noyacg-browse-summary-comments-20261205",
-      "at": "2026-12-05T17:50:47+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "relatedItems": ["SOURCE_BROWSE_LIST_INFO"],
-      "kind": "checkpoint",
-      "title": "NoyAcg 候选补齐浏览分类、列表摘要和作品评论",
-      "detail": "独立书源仓本地提交 1ffe80df。候选 0.1.21 复用官网榜单、作品列表和评论分页接口。用打包 WASM 回放核对 12 个栏目的请求、普通搜索、摘要字段、旧宿主兼容、空结果和评论翻页。237 普通文件导入并读回 0.1.21，进入浏览时官网显示真实登录表单。需要登录后的真实列表及评论验收，尚未发布。已清理临时安装文件并释放租约。",
-      "evidence": [
-        ".hvigor/outputs/noyacg-list-comments-20261205/candidate.json",
-        ".hvigor/outputs/noyacg-list-comments-20261205/device237__VDE-AL00/unfolded/portrait-1320x2120/source/11-browse/browse.png"
-      ]
-    },
-    {
-      "id": "mitaku-cloudflare-sheet-candidate-20261205",
-      "at": "2026-12-05T17:48:21+08:00",
-      "itemId": "SOURCE_MITAKU_CLOUDFLARE_SHEET",
-      "kind": "implementation",
-      "title": "定位 Mitaku 验证半模态缺失并打包",
-      "detail": "普通浏览 URL 实际返回 403 与 cf-mitigated: challenge。正式包清单无 webSessionOrigins。以正式 0.1.2 和本地 0.1.3 的实际 WASM 分别回放挑战及普通 403，并执行当前浏览宿主的请求认领逻辑，仅 0.1.3 的挑战能够认领。",
-      "evidence": [
-        ".hvigor/outputs/mitaku-verification-20261205/challenge-replay.json",
-        ".hvigor/outputs/mitaku-verification-20261205/package/sources/mitaku/mitaku-0.1.3.koma"
       ]
     },
     {
@@ -20883,55 +16573,6 @@
       "detail": "按封面刷新、写保护、冷启动、续读和文件夹归档直读推进，保留既定产品行为及数据恢复约束。"
     },
     {
-      "id": "bilimanga-page-order-public-0125-20261206",
-      "at": "2026-12-06T08:39:00+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "release",
-      "title": "哔哩漫画 0.1.25 已进入正式订阅",
-      "detail": "独立书源仓 2578c392 发布成功，订阅索引、安装包 SHA-256 和更新日志已读回。公开 WASM 对照当天移动网页完整命中两话 42/42 和 25/25；不需要更新 App。237 恢复阅读位置、筛选、休眠和原超时，已释租。",
-      "evidence": [
-        "https://github.com/erosTeam/koma-sources/actions/runs/47587710880",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/bilimanga-delivery-publication.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/public-wasm-parity.json"
-      ]
-    },
-    {
-      "id": "bilimanga-page-order-237-candidate-read-20261206",
-      "at": "2026-12-06T08:26:41+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "verification",
-      "title": "237 同作品两话实际读图通过",
-      "detail": "首个候选中章节网页 200，但同源静态排页文件单独 403。修正版沿用网页已使用的语言和公开夜间偏好，在脚本单独 403 且章节引用已核实版本时复用该版规则，未知版本不套旧排列。237 读取《平行天堂》第一话第 19/42 页、第二话第 6/25 页有正文画面。已推送独立源库 2578c392，正式索引等待发布。",
-      "evidence": [
-        ".hvigor/outputs/source-bilimanga-rule-20261206/device-reading-verification.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json"
-      ]
-    },
-    {
-      "id": "bilimanga-page-order-regression-site-rule-20261206",
-      "at": "2026-12-06T08:06:53+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "checkpoint",
-      "title": "网页排页参数已变更，候选改为读取章节实际引用的规则",
-      "detail": "《平行天堂》第一、二话移动网页 200，原始正文 42、25 张，脚本额外插入的零尺寸节点各 20 张。当前脚本 ab-6b570ad359b9c376121121b8 将章节种子系数和偏移从 689、149 改成 281、309。0.1.24 旧公式两话分别只对上 5/42、5/25。0.1.25 读取同源版本化脚本的已识别整数规则，本机 WASM 回放分别吻合 42/42、25/25，替换旧参数可重现历史结果。结构识别失败时返回页序错误。候选未改变 Koma 宿主。",
-      "evidence": [
-        ".hvigor/outputs/source-bilimanga-rule-20261206/browser-order.json",
-        ".hvigor/outputs/source-bilimanga-rule-20261206/wasm-parity.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261204-bilimanga-page-order-and-cdn-window",
-      "at": "2026-12-04T13:19:07+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "checkpoint",
-      "title": "上游周检：哔哩漫画改为读取网页脚本执行后的页序",
-      "detail": "Keiyoushi 43a57c45 的 BiliManga.kt 从站点脚本执行后的 DOM 取图片顺序，避免站点更换洗牌参数后再次错页；ChapterInterceptor.kt 移除了按章节编号加减一猜目标的回退，Koma 已有同书真实导航校验。上游还将站外图片请求单独限制为 15 秒 10 次，站内文档仍为 10 秒 10 次；Koma 正式 0.1.23 继续共享可设置的限速窗口，待验证图片 CDN 单独限速及与现有设置的配合。已下载当前正式包并核对校验和，在本机用既有网页顺序回放《平行天堂》第 1、2 话，完整命中 42/42 和 25/25。两话网页本机直连均返回 403，本次未取得最新网页顺序，也未在设备重测或验证真实限速效果。后续同步点是页序对站点脚本变化的兼容性和 CDN 请求队列，保留已修复样本的验收结论。",
-      "evidence": [
-        "https://github.com/keiyoushi/extensions-source/commit/43a57c45d43b7bfca72ad102ecbee97e73028cf2",
-        ".hvigor/outputs/keiyoushi-upstream-check-20261204/report.json"
-      ]
-    },
-    {
       "id": "detail-entry-skeleton-sweep-197-2026-12-04",
       "at": "2026-12-04T11:49:36+08:00",
       "itemId": "DETAIL_ENTRY_SKELETON_SWEEP",
@@ -20943,18 +16584,6 @@
         ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/leave-while-loading-recording/recording-manifest.json",
         ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/normal-fast-recording/recording-manifest.json",
         ".hvigor/outputs/detail-skeleton-sweep-20261204/device197__ALN-AL80/not-applicable/portrait-1260x2720/20261204-034631-52d3b3f9/restore/run-metadata.json"
-      ]
-    },
-    {
-      "id": "fourkhd-online-013-2026-12-04",
-      "at": "2026-12-04T03:26:21+08:00",
-      "itemId": "SOURCE_FOURKHD_SINGLE_IMAGE_CDN",
-      "kind": "release",
-      "title": "4KHD 0.1.3 已上线",
-      "detail": "公开索引识别该版本，下载文件校验和及归档中的备用地址规则已核对。",
-      "evidence": [
-        "[external project]",
-        "[external project]"
       ]
     },
     {
@@ -21116,30 +16745,13 @@
       "at": "2026-12-03T18:45:48+08:00",
       "itemId": "READER_ADJACENT_PREFETCH_WEBVIEW",
       "kind": "validation",
-      "title": "迷雾 0.1.15 发布及 237 正常验证重试",
-      "detail": "书源提交 f8443f1c 只修改迷雾错误分类和版本，旧版与 0.1.15 安装包对照回放通过。Koma 读取公共 reader-kit 743c4b4 后提交 7d32311c。237 验证入口正常刷新及完成后仍无法载入列表，账号管理页也持续显示安全检查，未出现可操作的真人控件。已恢复书架、原超时与灭屏并释租。替代发布任务包含 f8443f1c，线上 source-library-a 可下载 0.1.15，实际包与索引校验值一致。",
+      "title": "原反馈作品仍停在站点验证，未进入正文",
+      "detail": "Koma 读取公共 reader-kit 743c4b4 后提交 7d32311c。237 验证入口正常刷新及完成后仍无法载入列表，账号管理页也持续显示安全检查，未出现可操作的真人控件。已恢复书架、原超时与灭屏并释租。",
       "evidence": [
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay-0.1.15.log",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/08-verification-result/source.png",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/09-verify-and-retry/source.png",
         ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/14-account-verification-final/source.png",
-        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/27-restore-power/run-metadata.json",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-release/online-result.json"
-      ]
-    },
-    {
-      "id": "miwu-ordinary-image-403-classification-20261203",
-      "at": "2026-12-03T18:33:31+08:00",
-      "itemId": "READER_ADJACENT_PREFETCH_WEBVIEW",
-      "kind": "validation",
-      "title": "区分迷雾图片普通 403 与实际验证挑战",
-      "detail": "迷雾源把同站图片的 forbidden 重新映射为 challenge_required。移除该转换后，直接执行打包所用的 WASM，普通主站 403 保留 forbidden，明确挑战继续报 challenge_required，普通图域 403 保持原分类。201 装签名开发包、沿原登录会话进入源浏览，站点实际输出安全验证页且一直检查，未进入迷雾正文。已恢复无痕设置及原屏幕超时，读回 Koma 在前台并释放租约。",
-      "evidence": [
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/replay.log",
-        ".hvigor/outputs/miwu-reader-verification-20261203/source-build/package.log",
-        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/13-miwu-final-state/source.png",
-        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/18-restore-incognito/info.json",
-        ".hvigor/outputs/miwu-reader-verification-20261203/device201__LMR-AL00/not-applicable/portrait-1276x2848/miwu-real-reader/22-restore-power/run-metadata.json"
+        ".hvigor/outputs/miwu-reader-verification-20261203/device237__VDE-AL00/not-applicable/portrait-1320x2120/miwu-reader/recheck/27-restore-power/run-metadata.json"
       ]
     },
     {
@@ -21549,24 +17161,6 @@
       ]
     },
     {
-      "id": "source-package-changelog-official-readback-20261203",
-      "at": "2026-12-03T03:46:10+08:00",
-      "itemId": "SOURCE_PACKAGE_CHANGELOG",
-      "kind": "validation",
-      "title": "正式订阅已读回花火两条日志",
-      "detail": "独立源库 d038856c 的构建与发布成功，最新发行切换为 source-library-a。直接访问用户订阅地址读回 379 个条目，只有花火提供两条日志。附件 SHA-256 与索引一致，花火 0.1.7 安装包下载与校验通过，前后 379 个条目的版本、安装包名、包检验值与图标引用一致。维护规范已在独立源库 master。",
-      "evidence": ".hvigor/outputs/source-changelog-20261203/official-log-verification.json"
-    },
-    {
-      "id": "source-package-changelog-publication-20261203",
-      "at": "2026-12-03T03:35:22+08:00",
-      "itemId": "SOURCE_PACKAGE_CHANGELOG",
-      "kind": "implementation",
-      "title": "补花火两条日志并将维护规范推送到独立源库",
-      "detail": "用户从本地最新 App 编译后，正式索引 379 个条目均无日志引用。按用户后续限定，只补花火 0.1.6 和 0.1.7 两条，补充正式源库制作规范及增量发布接线。独立源库提交 d038856c 基于远端 master，原本地开发分支、暂存和其余源文件未改。当前等待 CI 发布后读回。",
-      "evidence": "[external project]"
-    },
-    {
       "id": "source-package-changelog-about-pager-103-20261203",
       "at": "2026-12-03T03:25:22+08:00",
       "itemId": "SOURCE_PACKAGE_CHANGELOG",
@@ -21673,92 +17267,12 @@
       "evidence": ".hvigor/outputs/library-modern-list-20261203/device237__VDE-AL00/unfolded/portrait-1320x2120/library-shelf/candidate-list-scroll/scrolled.png"
     },
     {
-      "id": "hanabimanga-proxy-live-read-and-quota-20261203",
-      "at": "2026-12-03T01:18:00+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
-      "kind": "verification",
-      "title": "代理调整后线上实读及真实额度提示通过",
-      "detail": "201 的原报告第 07 话从 HTTPS 无回包恢复为 200，读过第 1 和第 2 页。103 线上《孤独摇滚！》与 201 线上《古见同学》第 501 话均返回 HTTP 429，由原生阅读器显示额度已用完。两台覆盖正常与耗尽条件，没有把桌面页表 200 算作真机正文呈现。"
-    },
-    {
       "id": "manga-copy-return-source-cover-237-20261203",
       "at": "2026-12-03T01:16:56+08:00",
       "itemId": "MANGA_COPY_RETURN_SOURCE_COVER",
       "kind": "verification",
       "title": "237 对照验证复制后返场归还原封面",
       "detail": "旧包复现卡位仍在、封面始终空白；候选包用同一原作和目标重跑，副本直接返回书架后原封面像素与入场前一致，普通返场也复验通过。两次测试副本已清理，浏览页和原电源状态已恢复。"
-    },
-    {
-      "id": "hanabimanga-017-public-catalog-retry-20261203",
-      "at": "2026-12-03T00:59:17+08:00",
-      "itemId": "SOURCE_HANABIMANGA_CATALOG_LOAD",
-      "kind": "release",
-      "title": "0.1.7 公开包核对目录 500 恢复",
-      "detail": "已从正式订阅下载公开包，校验并执行目录响应回放。服务端 500 只有一次自动重试。目录复报尚无同条件反例，201 正文连接未进入额度分支，未扩大为完整修复。"
-    },
-    {
-      "id": "hanabimanga-catalog-retry-and-repro-split-20261203",
-      "at": "2026-12-03T00:49:48+08:00",
-      "itemId": "SOURCE_HANABIMANGA_CATALOG_LOAD",
-      "kind": "verification",
-      "title": "201 区分目录返回、500 恢复和图片接口连接错误",
-      "detail": "同一作品原站返回完整目录。另一样本首次详情 500 可重试恢复，经正式旧包、候选和真实目录数据回放核对后，仅增加资料与目录的安全 GET 一次重试。图片 API 与网页的连接失败独立记录。"
-    },
-    {
-      "id": "hanabimanga-quota-public-016-20261203",
-      "at": "2026-12-03T00:15:45+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
-      "kind": "release",
-      "title": "公开订阅已提供花火漫画 0.1.6",
-      "detail": "独立书源库 00697e13 发布成功，从公开订阅下载实际安装包并校验，正式包回放保持已验证的额度识别。201 本地验证源已卸载，临时文件已清理并恢复原休眠设置。"
-    },
-    {
-      "id": "hanabimanga-quota-device-notice-20261203",
-      "at": "2026-12-03T00:09:56+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
-      "kind": "verification",
-      "title": "201 原生阅读器确认额度提示和手动重试",
-      "detail": "仅使用本地样本送入同一个额度结果。真实第 07 话在 201 未收到 HTTP 响应头，单独记录网络错误，不将本地样本写成线上复现。"
-    },
-    {
-      "id": "hanabimanga-quota-provider-outcome-20261202",
-      "at": "2026-12-03T00:08:06+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READING_QUOTA",
-      "kind": "implementation",
-      "title": "把原站额度结果交给现有阅读器提示",
-      "detail": "0.1.5 把 ANON_QUOTA_EXCEEDED 当登录要求，把 FREE_QUOTA_EXCEEDED 当限速。0.1.6 只对明确额度码返回 image_quota_exhausted。最低 App 版本仍为 1.5.5。"
-    },
-    {
-      "id": "bilimanga-page-order-0120-public-20261202",
-      "at": "2026-12-02T23:38:33+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "release",
-      "title": "公开订阅已更新至哔哩漫画 0.1.20",
-      "detail": "独立源库 d5081c2a 的构建和发布运行 46913412038 已通过。通过 Koma 的公开订阅索引下载正式包，核对索引校验和、包版本和最低宿主 1.4.1。执行正式包页序逻辑后，仍与官网两话的 42/42 和 25/25 一致。"
-    },
-    {
-      "id": "bilimanga-page-order-201-site-parity-20261202",
-      "at": "2026-12-02T23:22:57+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "verification",
-      "title": "201 原生阅读对照确认官网第 6 页恢复",
-      "detail": "同一章节在线打开 0.1.19 和 0.1.20，各自实际调用书源获取 42 页。旧版第 32 页与新版第 6 页正文像素一致；旧位与官网当前第 6 页的对应关系已用实际可见页序校验。新版本已推送独立源库主分支，等待公开包。"
-    },
-    {
-      "id": "bilimanga-verify-real-site-seed-20261202",
-      "at": "2026-12-02T23:15:04+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "implementation",
-      "title": "以两话真实网页顺序校验当前还原参数",
-      "detail": "官网该两话加载同版本 chapterlog.js，现行种子从旧实现的 chapterId × 533 + 373 改为官网实际的 chapterId × 689 + 149，前五页和洗牌反转结构相同。去掉渲染后高度为零的网页节点后，正向比较真实原网页顺序；候选 WASM 全对而正式旧版复现错位。"
-    },
-    {
-      "id": "bilimanga-page-order-reopened-after-public-update-20261202",
-      "at": "2026-12-02T23:01:00+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "investigation",
-      "title": "用户安装新版后仍见错序，重新核验",
-      "detail": "用户确认书源已更新，刷新页面也未解决。此前 237 验证只比较两组原生图片移动，未得到完整网页顺序，不能作为本次复报的结论。检查已确认作品刷新不会主动重取页表，在线页表检查源版本，已下载章节有独立的清单。"
     },
     {
       "id": "source-search-ime-return-focus-comparison-20261202",
@@ -21850,74 +17364,6 @@
       "title": "197 对照作者和画师搜索词及返回",
       "detail": "书架点閱文漫畫自动出现结果和原作；源内同一行分点左侧孙齐皓及右侧 ZHENA，各自填入姓名。画师搜索的包子漫画结果含原作。最终候选直接显示结果，可从搜索页返回同一详情。",
       "evidence": ".hvigor/outputs/detail-creator-search-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/manga-detail/two-creators-search"
-    },
-    {
-      "id": "source-release-prune-public-verification-20261202",
-      "at": "2026-12-02T20:23:37+08:00",
-      "itemId": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
-      "kind": "delivery",
-      "title": "正式订阅回验两个新版书源和 760 个附件",
-      "detail": "latest 指向 5c2ef0a8 的 source-library-b。发布日志确认清理 619 个过期附件，核对 376 个可安装源的包与图标引用，安装 Release 最终有 760 个上传附件。哔哩 0.1.19 和花火 0.1.5 的公开 .koma 均下载成功，索引 SHA-256 与 GitHub 摘要及包内版本一致。197 和 237 已删除本轮临时文件与新增测试历史，恢复原页面、休眠及 10 秒超时后释租。",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/source-bilimanga-order-20261202/public-5c2ef0a8/verification.json"
-      ]
-    },
-    {
-      "id": "source-release-prune-and-tested-source-push-20261202",
-      "at": "2026-12-02T20:08:00+08:00",
-      "itemId": "SOURCE_RELEASE_PRUNE_UNREFERENCED_ASSETS",
-      "kind": "delivery",
-      "title": "新索引切换后清理旧资产",
-      "detail": "旧脚本只删超额附件，导致有余量时旧版本也留到上限停满。新发布步骤先完成原有校验与切换，再清理本轮不保留的旧资产。两项真机验证通过的书源更新在 180596ee，清理脚本在 5c2ef0a8，已按独立仓配置快进主分支。"
-    },
-    {
-      "id": "source-hanabi-bili-197-237-acceptance-20261202",
-      "at": "2026-12-02T19:57:00+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
-      "kind": "verification",
-      "title": "197 通过原来失败的 196 页长卷",
-      "detail": "首次候选将后续请求设成 limit=1，在页表 200 后仍出现 parse_error。0.1.5 改为站点网页的 30 页对齐窗口，同一账号会话下实读 1/196、44/196 与 196/196，正文各有实际画面。"
-    },
-    {
-      "id": "bilimanga-page-order-237-visual-parity-20261202",
-      "at": "2026-12-02T19:57:00+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "verification",
-      "title": "237 正文对照确认错放图片已恢复位置",
-      "detail": "同一章 42 页。旧版第 6 页与候选新版第 9 页的正文像素一致，和上游排列规则对该章节的预测相符。候选第 6 页观察到单独的 CDN 加载等待，不将该页记成已显示。"
-    },
-    {
-      "id": "bilimanga-page-order-port-20261202",
-      "at": "2026-12-02T19:37:00+08:00",
-      "itemId": "SOURCE_BILIMANGA_READER_PAGE_ORDER",
-      "kind": "implementation",
-      "title": "同步上游正文页序还原",
-      "detail": "保留前五页，按网页 ReadParams.chapterid 反转站点对其余页面的洗牌，随后生成页 ID 和索引。候选只改书源，源码指向 Keiyoushi #21600。WASM 回放与实装是独立的验证范围。"
-    },
-    {
-      "id": "hanabimanga-197-login-while-long-volume-fails-20261202",
-      "at": "2026-12-02T19:37:00+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
-      "kind": "investigation",
-      "title": "197 登录后复测短章与 196 页长卷",
-      "detail": "网页登录后首页出现个人中心，完成后《孤独摇滚！》02 卷彩页实际翻到 2/12，正文 CDN 返回图片。同会话打开《薰香花朵凛然绽放》第 20 卷显示无法加载页面。"
-    },
-    {
-      "id": "hanabimanga-web-reference-parity-20261202",
-      "at": "2026-12-02T19:00:09+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
-      "kind": "investigation",
-      "title": "核对用户提供的网页正文请求参考",
-      "detail": "参考使用同一网页域名和章节接口，增加 from/limit 分批参数和 Referer 的 chapterId。当前源单次请求并要求返回全部页。《孤独摇滚！》第 01 话使用原请求和参考请求对照，TCP 均连通但 TLS 均超时，无 HTTP 响应。分批返回仍待真实长章核实。本次使用公开网页请求验证。"
-    },
-    {
-      "id": "hanabimanga-reader-and-upstream-20261202",
-      "at": "2026-12-02T18:50:19+08:00",
-      "itemId": "SOURCE_HANABIMANGA_READER_UNAVAILABLE",
-      "kind": "investigation",
-      "title": "237 复现正文连接失败，核对正式包与 Mihon 上游",
-      "detail": "页表请求未收到 HTTP 响应头，尚未进入图片下载或图块还原；同一作品 WebView 空白。本机 0.1.3 同章复现。试用上游的网页兼容分支得到 403 WEB_SIGNATURE_REQUIRED，无图片地址。保留现有书源版本及代码。237 已回到原书源管理查询、原 10 秒超时和休眠，并释放租约。没有候选发布。"
     },
     {
       "id": "source-available-icon-placeholder-197-20261202",
@@ -22447,7 +17893,9 @@
       "id": "modern-shelf-return-render-wait-237-20261201",
       "at": "2026-12-01T05:01:26+08:00",
       "itemId": "LIBRARY_MODERN_LAYOUT",
-      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "relatedItems": [
+        "NEXTE_MANGA_DETAIL_TRANSITION"
+      ],
       "kind": "validation",
       "title": "237 复测减少现代书架返场的绘制等待",
       "detail": "同两部临时本地 CBZ、现代网格最近阅读降序、胶囊吸顶。候选 15c0e51ba339 取消普通现代书架卡片重拍前的固定帧等待，封面展开同步请求卡片和封面、缩短实时书架接管。一镜到底保留渲染同步后拍完整书架。按详情返回按钮到第一个 340 毫秒几何动画计时，一镜到底由上一候选 220 毫秒降至 154–155 毫秒，封面展开由 294 毫秒降至 140–153 毫秒，最终版各复测两次。逐帧观察新落点、卡片标题和顶部胶囊、模糊连续，保持原时长和曲线。剩余等待包括真实卡片布局、ArkUI 截图及封面展开的原生导航交接；样本是 237 内屏的普通网格。",
@@ -22462,7 +17910,9 @@
       "id": "modern-shelf-return-chrome-start-237-20261201",
       "at": "2026-12-01T04:45:00+08:00",
       "itemId": "LIBRARY_MODERN_LAYOUT",
-      "relatedItems": ["NEXTE_MANGA_DETAIL_TRANSITION"],
+      "relatedItems": [
+        "NEXTE_MANGA_DETAIL_TRANSITION"
+      ],
       "kind": "validation",
       "title": "237 对照现代书架重排返场的起步与顶部层",
       "detail": "两部临时本地 CBZ 在现代网格、最近阅读降序、胶囊吸顶状态复现。改前一镜到底在重排返场只重拍正文，胶囊与原生模糊到动画结束才出现。修复后整块书架表面参与返场。普通排序从真实已保存位置确定新落点，章节统计异步按可见作品补齐；封面展开的详情截图与落点准备可并行。237 签名基线 8d56d2f7c375 与候选 2ad94bf04456 按导航返回按钮日志到首个 340 毫秒几何动画计时，同作品一镜到底 479→220 毫秒、封面展开 643→294 毫秒。两段逐帧可见顶部跟随正文、作品从第二格回到重排后的第一格，保持 340 毫秒及原曲线。采样各一组，不外推大书架或依赖章节统计的排序。",
@@ -22471,30 +17921,6 @@
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/baseline-after-reading/summary.json",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-seamless-reorder/summary.json",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-cover-reorder/summary.json"
-      ]
-    },
-    {
-      "id": "source-directory-readme-published-20261201",
-      "at": "2026-12-01T03:37:44+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "delivery",
-      "title": "书源目录更新已推送",
-      "detail": "从远端 master 生成只修改 sources/README.md 的提交 a0ee72f0，经独立源仓 origin 快进推送后读回。远端目录覆盖 335 个登记源。文档提交跳过书源包构建发布流程。独立源仓原本地分支与工作区保持原状。",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/source-readme-audit-20261201/verification.json"
-      ]
-    },
-    {
-      "id": "source-directory-readme-audit-20261201",
-      "at": "2026-12-01T03:31:00+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "implementation",
-      "title": "核对书源目录简介和缺图标",
-      "detail": "GitHub master 的正式源登记有 335 项，目录原先列出 268 项，并有一条写真档案图标指向不存在的 ICO。巴卡一行混入 237 验收结论，部分条目还引用源码对照和图片还原细节。独立源仓本地修订覆盖全部 318 个登记源，保留 24 像素图标并按类别及名称排序。对 GitHub 基线另核对了 335 项的纯文档补丁。两份目录的全部图标均读取并解码，未改图标文件或源逻辑，未更新 GitHub。",
-      "evidence": [
-        ".hvigor/outputs/source-readme-audit-20261201/verification.json",
-        ".hvigor/outputs/source-readme-audit-20261201/github-master-readme.patch"
       ]
     },
     {
@@ -22534,7 +17960,9 @@
       "kind": "validation",
       "title": "237 复测工具栏形变、高光和栏外多选",
       "detail": "首版在全屏材质容器上拦截触摸，237 复现栏外无法继续选。修复后签名包 5ed84da26428 的书源管理点胶囊留白保持 1 项，点栏外同行和上方行依次增加到 2、3 项，删除确认列出对应三条并取消。共用章节工具栏可滚动，点栏外章节从 0 到 1、2 章，胶囊留白不改变勾选，已读确认显示 2 章并取消。浅色底上白色光感很淡，同设备临时红光包 fb472f8d3e4f 确认彩色光斑出现在胶囊边缘及按钮下，录屏触点圆圈在胶囊外也会出现。诊断长按触发 Buon Dua 停用，已恢复启用并读回。应用保留默认白色光感。",
-      "relatedItems": ["DETAIL_CHAPTER_LIST_ACTIONS"],
+      "relatedItems": [
+        "DETAIL_CHAPTER_LIST_ACTIONS"
+      ],
       "evidence": [
         ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-input/run-metadata.json",
         ".hvigor/outputs/source-material-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/final-source-material/button-press-frames.jpg",
@@ -22603,7 +18031,9 @@
       "kind": "validation",
       "title": "197 普通阅读器验证状态栏随浅深页面切换",
       "detail": "同一本从浅色滚到深色再滚到浅色，横向分页反向翻过三页，状态栏均跟随正文切换；工具栏打开后交还旧样式。已完成签名构建。",
-      "evidence": [".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/continuous-status-comparison.png"]
+      "evidence": [
+        ".hvigor/outputs/reader-status-adaptive-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/continuous-status-comparison.png"
+      ]
     },
     {
       "id": "top-refresh-swipe-dismiss-197-20261130",
@@ -22683,84 +18113,6 @@
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/anchor-comparison.txt",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/final-reopen/restored-sliders.png",
         ".hvigor/outputs/webtoon-settings-20261130/device237__VDE-AL00/unfolded/portrait-1320x2120/global-sliders/screen.png"
-      ]
-    },
-    {
-      "id": "keiyoushi-sync-nhentaito-page-filter-20261130",
-      "at": "2026-11-30T11:54:39+08:00",
-      "itemId": "NHENTAITO_SEARCH_MISSING",
-      "kind": "validation",
-      "title": "NHentai.to 同步最少／最多页数，原站搜索与续页已核",
-      "detail": "两项可独立填写，热门和关键词搜索请求携带已选参数；续页绑定同一关键词、语言、排序、排除项和页数范围。空关键词在有筛选时用站点通配查询。保留独立最新与数字作品路径。最终 WASM 的真实原站热门 5–10 页筛选前两页各返回 24 项，游标 2→3；空关键词只填最多 10 页也返回 24 项。受控样例验证倒置范围不发请求。未装机和发布。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/secondary.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-sync-3hentai-short-title-20261130",
-      "at": "2026-11-30T11:54:39+08:00",
-      "itemId": "THREE_HENTAI_SEARCH_MISSING",
-      "kind": "validation",
-      "title": "3Hentai 同步嵌套括号和空短标题回退",
-      "detail": "仅 3Hentai 的短标题设置启用新规则，默认完整标题及其他调用方保留原语义。旧包和新 WASM 用同一受控响应执行普通列表：嵌套括号样本残留字符消失，纯标记样本保留完整标题。真实原站 25 项列表和具名详情返回成功。此次同步范围为短标题，章节上传日期仍维持原合同。未装机和发布。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/secondary.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-sync-mccms-20261130",
-      "at": "2026-11-30T11:54:39+08:00",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "validation",
-      "title": "漫画屋和喵趣同步关键词节流，漫画屋实测修正桌面详情识别",
-      "detail": "两源沿原关键词路径编码，借现有宿主规则声明同站搜索 1500ms／次；用实际 WASM 核对只在关键词请求标记窗口，缺可选封面、作者、简介的详情仍返回作品。漫画屋真实桌面版与移动版都可有 body.p-detail，改用实际内容和章节容器辨别。原站《元尊》搜索、两个详情及标准版 1270 章成功，倒序目录末项是第 1 话，旧作品和章节 ID 不变。喵趣热门 35 项与《斗破苍穹》详情可用，原站对同一关键词新旧包都回 404，新包显示网站搜索暂不可用。搜索节流声明与请求范围已核，宿主实际间隔未在设备计时；未装机和发布。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-sync-20261130/live.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/logic.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/observations.json",
-        ".hvigor/outputs/keiyoushi-sync-20261130/manhuawu-final-detail.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261130-nhentaito-page-filter",
-      "at": "2026-11-30T10:07:34+08:00",
-      "itemId": "NHENTAITO_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "title": "上游周检：NHentai.to 新增页数范围筛选",
-      "detail": "Keiyoushi 2fbf7ae 的 NHentaiTo.kt 新增最少／最多页数，将 min_pages、max_pages 发送给原 /search；空关键词也使用当前筛选，数字 ID 等特殊入口保持原逻辑。Koma sources/nhentaito-zh/src/lib.rs 的 get_filters、search_filters 和 filtered_next 尚无这两个参数，后续需一起核对热门筛选、关键词与翻页。本机用原 0.1.10 WASM 实测只公布排除标签和排序；空词加页数参数的 search 返回 empty query，未发网络请求。没有运行修改版或测试线上结果。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
-        ".hvigor/outputs/keiyoushi-upstream-check-20261130/nhentaito-existing-wasm.json",
-        "https://github.com/keiyoushi/extensions-source/commit/2fbf7aee6b50e38783c3486bad2eb778f46ecbf3"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261130-3hentai-short-title",
-      "at": "2026-11-30T10:07:34+08:00",
-      "itemId": "THREE_HENTAI_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "title": "上游周检：3Hentai 简短标题保留完整名称作回退",
-      "detail": "Keiyoushi a59f496 的 Hentai3.kt 短标题处理支持一层嵌套方括号，删去标记后若为空则显示原题；章节日期改用 Instant 解析。Koma 的 3Hentai 仍使用 SDK 的旧删括号逻辑。本机已执行实际共享函数，确认标记型标题变成空串、嵌套样本残留右方括号。待按 3Hentai 的列表和详情验证分支处理，保留默认显示完整标题和其他源的既有行为。未构建修复包或真机验证；Koma 现有单章未输出上传日期，本轮没有实际日期样本。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
-        ".hvigor/outputs/keiyoushi-upstream-check-20261130/3hentai-existing-title.txt",
-        "https://github.com/keiyoushi/extensions-source/commit/a59f4963d785c517bbf8424a85414ee54acad2c1"
-      ]
-    },
-    {
-      "id": "keiyoushi-20261130-mccms-search-scope",
-      "at": "2026-11-30T10:07:34+08:00",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "title": "上游周检：漫画屋和喵趣的关键词搜索节流待核实",
-      "detail": "Keiyoushi 14e2239 中两源共用的 MCCMSWeb.kt 为同站 /search 单独设置 1.5 秒／次间隔，并把关键词作为单个路径段编码，缺封面、作者或简介时保留详情。Koma 漫画屋和喵趣已对关键词路径编码，当前源元数据均未声明相应搜索窗口；漫画屋桌面详情仍会因缺部分可选字段而失败。已核对源码，未在本机复现两站的 429 或缺字段详情。MCCMSConfig.kt 新增的加密页表须站点显式启用，这两源未启用。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-upstream-check-20261130/report.json",
-        "https://github.com/keiyoushi/extensions-source/commit/14e223961447ab0b21634d78ced6e49300613704"
       ]
     },
     {
@@ -23080,462 +18432,6 @@
       ]
     },
     {
-      "id": "source-summary-plain-symbols-fields-201-20261129",
-      "at": "2026-11-29T12:58:25+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "validation",
-      "title": "14 个书源的文本符号与摘要字段在 201 验收后发布",
-      "detail": "核对当时正式索引的 250 个入口，并对照 49 个源已有的实际列表响应。201 逐一查看 14 个候选的普通列表。迷雾、花火、极速和 Dynasty Scans 用▤显示章名，香香腐宅新增原站章节和更新时刻，Hikarinagi 和科技大觀園的日期用◷。XComic 简繁以✎显示原站评价篇数，评分仍用★。MangaBall 从同一个列表响应展示作者、状态、题材和有效评分，無限動漫补上已有章名和更新日期，MangaDex 三版直接显示作者并保留状态和题材。保持最低 App 版本、无逐作品额外请求。独立书源仓 f26ed30 的 14 个版本、包校验和及图标均通过核对。漫画柜热门和最近更新在本机仍无法建立 TLS 连接，0.1.18 候选保留，正式仍为 0.1.17。",
-      "evidence": [
-        ".hvigor/outputs/source-summary-expansion-20261129/catalogue-static-and-history.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/device201-results.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/device201-handback.json",
-        ".hvigor/outputs/source-summary-expansion-20261129/public-replay.log",
-        ".hvigor/outputs/source-summary-expansion-20261129/publication-readback.json",
-        "[external project]",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-summary-plain-text-rating-20261129",
-      "at": "2026-11-29T12:02:35+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "validation",
-      "title": "201 验证迷雾及 XComic 简繁用单星显示原站评分",
-      "detail": "书源复用摘要纯文本行，将评分标签换成「★」符号，保留原数值和 XComic 的评测篇数。201 实际查看迷雾 0.1.8 最近更新、搜索和日榜，分别读回章名、原评分及搜索题材；XComic 简中 0.1.19 和繁中 0.1.21 的热门列表显示星标和原评价数量，验证后恢复两源原网格样式。迷雾重新回到日榜，临时导入文件全部清理，10 秒息屏恢复、设备读回休眠并释租。提交 a70f863 的流水线 46222796870 已完成。读回正式订阅的六个包，核对了索引版本、包摘要和图标。直接提取正式包的 WASM 回放，确认迷雾三条目录路径及 XComic 简繁列表的星标与原数值。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/rating-symbol-detail-201.png",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/rating-201-handback/run-metadata.json",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/second-public-readback.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "miwumh-summary-icons-201-release-20261129",
-      "at": "2026-11-29T11:55:48+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "validation",
-      "title": "201 验收迷雾摘要和四张图标，四源进入正式订阅",
-      "detail": "201 从普通书源管理导入候选，在迷雾 0.1.7 的列表模式看到最近更新的章名和分值、《我靠升级》的后记、4 分、连载中及韩漫，以及日榜《FlashLight》的 4.8 分。首次进入日榜触发站点网页验证，随后返回原生列表并成功显示。已安装列表亲审迷雾 0.1.7 及 Dynasty Scans、FoamGirl 和 Idol.gravureprincess.date 0.1.1，爱心改用原始 16×16 图像的整数倍最近邻放大，保留阶梯轮廓和原始颜色。提交 021d1cc 的发布流水线 46222036915 完成，下载正式索引及四个包，逐一核对包摘要、版本和图标。201 候选保留，四个临时导入文件已清除，日榜和原 10 秒息屏已恢复并读回休眠，已释租。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/miwu-list-summary-201.png",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/summary-icon-acceptance/four-icon-rows.png",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/first-public-readback.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "miwumh-list-summary-20261129",
-      "at": "2026-11-29T11:32:00+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "kind": "implementation",
-      "title": "迷雾漫画列表补充最新章节与评分",
-      "detail": "已登录的官网确认普通列表有独立的最新章节和评分，搜索 HTML 另含状态、题材、作者、图源及更新时间，现有榜单 HTML 提供评分。迷雾漫画 0.1.7 复用现有列表摘要能力，普通列表展示章节和评分，搜索另外展示连载状态和题材，榜单显示原站评分；缺失项省略。编译后的源包与 0.1.6 做 HTML 回放对照，三条路径均只有一次列表请求，并核对旧版宿主的输出及登录提示。最低 App 版本仍为 1.6.1。实机呈现未验证，候选未发布。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/miwumh-0.1.7.koma",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/list-summary-replay.txt"
-      ]
-    },
-    {
-      "id": "recent-source-icon-quality-20261129",
-      "at": "2026-11-29T11:32:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "复核近期新增书源图标的原始分辨率",
-      "detail": "以书源主分支 07daf35 为基线，核对 11 月 27 至 29 日新增的 114 个源和 76 张不同的图标，确认 7 张存在低分辨率或原件模糊。迷雾漫画改用官网同款 270×270 原图，Dynasty Scans 使用站方管理员指认原画的 78×78 原像素裁切，FoamGirl 和 Idol.gravureprincess.date 沿官网图案和原色重绘成 512×512。已在浅色及深色底核对四个候选安装包内实物，包内图标与源文件一致。CommitStrip 的 100×75 原图曾放大入包；ガンガンONLINE、Questionable Content 的现有官网原件本身模糊。三张生成候选改变角色线条或字形，保留原图。四个本地候选尚未在 App 列表验收，未发布。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/addition-icon-audit.json",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/package-icon-comparison.png",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/package-verification.json",
-        ".hvigor/outputs/miwumh-source/icon-and-summary-20261129/unselected-redraw-comparison.png"
-      ]
-    },
-    {
-      "id": "official-source-library-archive-split-20261129",
-      "at": "2026-11-29T05:57:22+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "delivery",
-      "title": "书源订阅附件与许可证归档分开发布",
-      "detail": "源仓 f23e1be 已发布。CI 先把两个订阅槽共用的 188 份版本归档发布至独立 Release，核对校验和后再清理待切换槽。新 latest 附件从 673 减至 486，保留原地址和 239 个源。公开索引中所有包校验和与附件元数据相符。GitHub 原址和 GH-Proxy 实测索引相同，两源的包与图标校验一致。GHFast 在本机迁移前后均 TLS 握手失败。旧订阅槽保留备用，下次轮换时清理其归档。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "manhuawu-018-published-20261129",
-      "at": "2026-11-29T05:34:26+08:00",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "delivery",
-      "title": "漫画屋 0.1.18 正式发布",
-      "detail": "独立书源仓提交 557bfbf。本轮公开 Release 上传 13 个文件并复用 658 个。订阅索引、正式包 SHA-256、最低 Koma 1.4.2 和 Android 10 验证声明已核对。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/public-release/receipt.json"
-      ]
-    },
-    {
-      "id": "manhuawu-android10-reading-201-20261129",
-      "at": "2026-11-29T05:23:16+08:00",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "validation",
-      "title": "漫画屋 Android 10 网页验证与原生阅读复测",
-      "detail": "201 通过网页验证并回到原生列表。手机模板原先把页底白色加载图当成一章正文，0.1.18 改为读取章节图片行。《元尊》第一话实测从第 1 页翻到第 2 页，两页均显示正文。《斗破苍穹》517–519 回的推广图与第 2 张 404 已在原站资源交叉核对。测试文件已删，电源状态已恢复，201 已释租。",
-      "evidence": [
-        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/open-manhua-source-from-result/hilog.txt",
-        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/reader-yuanzun-screen/screen.png",
-        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/after-turn-screen/screen.png",
-        ".hvigor/outputs/manhuawu-android-ua-20261129/device201__LMR-AL00/not-applicable/portrait-1276x2848/regular-browse-read/handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-cf-only-release-20261128",
-      "at": "2026-11-28T13:36:46+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "accepted",
-      "title": "18 漫画 0.1.3 已进入正式订阅",
-      "detail": "发布任务和主仓后续批次在 GitHub 历史 Release 查询均返回 HTTP 504。使用提交 234f368 已通过 CI 的原始产物完成该提交的草稿；所有 525 个文件大小和 SHA-256 与产物一致。确认公开索引仍是原版本，并核对 190 个现有入口只变更 18 漫画后发布。latest 索引及正式包的版本、最低 App 版本、网站策略和包校验和已读回。正式包清单与 237 实测包相同，WASM 为 CI 独立构建；已直接执行正式 WASM 的延迟筛选入口。App 未提交或发布。",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/eighteenmanhua-web-verification/cf-only-official/verification.json"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-cf-only-verified-20261128",
-      "at": "2026-11-28T13:19:41+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "18 漫画的验证页只处理 Cloudflare",
-      "detail": "取代此前把官网年龄确认加入关窗条件的候选，年龄相关宿主和版本草稿已撤回。首轮仅用选择器判断时，半模态虽已收起，启动时联网的筛选项 GET 复试仍返回 403。最终书源在打开筛选时才请求原站分类，列表直接接续既有同源网页会话。237 用开发签名的 Koma 1.6.4 验证，首个列表 GET 收到 403 后约 0.43 秒保存会话，约 1.27 秒取得热门列表 HTTP 200，全程未点完成或年龄提示。连续三次刷新均成功，分类选项、详情、252 章及首图可用。237 原站年龄此前已确认。临时导入文件已删，原 10 秒超时、页面及休眠状态恢复，租约已释放。独立书源主仓提交 234f368，最低 Koma 1.6.1（核对已发布代码中的能力）；正式索引待 CI 完成。",
-      "evidence": [
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-browse/hilog.txt",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-refresh-filters/hilog.txt",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/cf-only-final-reader/hilog.txt",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-initialized-verified-web-20261128",
-      "at": "2026-11-28T12:49:28+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "18 漫画保留年龄确认并提前完成网页验证",
-      "detail": "官网 DOMContentLoaded 才显示年龄提示，且 aria-hidden 仍为 true，单看控件树会漏掉；此前的判断以这次截图纠正。237 首轮实际年龄提示盖在目录上，等了超过 2 分钟仍保留半模态。点官网确认时曾被站点带到外链广告；返回已确认的原站页面约 0.9 秒触发收起。最终候选检查已确认的同源文档，暂存触发验证的准确 GET 文档，后续复用同源 Web 会话。最终 237 重入样本收到 403 到自动保存会话并收起约 0.84 秒，早于主文档 onPageEnd；起始浏览 GET 至热门请求在 Web 会话返回 200 约 2.4 秒。连续三次下拉，筛选与热门各三条 200，无重弹。最终包使用此前已完成的年龄确认，未再次制造待确认状态；跨域保护通过逻辑测试。测试 HAP 用本地 Reader 依赖构建，构建配置与依赖链接已恢复，App 与源均未发布。",
-      "evidence": [
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-prompt-visual/screen.png",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-filter-live-browse/hilog.txt",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-ready-filter-consecutive-refresh/run-metadata.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/age-ready-filter-handoff-build.log"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-web-verification-auto-delay-20261128",
-      "at": "2026-11-28T12:14:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "18 漫画 0.1.2 自动完成延迟及重复刷新复测",
-      "detail": "237 上 Koma 1.6.3 (29)。第一次原生筛选请求 HTTP 403 challenge_required，WebView 已显示人气目录且「完成并重试」仍禁用，17 个非主文档资源报 HTTP 522，最后一次 522 后约 0.06 秒收到 document_end，随后自动保存会话并重试，距原请求约 44 秒。换入正式 0.1.2 后，原生请求再次报 403，网页直接显示站点内容而非可见挑战；最后一个 522 后 document_end、automatic=true，距原请求约 47 秒，全程未点完成。收起后两次下拉，筛选及热门列表均 HTTP 200 未重弹。原站公开页确认含年龄提示，237 这两次未显示该提示，无法把点击禁用归因于提示遮挡。未改宿主或源代码。",
-      "evidence": [
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-browse/layout.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-settled-no-input/run-metadata.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-official-settled/layout.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/age-official-refresh/hilog.txt"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-web-verification-release-20261128",
-      "at": "2026-11-28T11:53:46+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "release",
-      "title": "18 漫画 0.1.2 发布",
-      "detail": "书源主仓提交 ea05af1 只包含 18 漫画的网页验证声明及版本步进。CI 通过构建、离线校验和打包，上传时触发 GitHub 限流。为同一草稿补传 CI 产物中缺少的 39 个图标，全部 525 个文件与同次构建的哈希相符后发布。正式订阅索引已包含 0.1.2，下载包哈希和验证清单匹配。正式 WASM 与设备候选二进制不同，热门和搜索的挑战及普通 403 回放结果一致。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/eighteenmanhua-web-verification/official/verification.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/ci-challenge-probe.log"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-web-verification-device237-20261128",
-      "at": "2026-11-28T11:39:05+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "18 漫画真机确认自动弹出网页验证",
-      "detail": "237 使用 Koma 1.6.3 (29)，通过系统文件选择器导入 18 漫画 0.1.2 并核对版本。从书源菜单的「浏览」进入时，真实 403 自动打开 Cloudflare 验证。网站通过验证后点「完成并重试」，回到宿主的热门列表。真机验收覆盖本次热门入口修复，搜索和阅读没有纳入本次真机验证。",
-      "evidence": [
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/source-version/layout.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/ordinary-browse/layout.json",
-        ".hvigor/outputs/eighteenmanhua-web-verification/device237__VDE-AL00/unfolded/portrait-1320x2120/source-verification/browse-settled/layout.json"
-      ]
-    },
-    {
-      "id": "eighteenmanhua-web-verification-origin-20261128",
-      "at": "2026-11-28T09:29:51+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "18 漫画补齐网页验证站点声明",
-      "detail": "热门目录普通请求返回 HTTP 403，响应头 cf-mitigated 为 challenge。原包没有 webSessionOrigins，App 因此拒绝打开验证。0.1.2 只为 https://18mh.org 声明原有验证能力，沿用源 ID、Mihon 映射及最低 App 1.4.1。直接执行候选 .koma 中的 WASM 和当前 App 的验证调度，热门和搜索均确认新包的明确挑战可生成验证请求，旧包及普通 403 不生成。237、103、197 由 Wave17 三路验收持租，候选未覆盖安装或发布。",
-      "evidence": [
-        ".hvigor/outputs/eighteenmanhua-web-verification/build.log",
-        ".hvigor/outputs/eighteenmanhua-web-verification/package-challenge-probe.log",
-        ".hvigor/outputs/eighteenmanhua-web-verification/package/sources/eighteenmanhua/eighteenmanhua-0.1.2.koma"
-      ]
-    },
-    {
-      "id": "official-source-library-incremental-first-release-20261129",
-      "at": "2026-11-29T03:48:30+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "delivery",
-      "title": "改用可续传的增量发行，俊美图和迷雾漫画已公开",
-      "detail": "按用户指令取消旧 CI 46173189385，不更改账号、源提交或现有正式发行。独立源仓 138b588、244a018 快进推送，继续使用原 latest/download/index.json 和同目录资源。两个固定发行目录轮换，并校验大小和 SHA-256。首个目录初始化遇 GitHub 403 二级限流，保留 481 个已上传附件，原 latest 照常可用；仅续传发布任务用 46 秒，上传与切换步骤用 36 秒。source-library-a 已公开，原订阅实际下载俊美图 0.1.1／最低 1.5.5、迷雾 0.1.6／最低 1.6.1，校验和、清单和图标相符。两包此前已在 201 实读，公开构建包单独验证。606b858 补真实限流后自动退避续传与无变化跳过。精确 CI 46183165033 构建及发布均通过，发布检查耗时 5 秒，641 个候选附件和索引均匹配，上传为零，latest 保持 source-library-a。用换版前缓存的索引下载俊美图 0.1.0，仍通过原校验和。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/junmeitu-source-check/release-011/incremental-public-verification.json"
-      ]
-    },
-    {
-      "id": "dm5-mangabz-reader-preload-audit-20261129",
-      "at": "2026-11-29T03:38:27+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "动漫屋和 MangaBz 正文改为按预载请求逐页解析",
-      "detail": "扫描本地注册源的页表调用链，确认动漫屋及 MangaBz 入场循环解析图片地址。独立源仓 b4797b8 将正文解析移入 get_image_request，保留章页身份、当前镜像、Cookie、Referer、旧页表兼容。最终 WASM 在真实站点验证 46 页动漫屋页表只取一次章节文档，30 页 MangaBz 页表不发请求；两源首、中、末页各只发一次该页解析请求，原图均 HTTP 200。已本地提交，未实机复验或发布；DB Multiverse 的逐页正文同时生成气泡叠绘，现有宿主只从页表读取该数据。",
-      "evidence": [
-        ".hvigor/outputs/junmeitu-source-check/page-network-audit.txt",
-        ".hvigor/outputs/junmeitu-source-check/page-demand/exact-live-host-verification.json"
-      ]
-    },
-    {
-      "id": "junmeitu-011-reader-preload-on-demand-device201-20261129",
-      "at": "2026-11-29T03:10:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "俊美图 0.1.1 在 201 实读原 429 图集的首、中、末页",
-      "detail": "书源 get_pages 仅取图集首个 HTML，保留完整页表及既有页身份，后续分页按 get_image_request 解析并核对图集标题、页号和总数。预载由宿主现有页数配置调度，逐页错误沿同一重试链路。原 131 页图集在 Koma 1.6.4/30 上验证第 1、3、19 和第 131 页实际出图，页表从旧 19 次请求后 429 的 8854ms 变成一次请求、505ms 成功。另一个 158 页图集页表请求一次、508ms，第 2 页出图。最低 Koma 1.5.5 的逐页接口已做源码兼容核对。独立仓本地提交 688c74a，其中包含统一制作规范。201 保留 0.1.1，已清除临时导入文件并恢复设备。未推送到公开订阅。",
-      "evidence": [
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-version-readback/layout.json",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-original-gallery-reader/hilog.txt",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-cross-page19/layout.json",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-final-page/layout.json",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-second-album-read/layout.json",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-fix-201-handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "junmeitu-010-eager-reader-paging-429-device201-20261129",
-      "at": "2026-11-29T02:54:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "俊美图 0.1.0 在 201 复现原生阅读限速",
-      "detail": "201 的 Koma 1.6.4/30 搜索已安装俊美图并打开列表首个图集。《JK白丝姐妹花》X-025 的 get_manga 与 get_chapters 各一次原站 GET 成功。点开始阅读后 get_pages 串行读取全部 HTML 分页，连续 18 次 HTTP 200，第 19 次接收原站 HTTP 429，操作 8854ms 失败并显示网站限速。系统浏览器从同一图集详情的外部打开入口正常进入第 1 页，并通过下一页进入有第 2 页图像节点的正文。宿主的 3 次/秒规则只排队，不生成 429；当前源与固定 Keiyoushi 上游差异为详情与目录重复请求，以及在进阅读器前完整拉取全部分页。上游首屏生成页描述，后续分页 HTML/AJAX 由逐页图片请求解析。后续可利用现有 get_image_request 还原按需路径，并保留完整图集范围以及分段的实际错误。此次只定位验证。",
-      "evidence": [
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-detail/hilog.txt",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-read/hilog.txt",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-first-read/layout.json",
-        ".hvigor/outputs/junmeitu-source-check/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-rate-limit/junmei-201-browser-next-page/layout.json",
-        "https://github.com/keiyoushi/extensions-source/blob/c09b174459c037c62292e4e7a929a0cd59430bc4/src/all/junmeitu/src/eu/kanade/tachiyomi/extension/all/junmeitu/Junmeitu.kt"
-      ]
-    },
-    {
-      "id": "miwumh-work-webview-compatible-ua-device201-20261129",
-      "at": "2026-11-29T04:46:28+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "迷雾 0.1.6 同源作品网页沿用 Android 兼容 UA 后复验通过",
-      "detail": "撤回使用原始 ArkWeb UA 的本机迷雾 0.1.7 方案，201 回装并读回正式源 0.1.6。Koma 开发签名 1.6.4 候选复用原有验证 UA 派生方法，在同一书源声明的精确验证 origin 启动普通作品网页时使用含 Android 10 的兼容 UA；无新增接口、站点特判或授权。201 从普通书源入口复现首次主站检查并正常完成，日志确认验证 UA 与 ArkWeb 原始值不同、含 Android 标记。随后《WEAKNESS》和《野百合與紫羅蘭》从原生详情依次打开官网页面，第二部退回重开，三次均直接显示作品且日志记录 Android 兼容 UA。原生阅读的 t1.bakamh.de 照旧独立验证，通过现有完成并重试后显示 1/77 正文。此为本机候选 App 验证，公开 App 不变。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/restore016-version-confirmed/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-install-main-app/run-metadata.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-source-open/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-1-web/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-1-web/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-2-web/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-work-2-reopen/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/compatible-final-reader-complete-request/hilog.txt"
-      ]
-    },
-    {
-      "id": "source-arkweb-original-ua-audit-20261129",
-      "at": "2026-11-29T04:39:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "正式索引有两处原始 ArkWeb UA 声明",
-      "detail": "对照源仓远端主分支 cb87b0e、236 项正式索引及公开包清单和 SHA-256，只有巴卡 0.1.4 的 https://bakamh.com（ed3933e）和漫画屋 0.1.17 的 https://www.mhua5.com（8373e5d、dc204a1）声明 systemWebAgentOrigins。迷雾正式 0.1.6 没有该声明；只在本机试过的 0.1.7 已撤回。书源制作规范禁止使用原始 UA，打包器拒绝该字段；去掉声明的巴卡 0.1.5 与漫画屋 0.1.18 已生成，包清单除声明和版本外与正式版一致。两候选尚未经各自的真机路径核验或发布。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/raw-ua-published-audit/index.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/raw-ua-published-audit/old-policy-rejected.log",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/android-compatible-source-policy-validation.log"
-      ]
-    },
-    {
-      "id": "miwumh-work-webview-repeat-device201-20261129",
-      "at": "2026-11-29T04:16:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "201 复现迷雾从两部作品详情打开网页重复验证",
-      "detail": "201 的 Koma 1.6.4/30、迷雾 0.1.6 保留已有登录。通过 miwumh.com 的书源验证进入目录，打开《WEAKNESS》详情，再点右上角网页，此时同一主站重新要求验证。完成网页验证并返回后，原生《野百合與紫羅蘭》详情先提示请求未通过并再次弹验证；原生详情成功加载后，其右上角网页再次出现 Cloudflare 挑战。完成网页验证后退回同一部原生详情，立即点右上角重开，直接显示原站作品。复现范围是原生书源请求与普通网页交替使用。结合发布版源码，两入口的 ArkWeb UA 确认不同；本轮未切换 UA 做对照，未确认它是唯一触发因素。已有 App 和书源未改，201 已恢复原前台与 10 秒灭屏设置，确认休眠并释租。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/verified-catalogue/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-a-web/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/settle-a-verified-ui/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-web-detail-ready/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-web/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/settle-b-verified-ui/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/work-b-reopen/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/work-webview-recheck/handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "miwumh-work-webview-repeat-challenge-20261129",
-      "at": "2026-11-29T04:01:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "核对迷雾作品页 WebView 重复验证的两套 UA",
-      "detail": "用户反馈从不同作品详情右上角打开 WebView 反复触发 CF。正式 0.1.6 的作品地址与登录地址均在 miwumh.com。Koma 1.6.4 及当前源码中，验证半模态使用从 ArkWeb 派生并在平台标记追加 Android 10 的 UA，普通作品页使用 ArkWeb 原始 UA，未读取同源已验证会话的 UA。历史 201 的普通作品网页主文档实际返回 403，布局显示 Cloudflare 真人验证；验证页日志记录 UA 与原始 UA 不同。两套 UA 已确认。本次未操作用户设备，未验证该设备普通网页连续完成挑战后的 Cookie 状态，不能认定是每次复验的唯一原因。此前 17 部抽样覆盖原生阅读，从详情打开普通网页反复验证是独立路径。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-ordinary-website-reference/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-ordinary-website-reference/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-source-catalogue-entry/hilog.txt"
-      ]
-    },
-    {
-      "id": "miwumh-016-public-delivery-20261129",
-      "at": "2026-11-29T01:57:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "delivery",
-      "title": "迷雾漫画 0.1.6 独立提交已推送",
-      "detail": "经用户授权发布。移除已通过验收的候选限制，维持最低 Koma 1.6.1，本地打出的可安装包与 201 真机验收包整包 SHA-256 完全相同。独立源仓 ec30cab 相对当时远端主分支只增加迷雾漫画及登记项，已快进推送；原本在构建的主分支变更保留于发布基线。CI 46173189385 正在执行，正式索引及公开包等待读回。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/miwumh-source/miwumh-0.1.6-device201-sample.md"
-      ]
-    },
-    {
-      "id": "miwumh-016-device201-stratified-reading-sample-20261129",
-      "at": "2026-11-29T01:14:03+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "201 扩大迷雾漫画 0.1.6 抽样至 17 部 19 话",
-      "detail": "核查实际详情封面与目录，进入首话及非首话，沿分页与条漫滚动看后续图。《墮落城市》第 45 话读到第 5 页并切到第 46 话；《喵來的戀愛》回第 3 页，《斯德哥尔摩症候群》回第 5 页。《Show me your bust》第 53 话复查首图，读取可见解码状态，并实际滚到第 7 页。周榜主站验证完成后自动收起，另读两部。扩大抽样期间图域授权没有重复弹出。17 部 19 话均有实读证据，结论限本次账号、设备与样本。201 原灭屏策略已恢复，App 及书源候选留机。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/miwumh-0.1.6-device201-sample.md",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-10432-reloaded-first-page/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-3031-next-chapter-settled/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-week-rank-settled/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/sample-201-handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "miwumh-cdn-original-image-grant-016-20261129",
-      "at": "2026-11-29T00:39:22+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "迷雾 0.1.6 图域独立验证后恢复原生正文",
-      "detail": "201 系统浏览器直接打开《吞噬暗夜》第 1 话的真实首图，t1.bakamh.de 单独要求验证，点击后显示该图。这解释了只验证主站仍取不到正文的复现。迷雾 0.1.6 为图域使用现有 Web HTTP 与独立原点授权。章节用第一张真实 CDN 图的拒绝地址进入既有阅读验证。201 由操作者点击图域确认，清晰记录验证自动收起并重试，正文 Web HTTP 200、实际图片显示。两部原失败作品各翻到第 3 页，第二部沿用有效会话无重复验证，退出后继续阅读回第 3 页。正文修复限书源，使用设备原 App 候选 9571273745d4。验证完成后保留 0.1.6 和现有账号，恢复原 120 秒灭屏策略，删除临时导入文件。未发布。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-cdn-system-browser-after-direct-check/layout.json",
-        ".hvigor/outputs/miwumh-account-cover/source-build-016.log",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-installed-code-check/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-enter-original-reader-cdn-challenge/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-complete-cdn-verify-and-render/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-night-reader-advance-pages/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-reuses-cdn-session/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-reader-advance-pages/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-cat-resume-confirmed/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-016-successful-handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "miwumh-013-014-real-reader-verification-20261129",
-      "at": "2026-11-29T00:19:45+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "201 实机验证两版迷雾正文并对照官网 CDN",
-      "detail": "重新打开过期验证页并完成真人确认，原生列表、搜索及详情均正常。0.1.3 在《吞噬暗夜》第 1 话 133 页及《喵來的戀愛》第 1 话 228 页均发出新版图片请求，首图与预载返回 CDN 403、challenge_required。201 的普通 WebView 打开《吞噬暗夜》第 1 话，顶部图有内容，继续滚动后连续三处显示加载失败。Edge 刷新时禁用缓存，看到同章实际正文首图 HTTP 200、image/jpeg、h2，未命中磁盘缓存或 Service Worker；公开请求仅发送 miwumh.com 原点作为 Referer。0.1.4 对齐该字段，验证实际 WASM 请求后导入 201，主站通过，重测两部作品第 1 话正文仍 403。保留 0.1.4 候选及账号，未改 App 或发布书源。已恢复 201 原灭屏策略并清理导入文件。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-verify-and-return-to-native/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-night-reader-decoding/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-cat-reader-decoding/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-website-continues-original-reading/layout.json",
-        ".hvigor/outputs/miwumh-account-cover/edge-cdn-comparison-20261129.json",
-        ".hvigor/outputs/miwumh-account-cover/source-build-014.log",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-import-and-version-check/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-read-night-real/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-read-cat-real/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-014-verify-session-handback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "miwumh-native-cdn-image-policy-013-20261128",
-      "at": "2026-11-28T23:47:26+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "迷雾正文复用巴卡已验的同图域图片请求",
-      "detail": "已核巴卡 e4b2f2a 和正式 0.1.2：原 t1.bakamh.de 首图 403 已通过 SDK 普通图片请求、独立 HTTP Cookie 罐及限速修复。迷雾 0.1.3 的同一图域改用 SDK ImageHeaders、章节实际 Referer 和原生 BodyRef，单独限制该 CDN 每秒两个请求。主站封面仍走原网页授权。现有 App 无需增加接口。已执行候选 WASM，确认正确选路、图片交付、旧能力兼容、错误文档和 403 分类。201 已读回 0.1.3，新版打开主站仍要求真人确认，尚未进入章节验证候选正文。已保留官网确认页和已安装候选，删除临时包，读回原 120 秒灭屏策略。",
-      "evidence": [
-        ".hvigor/outputs/bakamh-client-parity-20261124/client012-final-result.md",
-        ".hvigor/outputs/miwumh-account-cover/source-build-013.log",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-import-readback/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-013-manual-site-session-recheck/layout.json"
-      ]
-    },
-    {
-      "id": "miwumh-chapter-comments-012-201-20261128",
-      "at": "2026-11-28T23:27:28+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "201 核对迷雾账号、章名和评论入口，确认正文图域 403",
-      "detail": "登录后列表和详情封面可见，头像打开原站账号设置，官网菜单可见退出登录。0.1.2 保留作品及章节身份，改取章节文字链接，并复用公共只读评论协议。201 读回 0.1.2，《喵來的戀愛》显示第 47 话和第 46 话，《吞噬暗夜》目录显示第 55 话和第 54 话。前者的作品评论及第 47 话评论均显示暂无评论，真实留言和分页未验。两部作品的起始章分别取得 228 和 133 张图的页表，首图和预载请求均收到 t1.bakamh.de 403。《吞噬暗夜》同章节的 Edge 原站首图可显示，App 阅读尚未恢复。候选未加入公开索引。账号入口是公共 App 改动，章名和评论由独立书源实现。201 保留登录，删除临时导入文件，恢复 120 秒默认灭屏超时并释租。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-account-cover/source-build-012.log",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-confirm-012/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-signed-in-avatar-opens-user-settings/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-random-live-detail/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-work-comments-settled/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-chapter-comments-settled/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-work10482-reader-first-page/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-original-work-confirmed/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-original-work-reader-replay/hilog.txt",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-012-final-return-and-cleanup/run-metadata.json"
-      ]
-    },
-    {
-      "id": "miwumh-account-cover-011-201-20261128",
-      "at": "2026-11-28T22:52:31+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "转 201 实测迷雾账号入口并进入官网安全验证",
-      "detail": "按用户指示改用 201，覆盖安装同一 HAP 9571273745d4 并通过本地文件安装迷雾 0.1.1。头像进入账号半模态，底部为「完成」且未显示旧登录提示。点叉后回到源页，更多菜单无重复登录。报错按钮「网页验证」打开共享半模态，底部为「完成并重试」。官网仍停在安全验证，保留账号页面供用户本人继续。已恢复原 120 秒默认电源策略，删除本轮临时包并释放 201。封面、详情、正文与实际登录后账号页仍需真机观察。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-miwumh-installed-version/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-open-manual-web-verification/layout.json",
-        ".hvigor/outputs/miwumh-source/device201__LMR-AL00/not-applicable/portrait-1276x2848/login-verification/201-miwumh-account-human-handoff"
-      ]
-    },
-    {
-      "id": "miwumh-account-cover-011-20261128",
-      "at": "2026-11-28T22:46:14+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "区分账号页与网页验证，修正迷雾同站图片路径",
-      "detail": "已登录时原头像仍强制显示登录提示，且同站封面被送到不携带网页会话的公开图片路径。官网实际核对用户设置地址，登录时打开设置，游客由网站返回带登录表单的首页。公共 App 将主动管理与被登录要求打断区分，账号页用完成，报错入口用网页验证。迷雾 0.1.1 通过现有 get_image_request 和同源 Web 会话交付图片，第三方 CDN 正文仍返回普通图片请求。237 安装 App 候选 9571273745d4，导入并读回 0.1.1；账号半模态显示「完成」，打开官网时触发真人验证。临时导入文件删除，超时恢复并释租，等待真人验证后验收图片和账号落点。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-account-cover/source-build.log",
-        ".hvigor/outputs/miwumh-account-cover/body-and-session-tests.log",
-        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/miwumh-011-avatar-actual-account/layout.json",
-        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/miwumh-011-cf-handoff-state/layout.json"
-      ]
-    },
-    {
       "id": "source-web-entry-miwumh-237-20261128",
       "at": "2026-11-28T22:19:07+08:00",
       "itemId": "SOURCE_WEB_SESSION",
@@ -23556,99 +18452,11 @@
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "implementation",
       "title": "统一书源网页登录和手动验证，直接提示登录步骤",
-      "detail": "浏览和单源搜索通过账号按钮进入声明的网页登录，移除同屏重复的「网页验证 / 登录」菜单。登录半模态显示「请在下方网页登录，登录后点『完成并重试』」，手动处理 403 使用同一套原生半模态。普通作品网页继续独立浏览。针对性验证覆盖入口去重、手动验证路由、自动验证就绪与登录不自动结束，调试 HAP 已构建。237 登录现场保留，新的半模态与迷雾漫画的实际登录回流仍待真机验收。源仓切换期间迷雾候选源码保存在 d1d9bae 的 stash，已另存只包含该源的补丁；候选包与上机哈希一致。",
+      "detail": "浏览和单源搜索通过账号按钮进入声明的网页登录，移除同屏重复的「网页验证 / 登录」菜单。登录半模态显示「请在下方网页登录，登录后点『完成并重试』」，手动处理 403 使用同一套原生半模态。普通作品网页继续独立浏览。针对性验证覆盖入口去重、手动验证路由、自动验证就绪与登录不自动结束，调试 HAP 已构建。237 登录现场保留，新的半模态与迷雾漫画的实际登录回流仍待真机验收。",
       "evidence": [
         ".hvigor/outputs/source-web-entry/build.log",
         ".hvigor/outputs/source-web-entry/test-sessions.log",
         ".hvigor/outputs/miwumh-source/miwumh-0.1.0-source.patch"
-      ]
-    },
-    {
-      "id": "miwumh-web-login-handoff-20261128",
-      "at": "2026-11-28T21:38:50+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "validation",
-      "title": "迷雾漫画候选已装到 237，进入原站真人确认",
-      "detail": "通过本地文件选择器导入迷雾漫画 0.1.0，读回独立源 ID、版本、官网页面登录声明及实际图标。正常进入浏览后，请求命中 Cloudflare，Koma 弹出的 miwumh.com 网页显示「请验证您是真人」。状态保留供用户亲自完成真人确认和官网登录。临时导入文件已删除，10 秒超时已恢复，237 租约已释放。确认账号登录成功后直接接续该页面，避免重装导致会话变化。",
-      "evidence": [
-        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/source-card/screen.png",
-        ".hvigor/outputs/miwumh-source/device237__VDE-AL00/unfolded/portrait-1320x2120/login-verification/manual-login-handoff/layout.json",
-        ".hvigor/outputs/miwumh-source/package/sources/miwumh/miwumh-0.1.0.koma"
-      ]
-    },
-    {
-      "id": "miwumh-independent-source-20261128",
-      "at": "2026-11-28T21:35:45+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "接入迷雾漫画独立源及原站网页登录",
-      "detail": "以 miwumh.com 的真实站点数据实现。Edge 已登录页面核对新作、搜索专用卡片、排行榜、数字作品 ID、原站章序和样本章节 19 张正文，保留图源真实路径及图片参数。采用独立源 ID，复用已发布的同源 Web 登录和网页会话，最低 Koma 1.6.1。官网 32 像素站点图标与 130×40 导航字标已取得和检查。待 237 验证实际网页登录及登录后的 Koma 应用路径，候选暂不进入公开索引。",
-      "evidence": [
-        "https://miwumh.com/",
-        "https://miwumh.com/new-manhwa/",
-        "https://miwumh.com/rankings/",
-        ".hvigor/outputs/miwumh-source/brand-contact-sheet.png"
-      ]
-    },
-    {
-      "id": "bakamh-miwumh-guest-check-20261128",
-      "at": "2026-11-28T21:10:35+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "核实迷雾漫画的游客可见范围与巴卡旧入口",
-      "detail": "本机浏览器实际进入 MIWU迷雾漫画。未登录时，首页及韩漫分类显示未找到任何内容，排行榜暂无数据。网页登录表单支持用户名或邮箱加密码，仍有旧巴卡使用过的 form-login 和 mkjp 标记。新站发布页链接和替换域名后的旧站作品样本均显示页面未找到；未取得登录后的目录、正文或跨域作品身份映射。巴卡原域 bakamh.com 在浏览器显示 Cloudflare 522，原官方发布页仍为告别页，无新域公告。Keiyoushi 与 Koma 源均仍指向原站。来源同一性及登录是否为完整目录的前置条件仍待确认，未改变现有书源配置。",
-      "evidence": [
-        "https://miwumh.com/",
-        "https://miwumh.com/zh-manhwa/",
-        "https://miwumh.com/rankings/",
-        "https://bakamh.app/",
-        "https://github.com/keiyoushi/extensions-source/blob/main/src/zh/bakamh/build.gradle.kts"
-      ]
-    },
-    {
-      "id": "bakamh-014-official-site-farewell-20261126",
-      "at": "2026-11-26T13:08:05+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "核对巴卡原站告别页，当前无可用官方替换入口",
-      "detail": "旧官网存档的「发布页」指向 bakamh.app。237 系统浏览器和本机均打开该地址的告别页，bakamh.xyz 返回相同页面，两者均未提供新入口。Keiyoushi 主线仍指向 bakamh.com，并已采用与 Koma 一致的章节容器及日期节点。237 的原站在通过网页验证后返回 522，源内重试及已知作品链接仍无法获取内容。本轮按源站停服处理，原包和宿主代码均未改动。",
-      "evidence": [
-        "https://bakamh.app/",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/archived-bakamh.com",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/diagnosis-official-announcement/screen.png",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-landing/run-metadata.json",
-        "https://github.com/keiyoushi/extensions-source/tree/main/src/zh/bakamh"
-      ]
-    },
-    {
-      "id": "bakamh-014-verified-then-origin-timeout-20261126",
-      "at": "2026-11-26T12:47:09+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "巴卡 0.1.4 在 237 完成真人确认，回站请求仍失败",
-      "detail": "Koma 1.6.2 的验证页勾选真人后明确显示验证成功。随后同一 WebView 的主页面返回 Cloudflare 522，刷新时仍显示 522。手动完成后 Koma 收起验证页并重试，热门返回 403。关键词搜索的网页会话 POST 超时，已知作品链接的 GET 附带验证会话并完成 TLS，但 15 秒内收不到首字节。正文入口本次无法抵达。",
-      "evidence": [
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-check-box/layout.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-landing/screen.png",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-native-result/layout.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-search-result/run-metadata.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/retest-direct-result/run-metadata.json"
-      ]
-    },
-    {
-      "id": "bakamh-014-public-device-check-20261126",
-      "at": "2026-11-26T12:31:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "巴卡 0.1.4 正式包已核，237 热门和搜索触发网页验证",
-      "detail": "校对正式 0.1.3 和 0.1.4 的包、索引及 WASM 运行结果，本次只更新站点简介与版本号，最低 Koma 仍为 1.6.1。237（Koma 1.6.2）从正式包导入 0.1.4，已读回新版本及简介。热门列表和搜索均提示站点验证未通过，搜索时原站 Cloudflare 要求人工确认。详情和正文未抵达。",
-      "evidence": [
-        ".hvigor/outputs/bakamh-014-check-20261126/package-comparison.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/published-wasm-comparison.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/restore-baka-incognito/layout.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/bakamh-browse/layout.json",
-        ".hvigor/outputs/bakamh-014-check-20261126/237/bakamh-search/layout.json",
-        "[external project]"
       ]
     },
     {
@@ -24243,68 +19051,6 @@
       ]
     },
     {
-      "id": "source-description-site-characteristics-20261126",
-      "at": "2026-11-26T05:57:13+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "implementation",
-      "title": "按原站定位重写并发布 46 个书源简介",
-      "detail": "现有介绍有重复站名、罗列插件功能、泛化题材和残留验收备注的问题。用官网资料、原站真实列表或已核结果重写。CCC 明确台湾原创与纸本出版合作，MANGA Plus Creators 介绍英文投稿和月奖，台湾漫读说明繁中卷册与试阅。制作规范加上换站名后是否仍然通用的检查。只改简介、翻译与包版本。45 个首批候选及补充的 18 漫画均完成正式成包核对，公开索引中其余 87 条无变化。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/copy-plan.json",
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/local-readback.json",
-        ".hvigor/outputs/source-descriptions-site-copy-20261126/public-readback.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-summary-publication-final-20261126",
-      "at": "2026-11-26T04:55:37+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "title": "12 个列表摘要候选验收并发布，漫画柜仍超时",
-      "detail": "新补测的瓜子、漫画社、嬉皮、繁中和英文 WEBTOON、動漫戲說、科技大觀園、Tapas、MANGA Plus Creators 在 197 实际显示了书源提供的摘要。正式包校验和与最低 App 版本已读回，并使用真实页面复核摘要。漫画柜正式版本保持 0.1.17。本次提交已同步到独立书源仓库。197 已返回测试前页面，恢复原屏幕超时并释放租约。",
-      "evidence": [
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-summary.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-bili-kuaikan/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-guazi/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-manhuashe/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-xipi-webtoon-acgn/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-final-four/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/online-list-recheck/wasm-results.json",
-        ".hvigor/outputs/source-summary-197-20261126/terra-gui-list/layout.json",
-        ".hvigor/outputs/source-summary-197-20261126/terra-final-cleanup/run-metadata.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-summary-publication-initial-20261126",
-      "at": "2026-11-26T04:22:29+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "title": "哔哩和快看列表摘要已发布，漫画柜重试仍超时",
-      "detail": "197 已验作者摘要。独立源仓 f56cb53、CI 45693308833；公开索引与两正式包的 SHA256、身份、最低 App 版本均已核，另用两次哔哩列表、快看热门和搜索的真实响应核对正式 WASM 与设备候选输出。漫画柜 0.1.18 在 197 普通列表重试连接超时；本机热门及最近更新均 TLS 超时。",
-      "evidence": [
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-bili-kuaikan/public-verification.json",
-        ".hvigor/outputs/source-summary-expansion-20261126/publication-bili-kuaikan/public-wasm-replay.json",
-        ".hvigor/outputs/source-summary-197-20261126/terra-gui-list/layout.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozi-source-036-published-20261126",
-      "at": "2026-11-26T04:07:41+08:00",
-      "itemId": "BAOZIMH_DAFENG_PAGE_LOAD_FAILURE",
-      "title": "包子漫画 0.1.36 已进入正式订阅",
-      "detail": "独立源仓 master 只交付包子更新，精确发布流水线 45691077897 成功。正式订阅从 0.1.33 更新至 0.1.36，最低 Koma 1.4.2。正式索引仍含 133 个书源，包子是唯一版本和元数据改动。公开包哈希与索引一致，图标字节和其它 132 个书源包的哈希保持。实际 WASM 正文线路与真机候选行为一致。App 单章保存修复和列表间距仍在本地提交。",
-      "evidence": ".hvigor/outputs/baozi-popular-load-20261126/release-0.1.36/public-verification.json"
-    },
-    {
-      "id": "baozi-s2-actual-chapter-237-20261126",
-      "at": "2026-11-26T03:57:34+08:00",
-      "itemId": "BAOZIMH_DAFENG_PAGE_LOAD_FAILURE",
-      "title": "237 回验包子 0.1.36 的第二条正文图片路线",
-      "detail": "0.1.35 正常续读大奉 001 话后，邻章原地址 s2.baozicdn.com 重试失败。0.1.36 从本地文件导入后，默认镜像同一路径两个预载响应为 200。从阅读器章节列表进入 002 妖物作祟，显示第 1/22 页，s2.baozimh.com 另有五个 HTTP 200 实图响应。源仓独立提交，App 单章保存修复另记。 237 保留候选，恢复包子网格及原无痕开关、删除两份临时导入文件，10 秒超时和休眠已读回，租约已释放。",
-      "evidence": ".hvigor/outputs/baozi-popular-load-20261126/native-237-fixed-routes.json"
-    },
-    {
       "id": "baozi-existing-shelf-chapter-sql-237-20261126",
       "at": "2026-11-26T03:51:24+08:00",
       "itemId": "BAOZIMH_DAFENG_PAGE_LOAD_FAILURE",
@@ -24321,38 +19067,6 @@
       "evidence": ".hvigor/outputs/source-summary-spacing-20261126/spacing-comparison.json"
     },
     {
-      "id": "baozi-upstream-full-behavior-audit-20261126",
-      "at": "2026-11-26T03:37:28+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "title": "逐项核对包子漫画完整上游行为",
-      "detail": "Keiyoushi main bac637ac333a0 下的九个 Kotlin 文件和源声明已核对。章节入口、目录解析、文字搜索、镜像地址和设置值已对齐，默认台湾镜像按用户决定保留。确认动态筛选、源内粘贴链接、最新章更新时间、缺图重定向、全分片直连与客户端 2 次/秒等差异。0.1.35 修复现场复现的 s1 正文图片失败。源内链接与筛选差异已通过实际包复核。站点验证及横幅移植范围按清单记录。",
-      "evidence": ".hvigor/outputs/baozi-popular-load-20261126/upstream-audit/parity.md"
-    },
-    {
-      "id": "source-browse-summary-expansion-terra-197-20261126",
-      "at": "2026-11-26T03:37:28+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "title": "扩大列表摘要至 13 个候选源，并用 197 核对三个普通列表",
-      "detail": "按正式订阅 133 个 ID 分组登记。13 个候选完成打包，真实站点响应回放确认原调用次数和旧宿主输出仍一致。197 包子有作者和题材、哔哩和快看有作者。漫画柜连接超时，其它候选保留真实响应回放证据。197 已回原设置页、恢复超时 120 秒并释租；网格偏好已执行恢复，未逐个重新读回。候选均在独立源仓本地提交。",
-      "evidence": ".hvigor/outputs/source-summary-expansion-20261126/catalog-audit-summary.json"
-    },
-    {
-      "id": "baozi-reader-default-image-origin-197-20261126",
-      "at": "2026-11-26T03:20:40+08:00",
-      "itemId": "BAOZIMH_DAFENG_PAGE_LOAD_FAILURE",
-      "title": "197 复现热门两部作品的正文图片失败并回验图片直连",
-      "detail": "0.1.34 保持默认 tw.webmota.com，从热门进入两部作品后普通开始阅读。章节分别取得 10、17 页，首次与重试的图片请求均在 s1.baozicdn.com 失败。0.1.35 改用上游 s1.baozimh.com 直连，保留原页表及真实 404 一次回退。197 两部首次出图的前三个请求均为 HTTP 200，第 1、2 页均显示实图；《大奉打更人》另测最新章 1、2/16 页。最低 App 1.4.2 由 release tag 确认；不需要新版 App，未发布源包。",
-      "evidence": ".hvigor/outputs/source-summary-197-20261126"
-    },
-    {
-      "id": "baozi-popular-dafeng-yiren-mirrors-20261126",
-      "at": "2026-11-26T03:03:36+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "title": "对照《大奉打更人》《一人之下》的详情、目录与阅读请求",
-      "detail": "用户从热门打开两作遇到加载问题，未确认镜像与失败阶段。本机直接访问默认 tw.webmota.com 跳转 cn.webmota.com，取得两套完整作品页，正式 0.1.33 WASM 回放详情成功、目录 705/826 章。197 从普通列表打开这两作，记录所选镜像 tw.webmota.com，两部详情与完整目录正常。tw.baozimh.com 在本机触发 Cloudflare 403；www.baozimh.com 跳转 cn.bzmgcn.com 后返回 403 或 TLS 连接失败。两作的首章与最新章共四次 AppCN 请求在本机均收到带 cf-mitigated 的 403；正式 WASM 正确返回 challenge_required。197 只验了详情和目录，未用本机请求代替设备阅读结论，也未修改镜像。 用户随后明确是阅读器中加载失败。197 实际两作均取得正文页表，失败发生在 s1.baozicdn.com 图片请求，未触发网页挑战。该次阅读链修复归入 #160；本机镜像探测与该次真机正文故障分别保存。",
-      "evidence": ".hvigor/outputs/baozi-popular-load-20261126/replay-summary.json"
-    },
-    {
       "id": "source-manager-uninstalled-info-237-20261126",
       "at": "2026-11-26T02:49:54+08:00",
       "itemId": "SOURCE_MANAGER_LANGUAGE_SECTIONS",
@@ -24367,14 +19081,6 @@
       "title": "237 核对三分段与去除重复小标题",
       "detail": "从浏览页进入书源管理，已安装直接显示列表，可安装显示语言分组及安装按钮，图片插件保留原入口。可安装切到已安装再切回保留原滚动位置。从列表中段搜索花火漫画显示唯一匹配及安装按钮，关闭回原分段。返回书架，读回原 10000ms 超时并释放租约。未安装简介已确认随索引提供，展示交互待用户讨论，本轮未实现。",
       "evidence": ".hvigor/outputs/source-manager-sections-20261126/device237__VDE-AL00/unfolded/portrait-1320x2120/manager"
-    },
-    {
-      "id": "source-browse-summary-audit-expansion-20261126",
-      "at": "2026-11-26T02:38:23+08:00",
-      "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "title": "盘点已有摘要并补齐三个候选源",
-      "detail": "已盘点 10 个显式 listInfo 源及 Komiic、拷贝漫画等旧字段回退实例。包子漫画 0.1.34 增加作者和题材，漫画柜 0.1.18 增加常规浏览卡片最新章，嗶哩漫畫 0.1.15 增加同卡作者。使用保存的真实 HTML 回放三个打包后的 WASM，46 张包子卡片中 45 张有摘要，漫画柜 42 张及嗶哩热门、最近更新各 50 张均有摘要。旧宿主响应相同，新宿主只增加 listInfo，使用相同的单次列表请求。三个候选未在真机访问站点、未发布。",
-      "evidence": ".hvigor/outputs/source-manager-sections-20261126"
     },
     {
       "id": "reader-app-continuation-197-237-20261126",
@@ -24399,14 +19105,6 @@
       "kind": "verification",
       "detail": "237 内屏竖屏用《The New Gate》对比修复前后的网格和列表进退场。旧包的列表返场在飞行封面抵达前露出灰色详情背景，修复后空位与卡片底色连续。网格外层按封面 12vp 起落，列表外层按卡片 20vp 起落，列表中飞行封面仍按自身 12vp。两种布局的进退场均从系统取当前屏幕各角半径，237 的系统日志读回内屏 94px，日志读回动画 350ms、原标准曲线。恢复原书架网格并回到漫画柜书源信息，237 保留修复包，原休眠和 10000ms 超时已读回并释租。",
       "evidence": ".hvigor/outputs/user-flow-audit/koma-cover-radius-237/device237__VDE-AL00/unfolded/portrait-1320x2120/cover-expand/candidate-list/candidate-list.mp4"
-    },
-    {
-      "id": "source-release-repair-103-20261125",
-      "at": "2026-11-25T05:46:45+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "修复近期源包版本及兼容声明",
-      "detail": "已发布 MYCOMIC 0.1.34、Tapas 0.1.3、BookWalker Taiwan 0.1.3 和 11 个图标更新后版本未变化的源；正式索引与实际包校验和已核对。103 验证 MYCOMIC 列表、详情及正文，Tapas 列表、详情、免费正文和登录入口，11 个源的安装列表图标；BookWalker 仅更正最低版本，沿用此前 197 公开试读证据。Hikarinagi 0.1.1 本地提交 423a6d7，103 验证列表、270 章和分组，图片解密本机模拟通过，真实登录后正文及下载待验，未发布；布丁漫画官网图标标识仍在核实，未发布。103 测试导入文件已清理，原屏幕超时及休眠状态已恢复并释租。",
-      "kind": "verification"
     },
     {
       "id": "shelf-offscreen-system-return-201-20261125",
@@ -24439,13 +19137,6 @@
       "itemId": "READER_HORIZONTAL_CONTINUOUS_ENTRY_20261125",
       "title": "237 验证横向连续阅读、续读和入场提示",
       "detail": "同一离线章实测左右两向自由滑动和跨页，右到左第 3 页退出重开后保留页位和方向。另在线上入口录到获取图片列表阶段的提示。恢复 237 测试作品原方向、第 2 页及屏幕超时。"
-    },
-    {
-      "id": "source-release-audit-20261125",
-      "at": "2026-11-25T03:45:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "核对近期新增源与正式订阅",
-      "detail": "对照 6172fe1 与 08a1176 正式索引，BookWalker、香香腐宅、CCC追漫台、喜漫漫画、花火漫画、Hikarinagi、JComic、漫蛙、TOPTOON、vomic、Hanime1.me、18漫画及如漫画同名站共13源已进入正式订阅；此前本项中未发布的描述为历史状态，各源原有未验范围仍成立。Hikarinagi 0.1.0 在正式包 WASM 的正文图片请求返回缺少 POST 图片请求能力，正式 App 1.6.1 及本地 1.6.2 未声明该能力；BookWalker 0.1.2 最低写 1.5.5，但阅读所需最终响应地址能力从 1.5.6 开始声明。另有14个同版本整包 SHA 发生变化；逐个对比新旧正式包，12个仅图标不同，MYCOMIC 为 WASM 不同，Tapas 为认证清单及 WASM 不同；包和各自索引的 SHA 一致。现有宿主按版本或缺图标决定更新，已装同版本旧包通常不会收到这些变化。本次为源码、历史证据和正式包审查，未复验真机，不将既有未验证路径标为通过，也未改动线上发布。"
     },
     {
       "id": "browse-source-columns-pin-refresh-103-20261125",
@@ -24490,87 +19181,11 @@
       "detail": "197 与 237 均核对 90° 和 270°，实测挖孔换边时内容边距随之换边。公共列表、书源网格、双栏详情和半模态具名路径已抽验。旋转、状态读回和恢复命令已写入 HarmonyOS 设备诊断技能。"
     },
     {
-      "id": "noyacg-tags-20261124",
-      "at": "2026-11-24T18:35:00+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "NoyAcg 详情标签拆分修复并发布",
-      "detail": "上游 Ptag 为以空格分隔的多个标签，0.1.13 把整串当作一项；0.1.14 拆分字符串、保留数组各项内的空格。237 已登录环境对同一作品的本地候选前后对照，详情标签从一整项变为多项。源码 bca79a9125432cd57f419f3ddc7c37296817b625 已推送，正式索引和包的 SHA-256 一致；正式 WASM 与本地候选字节不同，已用受控 DTO 执行确认拆分和数组行为，正式包未另上机。候选经本地文件覆盖后首次进入弹网页会话页，页面未出现 CF 验证；重新确认后无需重登并能浏览。代码显示本地不同版本导入不会继承旧授权，订阅更新且登录范围不变时设计为继承，正常订阅更新未进行真机复现，不能保证站点不另行触发 CF。237 临时文件已清、电源和租约已恢复。"
-    },
-    {
       "id": "download-start-latency-20261124",
       "at": "2026-11-24T18:20:00+08:00",
       "itemId": "DOWNLOAD_START_LATENCY_FULL_READ_20261124",
       "title": "点击下载前的队列全量读写改为按目标行处理",
       "detail": "197 现有 376 行队列，冷启动首点下载的初始化 2ms、入队总 9ms，随后 1.9 秒内开始取图；写入后 377 行且历史状态分布不变。显式重扫与打开章节仍做完整页级校验。"
-    },
-    {
-      "id": "source-comments-tier1-20261124",
-      "at": "2026-11-24T17:49:32+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "title": "第一梯队评论书源真机验证与发布",
-      "detail": "197对拷贝、漫画柜、東立、腾讯、紳士漫畫和无限动漫展示真实评论；拷贝章节评论另有非空样本。六源提交6cb7fc6并进入正式Release，正式包及公开索引校验和已读回。漫本及漫小肆韩漫分别在237显示《妖神记》《寄生惡女》评论；源码提交6172fe1已发布，正式包及索引校验和已读回。漫本沿原站从接口第二页续接，其首屏与接口第一页并不一致。"
-    },
-    {
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "at": "2026-11-24T17:21:19+08:00",
-      "title": "漫小肆韩漫接入作品评论",
-      "detail": "源仓 ikanmh 0.1.3 使用所选镜像读取作品页直接输出的评论；实站移动页及桌面页未见可用续页，999+不是分页依据。WASM对1262、1007、1054、1103分别读到1、1、5、0条，三个镜像均读回1262评论；无效章节、游标及未协商能力被拒绝。桌面模板解析尚未WASM回放，App真机未验；未提交推送。共享Cargo.lock的ikanmh版本在用户要求停止修改前由0.1.2更新为0.1.3。"
-    },
-    {
-      "id": "source-comments-jm-pica-published-20261124",
-      "at": "2026-11-24T09:33:36+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "kind": "checkpoint",
-      "title": "禁漫天堂0.1.11与哔咔0.1.8已进入正式订阅",
-      "detail": "用户明确要求发布。为避免连带公开其他源，发布提交347032f直接继承当时远端dd4576f，只含禁漫／哔咔源码、元数据及必要版本声明；WNACG和巴卡的树与旧正式版一致。自动审批此前拒绝包含这两项额外更新的整分支推送，故未执行该操作。两源已通过既有CI任务45305077654并原子公开，Release [external project] d68772d接回窄范围发布提交，合并树与本地前一提交无差异，原WNACG／巴卡提交及WIP保留，不创建分支／工作树，不重置或stash。此前其他评论源范围和#023待办不由本次发布关闭。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/scope.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/public-verification.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/release/comments-replay-results.json"
-      ]
-    },
-    {
-      "id": "source-comments-jm-pica-20261124",
-      "at": "2026-11-24T07:29:55+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "kind": "checkpoint",
-      "title": "禁漫与哔咔只读评论通过237验收，已本地提交",
-      "detail": "源仓dfcab10接入两源作品评论及回复，92df676修复237真实响应中的哔咔comments.page数字字符串解析，4e6e34c记录源验收。JM0.1.11沿原forum加密请求，最终包从普通搜索及详情读取12／10／11行，关闭立即重开仍读首屏。初始旧API主机曾在响应头前2300999失败，普通重试沿已有失效／发现流程恢复；不假空成功。哔咔0.1.8经系统密码保险箱恢复原账号，原分流2未改；两个作品首屏分别6条无续页、20条有续页，继续实际读到2条回复、后续20条主评论与另一条回复，回复对象可见。失败候选HTTP200但解析拒绝page字符串的原件保留，最终包同路通过。最终WASM离线回放覆盖签名、解密、去重分页、空回复续接及错误分类，受控HTTP不冒充实站。App b261438c已构建并覆盖安装237，把get_comments纳入已有源声明且network=true的公共初始化范围；不新增站点专用服务或扩大凭据／origin。App仍1.6.1/code27且暂不发布，哔咔候选最低App1.6.1，JM维持1.4.3。两源和App均为本地提交，未推送发布。已返回书架，未进入阅读器或改写进度；退出时迷你栏显示天降之物第7页，和开始时迷宫干不同，不强行回写原进度，也不把差异推定为同步原因。本轮两份.koma与UI临时文件已删除并核实，10000ms及SLEEP读回，237租约已独立释放；保留新HAP、最终源包及已恢复的账号。此前18个源的记录与发布范围不由本次两源验收关闭。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/comments-replay-results.json",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/73-pica-comments-schema-ready/hilog.txt",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/100-pica-next-root-comments/app.log",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/108-jm-reopen-comments/app.log",
-        ".hvigor/outputs/user-flow-audit/source-comments-jm-pica-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/comments/112-cleanup-and-restore-power/run-metadata.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-source-sync-20261124",
-      "at": "2026-11-24T04:16:56+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "checkpoint",
-      "title": "两源上游同步已本地提交，237具名路径通过，未发布",
-      "detail": "紳士漫畫0.1.11同步官网备用域名发现、普通Chrome UA与系统验证页UA分离、实际镜像身份匹配和失败时新旧域兼容；巴卡0.1.3同步标题／别名两路搜索、按稳定身份合并、原始页数判断、同标题别名去重及题材operator=AND，修正HTTP结束同时取消的竞态。源仓本地提交3b909b5、bde86fa、ef52e0d、8053473，未推送或公开发布，App代码及最低版本未改。237最终包读回一致：WNACG完成列表封面、南浜搜索、作品407003详情／单章目录及1/267首图，前五张正文请求200；巴卡最终包e16978b完成迷宫查询的两路POST200、4个去重作品，同词重复搜索无新验证。首次人工CF勾选后自动收起；最终重装后的包绑定授权也自动恢复原查询。题材实测暴露两项差异：旧WebHTTP GET403，改按上游Fetch.DOCUMENT复用现有Native文档路径后授权请求200；当前归档已无div.genres目录，仅有当页作品标签，对齐上游空目录省略题材控件而保留其余六项筛选，不能拿卡片标签冒充完整目录。最终实际WASM的13项搜索、9项文档边界、真实旧归档6题材及仅卡片标签两例均通过。简介Markdown转换仍保持已登记的纯段落适配差异；本轮未重验巴卡阅读／下载，不继承0.1.2验收充数。WNACG无痕恢复false；两份本轮传入源包及UI临时文件已清理，回原书架及第5页续读位置，10000ms和SLEEP读回，237已独立释租。#023其余13个候选继续开放，不由本次两源同步关闭。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-sync-20261124/wnacg-wasm-results.json",
-        ".hvigor/outputs/keiyoushi-sync-20261124/bakamh-actual-wasm/results.json",
-        ".hvigor/outputs/keiyoushi-sync-20261124/bakamh-catalogue-review/final-genre-directory-results.json",
-        ".hvigor/outputs/keiyoushi-sync-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/upstream-sync/67-final-native-dynamic-filters/app.log",
-        ".hvigor/outputs/keiyoushi-sync-20261124/device237__VDE-AL00/unknown/portrait-1320x2120/upstream-sync/71-final-navigation-and-power-restore/run-metadata.json"
-      ]
-    },
-    {
-      "id": "keiyoushi-wnacg-madara-behavior-gaps-20261124",
-      "at": "2026-11-24T02:34:52+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "checkpoint",
-      "title": "上游周检：WNACG 入口及巴卡搜索筛选待同步",
-      "detail": "固定 Keiyoushi 当前 HEAD 582615a352e38380378cb3f3c3001b0fa7897fe9，按源 README 的参考提交抽查六源及 Madara 父类。WNACG 的 2137e82 在 WNACG.kt、Dto.kt 和 build.gradle.kts 改从 wnacglink.com 的 __INITIAL_CONFIG__.sites 发现备用域名，增加 cloudwn.shop／wnmanga.shop；链接识别与限速按实际镜像集合，普通文档 UA 改用派生 Chrome。Koma sources/wnacg/src/lib.rs:26–28、src/session.rs:199 仍为旧默认域、GitHub 文本列表和固定 Firefox121，需同步，否则可能缺失当前入口和新镜像识别；这不是把桌面 UA 配给 CF 验证页。Madara 的 8f5540b 在 Madara.kt 为非空关键词增加别名查询、按 URL 合并去重，并把题材全匹配参数 operation 改为 operator；Koma 巴卡 src/lib.rs:421–451 仍单次标题查询，src/filters.rs:176 仍写 operation，可能漏别名结果或使全部题材条件被忽略。MadaraBase.kt 同次增加简介 Markdown 和同标题别名去重，Koma 当前仍为纯文本与独立 alternateTitles，后续同步应保留其宿主展示合同。包子 Baozi.kt 与 README 固定基线完全相同；巴卡子类本身也未变，需同步点在父类。MYCOMIC 仅见显式 Fetch.DOCUMENT 和回调类型迁移，未见站点 URL、选择器或页表逻辑新变化。无限动漫的新卡片／真实封面解析已存在于当前 0.1.14；漫画柜本地 manga_doc 已带尾斜杠，不重复登记为待修。本次仅完成本机源码对照，未做实站请求或真机复测、未改源或发布，不登记为已修复。",
-      "evidence": [
-        ".hvigor/outputs/keiyoushi-upstream-check-20261124/report.json",
-        "https://github.com/keiyoushi/extensions-source/commit/2137e8222cfc5163e5296a9e78ae7f480fecf78d",
-        "https://github.com/keiyoushi/extensions-source/commit/8f5540b56ffa38160e3daa63568cfb7b888d612e"
-      ]
     },
     {
       "id": "business-scoped-io-final-20261123",
@@ -24672,29 +19287,6 @@
       ]
     },
     {
-      "id": "source-description-audit-and-legacy-name-boundary-20261123",
-      "at": "2026-11-23T18:59:39+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "implementation",
-      "title": "完整简介清单已核并进入整改，保旧名称回退",
-      "detail": "公开119项人工分类11/41/35/32；Komiic三语与固定简介已改。新增source.description Catalog/defaultLocale原会把legacy names转入新默认回退，实际App在ja-JP从Original name变为中文名的反例已执行；f08f1cb只在显式source.name时投影name，简介翻译与旧名字回退独立，既有一条metadata生产执行用例同步依据反例调整。旧App可读固定简介，解析/授权/图标保持。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/description-quality-audit.json",
-        ".hvigor/outputs/source-descriptions-20261123/legacy-name-projection-check.json"
-      ]
-    },
-    {
-      "id": "source-description-quality-user-feedback-20261123",
-      "at": "2026-11-23T18:36:26+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "implementation",
-      "title": "按用户反馈整顿书源简介内容",
-      "detail": "以119条真实公开索引圈定现有范围；先补Komiic有信息量的三语及旧宿主固定简介，再核其他空白与技术套话。原多语言普通路径与巴卡定位继续，不因插入反馈丢任务。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/published-index.json"
-      ]
-    },
-    {
       "id": "source-ui-text-localization-final-wasm-and-hap-20261123",
       "at": "2026-11-23T18:14:12+08:00",
       "itemId": "SOURCE_UI_TEXT_LOCALIZATION",
@@ -24707,17 +19299,6 @@
       ]
     },
     {
-      "id": "bakamh-r13-r14-actual-error-and-localization-implementation-20261123",
-      "at": "2026-11-23T17:57:41+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "首POST修复已实测，详情403已取得实际正文",
-      "detail": "237同df492宿主，R13验证后首次POST直接Web200且仅一次主frame准备，9封面GET200。Native详情403的4547字节实际为Cloudflare Attention Required / Sorry, you have been blocked；R14显式WebHTTP canonical详情HTTP403的208字节正文title为502 Bad Gateway。两者与普通managed挑战不同，具体拒绝原因继续定位，R15只修已证上游provider路径大小写保真差异，不提前认定为本例403根因。所有候选未推发；多语言在独立#353继续实施。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r14-10-once-canonical-Web-BodyRef-error/decoded-anonymous-error-text.txt"
-      ]
-    },
-    {
       "id": "download-hot-path-20261123",
       "at": "2026-11-23T17:03:00+08:00",
       "itemId": "DOWNLOAD_MANAGER_UI_JANK",
@@ -24725,18 +19306,6 @@
       "detail": "下载按章构造配置、按页键累计进度、按队列顺序取首个可运行任务。最终校验只读取当前章节。197 从普通详情下载《開局一座山》番外 29 页，重启应用后经已下载筛选打开，命中本地清单并显示 1/29。下载回归核对暂停保留前两页，恢复只下载剩余页，完成后通过完整性检查。",
       "kind": "verification",
       "evidence": ".hvigor/outputs/download-hot-path-20261123/summary.json"
-    },
-    {
-      "id": "bakamh-r3-web-vs-native-binary-proof-20261123",
-      "at": "2026-11-23T14:13:09+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "237确认自动验证已修，图片与详情访问继续定位",
-      "detail": "精确R3包5d606b26/WASMec4a32b0，普通浏览触发Sheet；14:05仅标准真人勾选后，日志automatic=true/retry_original_once，原POST经WebHTTP200。get_image_request经已有BodyRef且session=attached、cookieState=present、uaSource=webview仍HTTP403，拒绝正文未交图片缓存。不是缺Cookie或只加UA即可解决，当前图片未通过；复用同一个WebHTTP Request/Response把原有数据类型可组合起来，源/App同1.6.1候选再验。 同一轮canonical详情GET即使使用WebHTTP也403；普通作品网页使用不同UA/授权身份，不能据其可见内容宣称同一验证会话可用。新数据类型仅补传输组合，不据此判定站点GET已恢复。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r3-automatic-cf-post200-native-image403.log",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r3-canonical-detail-and-ordinary-page-comparison.log"
-      ]
     },
     {
       "id": "library-density-and-press-237-accepted-20261123",
@@ -24787,59 +19356,19 @@
       "detail": "英语、简中、繁中、日语、韩语五种界面均显示简体中文、繁體中文、English、日本語、한국어；恢复原语言与电源后释租。"
     },
     {
-      "id": "baozi029-mixed-direction-published-final-20261123",
-      "at": "2026-11-23T12:42:08+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "包子0.1.29已发布并核对实际正式制品",
-      "detail": "公开045be2e精确4文件，CI45112163720成功。正式包48415dbd/WASM2d34cd11与已验候选4491368e/ea97c405不同，实际包/index SHA、manifest/info0.1.29/min1.4.1及原方形图标已核；14份完整解析响应同保留真实原件/派生边界最终候选相等。119ID保持，只有包子version/pkg/sha变化，其余118项完整对象不变。237原断点1203→1202→1201→1200实际连续、1244唯一ID与原设置恢复已亲审。另对保留原件202个有明确位置的组检查数组单向性，仅发现2份包子旧混向样本，均属本修正已回放范围；无明确位置的样本不算通过。原490快照与Native范围不混加。包子不依赖App新改动，可直接更新。",
-      "kind": "release",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-order-followup/kaijuyizuoshan-fix-20261123/publication/formal-assets/verification.json"
-      ]
-    },
-    {
-      "id": "bakamh-generic-web-http-authorized-20261123",
-      "at": "2026-11-23T12:25:40+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "用户授权补齐通用Web请求链路，Baka作为真实验证场景",
-      "detail": "用户明确“那有能力缺失的就添加啊”。复用原Request/Response模型扩WebView传输，不设Baka专用接口：方法、允许头、文本正文、真实status/可见头/正文，原点/源包/会话UA/授权修订及取消有效性保持。非GET发出后不因timeout/空响应/错误重放或fallback重复POST；旧GET路径保持。Boole独占公共Web传输，Volta独占Baka源，父统一1.6.1构建，Darwin先完成包子.29再同机验证Baka与下载。App暂不推发，源按完整验证后既有授权发布。",
-      "kind": "decision"
-    },
-    {
-      "id": "bakamh-release-status-and-current-web-transport-gap-20261123",
-      "at": "2026-11-23T12:22:11+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "核实Baka未发布状态与当前Web传输缺口",
-      "detail": "用户询问Baka是否做过、卡在哪。实时GitHub latest仍a5f，已下载正式index无本源，独立原仓sources/bakamh为未提交0.1.0。末次站点设备记录Nov20，不外推今日。当前普通POST已实现，WebFetchBridge准入及执行仅GET/no body；拦截器仍落native HTTP，交互续接无Web POST执行入口，因此单补源声明不能桥接该POST。今日原生及其它等价路径尚未实测，不据旧403直接判定必须App升级；原“需要站方日志”的表述不再作为执行前置。未新增App能力、未发布源，也未中断包子及下载入队修复。",
-      "kind": "investigation",
-      "evidence": [
-        "/Users/honjow/git/source packages/sources/bakamh/README.md",
-        "entry/src/main/ets/sourceRuntime/SourceRuntimeHttpTransport.ets:886",
-        "entry/src/main/ets/sourceRuntime/SourceWebFetchBridge.ets:102"
-      ]
-    },
-    {
       "id": "source-list-info-published-insets237-reviewed-20261123",
       "at": "2026-11-23T11:58:11+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",
-      "title": "237内距亲审通过，两源摘要增强正式发布",
-      "detail": "去重复上下8vp的19622557本地提交已构建，237普通Komiic热门/最近更新实际画面亲审：上下与左侧留白一致，标题top/摘要bottom保留。该机长标题一行，不冒命中两行；197两行/真实tags/导航具名范围保留。a5f543f正式release及CI45106483732成功，龙禁漫.4/Komiic.24包/index SHA、manifest/info、原图及4份真实完整JSON响应/calls已核；正式WASM与Native候选不同，不冒同binary。其余117版本/pkg不变，仅摘要随正式重编变化，优酷仍.7/min1.4.2；未带min161候选。App只本地1.6.1，未推未发布。237保持由原owner接新增包子调查，最终恢复释租不提前宣称完成。",
+      "title": "237 复核摘要与封面的内距",
+      "detail": "去掉重复上下 8 vp 的 19622557 候选已构建，237 普通热门和最近更新列表上下与左侧留白一致。该机长标题只显示一行，不能当成两行验收。应用 1.6.1 当时仅在本地。",
       "kind": "verification"
-    },
-    {
-      "id": "baozi-kaiju-mixed-direction-report-20261123",
-      "at": "2026-11-23T11:57:13+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "包子《开局一座山》两块章节方向不一致",
-      "detail": "用户指定作品并指出两部分方向不同。当前源会全局采集最新摘要与完整目录，精确去重保留先遇行；App图源排序仅保原数组或整体反转。正在核实际网页、正式WASM与237普通目录，不用章节数字排序掩盖，也不将前轮样本通过外推本作。原列表内距与两源摘要发布继续收口。",
-      "kind": "investigation"
     },
     {
       "id": "source-list-info-insets-device237-20261123",
       "at": "2026-11-23T11:42:12+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",
       "title": "去除重复内距并按用户要求改用237",
-      "detail": "上下多叠的外层8vp已删除，HDS原生上下8vp与封面左8vp统一；构建成功，本地提交19622557。冻结候选ac2d4d148c4317d1eb90055c6f0525afe73b4e6a571d8e7235942a5dc54cd5e7，App1.6.1/code27/debug。197已有证据与恢复结果保留，新复核改用237，仍在进行。两源正式CI45106483732成功，发布包核对进行。",
+      "detail": "上下多叠的外层8vp已删除，HDS原生上下8vp与封面左8vp统一；构建成功，本地提交19622557。冻结候选ac2d4d148c4317d1eb90055c6f0525afe73b4e6a571d8e7235942a5dc54cd5e7，App1.6.1/code27/debug。197已有证据与恢复结果保留，新复核改用237，仍在进行。",
       "kind": "implementation"
     },
     {
@@ -25618,75 +20147,12 @@
       ]
     },
     {
-      "id": "equipment-cloud-watermark-v5-release-20261119",
-      "at": "2026-11-19T20:28:25+08:00",
-      "itemId": "EQUIPMENT_CLOUD_WATERMARK",
-      "title": "#329 水印清理 v5 已验收并发布",
-      "detail": "197 无痕安装独立编号测试插件，在《装备我最强》15 话第 17 页确认集云数据白底水印清除。源码 81a8edb 已推送，v5 只上传已验 WASM 和清单后更新正式索引；包子横幅仍为 v9。测试插件和订阅已移除，无痕开关、电源及章节排序恢复，租约已释放。全章本地 80 页中 15 处白底已处理，209 张旧样本输出与旧版一致。 5 处与画面或文字重叠的水印保留；640 像素部分缩放样本未命中；手机实际处理耗时未量化。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/equipment-watermark-20261119/v5/batch-results.json",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/comparison.jpg",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/package/index.json",
-        ".hvigor/outputs/equipment-watermark-20261119/device197__ALN-AL80/not-applicable/portrait-1260x2720/v5-page17/screen.png",
-        ".hvigor/outputs/equipment-watermark-20261119/device197__ALN-AL80/not-applicable/portrait-1260x2720/v5-final-restore/run-metadata.json"
-      ]
-    },
-    {
       "id": "continuous-cold-short-images-20261119",
       "at": "2026-11-19T19:57:29+08:00",
       "itemId": "CONTINUOUS_PERFORMANCE",
       "title": "短图首次进入视口的卡顿仍待解决",
       "detail": "用户反馈普通阅读同时加载多张短图时卡顿，预热后较轻。现有预载准备文件和尺寸，正文解码窗口主要只多一张相邻页；新图回执仍各自发布整段快照。超分有单任务队列，交互保护按手指离开后的定时器恢复，未接原生 List 的惯性停稳事件。本次为源码定位，旧样本达标仅代表其具名范围。此时间为登记时间。",
       "kind": "checkpoint"
-    },
-    {
-      "id": "equipment-cloud-watermark-candidate-20261119",
-      "at": "2026-11-19T19:53:14+08:00",
-      "itemId": "EQUIPMENT_CLOUD_WATERMARK",
-      "title": "#329 自适应集云数据白底水印候选",
-      "detail": "197 无痕查看真实页面，离开后原续读、无痕、章节排序、电源均恢复并释租。独立图片插件候选按页面宽度缩放已知集云数据标志并搜索角落；原 80 页中 15 处白底去除，209 张旧样本输出与旧版一致。720 至 1200 像素缩放及不同 JPEG 质量样本通过。 5 处水印与画面或文字重叠仍保留；640 像素部分缩放样本未命中；197 上候选插件的实际耗时与阅读效果尚未验收，尚未发布。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/equipment-watermark-20261119/v5/batch-results.json",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/comparison.jpg",
-        ".hvigor/outputs/equipment-watermark-20261119/v5/package/index.json"
-      ]
-    },
-    {
-      "id": "zh-ports-manwa-coexistence-237-20261119",
-      "at": "2026-11-19T19:21:24+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 237 验证两个漫蛙可共存，旧漫蛙入口仍不可用",
-      "detail": "237 用设备调试签名安装 Koma 1.5.5（24）。先导入正式漫蛙漫画 0.1.0，再导入 manwa.me 的独立漫蛙 0.1.0。书源管理同时显示两条，登记有 com.manwamanhua.koma 和 com.manwa.koma，均启用。独立源默认打开报无法连接。主域在本机拒连，四个预置镜像均为非目录页面。现有另一阅读器采用的地址页经跳转实际公布了四个域名，首页和排行实测三个返回 404、一个拒连，www 没有解析。已有章节存档和 CDN 原图的还原证据仍有效，当前未验证到正常可读的漫蛙入口。移除两个仅用于验收的安装后，237 的「可安装」实测也仅列出漫蛙漫画。正式订阅仅收录漫蛙漫画，漫蛙保留独立候选，暂未发布。测试临时包已清理，237 保留 1.5.5，恢复设置页和原超时、休眠并释放租约。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/frog-04-trusted-1-5-5/run-metadata.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/frog-08-both-visible/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/frog-10-default-browse/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/frog-18-test-sources-removed/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/frog-20-restored/run-metadata.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/manwa-live-route/results.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/manwa-live-route/discovered-mirror-routes.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/manwa-live-route/discovered-mirror-home-and-www.json"
-      ]
-    },
-    {
-      "id": "zh-ports-catalogue-and-icon-release-20261119",
-      "at": "2026-11-19T19:09:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 六个独立源已阅读验收，整理正式目录并更新九个图标",
-      "detail": "正式订阅已收录哔咔漫画同名站、看漫画、漫小肆韓漫、TIBIU漫画、177漫畫和漫画manga。177漫畫实测有热门、普通关键词搜索、作品链接、单章与正文（1/190）。漫画manga 实测检索《一人之下》、读到 800 项目录并读出首图（1/18）；对已证实需要防盗链 Referer 的 CDN 单独补真实章节地址。按官网原件处理了九个图标，四个此次发布的新版已核对 237 列表，另外五个在候选包。调用当前宿主真正的 Mihon 转换规则验证了六个发布源的作品与章节地址，18 个候选共 17 个声明正确上游 ID，JComic 的中文标题路径仍需现有导入协议支持；整份备份与阅读进度导入待验。独立源仓发布 87f15f7 的正式实物及索引已下载核对。sources/README.md 五个分类按显示名排序，118 条与 catalogue.json 一致，修正 26 个显示名，补齐图标，目录图标显示宽度 24 像素。两轮 237 均恢复设置页、超时与休眠，移除了对应临时文件并释放租约。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/68-177-reader/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/77-mh03-reader/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/mihon-package-map-readback.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/icon-refinement/237-installed-icons.png",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/icon-refinement/readme-icon-24-preview.png",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/published-catalogue-and-icons/catalogue.json",
-        "[external project]"
-      ]
     },
     {
       "id": "release-155-github-20261119",
@@ -25705,92 +20171,6 @@
       "detail": "发布提交 c4cc3ec2 的 Release 签名 APP（versionCode 24）已验签并上传 AGC，解析及包绑定通过。测试版本 2087191657626786880 已提交，审核状态为等待审核。日志与 v1.5.5.md 一致，沿用 Koma测试和 Koma内部两组并开启通知；测试时间为北京时间 2026-11-19 18:46 至 2027-02-17 18:46，审核通过后生效。此版上架自检任务待处理。",
       "kind": "release",
       "evidence": ".hvigor/outputs/release-v1.5.5/agc-submit.json"
-    },
-    {
-      "id": "zh-ports-ikanmh-independent-device-20261119",
-      "at": "2026-11-19T18:32:39+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 237 同时显示漫小肆与漫小肆韩漫，独立移动源已通过阅读",
-      "detail": "书源管理同时列出原漫小肆 0.1.10 与独立移动源 0.1.0。独立源保留 Keiyoushi 的 Mihon ID 8826152585666516354。三个上游声明入口的公共目录均返回 HTTP 200；同一路径经普通桌面请求返回桌面模板，原生书源请求使用移动 UA 后获得上游移动模板。237 验证热门、封面、检索、详情、7 章目录和阅读首图（1/292）。TIBIU漫画实测 131 章目录及首图（1/109），两源已推送到 2e8534d。哔咔漫画同名站、看漫画均已读回正式订阅索引及发布包。余下原站核对：巴卡漫画及 18 漫画的已测路径返回 CF 403，如漫画同名站实际详情返回 500，manwa.me 主域连接被拒。漫画manga CDN 直接请求以 200 返回 HTML，现场同两张原图只有加阅读章 Referer 后才返回图片，已更新候选待真机复测。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/52-ikanmh-installed/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/57-ikanmh-reader/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/47-tibiu-reader/layout.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/first-ports-public-response-replay.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/current-public-route-probes.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/mh03-cdn-comparison.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "zh-ports-second-batch-packaged-20261119",
-      "at": "2026-11-19T18:13:04+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 18 个中文源已各自打包，哔咔同名站通过 237",
-      "detail": "18 个独立源均通过 WASM 编译与书源打包，核对了各自实际包内的方形官网图标。17 包的 Mihon ID 逐个与上游一致。JComic 的 Unicode 作品路径缺少当前导入规则支持，暂不声明自动导入。漫小肆韓漫保留独立 ID 与三个移动站入口。237 在哔咔同名站实测热门、封面、关键词、详情、目录和阅读器首图；官网下载目录里另有标明「待浏览」的同名空条目，真实搜索结果保留。已推送独立源仓 95507d9，正式订阅以流水线结果为准。CCC、香香腐宅、Hikarinagi、肉漫屋和 manwa.me 的还原包要求 Koma 1.5.5。Hikarinagi 还需有权会话和图片 POST，BookWalker 的试读需要读取跳转后 URL，TOPTOON 暂未成功打开实测免费章，vomic 待真实账号验证。各站候选的现网、历史回放、登录、端上阅读范围按源 README 记录。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/batch-pack-manifests.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/batch-pack-icon-review.png",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/device237__VDE-AL00/unfolded/portrait-1320x2120/new-ports/23-fixed-reader/screen.jpeg",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "zh-ports-second-batch-independent-20261119",
-      "at": "2026-11-19T17:46:41+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 按用户决定移植 18 个独立扩展",
-      "detail": "两个同名站按「哔咔漫画（同名站）」「如漫画（同名站）」接入。用户明确要求漫小肆韓漫单独保留上游 Mihon ID，并继续移植出现 403 的源。哔咔同名站、如漫画同名站、漫小肆韓漫和 18 漫画已生成独立候选。前者真实列表、详情、225 个章节和一章 52 张图片地址已通过 WASM 重放；另有两站使用官网历史样本与现网首页分开验证。尚未发布本批源。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/first-ports-public-response-replay.json",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/first-four-actual-pack-icons.png"
-      ]
-    },
-    {
-      "id": "zh-ports-18-site-dedup-20261119",
-      "at": "2026-11-19T17:12:03+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 逐个核对 18 个中文扩展与现有源站",
-      "detail": "已更正漫小肆韓漫归类：Keiyoushi PR #20903 确认现有漫小肆是同站桌面版，移动端域名和旧备份映射另行验证。18 漫画为 GoDa 相关入口，章节与页图协议独立。哔咔及如漫画的 unoriginal 均为同名站点独立接入，不能按原源备用地址处理。manwa.me 与漫蛙漫画目录及接口不同。其余 13 个均为独立站点接入。当前 18 个入口首页检查 8 个 HTTP 200、8 个 HTTP 403、2 个连接被拒，目录及正文未整体验证。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/identity.tsv",
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/homepages.json",
-        "https://github.com/keiyoushi/extensions-source/pull/20903"
-      ]
-    },
-    {
-      "id": "hanime1-forbidden-not-challenge-237-recheck-20261119",
-      "at": "2026-11-19T16:02:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 Hanime1 237 复测仍直接拒绝，未弹验证页",
-      "detail": "237 已装候选 0.1.0。从浏览打开列表，加载结束显示「站点暂未允许访问此内容」，未自动打开挑战页。本机现跑同一候选及公开目录请求为 HTTP 403；当前桌面普通浏览器打开同一 /comics 地址，也显示 Cloudflare “Sorry, you have been blocked”，页面未提供验证流程。书源继续保持候选。237 已回到原设置页并恢复原休眠和超时。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/hanime1-route-check-20261119/public-http.json",
-        ".hvigor/outputs/hanime1-route-check-20261119/device237__VDE-AL00/unfolded/portrait-1320x2120/hanime1-list-recheck/05-native-settled/layout.json"
-      ]
-    },
-    {
-      "id": "zh-port-inventory-current-20261119",
-      "at": "2026-11-19T14:24:41+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 核对 Keiyoushi 中文目录与 Koma 当前公开包",
-      "detail": "Keiyoushi 当前 Mihon index.pb 实际声明中文的 137 个入口对应 123 个扩展模块，按 8947c37 源码归类为 79 个 src/zh 和 44 个 src/all（含由语言数组动态声明的入口）。按同站和上游源码对照 Koma 正式订阅，75 个模块至少有一个对应公开包，其中本批新增 13 个。喜漫、花火、Hanime1.me、90 漫画网四个候选尚未公开。当次按扩展身份列出 44 个未单独移植的模块（中文目录 18、多语言目录 26）。随后原 PR 和源码核实漫小肆韓漫是同站移动端，应归入现有漫小肆的移动入口，另 43 个暂无对应源。漫蛙 manwa.me 与已发布的漫蛙漫画分开处理。完整对照表注明 pixiv 简繁入口的范围。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-brand-review-20261119/keiyoushi-zh-coverage.tsv"
-    },
-    {
-      "id": "tongli-manhuawu-official-icon-237-20261119",
-      "at": "2026-11-19T14:24:41+08:00",
-      "itemId": "ICONS",
-      "title": "東立和漫画屋两张官网图标已在 237 核对",
-      "detail": "東立 0.1.12 把 TongLiComic 出版社头像换成官方电子书城的蓝白标志。漫画屋 0.1.16 从官网首页 CSS 原图裁出四色叶片，替换误选的 app_logo.png。已亲审两个最终包的浅色和深色对照，并在 237 书源管理检查两张图标及版本。独立源仓 a7fafde 已发布，CI 44471662162 成功。正式订阅回读仅这两个源版本变化，公开包 SHA-256 与索引匹配，包内图标和 237 验收稿一致。237 仅更新这两个源，临时文件已清理，原设置页和休眠已恢复。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-brand-review-20261119/verified-device-icons.png"
     },
     {
       "id": "resume-minibar-setting-197-20261119",
@@ -25819,15 +20199,6 @@
       "evidence": ".hvigor/outputs/incognito-cutout/197-result.json"
     },
     {
-      "id": "favcomic-mirror-source-icon-app-commit-20261119",
-      "at": "2026-11-19T13:58:10+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 喜漫域名切换和本批 17 个图标",
-      "detail": "喜漫真实 WASM 验证四个镜像的接口、地址、图像和旧作品标识，237 核对四选项、保存 .cc 及网页实际到达 .cc/lander。目录尚未取得正常响应，自动登录后的会话待核。237 删除临时源及文件，注册表一致，原搜索、超时和休眠已恢复并释租。17 个源全部使用已核实官方原件和完整方形处理稿，独立打包并逐个亲审包内实物。新图标在设备列表的逐项复验未做。App 随包图片还原已本地提交 77cd57e8，备份和其他工作区未纳入。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/official-icon-audit/packaged-verified.json"
-    },
-    {
       "id": "library-update-unified-inbox-197-20261119",
       "at": "2026-11-19T13:57:10+08:00",
       "itemId": "LIBRARY_UPDATES_BELL_ENTRY",
@@ -25844,33 +20215,6 @@
       "detail": "核对 v1.5.4 与当前代码，含新章的通知指向更新列表，只有检查失败且无新章时发送到旧详情。保留用户实际反馈，具体通知类型待核。",
       "kind": "checkpoint",
       "evidence": "entry/src/main/ets/model/LibraryUpdateResultStore.ets"
-    },
-    {
-      "id": "favcomic-mihon-current-host-20261119",
-      "at": "2026-11-19T13:14:20+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 对照喜漫在 Mihon 的域名选择",
-      "detail": "用户反馈 Mihon 上喜漫好像能正常打开。已查 Keiyoushi 当前 FavComic 源和镜像 DSL，四个固定域名可由用户手动选择，首项 www.favcomic.com 为默认。Koma 候选仅请求默认域。系统 DNS 对主域名返回 NXDOMAIN；Google 和 Cloudflare DNS 均返回地址，四个声明域名在使用公共 DNS 结果正常 TLS 请求榜单时均返回 /lander 跳转，无榜单条目。Mihon 本次实际使用的域名尚未确认。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-coverage-20261119/favcomic-live-compare/public-http.json"
-    },
-    {
-      "id": "manwamanhua-0-1-0-published-20261119",
-      "at": "2026-11-19T13:07:05+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 漫蛙漫画 0.1.0 已进入正式订阅",
-      "detail": "沿原图外轮廓移除白底和留白，保留插画及内部填色。包内图标已在浅色、深色背景亲审。源码和随包处理器与之前在 237 实测正文和评论的候选相同。正式索引及安装包已读回，最低 Koma 1.5.5。公开 App 仍为 1.5.4，新图标未在正式 App 列表上复测。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-image-processor-validation/manwa-release/published/verified.json"
-    },
-    {
-      "id": "chinese-ports-image-restoration-237-20261119",
-      "at": "2026-11-19T12:51:03+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "#023 验证漫蛙正文、两源评论和 CCC 公开目录",
-      "detail": "漫蛙在 237 实显《一拳超人原作版》加密首图和作品评论。花火在 237 实显作品评论，正文遇到官网游客额度限制。喜漫的上游域名尚未取得有效目录。新候选包暂标最低 Koma 1.5.5，公开版缺少随包图片还原。237 已移除本轮候选、临时文件和测试历史，书源注册表与测试前一致。CCC 官网游客目录实返 524 部，《進擊吧！花漾正義》免费章节页表实返 21 页。Keiyoushi 的登录请求依赖站点 WebView localStorage 中的 accessToken，现有 Koma 网页会话只复用同源 Cookie，登录回流与评论接口均未验。",
-      "kind": "checkpoint",
-      "evidence": "https://github.com/keiyoushi/extensions-source/blob/f1d882a93ef34a33dc4f4467753ad5f99eab43f4/src/zh/creativecomic/src/eu/kanade/tachiyomi/extension/zh/creativecomic/Creativecomic.kt"
     },
     {
       "id": "history-source-list-reuse-197-20261119",
@@ -25900,24 +20244,6 @@
       "evidence": ".hvigor/outputs/download-perf-268/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-perf/perf-20261119T050759896818/trace.htrace"
     },
     {
-      "id": "chinese-ports-third-public-release-20261119",
-      "at": "2026-11-19T04:58:23+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "漫画狗、漫本、秀色女神及数码宝贝官网上线",
-      "detail": "第三批四个源已正式发布，公开索引及本轮 12 个实际包均重新下载核对。237 的漫画狗、漫本和秀色女神曾在媒体请求中丢失 Referer、User-Agent，改由现有 get_image_request 接口返回后，三者同一入口已显示正文。数码宝贝官网 3 话已核目录和实际正文。极速公开包仍为原黄色铺满四角。新版 App 测试包保留在 237，临时上传已删除，原电源和超时已读回，租约已归还。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "chinese-ports-second-public-release-20261119",
-      "at": "2026-11-19T04:40:33+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "布丁漫画、热辣漫画、嬉皮漫画及米卡插画已发布",
-      "detail": "第二批四个源在 237 由普通入口浏览详情并显示正文，米卡插画作品评论显示原站实际内容。已发布 0.1.0 并核对公开索引与四个安装包。布丁漫画已通过候选包确认原站返回空评论列表。数码宝贝官网 237 已核对 3 话目录和正文；90 漫画网上游目录、9 项去重筛选、首图及第二张动态解析已通过源运行器。Hanime1.me 拒绝真机访问。漫本、漫画狗、秀色女神的 237 正文样本仍有失败。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
       "id": "download-manager-heavy-queue-197-20261119",
       "at": "2026-11-19T04:40:31+08:00",
       "itemId": "DOWNLOAD_MANAGER_UI_JANK",
@@ -25927,57 +20253,13 @@
       "evidence": ".hvigor/outputs/download-perf-268/device197__ALN-AL80/not-applicable/portrait-1260x2720/download-perf/perf-20261119T043626713132/frame-summary.json"
     },
     {
-      "id": "chinese-ports-first-public-release-20261119",
-      "at": "2026-11-19T04:26:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "如漫画、读漫屋、极速漫画和我爱漫画已发布",
-      "detail": "四个源已从独立书源仓库发布 0.1.0，最低 Koma 1.4.1。正式索引与四个实际下载包已核对。237 的当前构建样本中，四个源均进入阅读并显示首图，如漫画作品评论和极速漫画第 186 话章节评论显示实际内容。极速漫画图标用原黄色铺满方形。用户已明确允许通过验证的源直接发布。布丁漫画、热辣漫画已在 237 显示正文，其他候选按各自验收状态推进。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "chinese-ports-237-latest-app-20261119",
-      "at": "2026-11-19T04:01:02+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "237 更新构建并验证原站评论和极速图标",
-      "detail": "237 已覆盖安装当前构建 Koma 1.5.4（23）。如漫画《三眼哮天录》作品评论显示原站内容。极速漫画黄色铺满图标底色，在书源列表实图复核。极速样本作品有 183 章，第 186 话从章节更多菜单打开原站评论。读漫屋、我爱漫画、布丁漫画、嬉皮漫画、热辣漫画、秀色女神、Hanime1、漫画狗及漫本候选的状态按实际网络与页面样本分别记录。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/zh-source-ports-20261119/jisumanhua/chapter-04-comments/screen.png"
-    },
-    {
-      "id": "chinese-ports-keiyoushi-20261119",
-      "at": "2026-11-19T03:43:54+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "中文源对账与首批移植验证",
-      "detail": "按 Keiyoushi f1d882a 的 82 个中文相关模块核对源仓。如漫画 0.1.0 已在 237 验证 99 本热门、作品封面、496 章目录和第一张正文。执行器实测如漫画作品评论 8 条及章节空列表，我爱漫画实测作品评论 2 条，布丁实测作品评论空列表。237 已覆盖安装含评论的当前签名构建，读回 1.5.4 (23)。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-coverage-20261119/zh-ports-app-237/keiyoushi-zh-inventory.json"
-    },
-    {
       "id": "source-comments-extension-verified-20261119",
       "at": "2026-11-19T03:22:52+08:00",
       "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "title": "197 验证 18 个新增评论书源",
-      "detail": "作品入口、章节菜单与关闭返回均经过实机核对。ComicFury、NamiComi 简繁及 MangaBall 的章节实机样本显示暂无评论，另用候选包确认原站有评论的样本。pixiv 确认系列章节分页，快看确认网页热门评论。已清理测试传包、恢复 197 电源并释租，保留候选源。",
+      "title": "197 验证作品与章节评论入口",
+      "detail": "实机核对作品入口、章节菜单与关闭返回。部分样本只显示暂无评论。",
       "kind": "checkpoint",
       "evidence": ".hvigor/outputs/source-comments-extension/197-result.json"
-    },
-    {
-      "id": "source-comments-sixteen-candidates-20261119",
-      "at": "2026-11-19T03:02:43+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "title": "评论候选扩至 16 个书源",
-      "detail": "又接入咚漫、MangaBall、痞客邦三源、綜合口味和漫小肆。漫小肆旧图片域名与咚漫缺失更新时间字段曾挡住详情入口，已修正，真实站点回读通过。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-comments-extension/wasm-live-publishers.json"
-    },
-    {
-      "id": "source-comments-extension-candidates-20261119",
-      "at": "2026-11-19T02:14:36+08:00",
-      "itemId": "SOURCE_READ_ONLY_COMMENTS",
-      "title": "扩展原站评论书源",
-      "detail": "WEBTOON 英文和繁中、Tapas、ComicFury 及嗶哩漫畫已生成评论候选包，沿用已验证的 Koma 评论入口。嗶哩漫畫访客可读作品详情公开的书评，完整列表要求登录。",
-      "kind": "checkpoint"
     },
     {
       "id": "source-comments-197-verified-20261119",
@@ -25998,24 +20280,6 @@
       "evidence": ".hvigor/outputs/source-comments-323/live-source-report.json"
     },
     {
-      "id": "bilimanga-search-captcha-018-published-20261119",
-      "at": "2026-11-19T00:36:59+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "嗶哩漫畫 0.1.8 搜索验证码修复已发布",
-      "detail": "独立源仓 c85ab7c 发布。最新公开订阅索引已读回 0.1.8，最低 Koma 1.4.1，下载包与订阅 SHA-256 一致。本次仅该源登记发生变化。正式包的清单和图标与 237 已验证候选一致，正式 WASM 由 CI 重建。搜索验收沿用 237 的手动验证码、原查询重试及第二关键词结果。正文第 127 话首图 CDN 超时另有实机记录。",
-      "kind": "release",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "bilimanga-search-captcha-018-237-20261119",
-      "at": "2026-11-19T00:20:51+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "嗶哩漫畫 0.1.8 网页搜索验证通过 237 实测",
-      "detail": "同步 Keiyoushi 1aba299d 的默认手动验证路径。书源直接请求关键词页，识别站方验证码并复用 Koma 已有网页验证会话。237 在 Koma 1.5.4（23）中从普通源搜索「芙莉蓮」，网页内再次搜索并填写图片验证码，点「完成并重试」后原查询返回作品及封面；换「魔法」直接返回多条结果。原结果可进入详情及 147 章目录。另抽查第 127 话 P1，CDN i.motiezw.com 响应头到达后正文图片传输超时，设备显示重试，阅读图片未达验收。验证码自动识别未接入，候选未发布。已删除本轮临时文件并恢复 237 原熄屏超时和休眠，保留候选并释租。",
-      "kind": "verified",
-      "evidence": ".hvigor/outputs/bilimanga-search-captcha-20261119/237/21-original-query-result/screen.png"
-    },
-    {
       "id": "source-incognito-197-verified-20261119002602",
       "at": "2026-11-19T00:26:02+08:00",
       "itemId": "SOURCE_INCOGNITO",
@@ -26032,15 +20296,6 @@
       "detail": "按 Mihon v0.21.3 源码核对写入边界，按 Koma 书源 ID 存储。签名调试包构建通过，设备偏好与备份归类核对通过。",
       "kind": "checkpoint",
       "evidence": ".hvigor/outputs/source-incognito/build.log"
-    },
-    {
-      "id": "keiyoushi-bilimanga-search-captcha-1aba299d",
-      "at": "2026-11-19T00:05:39+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "嗶哩漫畫关键词搜索改用图片验证码，待适配",
-      "detail": "上游 1aba299d（#21109）在 src/zh/bilimanga 的 BiliManga.kt 用直接搜索和验证码表单取代 search_guard 换票，Preferences.kt 提供默认关闭的自动输入选项，由 SearchCaptcha.kt 识别四位数字。Koma 嗶哩漫畫 0.1.7 的 keyword_search 仍先调用 css/js/redeem。本机按源请求头检查，三个旧端点均返回 200 的普通搜索页，缺少原 Cookie 和脚本；《葬送的芙莉蓮》关键词页返回含 checkcode.php 与 search_code 的表单。需适配关键词搜索；本轮只核到源码和实站 HTTP 响应，未提交验证码、未在 App 或真机复测。MYCOMIC 和禁漫天堂本轮抽查未发现需要同步的新变更。",
-      "kind": "checkpoint",
-      "evidence": "https://github.com/keiyoushi/extensions-source/commit/1aba299dd03549a98d6f4461f6022d1e9adf04c0"
     },
     {
       "id": "mihon-backup-category-order-197-verified-20261118",
@@ -26070,20 +20325,11 @@
       "evidence": "https://github.com/honjow/Koma/releases/tag/v1.5.4"
     },
     {
-      "id": "youku-016-search-recheck-237-20261118",
-      "at": "2026-11-18T11:51:17+08:00",
-      "itemId": "YOUKU_BROWSE_WEBVIEW_20261112",
-      "title": "#282 237 复测优酷源内搜索",
-      "detail": "0.1.6 搜索一拳超人失败；普通 WebView 官网首页和封面可见。本机首页、热门和搜索端点均返回 403 Cloudflare challenge，候选保持待修复。",
-      "kind": "investigation",
-      "evidence": ".hvigor/outputs/source-wip-20261118/237/08-youku-query-result/screen.png"
-    },
-    {
       "id": "baozi-025-long-chapter-237-20261118",
       "at": "2026-11-18T11:51:17+08:00",
       "itemId": "MIHON_BACKUP_IMPORT",
-      "title": "#308 包子漫画 0.1.25 跨过第 50 页",
-      "detail": "独立源仓 4cdcd9f 本地提交。237 Koma 1.5.2（21）从普通源搜索进入《坐拥星球》首话，两张实际图像按第 50→51/136 页连续显示，回详情继续阅读显示第 51 页。用 0.1.25 包内规则和 v1.5.2 代码离线重放三条真实 Mihon 备份记录，章节和页码对应既有 197 证据。此次 237 未重导备份。0.1.25 未发布。",
+      "title": "#308 映射后的连续阅读与返回进度",
+      "detail": "237 的 Koma 1.5.2 通过普通搜索进入《坐拥星球》首话，实际显示第 50、51 页，回详情继续阅读显示第 51 页。三条真实备份的原章与页码另做离线回放。",
       "kind": "verified",
       "evidence": ".hvigor/outputs/source-wip-20261118/237/baozi-normal-page-51/screen.png"
     },
@@ -26229,62 +20475,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "reader-source-release-294-20261117",
-      "at": "2026-11-17T20:54:36+08:00",
-      "itemId": "BAOZI_READER_CF_20261113",
-      "title": "#294 0.1.24 已发布",
-      "detail": "包子漫画 0.1.24 已进入正式订阅，最低 Koma 1.4.1。公开包核对到原书源域和正文域，执行验证带挑战标记的 503 会请求验证，普通 503 按服务器错误处理。",
-      "kind": "release",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/daily-flow-293/published-reader-fixes/replay-result.json"
-      ]
-    },
-    {
-      "id": "reader-source-release-293-20261117",
-      "at": "2026-11-17T20:54:36+08:00",
-      "itemId": "KOMA_DAILY_READER_FLOWS_20261113",
-      "title": "#293 MangaDex 三版本同组续章已发布",
-      "detail": "MangaDex 英文 0.1.28、简体及繁体 0.1.15 已进入正式订阅。三个公开包均执行目录回放，保留各译本组与旧宿主响应，新宿主可读取同语言候选组。197 实测范围为英文源。",
-      "kind": "release",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/daily-flow-293/published-reader-fixes/replay-result.json"
-      ]
-    },
-    {
-      "id": "jm-category-filter-release-019-20261117",
-      "at": "2026-11-17T20:49:05+08:00",
-      "itemId": "SOURCE_JM_CATEGORY_FILTER",
-      "title": "#314 禁漫天堂 0.1.9 已发布",
-      "detail": "书源仓 5c2a435 的发布 CI 成功，正式索引、源包和图标已读回。公开 WASM 的分类、续页和搜索再次核验，最低 Koma 1.4.3。",
-      "kind": "release",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/jm-category-filter-20261117/published/replay-result.json"
-      ]
-    },
-    {
-      "id": "jm-category-filter-device-237-20261117",
-      "at": "2026-11-17T20:36:52+08:00",
-      "itemId": "SOURCE_JM_CATEGORY_FILTER",
-      "title": "#314 237 实测禁漫天堂类型筛选通过",
-      "detail": "默认、同人、单本和 18scan 均显示真实作品，18scan 的空标题作品显示编号。原包、偏好、电源和租约状态已恢复。",
-      "kind": "verification",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/08-import-finish/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/16-doujin-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/20-single-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/25-18scan-list/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/26-18scan-blank-title/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/27-original-source-restored/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jm-category-filter-20261117/29-original-power-restored/run-metadata.json"
-      ]
-    },
-    {
       "id": "cross-search-horizontal-237-20261117",
       "at": "2026-11-17T20:26:25+08:00",
       "itemId": "CROSS_SEARCH_HORIZONTAL_RESULTS",
@@ -26295,17 +20485,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/13-final-search-start/start.png",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/14-final-search-journey/tail.png",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/23-migration-end-confirmed/end.png"
-      ]
-    },
-    {
-      "id": "jm-category-filter-candidate-20261117",
-      "at": "2026-11-17T20:22:03+08:00",
-      "itemId": "SOURCE_JM_CATEGORY_FILTER",
-      "title": "#314 禁漫天堂筛选修复候选通过本机验证",
-      "detail": "对照 Keiyoushi 当前源码与 JM 实际分类响应，已用公开源包复现，通过候选包确认分类、空标题、分类续页和显式搜索。",
-      "kind": "verification",
-      "evidence": [
-        ".hvigor/outputs/jm-category-filter-20261117/verify-result.json"
       ]
     },
     {
@@ -26498,8 +20677,7 @@
       "evidence": [
         ".hvigor/outputs/mihon-large-mapping-audit/summary.json",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/source-catalog-20261116T095957653146/registry.json",
-        ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/large-cold-20261116T200042390862/run-metadata.json",
-        "[external project]"
+        ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/large-cold-20261116T200042390862/run-metadata.json"
       ]
     },
     {
@@ -26712,8 +20890,6 @@
       "detail": "35 部自动关联。六漫画 13 部请求失败，漫画柜超时，动漫屋 1 部站点不再提供目录，再漫画目录为空，zero 搬运网 2 部目录缺少数据，优酷漫画无可用章节入口。没有对应源的 9 部仍可在打开作品时处理。197 的 Koma 1.4.5 实读到原第 1 话第 10 页。设备的原数据、源、同步和电源恢复。",
       "kind": "verified",
       "evidence": [
-        "[external project]",
-        "[external project]",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/read-results-20261116T043925823630",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/actions-20261116T044033043072",
         ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/actions-20261116T044411672372",
@@ -26724,25 +20900,11 @@
     },
     {
       "id": "mihon-published-source-packages-197-20261116",
-      "title": "正式源包已取证，197 开始更新",
-      "detail": "公开索引摘要校验通过，书源管理触发正式更新。另发现 MANGA Plus Creators 与 NHentai.to、NHentai.xxx 的 WASM 元信息仍报旧版本，已修复；新增动漫戏说。",
+      "title": "197 从书源管理开始正式更新",
+      "detail": "197 通过书源管理触发正式更新，继续核对原备份的作品关联及续读。",
       "kind": "progress",
-      "evidence": [
-        "[external project]",
-        "[external project]"
-      ],
+      "evidence": [],
       "at": "2026-11-16T04:38:09+08:00",
-      "itemId": "MIHON_BACKUP_IMPORT"
-    },
-    {
-      "id": "mihon-rule-actions-triggered-20261116",
-      "title": "提交书源转换规则并触发 Actions 发布",
-      "detail": "57 个书源包覆盖 58 个 Mihon 来源编号。漫画屋补已核对的同页序声明；相同语言才能直接关联。候选 App 修复书架误合并后已构建。",
-      "kind": "progress",
-      "evidence": [
-        "[external project]"
-      ],
-      "at": "2026-11-16T04:31:36+08:00",
       "itemId": "MIHON_BACKUP_IMPORT"
     },
     {
@@ -26767,17 +20929,6 @@
       ],
       "at": "2026-11-16T04:08:01+08:00",
       "itemId": "MIHON_BACKUP_IMPORT"
-    },
-    {
-      "id": "mihon-source-packages-legacy-client-20261116",
-      "at": "2026-11-16T04:01:02+08:00",
-      "itemId": "MIHON_BACKUP_IMPORT",
-      "title": "Mihon 源规则完成打包，开始旧版兼容检查",
-      "detail": "15 个候选源覆盖备份中 44 部的原作品地址。旧客户端解析通过，正式旧版真机安装验证及发布后导入尚未完成。",
-      "kind": "verification",
-      "evidence": [
-        ".hvigor/outputs/backup-public-20261112/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon-import/install-20261116T040000104174"
-      ]
     },
     {
       "id": "mihon-history-original-address-20261116",
@@ -27514,24 +21665,6 @@
       "evidence": ".hvigor/outputs/daily-flow-293/device197__ALN-AL80/not-applicable/portrait-1260x2720/daily-flow/production-evidence-20261113T202616347627"
     },
     {
-      "id": "source-chapter-contract-published-20261113",
-      "at": "2026-11-13T13:57:05+08:00",
-      "itemId": "BAOZIMH_DAXIANG_INCOGNITO_CHAPTER_20261113",
-      "title": "#291 章节顺序修复已发布",
-      "detail": "公开订阅已列出包子漫画 0.1.22 等 18 个书源新版本。下载公开安装包后核对清单和 WASM，目录回放通过。237 结果适用于此前验证的候选包。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-chapter-contract-20261113/publication.json"
-    },
-    {
-      "id": "source-chapter-contract-pushed-20261113",
-      "at": "2026-11-13T13:55:29+08:00",
-      "itemId": "BAOZIMH_DAXIANG_INCOGNITO_CHAPTER_20261113",
-      "title": "#291 书源章节顺序修复已推送",
-      "detail": "18 个源变体已完成目录回放及编译检查，自动发布正在运行。NoyAcg 登录后目录待取得。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/source-chapter-contract-20261113/catalog-audit.json"
-    },
-    {
       "id": "source-prefetch-visible-tail-verified-20261113",
       "at": "2026-11-13T12:40:39+08:00",
       "itemId": "SOURCE_BROWSE_PREFETCH_VISIBLE_TAIL_20261113",
@@ -27554,7 +21687,7 @@
       "at": "2026-11-13T11:58:20+08:00",
       "itemId": "BAOZIMH_DAXIANG_INCOGNITO_CHAPTER_20261113",
       "title": "#291 包子漫画跨章和预载已在 237 核对",
-      "detail": "无痕模式下复现 0.1.21 的章末停留，0.1.22 最终包恢复跨章，且在第十三章末页读回了第十四章前四张预载图片。书源待发布。",
+      "detail": "无痕模式下复现 0.1.21 的章末停留，0.1.22 最终包恢复跨章，且在第十三章末页读回了第十四章前四张预载图片。",
       "kind": "checkpoint",
       "evidence": ".hvigor/outputs/baozi-daxiang-incognito-237/summary.json"
     },
@@ -27833,34 +21966,6 @@
       "evidence": "https://github.com/honjow/Koma/releases/tag/v1.4.3"
     },
     {
-      "id": "progress-reconcile-20261112-1",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_ICON_IDENTITY_20261112",
-      "title": "五个书源图标更新已发布",
-      "detail": "正式索引和五个公开包的版本、摘要及图标已核；爱看漫素材仍待确认。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-2",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "YOUKU_BROWSE_WEBVIEW_20261112",
-      "title": "优酷漫画候选未纳入发布",
-      "detail": "237 的搜索仍超时；0.1.6 的桥接候选保留在独立源仓工作区，原因未定。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/youku-source-20261112/search-recheck-031/hilog.txt"
-    },
-    {
-      "id": "progress-reconcile-20261112-3",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫事项更正重复编号",
-      "detail": "龙禁漫原 #267 与较早登记的下载通知事项重复，改为 #283；内部标识与历史记录保持。原事项已完成，备用域名和自然失败边界保留。",
-      "kind": "checkpoint",
-      "evidence": "docs/CURRENT_STATUS.md",
-      "affectsActivity": false
-    },
-    {
       "id": "progress-reconcile-20261112-4",
       "at": "2026-11-12T03:17:44+08:00",
       "itemId": "READER_WEBTOON_ENTRY_TOP_FLICKER",
@@ -27873,10 +21978,9 @@
       "id": "progress-reconcile-20261112-5",
       "at": "2026-11-12T03:17:44+08:00",
       "itemId": "SUBSCRIPTION_MIRROR_FALLBACK",
-      "title": "正式书源索引已带包摘要",
-      "detail": "本轮读回的正式索引全部条目包含摘要；书源原地址失败后自动改走镜像仍需真机验证。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
+      "title": "验证索引摘要与镜像回退条件",
+      "detail": "App 读取索引中的包摘要。原地址下载失败后切换到启用的镜像仍待真机验证。",
+      "kind": "checkpoint"
     },
     {
       "id": "progress-reconcile-20261112-6",
@@ -27901,7 +22005,7 @@
       "at": "2026-11-12T03:17:44+08:00",
       "itemId": "JMCOMIC_SHORT_IMAGE_DOWNLOAD",
       "title": "禁漫天堂短图与下载修复完成",
-      "detail": "指定图片已在 237 复验、下载抽样完成，App 与书源均已发布；下载列表刷新另列 #284。",
+      "detail": "指定图片已在 237 复验、下载抽样完成，应用修复已发布；下载列表刷新另列 #284。",
       "kind": "checkpoint",
       "evidence": "https://github.com/honjow/Koma/releases/tag/v1.4.3"
     },
@@ -27940,78 +22044,6 @@
       "detail": "智控键提交已包含在 1.4.3；实际实体键和候选交互仍待真机核对。",
       "kind": "checkpoint",
       "evidence": "https://github.com/honjow/Koma/releases/tag/v1.4.3"
-    },
-    {
-      "id": "progress-reconcile-20261112-13",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "title": "MANGA Plus 翻页修复已公开",
-      "detail": "正式订阅为 0.1.7，当前实现保留翻页候选；237 真实目录仍待核对。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-14",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_MANHUAREN_EXPLICIT_BLOCKED",
-      "title": "漫画人修复已公开，准确提示及正常阅读待真机核对",
-      "detail": "漫画人 0.1.12 已进入正式订阅；其源码保留此前 0.1.9 的明确屏蔽和游客章节处理。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-15",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_OLDMASTERQ_HTTP_ERRORS",
-      "title": "老夫子 0.1.2 已公开，原故障和正常路径待 237",
-      "detail": "老夫子 0.1.2 已进入正式订阅，发布源码保留拒绝、缺失和限流错误分类修复。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-16",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_NAMEPARA_ARCHIVE_CONCURRENCY",
-      "title": "菇菇四格 0.1.2 已公开，并发效果待 237",
-      "detail": "菇菇四格 0.1.2 已进入正式订阅，发布源码保留并行读取后续目录页的修复。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-17",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_TENCENT_PUBLIC_CHAPTER_AND_PAID",
-      "title": "腾讯动漫 0.1.4 已公开，免费阅读与付费提示待 237",
-      "detail": "腾讯动漫 0.1.4 已进入正式订阅，发布源码保留免费章节解析与付费章节分类修复。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-18",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_IKMMH_REGION_DENIAL",
-      "title": "爱看漫 0.1.3 已公开，真实正常阅读与提示待验证",
-      "detail": "爱看漫 0.1.3 已进入正式订阅，发布源码保留地区限制分类修复。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-19",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-      "title": "HentaiFox 0.1.4 已公开，正常阅读与失败提示待验证",
-      "detail": "HentaiFox 中文 0.1.4 已进入正式订阅；其源码相对 0.1.3 修复版仅调整版本和名称。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
-    },
-    {
-      "id": "progress-reconcile-20261112-20",
-      "at": "2026-11-12T03:17:44+08:00",
-      "itemId": "SOURCE_MH1234_EXPLICIT_EMPTY_CATALOGUE",
-      "title": "漫画1234 0.1.13 已公开，空目录提示待 237",
-      "detail": "漫画1234 0.1.13 已进入正式订阅；相对 0.1.9 修复版，源实现仅调整名称和版本读取。 原项所列实机验证仍未补做。",
-      "kind": "checkpoint",
-      "evidence": "[external project]"
     },
     {
       "id": "modal-settings-card-opacity-50-237-20261111",
@@ -28122,37 +22154,19 @@
       "id": "mycomic-030-detail-cover-bridge-20261111",
       "at": "2026-11-11T02:11:22+08:00",
       "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "MYCOMIC 0.1.30 修复详情入口、封面同步与首读",
-      "detail": "get_manga 增加公开作品页 links，恢复详情页 WebView/分享按钮；详情封面在章节刷新前单独写回书库并刷新书架；webFetchBridge 首读失败时丢弃未稳定会话、重新准备后重试一次，并拒绝把挑战页当 200 正文。App 1.4.2 构建通过，0.1.30 包已生成，尚未在 197 复测。",
+      "title": "详情链接与章节刷新前的封面回填",
+      "detail": "详情标题栏按作品公开链接显示 WebView 和分享按钮。详情封面在刷新章节前独立写回书库。",
       "kind": "checkpoint",
       "evidence": "entry/src/main/ets/pages/MangaDetailPage.ets；entry/src/main/ets/sourceRuntime/SourceRuntimeHttpTransport.ets；sources/mycomic/src/lib.rs"
-    },
-    {
-      "id": "longjm-source-base-20261111",
-      "at": "2026-11-11T02:11:22+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫基础源完成",
-      "detail": "九栏列表、搜索两页、详情链接、336 章目录、首章 55 张正文图、图片 Referer、备用域名和热门榜单设置均用真实站点 CLI 跑通。搜索进度/分类实测不改变结果集，未提供假筛选。",
-      "kind": "checkpoint",
-      "evidence": "sources/longjm/src/lib.rs；/tmp/koma-longjm-001/sources/longjm/longjm-0.1.0.koma"
-    },
-    {
-      "id": "mycomic-029-release-20261111",
-      "at": "2026-11-11T01:20:55+08:00",
-      "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "MYCOMIC 0.1.29 正式发布",
-      "detail": "源仓 master 238d972 触发书源库构建成功并成为 latest release。正式 index.json 读回 0.1.29、minAppVersion 1.4.2；公开包 manifest 同为 1.4.2，包 sha256 与索引一致。App 1.4.2 未发布，当前 1.4.1 会按门槛拒绝该源包。",
-      "kind": "checkpoint",
-      "evidence": "GitHub source packages release sources-238d972f06326cd7e94f68f8576f9bd979652c85；/tmp/koma-release-238d972/index.json"
     },
     {
       "id": "mycomic-app-142-anchor-20261111",
       "at": "2026-11-11T00:45:14+08:00",
       "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "App 锚定 1.4.2，MYCOMIC 门槛同步",
-      "detail": "AppScope、根包与 entry 包版本改为 1.4.2，versionCode 由 14 增到 15，并新增 changelog/v1.4.2.md；check_release_notes.py 通过，assembleHap 产物的 pack.info 读回 1.4.2/15。source packages/build.sh 中 MYCOMIC 的 minAppVersion 改为 1.4.2，单源临时目录构建的 0.1.29 包内外 minAppVersion 均已读回 1.4.2。未打 tag、未发布。",
+      "title": "App 锚定 1.4.2",
+      "detail": "AppScope、根包与 entry 版本统一为 1.4.2，versionCode 从 14 升至 15。",
       "kind": "checkpoint",
-      "evidence": "AppScope/app.json5；changelog/v1.4.2.md；source packages/build.sh；/tmp/koma-mycomic-142/sources/mycomic/mycomic-0.1.29.koma"
+      "evidence": "AppScope/app.json5；changelog/v1.4.2.md"
     },
     {
       "id": "mycomic-shared-auto-webtoon-20261111",
@@ -28367,15 +22381,8 @@
       "itemIds": [
         "SOURCE_KOMIIC_IMAGE_QUOTA",
         "LIBRARY_SCROLL_OCCASIONAL_STALL",
-        "SOURCE_KOMIIC_CC_DIRECT",
-        "SOURCE_92_CHAPTER_PAGES_UNAVAILABLE",
         "SUBSCRIPTION_MIRROR_FALLBACK",
-        "SOURCE_92_CHAPTER_LIST_MISSING",
-        "SOURCE_CHAPTER_ORDINAL_AUDIT",
         "KAVITA_HISTORY",
-        "SOURCE_OFFICIAL_CHINESE_NAMES",
-        "SOURCE_SETTINGS_MIGRATION_AUDIT",
-        "WUXIAN_GUJIAN_LOAD_FAILURE",
         "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
         "FEATURE_PARITY_IMPLEMENTATION",
         "READER_ASYNC_PAGE_ROLLBACK",
@@ -28398,12 +22405,6 @@
         "DOWNLOAD_USER_FLOW",
         "SOURCE_COLD_COVER_SERIAL_ADMISSION",
         "SOURCE_EXPLICIT_LOGIN_ENTRY",
-        "SOURCE_OLDMASTERQ_HTTP_ERRORS",
-        "SOURCE_NAMEPARA_ARCHIVE_CONCURRENCY",
-        "SOURCE_TENCENT_PUBLIC_CHAPTER_AND_PAID",
-        "SOURCE_IKMMH_REGION_DENIAL",
-        "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-        "SOURCE_MH1234_EXPLICIT_EMPTY_CATALOGUE",
         "SOURCE_FAILURE_USER_COPY",
         "DETAIL_CHAPTER_LIST_ACTIONS",
         "TRACKER_RECONNECT_UNAVAILABLE",
@@ -28412,10 +22413,7 @@
         "WEBDAV_AUTO_PROGRESS_STALE",
         "SOURCE_KOMIIC_IMAGE_QUOTA",
         "LIBRARY_SCROLL_OCCASIONAL_STALL",
-        "SOURCE_KOMIIC_CC_DIRECT",
         "READER_ASYNC_PAGE_ROLLBACK",
-        "SOURCE_MANHUAREN_EXPLICIT_BLOCKED",
-        "SOURCE_ALL_PROVIDER_COVERAGE",
         "CONTINUOUS_PERFORMANCE"
       ],
       "affectsActivity": false,
@@ -28477,8 +22475,8 @@
       "id": "source-policy-canonical-manifest-and-refresh-20261109",
       "at": "2026-11-09T09:47:57+08:00",
       "itemId": "SOURCE_DECLARATIVE_POLICY",
-      "title": "站点规则改由已安装清单恢复，覆盖更新已发布",
-      "detail": "19 个公开包均核对清单、摘要与 1.4.1 门槛。原版 1.4.1 走覆盖安装后，Buon Dua 和 Xiutaku 在受控网络回放中发出目录和搜索请求；候选 WASM 各取到 20 条真实目录。根治候选可直接恢复此前正确安装的书源规则。未操作真机。"
+      "title": "从已安装清单恢复站点规则",
+      "detail": "原版 1.4.1 走覆盖安装后，Buon Dua 和 Xiutaku 在受控网络回放中发出目录和搜索请求。根治候选可直接恢复此前正确安装的书源规则。未操作真机。"
     },
     {
       "id": "detail-cold-chapter-reload-20261109",
@@ -28622,19 +22620,6 @@
       "itemId": "READER_ASYNC_PAGE_ROLLBACK"
     },
     {
-      "id": "source-published-closeout-20261108",
-      "at": "2026-11-08T10:12:52+08:00",
-      "title": "四项已发布书源问题关闭",
-      "detail": "Komiic 续页与筛选、GoDa 下架提示和长章入口、Comic Fury 缺省资料、瓜子明确零章节均已有 237 和正式源包证据。所需宿主改动已进入已发布的 1.2.2。",
-      "itemIds": [
-        "SOURCE_KOMIIC_REFERENCE_PARITY",
-        "SOURCE_GODA_REMOVED_AND_LONG_CHAPTER",
-        "SOURCE_COMICFURY_OPTIONAL_PROFILE",
-        "SOURCE_GUAZI_EMPTY_CHAPTERS"
-      ],
-      "kind": "updated"
-    },
-    {
       "id": "manga-synopsis-quote-rule-20261108",
       "at": "2026-11-08T09:47:37+08:00",
       "title": "237 核对简介引用竖线与长按复制",
@@ -28722,36 +22707,6 @@
       "evidence": ".hvigor/outputs/reader-stall-source-refresh-20261108/manager-pull-fixed-frames.jsonl"
     },
     {
-      "id": "komiic-recommendations-done-20261108",
-      "at": "2026-11-08T08:16:43+08:00",
-      "title": "Komiic 0.1.16 已发布，237 验过分类与月榜续页",
-      "detail": "最低 Koma 1.2.1。三个读者榜在 237 实显，月榜滚动到第二批。游客 AI 登录提示在原榜末尾，右上角账号也可登录；有会话的 25 条排序通过模拟会话回放，未实测真实账号推荐。237 已恢复。GitHub 最新发布已指向 0.1.16，带查询参数回查的索引一致；原无参数订阅 URL 在本地线路仍命中 0.1.15 缓存。",
-      "itemIds": [
-        "SOURCE_KOMIIC_RECOMMENDATIONS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "komiic-recommendations-publishing-20261108",
-      "at": "2026-11-08T08:13:56+08:00",
-      "title": "237 已验三个读者榜和 AI 游客提示，正式发布中",
-      "detail": "真机确认月榜续页。AI 登录提示在上一榜单末尾，右上角也可登录。发布后回查订阅与实际公开 WASM。",
-      "itemIds": [
-        "SOURCE_KOMIIC_RECOMMENDATIONS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "komiic-recommendations-active-20261108",
-      "at": "2026-11-08T08:11:09+08:00",
-      "title": "四个并列分类已实现，237 正在复验",
-      "detail": "核对现有 App 的分类菜单、榜单封面及 AI 登录提示，再回查正式书源包。",
-      "itemIds": [
-        "SOURCE_KOMIIC_RECOMMENDATIONS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
       "id": "reader-thumbnail-cold-load-verified-20261108",
       "at": "2026-11-08T08:04:46+08:00",
       "title": "#243 197 实测新缩略图加载时可顺畅滑动",
@@ -28804,16 +22759,6 @@
       "kind": "reopened",
       "itemId": "CONTINUOUS_PERFORMANCE",
       "evidence": ".hvigor/outputs/reader-long-scroll-197-20261108/trace-summary.jsonl"
-    },
-    {
-      "id": "bilimanga-cover-cdn-20261108",
-      "at": "2026-11-08T06:39:01+08:00",
-      "title": "嗶哩漫畫 0.1.1 已发布，237 列表与详情封面实显",
-      "detail": "封面修复已回查正式订阅和实际 WASM，最低 Koma 1.2.1。237 核对热门网格与作品详情封面并恢复原状态。该作章节在 237 的观察窗口仍在加载，网页与 WASM 回放读到 201 章。本次使用用户临时开启的全局网络，未验证直连。",
-      "itemIds": [
-        "SOURCE_BILIMANGA_COVER_CDN"
-      ],
-      "kind": "checkpoint"
     },
     {
       "id": "continuous-system-enhancement-motion-197-20261108",
@@ -28931,27 +22876,16 @@
       "evidence": ".hvigor/outputs/reader-entry-flicker-20261106/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-entry-top-flicker/reader-perf-record-20261108T035646403880/audit/summary.json"
     },
     {
-      "id": "guazi-display-text-published-20261108",
-      "at": "2026-11-08T03:46:46+08:00",
-      "title": "#004 瓜子漫画 0.1.6 已公开",
-      "detail": "正式订阅已列出新包，从公开地址回下载执行《装备我最强》真实请求，确认作者正确和目录 273 章。设备此前核对的是本地候选。",
-      "itemIds": [
-        "SOURCE_GUAZI_DISPLAY_TEXT"
-      ],
-      "kind": "verified"
-    },
-    {
       "id": "issue-numbering-20261108",
       "at": "2026-11-08T03:45:37+08:00",
       "affectsActivity": false,
       "title": "进度页事项编号与当前问题拆分",
-      "detail": "#001 韩漫连续新页性能、#002 详情首次加载、#003 下载、#004 瓜子文字修复发布、#005 首次自动阅读方式分别追踪，编号重开不变。Edge 实测切换全部事项能找齐编号。",
+      "detail": "#001 韩漫连续新页性能、#002 详情首次加载、#003 下载、#005 首次自动阅读方式分别追踪，编号重开不变。Edge 实测切换全部事项能找齐编号。",
       "kind": "done",
       "itemIds": [
         "CONTINUOUS_PERFORMANCE",
         "MANGA_DETAIL_INITIAL_LOAD_REGRESSION",
         "DOWNLOAD_USER_FLOW",
-        "SOURCE_GUAZI_DISPLAY_TEXT",
         "READER_FIRST_OPEN_FORMAT"
       ]
     },
@@ -29030,22 +22964,11 @@
       "kind": "checkpoint"
     },
     {
-      "id": "source-taku-122-published-20261107",
-      "at": "2026-11-07T19:11:52+08:00",
-      "title": "两条源 0.1.1 正式索引与实际包已回查",
-      "detail": "Kiutaku 最低 Koma 1.2.0；Xiutaku 最低 1.2.2，旧版本无法安装。两份公开包与官网样本回放通过。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-taku-122-anchor-20261107",
       "at": "2026-11-07T19:10:47+08:00",
-      "title": "Kiutaku 已发布，Koma 锚定 1.2.2",
-      "detail": "账号页移除正文重复关闭；Xiutaku 推送的包明确要求 1.2.2，旧版门禁已验证，正式 App 未发布。",
+      "title": "账号页和最低版本检查",
+      "detail": "账号页移除正文重复关闭。旧版已验证最低版本限制，当时正式 App 未发布。",
       "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
         "SOURCE_EXPLICIT_LOGIN_ENTRY"
       ],
       "kind": "checkpoint"
@@ -29053,10 +22976,9 @@
     {
       "id": "source-taku-237-native-20261107",
       "at": "2026-11-07T18:43:20+08:00",
-      "title": "237 验过两条新源阅读与 Kiutaku 相关作品",
-      "detail": "0.1.1 普通导入、搜索、详情、首图及相关作品跳转通过；测试源和本次历史已移除，原筛选和电源已恢复。 237 在哔咔源设置实际打开、关闭并重开账号管理，前后一致：请先登录此书源后继续。正式订阅未变更。",
+      "title": "237 复核账号管理入口",
+      "detail": "237 在设置中打开、关闭并重开账号管理，三次均显示请先登录的提示。",
       "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
         "SOURCE_EXPLICIT_LOGIN_ENTRY"
       ],
       "kind": "checkpoint"
@@ -29064,21 +22986,10 @@
     {
       "id": "source-taku-account-cache-20261107",
       "at": "2026-11-07T18:22:41+08:00",
-      "title": "两条新源补齐能力，账号管理采用确认状态缓存",
-      "detail": "237 已同意系统隐私页。两条最终候选本地验过；账号回访先显示有效缓存且当前源包、镜像及会话变化失效。正式签名不允许侧载，正在用设备签名验证。",
+      "title": "账号管理采用确认状态缓存",
+      "detail": "重访时先显示有效缓存，源包、镜像或会话变化会使其失效。当时正在使用设备签名验证。",
       "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
         "SOURCE_EXPLICIT_LOGIN_ENTRY"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-xiutaku-kiutaku-local-20261107",
-      "at": "2026-11-07T17:51:47+08:00",
-      "title": "Xiutaku 与 Kiutaku 完成 WASM 移植和本地打包",
-      "detail": "热门、最新、续页及搜索通过。最终 WASM 对照 38 个原站相册，图片解码和生产导入通过。237 停在系统隐私同意页，未安装，已恢复电源和超时；正式订阅未变更。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
       ],
       "kind": "checkpoint"
     },
@@ -29104,261 +23015,20 @@
       "kind": "checkpoint"
     },
     {
-      "id": "source-koma-121-three-public-20261106",
-      "at": "2026-11-06T21:42:14+08:00",
-      "title": "嗶哩漫畫、禁漫天堂和 Komiic 已公开",
-      "detail": "正式索引、三包、图标与生产导入已回查。JM 0.1.0 首包缺解扰声明，0.1.1 修复并验证。三条最低 Koma 1.2.1。当前 Mac 路线 GH-Proxy 默认索引、三包和三个图标与正式内容一致。App 1.2.1 标签构建由另一会话执行。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-real-account-237-20261106",
-      "at": "2026-11-06T21:10:02+08:00",
-      "title": "Komiic 双镜像真实登录和 237 .cc 正文通过",
-      "detail": "冻结源实测两镜像登录及各自 CDN 取图。.cc 本地模拟临期触发官网续期并获得新会话。237 原生登录、阅读及退出通过，原源、数据和电源恢复并释租，候选尚未上架。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-koma-121-candidates-native-20261106",
       "at": "2026-11-06T20:25:42+08:00",
-      "title": "1.2.1 宿主合入，三条书源按各自边界验证",
-      "detail": "Komiic 双镜像空表单和两部 .cc 游客正文通过 237，原包、数据和电源已恢复。哔哩漫画与 JM 已封正式候选，实际 WASM 与具名真机版本一致。正式 App 和书源尚未上线。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-koma-121-anchor-20261106",
-      "at": "2026-11-06T20:04:42+08:00",
-      "title": "书源依赖锚定 1.2.1，分开记录设备验收和上架",
-      "detail": "哔哩漫画、JM 已在 237 实际阅读，宿主修复已推；两条源以 1.2.1 重做发布包，正式 App 与书源仍未发布。Komiic 原生会话宿主已接入，源端及验收推进中。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-native-login-host-assessment-20261106",
-      "at": "2026-11-06T19:53:54+08:00",
-      "title": "核实 Komiic 双镜像原生登录所需的宿主能力",
-      "detail": "参考源码的登录和续期需要网站会话 Cookie，当前宿主只回写已授权的网页 Cookie，原生登录目标还是包内固定域名。现有表单和私有存储可复用，未用真实账号验证。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-cc-image-endpoint-20261106",
-      "at": "2026-11-06T19:48:06+08:00",
-      "title": "确认 Komiic 镜像的正文可从 .cc 获取",
-      "detail": "对照正式 WASM、Keiyoushi 源码和两张现网正文图，确认 Koma 继续使用返回的 .com 图链，而 .cc 的图片入口无跳转可读。当前线路含路由代理。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-coverage-mangapluscreators-pagination-20261106",
-      "at": "2026-11-06T19:38:09+08:00",
-      "title": "MANGA Plus Creators 目录翻页已复现并核对候选",
-      "detail": "公开包相对翻页链接失败。候选对照网页取齐三部目录，已走导入链，待 237 普通路径复验和公开。",
-      "itemIds": [
-        "SOURCE_ALL_PROVIDER_COVERAGE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-jm-bili-reader-main-20261106",
-      "at": "2026-11-06T19:28:59+08:00",
-      "title": "哔哩漫画与 JM 正文在 237 复验，宿主修复已合入",
-      "detail": "JM 两部读到首、中、末页。哔哩漫画首图和第 3 页经 AVIF 兼容实显。237 网络、源数据和电源恢复，已释租。用户明确先合入修复，App 版本另定，两条书源仍待上架。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-cc-big-reader-20261106",
-      "at": "2026-11-06T19:08:54+08:00",
-      "title": "Komiic .cc 两部大图在当前路由下实显",
-      "detail": "正式 0.1.14 保存 cc 后，237 从普通详情进入两部具名章，实际显示 JPEG 和 WebP。已恢复原包、设置和读态。路由器代理仍在，结果不代表无代理线路。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-router-proxy-scope-20261106",
-      "at": "2026-11-06T18:59:45+08:00",
-      "title": "更正 Komiic 线路范围，补正文大图用例",
-      "detail": "用户明确当前路由器有代理。设备 WLAN 的无代理状态与 Mac Surge DIRECT 均不能证明端到端直连。原 App 测试只覆盖设置、列表和搜索，按用户指出的入口补正式包正文大图。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-komiic-237-cc-persisted-20261106",
-      "at": "2026-11-06T18:49:22+08:00",
-      "title": "Komiic .cc 已保存，237 直连一次失败后通过",
-      "detail": "普通设置写盘后首次热门请求无响应，随后搜索和同入口两次刷新成功。生产 WASM 与 Mac DIRECT 请求确认 .cc 生效，网页入口仍取固定 .com。",
-      "itemIds": [
-        "SOURCE_KOMIIC_CC_DIRECT"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-jm-237-decode-taskpool-20261106",
-      "at": "2026-11-06T18:45:03+08:00",
-      "title": "JM 237 正文复现并修正 TaskPool 等待",
-      "detail": "普通搜索、93 章、首话 49 页和图片 HTTP 200 均已核。App worker 返回待完成 Promise 导致正文失败，已提交修复并启动干净远端构建，真机待修复包。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-237-search-avif-20261106",
-      "at": "2026-11-06T18:36:39+08:00",
-      "title": "哔哩漫画真机搜索和目录通过，定位 AVIF 正文解码失败",
-      "detail": "临时代理下关键词和具名作品 201 章通过。首话已取得 19 页，AVIF 图片真实 HTTP 200，阅读器解码失败。237 原 WLAN、书源、数据及电源已恢复，Mac 临时规则已移除。逐一核对原八个优先源，正式索引缺 JM 和哔哩漫画，分别推进。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-app-current-network-20261106",
-      "at": "2026-11-06T18:16:31+08:00",
-      "title": "237 已装哔哩漫画，当前线路未收到站点响应",
-      "detail": "新宿主和源包已安装。普通热门列表和游客关键词均在 HTTP 响应头前失败，Mac 经现有代理成功换票并打开对应作品。237 原数据及电源已恢复，签名测试 App 保留。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-catalogue-dates-v3-20261106",
-      "at": "2026-11-06T17:30:39+08:00",
-      "title": "嗶哩漫畫补齐 Mihon 目录日期",
-      "detail": "50 份真实目录和生产章节解析器均复验，日期之外行为一致。宿主远端构建通过，正式 App 版本和 237 正常阅读仍是公开门槛。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-short-copy-v2-20261106",
-      "at": "2026-11-06T17:22:25+08:00",
-      "title": "嗶哩漫畫内部包按短文案规则复核",
-      "detail": "最终 v2 短提示去末尾句号，图标与元数据同原候选。真实语料及旧宿主门控复验通过，仍须满足正式 App 和 237 联测条件。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
+      "title": "应用 1.2.1 的宿主支持已合入",
+      "detail": "应用侧能力已合入。",
+      "kind": "checkpoint",
+      "itemId": "RELEASE_1_2_1"
     },
     {
       "id": "source-bilimanga-internal-package-and-host-20261106",
       "at": "2026-11-06T17:18:42+08:00",
-      "title": "嗶哩漫畫内部包验包，宿主支持合入主线",
-      "detail": "已核真实目录、页图和关键词，主代理亲看包内官网身份图。旧宿主明确门控，当前正式版不支持，保留 237 正常线路及正式 App 版本的发布条件。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-copymanga-icon-013-public-20261106",
-      "at": "2026-11-06T17:12:01+08:00",
-      "title": "拷贝漫画 0.1.3 图标更新正式可用",
-      "detail": "正式包与订阅图标均与 237 验收字节相同，正式源回放原列表和分页保持。",
-      "itemIds": [
-        "SOURCE_COPYMANGA_ICON_BOUNDS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-copy-icon-native-bili-host-20261106",
-      "at": "2026-11-06T17:09:31+08:00",
-      "title": "拷贝漫画图标真机对照并推送，嗶哩漫畫现网和宿主验证推进",
-      "detail": "拷贝漫画候选已在 237 同位置对照且恢复设备，等正式包。嗶哩漫畫多作品 WASM 与真实上游数据核对、宿主游客请求与限速测试及签名构建完成。",
-      "itemIds": [
-        "SOURCE_COPYMANGA_ICON_BOUNDS",
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-copy-icon-and-bilimanga-live-20261106",
-      "at": "2026-11-06T17:01:42+08:00",
-      "title": "核到拷贝漫画素材留白及嗶哩漫畫正文、游客搜索",
-      "detail": "拷贝漫画找到官网客户端同标识大图并补回外角。嗶哩漫畫单次代理对照取得真实正文和游客搜索，源码与宿主支持在各自路径推进。",
-      "itemIds": [
-        "SOURCE_COPYMANGA_ICON_BOUNDS",
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-mihon-comparison-20261106",
-      "at": "2026-11-06T16:42:38+08:00",
-      "title": "嗶哩漫畫手机网页失败与用户实测 Mihon 正常分别记录",
-      "detail": "237 同一话主域及简体入口未提供正文，原标签和电源已复原。用户明确反馈 Mihon 正常，固定上游与草稿存在请求、章节处理和游客票据差异，继续同路径修正。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-hentaiclub-title-012-public-20261106",
-      "at": "2026-11-06T16:35:26+08:00",
-      "title": "绅士会所 0.1.2 正式更新可安装",
-      "detail": "正式发布索引与包已读回。正式 WASM 168 个位置回放和实机候选行为一致。",
-      "itemIds": [
-        "SOURCE_HENTAICLUB_GRID_TITLE_WHITESPACE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-recheck-hentaiclub-237-20261106",
-      "at": "2026-11-06T16:30:48+08:00",
-      "title": "嗶哩漫畫复核正文限制，绅士会所网格修复通过 237",
-      "detail": "嗶哩漫畫未取得正常正文和关键词搜索。绅士会所修复已在普通网格亲审，设备原包、数据和电源恢复，源提交已推送，等待正式包核对。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_HENTAICLUB_GRID_TITLE_WHITESPACE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-bilimanga-and-hentaiclub-feedback-20261106",
-      "at": "2026-11-06T16:20:14+08:00",
-      "title": "确认嗶哩漫畫未公开及绅士会所标题空行",
-      "detail": "已下载当前正式索引确认缺少嗶哩漫畫，找到未发布草稿并接回原执行人。绅士会所定位到源解析直接传出 HTML 缩进，保留 App 两行网格布局。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_HENTAICLUB_GRID_TITLE_WHITESPACE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "utifa-0.1.0-public-237-20261106",
-      "at": "2026-11-06T15:14:02+08:00",
-      "title": "Utifa 0.1.0 公开且237核最近更新",
-      "detail": "正式包最低 Koma1.2.0，原站和公开WASM覆盖34部详情、644章，237三部具名图像和正式包最新入口验证。原设备状态恢复。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
+      "title": "旧应用对未支持的能力执行版本检查",
+      "detail": "旧宿主明确门控，仍需核对正式应用的版本条件。",
+      "kind": "checkpoint",
+      "itemId": "SOURCE_MIN_APP_VERSION_MESSAGE"
     },
     {
       "id": "koma-v120-public-release-20261106",
@@ -29367,17 +23037,6 @@
       "detail": "v1.2.0、主分支精确构建及标签发布均核。公开HAP、构建清单和日志均与标签对应。统一前置检查已另提交并推送。",
       "itemIds": [
         "RELEASE_1_2_0"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-coverage-continuation-20261106-1432",
-      "at": "2026-11-06T14:33:12+08:00",
-      "title": "接续既有书源修复并开始新中文源",
-      "detail": "Terra 继续六漫画、咚漫和92漫画网等栏目缺项。source_known_fixes 继续已知故障及封面队列。new_source_ports 核实 CCC 免费章节的宿主缺口并继续 Utifa，不把元数据或候选冒作已发布。",
-      "itemIds": [
-        "SOURCE_ALL_PROVIDER_COVERAGE",
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
       ],
       "kind": "checkpoint"
     },
@@ -29504,8 +23163,8 @@
     {
       "id": "source-public-cover-followup-20261106",
       "at": "2026-11-06T10:57:04+08:00",
-      "title": "会所和拷贝冷封面并发实测并发布",
-      "detail": "宿主保留原请求头，官方包精确回放通过。237已恢复原数据和电源并释租。Terra完成71样本静态分类。",
+      "title": "两组冷封面请求并发验证",
+      "detail": "宿主保留原请求头，已核对实际并发加载。237 已恢复原数据和电源并释租。",
       "itemIds": [
         "SOURCE_COLD_COVER_SERIAL_ADMISSION"
       ],
@@ -29544,8 +23203,8 @@
     {
       "id": "source-wnacg-public-cover-runtime-capability-20261106",
       "at": "2026-11-06T10:32:56+08:00",
-      "title": "紳士漫畫冷封面并发已验，0.1.1正式源包已公开",
-      "detail": "普通滚动的新页中5个真实封面请求重叠且HTTP200。兼容未声明新能力的宿主。237测试数据、电源恢复并释租。 公开WASM精确回放通过。",
+      "title": "237 检查冷封面并发加载",
+      "detail": "普通滚动的新页中5个真实封面请求重叠且HTTP200。兼容未声明新能力的宿主。237测试数据、电源恢复并释租。",
       "itemIds": [
         "SOURCE_COLD_COVER_SERIAL_ADMISSION"
       ],
@@ -29562,45 +23221,11 @@
       "kind": "checkpoint"
     },
     {
-      "id": "source-copymanga-cover-public-20261106",
-      "at": "2026-11-06T07:20:46+08:00",
-      "title": "拷贝漫画 0.1.1 封面更新已公开",
-      "detail": "最新索引包含六个本批优先源。正式App当前仍是1.1.1，五个新源要求1.2.0。",
-      "itemIds": [
-        "SOURCE_COLD_COVER_SERIAL_ADMISSION",
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-priority-two-public-20261106",
-      "at": "2026-11-06T07:18:56+08:00",
-      "title": "绅士会所与紳士漫畫已公开",
-      "detail": "两源0.1.0最低1.2.0，公开索引、正式图标和实际WASM固定体回放均已核。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-priority-two-device-release-20261106",
-      "at": "2026-11-06T07:16:11+08:00",
-      "title": "两绅士源实机验证并推送，拷贝封面复验通过",
-      "detail": "分别核真实列表封面和正文首图。会所一次连接失败后通过普通重试。237已恢复原书源、数据与电源并释租。拷贝封面补丁另作源更新。",
-      "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_COLD_COVER_SERIAL_ADMISSION"
-      ],
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-priority-four-public-and-buon-device-20261106",
       "at": "2026-11-06T06:54:19+08:00",
-      "title": "四源已公开，绅士两源分别优先，Buon Dua 宿主修复已验",
-      "detail": "拷贝漫画公开包已核，Komiic图标0.1.14已公开。237实测Buon Dua文本筛选及真实GIF，原源包、测试数据及电源状态恢复并释租。绅士会所、紳士漫畫独立继续。",
+      "title": "237 验证文本筛选与动图封面",
+      "detail": "通过实际文本筛选和 GIF 样本验证，原书库、测试数据及电源设置已恢复并释租。",
       "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-        "SOURCE_KOMIIC_ICON_SCALE",
         "SOURCE_COLD_COVER_SERIAL_ADMISSION",
         "SOURCE_BUONDUA_TEXT_FILTER_CONFIRMATION",
         "SOURCE_BUONDUA_ANIMATED_COVER"
@@ -29610,26 +23235,22 @@
     {
       "id": "source-app-version-prompt-and-public-buon-pica-20261106",
       "at": "2026-11-06T06:06:47+08:00",
-      "title": "两新源公开，明确最低版本提示已验",
-      "detail": "Buon Dua 与哔咔正式包最低1.2.0。用户确认语义版本，237拒绝不兼容测试归档并显示具体最低版本。Komiic新版图标准备真机确认。",
+      "title": "不兼容归档显示最低版本",
+      "detail": "采用语义版本。237 实测拒绝不兼容归档并显示具体最低版本。",
       "itemIds": [
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
         "SOURCE_EXPLICIT_LOGIN_ENTRY",
-        "SOURCE_MIN_APP_VERSION_MESSAGE",
-        "SOURCE_KOMIIC_ICON_SCALE"
+        "SOURCE_MIN_APP_VERSION_MESSAGE"
       ],
       "kind": "checkpoint"
     },
     {
       "id": "source-v120-menu-copy-tongli-and-buon-20261106",
       "at": "2026-11-06T05:49:37+08:00",
-      "title": "237核单源标题栏和短提示，东立上线、Buon Dua 已推",
-      "detail": "浏览和搜索外露两个操作且更多可用；去掉登录及搜索短文案末尾句号。哔咔管理设置真实恢复，东立精确公开包回放通过。Buon Dua 按 App 1.2.0 门槛推正式源库。",
+      "title": "237 核对单源标题栏和短提示",
+      "detail": "浏览和搜索外露两个操作且更多菜单可用。去掉登录及搜索短文案末尾句号，管理设置已恢复。",
       "itemIds": [
         "SOURCE_ROUTE_TITLE_MENU_CAPACITY",
-        "SOURCE_EXPLICIT_LOGIN_ENTRY",
-        "SOURCE_TONGLI_PAGINATION_SEARCH",
-        "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS"
+        "SOURCE_EXPLICIT_LOGIN_ENTRY"
       ],
       "kind": "checkpoint"
     },
@@ -29637,11 +23258,10 @@
       "id": "source-title-menu-pica-settings-public-komiic-20261106",
       "at": "2026-11-06T05:30:07+08:00",
       "title": "单源标题栏容量调整，哔咔两入口分别检查",
-      "detail": "单源浏览和搜索采用三位；237已核哔咔单源入口、账号往返和草稿，管理入口发现 schema 错误。Komiic 0.1.13 正式索引和正式 WASM 回放已核。",
+      "detail": "单源浏览和搜索采用三位；237已核哔咔单源入口、账号往返和草稿，管理入口发现 schema 错误。",
       "itemIds": [
         "SOURCE_ROUTE_TITLE_MENU_CAPACITY",
-        "SOURCE_EXPLICIT_LOGIN_ENTRY",
-        "SOURCE_KOMIIC_REFERENCE_PARITY"
+        "SOURCE_EXPLICIT_LOGIN_ENTRY"
       ],
       "kind": "checkpoint"
     },
@@ -29696,70 +23316,13 @@
       "kind": "checkpoint"
     },
     {
-      "id": "source-cmanhua018-public-manhuashe-native",
-      "at": "2026-11-05T14:52:44+08:00",
-      "title": "明确0章提示完成公开分发，漫画社大目录进入237",
-      "detail": "CManhua0.1.8完成公开及镜像实际包核验，50本同体回放保99份正常响应；237及恢复已验收。漫画社3874章改为四页实际取全，避免39次重复下载；Root正在验证完整用户路径。漫画柜51/61进制错误另项定位，覆盖主队列继续。",
-      "itemIds": [
-        "SOURCE_CMANHUA_EMPTY_CHAPTERS",
-        "SOURCE_MANHUASHE_LONG_CATALOGUE_AND_AUTHOR",
-        "SOURCE_MANHUAGUI_PACKER_RADIX",
-        "SOURCE_ALL_PROVIDER_COVERAGE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-cmanhua-full-web-catalogues",
-      "at": "2026-11-05T14:23:28+08:00",
-      "title": "CManhua50本网页目录逐项核对完成",
-      "detail": "同一批50本中，49本完整目录的每条ID、标题和顺序与原生DOM提取的官网一致，另1本官网明确0章；3次本地TLS/HTTP2中断保留原失败，原请求各补一次后成功。明确0章提示的限定候选正在237验证，10本正文实际图片继续核对。",
-      "itemIds": [
-        "SOURCE_ALL_PROVIDER_COVERAGE",
-        "SOURCE_CMANHUA_EMPTY_CHAPTERS"
-      ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-asm-public-verified",
-      "at": "2026-11-05T14:17:33+08:00",
-      "title": "AsmHentai公开分页修复核验完成",
-      "detail": "公开0.1.5与237所用订阅镜像的索引、实际包一致；公开WASM两页网页及拒绝未知下一页的边界回放通过。该项按具名路径关闭，所有源的足量覆盖继续。",
-      "itemId": "SOURCE_ASMHENTAI_SEARCH_PAGINATION",
-      "kind": "verified"
-    },
-    {
-      "id": "source-asm-device-and-3hentai-public",
-      "at": "2026-11-05T14:10:31+08:00",
-      "title": "237搜索分页通过，3Hentai公开更新已核",
-      "detail": "AsmHentai普通搜索前两页逐项对照并继续滚动成功，原源与登记、测试数据和电源已读回恢复后释租；修复已推送等待公开包。3Hentai导出版本补正后，公开0.1.6和镜像实际源包核对完成，原网页正反例回放通过。覆盖合同仍在核默认筛选，按操作保留有效分母，不由入口或少量成功给整源背书。",
-      "itemIds": [
-        "SOURCE_ASMHENTAI_SEARCH_PAGINATION",
-        "SOURCE_3HENTAI_ASSET_OWNER",
-        "SOURCE_ALL_PROVIDER_COVERAGE"
-      ],
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-batch1-public-and-host-contract",
       "at": "2026-11-05T14:00:18+08:00",
-      "title": "首批三源公开包通过，覆盖宿主合同正在补齐",
-      "detail": "App提示代码已推送且CI成功。237已验收CManhua两本、3Hentai实图及DM5目录阅读与停供提示，原数据、电源和租约恢复完成。六漫画、CManhua及DM5公开WASM回放通过；3Hentai修复漏改导出版本，已补正推送等待分发。39源945次旧合同详情执行不冒作当前App有效覆盖，漏URL和缺能力单独分类。",
+      "title": "下架与空目录提示分开处理",
+      "detail": "App 提示代码已推送且 CI 成功。237 验证了目录阅读与停供提示，原数据和电源已恢复，租约已释放。",
       "itemIds": [
-        "SOURCE_ALL_PROVIDER_COVERAGE",
-        "SOURCE_UNAVAILABLE_FEEDBACK",
-        "SOURCE_CMANHUA_ENTITY_DECODE",
-        "SOURCE_3HENTAI_ASSET_OWNER",
-        "SOURCE_DM5_CATALOGUE_AND_UNAVAILABLE",
-        "SOURCE_ASMHENTAI_SEARCH_PAGINATION"
+        "SOURCE_UNAVAILABLE_FEEDBACK"
       ],
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-coverage-pagination-and-dm5",
-      "at": "2026-11-05T13:31:00+08:00",
-      "title": "覆盖推进至 12 源，补齐目录分页并定位 DM5",
-      "detail": "431 本是实际尝试数，不是通过数；MangaDex 目录追踪真实游标。DM5 的 613 条目录和 7 个明确停供样本已完成限定候选回放，CManhua 与 3Hentai 进入 237 验收。",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
       "kind": "checkpoint"
     },
     {
@@ -29769,78 +23332,6 @@
       "detail": "从普通源入口打开真实下架和待浏览作品，提示均完整可见，原源及订阅登记、测试数据和电源已读回恢复并释租。",
       "itemId": "SOURCE_UNAVAILABLE_FEEDBACK",
       "kind": "verified"
-    },
-    {
-      "id": "source-coverage-first-sufficient-samples",
-      "at": "2026-11-05T13:16:14+08:00",
-      "title": "三源完成各 50 本基础抽样并发现具名缺陷",
-      "detail": "入口初筛不当作通过；实体解码和资源册误拒分别登记，网页完整性、正文与其余源继续检查。两种内容不可得提示已进入 237 验收。",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-coverage-terra-started",
-      "at": "2026-11-05T13:01:05+08:00",
-      "title": "Terra 开始全量书源覆盖检查",
-      "detail": "公开清单核定 85 个生产源，分层抽样逐源执行；Root 并行处理下架和内容不可得提示，尚未宣称任一源全站正常。",
-      "itemId": "SOURCE_ALL_PROVIDER_COVERAGE",
-      "kind": "work"
-    },
-    {
-      "id": "source-sixmh-magister-released",
-      "at": "2026-11-05T12:29:46+08:00",
-      "title": "六漫画 0.1.8 公开订阅核验通过",
-      "detail": "官方和 237 使用的公开镜像均可下载同一份 0.1.8 源包；公开 WASM 重放四份实站目录和正文入口，通过与真机候选相同的断言。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "verified"
-    },
-    {
-      "id": "source-sixmh-magister-pushed",
-      "at": "2026-11-05T12:26:36+08:00",
-      "title": "237 已恢复，六漫画修复已推送",
-      "detail": "原订阅登记、源包、阅读和搜索数据逐字节读回；原休眠和超时已恢复并释租。六漫画修复单独推送书源主分支，公开索引待核。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-sixmh-magister-device-reading",
-      "at": "2026-11-05T12:24:15+08:00",
-      "title": "Pura X 通过四份目录与首章阅读验收",
-      "detail": "源内搜索四个同名结果均取全；最大目录第一话前两页实图显示且正常返回。用户明确要求验收通过后提交推送。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "verified"
-    },
-    {
-      "id": "source-sixmh-magister-device-catalogue",
-      "at": "2026-11-05T12:20:43+08:00",
-      "title": "Pura X 实测《全职法师》显示完整目录",
-      "detail": "普通导入并读回 0.1.8；Koma 1.1.1 源内搜索首项的原生详情显示 3277/3277，开始阅读可用。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "verified"
-    },
-    {
-      "id": "source-sixmh-magister-local-passed",
-      "at": "2026-11-05T12:14:30+08:00",
-      "title": "六漫画候选通过网页和本地 WASM 对照",
-      "detail": "四个同名结果取全 3277、1025、2206、2197 条并逐条匹配网页；已生成 0.1.8 本地源包，237 尚未验收。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "verified"
-    },
-    {
-      "id": "source-sixmh-magister-reproduced",
-      "at": "2026-11-05T12:12:22+08:00",
-      "title": "复现两个同名《全职法师》的目录容量故障",
-      "detail": "网页与源请求返回同序的 3277 和 2197 个链接；0.1.7 WASM 对两份 HTTP 200 目录均报 node_capacity。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-sixmh-magister-reported",
-      "at": "2026-11-05T12:08:58+08:00",
-      "title": "登记六漫画《全职法师》目录故障",
-      "detail": "用户确认 WebView 目录和阅读正常；开始对照站点和本地 WASM，尚未操作 237。",
-      "itemId": "SOURCE_SIXMH_MAGISTER_CHAPTERS",
-      "kind": "work"
     },
     {
       "id": "terminal-row-113",
@@ -30081,14 +23572,6 @@
       "kind": "verified"
     },
     {
-      "id": "source-home-content-contract-review",
-      "at": "2026-10-25T06:59:08.455064+00:00",
-      "title": "源首页与栏目结构已查清",
-      "detail": "发现两类内容同时加载、首尾拼接；具体统一方案待用户决定，尚未改界面。空调用修复CI已成功。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "work"
-    },
-    {
       "id": "source-install-current197-trace605",
       "at": "2026-10-25T07:32:35.653340+00:00",
       "title": "当前包安装卡顿仍存在",
@@ -30153,52 +23636,12 @@
       "kind": "work"
     },
     {
-      "id": "source-home-approved-native-batch-observed",
-      "at": "2026-10-25T10:19:40.067847+00:00",
-      "title": "首页统一方案已获采用；当前修复继续收尾",
-      "detail": "Native文件检查本次2010us/持久化6ms，主回调仍25ms。先完成当前IPmini路径与提交CI，再实施已批准入口/内容变化。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "decision"
-    },
-    {
       "id": "native-file-batch-ipmini237-readback",
       "at": "2026-10-25T10:40:24.973027+00:00",
       "title": "IPmini首篇与自然返回完成；提交安装检查优化",
       "detail": "原图HTTP200，原书架和旧记录保持；75文件检查约2ms，残余主回调25ms保留。接已批准首页统一。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
       "kind": "work"
-    },
-    {
-      "id": "source-home-native-selector-implemented",
-      "at": "2026-10-25T10:50:33.497995+00:00",
-      "title": "首页统一已实现；进入237普通路径验证",
-      "detail": "安装检查62621dd1精确CI成功。新源页面只加载当前首页/栏目，保刷新旧内容与失败目标，实机待验。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "work"
-    },
-    {
-      "id": "fresh-thread-migration-handoff",
-      "at": "2026-10-25T11:18:17.987020+00:00",
-      "title": "按用户要求准备轻量新会话续接",
-      "detail": "当前筛选验证已收口；237原书架、三域及筛选保持，旧租约已释放。首页WIP与其余原队列交新会话，定时任务将保原频率迁移。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "work"
-    },
-    {
-      "id": "source-home-nohome-accepted",
-      "at": "2026-10-25T11:27:24.815372+00:00",
-      "title": "无首页Comic Fury分类路径通过，准备范围同步",
-      "detail": "237热门/最新两栏目及单一12本内容、对勾、原书架自然返回均亲审；195三域/筛选保持。漫画柜本次连接超时仅限制该样本。10分钟heartbeat已读回迁到本会话。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "work"
-    },
-    {
-      "id": "source-home-exact-ci-success",
-      "at": "2026-10-25T11:31:54.880323+00:00",
-      "title": "首页统一已推且精确CI成功，继续安装残余",
-      "detail": "e6404c5b/40188955447 completed-success；237正式首页具名范围冻结，新的CPU诊断仅定位安装回调。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "done"
     },
     {
       "id": "filter-clear-label-native-accepted",
@@ -30267,42 +23710,6 @@
       "kind": "checkpoint"
     },
     {
-      "at": "2026-10-27T20:21:55+08:00",
-      "title": "提交FGO官方系列名称",
-      "detail": "源提交779a3a8；本地237包展示具名，公开包Native未验。",
-      "kind": "checkpoint"
-    },
-    {
-      "at": "2026-10-27T20:24:29+08:00",
-      "title": "提交源说明文档整理",
-      "detail": "c5bd024及前序提交已推；源CI和Docs CI成功，公开FGO包已读取。",
-      "kind": "checkpoint"
-    },
-    {
-      "at": "2026-10-27T23:28:23+08:00",
-      "title": "提交Komiic筛选身份候选",
-      "detail": "源仓本地50ac39f；真实站点和237未验。",
-      "kind": "checkpoint"
-    },
-    {
-      "at": "2026-10-27T15:31:05Z",
-      "title": "Komiic .8 已公开",
-      "detail": "源owner实时核release 425642863及公开实体；CI 40531345834 success，Native目录和旧章未验。",
-      "kind": "verified"
-    },
-    {
-      "at": "2026-10-27T23:37:28+08:00",
-      "title": "提交漫画社简介候选",
-      "detail": "源仓本地c278dcc；公开发布和设备验收未确认。",
-      "kind": "checkpoint"
-    },
-    {
-      "at": "2026-10-27T15:39:48Z",
-      "title": "漫画社 .8 已公开",
-      "detail": "源owner实时核release 425653118及公开实体；CI 40532855572 success，Native未验。",
-      "kind": "verified"
-    },
-    {
       "at": "2026-10-27T15:45:16.472345Z",
       "title": "进度页显示修正",
       "detail": "时间依据为页面文件修改时间，不代表用户操作时刻。",
@@ -30333,12 +23740,6 @@
       "kind": "checkpoint"
     },
     {
-      "at": "2026-10-27T16:15:47Z",
-      "title": "动漫屋简介修复已发布",
-      "detail": "发布及公开包已核；设备验证使用本地候选。",
-      "kind": "verified"
-    },
-    {
       "at": "2026-10-27T16:19:32.532604Z",
       "title": "进度页面板已整理",
       "detail": "时间为页面文件最后写入；保留当前待办与历史证据。",
@@ -30349,12 +23750,6 @@
       "title": "旧阅读器滑动后点击修正已构建",
       "detail": "时间为构建日志最后写入；本地构建通过，设备未验。",
       "kind": "checkpoint"
-    },
-    {
-      "at": "2026-10-27T16:36:16Z",
-      "title": "Comic Fury作者附言说明修正已发布",
-      "detail": "公开包已核；设备验证使用本地候选。",
-      "kind": "verified"
     },
     {
       "id": "reader-rtl-counter-fix-20261028",
@@ -30566,18 +23961,6 @@
       ]
     },
     {
-      "id": "source-settings-3hentai-237-20261028",
-      "at": "2026-10-28T12:16:50+08:00",
-      "title": "3Hentai设置往返237已验证",
-      "detail": "真实官网25本目录中，完整标题切为短标题并保存，清除本次设置后完整标题恢复；设置前后相等，原书架和继续阅读恢复，临时上传清除，设备休眠并释租。仅该源具名范围通过，全源审计继续。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai237-current/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-3hentai237-final-20261028/run-metadata.json"
-      ]
-    },
-    {
       "id": "continuous-user-counterexample-2026-10-28T12-20-45+08-00",
       "at": "2026-10-28T12:20:45+08:00",
       "title": "撤回条漫连续通过，用户指出仍整章替换",
@@ -30605,14 +23988,6 @@
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-continuation/continuous-strip-return-35/",
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-continuation/continuous-strip-final-motion-38/"
       ]
-    },
-    {
-      "id": "source-zerobyw-pc-candidate-20261028",
-      "at": "2026-10-28T12:43:02+08:00",
-      "title": "Zerobyw新路由候选生产WASM已核",
-      "detail": "旧路由真实404；0.1.4候选按参考新/pc/路由，生产WASM返回目录24、中文搜索1、详情5章和首章118图；237新包、旧ID及图片实取未验，全源审计继续。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
     },
     {
       "id": "continuous-strip-reverse-click-jump-20261028",
@@ -30652,17 +24027,6 @@
       ]
     },
     {
-      "id": "zerobyw-public-237-20261028",
-      "at": "2026-10-28T14:22:18+08:00",
-      "title": "Zerobyw公开包237具名阅读路径通过",
-      "detail": "公开0.1.4普通导入后目录24、详情5章、正文1/149，设备已恢复；原默认域名EOF及旧ID等仍待调查，不外推全源。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-public/"
-      ]
-    },
-    {
       "id": "continuous-natural-terminal-mismatch-20261028",
       "at": "2026-10-28T15:00:25+08:00",
       "title": "197自然滚动末端章节状态未跟随画面",
@@ -30688,26 +24052,6 @@
       ]
     },
     {
-      "id": "zerobyw-015-default-20261028",
-      "at": "2026-10-28T15:19:45+08:00",
-      "title": "Zerobyw默认地址本地候选237具名通过",
-      "detail": "本地候选未保存地址时目录24、详情5章及正文1/162实图；公开WASM默认目录24项。公开包字节与本地候选不同，公开Native仍待验证；全源审计未闭。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-default015/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-public015/public-wasm-default-list.json"
-      ]
-    },
-    {
-      "id": "source-two-names-reviewed-20261028",
-      "at": "2026-10-28T15:19:45+08:00",
-      "title": "CManhua和NoyAcg官网名称已核",
-      "detail": "两站主页标题与当前显示名一致；CManhua页脚关联站点的关系未知，全源名称审计未闭。此时间是记录时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint"
-    },
-    {
       "id": "paged-boundary-loading-failed-20261028",
       "at": "2026-10-28T16:12:10+08:00",
       "title": "197分页跨章出现清空加载",
@@ -30716,29 +24060,6 @@
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-continuation/paged-ltr-boundary-motion-66/"
-      ]
-    },
-    {
-      "id": "xkcd-016-public-wasm-20261028",
-      "at": "2026-10-28T16:12:10+08:00",
-      "title": "xkcd分组候选及公开WASM已核",
-      "detail": "0.1.6提交8e82be2已推，CI40652065192成功；保默认和旧ID，公开WASM真实按年目录通过；237设置、旧书和分组正文未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xkcd-organization-reference/candidate-016/"
-      ]
-    },
-    {
-      "id": "source-miaoqu-name-public-20261028",
-      "at": "2026-10-28T16:12:10+08:00",
-      "title": "妙趣名称修正已发布",
-      "detail": "妙趣0.1.3提交8b47f95已推，CI40653900755成功，公开包已核、Native未验；Zazhimi中文品牌未知、图标匹配，无限动漫标题及图标匹配。全源核验未闭。此时间是记录时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/miaoqu-name013/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zazhimi-identity/"
       ]
     },
     {
@@ -30784,25 +24105,6 @@
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-continuation/paged-window-rtl-motion-71/",
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-continuation/paged-window-rtl-observed-72/"
       ]
-    },
-    {
-      "id": "source-name-batch-20261028",
-      "at": "2026-10-28T16:37:18+08:00",
-      "title": "书源名称与图标逐站核对",
-      "detail": "多站名称具名核对；92漫画网及漫画1234官网标志与现图不同，名称及图标差异尚未修改，部分站点不可访问或无法确认。全源未闭。此时间是记录时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/"
-      ]
-    },
-    {
-      "id": "source-webtoon-mycomic-settings-audit-20261028",
-      "at": "2026-10-28T16:37:18+08:00",
-      "title": "WEBTOON及MyComic设置消费源码复核",
-      "detail": "WEBTOON三项实际消费及默认已核，附言依赖宿主；MyComic沿用既有默认并记录参考差异，未作设备验收。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
     },
     {
       "id": "paged-window-ltr-auto_chapter_boundary_target-20261028",
@@ -30939,8 +24241,8 @@
     {
       "id": "source-concurrent-commit-public-updates-20261028",
       "at": "2026-10-28T18:11:46+08:00",
-      "title": "统一搜索修复已推，237公开包更新进行中",
-      "detail": "相关提交已推、精确CI运行中；漫画1234公开更新Native成功，漫画社已安装，妙趣仍观察，设备和设置待总恢复。此时间是记录时间。",
+      "title": "统一搜索修复已推送",
+      "detail": "相关提交已推送，精确 CI 运行中。237 的设备和设置待总恢复。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": [
@@ -30952,196 +24254,14 @@
       ]
     },
     {
-      "id": "source-mirrors-published-20261028",
-      "at": "2026-10-28T18:11:46+08:00",
-      "title": "漫画社与GoDa镜像候选已发布",
-      "detail": "两源公开包及具名WASM路径已核；漫画社237已安装但设置/正文未验，GoDa Native及全旧库映射未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuashe-mirror019/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/goda-mirror014/"
-      ]
-    },
-    {
       "id": "source-concurrent-ci-miaoqu-20261028",
       "at": "2026-10-28T18:15:28+08:00",
-      "title": "统一搜索修复CI成功，妙趣公开更新完成",
-      "detail": "e294对应CI40670008826成功且head一致；237妙趣0.1.3更新及名称已读回，漫画社仅安装、设置和正文未验。scope已恢复，仍持租。此时间是记录时间。",
+      "title": "统一搜索修复通过 CI",
+      "detail": "e294 对应 CI 40670008826 成功且提交一致。测试范围已恢复，尚持有租约。此时间是记录时间。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40670008826",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/miaoqu-public-completion-022/"
-      ]
-    },
-    {
-      "id": "sixmh-search-user-report-20261028",
-      "at": "2026-10-28T18:30:58+08:00",
-      "title": "登记六漫画源内搜索不支持反馈",
-      "detail": "用户报告源内搜索失败并询问其他不能搜索的源；237统一搜索已有unsupported线索，源内入口尚待验证。此时间为记录时间。",
-      "itemId": "SIXMH_SEARCH_UNSUPPORTED",
-      "kind": "open",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/real-source-parallel-search-008/"
-      ]
-    },
-    {
-      "id": "sixmh-search-missing-port-20261028",
-      "at": "2026-10-28T18:40:31+08:00",
-      "title": "六漫画搜索确认漏移植",
-      "detail": "固定参考与官网支持搜索，真实请求200并有结果；Koma 0.1.4未实现，源侧修复中，Native旧版普通入口仍在核。其余源逐项核对，不把旧快照当当前结果。此时间是记录时间。",
-      "itemId": "SIXMH_SEARCH_UNSUPPORTED",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zerobyw-public-import-identity-20261028",
-      "at": "2026-10-28T18:40:31+08:00",
-      "title": "237 Zerobyw公开包导入及字节核对",
-      "detail": "公开0.1.5普通导入，安装ZIP及WASM与公开实体逐字一致；设置保持，临时文件清除并返回Browse。xkcd公开包安装完成，设置及正文未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-picker-import-031/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-public-proof-to-browse-032/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-public-update-024/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-completion-zero-identity-025/"
-      ]
-    },
-    {
-      "id": "sixmh-native-old-failure-20261028",
-      "at": "2026-10-28T18:44:07+08:00",
-      "title": "237普通入口复现六漫画搜索不支持",
-      "detail": "0.1.4源目录正常，搜索一人之下显示源搜索失败及不支持该操作；0.1.5候选已推，本地WASM具名通过，公开包和Native修复仍待验。此时间是记录时间。",
-      "itemId": "SIXMH_SEARCH_UNSUPPORTED",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh-ordinary-source-035/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh014-search-failure-036/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/sixmh-search015/"
-      ]
-    },
-    {
-      "id": "3hentai-search-self-audit-20261028",
-      "at": "2026-10-28T18:49:00+08:00",
-      "title": "自检发现3Hentai搜索漏移植",
-      "detail": "固定参考及官网支持搜索，当前源未实现；候选遇asset host错误，Native尚未验。首次发现时间未独立核实，此为登记时间。",
-      "itemId": "THREE_HENTAI_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/love.json"
-      ]
-    },
-    {
-      "id": "sixmh-search-public-015-20261028",
-      "at": "2026-10-28T18:49:00+08:00",
-      "title": "六漫画搜索公开包已核",
-      "detail": "0.1.5精确CI成功，公开WASM具名搜索返回两项；237同入口回验仍在进行。此时间为登记时间。",
-      "itemId": "SIXMH_SEARCH_UNSUPPORTED",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/sixmh-search015/"
-      ]
-    },
-    {
-      "id": "sixmh-search-native-015-20261028",
-      "at": "2026-10-28T18:57:32+08:00",
-      "title": "237六漫画公开搜索修复已验证",
-      "detail": "公开更新0.1.5后普通入口搜索返回两本及封面，无旧不支持提示；只关闭该源搜索漏实现。此时间是记录时间。",
-      "itemId": "SIXMH_SEARCH_UNSUPPORTED",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh015-update-completed-041/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/sixmh015-ordinary-search-042/"
-      ]
-    },
-    {
-      "id": "3hentai-search-public-014-20261028",
-      "at": "2026-10-28T18:57:32+08:00",
-      "title": "3Hentai公开搜索WASM已核",
-      "detail": "0.1.4精确CI成功，公开WASM真实搜索返回25项及下一页；237 Native待验。此时间是记录时间。",
-      "itemId": "THREE_HENTAI_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-search.json"
-      ]
-    },
-    {
-      "id": "3hentai-search-native-014-20261028",
-      "at": "2026-10-28T19:09:59+08:00",
-      "title": "237 3Hentai公开搜索修复已验证",
-      "detail": "普通入口搜索love成功，前6项封面可见；仅关闭该源搜索漏实现范围。此时间是记录时间。",
-      "itemId": "THREE_HENTAI_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/threehentai014-ordinary-search-046/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-title-true.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-search014/public-title-false.json"
-      ]
-    },
-    {
-      "id": "nhentaito-search-self-audit-20261028",
-      "at": "2026-10-28T19:09:59+08:00",
-      "title": "自检发现NHentai.to搜索漏移植",
-      "detail": "0.1.4公开WASM真实搜索已核，237 Native待验；首次发现时间未核，此为记录时间。",
-      "itemId": "NHENTAITO_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/nhentaito-search014/public-search.json"
-      ]
-    },
-    {
-      "id": "nhentaito-search-native-014-20261028",
-      "at": "2026-10-28T19:14:40+08:00",
-      "title": "237 NHentai.to公开搜索修复已验证",
-      "detail": "公开更新0.1.4后registry确认search，普通入口搜索love成功且前6项封面可见；仅关闭该源搜索漏实现范围。此时间是记录时间。",
-      "itemId": "NHENTAITO_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito014-public-update-049/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito014-ordinary-search-053/"
-      ]
-    },
-    {
-      "id": "simplyhentai-237-search-403-20261028",
-      "at": "2026-10-28T19:15:56+08:00",
-      "title": "237 Simply Hentai搜索请求返回403",
-      "detail": "公开0.1.1普通搜索已发出请求，Native显示HTTP403；旧不支持搜索记录不适用，原因待核，不能称搜索可用。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simplyhentai011-ordinary-search-054/"
-      ]
-    },
-    {
-      "id": "xkcd-settings-237-public-016-20261028",
-      "at": "2026-10-28T19:21:02+08:00",
-      "title": "237 xkcd公开包组织设置已回验",
-      "detail": "默认单本、按年和按年月目录及保存重入已核，清除本次设置后默认及整份设置恢复；旧书和正文Native未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-ordinary-entry-056/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-year-save-060/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-year-reentered-061/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-yearmonth-save-062/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-yearmonth-reentered-063/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-restore-confirm-064/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-restored-065/"
-      ]
-    },
-    {
-      "id": "xkcd-existing-cached-reading-237-20261028",
-      "at": "2026-10-28T19:23:58+08:00",
-      "title": "237 xkcd原书继续阅读已核",
-      "detail": "旧ID原书676章，原缓存2978第1页真实可见并返回同章；库数据前后完全一致。仅缓存页，按年月新作品冷网络正文未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-library-before-066/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-book-067/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-body-068/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd016-existing-return-069/"
+        "https://github.com/honjow/Koma/actions/runs/40670008826"
       ]
     },
     {
@@ -31158,52 +24278,6 @@
       ]
     },
     {
-      "id": "immark-search-self-audit-20261028",
-      "at": "2026-10-28T19:28:35+08:00",
-      "title": "自检发现我是馬克搜索漏移植",
-      "detail": "公开0.1.1 WASM真实搜索已核，237 Native待验；首次发现时间未核，此为记录时间。",
-      "itemId": "IMMARK_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/immark-search011/public-search2.json"
-      ]
-    },
-    {
-      "id": "goda-mirror-settings-existing-book-237-20261028",
-      "at": "2026-10-28T19:35:28+08:00",
-      "title": "237 GoDa镜像设置与旧书继续阅读已核",
-      "detail": "godamh保存重入及清除设置后恢复，旧书原正文可见并返回同页；自然预载更新该书页表，其他48本及旧缓存章未变。公开WASM具名旧页和首图已核，不外推全部镜像Native。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-settings-077/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-mirror-options-078/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-official-mirror-save-079/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-mirror-reentered-080/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-restore-confirm-081/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-restored-082/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-book-083/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-body-084/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/goda014-existing-return-085/",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/goda-mirror014/"
-      ]
-    },
-    {
-      "id": "immark-search-native-011-20261028",
-      "at": "2026-10-28T19:42:42+08:00",
-      "title": "237我是馬克搜索及旧格式详情已验证",
-      "detail": "公开0.1.1普通搜索、第二页旧文章及详情成功；首3和第二页具名封面可见，未进入正文。仅关闭搜索漏实现范围。此时间是记录时间。",
-      "itemId": "IMMARK_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-public-update-087/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-ordinary-search-090/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-search-next-091/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-old-search-result-092/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/immark011-old-detail-settled-093/"
-      ]
-    },
-    {
       "id": "goda-document-receipt-correction-20261028",
       "at": "2026-10-28T19:52:51+08:00",
       "title": "更正GoDa文档日志读取",
@@ -31215,65 +24289,21 @@
       ]
     },
     {
-      "id": "nhentaixxx-empty-page-self-audit-20261028",
-      "at": "2026-10-28T19:52:51+08:00",
-      "title": "NHentai.xxx候选空页后未续取",
-      "detail": "候选安装及首个中文结果已观察，普通上滑后无终点且无后续搜索；宿主修复及原包恢复未完成，首次发现时间未核。此时间是记录时间。",
-      "itemId": "NHENTAIXXX_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-baseline-094/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-import-097/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-browse-098/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-english-100/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-candidate-empty-next-101/"
-      ]
-    },
-    {
-      "id": "fjumonkey-search-local-20261028",
-      "at": "2026-10-28T19:52:51+08:00",
-      "title": "輔大猴搜索本地WASM具名核对",
-      "detail": "源提交已推，本地搜索及旧ID具名核对；CI重复查询被自动审批拒绝，公开状态未知，Native未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/fjumonkey-search012/"
-      ]
-    },
-    {
       "id": "nhentaixxx-empty-page-host-implemented-20261028",
       "at": "2026-10-28T20:05:48+08:00",
-      "title": "NHentai.xxx空页续取宿主实现及回归完成",
-      "detail": "按源游标继续取页，保成功cursor及失败原页重试；相关执行回归通过，尚未构建或真机验证，237原包待恢复。此时间是记录时间。",
-      "itemId": "NHENTAIXXX_SEARCH_MISSING",
+      "title": "空页搜索按游标续取",
+      "detail": "按源游标继续取页，保留成功游标并在失败后重试原页。执行回归通过，当时未构建或真机验证。",
       "kind": "checkpoint",
       "evidence": [
         "/private/tmp/koma-empty-search-tests.log"
-      ]
-    },
-    {
-      "id": "nhentaixxx-empty-page-host-237-20261028",
-      "at": "2026-10-28T20:45:04+08:00",
-      "title": "237候选空页续取已到真实终点",
-      "detail": "修复宿主与冻结候选安装后数据保持，同query触底经过空批继续至终点，首项保留；原包恢复、公开源包及宿主提交CI尚未完成。此时间是记录时间。",
-      "itemId": "NHENTAIXXX_SEARCH_MISSING",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-host-preinstall-102/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-host-install-103/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-target-104/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-english-105/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-fixed-host-tail-106/",
-        "/private/tmp/koma-empty-search-build.log",
-        "/private/tmp/koma-empty-search-build-v2.log"
-      ]
+      ],
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "nhentaixxx-public-identity-host-ci-20261028",
       "at": "2026-10-28T21:21:53+08:00",
-      "title": "NHentai.xxx宿主CI及公开包身份已核",
-      "detail": "Host精确CI成功，原0.1.3曾恢复；随后当前公开包字节已核但不同已验冻结候选，公开Native仍待验证。此时间是记录时间。",
-      "itemId": "NHENTAIXXX_SEARCH_MISSING",
+      "title": "空页续取的宿主 CI 通过",
+      "detail": "宿主 CI 通过。已验候选与正式包有差异，未扩大实机结论。",
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-original-restore-picker-107/",
@@ -31282,15 +24312,8 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-update-target-110/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-update-state-readback-111/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-bytes-and-update-events-112/"
-      ]
-    },
-    {
-      "id": "source-ren2-ipmini-public-wasm-20261028",
-      "at": "2026-10-28T21:21:53+08:00",
-      "title": "人2与IP手札公开WASM已核",
-      "detail": "两个具名提交的精确CI成功，公开WASM按真实保存HTML经原Host回放；Native尚未验证。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
+      ],
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "source-thirteen-install-unattributed-20261028",
@@ -31305,74 +24328,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-update-state-readback-111/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-bytes-and-update-events-112/"
       ]
-    },
-    {
-      "id": "nhentaixxx-public-native-empty-page-20261028",
-      "at": "2026-10-28T21:25:34+08:00",
-      "title": "237 NHentai.xxx公开搜索及空页续取已验证",
-      "detail": "公开0.1.4普通搜索保首项，空批后继续到真实终点；临时下载已清除。仅关闭具名搜索和空页消费范围，设备会话及13源事件另行处理。此时间是记录时间。",
-      "itemId": "NHENTAIXXX_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-browse-113/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaixxx-public-english-114/"
-      ]
-    },
-    {
-      "id": "ipmini-search-native-012-20261028",
-      "at": "2026-10-28T21:29:40+08:00",
-      "title": "237 IP手札mini公开搜索已验证",
-      "detail": "普通Browse搜索強化IP管理制度返回原作品并显示没有更多了；仅具名搜索，不外推Reader或全部负例。此时间是记录时间。",
-      "itemId": "IPMINI_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/ipmini012-browse-target-115/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/ipmini012-ordinary-search-116/"
-      ]
-    },
-    {
-      "id": "people2-search-native-012-20261028",
-      "at": "2026-10-28T21:36:04+08:00",
-      "title": "237人2公开搜索已验证",
-      "detail": "普通源内搜索春節返回具名原文章及终点，安装WASM与公开一致；未进入正文。此时间是记录时间。",
-      "itemId": "PEOPLE2_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/public-search-packages-and-people2-target-117/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/people2012-ordinary-search-118/"
-      ]
-    },
-    {
-      "id": "mixflavor-public-wasm-20261028",
-      "at": "2026-10-28T21:36:04+08:00",
-      "title": "綜合口味公开WASM搜索已核",
-      "detail": "公开0.1.2及精确CI成功，固定真实HTML经原Host回放；Native尚未验证。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mixflavor-search012/"
-      ]
-    },
-    {
-      "id": "fjumonkey-search-native-012-20261028",
-      "at": "2026-10-28T21:41:25+08:00",
-      "title": "237輔大猴公开搜索及续页已验证",
-      "detail": "公开实体与设备安装ZIP/WASM相等；普通搜索四格并滚动看到真实续页，正文及首末全页未验。此时间是记录时间。",
-      "itemId": "FJUMONKEY_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-browse-target-120/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-ordinary-search-121/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/fjumonkey012-search-next-122/"
-      ]
-    },
-    {
-      "id": "webtoon-zh-search-truncation-20261028",
-      "at": "2026-10-28T21:41:25+08:00",
-      "title": "繁中WEBTOON搜索截断自检",
-      "detail": "公开WASM只返回All首屏22项并误称无更多，官网两分类查看全部各有分页；修复进行中，Native未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
     },
     {
       "id": "progress-service-restored-20261028",
@@ -31391,95 +24346,11 @@
       "kind": "checkpoint"
     },
     {
-      "id": "mixflavor-search-native-012-20261028",
-      "at": "2026-10-28T21:51:06+08:00",
-      "title": "237綜合口味公开搜索已验证",
-      "detail": "普通搜索食返回原栏目5项及终点，安装ZIP/WASM与公开一致、设置保持；未进入Reader。此时间是记录时间。",
-      "itemId": "MIXFLAVOR_SEARCH_MISSING",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-index-124/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-update-125/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-public-target-126/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-browse-target-127/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mixflavor012-ordinary-search-128/"
-      ]
-    },
-    {
-      "id": "webtoon-zh-search-pagination-237-20261028",
-      "at": "2026-10-28T22:12:41+08:00",
-      "title": "237繁中WEBTOON公开搜索续页已观察",
-      "detail": "0.1.9公开包与安装字节一致，普通搜索愛滚动后可见旧All首屏之外的作品及封面；仅具名续页通过，不冒全部411项Native通过。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-public-browse-132/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-search-133/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-pagination-134/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/webtoon019-ordinary-originals-visible-135/"
-      ]
-    },
-    {
-      "id": "manhuashe-mirror-237-failed-20261028",
-      "at": "2026-10-28T22:19:17+08:00",
-      "title": "237漫画社m206目录请求失败",
-      "detail": "默认目录20本成功，m206保存及重入一致但目录请求network_error/http0failed，旧内容保留；原因未知，正在恢复本轮设置并核默认旧书。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-default-browse-142/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-m206-saved-146/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-m206-reentered-147/"
-      ]
-    },
-    {
-      "id": "comicfury-filter-public-016-20261028",
-      "at": "2026-10-28T22:19:17+08:00",
-      "title": "Comic Fury筛选公开WASM已核",
-      "detail": "默认热门、最新、搜索与旧版一致，显式筛选具名返回；Native持久与消费未验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicfury-filter016/"
-      ]
-    },
-    {
-      "id": "manhuashe-default-restore-existing-237-20261028",
-      "at": "2026-10-28T22:23:07+08:00",
-      "title": "237漫画社默认设置及旧书缓存已核",
-      "detail": "清除本轮镜像设置后完整设置与基线相等，默认目录及旧书缓存正文返回同页；库正常补部分章节排序字段。m206失败限定收到响应头之前，原因未知。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-default-restored-149/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-book-150/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-reader-151/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuashe019-existing-return-152/"
-      ]
-    },
-    {
       "id": "comicfury-search-filter-misrouting-20261028-source_filters",
       "at": "2026-10-28T22:38:18+08:00",
       "title": "237 Comic Fury搜索筛选误请求目录",
       "detail": "目录筛选已观察成功；搜索结果中选排序却发目录请求且结果未变，宿主修复已构建、真机待验。此时间是记录时间。",
       "itemId": "SOURCE_FILTERS",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-default-browse-160/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-filter-controls-162/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-sort-last-update-164/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-filter-cleared-and-rest-165/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-default-search-166/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-search-sort-options-167/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-search-sort-popularity-168/"
-      ]
-    },
-    {
-      "id": "comicfury-search-filter-misrouting-20261028-source_settings_migration_audit",
-      "at": "2026-10-28T22:38:18+08:00",
-      "title": "237 Comic Fury搜索筛选误请求目录",
-      "detail": "目录筛选已观察成功；搜索结果中选排序却发目录请求且结果未变，宿主修复已构建、真机待验。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/comicfury016-default-browse-160/",
@@ -31512,17 +24383,6 @@
       ]
     },
     {
-      "id": "3hentai-filter-candidate-015-20261028",
-      "at": "2026-10-28T22:47:43+08:00",
-      "title": "3Hentai筛选候选已推",
-      "detail": "排序与文本筛选本地具名核对；CI、公开及Native待验，参考静态提示行未实现。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/3hentai-filter015/"
-      ]
-    },
-    {
       "id": "reader-enhancement-theme-user-report-20261028",
       "at": "2026-10-28T22:59:53+08:00",
       "title": "登记超分指示器主题对比度反馈",
@@ -31546,42 +24406,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-popularity-179/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-reset-180/",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-browse-reset-181/"
-      ]
-    },
-    {
-      "id": "comicfury-filter-scope-native-20261028-source_settings_migration_audit",
-      "at": "2026-10-28T23:06:43+08:00",
-      "title": "237 Comic Fury搜索与目录筛选分流已核",
-      "detail": "搜索排序与重置实际调用search，目录重置调用目录；本轮筛选清除、其他源筛选及设置保持。提交推送进行中，精确CI未核，其他范围不外推。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-178/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-popularity-179/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-search-reset-180/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/active-filter-comicfury-browse-reset-181/"
-      ]
-    },
-    {
-      "id": "source-237-filter-closeout-20261028",
-      "at": "2026-10-28T23:38:59+08:00",
-      "title": "237筛选具名回验与设备恢复",
-      "detail": "NHentai.to及3Hentai公开包目录/搜索排序具名回验，设置筛选恢复；回原书架后休眠、超时恢复并释租，其他筛选与挑战边界保留。此时间是记录时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-browse-192/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-browse-newest-195/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-search-newest-199/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/nhentaito-search-reset-200/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-installed-204/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-browse-209/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-browse-recent-212/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-search-popular-217/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/3hentai-search-reset-218/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/restore-reading-return-226/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-closeout-final-227/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/source-closeout-sleep-timeout-228/"
       ]
     },
     {
@@ -31610,14 +24434,6 @@
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-enhancement-status/emerald-temporary-off-13/",
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-enhancement-status/emerald-temporary-on-14/"
       ]
-    },
-    {
-      "id": "source-name-identity-scope-20261028",
-      "at": "2026-10-28T23:38:59+08:00",
-      "title": "书源身份具名证据补充",
-      "detail": "咚漫名称及官网图标一致，嗨皮缓存名称有据但当前主页及图标未知；其余未证边界保留，不从85设置行推身份完成数。此时间是记录时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint"
     },
     {
       "id": "enhancement-theme-197-restored-20261029",
@@ -31740,14 +24556,6 @@
       ]
     },
     {
-      "id": "source-guazi-hcomic-public-20261029",
-      "at": "2026-10-29T01:16:57+08:00",
-      "title": "瓜子与H-Comic筛选公开包具名核验",
-      "detail": "瓜子0.1.4及H-Comic补修后的0.1.3公开WASM回放通过，保H-Comic旧索引反例；237 Native未验。此时间是登记时间。",
-      "itemId": "SOURCE_FILTERS",
-      "kind": "checkpoint"
-    },
-    {
       "id": "translation-resource-gap-20261029",
       "at": "2026-10-29T01:16:57+08:00",
       "title": "237翻译候选发现试译资源缺口",
@@ -31790,14 +24598,6 @@
       "detail": "用户本轮明确表示实测已好并要求关闭；不补造设备身份或证据路径。此时间为登记时间。",
       "itemId": "APP_STARTUP_API23_CRASH",
       "kind": "verified"
-    },
-    {
-      "id": "tongli-home-still-blank-20261029",
-      "at": "2026-10-29T01:32:38+08:00",
-      "title": "用户反馈东立首页仍空白",
-      "detail": "首页问题仍待处理，与此前章节官网黑页和地区限制证据分开。此时间为登记时间。",
-      "itemId": "TONGLI_CHAPTERS_SETTINGS_FAILURE",
-      "kind": "checkpoint"
     },
     {
       "id": "translation-237-reading-restored-20261029",
@@ -31843,14 +24643,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "tongli-home-reproduced-20261029",
-      "at": "2026-10-29T01:46:02+08:00",
-      "title": "237东立首页空白已复现",
-      "detail": "home能力开启但get_home返回空sections，同设备Popular有20本；源侧正在修正。此时间为登记时间。",
-      "itemId": "TONGLI_CHAPTERS_SETTINGS_FAILURE",
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-package-sharing-request-20261029",
       "at": "2026-10-29T02:02:44+08:00",
       "title": "登记分享已安装源包需求",
@@ -31875,14 +24667,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "tongli-home-fixed-237-20261029",
-      "at": "2026-10-29T02:10:25+08:00",
-      "title": "237东立首页具名显示",
-      "detail": "首页Popular六封面与标题可见，原正文限制保持开放，设备恢复进行中。此时间为登记时间。",
-      "itemId": "TONGLI_CHAPTERS_SETTINGS_FAILURE",
-      "kind": "checkpoint"
-    },
-    {
       "id": "homepage-icon-build-push-20261029",
       "at": "2026-10-29T02:10:25+08:00",
       "title": "书源主页图标修正已提交",
@@ -31897,17 +24681,6 @@
       "detail": "审批未识别197授权，已向用户说明并等待明确授权；未绕过，租约和读态恢复待处理。共享及Koma依赖提交已推，CI待核。此时间为登记时间。",
       "itemId": "READER_ENHANCEMENT_THEME_CONTRAST",
       "kind": "checkpoint"
-    },
-    {
-      "id": "tongli-home-feedback-accepted-20261029",
-      "at": "2026-10-29T02:13:00+08:00",
-      "title": "东立首页空白反馈独立登记并具名验收",
-      "detail": "237公开0.1.5首页Popular封面及标题实际可见；原章节正文事项保持开放。此时间为登记时间，非用户反馈精确时间。",
-      "itemId": "TONGLI_HOME_BLANK",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/tongli-home-fixed-263/screen.png"
-      ]
     },
     {
       "id": "source-session-237-filter-restored-20261029",
@@ -31991,19 +24764,6 @@
       ]
     },
     {
-      "id": "source-scope-asmhentai-repair-20261029",
-      "at": "2026-10-29T02:52:24+08:00",
-      "title": "筛选作用域候选构建及AsmHentai解析修复",
-      "detail": "Host候选构建成功、MH1234真机待验；AsmHentai 237目录HTTP200后源操作失败，真实HTML复现并修属性回退，公开及Native待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-filter-scope-header-build.log",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-failure-273/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-log-recv-277/"
-      ]
-    },
-    {
       "id": "translation-codex-sources-build-20261029",
       "at": "2026-10-29T02:58:42+08:00",
       "title": "翻译源与Codex设备码流程本地构建",
@@ -32012,48 +24772,6 @@
       "kind": "checkpoint",
       "evidence": [
         "/private/tmp/koma-translation-sources-build.log"
-      ]
-    },
-    {
-      "id": "asmhentai-browse-selfcheck-20261029",
-      "at": "2026-10-29T03:01:52+08:00",
-      "title": "AsmHentai目录失败独立登记",
-      "detail": "237自检0.1.2目录失败，源修复后公开0.1.3显示19本；短标题设置和设备恢复仍在进行。此时间是登记时间。",
-      "itemId": "ASM_HENTAI_BROWSE_RUNTIME_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-default-272/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-failure-273/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-log-recv-277/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-public-browse-293/"
-      ]
-    },
-    {
-      "id": "zerobyw-web-entry-feedback-20261029",
-      "at": "2026-10-29T03:25:17+08:00",
-      "title": "登记Zero搬运网网页入口反馈",
-      "detail": "用户反馈漫画页面缺少WebView及浏览器打开入口；待实机复现。此时间为登记时间。",
-      "itemId": "ZEROBYW_MANGA_WEB_ENTRY_MISSING",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zerobyw-chapter-feedback-20261029",
-      "at": "2026-10-29T03:25:17+08:00",
-      "title": "登记Zero搬运网章节不全反馈",
-      "detail": "用户观察似乎只有5章，数量与真实章节待核实；尚未实机复现。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zerobyw-237-reproduced-20261029",
-      "at": "2026-10-29T03:30:41+08:00",
-      "title": "237复现Zero详情入口与章节问题",
-      "detail": "《逐神骑士》详情显示5章且菜单无网页入口；宿主无5章截断，源详情未提供网页链接，章节原因仍调查。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-detail-342/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/zero-detail-menu-343/"
       ]
     },
     {
@@ -32081,28 +24799,12 @@
       "kind": "checkpoint"
     },
     {
-      "id": "zerobyw-adopted-32-20261029",
-      "at": "2026-10-29T03:46:12+08:00",
-      "title": "用户采用Zero完整目录及锁章方案",
-      "detail": "用户明确采用全32章、锁标识及本站登录入口；实现与237回验进行中。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint"
-    },
-    {
       "id": "reader-loading-preload-causes-20261029",
       "at": "2026-10-29T03:56:37+08:00",
       "title": "阅读器加载对比与章末预载定位",
       "detail": "加载硬编码白色已改画布前景色；MH1234缺续读元数据，按真实阅读顺序接入合同，均待构建及真机。此时间为登记时间。",
       "itemId": "READER_MH1234_BOUNDARY_PRELOAD",
       "kind": "checkpoint"
-    },
-    {
-      "id": "zerobyw-web-entry-237-20261029",
-      "at": "2026-10-29T03:56:37+08:00",
-      "title": "237 Zero漫画网页入口已验收",
-      "detail": "公开0.1.6两种入口均实际打开具名作品；完整锁章目录和登录会话另行跟踪。设备原状态已恢复并释租。此时间为登记时间。",
-      "itemId": "ZEROBYW_MANGA_WEB_ENTRY_MISSING",
-      "kind": "verified"
     },
     {
       "id": "reader-boundary-original-reproduced-20261029",
@@ -32132,31 +24834,11 @@
       "kind": "checkpoint"
     },
     {
-      "id": "mpc-candidate-237-20261029",
-      "at": "2026-10-29T04:19:51+08:00",
-      "title": "237 MPC筛选候选具名验证及恢复",
-      "detail": "目录筛选、提示、搜索及重置具名已核，搜索态筛选隐藏未单独证实；原包和设备已恢复，候选未发布。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-final-shelf-407/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-final-sleep-408/"
-      ]
-    },
-    {
       "id": "trim-reopen-stall-feedback-20261029",
       "at": "2026-10-29T04:25:19+08:00",
       "title": "登记去白边重进后关闭卡加载",
       "detail": "用户描述两次进入后关闭设置半模态时图片卡准备状态，另有开启重复加载；单次开关不能替代复现。此时间为登记时间。",
       "itemId": "READER_TRIM_REOPEN_DISABLE_LOADING_STALL",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mpc-komiic-public-237-20261029",
-      "at": "2026-10-29T04:25:19+08:00",
-      "title": "237 MPC公开包与Komiic网页具名核验",
-      "detail": "MPC公开014筛选具名核验，搜索态筛选隐藏未单独证实；Komiic网页显示登录页及站方提示，最终URL和登录原因未核；设备已恢复释租。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint"
     },
     {
@@ -32171,7 +24853,7 @@
       "id": "source-homepage-scope-accepted-20261029",
       "at": "2026-10-29T04:25:50+08:00",
       "title": "书源主页原问题具名范围验收",
-      "detail": "GoDa官网、Komiic普通菜单真实站点及197地球图标均已核；账户和正文不在本项结论内。MPC公开014 Header与Action具名范围已验，整体源审计仍开放。此时间为登记时间。",
+      "detail": "GoDa官网、Komiic普通菜单真实站点及197地球图标均已核；账户和正文不在本项结论内。",
       "itemId": "SOURCE_HOMEPAGE_MISSING_COPY",
       "kind": "verified"
     },
@@ -32179,7 +24861,7 @@
       "id": "mh1234-fresh-chapter-candidate-20261029",
       "at": "2026-10-29T04:30:24+08:00",
       "title": "197候选未访问章节连续跨章已核",
-      "detail": "RTL多页章提前准备并原生平移进入未访问下一章，未见源详情等待或黑底重载；公开源包及设备收尾仍待。此时间为登记时间。",
+      "detail": "RTL多页章提前准备并原生平移进入未访问下一章，未见源详情等待或黑底重载；设备收尾仍待。此时间为登记时间。",
       "itemId": "READER_MH1234_BOUNDARY_PRELOAD",
       "kind": "checkpoint",
       "evidence": [
@@ -32233,20 +24915,6 @@
       ]
     },
     {
-      "id": "asmhentai-settings-accepted-20261029",
-      "at": "2026-10-29T05:04:31+08:00",
-      "title": "AsmHentai目录与短标题设置具名验收",
-      "detail": "237公开013目录、短标题开启保存重入和清除恢复已核，设置数据及设备恢复释租；不扩其他路径。证据为layout。此时间为登记时间。",
-      "itemId": "ASM_HENTAI_BROWSE_RUNTIME_FAILURE",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-setting-295/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-short-enabled-296/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-clear-setting-297/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/asmhentai-setting-restored-298/"
-      ]
-    },
-    {
       "id": "chapter-press-scope-corrected-20261029",
       "at": "2026-10-29T05:04:31+08:00",
       "title": "章节行按压反馈范围纠正",
@@ -32261,20 +24929,6 @@
       "detail": "开启超分与裁剪、退出重进后关闭裁剪及滑页，图像持续显示；交付及设备恢复待完成，旧包全部卡死细节未复现。此时间为登记时间。",
       "itemId": "READER_TRIM_REOPEN_DISABLE_LOADING_STALL",
       "kind": "checkpoint"
-    },
-    {
-      "id": "mpc-search-scope-237-20261029",
-      "at": "2026-10-29T05:09:41+08:00",
-      "title": "237 MPC搜索筛选作用域已核",
-      "detail": "搜索态无筛选入口，清查询后目录筛选恢复；原数据和设备状态恢复释租，整体源审计继续开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-ui-431/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-cleared-432/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-final-433/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/mpc-search-sleep-437/"
-      ]
     },
     {
       "id": "trim-shared-pushed-20261029",
@@ -32398,71 +25052,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "xkcd-grouped-cold-page-20261029",
-      "at": "2026-10-29T06:20:13+08:00",
-      "title": "237 xkcd年月分组冷页已核",
-      "detail": "2024-08分组2977中文正文真实显示，reader自然新增本次记录；原书库设置及设备恢复释租，其他页面未外推。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/xkcd-cold-read-518/"
-      ]
-    },
-    {
-      "id": "zerobyw-32-candidate-20261029",
-      "at": "2026-10-29T06:20:13+08:00",
-      "title": "237 Zero候选显示32章及锁标",
-      "detail": "具名目录已见，登录、游客权限、公开交付及设备恢复仍待。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zero-existing-host-contract-20261029",
-      "at": "2026-10-29T06:26:34+08:00",
-      "title": "Zero采用既有宿主合同回验",
-      "detail": "先前候选具名目录及游客锁章已观察，新增门槛撤回，现用既有宿主重新回验；不将旧候选证据转移。宿主请求关联精确CI成功。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40779011098"
-      ]
-    },
-    {
-      "id": "zero-existing-host-candidate-237-20261029",
-      "at": "2026-10-29T06:28:40+08:00",
-      "title": "237 Zero无门槛候选具名回验",
-      "detail": "现有宿主搭配新候选实体已核，32章及游客锁章显示；免费首章画面待亲审，不以旧候选代验。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zero-public-017-verifying-20261029",
-      "at": "2026-10-29T06:38:16+08:00",
-      "title": "Zero公开0.1.7正在独立回验",
-      "detail": "候选32章、游客锁章及免费页具名已核；公开实体不同于候选，普通采用回验进行中，登录态正文未验。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
-    },
-    {
-      "id": "zero-public-017-237-results-20261029",
-      "at": "2026-10-29T06:42:43+08:00",
-      "title": "237 Zero公开包游客路径已核",
-      "detail": "实体、32章、游客锁章与登录入口已核；免费第二章画面待亲审，登录态正文未验。原源包和设备恢复释租，reader自然新增第二章记录。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zero-public-017-accepted-20261029",
-      "at": "2026-10-29T06:45:24+08:00",
-      "title": "237 Zero公开目录具名验收",
-      "detail": "32章、游客锁章、本站入口及未访问免费第二章中文原图亲审；登录态正文留原会话范围，原源及设备已恢复。此时间为登记时间。",
-      "itemId": "ZEROBYW_CHAPTERS_TRUNCATED",
-      "kind": "verified"
-    },
-    {
       "id": "torii-reader-future-page-237-20261029",
       "at": "2026-10-29T06:53:43+08:00",
       "title": "237真实Torii未来页预处理已核",
@@ -32485,10 +25074,10 @@
     {
       "id": "source-filter-scope-host-pushed-20261029",
       "at": "2026-10-29T07:00:17+08:00",
-      "title": "筛选作用域与Header宿主提交已推",
-      "detail": "保独立筛选值、旧schema兼容及Header仅展示；既有237具名范围保留，精确CI待核，整体源审计继续。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
+      "title": "筛选作用域与标题展示提交",
+      "detail": "保留独立筛选值、旧结构兼容以及只展示的标题项。已验范围不变，当时 CI 待核。",
+      "kind": "checkpoint",
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "translation-migration-pushed-20261029",
@@ -32501,13 +25090,13 @@
     {
       "id": "source-filter-scope-ci-20261029",
       "at": "2026-10-29T07:07:04+08:00",
-      "title": "筛选作用域宿主精确CI成功",
-      "detail": "Koma 59a1对应CI40784063216成功；整体源审计继续开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
+      "title": "筛选作用域 CI 成功",
+      "detail": "Koma 59a1 对应 CI 40784063216 成功。",
       "kind": "checkpoint",
       "evidence": [
         "https://github.com/honjow/Koma/actions/runs/40784063216"
-      ]
+      ],
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "translation-migration-ci-20261029",
@@ -32592,14 +25181,6 @@
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-settings-menu/nemo-original-native-full-swipe-roundtrip-192/"
       ]
-    },
-    {
-      "id": "mh1234-filter-016-public-20261029",
-      "at": "2026-10-29T07:54:57+08:00",
-      "title": "MH1234筛选源公开及候选具名验证",
-      "detail": "237本地候选筛选具名已核，公开WASM真实HTML回放及精确CI成功；公开实体未新Native验证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
     },
     {
       "id": "reader-boundary-accepted-1-20261029",
@@ -32697,14 +25278,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "nnh-search-and-md-screen-20261029",
-      "at": "2026-10-29T08:43:31+08:00",
-      "title": "NNHanman候选搜索及MangaDex截图边界",
-      "detail": "237候选love搜索不再报错，源已推CI待核；MangaDex截图路径误配，原画面无效，正在补正。设备会话已恢复，实体字节待补核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
       "id": "enhancement-unselected-197-accepted-20261029",
       "at": "2026-10-29T08:47:37+08:00",
       "title": "197未选择模型时增强开关已核",
@@ -32716,14 +25289,6 @@
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-settings-menu/enhancement-unselected-enable-202/",
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-settings-menu/enhancement-unselected-final-restoration/"
       ]
-    },
-    {
-      "id": "nnh-public-wasm-20261029",
-      "at": "2026-10-29T08:47:37+08:00",
-      "title": "NNHanman公开WASM具名核验",
-      "detail": "精确CI成功，公开WASM搜索分页及筛选描述具名通过；公开包未新Native验证，MangaDex画面重验中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
     },
     {
       "id": "progress-date-audit-md-20261029",
@@ -32750,14 +25315,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "md-real-feed-237-20261029",
-      "at": "2026-10-29T09:08:22+08:00",
-      "title": "237 MangaDex真实组过滤已核",
-      "detail": "同作品22章过滤为15章，真实feed重放核排除7章及旧章exact请求；设备exact阅读未验，原状态恢复。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-install-longframe-20261029",
       "at": "2026-10-29T09:08:22+08:00",
       "title": "源安装真实长帧仍待修",
@@ -32772,17 +25329,6 @@
       "detail": "真实trace仍有长帧，候选撤回；sheet遮挡期间图标情况未知，设备恢复待独立核对。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
       "kind": "checkpoint"
-    },
-    {
-      "id": "mangadex-public-feed-replay-20261029",
-      "at": "2026-10-29T09:16:12+08:00",
-      "title": "MangaDex公开WASM真实feed重放已核",
-      "detail": "保留15、排除7且旧章exact未过滤可取；公开包未新Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/mangadex-hans-public-9e6b3f8/real-feed-replay.json"
-      ]
     },
     {
       "id": "source-import-candidate-rollback-restored-20261029",
@@ -32812,18 +25358,6 @@
       ]
     },
     {
-      "id": "md-hant-library-filter-20261029",
-      "at": "2026-10-29T09:32:07+08:00",
-      "title": "237 MangaDex繁中已有库过滤已核",
-      "detail": "具名作品49章在设置真实组后显示0章，候选验证；公开包Native及其他语言未外推，设备恢复中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-before-839/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/md-hant-save-844/"
-      ]
-    },
-    {
       "id": "source-virtual-first-candidate-regression-20261029",
       "at": "2026-10-29T09:40:20+08:00",
       "title": "源列表虚拟化首候选出现反例",
@@ -32840,88 +25374,6 @@
       "kind": "checkpoint"
     },
     {
-      "id": "mangadex-hant-public-english-candidate-20261029",
-      "at": "2026-10-29T09:58:16+08:00",
-      "title": "MangaDex繁中公开核验及英文候选",
-      "detail": "繁中公开WASM真实feed重放已核，未另Native；英文候选真实响应执行通过，设备及独有消费路径待验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "md-english-filter-cover-gap-20261029",
-      "at": "2026-10-29T10:23:39+08:00",
-      "title": "MangaDex英文过滤具名通过，首卷封面待验",
-      "detail": "已有库组过滤及源CI已核；较大结果集首卷封面遗漏已做候选，普通设置和设备回验未完。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/md-en-cover022-live/verification.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/md-en-cover022-v3-replay/verification.json"
-      ]
-    },
-    {
-      "id": "md-english-cover-home-237-20261029",
-      "at": "2026-10-29T10:36:46+08:00",
-      "title": "237英文首卷设置及首页具名已核",
-      "detail": "首卷开关保存重入及首页封面具名通过；独立Latest未打开菜单仍待验，候选未提交，原设备状态恢复。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "md-en-cover-public-20261029",
-      "at": "2026-10-29T10:43:51+08:00",
-      "title": "MangaDex英文首卷源已公开",
-      "detail": "公开WASM真实响应重放已核；公开包未新Native，独立Latest及搜索候选设备验证进行中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/md-en-public-ba9d1bc/replay/verification.json"
-      ]
-    },
-    {
-      "id": "official-name-browser-20261029",
-      "at": "2026-10-29T10:43:51+08:00",
-      "title": "官网漫画栏目具名核对",
-      "detail": "雀魂及王者品牌和漫画栏目有官网画面依据；战双仅标题，阴阳师访问被站点策略拦截。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "md-en-latest-search-native-20261029",
-      "at": "2026-10-29T10:54:55+08:00",
-      "title": "237英文候选Latest及引号搜索已核",
-      "detail": "独立Latest具名显示，带引号自动搜索真实请求成功；未逐个核全部封面、未点击提交按钮，设备恢复待独立复核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "source-brand-additional-20261029",
-      "at": "2026-10-29T10:54:55+08:00",
-      "title": "官方品牌名称逐项核对",
-      "detail": "新增具名官网品牌证据，部分站点仍无法访问，不从局部页面推断全站别名。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "md-en-search-public-restored-20261029",
-      "at": "2026-10-29T11:03:28+08:00",
-      "title": "MangaDex英文搜索公开及恢复已核",
-      "detail": "精确CI及公开WASM真实响应已核，两场原包数据与电源恢复已独立核实；下一批三源候选待设备验证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/md-en-public-65695db/real-feed-replay.json"
-      ]
-    },
-    {
-      "id": "three-source-import-237-20261029",
-      "at": "2026-10-29T11:12:11+08:00",
-      "title": "237三源候选已导入",
-      "detail": "三源普通导入及实体核验完成，搜索回验进行中；脚本导航偏航已恢复，非产品失败。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
       "id": "direct-human-times-corrected-20261029",
       "at": "2026-10-29T11:14:55+08:00",
       "title": "按本会话直接用户事件纠正反馈时间",
@@ -32930,128 +25382,26 @@
       "kind": "checkpoint"
     },
     {
-      "id": "three-source-search-release-20261029",
-      "at": "2026-10-29T11:35:36+08:00",
-      "title": "两源搜索具名及四源发布恢复",
-      "detail": "动漫屋与英文WEBTOON搜索已核，嗨皮域名解析失败；CI发布步骤HTTP500后核对既有草稿并恢复发布，原CI仍为失败。设备原状态恢复。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-four-170ba07-ci/publication-final.json",
-        "/private/tmp/source-four-170ba07-ci/public/delivery.json"
-      ]
-    },
-    {
-      "id": "four-source-search-and-date-20261029",
-      "at": "2026-10-29T11:54:16+08:00",
-      "title": "四源具名搜索及原话时间核对",
-      "detail": "四源搜索路径已取结果，诊断日志审批拒绝未读取、设备恢复待独核；四项原反馈时间据本会话直接事件纠正，旧约值保证据。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "four-source-restoration-verified-20261029",
-      "at": "2026-10-29T11:56:12+08:00",
-      "title": "四源会话恢复独立核实",
-      "detail": "原宿主、源包、数据及电源恢复已核；源提交已推，精确CI进行中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "four-source-public-ci-success-20261029",
-      "at": "2026-10-29T11:59:29+08:00",
-      "title": "四源提交精确CI与公开实体已核",
-      "detail": "精确CI成功，索引及四包公开实体已核；公开WASM不同于设备冻结实体，不冒公开包新Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-f83-public/delivery.json"
-      ]
-    },
-    {
-      "id": "baozimh-session-restoration-20261029",
-      "at": "2026-10-29T12:04:06+08:00",
-      "title": "包子搜索未发出，会话恢复中",
-      "detail": "候选首页触发验证，原包重导入改变身份路径；正在恢复原包路径及公开会话元数据，不读写系统Cookie或伪造grant。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "baozimh-session-restored-20261029",
-      "at": "2026-10-29T12:10:53+08:00",
-      "title": "包子原包及会话已恢复",
-      "detail": "原包、路径、会话及用户数据逐字恢复，设备休眠释租；首页挑战前搜索未发出，源候选推送中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "baozimh-public-namicomi-filters-20261029",
-      "at": "2026-10-29T12:18:26+08:00",
-      "title": "包子源公开及NamiComi筛选缺口",
-      "detail": "包子精确CI和公开实体已核，搜索Native未验；NamiComi参考筛选未移植，正在核适配与真实接口。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-033-public/delivery.json"
-      ]
-    },
-    {
       "id": "namicomi-filter-host-built-20261029",
       "at": "2026-10-29T12:34:17+08:00",
-      "title": "NamiComi动态筛选宿主已编译",
-      "detail": "宿主首次构建及源候选真实标签执行已核；最终构建和237源候选导入与验收尚未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "namicomi-hans-tristate-237-20261029",
-      "at": "2026-10-29T12:47:14+08:00",
-      "title": "237 NamiComi简中三态结果已取得",
-      "detail": "动态标签包含与排除产生不同真实目录结果；保存重入、忽略恢复、繁中和设备恢复继续核验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "namicomi-tristate-persistence-237-20261029",
-      "at": "2026-10-29T12:57:17+08:00",
-      "title": "237 NamiComi筛选重入与搜索具名已核",
-      "detail": "简中包含、排除、重入及忽略恢复，繁中目录及独立搜索筛选具名已核；设备恢复及公开交付仍在进行。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
+      "title": "动态筛选宿主首次编译通过",
+      "detail": "最终构建和普通入口验收当时尚未完成。",
+      "kind": "checkpoint",
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "namicomi-237-restored-host-pushed-20261029",
       "at": "2026-10-29T13:00:55+08:00",
-      "title": "NamiComi设备恢复及宿主提交",
-      "detail": "原包、六份数据和电源已核恢复并释租；宿主提交已推，精确CI进行中，两源正式交付待完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "namicomi-public-noyacg-next-20261029",
-      "at": "2026-10-29T13:06:39+08:00",
-      "title": "NamiComi正式交付，NoyAcg候选待验",
-      "detail": "宿主及简繁源精确CI和公开实体已核；公开实体不同于设备候选，不冒再次Native。NoyAcg候选237验证中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
+      "title": "动态筛选设备恢复及宿主提交",
+      "detail": "原包、数据和电源已恢复并释租，宿主提交已推送，CI 进行中。",
       "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-1ce-public/delivery.json"
-      ]
+      "itemId": "SOURCE_FILTERS"
     },
     {
       "id": "koma-host-current-summary-20261029",
       "at": "2026-10-29T13:07:37+08:00",
-      "title": "更新当前宿主与设备摘要",
-      "detail": "Koma当前提交精确CI成功；197已恢复释租，237正在原宿主下验证NoyAcg候选。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "noyacg-search-denied-restored-20261029",
-      "at": "2026-10-29T13:13:30+08:00",
-      "title": "NoyAcg搜索被拒，筛选入口已观察",
-      "detail": "237搜索请求被拒，HTTP及原因未知；筛选仅见未操作，原包数据电源已恢复释租，旧宿主兼容修正中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
+      "title": "宿主 CI 及设备状态",
+      "detail": "Koma 当前提交 CI 成功，197 已恢复并释租。",
       "kind": "checkpoint"
     },
     {
@@ -33063,70 +25413,11 @@
       "kind": "checkpoint"
     },
     {
-      "id": "mh1234-dynamic-genre-237-20261029",
-      "at": "2026-10-29T13:38:10+08:00",
-      "title": "237 MH1234动态题材候选已核",
-      "detail": "恋爱题材选择、重入及重置具名通过，原状态恢复释租；候选尚未公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mh1234-genre-public-20261029",
-      "at": "2026-10-29T13:42:01+08:00",
-      "title": "MH1234动态题材源已公开",
-      "detail": "精确CI及公开WASM真实HTML回放已核；公开实体与设备候选不同，未另作Native采用。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangaball-search-filter-candidate-20261029",
-      "at": "2026-10-29T13:45:50+08:00",
-      "title": "MangaBall搜索筛选候选及真实请求边界",
-      "detail": "参考筛选仅搜索消费，本地默认合同保持；真实组合一次403，原因未知，Native及公开交付未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "noya-komiic-public-20261029",
-      "at": "2026-10-29T13:51:00+08:00",
-      "title": "NoyAcg及Komiic公开实体已核",
-      "detail": "精确CI及公开WASM受控回放通过；公开实体未另Native，设备搜索拒绝与空结果边界保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangaball-webtoon-filter-pushed-20261029",
-      "at": "2026-10-29T14:01:39+08:00",
-      "title": "MangaBall与繁中WEBTOON筛选候选已推",
-      "detail": "WEBTOON设备筛选界面已观察但分类请求未证，MangaBall真实组合403边界保留；精确CI待核，设备已恢复。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangaball-webtoon-public-20261029",
-      "at": "2026-10-29T14:06:11+08:00",
-      "title": "MangaBall及繁中WEBTOON公开实体已核",
-      "detail": "精确CI与公开WASM受控回放通过；设备分类及真实403边界保持，公开实体未另Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-0af-public/"
-      ]
-    },
-    {
       "id": "import-stall-197-original-source-restored-20261029",
       "at": "2026-10-29T14:09:30+08:00",
       "title": "197原源目录精确补回",
       "detail": "冷启动源批次因一项原目录缺失中止，原导出包四成员补回且Registry未改；管理页与性能回验中。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "manhuagui-filter-candidate-20261029",
-      "at": "2026-10-29T14:09:30+08:00",
-      "title": "漫画柜筛选候选受控核验",
-      "detail": "默认请求及参考范围已核，真实排行请求TLS失败，Native和公开交付未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint"
     },
     {
@@ -33152,35 +25443,11 @@
       ]
     },
     {
-      "id": "tencent-filter-candidate-237-20261029",
-      "at": "2026-10-29T14:23:13+08:00",
-      "title": "237腾讯动漫筛选候选具名已核",
-      "detail": "恋爱筛选与官网具名结果对应，重入及重置已核，原状态恢复释租；候选尚未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "tencent-push-approval-denied-20261029",
-      "at": "2026-10-29T14:24:10+08:00",
-      "title": "腾讯动漫源提交推送被自动审批拒绝",
-      "detail": "候选已本地提交，审批未确认推送授权、仓库公开性及敏感性；未推送，CI和公开未开始。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
       "id": "source-icon-reuse-install-197-20261029",
       "at": "2026-10-29T14:28:01+08:00",
       "title": "源图标复用候选已安装并采样",
       "detail": "修正签名配置后同签候选安装成功，普通导入trace进行中；尚未判断性能改善。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "tencent-push-authorized-20261029",
-      "at": "2026-10-29T14:28:01+08:00",
-      "title": "腾讯动漫源提交已推",
-      "detail": "核实当前授权及精确提交范围后正常推送；精确CI和公开实体待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint"
     },
     {
@@ -33195,54 +25462,11 @@
       ]
     },
     {
-      "id": "zazhimi-filter-237-20261029",
-      "at": "2026-10-29T14:34:27+08:00",
-      "title": "237杂志迷分类候选具名已核",
-      "detail": "官网分类与设备结果对应，重入和重置已核；原状态恢复，候选未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "zazhimi-push-denied-20261029",
-      "at": "2026-10-29T14:35:08+08:00",
-      "title": "杂志迷源推送被自动审批拒绝",
-      "detail": "审批认为当前可信用户消息未直接授权该具体GitHub目的地及代码外发；未推送，CI和公开未开始。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "tencent-public-013-20261029",
-      "at": "2026-10-29T14:35:53+08:00",
-      "title": "腾讯动漫公开实体及回放已核",
-      "detail": "精确CI及公开WASM真实页面回放通过；公开WASM不同设备候选，未另Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/tencent-ea5-public/tencentcomics-0.1.3.koma"
-      ]
-    },
-    {
       "id": "source-local-import-final-197-20261029",
       "at": "2026-10-29T14:48:46+08:00",
       "title": "197普通本地导入具名验证及恢复完成",
       "detail": "最终候选普通同包导入、弹层关闭及列表滚动已核，原包数据与设备状态恢复；正式提交和精确CI待完成，不外推其他安装路径。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangaxiaosi-filter-237-20261029",
-      "at": "2026-10-29T14:49:10+08:00",
-      "title": "237漫小肆筛选候选具名已核",
-      "detail": "韩国分类、封面、续页、重入及重置具名通过；设备原状态恢复，候选未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangaxiaosi-v2-cover-boundary-20261029",
-      "at": "2026-10-29T14:50:43+08:00",
-      "title": "漫小肆最终候选限定封面域",
-      "detail": "新域仅用于已实证封面，正文域边界保持；回放与设备候选相同，最终实体未Native或推送。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint"
     },
     {
@@ -33254,77 +25478,6 @@
       "kind": "checkpoint",
       "evidence": [
         "https://github.com/honjow/Koma/actions/runs/40831671392"
-      ]
-    },
-    {
-      "id": "jiuer-filter-237-20261029",
-      "at": "2026-10-29T15:05:23+08:00",
-      "title": "237 92漫画分类候选具名已核",
-      "detail": "官网儿童分类及设备结果对应，重入和重置已核；原源包数据及电源恢复，候选未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "jiuer-local-commit-20261029",
-      "at": "2026-10-29T15:05:53+08:00",
-      "title": "92漫画候选已本地提交",
-      "detail": "与漫小肆候选等待统一审查推送，尚未公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "hentaifox-settings-evidence-20261029",
-      "at": "2026-10-29T15:07:35+08:00",
-      "title": "HentaiFox短标题消费边界核对",
-      "detail": "源码有目录及详情消费，首次真实目录请求TLS失败，设备及站点消费未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "jiuer-sort-only-live-20261029",
-      "at": "2026-10-29T15:08:12+08:00",
-      "title": "92漫画单独排序真实请求已核",
-      "detail": "真实post路径及WASM回放具名通过，默认路径保持；排序尚未Native验证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/jiuermanhua-sort-only-post-live.html",
-        "/private/tmp/jiuer-filter-sort-only-replay.json"
-      ]
-    },
-    {
-      "id": "zazhimi-public-and-cartoon18-boundary-20261029",
-      "at": "2026-10-29T15:10:28+08:00",
-      "title": "杂志迷公开实体及色漫网请求边界",
-      "detail": "杂志迷公开回放已核，公开实体未另Native；色漫网不同UA单次站点错误不外推源或全站状态。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "jiuer-children-page2-403-20261029",
-      "at": "2026-10-29T15:11:36+08:00",
-      "title": "92漫画儿童分类第二页请求被拒",
-      "detail": "真实第二页单次403，原因未知且未重试；首页及游标不代第二页通过。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "manhuagui-timeout-scope-done-20261029",
-      "at": "2026-10-29T15:18:53+08:00",
-      "title": "漫画柜普通列表超时回验恢复",
-      "detail": "197同版本普通入口真实列表和封面可见，数据及设备恢复；旧失败原因未知，不倒推或扩展其他路径。此时间为登记时间。",
-      "itemId": "MANHUAGUI_RUNTIME_TIMEOUT",
-      "kind": "verified"
-    },
-    {
-      "id": "jiuer-mangaxiaosi-public-20261029",
-      "at": "2026-10-29T15:19:26+08:00",
-      "title": "92漫画及漫小肆正式包已核",
-      "detail": "精确CI及公开WASM真实HTML回放已核；公开实体未另Native，92儿童第二页403边界保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-190-public/"
       ]
     },
     {
@@ -33341,22 +25494,6 @@
       "title": "197公开更新会话恢复完成",
       "detail": "原源包、七域和电源已核恢复并释租；清理完成回调耗时仍待定位。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangabz-filter-237-20261029",
-      "at": "2026-10-29T15:44:36+08:00",
-      "title": "237 MangaBz筛选组合候选已核",
-      "detail": "动态筛选、组合结果、重入及重置具名通过，设备原状态恢复；候选尚未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint"
-    },
-    {
-      "id": "mangabz-filter-local-commit-20261029",
-      "at": "2026-10-29T15:45:55+08:00",
-      "title": "MangaBz筛选候选已本地提交",
-      "detail": "精确提交内容与设备冻结一致，尚待审查推送及公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint"
     },
     {
@@ -33395,41 +25532,6 @@
       ]
     },
     {
-      "id": "cmanhua-filter-candidate-237-20261029",
-      "at": "2026-10-29T16:13:01+08:00",
-      "title": "237 CManhua筛选候选具名已核",
-      "detail": "筛选选择、重入及重置已核；官网两种状态首屏相同，真实第二页未验，原状态恢复，源提交待推。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/cmanhua-filter-ongoing-live.html",
-        "/private/tmp/cmanhua-filter-completed-live.html"
-      ]
-    },
-    {
-      "id": "source-reference-differences-20261029",
-      "at": "2026-10-29T16:17:09+08:00",
-      "title": "书源分类参考差异具名核对",
-      "detail": "爱看漫及漫画160的参考分类差异已定位，真实分类路径未验；MangaBz和CManhua候选已审，推送进行中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "docs/CURRENT_STATUS.md"
-      ]
-    },
-    {
-      "id": "mangabz-cmanhua-public-20261029",
-      "at": "2026-10-29T16:21:53+08:00",
-      "title": "MangaBz与CManhua正式包已公开",
-      "detail": "精确CI成功，公开WASM对保存官网页面回放与设备候选一致；公开实体未另作Native，CManhua第二页未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-668-public/",
-        "[external project]"
-      ]
-    },
-    {
       "id": "progress-page-verified-20261029",
       "at": "2026-10-29T16:25:56+08:00",
       "title": "进度页面具名范围复核完成",
@@ -33446,60 +25548,6 @@
       "title": "登记漫画详情三项用户要求",
       "detail": "详情持久化与静默更新、滚动标题和封面模糊渐变分别登记；时间为本轮反馈登记时间，精确消息时刻未知。",
       "itemId": "MANGA_DETAIL_PERSISTED_BACKGROUND_REFRESH",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "manga160-category-candidate-20261029",
-      "at": "2026-10-29T16:36:55+08:00",
-      "title": "漫画160分类候选具名回验",
-      "detail": "237日韩分类、重入与重置已核，原状态恢复；候选未公开，自然验证窗口未出现。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "manga160-category-commit-20261029",
-      "at": "2026-10-29T16:37:39+08:00",
-      "title": "漫画160分类候选独立提交",
-      "detail": "分类候选已本地提交，未推送公开；原challengeRequestId WIP保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "89cfc7b"
-      ]
-    },
-    {
-      "id": "zaimanhua-filter-candidate-20261029",
-      "at": "2026-10-29T16:58:21+08:00",
-      "title": "再漫画筛选候选具名回验",
-      "detail": "237周榜、连载筛选及重入重置已核，原状态恢复；候选未提交公开，数字搜索开关差异未覆盖。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "zaimanhua-filter-final-candidate-20261029",
-      "at": "2026-10-29T17:00:26+08:00",
-      "title": "再漫画最终分页候选独立提交",
-      "detail": "v4修正分页读取，保存页面回放同设备v3；真实末页及v4 Native未验，尚未推送。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/zaimanhua-filter019-v4.koma",
-        "c5e2022"
-      ]
-    },
-    {
-      "id": "mycomic-filter-difference-20261029",
-      "at": "2026-10-29T17:02:11+08:00",
-      "title": "MyComic参考筛选差异已定位",
-      "detail": "当前源未提供参考筛选；一次不同设备请求身份返回403，真实筛选及Native未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint",
       "evidence": []
     },
@@ -33527,87 +25575,21 @@
       ]
     },
     {
-      "id": "komiic-filter-candidate-20261029",
-      "at": "2026-10-29T17:22:11+08:00",
-      "title": "Komiic动态筛选候选设备入口未通过",
-      "detail": "真实标签和WASM回放已核；237首页无法连接，未进入筛选，原因未知；原状态恢复，候选未公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
       "id": "detail-new-candidate-review-20261029",
       "at": "2026-10-29T17:30:02+08:00",
       "title": "详情新候选普通路径已观察",
-      "detail": "197内容入场及滚动标题具名观察，背景矩形边界消除；深色、恢复及正式交付仍待核。漫画160和再漫画源精确CI成功，公开实体待核。此时间为登记时间。",
+      "detail": "197内容入场及滚动标题具名观察，背景矩形边界消除；深色、恢复及正式交付仍待核。此时间为登记时间。",
       "itemId": "MANGA_DETAIL_COVER_BLUR_GRADIENT",
       "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
+      "evidence": []
     },
     {
       "id": "detail-device-validation-20261029",
       "at": "2026-10-29T17:37:04+08:00",
       "title": "详情三项具名设备验证完成",
-      "detail": "197冷进程往返、滚动标题与浅深色渐变已观察，原读态、电源及租约已恢复；正式提交中。两源公开实体回放已核，公开包未另Native。此时间为登记时间。",
+      "detail": "197冷进程往返、滚动标题与浅深色渐变已观察，原读态、电源及租约已恢复；正式提交中。此时间为登记时间。",
       "itemId": "MANGA_DETAIL_PERSISTED_BACKGROUND_REFRESH",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-c5-public/identity.json",
-        "/private/tmp/source-c5-public/candidate-public-equality.json"
-      ]
-    },
-    {
-      "id": "kuaikan-filter-candidate-20261029",
-      "at": "2026-10-29T17:38:08+08:00",
-      "title": "快看筛选候选具名回验",
-      "detail": "237恋爱分类、重入及重置已核，原状态恢复；候选未提交公开。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "kuaikan-filter-commit-20261029",
-      "at": "2026-10-29T17:38:53+08:00",
-      "title": "快看筛选候选独立提交",
-      "detail": "快看筛选已本地提交，尚未推送公开；原搜索WIP保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "225468b"
-      ]
-    },
-    {
-      "id": "asmhentai-filter-difference-20261029",
-      "at": "2026-10-29T17:42:10+08:00",
-      "title": "AsmHentai参考筛选差异已定位",
-      "detail": "官网标签DOM与固定参考不同，筛选未实现或真机验收；既有短标题验收不代替筛选。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-filter-difference-20261029",
-      "at": "2026-10-29T17:45:44+08:00",
-      "title": "XCOMIC简繁筛选差集已定位",
-      "detail": "固定参考搜索含多项筛选，现公开源未提供；API及默认值待核，既有一次检查不代筛选完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "asmhentai-tag-samples-20261029",
-      "at": "2026-10-29T17:47:29+08:00",
-      "title": "AsmHentai标签样本补充",
-      "detail": "真实前五页600个不同标签及两个单标签首屏已核；未改源或Native，不外推全部标签。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
+      "kind": "checkpoint"
     },
     {
       "id": "detail-background-user-correction-20261029",
@@ -33655,86 +25637,6 @@
       ]
     },
     {
-      "id": "asmhentai-filter-candidate-20261029",
-      "at": "2026-10-29T18:13:38+08:00",
-      "title": "AsmHentai标签筛选候选具名回验",
-      "detail": "真实标签页面回放及237筛选、重入重置已核，原状态恢复；候选未公开，其他参考功能仍未实现。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "asmhentai-filter-commit-20261029",
-      "at": "2026-10-29T18:15:35+08:00",
-      "title": "AsmHentai标签排序候选独立提交",
-      "detail": "本地提交及真实Latest页回放已核；未推公开，Latest Native及其他参考功能未覆盖。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "b035012"
-      ]
-    },
-    {
-      "id": "asmhentai-tag-query-replay-20261029",
-      "at": "2026-10-29T18:18:01+08:00",
-      "title": "AsmHentai标签与关键词组合回放",
-      "detail": "真实请求及生产WASM回放中文12项并有下一页；该搜索未Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/asmhentai-tag-query-live.html",
-        "/private/tmp/asmhentai-tag-query-replay-v4.json"
-      ]
-    },
-    {
-      "id": "zerobyw-filter-candidate-20261029",
-      "at": "2026-10-29T18:37:58+08:00",
-      "title": "Zero分类候选具名回验",
-      "detail": "237战斗分类与重入已核、原状态恢复；候选未提交公开，登录窗口标题未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "zerobyw-filter-commit-20261029",
-      "at": "2026-10-29T18:38:25+08:00",
-      "title": "Zero筛选候选独立提交",
-      "detail": "Zero筛选已本地提交，尚未推送公开；既有设备证据仅属于候选。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "1a8ff43"
-      ]
-    },
-    {
-      "id": "source-delivery-and-restoration-correction-20261029",
-      "at": "2026-10-29T18:44:16+08:00",
-      "title": "书源交付及东立恢复状态更新",
-      "detail": "快看与AsmHentai源精确CI成功，公开实体待核；东立本轮设备已按既有具名证据恢复，正文范围保持开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "kuaikan-asm-public-20261029",
-      "at": "2026-10-29T18:48:27+08:00",
-      "title": "快看和AsmHentai公开实体已核",
-      "detail": "公开WASM对真实页面回放与设备候选数据一致；公开实体未另Native，Asm其他参考功能仍未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/source-4e3-public/identity.json",
-        "/private/tmp/source-4e3-public/candidate-public-equality.json"
-      ]
-    },
-    {
       "id": "install-cpu-probe-branch-correction-20261029",
       "at": "2026-10-29T18:52:50+08:00",
       "title": "安装更新CPU采样位置纠正",
@@ -33755,115 +25657,26 @@
       ]
     },
     {
-      "id": "xcomic-sort-candidate-20261029",
-      "at": "2026-10-29T19:02:36+08:00",
-      "title": "XCOMIC简中排序候选具名回验",
-      "detail": "237排序、重入及重置已核并恢复；动态标签、繁中Native及发布未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "xcomic-sort-commit-20261029",
-      "at": "2026-10-29T19:03:16+08:00",
-      "title": "XCOMIC排序候选独立提交",
-      "detail": "简繁排序已本地提交，尚未推送公开；繁中Native及动态筛选未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "e271800"
-      ]
-    },
-    {
       "id": "install-visible-return-candidate-20261029",
       "at": "2026-10-29T19:09:33+08:00",
       "title": "安装更新与返回候选具名回验",
-      "detail": "197普通更新及返回保留列表并显示最新版本，原数据和设备已恢复；正式交付CI待核。Zero/XCOMIC源CI成功、公开实体待核。此时间为登记时间。",
+      "detail": "197普通更新及返回保留列表并显示最新版本，原数据和设备已恢复；正式交付CI待核。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
       "kind": "checkpoint",
       "evidence": [
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/diagnostics/source-install197-current-cpu-71/visibility-browse-version-proof.json",
-        "[external project]"
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/diagnostics/source-install197-current-cpu-71/visibility-browse-version-proof.json"
       ]
     },
     {
       "id": "install-stall-delivered-20261029",
       "at": "2026-10-29T19:18:01+08:00",
       "title": "安装卡顿具名路径正式交付",
-      "detail": "197普通导入、更新及返回已核，App精确CI成功；Zero与XCOMIC公开具名回放已核，繁中仅实体。此时间为登记时间。",
+      "detail": "197普通导入、更新及返回已核，App精确CI成功。此时间为登记时间。",
       "itemId": "SOURCE_PACKAGE_INSTALL_UI_STALL",
       "kind": "checkpoint",
       "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40863443089",
-        "/private/tmp/source-e271-public/identity.json",
-        "/private/tmp/source-e271-public/candidate-public-equality.json"
+        "https://github.com/honjow/Koma/actions/runs/40863443089"
       ]
-    },
-    {
-      "id": "pixiv-official-name-20261029",
-      "at": "2026-10-29T19:20:55+08:00",
-      "title": "pixiv官方中文名称具名核对",
-      "detail": "官方简体帮助页使用pixiv，与当前名称对应；未改名或图标。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/pixiv-help-20261029.json"
-      ]
-    },
-    {
-      "id": "xcomic-hant-capability-counterexample-20261029",
-      "at": "2026-10-29T19:56:21+08:00",
-      "title": "XCOMIC繁中公开筛选入口反例",
-      "detail": "公开0.1.8实际导出filters=false，排序菜单不可达；修正候选未验。Pixiv精确CI成功，实体待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
-    },
-    {
-      "id": "mangadex-status-candidate-20261029",
-      "at": "2026-10-29T19:58:13+08:00",
-      "title": "MangaDex简中状态筛选候选具名回验",
-      "detail": "首版能力导出漏项已修，237简中筛选、重入重置及恢复已核；繁中Native和其他筛选未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/md-status-live-replay-v2.json"
-      ]
-    },
-    {
-      "id": "mangadex-status-commit-20261029",
-      "at": "2026-10-29T19:59:16+08:00",
-      "title": "MangaDex状态筛选候选独立提交",
-      "detail": "简繁状态筛选已本地提交，尚未推送公开；繁中Native和其他参考筛选未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "118bdaa"
-      ]
-    },
-    {
-      "id": "xcomic-hant-sort-candidate-20261029",
-      "at": "2026-10-29T20:14:05+08:00",
-      "title": "XCOMIC繁中排序修正候选回验",
-      "detail": "237排序入口、消费、重入重置及恢复已核；候选未公开，动态标签未实现。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "mangadex-filter-session-restored-20261029",
-      "at": "2026-10-29T20:31:55+08:00",
-      "title": "新增筛选测试停止并恢复",
-      "detail": "英文MangaDex当前设备场已恢复原包、数据和电源并释租，候选WIP保留，不作为本轮发布阻碍。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
     },
     {
       "id": "baozi-home-cause-candidate-20261029",
@@ -33910,24 +25723,6 @@
       "evidence": []
     },
     {
-      "id": "release-priority-014-pre-20261029",
-      "at": "2026-10-29T20:45:37+08:00",
-      "title": "版本目标纠正",
-      "detail": "用户澄清先收口遗留故障，后续目标为正式0.1.4；本轮未tag或发布，pre候选不采用。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "release-target-correction-20261029",
-      "at": "2026-10-29T20:52:07+08:00",
-      "title": "用户纠正发版目标",
-      "detail": "尽快发版是目标而非立即打版；先修复验证遗留故障，后续使用正式0.1.4。版本文件已撤回原0.1.3/code4，未tag或发布；197仅只读基线、租约已释放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
       "id": "library-progress-real-snapshot-closed-20261029",
       "at": "2026-10-29T20:54:22+08:00",
       "title": "书架未读角标真实快照复验完成",
@@ -33960,7 +25755,7 @@
       "id": "baozi-home-host-delivery-20261029",
       "at": "2026-10-29T21:07:18+08:00",
       "title": "包子首页宿主关联修复推进",
-      "detail": "宿主已推，237普通首页12部但无自然挑战；原包数据和设备恢复，源已推且CI公开实体待核。此时间为登记时间。",
+      "detail": "宿主已推，237普通首页12部但无自然挑战；原包数据和设备恢复。此时间为登记时间。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": []
@@ -33973,18 +25768,6 @@
       "itemId": "SOURCE_FILTERS",
       "kind": "checkpoint",
       "evidence": []
-    },
-    {
-      "id": "baozi-home-public-delivery-20261029",
-      "at": "2026-10-29T21:10:53+08:00",
-      "title": "包子首页关联公开包已核",
-      "detail": "精确CI及公开实体受控回放已核；自然挑战未出现，网页会话整体仍开放。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/baozi-be69-public/",
-        "[external project]"
-      ]
     },
     {
       "id": "about-page-device-validation-20261029",
@@ -34009,15 +25792,6 @@
       ]
     },
     {
-      "id": "tongli-implementation-closure-20261029",
-      "at": "2026-10-29T21:38:18+08:00",
-      "title": "东立实现故障具名范围已交付",
-      "detail": "目录及设置契约、地区限制映射和首页修复已交付；官网授权及正文黑页边界保留。此时间为登记时间。",
-      "itemId": "TONGLI_CHAPTERS_SETTINGS_FAILURE",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
       "id": "about-source-pushed-20261029",
       "at": "2026-10-29T21:38:18+08:00",
       "title": "关于页源码已推送",
@@ -34040,18 +25814,6 @@
       ]
     },
     {
-      "id": "md-en-search-filter-delivered-20261029",
-      "at": "2026-10-29T21:56:48+08:00",
-      "title": "英文MangaDex搜索筛选具名交付",
-      "detail": "公开包真实响应回放与237候选一致；源网页会话及漫画屋待办聚焦仍存在的403，其余未命中范围保边界。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/md-en-7cbc-public/",
-        "[external project]"
-      ]
-    },
-    {
       "id": "translation-source-persistence-validation-20261029",
       "at": "2026-10-29T22:20:44+08:00",
       "title": "翻译源持久化路径补验中",
@@ -34069,8 +25831,7 @@
       "kind": "checkpoint",
       "evidence": [
         "translation-completion/translation-source-state197-21/temporary-api-saved-reentered.png",
-        "translation-completion/translation-source-state197-21/temporary-codex-saved-reentered.png",
-        "[external project]"
+        "translation-completion/translation-source-state197-21/temporary-codex-saved-reentered.png"
       ]
     },
     {
@@ -34082,82 +25843,6 @@
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "zero-default-domain-scope-20261029",
-      "at": "2026-10-29T23:11:28+08:00",
-      "title": "Zero默认域与旧身份范围核清",
-      "detail": "默认域发现已交付并具名验证；旧身份在现站映射未知，旧域EOF不证明具体作品映射失败。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/zerobyw237-default015/zerobyw015-old.log"
-      ]
-    },
-    {
-      "id": "source-new-user-feedback-20261029",
-      "at": "2026-10-29T23:15:21+08:00",
-      "title": "登记首页重复及两项源故障反馈",
-      "detail": "重开首页结构项，独立登记漫画人拒绝提示和无限动漫作品加载失败；原因均待核，精确反馈时间未知，此为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "source-three-feedback-diagnosis-20261029",
-      "at": "2026-10-29T23:26:25+08:00",
-      "title": "首页重复及源故障定位推进",
-      "detail": "首页重复源于榜单包装，离线候选待237；漫画人HTTP200后业务拒绝，无限动漫首页可见、作品失败阶段待核。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "source-home-and-failure-candidates-20261029",
-      "at": "2026-10-29T23:58:59+08:00",
-      "title": "首页候选及两项源故障推进",
-      "detail": "动漫屋与东立候选普通入口已核，嗨皮未连接、Komiic待处理；漫画人游客会话链及无限动漫详情空响应仍待解决，设备恢复中。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/"
-      ]
-    },
-    {
-      "id": "source-home-public-and-restored-20261030",
-      "at": "2026-10-30T01:02:22+08:00",
-      "title": "动漫屋及东立首页修复发布",
-      "detail": "两源候选普通路径已核、精确CI及公开合同成功，原包数据及电源恢复；嗨皮与Komiic仍待处理。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-home-e6-public/contracts.jsonl",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "komiic-home-manhuaren-candidates-20261030",
-      "at": "2026-10-30T01:07:46+08:00",
-      "title": "Komiic首页与漫画人候选推进",
-      "detail": "Komiic候选已推CI进行中；漫画人修正候选正在237验证，均未冒完成。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/komiic-home-0.1.11.koma",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "komiic-home-public-20261030",
-      "at": "2026-10-30T01:10:04+08:00",
-      "title": "Komiic首页修复正式交付",
-      "detail": "精确CI及公开WASM能力合同已核；无新Native或实网列表，嗨皮连接仍待处理。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/komiic-04c-public/contract.json",
-        "[external project]"
       ]
     },
     {
@@ -34218,27 +25903,14 @@
       ]
     },
     {
-      "id": "manhuaren-public-comicabc-control-20261030",
-      "at": "2026-10-30T02:02:58+08:00",
-      "title": "漫画人源公开与无限动漫对照",
-      "detail": "漫画人源包公开、App CI进行中；无限动漫另一作品详情及章节正常，指定空体原因未知。此时间为登记时间。",
-      "itemId": "MANHUAREN_REQUEST_REJECTED",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/manhuaren-6b8-public/contract.jsonl",
-        "/private/tmp/comicabc-referer-ab/control-offline.jsonl"
-      ]
-    },
-    {
       "id": "manhuaren-fix-delivered-20261030",
       "at": "2026-10-30T02:04:01+08:00",
-      "title": "漫画人修复具名范围已交付",
-      "detail": "普通路径、冷复用及恢复已核，两仓精确CI成功；修复随新版App生效，新版尚未发布。动漫屋、东立与Komiic首页修复已公开，无限动漫指定作品仍空响应。此时间为登记时间。",
+      "title": "游客会话的应用路径已验证",
+      "detail": "普通列表、搜索、详情、阅读、冷启动复用和恢复已核，应用 CI 成功，待随新版应用发布。",
       "itemId": "MANHUAREN_REQUEST_REJECTED",
       "kind": "checkpoint",
       "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40926490356",
-        "[external project]"
+        "https://github.com/honjow/Koma/actions/runs/40926490356"
       ]
     },
     {
@@ -34260,17 +25932,6 @@
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": []
-    },
-    {
-      "id": "home-structure-happymh-separated-20261030",
-      "at": "2026-10-30T02:40:32+08:00",
-      "title": "首页结构修复与嗨皮连接故障分开",
-      "detail": "重复首页结构按具名已修范围关闭；嗨皮连接失败独立保留未解决，并非连接已修。此时间为登记时间。",
-      "itemId": "SOURCE_BROWSE_HOME_STRUCTURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/happymh-search-dns-20261029.json"
-      ]
     },
     {
       "id": "source-priority-and-simply-restoration-20261030",
@@ -34347,326 +26008,6 @@
       ]
     },
     {
-      "id": "webtoon-author-notes-baseline-20261030",
-      "at": "2026-10-30T04:52:18+08:00",
-      "title": "WEBTOON作者附言验收准备",
-      "detail": "真实样本和237原状态基线已核，候选准备中，尚未源请求或完成验收。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "webtoon-author-notes-verified-20261030",
-      "at": "2026-10-30T05:36:55+08:00",
-      "title": "WEBTOON作者附言具名消费已核",
-      "detail": "同章开启60/60作者文字、关闭59/59漫画图均已观察；原包及数据恢复中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-settings237-webtoon-notes-last-1805/screen.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-settings237-webtoon-notes-false-last-1812/screen.png"
-      ]
-    },
-    {
-      "id": "webtoon-author-notes-restored-20261030",
-      "at": "2026-10-30T05:49:53+08:00",
-      "title": "WEBTOON作者附言设备恢复完成",
-      "detail": "原包、六域、电源及租约恢复已核；作者附言具名子范围完成，整体源审计保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-settings237-webtoon-notes-restore-package-1813/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-settings237-webtoon-notes-restore-data-1814/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/source-settings237-webtoon-notes-restored-1815/run-metadata.json"
-      ]
-    },
-    {
-      "id": "fixed949-full-tree-audit-20261030",
-      "at": "2026-10-30T05:53:51+08:00",
-      "title": "固定参考完整归档核对",
-      "detail": "原25项未匹配行暂未找到可确认同站参考；不等同证明绝无上游，整体审计保持开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json",
-        ".hvigor/outputs/user-flow-audit/upstream-settings-reference/keiyoushi-949-reference.tar.gz"
-      ]
-    },
-    {
-      "id": "nine-source-name-followup-20261030",
-      "at": "2026-10-30T05:56:20+08:00",
-      "title": "九源官方名称具名复核",
-      "detail": "部分来源支持现名，GoDa官网自称不一，暂保留现名；访问失败及图标未验边界保留。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/nine-source-followup-20261030.json"
-      ]
-    },
-    {
-      "id": "xcomic-title-rule-gap-20261030",
-      "at": "2026-10-30T05:57:55+08:00",
-      "title": "XCOMIC自定义标题规则差集",
-      "detail": "简繁源缺参考自定义标题删除规则，正在核正则适配；默认行为保持，尚未实现。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "fixed949-inheritance-audit-20261030",
-      "at": "2026-10-30T05:58:53+08:00",
-      "title": "固定参考24项继承链复核",
-      "detail": "模块及已列继承链未发现普通偏好；外部生成器内部及Native未验，整体审计保持开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json"
-      ]
-    },
-    {
-      "id": "source-settings-34-consumer-audit-20261030",
-      "at": "2026-10-30T06:01:06+08:00",
-      "title": "34项参考设置消费者复核",
-      "detail": "MangaDex、包子和漫小肆有具体待核差异；其他具名消费者及边界见原矩阵。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json"
-      ]
-    },
-    {
-      "id": "xcomic-dedup-group-implementation-20261030",
-      "at": "2026-10-30T06:01:48+08:00",
-      "title": "XCOMIC去重及分组设置实现中",
-      "detail": "简繁分别保现有去重默认，分组默认关闭；尚未构建或设备验收。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-dedup-merge-counterexample-20261030",
-      "at": "2026-10-30T06:10:50+08:00",
-      "title": "XCOMIC旧库去重反例及MangaDex适配",
-      "detail": "旧库合并会保留重复章，本轮先交版本分组；MangaDex候选仅受控回放，真实不可用章与Native未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-group-candidate-built-20261030",
-      "at": "2026-10-30T06:12:19+08:00",
-      "title": "XCOMIC版本分组候选已构建",
-      "detail": "简繁默认回放保持，显式分组保ID；Native及公开未核，去重字段未提交。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/xcomic-dedup-group-candidate.diff"
-      ]
-    },
-    {
-      "id": "mangadex-unavailable-candidate-20261030",
-      "at": "2026-10-30T06:23:56+08:00",
-      "title": "MangaDex不可用章适配本地提交",
-      "detail": "生产WASM及Host合并受控验证已核，真实feed无不可用章、Native未验；XCOMIC分组设备验收进行。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "d739904"
-      ]
-    },
-    {
-      "id": "xcomic-group-device-verified-20261030",
-      "at": "2026-10-30T06:41:51+08:00",
-      "title": "XCOMIC简中分组具名回验",
-      "detail": "设置重入及真实章节分组已核，原包数据电源恢复；源CI进行中，繁中Native及去重/正则差集未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-settings-three-commits-pushed-20261030",
-      "at": "2026-10-30T06:41:58+08:00",
-      "title": "三源设置提交已推",
-      "detail": "XCOMIC简中分组具名验证及恢复已核；三源提交已推、精确CI进行中，其他差异保持开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-settings-final-20261030-ci.json"
-      ]
-    },
-    {
-      "id": "xcomic-multiroot-counterexample-20261030",
-      "at": "2026-10-30T06:49:33+08:00",
-      "title": "XCOMIC去重查询既有反例",
-      "detail": "已存多根查询被拒；单根双查询需分页及保留章处理，去重差集仍未完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-probe-batching/five-original-fields-one-request-request.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-probe-batching/five-original-fields-one-request-response.json"
-      ]
-    },
-    {
-      "id": "goda-official-brand-evidence-20261030",
-      "at": "2026-10-30T06:51:21+08:00",
-      "title": "GoDa官网品牌名称具名核对",
-      "detail": "官网页头直接使用GoDa漫畫，支持现名；同页其他称法并存，不改图标。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/goda-identity/koma-goda-home.html"
-      ]
-    },
-    {
-      "id": "source-settings-ci-success-20261030",
-      "at": "2026-10-30T06:52:11+08:00",
-      "title": "源设置提交精确CI成功",
-      "detail": "精确CI及原子发布步骤成功，公开实体核验中；XCOMIC去重实现尚未构建或验收。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-settings-five-packages-public-20261030",
-      "at": "2026-10-30T06:54:04+08:00",
-      "title": "五个源设置公开包身份已核",
-      "detail": "MangaDex三语言及XCOMIC两语言公开实体与索引摘要一致；公开WASM不同候选，ABI核验中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-settings-final-20261030-ci-complete.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-settings-published-5c1f378/entity-check.json"
-      ]
-    },
-    {
-      "id": "source-settings-public-abi-20261030",
-      "at": "2026-10-30T06:54:19+08:00",
-      "title": "五个公开包设置ABI已核",
-      "detail": "MD三语言及XCOMIC简繁默认设置schema已执行，get_settings零HTTP；不外推feed或公开包Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-settings-published-5c1f378/abi-results.json"
-      ]
-    },
-    {
-      "id": "xcomic-dedup-single-root-403-20261030",
-      "at": "2026-10-30T07:02:26+08:00",
-      "title": "XCOMIC去重真实请求遇403",
-      "detail": "metadata单次200，uniqList首页单次403后停止，fullList未请求；真实去重及Native未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-real-single-roots/"
-      ]
-    },
-    {
-      "id": "xcomic-single-root-identity-correction-20261030",
-      "at": "2026-10-30T07:04:49+08:00",
-      "title": "XCOMIC单根403请求口径纠正",
-      "detail": "Mac匿名精简查询不等同源完整Native请求；候选改用完整查询模板并完成受控回放，真实去重仍未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-dedup-native-start-20261030",
-      "at": "2026-10-30T07:10:56+08:00",
-      "title": "XCOMIC简中去重候选设备验收",
-      "detail": "完整单根候选已构建及受控回放，237原状态基线已取，普通导入进行中；尚未验收完成。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-dedup-native-restored-20261030",
-      "at": "2026-10-30T07:28:16+08:00",
-      "title": "XCOMIC去重候选具名请求及恢复",
-      "detail": "受控合并及简中默认请求已核；未命中自然重复，繁中Native未验，候选交付待审。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-wasm-native-20261030.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-wasm-host-exec-20261030.mjs"
-      ]
-    },
-    {
-      "id": "xcomic-dedup-pushed-20261030",
-      "at": "2026-10-30T07:35:56+08:00",
-      "title": "XCOMIC去重提交已推",
-      "detail": "去重提交已推，精确CI进行中、公开实体待核；此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
-    },
-    {
-      "id": "xcomic-dedup-public-delivery-20261030",
-      "at": "2026-10-30T07:38:41+08:00",
-      "title": "XCOMIC去重公开交付",
-      "detail": "精确CI、公开包身份及设置ABI已核；既有设备验收范围保持，整体源审计继续。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-published-f306a8f/release-ci-metadata.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-published-f306a8f/entity-check.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-dedup-published-f306a8f/abi-results.json"
-      ]
-    },
-    {
-      "id": "source-settings-three-contract-boundaries-20261030",
-      "at": "2026-10-30T07:40:23+08:00",
-      "title": "源设置三项合同边界核清",
-      "detail": "包子章身份及横幅需兼容方案；Java正则存在实测差异；漫小肆备域候选需用户决定，尚未采用。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/java-regex-contract-20261030/result.txt",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangaxiaosi-mirror-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "official-name-coverage-85-20261030",
-      "at": "2026-10-30T07:43:21+08:00",
-      "title": "85源名称证据覆盖盘点",
-      "detail": "70项有品牌或栏目依据、7项仅英文参考、8项官方中文名称或对应关系未知；图标不在该计数内。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json"
-      ]
-    },
-    {
-      "id": "xcomic-teavm-regex-assessment-20261030",
-      "at": "2026-10-30T07:49:08+08:00",
-      "title": "XCOMIC正则候选运行时依赖核对",
-      "detail": "TeaVM现有WasmGC路线依赖与当前WAMR配置不兼容，未改生产运行时。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-teavm-regex-20261030/assessment.md"
-      ]
-    },
-    {
-      "id": "comicabc-address-flow-audit-20261030",
-      "at": "2026-10-30T07:49:08+08:00",
-      "title": "无限动漫详情地址流程已核",
-      "detail": "生产搜索归一地址与固定参考及当前详情一致；既有空体未重发，等待可区分原因的新材料。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/comicabc-14884-control.headers",
-        "/private/tmp/comicabc-14884-control.body",
-        "/private/tmp/comicabc-referer-ab/control-offline.jsonl"
-      ]
-    },
-    {
       "id": "source-share-implementation-start-20261030",
       "at": "2026-10-30T08:00:00+08:00",
       "title": "已安装源包系统分享实施准备",
@@ -34729,175 +26070,15 @@
       ]
     },
     {
-      "id": "soc-official-name-verified-20261030",
-      "at": "2026-10-30T09:00:00+08:00",
-      "title": "铃兰官方名称依据补全",
-      "detail": "官方作品与论坛漫画栏目支持现名，未知项由8减为7；图标及逐篇作者未验。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/soc-official-name-20261030.json"
-      ]
-    },
-    {
-      "id": "baozi-banner-adaptation-preparation-20261030",
-      "at": "2026-10-30T09:00:00+08:00",
-      "title": "包子横幅处理候选准备",
-      "detail": "已有派生处理复用接点，保原下载字节及旧Host兼容；候选未采用、默认及真实正样本未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "baozi-banner-local-candidate-20261030",
-      "at": "2026-10-30T09:17:30+08:00",
-      "title": "包子横幅本地候选已构建",
-      "detail": "候选执行证据已核，默认选择待答，真实正例及Native未验，尚未提交推送。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/baozi-banner-candidate-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "teavm-nongc-regex-probe-20261030",
-      "at": "2026-10-30T09:19:57+08:00",
-      "title": "TeaVM旧非GC正则单例核对",
-      "detail": "0.13.1非GC单例与Java一致，但生成物ABI不可直接用于当前宿主；完整兼容未证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-teavm-regex-20261030/assessment.md"
-      ]
-    },
-    {
-      "id": "baozi-banner-default-enabled-20261030",
-      "at": "2026-10-30T09:27:36+08:00",
-      "title": "包子横幅采用默认开启",
-      "detail": "用户明确默认开启；候选已调整并构建，237验收准备中、尚未通过。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/baozi-banner237.protocol.json"
-      ]
-    },
-    {
-      "id": "baozi-banner-settings-persisted-20261030",
-      "at": "2026-10-30T09:55:33+08:00",
-      "title": "包子横幅默认及禁用持久化具名通过",
-      "detail": "普通默认、禁用保存及重入已核；正文处理未验，设备及缓存偏好恢复仍在进行。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-baozi-banner/default-normal-settings-014/"
-      ]
-    },
-    {
-      "id": "baozi-banner-public-contract-20261030",
-      "at": "2026-10-30T10:22:28+08:00",
-      "title": "包子横幅公开源合同及受控正例",
-      "detail": "公开源设置合同与受控合成正例已核；自然站点正例未验，设备恢复中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/baozimh-5b879-public/",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozi-banner-native-share-restored-20261030",
-      "at": "2026-10-30T10:48:32+08:00",
-      "title": "包子横幅受控Native及分享一致性",
-      "detail": "默认/禁用设置、受控正文裁边及分享副本一致已核，原状态恢复；App正式交付待核，自然站点正例未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-baozi-banner/"
-      ]
-    },
-    {
       "id": "baozi-banner-app-local-commit-20261030",
       "at": "2026-10-30T10:49:42+08:00",
-      "title": "包子横幅App scoped本地提交",
+      "title": "图片处理的应用改动提交",
       "detail": "App源码及依赖pin已本地提交，推送和精确CI待核；此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/source-settings-repair/baozi-banner-candidate-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "baozi-banner-host-delivery-20261030",
-      "at": "2026-10-30T10:55:52+08:00",
-      "title": "包子横幅受控范围正式交付",
-      "detail": "Host及依赖已推、精确CI成功，受控Native及恢复已核；自然站点正例与相册保存未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40993971192",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/baozimh-chapter-order-identity-20261030.md"
-      ]
-    },
-    {
-      "id": "baozi-chapter-identity-user-decision-20261030",
-      "at": "2026-10-30T11:08:25+08:00",
-      "title": "包子章节身份歧义处理决定",
-      "detail": "用户决定保旧目录及进度并让本次刷新失败；Host及源候选实现中，尚未构建或Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "baozi-official-name-supported-20261030",
-      "at": "2026-10-30T11:08:25+08:00",
-      "title": "包子名称依据具名补全",
-      "detail": "同注册域索引与固定参考支持现名，未知由7减为6；www未直读及繁体来源边界保留。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/baozimh-official-name-20261030.json"
-      ]
-    },
-    {
-      "id": "baozi-chapter-identity-native-start-20261030",
-      "at": "2026-10-30T11:17:56+08:00",
-      "title": "包子章节身份候选设备验证中",
-      "detail": "Host失败回退及源受控合同已核，候选已构建，237普通设置路径仍在验证与恢复前阶段。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "baozi-chapter-order-native-progress-20261030",
-      "at": "2026-10-30T11:35:39+08:00",
-      "title": "包子章节身份普通路径具名验证",
-      "detail": "设置保存重入及真实刷新已核，旧库章节和读态保持；续读、恢复与正式交付进行中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "baozi-chapter-order-restored-20261030",
-      "at": "2026-10-30T11:42:41+08:00",
-      "title": "包子章节身份具名验证及恢复",
-      "detail": "设置、刷新与原章续读已核，设备恢复；源正式CI成功，Host交付待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/baozimh-chapter-order-016/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozi-chapter-order-host-delivered-20261030",
-      "at": "2026-10-30T11:52:14+08:00",
-      "title": "包子章节身份Host正式交付",
-      "detail": "Host与工作单已推且精确CI成功，既有具名Native及恢复范围保持；整体源设置审计仍开放。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/40999264229"
-      ]
+      ],
+      "itemId": "GENERIC_BAOZI_BANNER_PROCESSING"
     },
     {
       "id": "reader-swipe-user-reopen-20261030",
@@ -34939,15 +26120,6 @@
       ]
     },
     {
-      "id": "manhuaren-version-gate-feedback-20261030",
-      "at": "2026-10-30T12:35:40+08:00",
-      "title": "漫画人源码构建版本门槛反馈",
-      "detail": "当前源码App版本与源最低版本不一致，用户实际安装包未读取；跨章候选需从完整源目录持久阅读序号。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
       "id": "source-catalog-reading-order-candidate-20261030",
       "at": "2026-10-30T12:43:12+08:00",
       "title": "完整源目录阅读序号候选",
@@ -34966,38 +26138,6 @@
       "evidence": []
     },
     {
-      "id": "mh160-cover-candidate-restored-20261030",
-      "at": "2026-10-30T12:53:20+08:00",
-      "title": "漫画160封面候选及设备恢复",
-      "detail": "候选部分封面与正文可见，仍有一项占位原因未明；原包数据及电源恢复。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/"
-      ]
-    },
-    {
-      "id": "mh160-image-association-restore-20261030",
-      "at": "2026-10-30T13:04:39+08:00",
-      "title": "漫画160剩余占位请求关联",
-      "detail": "一项占位关联图片请求错误、未有HTTP响应；数据及源包恢复，原HAP降级被拒，设备保留0.1.4候选。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "mh160-header-public-20261030",
-      "at": "2026-10-30T13:12:57+08:00",
-      "title": "漫画160图片请求头修复公开",
-      "detail": "公开WASM合同已核，候选设备部分图片通过；具体一图超时及公开包Native边界保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/mh160-db1-public/wasm-contract.json",
-        "[external project]"
-      ]
-    },
-    {
       "id": "xkcd-chronology-native-progress-20261030",
       "at": "2026-10-30T13:29:28+08:00",
       "title": "xkcd真实跨章预载及滑动",
@@ -35009,138 +26149,25 @@
       ]
     },
     {
-      "id": "source-chapter-order-candidates-20261030",
-      "at": "2026-10-30T13:31:13+08:00",
-      "title": "书源章节顺序候选核对",
-      "detail": "多源章序候选已有参考和受控回放；部分组织身份仍不明确，候选未发布或设备验收。此时间为登记时间。",
-      "itemId": "AUTO_CHAPTER_BOUNDARY_TARGET",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "mh160-cover-cross-client-timeout-20261030",
-      "at": "2026-10-30T13:41:27+08:00",
-      "title": "漫画160具名封面跨客户端对照",
-      "detail": "同一公开封面URL本次跨客户端超时，未有HTTP响应；原因未知，不外推全站。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/mh160-11140-image-url.txt",
-        "/private/tmp/mh160-11140-control/"
-      ]
-    },
-    {
       "id": "xkcd-click-motion-restored-20261030",
       "at": "2026-10-30T13:41:39+08:00",
       "title": "xkcd点击跨章及设备恢复",
-      "detail": "197点击原片已核、原数据电源恢复；App版本一致性CI失败已定位补修，新CI及源CI待核。此时间为登记时间。",
+      "detail": "197点击原片已核、原数据电源恢复；App版本一致性CI失败已定位补修，新 CI 待核。此时间为登记时间。",
       "itemId": "AUTO_CHAPTER_BOUNDARY_TARGET",
       "kind": "checkpoint",
       "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41009239020",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-order-fourteen-public-20261030",
-      "at": "2026-10-30T13:42:06+08:00",
-      "title": "14源章节顺序正式交付",
-      "detail": "精确CI及正式包身份已核，未冒全部源Native；其余候选与未知范围保留。此时间为登记时间。",
-      "itemId": "AUTO_CHAPTER_BOUNDARY_TARGET",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-order-published-04fa4a9/identity.json",
-        "[external project]"
+        "https://github.com/honjow/Koma/actions/runs/41009239020"
       ]
     },
     {
       "id": "reader-chronology-ci-closed-20261030",
       "at": "2026-10-30T13:47:21+08:00",
-      "title": "跨章具名路径正式交付",
-      "detail": "197预载、滑动和点击具名验证及两仓精确CI完成；未核分组源保留。此时间为登记时间。",
+      "title": "跨章路径已完成具名验证",
+      "detail": "197 预载、滑动和点击已验证，应用 CI 已通过。未核对的分组不纳入结论。",
       "itemId": "AUTO_CHAPTER_BOUNDARY_TARGET",
       "kind": "checkpoint",
       "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41009792919",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "six-source-continuation-public-20261030",
-      "at": "2026-10-30T13:51:24+08:00",
-      "title": "六源续读合同正式发布",
-      "detail": "精确CI及公开包执行已核，未冒Native，多组未知范围保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-chapter-contract-public-1f119ef/identity.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "xcomic-regex-runtime-adaptation-20261030",
-      "at": "2026-10-30T13:58:56+08:00",
-      "title": "XCOMIC标题规则执行链适配",
-      "detail": "20源章序公开交付已核；静态ICU及既有Worker RPC适配候选尚未实现、构建或Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-icu-candidate-built-20261030",
-      "at": "2026-10-30T14:08:46+08:00",
-      "title": "XCOMIC正则候选已构建",
-      "detail": "静态ICU及异步执行候选已构建，正在缩减包体；未设备验收或正式交付。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "xcomic-regex-native-candidate-20261030",
-      "at": "2026-10-30T14:44:10+08:00",
-      "title": "XCOMIC正则候选具名设备验证",
-      "detail": "非法输入拦截、有效规则保存重入及真实标题消费已核，原状态恢复；候选未交付、API23 Native未验。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/"
-      ]
-    },
-    {
-      "id": "xcomic-regex-release-candidate-20261030",
-      "at": "2026-10-30T14:49:11+08:00",
-      "title": "XCOMIC正则简繁发布候选构建",
-      "detail": "简繁候选旧Host兼容及受控执行已核；设备仅先前简中候选，未提交推送。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-icu74/release-candidates/contract-result.json",
-        "/private/tmp/koma-icu74/release-regex-results.txt"
-      ]
-    },
-    {
-      "id": "icu-linux-ci-failure-20261030",
-      "at": "2026-10-30T14:59:29+08:00",
-      "title": "ICU Linux构建依赖补充",
-      "detail": "两次CI在host configure失败，补充构建工具及诊断后待新CI；源候选尚未推送。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41016110323",
-        "https://github.com/honjow/Koma/actions/runs/41016751992"
-      ]
-    },
-    {
-      "id": "xcomic-regex-source-public-20261030",
-      "at": "2026-10-30T15:12:59+08:00",
-      "title": "XCOMIC规则及爱看漫章序源包公开",
-      "detail": "三包公开身份及WASM合同已核；公开实体未另Native，Host交付状态待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "/private/tmp/koma-source-public-c4b04e9/identity.json",
-        "/private/tmp/koma-source-public-c4b04e9/contract-equality.json",
-        "[external project]"
+        "https://github.com/honjow/Koma/actions/runs/41009792919"
       ]
     },
     {
@@ -35155,27 +26182,6 @@
       ]
     },
     {
-      "id": "icu-host-ci-and-simply-diagnostic-20261030",
-      "at": "2026-10-30T15:28:45+08:00",
-      "title": "ICU Host CI成功及Simply具名诊断",
-      "detail": "Linux ICU工具链精确CI成功，正式源包证据已固化；Simply最小诊断进行中，结果待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41017177110",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/xcomic-ikmmh-published-c4b04e9/"
-      ]
-    },
-    {
-      "id": "source-audit-stale-actions-corrected-20261030",
-      "at": "2026-10-30T15:29:44+08:00",
-      "title": "已交付源设置待办纠正",
-      "detail": "XCOMIC正则及漫画人源码版本门槛已交付，保历史与用户实际安装版本未知边界；继续其他具名差异。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
       "id": "simply-cause-ua-native-20261030",
       "at": "2026-10-30T15:35:34+08:00",
       "title": "Simply同场对象UA对照",
@@ -35184,117 +26190,6 @@
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simply-cause-ua-open-20261030-008/"
-      ]
-    },
-    {
-      "id": "noyacg-adult-candidate-20261030",
-      "at": "2026-10-30T15:44:07+08:00",
-      "title": "NoyAcg成人范围设置隔离提交",
-      "detail": "默认请求及显式值受控消费已核，推送、CI及公开待核；未冒站点效果或Native。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-adult-016/evidence.json"
-      ]
-    },
-    {
-      "id": "noyacg-adult-public-20261030",
-      "at": "2026-10-30T15:53:29+08:00",
-      "title": "NoyAcg成人范围设置公开交付",
-      "detail": "公开源包及受控合同已核；漫画屋因果关联候选准备设备验证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-adult-published-b854577/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "mh160-cover-feedback-recorded-20261030",
-      "at": "2026-10-30T16:05:30+08:00",
-      "title": "漫画160封面反馈独立登记",
-      "detail": "请求头修复已交付，单张独立超时仍保边界；漫画屋候选仍要求验证并已恢复。此时间为登记时间。",
-      "itemId": "MH160_COVER_IMAGES_REJECTED",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-challenge-cause-public-20261030",
-      "at": "2026-10-30T16:12:43+08:00",
-      "title": "两源验证因果接线正式交付",
-      "detail": "漫画屋及Simply正式包与WASM合同已核，实际可用性仍开放；漫小肆具体选择已提出待答。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-challenge-cause-published-f624c85/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "onmyoji-name-evidence-gap-20261030",
-      "at": "2026-10-30T16:18:29+08:00",
-      "title": "阴阳师官方名称原始依据复核",
-      "detail": "旧父页关联原件不存在，本次新父页不可读取；名称保持未知，未重试旧漫画页。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "mangaxiaosi-mirror-user-approved-20261030",
-      "at": "2026-10-30T16:27:13+08:00",
-      "title": "漫小肆完整镜像修复已采用",
-      "detail": "用户明确采用两参考镜像及精确备用正文域，原默认和身份边界保持；候选实施中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "mangaxiaosi-mirror-settings-native-20261030",
-      "at": "2026-10-30T16:33:52+08:00",
-      "title": "漫小肆镜像设置保存重入",
-      "detail": "备用镜像值及普通重入已核；正文与设备恢复仍进行。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/mxs-mirror-save-20261030-012/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/mxs-mirror-reentry-20261030-013/"
-      ]
-    },
-    {
-      "id": "mangaxiaosi-mirror-native-restored-20261030",
-      "at": "2026-10-30T16:39:01+08:00",
-      "title": "漫小肆备用镜像具名路径及恢复",
-      "detail": "设置、目录与此前0页章节首屏已观察，原状态恢复；源交付待核，缓存/HTTP归属未区分。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangaxiaosi-mirror-20261030/candidate-016/evidence.json"
-      ]
-    },
-    {
-      "id": "mangaxiaosi-mirror-public-20261030",
-      "at": "2026-10-30T16:43:08+08:00",
-      "title": "漫小肆镜像修复正式交付",
-      "detail": "精确CI、公开实体及真实HTML回放已核，具名设备范围保持；整体审计继续。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangaxiaosi-mirror-published-a1e6d6e/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "noy-mangabz-mirror-reference-20261030",
-      "at": "2026-10-30T16:49:33+08:00",
-      "title": "Noy及MangaBz参考镜像差异",
-      "detail": "生成器确有普通镜像偏好；Noy缺可验证作品材料，MangaBz备域身份及cookie配套核对中。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-reference-mirror-20261030/evidence.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangabz-reference-mirror-20261030/evidence.json"
       ]
     },
     {
@@ -35333,15 +26228,6 @@
       ]
     },
     {
-      "id": "mangabz-mirror-user-adopted-20261030",
-      "at": "2026-10-30T18:21:58+08:00",
-      "title": "MangaBz完整镜像切换已采用",
-      "detail": "用户明确采用三站切换，原默认和进度保持；源与宿主接入实施中，不影响冻结发布标签。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
       "id": "release-014-published-20261030",
       "at": "2026-10-30T18:26:26+08:00",
       "title": "正式0.1.4发布并核验",
@@ -35355,85 +26241,13 @@
       ]
     },
     {
-      "id": "mangabz-mirror-settings-native-20261030",
-      "at": "2026-10-30T18:34:39+08:00",
-      "title": "MangaBz镜像设置保存重入",
-      "detail": "默认、三站选项及备用站保存重入已核；旧作品正文和设备恢复仍进行。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/mangabz-mirror-settings-20261030-009/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/mangabz-mirror-choices-20261030-010/",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/category-membership/mangabz-mirror-select-x-20261030-011/"
-      ]
-    },
-    {
-      "id": "mangabz-mirror-native-restored-20261030",
-      "at": "2026-10-30T18:43:47+08:00",
-      "title": "MangaBz镜像候选具名验证及恢复",
-      "detail": "设置、旧作品及正文具名已核，原状态恢复；Host与源正式交付待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangabz-mirror-candidate-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "mangabz-mirror-pushed-20261030",
-      "at": "2026-10-30T18:45:33+08:00",
-      "title": "MangaBz镜像两仓提交已推",
-      "detail": "具名设备路径已核，两仓精确CI进行中、源实体待核。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41042962997",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "mangabz-mirror-public-delivery-20261030",
-      "at": "2026-10-30T18:52:25+08:00",
-      "title": "MangaBz完整镜像正式交付",
-      "detail": "两仓精确CI及公开WASM合同已核；旧0.1.4 Host仅默认站，Noy继续等待真实材料。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/mangabz-mirror-candidate-20261030/evidence.json",
-        "https://github.com/honjow/Koma/actions/runs/41042962997",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-repair-resumed-20261030",
-      "at": "2026-10-30T19:04:40+08:00",
-      "title": "源故障修复继续推进",
-      "detail": "Noy作品链接及验证页公开头差异已有候选；候选尚未设备验证，其他源故障保持开放。此时间为登记时间。",
+      "id": "noy-public-simply-origin-ab-20261030",
+      "at": "2026-10-30T19:59:15+08:00",
+      "title": "验证页请求头对照",
+      "detail": "原样和去掉 Origin 的请求均为 403，设备已恢复，继续对照网络路径。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": []
-    },
-    {
-      "id": "noy-session-and-simply-cdp-20261030",
-      "at": "2026-10-30T19:41:05+08:00",
-      "title": "Noy登录入口与Simply线路证据",
-      "detail": "Noy同站登录入口具名已核、正式CI待核；Simply同场Web与Native结果不同，单变量对照继续。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-cdp-20261030/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "noy-public-simply-origin-ab-20261030",
-      "at": "2026-10-30T19:59:15+08:00",
-      "title": "Noy入口公开及Simply Origin对照",
-      "detail": "Noy登录入口公开，登录后内容未验；Simply原样/去Origin均403，设备已恢复，网络路径对照继续。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        "[external project]"
-      ]
     },
     {
       "id": "simply-197-network-comparison-baseline-20261030",
@@ -35449,69 +26263,12 @@
     {
       "id": "noy-search-simply-network-ab-20261030",
       "at": "2026-10-30T20:10:10+08:00",
-      "title": "Noy搜索修复及Simply网络对照",
-      "detail": "Noy转义修复已公开；197两种网络路径均遇挑战403，原状态恢复。此时间为登记时间。",
+      "title": "197 复核挑战页面",
+      "detail": "两种网络路径均遇到挑战 403，原状态已恢复。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-network-ab197-20261030/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "comicabc-official-alias-check-20261030",
-      "at": "2026-10-30T20:14:24+08:00",
-      "title": "古见官方别名路径对照",
-      "detail": "官方别名自动跳回原路径且仍为空正文，原因未知，不推断下架。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-official-alias-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "manhuawu-latest-reference-20261030",
-      "at": "2026-10-30T20:16:48+08:00",
-      "title": "漫画屋最新入口对照",
-      "detail": "参考最新入口单次读取仍遇挑战403，首页可用性问题继续定位。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-latest-20261030/"
-      ]
-    },
-    {
-      "id": "manhuawu-native-browser-197-20261030",
-      "at": "2026-10-30T20:30:36+08:00",
-      "title": "漫画屋验证与浏览器路径对照",
-      "detail": "原生真人验证后仍未通过；系统浏览器站根可见页面，同热门路径正在对照。前一设备场次已恢复。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/diagnostics/manhuawu-browser197-result-20261030-021/layout.json"
-      ]
-    },
-    {
-      "id": "manhuawu-same-path-browser-restored-20261030",
-      "at": "2026-10-30T20:36:54+08:00",
-      "title": "漫画屋同路径浏览器对照与恢复",
-      "detail": "浏览器提交同一热门路径可见作品，App验证仍未通过；身份兼容候选待决定，两场设备已恢复。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-validation197-20261030/evidence.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/basis.json"
-      ]
-    },
-    {
-      "id": "happymh-catalogue-choice-pending-20261030",
-      "at": "2026-10-30T20:39:29+08:00",
-      "title": "嗨皮安装目录处置待决定",
-      "detail": "现用域名无可用解析；已提交撤下可安装入口的具体候选，已装源和书库保留。候选未实施，此时间为登记时间。",
-      "itemId": "HAPPYMH_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/happymh-search-dns-20261029.json"
+        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-network-ab197-20261030/evidence.json"
       ]
     },
     {
@@ -35559,17 +26316,6 @@
       ]
     },
     {
-      "id": "comicabc-browser-blank-197-20261030",
-      "at": "2026-10-30T21:22:55+08:00",
-      "title": "古见作品浏览器对照",
-      "detail": "系统浏览器打开该作品显示空白，最终完整URL及HTTP状态未知。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-online-diagnostic-20261030/evidence.json"
-      ]
-    },
-    {
       "id": "simply-rcp-reference-result-20261030",
       "at": "2026-10-30T21:51:11+08:00",
       "title": "Simply网络协商对照",
@@ -35578,111 +26324,6 @@
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-network-ab197-20261030/rcp-firefox-reference-evidence.json"
-      ]
-    },
-    {
-      "id": "official-names-two-verified-20261030",
-      "at": "2026-10-30T21:51:11+08:00",
-      "title": "官方名称复核",
-      "detail": "阴阳师及杂志迷名称有官方页面依据，仍有三项对应关系未知。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json"
-      ]
-    },
-    {
-      "id": "comicabc-offline-chapter-id-20261030",
-      "at": "2026-10-30T21:51:11+08:00",
-      "title": "古见目录离线核对",
-      "detail": "搜索材料无章节ID，未发现可证替代官方目录接口。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-official-alias-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "noy-installed-version-correction-20261030",
-      "at": "2026-10-30T22:02:20+08:00",
-      "title": "Noy设备版本核对",
-      "detail": "237仍装旧版，正在通过普通路径补齐已公开版本；设备会话计数不能证明登录失败。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/noy-state237-read-20261030-001/run-metadata.json"
-      ]
-    },
-    {
-      "id": "noy-019-device-delivery-20261030",
-      "at": "2026-10-30T22:08:56+08:00",
-      "title": "Noy正式版本设备交付",
-      "detail": "237已安装公开0.1.9并显示登录入口，数据保留且设备恢复；登录后内容尚未验证。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/noyacg-reference-mirror-20261030/search-019/device237-delivery.json"
-      ]
-    },
-    {
-      "id": "lol-official-name-20261030",
-      "at": "2026-10-30T22:08:56+08:00",
-      "title": "英雄联盟栏目名称复核",
-      "detail": "官方品牌与同站漫画栏目支持现有描述性名称；其余两项对应关系仍未知。此时间为登记时间。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/name-identity-four/lol-root-official-20261030.json",
-        ".hvigor/outputs/user-flow-audit/all85-source-settings-comparison.json"
-      ]
-    },
-    {
-      "id": "noy-no-account-decision-20261030",
-      "at": "2026-10-30T23:06:32+08:00",
-      "title": "Noy账号范围",
-      "detail": "用户目前没有账号，登录后内容未验，正式版本保留。此时间为登记时间。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "happymh-remove-entry-decision-20261030",
-      "at": "2026-10-30T23:06:32+08:00",
-      "title": "嗨皮入口处置",
-      "detail": "用户决定撤下可安装入口，保留已装数据；实施中。此时间为登记时间。",
-      "itemId": "HAPPYMH_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "manhuawu-engine-identity-adopted-20261030",
-      "at": "2026-10-30T23:06:32+08:00",
-      "title": "漫画屋身份候选",
-      "detail": "用户采用限定身份候选，237验证中，尚未证明修复。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "happymh-withdrawal-delivered-20261030",
-      "at": "2026-10-30T23:34:04+08:00",
-      "title": "嗨皮入口撤下已交付",
-      "detail": "目录入口撤下已验收，已装源保留，站点仍不可用。此时间为登记时间。",
-      "itemId": "HAPPYMH_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/happymh-catalog-withdrawal-20261030/evidence.json"
-      ]
-    },
-    {
-      "id": "manhuawu-clearance-still-403-20261030",
-      "at": "2026-10-30T23:34:04+08:00",
-      "title": "漫画屋验证后仍被拒绝",
-      "detail": "候选取得凭据并自动回流，但首页仍403；设备已恢复。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/native237-evidence.json"
       ]
     },
     {
@@ -35719,41 +26360,6 @@
       ]
     },
     {
-      "id": "manhuawu-engine-identity-delivered-20261031",
-      "at": "2026-10-31T00:02:32+08:00",
-      "title": "漫画屋限定身份代码交付",
-      "detail": "限定身份代码已交付，取得凭据后首页仍受挑战，故障继续定位。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41084355441",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/manhuawu-engine-identity-candidate-20261030/native237-evidence.json"
-      ]
-    },
-    {
-      "id": "comicabc-reader-script-review-20261031",
-      "at": "2026-10-31T00:14:50+08:00",
-      "title": "无限动漫官网阅读脚本核对",
-      "detail": "官网阅读脚本依赖详情提供的章节ID，未发现独立目录入口；古见问题仍未解决。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/evidence.json"
-      ]
-    },
-    {
-      "id": "comicabc-search-original-20261031",
-      "at": "2026-10-31T00:55:51+08:00",
-      "title": "古见官方搜索原件核对",
-      "detail": "正篇仍指向原详情并标示501集，未发现可证的独立目录入口。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/search-body.html",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/global.js"
-      ]
-    },
-    {
       "id": "simply-same-scene-237-20261031",
       "at": "2026-10-31T00:59:38+08:00",
       "title": "Simply同场网页与原生对照",
@@ -35773,17 +26379,6 @@
       "kind": "checkpoint",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-peer-dns-20261031/evidence.json"
-      ]
-    },
-    {
-      "id": "comicabc-pwa-review-20261031",
-      "at": "2026-10-31T01:10:02+08:00",
-      "title": "无限动漫页面入口核对",
-      "detail": "页面引用的PWA清单无目录或API，详情故障仍未解决。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/evidence.json"
       ]
     },
     {
@@ -35847,80 +26442,14 @@
       ]
     },
     {
-      "id": "manhuawu-profile-native-list-20261031",
-      "at": "2026-10-31T02:53:58+08:00",
-      "title": "漫画屋验证后列表恢复",
-      "detail": "正常网页验证后原生热门列表可见；设备恢复及正式交付仍在进行。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/manhuawu-profile237-http-20261031-015/"
-      ]
-    },
-    {
-      "id": "simply-search-response-failure-20261031",
-      "at": "2026-10-31T02:53:58+08:00",
-      "title": "Simply搜索失败阶段",
-      "detail": "搜索最终HTTP200后源运行失败，具体原因尚未记录；同场继续核对。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-runtime-curl-20261031/evidence.json"
-      ]
-    },
-    {
-      "id": "manhuawu-profile-delivered-20261031",
-      "at": "2026-10-31T03:11:15+08:00",
-      "title": "漫画屋验证后列表恢复并交付",
-      "detail": "正常验证后原生热门列表恢复，源码及CI完成；自动回流仍403的边界保留。此时间为登记时间。",
-      "itemId": "MANHUAWU_SOURCE_UNAVAILABLE",
-      "kind": "checkpoint",
-      "evidence": [
-        "https://github.com/honjow/Koma/actions/runs/41111246354"
-      ]
-    },
-    {
-      "id": "simply-png-search-cause-20261031",
-      "at": "2026-10-31T03:11:15+08:00",
-      "title": "Simply搜索失败原因定位",
-      "detail": "搜索数据包含PNG，原后缀白名单拒绝导致整页失败；候选正在验证。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": []
-    },
-    {
-      "id": "simply-search-png-native-20261031",
-      "at": "2026-10-31T03:14:30+08:00",
-      "title": "Simply搜索候选实机验证",
-      "detail": "普通搜索结果及封面已显示，正式源交付和设备恢复仍待核。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-web-session-concurrent/simply-fix237-search-screen-20261031-025/"
-      ]
-    },
-    {
-      "id": "simply-search-published-page2-20261031",
-      "at": "2026-10-31T03:31:25+08:00",
-      "title": "Simply搜索修复公开与分页反例",
-      "detail": "普通搜索修复已公开；第二页超时及错误分类仍在定位，新场测量中。此时间为登记时间。",
-      "itemId": "SOURCE_WEB_SESSION",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-filename-fix-20261031/evidence.json",
-        "[external project]"
-      ]
-    },
-    {
       "id": "simply-worker-admission-native-20261031",
       "at": "2026-10-31T04:12:54+08:00",
-      "title": "Simply错误分类交付与调度验证",
-      "detail": "源错误分类已公开；封面争用下后续查询具名验证，App提交和CI待核。此时间为登记时间。",
+      "title": "封面争用下的查询验证",
+      "detail": "封面争用下的后续查询已验证，当时 App 提交和 CI 待核。",
       "itemId": "SOURCE_WEB_SESSION",
       "kind": "checkpoint",
       "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json",
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/simply-timeout-fix-20261031/public-d83fafd/"
+        ".hvigor/outputs/user-flow-audit/source-settings-repair/source-worker-admission-20261031/evidence.json"
       ]
     },
     {
@@ -35932,17 +26461,6 @@
       "kind": "checkpoint",
       "evidence": [
         "https://github.com/honjow/Koma/actions/runs/41121496728"
-      ]
-    },
-    {
-      "id": "comicabc-upstream-reference-20261031",
-      "at": "2026-10-31T04:13:57+08:00",
-      "title": "无限动漫上游参考核对",
-      "detail": "精确上游对应实现与固定参考相同，未发现新目录入口。此时间为登记时间。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/source-settings-repair/comicabc-script-20261031/upstream-reference-1386f490.json"
       ]
     },
     {
@@ -37471,17 +27989,6 @@
       ]
     },
     {
-      "id": "dbm-current-overlay-contract-readonly-20261101",
-      "at": "2026-11-01T07:28:11+08:00",
-      "title": "DB正文失败核对到既有气泡处理边界",
-      "detail": "HTTP请求200，参考会把气泡文字合成进图；当前源遇此结构拒绝。章117实际错误对象未留，保持待定位，不放开保护或冒已修。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "evidence": [
-        "../source packages/sources/dbmultiverse-zh/src/lib.rs",
-        ".hvigor/outputs/user-flow-audit/upstream-settings-reference/full-949/src/all/dragonballmultiverse/src/eu/kanade/tachiyomi/extension/all/dragonballmultiverse/DbMultiverse.kt"
-      ]
-    },
-    {
       "id": "entry-updates-ci-accepted-20261101",
       "at": "2026-11-01T07:34:34+08:00",
       "title": "铃铛更新页与订阅入口交付完成",
@@ -37808,15 +28315,6 @@
       "itemId": "SEARCH_RECENT_TAP_UI_STALL"
     },
     {
-      "at": "2026-11-01T11:46:59+08:00",
-      "title": "动漫屋和漫画人图标错配已登记",
-      "detail": "两项独立反馈归原source_terra，核对应官网品牌图；Root继续搜索交付。",
-      "itemIds": [
-        "SOURCE_DM5_ICON_IDENTITY",
-        "SOURCE_MANHUAREN_ICON_IDENTITY"
-      ]
-    },
-    {
       "at": "2026-11-01T11:50:18+08:00",
       "title": "搜索已推送，设备恢复完成",
       "detail": "237原包和本轮新鲜数据逐字恢复并释租；197保留用户当前状态，仅恢复原超时并释租。更新页与角标修正原具名验收及CI交付已收口，搜索和共享尺寸修复待当前CI。",
@@ -37840,24 +28338,6 @@
       "itemIds": [
         "SEARCH_RECENT_TAP_UI_STALL",
         "CONTINUOUS_PAGE_GAPS"
-      ]
-    },
-    {
-      "at": "2026-11-01T11:59:38+08:00",
-      "title": "动漫屋图标已发布，漫画人继续核普通App",
-      "detail": "DM5官网favicon浅深色实机和正式源包交付完成；漫画人按用户纠正继续核普通版官方图标，不执行白底提案。",
-      "itemIds": [
-        "SOURCE_DM5_ICON_IDENTITY",
-        "SOURCE_MANHUAREN_ICON_IDENTITY"
-      ]
-    },
-    {
-      "at": "2026-11-01T12:02:15+08:00",
-      "title": "动漫屋小图质量未达标，继续高清原件",
-      "detail": "按用户实际反馈重新打开DM5图标项；漫画人普通版App已找到可追溯512原图，候选仍待验。",
-      "itemIds": [
-        "SOURCE_DM5_ICON_IDENTITY",
-        "SOURCE_MANHUAREN_ICON_IDENTITY"
       ]
     },
     {
@@ -37904,12 +28384,6 @@
       "title": "弹窗材质、菜单保持及取消顺序已验并提交",
       "detail": "072普通路径与取消保留历史已核；237原包、七JSON/18偏好和原书源4成员逐字恢复，电源恢复释租。提交待精确CI。",
       "itemId": "TOAST_SYSTEM_MATERIAL"
-    },
-    {
-      "at": "2026-11-01T12:37:55+08:00",
-      "title": "漫画人普通版官方高清图已交付",
-      "detail": "237普通列表显示已亲审，正式源0.1.7图标与三星官方普通版原图一致；没有采用极速版或另加白底字标。",
-      "itemId": "SOURCE_MANHUAREN_ICON_IDENTITY"
     },
     {
       "at": "2026-11-01T12:42:40+08:00",
@@ -38026,12 +28500,6 @@
       "detail": "具名普通路径、数据恢复和精确CI均完成；旧备份无名称信息的边界保留。"
     },
     {
-      "at": "2026-11-01T13:50:06+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB第117章失败原因取得直接证据",
-      "detail": "本机真实源返回气泡叠绘不支持；普通文字页和包子裁切均不能直接替代合成，旧保护保留，尚未修复。"
-    },
-    {
       "at": "2026-11-01T13:51:45+08:00",
       "itemId": "LIBRARY_BROWSE_COVER_WIDTH_CONSISTENCY",
       "title": "书架与浏览封面实测同宽",
@@ -38063,15 +28531,8 @@
     },
     {
       "at": "2026-11-01T14:13:08+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB气泡正文开始接通宿主",
-      "detail": "已定位为气泡叠绘缺口；原子代理补描述、后台合成及离线保存链，未验证前不声明支持。"
-    },
-    {
-      "at": "2026-11-01T14:22:20+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB气泡合成候选进入实机验证",
-      "detail": "已补坐标、后台叠绘及离线描述；最终候选编译通过，正在237通过正常导入与章节入口验证。"
+      "title": "宿主开始处理气泡文字层",
+      "detail": "已定位叠绘缺口，实际合成及离线保存仍待验证。"
     },
     {
       "at": "2026-11-01T14:25:23+08:00",
@@ -38084,36 +28545,6 @@
       "itemId": "LIBRARY_BROWSE_COVER_WIDTH_CONSISTENCY",
       "title": "封面宽度统一已交付",
       "detail": "普通路径与设备恢复已核，最终CI成功；此项关闭，不重跑已接受路径。"
-    },
-    {
-      "at": "2026-11-01T14:36:33+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB117正文已实际恢复",
-      "detail": "第1页标题及第2页五处对白已显示，四页描述已保存；分享面板已核但取证文件接收受拒，正在核下载与离线输出。"
-    },
-    {
-      "at": "2026-11-01T14:48:32+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB正文和离线导出已实际验证",
-      "detail": "在线对白、4页下载、离线重开及实际CBZ均已核；237原包、数据和电源已恢复并释租，正在交付。"
-    },
-    {
-      "at": "2026-11-01T14:53:12+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB书源正式交付成功",
-      "detail": "正式书源已公开且合同执行通过；已核验的App候选保留，App精确CI仍运行，不再发布App版本。"
-    },
-    {
-      "at": "2026-11-01T14:53:12+08:00",
-      "itemId": "SOURCE_DM5_ICON_IDENTITY",
-      "title": "动漫屋取得现成参考候选",
-      "detail": "已与官网字标对照，白底方形图来自固定参考且原出处未核；具体替换等待用户决定。"
-    },
-    {
-      "at": "2026-11-01T15:02:03+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "DB正文修复交付完成",
-      "detail": "App精确CI和正式书源公开资产均成功；正文、离线和实际CBZ已有具名证据。Noy无账号范围仍未验。"
     },
     {
       "at": "2026-11-01T20:03:56+08:00",
@@ -38132,18 +28563,6 @@
       "itemId": "FEATURE_PARITY_IMPLEMENTATION",
       "title": "翻译入口标题已核对",
       "detail": "选择与管理两个入口可区分，管理仍进入原页面；未保存翻译草稿。候选实测后已提交，继续图标和恢复。"
-    },
-    {
-      "at": "2026-11-01T20:20:11+08:00",
-      "itemId": "SOURCE_DM5_ICON_IDENTITY",
-      "title": "动漫屋高清图标实测后已推送",
-      "detail": "普通源列表主字清晰，原白底保留；公开更新文件仍待核。237已恢复本场原包、全部保存数据和电源并释租。"
-    },
-    {
-      "at": "2026-11-01T20:22:12+08:00",
-      "itemId": "SOURCE_DM5_ICON_IDENTITY",
-      "title": "动漫屋高清图标已交付",
-      "detail": "237源行清晰度已核，书源更新已公开；公开图标与实测图标相同。重绘稿来源如实注明。"
     },
     {
       "at": "2026-11-01T20:25:25+08:00",
@@ -38272,12 +28691,6 @@
       "detail": "查询、来源身份、历史回滚与在线分流已执行验证；首次发布签名候选安装失败，改用已验证调试签名后安装成功。普通路径验收进行中。"
     },
     {
-      "at": "2026-11-02T00:13:43+08:00",
-      "itemId": "SOURCE_README_USER_GUIDE",
-      "title": "书源README删去验收免责与内部记录",
-      "detail": "公开README已单独推送，保留使用和贡献说明；未归因加载失败不再写成站点责任。"
-    },
-    {
       "at": "2026-11-02T00:19:45+08:00",
       "itemId": "LIBRARY_SOURCE_SCOPED_SEARCH",
       "title": "发现并定位搜索空结果转圈",
@@ -38334,8 +28747,8 @@
     {
       "at": "2026-11-02T02:01:03+08:00",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
-      "title": "通用横幅规则已发布，App接入编译通过",
-      "detail": "规则独立发布及订阅发现均已核对；237实际裁剪和原图恢复尚未验收。"
+      "title": "订阅发现已核对",
+      "detail": "实际裁剪和恢复原图仍待验收。"
     },
     {
       "at": "2026-11-02T02:18:20+08:00",
@@ -38383,7 +28796,7 @@
       "at": "2026-11-02T03:38:38+08:00",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
       "title": "补齐横幅过滤使用说明",
-      "detail": "用户指出功能已交付但没有用法。主README补实际入口、三种策略、单本覆盖、规则更新及原图保留；书源库同步说明和协议入口，保留已有代码／验收结果。"
+      "detail": "用户指出功能已交付但没有用法。主README补实际入口、三种策略、单本覆盖、规则更新及原图保留，保留已有代码／验收结果。"
     },
     {
       "at": "2026-11-02T04:24:45+08:00",
@@ -38394,7 +28807,7 @@
     {
       "at": "2026-11-02T04:47:45+08:00",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
-      "title": "独立规则已发布并通过普通添加",
+      "title": "验证同一入口添加规则订阅",
       "detail": "237确认同一添加框自动识别规则类型，可查看名称、用途、v3并关闭单条规则，原书源订阅和其余开关保留；更新及移除验收继续。"
     },
     {
@@ -38473,10 +28886,9 @@
       "id": "image-plugin-ui-device-2026-11-02T08:54:36+08:00",
       "at": "2026-11-02T08:54:36+08:00",
       "title": "插件管理页已安装，开始237实际使用验证",
-      "detail": "独立插件目录已发布；全局入口及空状态已观察，算法在手机上的安装和阅读效果仍在验证。",
+      "detail": "全局入口及空状态已观察，算法在手机上的安装和阅读效果仍在验证。",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
       "evidence": [
-        "source packages a305bb5299539aef9f3791826ad607e3ed188484 独立插件发布CI41368677981 success；默认与示例索引分别发布，公开摘要见 /private/tmp/koma-plugin-delivery-a305bb5.json。",
         ".hvigor/outputs/image-plugins-20261102/build-plugin-ui-fixed.log：界面候选编译通过；候选SHA4b5271c9706c414f1f1c2554a2d192391382ecec8f60208d819eae6e892f0c7b。",
         "237 plugins-backup-472保存7JSON和18偏好；原包物理路径不可读，以既有同身份0.1.4/code5包恢复。plugins-install-476明确安装成功；实际设备横屏2120x1320，与原计划竖屏分区区分。",
         "237 landscape source-catalog/plugins-empty-481：从全局阅读设置打开共用管理页，无默认插件及订阅；显示处理方式和同一订阅管理入口。"
@@ -38516,7 +28928,6 @@
       "evidence": [
         "plugins-example-config-500/layout.json显示公共HDS关闭与系统关闭Button同为[1612,114][1732,234]，为重叠根因；现komaSheetOptions统一showClose=false。",
         "plugins-close-single-503：仅保留公共关闭Button，保存/关闭均由HDS自适应材质；配置amount0冷启动保持。公共标题栏systemMaterialEffect与弹层systemMaterial独立消费。",
-        "source packages195d182284c956dddb482881b950e4568d85e192，独立CI41372280748成功；v6名称“去除包子漫画横幅”及完整用途，算法WASM与v5相同。",
         "plugins-refreshed-499证明目录v6与已装v5分开；plugins-config-saved-501证明显式更新到v6且原启用保持、反色示例仍默认关闭。",
         "plugins-reader-entry-505：实际斗破苍穹01第1/36页可阅读，已安装反色amount0为当前基线；不冒称100强度处理已通过。"
       ]
@@ -38532,9 +28943,7 @@
       ],
       "correctedItems": [
         "MH160_WANGPAI_YUSHI_LOAD_FAILURE",
-        "SEARCH_RECENT_TAP_UI_STALL",
-        "SOURCE_DM5_ICON_IDENTITY",
-        "SOURCE_MANHUAREN_ICON_IDENTITY"
+        "SEARCH_RECENT_TAP_UI_STALL"
       ]
     },
     {
@@ -38604,12 +29013,11 @@
       "id": "plugins-ui-readme-pushed-2026-11-02T12:09:28+08:00",
       "at": "2026-11-02T12:09:28+08:00",
       "title": "插件管理与当前用法已推送",
-      "detail": "App运行时、共用管理页、实际搜索修复与README已推送；书源库旧入口也已更正。设备恢复已核，尚待本次提交CI结论。",
+      "detail": "App运行时、共用管理页、实际搜索修复与README已推送。设备恢复已核，尚待本次提交CI结论。",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
       "kind": "checkpoint",
       "evidence": [
-        "Koma/master a5da46fdc8761fd0b78f3eb77d6bd8e46ea1278b",
-        "source packages/master 27be07054e664d2dac9a9663f6f2b797d7b4b265"
+        "Koma/master a5da46fdc8761fd0b78f3eb77d6bd8e46ea1278b"
       ]
     },
     {
@@ -38641,12 +29049,11 @@
       "at": "2026-11-02T12:25:41+08:00",
       "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
       "title": "名称统一为图片插件",
-      "detail": "按用户采用的简称同步设置入口、页面标题、订阅用语及两仓当前用法，协议、订阅地址与功能保持；仅文案校验，不重复设备路径。",
+      "detail": "按用户采用的简称同步设置入口、页面标题、订阅用语及应用使用说明，协议、订阅地址与功能保持；仅文案校验，不重复设备路径。",
       "kind": "checkpoint",
       "evidence": [
         "entry/src/main/resources/zh_CN/element/string.json",
-        "README.md",
-        "source packages/master e8c8515b95fc48e4ee973b4cea1688a263dfb98b"
+        "README.md"
       ]
     },
     {
@@ -39520,38 +29927,6 @@
       "kind": "accepted"
     },
     {
-      "id": "external-wait-20261104-source-chapter-ordinal-audit",
-      "at": "2026-11-04T11:18:17+08:00",
-      "title": "排查书源章节编号缺失移至等待外部条件",
-      "detail": "爱看漫与我的漫畫的具名目录请求曾返回 HTTP 403。爱看漫缺原始目录可核对话数；我的漫畫已用留存目录验证新版。 取得爱看漫可读的真实目录后核对原站编号；取得我的漫畫可读的真实目录后回验新版。",
-      "itemId": "SOURCE_CHAPTER_ORDINAL_AUDIT",
-      "kind": "decision"
-    },
-    {
-      "id": "external-wait-20261104-source-official-chinese-names",
-      "at": "2026-11-04T11:18:17+08:00",
-      "title": "书源官方中文名未整体核验移至等待外部条件",
-      "detail": "爱看漫官网未能读取；漫画柜直接访问受限，“看漫画”只找到转述。两处官方名称仍未知。 取得可访问的官网、官方品牌素材或可追溯的官方存档后核对名称。",
-      "itemId": "SOURCE_OFFICIAL_CHINESE_NAMES",
-      "kind": "decision"
-    },
-    {
-      "id": "external-wait-20261104-source-settings-migration-audit",
-      "at": "2026-11-04T11:18:17+08:00",
-      "title": "书源设置项未与Mihon/参考扩展整体对照移至等待外部条件",
-      "detail": "Noy 登录入口已交付。登录后正文和镜像兼容需要有效账号，目前没有。 取得真实且获授权的 Noy 登录会话后核对目录、正文和镜像兼容。",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "kind": "decision"
-    },
-    {
-      "id": "external-wait-20261104-wuxian-gujian-load-failure",
-      "at": "2026-11-04T11:18:17+08:00",
-      "title": "无限动漫《古见同学》加载失败移至等待外部条件",
-      "detail": "指定官方详情曾返回 HTTP 200 空正文，官方别名跳回同址，系统浏览器也为空白。固定参考没有独立目录，具体原因未知。 官方详情恢复有效内容，或出现可核实且指向同一作品的官方目录后复查。",
-      "itemId": "WUXIAN_GUJIAN_LOAD_FAILURE",
-      "kind": "decision"
-    },
-    {
       "id": "external-wait-20261104-feature-parity-implementation",
       "at": "2026-11-04T11:18:17+08:00",
       "title": "补齐参考应用功能差异移至等待外部条件",
@@ -39648,22 +30023,6 @@
       "kind": "work"
     },
     {
-      "id": "source-92-chapter-list-report-20261104",
-      "at": "2026-11-04T13:03:07+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "登记 92漫画章节列表缺失",
-      "detail": "用户报告多部作品网页有章节而 App 获取不到，已交给专门书源执行者，具体作品和原因待核。",
-      "kind": "work"
-    },
-    {
-      "id": "source-92-parse-vs-403-20261104",
-      "at": "2026-11-04T13:05:08+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "92漫画已分开核对两类章节缺失",
-      "detail": "公开 WASM 在正常返回 200 的两部漫画中漏掉后续章节组。另有样本返回 403，证据指向不同阶段。书源后续真机使用 237。",
-      "kind": "work"
-    },
-    {
       "id": "continuous-live-profiler-eligibility-197-20261104",
       "at": "2026-11-04T13:06:22+08:00",
       "itemId": "CONTINUOUS_PERFORMANCE",
@@ -39680,52 +30039,12 @@
       "kind": "verified"
     },
     {
-      "id": "source-92-candidate-real-wasm-20261104",
-      "at": "2026-11-04T13:12:28+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "92漫画候选补齐网页章节分组",
-      "detail": "具名实站候选保留旧条目与顺序，新增后续分组可读。特定桌面自跳响应可用官方移动详情恢复，双端拒绝仍报错。公开包及 237 待核。",
-      "kind": "work"
-    },
-    {
-      "id": "source-92-candidate-pushed-20261104",
-      "at": "2026-11-04T13:15:41+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "92漫画修复已推源仓",
-      "detail": "旧主组逐条保持，新增分组与官方移动详情在候选实站回放已核。等待精确发布及 237。",
-      "kind": "work"
-    },
-    {
-      "id": "source-92-public-017-20261104",
-      "at": "2026-11-04T13:17:13+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "92漫画 0.1.7 已公开并核对实际源包",
-      "detail": "精确源发布成功，下载公开源包核对摘要、索引和实站回放。237 正接续原生路径验证。",
-      "kind": "verified"
-    },
-    {
       "id": "release-110-correction-source-parity-20261104",
       "at": "2026-11-04T13:25:58+08:00",
       "itemId": "RELEASE_1_1_0",
       "title": "重做 1.1.0 发布范围",
       "detail": "原包漏掉工作区产品改动。完整产品代码已分组提交，撤销本地版本递增准备，继续以原版本字段重写日志、构建和替换发布。",
       "kind": "work"
-    },
-    {
-      "id": "source-92-native-220-chapters-20261104",
-      "at": "2026-11-04T13:29:42+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "237 实机显示《脑洞学生会》220 章",
-      "detail": "实际设备源包与公开包一致。普通源内搜索进入详情，章节显示 220。其它样本及设备恢复仍在验证。",
-      "kind": "verified"
-    },
-    {
-      "id": "source-92-native-both-verified-20261104",
-      "at": "2026-11-04T13:31:24+08:00",
-      "itemId": "SOURCE_92_CHAPTER_LIST_MISSING",
-      "title": "237 验收 92漫画分组修复与移动详情样本",
-      "detail": "两本实机分别显示 220/220 和 17/17，源包与正式包一致。旧源及电源恢复并释租。剩余具名双端拒绝样本待有效站点响应。",
-      "kind": "verified"
     },
     {
       "id": "release-110-correction-published-20261104",
@@ -39928,40 +30247,10 @@
       "kind": "verified"
     },
     {
-      "id": "source-mhs-device-push-and-candidates-2026-11-05T1616490800",
-      "at": "2026-11-05T16:16:49+08:00",
-      "title": "漫画社实机验证与发布；补齐候选及全源检查进度",
-      "result": "237完成漫画社3874章及两个空作者，数据源电源恢复释租；0.1.11已推送且CI成功，公开包待核。漫画柜10本实图解码完成；NHentai.to、Pixiv和SDK表情候选分别登记，未把本地验证冒实机通过。全轮次74源1963唯一作品曾详情，完整App有效请求和逐本网页/图片独立计数。"
-    },
-    {
-      "id": "source-public-mhs-and-device-formats-2026-11-05T16:34:35+08:00",
-      "at": "2026-11-05T16:34:35+08:00",
-      "title": "漫画社公开实体核验完成，237格式候选验证继续",
-      "result": "漫画社已公开并冻结具名验收。漫画柜普通搜索两次超时不冒通过；NHentai.to两种WebP已实际渲染，PNG目标页与JPEG传输失败分开。英语源被原语言筛选隐藏，已备份偏好临时开启，设备会话尚在进行。"
-    },
-    {
-      "id": "source-format-device-restored-2026-11-05T16:52:32+08:00",
-      "at": "2026-11-05T16:52:32+08:00",
-      "title": "237三项候选实机通过并恢复；漫画柜访问未通",
-      "result": "NHentai.to两种WebP与准确55页PNG、Pixiv24/1公开目录与4/11页首图、WEBTOON10章与表情已亲审；漫画柜搜索/热门超时及WebView白页保留。四源、登记、阅读搜索、语言筛选逐字节恢复，电源SLEEP及原超时读回后释租。已验三项进入精确分发，漫画柜未发布。"
-    },
-    {
       "at": "2026-11-05T16:59:19+08:00",
       "title": "WebDAV 保存兼容问题重开",
       "result": "真实 AList/OpenList 复现条件门槛误拒及旧锁失效，兼容写入已改为不可变分支；真实服务探针通过，最终真机路径未验。",
       "id": "webdav-compat-2026-11-05T16:59:19+08:00-1073"
-    },
-    {
-      "id": "source-unicode-pixiv-nht-pushed-2026-11-05T17:01:19+08:00",
-      "at": "2026-11-05T17:01:19+08:00",
-      "title": "已验修复及25个源更新已推送，精确发布CI通过",
-      "result": "SDK23补丁版本、NHentai.to0.1.6和Pixiv0.1.14精确公开，公开实体与镜像核验继续；漫画柜未发布。漫画人本地游客会话能力已补，首个真实POST411未计作品，继续核HTTP封套。"
-    },
-    {
-      "id": "source-manhuaren-host-body-repaired-2026-11-05T17:13:21+08:00",
-      "at": "2026-11-05T17:13:21+08:00",
-      "title": "漫画人本地宿主body合同已修，首热门真实请求成功",
-      "result": "真实公开WASM游客POST用body1118字节，旧CLI漏发且loopback复现411；修后静态正文与长度正确、相关6项执行通过，同源原参数POST/GET均200取得20作品。原411不计源失败，足量目录正文继续。"
     },
     {
       "at": "2026-11-05T17:16:18+08:00",
@@ -39970,40 +30259,10 @@
       "id": "webdav-compat-2026-11-05T17:16:18+08:00-1076"
     },
     {
-      "id": "source-25-packages-public-verified-2026-11-05T17:19:26+08:00",
-      "at": "2026-11-05T17:19:26+08:00",
-      "title": "25个公开源包核验完成，三项具名修复关闭",
-      "result": "25个发布包身份、版本、原图标和实际运行时一致，关键真实体完整回放与候选相同；镜像latest NHentai.to504与正式tag200分别保留。237已验三项关闭，全源足量覆盖继续；CLI合同修复独立推送。"
-    },
-    {
-      "id": "source-private-50-and-small-catalogues-2026-11-05T17:21:57+08:00",
-      "at": "2026-11-05T17:21:57+08:00",
-      "title": "漫画人补足50部，当前栏目实际分母继续核定",
-      "result": "当前全轮次75源2013唯一作品曾详情、45源达数量目标，不等于通过。漫画人50详情/目录及10页表完成，5个0目录仍待网页核；ComicFury与幻塔当前栏目12/16有独立证据，官方与不足样本继续。"
-    },
-    {
       "at": "2026-11-05T17:28:51+08:00",
       "title": "WebDAV修复已推送，手机保存路径通过",
       "result": "已推送不可变提交修复；197普通入口三类错误及保存重进具名通过，103和迁移路径仍进行中。",
       "id": "webdav-compat-2026-11-05T17:28:51+08:00-1079"
-    },
-    {
-      "id": "source-huanta-user-failure-prioritized-2026-11-05T17:31:01+08:00",
-      "at": "2026-11-05T17:31:01+08:00",
-      "title": "用户反馈幻塔加载异常，已有10部失败提升为优先修复",
-      "result": "原16部详情/目录有10个wrong_owner，未及时从统计转成缺陷处理；现由Root接手官方原体逐项定位，Terra继续全源覆盖。列表16入口一致不代表详情或正文通过。"
-    },
-    {
-      "id": "source-huanta-three-guards-fixed-2026-11-05T17:43:24+08:00",
-      "at": "2026-11-05T17:43:24+08:00",
-      "title": "幻塔三种误拒已修，16部本地完整操作全过",
-      "result": "限定系列标题、PNG及独立发布日期；16部四操作成功，原6部完整输出和两页列表不变，13必要反例拒绝。实图和237仍待完成，不冒已验收。"
-    },
-    {
-      "id": "source-huanta-images-all16-2026-11-05T17:46:54+08:00",
-      "at": "2026-11-05T17:46:54+08:00",
-      "title": "幻塔16幅原图下载解码完成，进入237验收",
-      "result": "16幅原图HTTP200完整解码，联系表目视均为对应漫画，PNG路径实际JPEG字节不误写格式。候选本地全16部已核，原生普通路径仍待执行。"
     },
     {
       "id": "webdav-auto-send-2026-11-05T17:56:35+08:00",
@@ -40012,52 +30271,10 @@
       "result": "103横屏OpenList保存重进可用；197已在未点击立即同步的情况下将页码变更上传旧AList。103冷启动接收和旧格式迁移仍待核。"
     },
     {
-      "id": "source-huanta237-verified-restored-2026-11-05T18:09:03+08:00",
-      "at": "2026-11-05T18:09:03+08:00",
-      "title": "幻塔三类失败和原正常作品在237验证通过，原状态已恢复",
-      "result": "旧版普通详情失败已复现；候选三类具名修复与试用体验对照均1章/完整1页，16普通卡片及稳定ID已核。原源包、注册和阅读搜索数据逐字节恢复，电源恢复SLEEP/120000/10000且释租；公开分发仍待完成。"
-    },
-    {
-      "id": "source-huanta012-pushed-2026-11-05T18:14:00+08:00",
-      "at": "2026-11-05T18:14:00+08:00",
-      "title": "幻塔修复已独立推送，公开构建进行中",
-      "result": "仅已验收幻塔4文件已推送；本地原工作文件及其它暂存内容保留。237具名验收和独立恢复已完成，公开实体仍待核。"
-    },
-    {
-      "id": "source-huanta012-public-verified-2026-11-05T18:15:38+08:00",
-      "at": "2026-11-05T18:15:38+08:00",
-      "title": "幻塔0.1.2公开分发核验完成，加载失败反馈关闭",
-      "result": "精确CI成功；正式/备用镜像index及包相同，公开WASM与实机候选16部四类完整响应等价。237三类失败+正常对照已亲审且已恢复释租；全85源检查继续。"
-    },
-    {
-      "id": "source-four-discovered-failures-tracked-2026-11-05T18:19:27+08:00",
-      "at": "2026-11-05T18:19:27+08:00",
-      "title": "其余具名运行失败分别登记并落实候选",
-      "result": "我是马克相簿、輔大猴版本参数、综合口味正文格式及MangaBall大目录/无中文目录分别建原事项；不再只留统计。各自本地、实图、237及分发范围明确，未验证不称通过。"
-    },
-    {
-      "id": "source-scitech-two-author-failure-located-2026-11-05T18:23:14+08:00",
-      "at": "2026-11-05T18:23:14+08:00",
-      "title": "科技大观园两部解析失败定位为真实双作者行",
-      "result": "同UA/Referer两份官网200原体明确两组作者/学校，旧实现唯一元素断言误拒；已交候选owner，未完成修复或实机验收。全源其余已知失败继续逐项落实。"
-    },
-    {
-      "id": "source-blog237-immark-and-real-images-2026-11-05T18:37:34+08:00",
-      "at": "2026-11-05T18:37:34+08:00",
-      "title": "我是马克237原失败与正常首尾页通过，博客修复继续验收",
-      "result": "9页两作品目录与首尾实图已亲审，封面返回终态正常；三源原包/注册/阅读搜索已备份，同场景仍持租未恢复。综合口味30篇44原图已解码亲审，輔大猴10篇实际正文与标题卡区分保留。"
-    },
-    {
       "id": "webdav-service-enabled-2026-11-05T18:37:46+08:00",
       "at": "2026-11-05T18:37:46+08:00",
       "title": "同步兼容已验收，新增服务独立启停进入增量验收",
       "result": "用户新增各服务独立开关要求，启停与探针凭据清理已实现并通过独立行为评审；不重复兼容、迁移和跨端收发已接受路径。"
-    },
-    {
-      "id": "source-fjumonkey237-and-other-candidates-2026-11-05T18:54:54+08:00",
-      "at": "2026-11-05T18:54:54+08:00",
-      "title": "輔大猴237修复与正常通过，明确无章及双作者候选完成本地核查",
-      "result": "輔大猴2页原失败与5页原正常已亲审首尾实际画面，仍待同场景恢复；MangaBall30原API、科技大观园最终v2 28部和10作品正文、瓜子50部含7明确0章已分别核，三项Native仍未完成。"
     },
     {
       "id": "webdav-enabled-cold-2026-11-05T18:57:23+08:00",
@@ -40078,22 +30295,11 @@
       "result": "197原UI红例已同路径复验解除，重新启用确实自动上传，正常断开清债到0并恢复最终正常包和原状态；103新包横屏行与灰态已亲审，最后恢复未完成。"
     },
     {
-      "id": "source-blogs-public-accepted-2026-11-05T19:27:47+08:00",
-      "at": "2026-11-05T19:27:47+08:00",
-      "title": "三博客源具名真机与公开包核验完成；新故障登记",
-      "result": "我是马克、輔大猴、综合口味在237原失败和正常对照首尾页通过，原数据/源包/电源恢复并释租，公开包和镜像与冻结回归已核。ComicFury、GoDa、漫画人新故障保留未验范围，未提前关闭。"
-    },
-    {
       "id": "source-mangaball237-and-search-race-2026-11-05T19:46:47+08:00",
       "at": "2026-11-05T19:46:47+08:00",
-      "title": "MangaBall目录与准确无章提示实机通过，新搜索竞态独立登记",
-      "result": "329章/160页与正常88章/32页具名读取通过，两类真实空目录提示准确，源与所有临时数据及电源已恢复释租。首次快速搜索取消保留，新App问题继续定位；不把Retry后的成功冒称竞态已修。GoDa及漫画人补足10部真实正文。"
-    },
-    {
-      "id": "source-kuaikan-user-three-2026-11-05T19:53:43+08:00",
-      "at": "2026-11-05T19:53:43+08:00",
-      "title": "快看新反馈三部已登记，明确此前未覆盖",
-      "result": "原47样本不能代表用户新报三作；已原源普通搜索定位，按章核真实访问字段和网页，提示混淆问题同步检查，不从permission_denied猜付费或下架。"
+      "title": "快速搜索被初始列表取消",
+      "result": "首次快速搜索被取消，重试成功仍不能证明竞态修复。",
+      "itemId": "SOURCE_BROWSE_INITIAL_LIST_CANCELS_SEARCH"
     },
     {
       "id": "sync-ui-redesign-independent-2026-11-05T19:57:13+08:00",
@@ -40112,26 +30318,8 @@
     {
       "id": "source-kuaikan-free-and-copy-app-build-2026-11-05T20:09:16+08:00",
       "at": "2026-11-05T20:09:16+08:00",
-      "title": "快看免费与锁定分开核实，准确提示和搜索竞态App候选已构建",
-      "result": "三作免费首话页表真实通过，锁定原因未明不冒付费；原死灵法师现场解析差异待实机。App准确分流与VM竞态已执行必要本地反例，1.1.1同签候选待237。原菜单单测fixture缺chapterPresentation在旧SourceRuntimeError下同样失败，保原证据，未改期望替代码放行。"
-    },
-    {
-      "id": "source-kuaikan-official-paid-mapping-2026-11-05T20:12:45+08:00",
-      "at": "2026-11-05T20:12:45+08:00",
-      "title": "快看六个具名锁章由官网代码确认为需购买",
-      "result": "实际锁章页引用的官方脚本将该章locked_code10103精确映至购买弹窗，三部六章可据此返回paid_chapter；未知锁码仍独立锁定提示，免费读取门槛保持。旧仅锁定候选保留，最终v2包须重新回放及237，不提前宣称实机通过。"
-    },
-    {
-      "id": "source-bilimanga-agent-and-mangaball-public-2026-11-05T20:16:37+08:00",
-      "at": "2026-11-05T20:16:37+08:00",
-      "title": "BiliManga补移植建立独立执行项，MangaBall公开分发核毕",
-      "result": "用户指定补源与子代理，当前确认缺少BiliManga，完整参考/足量本地到237门槛保留。MangaBall已核公开包与镜像及全部固定回放，关闭原目录项；快看免费与准确付费提示优先继续。"
-    },
-    {
-      "id": "source-new-ports-agent-started-2026-11-05T20:18:51+08:00",
-      "at": "2026-11-05T20:18:51+08:00",
-      "title": "新源发现与移植独立代理已实际接管",
-      "result": "用户扩大范围到更多可移植源；new_source_ports已启动并确认接管BiliManga及中文/multi缺口。原NNHanman发现与证据保留，Root/Terra接续现有修复，快看验收准备继续，未新增工作树或设备并发。"
+      "title": "应用提示和搜索竞态候选已构建",
+      "result": "App 错误分流和搜索竞态已执行本地反例，1.1.1 同签候选待 237 核对。原菜单测试缺少 chapterPresentation，旧实现下也失败。"
     },
     {
       "id": "sync-redesign-implementation-2026-11-05T20:22:42+08:00",
@@ -40139,12 +30327,6 @@
       "itemId": "READING_HISTORY_SYNC",
       "title": "采用独立保存行为，接入真实目的地和配置事务",
       "result": "用户明确选择保存配置与开始同步分开。管理、编辑及核对不再同页换装；保存先验证并准备安全引用，成功提交才替换端点。首次核对读取使用单次取消守卫，不提前持久启用服务。当前仍在编译和语义检查阶段，无新UI真机通过结论。"
-    },
-    {
-      "id": "source-priority-five-and-kuaikan-native-2026-11-05T20:49:09+08:00",
-      "at": "2026-11-05T20:49:09+08:00",
-      "title": "用户指定五源优先移植；快看237保留长等待反例",
-      "result": "新源代理已接管BiliManga、哔咔、拷贝、Buon Dua、CosplayTele。快看首部免费续读及准确付费文案已亲审；第二部首图成功，中段原等待失败后显示官网纯白页，重复解析/排队性能问题保持开放，第三部及恢复尚待执行。"
     },
     {
       "id": "sync-redesign-source-r2-2026-11-05T20:52:23+08:00",
@@ -40156,20 +30338,14 @@
     {
       "id": "source-kuaikan-native-and-restore-2026-11-05T21:01:33+08:00",
       "at": "2026-11-05T21:01:33+08:00",
-      "title": "237快看三作付费文案及重叠搜索亲审；原状态恢复释租",
-      "result": "三作完整目录、具名免费首/中段或续读和三条准确付费提示已核；未来长章首次中段等待失败仍开放，最小Nuxt优化继续验证。初始列表结束未再取消较新搜索；UiTest追加的实际查询与原计划分别保留。九项原字节、电源和存在性已读回恢复并释租。CosplayTele55相册本地候选待审，五源优先组持续推进。"
+      "title": "237 核对付费提示和重叠搜索",
+      "result": "实机核对三条付费提示，初始列表结束未再取消较新搜索。原字节、电源及存在性已核对，已释租。"
     },
     {
       "id": "source-feedback-app-cli-pushed-2026-11-05T21:09:02+08:00",
       "at": "2026-11-05T21:09:02+08:00",
-      "title": "准确章节提示及搜索竞态代码已推送；本地CLI正文错误独立推送",
-      "result": "App只推已验的分类、文案、独立搜索与当前源进度；CLI只推真实正文读取错误的一文件。两次精确CI进行中。快看性能候选继续237准备，未将本机WAMR收益写成设备通过或源已发布。"
-    },
-    {
-      "id": "source-kuaikan-perf-237-start-2026-11-05T21:16:12+08:00",
-      "at": "2026-11-05T21:16:12+08:00",
-      "title": "237快看性能续测已重新备份并核候选导入",
-      "result": "只测新性能候选，不重跑已接受三付费路径。新事务使用当前独立备份和租约，保留原失败；真实首/中段观察及结束恢复未完成。"
+      "title": "章节提示及搜索竞态修正已推送",
+      "result": "App 已推送分类、文案和独立搜索修正，CI 进行中。"
     },
     {
       "id": "sync-redesign-r4-device-first-2026-11-05T21:18:51+08:00",
@@ -40181,14 +30357,9 @@
     {
       "id": "source-kuaikan-perf-restored-and-ci-2026-11-05T21:31:21+08:00",
       "at": "2026-11-05T21:31:21+08:00",
-      "title": "快看性能续测恢复释租，提示/搜索/CLI精确CI通过",
-      "result": "源性能候选实际首图、151原白图及实际96非白正文已亲审；101滑条未命中完整保留，不算通过。原字节和电源再次恢复并释租。两处已推代码CI成功，搜索竞态项关闭；快看源发布核对继续，未宣全章流畅。"
-    },
-    {
-      "id": "source-kuaikan-published-science-start-2026-11-05T21:48:41+08:00",
-      "at": "2026-11-05T21:48:41+08:00",
-      "title": "快看源发布CI通过；科普漫画237新事务开始",
-      "result": "快看五文件精确推送及发布CI成功，公开包与索引已下载待完整核对；科普v2进入普通导入及三作实际图片验证，恢复尚待执行。新源CosplayV2及Buon55相册继续准备实机，拷贝已核metadata而非正文。"
+      "title": "搜索竞态验证结束",
+      "result": "搜索竞态修正 CI 成功。原字节和电源已恢复，租约已释放。",
+      "itemId": "SOURCE_BROWSE_INITIAL_LIST_CANCELS_SEARCH"
     },
     {
       "id": "sync-redesign-r5-p2-corrections-2026-11-05T22:40:35+08:00",
@@ -40200,14 +30371,8 @@
     {
       "id": "source-name-login-jm-science-update-2026-11-05T22:49:26+08:00",
       "at": "2026-11-05T22:49:26+08:00",
-      "title": "名称审计与安全登录进入实际实现；JM匿名API已通，科普大图失败如实保留",
-      "result": "明确错站名当前1项HANMAN18；其它名称冲突继续核实。JM本地分层样本已取得完整结果，必需解扰和限流宿主未完成，不宣已可实机阅读。AHCOO本次237读取大图失败，其它两作未验；原状态独立恢复并释租，候选未发布。"
-    },
-    {
-      "id": "source-kuaikan-public-oracle-2026-11-05T22:52:14+08:00",
-      "at": "2026-11-05T22:52:14+08:00",
-      "title": "快看具名反馈修复已公开，镜像与完整WASM响应核毕",
-      "result": "三部免费与受限提示具名237结果保留；公开WASM对设备候选63个唯一调用的完整响应及Host序列相等，正式与镜像附件一致。公开WASM字节不同，未声称公开包另作Native或全章流畅。"
+      "title": "登录及图片处理的宿主进展",
+      "result": "安全登录进入实现，必需的解扰及限流能力尚未完成。"
     },
     {
       "id": "sync-redesign-r5-built-pushed-2026-11-05T22:52:54+08:00",
@@ -40217,47 +30382,11 @@
       "result": "旧未决empty apply与已完成缺基线均不再复活共享墓碑，真实本机改值和远端新值仍正常。正常包/测试包完整输入已核，版本未动；197暂停冷启动无DAV。设备两项原反例、恢复清理及最终画面终审仍未完成。"
     },
     {
-      "id": "source-miaoqu-user-name-decision-2026-11-05T22:54:48+08:00",
-      "at": "2026-11-05T22:54:48+08:00",
-      "title": "按用户明确选择将显示名统一喵趣",
-      "result": "原仓runtime、简繁metadata与README当前依据已更正，保sourceId、图标、网站和原下架提示WIP；重新封包及普通更新验收未完成。"
-    },
-    {
-      "id": "source-miaoqu-name-local-2026-11-05T22:56:26+08:00",
-      "at": "2026-11-05T22:56:26+08:00",
-      "title": "喵趣最终名称候选已重建并核完整内容回放",
-      "result": "运行时及包简繁名为喵趣，原图标及sourceId保持；28作品56完整正常响应相等，下架语义与失败恢复边界通过，尚未237普通更新。"
-    },
-    {
-      "id": "source-two-names-native-2026-11-05T23:08:39+08:00",
-      "at": "2026-11-05T23:08:39+08:00",
-      "title": "237已核两个源普通更新后的名称显示",
-      "result": "HANMAN18与喵趣标题及搜索框正确，两个事务源数据和电源已恢复释租。原探针引号和汇总Path类型错误回执均保留，不归因产品；现在仅补验实际列表存在的已移除作品提示。"
-    },
-    {
       "id": "sync-redesign-r5-103-review-confirmed-2026-11-05T23:09:19+08:00",
       "at": "2026-11-05T23:09:19+08:00",
       "itemId": "READING_HISTORY_SYNC",
       "title": "103真实首次确认与启停通过，两项界面反例已独立终审",
       "result": "实际上传4项全局偏好后启用且自动关闭；暂停冷启、重开及手动同步正常。独立亲审两选菜单/投影和原PTS片中的系统及标题返回，无假绿/假删除/空白闪屏。尚待C实际下行落值、197在途停止及最终恢复清理。"
-    },
-    {
-      "id": "source-two-names-prompt-commit-2026-11-05T23:12:22+08:00",
-      "at": "2026-11-05T23:12:22+08:00",
-      "title": "两个名称及喵趣不可用提示237已核，精确源提交准备分发",
-      "result": "保原sourceId、图标与历史身份；真实已移除卡显示明确不可用指引。所有设备事务已恢复释租；仅提交两源及各自锁版本，不混SDK认证或新源WIP，CI与公开分发待核。"
-    },
-    {
-      "id": "source-name-public-verified-2026-11-05T23:23:35+08:00",
-      "at": "2026-11-05T23:23:35+08:00",
-      "title": "HANMAN18与喵趣名称更新正式和镜像分发核毕",
-      "result": "两个源已公开，保原ID与图标；公开完整WASM回放与具名实机候选一致。镜像首次TLS失败保留并仅同请求正常恢复一次成功，不将构建字节不同冒公开包Native。名称审计本轮确认项关闭，新源与覆盖继续。"
-    },
-    {
-      "id": "source-jm-v2-and-cosplay-native-start-2026-11-05T23:26:35+08:00",
-      "at": "2026-11-05T23:26:35+08:00",
-      "title": "JM匿名V2完成本地冻结，CosplayTele进入237普通验证",
-      "result": "JM补图片PID与URI归属并门控真实限流能力，8图解扰像素已本地对照；尚待Harmony全链。Cosplay237原包缺失已确认，新的原数据备份与常亮门禁完成，Buon不借旧版本号冒能力。"
     },
     {
       "id": "sync-redesign-final-functional-verified-2026-11-05T23:47:24+08:00",
@@ -40289,8 +30418,9 @@
     {
       "id": "source-cover-host-progress-2026-11-06T002641-0800",
       "at": "2026-11-06T00:26:41+08:00",
-      "title": "Cosplay正文具名实机与恢复完成；源列表搜索新HAP已成，封面缺失单列修复",
-      "result": "237两相册首末真实照片及稳定身份已核、原数据偏好电源已恢复释租。新HAP仅构建；两页源列表搜索、多语言独立筛选和JM平台解扰尚待真机。原站有特色封面，V3补取中，未发布。"
+      "title": "源列表搜索候选构建完成",
+      "result": "两页源列表搜索和多语言独立筛选仍需真机验证。",
+      "itemId": "SOURCE_CATALOG_NAME_SEARCH"
     },
     {
       "id": "source-catalog-search-user-correction-2026-11-06T003907-0800",
@@ -40299,22 +30429,17 @@
       "result": "237筛选功能结果已观察，但用户否决常驻列表搜索位置与非标准实现；已撤回UI通过结论、旧候选不提交。采用原标题区按需搜索，不增加管理页常驻高度，原多语言及封面工作继续。"
     },
     {
-      "id": "source-cosplay-v3-cover-native-2026-11-06T004030-0800",
-      "at": "2026-11-06T00:40:30+08:00",
-      "title": "CosplayTele两作真实封面237通过，原数据设置已恢复释租",
-      "result": "Robin/Evanescia网址进入详情已显示原站featured cover，原目录与收藏状态保持；六份原数据／偏好字节相等恢复、本次源目录和上传精确清理、原电源读回后释租。多语言组及独立开关已核；常驻源列表搜索UI仍未通过，按用户要求修正，不提交旧布局。"
-    },
-    {
       "id": "source-search-bottom-animation-decision-2026-11-06T005357-0800",
       "at": "2026-11-06T00:53:57+08:00",
-      "title": "按最新要求采用标题下方动画搜索，Cosplay精确推送",
-      "result": "搜索默认收起、原标题和管理入口角标不改，去掉旧inline替换及文字取消；动效尚待新包连续原片验证。Cosplay具名封面已验，源码与必要协议模块精确推送，正式分发实体正在核对。"
+      "title": "改为标题下方的搜索入口",
+      "result": "搜索默认收起、原标题和管理入口角标不改，去掉旧inline替换及文字取消；动效尚待新包连续原片验证。"
     },
     {
       "id": "source-cosplay-public-accepted-2026-11-06T005918-0800",
       "at": "2026-11-06T00:59:18+08:00",
-      "title": "CosplayTele封面与源正式分发已核，搜索新版仍待动效实机",
-      "result": "公开资产、许可、索引和镜像字节已核；公开WASM完整固定响应／Host轨迹与候选一致。封面项按具名范围关闭；源列表搜索仅新版实现推进，不冒动画已验。紳士漫畫本地完整分层已实做，Host输入校验与Native仍待。"
+      "title": "搜索入口动效尚待实机确认",
+      "result": "新版搜索仍处于实现阶段，未验收动画。",
+      "itemId": "SOURCE_CATALOG_NAME_SEARCH"
     },
     {
       "id": "source-catalog-nexte-reference-hide-title-2026-11-06T011245-0800",
@@ -40365,40 +30490,16 @@
       "result": "237具名UI、阴影与恢复完成后正常推送，精确提交的Release HAP CI成功；两原项按该范围验收，不覆盖其它源或Reader WIP。"
     },
     {
-      "id": "source-jm-v4-importer-and-native-preflight-20261106",
-      "at": "2026-11-06T02:40:01+08:00",
-      "title": "JM归档兼容问题已最小修正，237新事务开始",
-      "result": "原V3 unsafe失败保留；V4保持三产品文件原字节，仅改变封装，完整Importer平台适配链通过。237取得新租约并建立当前数据/电源基线，尚无JM Native通过。"
-    },
-    {
-      "id": "source-new-icons-full-audit-and-execution-gate-20261106",
-      "at": "2026-11-06T03:00:51+08:00",
-      "title": "本轮8新源图标实审，5项未合格优先修正",
-      "result": "已实际看源码、原图与最终包：JM/Pica两素材缺陷，Bili/Copy/HC三缺图；其余3项仅本次形状检查。原始调用证明执行者早已读到规范；双仓入口与主审流程现已落实，修图/补图未完成。JM封面Native失败保留，当前事务先正常卸载恢复。"
-    },
-    {
       "id": "reader-entry-early-neighbor-geometry-20261106",
       "at": "2026-11-06T03:18:47+08:00",
       "title": "查清首次占位把邻页排进视口的边界",
       "result": "保留第二候选失败原片和同轮六次正常诊断的边界；新候选仅等待普通入口真实锚点行布局，正常包尚未实机核对。"
     },
     {
-      "id": "source-new-icons-original-pixels-and-jm-restore-20261106",
-      "at": "2026-11-06T03:29:10+08:00",
-      "title": "五项源图标原像素素材已落，JM本轮数据与电源已恢复",
-      "result": "两素材缺陷已修、三缺图已补，均逐图明暗亲审及原像素核对，未采用重绘；完整包与237显示按各源实际验证。JM正常卸载精确scope，原状态读回并释租，封面修正已本地回放，旧Native失败保留。"
-    },
-    {
       "id": "reader-entry-measured-anchor-device-review-20261106",
       "at": "2026-11-06T03:31:42+08:00",
       "title": "条漫首次目标布局候选通过197和103实机复验",
       "result": "两机共九次原页入场录像经独立评审通过，数据与电源状态已核；当前账号无共享仓库推送权限。"
-    },
-    {
-      "id": "source-jm-outer-mask-only-native-20261106",
-      "at": "2026-11-06T03:49:38+08:00",
-      "title": "JM按原画外边界修复并通过237图标与具名封面",
-      "result": "纠正半抠和重绘误扩范围：只去外影、留白和旧圆角遮罩，保持完整原画，保留其它可用稿。新包已在237实际显示图标和同作封面/93章，未进入Reader；原数据/电源恢复，已释租。"
     },
     {
       "id": "pager-native-target-103-20261106",
@@ -40413,73 +30514,23 @@
       "result": "发送至接收8.318毫秒内主线程被调度8.299毫秒；具体执行需调用栈。"
     },
     {
-      "id": "source-komiic-reference-parity-20261106",
-      "at": "2026-11-06T04:13:30+08:00",
-      "title": "核定Komiic与Mihon源码差异并复现重复首屏",
-      "detail": "已确认重复分页、缺最近更新、缺筛选、英文栏名及误导的已加载计数五项。静态对照门槛与生产请求示例已修改，旧版仍未被替换。",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/production-limit-offline.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/site-graphql-receipt.json",
-        ".hvigor/outputs/source-coverage-20261105/komiic-live/site-filters-receipt.json",
-        "https://github.com/keiyoushi/extensions-source/tree/4591fbc9bb571ad03aaea0f7428f7f403350e90e/src/zh/komiic"
-      ]
-    },
-    {
-      "id": "source-buon-basic-and-120-host-20261106",
-      "at": "2026-11-06T04:39:54+08:00",
-      "title": "Buon Dua 两种阅读模式已核，按1.2.0准备宿主支持",
-      "detail": "237具名相册分页及整本首尾已亲审；新版补同作官方封面，正完成实机确认。确认之前38个已有源的正式索引与本轮修复。"
-    },
-    {
-      "id": "source-komiic-native-and-push-20261106",
-      "at": "2026-11-06T05:15:55+08:00",
-      "title": "Komiic 具名实机通过并推送，东立发现同类问题",
-      "detail": "Komiic已推正式分支、待公开读回，冷封面并发实机证实。东立游标与搜索截断候选本地通过。新源按1.2.0准备，现有源覆盖独立推进。"
-    },
-    {
       "id": "source-host-master-merge-20261106",
       "at": "2026-11-06T13:17:06+08:00",
       "title": "已验 1.2.0 书源宿主能力直接合入本地主分支",
-      "detail": "合并提交 0c28d526，保留本地其它工作。全源检查与逐源发布继续。"
-    },
-    {
-      "id": "source-scitech-012-published-20261106",
-      "at": "2026-11-06T13:17:06+08:00",
-      "title": "科技大观园双作者修复公开",
-      "detail": "237实际显示《颱風騎士團》《守護珊瑚》正文并恢复设备数据。0.1.2正式包核对28部目录和67张图的原URL。"
-    },
-    {
-      "id": "source-radix-zero-published-20261106",
-      "at": "2026-11-06T13:17:06+08:00",
-      "title": "漫画柜与 zero 搬运网修复公开",
-      "detail": "237实显第286话首图及第二页不同搜索作品。0.1.8与0.1.10正式包回放通过，设备原数据与电源已恢复释租。"
-    },
-    {
-      "id": "source-known-fixes-wasm-20261106",
-      "at": "2026-11-06T13:34:21+08:00",
-      "title": "具名书源修复与本地 WASM 回放登记",
-      "detail": "老夫子、菇菇、腾讯动漫、漫画1234网已产出具名候选。爱看漫与 HentaiFox 中文已修正错误语义，正常正文待核。各源独立登记 237 和发布边界。",
-      "itemIds": [
-        "SOURCE_OLDMASTERQ_HTTP_ERRORS",
-        "SOURCE_NAMEPARA_ARCHIVE_CONCURRENCY",
-        "SOURCE_TENCENT_PUBLIC_CHAPTER_AND_PAID",
-        "SOURCE_IKMMH_REGION_DENIAL",
-        "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-        "SOURCE_MH1234_EXPLICIT_EMPTY_CATALOGUE"
-      ],
-      "kind": "checkpoint"
+      "detail": "合并提交 0c28d526，保留本地其它工作。"
     },
     {
       "id": "source-soc-layout-icon-20261106",
       "at": "2026-11-06T13:37:24+08:00",
-      "title": "铃兰之剑发布，开始书源布局和哔咔高清图标验证",
-      "detail": "铃兰之剑公开包回放通过。新增书源布局按源记忆、默认网格，已构建。哔咔找到同一 PicaWeb 字标的512像素原图。"
+      "title": "按源记忆浏览布局已构建",
+      "detail": "书源布局按源记忆，默认网格。",
+      "itemId": "SOURCE_BROWSE_LAYOUT_PER_PROVIDER"
     },
     {
       "id": "source-pica-published-layout-wrap-20261106",
       "at": "2026-11-06T13:55:00+08:00",
-      "title": "哔咔高清图标公开，按源布局和长标题已验",
-      "detail": "哔咔正式包与原图核对通过。六漫画右上角切换、Komiic独立默认、冷启动记忆及真实三行标题已核，App改动直接提交本地主分支。详情复制及Markdown链接外部打开进入真机复测。"
+      "title": "按源布局和长标题已验",
+      "detail": "单源布局切换、其他源独立默认、冷启动记忆及三行标题已核。应用改动已在本地主分支提交。详情复制及 Markdown 链接进入实测。"
     },
     {
       "id": "webview-overflow-197-20261106",
@@ -40598,38 +30649,6 @@
       "kind": "progress"
     },
     {
-      "id": "longjm-p2-host-fallback-20261111",
-      "at": "2026-11-11T04:38:00+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫 P2 在 237 完成域名回退真机验证",
-      "detail": "1.4.2 code15 新包下，第 36 话 P2 的 img.nnpic.xyz 返回 404，日志 host_fallback 后 thumb.niaopic.com 返回 200、167358 字节，页面 2/23 完整出图且无错误面板；同章其余图片仍走 img 200。",
-      "kind": "verified"
-    },
-    {
-      "id": "longjm-minapp-142-20261111",
-      "at": "2026-11-11T04:46:00+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫 0.1.2 明确最低 App 1.4.2",
-      "detail": "源包 manifest 读回 minAppVersion=1.4.2 与 imageUrlFallbacks；237 已安装同版源并显示 v0.1.2。App 1.4.2 code15 同期安装。",
-      "kind": "verified"
-    },
-    {
-      "id": "longjm-release-012-20261111",
-      "at": "2026-11-11T05:00:00+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫 0.1.2 正式发布",
-      "detail": "提交 a00c6dd 推送 master，CI 42899658035 成功，release sources-a00c6dd 非 draft/latest；公开 index 与包 sha256 73cef6c4… 一致，manifest minAppVersion=1.4.2、保留 imageUrlFallbacks，包内图标与源文件同哈希。",
-      "kind": "verified"
-    },
-    {
-      "id": "mycomic-release-0130-20261111",
-      "at": "2026-11-11T05:26:00+08:00",
-      "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "MYCOMIC 0.1.30 正式发布",
-      "detail": "提交 d6a2282 推送 master，CI 42903077678 成功；公开 index 读回 version=0.1.30、minAppVersion=1.4.2、sha256=68c8b761…。",
-      "kind": "verified"
-    },
-    {
       "id": "reader-kit-main-34eeb49-20261111",
       "at": "2026-11-11T05:26:00+08:00",
       "itemId": "CONTINUOUS_PERFORMANCE",
@@ -40638,27 +30657,11 @@
       "kind": "verified"
     },
     {
-      "id": "baozimh-0121-release-20261111",
-      "at": "2026-11-11T05:40:00+08:00",
-      "itemId": "BAOZIMH_BROWSE_FAILURE",
-      "title": "包子漫画 0.1.21 发布 Android UA 会话试点",
-      "detail": "提交 304ec14，CI 42906517202 成功；公开包 sha256=f1219761…，minAppVersion=1.4.1，manifest webSessionAndroidAgent=true。旧宿主忽略该字段。",
-      "kind": "verified"
-    },
-    {
       "id": "mycomic-266-close-20261111",
       "at": "2026-11-11T05:50:00+08:00",
       "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "#266 MYCOMIC 403/验证入口关闭",
-      "detail": "403、验证回放、列表/封面/详情/章节/阅读/历史直读均已在 237 验证；0.1.30 已发布并核索引。App 1.4.2 发布与 197 复测作为剩余边界保留。",
-      "kind": "verified"
-    },
-    {
-      "id": "longjm-267-close-20261111",
-      "at": "2026-11-11T05:55:00+08:00",
-      "itemId": "SOURCE_LONGJM",
-      "title": "龙禁漫关闭（原编号 #267，现 #283）",
-      "detail": "0.1.2 已发布并核公开索引；237 第36话 P2 实测 404→thumb 200、2/23 出图无错误面板。App 1.4.2 发布依赖保留。",
+      "title": "#266 验证回放和历史直读实测",
+      "detail": "237 核对 403、验证回放、列表、封面、详情、章节、阅读和历史直读。应用 1.4.2 已发布。",
       "kind": "verified"
     },
     {
@@ -40683,22 +30686,6 @@
       "itemId": "RELEASE_1_4_2",
       "title": "Koma 1.4.2 正式发布",
       "detail": "提交 532f3da9，tag v1.4.2；CI 42914221604 成功；release 非 draft，manifest commit 532f3da9/readerKit 34eeb49，unsigned HAP 37636989 字节 sha256 6040c6b7…。",
-      "kind": "verified"
-    },
-    {
-      "id": "bilimanga-shelf-resume-273-verify-20261111",
-      "at": "2026-11-11T07:45:00+08:00",
-      "itemId": "BILIMANGA_SHELF_RESUME",
-      "title": "#273 哔哩漫画书架续读修复并在 237 验证",
-      "detail": "237 复现加入书架后继续阅读显示无法加载页面，get_pages 立即失败；本地 CLI 返回 identity_mismatch。0.1.5 忽略 source:// 内部 locator 后，237 get_pages 两次 completed、get_image_request 9 次 completed，18/19 页图片显示。",
-      "kind": "verified"
-    },
-    {
-      "id": "bilimanga-release-015-20261111",
-      "at": "2026-11-11T09:10:00+08:00",
-      "itemId": "BILIMANGA_SHELF_RESUME",
-      "title": "#273 哔哩漫画 0.1.5 发布",
-      "detail": "提交 6be3542 推 master；CI 42936051446 成功；latest release sources-6be35425 已核，公开 index.json 96 源，哔哩漫画 0.1.5/minAppVersion 1.4.1/sha256 47363d7a…，公开包 source:// 路径与错误 URL 行为均已复核。",
       "kind": "verified"
     },
     {
@@ -40752,15 +30739,6 @@
       "evidence": ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/not-applicable/portrait-1320x2120/jinmantiantang-image-20261111/sample-115"
     },
     {
-      "id": "jmcomic-source-016-release-20261111",
-      "at": "2026-11-11T17:20:00+08:00",
-      "itemId": "JMCOMIC_SHORT_IMAGE_DOWNLOAD",
-      "title": "#275 禁漫天堂 0.1.6 发布，最低 Koma 1.4.3",
-      "detail": "源版本 0.1.5→0.1.6，build.sh 最低版本 1.4.1→1.4.3，提交 eff97a9 推 master，CI 42992889127 成功。公开 release sources-eff97a9 的 index 读回 com.jmcomic.koma 0.1.6 / minAppVersion 1.4.3，下载包 147604 字节、sha256 4703892f…，包内 manifest 保留 jm_stripes_v1 解扰声明与原图标。1.4.2 设备因此无法更新到 0.1.6。",
-      "kind": "verified",
-      "evidence": "[external project]"
-    },
-    {
       "id": "app-143-version-step-20261111",
       "at": "2026-11-11T17:20:00+08:00",
       "itemId": "RELEASE_1_4_3",
@@ -40770,557 +30748,11 @@
       "evidence": "AppScope/app.json5"
     },
     {
-      "id": "hentaifox-catalogue-and-cover-201-20261120",
-      "at": "2026-11-20T02:06:00+08:00",
-      "itemId": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-      "title": "201 确认 HentaiFox 列表及缩略图已修复",
-      "detail": "旧包在收到完整 HTTP 200 后解析可选属性失败。定位并修复同路径不同 CDN 副本导致的个别封面失败，最终包验证热门、搜索、两张故障封面。独立源仓本地提交 3c31014，尚未发布。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/53-hf-final-cover-scroll/layout.json"
-    },
-    {
-      "id": "comicabc-catalogue-201-20261120",
-      "at": "2026-11-20T02:06:00+08:00",
-      "itemId": "COMICABC_BROWSE_LAYOUT_20261119",
-      "title": "201 确认无限动漫目录改版修复",
-      "detail": "0.1.13 收到完整 HTTP 200 后解析报错；0.1.14 通过原生热门、最近更新、封面、搜索及内置 WebView 对照。独立源仓本地提交 3c31014，尚未发布。",
-      "kind": "checkpoint",
-      "evidence": ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/two-source-browse/35-comic-native-search/layout.json"
-    },
-    {
-      "id": "source-port-release-reconciliation-20261120",
-      "at": "2026-11-20T02:27:36+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "逐源补登记 16 个尚未发布的具名候选",
-      "detail": "原 18 源批次与真实正式索引逐项核对：6 个已发布、12 个未发布。另有喜漫漫画、花火漫画、Hanime1.me、90漫画网共 4 个候选。原事项逐条保留 16 项的已验结果及剩余边界；本次登记未新增产品验收或发布结论。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-brand-review-20261119/dedup-18/batch-pack-manifests.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozi-banner-v10-release-20261120",
-      "at": "2026-11-20T02:39:57+08:00",
-      "itemId": "GENERIC_BAOZI_BANNER_PROCESSING",
-      "title": "包子横幅 v10 发布",
-      "detail": "按标志实际比例识别，并沿正文分界去掉横幅和 JPEG 边缘亮线。197 通过本地样本的正常阅读入口验两页。正式索引仅更新包子条目，漫画水印仍为 v5。误移除的正式订阅已按原地址恢复，临时插件、订阅与样本已清理，休眠及超时恢复，租约释放。源码本地提交 dafb777。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/baozi-adaptive-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-loaded/screen.png",
-        ".hvigor/outputs/baozi-adaptive-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-page/screen.png",
-        ".hvigor/outputs/baozi-adaptive-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/remove-local-only/screen.png",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-parity-formal-117-count-20261120",
-      "at": "2026-11-20T03:06:58+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "核对正式订阅 117 包，确认至少 35 个有上游功能缺项",
-      "detail": "正式包与索引校验值一致。92 包有固定上游，两轮确认至少 35 个正式包有缺项，合并语言版本为 30 个上游模块。第二轮新计 NamiComi 简繁、Pixiv、XCOMIC 简中。3Hentai 最新入口已实证存在，只将相关图集计入。龙禁漫用户延后的有词搜索筛选与参考中的无词目录筛选分别登记。该统计为确认下限。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/follow-up/report.md",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/follow-up/ledger-v2.tsv",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/follow-up/targeted-probes.json"
-      ]
-    },
-    {
-      "id": "hentaifox-parity-017-release-20261120",
-      "at": "2026-11-20T03:22:01+08:00",
-      "itemId": "SOURCE_HENTAIFOX_TRANSPORT_ERROR",
-      "title": "HentaiFox 0.1.7 补栏目、筛选和阅读 CDN 校验并发布",
-      "detail": "197 真机验证公开目录、最近更新、动态题材、四个榜单、数字 ID、随机、游客收藏提示和官网登录。正文首图正常、后两页曾在 CDN 域名轮换时失配；按同站完整路径及页序核验后，原第 2、3 页接收实际图片并完成翻页。独立源仓 bdf11a6 精确 CI 44597003904 成功，正式索引及目标包匹配。账号收藏未验。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/hentaifox017/receipt.json",
-        "[external project]",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/two-source-browse/107-hf-197-reader-controls/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/two-source-browse/110-hf-197-third-page/layout.json"
-      ]
-    },
-    {
-      "id": "source-bakamh-197-web-post-403-20261120",
-      "at": "2026-11-20T03:26:13+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "巴卡漫画通过网页验证，原生目录 POST 仍为 403",
-      "detail": "按普通文件导入未发布候选。197 原生目录 POST 被拒，内置网页出现真人复选框，验证后进入 AJAX 地址并显示 GET 的 0。完成网页会话后，原生同站 POST 确认附带 Cookie 和 WebView UA，仍返回 403。现有网页转发只支持无请求体的同源 GET，无法覆盖这个上游 POST。保留源码及候选，未发布。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/two-source-browse/117-baka-197-challenge-readback/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/two-source-browse/118-baka-197-normal-verification/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/two-source-browse/120-baka-197-native-after-session/hilog.txt"
-      ]
-    },
-    {
-      "id": "source-jiulingmanhua-201-timeout60-desktop-compare-20261120",
-      "at": "2026-11-20T03:44:52+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "90漫画网 60 秒候选复测和桌面详情对照",
-      "detail": "原装 Koma 1.5.5 在 201 验证热门、最近更新、日本筛选和关键词搜索。原作详情超时及 502，对照详情可打开，尚无真机目录、正文及下载终态。两部 www 和 m 详情分别包含同组同序的 229 与 194 个相同章节 ID，完成的桌面请求在 60 秒内，另有 502。历史两份移动详情成功响应均超过 62 秒。核实 Mihon 用单次移动详情取得元数据与目录。保留本源 60 秒改动。201 测试源与暂存包已清理，书架和队列逐字节相同，电源恢复且租约已释放。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/timeout60/device-result.md",
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/timeout60/desktop-oracle/RESULT.md"
-      ]
-    },
-    {
-      "id": "xcomic-zh-empty-filter-015-release-20261120",
-      "at": "2026-11-20T03:52:30+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "XCOMIC 简中空词组合筛选通过 197 并发布",
-      "detail": "Koma 1.5.5 普通入口保持关键词为空，年份、章数、连载中、日语共同派发到站点；目录首屏、续页和重置均验证。原默认热门恢复、临时包移除并释租，设备保留新版本。独立源仓 2a1b197、CI 44602100700；正式索引和包内身份校验通过。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/xcomic015/receipt.json",
-        "[external project]",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/xcomic-zh-0.1.15/result.md"
-      ]
-    },
-    {
-      "id": "goda-catalog-categories-0110-release-20261120",
-      "at": "2026-11-20T03:57:03+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "GoDa 同步上游 37 个分类及题材，201 普通入口和续页通过",
-      "detail": "沿采用的中文上游路径，从已选镜像的热门返回读取真实分类。201 验证最终来源包初次打开分类菜单可直接选日漫，组合目录读到第一及第二页，重置回原热门。临时文件两份确认不存在，电源恢复并释租，设备保留新版。独立源仓 e723c58 与 CI 44603017914 对应实际正式包已核。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/goda0110/receipt.json",
-        "[external project]",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/goda-categories/16-goda-201-final-first-menu/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/goda-categories/17-goda-201-japan-next/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/goda-categories/21-goda-201-restored/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-jiulingmanhua-010-release-20261120",
-      "at": "2026-11-20T04:21:30+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "90漫画网原故障页与整章下载通过，0.1.0 发布",
-      "detail": "201 已验热门、更新、日本筛选和词搜。197 验证两部作品完整目录，均在详情成功后复用目录；原故障章可显示第 12 页。对照章在线、整章下载及下载管理重开均读至 5/5。公开索引增至 118，最低 Koma 1.4.1，发布包已核。站点首次请求仍可能超过 60 秒或 502。测试数据和设备状态已恢复。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/jiulingmanhua-investigation/chapter-context/RESULT.md",
-        ".hvigor/outputs/two-source-browse-20261120/publication/jiulingmanhua010/receipt.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-roumanwu-201-reader-document-20261120",
-      "at": "2026-11-20T04:28:39+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "肉漫屋原生目录可用，同话网页出图而原生页表缺失",
-      "detail": "201 默认域已验热门、最近更新、词搜和 12 话目录。默认与备用域原生响应均为 HTTP 200，同一公开话未取得可解析页表。普通内置网页显示第 1 页，本机从备用域收到完整 260 页，回放可解析。还未确定响应差异的原因，候选未发布。移除两个测试包及临时安装，117 项源注册表逐项恢复，电源已恢复并释租。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/roumanwu/23-rou-201-exact-page-shape/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/roumanwu/25-rou-201-official-chapter/layout.json",
-        ".hvigor/outputs/two-source-browse-20261120/device201__LMR-AL00/not-applicable/portrait-1276x2848/roumanwu/32-rou-201-restored/run-metadata.json"
-      ]
-    },
-    {
-      "id": "3hentai-related-019-release-20261120",
-      "at": "2026-11-20T04:34:48+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "3Hentai 补上相关图集，0.1.9 已发布",
-      "detail": "197 验证默认中文热门后，从具名中文作品详情通过「相关图集」打开同站英文作品，目录正常，正文显示 1/4 并与原图一致。原目录和搜索继续使用中文版入口。正式包已核校验值，正式 WASM 在两条真实路径和原热门及最新页面与真机候选回放一致。本次阅读历史已清理，197 保留经本地导入的候选，原订阅归属记录未恢复。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/3hentai019/receipt.json",
-        "[external project]",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/3hentai-zh-0.1.9/verified-device.json",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/3hentai-candidate-0.1.9/formal-live-paths.json"
-      ]
-    },
-    {
-      "id": "source-creativecomic-201-free-reading-20261120",
-      "at": "2026-11-20T04:46:04+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "CCC追漫台匿名在线及离线通过，会员会话仍缺",
-      "detail": "201 原装 Koma 1.5.5 的候选在普通入口核对匿名热门、搜索、第 12 话免费正文第 3 页，实际下载 21/21 并在冷启动后从下载管理重开，离线第 3 页和本地 JPEG 对照一致。固定上游和当前代码均从官网登录后的 localStorage 读 accessToken 并在会员图片处理使用。当前候选无相应会话，保留为未发布。201 原书架、下载队列、117 条源注册表、桌面和电源均恢复，已释租。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/ccc-discovery/recheck-20261120/REPORT.md",
-        ".hvigor/outputs/source-coverage-20261105/new-source-ports/ccc-discovery/recheck-20261120/recovery-lease.txt"
-      ]
-    },
-    {
-      "id": "source-roumanwu-010-release-20261120",
-      "at": "2026-11-20T04:58:10+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "肉漫屋默认入口恢复正文并发布 0.1.0",
-      "detail": "197 对照证实默认域首次收到约 5.95 万字符的未闭合文档，现从官网备用域取回同章约 10.81 万字符并解析 260 页。最终候选保持默认站，首图与明确选择备用域逐像素一致，之后两张实际返回 200。完整无页的网页和拒绝响应保持原结果。正式索引增至 119 条，公开源码、页表回放与独立像素处理核验通过。构建重算了漫蛙的 WASM 指纹，源码和内嵌图像处理器未改，公开章 50 页与原包回放一致。设备临时安装、三个候选包、原注册表、超时及休眠恢复，已释租。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/roumanwu010/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/roumanwu-document/43-roudoc-197-final-default-reader/hilog.txt",
-        ".hvigor/outputs/two-source-browse-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/roumanwu-document/53-roudoc-197-recovered/run-metadata.json",
-        "[external project]",
-        ".hvigor/outputs/two-source-browse-20261120/publication/roumanwu010/formal-replay.json",
-        ".hvigor/outputs/two-source-browse-20261120/publication/roumanwu010/processor-parity.json",
-        ".hvigor/outputs/two-source-browse-20261120/publication/roumanwu010/wasm-rebuild-compare/replay.json"
-      ]
-    },
-    {
-      "id": "xcomic-hant-empty-filter-016-release-20261120",
-      "at": "2026-11-20T05:04:42+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "XCOMIC 繁中补齐组合筛选，两页与重置通过",
-      "detail": "201 以 Koma 1.5.5 普通热门入口，在空词下同时使用原排序和原作年份、章数、状态、语言。第一页和正常上滑加载的第二页均有对应作品，每页目录与分页接口均 HTTP 200。重置恢复原热门，保留简中及繁中身份。安装临时包改变繁中原订阅归属，201 保留 0.1.16，其他 116 项登记、偏好和设置恢复，设备已释租。独立源仓 1518940、正式 CI 44614565522。119 条正式索引仅目标元数据变化，正式 WASM 回放两个续页及旧排序一致。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/two-source-browse-20261120/publication/xcomichant016/receipt.json",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/xcomic-hant-parity/result-0.1.16.md",
-        ".hvigor/outputs/two-source-browse-20261120/upstream-parity/independent-count/source-gap-impl/xcomic-hant-parity/formal-merged-sort-0.1.16.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "source-bakamh-get-equivalence-20261120",
-      "at": "2026-11-20T09:08:03+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "巴卡漫画未取得功能等价的 GET 入口",
-      "detail": "官网地址发布页可达，五个公告入口下的实测目录、搜索、分页、作品和章节样本获得 Cloudflare 挑战。固定与当前 Mihon 上游仍用 madara_load_more POST 做热门、最新、复合搜索和相关作品。197 前案已保存网页 Cookie 和 UA，原生 POST 仍被拒，网页 AJAX GET 返回 0。本轮没有在已通过人工验证的网页会话重测普通 GET。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/RESULT.md",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/http-results.json"
-      ]
-    },
-    {
-      "id": "source-creativecomic-member-handoff-20261120",
-      "at": "2026-11-20T09:09:10+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "核实 CCC追漫台的官网会员登录交接",
-      "detail": "官网账号表单含图形验证码。固定 Mihon 从完成登录的官网网页 localStorage 取 accessToken，使用同一代令牌授权接口和处理页图。Koma 登录共享 Cookie 和 UA，当前书源拿不到会员会话。方案沿现有网页登录入口，由宿主核对已声明的官网来源和单个存储键，以官网会员接口验证后保存在私密会话，授权仅注入声明的 API，复用随包图片处理器。宿主和书源实现尚未更改，也未使用真实会员账号。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/ccc-member/REPORT.md",
-        ".hvigor/outputs/source-candidates-20261120/ccc-member/public-evidence.json"
-      ]
-    },
-    {
-      "id": "source-bookwalkertw-197-public-trial-20261120",
-      "at": "2026-11-20T09:23:29+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 197 原生查询受拒，公开试读缺最终跳转地址",
-      "detail": "197 原装 Koma 1.5.5 导入候选 0.1.0 并核对安装 WASM。原生热门、商品直查被拒，内置官网可搜索《膽大黨》并找到试读按钮，未读到试读正文。官网试读经过两次跳转，最终 URL 携带页表所需标识，最终 HTML 没有。官网明文样本共 21 页，回放补上最终 URL 后成功生成图像请求。当前宿主普通请求结果没有该字段，现有公开会话的最终地址字段限制同源。带键重排未取得阳性样本，暂未发布。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/39-bookwalker-browse/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/40-bookwalker-product-search/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/49-bookwalker-first-volume-position/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-public-trial-verdict.md",
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-trial-host-envelope-replay.json"
-      ]
-    },
-    {
-      "id": "source-boylove-197-public-and-vip-guest-20261120",
-      "at": "2026-11-20T09:29:11+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "香香腐宅 197 公开正文及乱序下载通过，会员会话待验",
-      "detail": "197 原装 Koma 1.5.5 临时导入候选 0.1.0 并核对安装 WASM。《无根树／无根之树》118 章，普通公开章 76 页实际翻到第 2 页。第 108 话原站首图有 13 段乱序，App 首图与独立还原对照相符。全章 43/43 下载，从冷启动后的下载管理重开，首图画面与在线一致。《日出之家／日昇之屋》外传6原网页只返回 VIP 提示，App 游客得到通用无图提示。无真实 VIP 会话用于验证，尚未发布。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/boylove-public/197-first-image-match.json",
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/18-boylove-queue/queue.json",
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/29-boylove-cold-offline-reader/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/boylove-and-bookwalkertw/64-boylove-vip-guest-reader/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/boylove-public/vip-chapter-2810909.html"
-      ]
-    },
-    {
-      "id": "source-boylove-guest-lock-20261120",
-      "at": "2026-11-20T09:51:27+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "香香腐宅 197 验证 VIP 锁章提示",
-      "detail": "站方同章返回明确的 VIP alert 与跳回作品页，目录 isvip 为 0。源只在缺章正文容器且命中该拒绝文档时判为锁定。同一 WASM 用真实站点回归，开放第 108 话仍为 43 页。197 实装字节相同，点击《日出之家／日昇之屋》外传6 显示原站锁定。待真实 VIP 账户验收。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/07-host-boylove-vip-reader/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/boylove-free-runtime.txt"
-      ]
-    },
-    {
-      "id": "source-bakamh-upstream-parity-20261120",
-      "at": "2026-11-20T10:06:04+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "对照巴卡漫画上游 POST 与公开 GET 的实际范围",
-      "detail": "热门、最新、复合筛选和相关作品沿用 Madara POST；作品与章节为 GET。当前未取得等价可用的 GET，原生 POST 403 无法证明通过源改动解决，未减少功能或改宿主。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/20261120-source-only-equivalence.md"
-      ]
-    },
-    {
-      "id": "source-ccc-web-token-guest-20261120",
-      "at": "2026-11-20T10:11:00+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "CCC 会员会话已接入并验证真机游客路径",
-      "detail": "原生账号管理打开官网，197 未登录完成时保留网页登录并提示先登录。真实免费作品显示 76/76 章、原生阅读 1/21。以受控会话回放验证有无授权及签发材料同代，保留原有匿名目录和封装图片还原。实际会员登录、购买或租用章图仍待有权账户。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/ccc-member/IMPLEMENTATION.md",
-        ".hvigor/outputs/source-candidates-20261120/ccc-member/member-wasm-result.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/29-host-ccc-free-reader/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/47-host-ccc-feedback-proof/layout.json"
-      ]
-    },
-    {
-      "id": "source-bookwalker-native-preview-20261120",
-      "at": "2026-11-20T10:15:34+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 0.1.1 的 23 卷及 21 页试读在 197 打通",
-      "detail": "原生热门返回 403，实际商品 GET 可访问。源用现有顶层 URL 保留商品路线，修复此前点卡回系列搜索时的 403，保持作品与章节身份。确认 197 的最终安装 WASM，原生从商品链接进入《膽大黨》，章表 23/23。宿主受控 GET 走两次 302 后返回实际地址，阅读器显示 21 页并翻到第 2 页，实际试读图像请求 200。已按上游移植 PUBLUS，8 组受控分支结果一致；热门、真实带键样本及获授权已购/租阅仍待验。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-bookwalkertw-publus-route-delivery.md",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/56-host-book-final-detail/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/57-host-book-final-trial/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/59-host-book-trial-turn/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/59-host-book-trial-turn/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/65-host-device-restored/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-bookwalker-search-edge-denial-20261120",
-      "at": "2026-11-20T10:29:56+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "定位 BookWalker 热门与搜索的站点前置拒绝",
-      "detail": "固定 Mihon 和 Koma 热门请求使用相同路径及参数。原生 197 前案已有 403；本机这轮对照有无 Sec-Fetch-User、官网公开排序链接及最新，四份均为 AWS 负载均衡层的同一 118 字节 403，且没有 x-amzn-waf-action。商品、漫画频道和官网独立月榜响应 200。未登录的普通浏览器访问同一个 Mihon 热门地址，显示原顺序的首屏 24 条。Mihon 额外处理带信号的 AWS 验证；实际 403 无该信号，无法据此确认命中哪条站方规则。独立月榜和热门搜索排序不同。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-denial-paired/summary.json",
-        "https://www.bookwalker.com.tw/search?m=2&series_display=1&order=rank&page=1",
-        "https://www.bookwalker.com.tw/leaderboard/month/manga"
-      ]
-    },
-    {
-      "id": "source-bookwalker-browser-waf-session-20261120",
-      "at": "2026-11-20T10:34:41+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 浏览器热门成功请求带官网验证凭据",
-      "detail": "浏览器打开官网漫画频道后，访问与 Mihon、Koma 相同的热门地址。主文档实时返回 Apache 200，无磁盘缓存和 Service Worker，显示 24 条。该请求实际携带未被拦截的 aws-waf-token，仅记录存在性；本次导航未观察到再次挑战。197 原生失败日志记录 session=none、cookieState=empty，同地址直接 HTTP 返回前置层 403。该证据明确成功和失败路径的验证会话差异，尚未在 Koma 内置网页完成联调。",
-      "kind": "checkpoint",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-denial-paired/browser-search-session.json",
-        ".hvigor/outputs/source-candidates-20261120/bookwalker-route/20261120-denial-paired/summary.json"
-      ]
-    },
-    {
-      "id": "source-bookwalker-koma-web-session-catalogue-20261120",
-      "at": "2026-11-20T10:44:47+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 在 Koma 内置网页登录完成后可原生浏览和搜索",
-      "detail": "197 使用 BookWalker 0.1.1，从书源管理打开公开官网热门书单并点完成。随后原生热门请求 session=attached、cookieState=present、uaSource=webview，实际 HTTP 200。原生关键词 ONE PIECE 直接返回两张作品卡。本轮验证已有的网页会话功能，无新增站点接口。仍待真实重排页、已购及租阅验收，候选未发布。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/73-book-web-content/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/76-book-native-after-session-settled/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/77-book-native-search-after-session/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/77-book-native-search-after-session/screen.jpeg"
-      ]
-    },
-    {
-      "id": "source-bilimanga-direct-search-captcha-197-20261120",
-      "at": "2026-11-20T10:54:46+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画搜索弹窗跳到首页已复现，候选直达验证码",
-      "detail": "197 的 0.1.9 搜索「芙莉蓮」收到站点 HTTP 200 验证表单，宿主只追踪 HTTP 错误，弹窗回退到站点首页。扩展原有请求标识，使书源可明确匹配同源的 HTTP 200 文档，App 直接打开该次查询并等用户完成站方表单。新签名 App 配合 0.1.10，在 197 确认「芙莉蓮」与「魔法」均直接显示自己的表单和真实验证码图片，未自动关闭。未复验新版提交验证码后的原查询回流，候选未发布。197 恢复原 0.1.9 源包，清除临时文件，恢复原电源状态并释租。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/84-bili-native-query/run-metadata.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/89-bili-candidate-query/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/90-bili-form-stays-visible/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/91-bili-second-keyword-captcha/screen.jpeg"
-      ]
-    },
-    {
-      "id": "source-bilimanga-direct-captcha-retry-repeat-197-20261120",
-      "at": "2026-11-20T11:08:46+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画新版验证后原搜索与重复搜索在 197 验收通过",
-      "detail": "已安装签名开发版 Koma 1.5.5（24）及 bilimanga 0.1.10 候选。由原生源搜索「芙莉蓮」直接弹出该关键词的站方表单，经站方提交得到作品详情。点「完成并重试」后，原生同源新请求返回《葬送的芙莉蓮》。清空再搜「芙莉蓮」与改搜「魔法」均有独立的新搜索运行和正常结果，未再次弹窗。已验证的是站方会话有效期内的连续搜索，尚未发布 App 或书源。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/102-bili-e2e-site-results/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/103-bili-e2e-original-results/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/104-bili-e2e-repeat-same-query/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/105-bili-e2e-repeat-different-query/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/105-bili-e2e-repeat-different-query/screen.jpeg"
-      ]
-    },
-    {
-      "id": "source-bilimanga-010-published-20261120",
-      "at": "2026-11-20T11:17:53+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画 0.1.10 已进入正式订阅",
-      "detail": "独立书源仓仅推提交 6441d6c 所含的哔哩漫画修复及其 SDK 输出方法。GitHub 正式发布 CI 已通过，latest/index.json 列出 0.1.10，下载归档与索引 SHA-256 一致。正式构建的清单与图标和 197 验收包逐字节一致，WASM 由 CI 重建。旧版 App 保持原网页入口，直达验证码依赖更新后的 Koma。",
-      "kind": "release",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/source-candidates-20261120/bilimanga-direct-form/published-6441d6c/verification.json"
-      ]
-    },
-    {
-      "id": "source-bookwalker-extra-browse-197-20261120",
-      "at": "2026-11-20T11:22:35+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 会话后的最近更新、分页和少年漫画筛选通过",
-      "detail": "同一 197 先出现原生目录拒绝，再从书源管理完成官网网页会话。原生最近更新出卡片，连续滚动后实际完成两个后续分页操作；少年漫画筛选发出独立搜索请求，结果有《ONE PIECE～航海王～》《膽大黨》。付费已购、租阅和真实重排页仍没有可用的授权样本。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/111-book-extra-catalogue-first-result/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/117-book-extra-native-latest/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/118-book-extra-native-pagination/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/122-book-filtered-native-results/screen.jpeg"
-      ]
-    },
-    {
-      "id": "source-bilimanga-010-official-e2e-197-20261120",
-      "at": "2026-11-20T11:28:09+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画 0.1.10 正式包和 App 通用请求关联在 197 验收",
-      "detail": "导入从公开订阅下载并核对 SHA-256 的正式包，真机验证直达表单、站方验证后手动完成、重试原搜索、同词和换词连续搜索均成功。App 修复单独提交 7c009e38，后续远端 master 包含该提交，最新正式 App 仍为 v1.5.5。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/129-bili-public-installed/registry.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/132-bili-public-app-result/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/133-bili-public-repeat-same/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/134-bili-public-repeat-different/hilog.txt"
-      ]
-    },
-    {
-      "id": "source-bilimanga-011-auto-close-197-20261120",
-      "at": "2026-11-20T11:41:12+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画验证成功自动关半模态并返回原搜索通过 197 实测",
-      "detail": "开发版 App 复用网页就绪检查，书源 0.1.11 声明站点成功页标志。验证码页保持打开。提交网站表单后自动关闭，没有点手动完成，原生实际重发原查询并显示作品。随后清空同词重搜和改搜魔法，均完成独立新请求且未再弹窗。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/141-bili-auto-source-installed/registry.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/142-bili-auto-first-challenge/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/143-bili-auto-site-submit-native-return/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/143-bili-auto-site-submit-native-return/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/144-bili-auto-repeat-same/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/145-bili-auto-repeat-different/hilog.txt"
-      ]
-    },
-    {
-      "id": "source-bilimanga-011-auto-ready-published-20261120",
-      "at": "2026-11-20T11:46:08+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "哔哩漫画 0.1.11 已发布验证成功标志",
-      "detail": "独立源仓 93ae430 触发的发布 CI 通过，公开最新索引和正式源包 SHA-256 已核。正式清单与 197 候选逐字节一致；WASM 由 CI 重新生成。本版本为 App 提供站点就绪标志，旧 App 忽略该字段并保留以前的手动流程。直达验证码的 App 提交 7c009e38 已在远端 master，自动关闭的后续 App 修改仍在工作区，最新正式 App v1.5.5。197 已还原原源包、桌面、电源状态，清理临时文件并释租。",
-      "kind": "release",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/source-candidates-20261120/bilimanga-direct-form/published-93ae430/verification.json"
-      ]
-    },
-    {
-      "id": "source-bookwalker-012-direct-197-20261120",
-      "at": "2026-11-20T12:12:51+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "BookWalker 0.1.2 首次热门自动恢复及第二个公开试读通过 197 实测",
-      "detail": "首次浏览从未附会话的 HTTP 403 进入现有原站网页流程，无手动点击完成；就绪后自动收起，原请求附会话重发为 HTTP 200。搜索「星際迷航」正常；详情可打开 30 页试读，实机显示封面。试读第 2 页为白页，未核对原站该页，未将其计为正文验证。正式 App 尚无试读所需的 HTTP 最终响应地址能力，付费、租阅及真实重排样本未验。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/153-book-direct-search-and-history/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/152-book-direct-first-result/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/157-book-extra-preview-loaded/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/159-book-extra-preview-read-page-two/screen.jpeg"
-      ]
-    },
-    {
-      "id": "source-bakamh-catalogue-errors-20261120",
-      "at": "2026-11-20T12:12:51+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "巴卡漫画保留真实目录错误",
-      "detail": "上游使用 Madara POST，原生 403 仍存在，先前浏览器 GET 的 0 不是有效目录。候选包的列表与搜索已本机回放三种响应：403 返回 forbidden 和 HTTP 403，200 加单个 0 返回 invalid_response，200 空白仍为有效末页。没有通过线上列表和阅读验收。",
-      "kind": "investigation",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/20261120-source-only-equivalence.md",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/catalogue-error-build.log"
-      ]
-    },
-    {
-      "id": "source-boylove-dynamic-tags-197-20261120",
-      "at": "2026-11-20T12:19:47+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "香香腐宅双域名动态标签通过实机验证",
-      "detail": "两个官网当前用 ul[data-str=tag] 提供标签。保留旧结构并支持当前结构，197 从「热门」筛选实测主站和备用域名都可展开及使用「香香汉化」，列表接口均返回 200。官网自身的「三角/多角关系」业务错误和真实 VIP 账号路径仍开放。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/174-followup-boylove-main-tag-options/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/175-followup-boylove-main-tag-submit/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/179-followup-boylove-switch-mirror/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/180-followup-boylove-mirror-tags/hilog.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/180-followup-boylove-mirror-tags/layout.json"
-      ]
-    },
-    {
-      "id": "source-ccc-locked-entry-197-20261120",
-      "at": "2026-11-20T12:19:47+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "CCC 锁章标记及从阅读器打开官网登录通过 197",
-      "detail": "沿用 Mihon 的章节标题锁形前缀，无新增宿主接口。目录实测第 13、14、20 话有标记，邻近免费章无标记。点击第 13 话出现原站登录提示，按登录后半模态显示官网实际表单。未提交凭据，登录后会话和会员阅读待验。",
-      "kind": "verified",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/187-followup-ccc-to-first-season/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/188-followup-ccc-locked-reader/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/189-followup-ccc-login-from-locked/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/206-followup-197-device-restored/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-bakamh-proxy-retest-197-20261120",
-      "at": "2026-11-20T13:30:11+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "197 换代理节点后巴卡目录仍返回 403",
-      "detail": "导入原候选 0.1.0。原生热门首次请求显示 HTTP 403。官网 WebView 完成 Cloudflare 验证后打开同一 AJAX 地址，页面只显示 0。将网页会话保存后，热门按 Mihon 的 POST 方式重试，日志显示使用 WebView UA 且已附 Cookie，站点仍响应 HTTP 403。未改变书源或代理设置。",
-      "kind": "investigation",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/211-bakamh-proxy-197-native-fresh/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/215-bakamh-proxy-197-web-after-verification/screen.jpeg",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/217-bakamh-proxy-197-native-with-session/hilog.txt"
-      ]
-    },
-    {
-      "id": "source-bakamh-official-rank-native-403-200-20261120",
-      "at": "2026-11-20T13:39:08+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "200 巴卡漫画官网排行有作品，Koma 同会话目录 POST 仍 403",
-      "detail": "候选 0.1.0 先从源管理进入官网首页，Cloudflare 通过后打开「排行」，可见三个榜期及作品卡。完成网页会话后，在同机打开原生热门，日志确认原生 POST 带 clearance Cookie、uaSource=webview，约 600 毫秒收到 HTTP 403。已确认官网可访问，当前原生列表加载仍失败。",
-      "kind": "investigation",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/12-bakamh-200-web-after-checkbox/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/14-bakamh-200-official-ranked-cards/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/17-bakamh-200-response-and-cleanup-entry/native-response.txt",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/16-bakamh-200-native-with-verified-site/layout.json"
-      ]
-    },
-    {
-      "id": "source-bakamh-native-edge-deny-200-20261120",
-      "at": "2026-11-20T14:02:04+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "title": "200 巴卡原生首页和目录均命中拒绝页",
-      "detail": "WebView 打开官网首页和漫画归档。诊断包保留原目录 POST 并加两条普通 GET 对照，日志逐条确认保存的网页会话、Cookie、WebView UA。GET 首页 /、GET /manga/ 和 POST admin-ajax 均为 403，正文命中 Cloudflare 拒绝页标志，同时未见挑战脚本、等待页标题或宿主识别的挑战响应头。相同首页的 GET 请求已复现，无需依赖书源的 POST 表单。站方具体规则未取得，诊断代码仅存在临时测试包。",
-      "kind": "investigation",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/32-bakamh-200-cause-webview-and-inspector/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/34-bakamh-200-official-archive-cards/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/40-bakamh-200-v2-web-reopen/layout.json",
-        ".hvigor/outputs/source-candidates-20261120/host-implementation/device200__HOP-AL10/unknown/portrait-1264x1848/candidate-host/41-bakamh-200-v2-save-session-and-classify/native-response-markers.txt"
-      ]
-    },
-    {
       "id": "baozi-elephant-complete-catalog-20261120",
       "at": "2026-11-20T19:34:19+08:00",
       "itemId": "BAOZIMH_DAXIANG_INCOGNITO_CHAPTER_20261113",
-      "title": "包子《大象无形》跨越第 24 章目录断点",
-      "detail": "《大象无形》官网初始目录仅 24 个槽位，展开区余下 580 个。包子漫画 0.1.26 验证两区连续槽位，保持原 ID。197 在无痕下由第二十四章 34/34 自然滑入第二十五章 3/35；该机安装的是目录修复候选。最后构建同时识别明确的中文数字章号。",
+      "title": "无痕阅读跨过初始目录边界",
+      "detail": "197 在无痕模式从第二十四章 34/34 滑入第二十五章 3/35。使用目录修复候选。",
       "kind": "verification",
       "evidence": [
         ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/24-baozi-beyond-last-page/layout.json"
@@ -41336,18 +30768,6 @@
       "evidence": [
         ".hvigor/outputs/elephant-chronology-20261120/mh1234-catalogue-replay.json",
         ".hvigor/outputs/elephant-chronology-20261120/device197__ALN-AL80/not-applicable/portrait-1260x2720/candidate-host/16-baozi-sort-menu-baseline/layout.json"
-      ]
-    },
-    {
-      "id": "baozi-only-0126-published-20261120",
-      "at": "2026-11-20T19:49:52+08:00",
-      "itemId": "BAOZIMH_DAXIANG_INCOGNITO_CHAPTER_20261113",
-      "title": "包子 0.1.26 单独发布",
-      "detail": "正式订阅读回 0.1.26，最低 App 1.4.1。新旧公开索引版本比对中只有包子变动。公开包 WASM 以具名官网目录执行，输出与最终候选一致。",
-      "kind": "delivery",
-      "evidence": [
-        "[external project]",
-        ".hvigor/outputs/elephant-chronology-20261120/final-source-catalogue-replay.json"
       ]
     },
     {
@@ -41426,44 +30846,11 @@
       "detail": "本轮用户反馈按改善记录。具体构建和复测范围未注明，沿用原具名验收和正式依赖同步记录；时间为本轮工作单登记时间。"
     },
     {
-      "id": "source-sdk-interceptor-mycomic-237-20261120",
-      "at": "2026-11-20T23:28:31+08:00",
-      "itemId": "SOURCE_MYCOMIC_CLOUDFLARE_403",
-      "title": "MYCOMIC 首次采用 SDK 拦截器并在 237 验证",
-      "detail": "在 237 原 Koma 1.5.5 通过本地文件导入 MYCOMIC 0.1.32 拦截器候选，读回 WASM 与本机相同且与原包不同，包声明及宿主导入未变。最高人气列表与封面、《美丽新世界！》源内搜索、详情和 262 个章节的目录正常。本轮同期未自然出现验证页。对实际原包和候选回放带标志的挑战、普通 403、404，分类和请求标识一致。保留候选和主机原包备份，临时 .koma 已删除，原桌面、10 秒超时及休眠已恢复并释租。未进入正文，未发布。",
-      "kind": "verification",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/wasm-identity.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/wasm-negative-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/11-settled-catalog/catalog.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/12-source-search/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/13-manga-detail/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-interceptor/14-restore/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-sdk-interceptor-bilimanga-237-20261120",
-      "at": "2026-11-20T23:44:27+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "哔哩漫画复用 SDK HTTP 状态拦截器并在 237 验证验证码入口",
-      "detail": "在 237 原 Koma 1.5.5（24）从文件导入哔哩漫画 0.1.11 本地候选，回读 WASM 与候选一致，清单、图标与原装源包一致。热门列表、封面和《學生會也有洞！》详情及 203 个章节目录正常。搜索「芙莉蓮」直达带原关键词的原站验证码表单。本轮未提交验证码，验证后的自动关闭及重搜未复测。对比实际原装包、改前工作区构建及候选的 WASM，正常结果、验证码文档及原请求标识、401、403、404、429、503、正文缺失及传输失败的结果与请求均一致。此次沿用 ABI、HTTP 信封及最低 App 版本。237 保留候选与本机原包备份，清理临时文件，恢复原浏览筛选、桌面和 10 秒超时及休眠，已释租。候选未发布。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-bilimanga/wasm-identity.json",
-        ".hvigor/outputs/source-sdk-bilimanga-237/wasm-replay.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-bilimanga/09-catalog/catalog.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-bilimanga/10-search/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-bilimanga/14-detail-settled/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-sdk-bilimanga/16-restore/run-metadata.json"
-      ]
-    },
-    {
       "id": "source-http-response-metadata-bilimanga-237-20261121",
       "at": "2026-11-21T00:24:25+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
       "kind": "verification",
-      "title": "App 支持按请求选择响应元数据，哔哩漫画接入并在 237 实测",
-      "detail": "237 安装本轮实际编译的 Koma 1.5.6（25）候选并本地导入哔哩漫画。包内及设备读回 WASM 一致。热门列表正常，源内搜「芙莉蓮」的请求日志确认启用了 responseUrl，返回 HTTP 200 验证表单并打开同词表单。本轮未填写验证码；精确命中跳转后没有目录链接时用最终地址解析作品，已在实际候选 WASM 回放验证。宿主回归确认经授权接续的可见文档保有实际地址，只消费一次并拒绝其他地址。旧 App 沿用前一请求与解析方式。能力按源在同一 HTTP 请求中点选，基础 ABI 不变。237 保留候选，临时下载文件已删除，测试前的 WebDAV 同步页、10 秒超时和休眠已恢复，租约已释放。App 和源均未发布。",
+      "title": "应用可按请求选择响应元数据",
+      "detail": "237 安装 1.5.6（25）候选，验证热门列表和源内搜索按请求启用 responseUrl。基础 ABI 不变。测试前的 WebDAV 同步页、熄屏设置和休眠已恢复，已释租。",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/06-install-final/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/11-catalog-search/layout.json",
@@ -41475,9 +30862,8 @@
     {
       "id": "source-interaction-resume-bilimanga-237-20261121",
       "at": "2026-11-21T00:41:45+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
       "kind": "verification",
-      "title": "源内搜索接入通用交互续接并在 237 实测书源标记",
+      "title": "源内搜索支持交互后原请求续接",
       "detail": "哔哩漫画和 CCC 的源码链路都能在已确认交互后重调原操作，原实现无源内处理位置回传。本轮 App 加入源内搜索的 source_interaction_resume_v1，验证及登录使用同一个按原操作一次性回传的字段，沿现有源包、设置、查询、筛选和可见性检查。237 覆盖安装实际带能力的 Koma 1.5.6（25）候选并从文件导入哔哩漫画，读回 WASM 与构建结果一致。搜索「芙莉蓮」后打开原站同词表单，真机日志确认 interactionState=true。前台完成回调的受控回放覆盖两种交互、同查询一次回传和后续分页不携带。实际 WASM 回放核对原请求一致、旧宿主结果一致。未在真机提交验证码；CCC 只对照现有登录恢复链路，尚未接入新接口且会员未验。两类候选保留在 237，已恢复同步页、10 秒超时和休眠，清临时文件并释租。未发布。",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/resume-02-install/run-metadata.json",
@@ -41486,60 +30872,8 @@
         ".hvigor/outputs/source-interaction-resume-237/wasm-resume.json",
         ".hvigor/outputs/source-interaction-resume-237/operation-resume-tests.txt",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/resume-09-restore/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-http-bytes-cookie-bilimanga-auto-237-20261121",
-      "at": "2026-11-21T01:49:47+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "哔哩漫画自动识别并提交搜索验证码通过 237 验收",
-      "detail": "固定 Keiyoushi 1aba299dd03549a98d6f4461f6022d1e9adf04c0 的 SearchCaptcha.kt、搜索表单流程及默认关闭的 SOLVE_CAPTCHA。在源内移植数字字模和有界 PNG 解码；App 新增 source_http_bytes_v1 与 source_http_cookie_session_v1，复用原 HTTP import，精确源包及 HTTPS origin 隔离，支持正文保真、Cookie Path/过期/删除、跳转、期限及取消；响应元数据可与表单 POST 组合。237 多次安装实际构建、清空进程会话后，全程无需人手输入或 WebView 即完成 GET 搜索、GET 图片、POST 验码、302 和 200，返回《葬送的芙莉蓮》与封面。最终构建同词重搜与换词「魔法」均只发送搜索 GET 及正常跳转，没有重复取图片或提交。详情和 147 章目录已验；本轮不作为正文、下载或识别成功率的全量结论。设备源 WASM 与最终包一致（8fa82f0f…），最终 App 8581029d…；通用原语三项执行检查和 SDK HTTP 三项检查通过。全量会话回归 102 项有 2 项既有诊断断言失败，与改前相同，未改期望放行。最终源在旧 hostFeatures 下回放普通结果及手动验证码路径正常；旧 App 未实机安装本候选。源提交 33f173e；两侧本地候选尚未公开。237 保留新 App 和 0.1.12，自动开关启用；只删除本轮下载文件并反查不存在，恢复原 WebDAV 同步页、10 秒超时与 SLEEP，已独立释租。前文“不能协助验证码”的一概拒绝没有适用依据，已纠正。",
-      "evidence": [
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-21-final-find/installed.wasm",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-29-delivery-search/run-metadata.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-29-delivery-search/layout.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-30-delivery-repeat-and-restore/same-query.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-30-delivery-repeat-and-restore/changed-query.json",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/auto-30-delivery-repeat-and-restore/run-metadata.json",
-        ".hvigor/outputs/bilimanga-auto-237/final.sha256",
-        ".hvigor/outputs/bilimanga-auto-237/old-host-compatibility.json",
-        ".hvigor/outputs/bilimanga-auto-237/primitive-tests-final.txt",
-        ".hvigor/outputs/bilimanga-auto-237/sdk-http-tests.txt"
-      ]
-    },
-    {
-      "id": "source-bilimanga-optional-auto-published-20261121",
-      "at": "2026-11-21T02:24:27+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "publication",
-      "title": "哔哩漫画 0.1.12 作为可选增强正式发布",
-      "detail": "按用户确认，能力不足时不展示自动输入验证码设置，执行搜索仍再次检查，两项能力齐备才可启用，默认关闭；不提高基础书源的最低 App 1.4.1。最终发布 revisions 为 ddc0546e04b05a41283f72614d1cefda885d351b，功能提交 2fb8e12。发布中修正了 CI 的 HTTP 镜像 403（改用已核可用的 HTTPS）与全仓 miniz_oxide 功能合并时 BiliManga 缺全局分配器的问题，补 dlmalloc 并保持 PNG 固定缓冲；没有绕过门禁。完整 CI 44791352435 成功，公开 latest 为 sources-ddc0546e04b05a41283f72614d1cefda885d351b。下载正式 index.json、0.1.12 包及图标，119 个可安装源；源包 SHA-256 d7ec52de560069b4b7554da507a48069c2c4301764545aadb7a0ab4eac23375d，与索引一致，最低版本正确，清单与已验候选相同，图标字节未变。公开 WASM 122aec0f…实际执行四种能力组合，缺任何一项均不显示开关，保存值为 true 也只走原 GET 手动路径；两项齐备显示设置。公开 WASM 对真实站点完成 GET 搜索、GET 图、POST 表单，返回《葬送的芙莉蓮》。旧 1.4.1 的实际生产清单策略校验函数接受可选声明，属于函数回放，未在旧 App 真机安装。237 真机范围沿用此前功能验收，本轮未再安装公开包。仅相关源/SDK及必要 schema、CI 改动进入公开 master，其余未发布提交留本机；167 个既有 WIP 文件均保留，Cargo.lock 只额外加入本源分配器依赖，其余原内容不变。App 新能力 97da5605 仍仅本地提交，本轮未推送或发布 App。",
-      "evidence": [
-        "[external project]",
-        "[external project]",
-        ".hvigor/outputs/bilimanga-auto-237/publication/verification.json",
-        ".hvigor/outputs/bilimanga-auto-237/publication/optional-feature-matrix.json",
-        ".hvigor/outputs/bilimanga-auto-237/publication/actual-wasm-search.json",
-        ".hvigor/outputs/bilimanga-auto-237/publication/old-app-policy.json",
-        ".hvigor/outputs/bilimanga-auto-237/publication/unified-features-check.log"
-      ]
-    },
-    {
-      "id": "source-composable-body-framework-20261121",
-      "at": "2026-11-21T04:41:04+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "书源可组合 SDK 第一期已提交，237 阅读、下载及验证码链路已验",
-      "detail": "按用户批准的六类能力框架，第一期实现类型化HTTP、公开响应头、真二进制上传、按源/安装/调用隔离的BodyRef、多输入分块读写，以及成功图片向阅读、预载、下载共用缓存的一次性交接；会话和环境包装现有合同，普通URL图片保持原生直连。App本地提交938e7b3c、46e31501、fa9ea69b、edafa61e；独立源仓7039ba8、42adea8、a6cc468，本期未推送或发布。237真实源通过HTTP取图、源内分块复制后交付，已核热门封面、《與妳相戀到生命盡頭》49章目录、前两页正文、前五页预载及首章43/43页完整下载；收回第2页原文件实际解码成功。补齐本地文件尺寸发布后，从下载管理按第2/43页直接进入正常显示。最终导入关闭图片验证特性的普通构建，读回WASM一致；首次搜索实际经BodyRef取验证码、源内识别并提交，显示《葬送的芙莉蓮》及封面，重复搜索正常且未再次取验证码。旧能力四组合实际运行保持选项门控和手动回退。SDK11项、数据生命周期4项通过；原HTTP会话回归101项通过，两项改前已有诊断断言失败保留，未改期望放行。仅本次新下载取消、测试下载和导入文件已清理；原两组下载保留，全局暂停恢复，回原WebDAV同步页，读回10000ms/SLEEP并独立释租；新App与普通源保留。浏览器POST/二进制/DOM扩展和通用checkpoint为已记录后续阶段，未宣称完成。引用HTTP收取时落盘，WASM同步调用返回后才读，不能称下载中并发读取。",
-      "evidence": [
-        "docs/source-runtime-abi-design.md",
-        "docs/source-runtime-abi.md",
-        ".hvigor/outputs/source-body-framework/verification.json",
-        ".hvigor/outputs/source-body-framework/offline-final.png",
-        ".hvigor/outputs/source-body-framework/search-normal-first.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/source-http-response-contract/body-86-final-device-restore/run-metadata.json"
-      ]
+      ],
+      "itemId": "SOURCE_WEB_SESSION"
     },
     {
       "id": "reader-loading-and-history-catalog-20261121",
@@ -41727,14 +31061,6 @@
       "detail": "编译失败来自新增 @Param sourceOrder 没有默认值，已修正为 undefined 并通过 assembleHap。237 成功覆盖安装。旧瓜子 0.1.8 将两档案章标为不参与续章；0.1.9 完整阅读位置候选待普通路径验收。"
     },
     {
-      "id": "all-published-source-order-audit-20261123",
-      "at": "2026-11-23T00:12:04+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "checkpoint",
-      "title": "开始全部 119 个已发布源的章序审查",
-      "detail": "以正式索引和发布提交为基线，三个代理负责静态全检及 58/61 源抽样。未验证结果不写已修复，继续保留各源真实阻碍。"
-    },
-    {
       "id": "chapter-sort-guazi-237-live-20261123",
       "at": "2026-11-23T00:33:29+08:00",
       "itemId": "CHAPTER_SORT_MENU",
@@ -41748,14 +31074,6 @@
       ]
     },
     {
-      "id": "source-order-full-runtime-first-pass-20261123",
-      "at": "2026-11-23T00:56:59+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "checkpoint",
-      "title": "119源逐一尝试，实际消费428份目录；瓜子已公开",
-      "detail": "正式索引119源已逐源读码并尝试真实请求。457个作品有返回，其中428份非空完整目录、41436章进入App实际projectSourceChapterResponse/parseSourceChapterRow/sourceCatalogChronology/continuationChapterIds复核。98源至少取得1份完整目录，70源取得5份以上，部分官方源已覆盖全部有限合集。瓜子0.1.9已公开并以最终公开WASM重取341章，与237候选已验目录一致。漫画狗/菇菇修复已提交推送，XCOMIC简繁两个真实重号作品的续章修复已验证。 21源的环境和访问边界保留未验。App新作品默认倒序另在237用漫画1234《我的微信连三界》554章核验，设备原无排序记录，首行实际为最终话；未开始该作阅读或加入书架。"
-    },
-    {
       "id": "chapter-sort-app-device-acceptance-20261123",
       "at": "2026-11-23T01:31:01+08:00",
       "itemId": "CHAPTER_SORT_MENU",
@@ -41766,19 +31084,6 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/40-oldest-source-first-rows/screen.png",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/47-original-scene-restored/run-metadata.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/48-session-restore-readback/run-metadata.json"
-      ]
-    },
-    {
-      "id": "source-order-sixteen-published-20261123",
-      "at": "2026-11-23T01:59:36+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "progress",
-      "title": "16源章序修复已发布；剩余调查与最终包复核继续",
-      "detail": "源仓独立主仓已保护提交17f28ac，并只将七源、可选URL元数据及本轮章序规范精确推送a5ce74b；CI已成功。先前TIBIU发布be540b9和五源发布0660793亦成功。未夹带其它SDK框架、素材WIP、身份声明或新增源；未操作App版本和发布。本轮App验收继续保持#103 accepted，用户可独立发布App。源侧未验事项仍在#343，不借App问题已完成而关闭。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/static-fixes.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/runtime-1/fix-verification/jisu-sortChapter-product-boundary.json",
-        "[external project]"
       ]
     },
     {
@@ -41795,24 +31100,11 @@
       "itemId": "CHAPTER_SORT_MENU",
       "kind": "accepted",
       "title": "底部章序2/341普通路径验收并恢复释租",
-      "detail": "代码2682eb51不变。237原倒序目录继续人物档案，底部实见2/341。源无痕false、原详情、超时与休眠恢复；未回写旧阅读快照。4项相关实际方法回归与HAP构建成功。全量旧chapter-picker测试夹具在HEAD与候选均有同样22项历史失败（旧logger/map/toast mock），无新增失败名称，未更改其期望放行；边界及原日志留在chapter-counter-check-summary。其余源工作仍由#343及原执行者继续。",
+      "detail": "代码2682eb51不变。237原倒序目录继续人物档案，底部实见2/341。源无痕false、原详情、超时与休眠恢复；未回写旧阅读快照。4项相关实际方法回归与HAP构建成功。全量旧chapter-picker测试夹具在HEAD与候选均有同样22项历史失败（旧logger/map/toast mock），无新增失败名称，未更改其期望放行；边界及原日志留在chapter-counter-check-summary。",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/57-counter-second-reading-chapter/screen.png",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unknown/portrait-1320x2120/chapter-order-guazi/61-counter-final-restoration/run-metadata.json",
         ".hvigor/outputs/chapter-counter-check-summary.json"
-      ]
-    },
-    {
-      "id": "source-order-seventeen-and-maintenance-published-20261123",
-      "at": "2026-11-23T03:00:40+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "progress",
-      "title": "源审计继续：17修复公开、漫画1234维护版公开及237原宿主复核",
-      "detail": "MangaBall 0.1.9与漫画1234 0.1.15已公开，后者CI45057470832成功、711章同原件整份响应相等。14个公开包代表和七源保留分支已复核；公开WASM字节不同，未断言全程序等价。五坐标源、优酷、Noy及Zero继续各自原队列。Aristotle以新租约独占237复核20个CLI限制项；不重编App现有其他会话RDB/lexbor WIP，不操作App发布。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/final-publication-verification.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/mh1234-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/progress.json"
       ]
     },
     {
@@ -41942,19 +31234,6 @@
       "detail": "从独立 reader-kit 原仓推送 main，原远端和 Koma 配置的公共 HTTPS 地址均读回 43e80fb。Koma 在本仓记录该依赖指针。"
     },
     {
-      "id": "source-coordinate-five-published-20261123",
-      "at": "2026-11-23T03:25:20+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "progress",
-      "title": "五个坐标源修复已公开，继续优酷与东立真实反例",
-      "detail": "fcf7d22只公开16个源文件及五版本锁行，未混入旧SDK框架、素材和其它源；本地保护2b71e7ff，源仓已合回。公开五包187章同原件整份响应与精确候选相等，字节不同未扩为全程序等价。优酷已本地保护1d6155b5，237新见开始阅读选末章，未发候选；东立3条真实免费无号章误隔离已派修。其余原队列和设备恢复义务保留。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/coordinate-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/coordinate-fix-final.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/native-host-validation/progress.json"
-      ]
-    },
-    {
       "id": "reader-picker-forward-237-accepted-20261123",
       "at": "2026-11-23T03:51:28+08:00",
       "itemId": "CHAPTER_SORT_MENU",
@@ -41966,88 +31245,9 @@
       ]
     },
     {
-      "id": "source-zero-tongli-published-20261123",
-      "at": "2026-11-23T03:51:28+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "kind": "progress",
-      "title": "Zero和东立修复正式公开，余优酷与Noy继续",
-      "detail": "两次公开提交各仅三源文件与对应锁版本，未混入优酷/Noy候选、原SDK框架或素材WIP。Zero旧站连接边界保留；东立仅相邻明确编号判缺口，36→前→后→38不会误断。优酷真实开始阅读反例继续源侧定位，Noy当前v4继续；原20源未执行项不关闭。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/zero-publication-commit.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/tongli-publication-commit.json"
-      ]
-    },
-    {
-      "at": "2026-11-23T04:09:31+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "移动目录反例修正已保护；继续新登录哔咔与原队列",
-      "detail": "优酷实际移动7行倒排带陈旧asc，按模板合同修正并删除临时诊断模块；本地91cd899，最终包d89a1d7f待237验收。三源新增四部345章真实公开目录经App生产解析/章序/四依据消费，按ID去重累计442部45506章、80源至少五部。用户刚登录237哔咔，保留其新会话继续普通路径，不覆盖旧认证快照。其余源队列保留，App不推送发布。"
-    },
-    {
-      "at": "2026-11-23T04:28:23+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "哔咔五部普通目录与代表阅读已验；Noy增量已保护",
-      "detail": "237用户新登录已生效，五部普通UI目录和首作实图、明确菜单双向邻章完成，原始ID/权限全量未导出；临时无痕恢复，新会话不登出不回旧快照。Noy当前API/数组合同648a2ed本地保护，待有效登录，不发未验源。創漫正式页表30页独立可用，原生目录具体阶段仍需最小诊断，已审不发布包；优酷最终候选和原队列继续。App未推送发布。"
-    },
-    {
-      "at": "2026-11-23T05:23:06+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "优酷普通阅读已见恢复；公共会话修复完成候选并继续源侧修复",
-      "detail": "优酷d2中间包搭配d89源已见序章1/8与章1/7真实图、明确下一章及上一章，最终016bf2406895包包含UA/原点/授权修订与早期DOM就绪修复，已构建且五个真实函数用例及独立复审通过，待237最终验收。未新增公共ABI，不改样式、不推App。創漫已捕获root 15秒timeout源终态，reader/XML未到，正式0.1.3及原无痕已恢复。包子别名主目录归属与TIPO隐藏分页字段两个源侧候选持续验证，未冒已发布。"
-    },
-    {
-      "at": "2026-11-23T05:36:28+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "优酷最终包代表阅读已验；漫画人无号双向及TIPO普通浏览继续",
-      "detail": "最终016 HAP配d89源的Cat普通刷新7/7、开始序章1/8章1/7、明确next第1话1/13章2/7及previous序章8/8均已观察实图，主代理亲审；其余四作不冒通过。公共修复cb84a4e7仅本地提交；依赖版本选择仍待回复，不发布App。漫画人五UI目录及无号番外双向代表已验；TIPO1e4c67b0候选普通Native已显示16篇，分页和正文继续。包子旧地址长章截50缺陷已由真实原件195/182页回放修正，待最后候选/237。原119源目标保留。 现有原件逐tuple整合为490目录56332章、105源覆盖、91源至少五份；含TIPO未发布候选五份，排除后485/56327/104/90；Pica/漫画人UI计数及xkcd年份不混入。"
-    },
-    {
-      "at": "2026-11-23T05:49:33+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "智慧财产局修复正式发布；包子已保护继续237",
-      "detail": "TIPO0.1.4普通Native五单章、16篇分页终点及首作真实图通过后，独立原仓仅4文件发布9dabb80，CI45073610143成功。正式索引119源身份保持，下载包/实际WASM版本正确，七项完整响应与候选同原件相等；公开WASM二进制不同，不冒通用等价。最低App0.1.1，不依赖本轮App修复。包子65915e8c仅三源码+锁保护，final f476/966a1d交237；其余源和用户Pica新认证保留。Nami简中当前正常列表total2已取终态，无新增真实作品，未重复加数。"
-    },
-    {
-      "at": "2026-11-23T06:23:38+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "創漫已有源侧传输候选；SDK明确排除标记已保护",
-      "detail": "創漫0.1.4仅选择既有精确同源firefox133，原root→reader→XML、头/15秒/身份/30页与业务ID保持；最低App1.4.0历史已核，本地3c97f811，未冒Native或发布。SDK ManualOnly在协商章序时省略false，使全手动目录误入legacy推序；7de283c5仅该分支修正，single/ordered/variant/无feature输出保持，现有SDK测试及实施后真实SDK JSON→当前App邻章函数证明现代排除和旧兼容。未新增App能力，调用方范围仍在核，不夹带既有源包发布。包子继续237第二别名及剩余目录，第一作已验范围封存，Pica认证保留。"
-    },
-    {
-      "at": "2026-11-23T06:59:40+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "包子五部普通路径通过；創漫目录恢复，图片406另查",
-      "detail": "237包子当前目录194/210/581/704/605；两别名195/182页长章的实际首/50/51/末图与明确邻章、大象24→25均通过。原图透明圆角按既定正方形规则补齐，原图案全部不透明像素保持，准备与SDK联包补代表验收后发布。大象较新进度早于本次旅程，保留且不无证归因。創漫A实际native_transfer eligible=true，root/reader/XML三200、目录1/1及页表30成功；正文与封面406，Darwin定位，未冒全源可用。东立新SDK真实WASM八部37条，16锁定行加false、21可读行与SP11页保持，legacy输出保持；本地14619f3。公共SDK不新增App接口，调用方逐一影响已核，不机械全库升版。"
-    },
-    {
-      "at": "2026-11-23T07:23:33+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "包子与东立修复正式发布；哔哩及Tapas补验通过",
-      "detail": "独立源仓精确10文件发布49d83b4，CI45082204438成功；只改变包子0.1.27和东立0.1.14版本及SDK明确排除合同。119源身份及业务元数据保持；另两源带图片处理器的wasmSha256为重编内容摘要变化，下载实际WASM匹配，未称新阅读验收。包子公开七项、东立八部+SP九项完整响应同保留原件与最终候选相等；二进制不同。App仅本地提交未推送。最终834e在237代表194目录/195页首图/明确next152页通过，原五作范围封存。哔哩五部及无号跨卷实图、Tapas原五部与免费代表通过；原始provider元数据与UI计数继续分列。創漫图片UA单变量候选0c03d8c已本地保护，待实际Native，不增App能力；原A图406仍保。回放解析器误标App C++已更正为原Rust scraper，未改任何原响应、期望或产品包；普通Native证据另列。"
-    },
-    {
-      "at": "2026-11-23T07:59:04+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "包子生成镜像设置遗漏已确认，源侧补齐与237验证进行中",
-      "detail": "上游固定949dea与当前5d54f0d均声明17镜像，旧specificGap只写banner/order导致镜像未交付；本轮只在原#173修正，不新增重复缺陷源计数。通用homepageChoices最早正式v1.4.0，包子最低1.4.1保持，无新App依赖。候选.28新增preferred_mirror、web/app模板与latest，保留原WWW默认/额外设置/ID；实际WASM默认四目录与195/182图及mode2共7响应同.27。Mac六GET均拒绝仅保失败，App镜像成功模板和普通Native待237，不冒通过。"
-    },
-    {
-      "at": "2026-11-23T08:06:30+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "創漫图片修复已正式发布，禁漫/紳士/Xiutaku普通补验继续收敛",
-      "detail": "独立源仓7441439正常推master，CI45084660446成功，exactRelease索引/包/实际WASM/图标已核。公开0.1.4、最低1.4.0、119ID保持；3份保留真实响应和HTTP轨迹同候选，公开二进制不同。237候选封面/同P1实体200与真实像素已验，首validationGET运输超时保留、普通重试成功；不扩为全30图/全站。禁漫358/144/148/244/104、紳士4/6/13/8/2、Xiutaku5/5/4/6/5均为普通UI目录计数，代表实际图及明确邻章另列；不加进490份原始目录。Xiutaku下一页组UI已证但第二页组像素未独立亲审。原认证/临时无痕/较新位置边界保留。App未推，包子镜像插入按#173而非丢掉原20队列。"
-    },
-    {
       "at": "2026-11-23T08:57:00+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "用户确认宿主与优酷最低1.6.1；MYCOMIC原站章序来源核清",
-      "detail": "用户原回复“锚定1.6.1，App暂不发布”。AppScope版本1.6.1/code27本地adcfed68，源独立仓仅优酷build登记行1.6.1及README本地6caf543，源实际0.1.8候选manifest最低1.6.1已读回；均未因本决定推送App或提前发布源。原最终016HAP+d89源的代表阅读证据保留，不冒新重编包已安装或公开1.6.1已验收。MYCOMIC后台IAB直接取54348完整原x-data10702字符、262unique；页面和数组本身20→1→19，.32组内反向形成1→20。8条已有Native邻域ID/title/group/order全对应，未保存其它254条完整规范化结果则不冒全量Native相等。未改源排序、原失败文件或490份统计。"
-    },
-    {
-      "at": "2026-11-23T09:28:27+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "包子镜像具名验收完成并发起精确发布",
-      "detail": "候选5的AppCN/AppGB旧ID完整194条关系、明确next及清晰正文，正常Back后绍宋实际阅读已亲审；17设置/CN实际URL/筛选/latest保持各自证据。包c5dcc16已正常推送，CI45094535838仍在执行，未冒正式包已核。App只本地1.6.1/code27；旧长会话停详情的原因未证，不称宿主缺陷已修。"
+      "title": "确认应用 1.6.1 暂不发布",
+      "detail": "用户确认锚定 1.6.1，App 暂不发布。AppScope 版本 1.6.1，code 27，本地提交 adcfed68。"
     },
     {
       "at": "2026-11-23T09:28:27+08:00",
@@ -42062,12 +31262,6 @@
       "detail": "App b812fbfd及1.6.1/code27 immutable5a76候选构建通过，原相关18/50逻辑检查通过；额外旧worker fixture两依赖缺失失败保留，未改期望放行。固定归档8744仅build一行和40行生产helper，实际90/肉漫三成员保持且各两次输出相同，待自然旧索引Native检查点后精确发布d200。App未推送或发布。"
     },
     {
-      "at": "2026-11-23T09:42:44+08:00",
-      "itemId": "SOURCE_SETTINGS_MIGRATION_AUDIT",
-      "title": "包子0.1.28正式资产核对完成",
-      "detail": "c5dcc16/CI45094535838成功；实际包3da3d521、WASM0c2a24bf，与验收候选二进制不同。119ID、manifest/info/version/min1.4.1及方形原包子图标已核；正式七份完整响应与最终候选同原件相等。仅交付具名镜像/设置范围，其余#173和#343原事项不关闭。"
-    },
-    {
       "at": "2026-11-23T10:03:58+08:00",
       "itemId": "SOURCE_INSTALL_STALE_INDEX_CHECKSUM",
       "title": "237不手动刷新自然跨发布安装恢复通过；固定归档已公开",
@@ -42077,13 +31271,7 @@
       "at": "2026-11-23T10:44:10+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",
       "title": "开始接通书源自定列表摘要",
-      "detail": "保留旧字段回退，使用有序文字/标签项与可选host feature；原源核验继续。"
-    },
-    {
-      "at": "2026-11-23T10:54:52+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "优酷四作与漫画柜第五部补验完成，继续漫画屋",
-      "detail": "237优酷78/6/3/36完整目录及具名代表图/明确邻章通过；三日月两组保留原站38→39→40→41→01关系。漫画柜7580完整453条，原四部原件分列；Copy普通题名词搜原API521、热辣API521保真实失败。原件统计490/56332不混Native。App1.6.1及优酷仍按用户暂不公开；漫画屋和最终恢复继续。"
+      "detail": "保留旧字段回退，使用有序文字/标签项与可选host feature。"
     },
     {
       "at": "2026-11-23T11:00:42+08:00",
@@ -42092,112 +31280,10 @@
       "detail": "197旧字段摘要已实际显示；原居中排布用户不接受，改为标题靠上、摘要分组靠下，最小高度匹配封面且允许字体放大增长。d5d9d33d本地提交及7beb6852构建成功，待原普通入口复核。原源核验继续。"
     },
     {
-      "at": "2026-11-23T11:25:36+08:00",
-      "itemId": "PUBLISHED_SOURCE_CHAPTER_ORDER_AUDIT",
-      "title": "原20源普通宿主队列结算，237已恢复释租",
-      "detail": "15源完成具名目录/代表阅读范围、5源保留具体访问或登录条件；不报全站通过。漫画屋正常词搜/1275章/代表1→2图通过，分类Native和同请求Web403保留；两条列表路由与固定MCCMSWeb上游相同，不作无依据改动。优酷四作与漫画柜补样已验。App及优酷继续按用户暂不公开。"
-    },
-    {
       "at": "2026-11-23T11:35:01+08:00",
       "itemId": "SOURCE_BROWSE_LIST_INFO",
       "title": "按用户指出的内距不协调去掉重复上下留白",
       "detail": "实际卡片上下留白约为左侧两倍；保留HDS原生上下8vp及前缀左8vp，移除外Row重复上下8vp。字体、文字上下分层、封面尺寸与摘要接口不变；重建后仅复核这一视觉差异。"
-    },
-    {
-      "id": "bakamh-web-data-paired-candidate-20261123",
-      "at": "2026-11-23T14:51:16+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "implementation",
-      "title": "通用Web HTTP数据类型已接通，配对新包交237验证",
-      "detail": "沿同一source_web_http_v1和原HTTP Request/Response，补bodyText/bodyBytes/bodyRef、三种正文及分块背压、作用域清理、GET拒绝因果与一次性交接。813b6dbc本地提交，b146e6eb前置UTF8预算小修；父亲审后新HAP9497473b6ca8配R4包4caf14f8。构建成功仅代表构建；巴卡GET、封面、完整目录、阅读与下载尚无新验收结果，未推送或发布App/源。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/webdata-budget-hap-receipt.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/web-http-capability/data-channel-handoff.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/web-http-capability/utf8-admission-freeze.json"
-      ]
-    },
-    {
-      "id": "bakamh-web-empty-body-runtime-fix-20261123",
-      "at": "2026-11-23T15:04:57+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "237定位并修正新Web通道空正文编码异常",
-      "detail": "9497473b宿主+R4普通导入后，列表POST200，但图片及canonical空GET在request_target后直接network_error。官方SDK @ohos.util.d.ts:487-496明确encodeInto空字符串返回undefined；b146e6eb新增字节预算未区分空正文，属性读取在发送前抛异常。07820d93仅让空正文跳过编码，保Web1MiB及Native原预算，夹具按官方语义纠正。另独立源仓633c8437修canonical challenge终止，实际WASM从2GET变1GET、旧成功响应保持。新f2a610eac0eb HAP配R5pkg182f1bf9已交237复测；这不是站点网络故障结论，实际图片/目录/阅读/下载仍未通过。原首次POST取消原因单列未证，不拿重复ready事件推断CF导航。App本地不推发，源未发布。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/web-http-capability/empty-body-admission-freeze.json",
-        ".hvigor/outputs/web-http-download-order-20261123/webdata-emptyfix-hap-receipt.json",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/canonical-challenge-r5/candidate-ready.json",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r4-current-diagnostics.log"
-      ]
-    },
-    {
-      "id": "bakamh-r5-real-covers-detail403-20261123",
-      "at": "2026-11-23T15:12:05+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "237真实封面已恢复，详情403单独继续定位",
-      "detail": "f2a610eac0eb宿主配R5pkg182f1bf9/WASMb2accb00，经普通导入及已加载真实首页后的手动完成，列表POST和9个图片GET均WebHTTP200，父亲审真实封面。此轮没有source_request_cancelled；不能把手动完成写为自动关闭。15:07:14同作canonical get_manga仍Web403/forbidden，未见challenge信号，不再重复同一失败。源owner先核固定上游完整文档headers，再选择单变量验证，尚未修改UA/metadata，未采用DOM回放。完整目录、正文、跨章与实际下载仍未验。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r5-progress.json",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r5-firstPOST-manualComplete-review.json"
-      ]
-    },
-    {
-      "id": "bakamh-r6-r7-document-rejection-and-session-readiness-20261123",
-      "at": "2026-11-23T15:38:30+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "文档头与原生UA单变量均未消除详情403，继续取同响应诊断",
-      "detail": "R6源08612f3恢复固定上游BrowserHeaders Document Accept，237 15:24:31同作WebGET403/forbidden；R7源ed3933e仅现有精确systemWebAgentOrigins，实际engine_context customUaEqualsNative=true/verificationAndroid=false，真人CF后automatic=true，15:34:34同作WebGET仍403。两者均保持图片数据通道与身份，不把原生UA当已解决条件。下一候选只记录同一响应status/MIME分类/长度及阻断标记布尔，不导正文或凭据，不加请求或新Host API。另4a2d94ed复用原webSessionReadySelector的仅授权完成分支，仅读布尔、不stage HTML，保登录排除及原文档/探测路径；父已审源码并构建236539dff51c，真实自动完成待配源selector验证。App和源都未推发。",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/document-accept-r6/candidate-ready.json",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/system-agent-r7/candidate-ready.json",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r6-current-diagnostics.log",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r7-current-diagnostics.log",
-        ".hvigor/outputs/web-http-download-order-20261123/web-session-ready-hap-receipt.json"
-      ]
-    },
-    {
-      "id": "bakamh-r8-r9-plain403-autogrant-and-numeric-fallback-20261123",
-      "at": "2026-11-23T16:15:08+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "自动授权就绪已验，详情普通403及上游数字回退继续定位",
-      "detail": "R8配236539dff51c宿主，15:52:41 unchanged_clearance后automatic=true，无手动完成，源公开selector仅授权、不交接HTML。15:54:42同个canonical响应BKDOC8为403/html/208 UTF8字节，已扫描完整且CF/managed/WP/denied已知标记未命中；这不足以断言背后没有WAF。父核固定上游getDetailsResponse发现普通403会走数字入口，原源却提前结束，R9 c1af201已恢复该行为并保持真实challenge/auth/rate/cancel终止。237 16:00:57 canonical Web403、数字入口legacy miss后Native403，仍未验目录/阅读/下载。R10 8b99458仅将explicit Web文档Accept改为实际Fetch/XHR类型*/*，保Native文档头；配37b26b46临时只读隐藏上下文HAPf56e600e9dd7取UA匹配/视口/公共正文及CF布尔，不改变布局、ready、权限或导航。所有临时App/源诊断必须采后移除，最终正常包再验，不推发未通过候选。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r8-09-canonical-GET-with-BKDOC8-Hilog/koma-source-runtime.hilog",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r9-current-diagnostics.log",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/numeric-resolver-r9/candidate-ready.json",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/web-fetch-accept-r10/candidate-ready.json",
-        ".hvigor/outputs/web-http-download-order-20261123/web-context-diagnostic-hap-receipt.json"
-      ]
-    },
-    {
-      "id": "bakamh-r10-context-and-r11-native-document-20261123",
-      "at": "2026-11-23T16:42:28+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "确认隐藏请求上下文并验证原始HTML请求组合",
-      "detail": "R10配临时f56e600e宿主，237真实观测UA/origin均匹配、inner/visual viewport均1×1、DPR3、visible、授权selector=true及CF布尔false；canonical WebGET403，数字入口legacy miss后Native403。1×1仅是已观察差异，未证实因果。R11源359985a/pkgc0819bcc/WASMc0ff3916复用现成Native GET BodyRef及BrowserGrant，并配固定上游公开DOCUMENT头；封面/正文图片仍保原Web BodyRef，无新API或DOM回放。保留真实HTML的详情/61章回放及失败关闭仅证明适配，不代替当前网站实测。父审代码与最终包图，4497a724仅增加取消/主frame导航关系布尔观测，新宿主ce308f662b64已构建交237，当前详情及阅读/下载仍未通过。全部为本地候选，不推发。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r10-current-diagnostics.log",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/native-document-r11/candidate-ready.json",
-        ".hvigor/outputs/web-http-download-order-20261123/web-cancel-diagnostic-hap-receipt.json"
-      ]
-    },
-    {
-      "id": "bakamh-r11-native403-and-duplicate-host-preparation-20261123",
-      "at": "2026-11-23T17:04:14+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "定位首请求被重复网页加载取消，详情403继续取实际原因",
-      "detail": "R11已在237普通覆盖安装及文件导入，精确HAPce308f662b64/sourcec0819bcc/WASMc0ff3916。16:44:01首POST的op=true/ctl=true、rev=false/avail=false/ready=false，第二次同URL主frame开始使当前请求失效；代码同时有浏览完成主动准备和HTTP prepare再次请求，Host未合并loading中的同一上下文。f382a284保真实导航rev守卫，只合并相同URL/源包/UA/授权修订的在途准备；4f7196e1同时独立修正WebHTTP须显式选择，源R12 6e47eae配套POST声明。父审并构建df49280dd4b3，尚未真机复测。R11 16:45:16 canonical和数字Native均403/BodyRef4547完整UTF8，已知CF/WP/工具/登录标记均未命中，不归因为外部故障。源授权网页hasSourceSession=true已显示同作详情及章链，完整UA/URL对照仍核；不当原生源已通过。临时错误文字取证继续，无新站点API或当前发布。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r11-current-diagnostics.log",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/r11-08-canonical-and-numeric-Native-terminals/koma-source-runtime.hilog",
-        ".hvigor/outputs/published-source-order-audit-20261123/web-http-capability/host-preparation-coalescing-freeze.json",
-        ".hvigor/outputs/web-http-download-order-20261123/web-preparation-fix-hap-receipt.json"
-      ]
     },
     {
       "id": "source-ui-text-localization-design-start-20261123",
@@ -42228,7 +31314,7 @@
       "itemId": "SOURCE_UI_TEXT_LOCALIZATION",
       "kind": "implementation",
       "title": "用户明确同意一并开发多语言，设计项继续进入实施",
-      "detail": "按原已评审方案实施，Hindsight倡议kp-ee867feda5904a969a0b427790a1d895已登记一次；Aristotle为App owner，Boole在独立源仓实现SDK/打包，Root集成并接入现有源试点，Darwin仍唯一237 owner。巴卡R14取证并行继续，不因新增任务丢弃；暂不声明source_localization_v1已可用，不推发App。",
+      "detail": "用户同意开发多语言。应用接入语言环境及旧包回退，当时尚未验收，不推发应用。",
       "evidence": [
         "docs/source-runtime-abi-design.md"
       ]
@@ -42335,25 +31421,11 @@
       "itemId": "SOURCE_UI_TEXT_LOCALIZATION",
       "kind": "verification",
       "title": "多语言普通路径与正常生产候选补核通过",
-      "detail": "App语言环境、源SDK文案目录及静态简介/作者/认证标签投影均已实现并本地提交。237普通导入Komiic0.1.25，简体、繁体、英文及日语回退源默认繁体均通过；栏目、筛选、真实动态选项及选中值、原all/komiic.cc设置保持。新简介完整可见，旧MYCOMIC未接Catalog设置正常；普通单源分享包保留静态多语言资料。正常去临时诊断HAP覆盖安装成功，补核英文简介和设置通过，原System语言与原前台已恢复。Root已亲审实际新简介和正常包设置图。App1.6.1/27按用户要求只本地提交，未推送或发布；书源简介批量交付归#355，巴卡归#023。",
+      "detail": "App语言环境、源SDK文案目录及静态简介/作者/认证标签投影均已实现并本地提交。237普通导入Komiic0.1.25，简体、繁体、英文及日语回退源默认繁体均通过；栏目、筛选、真实动态选项及选中值、原all/komiic.cc设置保持。新简介完整可见，旧MYCOMIC未接Catalog设置正常；普通单源分享包保留静态多语言资料。正常去临时诊断HAP覆盖安装成功，补核英文简介和设置通过，原System语言与原前台已恢复。Root已亲审实际新简介和正常包设置图。App1.6.1/27按用户要求只本地提交，未推送或发布。",
       "evidence": [
         ".hvigor/outputs/source-localization-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/ordinary-localization/final-result.md",
         ".hvigor/outputs/source-localization-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/ordinary-localization/clean-hap-device-result.json",
         ".hvigor/outputs/source-localization-20261123/app-clean-hap-receipt.json"
-      ]
-    },
-    {
-      "id": "source-descriptions-87-copy-committed-20261123",
-      "at": "2026-11-23T19:32:56+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "implementation",
-      "title": "87项简介及三语资料分批提交，最终导出执行中",
-      "detail": "全部119个公开源已逐项审计，保留32个已有有效介绍，改进其余87个（含Komiic）。正文及简体、繁体、英文资料已在源原仓按批本地提交；源目录README的87条备注同步，保持原名称排序与24像素图标。根据实际官网介绍、原站分类及源内权限核事实，清理HTML/API、上游SAFE、使用情况未知等内部措辞；保留登录、付费、额度与收录范围。Komiic新简介和多语言在237已通过。正在逐个执行最终WASM source_info、生产打包投影与旧公开元数据对照；不把文案审稿当源网络全验。尚未推送或发布。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/internal/ready-batches.json",
-        ".hvigor/outputs/source-descriptions-20261123/empty-boilerplate/ready-batches.json",
-        ".hvigor/outputs/source-descriptions-20261123/parent-integrated.json",
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/progress.json"
       ]
     },
     {
@@ -42370,74 +31442,6 @@
       ]
     },
     {
-      "id": "source-descriptions-actual87-and-push-20261123",
-      "at": "2026-11-23T20:08:21+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "delivery",
-      "title": "87简介导出通过并推送，优酷保留完整旧包",
-      "detail": "87源标准locked编译、最终WASM info及三语生产投影全部通过；逐字段对照原公开包，身份与语言等不变，优酷既有未发正文能力另列。恢复了本轮打包误收窄的旧索引字段，真实Komiic打包回读确认原authentication/websitePolicy与新presentation共存，整包与237候选相同。修改已从源独立原仓正确身份推送，既有CI正在完整构建并发布，尚未宣称公开回读完成。优酷依赖未发App1.6.1，发布层经固定官方包验证保留完整0.1.7旧入口，其余86个简介更新独立交付。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/summary.md",
-        ".hvigor/outputs/source-descriptions-20261123/actual-info/old-new-comparison.json",
-        ".hvigor/outputs/source-descriptions-20261123/index-metadata-restored/verification.json",
-        ".hvigor/outputs/source-descriptions-20261123/release-pin-validation/verification.json"
-      ]
-    },
-    {
-      "id": "baozimh-default-webmota-user-confirmed-20261123",
-      "at": "2026-11-23T20:08:21+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "implementation",
-      "title": "用户确认TW Webmota默认入口，开始联查镜像验证",
-      "detail": "现有17镜像中tw.webmota.com为稳定value4，普通公开网页已实际200。将默认及无效设置回退从WWW/value2改为value4，已保存的显式选择不迁移。同步默认主页及WWW/value2的显式主页映射，并将官方WWW canonical地址允许与默认站点分离，防止改默认影响其它镜像目录。部分镜像CF不过尚未确定原因，先核所选域、验证因果URL、UA及会话原点，不把网络或站点作为猜测结论。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/domain-check.json",
-        "/Users/honjow/git/source packages/sources/baozimh/src/mirror.rs",
-        "/Users/honjow/git/source packages/sources/baozimh/metadata.json"
-      ]
-    },
-    {
-      "id": "source-descriptions-public86-readback-20261123",
-      "at": "2026-11-23T20:39:02+08:00",
-      "itemId": "SOURCE_DESCRIPTION_QUALITY",
-      "kind": "delivery",
-      "title": "86个简介更新已正式发布并回读，优酷完整保留旧包",
-      "detail": "已保留32个已有有效介绍，并完成其余87个源的简介与简繁英资料整改；其中86个已正式发布。公开索引仍保留原119个源，更新简介与多语言资料均已回读核对。Komiic、包子及优酷公开包已下载校验并执行实际WASM；Komiic公开构建与237候选在既有语言、设置、栏目和筛选请求中结果一致。优酷新版依赖尚未正式发布的App，当前完整保留原可用旧版入口和原包，不阻塞其它简介更新。",
-      "evidence": [
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/index-readback.json",
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/package-readback.json",
-        ".hvigor/outputs/source-descriptions-20261123/public-release-b9fcd8d/komiic-execution-parity/report.md",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozimh-default31-and-host-routing-fixed-20261123",
-      "at": "2026-11-23T20:39:02+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "implementation",
-      "title": "默认台湾入口与验证归属修复已提交，237继续实测",
-      "detail": "包子新版已将无设置及无效设置时的默认镜像改为tw.webmota.com；17个显式选择值保持，原来手动选的镜像不迁移。同步包默认主页与显式域名映射，并把网站canonical允许范围和默认选择分离，保留原章序和阅读资源规则。App中发现镜像源手动验证可能借用旧失败域名，已改为跟随已保存选择或包默认；自动验证保持精确失败请求。另修复详情/目录验证遗漏请求凭据与操作生命周期的接线，避免错误归属。源及App代码已分别本地提交，237正验证新包的普通入口、切换镜像与正文；尚未把部分镜像CF现象登记为全部解决。",
-      "evidence": [
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/default-tw-031/candidate-ready.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/default-tw-031/report.md",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/app-detail-guard-validation/results.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-candidate-ready.json"
-      ]
-    },
-    {
-      "id": "bakamh-native-reader200-image403-20261123",
-      "at": "2026-11-23T20:50:53+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "巴卡页表已在237取回，继续定位独立图片请求拒绝",
-      "detail": "巴卡：237新1.6.1候选已验证CF通过后自动收起，原热门POST恢复，详情与105章目录可见；阅读文档改用既有Native文本后，两次实际返回200，当前章取得73张页表。仍有正文首图问题：图片请求走另一条Native二进制链返回403，封面WebHTTP成功不能替代正文验收。正对照上游实际图片地址、跨域Referer和传输条件定位；未盲目复制其它域的会话，未排入失败图片下载。源候选已本地提交，完整阅读、跨章和自有下载仍继续237验证；依赖未正式发布App1.6.1，保持distribution:false。",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/routing5ac-post-image-readonly/report.md",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/routing5ac-11-once-native-reader-first/diagnostics.log",
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/routing5ac-11-once-native-reader-first/screen.png"
-      ]
-    },
-    {
       "id": "nexte-detail-transition-implementation-20261123",
       "at": "2026-11-23T21:38:56+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
@@ -42447,70 +31451,6 @@
       "evidence": [
         "entry/src/main/ets/navigation/MangaDetailTransitionCoordinator.ets",
         ".hvigor/outputs/detail-transition-20261123/device201__LMR-AL00/not-applicable/portrait-1276x2848/detail-roundtrip/"
-      ]
-    },
-    {
-      "id": "baozimh-031-official-release-verified-20261123",
-      "at": "2026-11-23T21:47:30+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "delivery",
-      "title": "包子台湾默认入口已正式发布，镜像验收范围明确保留",
-      "detail": "包子0.1.31已正式发布，默认入口为tw.webmota.com；原来保存的显式选择保留。237已核默认值4、原生台湾列表、普通网页与手动连接均落到台湾站；WWW2和AppCN15保存值、列表、详情及目录成功，AppCN第2话实际正文可见。公开索引仍保留原119个源，包与校验和已回读，最低App版本不变。App中验证入口与所选镜像不一致的接线修复已本地提交到1.6.1，未推送发布。本次未遇到用户描述的镜像CF反复失败，正在确认具体镜像，不将未复现写成全部已修。验收另发现WWW第1话P2模糊，已独立登记继续调查；默认入口更新没有修改页表、图片或增强实现。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-7a9e34b/public-readback.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozi-www-p2-blurred-observation-20261123",
-      "at": "2026-11-23T21:47:30+08:00",
-      "itemId": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "kind": "verification",
-      "title": "模糊P2独立登记，继续核对原图与增强实际文件",
-      "detail": "237的WWW第1話取得195张页表，P2截图只显示模糊画面；文件准备完成及Core displayed不能代替正文可见。后续记录显示该页采用system增强，切回原图和恢复增强仍呈模糊，尚未取得两张实际文件及其绑定身份，不能归因网络、缓存、增强或显示生命周期。AppCN第2话152张页表及漫画实显是另一个通过样本。源0.1.31仅调整默认入口、主页与canonical校验，未修改页表和图片处理。原增强开关、无痕、源设置及阅读位置已恢复，继续用现有精准索引定位本页文件。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/P2-original-enhancement-comparison.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao31-28-WWW2-image-settled-readonly/screen.png"
-      ]
-    },
-    {
-      "id": "bakamh-fetch-frompage-attribution-corrected-20261123",
-      "at": "2026-11-23T21:47:30+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "correction",
-      "title": "更正Baka Referer调用条件误判，停止错误候选",
-      "detail": "此前将BrowserHeaders的可选FromPage收窄规则误当成Baka默认图片链，漏核KeiSource附加的是裸Fetch.IMAGE。父代理已亲读固定BrowserRequests、BrowserHeaders、MadaraBase和KeiSource调用点，停止2074候选，定点前向更正两文件，保留已验Native文档和页表读取。2074未导入237；Baka仍不可公开安装。实际正文Native403继续定位，未把更正当作图片修复。",
-      "evidence": [
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/native-image-headers-readonly-20261123/report.md",
-        ".hvigor/outputs/source-candidates-20261120/bakamh/web-http-20261123/image-referrer-policy-20261123/withdrawal.json",
-        "[external project]"
-      ]
-    },
-    {
-      "id": "baozimh-unidentified-cf-user-deferred-20261123",
-      "at": "2026-11-23T21:53:06+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "user_decision",
-      "title": "用户暂缓未明确镜像的CF复核，已发布默认入口保留",
-      "detail": "用户对具体镜像回复“忘了，下次再说”。仅暂缓这一未复现现象，不扩为暂停巴卡或模糊页。包子0.1.31默认TW已正式发布，公开与候选WASM指定输入的完整响应和请求记录一致。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-7a9e34b/execution-parity/summary.md"
-      ]
-    },
-    {
-      "id": "baozi-placeholder-root-cause-and-032-20261123",
-      "at": "2026-11-23T22:13:51+08:00",
-      "itemId": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "kind": "implementation",
-      "title": "实际原图和上游证明下载墙占位，源侧统一App reader",
-      "detail": "根因已从实际文件和固定上游调用链核实：设备P2原文件与公开占位图逐字节相同；上游已统一使用App阅读页，因普通网页返回下载墙和占位图片。本源却继续优先旧AMP路径，把其页表当成正文。0.1.32已在源侧改为所有镜像直接使用既有App reader，保留台湾默认、17个镜像值、原章节及页身份；删除失效AMP优先分支，未修改App显示或增强。候选已构建并本地提交，正在237回到原作品第1話P2并抽查中末页及另一章节。旧195页原件作为失败反例保留，不改原件或测试期望替新实现放行。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/P2-exact-device-files-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/p2-public-reference/metadata.json",
-        ".hvigor/outputs/published-source-order-audit-20261123/baozi-settings-parity/upstream/Baozi.kt",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-reader-032/candidate-ready.json"
       ]
     },
     {
@@ -42527,29 +31467,6 @@
       ]
     },
     {
-      "id": "baozi032-real-app-p2-still-placeholder-20261123",
-      "at": "2026-11-23T22:30:12+08:00",
-      "itemId": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "kind": "investigation",
-      "title": "普通App取页仍复现，撤回旧日志误判并核图片域名缺口",
-      "detail": "已核实原模糊文件是站点返回的占位图片；源侧已改用上游App阅读入口。237导入0.1.32后，新取页请求实际执行并返回成功，但原第2张仍是模糊图，候选尚未通过，未发布。当前日志显示实际图片地址使用baozicdn.com，上游在图片请求前会改用baozimh.com，而本源遗漏了这一步，正在补齐并复验。没有此作品的原下载任务，未清缓存或改App渲染。此前因读取了轮换前日志而判断没有新取页请求，已按当前日志撤回；不能把这个误判归因于宿主页表失效。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32-real-P2-counterexample.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32-62-active-221759-log-readback/diagnostics.log"
-      ]
-    },
-    {
-      "id": "baozi-p2-normal-content-misdiagnosis-retracted-20261123",
-      "at": "2026-11-23T22:45:40+08:00",
-      "itemId": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "kind": "correction",
-      "title": "正常渐变内容误判撤回，停止错误故障排查",
-      "detail": "该P2是正常渐变背景，主代理未经同页原站和相邻页对照就认定异常，后将上游一般注释套成这张图的根因。下载、解码、显示和内容一致均已成功，不能拿画面是否有清晰人物作为验收。错误判定从21:20:10持续至22:32:40明确撤回；原占位图、下载墙反例及修复失败结论全部撤销。0.1.32本地候选及未提交CDN增量保持冻结、未推发，不将上游对齐差异冒充本页故障修复；已正式发布的台湾默认镜像保持。时间、操作、用量及费用边界见审计原件。",
-      "evidence": [
-        ".hvigor/outputs/baozi-p2-misdiagnosis-audit-20261123/audit.md"
-      ]
-    },
-    {
       "id": "nexte-full-detail-transition-correction-20261123",
       "at": "2026-11-23T22:54:03+08:00",
       "itemId": "NEXTE_MANGA_DETAIL_TRANSITION",
@@ -42559,42 +31476,6 @@
       "evidence": [
         "entry/src/main/ets/navigation/MangaDetailTransitionCoordinator.ets",
         ".hvigor/outputs/detail-transition-20261123/frame-baseline-analysis/transition-performance-with-preparation.json"
-      ]
-    },
-    {
-      "id": "p2-adjustments-reviewed-cdn-withdrawn-20261123",
-      "at": "2026-11-23T23:06:40+08:00",
-      "itemId": "BAOZI_WWW_CHAPTER_IMAGE_BLURRED_OBSERVATION",
-      "kind": "correction",
-      "title": "两组源调整逐项核查，撤回不完整CDN增量，未发现App运行时改动",
-      "detail": "该P2为正常渐变内容，错误故障结论已撤销。逐项审计发现两组源代码调整：App阅读入口与固定上游一致，保留并按普通阅读验证；未提交CDN主机改写缺少对应404回退，已定点撤回，没有扩展App能力。生产源码中的P2不可读断言及误导注释已移除，错误工作单和源README已更正。原始工具写入、Git和16个核心文件核对未发现本支线改动App运行时或测试预期，未回滚其它会话WIP。台湾默认镜像已发布成果保持；清洁0.1.32候选已本地保存，普通阅读验证继续，不能称P2故障修复。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/app-reader-032/final-no-r2/own-change-audit.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/p2-app-change-audit/report.md"
-      ]
-    },
-    {
-      "id": "baka-actual-image-origin-bkp1v1-20261123",
-      "at": "2026-11-23T23:06:40+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "investigation",
-      "title": "实际正文图片位于独立图片域，继续核跨站请求",
-      "detail": "237原104话P1的BKP1V1显示HTTPS t1.bakamh.de:443，无query；公开Ref仍是bakamh.com/manga/.../c-104/。正文首跳403，仍未通过正文/跨章/下载。长路径保守hash不能当完整URL；继续精确请求对照，不转发主站凭据，不新增站点专用接口。包子误报已关闭，不再作为巴卡验收前提。",
-      "evidence": [
-        ".hvigor/outputs/web-http-download-order-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/bakamh/p1diag-11-original104-P1-once/koma-source-runtime.hilog"
-      ]
-    },
-    {
-      "id": "baozi032-ordinary-reading-and-formal-publication-20261123",
-      "at": "2026-11-23T23:30:37+08:00",
-      "itemId": "BAOZI_DEFAULT_MIRROR_AND_VERIFICATION_CONTEXT",
-      "kind": "release",
-      "title": "包子0.1.32两章普通阅读验收及正式发布",
-      "detail": "包子0.1.32已正式发布，默认tw.webmota.com、17个原镜像值和已有显式选择保持，最低App1.4.1。237普通导入后，《劍尊歸來》第1話首/中/末195页及正常下一章、第2話正文通过；原设置、无痕false和阅读位置已读回恢复。正式119个源ID保持，优酷0.1.7完整pin及巴卡不可公开安装状态保持；正式包校验和、manifest、图标和4项关键执行输入已核。P2为正常漫画渐变，旧故障结论撤回，本次App reader对齐不能称P2修复。App验证入口接线修复仍仅本地1.6.1，暂不推送发布。用户忘记的其它镜像CF失败按明确要求留待下次复现。",
-      "evidence": [
-        ".hvigor/outputs/baozimh-default-mirror-20261123/device237__VDE-AL00/unknown/portrait-1320x2120/baozi-mirrors031/bao32clean-scoped-result.json",
-        ".hvigor/outputs/baozimh-default-mirror-20261123/public-release-6a5363b/publication-verification.json",
-        "[external project]"
       ]
     },
     {
@@ -42609,19 +31490,6 @@
         ".hvigor/outputs/detail-transition-20261123/candidate7-performance-comparison.json",
         ".hvigor/outputs/detail-transition-20261123/frame-seamless-candidate7-normal-review/",
         ".hvigor/outputs/detail-transition-20261123/frame-candidate7-normal-analysis/trace.db"
-      ]
-    },
-    {
-      "id": "baka-complete-client-contract-ready-20261124",
-      "at": "2026-11-24T00:38:48+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "verification",
-      "title": "巴卡按完整上游合同补齐公共依赖，整套候选进入237验收",
-      "detail": "巴卡：完整静态对照已核上游普通OkHttp、默认Android UA、IMAGE BrowserHeaders、CookieJar与全client限速；源0.1.2已一次补齐SDK共享普通图片请求策略、匿名CDN SourceCookies和2/s限速，保完整Referer与原页/章身份，未新增重试或诊断。App1.6.1仅修现有CookieJar跨域跳转过度删除公开头的问题，原授权/验证过滤不变；已本地提交a70247f0并构建HAP，未推送发布。源e4b2f2a及锁05c51bf已本地提交，完整候选ad0f6b3d已冻结交237普通阅读、跨章和一章完整下载/离线验收；旧c0fb与同图textprofile均403，不写成已修。源最低App1.6.1，当前distribution:false及其余候选进度保持。",
-      "evidence": [
-        ".hvigor/outputs/bakamh-client-parity-20261124/app-candidate-ready.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/frozen/freeze.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/final-acceptance-protocol.md"
       ]
     },
     {
@@ -42661,20 +31529,6 @@
       "detail": "用户允许适当加高封面或调整字号，随后指出最大档甚至小于继续阅读卡。原42/48/56宽度与60/68/78高度已被本次允许调整取代；Root核续读76×102vp后实施三档64×88/80×112/96×136vp、标题16fp和辅助12fp，保纯数字与inline状态。201 fresh解析/新租约，先记录本次原状态；不重开三模式功能和性能大矩阵。",
       "evidence": [
         ".hvigor/outputs/detail-transition-20261123/report.md"
-      ]
-    },
-    {
-      "id": "baka012-named-acceptance-published-20261124",
-      "at": "2026-11-24T01:33:02+08:00",
-      "itemId": "SOURCE_NEW_SOURCE_DISCOVERY_AND_PORTS",
-      "kind": "release",
-      "title": "巴卡0.1.2完整具名验收后正式发布",
-      "detail": "巴卡漫画0.1.2已通过237具名完整验收并正式发布，最低Koma1.6.1。补齐上游普通HTTP客户端的共享UA、完整IMAGE请求头、独立CookieJar和全client限速；原104话稳定403首图现正常显示，1/37/73页、103→104连续跨章、73页整章下载及冷启动本地首尾读取均通过。原11个下载及完整队列/设置恢复，自有下载与上传清除，设备休眠并释租。正式订阅保留旧119源并仅新增巴卡至120，优酷旧版pin不动；正式清单及关键图片请求与已验候选一致。App通用重定向小修已本地提交a70247f0，未推送或发布；本轮未新增Host接口或C++能力。",
-      "evidence": [
-        ".hvigor/outputs/bakamh-client-parity-20261124/client012-final-result.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/client012-scoped-result.json",
-        ".hvigor/outputs/bakamh-client-parity-20261124/public-release-dd4576f/publication-verification.json",
-        "[external project]"
       ]
     },
     {
@@ -43014,18 +31868,6 @@
       "title": "201 验证紧凑网格右上分类徽标",
       "detail": "紧凑网格在封面右上绘制主题色分类胶囊，复用未读数字的 80% 底色、大小与阴影。《迷宮幹》的未读 148 与「韩漫」、《大象无形》的未读 493 与「国漫」同屏等高。长按徽标进入多选，分类退到勾选框下方，退出后返回右上；普通网格对照仍在封面下，关闭原徽标设置可隐藏。签名构建及原有书架分类和未读统计测试通过。201 已恢复原紧凑网格、徽标关闭、桌面、休眠及 10 秒超时，保留验收包并释租。"
     }
-  ],
-  "reportAgeAudit": {
-    "directEventCorrection20261029": "本会话13项以原UserMessage事件行号及item.id校正；双击旧监督转述值保原项证据，东立重复反馈及PAGE_SIZE/SWIPE约值仅附可核事件，AUTO更早原始依据保留。未排除跨会话更早历史。",
-    "asOf": "2026-10-26T03:33:52+08:00",
-    "openTotal": 26,
-    "openWithPreviouslyRecordedUserFirstReport": 7,
-    "openWithExactWindowFeedbackTimestampButEarlierHistoryUnexcluded": 18,
-    "openWithKnownInstructionLowerBoundOnly": 1,
-    "parkedWithUnknownUserFirstReport": 1,
-    "basis": "既有7项保原已核首报字段并匹配原user记录。新增18项是当前唯一10-22续接窗口内最早定位的人类反馈；时间戳已逐条核实，但未排除8GB原主档更早同问题，故均仅给至少经过时长，不冒全历史首次、不以窗口截断缩短拖延。SOURCE_FILTERS仅10-20北京时间明确修正/验收指令下界。时长不是编码工时；open混有具名交付后的未验边界与真正未闭原因。",
-    "scopeAtAudit": "03:33:52原26项open首报核账快照；后继LIST_EDGE_SCROLL_FEEL、READER_SETTINGS_STABILITY及AUTO_CHAPTER_BOUNDARY_TARGET已凭实证/当前消费合同并核原范围收束accepted。原审计仍保各项当时首报/经过时长，不篡改时点或假称当时已闭。",
-    "currentOpenAfterVerifiedScopeClosure": 23
-  }
+  ]
 }
 -->

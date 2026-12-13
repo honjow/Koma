@@ -28,13 +28,13 @@
 
 | 工作 | 当前依据 |
 | --- | --- |
-| App 与中文源 | [唯一当前工作单](docs/CURRENT_STATUS.md)：用户查看的 bug 进度页，不是执行台账 |
+| Koma 应用 | [应用进度页](docs/CURRENT_STATUS.md)，只记录应用问题、决定及验收。按[工作归属](docs/agent-guides/koma-rules.md#工作归属)分开记录和提交 |
 | 共享 Reader | 先读[原仓维护与依赖同步](docs/agent-guides/reader-rewrite-standards.md#共享仓库与依赖同步)。只在独立原仓 `/Users/honjow/git/reader-kit` 提交和推送；禁止在 Koma 的 `third_party/reader-kit` 子模块内提交、移动分支或推送，禁止改用其他远端或身份重试。另见[共同职责](third_party/reader-kit/README.md#consumer-contract)和已指定跨宿主工作单。 |
 | 产品与架构 | [执行规则](docs/agent-guides/koma-rules.md)、原工作单中的当前已采用决定 |
-| 书源 | [运行方向](docs/WASM_SOURCE_RUNTIME_DIRECTION.md)、[ABI](docs/source-runtime-abi.md) |
+| 应用的书源运行环境 | [宿主职责](docs/WASM_SOURCE_RUNTIME_DIRECTION.md)、[ABI](docs/source-runtime-abi.md) |
 | 本地证据 | [产物目录](docs/CONTROLLER_ARTIFACTS.md) |
 
-书源移植、素材变更和打包还必须先读所维护源仓的 `docs/WRITING_A_SOURCE.md` 中素材制作与验收段。主代理和实际执行子代理都须读取；不能只由一方阅读，也不能用父仓规则或摘要代替。素材检查和最终包亲审按该段执行，来源、尺寸、解码及哈希通过不代表素材已经验收。
+具体书源的开发、测试、发布和问题记录都归各自项目。即使用本应用验包，也在对应项目保存结果。跨项目操作先读各自的 AGENTS.md。移植、素材变更和打包前，主代理和实际执行子代理还须各自阅读对应项目 `docs/WRITING_A_SOURCE.md` 的素材制作与验收段并亲审最终包。
 
 历史记录用于查证，不自动恢复旧任务、重跑已接受路径或生成新队列。本文不保存具体功能需求、实现参数、设备地址和验收状态。
 

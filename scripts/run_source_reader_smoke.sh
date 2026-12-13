@@ -25,10 +25,7 @@ if [ "$phase" = "real-source-visible-reader" ] ||
   [ "$phase" = "$local_library_folder_visible_reader_phase" ]; then
   requires_index="false"
 fi
-source_repo="${KOMA_SOURCES_REPO:-$repo/../source-packages}"
-source_build_name="${KOMA_SOURCE_READER_BUILD_SOURCE:-mangadex}"
-build_source_first="${KOMA_SOURCE_READER_BUILD_SOURCE_FIRST:-false}"
-dist_dir="${KOMA_SOURCES_DIST:-$source_repo/dist}"
+dist_dir="${KOMA_SOURCES_DIST:-}"
 port="${KOMA_SOURCE_INDEX_PORT:-8765}"
 index_url="${KOMA_SOURCE_INDEX_URL:-}"
 host_ip="${KOMA_SOURCE_INDEX_HOST:-}"
@@ -41,6 +38,18 @@ temp_source_package_rawfile=""
 artifact_dir="${KOMA_SOURCE_READER_ARTIFACT_DIR:-.hvigor/outputs/source-reader-smoke}"
 remote_smoke_result="${KOMA_SOURCE_READER_REMOTE_RESULT:-/data/app/el2/100/base/com.honjow.koma/haps/entry/files/source-runtime-smoke-result.json}"
 remote_smoke_dir="${remote_smoke_result%/*}"
+
+# Exercise the host with supplied artifacts. Never rebuild a separate project
+# or accidentally test its last build when a caller expects a fresh one.
+if [ "${KOMA_SOURCE_READER_BUILD_SOURCE_FIRST:-false}" = "true" ]; then
+  echo "source reader smoke failed: build the fixture separately and supply KOMA_SOURCE_PACKAGE_PATH, KOMA_SOURCES_DIST or KOMA_SOURCE_INDEX_URL" >&2
+  exit 1
+fi
+if [ "$requires_index" = "true" ] && [ -z "$index_url" ] &&
+  { [ -z "$dist_dir" ] || [ ! -f "$dist_dir/index.json" ]; }; then
+  echo "source reader smoke failed: supply KOMA_SOURCE_INDEX_URL or a KOMA_SOURCES_DIST directory containing index.json" >&2
+  exit 1
+fi
 
 if [ "$requires_index" = "true" ] && [ -z "$index_url" ] && [ -z "$host_ip" ]; then
   host_ip="$(ipconfig getifaddr en0 2>/dev/null || true)"
@@ -57,26 +66,6 @@ if [ "$requires_index" = "true" ] && [ -z "$index_url" ]; then
   index_url="http://$host_ip:$port/index.json"
 fi
 
-if [ "$build_source_first" = "true" ]; then
-  if [ ! -x "$source_repo/build.sh" ]; then
-    echo "source reader smoke failed: source build script not found: $source_repo/build.sh" >&2
-    exit 1
-  fi
-  (cd "$source_repo" && ./build.sh --source "$source_build_name")
-fi
-
-if [ ! -x "$hdc" ]; then
-  echo "source reader smoke failed: hdc not found or not executable: $hdc" >&2
-  exit 1
-fi
-if [ ! -x "$hvigorw" ]; then
-  echo "source reader smoke failed: hvigorw not found or not executable: $hvigorw" >&2
-  exit 1
-fi
-if [ "$requires_index" = "true" ] && [ ! -f "$dist_dir/index.json" ]; then
-  echo "source reader smoke failed: missing source index at $dist_dir/index.json" >&2
-  exit 1
-fi
 if [ "$phase" = "$local_source_package_visible_phase" ] ||
   [ "$phase" = "$local_source_package_offline_download_visible_phase" ]; then
   if [ -z "$source_package_path" ]; then
@@ -91,8 +80,26 @@ if [ "$phase" = "$local_source_package_visible_phase" ] ||
     source_package_file="$(basename "$source_package_path")"
   fi
   if [ -z "$source_package_base64" ]; then
+    # Only test/ is excluded from release resources. Never replace a retained fixture.
+    if [[ ! "$source_package_rawfile" =~ ^test/[a-zA-Z0-9_.-]+\.koma$ ]]; then
+      echo "source reader smoke failed: KOMA_SOURCE_PACKAGE_RAWFILE must be a .koma file directly under test/" >&2
+      exit 1
+    fi
     source_package_rawfile_path="entry/src/main/resources/rawfile/$source_package_rawfile"
+    if [ -e "$source_package_rawfile_path" ] || [ -L "$source_package_rawfile_path" ]; then
+      echo "source reader smoke failed: refusing to replace existing fixture: $source_package_rawfile_path" >&2
+      exit 1
+    fi
   fi
+fi
+
+if [ ! -x "$hdc" ]; then
+  echo "source reader smoke failed: hdc not found or not executable: $hdc" >&2
+  exit 1
+fi
+if [ ! -x "$hvigorw" ]; then
+  echo "source reader smoke failed: hvigorw not found or not executable: $hvigorw" >&2
+  exit 1
 fi
 
 mkdir -p "$artifact_dir"
@@ -169,7 +176,7 @@ if { [ "$phase" = "$local_source_package_visible_phase" ] ||
   [ "$phase" = "$local_source_package_offline_download_visible_phase" ]; } &&
   [ -n "$source_package_rawfile_path" ]; then
   mkdir -p "$(dirname "$source_package_rawfile_path")"
-  cp "$source_package_path" "$source_package_rawfile_path"
+  (set -o noclobber; cat "$source_package_path" > "$source_package_rawfile_path")
   temp_source_package_rawfile="$source_package_rawfile_path"
 fi
 

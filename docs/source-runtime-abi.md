@@ -357,4 +357,4 @@ RPC 成功返回 `ok:true`，失败只返回 `ok:false,error:{code}`。`nowMs` �
 
 源 SDK：`http::RequestSpec::get(url).encode(buffer)` 生成原拦截器可接收的 Request；设置 method/headers/body/response/session 后仍走 `Client.send`。`Response.body_ref()` 返回不含路径的 BodyRef；其 read/write/close 接受调用方缓冲，`image_result` 生成图片 data。`runtime::Context::from_request` 查询 feature/limit；`session::PrivateSession` 封装既有私有会话事务。加解密、压缩、签名与格式解释由源内库实现，宿主不增加站点分支。
 
-验证用哔哩漫画编译特性 `host-body-example` 显式把真实页图经 HTTP 引用、源内分块复制、输出引用交给普通图片消费者；默认公开构建关闭该特性，保留普通图片直连。验证码增强优先使用引用通道，缺能力保留已发布的小字节正文路径。
+源可通过 HTTP 引用读取图片，分块处理后交付输出引用，由普通图片消费者认领。没有声明相关能力时，保持已有的图片直连或小字节正文路径。

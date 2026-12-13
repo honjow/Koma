@@ -574,8 +574,7 @@ test('explicit unsupported metadata skips concurrent descriptor calls and a new 
       return { ok: true, operation: 'source_info', data: { capabilities: { imageRequest: bytes[0] !== 1 } } }
     },
     taskpool: { execute: async (_operation, request) => {
-      // The ABI moved to the general cookie capability in 4ca658dcd.
-      // MangaBZ language_supported accepts it since koma-sources 29f8bbd9.
+      // The host must advertise the general cookie capability for image requests (4ca658dcd).
       assert(JSON.parse(request).hostFeatures.includes('source_public_cookie_override_v1'))
       imageCalls++; return JSON.stringify({ ok: true, data: { url: 'https://images.example/page.jpg', headers: { Referer: 'https://site.example/' } } })
     } },
