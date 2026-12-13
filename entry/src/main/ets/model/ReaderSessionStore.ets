@@ -466,10 +466,11 @@ export function stageLiveMihonReading(filesDir: string, transaction: relationalS
 }
 
 /** @throws 阅读记录数据库不可用或同步事务失败时向提交或恢复流程传播。 */
-export function writeLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot): void {
+export function writeLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot,
+  verifiedBefore?: ReaderSessionDocumentSnapshot): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
-  storage.writeSyncEdits(scope, reading)
+  storage.writeSyncEdits(scope, reading, verifiedBefore)
 }
 
 /** @throws 阅读数据库不可用或云端合并失败时向同步流程传播。 */

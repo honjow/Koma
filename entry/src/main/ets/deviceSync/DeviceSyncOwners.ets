@@ -1019,9 +1019,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   private pruneReadingOutbox(reading: ReaderSessionDocumentSnapshot): void {
-    reading.syncPositions = reading.syncPositions?.filter((capture: SyncReadingCapture): boolean => !this.readingAcknowledged(capture))
-    reading.syncActions = reading.syncActions?.filter((capture: SyncReadingActionCapture): boolean =>
-      !this.readingActionAcknowledged(capture) || (reading.syncPositions?.length ?? 0) > 0)
+    // The draft borrows the immutable input. Preserve its identity unless a
+    // receipt removes a row. Pending positions can reference any earlier action.
+    const positions = reading.syncPositions
+    if (positions !== undefined) {
+      const remaining = positions.filter((row: SyncReadingCapture): boolean => !this.readingAcknowledged(row))
+      if (remaining.length !== positions.length) reading.syncPositions = remaining
+      if (remaining.length > 0) return
+    }
+    const actions = reading.syncActions
+    if (actions === undefined) return
+    const retained = actions.filter((row: SyncReadingActionCapture): boolean => !this.readingActionAcknowledged(row))
+    if (retained.length !== actions.length) reading.syncActions = retained
   }
 
   private applyPreferences(changes: SyncLocalValue[], preferences: ReaderDeviceSyncPreferences): void {
@@ -1260,7 +1269,9 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         journal.filesStarted = true
         writeAppTextFile(this.path(this.journalName), JSON.stringify(journal))
         for (const image of files) this.writeOwnerFile(image.name, image.after)
-        if (readingEdits !== undefined) writeLiveReadingEdits(this.context.filesDir, readingEdits.scope, readingEdits.after)
+        if (readingEdits !== undefined) {
+          writeLiveReadingEdits(this.context.filesDir, readingEdits.scope, readingEdits.after, readingEdits.before)
+        }
         if (shelfEdits !== undefined) writeLiveLibrarySyncEdits(this.context.filesDir, shelfEdits, shelfEdits.after)
         receipt.publish()
         fs.unlinkSync(this.path(this.journalName))

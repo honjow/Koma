@@ -625,7 +625,8 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 阅读记录同步事务失败时向提交或恢复流程传播。 */
-  writeSyncEdits(scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot): void {
+  writeSyncEdits(scope: ReaderSyncWorkScope[], reading: ReaderSessionDocumentSnapshot,
+    verifiedBefore?: ReaderSessionDocumentSnapshot): void {
     writeUserRecords(this.store, (): void => {
       const share = new ReadingScope(reading)
       const progress = new Map<string, ReadingProgress>()
@@ -654,7 +655,11 @@ export class ReaderRdbStorage {
           else this.putChapter(chapter, share)
         }
       }
-      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? []).replace(this.store)
+      // Only a live commit rechecked the exact input in this turn. Recovery
+      // still replaces both sides from the journal, including an empty queue.
+      const keepActions = reading.syncActions !== undefined && verifiedBefore?.syncActions === reading.syncActions
+      if (keepActions && reading.syncPositions !== undefined && verifiedBefore?.syncPositions === reading.syncPositions) return
+      new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })
   }
 
