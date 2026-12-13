@@ -38,7 +38,7 @@ import { ReadingSessionRecord } from './ReadingStatistics'
 import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } from './ChapterReadStateStore'
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
-import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncWorkScope,
+import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderRdbStorage, ReaderSyncWorkScope,
   ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
@@ -391,14 +391,17 @@ export async function importLegacyReading(context: common.Context, previousDatab
 export async function prepareLiveReaderStorage(context: common.Context, migrate: boolean,
   importRecords: (context: common.Context, previousDatabase: boolean) => Promise<void> = importLegacyReading): Promise<void> {
   if (liveReaderStorage.has(context.filesDir)) return
-  const storage = new ReaderRdbStorage(await openUserDataDatabase(context),
-    async (ids: string[]): Promise<ShelfChapterFacts[]> =>
+  const storage = new ReaderRdbStorage(await openUserDataDatabase(context), {
+    readShelfFacts: async (ids: string[]): Promise<ShelfChapterFacts[]> =>
       await taskpool.execute(queryShelfChapterFacts, context, ids) as ShelfChapterFacts[],
-    async (ids: string[]): Promise<ReadingProgress[]> =>
+    readShelfPositions: async (ids: string[]): Promise<ReadingProgress[]> =>
       await taskpool.execute(readShelfPositionsOnWorker, context, ids) as ReadingProgress[],
-    async (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]): Promise<void> => {
+    readOutbox: async (positions: boolean, actions: boolean): Promise<ReaderOutboxChunks> =>
+      await taskpool.execute(queryReaderOutbox, context, positions, actions) as ReaderOutboxChunks,
+    writeChapters: async (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]): Promise<void> => {
       await taskpool.execute(writeChaptersOnWorker, context, reading, keepActions, chunks)
-    })
+    }
+  })
   if (!storage.migrated()) {
     const previousDatabase = storage.usesPreviousDatabase()
     if (!previousDatabase && !migrate) return
@@ -1666,6 +1669,50 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     })
   }
 
+  /** Fetch only the deferred sides of the queue. An ordinary turn, sync or
+   * restore can publish a newer side while this snapshot is being decoded.
+   * @throws 读取、解码或复核失败时不发布任何一侧的部分结果。 */
+  async prepareDeviceSyncOutbox(guard: () => void): Promise<void> {
+    const database = this.deferredReadingDatabase
+    const read = database?.workers?.readOutbox
+    if (read === undefined || (this.syncPositionsComplete && this.syncActionsComplete)) return
+    const oldPositions = this.syncPositions
+    const oldActions = this.syncActions
+    const check = (): void => {
+      guard()
+      if (this.deferredReadingDatabase !== database ||
+        (!this.syncPositionsComplete && oldPositions !== this.syncPositions) ||
+        (!this.syncActionsComplete && oldActions !== this.syncActions)) throw new Error('sync_local_busy')
+    }
+    const chunks = await read(!this.syncPositionsComplete, !this.syncActionsComplete)
+    check()
+    const budget = new DeviceSyncSliceBudget(check)
+    const positions: SyncReadingCapture[] = []
+    const actions: SyncReadingActionCapture[] = []
+    for (const page of chunks.positions) {
+      if (this.syncPositionsComplete) break
+      positions.push(...JSON.parse(page) as SyncReadingCapture[])
+      const pause = budget.yieldIfNeeded()
+      if (pause !== undefined) await pause
+    }
+    for (const page of chunks.actions) {
+      if (this.syncActionsComplete) break
+      actions.push(...JSON.parse(page) as SyncReadingActionCapture[])
+      const pause = budget.yieldIfNeeded()
+      if (pause !== undefined) await pause
+    }
+    check()
+    if (!this.syncPositionsComplete) {
+      this.syncPositions = positions
+      this.syncPositionsComplete = true
+    }
+    if (!this.syncActionsComplete) {
+      this.syncActions = actions
+      this.persistedActions = actions
+      this.syncActionsComplete = true
+    }
+  }
+
   pendingDeviceSyncPositions(): SyncReadingCapture[] {
     this.prepareSyncPositions()
     return this.syncPositions.slice()
@@ -2314,7 +2361,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   /** Confirmed update-page batches may span many books. Revalidate before
    * dispatch, keep the draft private and publish only after the one commit. */
   async commitSelectedRead(mutations: ChapterReadMutation[], isCurrent: () => boolean): Promise<ChapterReadCommitResult> {
-    const write = this.adapter.activityDatabase?.()?.writeChapterBatch
+    const write = this.adapter.activityDatabase?.()?.workers?.writeChapters
     if (write === undefined || mutations.length <= 100 || mutations.some((row: ChapterReadMutation): boolean =>
       !row.isRead || !row.comicId || !row.chapterId)) return super.commitSelectedRead(mutations, isCurrent)
     const revision = this.deviceSyncRevision
@@ -2330,6 +2377,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         if (!(await this.flushAsync())) throw new Error('reader_batch_flush_failed')
         check()
         const barrier = this.persistBarrier
+        await this.prepareDeviceSyncOutbox(check)
         const draft = await this.prepareSelectedRead(mutations, check)
         check()
         if (barrier !== this.persistBarrier) throw new Error('reader_batch_stale')
@@ -2812,6 +2860,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   private acceptPersistPlan(plan: ReaderSessionPersistPlan): void {
     this.syncPositions = plan.syncPositions
+    // A turn that kept the action table never owns it. In particular it
+    // cannot replace a just-loaded queue with its deferred empty placeholder.
+    if (plan.keepActions) return
     this.syncActions = plan.syncActions
     if (this.syncActionsComplete) this.persistedActions = this.syncActions
   }

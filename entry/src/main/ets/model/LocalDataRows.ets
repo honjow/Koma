@@ -133,11 +133,13 @@ export class LocalDataRows<T> {
     return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode)
   }
 
-  /** Check bounded lookups before recording negative results. Asking for
-   * rowCount on unbounded scans can itself cause an extra pass.
+  /** Check bounded lookups before recording negative results. Also check
+   * complete outbox snapshots before they can replace the durable queue.
+   * Asking for rowCount on unbounded scans can itself cause an extra pass.
    * @throws 查询、读取或游标完整性检查失败时向调用者传播。 */
-  readComplete(store: LocalDataReader, filter: string, args: LocalColumnValue[]): T[] {
-    return collectLocalRows(store.querySqlSync(this.select + ' WHERE ' + filter + this.orderBy, args), this.decode, true)
+  readComplete(store: LocalDataReader, filter?: string, args?: LocalColumnValue[]): T[] {
+    const where = filter === undefined ? '' : ' WHERE ' + filter
+    return collectLocalRows(store.querySqlSync(this.select + where + this.orderBy, args), this.decode, true)
   }
 
   /** @throws 查询及游标读取失败时使调用方的 Promise 失败。 */

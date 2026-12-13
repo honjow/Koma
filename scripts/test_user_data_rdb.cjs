@@ -1099,6 +1099,9 @@ test('a confirmed chapter batch publishes once after commit without replacing a 
   const env = fixture(new Map(), new Map([['@kit.ArkTS', { taskpool: {
     async execute(worker, ...args) {
       const payload = structuredClone(args)
+      // Hold the actual transaction after preparation. The cold outbox lookup
+      // is a separate read, before the draft has been validated for writing.
+      if (worker.name === 'queryReaderOutbox') return worker(...payload)
       reportWrite()
       await held
       return worker(...payload)
@@ -1204,6 +1207,25 @@ test('page turns atomically update the current and chapter positions with the co
     assert.deepEqual(plain(reader.read()), afterTurn)
     reader.save(sessionOnly, [])
     assert.deepEqual(plain(reader.read()), { ...afterTurn, readingSessions: [...initial.readingSessions, repeated] })
+
+    // A page turn can stage before sync reads the deferred actions and publish
+    // afterwards. It owns only the positions, not the newly loaded action list.
+    const { PersistentReaderSessionStore, AppFilesReaderSessionPersistenceAdapter,
+      prepareLiveReaderStorage } = env.load('ReaderSessionStore')
+    await prepareLiveReaderStorage({ filesDir: '/reader' }, false)
+    const adapter = new AppFilesReaderSessionPersistenceAdapter('/reader')
+    const session = new PersistentReaderSessionStore(adapter)
+    const stage = adapter.saveSnapshotAsync.bind(adapter)
+    adapter.saveSnapshotAsync = async (...args) => {
+      const token = await stage(...args)
+      await session.prepareDeviceSyncOutbox(() => {})
+      return token
+    }
+    session.saveProgress({ ...position, pageIndex: 9, updatedAt: 300 })
+    assert.equal(await session.flushAsync(), true)
+    assert.deepEqual(session.pendingDeviceSyncActions(), [action])
+    assert.deepEqual(reader.readOutbox().syncActions, [action])
+    assert.equal(reader.read().progress[0].pageIndex, 9)
   } finally {
     env.close()
   }

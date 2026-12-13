@@ -509,22 +509,26 @@ class DeviceSyncRuntime {
     const owners = this.owners
     if (active !== undefined && context !== undefined && owners !== undefined) {
       const reader = appReaderSessionStore(context.filesDir)
+      const guard = engine?.stateGuard() ?? (() => {})
+      await reader.prepareDeviceSyncOutbox(guard)
+      guard()
       if (!reader.flush()) throw new Error('reader_progress_save_failed')
       const positions = reader.pendingDeviceSyncPositions().filter((capture: SyncReadingCapture): boolean =>
         capture.space === active.space && !owners.readingAcknowledged(capture))
       const actions = reader.pendingDeviceSyncActions().filter((capture: SyncReadingActionCapture): boolean =>
         capture.space === active.space && !owners.readingActionAcknowledged(capture))
       if (positions.length > 0 || actions.length > 0) {
-        const guard = engine?.stateGuard() ?? (() => {})
         await this.storage?.updateInBackground((state: SyncLocalDocument): boolean => {
           if (state.active?.space !== active.space) throw new Error('sync_connection_changed')
           const all = state.readingRestoreCandidates ?? []
           const previous = all.find((candidate: SyncReadingRestoreCandidate): boolean => candidate.space === active.space)
+          const positionKeys = new Set(positions.map(deviceSyncCaptureKey))
+          const actionIds = new Set(actions.map((capture: SyncReadingActionCapture): string => capture.id))
           const saved: SyncReadingRestoreCandidate = {
             space: active.space, positions: (previous?.positions ?? []).filter((old: SyncReadingCapture): boolean =>
-              !positions.some((capture: SyncReadingCapture): boolean => deviceSyncCaptureKey(old) === deviceSyncCaptureKey(capture))).concat(positions),
+              !positionKeys.has(deviceSyncCaptureKey(old))).concat(positions),
             actions: (previous?.actions ?? []).filter((old: SyncReadingActionCapture): boolean =>
-              !actions.some((capture: SyncReadingActionCapture): boolean => capture.id === old.id)).concat(actions),
+              !actionIds.has(old.id)).concat(actions),
           }
           state.readingRestoreCandidates = all.filter((candidate: SyncReadingRestoreCandidate): boolean =>
             candidate.space !== active.space).concat(saved)
@@ -897,6 +901,8 @@ class DeviceSyncRuntime {
       if (engine.readingScope() !== scope) throw new Error('sync_connection_changed')
     }
     const reader = appReaderSessionStore(context.filesDir)
+    await reader.prepareDeviceSyncOutbox(guard)
+    guard()
     if (!(await reader.flushAsync())) throw new Error('sync_local_reading_save_failed')
     guard()
     const allActions = reader.pendingDeviceSyncActions()

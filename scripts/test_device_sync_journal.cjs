@@ -756,6 +756,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
     new Function('require', 'exports', js)(key => {
       if (key === '@kit.ArkData') return { relationalStore: rdb.relationalStore }
+      if (key === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace: noop, finishTrace: noop } }
       if (key.startsWith('@kit.')) return {}
       if (key === '../deviceSync/DeviceSyncData') return data
       if (key.startsWith('.')) return dbLoad(path.posix.normalize(path.posix.join(path.posix.dirname(name), key)))

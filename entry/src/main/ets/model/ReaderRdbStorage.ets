@@ -13,7 +13,7 @@ import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRow
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
+import { outboxChunks, ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -23,6 +23,39 @@ const READER_MIGRATION = 'reader-relational-v1'
 interface ReaderSyncOutbox {
   syncPositions?: SyncReadingCapture[]
   syncActions?: SyncReadingActionCapture[]
+}
+
+export interface ReaderOutboxChunks {
+  positions: string[]
+  actions: string[]
+}
+
+interface ReaderStorageWorkers {
+  readShelfFacts: (ids: string[]) => Promise<ShelfChapterFacts[]>
+  readShelfPositions: (ids: string[]) => Promise<ReadingProgress[]>
+  readOutbox: (positions: boolean, actions: boolean) => Promise<ReaderOutboxChunks>
+  writeChapters: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>
+}
+
+/** Join captures, operations and version records in the same read snapshot.
+ * Transfer strings instead of cloning the whole object graph into one UI task.
+ * @throws 读取、校验或关闭失败时拒绝这次快照，保留待发记录供重试。 */
+@Concurrent
+export async function queryReaderOutbox(context: common.Context, positions: boolean, actions: boolean): Promise<ReaderOutboxChunks> {
+  const store = await openUserDataSnapshotDatabase(context)
+  hiTraceMeter.startTrace('KomaReaderOutboxQuery', 0)
+  try {
+    const snapshot = await store.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
+    try {
+      return { positions: positions ? outboxChunks(readPositionOutbox(snapshot)) : [],
+        actions: actions ? outboxChunks(readActionOutbox(snapshot)) : [] }
+    } finally {
+      await snapshot.rollback()
+    }
+  } finally {
+    hiTraceMeter.finishTrace('KomaReaderOutboxQuery', 0)
+    await store.close()
+  }
 }
 
 export interface ReaderHistorySnapshot {
@@ -176,17 +209,11 @@ async function hasMarker(transaction: relationalStore.Transaction, name: string)
 
 export class ReaderRdbStorage {
   private readonly store: relationalStore.RdbStore
-  private readonly readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>
-  private readonly readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>
-  readonly writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>
+  readonly workers?: ReaderStorageWorkers
 
-  constructor(store: relationalStore.RdbStore, readShelfFactsBatch?: (ids: string[]) => Promise<ShelfChapterFacts[]>,
-    readShelfPositionsBatch?: (ids: string[]) => Promise<ReadingProgress[]>,
-    writeChapterBatch?: (reading: ReaderSessionDocumentSnapshot, keepActions: boolean, chunks: string[]) => Promise<void>) {
+  constructor(store: relationalStore.RdbStore, workers?: ReaderStorageWorkers) {
     this.store = store
-    this.readShelfFactsBatch = readShelfFactsBatch
-    this.readShelfPositionsBatch = readShelfPositionsBatch
-    this.writeChapterBatch = writeChapterBatch
+    this.workers = workers
   }
 
   /** @throws 查询迁移标记失败时向调用者传播。 */
@@ -265,7 +292,7 @@ export class ReaderRdbStorage {
   /** @throws 查询书架进度失败时向调用者传播。 */
   async readShelfPositionsAsync(comicIds: string[], isCurrent: () => boolean): Promise<ReadingProgress[]> {
     const positions: ReadingProgress[] = []
-    let worker = this.readShelfPositionsBatch
+    let worker = this.workers?.readShelfPositions
     for (let index = 0; index < comicIds.length && isCurrent();) {
       // A single small lookup can keep the existing async cursor. For a
       // large shelf, group several 200-ID SQL reads under one worker open.
@@ -390,9 +417,9 @@ export class ReaderRdbStorage {
       const ids = comicIds.slice(index, index + 200)
       // ArkData's async query returns a cursor. Its first read can still run
       // SQLite on the caller, so consume it entirely on the live store's worker.
-      const batch = this.readShelfFactsBatch === undefined ?
+      const batch = this.workers === undefined ?
         this.collectShelfFacts(await this.store.querySql(this.shelfFactsQuery(ids.length), ids)) :
-        await this.readShelfFactsBatch(ids)
+        await this.workers.readShelfFacts(ids)
       facts.push(...batch)
     }
     return facts

@@ -2,7 +2,15 @@ import type { relationalStore } from '@kit.ArkData'
 import type { SyncRecentValue } from '../deviceSync/DeviceSyncData'
 import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
 import type { SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture } from '../deviceSync/DeviceSyncSignals'
-import { booleanValue, integerColumn, LocalColumnValue, LocalDataRows, textColumn } from './LocalDataRows'
+import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
+
+export function outboxChunks<T>(rows: T[]): string[] {
+  const chunks: string[] = []
+  for (let start = 0; start < rows.length; start += 64) {
+    chunks.push(JSON.stringify(rows.slice(start, start + 64)))
+  }
+  return chunks
+}
 
 interface OrderedCapture<T> {
   order: number
@@ -178,16 +186,16 @@ export class ReaderOutboxRows {
 }
 
 /** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
-export function readPositionOutbox(store: relationalStore.RdbStore): SyncReadingCapture[] {
-  const captures = positionCaptures.read(store).map((record: OrderedCapture<SyncReadingCapture>): SyncReadingCapture => record.capture)
+export function readPositionOutbox(store: LocalDataReader): SyncReadingCapture[] {
+  const captures = positionCaptures.readComplete(store).map((record: OrderedCapture<SyncReadingCapture>): SyncReadingCapture => record.capture)
   const byId = new Map<string, SyncReadingCapture>()
   for (const capture of captures) byId.set(captureKey(capture.space, capture.id), capture)
-  for (const row of positionVersions.read(store)) {
+  for (const row of positionVersions.readComplete(store)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_position_version')
     positionVector(capture, row.field).push({ replica: row.replica, sequence: row.sequence })
   }
-  for (const row of positionActions.read(store)) {
+  for (const row of positionActions.readComplete(store)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_position_action')
     capture.observedActions.push(row.actionId)
@@ -196,16 +204,16 @@ export function readPositionOutbox(store: relationalStore.RdbStore): SyncReading
 }
 
 /** @throws 查询失败或记录关联不完整时向调用者传播，不把失败视为空队列。 */
-export function readActionOutbox(store: relationalStore.RdbStore): SyncReadingActionCapture[] {
-  const captures = actionCaptures.read(store).map((record: OrderedCapture<SyncReadingActionCapture>): SyncReadingActionCapture => record.capture)
+export function readActionOutbox(store: LocalDataReader): SyncReadingActionCapture[] {
+  const captures = actionCaptures.readComplete(store).map((record: OrderedCapture<SyncReadingActionCapture>): SyncReadingActionCapture => record.capture)
   const byId = new Map<string, SyncReadingActionCapture>()
   for (const capture of captures) byId.set(captureKey(capture.space, capture.id), capture)
-  for (const row of actionEdits.read(store)) {
+  for (const row of actionEdits.readComplete(store)) {
     const capture = byId.get(captureKey(row.space, row.id))
     if (capture === undefined) throw new Error('reader_outbox_orphan_action_edit')
     capture.edits.push(row.edit)
   }
-  for (const row of actionVersions.read(store)) {
+  for (const row of actionVersions.readComplete(store)) {
     const capture = byId.get(captureKey(row.space, row.id))
     const edit = capture?.edits[row.editOrder]
     if (edit === undefined) throw new Error('reader_outbox_orphan_action_version')
