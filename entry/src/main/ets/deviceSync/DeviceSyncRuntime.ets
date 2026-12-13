@@ -892,16 +892,43 @@ class DeviceSyncRuntime {
     const reader = appReaderSessionStore(context.filesDir)
     if (!(await reader.flushAsync())) throw new Error('sync_local_reading_save_failed')
     guard()
-    const actions = reader.pendingDeviceSyncActions().filter((capture: SyncReadingActionCapture): boolean =>
-      focus === undefined || (capture.source === focus.source && capture.work === focus.work))
+    const allActions = reader.pendingDeviceSyncActions()
+    const actions = focus === undefined ? allActions : allActions.filter((capture: SyncReadingActionCapture): boolean =>
+      capture.source === focus.source && capture.work === focus.work)
     await this.recordReaderActions(actions, scope, guard)
     guard()
     const pending = reader.pendingDeviceSyncPositions()
-    const positionSeenAfterLocalActions = (capture: SyncReadingCapture, key: string, seen: SyncVersion[]): SyncVersion[] => {
+    // Index the fixed outbox only when several positions can use it. An ID
+    // can occur more than once in restored records. Preserve outbox order and
+    // recheck the current receipts after each asynchronous position commit.
+    const byId = new Map<string, number[]>()
+    const observedActions = (capture: SyncReadingCapture): SyncReadingActionCapture[] => {
+      if (capture.observedActions.length === 0 || actions.length === 0) return []
+      const ids = new Set<string>(capture.observedActions)
+      if (pending.length === 1 || ids.size * 2 >= actions.length) {
+        return actions.filter((action: SyncReadingActionCapture): boolean => action.space === capture.space && ids.has(action.id))
+      }
+      if (byId.size === 0) {
+        actions.forEach((action: SyncReadingActionCapture, index: number): void => {
+          const indexes = byId.get(action.id)
+          if (indexes === undefined) byId.set(action.id, [index])
+          else indexes.push(index)
+        })
+      }
+      const matches: number[] = []
+      for (const id of ids) {
+        const indexes = byId.get(id)
+        if (indexes === undefined) continue
+        for (const index of indexes) {
+          if (actions[index].space === capture.space) matches.push(index)
+        }
+      }
+      return matches.sort((a: number, b: number): number => a - b).map((index: number) => actions[index])
+    }
+    const positionSeenAfterLocalActions = (observed: SyncReadingActionCapture[], key: string, seen: SyncVersion[]): SyncVersion[] => {
       const versions: SyncVersion[] = []
-      actions.forEach((action: SyncReadingActionCapture): void => {
-        if (action.space === capture.space && capture.observedActions.includes(action.id) &&
-          action.edits.some((edit: SyncCapturedReadingEdit): boolean => edit.key === key)) {
+      observed.forEach((action: SyncReadingActionCapture): void => {
+        if (action.edits.some((edit: SyncCapturedReadingEdit): boolean => edit.key === key)) {
           const version = owners.readingActionReceipt(action)?.version
           if (version !== undefined) versions.push(version)
         }
@@ -925,9 +952,10 @@ class DeviceSyncRuntime {
       const recent = owners.localReadingRecent(capture)
       const saved = reader.getProgress(capture.comicId)
       const edits: DeviceSyncLocalEdit[] = []
-      const positionSeen = positionSeenAfterLocalActions(capture, positionKey, capture.positionSeen)
-      const recentSeen = positionSeenAfterLocalActions(capture, recentKey, capture.recentSeen)
-      const readSeen = positionSeenAfterLocalActions(capture, readKey, capture.readSeen)
+      const observed = observedActions(capture)
+      const positionSeen = positionSeenAfterLocalActions(observed, positionKey, capture.positionSeen)
+      const recentSeen = positionSeenAfterLocalActions(observed, recentKey, capture.recentSeen)
+      const readSeen = positionSeenAfterLocalActions(observed, readKey, capture.readSeen)
       if (!engine.hasUnseenBarrier('reading', positionKey, positionSeen)) {
         edits.push({ key: positionKey, kind: 'set', value: JSON.stringify(position), observed: positionSeen })
       }
