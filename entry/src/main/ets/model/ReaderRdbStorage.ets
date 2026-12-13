@@ -41,6 +41,7 @@ export interface ReaderOutboxChunks {
 export interface ReaderSyncImages {
   outbox?: string[]
   chapters?: string[]
+  wholeWork?: boolean
 }
 
 export interface ReaderSyncInputChunks extends ReaderOutboxChunks {
@@ -205,8 +206,13 @@ function visitSyncChapters(scope: ReaderSyncWorkScope[], visit: (batch: ReaderCh
 }
 
 /** @throws 不完整的快照不得用作提交凭据。 */
-function syncChapterImage(reader: LocalDataReader, scope: ReaderSyncWorkScope[]): string[] | undefined {
+function syncChapterImage(reader: LocalDataReader, scope: ReaderSyncWorkScope[], wholeWork: boolean = false):
+  string[] | undefined {
   const blocks: string[] = []
+  if (wholeWork && scope.length === 1) {
+    const work = scope[0]
+    return readerChapterStates.appendWorkImage(reader, work.comicId, work.chapterIds.length, blocks) ? blocks : undefined
+  }
   const available = visitSyncChapters(scope, (batch: ReaderChapterKey[]): boolean =>
     readerChapterStates.appendImage(reader, batch, blocks))
   return available ? blocks : undefined
@@ -629,9 +635,25 @@ export class ReaderRdbStorage {
       const input = this.readSyncEdits(scope, snapshot)
       const largeQueue = (input.syncPositions?.length ?? 0) + (input.syncActions?.length ?? 0) > 128
       const outbox = largeQueue ? readOutboxImage(snapshot) : undefined
-      const chapters = input.chapters.length > 128 ? syncChapterImage(snapshot, scope) : undefined
-      return { images: { outbox: usableLocalImage(outbox) ? outbox : undefined,
-        chapters: usableLocalImage(chapters) ? chapters : undefined },
+      const images: ReaderSyncImages = { outbox: usableLocalImage(outbox) ? outbox : undefined }
+      // A dense single-work import can avoid thousands of bound IDs on the
+      // committing thread. Prove the entire work fits in this same snapshot
+      // first. Extra rows, including local/shared duplicates, use the normal
+      // scoped comparison. A later insertion cannot match a capped prefix.
+      const count = input.chapters.length
+      if (count >= 800 && scope.length === 1 && scope[0].chapterIds.length === count &&
+        new Set(scope[0].chapterIds).size === count) {
+        const work = syncChapterImage(snapshot, scope, true)
+        if (usableLocalImage(work, count)) {
+          images.wholeWork = true
+          images.chapters = work
+        }
+      }
+      if (count > 128 && images.chapters === undefined) {
+        const chapters = syncChapterImage(snapshot, scope)
+        if (usableLocalImage(chapters)) images.chapters = chapters
+      }
+      return { images,
         progress: outboxChunks(input.progress), chapters: outboxChunks(input.chapters),
         history: outboxChunks(input.sourceHistory), positions: outboxChunks(input.syncPositions ?? []),
         actions: outboxChunks(input.syncActions ?? []) }
@@ -656,7 +678,7 @@ export class ReaderRdbStorage {
   syncInputCurrent(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot, images?: ReaderSyncImages): boolean {
     if (images === undefined) return JSON.stringify(this.readSyncEdits(scope)) === JSON.stringify(before)
     const skipChapters = images.chapters !== undefined &&
-      sameLocalImage(images.chapters, syncChapterImage(this.store, scope))
+      sameLocalImage(images.chapters, syncChapterImage(this.store, scope, images.wholeWork))
     const current = this.readSyncWorks(scope, this.store, skipChapters)
     if (JSON.stringify(current.progress) !== JSON.stringify(before.progress) ||
       JSON.stringify(current.sourceHistory) !== JSON.stringify(before.sourceHistory) ||

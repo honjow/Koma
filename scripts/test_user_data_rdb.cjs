@@ -1233,6 +1233,21 @@ test('a large reading draft still detects changes to child rows, queue order and
     assert.deepEqual(plain(reader.readSyncEdits(scope).chapters), localAfterEdit)
     reader.writeSyncEdits(selected, pages.before)
     assert.equal(pages.current(), true)
+
+    const full = Array.from({ length: 801 }, (_, i) => ({
+      comicId: 's:dense', chapterId: 'd' + i, isRead: true, updatedAt: i + 1,
+      sourceIdentity: { source: 's', work: 'dense' },
+    }))
+    reader.saveActivityEdits({ progress: [], sourceHistory: [], chapters: full })
+    const all = [{ comicId: 's:dense', chapterIds: full.map(row => row.chapterId) }]
+    const entire = await sessions.prepareLiveReadingEdits(context, all, () => {})
+    assert.equal(entire.current(), true)
+    // A new neighbor is outside this receipt. It must neither block the
+    // commit nor hide a changed target behind the full-work query's limit.
+    reader.saveActivityEdits({ progress: [], sourceHistory: [], chapters: [{ ...full[0], chapterId: 'a' }] })
+    assert.equal(entire.current(), true)
+    db.executeSync("UPDATE reader_chapter_states SET is_read = 0 WHERE comic_id = 's:dense' AND chapter_id = 'd99'")
+    assert.equal(entire.current(), false)
   } finally {
     env.close()
   }

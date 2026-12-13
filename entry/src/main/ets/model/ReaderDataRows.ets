@@ -275,14 +275,24 @@ class ChapterFilter {
 class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
   private blocks?: LocalRowBlocks
 
-  /** @throws 缺少任何请求批次都不能确认章节未变。 */
-  appendImage(store: LocalDataReader, keys: ChapterStateLookup[], blocks: string[]): boolean {
-    const filter = new ChapterFilter(keys)
+  private imageBlocks(): LocalRowBlocks {
     if (this.blocks === undefined) {
       this.blocks = new LocalRowBlocks(this.table + '_all', CHAPTER_KEYS.concat(CHAPTER_FIELDS),
         'storage_order', 'progress_ratio')
     }
-    return this.blocks.append(store, blocks, filter.where, filter.args)
+    return this.blocks
+  }
+
+  /** @throws 缺少任何请求批次都不能确认章节未变。 */
+  appendImage(store: LocalDataReader, keys: ChapterStateLookup[], blocks: string[]): boolean {
+    const filter = new ChapterFilter(keys)
+    return this.imageBlocks().append(store, blocks, filter.where, filter.args)
+  }
+
+  /** Read one extra row so a truncated prefix can never stand for an entire work.
+   * @throws 读取或关闭失败时放弃本次提交。 */
+  appendWorkImage(store: LocalDataReader, comicId: string, count: number, blocks: string[]): boolean {
+    return this.imageBlocks().append(store, blocks, 'comic_id = ?', [comicId], count + 1)
   }
 
   /** @throws 未完整读出全部目标时不允许缓存结果。 */

@@ -321,15 +321,17 @@ export class LocalRowBlocks {
     this.select = "SELECT '[' || group_concat(CASE WHEN length(CAST(encoded AS BLOB)) <= 8192 THEN encoded " +
       "ELSE 'null' END) || ']' FROM (SELECT " + group + ' AS block_id, CASE WHEN ' +
       valid.join(' AND ') + ' THEN json_array(' + values.join(', ') + ') END AS encoded FROM ' + table
-    this.grouping = ' LIMIT -1) GROUP BY block_id ORDER BY block_id'
+    this.grouping = ') GROUP BY block_id ORDER BY block_id'
   }
 
   /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
-  append(store: LocalDataReader, blocks: string[], filter?: string, args?: LocalColumnValue[]): boolean {
+  append(store: LocalDataReader, blocks: string[], filter?: string, args?: LocalColumnValue[], limit?: number): boolean {
     let rows: relationalStore.ResultSet
     try {
       const where = filter === undefined ? '' : ' WHERE ' + filter
-      rows = store.querySqlSync(this.select + where + this.grouping, args)
+      const tail = limit === undefined ? ' LIMIT -1' : ' LIMIT ?'
+      rows = store.querySqlSync(this.select + where + tail + this.grouping,
+        limit === undefined ? args : (args ?? []).concat([limit]))
     } catch (_error) {
       // A store without JSON aggregation still has the ordinary row reader.
       return false
@@ -351,13 +353,15 @@ export class LocalRowBlocks {
 }
 
 /** @throws 后台快照块损坏时拒绝本轮草稿。 */
-export function usableLocalImage(blocks?: string[]): boolean {
+export function usableLocalImage(blocks?: string[], expectedRows?: number): boolean {
   if (blocks === undefined) return false
+  let count = 0
   for (const block of blocks) {
     if (block.length === 0) continue
     const rows = JSON.parse(block) as (LocalColumnValue[] | null)[]
     if (!Array.isArray(rows) || rows.length === 0 ||
       rows.some((row: LocalColumnValue[] | null): boolean => !Array.isArray(row))) return false
+    count += rows.length
   }
-  return true
+  return expectedRows === undefined || count === expectedRows
 }
