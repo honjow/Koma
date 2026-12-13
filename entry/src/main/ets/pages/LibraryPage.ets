@@ -1291,6 +1291,7 @@ export struct LibraryPage {
       !this.displayedComics.length || this.isProjectionPending() || this.lockedCategoryWorks() ||
       (this.layoutMode === 'modern' && (!pane?.attached || pane.id !== this.filterCategory || pane.restoring ||
         this.modernPageAnimating || this.modernDocking || this.modernDockPage !== undefined))) {
+      this.gridMotion.cancelReorder()
       this.syncDisplayedSnapshotFromProps()
       return
     }

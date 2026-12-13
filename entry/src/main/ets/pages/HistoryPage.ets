@@ -674,7 +674,10 @@ export struct HistoryPage {
       oldEnd--
       newEnd--
     }
-    if (oldEnd === start && newEnd === start) return
+    if (oldEnd === start && newEnd === start) {
+      this.rowMotion.cancelReorder()
+      return
+    }
     const publish = (): number => {
       if (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length) {
         this.historyRows = rows
@@ -685,6 +688,7 @@ export struct HistoryPage {
     }
     if (!this.historyReady || !this.active || !this.rootNavigation.visible ||
       this.historyRows.length === 0 || rows.length === 0) {
+      this.rowMotion.cancelReorder()
       publish()
       return
     }
@@ -946,6 +950,7 @@ export struct HistoryPage {
   }
 
   aboutToDisappear(): void {
+    this.rowMotion.reset()
     this.historyPreparation = undefined
   }
 

@@ -85,7 +85,8 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
     return pose
   }
   const starts = []
-  const ui = { animateTo(options, update) {
+  let pending
+  const ui = { postFrameCallback: frame => { pending = frame }, animateTo(options, update) {
     if (options.curve) starts.push(cells.map((_, i) => read(i + 400)))
     update()
     options.onFinish?.()
@@ -93,6 +94,7 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   const view = { scroller, itemCount: 8000, listGroup: () => 3, motion: 'staggered',
     comicIdAt: i => cells[i - 400] }
   motion.reorder(ui, view, 400, () => { cells.splice(0, 4, 'far', 'a', 'c', 'b'); return 8000 })
+  pending.onFrame()
   const rest = { x: 0, y: 0, alpha: 1, scale: [1, 1] }
   assert.deepEqual(starts[0], [
     { ...rest, alpha: 0 }, { ...rest, x: -90 }, rest, { ...rest, y: -120 },
@@ -102,10 +104,13 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   // A metadata refresh, disabled motion or a detached list still publishes once.
   let commits = 0
   const publish = () => { commits++; return 8000 }
+  motion.reorder(ui, view, 400, () => assert.fail('superseded projection'))
   motion.reorder(ui, view, 400, publish)
+  pending.onFrame()
   motion.reorder(ui, { ...view, motion: 'off' }, 400, publish)
   scroller.getItemRectInGroup = () => { throw Error('detached') }
   motion.reorder(ui, view, 400, publish)
+  pending.onFrame()
   assert.equal(commits, 3)
   assert.equal(starts.length, 3)
 })

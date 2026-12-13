@@ -357,6 +357,7 @@ export class LibraryGridMotion {
   private previous?: GridAnchor
   private revision: number = 0
   private endMotion?: () => void
+  private pendingReorder?: () => void
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
   ]
@@ -442,6 +443,7 @@ export class LibraryGridMotion {
   }
 
   reset(): void {
+    this.cancelReorder()
     this.endMotion?.()
     this.endMotion = undefined
     this.revision++
@@ -594,15 +596,41 @@ export class LibraryGridMotion {
     this.play(ui, sequence, view.motion === 'staggered')
   }
 
+  cancelReorder(): void {
+    this.pendingReorder = undefined
+  }
+
+  // In a V2 monitor the projection and its transforms would be flushed as
+  // a single final state. Start the entire layout transaction on the next
+  // native frame, before publishing any new slots. Fold a burst of changes
+  // into the newest projection, without delaying the underlying store.
+  private scheduleReorder(ui: UIContext, next: () => void): void {
+    const queued = this.pendingReorder !== undefined
+    this.pendingReorder = next
+    if (queued) return
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      const publish = this.pendingReorder
+      this.pendingReorder = undefined
+      publish?.()
+    }))
+  }
+
   // A data publication reuses the same measured origins and springs. Never
   // center, scroll, pre-mount missing works or start an animation on reuse.
   // The callback publishes the real data once even if the List has detached.
   reorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
     if (view.motion === 'off' || view.itemCount === 0 || this.extension || this.cardSequence ||
       rootScrollRemainingMs() > 0) {
+      this.cancelReorder()
       publish()
       return
     }
+    this.scheduleReorder(ui, (): void => {
+      this.publishReorder(ui, view, first, publish)
+    })
+  }
+
+  private publishReorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
     const pivot = Math.min(Math.max(0, first), view.itemCount - 1)
     const before = visibleItems(ui, view, pivot)
     if (before.length === 0) {
