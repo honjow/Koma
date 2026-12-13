@@ -683,8 +683,6 @@ export struct LibraryPage {
   private modernPagerMounted: boolean = false
   private modernDocking: boolean = false
   private modernPageAnimating: boolean = false
-  private modernAnimationFirst: number = 0
-  private modernAnimationLast: number = 0
   // Swiper must receive both transitions of the temporary authentication lock.
   @Local private movingToPrivatePane: boolean = false
   @Local private modernDockPage?: LibraryCategoryPane = undefined
@@ -883,7 +881,7 @@ export struct LibraryPage {
     this.retiringModernGrids = hidden
     if (hidden.length === 0) return
     let queue = this.retiringModernGrids
-    const release = (frame: number): void => {
+    const release = (): void => {
       if (this.retiringModernGrids !== queue) return
       if (!this.active || !this.rootNavigation.visible || this.privateShelf ||
         this.modernDockPage !== undefined || this.modernPageAnimating || this.modernSwipeOrigin !== undefined ||
@@ -898,10 +896,7 @@ export struct LibraryPage {
         this.retiringModernGrids = queue.slice(1)
         queue = this.retiringModernGrids
         if (queue.length === 0) return
-      } else if (frame !== this.shelfRenderFrame) {
-        // Releasing a cached row and replacing a reattached grid's first
-        // placeholder must not share a List layout pass.
-        this.shelfRenderFrame = frame
+      } else {
         grid.setCoverLimit(end - columns)
       }
       this.getUIContext().postFrameCallback(new LibraryGridFrame(release))
@@ -1050,14 +1045,11 @@ export struct LibraryPage {
         this.getUIContext().postFrameCallback(new LibraryGridFrame(resolve))
       })
       if (!isCurrent()) return false
-      // A long jump can show the categories in between. Only defer the
-      // cached grids outside Swiper's path. A finger swipe clears the dock
-      // target and a second tap can start preparing its new destination.
+      // A tap can mount an extra neighbor for Swiper's cache. Its covers
+      // aren't on screen during the requested transition. A finger swipe
+      // clears modernDockPage and can immediately use either neighbor.
       if (pane !== undefined && this.modernPageAnimating && this.modernDockPage !== undefined &&
-        pane !== this.modernDockPage && pane !== this.modernTapTarget) {
-        const index = this.modernPanes.indexOf(pane)
-        if (index < this.modernAnimationFirst || index > this.modernAnimationLast) continue
-      }
+        pane !== this.modernDockPage && pane !== this.modernTapTarget) continue
       // Independent callbacks can run in the same VSync. Admit one cover
       // or badge update, even when several queries finish together.
       if (frame !== this.shelfRenderFrame && this.shelfRenderWaitMs(pane) <= 0) {
@@ -3997,7 +3989,10 @@ export struct LibraryPage {
       }
     }
     .lanes(this.libraryGridColumnCount(), this.libraryGridColumnGap())
-    .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : 1)
+    // Inactive pages already warm their viewport explicitly. A second
+    // native cache pass can race the placeholder changes in a reattached
+    // ListItemGroup. Restore normal prefetch on selection.
+    .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : (pane === this.activeModernPane ? 1 : 0))
     .scrollBar(BarState.Off)
     .width('100%')
     .height(this.gridMotion.layoutHeight(pane?.scroller ?? this.libraryScroller))
@@ -4593,10 +4588,8 @@ export struct LibraryPage {
         this.modernDockPage = undefined
         this.modernSwipeOrigin = undefined
       })
-      .onAnimationStart((index: number, target: number): void => {
+      .onAnimationStart((_index: number, target: number): void => {
         this.modernPageAnimating = true
-        this.modernAnimationFirst = Math.min(index, target)
-        this.modernAnimationLast = Math.max(index, target)
         const pane = this.modernPanes[target]
         if (pane !== undefined && !this.paneLocked(pane)) this.modernHeader.selectCategory(pane.id)
       })
