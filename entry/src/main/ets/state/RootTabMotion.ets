@@ -1,13 +1,24 @@
-import { curves } from '@kit.ArkUI'
+import { AttributeUpdater, curves } from '@kit.ArkUI'
 import { appMotion } from './AppMotion'
 import { beginAppMotion } from './RootScrollActivity'
 
-class TabPose implements AttributeModifier<CommonAttribute> {
-  private readonly direction: number
+// Observing the pose on TabContent also reruns tabBar(), destroying the
+// native icon twice per switch. Bind one updater to each content node and
+// leave selection, badges and symbol feedback in the existing tab builder.
+class TabPose extends AttributeUpdater<TabContentAttribute> {
+  private direction: number = 0
 
-  constructor(direction: number) { this.direction = direction }
+  move(direction: number): void {
+    this.direction = direction
+    const node = this.attribute
+    if (node !== undefined) this.applyPose(node)
+  }
 
-  applyNormalAttribute(node: CommonAttribute): void {
+  initializeModifier(node: TabContentAttribute): void {
+    this.applyPose(node)
+  }
+
+  private applyPose(node: TabContentAttribute): void {
     const scale = this.direction === 0 ? 1 : 0.988
     node.translate({ x: this.direction * 14 })
     node.scale({ x: scale, y: scale })
@@ -15,21 +26,21 @@ class TabPose implements AttributeModifier<CommonAttribute> {
   }
 }
 
-const REST = new TabPose(0)
-const LEFT = new TabPose(-1)
-const RIGHT = new TabPose(1)
 const TAB_CURVE = curves.cubicBezierCurve(0.18, 0.94, 0.26, 1)
 
 // Leave HDS in charge of selection, the floating bar and the scrollers.
 // Animate only the incoming content, never a second copy of a page.
-@ObservedV2
 export class RootTabMotion {
-  @Trace private target: number = -1
-  private direction: TabPose = REST
+  private readonly poses = new Map<number, TabPose>()
   private release?: () => void
 
-  pose(tab: number): AttributeModifier<CommonAttribute> {
-    return this.target === tab ? this.direction : REST
+  pose(tab: number): TabPose {
+    let pose = this.poses.get(tab)
+    if (pose === undefined) {
+      pose = new TabPose()
+      this.poses.set(tab, pose)
+    }
+    return pose
   }
 
   switchTo(ui: UIContext, from: number, to: number): void {
@@ -37,8 +48,8 @@ export class RootTabMotion {
     this.release?.()
     const duration = appMotion().duration(235)
     this.release = beginAppMotion(duration + 80)
-    this.direction = to > from ? RIGHT : LEFT
-    ui.animateToImmediately({ duration: 0 }, (): void => { this.target = to })
-    ui.animateTo({ duration, curve: TAB_CURVE, onFinish: this.release }, (): void => { this.target = -1 })
+    const incoming = this.pose(to)
+    ui.animateToImmediately({ duration: 0 }, (): void => { incoming.move(to > from ? 1 : -1) })
+    ui.animateTo({ duration, curve: TAB_CURVE, onFinish: this.release }, (): void => { incoming.move(0) })
   }
 }
