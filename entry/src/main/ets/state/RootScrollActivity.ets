@@ -3,7 +3,7 @@ import { systemDateTime } from '@kit.BasicServicesKit'
 const ROOT_SCROLL_SETTLE_MS: number = 120
 // Consecutive gestures include pauses with no scroll offsets. Cold ArkWeb
 // initialization can span the next touch even if the previous fling stopped.
-const ROOT_COLD_WORK_QUIET_MS: number = 2000
+export const ROOT_COLD_WORK_QUIET_MS: number = 2000
 let lastRootScroll = 0
 let lastRootTouch = 0
 let nextMotionId = 0

@@ -33,7 +33,9 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
 import { appMotion } from '../state/AppMotion'
-import { beginAppMotion, rootInteractionRemainingMs } from '../state/RootScrollActivity'
+import {
+  beginAppMotion, ROOT_COLD_WORK_QUIET_MS, rootColdWorkRemainingMs, rootInteractionRemainingMs,
+} from '../state/RootScrollActivity'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
@@ -680,6 +682,9 @@ export struct LibraryPage {
   @Local private activeModernPane?: LibraryCategoryPane = undefined
   @Local private modernPagerIndex: number = 0
   @Local private modernWarmIndex: number = 0
+  @Local private modernIdleLayout: boolean = false
+  @Local private modernDeferredNeighbor?: LibraryCategoryPane = undefined
+  private modernIdleRequest: number = 0
   @Local private retiringModernGrids: LibraryCategoryPane[] = []
   private readonly modernPager = new SwiperController()
   private readonly modernOuterScroller = new Scroller()
@@ -876,6 +881,52 @@ export struct LibraryPage {
           pane.setCoverLimit(0)
         }
       })
+      const ticket = ++this.modernIdleRequest
+      if (this.privateShelf || this.viewMode === 'list' || this.modernIdleLayout) return
+      this.getUIContext().postDelayedFrameCallback(new LibraryGridFrame((stamp: number): void => {
+        if (ticket === this.modernIdleRequest) this.layoutIdleNeighbors(stamp)
+      }), ROOT_COLD_WORK_QUIET_MS)
+    }))
+  }
+
+  // Swiper can cache a projection without ever laying out a single card.
+  // Do not force either viewport during startup, a gesture or a transition.
+  // A tap before this quiet frame follows the ordinary on-demand path.
+  private layoutIdleNeighbors(frame: number): void {
+    if (!this.modernPagerMounted || !this.active || !this.rootNavigation.visible || this.layoutMode !== 'modern' ||
+      this.viewMode === 'list' || this.privateShelf || this.movingToPrivatePane || this.modernDocking ||
+      this.modernDockPage !== undefined || this.modernPageAnimating || this.modernSwipeOrigin !== undefined ||
+      this.isProjectionPending() || this.modernWarmIndex !== this.modernPagerIndex ||
+      this.modernPanes[this.modernPagerIndex] !== this.activeModernPane || this.privateCategoryIds.has(this.filterCategory) ||
+      this.shelfRenderFrame === frame || rootColdWorkRemainingMs() > 0) return
+    const grids: LibraryCategoryPane[] = []
+    for (const index of [this.modernPagerIndex + 1, this.modernPagerIndex - 1]) {
+      const pane = this.modernPanes[index]
+      if (pane === undefined) continue
+      if (this.privateCategoryIds.has(pane.id) || pane.restoring || pane.offset > 0 || pane.waiting ||
+        pane.epoch !== this.modernPaneEpoch) return
+      if (!pane.gridBuilt && pane.cardLimit > 0 && (pane.projection?.comics.length ?? 0) > 0) grids.push(pane)
+    }
+    if (grids.length === 0) return
+    // The native cache switch applies to both sides. Give each empty List
+    // a separate frame, then leave admission to the usual one-card queue.
+    this.shelfRenderFrame = frame
+    this.modernDeferredNeighbor = grids[1]
+    this.modernIdleLayout = true
+    for (const pane of grids) {
+      pane.setCoverLimit(0)
+      void this.prepareModernPane(pane)
+    }
+    const ui = this.getUIContext()
+    ui.postFrameCallback(new LibraryGridFrame((stamp: number): void => {
+      const split = this.modernDeferredNeighbor !== undefined
+      this.modernDeferredNeighbor = undefined
+      if (split && rootInteractionRemainingMs() <= 0) {
+        this.shelfRenderFrame = stamp
+        ui.postFrameCallback(new LibraryGridFrame((): void => { this.modernIdleLayout = false }))
+      } else {
+        this.modernIdleLayout = false
+      }
     }))
   }
 
@@ -3987,7 +4038,8 @@ export struct LibraryPage {
 
   @Builder
   private ModernLibraryGridItems(pane: LibraryCategoryPane) {
-    if (!this.paneLocked(pane) && pane.projection !== undefined) {
+    if (!this.paneLocked(pane) && pane.projection !== undefined &&
+      (pane !== this.modernDeferredNeighbor || this.modernPaneRequested(pane))) {
       // The pane already owns the visible projection and the native List
       // owns preloading. Keep the glass header outside this reuse pool.
       Repeat<Comic>(pane.projection.comics)
@@ -4637,11 +4689,14 @@ export struct LibraryPage {
       // lays out the explicit destination before its existing dock animation.
       .cachedCount(this.modernDockPage === undefined ? 1 :
         Math.max(1, Math.abs(this.modernPagerIndex - this.modernCategoryIndex(this.modernDockPage.id))),
-      this.modernDockPage !== undefined)
+      this.modernDockPage !== undefined || this.modernIdleLayout)
       .disableSwipe(this.selectionMode || this.movingToPrivatePane)
       .onAppear(() => { this.modernPagerMounted = true; this.warmModernNeighbors() })
       .onDisAppear(() => {
         this.modernPagerMounted = false
+        this.modernIdleRequest++
+        this.modernDeferredNeighbor = undefined
+        this.modernIdleLayout = false
         this.modernDocking = false
         this.modernPageAnimating = false
         this.modernDockPage = undefined
