@@ -165,6 +165,20 @@ function captureKey(space: string, id: string): string {
   return JSON.stringify([space, id])
 }
 
+/** @throws 任一关联行删除失败时由外层事务回滚。 */
+function deleteCaptures<T extends SyncCaptureId, E, V>(store: relationalStore.RdbStore, removed: Map<string, string[]>,
+  captures: LocalDataRows<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): void {
+  removed.forEach((ids: string[], space: string): void => {
+    for (let at = 0; at < ids.length; at += 200) {
+      const batch = ids.slice(at, at + 200)
+      const filter = 'capture_id IN (' + batch.map((): string => '?').join(', ') + ')'
+      versions.removeByColumn(store, 'space', space, filter, batch)
+      edits.removeByColumn(store, 'space', space, filter, batch)
+      captures.removeByColumn(store, 'space', space, filter, batch)
+    }
+  })
+}
+
 /** Only a filter of the exact immutable input may reuse the child rows.
  * If an item was edited, inserted or reordered, replace the snapshot instead.
  * @throws 删除或重排失败时由调用方回滚同步事务。 */
@@ -190,37 +204,34 @@ function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.Rdb
   }
   if (retained !== after.length) return false
   if (removed.size === 0) return true
-  removed.forEach((ids: string[], space: string): void => {
-    for (let at = 0; at < ids.length; at += 200) {
-      const batch = ids.slice(at, at + 200)
-      const filter = 'capture_id IN (' + batch.map((): string => '?').join(', ') + ')'
-      versions.removeByColumn(store, 'space', space, filter, batch)
-      edits.removeByColumn(store, 'space', space, filter, batch)
-      captures.removeByColumn(store, 'space', space, filter, batch)
-    }
-  })
+  deleteCaptures(store, removed, captures, edits, versions)
   captures.putMany(store, after.map((capture: T, order: number): OrderedCapture<T> => ({ order, capture })))
   return true
 }
 
-interface RemovedPosition extends SyncCaptureId {
+export interface ReaderTurnEdits {
+  positions?: ReaderCaptureEdits
+  actions?: ReaderCaptureEdits
+}
+
+interface RemovedCapture extends SyncCaptureId {
   order: number
 }
 
 /** A scoped turn only supersedes its own chapter in the same space and
  * consumes receipts by capture ID. No position payload or action vector is
  * needed to decide which older captures survive. Full saves still replace. */
-export class ReaderPositionEdits {
-  readonly removed: RemovedPosition[] = []
+export class ReaderCaptureEdits {
+  readonly removed: RemovedCapture[] = []
   retained: number = 0
 
   /** Reflect a queue that may have finished loading while this turn was staged.
    * Never publish the suffix alone as a complete in-memory queue. */
-  merge(previous: SyncReadingCapture[], appended: SyncReadingCapture[]): SyncReadingCapture[] | undefined {
+  merge<T extends SyncCaptureId>(previous: T[], appended: T[]): T[] | undefined {
     if (this.retained === 0) return appended
     if (previous.length !== this.retained + this.removed.length) return undefined
     let next = 0
-    const result: SyncReadingCapture[] = []
+    const result: T[] = []
     for (let i = 0; i < previous.length; i++) {
       const row = this.removed[next]
       if (row !== undefined && i === row.order) {
@@ -234,21 +245,42 @@ export class ReaderPositionEdits {
   }
 
   /** @throws 任何一列或一条关联数据写入失败时一起回滚。 */
-  remove(store: relationalStore.RdbStore): void {
-    // Move each retained range at most once, left to right. Keep dense order
-    // even after a middle removal and leave all retained children untouched.
-    let offset = 0
+  remove<T extends SyncCaptureId, E, V>(store: relationalStore.RdbStore, table: string,
+    captures: LocalDataRows<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): void {
+    const ids = new Map<string, string[]>()
     for (const row of this.removed) {
-      const key = [row.space, row.id]
-      positionVersions.removeByColumn(store, 'space', row.space, 'capture_id = ?', [row.id])
-      positionActions.removeByColumn(store, 'space', row.space, 'capture_id = ?', [row.id])
-      positionCaptures.remove(store, key)
-      offset++
-      const end = this.removed[offset]?.order ?? this.retained + this.removed.length
-      if (row.order + 1 < end) {
-        store.executeSync('UPDATE reader_outbox_positions SET list_order = list_order - ? ' +
-          'WHERE list_order > ? AND list_order < ?', [offset, row.order, end])
+      const group = ids.get(row.space)
+      if (group === undefined) ids.set(row.space, [row.id])
+      else group.push(row.id)
+    }
+    deleteCaptures(store, ids, captures, edits, versions)
+    // Shift retained ranges left once, from low to high orders. Consecutive
+    // receipts share one range. Batch scattered gaps to bound the number
+    // of statements and parameters without rebuilding unrelated children.
+    let i = 0
+    const count = this.retained + this.removed.length
+    while (i < this.removed.length) {
+      const start = this.removed[i].order
+      const cases: string[] = []
+      const args: number[] = []
+      let offset = 0
+      let end = start
+      while (i < this.removed.length && cases.length < 128) {
+        const removed = this.removed[i++]
+        const next = this.removed[i]?.order ?? count
+        if (removed.order + 1 === next) continue
+        if (offset > 0) {
+          cases.push('WHEN list_order < ? THEN ?')
+          args.push(end, offset)
+        }
+        offset = i
+        end = next
       }
+      if (offset === 0) continue
+      const shift = cases.length === 0 ? '?' : 'CASE ' + cases.join(' ') + ' ELSE ? END'
+      args.push(offset, start, end)
+      store.executeSync('UPDATE ' + table + ' SET list_order = list_order - ' + shift +
+        ' WHERE list_order > ? AND list_order < ?', args)
     }
   }
 }
@@ -310,19 +342,31 @@ export class ReaderOutboxRows {
   }
 
   /** @throws 待同步阅读数据替换失败时向调用者传播。 */
-  replace(store: relationalStore.RdbStore, turn?: ReaderPositionEdits): void {
+  replace(store: relationalStore.RdbStore, change?: ReaderTurnEdits): void {
+    const turn = change?.positions
     if (turn === undefined || turn.retained === 0) {
       positionCaptures.replace(store, this.positions)
       positionVersions.replace(store, this.positionVersions)
       positionActions.replace(store, this.positionActions)
     } else {
-      turn.remove(store)
+      turn.remove(store, POSITION_TABLE, positionCaptures, positionActions, positionVersions)
       positionCaptures.putMany(store, this.positions.map((row: OrderedCapture<SyncReadingCapture>):
         OrderedCapture<SyncReadingCapture> => ({ order: row.order + turn.retained, capture: row.capture })))
       positionVersions.putMany(store, this.positionVersions)
       positionActions.putMany(store, this.positionActions)
     }
     if (this.keepActions) return
+    const actions = change?.actions
+    if (actions !== undefined && actions.retained > 0) {
+      actions.remove(store, ACTION_TABLE, actionCaptures, actionEdits, actionVersions)
+      return
+    }
+    if (actions !== undefined) {
+      actionVersions.replace(store, [])
+      actionEdits.replace(store, [])
+      actionCaptures.replace(store, [])
+      return
+    }
     actionCaptures.replace(store, this.actions)
     actionEdits.replace(store, this.actionEdits)
     actionVersions.replace(store, this.actionVersions)

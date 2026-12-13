@@ -109,16 +109,26 @@ export function deviceSyncActionCaptureKey(capture: SyncCaptureId): string {
 let captureReading: ((rows: ReadingProgress[]) => SyncReadingCapture[]) | undefined
 let capturedReading: ((capture: SyncReadingPositionId) => boolean) | undefined
 let captureActions: ((actions: SyncReadingSignal[]) => SyncReadingActionCapture[]) | undefined
-let capturedAction: ((capture: SyncReadingActionCapture) => boolean) | undefined
+let capturedAction: ((capture: SyncCaptureId) => boolean) | undefined
+
+// One immutable receipt list publishes one scope. A bounded list of possible
+// keys permits indexed lookups. Larger lists still use the exact predicate.
+export interface SyncReadingActionScope {
+  keys?: SyncCaptureId[]
+}
+
+let actionScope: (() => SyncReadingActionScope | undefined) | undefined
 
 export function connectDeviceSyncReadingCapture(stage: (rows: ReadingProgress[]) => SyncReadingCapture[],
   acknowledged: (capture: SyncReadingPositionId) => boolean,
   stageActions: (actions: SyncReadingSignal[]) => SyncReadingActionCapture[],
-  actionAcknowledged: (capture: SyncReadingActionCapture) => boolean): void {
+  actionAcknowledged: (capture: SyncCaptureId) => boolean,
+  scope?: () => SyncReadingActionScope | undefined): void {
   captureReading = stage
   capturedReading = acknowledged
   captureActions = stageActions
   capturedAction = actionAcknowledged
+  actionScope = scope
 }
 
 export function stageDeviceSyncReading(rows: ReadingProgress[]): SyncReadingCapture[] {
@@ -133,7 +143,13 @@ export function stageDeviceSyncReadingActions(actions: SyncReadingSignal[]): Syn
   return captureActions?.(actions) ?? []
 }
 
-export function deviceSyncReadingActionAcknowledged(capture: SyncReadingActionCapture): boolean {
+// An unconnected reader acknowledges nothing. A connected owner may have
+// an arbitrary predicate, so no candidate list means check every identity.
+export function deviceSyncReadingActionScope(): SyncReadingActionScope | undefined {
+  return capturedAction === undefined ? { keys: [] } : actionScope?.()
+}
+
+export function deviceSyncReadingActionAcknowledged(capture: SyncCaptureId): boolean {
   return capturedAction?.(capture) ?? false
 }
 

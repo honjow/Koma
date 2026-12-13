@@ -41,7 +41,7 @@ import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, Sy
   SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, prepareSyncOwnerJournal, syncArchiveGroups, syncGroupFacts,
   writeSyncParts } from './DeviceSyncStorage'
 import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncCaptureId, SyncReadingActionCapture,
-  SyncReadingCapture, SyncReadingPositionId, SyncLocalShelfMove } from './DeviceSyncSignals'
+  SyncReadingCapture, SyncReadingPositionId, SyncReadingActionScope, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
@@ -273,6 +273,7 @@ interface ReadingReceiptIndex {
   length: number
   lookups: number
   byKey?: Map<string, number>
+  actionScope?: SyncReadingActionScope
 }
 
 const BACKGROUND_PROJECTION_CHARS = 65536
@@ -915,17 +916,22 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return Array.from(result.values())
   }
 
+  private receiptIndex(rows: SyncReadingReceipt[]): ReadingReceiptIndex {
+    let index = this.receiptIndexes.get(rows)
+    if (index === undefined || index.length !== rows.length) {
+      index = { length: rows.length, lookups: 0 }
+      this.receiptIndexes.set(rows, index)
+    }
+    return index
+  }
+
   // Writers publish a new receipt array. Index only repeated queries on the
   // same snapshot, never retain a retired connection or rebuild per append.
   private readingReceipt(key: string, id?: string): SyncReadingReceipt | undefined {
     const rows = this.storage.load().readingReceipts
     if (rows === undefined) return undefined
     if (rows.length >= 64) {
-      let index = this.receiptIndexes.get(rows)
-      if (index === undefined || index.length !== rows.length) {
-        index = { length: rows.length, lookups: 0 }
-        this.receiptIndexes.set(rows, index)
-      }
+      const index = this.receiptIndex(rows)
       if (++index.lookups >= 4) {
         if (index.byKey === undefined) {
           const byKey = new Map<string, number>()
@@ -950,6 +956,32 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
 
   readingHistoryAcknowledged(capture: SyncReadingCapture): boolean {
     return this.readingReceipt('history:' + deviceSyncCaptureKey(capture), capture.id) !== undefined
+  }
+
+  // Reuse the same lifetime as readingReceipt. Do not keep old receipts,
+  // edits or connection data alive in a reader that outlives this snapshot.
+  readingActionScope(): SyncReadingActionScope | undefined {
+    try {
+      const receipts = this.storage.load().readingReceipts
+      if (receipts === undefined || receipts.length === 0) return { keys: [] }
+      const index = this.receiptIndex(receipts)
+      if (index.actionScope !== undefined) return index.actionScope
+      const scope: SyncReadingActionScope = {}
+      if (receipts.length <= 256) {
+        const keys: SyncCaptureId[] = []
+        for (const row of receipts) {
+          if (row.key.startsWith('history:')) continue
+          const parts = syncKeyParts(row.key)
+          // Old action receipts match the two-part key, not the payload id.
+          if (parts.length === 2) keys.push({ space: parts[0], id: parts[1] })
+        }
+        scope.keys = keys
+      }
+      index.actionScope = scope
+      return scope
+    } catch (_error) {
+      return undefined
+    }
   }
 
   readingActionAcknowledged(capture: SyncCaptureId): boolean {

@@ -15,7 +15,8 @@ import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } fr
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { outboxChunks, ReaderOutboxRows, ReaderPositionEdits, readActionOutbox, readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
+import { outboxChunks, ReaderOutboxRows, ReaderCaptureEdits, ReaderTurnEdits, readActionOutbox, readOutboxImage,
+  readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -901,12 +902,60 @@ export class ReaderRdbStorage {
     })
   }
 
+  /** No pending position references these actions. The decision depends
+   * only on space and action id, not the payload, edits or version vectors.
+   * @throws 标识或顺序读不完整时停止提交。 */
+  planActionEdits(candidates: SyncCaptureId[] | undefined, acknowledged: (row: SyncCaptureId) => boolean):
+    ReaderCaptureEdits | undefined {
+    const edits = new ReaderCaptureEdits()
+    const args: string[] = []
+    let filter = ''
+    if (candidates !== undefined && candidates.length <= 256) {
+      if (candidates.length === 0) return edits
+      const clauses: string[] = []
+      for (const row of candidates) {
+        clauses.push('(space = ? AND capture_id = ?)')
+        args.push(row.space, row.id)
+      }
+      filter = ' WHERE ' + clauses.join(' OR ')
+    }
+    const rows = this.store.querySqlSync('SELECT space, capture_id, list_order FROM reader_outbox_actions' +
+      filter + ' ORDER BY list_order', args)
+    try {
+      let count = 0
+      while (rows.goToNextRow()) {
+        const order = rows.getDouble(2)
+        if (filter === '' && order !== count) return undefined
+        const row: SyncCaptureId = { space: rows.getString(0), id: rows.getString(1) }
+        if (acknowledged(row)) edits.removed.push({ space: row.space, id: row.id, order })
+        else edits.retained++
+        count++
+      }
+      if (count !== rows.rowCount) throw new Error('incomplete_local_rows')
+    } finally {
+      rows.close()
+    }
+    if (edits.removed.length === 0) return edits
+    if (filter !== '') {
+      // Indexed matches do not establish continuity of the retained rows.
+      const counts = collectLocalRows(this.store.querySqlSync(
+        "SELECT CASE WHEN min(list_order) = 0 AND max(list_order) = count(*) - 1 " +
+        "AND count(DISTINCT CASE WHEN typeof(list_order) = 'integer' THEN list_order END) = count(*) " +
+        "THEN count(*) ELSE -1 END FROM reader_outbox_actions"),
+        (row: relationalStore.ResultSet): number => row.getLong(0), true)
+      if (counts.length !== 1) throw new Error('incomplete_local_rows')
+      if (counts[0] < edits.removed.length) return undefined
+      edits.retained = counts[0] - edits.removed.length
+    }
+    return edits
+  }
+
   /** Only the scoped turn adapter appends to a live queue. A non-canonical
    * legacy order or a reused capture ID still uses full reconciliation.
    * @throws 读取或关闭失败时不允许按不完整的标识列表提交。 */
   planPositionEdits(staged: SyncReadingCapture[], acknowledged: (row: SyncReadingPositionId) => boolean):
-    ReaderPositionEdits | undefined {
-    const edits = new ReaderPositionEdits()
+    ReaderCaptureEdits | undefined {
+    const edits = new ReaderCaptureEdits()
     const rows = this.store.querySqlSync('SELECT space, capture_id, comic_id, chapter_id, list_order ' +
       'FROM reader_outbox_positions ORDER BY list_order')
     try {
@@ -924,9 +973,6 @@ export class ReaderRdbStorage {
         }
         if (remove) {
           edits.removed.push({ space: row.space, id: row.id, order })
-          // A mass acknowledgement is a queue replacement, not a sequence
-          // of individual SQL deletes on the foreground thread.
-          if (edits.removed.length > 16) return undefined
         } else {
           edits.retained++
         }
@@ -941,7 +987,7 @@ export class ReaderRdbStorage {
 
   /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
   save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
-    turn?: ReaderPositionEdits): void {
+    turn?: ReaderTurnEdits): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)
       if (pageTurns === undefined) {

@@ -181,7 +181,8 @@ class DeviceSyncRuntime {
     connectDeviceSyncReadingCapture((rows: ReadingProgress[]): SyncReadingCapture[] => this.stagePositions(rows),
       (capture: SyncReadingPositionId): boolean => owners.readingAcknowledged(capture),
       (actions: SyncReadingSignal[]): SyncReadingActionCapture[] => this.stageReaderActions(actions),
-      (capture: SyncReadingActionCapture): boolean => owners.readingActionAcknowledged(capture))
+      (capture: SyncCaptureId): boolean => owners.readingActionAcknowledged(capture),
+      () => owners.readingActionScope())
     connectDeviceSyncOwnerEdits((actions: SyncLibrarySignal[]): void => { this.recordLibrary(actions) },
       (action: SyncBookModeSignal): void => { this.recordBookMode(action) },
       (address: string): void => { this.removeSharedSubscription(address) },
