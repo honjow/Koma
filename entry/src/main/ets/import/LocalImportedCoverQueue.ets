@@ -1,6 +1,7 @@
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
-import { ComicSourceKind, assignComicSourceCover, comicDisplayCover, copyComicShell } from '../model/ComicModels'
+import { ComicSourceKind, assignComicSourceCover, comicDisplayCover, copyComicShell, isLinkedArchive } from '../model/ComicModels'
+import { repairLinkedCover } from './LocalLinkedArchive'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { LibraryStore } from '../model/LibraryStore'
 import { repairLocalEpubCover } from './EpubArchiveReader'
@@ -73,7 +74,9 @@ export class LocalImportedCoverQueue {
     const restoreRevision = BackupRestoreActivity.revision()
     const queueRevision = this.revision
     let cover: string | undefined
-    if (chapter !== undefined) {
+    if (isLinkedArchive(comic)) {
+      cover = await repairLinkedCover(comic, filesDir, cacheDir)
+    } else if (chapter !== undefined) {
       cover = await saveFolderArchiveCover(chapter.sourcePath, filesDir, cacheDir)
     } else if (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) {
       if (isPdfArchivePath(comic.sourcePath)) cover = await repairLocalPdfCover(comic)

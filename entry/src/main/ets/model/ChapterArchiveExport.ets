@@ -1,4 +1,5 @@
-import { comicZipPageUri } from '../import/ComicZipPage'
+import { comicZipPageUri, comicZipSourceVersion } from '../import/ComicZipPage'
+import { archiveImageSuffix } from '../import/ImageSortUtils'
 import { nativeComicArchive } from '../import/NativeArchiveExtraction'
 import { common } from '@kit.AbilityKit'
 import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit'
@@ -13,7 +14,24 @@ import { SourceTextOverlay } from './SourceTextOverlay'
 import { fetchAndCacheReaderRemoteSource, ReaderPageRenderKind } from './ReaderPageSourceAdapter'
 import { ensureKomaContentStorageBase } from './KomaContentStorage'
 
-export interface ChapterArchiveFile { path: string; uri: string; fileName: string }
+export interface ChapterArchiveFile {
+  path: string
+  uri: string
+  fileName: string
+  /** A managed copy or a user document is never an export cache file. */
+  borrowed?: boolean
+  original?: boolean
+  sourceUri?: string
+  version?: string
+}
+
+export type LocalChapterWriter = (directory: string) => Promise<number>
+
+function localFailure(code: string): boolean {
+  return ['linked_archive_unavailable', 'linked_archive_changed', 'linked_archive_duplicate', 'linked_archive_mismatch',
+    'linked_archive_permission', 'local_copy_missing', 'local_folder_unavailable', 'archive_original_failed',
+    'archive_original_save_failed', 'archive_same_file', 'archive_save_permission', 'archive_share_failed'].includes(code)
+}
 export interface ArchiveChapter {
   id: string
   title: string
@@ -35,6 +53,7 @@ interface ArchivePage { path: string; name: string; archiveEntry?: string; archi
 
 export function chapterArchiveFailureText(error: Error): string {
   const code = error.message ?? ''
+  if (localFailure(code)) return AppStrings.get(code)
   if (code.startsWith(CHAPTER_ARCHIVE_INCOMPLETE)) {
     const title = code.substring(CHAPTER_ARCHIVE_INCOMPLETE.length)
     return title.length > 0 ? AppStrings.format('downloads_archive_missing_chapter', title) :
@@ -54,18 +73,7 @@ export function chapterArchivePagesWorker(filesDir: string, appFilesDir: string,
     const bytes = new ArrayBuffer(32)
     let count: number
     try { count = fs.readSync(file.fd, bytes) } finally { fs.closeSync(file) }
-    const data = new Uint8Array(bytes, 0, count)
-    if (data[0] === 0xff && data[1] === 0xd8) return 'jpg'
-    if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'png'
-    const header = Array.from(data).map((value: number): string => String.fromCharCode(value)).join('')
-    if (header.startsWith('GIF8')) return 'gif'
-    if (header.startsWith('RIFF') && header.substring(8, 12) === 'WEBP') return 'webp'
-    if (header.startsWith('BM')) return 'bmp'
-    if (header.substring(4, 8) === 'ftyp') {
-      if (header.includes('avif') || header.includes('avis')) return 'avif'
-      if (header.includes('heic') || header.includes('heix') || header.includes('mif1')) return 'heic'
-    }
-    throw new Error('chapter_export_image_format_unknown')
+    return archiveImageSuffix(new Uint8Array(bytes, 0, count))
   }
   // Existing integrity/path checks run off the UI thread. Export only complete
   // received originals, never manifests, source URLs, sessions or credentials.
@@ -92,8 +100,9 @@ function xml(value: string): string {
 }
 
 export async function prepareChapterArchive(context: common.UIAbilityContext,
-  comicId: string, chapterId: string, comicTitle: string, chapterTitle: string): Promise<ChapterArchiveFile> {
-  return await prepareArchive(context, comicId, comicTitle, [{ id: chapterId, title: chapterTitle }], chapterTitle)
+  comicId: string, chapterId: string, comicTitle: string, chapterTitle: string,
+  local?: LocalChapterWriter): Promise<ChapterArchiveFile> {
+  return await prepareArchive(context, comicId, comicTitle, [{ id: chapterId, title: chapterTitle }], chapterTitle, undefined, local)
 }
 
 export async function prepareWorkArchive(context: common.UIAbilityContext, comicId: string, comicTitle: string,
@@ -102,13 +111,15 @@ export async function prepareWorkArchive(context: common.UIAbilityContext, comic
 }
 
 async function prepareArchive(context: common.UIAbilityContext, comicId: string, comicTitle: string,
-  chapters: ArchiveChapter[], singleChapterTitle?: string, progress?: WorkArchiveProgress): Promise<ChapterArchiveFile> {
+  chapters: ArchiveChapter[], singleChapterTitle?: string, progress?: WorkArchiveProgress,
+  local?: LocalChapterWriter): Promise<ChapterArchiveFile> {
   const checkCanceled = (): void => {
     if (progress?.isCanceled()) throw new Error(CHAPTER_ARCHIVE_CANCELED)
   }
   if (chapters.length === 0) throw new Error('chapter_archive_empty')
   checkCanceled()
-  const title = singleChapterTitle === undefined ? comicTitle : `${comicTitle} - ${singleChapterTitle}`
+  const title = singleChapterTitle === undefined || (local !== undefined && singleChapterTitle === comicTitle)
+    ? comicTitle : `${comicTitle} - ${singleChapterTitle}`
   const fileName = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 140) + '.cbz'
   let directory = ''
   let staging = ''
@@ -119,13 +130,18 @@ async function prepareArchive(context: common.UIAbilityContext, comicId: string,
   let ready = false
   let stage = CHAPTER_ARCHIVE_READ
   try {
-    const storageBase = await ensureKomaContentStorageBase(context)
+    const storageBase = local === undefined ? await ensureKomaContentStorageBase(context) : ''
     stage = CHAPTER_ARCHIVE_TEMP
-    directory = await fs.mkdtemp(`${context.cacheDir}/chapter-export-XXXXXX`)
+    directory = await createExportDirectory(context.cacheDir)
     staging = `${directory}/pages`
     path = `${directory}/${fileName}`
     await fs.mkdir(staging)
-    for (let index = 0; index < chapters.length; index += 1) {
+    if (local !== undefined) {
+      stage = CHAPTER_ARCHIVE_READ
+      pageCount = await local(staging)
+      if (pageCount < 1) throw new Error(CHAPTER_ARCHIVE_READ)
+    }
+    for (let index = 0; local === undefined && index < chapters.length; index += 1) {
       checkCanceled()
       stage = CHAPTER_ARCHIVE_READ
       const chapter = chapters[index]
@@ -134,10 +150,10 @@ async function prepareArchive(context: common.UIAbilityContext, comicId: string,
         plan = await taskpool.execute(chapterArchivePagesWorker, storageBase, context.filesDir, comicId, chapter.id) as string
       } catch (error) {
         const code = (error as Error).message
-        if (code === 'chapter_export_download_incomplete') {
+        if (code?.includes('chapter_export_download_incomplete')) {
           throw new Error(CHAPTER_ARCHIVE_INCOMPLETE + (progress === undefined ? '' : chapter.title))
         }
-        if (code === 'chapter_export_image_format_unknown') throw new Error(CHAPTER_ARCHIVE_FORMAT)
+        if (code?.includes('chapter_export_image_format_unknown')) throw new Error(CHAPTER_ARCHIVE_FORMAT)
         throw error as Error
       }
       const pages = JSON.parse(plan) as ArchivePage[]
@@ -200,7 +216,8 @@ async function prepareArchive(context: common.UIAbilityContext, comicId: string,
       try { await fs.unlink(path) } catch (_) {}
     }
     const code = (error as Error).message ?? ''
-    if (code === CHAPTER_ARCHIVE_CANCELED || code === CHAPTER_ARCHIVE_FORMAT || code.startsWith(CHAPTER_ARCHIVE_INCOMPLETE)) {
+    if (localFailure(code) || code === CHAPTER_ARCHIVE_TEMP || code === CHAPTER_ARCHIVE_CANCELED ||
+      code === CHAPTER_ARCHIVE_FORMAT || code.startsWith(CHAPTER_ARCHIVE_INCOMPLETE)) {
       throw error as Error
     }
     DiagnosticLogger.warn('downloads', stage, 'code=' + String((error as BusinessError).code ?? 0))
@@ -212,26 +229,99 @@ async function prepareArchive(context: common.UIAbilityContext, comicId: string,
   }
 }
 
+/** Handed-off URIs must still work after ShareKit dismisses the panel.
+ * Sweep only this app's earlier, completed export directories.
+ * @throws 缓存无法枚举时由准备入口跳过这次清理，仍可继续导出。 */
+async function sweepOldExports(cacheDir: string): Promise<void> {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000
+  const names = await fs.listFile(cacheDir, { recursion: false })
+  for (const name of names) {
+    if (!/^chapter-export-[a-z0-9]{6}$/i.test(name)) continue
+    const directory = `${cacheDir}/${name}`
+    try {
+      const info = await fs.stat(directory)
+      if (info.isDirectory() && info.mtime * 1000 < cutoff) await fs.rmdir(directory)
+    } catch (_error) { /* Another cache sweep may have removed it. */ }
+  }
+}
+
+let lastSweep: number = 0
+
+/** @throws 创建失败时由导出或分享入口报告临时空间不可用。 */
+export async function createExportDirectory(cacheDir: string): Promise<string> {
+  if (Date.now() - lastSweep > 60 * 60 * 1000) {
+    lastSweep = Date.now()
+    void sweepOldExports(cacheDir).catch((): void => {})
+  }
+  return fs.mkdtemp(`${cacheDir}/chapter-export-XXXXXX`)
+}
+
+// A failed save can leave the system picker pointing back at a read-only
+// directory. Suggest Documents on the next attempt only. The user still
+// confirms the exact destination and grants access to that one file.
+let suggestDocuments = false
+
+function documentPath(uri?: string): string {
+  if (uri === undefined || !uri.startsWith('file://docs/')) return ''
+  try { return new fileUri.FileUri(uri).path } catch (_error) { return '' }
+}
+
 export async function saveChapterArchive(context: common.UIAbilityContext, file: ChapterArchiveFile): Promise<boolean> {
   let source: fs.File | undefined
   let target: fs.File | undefined
   let stage = 'picker'
+  let downloadTarget = false
   try {
-    const targets = await new picker.DocumentViewPicker(context).save({
-      newFileNames: [file.fileName], fileSuffixChoices: [AppStrings.get('chapter_archive_type') + '|.cbz'],
-    })
+    const suffix = file.fileName.substring(file.fileName.lastIndexOf('.'))
+    const label = file.original ? suffix.substring(1).toUpperCase() : AppStrings.get('chapter_archive_type')
+    const options = new picker.DocumentSaveOptions()
+    options.newFileNames = [file.fileName]
+    options.fileSuffixChoices = [label + '|' + suffix]
+    if (suggestDocuments) options.defaultFilePathUri = 'file://docs/storage/Users/currentUser/Documents'
+    // Ask the picker to defer creation. Some providers still create an
+    // empty file. A returned URI alone never means a successful save.
+    const create = canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection')
+    if (create) options.autoCreateEmptyFile = false
+    const targets = await new picker.DocumentViewPicker(context).save(options)
     if (targets.length === 0) return false
+    downloadTarget = targets[0].startsWith('file://docs/storage/Users/currentUser/Download/')
+    const document = documentPath(targets[0])
+    if (targets[0] === file.sourceUri || targets[0] === file.uri ||
+      (document.length > 0 && (document === file.path || document === documentPath(file.sourceUri)))) {
+      throw new Error('archive_same_file')
+    }
     stage = 'source'
     source = await fs.open(file.path, fs.OpenMode.READ_ONLY)
+    if (file.version !== undefined && await comicZipSourceVersion(source.fd) !== file.version) {
+      throw new Error('linked_archive_changed')
+    }
     stage = 'destination'
-    // Use the picker grant to open the document, then copy via descriptors.
-    target = await fs.open(targets[0], fs.OpenMode.READ_WRITE)
+    const input = await fs.stat(source.fd)
+    if (input.size === 0) throw new Error(file.original ? 'archive_original_failed' : CHAPTER_ARCHIVE_READ)
+    // A second URI may point to the same file. Compare before truncation.
+    target = await fs.open(targets[0], create ? fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE : fs.OpenMode.READ_WRITE)
+    stage = 'inspect'
+    const output = await fs.stat(target.fd)
+    if (input.ino > 0 && input.ino === output.ino) throw new Error('archive_same_file')
     stage = 'copy'
+    if (output.size > 0) await fs.truncate(target.fd, 0)
     await fs.copyFile(source.fd, target.fd, 0)
+    if ((await fs.stat(target.fd)).size !== input.size) throw new Error(CHAPTER_ARCHIVE_SAVE_FAILED)
+    if (file.version !== undefined && await comicZipSourceVersion(source.fd) !== file.version) {
+      throw new Error('linked_archive_changed')
+    }
+    suggestDocuments = false
     return true
   } catch (error) {
+    if (localFailure((error as Error).message)) throw error as Error
     DiagnosticLogger.warn('downloads', CHAPTER_ARCHIVE_SAVE_FAILED,
       'stage=' + stage + ' code=' + String((error as BusinessError).code ?? 0))
+    const code = Number((error as BusinessError).code)
+    if (stage !== 'source' && stage !== 'picker' && (code === 13900001 || code === 13900012)) {
+      suggestDocuments = downloadTarget
+      throw new Error('archive_save_permission')
+    }
+    if (file.original) throw new Error('archive_original_save_failed')
     throw new Error(stage === 'source' ? CHAPTER_ARCHIVE_READ : CHAPTER_ARCHIVE_SAVE_FAILED)
   } finally {
     if (target !== undefined) { try { await fs.close(target) } catch (_) {} }
@@ -240,6 +330,7 @@ export async function saveChapterArchive(context: common.UIAbilityContext, file:
 }
 
 export async function discardPreparedArchive(file: ChapterArchiveFile): Promise<void> {
+  if (file.borrowed) return
   try {
     await fs.unlink(file.path)
     await fs.rmdir(file.path.substring(0, file.path.lastIndexOf('/')))
@@ -252,11 +343,19 @@ export class ChapterArchiveActions {
   private busy: boolean = false
 
   async perform(context: common.UIAbilityContext, comicId: string, chapterId: string,
-    comicTitle: string, chapterTitle: string, share: boolean, isActive: () => boolean): Promise<void> {
+    comicTitle: string, chapterTitle: string, share: boolean, isActive: () => boolean, local?: LocalChapterWriter): Promise<void> {
+    return this.performFile(context, share, isActive, (): Promise<ChapterArchiveFile> =>
+      prepareChapterArchive(context, comicId, chapterId, comicTitle, chapterTitle, local))
+  }
+
+  async performFile(context: common.UIAbilityContext, share: boolean, isActive: () => boolean,
+    prepare: () => Promise<ChapterArchiveFile>): Promise<void> {
     if (this.busy || this.sharing !== undefined) return
     this.busy = true
+    let file: ChapterArchiveFile | undefined
+    let handedOff = false
     try {
-      const file = await prepareChapterArchive(context, comicId, chapterId, comicTitle, chapterTitle)
+      file = await prepare()
       if (!isActive()) return
       if (share) {
         const controller = new systemShare.ShareController(new systemShare.SharedData({
@@ -267,10 +366,14 @@ export class ChapterArchiveActions {
         controller.on('dismiss', dismiss)
         try { await controller.show(context, { selectionMode: systemShare.SelectionMode.SINGLE,
           previewMode: systemShare.SharePreviewMode.DEFAULT }) }
-        catch (error) { dismiss(); throw error as Error }
+        catch (_error) { dismiss(); throw new Error('archive_share_failed') }
+        handedOff = true
       } else {
         await saveChapterArchive(context, file)
       }
-    } finally { this.busy = false }
+    } finally {
+      if (file !== undefined && !handedOff) await discardPreparedArchive(file)
+      this.busy = false
+    }
   }
 }

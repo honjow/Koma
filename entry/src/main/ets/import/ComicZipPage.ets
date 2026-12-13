@@ -91,7 +91,11 @@ export function copyComicZipImage(archive: string | number, entry: string, desti
   return nativeComicArchive.copyZipEntry(archive, entry, COMIC_ZIP_PAGE_LIMIT, destination)
 }
 
+/** @throws 缺少 ComicInfo 或会话失效时由书签、元数据读取入口回退。 */
 export async function readComicZipInfo(archive: string | number): Promise<string> {
+  if (typeof archive === 'string' && archive.startsWith(FOLDER_ZIP_SESSION_PREFIX)) {
+    return withComicZipPageSource({ archive, entry: 'ComicInfo.xml' }, (source: string | number) => readComicZipInfo(source))
+  }
   const bytes = await nativeComicArchive.readZipEntry(archive, 'ComicInfo.xml', 4 * 1024 * 1024)
   return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(bytes))
 }

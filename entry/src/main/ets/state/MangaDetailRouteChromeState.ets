@@ -22,6 +22,9 @@ export enum MangaDetailTitleAction {
   SHARE_LINK = 'share_link',
   OPEN_BROWSER = 'open_browser',
   CHECK_LOCAL_LIBRARY_REFRESH = 'check_local_library_refresh',
+  EXPORT_ORIGINAL = 'export_original',
+  SHARE_ORIGINAL = 'share_original',
+  RELINK_ORIGINAL = 'relink_original',
   EDIT_LOCAL_METADATA = 'edit_local_metadata',
   MIGRATE = 'migrate',
   EDIT_NOTES = 'edit_notes',
@@ -74,6 +77,9 @@ export class MangaDetailRouteChromeState {
   @Trace webActionsAvailable: boolean = false
   @Trace linkShareBusy: boolean = false
   @Trace localRefreshAvailable: boolean = false
+  @Trace originalFileAvailable: boolean = false
+  @Trace linkedOriginal: boolean = false
+  @Trace archiveBusy: boolean = false
   @Trace localMetadataAvailable: boolean = false
   @Trace migrationAvailable: boolean = false
   @Trace personalDataAvailable: boolean = false

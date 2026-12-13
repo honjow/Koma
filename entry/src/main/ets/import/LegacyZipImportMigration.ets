@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { fileIo as fs, fileUri, hash, statfs } from '@kit.CoreFileKit'
+import { fileIo as fs, hash, statfs } from '@kit.CoreFileKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
@@ -13,13 +13,13 @@ import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { LibraryRdbStorage } from '../model/LibraryRdbStorage'
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
 import { openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
-import { ArchiveExtractionService, createArchiveExtractionCachePaths } from './ArchiveExtractionService'
+import { ArchiveExtractionService } from './ArchiveExtractionService'
+import { filePath, managedRoot, MANAGED_IMPORT_NAME, migrationRoot, referencePath, within } from './ManagedLocalArchive'
 import { comicZipPageUri, isComicZip, parseComicZipPage } from './ComicZipPage'
 import { createManagedImportPaths, createManagedImportRoot } from './LocalImportCoordinator'
 import { LocalImportCommitService, localImportImageHash } from './LocalImportCommitService'
 import { parsePdfPageUri, pdfPageUri } from './PdfPageService'
 
-const MANAGED_IMPORT_NAME = /^v1-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const LEGACY_CACHE_IMPORT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{8}$/
 const EXTRACTED_ENTRY = /^((?:extract\.chapters\/[0-9]+\/)*)extract\/([\s\S]+)$/
 const NOT_FOUND = 13900002
@@ -40,41 +40,6 @@ interface MigrationJournal {
   origin: string
   oldRoot: string
   newRoot: string
-}
-
-function filePath(uri: string): string {
-  if (uri.startsWith('/')) return uri
-  if (!uri.startsWith('file://')) return ''
-  try {
-    return uri.startsWith('file:///') ? decodeURIComponent(uri.substring(7)) : new fileUri.FileUri(uri).path
-  } catch (_error) { return '' }
-}
-
-function referencePath(uri: string): string {
-  return parseComicZipPage(uri)?.archive ?? parsePdfPageUri(uri)?.path ?? filePath(uri)
-}
-
-function within(path: string, root: string): boolean {
-  return path === root || path.startsWith(root + '/')
-}
-
-function managedRoot(path: string, bases: string[]): string | undefined {
-  if (path.includes('\\') || path.includes('\u0000') || /\/(?:\.{1,2})(?:\/|$)/.test(path)) return undefined
-  for (const base of bases) {
-    const prefix = base.replace(/\/+$/, '') + '/import/'
-    if (!path.startsWith(prefix)) continue
-    const name = path.substring(prefix.length).split('/')[0]
-    if (MANAGED_IMPORT_NAME.test(name)) return prefix + name
-  }
-  return undefined
-}
-
-function migrationRoot(path: string, context: common.Context, bases: string[], origin: string): string | undefined {
-  const current = managedRoot(path, bases)
-  if (current !== undefined) return current
-  // Pre-UUID imports used this exact origin-derived directory in cacheDir.
-  const cache = createArchiveExtractionCachePaths(context.cacheDir, origin, origin).rootDir
-  return within(path, cache) ? cache : undefined
 }
 
 function coverUris(comic: Comic): string[] {
@@ -178,6 +143,7 @@ export async function reclaimUnusedImportArchives(parent: string, legacyCache: b
 
 function originOf(comic: Comic): string | undefined {
   const origin = comic.localImportOrigin
+  if (origin?.linkedArchiveHash !== undefined) return undefined
   if (origin === undefined) return isComicZip(comic.sourcePath) ? comic.sourcePath : undefined
   const uri = origin.sourceUris[0] ?? ''
   return origin.kind === 'archive' && origin.sourceUris.length === 1 && isComicZip(uri) ? uri : undefined

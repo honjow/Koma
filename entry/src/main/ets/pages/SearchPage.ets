@@ -62,7 +62,7 @@ import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceManga } from '../model/SourceModels'
-import { MangaGridCoverOptions, MangaGridItem } from '../components/MangaGridItem'
+import { MangaGridCoverOptions, MangaGridItem, MangaGridSubtitle } from '../components/MangaGridItem'
 
 const SEARCH_DEBOUNCE_MS: number = 400
 const SEARCH_HISTORY_PAGE_SIZE: number = 20
@@ -157,6 +157,7 @@ export struct SearchPage {
   private resultsSourceFilter: CrossSearchSourceFilter = 'all'
   private resultsMatchMode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE
   private resultsLibrarySourceKey: string = ''
+  private resultsLibraryRevision: number = -1
   private resultRows: SearchResultRowSource = new SearchResultRowSource()
   private service?: CrossSearchService
   private historyStore?: SearchHistoryStore
@@ -182,16 +183,24 @@ export struct SearchPage {
     const privateShelf = this.privateShelfAccess !== undefined
     if (privateShelf && !this.privateShelfAccess?.()) return []
     const privateIds = privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
-    if (!privateShelf && privateIds.size === 0) return this.sections
+    // A retained search can outlive a book removed from its detail page.
+    // Recheck shelf results on library changes without rerunning the providers
+    // or walking the whole shelf on every remote response to a fresh query.
+    if (!privateShelf && privateIds.size === 0 && this.resultsLibraryRevision === this.libraryRevision) {
+      return this.sections
+    }
     return this.sections.map((section: CrossSearchSection): CrossSearchSection => {
+      if (!privateShelf && section.sourceKind !== 'local') return section
       const items = section.items.filter((item: CrossSearchResultItem): boolean => {
         if (item.localComicId === undefined) return !privateShelf
         const comic = this.libraryStore.getComicSummary(item.localComicId)
+        if (comic === undefined || this.libraryStore.isLocalFolderWorkMissing(item.localComicId)) return false
         return privateShelf ? isPrivateLibraryComic(comic, privateIds) : showLibraryComic(comic, privateIds)
       })
       if (items.length === section.items.length) return section
       return { id: section.id, title: section.title, sourceKind: section.sourceKind,
-        loading: section.loading, state: section.state, resultCount: items.length, diagnosticCode: section.diagnosticCode,
+        loading: section.loading, state: section.state === 'ready' && items.length === 0 ? 'empty' : section.state,
+        resultCount: items.length, diagnosticCode: section.diagnosticCode,
         hasMore: section.hasMore,
         errorText: section.errorText, items, webChallenge: section.webChallenge, authentication: section.authentication }
     })
@@ -410,6 +419,7 @@ export struct SearchPage {
     const sourceKey = this.librarySource?.key ?? ''
     const sameSearch = this.resultsQuery === query && this.resultsSourceFilter === sourceFilter &&
       this.resultsMatchMode === this.matchMode && this.resultsLibrarySourceKey === sourceKey
+    if (!sameSearch) this.resultsLibraryRevision = this.libraryRevision
     const shelf = this.onMigrationShelfResults(query)
     const pending = service.pendingSections(sourceFilter, this.migrationSources, pinnedIds)
     if (shelf !== undefined) pending.unshift(shelf)
@@ -968,19 +978,35 @@ export struct SearchPage {
     return section.resultCount === 0 ? title : `${title} · ${section.resultCount}`
   }
 
-  private resultSubtitle(section: CrossSearchSection, item: CrossSearchResultItem): string {
+  // #484. The horizontal list has fixed-width cards. Measure the caption
+  // in the current font before tightening spacing. Never shorten metadata.
+  private countSubtitle(text: string): MangaGridSubtitle {
+    const ui = this.getUIContext()
+    const width = ui.vp2px(SEARCH_RESULT_CARD_WIDTH)
+    const fits = (value: string): boolean => ui.getMeasureUtils().measureText({
+      textContent: value, fontSize: `${ThemeConstants.FONT_SIZE_CAPTION}fp`,
+    }) <= width
+    if (fits(text)) return { text }
+    // Keep spaces between English words and between a number and a Latin unit.
+    const compact = text.replace(/\s*([·/])\s*/g, '$1').replace(/(\d)\s+(?=[^\x00-\x7F])/g, '$1')
+    if (fits(compact)) return { text: compact }
+    return { text: text.replace(/\s+[·/]\s+/, '\n'), maxLines: 2 }
+  }
+
+  private resultSubtitle(section: CrossSearchSection, item: CrossSearchResultItem): MangaGridSubtitle {
     const sectionName = this.sourceSectionTitle(section)
     const detail = item.subtitle.trim()
     const subtitle = detail === sectionName || detail === item.sourceLabel ? '' : detail
     // When a chapter name or author is the match, show that clue in the card
     // so a result with an unrelated title still makes sense.
     if (subtitle.length > 0 && (item.matchQuality === 'metadata_prefix' ||
-      item.matchQuality === 'metadata_contains')) return subtitle
+      item.matchQuality === 'metadata_contains')) return { text: subtitle }
     const comic = item.sourceKind === 'local' && item.localComicId !== undefined
-      ? this.libraryStore.getComic(item.localComicId) : undefined
+      ? this.libraryStore.getComicSummary(item.localComicId) : undefined
     const sourceId = comic?.sourceRuntimeId
     const sourceName = sourceId === undefined ? '' : sourceDisplayName(sourceId, comic?.sourceMetadata?.sourceName)
-    return sourceName.length > 0 && sourceName !== sectionName ? sourceName : subtitle
+    if (sourceName.length > 0 && sourceName !== sectionName) return { text: sourceName }
+    return item.countSubtitle === true ? this.countSubtitle(subtitle) : { text: subtitle }
   }
 
   private sourceFilterLabel(): string {
@@ -1246,8 +1272,10 @@ export struct SearchPage {
   }
 
   @Builder
-  private SectionHeader(title: string) {
-    Text(title)
+  private SectionHeader(row: SearchResultRow) {
+    // LazyForEach reuses the header. Read the observable section at Text,
+    // or the first count will survive a removal even as the cards update.
+    Text(row.kind === 'header' ? this.sectionTitle(row.section) : this.sourceSectionTitle(row.section))
       .fontSize(ThemeConstants.FONT_SIZE_BODY)
       .fontWeight(FontWeight.Medium)
       .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -1309,10 +1337,10 @@ export struct SearchPage {
   }
 
   @Builder
-  private ResultsSectionHeader(section: CrossSearchSection) {
-    if (this.canContinueSection(section)) {
+  private ResultsSectionHeader(row: SearchResultRow) {
+    if (this.canContinueSection(row.section)) {
       Row() {
-        Text(this.sectionTitle(section))
+        Text(this.sectionTitle(row.section))
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -1324,17 +1352,17 @@ export struct SearchPage {
       .padding({ left: 4, right: 4, top: 4, bottom: 2 })
       .width('100%')
       .onClick(() => {
-        this.openSectionResults(section)
+        this.openSectionResults(row.section)
       })
     } else {
-      this.SectionHeader(this.sectionTitle(section))
+      this.SectionHeader(row)
     }
   }
 
   @Builder
   private SearchResultContent(row: SearchResultRow) {
     if (row.kind === 'header') {
-      this.ResultsSectionHeader(row.section)
+      this.ResultsSectionHeader(row)
     } else if (row.kind === 'results') {
       if (this.migrationSources === undefined) {
         this.HorizontalResults(row)
@@ -1344,7 +1372,7 @@ export struct SearchPage {
     } else {
       Column({ space: ThemeConstants.SPACE_SM }) {
         if (row.section.items.length === 0) {
-          this.SectionHeader(this.sourceSectionTitle(row.section))
+          this.SectionHeader(row)
         }
         if (row.section.state === 'running' || row.section.state === 'pending') {
           Row({ space: ThemeConstants.SPACE_MD }) {

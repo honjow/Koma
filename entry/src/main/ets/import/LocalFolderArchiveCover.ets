@@ -5,7 +5,7 @@ import { Chapter, Comic, isDeferredFolderArchiveChapter } from '../model/ComicMo
 import { FOLDER_EPUB_COVER_DIRECTORY, FOLDER_PDF_COVER_DIRECTORY, FOLDER_ZIP_COVER_DIRECTORY,
   folderArchiveCoverIndex, folderArchiveCoverUri, localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
 import { activateLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
-import { copyComicZipImage } from './ComicZipPage'
+import { copyComicZipImage, copyComicZipPage, parseComicZipPage } from './ComicZipPage'
 import { readFolderEpubCover } from './EpubArchiveReader'
 import { getExtension, isComicZip, isPdfArchivePath, sortImageEntryPaths } from './ImageSortUtils'
 import { ComicZipEntry, nativeComicArchive } from './NativeArchiveExtraction'
@@ -76,6 +76,30 @@ async function saveFolderZipCover(sourceUri: string, directory: string): Promise
     if ((await fs.stat(temporary)).size === 0) return undefined
     const sha256 = (await fileHash.hash(temporary, 'sha256')).toLowerCase()
     const path = coverPath(directory, sha256, extension)
+    if (!(await fs.access(path))) await fs.rename(temporary, path)
+    return coverFileUri(path)
+  } finally {
+    await fs.unlink(temporary).catch((): void => {})
+  }
+}
+
+/** Capture only the selected cover from a nested or extracted document.
+ * Temporary paths and ZIP session references expire when the document closes.
+ * @throws 读取或保存失败时由封面队列或详情拦截，保留原有封面。 */
+export async function saveOpenedArchiveCover(comic: Comic, filesDir: string): Promise<string | undefined> {
+  const uri = comic.coverUri ?? comic.chapters[0]?.pages[0]?.uri
+  if (!uri) return undefined
+  const directory = `${filesDir}/${FOLDER_ZIP_COVER_DIRECTORY}`
+  await ensureCoverDirectory(directory)
+  const temporary = `${directory}/.${util.generateRandomUUID()}.tmp`
+  try {
+    const zip = parseComicZipPage(uri)
+    if (zip !== undefined) await copyComicZipPage(zip, temporary)
+    else if (uri.startsWith('file:///')) await fs.copyFile(decodeURIComponent(uri.substring(7)), temporary)
+    else return undefined
+    if ((await fs.stat(temporary)).size === 0) return undefined
+    const digest = (await fileHash.hash(temporary, 'sha256')).toLowerCase()
+    const path = coverPath(directory, digest, getExtension(zip?.entry ?? uri))
     if (!(await fs.access(path))) await fs.rename(temporary, path)
     return coverFileUri(path)
   } finally {

@@ -53,13 +53,16 @@ import { ContentSidePadding, viewportFromArea } from '../utils/ContentCutout'
 import { ComicCoverEnhancementSheet, coverEnhancementPreviewHeight, coverEnhancementSheetHeight } from '../components/ComicCoverEnhancementSheet'
 import { appMembership } from '../membership/MembershipService'
 import { CachedCoverImage } from '../components/CachedCoverImage'
-import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
+import { ChapterArchiveActions, ChapterArchiveFile, CHAPTER_ARCHIVE_CANCELED, chapterArchiveFailureText,
+  prepareChapterArchive } from '../model/ChapterArchiveExport'
+import { prepareOriginalArchive, singleArchiveUri, writeLocalChapter } from '../import/LocalArchiveTransfer'
+import { releaseLinkedArchive, repairLinkedCover } from '../import/LocalLinkedArchive'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { repairLocalEpubCover } from '../import/EpubArchiveReader'
 import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover, repairLocalPdfCover } from '../import/LocalFolderArchiveCover'
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
-import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, PathShape, UIUtils } from '@kit.ArkUI'
+import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
@@ -113,6 +116,7 @@ import {
   comicDisplayAuthor,
   comicDisplayCover,
   ComicSourceKind,
+  isLinkedArchive,
   copyComicShell,
   CustomLibraryCategory,
   ReadingDirection,
@@ -508,6 +512,7 @@ export struct MangaDetailPage {
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
   @Param readerProgressRevision: number = 0
   @Event onReadingStateChanged: (comicId: string) => void = () => {}
+  @Event onRelinkLocalArchive: (comic: Comic) => Promise<boolean> = async (_comic: Comic): Promise<boolean> => false
   @Local private commentsShown: boolean = false
   @Local private commentsTarget?: SourceCommentsTarget = undefined
   @Param sourceRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
@@ -935,19 +940,109 @@ export struct MangaDetailPage {
   private chapterArchives: ChapterArchiveActions = new ChapterArchiveActions()
   @Local private chapterArchiveBusy: boolean = false
 
+  @Builder
+  private ArchiveLoading() {
+    LoadingDialogV2({ content: $r('app.string.archive_preparing') })
+  }
+
   private async exportChapter(chapterId: string, share: boolean): Promise<void> {
-    if (this.chapterArchiveBusy) return
     const chapter = this.chapters.find((item: MangaChapterItem): boolean => item.id === chapterId)
     if (chapter === undefined) return
     const comicId = this.currentComicId()
+    const library = this.libraryStore
+    const comic = library?.getComicSummary(comicId)
+    const local = comic !== undefined && chapterPagesAreLocalOffline(comic.sourceKind)
+    const title = this.manga?.title ?? ''
+    await this.runArchiveAction(comicId, share, local, async (context, active): Promise<ChapterArchiveFile> => {
+      if (!local || comic === undefined) {
+        return prepareChapterArchive(context, comicId, chapterId, title, chapter.title)
+      }
+      const stored = library?.readComicChapter(comic.id, chapterId)
+      if (stored === undefined) throw new Error('chapter_archive_read_failed')
+      const result = await prepareChapterArchive(context, comicId, chapterId, title, chapter.title,
+        (directory: string): Promise<number> => writeLocalChapter(context.cacheDir, comic, stored, directory, active))
+      // Never save a rebuilt chapter over the user's CBZ, even for a single-chapter work.
+      result.sourceUri = comic.localImportOrigin?.sourceUris[0] ?? stored.sourcePath
+      return result
+    })
+  }
+
+  private async exportOriginal(share: boolean): Promise<void> {
+    const library = this.libraryStore
+    const comic = library?.getComicSummary(this.currentComicId())
+    if (library === undefined || comic === undefined || !singleArchiveUri(library, comic)) return
+    await this.runArchiveAction(comic.id, share, true, (context): Promise<ChapterArchiveFile> =>
+      prepareOriginalArchive(context, library, comic, share))
+  }
+
+  private async runArchiveAction(comicId: string, share: boolean, local: boolean,
+    prepare: (context: common.UIAbilityContext, active: () => boolean) => Promise<ChapterArchiveFile>): Promise<void> {
+    if (this.chapterArchiveBusy) return
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const prompt = this.getUIContext().getPromptAction()
+    let canceled = false
+    let preparing = true
+    let dialog = -1
+    const active = (): boolean => !canceled && this.chrome.visible && this.currentComicId() === comicId
+    const timer = setTimeout((): void => {
+      if (!local || !preparing || !active()) return
+      void prompt.openCustomDialog({
+        builder: (): void => { this.ArchiveLoading() },
+        alignment: DialogAlignment.Center, autoCancel: false,
+        onWillDismiss: (action: DismissDialogAction): void => {
+          if (preparing) canceled = true
+          dialog = -1
+          action.dismiss()
+        },
+      }).then((id: number): void => {
+        if (preparing && active()) dialog = id
+        else prompt.closeCustomDialog(id)
+      }).catch((): void => {})
+    }, 220)
+    const done = (): void => {
+      if (!preparing) return
+      preparing = false
+      clearTimeout(timer)
+      if (dialog < 0) return
+      try { prompt.closeCustomDialog(dialog) } catch (_error) { /* The destination already closed. */ }
+    }
     this.chapterArchiveBusy = true
     try {
-      await this.chapterArchives.perform(this.getUIContext().getHostContext() as common.UIAbilityContext, comicId, chapterId,
-        this.manga?.title ?? '', chapter.title, share, () => this.chrome.visible && this.currentComicId() === comicId)
+      await this.chapterArchives.performFile(context, share, active, async (): Promise<ChapterArchiveFile> => {
+        try {
+          return await prepare(context, active)
+        } finally { done() }
+      })
     } catch (error) {
+      if (!active() || (error as Error).message === CHAPTER_ARCHIVE_CANCELED) return
       DiagnosticLogger.exception('chapters', 'archive_export_failed', error as Error)
-      if (this.chrome.visible) this.showToast(chapterArchiveFailureText(error as Error))
-    } finally { this.chapterArchiveBusy = false }
+      this.showToast(chapterArchiveFailureText(error as Error))
+    } finally {
+      done()
+      this.chapterArchiveBusy = false
+    }
+  }
+
+  private async relinkArchive(): Promise<void> {
+    const comic = this.libraryStore?.getComicSummary(this.currentComicId())
+    if (this.localRefreshBusy || this.chapterArchiveBusy || comic === undefined || !isLinkedArchive(comic)) return
+    this.localRefreshBusy = true
+    try {
+      if (await this.onRelinkLocalArchive(comic) && this.chrome.visible && this.currentComicId() === comic.id) {
+        this.loadLocalOrMissingManga(comic.id)
+        this.localRefreshText = s('archive_relink_done')
+        this.showToast(this.localRefreshText)
+      }
+    } catch (error) {
+      if (this.chrome.visible && this.currentComicId() === comic.id) {
+        const code = (error as Error).message ?? ''
+        this.localRefreshText = ['linked_archive_duplicate', 'linked_archive_mismatch'].includes(code) ?
+          s(code) : s('archive_relink_failed')
+        this.showToast(this.localRefreshText)
+      }
+    } finally {
+      this.localRefreshBusy = false
+    }
   }
 
   @Monitor('chrome.visible')
@@ -1010,7 +1105,7 @@ export struct MangaDetailPage {
     this.runTitleAction(this.chrome.requestedAction)
   }
 
-  @Monitor('manga', 'isInLibrary', 'sourceDetailContentState', 'localRefreshBusy', 'personalizationBusy', 'linkShareBusy')
+  @Monitor('manga', 'isInLibrary', 'sourceDetailContentState', 'localRefreshBusy', 'personalizationBusy', 'linkShareBusy', 'chapterArchiveBusy')
   private syncTitleActionsFromDetailState(): void {
     this.syncTitleActions()
   }
@@ -1030,6 +1125,10 @@ export struct MangaDetailPage {
     this.chrome.localRefreshAvailable = actionsAvailable && this.canCheckLocalLibraryRefresh()
     this.chrome.localMetadataAvailable = actionsAvailable && this.canEditLocalMetadata()
     const comic = this.libraryStore?.getComicSummary(this.currentComicId())
+    this.chrome.originalFileAvailable = actionsAvailable && comic !== undefined && this.libraryStore !== undefined &&
+      singleArchiveUri(this.libraryStore, comic) !== undefined
+    this.chrome.linkedOriginal = actionsAvailable && isLinkedArchive(comic)
+    this.chrome.archiveBusy = this.chapterArchiveBusy
     this.chrome.migrationAvailable = actionsAvailable && canMigrateLibraryComic(comic)
     this.personalNotes = comic?.personalNotes ?? ''
     this.chrome.personalDataAvailable = actionsAvailable && comic !== undefined
@@ -1278,6 +1377,14 @@ export struct MangaDetailPage {
       }
       return
     }
+    if (action === MangaDetailTitleAction.EXPORT_ORIGINAL || action === MangaDetailTitleAction.SHARE_ORIGINAL) {
+      void this.exportOriginal(action === MangaDetailTitleAction.SHARE_ORIGINAL)
+      return
+    }
+    if (action === MangaDetailTitleAction.RELINK_ORIGINAL) {
+      void this.relinkArchive()
+      return
+    }
     if (action === MangaDetailTitleAction.CHECK_LOCAL_LIBRARY_REFRESH && this.canCheckLocalLibraryRefresh()) {
       void this.checkLocalLibraryRefreshNow()
       return
@@ -1339,22 +1446,24 @@ export struct MangaDetailPage {
     const summaries = new Map<string, OfflineDownloadQueueEntry>()
     let wait: OfflineDownloadWaitReason | undefined
     let downloadRuntimeKey: string = ''
-    try {
-      hiTraceMeter.startTrace('KomaDetailQueueSnapshot', 0)
-      const queue = this.downloadQueue()
-      downloadRuntimeKey = queue.runtimeKey()
-      const snapshot = downloadSnapshot ?? queue.loadComicSnapshot(comicId)
-      wait = downloadBlockedReason(snapshot.preferences)
-      snapshot.entries.forEach((entry: OfflineDownloadQueueEntry) => {
-        summaries.set(entry.chapterId, entry)
-      })
-    } catch (error) {
-      DiagnosticLogger.exception('manga_detail_page', 'download_snapshot_failed', error as Error)
-    } finally {
-      hiTraceMeter.finishTrace('KomaDetailQueueSnapshot', 0)
-    }
     const comic = this.libraryStore?.getComicSummary(comicId)
     const localOffline = comic !== undefined && chapterPagesAreLocalOffline(comic.sourceKind)
+    if (!localOffline) {
+      hiTraceMeter.startTrace('KomaDetailQueueSnapshot', 0)
+      try {
+        const queue = this.downloadQueue()
+        downloadRuntimeKey = queue.runtimeKey()
+        const snapshot = downloadSnapshot ?? queue.loadComicSnapshot(comicId)
+        wait = downloadBlockedReason(snapshot.preferences)
+        snapshot.entries.forEach((entry: OfflineDownloadQueueEntry) => {
+          summaries.set(entry.chapterId, entry)
+        })
+      } catch (error) {
+        DiagnosticLogger.exception('manga_detail_page', 'download_snapshot_failed', error as Error)
+      } finally {
+        hiTraceMeter.finishTrace('KomaDetailQueueSnapshot', 0)
+      }
+    }
     return chapters.map((chapter: MangaChapterItem): MangaChapterItem => {
       const reading = chapterFlags(chapter.id)
       const isRead = reading?.isRead === true
@@ -1441,7 +1550,7 @@ export struct MangaDetailPage {
     const library = this.libraryStore
     const persistence = this.libraryPersistenceService
     const summary = library?.getComicSummary(comicId)
-    if (summary?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE &&
+    if (summary?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && !isLinkedArchive(summary) &&
       !isEpubArchivePath(summary.sourcePath) && !isPdfArchivePath(summary.sourcePath)) return
     const comic = library?.getComic(comicId)
     if (comic === undefined || library === undefined || persistence === undefined ||
@@ -1452,7 +1561,8 @@ export struct MangaDetailPage {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const restoreRevision = BackupRestoreActivity.revision()
     try {
-      const cover = coverChapter !== undefined ?
+      const cover = isLinkedArchive(comic) ? await repairLinkedCover(comic, context.filesDir, context.cacheDir) :
+        coverChapter !== undefined ?
         await repairLocalFolderArchiveCover(comic, coverChapter, context.filesDir, context.cacheDir) :
         (isPdfArchivePath(comic.sourcePath) ? await repairLocalPdfCover(comic) : await repairLocalEpubCover(comic))
       if (cover === undefined) return
@@ -2595,8 +2705,9 @@ export struct MangaDetailPage {
       if (result !== LibraryPrivacyAuthResult.SUCCESS || !this.chrome.visible || this.currentComicId() !== comicId) return
     }
     try {
+      const previous = library.getComicSummary(comicId)
       const removedArchive = this.libraryPersistenceService !== undefined &&
-        library.getComicSummary(comicId)?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
+        previous?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
       const removed = this.libraryPersistenceService === undefined
         ? library.getComicSummary(comicId) !== undefined
         : removeComicRecordAndPersistLibraryStore(library, this.libraryPersistenceService, comicId)
@@ -2608,6 +2719,7 @@ export struct MangaDetailPage {
         return
       }
       if (removedArchive) this.onLocalArchiveRemoved()
+      if (removedArchive && previous !== undefined && isLinkedArchive(previous)) await releaseLinkedArchive(previous.sourcePath)
       await new ReaderPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).copyBannerOverride(comicId, '', true)
       this.activeLibraryComicId = ''
       this.isInLibrary = false
@@ -2757,7 +2869,8 @@ export struct MangaDetailPage {
     const comic = this.libraryStore?.getComicSummary(this.currentComicId())
     return comic !== undefined &&
       (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE ||
-        (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && canRescanLocalLibraryFolder()))
+        (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER &&
+          (comic.localImportOrigin?.kind === 'images' || canRescanLocalLibraryFolder())))
   }
 
   private async checkLocalLibraryRefreshNow(): Promise<void> {
@@ -2765,7 +2878,7 @@ export struct MangaDetailPage {
       return
     }
     const libraryStore = this.libraryStore
-    const comic = libraryStore?.getComic(this.currentComicId())
+    const comic = libraryStore?.getComicSummary(this.currentComicId())
     if (libraryStore === undefined || comic === undefined) {
       this.localRefreshText = s('manga_detail_local_refresh_unavailable')
       this.showToast(this.localRefreshText)
@@ -2774,7 +2887,7 @@ export struct MangaDetailPage {
     this.localRefreshBusy = true
     this.localRefreshText = s('manga_detail_local_refresh_checking')
     try {
-      if (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER) {
+      if (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && comic.localImportOrigin?.kind !== 'images') {
         const actionResult = await this.onRefreshLocalFolder(comic.id)
         if (actionResult === undefined) {
           throw new Error('local_folder_rescan_unavailable')
@@ -2790,13 +2903,12 @@ export struct MangaDetailPage {
         return
       }
       const result: LocalLibraryRefreshComicResult =
-        new LocalLibraryRefreshService(libraryStore).checkLocalComicRefresh(comic)
+        await new LocalLibraryRefreshService(libraryStore,
+          this.getUIContext().getHostContext() as common.UIAbilityContext).checkLocalComicRefresh(comic)
+      if (!this.chrome.visible || this.currentComicId() !== comic.id) return
       this.localRefreshText = result.message
       console.info(`[LocalLibraryRefresh] step=detail_check status=${result.status} chapters=${result.previousChapterCount} pages=${result.previousPageCount} missingPages=${result.missingPageCount}`)
       this.showToast(result.message)
-      if (result.status === 'reselect_required') {
-        this.onOpenImportRequested()
-      }
     } catch (_error) {
       this.localRefreshText = s('manga_detail_local_refresh_unavailable')
       DiagnosticLogger.warn('manga_detail_page', 'detail_check_failed', '[LocalLibraryRefresh] step=detail_check_failed failed=true reason=local_refresh')

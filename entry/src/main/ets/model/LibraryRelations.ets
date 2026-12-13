@@ -100,6 +100,13 @@ export function metadataRow(work: PersistedComic): ShelfWorkMetadata {
 export function metadataItems(row: ShelfWorkMetadata, items: ShelfWorkListValue[]): void {
   collectMetadataList(items, row.comicId, 'local_author', row.localMetadata?.authors)
   collectMetadataList(items, row.comicId, 'import_uri', row.localImportOrigin?.sourceUris)
+  const origin = row.localImportOrigin
+  if (origin?.linkedArchiveHash !== undefined) {
+    items.push({ comicId: row.comicId, kind: 'linked_archive_hash', order: 0, value: origin.linkedArchiveHash })
+    if (origin.linkedArchiveVersion !== undefined) {
+      items.push({ comicId: row.comicId, kind: 'linked_archive_version', order: 0, value: origin.linkedArchiveVersion })
+    }
+  }
   collectMetadataList(items, row.comicId, 'source_tag', row.sourceMetadata?.tags)
   collectMetadataList(items, row.comicId, 'excluded_chapter', row.sourceMetadata?.excludedChapterIds)
 }
@@ -111,6 +118,10 @@ function collectMetadataList(items: ShelfWorkListValue[], comicId: string, kind:
 export function appendMetadataItem(row: ShelfWorkMetadata, item: ShelfWorkListValue): void {
   if (item.kind === 'local_author') row.localMetadata?.authors?.push(item.value)
   if (item.kind === 'import_uri') row.localImportOrigin?.sourceUris.push(item.value)
+  if (row.localImportOrigin !== undefined) {
+    if (item.kind === 'linked_archive_hash') row.localImportOrigin.linkedArchiveHash = item.value
+    if (item.kind === 'linked_archive_version') row.localImportOrigin.linkedArchiveVersion = item.value
+  }
   if (item.kind === 'source_tag') row.sourceMetadata?.tags?.push(item.value)
   if (item.kind === 'excluded_chapter') row.sourceMetadata?.excludedChapterIds?.push(item.value)
 }

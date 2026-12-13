@@ -1106,7 +1106,7 @@
     },
     {
       "name": "local_library_refresh_reselect_required_detail",
-      "value": "ローカル項目 %s 件を確認しました。%s 件のフォルダは再選択が必要で、%s 件のアーカイブは保持されます"
+      "value": "%s 冊を確認、%s 冊が読み取り不可、アーカイブは計 %s 冊"
     },
     {
       "name": "local_library_refresh_clean",
@@ -1114,7 +1114,7 @@
     },
     {
       "name": "local_library_refresh_clean_detail",
-      "value": "ローカル項目 %s 件を確認し、%s 件のアーカイブを保持しました"
+      "value": "%s 冊を確認、うちアーカイブ %s 冊。すべて読み取れます"
     },
     {
       "name": "local_library_refresh_detail_empty",
@@ -1122,11 +1122,11 @@
     },
     {
       "name": "local_library_refresh_detail_reselect",
-      "value": "ローカル項目 %s 件を確認しました。フォルダ %s 件、アーカイブ %s 件、チャプター %s 件、ページ %s 件のうち %s ページがありません。Koma が追加・削除を再スキャンするには、フォルダ %s 件を再選択する必要があります"
+      "value": "%s 冊を確認。フォルダーまたは画像 %s 冊、アーカイブ %s 冊、全 %s 章、登録済み %s ページ、読み取れないページ %s 件。対象の %s 冊は作品詳細から確認してください。"
     },
     {
       "name": "local_library_refresh_detail_clean",
-      "value": "ローカル項目 %s 件を確認しました。フォルダ %s 件、アーカイブ %s 件、チャプター %s 件、ページ %s 件のうち %s ページがありません。現在、フォルダの再選択は必要ありません"
+      "value": "%s 冊を確認。フォルダーまたは画像 %s 冊、アーカイブ %s 冊、全 %s 章、登録済み %s ページ、読み取れないページ %s 件。すべてのファイルを開けます。"
     },
     {
       "name": "local_library_rescan_updated_detail",
@@ -1322,7 +1322,7 @@
     },
     {
       "name": "settings_local_library_refresh_reselect",
-      "value": "一部のローカルライブラリが再選択が必要です"
+      "value": "一部のローカルファイルを読み取れません"
     },
     {
       "name": "settings_local_library_refresh_clean",
@@ -5764,6 +5764,118 @@
     {
       "name": "import_image_action",
       "value": "画像を選択"
+    },
+    {
+      "name": "archive_import_mode",
+      "value": "インポート方法を選択"
+    },
+    {
+      "name": "archive_import_copy",
+      "value": "コピーを保存"
+    },
+    {
+      "name": "archive_import_copy_hint",
+      "value": "追加の容量を使います。元のファイルを移動・削除しても読めます。"
+    },
+    {
+      "name": "archive_import_original",
+      "value": "元のファイルを読む"
+    },
+    {
+      "name": "archive_import_original_hint",
+      "value": "コピーは保存しません。移動・削除後は元のファイルの再指定が必要です。一部の形式では一時領域を使います。"
+    },
+    {
+      "name": "archive_import_count",
+      "value": "%s 件をインポート"
+    },
+    {
+      "name": "archive_export_original",
+      "value": "元のファイルを書き出す"
+    },
+    {
+      "name": "archive_share_original",
+      "value": "元のファイルを共有"
+    },
+    {
+      "name": "archive_relink_original",
+      "value": "元のファイルを再指定"
+    },
+    {
+      "name": "archive_relink_done",
+      "value": "元のファイルを再指定しました"
+    },
+    {
+      "name": "archive_relink_failed",
+      "value": "再指定できません。読み取り可能な元のファイルを選択してください"
+    },
+    {
+      "name": "archive_preparing",
+      "value": "ファイルを準備中…"
+    },
+    {
+      "name": "linked_archive_mismatch",
+      "value": "内容が異なります。最初に取り込んだファイルを選択してください"
+    },
+    {
+      "name": "linked_archive_duplicate",
+      "value": "このファイルは別の作品に関連付けられています"
+    },
+    {
+      "name": "linked_archive_permission",
+      "value": "読み取り権限を保持できません。「コピーを保存」を選んでください"
+    },
+    {
+      "name": "linked_archive_unavailable",
+      "value": "元のファイルを読めません。作品詳細のその他メニューから再指定してください"
+    },
+    {
+      "name": "linked_archive_changed",
+      "value": "元の場所のファイル内容が変わりました。元のファイルを再指定してください"
+    },
+    {
+      "name": "linked_archive_available",
+      "value": "前回の確認時に元のファイルを読み取れました"
+    },
+    {
+      "name": "local_copy_available",
+      "value": "保存したコピーを読み取れます"
+    },
+    {
+      "name": "local_copy_missing",
+      "value": "保存したコピーが見つからないか読み取れません。再度インポートしてください"
+    },
+    {
+      "name": "local_folder_available",
+      "value": "フォルダー内のファイルを読み取れます"
+    },
+    {
+      "name": "local_folder_unavailable",
+      "value": "フォルダーのファイルを読めません。元のファイルを確認して再スキャンしてください"
+    },
+    {
+      "name": "archive_original_failed",
+      "value": "元のファイルを準備できません。ファイルと空き容量を確認してください"
+    },
+    {
+      "name": "archive_original_save_failed",
+      "value": "保存できません。空き容量を確認するか保存先を変更してください"
+    },
+    {
+      "name": "archive_same_file",
+      "value": "元のファイルと異なる保存先かファイル名を選択してください"
+    },
+    {
+      "name": "archive_share_failed",
+      "value": "共有パネルを開けません"
+    },
+    {
+      "name": "archive_save_permission",
+      "value": "書き込めません。「ドキュメント」などの保存先を選ぶか、共有から別名で保存してください"
+    },
+    {
+      "name": "search_local_pending_pages",
+      "value": "%s話 · 頁数未定"
     },
     {
       "name": "import_folder_confirm_title",

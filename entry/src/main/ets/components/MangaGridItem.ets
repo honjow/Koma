@@ -3,6 +3,7 @@ import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTrans
 import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
 import { CachedCoverImage, NativeCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from './CachedCoverImage'
 import { ComicSourceKind } from '../model/ComicModels'
+import { parseComicZipPage } from '../import/ComicZipPage'
 import { SourceManga, sourceMangaListInfo } from '../model/SourceModels'
 import { SourceMangaListInfo, sourceMangaListInfoText } from '../model/SourceMangaListInfo'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -23,6 +24,11 @@ export interface MangaGridCoverOptions {
   remoteServerId?: string
 }
 
+export interface MangaGridSubtitle {
+  text: string
+  maxLines?: number
+}
+
 @ComponentV2
 export struct MangaGridItem {
   @Param detailTransitionScope: string = ''
@@ -33,7 +39,7 @@ export struct MangaGridItem {
   @Param reserveTitleSpace: boolean = false
   @Param listLayout: boolean = false
   @Param deferOffscreenCover: boolean = false
-  @Param subtitle: string | undefined = undefined
+  @Param subtitle: MangaGridSubtitle | undefined = undefined
   @Param coverOptions: MangaGridCoverOptions | undefined = undefined
   @Param coverUriOverride: string | undefined = undefined
   @Param manga: SourceManga = {
@@ -125,7 +131,9 @@ export struct MangaGridItem {
     // ArkUI can pre-layout several screenfuls. A card can keep its measured
     // size without admitting a network request before it enters the viewport.
     if ((!this.deferOffscreenCover || this.coverWasVisible) && this.displayCoverUri().length > 0) {
-      if (this.coverOptions?.nativeImage === true) {
+      // A local search result can point at a page inside its retained ZIP.
+      // Only the shared cover loader understands that URI, including after a cover reset.
+      if (this.coverOptions?.nativeImage === true && parseComicZipPage(this.displayCoverUri()) === undefined) {
         if (this.hasCover()) {
           NativeCoverImage({
             uri: this.displayCoverUri(),
@@ -235,7 +243,7 @@ export struct MangaGridItem {
         // Search carousels and source grids can have different lane widths.
         // Resolve the actual cover box before requesting its first still image.
         const height = Number(size.height)
-        if (height <= 0 || this.coverOptions?.nativeImage === true) return
+        if (height <= 0) return
         const edge = coverDecodeEdgeForDisplay(this.getUIContext(), height)
         if (edge !== this.gridCoverDecodeEdge) this.gridCoverDecodeEdge = edge
       })
@@ -252,11 +260,11 @@ export struct MangaGridItem {
         .align(this.subtitle !== undefined ? Alignment.TopStart : Alignment.Center)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.subtitle !== undefined) {
-        Text(this.subtitle)
+        Text(this.subtitle.text)
           .width('100%')
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .maxLines(1)
+          .maxLines(this.subtitle.maxLines ?? 1)
           .constraintSize({ minHeight: ThemeConstants.LINE_HEIGHT_BODY })
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }

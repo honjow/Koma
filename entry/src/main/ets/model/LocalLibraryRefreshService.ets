@@ -1,9 +1,17 @@
-import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
+import { common } from '@kit.AbilityKit'
+import { fileIo as fs } from '@kit.CoreFileKit'
+import { verifiedLinkedArchive } from '../import/LocalLinkedArchive'
+import { managedLocalArchivePath } from '../import/ManagedLocalArchive'
+import { parseComicZipPage } from '../import/ComicZipPage'
+import { parsePdfPageUri } from '../import/PdfPageService'
+import { activateLocalLibraryFolderAccess } from './LocalLibraryFolderAccessService'
+import { localLibraryFolderRootUriFromComic } from './LocalLibraryFolderContract'
 import {
   Chapter,
   Comic,
   ComicSourceKind,
-  Page,
+  isDeferredFolderArchiveChapter,
+  isLinkedArchive,
 } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
 import { AppStrings } from '../i18n/AppStrings'
@@ -59,64 +67,26 @@ function isLocalRefreshCandidate(comic: Comic): boolean {
   return comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER
 }
 
-function localFilePathFromUri(uri: string): string | undefined {
-  if (!uri.startsWith('file://')) {
-    return undefined
-  }
+function pageFile(uri: string): string {
+  const archive = parseComicZipPage(uri)?.archive ?? parsePdfPageUri(uri)?.path
+  if (archive !== undefined) return archive
+  if (!uri.startsWith('file://')) return ''
+  if (!uri.startsWith('file:///')) return uri
+  try { return decodeURIComponent(uri.substring(7)) }
+  catch (_error) { return '' }
+}
+
+/** Test the same document grant or managed file used by Reader. A catalog
+ * slot alone does not prove readability. Never decompress a folder on scan. */
+async function readable(path: string): Promise<boolean> {
+  if (!path) return false
   try {
-    const path = uri.startsWith('file://docs/')
-      ? new fileUri.FileUri(uri).path
-      : decodeURIComponent(uri.substring('file://'.length))
-    return path.trim().length === 0 ? undefined : path
-  } catch (_error) {
-    return undefined
-  }
-}
-
-function localPathExists(path: string): boolean {
-  try {
-    return fs.accessSync(path)
-  } catch (_error) {
-    return false
-  }
-}
-
-function countMissingLocalFolderPages(comic: Comic): number {
-  if (comic.pageCount <= 0) {
-    return 0
-  }
-  let missingPageCount = 0
-  for (let chapterIndex = 0; chapterIndex < comic.chapters.length; chapterIndex += 1) {
-    const chapter: Chapter = comic.chapters[chapterIndex]
-    for (let pageIndex = 0; pageIndex < chapter.pages.length; pageIndex += 1) {
-      const page: Page = chapter.pages[pageIndex]
-      const localPath = localFilePathFromUri(page.uri)
-      if (localPath === undefined || !localPathExists(localPath)) {
-        missingPageCount += 1
-      }
-    }
-  }
-  return missingPageCount
-}
-
-function localRefreshStatus(comic: Comic, missingPageCount: number): LocalLibraryRefreshResultStatus {
-  if (comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER) {
-    return 'unchanged'
-  }
-  return comic.pageCount > 0 && missingPageCount === 0 ? 'unchanged' : 'reselect_required'
-}
-
-function localRefreshMessage(comic: Comic, status: LocalLibraryRefreshResultStatus, missingPageCount: number): string {
-  if (comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER) {
-    return AppStrings.get('local_library_refresh_archive_retained')
-  }
-  if (status === 'unchanged') {
-    return AppStrings.get('local_library_refresh_folder_cached_available')
-  }
-  if (missingPageCount > 0) {
-    return formatLocalLibraryRefreshText('local_library_refresh_folder_missing_pages_detail', [`${missingPageCount}`])
-  }
-  return AppStrings.get('local_library_refresh_folder_reselect_detail')
+    const file = await fs.open(path, fs.OpenMode.READ_ONLY)
+    try {
+      const stat = await fs.stat(file.fd)
+      return stat.isFile() && stat.size > 0
+    } finally { await fs.close(file) }
+  } catch (_error) { return false }
 }
 
 function summarizeLocalRefreshResults(checkedAt: number, results: LocalLibraryRefreshComicResult[]): LocalLibraryRefreshSummary {
@@ -212,16 +182,23 @@ export function formatLocalLibraryRefreshDetail(summary: LocalLibraryRefreshSumm
 export class LocalLibraryRefreshService {
   private libraryStore: LibraryStore
 
-  constructor(libraryStore: LibraryStore) {
+  private readonly context?: common.Context
+  private readonly grants = new Map<string, boolean>()
+
+  constructor(libraryStore: LibraryStore, context?: common.Context) {
     this.libraryStore = libraryStore
+    this.context = context
   }
 
-  checkLocalLibraryRefresh(): LocalLibraryRefreshSummary {
+  async checkLocalLibraryRefresh(): Promise<LocalLibraryRefreshSummary> {
     const checkedAt = Date.now()
+    this.grants.clear()
     const localComics = this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_ARCHIVE, ComicSourceKind.LOCAL_FOLDER])
       .filter((comic: Comic): boolean => isLocalRefreshCandidate(comic))
-      .map((comic: Comic): Comic => this.libraryStore.getComic(comic.id) as Comic)
-    const results = localComics.map((comic: Comic): LocalLibraryRefreshComicResult => this.checkLocalComic(comic))
+    const results: LocalLibraryRefreshComicResult[] = []
+    for (const comic of localComics) {
+      results.push(await this.checkLocalComic(comic))
+    }
     const summary = summarizeLocalRefreshResults(checkedAt, results)
     console.info(
       `[LocalLibraryRefresh] step=done total=${summary.totalCount} reselectRequired=${summary.reselectRequiredCount} unchanged=${summary.unchangedCount} skipped=${summary.skippedCount}`
@@ -229,7 +206,7 @@ export class LocalLibraryRefreshService {
     return summary
   }
 
-  checkLocalComicRefresh(comic: Comic): LocalLibraryRefreshComicResult {
+  async checkLocalComicRefresh(comic: Comic): Promise<LocalLibraryRefreshComicResult> {
     if (!isLocalRefreshCandidate(comic)) {
       return {
         comicId: comic.id,
@@ -244,17 +221,61 @@ export class LocalLibraryRefreshService {
     return this.checkLocalComic(comic)
   }
 
-  private checkLocalComic(comic: Comic): LocalLibraryRefreshComicResult {
-    const missingPageCount = comic.sourceKind === ComicSourceKind.LOCAL_FOLDER ? countMissingLocalFolderPages(comic) : 0
-    const status = localRefreshStatus(comic, missingPageCount)
-    return {
-      comicId: comic.id,
-      sourceKind: comic.sourceKind,
-      status,
-      previousChapterCount: comic.chapterCount,
-      previousPageCount: comic.pageCount,
-      missingPageCount,
-      message: localRefreshMessage(comic, status, missingPageCount),
+  private async checkLocalComic(comic: Comic): Promise<LocalLibraryRefreshComicResult> {
+    const result = (available: boolean, missing: number, message: string): LocalLibraryRefreshComicResult => ({
+      comicId: comic.id, sourceKind: comic.sourceKind,
+      status: available ? 'unchanged' : 'reselect_required',
+      previousChapterCount: comic.chapterCount, previousPageCount: comic.pageCount,
+      missingPageCount: missing, message: AppStrings.get(message),
+    })
+    if (isLinkedArchive(comic)) {
+      try {
+        await verifiedLinkedArchive(comic)
+        return result(true, 0, 'linked_archive_available')
+      } catch (error) {
+        return result(false, comic.pageCount, (error as Error).message === 'linked_archive_changed' ?
+          'linked_archive_changed' : 'linked_archive_unavailable')
+      }
     }
+    const root = localLibraryFolderRootUriFromComic(comic)
+    if (root !== undefined) {
+      if (!this.grants.has(root)) this.grants.set(root, (await activateLocalLibraryFolderAccess(root)).status === 'activated')
+      if (!this.grants.get(root)) return result(false, comic.pageCount, 'local_folder_unavailable')
+    }
+    const catalog = this.libraryStore.listComicChapterSummaries(comic)
+    const files = new Map<string, boolean>()
+    let missing = 0
+    let available = catalog.length > 0
+    // Hydrate a chapter at a time. All virtual ZIP/PDF pages sharing a
+    // backing file need just one open, even for a thousand-page book.
+    for (let index = 0; index < catalog.length; index++) {
+      const entry = catalog[index]
+      if (root !== undefined && isDeferredFolderArchiveChapter(entry)) {
+        if (!await readable(entry.sourcePath)) available = false
+        continue
+      }
+      const chapter: Chapter | undefined = comic.chapterCatalogDeferred ?
+        this.libraryStore.readComicChapter(comic.id, entry.id) : entry
+      if (chapter === undefined || chapter.pages.length === 0 || chapter.pages.length !== entry.pageCount) {
+        available = false
+        missing += entry.pageCount
+        continue
+      }
+      if (index === 0 && this.context !== undefined && comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) {
+        try {
+          const original = managedLocalArchivePath(this.context, comic, chapter.pages[0].uri)
+          const accessible = await readable(original)
+          files.set(original, accessible)
+          if (!accessible) available = false
+        } catch (_error) { available = false }
+      }
+      for (const page of chapter.pages) {
+        const path = pageFile(page.uri)
+        if (!files.has(path)) files.set(path, await readable(path))
+        if (!files.get(path)) missing++
+      }
+    }
+    if (missing > 0 || !available) return result(false, missing, root ? 'local_folder_unavailable' : 'local_copy_missing')
+    return result(true, 0, root ? 'local_folder_available' : 'local_copy_available')
   }
 }

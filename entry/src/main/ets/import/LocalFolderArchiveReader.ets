@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { ArchiveExtractionRequest, ArchiveExtractionService } from './ArchiveExtractionService'
 import { copyPickedArchiveUriToSandbox } from './LocalImportCoordinator'
-import { Chapter, Page } from '../model/ComicModels'
+import { Chapter, Comic, Page } from '../model/ComicModels'
 import { ComicArchiveBookmark } from './ComicArchiveBookmarkParser'
 import { closeFolderComicZip, comicZipSourceVersion, isComicZip, registerFolderComicZip } from './ComicZipPage'
 import { getBaseName } from './ImageSortUtils'
@@ -32,6 +32,21 @@ export function flattenFolderArchiveChapters(chapters: Chapter[]): LocalFolderAr
  * Path-only formats and nonseekable providers keep the temporary-copy path.
  * @throws 打开、解码或清理失败时向阅读流程传播，不返回未完成的章节。 */
 export async function openLocalFolderArchive(cacheDir: string, sourceUri: string): Promise<LocalFolderArchivePages> {
+  const document = await openLocalArchiveDocument(cacheDir, sourceUri)
+  const opened = flattenFolderArchiveChapters(document.comic.chapters)
+  opened.rootDir = document.rootDir
+  return opened
+}
+
+export interface OpenLocalArchive {
+  rootDir: string
+  comic: Comic
+}
+
+/** Single-file imports preserve the inner chapter boundaries. Only a folder
+ * chapter flattens them. Both readers release this same session on close.
+ * @throws 目录或原件不可用时向单项导入、阅读、封面或导出流程传播。 */
+export async function openLocalArchiveDocument(cacheDir: string, sourceUri: string): Promise<OpenLocalArchive> {
   const parent = `${cacheDir}/local-folder-archives`
   try {
     await fs.mkdir(parent, true)
@@ -59,9 +74,7 @@ export async function openLocalFolderArchive(cacheDir: string, sourceUri: string
           request.folderZip = { fd: source.fd, pageArchive: registerFolderComicZip(sessionId, sourceUri, version) }
           const direct = await service.extractArchive(request)
           if (await comicZipSourceVersion(source.fd) !== version) throw new Error('Folder ZIP changed while indexing')
-          const opened = flattenFolderArchiveChapters(direct.importResult.comic.chapters)
-          opened.rootDir = rootDir
-          return opened
+          return { rootDir, comic: direct.importResult.comic }
         }
       } catch (error) {
         if (!(error as Error).message?.includes('Cannot seek ZIP descriptor')) throw error as Error
@@ -73,9 +86,7 @@ export async function openLocalFolderArchive(cacheDir: string, sourceUri: string
     }
     await copyPickedArchiveUriToSandbox(sourceUri, request.sandboxZipPath)
     const result = await service.extractArchive(request)
-    const opened = flattenFolderArchiveChapters(result.importResult.comic.chapters)
-    opened.rootDir = rootDir
-    return opened
+    return { rootDir, comic: result.importResult.comic }
   } catch (error) {
     await removeLocalFolderArchive(rootDir)
     throw error as Error

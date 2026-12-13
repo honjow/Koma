@@ -582,7 +582,8 @@ export struct ChapterListSection {
           const ids = previousUnreadChapterIds(this.chapters, ri.item.id)
           this.onMarkFilteredChaptersReadState(ids, true, ChapterBatchScope.PREVIOUS)
         })
-      if (ri.item.isDownloaded && (ri.item.downloadStatus === undefined || ri.item.downloadStatus === 'downloaded')) {
+      if (ri.item.localReadingIndex !== undefined ||
+        (ri.item.isDownloaded && (ri.item.downloadStatus === undefined || ri.item.downloadStatus === 'downloaded'))) {
         MenuItem({ content: s('chapter_export_cbz') }).enabled(!this.archiveBusy)
           .onClick(() => { this.onExportChapter(ri.item.id, false) })
         MenuItem({ content: s('chapter_share_cbz') }).enabled(!this.archiveBusy)

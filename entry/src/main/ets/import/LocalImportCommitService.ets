@@ -45,7 +45,27 @@ export async function localImportImageHash(uri: string): Promise<string> {
   return sha256HexAsync(new Uint8Array(bytes))
 }
 
-export async function matchLocalImportChapters(previous: Comic, fresh: Comic): Promise<Map<number, number>> {
+export async function matchLocalImportChapters(previous: Comic, fresh: Comic,
+  copyHash?: (work: Comic) => Promise<string>): Promise<Map<number, number>> {
+  const oldHash = previous.localImportOrigin?.linkedArchiveHash
+  const newHash = fresh.localImportOrigin?.linkedArchiveHash
+  if (oldHash !== undefined || newHash !== undefined) {
+    // Linked page slots are not files. Compare the outer document when
+    // switching storage mode, and never apply a saved position to a different book.
+    const matched = new Map<number, number>()
+    const oldDigest = oldHash ?? await copyHash?.(previous).catch((): string => '')
+    const newDigest = newHash ?? await copyHash?.(fresh)
+    if (oldDigest && oldDigest === newDigest && previous.chapters.length === fresh.chapters.length) {
+      previous.chapters.forEach((old: Chapter, index: number): void => {
+        const current = fresh.chapters[index]
+        if (old.pageCount === current.pageCount && old.pages.length === current.pages.length &&
+          old.pages.every((page: Page, slot: number): boolean => page.sortKey === current.pages[slot].sortKey)) {
+          matched.set(index, index)
+        }
+      })
+    }
+    return matched
+  }
   const hashes = new Map<string, string>()
   const archiveHash = async (path: string): Promise<string> => {
     const cached = hashes.get(path)
@@ -169,7 +189,9 @@ export function mergeLocalImport(previous: Comic | undefined, fresh: Comic, matc
   const firstPdf = parsePdfPageUri(previous.chapters[0]?.pages[0]?.uri ?? '')
   const pdfDir = firstPdf?.path.substring(0, firstPdf.path.lastIndexOf('/'))
   const generatedPdfCover = pdfDir !== undefined && oldCover === `file://${pdfDir}/extract/cover.jpg`
-  if (!epub && oldCover !== undefined) {
+  const linked = fresh.localImportOrigin.linkedArchiveHash
+  if (linked !== undefined && linked === previous.localImportOrigin?.linkedArchiveHash) fresh.coverUri = oldCover
+  if (!epub && oldCover !== undefined && linked === undefined && previous.localImportOrigin?.linkedArchiveHash === undefined) {
     const oldCoverChapter = previous.chapters.findIndex((chapter): boolean =>
       chapter.pages.some((page: Page): boolean => page.uri === oldCover))
     const oldCoverIndex = oldCoverChapter < 0 ? -1 : previous.chapters[oldCoverChapter].pages.findIndex(
@@ -185,7 +207,9 @@ export function mergeLocalImport(previous: Comic | undefined, fresh: Comic, matc
   const sourceCover = fresh.coverUri
   copyComicPersonalFields(previous, fresh)
   if (sourceCover !== undefined) assignComicSourceCover(fresh, sourceCover)
-  else if (generatedPdfCover) fresh.sourceCoverUri = undefined
+  else if (generatedPdfCover || linked !== undefined || previous.localImportOrigin?.linkedArchiveHash !== undefined) {
+    fresh.sourceCoverUri = undefined
+  }
   return fresh
 }
 
@@ -208,13 +232,23 @@ export class LocalImportCommitService {
     return result
   }
 
-  commit(fresh: Comic): Promise<void> {
-    return this.runExclusive(async (): Promise<void> => {
-      const previous = findPreviousLocalImport(this.libraryStore, fresh)
+  commit(fresh: Comic, replacing?: Comic, copyHash?: (work: Comic) => Promise<string>): Promise<string | undefined> {
+    return this.runExclusive(async (): Promise<string | undefined> => {
+      const samePath = findPreviousLocalImport(this.libraryStore, fresh)
+      const previous = replacing === undefined ? samePath : this.libraryStore.getComic(replacing.id)
+      if (replacing !== undefined) {
+        if (samePath !== undefined && samePath.id !== replacing.id) throw new Error('linked_archive_duplicate')
+        if (previous === undefined || previous.sourcePath !== replacing.sourcePath ||
+          previous.localImportOrigin?.linkedArchiveHash === undefined ||
+          previous.localImportOrigin.linkedArchiveHash !== fresh.localImportOrigin?.linkedArchiveHash) {
+          throw new Error('linked_archive_mismatch')
+        }
+      }
       if (previous === undefined && this.libraryStore.getComic(fresh.id) !== undefined) {
         throw new Error('Local import identity collision')
       }
-      const matches = previous === undefined ? new Map<number, number>() : await matchLocalImportChapters(previous, fresh)
+      const matches = previous === undefined ? new Map<number, number>() : await matchLocalImportChapters(previous, fresh, copyHash)
+      if (replacing !== undefined && matches.size !== fresh.chapters.length) throw new Error('linked_archive_mismatch')
       // Metadata can be edited while hashes run. Preserve the latest user row.
       const latest = previous === undefined ? undefined : this.libraryStore.getComic(previous.id)
       if (previous !== undefined && (latest === undefined || latest.chapters.length !== previous.chapters.length ||
@@ -223,6 +257,9 @@ export class LocalImportCommitService {
       }
       const merged = mergeLocalImport(latest, fresh, matches)
       upsertComicAndPersistLibraryStore(this.libraryStore, this.persistenceService, merged)
+      return previous?.localImportOrigin?.linkedArchiveHash !== undefined &&
+        (merged.localImportOrigin?.linkedArchiveHash === undefined || merged.sourcePath !== previous.sourcePath)
+        ? previous.localImportOrigin.sourceUris[0] : undefined
     })
   }
 }

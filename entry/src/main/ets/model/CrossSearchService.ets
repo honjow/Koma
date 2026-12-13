@@ -24,6 +24,7 @@ import {
   Comic,
   ComicSourceKind,
   comicDisplayAuthor,
+  isDeferredFolderArchiveChapter,
   Page,
   ReadingDirection,
   normalizeSortKey,
@@ -72,6 +73,7 @@ export interface CrossSearchResultItem {
   id: string
   title: string
   subtitle: string
+  countSubtitle?: boolean
   sourceKind: CrossSearchSourceKind
   sourceLabel: string
   remoteServerId?: string
@@ -442,6 +444,11 @@ export class CrossSearchService {
       id: comic.id, title: comic.title, sortTitle: comic.sortTitle, createdAt: comic.createdAt,
       subtitle: comic.subtitle, author: comicDisplayAuthor(comic), chapterCount: comic.chapterCount,
       pageCount: comic.pageCount, chapterTitles: comic.chapters.map((chapter: Chapter): string => chapter.title),
+      // A deferred archive's zero is a placeholder. Searching never opens
+      // the document or hydrates a catalog to compute a display count.
+      pagesPending: comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && comic.chapterCount > 0 &&
+        comic.localImportOrigin?.kind !== 'images' &&
+        (comic.pageCount === 0 || comic.chapters.some(isDeferredFolderArchiveChapter)),
       sourceKey: comicSmartSourceKey(comic),
       sourceNames: [comic.sourceMetadata?.sourceName ?? '', comic.sourceRuntimeId === undefined ? '' :
         sourceDisplayName(comic.sourceRuntimeId, comic.sourceMetadata?.sourceName ?? '')],
@@ -450,7 +457,8 @@ export class CrossSearchService {
     }))
     DiagnosticLogger.info('search', 'local_prepared', `durationMs=${Date.now() - startedAt} comics=${documents.length}`)
     const matches = await taskpool.execute(searchLocalLibraryTask, documents, query,
-      AppStrings.get('search_local_subtitle'), source, matchMode) as LocalLibrarySearchMatch[]
+      AppStrings.get('search_local_subtitle'), source, matchMode,
+      AppStrings.get('search_local_pending_pages')) as LocalLibrarySearchMatch[]
     if (privateShelfAccess !== undefined && !privateShelfAccess()) {
       return { section: this.section('local', label, 'local', []) }
     }
@@ -459,13 +467,15 @@ export class CrossSearchService {
     const currentPrivateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
     const visible = matches.filter((match: LocalLibrarySearchMatch): boolean => {
       const comic = libraryStore.getComicSummary(match.comicId)
-      return !libraryStore.isLocalFolderWorkMissing(match.comicId) &&
+      // The background search may finish after the user removed this record.
+      // Privacy alone cannot prove existence: an unclassified work is public.
+      return comic !== undefined && !libraryStore.isLocalFolderWorkMissing(match.comicId) &&
         (privateShelfAccess === undefined ? showLibraryComic(comic, currentPrivateIds) : isPrivateLibraryComic(comic, currentPrivateIds))
     })
     const items = this.sortSearchResultItems(plan.rankingText, visible.map((match: LocalLibrarySearchMatch): CrossSearchResultItem => {
       const comic = byId.get(match.comicId)!
       return { id: `local:${comic.id}`, title: comic.title, subtitle: match.subtitle,
-        sourceKind: 'local', sourceLabel: label,
+        sourceKind: 'local', sourceLabel: label, countSubtitle: match.countSubtitle,
         coverUri: comic.coverUri, localComicId: comic.id }
     }))
     DiagnosticLogger.info('search', 'local_done', `[Search] step=local_done count=${items.length}`)
@@ -998,6 +1008,7 @@ export class CrossSearchService {
       id: item.id,
       title: item.title,
       subtitle: item.subtitle,
+      countSubtitle: item.countSubtitle,
       sourceKind: item.sourceKind,
       sourceLabel: item.sourceLabel,
       remoteServerId: item.remoteServerId,

@@ -16,6 +16,20 @@ function normalizePathSeparator(value: string): string {
   return value.replace(/\\/g, '/')
 }
 
+export function archiveImageSuffix(data: Uint8Array): string {
+  if (data[0] === 0xff && data[1] === 0xd8) return 'jpg'
+  if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'png'
+  const header = Array.from(data).map((value: number): string => String.fromCharCode(value)).join('')
+  if (header.startsWith('GIF8')) return 'gif'
+  if (header.startsWith('RIFF') && header.substring(8, 12) === 'WEBP') return 'webp'
+  if (header.startsWith('BM')) return 'bmp'
+  if (header.substring(4, 8) === 'ftyp') {
+    if (header.includes('avif') || header.includes('avis')) return 'avif'
+    if (header.includes('heic') || header.includes('heix') || header.includes('mif1')) return 'heic'
+  }
+  throw new Error('chapter_export_image_format_unknown')
+}
+
 export function getBaseName(path: string): string {
   const normalized = normalizePathSeparator(path).trim()
   const parts = normalized.split('/').filter((part: string) => part.length > 0)

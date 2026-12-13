@@ -96,8 +96,17 @@ export function isDeferredFolderArchive(pageCount: number, path: string): boolea
 export interface LocalImportOrigin {
   kind: 'archive' | 'images'
   sourceUris: string[]
+  /** Absent for every managed copy, including existing imports. A picker URI
+   * alone has always been recorded for deduplication and grants no access. */
+  linkedArchiveHash?: string
+  linkedArchiveVersion?: string
   /** Revision of the EPUB reading-order projection, independent of the original file. */
   epubOrderRevision?: number
+}
+
+export function isLinkedArchive(comic: Comic | undefined): boolean {
+  return comic?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && comic.localImportOrigin?.kind === 'archive' &&
+    comic.localImportOrigin.linkedArchiveHash !== undefined
 }
 
 export function copyLocalImportOrigin(origin: LocalImportOrigin): LocalImportOrigin {
@@ -108,6 +117,13 @@ export function copyLocalImportOrigin(origin: LocalImportOrigin): LocalImportOri
     throw new Error('Invalid local import origin')
   }
   const copy: LocalImportOrigin = { kind: origin.kind, sourceUris: origin.sourceUris.slice() }
+  if (origin.linkedArchiveHash !== undefined) {
+    if (origin.kind !== 'archive' || !/^[a-f0-9]{64}$/.test(origin.linkedArchiveHash)) {
+      throw new Error('Invalid linked archive identity')
+    }
+    copy.linkedArchiveHash = origin.linkedArchiveHash
+    copy.linkedArchiveVersion = origin.linkedArchiveVersion
+  }
   if (origin.epubOrderRevision !== undefined) copy.epubOrderRevision = origin.epubOrderRevision
   return copy
 }

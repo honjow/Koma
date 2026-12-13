@@ -21,6 +21,8 @@ export class KomaReaderFailure {
   }
 
   static catalogMessage(error: Error): string {
+    if (error.message === 'linked_archive_unavailable' || error.message === 'linked_archive_changed' ||
+      error.message === 'local_folder_unavailable' || error.message === 'local_copy_missing') return AppStrings.get(error.message)
     if (error instanceof SourceRuntimeError) return error.userTextFor(AppStrings.get('reader_page_load_failed'))
     return error.message === 'koma_reader_source_chapter_unsupported'
       ? AppStrings.get('reader_source_chapter_unsupported') : ''

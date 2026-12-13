@@ -20,6 +20,7 @@ import {
   Comic,
   ComicId,
   ComicSourceKind,
+  isLinkedArchive,
   ReaderSeriesFormat,
   ReadingProgress,
   currentComicReadingProgress,
@@ -3033,9 +3034,9 @@ export function createReaderSessionConfigFromComic(
     chapterTitle: chapter === undefined ? undefined : readerChapterDisplayTitle(chapter),
     readingFormat: readerFormatFromTags(comic.sourceMetadata?.tags),
     totalPages: preparedPages?.length ?? chapter?.pageCount ?? 0,
-    deferredLocalArchive: comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && chapter !== undefined &&
-      isDeferredFolderArchiveChapter(chapter),
-    pageUris: pages.map((page) => page.uri),
+    deferredLocalArchive: isLinkedArchive(comic) || (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && chapter !== undefined &&
+      isDeferredFolderArchiveChapter(chapter)),
+    pageUris: isLinkedArchive(comic) && preparedPages === undefined ? [] : pages.map((page) => page.uri),
     pageIds: pages.map((page) => page.id),
     pageWidths: pages.map((page) => page.width),
     pageHeights: pages.map((page) => page.height),

@@ -1,7 +1,7 @@
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
-import { LocalImportCoordinator } from '../import/LocalImportCoordinator'
+import { LocalImportCoordinator, LocalArchiveImportChoice } from '../import/LocalImportCoordinator'
 import {
   LocalArchiveImportDebugEvent,
 } from '../import/LocalImportDebugModels'
@@ -75,6 +75,8 @@ export struct ImportPage {
   @Local private activeImportKind: ImportEntryKind | '' = ''
   @Local private languageState: LanguageState = connectLanguageState()
   @Event onArchiveImported: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
+  @Event onArchiveChoice: (count: number) => Promise<LocalArchiveImportChoice | undefined> =
+    async (_count: number): Promise<LocalArchiveImportChoice | undefined> => undefined
   @Event onArchiveBatchCompleted: () => void = () => {}
   @Event onLocalImageImportSucceeded: (comic: Comic) => Promise<void> = async (_comic: Comic): Promise<void> => {}
   @Event onLocalFolderImportSucceeded: (scanResult: LocalLibraryFolderScanResult, rootUri: string) => Promise<LocalFolderImportPersistResult | undefined> =
@@ -122,7 +124,7 @@ export struct ImportPage {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const result = await this.localImportCoordinator.pickAndImportArchives(
-        context, (comic: Comic): Promise<void> => this.onArchiveImported(comic))
+        context, (comic: Comic): Promise<void> => this.onArchiveImported(comic), undefined, this.onArchiveChoice)
       const succeededCount = result.succeededCount
       const failedCount = result.failedCount
       if (succeededCount === 0 && failedCount === 0) {
@@ -131,7 +133,8 @@ export struct ImportPage {
         this.feedbackText = tf('import_feedback_success', succeededCount)
         this.showToast(this.feedbackText)
       } else if (succeededCount === 0) {
-        this.feedbackText = result.passwordRequiredCount === failedCount ? t('import_pdf_password_required') :
+        this.feedbackText = result.permissionFailureCount === failedCount ? t('linked_archive_permission') :
+          result.passwordRequiredCount === failedCount ? t('import_pdf_password_required') :
           tf('import_feedback_failed_files', failedCount)
       } else {
         this.feedbackText = tf('import_feedback_partial', succeededCount, failedCount)

@@ -53,19 +53,23 @@ function folderAuthorizationAvailable(): boolean {
   return canIUse(LOCAL_LIBRARY_FOLDER_AUTHORIZATION_SYSCAP)
 }
 
+/** The system uses the same READ_MODE policy for a picked file or folder. */
 export async function persistLocalLibraryFolderAccess(rootUri: string): Promise<LocalLibraryFolderAccessResult> {
   if (!folderAuthorizationAvailable()) {
     return { status: 'unsupported' }
   }
   const policies: fileShare.PolicyInfo[] = [readPolicy(rootUri)]
+  let acquired = false
   try {
     const persisted = await fileShare.checkPersistentPermission(policies)
     if (!persisted[0]) {
       await fileShare.persistPermission(policies)
+      acquired = true
     }
     await fileShare.activatePermission(policies)
     return { status: persisted[0] ? 'activated' : 'persisted' }
   } catch (error) {
+    if (acquired) await fileShare.revokePermission(policies).catch((): void => {})
     return {
       status: 'failed',
       failureCode: safeFailureCode(error as Object),

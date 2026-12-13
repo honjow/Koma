@@ -63,6 +63,13 @@ export interface LocalArchiveImportBatchResult {
   succeededCount: number
   failedCount: number
   passwordRequiredCount: number
+  permissionFailureCount?: number
+}
+
+/** An empty choice keeps managed-copy imports. Dismissing the confirmation
+ * returns undefined before a directory, permission or shelf row is created. */
+export interface LocalArchiveImportChoice {
+  importOriginal?: (uri: string) => Promise<void>
 }
 
 export interface LocalImageImportSelection {
@@ -352,6 +359,21 @@ export async function createManagedImportRoot(filesDir: string, rootDir: string)
   await fs.mkdir(rootDir, false)
 }
 
+/** Existing public imports stay at their recorded paths. An unavailable
+ * download root cannot prevent the user from keeping a new managed copy. */
+async function writableImportBase(context: common.UIAbilityContext): Promise<string> {
+  try {
+    const base = await ensureKomaContentStorageBase(context)
+    if (base === context.filesDir) return base
+    const parent = joinImportCachePath(base, 'import')
+    const destination = await fs.access(parent) ? parent : base
+    if (await fs.access(destination, fs.AccessModeType.WRITE)) return base
+  } catch (_error) {
+    // A read-only public grant can still serve older books. Leave it alone.
+  }
+  return context.filesDir
+}
+
 export class LocalImportCoordinator {
   private readonly archiveExtractionService: ArchiveExtractionService
   private debugSink?: LocalArchiveImportDebugSink
@@ -495,19 +517,23 @@ export class LocalImportCoordinator {
   /** Commit each selected archive before preparing the next one. One failed
    * file can neither hold back other books nor count as a successful import. */
   async pickAndImportArchives(context: common.UIAbilityContext,
-    commit: (comic: Comic) => Promise<void>, onPicked?: () => void): Promise<LocalArchiveImportBatchResult> {
+    commit: (comic: Comic) => Promise<void>, onPicked?: () => void,
+    confirm?: (count: number) => Promise<LocalArchiveImportChoice | undefined>): Promise<LocalArchiveImportBatchResult> {
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_STARTED,
     })
     const uris = await pickArchiveUris(context)
-    if (uris.length > 0) onPicked?.()
-    const storageBase = uris.some((uri: string): boolean => !isComicZip(uri)) ?
-      await ensureKomaContentStorageBase(context) : context.filesDir
     this.reportDebugEvent({
       step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_RETURNED,
       uriCount: uris.length,
     })
     const result: LocalArchiveImportBatchResult = { succeededCount: 0, failedCount: 0, passwordRequiredCount: 0 }
+    if (uris.length === 0) return result
+    const choice: LocalArchiveImportChoice | undefined = confirm === undefined ? {} : await confirm(uris.length)
+    if (choice === undefined) return result
+    onPicked?.()
+    const storageBase = choice.importOriginal === undefined && uris.some((uri: string): boolean => !isComicZip(uri)) ?
+      await writableImportBase(context) : context.filesDir
     for (const uri of uris) {
       this.reportDebugEvent({
         step: LOCAL_ARCHIVE_DEBUG_STEP_PICKER_RETURNED,
@@ -515,15 +541,21 @@ export class LocalImportCoordinator {
       })
       let prepared: LocalArchiveImportResult | undefined
       try {
-        prepared = await this.importPickedArchive({ context, sourceUri: uri, storageBase })
-        await commit(prepared.extractionResult.importResult.comic)
+        if (choice.importOriginal !== undefined) {
+          await choice.importOriginal(uri)
+        } else {
+          prepared = await this.importPickedArchive({ context, sourceUri: uri, storageBase })
+          await commit(prepared.extractionResult.importResult.comic)
+        }
         result.succeededCount += 1
       } catch (error) {
         result.failedCount += 1
         if (prepared !== undefined) await fs.rmdir(prepared.cacheRootDir).catch((): void => {})
-        if (String((error as Error).message ?? '') === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED) {
+        const message = String((error as Error).message ?? '')
+        if (message === LOCAL_IMPORT_PDF_PASSWORD_REQUIRED || message.includes('pdf_open_failed_3')) {
           result.passwordRequiredCount += 1
         }
+        if (message === 'linked_archive_permission') result.permissionFailureCount = (result.permissionFailureCount ?? 0) + 1
       }
     }
     return result
@@ -653,7 +685,7 @@ export class LocalImportCoordinator {
     }
     onPicked?.()
     try {
-      const storageBase = await ensureKomaContentStorageBase(context)
+      const storageBase = await writableImportBase(context)
       return [await this.importPickedImages({
         context,
         sourceUris: uris,

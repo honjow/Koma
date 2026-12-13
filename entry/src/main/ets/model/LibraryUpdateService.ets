@@ -725,9 +725,9 @@ export class LibraryUpdateService {
     return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_source_kind_unsupported'))
   }
 
-  private checkLocalLibraryComic(comic: Comic, previousChapterCount: number): LibraryUpdateComicResult {
+  private async checkLocalLibraryComic(comic: Comic, previousChapterCount: number): Promise<LibraryUpdateComicResult> {
     const result: LocalLibraryRefreshComicResult =
-      new LocalLibraryRefreshService(this.libraryStore).checkLocalComicRefresh(comic)
+      await new LocalLibraryRefreshService(this.libraryStore).checkLocalComicRefresh(comic)
     if (result.status === 'unchanged') {
       return {
         comicId: comic.id,

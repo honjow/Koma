@@ -59,9 +59,16 @@ const docs = [
     chapterCount: 2, pageCount: 6, chapterTitles: ['First', 'Second'] },
 ]
 const find = query => plain(searchLocalLibraryTask(plain(docs), query, '%s chapters / %s pages'))
+// Only generated counts may compact or wrap. An author or chapter title
+// that happens to contain the same separator must keep its own typography.
 assert.deepEqual(find('alpha'), [
-  { comicId: 'old', subtitle: '2 chapters / 6 pages' },
+  { comicId: 'old', subtitle: '2 chapters / 6 pages', countSubtitle: true },
   { comicId: 'new', subtitle: 'Alice' },
+])
+const pendingBook = { ...docs[2], chapterCount: 128, pageCount: 0, pagesPending: true }
+assert.deepEqual(plain(searchLocalLibraryTask([pendingBook], 'alpha', '%s 章 / %s 页',
+  undefined, undefined, '%s 章 · 页数待定')), [
+  { comicId: 'old', subtitle: '128 章 · 页数待定', countSubtitle: true },
 ])
 assert.deepEqual(find('奇门'), [{ comicId: 'chapter', subtitle: '第42话 奇门' }])
 assert.deepEqual(find('alice'), [{ comicId: 'new', subtitle: 'Alice' }])

@@ -121,13 +121,16 @@ import { FormTitleActionState } from '../state/FormTitleActionState'
 import { MODEL_SOURCE_ADD_BUTTON_ID, ModelSourcesTitleAction } from '../components/KomaTranslationSourcesContent'
 import { KomaMenuController, KomaMenuAction, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { ImportPage, LocalFolderImportPersistResult } from './ImportPage'
-import { LocalImportCoordinator } from '../import/LocalImportCoordinator'
+import { LocalArchiveImportChoice, LocalImportCoordinator, pickArchiveUris } from '../import/LocalImportCoordinator'
+import { importLinkedArchive, releaseLinkedArchive } from '../import/LocalLinkedArchive'
+import { LocalArchiveImportDialog } from '../components/LocalArchiveImportDialog'
 import { LocalFolderImportDialog } from '../components/LocalFolderImportDialog'
 import { LocalImportCommitService } from '../import/LocalImportCommitService'
 import { LocalImportedCoverQueue } from '../import/LocalImportedCoverQueue'
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
 import { localFolderArchiveCoverChapter } from '../import/LocalFolderArchiveCover'
 import { LegacyZipImportMigration } from '../import/LegacyZipImportMigration'
+import { managedLocalArchiveHash } from '../import/ManagedLocalArchive'
 import { MangaDetailPage } from './MangaDetailPage'
 import { MangaWebPage } from './MangaWebPage'
 import { SourceWebVerificationDestination } from './SourceWebVerificationDestination'
@@ -206,6 +209,7 @@ import {
   Comic,
   ComicId,
   ComicSourceKind,
+  isLinkedArchive,
   copyComicShell,
   ReadingDirection,
   Page,
@@ -1724,8 +1728,10 @@ struct Index {
     if (this.readerPageRequestCurrent(openEpoch) && originalComic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) {
       this.readerEntryStage = 'local'
     }
-    await this.upgradeLegacyEpubOrder(originalComic, openEpoch)
-    await this.upgradeLegacyZipOrder(originalComic, openEpoch)
+    if (!isLinkedArchive(originalComic)) {
+      await this.upgradeLegacyEpubOrder(originalComic, openEpoch)
+      await this.upgradeLegacyZipOrder(originalComic, openEpoch)
+    }
     if (!this.readerPageRequestCurrent(openEpoch)) return
     originalComic = this.readerComicForOpen(comicId) ?? originalComic
     if (originalComic.sourceKind === ComicSourceKind.LOCAL_FOLDER) {
@@ -2014,9 +2020,11 @@ struct Index {
 
   private readerLabInitialConfig(work: string, unit: string): ReaderSessionConfig | null {
     if (this.readerSessionConfig.comicId === work && this.readerSessionConfig.chapterId === unit &&
-      this.readerSessionConfig.totalPages > 0) return cloneReaderSessionConfig(this.readerSessionConfig)
+      this.readerSessionConfig.totalPages > 0 && this.readerSessionConfig.pageUris.length > 0) {
+      return cloneReaderSessionConfig(this.readerSessionConfig)
+    }
     const comic = this.readerComicForOpen(work)
-    if (comic === undefined) return null
+    if (comic === undefined || isLinkedArchive(comic)) return null
     const config = createReaderSessionConfigFromComic(comic, unit)
     return config.chapterId === unit && config.totalPages > 0 ? config : null
   }
@@ -2076,7 +2084,8 @@ struct Index {
     let original = this.readerComicForOpen(target.work)
     if (original === undefined) return null
     // Keep local-folder permission activation in the adapter's established path.
-    if (original.sourceKind === ComicSourceKind.LOCAL_FOLDER) return null
+    if (original.sourceKind === ComicSourceKind.LOCAL_FOLDER || isLinkedArchive(original)) return null
+    if (original.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) return createReaderSessionConfigFromComic(original, target.unit)
     const validation = await this.readOfflineReaderChapter(target.work, target.unit)
     cancellation.check()
     if (validation?.status === OfflineDownloadedChapterStatus.DOWNLOADED) {
@@ -2245,7 +2254,7 @@ struct Index {
     if (this.chapterNeedsReaderSourcePages(comic, chapterId)) {
       return true
     }
-    return comic.sourceKind === ComicSourceKind.LOCAL_FOLDER ||
+    return comic.sourceKind === ComicSourceKind.LOCAL_FOLDER || isLinkedArchive(comic) ||
       comic.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
       comic.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
       comic.sourceKind === ComicSourceKind.OPDS_REMOTE ||
@@ -2370,7 +2379,8 @@ struct Index {
         targetChapterId = this.readerChapterIdForOpen(comic, chapterId)
       }
     }
-    const offline = validatedDownload !== undefined ? Promise.resolve(validatedDownload)
+    const local = comic?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic?.sourceKind === ComicSourceKind.LOCAL_FOLDER
+    const offline = validatedDownload !== undefined || local ? Promise.resolve(validatedDownload)
       : this.readOfflineReaderChapter(comicId, targetChapterId)
     if (targetChapterId !== undefined && comic?.sourceRuntimeId && appDeviceSync.receivedReading(comicId, targetChapterId)) {
       const history = this.readerSessionStore.getSourceHistoryForResume(comicId)
@@ -2463,7 +2473,7 @@ struct Index {
     if (resumed) return
     if (comic !== undefined) {
       this.readerPreparation = this.prepareReaderSession(comicId, targetChapterId, openEpoch, offline,
-        validatedDownload === undefined && targetChapterId !== undefined)
+        !local && validatedDownload === undefined && targetChapterId !== undefined)
     } else {
       // No session preparation will follow, so this publication is terminal.
       this.readerOpenIntent = 'resume'
@@ -3690,7 +3700,8 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const result = await this.localImportCoordinator.pickAndImportArchives(
-        context, (comic: Comic): Promise<void> => this.persistLocalImport(comic), () => this.showLocalImportLoading())
+        context, (comic: Comic): Promise<void> => this.persistLocalImport(comic), () => this.showLocalImportLoading(),
+        (count: number) => this.confirmArchiveImport(count))
       const succeededCount = result.succeededCount
       const failedCount = result.failedCount
       if (succeededCount === 0 && failedCount === 0) return
@@ -3698,7 +3709,8 @@ struct Index {
       if (failedCount === 0) {
         this.showToast(AppStrings.format('import_feedback_success', succeededCount))
       } else if (succeededCount === 0) {
-        this.showToast(result.passwordRequiredCount === failedCount ? AppStrings.get('import_pdf_password_required') :
+        this.showToast(result.permissionFailureCount === failedCount ? AppStrings.get('linked_archive_permission') :
+          result.passwordRequiredCount === failedCount ? AppStrings.get('import_pdf_password_required') :
           AppStrings.format('import_feedback_failed_files', failedCount))
       } else {
         this.showToast(AppStrings.format('import_feedback_partial', succeededCount, failedCount))
@@ -3807,7 +3819,29 @@ struct Index {
     }
   }
 
+  private async confirmArchiveImport(count: number): Promise<LocalArchiveImportChoice | undefined> {
+    const original = await this.confirmImportChoice((complete: (choice?: boolean) => void): void => {
+      this.ArchiveConfirmation(count, complete)
+    })
+    if (original === undefined) return undefined
+    if (!original) return {}
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    return { importOriginal: (uri: string): Promise<void> =>
+      importLinkedArchive(context.cacheDir, uri, (comic: Comic) => this.persistLocalImport(comic)) }
+  }
+
+  @Builder
+  private ArchiveConfirmation(count: number, complete: (choice?: boolean) => void) {
+    LocalArchiveImportDialog({ count, complete })
+  }
+
   private confirmLocalFolderCategory(folderName: string, workCount: number, categoryName: string, linked: boolean): Promise<boolean | undefined> {
+    return this.confirmImportChoice((complete: (choice?: boolean) => void): void => {
+      this.LocalFolderConfirmation(folderName, workCount, categoryName, linked, complete)
+    })
+  }
+
+  private confirmImportChoice(content: (complete: (choice?: boolean) => void) => void): Promise<boolean | undefined> {
     const prompt = this.getUIContext().getPromptAction()
     return new Promise<boolean | undefined>((resolve, reject) => {
       let dialogId = -1
@@ -3820,8 +3854,7 @@ struct Index {
       }
       void prompt.openCustomDialog({
         systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center, autoCancel: true,
-        builder: (): void => { this.LocalFolderConfirmation(folderName, workCount, categoryName, linked,
-          (choice?: boolean): void => { complete(choice); close() }) },
+        builder: (): void => { content((choice?: boolean): void => { complete(choice); close() }) },
         onDidDisappear: (): void => { complete() },
       }).then((id: number): void => {
         dialogId = id
@@ -4199,17 +4232,38 @@ struct Index {
     this.showImportedWorks()
   }
 
-  private async persistLocalImport(comic: Comic): Promise<void> {
+  /** @throws 选择、核验或关联失败由当前作品详情反馈，原书架记录保持不变。 */
+  private async relinkLocalArchive(previous: Comic): Promise<boolean> {
+    if (!isLinkedArchive(previous) || this.localImportInProgress) return false
+    this.localImportInProgress = true
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const uris = await pickArchiveUris(context, 1)
+      if (uris.length === 0) return false
+      this.showLocalImportLoading()
+      await importLinkedArchive(context.cacheDir, uris[0],
+        (comic: Comic): Promise<void> => this.persistLocalImport(comic, previous), previous)
+      this.refreshLibrarySnapshot([previous.id])
+      return true
+    } finally {
+      this.finishLocalImport()
+    }
+  }
+
+  private async persistLocalImport(comic: Comic, replacing?: Comic): Promise<void> {
     const persistenceService = this.ensureLibraryPersistenceService()
     if (persistenceService === undefined) throw new Error('Local import persistence unavailable')
     try {
-      await this.ensureLocalImportCommitService(persistenceService).commit(comic)
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const released = await this.ensureLocalImportCommitService(persistenceService).commit(comic, replacing,
+        (work: Comic): Promise<string> => managedLocalArchiveHash(context, work))
+      if (released !== undefined) await releaseLinkedArchive(released)
     } catch (error) {
       DiagnosticLogger.exception('index', 'persist_imported_comic_failed', error as Error)
       throw error as Error
     }
     if (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE &&
-      (isPdfArchivePath(comic.sourcePath) || isEpubArchivePath(comic.sourcePath))) {
+      (isLinkedArchive(comic) || isPdfArchivePath(comic.sourcePath) || isEpubArchivePath(comic.sourcePath))) {
       this.queueImportedCovers([comic.id], persistenceService)
     }
   }
@@ -4463,6 +4517,7 @@ struct Index {
         this.refreshLibrarySnapshot([comicId])
         this.cleanupRemovedComicDownloads(comicId)
         if (requestedComic?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE) this.requestArchiveStorageCleanup()
+        if (requestedComic !== undefined && isLinkedArchive(requestedComic)) await releaseLinkedArchive(requestedComic.sourcePath)
         console.info('[library-remove] result removed=true persistence=available')
         return true
       } else {
@@ -4501,6 +4556,11 @@ struct Index {
       return removableIds.length
     }
     try {
+      const links = new Map<string, string>()
+      localIds.forEach((id: ComicId): void => {
+        const comic = this.libraryStore.getComicSummary(id)
+        if (comic !== undefined && isLinkedArchive(comic)) links.set(id, comic.sourcePath)
+      })
       const removedIds = await removeComicsAndPersistLibraryStore(this.libraryStore, persistenceService, removableIds)
       if (removedIds.length > 0) {
         this.refreshLibrarySnapshot(removedIds)
@@ -4508,6 +4568,10 @@ struct Index {
           if (localIds.has(comicId)) this.cleanupRemovedComicDownloads(comicId)
         })
         if (removedIds.some((comicId: ComicId): boolean => localIds.has(comicId))) this.requestArchiveStorageCleanup()
+        for (const id of removedIds) {
+          const uri = links.get(id)
+          if (uri !== undefined) await releaseLinkedArchive(uri)
+        }
       }
       console.info(`[library-remove] batch_result removed=${removedIds.length} persistence=available`)
       return removedIds.length
@@ -5197,6 +5261,7 @@ struct Index {
     } else if (name === RouteName.IMPORT) {
       HdsNavDestination() {
         ImportPage({
+          onArchiveChoice: (count: number) => this.confirmArchiveImport(count),
           onArchiveImported: (comic: Comic): Promise<void> => this.persistLocalImport(comic),
           onArchiveBatchCompleted: (): void => {
             this.showImportedWorks()
@@ -5248,6 +5313,7 @@ struct Index {
               .transition(TransitionEffect.IDENTITY)
           }
           MangaDetailPage({
+            onRelinkLocalArchive: (comic: Comic) => this.relinkLocalArchive(comic),
             params: param as MangaDetailRouteParam,
             readerBackdropColor: this.mangaDetailBackdropColor(
               RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).readerBackdropBrightness),
@@ -7533,6 +7599,12 @@ struct Index {
       }
       if (chrome.migrationAvailable) add(work, 'migration_title', MangaDetailTitleAction.MIGRATE)
       if (chrome.localMetadataAvailable) add(work, 'manga_detail_menu_edit_local_metadata', MangaDetailTitleAction.EDIT_LOCAL_METADATA)
+      if (chrome.originalFileAvailable) {
+        add(opening, 'archive_export_original', MangaDetailTitleAction.EXPORT_ORIGINAL, !chrome.archiveBusy)
+        add(opening, 'archive_share_original', MangaDetailTitleAction.SHARE_ORIGINAL, !chrome.archiveBusy)
+      }
+      if (chrome.linkedOriginal) add(opening, 'archive_relink_original', MangaDetailTitleAction.RELINK_ORIGINAL,
+        !chrome.localRefreshBusy && !chrome.archiveBusy)
       if (chrome.webActionsAvailable) add(opening, 'manga_detail_menu_open_browser', MangaDetailTitleAction.OPEN_BROWSER)
       if (chrome.localRefreshAvailable) add(opening, chrome.localRefreshBusy ? 'manga_detail_local_refresh_checking' :
         'manga_detail_menu_check_local_refresh', MangaDetailTitleAction.CHECK_LOCAL_LIBRARY_REFRESH, !chrome.localRefreshBusy)

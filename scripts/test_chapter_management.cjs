@@ -194,14 +194,17 @@ async function main() {
     assert.equal(fs.readFileSync(completedFile, 'utf8'), 'completed')
 
     const values = new Map(); let fail = false
-    const prefs = { getSync: (key, fallback) => values.get(key) ?? fallback,
-      get: async (key, fallback) => values.get(key) ?? fallback,
-      put: async (key, value) => { values.set(key, value) },
-      flush: async () => { if (fail) { fail = false; throw Error('disk full') } },
+    const records = {
+      get: key => values.get(key),
+      put(key, value) {
+        if (fail) { fail = false; throw Error('disk full') }
+        values.set(key, value)
+      },
     }
     const models = { ChapterSortBasis: { SOURCE_ORDER: 'source_order', CHAPTER_NUMBER: 'chapter_number' }, ChapterSortDirection: { FORWARD: 'forward', REVERSE: 'reverse' } }
     const preferences = load('ChapterListPreferencesStore', {
-      '@kit.ArkData': { preferences: { getPreferences: async () => prefs, getPreferencesSync: () => prefs } },
+      './MigratedPreferenceRecords': { chapterListRecords: { prepared: () => records, prepare: async () => records } },
+      '../i18n/AppStrings': {}, './ReaderChapterSequence': {},
       './MangaDetailModels': models, './BackupRestoreActivity': activity,
     })
     const store = new preferences.ChapterListPreferencesStore({ filesDir: dir })
@@ -211,7 +214,7 @@ async function main() {
     assert.equal(store.load('b').readFilter, 'unread')
     fail = true
     await assert.rejects(store.save('a', { ...first, readFilter: 'read' }), /disk full/)
-    assert.equal(new preferences.ChapterListPreferencesStore({}).load('a').readFilter, 'all')
+    assert.deepEqual(new preferences.ChapterListPreferencesStore({ filesDir: dir }).load('a'), first)
 
     const storageDir = path.join(dir, 'public-content')
     const appFilesDir = path.join(dir, 'app-files')
@@ -308,11 +311,14 @@ async function main() {
     assert.equal(fs.existsSync(publicIndex), false, 'Recovery and later mutations never recreate the public index')
     const derived = path.join(dir, 'derived.jpg')
     fs.writeFileSync(derived, Buffer.from('ffd8ffe000112233', 'hex'))
-    let failOverlay = false
+    let failOverlay = false, overlayError
     const render = { ReaderPageRenderKind: { LOCAL_FILE_IMAGE: 'local' },
       fetchAndCacheReaderRemoteSource: async source => {
         assert.deepEqual(source.sourceTextOverlay, overlay)
-        if (failOverlay) throw new Error('overlay render failure')
+        if (failOverlay) {
+          overlayError = new Error('overlay render failure')
+          throw overlayError
+        }
         return derived
       } }
     const asyncIo = { ...io, mkdtemp: p => fs.promises.mkdtemp(p), mkdir: p => fs.promises.mkdir(p),
@@ -328,7 +334,7 @@ async function main() {
       '@kit.ShareKit': {}, '@kit.ArkData': {}, './OfflineDownloadStore': downloads, '../i18n/AppStrings': {},
       '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn: () => {} } },
       './KomaContentStorage': { ensureKomaContentStorageBase: async () => storageDir },
-      '../import/ComicZipPage': {}, '../import/NativeArchiveExtraction': {},
+      '../import/ComicZipPage': {}, '../import/NativeArchiveExtraction': {}, '../import/ImageSortUtils': load('../import/ImageSortUtils'),
     })
     const plan = JSON.parse(archive.chapterArchivePagesWorker(storageDir, appFilesDir, 'a', '1'))
     assert.deepEqual(plan.map(p => p.name), ['00001.png', '00002.jpg'])
@@ -369,7 +375,11 @@ async function main() {
     assert.deepEqual(fs.readdirSync(dir), beforeCancel, 'Cancel discards the staging directory and partial archive')
     failOverlay = true
     const beforeDirs = new Set(fs.readdirSync(dir))
-    await assert.rejects(archive.prepareChapterArchive({filesDir:appFilesDir,cacheDir:dir},'a','1','Series','Failed'), /overlay render failure/)
+    // Since 159c8ab38 the public error identifies the failed stage. Verify
+    // the injected render fault actually happened before checking that mapping.
+    await assert.rejects(archive.prepareChapterArchive({filesDir:appFilesDir,cacheDir:dir},'a','1','Series','Failed'),
+      { message: 'chapter_archive_read_failed' })
+    assert.match(overlayError.message, /overlay render failure/)
     const created = fs.readdirSync(dir).filter(name => !beforeDirs.has(name))
     for (const name of created) assert.equal(fs.readdirSync(path.join(dir,name)).some(x => /\.(cbz|zip)$/.test(x)), false)
     console.log('CBZ actual archive preserves original pages, includes rendered overlay JPEG and rejects failed rendering')

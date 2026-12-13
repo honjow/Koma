@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-13T19:34:52+08:00",
+  "updatedAt": "2026-12-13T20:42:45+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -115,6 +115,46 @@
       "evidence": [
         "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
         ".hvigor/outputs/copy-presets-20261213/published-report"
+      ]
+    },
+    {
+      "id": "LOCAL_ARCHIVE_TRANSFER",
+      "number": 484,
+      "title": "本地漫画导入、重新关联与按章或原文件导出分享",
+      "kind": "active",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户转述 ZIP 导入后不能分享 CBZ，另有读取本地文件报错，后者入口尚不明确。",
+      "updatedAt": "2026-12-13T20:42:45+08:00",
+      "status": "197 已验证导入、分享、重新关联和移出书架，另一条读取报错仍待定位",
+      "result": "旧版分享本地章节时误查在线下载记录。旧 ZIP 现在无需重导，长按只分享或导出当前章，整本原件在作品更多菜单。单文件默认保存副本，也可选择读取原文件。原文件改名后可重新关联并续读。页数待定时保留字号，计数放不下会先收紧空格再分两行。移出书架后搜索同步更新，用户原文件保留。",
+      "remaining": "「读取本地文件操作错误」尚不清楚发生在哪一步，待复现或补证。197 的下载目录拒绝直接写入，系统可能留下空文件。已在真机验证改选「文档」或通过分享面板另存。未向第三方发送文件。",
+      "evidence": [
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/baseline-share-result/result.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/baseline-share-result/result-log.txt",
+        ".hvigor/outputs/koma-local-transfer-20261213/核验结果.md",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/final-share-cbz-11/panel.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-final-zip-11.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-second05.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-after-move-zip-09.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/relinked-resume-06/page.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/relink-mismatch-11/result.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-stale-archive-open-11/detail.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-remove-Q613Copy/after.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-remove-Q613CopyDoc/after.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/search-race.log",
+        ".hvigor/outputs/koma-local-transfer-20261213/count-before-11.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-188-end.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/restored-15-count.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-14-92-end.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-14-72-end.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/narrow-14-72-back/back.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/zip-final-panel-15/panel.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-final-chapter-15.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-197-cleared-shelf-15/search.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/after-removal-check.json"
+      ],
+      "relatedItems": [
+        "KOMA_BACKUP_LOCAL_EXPORT_PERMISSION"
       ]
     },
     {
@@ -17625,6 +17665,47 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "local-archive-transfer-layout-removal-197-20261213",
+      "at": "2026-12-13T20:42:45+08:00",
+      "itemId": "LOCAL_ARCHIVE_TRANSFER",
+      "kind": "verification",
+      "title": "窄搜索区完整显示章数，移出书架后原件保留",
+      "detail": "197 的搜索内容区限制到 188 vp，92 vp 卡片上 1 章和 12 章沿用原文，128 章自动去掉空格。临时将卡片收窄到 72 vp 后能分两行读完。恢复正常卡宽后从旧 ZIP 分享第 2 章，核对只有该章三页和章节信息。移除测试作品并重启后已无匹配结果，原文件逐个比对一致。",
+      "evidence": [
+        ".hvigor/outputs/koma-local-transfer-20261213/restored-15-count.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-14-92-end.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-14-72-end.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/narrow-14-72-back/back.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/zip-final-panel-15/panel.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-final-chapter-15.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-197-cleared-shelf-15/search.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/after-removal-check.json"
+      ]
+    },
+    {
+      "id": "local-archive-transfer-197-20261213",
+      "at": "2026-12-13T20:31:08+08:00",
+      "itemId": "LOCAL_ARCHIVE_TRANSFER",
+      "kind": "verification",
+      "title": "同一份旧 ZIP 可按章分享，归档原件保留原格式",
+      "detail": "独立样本覆盖 ZIP、CBZ、PDF、EPUB、RAR、CBR、7Z、CB7、TAR、CBT，以及文件夹和散图。核过章节图片顺序和归档原件。关联失效会提示，重新选错文件不会覆盖原关联。搜索结果会移除已移出书架的作品。系统分享保存到本机，未向第三方发送。",
+      "evidence": [
+        ".hvigor/outputs/koma-local-transfer-20261213/核验结果.md",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/final-share-cbz-11/panel.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-final-zip-11.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-second05.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/verified-after-move-zip-09.json",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/relinked-resume-06/page.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/relink-mismatch-11/result.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-stale-archive-open-11/detail.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-remove-Q613Copy/after.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/qa-remove-Q613CopyDoc/after.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/search-race.log",
+        ".hvigor/outputs/koma-local-transfer-20261213/count-before-11.png",
+        ".hvigor/outputs/koma-local-transfer-20261213/narrow-188-end.png"
+      ]
+    },
+    {
       "id": "bilimanga-dynamic-20261213",
       "at": "2026-12-13T19:34:52+08:00",
       "itemId": "BILIMANGA_DYNAMIC_SCRIPT",
@@ -17647,6 +17728,15 @@
         "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
         ".hvigor/outputs/copy-presets-20261213/published-report"
       ]
+    },
+    {
+      "id": "local-archive-transfer-repro-20261213",
+      "at": "2026-12-13T18:46:00+08:00",
+      "itemId": "LOCAL_ARCHIVE_TRANSFER",
+      "kind": "verification",
+      "title": "ZIP 能阅读，分享 CBZ 却提示文件读取失败",
+      "detail": "197 上用包含两章和附件的 ZIP 复现。分享检查误用了下载清单，读取第一章实际可见 3 页。另一个读取错误还不能确定发生在同一入口。",
+      "evidence": [".hvigor/outputs/koma-local-transfer-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/transfer/baseline-move-and-open/reader.png"]
     },
     {
       "id": "ui-thread-updates-sync-20261213",

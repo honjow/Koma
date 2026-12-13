@@ -12,6 +12,7 @@ function load(file, ports = {}) {
   const exports = {}
   new Function('require', 'exports', js)(name => {
     if (name === '../Sha256') return load('Sha256', ports)
+    if (name === './ManagedLocalArchive') return load('import/ManagedLocalArchive', ports)
     if (!Object.hasOwn(ports, name)) throw Error('Unexpected import: ' + name)
     return ports[name]
   }, exports)
@@ -186,6 +187,10 @@ test('archive batch commits each book and continues after extraction and persist
     if (sourceUri === 'Locked.pdf') throw Error('pdf_password_required')
     return { cacheRootDir: '/sandbox/import/' + sourceUri, extractionResult: { importResult: { comic: { id: sourceUri } } } }
   }
+  const canceled = await coordinator.pickAndImportArchives({ filesDir: '/sandbox' }, assert.fail, assert.fail,
+    async count => { assert.equal(count, uris.length); return undefined })
+  assert.deepEqual(canceled, { succeededCount: 0, failedCount: 0, passwordRequiredCount: 0 })
+  assert.deepEqual(seen, [], 'Canceling the storage choice must not create a copy or start an import')
   const result = await coordinator.pickAndImportArchives({ filesDir: '/sandbox' }, async work => {
     seen.push('commit ' + work.id)
     if (work.id === 'WriteFailed.cbz') throw Error('write failed')
@@ -195,6 +200,26 @@ test('archive batch commits each book and continues after extraction and persist
     'prepare First.cbz', 'commit First.cbz', 'prepare Locked.pdf', 'prepare WriteFailed.cbz',
     'commit WriteFailed.cbz', 'remove /sandbox/import/WriteFailed.cbz', 'prepare Last.pdf', 'commit Last.pdf',
   ])
+})
+
+test('a copy, a linked file and its renamed original carry progress only across identical pages', async () => {
+  const copy = comic('old','/managed')
+  const linked = comic('linked','/ignored')
+  const digest = 'c'.repeat(64)
+  linked.localImportOrigin.linkedArchiveHash = digest
+  linked.chapters.forEach((chapter, i) => { chapter.pages[0].uri = 'koma-linked-page://' + digest + '/' + i + '/0' })
+  const copyHash = async work => { assert.equal(work, copy); return digest }
+  const matches = await api.matchLocalImportChapters(copy, linked, copyHash)
+  assert.deepEqual(matches, sameOrder())
+  const merged = api.mergeLocalImport(copy, linked, matches)
+  assert.equal(merged.chapters[1].pages[0].id, 'old-two-p')
+  assert.equal(merged.localImportOrigin.linkedArchiveHash, digest)
+  const renamed = structuredClone(merged)
+  renamed.localImportOrigin.sourceUris = ['file://renamed.zip']
+  assert.deepEqual(await api.matchLocalImportChapters(merged, renamed, assert.fail), sameOrder())
+  assert.deepEqual(await api.matchLocalImportChapters(renamed, copy, copyHash), sameOrder())
+  renamed.localImportOrigin.linkedArchiveHash = 'd'.repeat(64)
+  assert.equal((await api.matchLocalImportChapters(merged, renamed, assert.fail)).size, 0)
 })
 
 test('reimporting the same multi-chapter archive keeps every chapter and page identity', async () => {

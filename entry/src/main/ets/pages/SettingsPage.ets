@@ -59,7 +59,7 @@ import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSec
 import { WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
-import { ReadingDirection } from '../model/ComicModels'
+import { ReadingDirection, isLinkedArchive } from '../model/ComicModels'
 import {
   LibraryStore,
 } from '../model/LibraryStore'
@@ -2533,7 +2533,8 @@ export struct SettingsPage {
       if (actionResult === undefined) {
         throw new Error('local_folder_rescan_unavailable')
       }
-      const summary = new LocalLibraryRefreshService(this.libraryStore).checkLocalLibraryRefresh()
+      const summary = await new LocalLibraryRefreshService(this.libraryStore,
+        this.getUIContext().getHostContext() as common.UIAbilityContext).checkLocalLibraryRefresh()
       this.localLibraryRefreshSummary = summary
       console.info(
         '[Settings] step=local_library_refresh_done total=' + summary.totalCount +
@@ -2555,6 +2556,9 @@ export struct SettingsPage {
       } else if (actionResult.reselectRequiredCount > 0) {
         this.showToast(s('settings_local_library_refresh_reselect'))
         this.showLocalLibraryFolderRescanResult(actionResult)
+      } else if (summary.reselectRequiredCount > 0) {
+        this.showToast(s('settings_local_library_refresh_reselect'))
+        this.showLocalLibraryRefreshResult(summary)
       } else {
         this.showToast(s('settings_local_library_refresh_done'))
         this.showLocalLibraryFolderRescanResult(actionResult)
@@ -2585,7 +2589,10 @@ export struct SettingsPage {
   private showLocalLibraryRefreshResult(summary: LocalLibraryRefreshSummary): void {
     const title = s('settings_row_local_library_refresh_title')
     const message = formatLocalLibraryRefreshDetail(summary)
-    if (summary.reselectRequiredCount > 0) {
+    // A linked file must be reselected from that work to retain its progress.
+    // A new archive import at a different path would create a second work.
+    if (summary.results.some((item) => item.status === 'reselect_required' &&
+      !isLinkedArchive(this.libraryStore?.getComicSummary(item.comicId)))) {
       this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
         title,
         message,

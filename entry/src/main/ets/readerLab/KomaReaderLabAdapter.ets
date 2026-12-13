@@ -21,10 +21,11 @@ import { ReaderFileInformation } from '@reader-kit/ui'
 import { KomaReaderCropSource } from './KomaReaderCropSource'
 import { KomaReaderCropPreview, KomaReaderCropRule } from '../model/ReaderManualCrop'
 import { InMemoryLibraryStore } from '../model/LibraryStore'
-import { Comic, ComicSourceKind, isDeferredFolderArchiveChapter } from '../model/ComicModels'
+import { Comic, ComicSourceKind, isDeferredFolderArchiveChapter, isLinkedArchive } from '../model/ComicModels'
 import { localLibraryFolderRootUriFromComic } from '../model/LocalLibraryFolderContract'
 import { activateLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
-import { openLocalFolderArchive, removeLocalFolderArchive } from '../import/LocalFolderArchiveReader'
+import { OpenLocalArchive, openLocalFolderArchive, removeLocalFolderArchive } from '../import/LocalFolderArchiveReader'
+import { linkedChapterPages, openLinkedArchive } from '../import/LocalLinkedArchive'
 import { parseComicZipPage } from '../import/ComicZipPage'
 import { ComicArchiveBookmark } from '../import/ComicArchiveBookmarkParser'
 import { comicArchiveExtractionRoot, readComicArchiveBookmarks } from '../import/ComicArchiveBookmarks'
@@ -187,6 +188,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private filesDir: string
   private cacheDir: string
   private localArchiveRoots: string[] = []
+  private readonly linkedArchives = new Map<string, Promise<OpenLocalArchive>>()
   private offlineStorageBase: string
   private runtimeKey: string
   private thumbnails: KomaReaderLabThumbnailProvider
@@ -321,6 +323,28 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   }
 
   /** @throws 章节或本地压缩包准备失败时向前台切章或后台预取传播。 */
+  private async linkedDocument(comic: Comic): Promise<OpenLocalArchive> {
+    const key = comic.id + '/' + comic.localImportOrigin?.linkedArchiveHash + '/' + comic.sourcePath
+    const existing = this.linkedArchives.get(key)
+    if (existing !== undefined) return existing
+    // Preloading a neighbour joins the open document, including a path-only
+    // format's temporary extraction. Closing the reader retires it just once.
+    const pending = openLinkedArchive(this.cacheDir, comic).then(async (opened: OpenLocalArchive): Promise<OpenLocalArchive> => {
+      if (this.closed) {
+        await removeLocalFolderArchive(opened.rootDir)
+        throw new Error('closed_koma_reader')
+      }
+      this.localArchiveRoots.push(opened.rootDir)
+      return opened
+    })
+    this.linkedArchives.set(key, pending)
+    try { return await pending } catch (error) {
+      this.linkedArchives.delete(key)
+      throw error as Error
+    }
+  }
+
+  /** @throws 文件或授权失效由 prepare 记录本地化提示，预加载不主动弹出选择器。 */
   private async prepareUnit(key: ReaderUnitKey, cancellation: ReaderCancellation, interactive: boolean): Promise<ReaderUnit> {
     cancellation.check()
     if (this.closed) throw new Error('closed_koma_reader')
@@ -347,7 +371,11 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     }
     let config = createReaderSessionConfigFromComic(comic, key.unit)
     const chapter = comic.chapters.find((item) => item.id === key.unit)
-    if (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && chapter !== undefined &&
+    if (isLinkedArchive(comic) && chapter !== undefined) {
+      const opened = await this.linkedDocument(comic)
+      cancellation.check()
+      config.pageUris = linkedChapterPages(opened, chapter).map((page) => page.uri)
+    } else if (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && chapter !== undefined &&
       isDeferredFolderArchiveChapter(chapter)) {
       const opened = await openLocalFolderArchive(this.cacheDir, chapter.sourcePath)
       if (this.closed || cancellation.isCancelled()) {
@@ -361,7 +389,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       config.pageIds = opened.pages.map((_page, index) => `${key.unit}-page-${index + 1}`)
       if (opened.bookmarks.length > 0) this.archiveBookmarks.set(this.unitId(key), opened.bookmarks)
     }
-    if (config.totalPages <= 0 && config.chapterId.length > 0) {
+    if (config.totalPages <= 0 && config.chapterId.length > 0 &&
+      comic.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE && comic.sourceKind !== ComicSourceKind.LOCAL_FOLDER) {
       try {
         const validation = new OfflineDownloadStore(this.offlineStorageBase, this.runtimeKey).validateDownloadedChapter(
           comic.id, key.unit, { validateContentHash: false })
@@ -1018,6 +1047,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     this.preparationCancellation.cancel()
     this.localArchiveRoots?.forEach((root: string): void => { void removeLocalFolderArchive(root) })
     this.localArchiveRoots = []
+    this.linkedArchives.clear()
     this.preparingUnits.clear()
     this.preparingSequences.clear()
     this.resolvedSequences.clear()

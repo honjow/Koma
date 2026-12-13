@@ -6,7 +6,7 @@ import { compareNaturalPath, isComicZip, normalizeSortKey, sortImageEntryPaths }
 /** Safe to repair only persisted ZIP/CBZ catalogs. Folder archives rebuild their
  * page list from the granted original when opened. */
 export function isPersistedLocalZip(comic: Comic): boolean {
-  return comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE &&
+  return comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE && comic.localImportOrigin?.linkedArchiveHash === undefined &&
     isComicZip(comic.localImportOrigin?.sourceUris[0] ?? comic.sourcePath)
 }
 

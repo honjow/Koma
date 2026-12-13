@@ -12,12 +12,14 @@ export interface LocalLibrarySearchDocument extends LibrarySearchFields {
   author?: string
   chapterCount: number
   pageCount: number
+  pagesPending?: boolean
   chapterTitles: string[]
 }
 
 export interface LocalLibrarySearchMatch {
   comicId: string
   subtitle: string
+  countSubtitle?: boolean
 }
 
 // Keep chapter-title matching and the original base order. Moving this loop,
@@ -25,7 +27,7 @@ export interface LocalLibrarySearchMatch {
 @Concurrent
 export function searchLocalLibraryTask(documents: LocalLibrarySearchDocument[], value: string,
   fallbackSubtitle: string, source: LibrarySearchSource | undefined = undefined,
-  mode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE): LocalLibrarySearchMatch[] {
+  mode: SearchMatchMode = DEFAULT_SEARCH_MATCH_MODE, pendingSubtitle?: string): LocalLibrarySearchMatch[] {
   const plan = parseLibrarySearchQuery(value)
   const matches = librarySearchMatcher(plan.root, mode)
   const query = normalizeSearchText(plan.rankingText)
@@ -41,9 +43,15 @@ export function searchLocalLibraryTask(documents: LocalLibrarySearchDocument[], 
     const author = searchTextMatchesQuery(document.author, query, compact)
     const chapter = !title && !subtitle && !author
       ? document.chapterTitles.find((name: string): boolean => searchTextMatchesQuery(name, query, compact)) : undefined
-    result.push({ comicId: document.id, subtitle: !title && subtitle ? document.subtitle! :
-      !title && author ? document.author! : chapter ?? document.author ?? fallbackSubtitle
-        .replace('%s', `${document.chapterCount}`).replace('%s', `${document.pageCount}`) })
+    const matchedText = !title && subtitle ? document.subtitle :
+      !title && author ? document.author : chapter ?? document.author
+    if (matchedText !== undefined) {
+      result.push({ comicId: document.id, subtitle: matchedText })
+    } else {
+      const counts = document.pagesPending && pendingSubtitle !== undefined ? pendingSubtitle : fallbackSubtitle
+      result.push({ comicId: document.id, countSubtitle: true,
+        subtitle: counts.replace('%s', `${document.chapterCount}`).replace('%s', `${document.pageCount}`) })
+    }
   }
   return result
 }
