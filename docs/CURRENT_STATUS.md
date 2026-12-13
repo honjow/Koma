@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T04:08:59+08:00",
+  "updatedAt": "2026-12-14T04:51:24+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,203 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "number": 490,
+      "title": "四种私库的浏览、搜索、阅读和历史续读",
+      "kind": "done",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户在 Komga 反馈后要求实测全部私库，统一逐级返回、布局切换、封面和错误恢复。",
+      "updatedAt": "2026-12-14T04:51:24+08:00",
+      "relatedItems": [
+        "KAVITA_HISTORY",
+        "CROSS_SEARCH_HORIZONTAL_RESULTS",
+        "APP_NAVIGATION_IN_PLACE_FOLLOWUPS",
+        "LIBRARY_GRID_REFLOW",
+        "KOMGA_BROWSE_COMPATIBILITY",
+        "KOMA_BACKUP_LOCAL_EXPORT_PERMISSION",
+        "KOMA_WEBDAV_CROSS_SEARCH_FILTER_FREEZE"
+      ],
+      "status": "197 已验证四种私库、共享封面切换和失败恢复",
+      "result": "四种私库都能逐级浏览，返回保留列表位置和书库选择。错误居中说明步骤和原因，可单独重试。WebDAV 搜索结果中的文件夹进入目录，单图与整目录分别续读。OPDS 区分封面、正文和分页。Kavita 凭据缺失时保留服务器地址并提示补填。作品和历史优先显示真实封面，缺图显示书本图标。网格与列表复用书架的切换动效，双向起步不再突变圆角，最右列回弹不再被截。197 复测搜索、阅读、历史续读、收藏和移出。四本六章下载到独立可写目录后，服务器拒绝访问时仍可从下载管理打开并翻页。主机用独立服务实测四种私库的查更和错误保留。",
+      "remaining": "197 原公共目录仍缺写权限，授权未改，见 #471。未在真机测试后台自动唤醒下载或刷新整架。大目录线上观察见 #474。动效复核限 197 竖屏。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-list/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-next/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-filtered/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-next/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-back31/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-detail/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-read/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op7-v1-html/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op8-loadback/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op7-v2-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op8-v2-read/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav6-grid/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-web8-parent/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-web8-nested/returned.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-web8-single/one.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist10-all/group.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-install10/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist10-kv-cache/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-kav7/private-kav7-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-clean11-manage/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-clean11-menu12/now.json",
+        ".hvigor/outputs/private-libraries-20261213/matrix3.jsonl",
+        ".hvigor/outputs/private-libraries-20261213/live-11.txt",
+        ".hvigor/outputs/private-libraries-20261213/boundary11.log",
+        ".hvigor/outputs/private-libraries-20261213/tests11.log",
+        ".hvigor/outputs/private-libraries-20261213/remove-before.log",
+        ".hvigor/outputs/private-libraries-20261213/remove-after.log",
+        ".hvigor/outputs/private-libraries-20261213/sync12.log",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads13-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads15-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads16-reason/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads17-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove17-dialog/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove17-done/empty.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-ka/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-ko/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-op/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-dav/two.png",
+        ".hvigor/outputs/private-libraries-20261213/candidate17.json",
+        ".hvigor/outputs/private-libraries-20261213/downloads16.log",
+        ".hvigor/outputs/private-libraries-20261213/offline-check.json",
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-197.json",
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-after.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-refresh-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-refresh-full.log",
+        ".hvigor/outputs/private-libraries-20261213/tests25.log",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2book/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2read/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2hist/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-page2/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-open/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2hist/three.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2hist/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2retry/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2retry/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-clean/hist.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-catalog/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-denied/library.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-ok/books.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-ok/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-layout/grid.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-detailback/now.png",
+        ".hvigor/outputs/private-libraries-20261213/modern27-requests.json",
+        ".hvigor/outputs/private-libraries-20261213/live-21.txt",
+        ".hvigor/outputs/private-libraries-20261213/komga-kavita-refresh-25.log",
+        ".hvigor/outputs/private-libraries-20261213/mass-refresh-21.json",
+        ".hvigor/outputs/private-libraries-20261213/acceptance27-clean.log",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-select/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-retry/books.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-retry/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-read/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-resume/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-clean/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op28-four/art.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/art.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op28-four/body.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/body.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/link.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-only/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-clean/now.json",
+        ".hvigor/outputs/private-libraries-20261213/legacy37-requests.json",
+        ".hvigor/outputs/private-libraries-20261213/opds-relations-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-relations-after.log",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko30/private-ko30-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko30/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko34/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko36/private-ko36-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko36/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-short36/private-short36-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-short36/frames-all/blue.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-mcompact36/frames-all/first-edge.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-slist36/frames-all/right-edge-full.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-slist37/frames-all/right-edge-full.json",
+        ".hvigor/outputs/private-libraries-20261213/corner-readout.json",
+        ".hvigor/outputs/private-libraries-20261213/shared-grid37.sha",
+        ".hvigor/outputs/private-libraries-20261213/shared-grid38.sha",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove37-qa/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove37-back/empty.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-normal38/compared.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-teardown/run-metadata.json",
+        ".hvigor/outputs/private-libraries-20261213/form-repair-before.log",
+        ".hvigor/outputs/private-libraries-20261213/form-repair-after.log",
+        ".hvigor/outputs/private-libraries-20261213/form-echo-before.log",
+        ".hvigor/outputs/private-libraries-20261213/form-echo-after.log",
+        ".hvigor/outputs/private-libraries-20261213/acceptanceFinal38.log",
+        ".hvigor/outputs/private-libraries-20261213/db38.txt",
+        ".hvigor/outputs/private-libraries-20261213/candidate38.json",
+        ".hvigor/outputs/private-libraries-20261213/private-library-evidence.html",
+        ".hvigor/outputs/private-libraries-20261213/gallery-check37.log"
+      ],
+      "evidencePaths": [
+        "entry/src/main/ets/components/PrivateLibraryCatalog.ets",
+        "entry/src/main/ets/components/PrivateLibraryState.ets",
+        "entry/src/main/ets/state/LibraryGridMotion.ets",
+        "entry/src/main/ets/components/ComicCoverCard.ets",
+        "entry/src/main/ets/components/MangaGridItem.ets",
+        "entry/src/main/ets/components/SourceMangaGrid.ets",
+        "entry/src/main/ets/pages/LibraryPage.ets",
+        "entry/src/main/ets/model/RemoteServerStore.ets",
+        "entry/src/main/ets/model/WebDavLibraryClient.ets",
+        "entry/src/main/ets/remote/OpdsParser.ets",
+        "entry/src/main/ets/model/DownloadDirectoryIndex.ets",
+        "entry/src/main/ets/model/OfflineDownloadBatch.ets",
+        "entry/src/main/ets/pages/DownloadsPage.ets"
+      ],
+      "boundaries": [
+        "私库连接和目录读取（c0d669874）、浏览与阅读（a8a0b8558）、下载目录错误提示（db0f38a89）和封面圆角过渡（e9a62a1b1）已提交到本地 master。197 保留 1.7.8（39）签名调试包。本轮未推送或发布。"
+      ],
+      "commit": "a8a0b855832ff9292726b615484ca62a0750eb13"
+    },
+    {
+      "id": "KOMGA_BROWSE_COMPATIBILITY",
+      "number": 489,
+      "title": "Komga 1.14 测试连接成功，进入浏览却只显示加载失败",
+      "kind": "done",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户反馈和截图，Komga 1.14 使用局域网 IP 加端口和已保存的 Basic 登录。",
+      "updatedAt": "2026-12-14T04:51:24+08:00",
+      "status": "197 复现旧版问题，已验证 1.14.0 和 1.14.1 的浏览、重试和阅读",
+      "result": "旧包只测试书库列表，返回 200。浏览请求系列时服务端返回 405。现已按接口分别兼容旧版，设置也会核对系列首页。失败会居中提示出错步骤、原因和建议，重试保留书库和原阅读目标。修复未写协议的 IP 地址无法看图，以及保存或移除配置后入口未更新的问题。",
+      "remaining": "用官方服务端、独立账号和漫画验证，未接入反馈者的服务器。",
+      "evidence": [
+        ".hvigor/outputs/komga-browse-20261213/baseline14.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/all-final.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/access.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/boundary.log",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-base-reuse/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-base-failed/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-final-browse/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-403/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-retry/filtered.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-read/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-paging-retry/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-140-reads/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-history-retry/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-auto-added/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-auto-removed/now.png"
+      ],
+      "evidencePaths": [
+        "entry/src/main/ets/pages/KomgaServerPage.ets",
+        "entry/src/main/ets/pages/KomgaSeriesPage.ets",
+        "entry/src/main/ets/remote/KomgaClient.ets",
+        "entry/src/main/ets/remote/PrivateLibraryRequest.ets",
+        "scripts/test_server_form_state.cjs"
+      ],
+      "boundaries": [
+        "连接测试、旧版接口兼容（c0d669874）与保留书库选择的重试（a8a0b8558）已提交到本地 master。197 保留 1.7.8（39）签名调试包。本轮未推送或发布。"
+      ],
+      "commit": "c0d6698746dee38d16d146100fb607a548cbc324"
+    },
     {
       "id": "LIBRARY_GRID_REFLOW",
       "number": 488,
@@ -188,6 +385,54 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO7/run-metadata.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/tidyO8/run-metadata.json"
       ]
+    },
+    {
+      "id": "LOCAL_FOLDER_REIMPORT_REMOVED",
+      "number": 487,
+      "title": "文件夹作品移出书架后，重选原目录无法单独加回",
+      "kind": "done",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户反馈，移出 A 后本地文件还在，必须删除文件夹分类才能重新导入 A。",
+      "updatedAt": "2026-12-14T04:51:24+08:00",
+      "status": "197 已复现旧版问题并验证升级后按本加回",
+      "result": "重选原目录时，确认弹窗列出仍能找到的已移出作品，默认全不选。197 上移出 A、B，保留 C，新增 D，只勾 A 后原分类有 A、C、D。取消、冷启动、分类重扫都没带回 B。移空分类后，从 12 本里也能单独加回 A。",
+      "remaining": "重新加入沿用新导入流程。已移出时清除的旧记录不在本次恢复范围内。",
+      "evidence": [
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/base-linked-confirm/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/base-still-C/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-unchecked/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-cancel-B/marked.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-only-A/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-added-A-D/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-restart/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-rescan/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-offer-only-B/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-empty-bottom-again/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-empty-only-A/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/end-normal-shelf/byte-check.json",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/end-clean-recheck/run-metadata.json",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/end-restore-power/run-metadata.json",
+        ".hvigor/outputs/folder-reimport-20261213/baseline-reproduced.jsonl",
+        ".hvigor/outputs/folder-reimport-20261213/regressions.log",
+        ".hvigor/outputs/folder-reimport-20261213/edge2.log",
+        ".hvigor/outputs/folder-reimport-20261213/batch.log"
+      ],
+      "relatedItems": [
+        "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE",
+        "LOCAL_MANGA_FEEDBACK_20261207"
+      ],
+      "evidencePaths": [
+        "entry/src/main/ets/components/LocalFolderImportDialog.ets",
+        "entry/src/main/ets/model/LocalLibraryFolderContract.ets",
+        "entry/src/main/ets/pages/Index.ets",
+        "entry/src/main/ets/model/LibraryPersistence.ets",
+        "entry/src/main/ets/model/LibraryRdbStorage.ets",
+        "scripts/test_user_data_rdb.cjs"
+      ],
+      "boundaries": [
+        "重选原文件夹后按本加回的改动已提交到本地 master（b97176a06）。197 保留 1.7.8（39）签名调试包。本轮未推送或发布。"
+      ],
+      "commit": "b97176a06db2fccaef60223d8a0bb3e4b7ea4850"
     },
     {
       "id": "LOCAL_ARCHIVE_TRANSFER",
@@ -525,12 +770,35 @@
       "title": "WebDAV 跨源搜索筛选全目录时冻屏",
       "reportedDate": "2026-12-11",
       "reportedAtSource": "APMS 12 月 8 日 1.7.5 的主线程卡死采样。",
-      "status": "WebDAV 标题匹配及排序已移入 TaskPool",
-      "result": "3 秒及 6 秒的主线程采样均落在 webDavSearchSection → textMatchesQuery → normalizeSearchText → ICU 区域语言枚举。候选用同一标题匹配规则在工作线程完成匹配、评级和排序，前台只为命中项创建原有导航条目。主机核对严格度、空格及大小写行为、排名、单目录超时报错同时保留其他命中、取消后丢弃迟到结果。Release 签名包已构建。",
-      "remaining": "线上原 WebDAV 目录及当次查询未取得，真机大目录复测和线上回归尚未完成。",
-      "relatedItems": ["KOMA_176_OFFLINE_STORE_FREEZE"],
-      "evidence": ["entry/src/main/ets/model/WebDavSearchTask.ets", "scripts/test_search_runtime.cjs"],
-      "updatedAt": "2026-12-11T03:14:00+08:00"
+      "status": "197 已复测大目录搜索并修正进入目录后长时间无响应",
+      "result": "3 秒及 6 秒的主线程采样均落在 webDavSearchSection → textMatchesQuery → normalizeSearchText → ICU 区域语言枚举。候选用同一标题匹配规则在工作线程完成匹配、评级和排序，前台只为命中项创建原有导航条目。主机核对严格度、空格及大小写行为、排名、单目录超时报错同时保留其他命中、取消后丢弃迟到结果。Release 签名包已构建。197 用本机 WsgiDAV 的 6,400 个文件名复测。6 张 JPEG 重复硬链接，单次目录响应 3.51 MB。点开目录时，旧实现主线程排序实测 185.56 秒。将私库目录解析、路径校验、封面标识和自然排序移到工作线程，浏览与查更使用同一页序。输入 Volume 的搜索分组仍为 6,398 项，搜索从 10.60 秒降至 3.76 秒，点进目录从 188.46 秒降至 3.03 秒。25 毫秒主线程定时器在两段处理中的最长间隔分别从 1,651 和 187,580 毫秒降至 75 和 86 毫秒。计时为隔离调试包同一组样本各一轮，终点是列表数据就绪。另核对清空、改词、加载中返回、403 后单图重试、整目录翻页和单图与整目录独立续读。主机逐页核对新旧排序，查更从 6,399 补到 6,400 页，复查无变化。",
+      "remaining": "缺少线上原目录与查询词，仍需观察发布后的 APMS。目录排序导致的长时间无响应与历史 APMS 的标题匹配采样分别记录。",
+      "relatedItems": [
+        "KOMA_176_OFFLINE_STORE_FREEZE",
+        "PRIVATE_LIBRARY_NAVIGATION_AND_READING"
+      ],
+      "evidence": [
+        "entry/src/main/ets/model/WebDavSearchTask.ets",
+        "scripts/test_search_runtime.cjs",
+        ".hvigor/outputs/private-libraries-20261213/dav-197-summary.json",
+        ".hvigor/outputs/private-libraries-20261213/mass-order-21.json",
+        ".hvigor/outputs/private-libraries-20261213/mass-refresh-21.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-folder/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-recover/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-recover/before.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-volume/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-folder/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-folder/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav19-late/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-mass21x/kpl1214-mass21x.mp4",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-swap/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-alpha/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-lastdenied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-retry/one.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-resume/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-solo/read.png"
+      ],
+      "updatedAt": "2026-12-14T02:24:53+08:00"
     },
     {
       "id": "KOMA_ARCHIVE_IMPORT_PAGE_BUILD_FREEZE",
@@ -3910,21 +4178,27 @@
       "title": "全应用排查发现的同页导航与备份重命名",
       "priority": "P1",
       "kind": "open",
-      "status": "源码定位完成",
+      "status": "四种私库已修正并验证，其余入口待分别核对",
       "stage": "待解决",
       "owner": "Root",
       "dependencies": [],
       "relatedItems": [
-        "LIBRARY_CROSS_SOURCE_MIGRATION"
+        "LIBRARY_CROSS_SOURCE_MIGRATION",
+        "PRIVATE_LIBRARY_NAVIGATION_AND_READING"
       ],
-      "result": "已确认迁移选源与批量核对、Kavita 库和系列、OPDS 目录和出版物、WebDAV 私库目录都在同一条路由内切换层级。另核实书源浏览页内搜索、Komga 同页插入书卷及本地备份重命名替换记录行。",
-      "remaining": "逐项核对既定返回关系并修正。书源浏览内搜索和单本迁移还涉及之前使用过的返回行为。此次从普通入口实测的是批量迁移手动搜索。",
+      "result": "已确认迁移选源与批量核对、Kavita 库和系列、OPDS 目录和出版物、WebDAV 私库目录都在同一条路由内切换层级。另核实书源浏览页内搜索、Komga 同页插入书卷及本地备份重命名替换记录行。197 通过四种私库的系统逐级返回验证。Komga 打开系列不再把书卷插入列表，Kavita、WebDAV 和 OPDS 去掉了正文内重复的返回操作。",
+      "remaining": "其余范围为迁移选源与核对、书源浏览内搜索及本地备份重命名。保留此前已核对的返回关系和批量迁移手动搜索结果。",
       "reportedAt": null,
       "reportedDate": "2026-11-19",
       "reportedAtSource": "用户在报告批量迁移手动搜索无转场后，明确要求检查整个 App 是否还有同类实现。",
-      "updatedAt": "2026-11-19T21:21:21+08:00",
+      "updatedAt": "2026-12-14T01:43:30+08:00",
       "evidencePoints": [
-        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/migration-nav-20261119/app-navigation-audit.md"
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/migration-nav-20261119/app-navigation-audit.md",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-up/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav6-parents/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-parents/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav7-fav/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-web8-nested/returned.png"
       ]
     },
     {
@@ -4214,10 +4488,10 @@
       "reportedDate": "2026-11-17",
       "reportedAtSource": "本会话用户反馈空间利用率，并要求普通搜索和迁移搜索横排在首尾留白。",
       "registeredAt": "2026-11-17T20:26:25+08:00",
-      "updatedAt": "2026-11-17T20:26:25+08:00",
-      "status": "237 展开竖屏已完成两个入口实测",
-      "result": "普通搜索按来源横滑，卡片保留封面、两行标题和一行来源或实际命中信息。两处横排视口覆盖 1320px，首尾各留 12vp。237 搜索「海」，同四个书架结果高度 1452→622px，首屏可见线上源分组。修复回收卡片串封面后，尾部点击进入对应详情，返回仍在原位置。迁移使用 Komiic 的 20 张结果验证首、中、末，末端重复滑动位置相同，长按预览后返回保留位置。保留签名候选 4bf0c3716543，原休眠与 10s 超时复核并释租。",
-      "remaining": "验收范围为 237 展开竖屏普通搜索与迁移预览。横屏、外屏、私库搜索和实际迁移写入未走查。",
+      "updatedAt": "2026-12-14T01:43:30+08:00",
+      "status": "237 验证普通搜索和迁移预览，197 补测私库搜索",
+      "result": "普通搜索按来源横滑，卡片保留封面、两行标题和一行来源或实际命中信息。两处横排视口覆盖 1320px，首尾各留 12vp。237 搜索「海」，同四个书架结果高度 1452→622px，首屏可见线上源分组。修复回收卡片串封面后，尾部点击进入对应详情，返回仍在原位置。迁移使用 Komiic 的 20 张结果验证首、中、末，末端重复滑动位置相同，长按预览后返回保留位置。保留签名候选 4bf0c3716543，原休眠与 10s 超时复核并释租。197 竖屏从私库搜索直达四种来源，再返回原结果。四组同时失败后逐组重试，服务端记录确认每次只请求目标来源。单图重试成功后清除原报错，清空搜索词不会被迟到的响应带入阅读器。",
+      "remaining": "横屏、外屏和实际迁移写入未走查。",
       "evidence": [
         ".hvigor/outputs/search-horizontal-20261117/koma-search-horizontal-final-signed.hap",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/04-baseline-results/results.png",
@@ -4226,7 +4500,18 @@
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/20-migration-long-results/migration-start.png",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/22-migration-tail-preview/preview.json",
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/23-migration-end-confirmed/end.png",
-        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/24-final-power/run-metadata.json"
+        ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/search-horizontal-20261117/24-final-power/run-metadata.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-private6-results/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-file-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-file-ok/reader.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-cancel-open/opening.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-ko/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-kav/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-op/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-dav/requests.json"
+      ],
+      "relatedItems": [
+        "PRIVATE_LIBRARY_NAVIGATION_AND_READING"
       ]
     },
     {
@@ -9069,25 +9354,34 @@
       "id": "KAVITA_HISTORY",
       "number": 133,
       "title": "已配置Kavita普通阅读与历史重开",
-      "status": "PARKED_USER：只待用户明确重提",
-      "kind": "parked",
-      "progressPhase": "verification",
-      "result": "PARKED_USER：只待用户明确重提",
-      "remaining": "四私库实际验收已被人类明确搁置；不由heartbeat、旧记录或交接自主复活。",
-      "closedAt": null,
-      "owner": "PARKED_USER：等待用户重提",
-      "evidencePoints": [],
-      "remainingActions": [
-        "四私库实际验收已被人类明确搁置；不由heartbeat、旧记录或交接自主复活。"
+      "status": "197 普通阅读与历史重开通过",
+      "kind": "done",
+      "progressPhase": "done",
+      "result": "用户重提四种私库实测。197 复现 Kavita 返回了卷数据，历史首次打开仍找不到章节。改用本次响应解析目标，在冷启动首次打开及重复打开时均回到第 2/6 页。",
+      "remaining": "验证使用独立 Kavita 0.9.1.4 和测试漫画。",
+      "closedAt": "2026-12-14T01:43:30+08:00",
+      "owner": "Root",
+      "evidencePoints": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist6-retry/before.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist7-kav-first/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist7-kav-repeat/resume.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist10-kv-cache/now.png"
       ],
-      "boundaries": [],
+      "remainingActions": [],
+      "boundaries": [
+        "原负责人记录为「PARKED_USER：等待用户重提」。用户明确重提并要求覆盖全部私库后恢复实测。"
+      ],
       "continuationGate": {
         "checkedAt": "2026-10-25T19:11:53.603541+00:00",
         "owner": "Root",
         "condition": "用户明确搁置四私库，只由用户重提恢复；自动唤醒不授权。"
       },
       "reportedAgeAtAudit": "未知：原始用户首报时间未核，不能用登记/firstHandling/firstEvidence替代",
-      "reportedAgeSecondsAtAudit": null
+      "reportedAgeSecondsAtAudit": null,
+      "relatedItems": [
+        "PRIVATE_LIBRARY_NAVIGATION_AND_READING"
+      ],
+      "updatedAt": "2026-12-14T01:43:30+08:00"
     },
     {
       "id": "BROWSE_HEADER_REFRESH",
@@ -14076,6 +14370,80 @@
       ]
     },
     {
+      "id": "private-server-readback-197-1214",
+      "at": "2026-12-14T04:29:17+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "Kavita 凭据不可用时保留地址并说明要补填的内容",
+      "detail": "197 在首次隔离安装之前已有一条无法读取密钥的 Kavita 配置。旧浏览入口显示未配置，旧表单连地址也不显示。现在能保留可读的原地址并提示重新填写 Auth Key，同值回显不会清除提示。未改真实账号。移除独立样本并装回不带测试改动的新包，核对书架、浏览分段、可见历史、端口映射和息屏状态。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove37-qa/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove37-back/empty.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-normal38/compared.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-teardown/run-metadata.json",
+        ".hvigor/outputs/private-libraries-20261213/form-repair-before.log",
+        ".hvigor/outputs/private-libraries-20261213/form-repair-after.log",
+        ".hvigor/outputs/private-libraries-20261213/form-echo-before.log",
+        ".hvigor/outputs/private-libraries-20261213/form-echo-after.log",
+        ".hvigor/outputs/private-libraries-20261213/acceptanceFinal38.log",
+        ".hvigor/outputs/private-libraries-20261213/db38.txt",
+        ".hvigor/outputs/private-libraries-20261213/candidate38.json",
+        ".hvigor/outputs/private-libraries-20261213/private-library-evidence.html",
+        ".hvigor/outputs/private-libraries-20261213/gallery-check37.log"
+      ]
+    },
+    {
+      "id": "private-cover-motion-197-1214",
+      "at": "2026-12-14T04:29:17+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "网格和列表切换时封面圆角不再突然放大或缩小",
+      "detail": "原来目标布局的 12 vp 圆角会随首帧封面一起缩放。197 原录屏第 09 本未移动时，双向半径分别从约 26 像素跳至 56 和 12 像素。按实际宽高补偿后，两次起步均约 26 像素。补测短列表、快速反向、现代与简洁书架和紧凑网格。仅在过渡时放宽内容裁剪，最右列回弹时不再沿内边距切平。错峰、原生弹簧、静态圆角和图文各自的尺寸不变。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko30/private-ko30-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko30/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko34/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko36/private-ko36-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-ko36/frames-all/corner.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-short36/private-short36-3x-slow.gif",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-short36/frames-all/blue.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-mcompact36/frames-all/first-edge.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-slist36/frames-all/right-edge-full.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-slist37/frames-all/right-edge-full.json",
+        ".hvigor/outputs/private-libraries-20261213/corner-readout.json",
+        ".hvigor/outputs/private-libraries-20261213/shared-grid37.sha",
+        ".hvigor/outputs/private-libraries-20261213/shared-grid38.sha"
+      ]
+    },
+    {
+      "id": "private-ko-legacy-retry-197-1214",
+      "at": "2026-12-14T04:29:17+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "Komga 旧版能重试原书卷，OPDS 只读实际书页",
+      "detail": "197 在 Komga 1.14.1 选定书库后模拟 403，客户端没有换接口重试。手动重试时服务器返回 405，改用该系列的兼容接口后出现两卷，侧滑仍在原书库。OPDS 2 的封面和空链接不产生阅读入口，封面另有一张正文时只读正文，明确列入阅读顺序的图片照常保留。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-select/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-retry/books.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko37-retry/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-read/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-resume/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-r28-clean/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op28-four/art.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/art.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op28-four/body.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/body.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/link.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-four/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-only/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op29-clean/now.json",
+        ".hvigor/outputs/private-libraries-20261213/legacy37-requests.json",
+        ".hvigor/outputs/private-libraries-20261213/opds-relations-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-relations-after.log"
+      ]
+    },
+    {
       "id": "reader-crop-split-199-20261214",
       "at": "2026-12-14T04:26:39+08:00",
       "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
@@ -14265,6 +14633,29 @@
       ]
     },
     {
+      "id": "private-servers-recheck-197-20261214",
+      "at": "2026-12-14T03:10:42+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "新版 Komga 拒绝访问后只重试原请求，四个私库补测查更",
+      "detail": "197 补测 Komga 1.30.3。选中书库进入系列后模拟 403。点击重试只重发查询书卷的 POST，请求成功后显示两卷，侧滑仍回到已选书库。主机用独立服务在内存执行四种查更。Komga 和 Kavita 从一章六页更新为两章十二页，保留原章节、分类和备注。复查无变化，作品关联的服务器不一致时不写回。未在手机上刷新整架。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-catalog/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-denied/library.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-ok/books.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-modern27-ok/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-layout/grid.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-detailback/now.png",
+        ".hvigor/outputs/private-libraries-20261213/modern27-requests.json",
+        ".hvigor/outputs/private-libraries-20261213/live-21.txt",
+        ".hvigor/outputs/private-libraries-20261213/komga-kavita-refresh-25.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-refresh-full.log",
+        ".hvigor/outputs/private-libraries-20261213/mass-refresh-21.json",
+        ".hvigor/outputs/private-libraries-20261213/acceptance27-clean.log"
+      ]
+    },
+    {
       "id": "shelf-first-frame-237-20261214",
       "at": "2026-12-14T03:05:18+08:00",
       "itemId": "LIBRARY_GRID_REFLOW",
@@ -14279,6 +14670,33 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/sourceRGrid/clearance.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/rail22List/clearance.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/24-category.gif"
+      ]
+    },
+    {
+      "id": "private-opds-later-pages-197-20261214",
+      "at": "2026-12-14T02:51:03+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "恢复 OPDS 后续目录页的历史，阻止查更把封面写成正文",
+      "detail": "197 从 Komga 的 OPDS 1.2「最新作品」第二页读到第 2 页，冷启动后原包无该书历史。修正后原进度仍在。翻至第 3 页冷启动，点历史、遇到 403、重试后回到第 3 页。历史只额外保留单个数字页码。主机用实际书目调用书架查更，复现 6 页正文被替换成封面与缩略图。现与浏览共用正文解析，正常 6 页保持不变，误存的 2 页查更后恢复 6 页。OPDS 2 清单返回 403 和仅有封面均不覆盖原章节。使用测试库在内存核对，未对手机整架查更。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-197.json",
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-page2-after.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-refresh-before.log",
+        ".hvigor/outputs/private-libraries-20261213/opds-refresh-full.log",
+        ".hvigor/outputs/private-libraries-20261213/tests25.log",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2book/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2read/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op21-p2hist/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-page2/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-open/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2hist/three.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2hist/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2retry/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-p2retry/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op25-clean/hist.json"
       ]
     },
     {
@@ -14316,6 +14734,33 @@
       ]
     },
     {
+      "id": "private-webdav-6400-197-20261214",
+      "at": "2026-12-14T02:24:53+08:00",
+      "itemId": "KOMA_WEBDAV_CROSS_SEARCH_FILTER_FREEZE",
+      "kind": "verification",
+      "title": "WebDAV 搜索与打开 6,400 张图片的目录",
+      "detail": "197 用本机 WsgiDAV 的 6,400 个文件名复测。6 张 JPEG 重复硬链接，单次目录响应 3.51 MB。点开目录时，旧实现主线程排序实测 185.56 秒。将私库目录解析、路径校验、封面标识和自然排序移到工作线程，浏览与查更使用同一页序。输入 Volume 的搜索分组仍为 6,398 项，搜索从 10.60 秒降至 3.76 秒，点进目录从 188.46 秒降至 3.03 秒。25 毫秒主线程定时器在两段处理中的最长间隔分别从 1,651 和 187,580 毫秒降至 75 和 86 毫秒。计时为隔离调试包同一组样本各一轮，终点是列表数据就绪。另核对清空、改词、加载中返回、403 后单图重试、整目录翻页和单图与整目录独立续读。主机逐页核对新旧排序，查更从 6,399 补到 6,400 页，复查无变化。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/dav-197-summary.json",
+        ".hvigor/outputs/private-libraries-20261213/mass-order-21.json",
+        ".hvigor/outputs/private-libraries-20261213/mass-refresh-21.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-folder/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-recover/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav18-recover/before.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-volume/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-folder/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-folder/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav19-late/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-motion-mass21x/kpl1214-mass21x.mp4",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-swap/search.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-alpha/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-lastdenied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-retry/one.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-resume/read.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav21-solo/read.png"
+      ]
+    },
+    {
       "id": "shelf-adopt-window-237-20261214",
       "at": "2026-12-14T02:10:29+08:00",
       "itemId": "LIBRARY_GRID_REFLOW",
@@ -14331,6 +14776,114 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOLow/logPerf3.txt",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOHigh/logPerf3.txt",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/shelfAdopt18b.log"
+      ]
+    },
+    {
+      "id": "private-download-197-20261214",
+      "at": "2026-12-14T01:51:32+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "从书架移出作品后仍能打开本地下载",
+      "detail": "四种私库收藏可从书架多选移出。197 原公共目录拒绝创建作品目录，下载管理现保留并展示写入权限错误。隔离包把样本下载到独立可写目录，限制只处理这四本的六章。移出收藏并让测试服务器拒绝请求后，四本在下载管理均能打开、翻页，服务器收到的请求数没有增加。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads13-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads15-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads16-reason/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads17-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove17-dialog/now.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-remove17-done/empty.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-ka/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-ko/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-op/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-offline17-dav/two.png",
+        ".hvigor/outputs/private-libraries-20261213/candidate17.json",
+        ".hvigor/outputs/private-libraries-20261213/downloads16.log",
+        ".hvigor/outputs/private-libraries-20261213/offline-check.json"
+      ]
+    },
+    {
+      "id": "private-folder-reject-197-20261214",
+      "at": "2026-12-14T01:51:32+08:00",
+      "itemId": "KOMA_BACKUP_LOCAL_EXPORT_PERMISSION",
+      "kind": "verification",
+      "title": "同一设备拒绝创建下载子目录",
+      "detail": "197 通过下载管理重试 OPDS 章节。可读取公共目录，创建作品子目录时报 13900001。现保留失败原因，展开对应章节可见写入权限提示。本次没有变更目录授权，未将独立目录写入结果计为公共目录恢复。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads13-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads15-go/delivery.txt",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-downloads16-reason/now.json"
+      ]
+    },
+    {
+      "id": "private-search-197-20261214",
+      "at": "2026-12-14T01:43:30+08:00",
+      "itemId": "CROSS_SEARCH_HORIZONTAL_RESULTS",
+      "kind": "verification",
+      "title": "197 验证私库搜索打开、返回和失败重试",
+      "detail": "197 竖屏从私库搜索直达四种来源，再返回原结果。四组同时失败后逐组重试，服务端记录确认每次只请求目标来源。单图重试成功后清除原报错，清空搜索词不会被迟到的响应带入阅读器。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-private6-results/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-file-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-file-ok/reader.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-cancel-open/opening.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-ko/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-kav/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-op/requests.json",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-s11-retry-dav/requests.json"
+      ]
+    },
+    {
+      "id": "private-navigation-197-20261214",
+      "at": "2026-12-14T01:43:30+08:00",
+      "itemId": "APP_NAVIGATION_IN_PLACE_FOLLOWUPS",
+      "kind": "verification",
+      "title": "四个私库改为系统逐级返回",
+      "detail": "197 通过四种私库的系统逐级返回验证。Komga 打开系列不再把书卷插入列表，Kavita、WebDAV 和 OPDS 去掉了正文内重复的返回操作。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-up/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav6-parents/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-parents/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav7-fav/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-web8-nested/returned.png"
+      ]
+    },
+    {
+      "id": "private-kavita-197-20261214",
+      "at": "2026-12-14T01:43:30+08:00",
+      "itemId": "KAVITA_HISTORY",
+      "kind": "verification",
+      "title": "Kavita 历史首次打开能回到原章节",
+      "detail": "用户重提四种私库实测。197 复现 Kavita 返回了卷数据，历史首次打开仍找不到章节。改用本次响应解析目标，在冷启动首次打开及重复打开时均回到第 2/6 页。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist6-retry/before.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist7-kav-first/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist7-kav-repeat/resume.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-hist10-kv-cache/now.png"
+      ]
+    },
+    {
+      "id": "private-browse-197-20261214",
+      "at": "2026-12-14T01:43:30+08:00",
+      "itemId": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
+      "kind": "verification",
+      "title": "197 从配置、搜索和历史进入真实私库",
+      "detail": "本机分别运行 Komga 1.14.1、Kavita 0.9.1.4、WsgiDAV 和 Komga 提供的 OPDS 1.2 与 2。正文各 6 页和源图片逐页核对。模拟拒绝请求、返回登录页和响应变慢，核对单独重试、分页与取消。进度写回在主机的独立账号验证，手机保持同步隔离。",
+      "evidence": [
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-list/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-denied/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-kav6-next/two.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-filtered/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-next/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-ko6-back31/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-detail/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op6-read/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op7-v1-html/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op8-loadback/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op7-v2-deny/now.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-op8-v2-read/second.png",
+        ".hvigor/outputs/private-libraries-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/private/pl-dav6-grid/now.png",
+        ".hvigor/outputs/private-libraries-20261213/matrix3.jsonl",
+        ".hvigor/outputs/private-libraries-20261213/live-11.txt"
       ]
     },
     {
@@ -14354,6 +14907,24 @@
       ]
     },
     {
+      "id": "komga-114-197-20261213",
+      "at": "2026-12-13T23:18:58+08:00",
+      "itemId": "KOMGA_BROWSE_COMPATIBILITY",
+      "kind": "verification",
+      "title": "197 沿用原地址和登录信息打开 Komga 1.14",
+      "detail": "旧版系列接口真实返回 405。修正后用 1.14.0 和 1.14.1 打开系列、书卷与正文。另模拟筛选后 403、下一页 503，重试回到原书库及第 31 项。1.18.0 只有书卷需兼容，1.30.3 均用新接口。五个版本的接口实测还包含 1.12.0。已清理样本记录和配置，恢复设备与租约。",
+      "evidence": [
+        ".hvigor/outputs/komga-browse-20261213/baseline14.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/all-final.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/access.jsonl",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-base-failed/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-final-browse/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-403/now.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-retry/filtered.png",
+        ".hvigor/outputs/komga-browse-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/komga/ko-verified-read/now.png"
+      ]
+    },
+    {
       "id": "shelf-grid-reflow-237-20261213",
       "at": "2026-12-13T22:51:13+08:00",
       "itemId": "LIBRARY_GRID_REFLOW",
@@ -14363,6 +14934,38 @@
       "evidence": [
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/chooseSimple/modernRapid.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/plainList/simpleRapid.mp4"
+      ]
+    },
+    {
+      "id": "local-folder-restore-197-20261213",
+      "at": "2026-12-13T22:24:59+08:00",
+      "itemId": "LOCAL_FOLDER_REIMPORT_REMOVED",
+      "kind": "verification",
+      "title": "197 从旧版升级后，只加回所选作品",
+      "detail": "旧包 1.7.8 从详情移出 A、书架移出 B，重选时显示找到 3 本却只剩 C。原地覆盖修复包后，勾选 B 再取消导入，书架仍只有 C。勾 A 后同时加入 A 和新书 D。分类重扫保持 3 本。分类移空后，滚动到末尾再返回，取消 L 只留 A，最终只加入 1 本。12 份测试归档校验值不变，独立样本与分类已清理。已恢复原分类、屏幕超时和休眠，已释租。",
+      "evidence": [
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/base-linked-confirm/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/base-still-C/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-unchecked/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-cancel-B/marked.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-only-A/now.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-added-A-D/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/fix-empty-only-A/result.png",
+        ".hvigor/outputs/folder-reimport-20261213/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/end-normal-shelf/byte-check.json"
+      ]
+    },
+    {
+      "id": "local-folder-restore-choice-20261213",
+      "at": "2026-12-13T22:04:35+08:00",
+      "itemId": "LOCAL_FOLDER_REIMPORT_REMOVED",
+      "kind": "implementation",
+      "title": "重选目录时可勾选加回，分类重扫仍尊重移出",
+      "detail": "旧逻辑下移出 A 后重选原目录新增 0 本，删掉分类才会加回。SQLite 已核对勾选加回、移空分类、提交失败回滚、原分类变化和扩展名前空格。740 条模拟路径用于检查分批写入与目录隔离，未用来判断大文件读取性能。",
+      "evidence": [
+        ".hvigor/outputs/folder-reimport-20261213/baseline-reproduced.jsonl",
+        ".hvigor/outputs/folder-reimport-20261213/regressions.log",
+        ".hvigor/outputs/folder-reimport-20261213/edge2.log",
+        ".hvigor/outputs/folder-reimport-20261213/batch.log"
       ]
     },
     {
