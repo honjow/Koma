@@ -174,9 +174,8 @@ function columnWindow(view: CoverViewport, seen: LayoutItem[], anchor?: GridAnch
 @ObservedV2
 class LayoutStep {
   @Trace pending: boolean = true
-  @Trace rounding: boolean = false
-  corner?: LayoutPose
-  passing?: LayoutPose
+  @Trace turnFrame?: TurnFrame
+  corner?: LayoutTurn
   @Trace following: boolean = false
   followTag?: LayoutPose
   foreground: LayoutPose = REST
@@ -274,31 +273,74 @@ function outsideWindow(item: LayoutItem, height: number): number {
   return top >= height ? 1 : (bottom <= 0 ? -1 : 0)
 }
 
-// Grid titles start under the picture, list titles beside it. Their direct
-// line intersects the image. Let the shared text block pass its lower-right
-// corner together, only when the actual layout changes sides.
-function captionCorner(from: LayoutItem, to: LayoutItem): LayoutPose | undefined {
+// Stay in the measured grid column while moving into the list row. Only
+// then pass the text round the cover. Without this separation long names
+// cross their neighbours and titles in the last column run off the edge.
+class TurnFrame {
+  item: LayoutPose = REST
+  parts: Map<string, LayoutPose> = new Map()
+}
+
+class LayoutTurn {
+  column: number = 0
+  displacement: number = 0
+  intoList: boolean = false
+  aligned: TurnFrame = new TurnFrame()
+  corner: TurnFrame = new TurnFrame()
+}
+
+function captionCorner(from: LayoutItem, to: LayoutItem, depth: number): LayoutTurn | undefined {
   if (from.caption?.onCover || to.caption?.onCover) return undefined
   const a = from.parts.get('cover')
   const b = to.parts.get('cover')
   const start = from.parts.get('title')
   const end = to.parts.get('title')
   if (!a || !b || !start || !end) return undefined
-  const beforeX = a.x + a.width - start.x
-  const beforeY = a.y + a.height - start.y
-  const afterX = b.x + b.width - end.x
-  const afterY = b.y + b.height - end.y
-  if (!((beforeY <= 0 && afterX <= 0) || (beforeX <= 0 && afterY <= 0))) return undefined
-  const across = Math.max(beforeX, afterX)
-  const down = Math.max(beforeY, afterY)
-  if (across <= 0 || down <= 0) return undefined
-  const edge = new LayoutPose()
-  edge.offset = { x: across * 0.52, y: down * 0.55 }
-  return edge
+  const intoList = start.y >= a.y + a.height && end.x >= b.x + b.width
+  if (!intoList && !(start.x >= a.x + a.width && end.y >= b.y + b.height)) return undefined
+  const grid = intoList ? a : b
+  const list = intoList ? b : a
+  const title = intoList ? start : end
+  const gridItem = intoList ? from : to
+  const turn = new LayoutTurn()
+  turn.column = grid.x
+  turn.displacement = Math.abs(list.y - grid.y)
+  turn.intoList = intoList
+  // Never push the text to the right of both measured starting positions.
+  const edge = Math.max(Math.min(grid.x, list.x), title.x - list.width)
+  const image = new LayoutPose(0, 0, list.width / b.width, 1, list.height / b.height)
+  for (const frame of [turn.aligned, turn.corner]) {
+    const align = frame === turn.aligned
+    const x = (align ? grid.x : edge) - b.x
+    const y = list.y - b.y
+    frame.item = new LayoutPose(x, y)
+    frame.item.depth = depth
+    frame.parts.set('image', image)
+    to.parts.forEach((target: LayoutBox, part: string): void => {
+      const origin = from.parts.get(part)
+      if (!origin) {
+        frame.parts.set(part, ENTER)
+      } else if (part === 'action') {
+        frame.parts.set(part, new LayoutPose((origin.x - target.x) / 2 - x, (origin.y - target.y) / 2 - y))
+      } else if (part !== 'cover') {
+        const original = gridItem.parts.get(part)
+        if (!original) return
+        frame.parts.set(part, new LayoutPose(b.x + (align ? original.x - grid.x : list.width) - target.x,
+          b.y + list.height + original.y - title.y - target.y))
+      }
+    })
+  }
+  return turn
 }
 
-function captionPart(part: string): boolean {
-  return part === 'title' || part === 'chapters' || part === 'categories'
+function turnOrder(a: LayoutStep, b: LayoutStep): number {
+  const first = a.corner
+  const second = b.corner
+  if (!first || !second) return first ? -1 : (second ? 1 : 0)
+  // Clear the edge of each column before its neighbour moves through it.
+  // On return the opposite edge has to make space first.
+  const order = first.column - second.column || second.displacement - first.displacement
+  return first.intoList ? order : -order
 }
 
 function tagStart(step: LayoutStep, dx: number, dy: number, intoCover: boolean): LayoutPose {
@@ -327,22 +369,6 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
   if (moveRow) {
     step.item = new LayoutPose(rowX, rowY)
     step.item.depth = step.foreground.depth
-  }
-  if (step.corner && source && cover) {
-    const dx = source.x - cover.x
-    const dy = source.y - cover.y
-    const wide = Math.max(source.width, cover.width)
-    if (dx * dy < 0 && Math.abs(dx) > wide / 2) {
-      // A poster crossing into another row passes outside the text at the
-      // preceding cover's corner. Bound the arc to the measured poster.
-      const path = new LayoutPose()
-      path.depth = step.foreground.depth
-      path.offset = { x: Math.min(Math.abs(dx), wide) * 0.95,
-        y: Math.min(Math.abs(dy), Math.max(source.height, cover.height) * 0.63) }
-      step.passing = path
-      step.foreground.offset = { x: 0, y: 0 }
-      if (moveRow) step.item.offset = step.foreground.offset
-    }
   }
   step.fromCover = from.caption?.onCover === true
   if (step.fromCover && !to.caption?.onCover && source) {
@@ -374,9 +400,7 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
     } else if (part === 'categories' && step.fromCover && cover && end.y >= cover.y + cover.height) {
       step.parts.set(part, tagStart(step, start.x - end.x, start.y - end.y, false))
     } else {
-      const pose = new LayoutPose(start.x - end.x - rowX, start.y - end.y - rowY, scale)
-      if (step.corner && captionPart(part)) pose.offset = { x: 0, y: 0 }
-      step.parts.set(part, pose)
+      step.parts.set(part, new LayoutPose(start.x - end.x - rowX, start.y - end.y - rowY, scale))
     }
   })
 }
@@ -505,7 +529,7 @@ export class LibraryGridMotion {
   item(scroller: Scroller, index: number): AttributeModifier<CommonAttribute> {
     const step = this.itemAt(scroller, index)
     if (!step) return REST
-    if (step.passing && step.rounding) return step.passing
+    if (step.turnFrame) return step.turnFrame.item
     return step.item !== REST && step.pending ? step.item : step.foreground
   }
 
@@ -521,7 +545,7 @@ export class LibraryGridMotion {
     if (name === 'extra') return step && !active.showDetails ? ENTER : REST
     if (step?.pending) return step.parts.get(name) ?? REST
     if (name === 'categories' && step?.followTag) return step.following ? STRAIGHT : step.followTag
-    if (step?.corner && captionPart(name)) return step.rounding ? step.corner : STRAIGHT
+    if (step?.turnFrame) return step.turnFrame.parts.get(name) ?? REST
     return REST
   }
 
@@ -553,10 +577,13 @@ export class LibraryGridMotion {
     const steps = Array.from(sequence.items.values())
     const last = stagger ? Math.min(steps.length - 1, 10) : 0
     const styleSwitch = sequence.cards.size > 0 && !sequence.showDetails
+    const turning = styleSwitch && steps.some((s: LayoutStep): boolean => s.corner !== undefined)
+    if (turning && stagger) steps.sort(turnOrder)
     if (styleSwitch) {
       // Keep adjacent HDS card backgrounds out of the way while the covers
       // and titles cross rows. Fields unique to the list come in with them.
-      ui.animateTo({ delay: 145 + last * 11, duration: 160 }, (): void => { sequence.showDetails = true })
+      const delay = turning ? 254 + last * 22 : 145 + last * 11
+      ui.animateTo({ delay, duration: turning ? 145 : 160 }, (): void => { sequence.showDetails = true })
     }
     for (let rank = 0; rank <= last; rank++) {
       const options = libraryGridAnimation()
@@ -574,6 +601,23 @@ export class LibraryGridMotion {
         }
       }
       const limit = rank === last ? steps.length : rank + 1
+      if (turning) {
+        const move = (phase: number): void => {
+          for (let i = rank; i < limit; i++) {
+            const step = steps[i]
+            step.pending = false
+            const turn = step.corner
+            if (!turn) continue
+            step.turnFrame = phase === 0 ? undefined : ((phase === 1) === turn.intoList ? turn.aligned : turn.corner)
+          }
+        }
+        ui.keyframeAnimateTo({ delay: options.delay, onFinish: options.onFinish }, [
+          { duration: 164, curve: Curve.EaseInOut, event: (): void => move(1) },
+          { duration: 66, curve: Curve.Linear, event: (): void => move(2) },
+          { duration: 177, curve: Curve.EaseOut, event: (): void => move(0) },
+        ])
+        continue
+      }
       ui.animateTo(options, (): void => {
         for (let i = rank; i < limit; i++) steps[i].pending = false
       })
@@ -583,14 +627,6 @@ export class LibraryGridMotion {
       if (tags.length > 0) {
         ui.animateTo({ delay: rank * 22 + (tags[0].fromCover ? 185 : 115), duration: 235, curve: Curve.EaseOut },
           (): void => { tags.forEach((s: LayoutStep): void => { s.following = true }) })
-      }
-      const moving = group.filter((s: LayoutStep): boolean => s.corner !== undefined)
-      if (moving.length > 0) {
-        const round = (value: boolean): void => moving.forEach((s: LayoutStep): void => { s.rounding = value })
-        ui.keyframeAnimateTo({ delay: options.delay }, [
-          { duration: 123, curve: Curve.EaseInOut, event: (): void => round(true) },
-          { duration: 218, curve: Curve.EaseOut, event: (): void => round(false) },
-        ])
       }
     }
   }
@@ -617,12 +653,12 @@ export class LibraryGridMotion {
         step.item = ENTER
       } else if (usesCardParts(view)) {
         if (view.switchCards) {
-          step.corner = captionCorner(start, end)
           // An earlier title must not disappear under a later poster as
           // the two rows cross. Drop this ordering with the last spring.
           const foreground = new LayoutPose()
           foreground.depth = after.length - sequence.items.size
           step.foreground = foreground
+          step.corner = captionCorner(start, end, foreground.depth)
           movesWholeItems = true
         }
         cardStep(step, start, end)

@@ -223,7 +223,6 @@ export struct MangaGridItem {
       Text(this.manga.title)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .id(this.layoutCoverId ? this.layoutCoverId + ':title' : '')
-        .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
         .maxLines(2)
@@ -247,6 +246,9 @@ export struct MangaGridItem {
       }
     }
     .width('100%')
+    // Keep list-only summaries below their moving title from the first
+    // visible frame. The title itself remains the measurement anchor.
+    .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'title'))
     .constraintSize({ minHeight: SOURCE_LIST_COVER_HEIGHT })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Start)
