@@ -254,6 +254,14 @@ export struct LibraryUpdatesPage {
       this.chrome.selectedKeys.has(updateRowKey(row)))
     if (selected.length === 0) return
     const downloading = this.chrome.action === 'download'
+    if (!downloading) {
+      try {
+        this.readerSessionStore?.prepareUpdateChapterStates(selected)
+      } catch (error) {
+        DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+        return
+      }
+    }
     const targets = downloading ? selected.filter(canDownloadUpdate) : selected.filter((row: ChapterUpdateRow): boolean =>
       !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId))
     if (targets.length === 0) {

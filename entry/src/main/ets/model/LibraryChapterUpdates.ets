@@ -27,6 +27,7 @@ export interface LibraryChapterUpdateSelection {
  * and read state. Browse only as far as needed, without limiting Select All. */
 export class LibraryChapterUpdateList {
   private offset: number = 0
+  private preparedCount: number = 0
   private readonly matches: LibraryChapterUpdateRow[] = []
   private readonly liveTitles = new Map<Comic, Map<string, string>>()
   // An old discovery can outlive its book by thousands of entries. Only
@@ -51,17 +52,25 @@ export class LibraryChapterUpdateList {
   private readNext(): void {
     const batch = this.records.slice(this.offset, this.offset + 100)
     const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles, this.missingBooks)
-    this.reader?.prepareUpdateChapterStates(rows)
+    if (this.unreadOnly) this.reader?.prepareUpdateChapterStates(rows)
     const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
       !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows
     this.matches.push(...accepted)
     this.offset += batch.length
   }
 
+  // A limited request paints the read badges. An unbounded batch command
+  // only needs eligible chapters. Mark Read checks its own targets separately.
   /** @throws 筛选或读取失败时保留已确认的前缀。 */
-  take(limit: number = this.records.length): LibraryChapterUpdateRow[] {
-    while (this.matches.length < limit && this.offset < this.records.length) this.readNext()
-    return this.matches.slice(0, limit)
+  take(limit?: number): LibraryChapterUpdateRow[] {
+    const count = limit ?? this.records.length
+    while (this.matches.length < count && this.offset < this.records.length) this.readNext()
+    const end = Math.min(count, this.matches.length)
+    if (limit !== undefined && !this.unreadOnly && end > this.preparedCount) {
+      this.reader?.prepareUpdateChapterStates(this.matches.slice(this.preparedCount, end))
+      this.preparedCount = end
+    }
+    return this.matches.slice(0, end)
   }
 
   // Legacy imports can contain multiple discoveries of the same chapter.
