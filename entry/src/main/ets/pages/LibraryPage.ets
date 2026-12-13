@@ -246,6 +246,7 @@ class LibraryCategoryPane {
   scroller = new ListScroller()
   @Trace projection?: LibraryShelfProjection = undefined
   @Trace waiting: boolean = false
+  @Trace current: boolean = false
   cardLimit: number = 0
   gridBuilt: boolean = false
   firstViewport: number = 0
@@ -800,6 +801,16 @@ export struct LibraryPage {
     return this.modernPanes.findIndex((pane: LibraryCategoryPane): boolean => pane.id === id)
   }
 
+  // Off-screen cards can remain mounted in both directions. A switch
+  // changes the role of two pages, not the badges on every cached card.
+  private activateModernPane(next?: LibraryCategoryPane): void {
+    const previous = this.activeModernPane
+    if (previous === next) return
+    if (previous !== undefined) previous.current = false
+    if (next !== undefined) next.current = true
+    this.activeModernPane = next
+  }
+
   private syncModernPanes(categories: LibraryModernCategory[]): void {
     const panesChanged = this.modernPanes.length !== categories.length ||
       categories.some((category: LibraryModernCategory, index: number): boolean => this.modernPanes[index].id !== category.id)
@@ -817,7 +828,7 @@ export struct LibraryPage {
       this.modernPagerIndex = Math.max(0, this.modernCategoryIndex(this.filterCategory))
       this.retiringModernGrids = []
       this.modernWarmIndex = this.modernPagerIndex
-      this.activeModernPane = this.modernPanes[this.modernPagerIndex]
+      this.activateModernPane(this.modernPanes[this.modernPagerIndex])
       this.modernHeader.selectCategory(this.filterCategory)
       this.modernHeader.shelfScroller = this.modernOuterScroller
     }
@@ -1193,7 +1204,7 @@ export struct LibraryPage {
     const previous = this.activeModernPane
     this.markFilterPreferencesMutation()
     this.filterCategory = pane.id
-    this.activeModernPane = pane
+    this.activateModernPane(pane)
     if (this.viewMode !== 'list') pane.firstViewport = this.modernGridWarmLimit(pane)
     pane.setCoverLimit(-1)
     this.modernHeader.setBodyOffset(pane.offset)
@@ -2420,7 +2431,7 @@ export struct LibraryPage {
     if (this.viewMode === 'list') void this.shelfFactsRevision
     else this.observeGridReadingFacts(comicId)
     const comic = this.libraryStore.getComicSummary(comicId)
-    if (comic !== undefined && (pane === undefined || pane === this.activeModernPane)) {
+    if (comic !== undefined && (pane === undefined || pane.current)) {
       this.queueShelfReadingFacts([comic])
     }
     return comic === undefined ? undefined : this.readerSessionStore.unreadChapterCount(comic)
@@ -3845,9 +3856,9 @@ export struct LibraryPage {
   @Builder
   private ModernPaneState(pane: LibraryCategoryPane) {
     if (this.paneLocked(pane)) {
-      if (pane === this.activeModernPane) this.LibraryUnlockWorks()
+      if (pane.current) this.LibraryUnlockWorks()
       else this.LibraryProjectionLoading()
-    } else if (pane.projection === undefined || pane === this.activeModernPane && this.isProjectionPending()) {
+    } else if (pane.projection === undefined || pane.current && this.isProjectionPending()) {
       this.LibraryProjectionLoading()
     } else if (pane.projection.comics.length === 0) {
       if (pane.projection.members.length === 0) {
@@ -4029,7 +4040,7 @@ export struct LibraryPage {
     // Inactive pages already warm their viewport explicitly. A second
     // native cache pass can race the placeholder changes in a reattached
     // ListItemGroup. Restore normal prefetch on selection.
-    .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : (pane === this.activeModernPane ? 1 : 0))
+    .cachedCount(pane === undefined ? (this.coverGridScrolling ? 1 : 0) : (pane.current ? 1 : 0))
     .scrollBar(BarState.Off)
     .width('100%')
     .height(this.gridMotion.layoutHeight(pane?.scroller ?? this.libraryScroller))
@@ -4556,7 +4567,7 @@ export struct LibraryPage {
       surfaceColor: Color.Transparent,
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
-      deferPrefetch: pane !== this.activeModernPane,
+      deferPrefetch: !pane.current,
     }) {
       ListItemGroup({ header: this.ModernPaneLeadSpace(), space: this.libraryListSpace() }) {
         if (pane.projection !== undefined && !this.paneLocked(pane) && pane.projection.comics.length > 0) {
@@ -4590,7 +4601,7 @@ export struct LibraryPage {
       Swiper(this.modernPager) {
         ForEach(this.modernPanes, (pane: LibraryCategoryPane, index: number) => {
           Stack({ alignContent: Alignment.TopStart }) {
-            if (pane === this.activeModernPane || Math.abs(index - this.modernWarmIndex) <= 1 ||
+            if (pane.current || Math.abs(index - this.modernWarmIndex) <= 1 ||
               pane === this.modernDockPage || this.retiringModernGrids.includes(pane)) {
               Stack() {
                 Stack() {
@@ -4607,7 +4618,7 @@ export struct LibraryPage {
             }
           }
           .width('100%').height('100%')
-          .accessibilityLevel(pane === this.activeModernPane ? 'auto' : 'no-hide-descendants')
+          .accessibilityLevel(pane.current ? 'auto' : 'no-hide-descendants')
         }, (pane: LibraryCategoryPane): string => pane.id)
       }
       .id('library-modern-category-pages')
