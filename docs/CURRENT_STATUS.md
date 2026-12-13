@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "Koma 1.5.6 已发布",
   "outcome": "查看当前问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-13T13:17:30+08:00",
+  "updatedAt": "2026-12-13T19:00:54+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit，source packages仍为独立原主仓",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -85,6 +85,22 @@
   ],
   "scope": "Koma首个生产版本和中文源质量；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "items": [
+    {
+      "id": "SOURCE_COPYMANGA_PRESETS",
+      "number": 485,
+      "title": "拷贝漫画分类预设与列表摘要",
+      "kind": "done",
+      "reportedDate": "2026-12-13",
+      "reportedAtSource": "用户要求只优化预设，保留源内设置功能。",
+      "updatedAt": "2026-12-13T19:00:54+08:00",
+      "status": "0.1.18 已正式发布",
+      "result": "新增四个周期榜、日漫、韩漫、美漫、已完结和短篇。榜单显示名次，缺少日期与人气时仍显示已有作者和状态。最新设置表单、四种排序、地区状态题材组合与榜单频道请求保持一致。",
+      "remaining": "未做真机界面复测。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
+        ".hvigor/outputs/copy-presets-20261213/published-report"
+      ]
+    },
     {
       "id": "CROSS_SOURCE_COVER_PICKER",
       "number": 483,
@@ -17592,6 +17608,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "copymanga-presets-20261213",
+      "at": "2026-12-13T19:00:54+08:00",
+      "itemId": "SOURCE_COPYMANGA_PRESETS",
+      "kind": "release",
+      "title": "拷贝漫画 0.1.18 已进入正式订阅",
+      "detail": "候选实网验证 11 栏和周榜翻页。公开包 SHA-256 校验、同批数据回放和设置对照通过。",
+      "evidence": [
+        "https://github.com/erosTeam/koma-sources/actions/runs/49100214698",
+        ".hvigor/outputs/copy-presets-20261213/published-report"
+      ]
+    },
     {
       "id": "ui-thread-updates-sync-20261213",
       "at": "2026-12-13T13:17:30+08:00",
