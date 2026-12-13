@@ -767,13 +767,20 @@ class DeviceSyncRuntime {
     if (session === undefined || this.engine?.readingScope() !== session.scope || session.comicId !== progress.comicId || session.chapter !== progress.chapterId ||
       syncReadingPosition(progress.pageIndex, progress.totalPages) === undefined ||
       (session.lastPage === progress.pageIndex && session.lastComplete === progress.completed)) return
-    session.lastPage = progress.pageIndex
-    session.lastComplete = progress.completed
     const reader = this.context === undefined ? undefined : appReaderSessionStore(this.context.filesDir)
-    const observedActions = reader?.observedDeviceSyncActions(session.source, session.work, session.chapter) ?? []
+    let observedActions: string[] = []
+    try {
+      if (reader !== undefined) observedActions = reader.observedDeviceSyncActions(session.source, session.work, session.chapter)
+    } catch (_error) {
+      // The store logged the failed read. Don't invent an empty observation
+      // or suppress a retry when the reader reports this same page again.
+      return
+    }
     const pending: PendingReadingSync = { session, progress, id: util.generateRandomUUID(), observedActions }
     if (this.allowProgress(progress)) this.pendingReading.set(session.positionKey, pending)
     else this.blockedReading = pending
+    session.lastPage = progress.pageIndex
+    session.lastComplete = progress.completed
   }
 
   retainBlockedReading(): void {

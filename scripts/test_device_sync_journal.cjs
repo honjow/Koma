@@ -2089,8 +2089,16 @@ test('saved history and live page turns from other sources reach a fresh reader 
     mangaUrl: 'https://login.invalid/77?%2574oken=credential-sentinel' }
   assert.equal(a.runtime.openReading(request), 'ready')
   save(a.reader, loginWork, loginChapter, 6, 13, 300)
+  const observe = a.reader.observedDeviceSyncActions
+  a.reader.observedDeviceSyncActions = () => { throw Error('outbox unavailable') }
+  a.runtime.observeReading(a.reader.getProgress(loginWork))
+  assert.deepEqual(a.runtime.stagePositions([a.reader.getProgress(loginWork)]), [],
+    'An unreadable outbox cannot be treated as an empty set of observed actions')
+  a.reader.observedDeviceSyncActions = observe
   a.runtime.observeReading(a.reader.getProgress(loginWork))
   assert.equal(a.reader.flush(), true)
+  assert.ok(a.reader.pendingDeviceSyncPositions().some(pos => pos.comicId === loginWork && pos.page === 6),
+    'Reading the same page again after recovery must capture that turn')
   await a.runtime.recordPositions()
   await a.engine.syncNow()
   await b.engine.syncNow()
