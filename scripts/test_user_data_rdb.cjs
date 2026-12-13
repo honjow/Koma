@@ -1185,6 +1185,13 @@ test('page turns atomically update the current and chapter positions with the co
     assert.deepEqual(plain(reader.read()).chapters, [oldChapterTurn, turn])
     reader.save({ progress: [], sourceHistory: [], chapters: [oldChapter], syncPositions: pending,
       syncActions: initial.syncActions }, [oldChapter])
+    // A recovery journal compares in request order, including repeated keys
+    // and gaps, even when the database stores the chapters in reverse order.
+    const ordered = reader.readSyncEdits([{ comicId: 'a', chapterIds: ['a-2', 'missing', 'a-1', 'a-2'] },
+      { comicId: 'absent', chapterIds: ['a-2'] }, { comicId: 'a', chapterIds: [] }])
+    assert.deepEqual(plain(ordered.chapters), [turn, oldChapter, turn])
+    assert.deepEqual(plain(ordered.progress), [position, position])
+    assert.deepEqual(plain(ordered.sourceHistory), sourceHistory.concat(sourceHistory))
     const scope = [{ comicId: 'a', chapterIds: ['a-2'] }]
     const before = reader.readSyncEdits(scope)
     assert.deepEqual(plain(before.chapters), [turn])

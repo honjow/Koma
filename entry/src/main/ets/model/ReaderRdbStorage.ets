@@ -3,7 +3,8 @@ import { taskpool } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import type { ReadingProgress } from './ComicModels'
-import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+import type { ChapterReadingFlags, ChapterReadingState, ChapterStateLookup, ReaderChapterKey,
+  ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteReadHistoryEntry } from './RemoteReaderSession'
 import type { ReadingSessionRecord } from './ReadingStatistics'
@@ -169,6 +170,25 @@ class ReadingScope {
 export interface ReaderSyncWorkScope {
   comicId: string
   chapterIds: string[]
+}
+
+// Sync compares the journal image in request order. A batched query returns
+// storage order and each matching row only once, even for repeated keys.
+function inSyncOrder<T>(keys: string[], rows: T[], identity: (row: T) => string): T[] {
+  if (keys.length < 2 || rows.length === 0) return rows
+  const grouped = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = identity(row)
+    const matches = grouped.get(key)
+    if (matches === undefined) grouped.set(key, [row])
+    else matches.push(row)
+  }
+  const ordered: T[] = []
+  for (const key of keys) {
+    const matches = grouped.get(key)
+    if (matches !== undefined) ordered.push(...matches)
+  }
+  return ordered
 }
 
 export interface ShelfChapterFacts {
@@ -553,15 +573,30 @@ export class ReaderRdbStorage {
    * Remote server history and local reading statistics have separate owners. */
   /** @throws 读取同步变更失败时向调用者传播。 */
   readSyncEdits(scope: ReaderSyncWorkScope[]): ReaderSessionDocumentSnapshot {
-    const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
+    const ids = scope.map((work: ReaderSyncWorkScope): string => work.comicId)
+    const unique = Array.from(new Set(ids))
+    const reading: ReaderSessionDocumentSnapshot = {
+      progress: inSyncOrder(ids, readerPositions.readWorks(this.store, unique), (row: ReadingProgress): string => row.comicId),
+      chapters: [],
+      sourceHistory: inSyncOrder(ids, readerSourceHistory.readWorks(this.store, unique),
+        (row: SourceReadHistoryEntry): string => row.comicId),
+    }
+    const batch: ReaderChapterKey[] = []
+    const flush = (): void => {
+      if (batch.length === 0) return
+      const rows = readerChapterStates.readSelected(this.store, batch)
+      const keys = batch.map((row: ReaderChapterKey): string => JSON.stringify([row.comicId, row.chapterId]))
+      reading.chapters.push(...inSyncOrder(keys, rows,
+        (row: ChapterReadingState): string => JSON.stringify([row.comicId, row.chapterId])))
+      batch.length = 0
+    }
     for (const work of scope) {
-      reading.progress.push(...readerPositions.read(this.store, 'comic_id = ?', [work.comicId]))
-      reading.sourceHistory.push(...readerSourceHistory.read(this.store, 'comic_id = ?', [work.comicId]))
       for (const chapterId of work.chapterIds) {
-        reading.chapters.push(...readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?',
-          [work.comicId, chapterId]))
+        batch.push({ comicId: work.comicId, chapterId })
+        if (batch.length === 200) flush()
       }
     }
+    flush()
     reading.syncPositions = readPositionOutbox(this.store)
     reading.syncActions = readActionOutbox(this.store)
     return reading
@@ -642,6 +677,7 @@ export class ReaderRdbStorage {
         }
         work.set(row.chapterId, row)
       }
+      const pending: ChapterReadingState[] = []
       for (const work of scope) {
         const position = progress.get(work.comicId)
         if (position === undefined) readerPositions.remove(this.store, [work.comicId])
@@ -651,10 +687,16 @@ export class ReaderRdbStorage {
         else readerSourceHistory.put(this.store, source, sharedHistory(source))
         for (const chapterId of work.chapterIds) {
           const chapter = chapters.get(work.comicId)?.get(chapterId)
-          if (chapter === undefined) readerChapterStates.remove(this.store, [work.comicId, chapterId])
-          else this.putChapter(chapter, share)
+          if (chapter === undefined) {
+            this.putSelectedChapters(pending, share)
+            pending.length = 0
+            readerChapterStates.remove(this.store, [work.comicId, chapterId])
+          } else {
+            pending.push(chapter)
+          }
         }
       }
+      this.putSelectedChapters(pending, share)
       // Only a live commit rechecked the exact input in this turn. Recovery
       // still replaces both sides from the journal, including an empty queue.
       const keepActions = reading.syncActions !== undefined && verifiedBefore?.syncActions === reading.syncActions
@@ -686,11 +728,7 @@ export class ReaderRdbStorage {
   saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = [], keepActions: boolean = false): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)
-      if (reading.chapters.length === 1) this.putChapter(reading.chapters[0], scope)
-      else if (reading.chapters.length > 1) {
-        readerChapterStates.putSelected(this.store, reading.chapters,
-          (row: ChapterReadingState): boolean => scope.shares(row.comicId, row.chapterId))
-      }
+      this.putSelectedChapters(reading.chapters, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
       for (const id of removedHistory) {
         readerPositions.remove(this.store, [id])
@@ -752,6 +790,16 @@ export class ReaderRdbStorage {
   private putChapter(chapter: ChapterReadingState, scope: ReadingScope): void {
     readerChapterStates.put(this.store, chapter, this.sharesChapter(chapter, scope))
   }
+
+  /** @throws 批量写入失败时由调用方回滚整个事务。 */
+  private putSelectedChapters(rows: ChapterReadingState[], scope: ReadingScope): void {
+    if (rows.length === 1) this.putChapter(rows[0], scope)
+    else if (rows.length > 1) {
+      readerChapterStates.putSelected(this.store, rows,
+        (row: ChapterReadingState): boolean => scope.shares(row.comicId, row.chapterId))
+    }
+  }
+
   /** @throws 查询进度标识失败时向调用者传播。 */
   progressIds(): string[] {
     return collectLocalRows(this.store.querySqlSync('SELECT comic_id FROM reader_current_positions_all'),

@@ -73,7 +73,12 @@ export interface ChapterReadMutation {
   isRead: boolean
 }
 
-export type ChapterStateLookup = LibraryChapterUpdate | SyncReadingSignal | ChapterReadMutation
+export interface ReaderChapterKey {
+  comicId: ComicId
+  chapterId: ChapterId
+}
+
+export type ChapterStateLookup = LibraryChapterUpdate | SyncReadingSignal | ChapterReadMutation | ReaderChapterKey
 
 export interface ChapterReadCommitResult {
   committed: boolean
