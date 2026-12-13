@@ -1,3 +1,4 @@
+import { PrivateLibraryRequestError, privateLibraryHttpUrl, privateLibraryOrigin } from './PrivateLibraryRequest'
 import {
   DavComicCandidate,
   DavComicCandidateKind,
@@ -65,11 +66,11 @@ export function resolveWebDavHref(baseUrl: string, href: string): string {
   if (href.startsWith('/')) {
     return origin + href
   }
-  return joinUrlPath(baseUrl, href)
+  return joinUrlPath(baseUrl.endsWith('/') ? baseUrl : baseUrl + '/', href)
 }
 
 export function buildWebDavUrl(baseUrl: string, pathSegments: string[] = []): string {
-  const normalizedBase = normalizeWebDavBaseUrl(stripQueryAndHash(baseUrl))
+  const normalizedBase = privateLibraryHttpUrl(normalizeWebDavBaseUrl(stripQueryAndHash(baseUrl)))
   const origin = readUrlOrigin(normalizedBase)
   const basePath = readUrlPath(normalizedBase)
   const baseSegments = splitPathSegments(basePath)
@@ -92,16 +93,16 @@ export function buildWebDavAuthHeaders(config: WebDavServerConfig, credential?: 
     return {}
   }
   if (config.credentialRef === undefined || config.credentialRef.length === 0) {
-    throw new Error('WebDAV credentialRef is required for authenticated requests')
+    throw new PrivateLibraryRequestError('credentials')
   }
   if (credential !== undefined && credential.credentialRef !== config.credentialRef) {
-    throw new Error('WebDAV credentialRef mismatch')
+    throw new PrivateLibraryRequestError('credentials')
   }
   if (credential === undefined) {
-    throw new Error('WebDAV credential material is required')
+    throw new PrivateLibraryRequestError('credentials')
   }
   if (credential.basicToken === undefined || credential.basicToken.length === 0) {
-    throw new Error('WebDAV Basic credential token is required')
+    throw new PrivateLibraryRequestError('credentials')
   }
   return { authorization: `Basic ${credential.basicToken}` } as WebDavHeaders
 }
@@ -152,9 +153,32 @@ export function buildPropfindBody(): string {
 }
 
 export function parseWebDavMultiStatus(xml: string, baseUrl: string): DavResource[] {
-  return readXmlBlocks(xml, 'response').map((responseXml: string): DavResource => {
-    const href = resolveWebDavHref(baseUrl, readFirstXmlText(responseXml, 'href') ?? '')
-    const propstat = readSuccessfulPropstat(responseXml) ?? responseXml
+  // A 207 response may still contain a login document or a per-resource failure.
+  if (!hasXmlTag(xml, 'multistatus')) throw new PrivateLibraryRequestError('response')
+  const rows = readXmlBlocks(xml, 'response')
+  if (rows.length === 0) throw new PrivateLibraryRequestError('response')
+  const resources: DavResource[] = []
+  const self = webDavPathSegments(baseUrl)
+  let denied = 0
+  let hasChild = false
+  for (const responseXml of rows) {
+    const rawHref = readFirstXmlText(responseXml, 'href')
+    if (!rawHref) throw new PrivateLibraryRequestError('response')
+    const href = resolveWebDavHref(baseUrl, rawHref)
+    const path = webDavPathSegments(href)
+    const current = path.length === self.length && path.every((part: string, i: number): boolean => part === self[i])
+    const success = readSuccessfulPropstat(responseXml)
+    if (!success) {
+      const status = readFirstXmlText(responseXml, 'status') ?? ''
+      const code = Number(/\s(\d{3})(?:\s|$)/.exec(status)?.[1] ?? 0)
+      if (code >= 400) {
+        if (current) throw new PrivateLibraryRequestError('http', code)
+        denied = code
+        continue
+      }
+      if (!hasXmlTag(responseXml, 'prop')) throw new PrivateLibraryRequestError('response')
+    }
+    const propstat = success ?? responseXml
     const resource: DavResource = {
       href,
       displayname: readFirstXmlText(propstat, 'displayname'),
@@ -166,16 +190,28 @@ export function parseWebDavMultiStatus(xml: string, baseUrl: string): DavResourc
       candidateKind: DavComicCandidateKind.UNSUPPORTED,
     }
     resource.candidateKind = classifyDavResource(resource)
-    return resource
-  })
+    resources.push(resource)
+    if (!current) hasChild = true
+  }
+  if (denied && !hasChild) throw new PrivateLibraryRequestError('http', denied)
+  return resources
+}
+
+function webDavPathSegments(url: string): string[] {
+  try {
+    return splitPathSegments(readUrlPath(url))
+  } catch (_error) {
+    throw new PrivateLibraryRequestError('response')
+  }
 }
 
 export function classifyDavResource(resource: DavResource): DavComicCandidateKind {
   if (resource.isCollection) {
     return DavComicCandidateKind.UNSUPPORTED
   }
-  const lowerHref = stripQueryAndHash(resource.href).toLocaleLowerCase()
-  const contentType = resource.contentType === undefined ? '' : resource.contentType.toLocaleLowerCase().split(';')[0].trim()
+  // Protocol tokens and extensions are ASCII, independent of the device locale.
+  const lowerHref = stripQueryAndHash(resource.href).toLowerCase()
+  const contentType = resource.contentType === undefined ? '' : resource.contentType.toLowerCase().split(';')[0].trim()
   if (WEBDAV_ARCHIVE_EXTENSIONS.some((extension: string): boolean => lowerHref.endsWith(extension))) {
     return DavComicCandidateKind.ARCHIVE
   }
@@ -215,6 +251,30 @@ export function detectWebDavComicCandidates(resources: DavResource[]): DavComicC
     }
   })
   return candidates
+}
+
+export class WebDavRoot {
+  private readonly origin: string
+  private readonly segments: string[]
+
+  constructor(url: string) {
+    this.origin = privateLibraryOrigin(url)
+    this.segments = webDavPathSegments(url)
+  }
+
+  // Compare decoded path segments, not a raw prefix. A server can return
+  // either literal Unicode or %-escaped hrefs. Never silently reopen the parent.
+  relativeSegments(href: string): string[] | undefined {
+    if (!this.origin || this.origin !== privateLibraryOrigin(href)) return undefined
+    const root = this.segments
+    const path = webDavPathSegments(href)
+    if (root.some((value: string, index: number): boolean => value !== path[index])) return undefined
+    const relative = path.slice(root.length)
+    if (relative.some((part: string): boolean => part === '.' || part === '..' || /[\/\\\u0000-\u001f\u007f]/.test(part))) {
+      return undefined
+    }
+    return relative
+  }
 }
 
 export class WebDavClient {
@@ -269,11 +329,20 @@ export class WebDavClient {
   }
 
   async propfind(pathSegments: string[] = [], depth: 0 | 1 = 1): Promise<DavResource[]> {
+    const body = await this.requestMultiStatus(pathSegments, depth)
+    return parseWebDavMultiStatus(body, this.buildUrl(pathSegments))
+  }
+
+  protected async requestMultiStatus(pathSegments: string[], depth: 0 | 1): Promise<string> {
     const response = await this.send(this.buildPropfindRequest(pathSegments, depth))
     if (response.status !== 207) {
-      throw new Error(`WebDAV PROPFIND expected 207 but received ${response.status}`)
+      throw new PrivateLibraryRequestError(response.status >= 400 ? 'http' : 'response', response.status)
     }
-    return parseWebDavMultiStatus(response.body, this.buildUrl(pathSegments))
+    return response.body
+  }
+
+  relativeSegments(href: string): string[] | undefined {
+    return new WebDavRoot(this.buildUrl()).relativeSegments(href)
   }
 
   getResourceUrl(resource: DavResource): string {
@@ -292,7 +361,7 @@ function readSuccessfulPropstat(responseXml: string): string | undefined {
   const propstats = readXmlBlocks(responseXml, 'propstat')
   return propstats.find((propstat: string): boolean => {
     const status = readFirstXmlText(propstat, 'status') ?? ''
-    return status.indexOf(' 200 ') >= 0 || status.endsWith(' 200 OK')
+    return /\s2\d\d(?:\s|$)/.test(status)
   })
 }
 

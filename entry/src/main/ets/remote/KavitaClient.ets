@@ -1,4 +1,6 @@
+import { PrivateLibraryRequestError, privateLibraryHttpUrl } from './PrivateLibraryRequest'
 import {
+  KavitaChapterDto,
   KavitaChapterInfoDto,
   KavitaLibraryDto,
   KavitaProgressDto,
@@ -108,7 +110,7 @@ export function normalizeKavitaBaseUrl(baseUrl: string): string {
 }
 
 export function buildKavitaUrl(baseUrl: string, path: string): string {
-  const normalizedBase = normalizeKavitaBaseUrl(baseUrl)
+  const normalizedBase = privateLibraryHttpUrl(normalizeKavitaBaseUrl(baseUrl))
   if (path.startsWith('/')) {
     return `${normalizedBase}${path}`
   }
@@ -117,7 +119,7 @@ export function buildKavitaUrl(baseUrl: string, path: string): string {
 
 export function buildKavitaAuthHeaders(credential: KavitaResolvedCredential): KavitaHeaders {
   if (credential.apiKey.length === 0) {
-    throw new Error('Kavita API key credential is required')
+    throw new PrivateLibraryRequestError('credentials')
   }
   return { xApiKey: credential.apiKey } as KavitaHeaders
 }
@@ -140,8 +142,16 @@ function parseKavitaJson<T>(body: string): T {
   try {
     return JSON.parse(body) as T
   } catch (_error) {
-    throw new Error('kavita_invalid_json')
+    throw new PrivateLibraryRequestError('response')
   }
+}
+
+function parseKavitaRows<T>(body: string): T[] {
+  const values = parseKavitaJson<T[]>(body)
+  if (!Array.isArray(values) || values.some((item: T): boolean => item === null || typeof item !== 'object')) {
+    throw new PrivateLibraryRequestError('response')
+  }
+  return values
 }
 
 export class KavitaClient {
@@ -177,9 +187,13 @@ export class KavitaClient {
       accept: 'application/json',
     } as KavitaHeaders)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
-    return parseKavitaJson<KavitaLibraryDto[]>(response.body)
+    const rows = parseKavitaRows<KavitaLibraryDto>(response.body)
+    if (rows.some((row: KavitaLibraryDto): boolean => !Number.isInteger(row.id) || typeof row.name !== 'string')) {
+      throw new PrivateLibraryRequestError('response')
+    }
+    return rows
   }
 
   async listSeries(libraryId: number, pageNumber: number = 1, pageSize: number = 50): Promise<KavitaSeriesDto[]> {
@@ -202,9 +216,13 @@ export class KavitaClient {
       contentType: 'application/json',
     } as KavitaHeaders, body)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
-    return parseKavitaJson<KavitaSeriesDto[]>(response.body)
+    const rows = parseKavitaRows<KavitaSeriesDto>(response.body)
+    if (rows.some((row: KavitaSeriesDto): boolean => !Number.isInteger(row.id) || typeof row.name !== 'string')) {
+      throw new PrivateLibraryRequestError('response')
+    }
+    return rows
   }
 
   async listVolumes(seriesId: number): Promise<KavitaVolumeDto[]> {
@@ -212,9 +230,13 @@ export class KavitaClient {
       accept: 'application/json',
     } as KavitaHeaders)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
-    return parseKavitaJson<KavitaVolumeDto[]>(response.body)
+    const rows = parseKavitaRows<KavitaVolumeDto>(response.body)
+    if (rows.some((row: KavitaVolumeDto): boolean => !Number.isInteger(row.id) ||
+      (row.chapters != null && (!Array.isArray(row.chapters) || row.chapters.some((chapter: KavitaChapterDto): boolean =>
+        !Number.isInteger(chapter?.id)))))) throw new PrivateLibraryRequestError('response')
+    return rows
   }
 
   async searchSeries(query: string): Promise<KavitaSearchResultDto[]> {
@@ -222,11 +244,11 @@ export class KavitaClient {
       accept: 'application/json',
     } as KavitaHeaders)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
     const result = parseKavitaJson<KavitaSearchResultGroupDto>(response.body)
     if (result === null || !Array.isArray(result.series)) {
-      throw new Error('kavita_invalid_json')
+      throw new PrivateLibraryRequestError('response')
     }
     return result.series
   }
@@ -241,11 +263,11 @@ export class KavitaClient {
       contentType: 'application/json',
     } as KavitaHeaders, JSON.stringify(request))
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
     const result = parseKavitaJson<KavitaSeriesDto[]>(response.body)
     if (!Array.isArray(result)) {
-      throw new Error('kavita_invalid_json')
+      throw new PrivateLibraryRequestError('response')
     }
     return result
   }
@@ -255,9 +277,11 @@ export class KavitaClient {
       accept: 'application/json',
     } as KavitaHeaders)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
-    return parseKavitaJson<KavitaChapterInfoDto>(response.body)
+    const info = parseKavitaJson<KavitaChapterInfoDto>(response.body)
+    if (!Number.isSafeInteger(info?.pages) || (info?.pages ?? -1) < 0) throw new PrivateLibraryRequestError('response')
+    return info
   }
 
   async getReadProgress(chapterId: number): Promise<KavitaProgressDto> {
@@ -265,7 +289,7 @@ export class KavitaClient {
       accept: 'application/json',
     } as KavitaHeaders)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
     return parseKavitaJson<KavitaProgressDto>(response.body)
   }
@@ -276,7 +300,7 @@ export class KavitaClient {
       contentType: 'application/json',
     } as KavitaHeaders, JSON.stringify(progress))
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`kavita_http_status_${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
   }
 

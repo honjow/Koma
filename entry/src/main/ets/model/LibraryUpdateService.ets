@@ -46,24 +46,9 @@ import {
   mapKavitaChapterToChapter,
   mapKavitaPageToPage,
 } from '../remote/KavitaModels'
-import {
-  mapOpdsPublicationToImages,
-} from '../remote/OpdsParser'
-import {
-  OpdsBookDto,
-  OpdsImageDto,
-  OpdsLink,
-  OpdsLinkKind,
-} from '../remote/OpdsModels'
-import {
-  readWebDavUrlPath,
-} from '../remote/WebDavClient'
-import {
-  DavComicCandidateKind,
-  DavResource,
-} from '../remote/WebDavModels'
+import { OpdsBookDto, OpdsImageDto } from '../remote/OpdsModels'
+import { DavResource } from '../remote/WebDavModels'
 import { RemoteServerStore } from './RemoteServerStore'
-import { compareNaturalPath } from '../import/ImageSortUtils'
 import {
   LocalLibraryRefreshComicResult,
   LocalLibraryRefreshService,
@@ -1200,14 +1185,7 @@ export class LibraryUpdateService {
       if (publication === undefined) {
         return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
       }
-      let images = mapOpdsPublicationToImages(publication)
-      const manifestLink = this.findOpdsManifestLink(publication)
-      if (manifestLink !== undefined) {
-        const manifestImages = await client.fetchPublicationImages(manifestLink.href)
-        if (manifestImages.length > 0) {
-          images = manifestImages
-        }
-      }
+      const images = await client.readingPages(publication)
       if (images.length === 0) {
         return this.skippedResult(comic, previousChapterCount, AppStrings.get('opds_no_direct_images'))
       }
@@ -1277,14 +1255,6 @@ export class LibraryUpdateService {
     }
   }
 
-  private findOpdsManifestLink(publication: OpdsBookDto): OpdsLink | undefined {
-    return publication.links.find((link: OpdsLink): boolean => {
-      const type = link.type === undefined ? '' : link.type.toLocaleLowerCase()
-      return link.kind === OpdsLinkKind.SELF &&
-        (type.indexOf('json') >= 0 || type.indexOf('divina') >= 0 || type.indexOf('webpub') >= 0)
-    })
-  }
-
   private async checkWebDavComic(comic: Comic, previousChapterCount: number,
     stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
     const remoteServerStore = this.remoteServerStore
@@ -1308,13 +1278,11 @@ export class LibraryUpdateService {
         }
       }
       const client = remoteServerStore.createWebDavClient(record)
-      const pathSegments = this.webDavPathSegmentsForComic(client.buildUrl([]), comic.remoteResourceId)
-      const resources = await client.propfind(pathSegments, 1)
-      const images = resources
-        .filter((resource: DavResource): boolean => {
-          return !resource.isCollection && resource.candidateKind === DavComicCandidateKind.IMAGE_FILE
-        })
-        .sort((left: DavResource, right: DavResource): number => compareNaturalPath(this.webDavResourceName(left), this.webDavResourceName(right)))
+      // Refresh the very same directory and page order used in the reader.
+      // An unrelated base URL must not silently replace a book with the server root.
+      const pathSegments = client.relativeSegments(comic.remoteResourceId)
+      if (pathSegments === undefined) throw new Error('remote_history_server_mismatch')
+      const images = (await client.readDirectory(pathSegments)).images
       if (images.length === 0) {
         return this.skippedResult(comic, previousChapterCount, AppStrings.get('common_no_images_to_add'))
       }
@@ -1322,7 +1290,7 @@ export class LibraryUpdateService {
       const directoryUrl = client.buildUrl(pathSegments)
       const chapterId = existingChapter?.id ?? `webdav:${record.server.id}:chapter:${createLibraryUpdateStableHash(directoryUrl)}`
       const pages = images.map((resource: DavResource, index: number): Page => {
-        const name = this.webDavResourceName(resource)
+        const name = resource.displayname ?? resource.href
         return {
           id: `${chapterId}:page:${index + 1}`,
           comicId: comic.id,
@@ -1330,7 +1298,7 @@ export class LibraryUpdateService {
           index,
           fileName: name,
           uri: client.getResourceUrl(resource),
-          sortKey: normalizeSortKey(name),
+          sortKey: resource.pageSortKey ?? normalizeSortKey(name),
           byteSize: resource.contentLength,
         }
       })
@@ -1383,29 +1351,6 @@ export class LibraryUpdateService {
         message: safeLibraryUpdateFailureCode(e.message),
       }
     }
-  }
-
-  private webDavPathSegmentsForComic(rootUrl: string, resourceUrl: string): string[] {
-    const rootPath = readWebDavUrlPath(rootUrl).replace(/\/+$/, '')
-    const resourcePath = readWebDavUrlPath(resourceUrl).replace(/\/+$/, '')
-    if (resourcePath.length <= rootPath.length || !resourcePath.startsWith(rootPath)) {
-      return []
-    }
-    return resourcePath
-      .substring(rootPath.length)
-      .split('/')
-      .filter((segment: string): boolean => segment.length > 0)
-      .map((segment: string): string => decodeURIComponent(segment))
-  }
-
-  private webDavResourceName(resource: DavResource): string {
-    if (resource.displayname !== undefined && resource.displayname.length > 0) {
-      return resource.displayname
-    }
-    const path = readWebDavUrlPath(resource.href)
-    const trimmed = path.endsWith('/') ? path.substring(0, path.length - 1) : path
-    const name = trimmed.split('/').pop()
-    return name === undefined || name.length === 0 ? resource.href : decodeURIComponent(name)
   }
 
   private skippedResult(comic: Comic, previousChapterCount: number, message: string): LibraryUpdateComicResult {

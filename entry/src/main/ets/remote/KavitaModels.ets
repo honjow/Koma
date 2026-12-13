@@ -138,7 +138,7 @@ export function createKavitaPageId(serverId: KavitaServerId, chapterId: KavitaCh
 }
 
 function parseKavitaTime(value?: string, fallback?: number): number {
-  if (value === undefined || value.length === 0) {
+  if (!value) {
     return fallback === undefined ? Date.now() : fallback
   }
   const parsed = Date.parse(value)
@@ -149,26 +149,26 @@ function parseKavitaTime(value?: string, fallback?: number): number {
 }
 
 function pickSeriesTitle(series: KavitaSeriesDto, info?: KavitaChapterInfoDto): string {
-  if (info?.seriesName !== undefined && info.seriesName.length > 0) {
+  if (info?.seriesName) {
     return info.seriesName
   }
-  if (series.localizedName !== undefined && series.localizedName.length > 0) {
+  if (series.localizedName) {
     return series.localizedName
   }
   return series.name
 }
 
 function pickChapterTitle(chapter: KavitaChapterDto, info?: KavitaChapterInfoDto): string {
-  if (info?.chapterTitle !== undefined && info.chapterTitle.length > 0) {
+  if (info?.chapterTitle) {
     return info.chapterTitle
   }
-  if (chapter.titleName !== undefined && chapter.titleName.length > 0) {
+  if (chapter.titleName) {
     return chapter.titleName
   }
-  if (chapter.title !== undefined && chapter.title.length > 0) {
+  if (chapter.title) {
     return chapter.title
   }
-  if (chapter.range !== undefined && chapter.range.length > 0) {
+  if (chapter.range) {
     return chapter.range
   }
   return `${chapter.id}`
@@ -183,7 +183,7 @@ export function mapKavitaPageToPage(
   uri: string,
   dimension?: KavitaFileDimensionDto,
 ): Page {
-  const fileName = dimension?.fileName === undefined || dimension.fileName.length === 0 ? `page-${pageIndex + 1}` : dimension.fileName
+  const fileName = !dimension?.fileName ? `page-${pageIndex + 1}` : dimension.fileName
   return {
     id: createKavitaPageId(serverId, chapterId, pageIndex),
     comicId,
@@ -241,7 +241,7 @@ export function mapKavitaSeriesToComic(
     remoteServerId: serverId,
     remoteResourceId: `${series.id}`,
     coverUri: series.coverImage,
-    sortTitle: normalizeSortKey(series.sortName === undefined ? title : series.sortName),
+    sortTitle: normalizeSortKey(series.sortName || title),
     preferredDirection: ReadingDirection.RIGHT_TO_LEFT,
     chapters: [chapter],
     chapterCount: 1,

@@ -1,3 +1,4 @@
+import { privateLibraryHttpUrl } from '../remote/PrivateLibraryRequest'
 import { util, url } from '@kit.ArkTS'
 import { sha256Hex } from '../Sha256'
 
@@ -31,9 +32,14 @@ export function validRemoteHistorySegments(segments: string[]): boolean {
 }
 
 function validOpdsHistoryPath(path: string): boolean {
-  if (!path.startsWith('/') || path.startsWith('//') || /[?#\\\u0000-\u001f\u007f]/.test(path)) return false
+  // Komga's "Latest books" uses ?page=1 for its second page. Retain only a
+  // single numeric page selector, never a signed query, login or fragment.
+  if (!path.startsWith('/') || path.startsWith('//') || /[#\\\u0000-\u001f\u007f]/.test(path)) return false
+  const query = path.indexOf('?')
+  if (query >= 0 && !/^\?page=[0-9]{1,10}$/.test(path.slice(query))) return false
   try {
-    return path.split('/').filter((segment: string): boolean => segment.length > 0)
+    const pathname = query < 0 ? path : path.slice(0, query)
+    return pathname.split('/').filter((segment: string): boolean => segment.length > 0)
       .every((segment: string): boolean => validRemoteHistorySegments([decodeURIComponent(segment)]))
   } catch (_error) {
     return false
@@ -89,15 +95,16 @@ export function opdsHistoryPublicationKey(publicationId: string): string {
 
 export function opdsHistoryLocator(rootUrl: string, feedUrl: string): OpdsHistoryLocator | undefined {
   try {
-    const root = url.URL.parseURL(rootUrl)
-    const feed = url.URL.parseURL(feedUrl)
+    const root = url.URL.parseURL(privateLibraryHttpUrl(rootUrl))
+    const feed = url.URL.parseURL(privateLibraryHttpUrl(feedUrl))
     if ((root.protocol !== 'http:' && root.protocol !== 'https:') || feed.origin !== root.origin ||
       root.username.length > 0 || root.password.length > 0 || feed.username.length > 0 || feed.password.length > 0) return undefined
     if (feed.toString() === root.toString()) return { opdsRootFeed: true }
     // A configured feed is an endpoint, not a directory ancestor. OPDS navigation
     // can use sibling paths on this origin; the saved server identity owns it.
-    if (feed.search.length > 0 || feed.hash.length > 0 || !validOpdsHistoryPath(feed.pathname)) return undefined
-    return { opdsFeedPath: feed.pathname }
+    const path = feed.pathname + feed.search
+    if (feed.hash.length > 0 || !validOpdsHistoryPath(path)) return undefined
+    return { opdsFeedPath: path }
   } catch (_error) {
     return undefined
   }
@@ -106,8 +113,8 @@ export function opdsHistoryLocator(rootUrl: string, feedUrl: string): OpdsHistor
 /** Rebuild a search from user intent; signed feed URLs never enter history. */
 export function canRequestOpdsHistoryUrl(rootUrl: string, targetUrl: string): boolean {
   try {
-    const root = url.URL.parseURL(rootUrl)
-    const target = url.URL.parseURL(targetUrl)
+    const root = url.URL.parseURL(privateLibraryHttpUrl(rootUrl))
+    const target = url.URL.parseURL(privateLibraryHttpUrl(targetUrl))
     return (root.protocol === 'http:' || root.protocol === 'https:') && target.origin === root.origin &&
       root.username.length === 0 && root.password.length === 0 &&
       target.username.length === 0 && target.password.length === 0 && target.hash.length === 0
@@ -129,7 +136,7 @@ export function resolveOpdsHistoryFeed(rootUrl: string, entry: RemoteReadHistory
     return opdsHistoryLocator(rootUrl, rootUrl) === undefined ? undefined : rootUrl
   }
   try {
-    const root = url.URL.parseURL(rootUrl)
+    const root = url.URL.parseURL(privateLibraryHttpUrl(rootUrl))
     const candidate = `${root.origin}${entry.opdsFeedPath}`
     return opdsHistoryLocator(rootUrl, candidate) === undefined ? undefined : candidate
   } catch (_error) {

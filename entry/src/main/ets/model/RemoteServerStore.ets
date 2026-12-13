@@ -1,4 +1,6 @@
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { WebDavLibraryClient } from './WebDavLibraryClient'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
@@ -15,6 +17,7 @@ import {
   KomgaServerConfig,
 } from '../remote/KomgaModels'
 import {
+  buildKomgaAuthHeaders,
   KomgaClient,
   KomgaHeaders,
   KomgaHttpAdapter,
@@ -37,6 +40,7 @@ import {
   KavitaServerConfig,
 } from '../remote/KavitaModels'
 import {
+  buildWebDavAuthHeaders,
   WebDavClient,
   WebDavHeaders,
   WebDavHttpAdapter,
@@ -102,6 +106,13 @@ export interface KavitaServerRecord {
   credential: KavitaResolvedCredential
 }
 
+// An unencrypted restore may have the endpoint without the secure Auth Key.
+// Only the form and connection status may use this incomplete record.
+export interface KavitaServerSettings {
+  server: KavitaServerConfig
+  credential?: KavitaResolvedCredential
+}
+
 export interface WebDavServerDraft {
   baseUrl: string
   username?: string
@@ -163,6 +174,7 @@ interface StoredOpdsCredential {
   basicToken?: string
 }
 
+export type RemoteServerAvailability = 'missing' | 'ready' | 'repair'
 export type RemoteServerCredentialKind = 'komga' | 'kavita' | 'webdav' | 'opds'
 
 export interface RemoteServerBackupCredentials {
@@ -321,7 +333,7 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
     } catch (error) {
       const e = error as BusinessError
       DiagnosticLogger.error('remote_server_store', 'http_error', `[Komga] step=http_error code=${e.code}`)
-      throw new Error(`komga_http_error_${e.code}`)
+      throw new PrivateLibraryRequestError('network', e.code)
     } finally {
       httpRequest.destroy()
     }
@@ -351,7 +363,7 @@ export class KavitaHarmonyHttpAdapter implements KavitaHttpAdapter {
     } catch (error) {
       const e = error as BusinessError
       DiagnosticLogger.error('remote_server_store', 'http_error', `[Kavita] step=http_error code=${e.code}`)
-      throw new Error(`kavita_http_error_${e.code}`)
+      throw new PrivateLibraryRequestError('network', e.code)
     } finally {
       httpRequest.destroy()
     }
@@ -383,7 +395,7 @@ export class WebDavHarmonyHttpAdapter implements WebDavHttpAdapter {
     } catch (error) {
       const e = error as BusinessError
       DiagnosticLogger.error('remote_server_store', 'http_error', `[WebDAV] step=http_error method=${request.method} code=${e.code}`)
-      throw new Error(`webdav_http_error_${e.code}`)
+      throw new PrivateLibraryRequestError('network', e.code)
     } finally {
       httpRequest.destroy()
     }
@@ -416,7 +428,7 @@ export class OpdsHarmonyHttpAdapter implements OpdsHttpAdapter {
     } catch (error) {
       const e = error as BusinessError
       DiagnosticLogger.error('remote_server_store', 'http_error', `[OPDS] step=http_error code=${e.code}`)
-      throw new Error(`opds_http_error_${e.code}`)
+      throw new PrivateLibraryRequestError('network', e.code)
     } finally {
       httpRequest.destroy()
     }
@@ -488,6 +500,36 @@ export class RemoteServerStore {
         opds: await this.readOpds(false),
       }
     })
+  }
+
+  // A bad credential in one private library must not hide the other servers.
+  // Load with the same credential checks as the destination, separately for each kind.
+  async availability(kind: RemoteServerCredentialKind): Promise<RemoteServerAvailability> {
+    try {
+      // Forms can still recover the URL after the secure asset was lost.
+      // Only allow browsing if the normal request can build its credentials.
+      if (kind === 'komga') {
+        const record = await this.loadKomga()
+        if (!record) return 'missing'
+        buildKomgaAuthHeaders(record.server, record.credential)
+      } else if (kind === 'webdav') {
+        const record = await this.loadWebDav()
+        if (!record) return 'missing'
+        buildWebDavAuthHeaders(record.server, record.credential)
+      } else if (kind === 'opds') {
+        const record = await this.loadOpds()
+        if (!record) return 'missing'
+        this.getOpdsAuthorization(record)
+      } else {
+        const settings = await this.loadKavitaSettings()
+        if (!settings) return 'missing'
+        if (!settings.credential) return 'repair'
+      }
+      return 'ready'
+    } catch (_) {
+      DiagnosticLogger.error('remote_server', 'availability_failed', `kind=${kind}`)
+      return 'repair'
+    }
   }
 
   async hasSavedConfiguration(kind: RemoteServerCredentialKind): Promise<boolean> {
@@ -593,14 +635,28 @@ export class RemoteServerStore {
     return this.ordered((): Promise<KavitaServerRecord | undefined> => this.readKavita())
   }
 
+  async loadKavitaSettings(): Promise<KavitaServerSettings | undefined> {
+    return this.ordered((): Promise<KavitaServerSettings | undefined> => this.readKavitaSettings())
+  }
+
   /** @throws 配置或凭据读取失败不能视作未配置。 */
   private async readKavita(migrateLegacy: boolean = true): Promise<KavitaServerRecord | undefined> {
+    const settings = await this.readKavitaSettings(migrateLegacy)
+    if (!settings?.credential) return undefined
+    return { server: settings.server, credential: settings.credential }
+  }
+
+  /** @throws 读取或解析失败时保留错误，缺少密钥时仍提供可编辑的原地址。 */
+  private async readKavitaSettings(migrateLegacy: boolean = true): Promise<KavitaServerSettings | undefined> {
     const store = await this.preferences()
     const serverPayload = await store.get(KAVITA_SERVER_KEY, '') as string
     if (serverPayload.length === 0) {
       return undefined
     }
     const server = JSON.parse(serverPayload) as KavitaServerConfig
+    if (typeof server.baseUrl !== 'string' || !server.baseUrl.trim()) {
+      throw new Error('kavita_invalid_saved_configuration')
+    }
     const credentialPayload = await this.loadSecureCredentialPayload(
       store,
       KAVITA_CREDENTIAL_KEY,
@@ -608,12 +664,10 @@ export class RemoteServerStore {
       server.credentialRef,
       migrateLegacy,
     )
-    if (credentialPayload === undefined) {
-      return undefined
-    }
+    if (credentialPayload === undefined) return { server }
     const stored = JSON.parse(credentialPayload) as StoredKavitaCredential
-    if (stored === undefined || stored.credentialRef !== server.credentialRef || stored.apiKey.length === 0) {
-      return undefined
+    if (!stored || stored.credentialRef !== server.credentialRef || typeof stored.apiKey !== 'string' || !stored.apiKey.trim()) {
+      return { server }
     }
     return {
       server,
@@ -846,8 +900,8 @@ export class RemoteServerStore {
     })
   }
 
-  createWebDavClient(record: WebDavServerRecord): WebDavClient {
-    return new WebDavClient({
+  createWebDavClient(record: WebDavServerRecord): WebDavLibraryClient {
+    return new WebDavLibraryClient({
       server: record.server,
       credential: record.credential,
       http: new WebDavHarmonyHttpAdapter(),
@@ -1026,7 +1080,7 @@ export class RemoteServerStore {
       return undefined
     }
     if (record.credential === undefined || record.credential.basicToken === undefined || record.credential.basicToken.length === 0) {
-      throw new Error('OPDS Basic credential token is required')
+      throw new PrivateLibraryRequestError('credentials')
     }
     return `Basic ${record.credential.basicToken}`
   }

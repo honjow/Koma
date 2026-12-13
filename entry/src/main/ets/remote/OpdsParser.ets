@@ -1,3 +1,4 @@
+import { PrivateLibraryRequestError, privateLibraryHttpUrl, privateLibraryOrigin } from './PrivateLibraryRequest'
 import {
   OPDS_ACQUISITION_REL_PREFIX,
   OPDS_SUPPORTED_ACQUISITION_MIME_TYPES,
@@ -77,8 +78,12 @@ export function resolveOpdsSearchUrl(catalog: OpdsParseResult, query: string): s
   if (searchLink === undefined) {
     return ''
   }
+  return expandOpdsSearchTemplate(catalog.feedUrl, searchLink.href, query)
+}
+
+function expandOpdsSearchTemplate(baseUrl: string, template: string, query: string): string {
   const encoded = encodeURIComponent(query)
-  let href = searchLink.href
+  let href = template
   href = href.replace('{searchTerms}', encoded)
   href = href.replace('{query}', encoded)
   href = href.replace('{?q}', `?q=${encoded}`)
@@ -88,7 +93,7 @@ export function resolveOpdsSearchUrl(catalog: OpdsParseResult, query: string): s
   href = href.replace('{&q}', `&q=${encoded}`)
   href = href.replace('{&query}', `&query=${encoded}`)
   href = href.replace('{&searchTerms}', `&searchTerms=${encoded}`)
-  return resolveOpdsHref(catalog.feedUrl, href)
+  return resolveOpdsHref(baseUrl, href)
 }
 
 export function normalizeOpdsRootUrl(rootUrl: string): string {
@@ -125,7 +130,7 @@ export function parseOpdsPublicationImages(source: string, feedUrl: string, cont
   const result = parseOpds1Catalog(trimmed, feedUrl)
   const images: OpdsImageDto[] = []
   result.publications.forEach((publication: OpdsPublication) => {
-    images.push(...mapOpdsPublicationToImages(publication))
+    images.push(...opdsReadingPages(publication))
   })
   return images
 }
@@ -136,7 +141,7 @@ export class OpdsClient {
   private http?: OpdsHttpAdapter
 
   constructor(options: OpdsClientOptions) {
-    this.rootUrl = normalizeOpdsRootUrl(options.rootUrl)
+    this.rootUrl = privateLibraryHttpUrl(normalizeOpdsRootUrl(options.rootUrl))
     this.authorization = options.authorization
     this.http = options.http
   }
@@ -155,12 +160,43 @@ export class OpdsClient {
   }
 
   async fetchCatalog(url: string = this.rootUrl): Promise<OpdsParseResult> {
-    const response = await this.send({
-      method: 'GET',
-      url,
-      headers: this.buildHeaders(),
+    const endpoint = privateLibraryHttpUrl(url)
+    const response = await this.send({ method: 'GET', url: endpoint, headers: this.buildHeaders() })
+    return parseOpdsCatalog(response.body, endpoint, response.contentType)
+  }
+
+  // OPDS 1.x can advertise an OpenSearch description, not a ready-to-browse
+  // feed. Follow its Atom/OPDS template only on the configured server.
+  async searchUrl(catalog: OpdsParseResult, query: string): Promise<string> {
+    const endpoint = resolveOpdsSearchUrl(catalog, query)
+    const descriptor = catalog.links.find((link: OpdsLink): boolean =>
+      link.type?.toLowerCase().includes('opensearchdescription') === true)
+    if (!descriptor || descriptor.href !== endpoint) return endpoint
+    const origin = privateLibraryOrigin(this.rootUrl)
+    if (!origin || privateLibraryOrigin(endpoint) !== origin) throw new PrivateLibraryRequestError('response')
+    const response = await this.send({ method: 'GET', url: endpoint,
+      headers: this.buildHeaders('application/opensearchdescription+xml, application/xml, application/atom+xml') })
+    const tag = readXmlSelfClosingTags(response.body, 'Url').find((entry: XmlTag): boolean =>
+      /application\/(atom\+xml|opds\+json)/i.test(entry.attrs['type'] ?? '') &&
+      (entry.attrs['template'] ?? '').includes('{searchTerms}'))
+    if (!tag) throw new PrivateLibraryRequestError('response')
+    const url = expandOpdsSearchTemplate(endpoint, tag.attrs['template'], query)
+    if (privateLibraryOrigin(url) !== origin) throw new PrivateLibraryRequestError('response')
+    return url
+  }
+
+  // Browsing and shelf refresh must agree about the chapter. A catalog's
+  // artwork is never a replacement for the pages in a stream or manifest.
+  /** @throws 详情允许重试，查更失败时保留现有章节。 */
+  async readingPages(publication: OpdsPublication): Promise<OpdsImageDto[]> {
+    const direct = opdsReadingPages(publication)
+    if (direct.length > 0) return direct
+    const manifest = publication.links.find((link: OpdsLink): boolean => {
+      const type = link.type?.toLowerCase() ?? ''
+      return link.kind === OpdsLinkKind.SELF &&
+        (type.includes('json') || type.includes('divina') || type.includes('webpub'))
     })
-    return parseOpdsCatalog(response.body, url, response.contentType)
+    return manifest ? this.fetchPublicationImages(manifest.href) : []
   }
 
   async fetchPublicationImages(url: string): Promise<OpdsImageDto[]> {
@@ -176,15 +212,23 @@ export class OpdsClient {
     if (this.http === undefined) {
       throw new Error('OpdsHttpAdapter is required for network requests')
     }
+    // Catalog entries can link to a different server. Only send private
+    // credentials to the configured origin, including when following a manifest.
+    const origin = privateLibraryOrigin(request.url)
+    if (origin.length === 0) throw new PrivateLibraryRequestError('response')
+    if (origin !== privateLibraryOrigin(this.rootUrl)) request.headers.authorization = undefined
     const response = await this.http.request(request)
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`OPDS request failed with status ${response.status}`)
+      throw new PrivateLibraryRequestError('http', response.status)
     }
     return response
   }
 }
 
 export function parseOpds1Catalog(xml: string, feedUrl: string): OpdsParseResult {
+  const document = xml.replace(/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->/gi, '').trim()
+  if (!/^<(?:[\w.-]+:)?feed\b[^>]*>(?:[\s\S]*<\/(?:[\w.-]+:)?feed\s*>)?$/i.test(document) ||
+    (!/<\/(?:[\w.-]+:)?feed\s*>$/i.test(document) && !/\/>$/.test(document))) throw new PrivateLibraryRequestError('response')
   const result = createEmptyOpdsParseResult(OpdsVersion.OPDS_1, feedUrl, readFirstXmlText(xml, 'title'))
   result.links = readXmlLinks(stripXmlBlocks(xml, 'entry'), feedUrl)
 
@@ -201,8 +245,11 @@ export function parseOpds1Catalog(xml: string, feedUrl: string): OpdsParseResult
   entries.forEach((entry: Opds1Entry, index: number) => {
     const acquisitionLinks = entry.links.filter((link: OpdsLink) => link.kind === OpdsLinkKind.ACQUISITION)
     const unsupportedLinks = entry.links.filter((link: OpdsLink) => link.kind === OpdsLinkKind.UNSUPPORTED)
-    if (acquisitionLinks.length > 0 || unsupportedLinks.length > 0) {
-      result.publications.push(createPublication(entry.id ?? entry.title, entry.title, entry.summary, entry.author, entry.links))
+    const stream = entry.links.find((link: OpdsLink): boolean => link.streamCount !== undefined)
+    if (acquisitionLinks.length > 0 || unsupportedLinks.length > 0 || stream !== undefined) {
+      const publication = createPublication(entry.id ?? entry.title, entry.title, entry.summary, entry.author, entry.links)
+      publication.pageCount = stream?.streamCount
+      result.publications.push(publication)
     } else {
       const navigationLink = entry.links.find((link: OpdsLink) => link.kind === OpdsLinkKind.NAVIGATION || link.kind === OpdsLinkKind.ALTERNATE)
       if (navigationLink !== undefined) {
@@ -219,8 +266,21 @@ export function parseOpds1Catalog(xml: string, feedUrl: string): OpdsParseResult
   return result
 }
 
+function parseOpdsObject(json: string): Record<string, Object> {
+  try {
+    const parsed = JSON.parse(json) as Record<string, Object>
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch (_error) {
+  }
+  throw new PrivateLibraryRequestError('response')
+}
+
 export function parseOpds2Catalog(json: string, feedUrl: string): OpdsParseResult {
-  const parsed = JSON.parse(json) as Record<string, Object>
+  const parsed = parseOpdsObject(json)
+  if (!Array.isArray(parsed['publications']) && !Array.isArray(parsed['navigation']) &&
+    !Array.isArray(parsed['groups']) && !(parsed['metadata'] && Array.isArray(parsed['links']))) {
+    throw new PrivateLibraryRequestError('response')
+  }
   const metadata = readRecord(parsed['metadata'])
   const result = createEmptyOpdsParseResult(OpdsVersion.OPDS_2, feedUrl, readString(metadata['title']))
 
@@ -263,6 +323,41 @@ export function mapOpdsPublicationToAcquisitions(publication: OpdsPublication): 
   })
 }
 
+// OPDS-PSE page numbers are zero-based. Generate only the selected
+// publication's pages, never every page for every row in a catalog.
+export function opdsReadingPages(publication: OpdsPublication): OpdsImageDto[] {
+  const stream = publication.links.find((link: OpdsLink): boolean => link.streamCount !== undefined)
+  if (stream !== undefined) {
+    const count = stream.streamCount ?? 0
+    const result: OpdsImageDto[] = []
+    for (let page = 0; page < count; page++) {
+      const href = stream.href.replace('{pageNumber}', String(page)).replace('{maxWidth}', '4096')
+      result.push({ href, type: stream.type, isThumbnail: false })
+    }
+    return result
+  }
+  if (publication.readingOrder && publication.readingOrder.length > 0) return publication.readingOrder
+  // Standard OPDS image and thumbnail relations describe artwork. Keep
+  // legacy feeds that expose their actual pages as direct image links.
+  return publication.imageLinks.filter(isOpdsPageCandidate).map((link: OpdsLink): OpdsImageDto => {
+    return { href: link.href, type: link.type, title: link.title, isThumbnail: false }
+  })
+}
+
+// Apply the same fallback to direct links and manifest resources. A declared
+// reading order may include the front cover as a real page and takes priority.
+function isOpdsPageCandidate(link: OpdsLink): boolean {
+  const rel = normalizeRel(link.rel)
+  return link.href.length > 0 && link.kind !== OpdsLinkKind.THUMBNAIL &&
+    !rel.includes('opds-spec.org/image') && !rel.includes('cover')
+}
+
+export function opdsCover(publication: OpdsPublication): string | undefined {
+  return publication.thumbnailLinks.find((link: OpdsLink): boolean => link.href.length > 0)?.href ??
+    publication.imageLinks.find((link: OpdsLink): boolean => link.href.length > 0)?.href
+}
+
+// Includes thumbnails. Only for inspecting artwork, never a chapter page list.
 export function mapOpdsPublicationToImages(publication: OpdsPublication): OpdsImageDto[] {
   const fullImages = publication.imageLinks.map((link: OpdsLink): OpdsImageDto => {
     return {
@@ -283,25 +378,33 @@ export function mapOpdsPublicationToImages(publication: OpdsPublication): OpdsIm
   return fullImages.concat(thumbnails)
 }
 
+// Keep URI template variables intact until the user starts a search or opens
+// the book. Normalise path segments only, never the feed's query or signature.
 export function resolveOpdsHref(baseUrl: string, href: string): string {
-  if (href.startsWith('http://') || href.startsWith('https://')) {
-    return href
+  const ref = href.trim()
+  if (!ref || ref.includes('\\')) return ''
+  if (/^https?:\/\//i.test(ref)) return privateLibraryOrigin(ref) ? ref : ''
+  if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return ''
+  const base = privateLibraryHttpUrl(baseUrl)
+  const origin = readOpdsUrlOrigin(base)
+  if (ref.startsWith('//')) {
+    const endpoint = origin ? base.substring(0, base.indexOf(':') + 1) + ref : ''
+    return privateLibraryOrigin(endpoint) ? endpoint : ''
   }
-  const origin = readOpdsUrlOrigin(baseUrl)
-  if (href.startsWith('//')) {
-    const protocolEnd = baseUrl.indexOf(':')
-    return protocolEnd < 0 ? href : baseUrl.substring(0, protocolEnd + 1) + href
+  if (ref.startsWith('#')) return base.split('#')[0] + ref
+  const cleanBase = stripOpdsQueryAndHash(base)
+  if (ref.startsWith('?')) return cleanBase + ref
+  const parent = cleanBase.substring(origin.length)
+  const directory = parent.substring(0, parent.lastIndexOf('/') + 1) || '/'
+  const joined = ref.startsWith('/') ? ref : directory + ref
+  const path = stripOpdsQueryAndHash(joined)
+  const parts: string[] = []
+  for (const part of path.substring(1).split('/')) {
+    if (part === '..') parts.pop()
+    else if (part !== '.') parts.push(part)
   }
-  if (href.startsWith('/')) {
-    return origin.length === 0 ? href : origin + href
-  }
-  const cleanBase = stripOpdsQueryAndHash(baseUrl)
-  const slashIndex = cleanBase.lastIndexOf('/')
-  if (slashIndex < 0) {
-    return href
-  }
-  const baseDir = cleanBase.endsWith('/') ? cleanBase : cleanBase.substring(0, slashIndex + 1)
-  return baseDir + href
+  if (path.endsWith('/..') || path.endsWith('/.')) parts.push('')
+  return origin + '/' + parts.join('/') + joined.substring(path.length)
 }
 
 export function classifyOpdsLink(rel?: string, type?: string, href?: string): OpdsLinkKind {
@@ -388,6 +491,9 @@ function readOpds2Publication(value: Object, feedUrl: string, fallbackId: string
     readOpds2Author(publicationMetadata['author']),
     links
   )
+  if (Array.isArray(publication['readingOrder']) || Array.isArray(publication['pageList'])) {
+    result.readingOrder = opdsManifestPages(publication, feedUrl)
+  }
   const pageCount = publicationMetadata['numberOfPages']
   if (typeof pageCount === 'number' && Number.isSafeInteger(pageCount) && pageCount >= 0) {
     result.pageCount = pageCount
@@ -428,8 +534,12 @@ function readXmlLinks(xml: string, feedUrl: string): OpdsLink[] {
     const type = tag.attrs['type']
     const href = resolveOpdsHref(feedUrl, tag.attrs['href'] ?? '')
     const kind = classifyOpdsLink(rel, type, href)
+    const count = Number(tag.attrs['count'])
+    const stream = rel === 'http://vaemendis.net/opds-pse/stream' && type?.startsWith('image/') &&
+      href.includes('{pageNumber}') && Number.isSafeInteger(count) && count > 0 && count <= 100000
     return {
       href,
+      streamCount: stream ? count : undefined,
       rel,
       type,
       title: tag.attrs['title'],
@@ -468,7 +578,8 @@ function readOpds2Images(value: Object | undefined, feedUrl: string): OpdsLink[]
     }
     const image = readRecord(item)
     const href = resolveOpdsHref(feedUrl, readString(image['href']) ?? '')
-    const rel = readRelValue(image['rel']) ?? 'cover'
+    // In OPDS 2 the entire images collection is artwork, even when rel=image.
+    const rel = normalizeRel(readRelValue(image['rel'])).includes('thumbnail') ? 'thumbnail' : 'cover'
     const type = readString(image['type'])
     const kind = classifyOpdsLink(rel, type, href)
     return {
@@ -482,14 +593,22 @@ function readOpds2Images(value: Object | undefined, feedUrl: string): OpdsLink[]
 }
 
 function readOpds2ManifestImages(json: string, feedUrl: string): OpdsImageDto[] {
-  const parsed = JSON.parse(json) as Record<string, Object>
+  const parsed = parseOpdsObject(json)
+  if (!['images', 'resources', 'readingOrder', 'pageList'].some((key: string): boolean => Array.isArray(parsed[key]))) {
+    throw new PrivateLibraryRequestError('response')
+  }
+  return opdsManifestPages(parsed, feedUrl)
+}
+
+function opdsManifestPages(parsed: Record<string, Object>, feedUrl: string): OpdsImageDto[] {
   const readingOrder = readImageCandidates(parsed['readingOrder'], feedUrl)
-  const links = readingOrder.length > 0 ? readingOrder : readOpds2Images(parsed['images'], feedUrl)
-    .concat(readImageCandidates(parsed['resources'], feedUrl))
-    .concat(readImageCandidates(parsed['pageList'], feedUrl))
+  const pageList = readImageCandidates(parsed['pageList'], feedUrl)
+  const links = readingOrder.length > 0 ? readingOrder : pageList.length > 0 ? pageList :
+    readImageCandidates(parsed['resources'], feedUrl).filter(isOpdsPageCandidate)
   return links.filter((link: OpdsLink): boolean => {
     const type = link.type === undefined ? '' : link.type.toLocaleLowerCase()
     const href = link.href.toLocaleLowerCase().split('?')[0].split('#')[0]
+    if (link.kind === OpdsLinkKind.THUMBNAIL || !privateLibraryOrigin(link.href)) return false
     return type.startsWith('image/') ||
       href.endsWith('.jpg') ||
       href.endsWith('.jpeg') ||

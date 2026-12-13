@@ -29,6 +29,7 @@ export interface OpdsLink {
   type?: string
   title?: string
   kind: OpdsLinkKind
+  streamCount?: number
   acquisitionStatus?: OpdsAcquisitionStatus
 }
 
@@ -61,6 +62,7 @@ export interface OpdsPublication {
   summary?: string
   author?: string
   pageCount?: number
+  readingOrder?: OpdsImageDto[]
   acquisitionLinks: OpdsLink[]
   unsupportedLinks: OpdsLink[]
   imageLinks: OpdsLink[]

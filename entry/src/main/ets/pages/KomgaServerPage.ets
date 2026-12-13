@@ -7,6 +7,8 @@ import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
 import { KomaSegmentedControl } from '../components/ui/KomaSegmentedControl'
 import { RemoteServerStore, KomgaServerRecord, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
+import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
+import { komgaBrowseRequest } from '../remote/KomgaClient'
 import { KomgaAuthKind } from '../remote/KomgaModels'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
@@ -57,9 +59,14 @@ export struct KomgaServerPage {
       }
       this.baseUrl = saved.server.baseUrl
       this.authKind = saved.server.authKind
-     this.apiKey = saved.credential?.apiKey === undefined ? '' : saved.credential.apiKey
+      this.apiKey = saved.credential?.apiKey === undefined ? '' : saved.credential.apiKey
       this.hasSavedBasicCredential = saved.server.authKind === KomgaAuthKind.BASIC &&
         saved.credential?.basicToken !== undefined && saved.credential.basicToken.length > 0
+      if (this.authKind === KomgaAuthKind.BASIC && !this.hasSavedBasicCredential) {
+        this.setStatus('server_error_reenter_credentials')
+      } else if (this.authKind === KomgaAuthKind.API_KEY && !this.apiKey) {
+        this.setStatus('server_status_key_unavailable', [s('komga_label_api_key')])
+      }
       console.info('[Komga] step=settings_load configured=true')
     } catch (error) {
       void error
@@ -105,17 +112,20 @@ export struct KomgaServerPage {
       }
       this.setStatus('server_status_testing')
       console.info('[Komga] step=test_connection_start')
+      let stage = 'server_error_libraries'
       try {
-        const libraries = await store.createKomgaClient(record).listLibraries()
-
+        const client = store.createKomgaClient(record)
+        const libraries = await client.listLibraries()
+        stage = 'komga_error_series'
+        await client.listSeries(komgaBrowseRequest())
         this.setStatus('komga_status_success', [`${libraries.length}`])
         this.showToast(s('komga_toast_success'))
         console.info(`[Komga] step=test_connection_ok libraries=${libraries.length}`)
       } catch (error) {
-        void error
-        this.setStatus('komga_status_failed')
-        DiagnosticLogger.error('komga_server_page', 'test_connection_failed', '[Komga] step=test_connection_failed reason=connection_test')
-        this.showToast(s('komga_toast_failed'))
+        this.setStatus('komga_status_failed', [s(stage), privateLibraryFailureMessage(error as Error, 'Komga')])
+        DiagnosticLogger.error('komga_server_page', 'test_connection_failed',
+          `[Komga] step=${stage} reason=${privateLibraryDiagnostic(error as Error)}`)
+        this.showToast(s(stage))
       }
     } finally {
       this.testing = false
@@ -197,7 +207,7 @@ export struct KomgaServerPage {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
         KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://demo.komga.org', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
           }
@@ -214,20 +224,20 @@ export struct KomgaServerPage {
 
         if (this.authKind === KomgaAuthKind.API_KEY) {
           KomaFormTextField({ label: s('komga_label_api_key'), placeholder: 'X-API-Key', value: this.apiKey, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
-            if (!this.formBusy()) {
+            if (!this.formBusy() && value !== this.apiKey) {
               this.apiKey = value
               this.draftEdited()
             }
           } })
         } else if (this.authKind === KomgaAuthKind.BASIC) {
-          KomaFormTextField({ label: s('common_username'), placeholder: 'demo@komga.org', value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
-            if (!this.formBusy()) {
+          KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+            if (!this.formBusy() && value !== this.username) {
               this.username = value
               this.draftEdited()
             }
           } })
-          KomaFormTextField({ label: s('common_password'), placeholder: 'komga-demo', value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
-            if (!this.formBusy()) {
+          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+            if (!this.formBusy() && value !== this.password) {
               this.password = value
               this.draftEdited()
             }
@@ -261,6 +271,7 @@ export struct KomgaServerPage {
       if (this.statusText().length > 0) {
         Text(this.statusText())
           .width('100%')
+          .textAlign(privateLibraryFormFailed(this.statusKey) ? TextAlign.Center : TextAlign.Start)
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)

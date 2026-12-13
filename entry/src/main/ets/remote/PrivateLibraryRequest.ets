@@ -1,0 +1,38 @@
+export type PrivateLibraryErrorKind = 'http' | 'network' | 'credentials' | 'response' | 'pagination'
+
+// Only stable reason codes cross the transport boundary. The body and URL can contain secrets.
+export class PrivateLibraryRequestError extends Error {
+  readonly kind: PrivateLibraryErrorKind
+  readonly code: number
+
+  constructor(kind: PrivateLibraryErrorKind, code: number = 0) {
+    super(`private_library_${kind}_${code}`)
+    this.kind = kind
+    this.code = code
+  }
+}
+
+// The private library form accepts a LAN IPv4 address with an optional port and base path.
+// Expand it only for transport and URL matching. The saved string still owns
+// credentials, previous comic IDs and reading history. Never downgrade HTTPS.
+export function privateLibraryHttpUrl(value: string): string {
+  return /^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?:\/|$)/.test(value) ? 'http://' + value : value
+}
+
+export function privateLibraryOrigin(uri: string): string {
+  const match = /^(https?):\/\/(\[[^\]]+\]|[^@:/?#\\\s]+)(?::([0-9]+))?(?:[/?#]|$)/i.exec(privateLibraryHttpUrl(uri.trim()))
+  if (match === null) {
+    return ''
+  }
+  // Origin comparisons must not vary with the system's display language.
+  const scheme = match[1].toLowerCase()
+  const host = match[2].toLowerCase()
+  if (host.length === 0) {
+    return ''
+  }
+  const specifiedPort = match[3] ?? ''
+  const effectivePort = specifiedPort.length > 0
+    ? specifiedPort
+    : (scheme === 'https' ? '443' : '80')
+  return `${scheme}://${host}:${effectivePort}`
+}

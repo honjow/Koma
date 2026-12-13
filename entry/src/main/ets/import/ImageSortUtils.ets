@@ -94,7 +94,8 @@ export function isSafeArchiveEntryPath(path: string): boolean {
 }
 
 export function naturalSortTokens(value: string): NaturalSortToken[] {
-  const normalized = normalizePathSeparator(value).trim().toLocaleLowerCase()
+  const trimmed = normalizePathSeparator(value).trim()
+  const normalized = trimmed.toLowerCase() === trimmed ? trimmed : trimmed.toLocaleLowerCase()
   const tokens: NaturalSortToken[] = []
   let index = 0
 
@@ -127,7 +128,8 @@ export function compareNaturalPath(a: string, b: string): number {
   return compareNaturalPathTokens(a, b, naturalSortTokens(a), naturalSortTokens(b))
 }
 
-function compareNaturalPathTokens(a: string, b: string, aTokens: NaturalSortToken[], bTokens: NaturalSortToken[]): number {
+export function compareNaturalPathTokens(a: string, b: string, aTokens: NaturalSortToken[], bTokens: NaturalSortToken[],
+  collator?: Intl.Collator): number {
   const count = Math.min(aTokens.length, bTokens.length)
 
   for (let index = 0; index < count; index += 1) {
@@ -143,7 +145,8 @@ function compareNaturalPathTokens(a: string, b: string, aTokens: NaturalSortToke
       continue
     }
 
-    const textCompare = left.text.localeCompare(right.text)
+    if (left.text === right.text) continue
+    const textCompare = collator ? collator.compare(left.text, right.text) : left.text.localeCompare(right.text)
     if (textCompare !== 0) {
       return textCompare
     }
@@ -152,7 +155,7 @@ function compareNaturalPathTokens(a: string, b: string, aTokens: NaturalSortToke
   if (aTokens.length !== bTokens.length) {
     return aTokens.length - bTokens.length
   }
-  return a.localeCompare(b)
+  return collator ? collator.compare(a, b) : a.localeCompare(b)
 }
 
 export function sortImageEntryPaths(paths: string[]): string[] {

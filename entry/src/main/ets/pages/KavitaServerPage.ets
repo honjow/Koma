@@ -1,3 +1,4 @@
+import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -42,7 +43,7 @@ export struct KavitaServerPage {
     try {
       const store = this.store()
       this.hasSavedConfig = await store.hasSavedConfiguration('kavita')
-      const saved = await store.loadKavita()
+      const saved = await store.loadKavitaSettings()
       if (saved === undefined) {
         if (this.hasSavedConfig) {
           this.setStatus('server_status_load_failed')
@@ -50,6 +51,11 @@ export struct KavitaServerPage {
         return
       }
       this.baseUrl = saved.server.baseUrl
+      if (!saved.credential) {
+        this.apiKey = ''
+        this.setStatus('server_status_key_unavailable', [s('kavita_label_api_key')])
+        return
+      }
       this.apiKey = saved.credential.apiKey
       console.info('[Kavita] step=settings_load configured=true')
     } catch (error) {
@@ -98,9 +104,8 @@ export struct KavitaServerPage {
         this.showToast(s('kavita_toast_success'))
         console.info(`[Kavita] step=test_connection_ok libraries=${libraries.length}`)
       } catch (error) {
-        void error
-        this.setStatus('kavita_status_failed')
-        DiagnosticLogger.error('kavita_server_page', 'test_connection_failed', '[Kavita] step=test_connection_failed reason=connection_test')
+        this.setStatus('kavita_status_failed', [s('server_error_libraries'), privateLibraryFailureMessage(error as Error, 'Kavita')])
+        DiagnosticLogger.error('kavita_server_page', 'test_connection_failed', `[Kavita] step=server_error_libraries reason=${privateLibraryDiagnostic(error as Error)}`)
         this.showToast(s('kavita_toast_failed'))
       }
     } finally {
@@ -156,14 +161,14 @@ export struct KavitaServerPage {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
         KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://kavita.example.com', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
           }
         } })
 
         KomaFormTextField({ label: s('kavita_label_api_key'), placeholder: s('kavita_placeholder_api_key'), value: this.apiKey, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.apiKey) {
             this.apiKey = value
             this.draftEdited()
           }
@@ -194,6 +199,7 @@ export struct KavitaServerPage {
       if (this.statusText().length > 0) {
         Text(this.statusText())
           .width('100%')
+          .textAlign(privateLibraryFormFailed(this.statusKey) ? TextAlign.Center : TextAlign.Start)
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)

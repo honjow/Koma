@@ -37,6 +37,10 @@ export interface DavResource {
   lastModified?: string
   etag?: string
   candidateKind: DavComicCandidateKind
+  // Set only by the private library worker. These are never persisted or sent in requests.
+  libraryPath?: string[]
+  libraryHash?: string
+  pageSortKey?: string
 }
 
 export interface DavComicCandidate {

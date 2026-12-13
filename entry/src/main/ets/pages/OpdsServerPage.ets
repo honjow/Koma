@@ -1,3 +1,4 @@
+import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -54,9 +55,12 @@ export struct OpdsServerPage {
         return
       }
       this.rootUrl = saved.server.rootUrl
-     this.detectedVersion = saved.server.version === undefined ? '' : saved.server.version
+      this.detectedVersion = saved.server.version === undefined ? '' : saved.server.version
       this.hasSavedBasicCredential = saved.server.credentialRef !== undefined &&
         saved.credential?.basicToken !== undefined && saved.credential.basicToken.length > 0
+      if (saved.server.credentialRef !== undefined && !this.hasSavedBasicCredential) {
+        this.setStatus('server_error_reenter_credentials')
+      }
       console.info('[OPDS] step=settings_load configured=true')
     } catch (error) {
       void error
@@ -123,9 +127,8 @@ export struct OpdsServerPage {
         this.showToast(s('opds_toast_success'))
         console.info(`[OPDS] step=test_connection_ok version=${catalog.version} navigation=${catalog.navigation.length} publications=${catalog.publications.length}`)
       } catch (error) {
-        void error
-        this.setStatus('opds_status_failed')
-        DiagnosticLogger.error('opds_server_page', 'test_connection_failed', '[OPDS] step=test_connection_failed reason=connection_test')
+        this.setStatus('opds_status_failed', [s('server_error_catalog'), privateLibraryFailureMessage(error as Error, 'OPDS')])
+        DiagnosticLogger.error('opds_server_page', 'test_connection_failed', `[OPDS] step=server_error_catalog reason=${privateLibraryDiagnostic(error as Error)}`)
         this.showToast(s('opds_toast_failed'))
       }
     } finally {
@@ -188,19 +191,19 @@ export struct OpdsServerPage {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
         KomaFormTextField({ label: s('opds_label_catalog_url'), placeholder: 'https://demo.komga.org/opds/v2/catalog', value: this.rootUrl, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.rootUrl) {
             this.rootUrl = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_username'), placeholder: s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+          if (!this.formBusy() && value !== this.username) {
             this.username = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_password'), placeholder: s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
-          if (!this.formBusy()) {
+        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+          if (!this.formBusy() && value !== this.password) {
             this.password = value
             this.draftEdited()
           }
@@ -240,6 +243,7 @@ export struct OpdsServerPage {
       if (this.statusText().length > 0) {
         Text(this.statusText())
           .width('100%')
+          .textAlign(privateLibraryFormFailed(this.statusKey) ? TextAlign.Center : TextAlign.Start)
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)

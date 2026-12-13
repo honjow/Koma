@@ -29,7 +29,7 @@ import { SourceRuntimeRegistry, SourceRuntimeRegistryInstalledSourceSummary } fr
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { RouterHelper } from '../common/RouterHelper'
 import { common } from '@kit.AbilityKit'
-import { RemoteServerStore } from '../model/RemoteServerStore'
+import { RemoteServerAvailability, RemoteServerStore } from '../model/RemoteServerStore'
 import { LibraryStore } from '../model/LibraryStore'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
@@ -63,6 +63,7 @@ interface PrivateBrowseSourceEntry {
   detail: ResourceStr
   color: ResourceColor
   configured: boolean
+  needsRepair: boolean
 }
 
 interface BrowseLanguageRow {
@@ -298,10 +299,10 @@ export struct BrowsePage {
   // the rows stale. Publishing the array here keeps both in one update.
   @Local private installedSources: SourceRuntimeRegistryInstalledSourceSummary[] = []
   @Local private sourcesLoading: boolean = false
-  @Local private komgaConfigured: boolean = false
-  @Local private kavitaConfigured: boolean = false
-  @Local private opdsConfigured: boolean = false
-  @Local private webDavConfigured: boolean = false
+  @Local private komgaAvailability: RemoteServerAvailability = 'missing'
+  @Local private kavitaAvailability: RemoteServerAvailability = 'missing'
+  @Local private opdsAvailability: RemoteServerAvailability = 'missing'
+  @Local private webDavAvailability: RemoteServerAvailability = 'missing'
   @Param browseScroller: Scroller = new Scroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
   @Param active: boolean = false
@@ -351,33 +352,37 @@ export struct BrowsePage {
         key: 'komga',
         title: s('route_komga_title'),
         badge: s('browse_komga_tag'),
-        detail: s('browse_komga_detail'),
+        detail: s(this.komgaAvailability === 'repair' ? 'server_needs_repair' : 'browse_komga_detail'),
         color: ThemeConstants.SOURCE_KOMGA_COLOR,
-        configured: this.komgaConfigured,
+        configured: this.komgaAvailability !== 'missing',
+        needsRepair: this.komgaAvailability === 'repair',
       },
       {
         key: 'kavita',
         title: s('route_kavita_title'),
         badge: s('browse_kavita_tag'),
-        detail: s('browse_kavita_detail'),
+        detail: s(this.kavitaAvailability === 'repair' ? 'server_needs_repair' : 'browse_kavita_detail'),
         color: ThemeConstants.SOURCE_KAVITA_COLOR,
-        configured: this.kavitaConfigured,
+        configured: this.kavitaAvailability !== 'missing',
+        needsRepair: this.kavitaAvailability === 'repair',
       },
       {
         key: 'webdav',
         title: s('route_webdav_title'),
         badge: s('browse_webdav_tag'),
-        detail: s('browse_webdav_detail'),
+        detail: s(this.webDavAvailability === 'repair' ? 'server_needs_repair' : 'browse_webdav_detail'),
         color: ThemeConstants.SOURCE_WEBDAV_COLOR,
-        configured: this.webDavConfigured,
+        configured: this.webDavAvailability !== 'missing',
+        needsRepair: this.webDavAvailability === 'repair',
       },
       {
         key: 'opds',
         title: s('route_opds_title'),
         badge: s('browse_opds_tag'),
-        detail: s('browse_opds_detail'),
+        detail: s(this.opdsAvailability === 'repair' ? 'server_needs_repair' : 'browse_opds_detail'),
         color: ThemeConstants.SOURCE_OPDS_COLOR,
-        configured: this.opdsConfigured,
+        configured: this.opdsAvailability !== 'missing',
+        needsRepair: this.opdsAvailability === 'repair',
       },
     ]
     return entries
@@ -447,7 +452,7 @@ export struct BrowsePage {
       accentColor: entry.color,
       showSearchButton: false,
       onActivate: () => {
-        if (entry.configured) this.openPrivateSource(entry.key)
+        if (entry.configured && !entry.needsRepair) this.openPrivateSource(entry.key)
         else this.onConfigurePrivateSource(entry.key)
       },
     })
@@ -676,11 +681,14 @@ export struct BrowsePage {
     this.catalogEntryTimer = -1
   }
 
+  // One visibility listener for the retained tab. Registering this exact pair
+  // twice left private libraries stale after returning from server settings.
   @Monitor('active', 'rootNavigation.visible')
   private onActiveChanged(): void {
     this.scheduleCatalogRow()
     if (this.active && this.rootNavigation.visible) {
       void this.loadRemoteAvailability()
+      this.refreshInstalledSourceSummaries()
     }
   }
 
@@ -696,7 +704,6 @@ export struct BrowsePage {
     this.refreshInstalledSourceSummaries()
   }
 
-  @Monitor('active', 'rootNavigation.visible')
   private refreshInstalledSourceSummaries(): void {
     // Registry publishers have already committed the live mutation. Reloading
     // every WASM here repeats disk work inside the reactive UI update.
@@ -711,36 +718,16 @@ export struct BrowsePage {
 
   private async loadRemoteAvailability(reportFailure: boolean = false): Promise<void> {
     const epoch = ++this.availabilityEpoch
-    try {
-      const store = new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
-      const komgaConfigured = await store.loadKomga() !== undefined
-      const kavitaConfigured = await store.loadKavita() !== undefined
-      const opdsConfigured = await store.loadOpds() !== undefined
-      const webDavConfigured = await store.loadWebDav() !== undefined
-      if (epoch !== this.availabilityEpoch) return
-      this.komgaConfigured = komgaConfigured
-      this.kavitaConfigured = kavitaConfigured
-      this.opdsConfigured = opdsConfigured
-      this.webDavConfigured = webDavConfigured
-      console.info(`[Komga] step=browse_availability configured=${this.komgaConfigured}`)
-      console.info(`[Kavita] step=browse_availability configured=${this.kavitaConfigured}`)
-      console.info(`[OPDS] step=browse_availability configured=${this.opdsConfigured}`)
-      console.info(`[WebDAV] step=browse_availability configured=${this.webDavConfigured}`)
-    } catch (error) {
-      void error
-      if (epoch !== this.availabilityEpoch) return
-      if (reportFailure) {
-        throw new Error('availability_load_failed')
-      }
-      this.komgaConfigured = false
-      this.kavitaConfigured = false
-      this.opdsConfigured = false
-      this.webDavConfigured = false
-      DiagnosticLogger.error('browse_page', 'browse_availability_failed', '[Komga] step=browse_availability_failed code=availability_load_failed')
-      DiagnosticLogger.error('browse_page', 'browse_availability_failed', '[Kavita] step=browse_availability_failed code=availability_load_failed')
-      DiagnosticLogger.error('browse_page', 'browse_availability_failed', '[OPDS] step=browse_availability_failed code=availability_load_failed')
-      DiagnosticLogger.error('browse_page', 'browse_availability_failed', '[WebDAV] step=browse_availability_failed code=availability_load_failed')
-    }
+    const store = new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    const states = await Promise.all([
+      store.availability('komga'), store.availability('kavita'), store.availability('opds'), store.availability('webdav'),
+    ])
+    if (epoch !== this.availabilityEpoch) return
+    this.komgaAvailability = states[0]
+    this.kavitaAvailability = states[1]
+    this.opdsAvailability = states[2]
+    this.webDavAvailability = states[3]
+    if (reportFailure && states.includes('repair')) throw new Error('availability_load_failed')
   }
 
   private async refreshSources(): Promise<void> {
@@ -755,7 +742,6 @@ export struct BrowsePage {
         throw new Error('source_metadata_reload_failed')
       }
     }
-    await this.loadRemoteAvailability(true)
     await appSourcePackageManagerCache.prepare(context, connectLanguageState().effectiveLocale)
     await appSourcePackageManagerCache.check(context)
   }

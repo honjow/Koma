@@ -12,7 +12,9 @@ const support = new Function('require', '__dirname',
   name => name === 'node:test' ? () => {} : require(name), __dirname)
 const { ts, compile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit } = support
 const models = compile('../remote/WebDavModels')
-const xml = compile('../remote/WebDavClient', { './WebDavModels': models })
+const xml = compile('../remote/WebDavClient', {
+  './WebDavModels': models, './PrivateLibraryRequest': compile('../remote/PrivateLibraryRequest'),
+})
 const imageSortUtils = compile('../import/ImageSortUtils')
 const localLibraryMetadata = compile('../model/LocalLibraryMetadataService', { '../import/ImageSortUtils': imageSortUtils })
 

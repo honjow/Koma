@@ -2432,7 +2432,7 @@
     },
     {
       "name": "browse_komga_detail",
-      "value": "ライブラリ / シリーブ / 書籍を閲覧"
+      "value": "ライブラリごとにシリーズと巻を表示"
     },
     {
       "name": "browse_kavita_tag",
@@ -2440,7 +2440,7 @@
     },
     {
       "name": "browse_kavita_detail",
-      "value": "Kavita ライブラリを閲覧"
+      "value": "ライブラリごとにシリーズと章を表示"
     },
     {
       "name": "browse_webdav_tag",
@@ -2448,7 +2448,7 @@
     },
     {
       "name": "browse_webdav_detail",
-      "value": "フォルダ / イメージセット / リーダーを閲覧"
+      "value": "フォルダ内の画像を順番に読む"
     },
     {
       "name": "browse_opds_tag",
@@ -2456,7 +2456,7 @@
     },
     {
       "name": "browse_opds_detail",
-      "value": "カタログ / 収集 / イメージを閲覧"
+      "value": "カタログからオンラインで読む"
     },
     {
       "name": "browse_error_load_sources",
@@ -2903,8 +2903,44 @@
       "value": "設定の削除に失敗しました。もう一度試してください"
     },
     {
+      "name": "server_saved_credential_placeholder",
+      "value": "空欄で保存済みの情報を使用"
+    },
+    {
+      "name": "server_error_settings",
+      "value": "ライブラリの設定を読み込めません"
+    },
+    {
+      "name": "server_error_directory",
+      "value": "フォルダの内容を取得できません"
+    },
+    {
+      "name": "server_error_catalog",
+      "value": "カタログを読み込めません"
+    },
+    {
+      "name": "server_needs_repair",
+      "value": "保存した接続設定を確認してください"
+    },
+    {
+      "name": "server_missing_work",
+      "value": "前回開いた作品が見つかりません。移動や削除がないか確認してください"
+    },
+    {
+      "name": "server_no_pages",
+      "value": "読み取れるページがありません。サーバーで作品の解析が完了したか確認してください"
+    },
+    {
+      "name": "opds_error_publication",
+      "value": "作品のページを取得できません"
+    },
+    {
+      "name": "opds_file_only",
+      "value": "一括ダウンロードのみのため、ページごとにオンラインで読むことはできません"
+    },
+    {
       "name": "server_saved_credentials_hint",
-      "value": "ログイン情報は保存されています。両方のフィールドを空にすると、このサーバーで既存の情報を再利用できます。両方を埋めると、それらを置き換えることができます。設定を削除すると、それらをクリアします"
+      "value": "同じサーバーの保存済み情報を使う場合は両方とも空欄にします。アカウントを変更する場合は両方入力してください"
     },
     {
       "name": "server_error_reenter_credentials",
@@ -2917,6 +2953,10 @@
     {
       "name": "webdav_root_path_help",
       "value": "フルWebDAVエンドポイントをサーバーURLとして使用します。このパスはそのエンドポイントの下に、例えばコミックフォルダなど、その下にあります。エンドポイントのパスを繰り返すことはありません"
+    },
+    {
+      "name": "server_status_key_unavailable",
+      "value": "保存した%sを読み込めません。もう一度入力して接続をテストしてください"
     },
     {
       "name": "server_status_load_failed",
@@ -2948,7 +2988,83 @@
     },
     {
       "name": "komga_status_failed",
-      "value": "接続に失敗しました。Komga サーバーの設定を確認し、再度試してみてください"
+      "value": "%s\n%s"
+    },
+    {
+      "name": "komga_error_settings",
+      "value": "Komga の設定を読み込めません"
+    },
+    {
+      "name": "server_error_libraries",
+      "value": "ライブラリを読み込めません"
+    },
+    {
+      "name": "komga_error_series",
+      "value": "シリーズを読み込めません"
+    },
+    {
+      "name": "komga_error_books",
+      "value": "巻の一覧を読み込めません"
+    },
+    {
+      "name": "komga_error_pages",
+      "value": "ページを開けません"
+    },
+    {
+      "name": "komga_hint_resume",
+      "value": "前回読んだ巻が見つかりません。このライブラリにあるか確認してください"
+    },
+    {
+      "name": "server_hint_credentials",
+      "value": "認証に失敗しました。%s の設定でログイン情報を確認してください"
+    },
+    {
+      "name": "server_hint_forbidden",
+      "value": "アクセスが拒否されました。ライブラリの閲覧権限を確認してください。リバースプロキシを使っている場合は、このリクエストが許可されているか確認してください"
+    },
+    {
+      "name": "server_hint_endpoint",
+      "value": "この API は利用できません。%s のバージョンとサーバーの URL を確認してください。リバースプロキシのサブパスも含めてください"
+    },
+    {
+      "name": "server_hint_response",
+      "value": "%s のデータを取得できませんでした。サーバーの URL とログイン画面への転送の有無を確認してください"
+    },
+    {
+      "name": "server_hint_pagination",
+      "value": "サーバーのページ分割結果に不足や重複があります。%s のバージョンを確認して再試行してください"
+    },
+    {
+      "name": "server_hint_timeout",
+      "value": "応答がタイムアウトしました。ネットワークとサーバーの状態を確認して再試行してください"
+    },
+    {
+      "name": "server_hint_network",
+      "value": "サーバーに接続できません。ネットワーク、アドレス、ポートを確認してください"
+    },
+    {
+      "name": "server_hint_dns",
+      "value": "サーバー名を解決できません。ホスト名と DNS 設定を確認してください"
+    },
+    {
+      "name": "server_hint_tls",
+      "value": "安全な接続を確立できません。HTTPS 証明書の有効期限とホスト名を確認してください"
+    },
+    {
+      "name": "server_hint_rate_limit",
+      "value": "リクエストが多すぎます。しばらくしてから再試行してください"
+    },
+    {
+      "name": "server_hint_server",
+      "value": "サーバーでエラーが発生しました。しばらくしてから再試行するか、%s とプロキシの状態を確認してください"
+    },
+    {
+      "name": "server_hint_request",
+      "value": "リクエストが拒否されました。%s のバージョンとサーバーの URL を確認してください"
+    },
+    {
+      "name": "server_hint_unknown",
+      "value": "もう一度お試しください。解決しない場合は、失敗した操作と %s のバージョンをお知らせください"
     },
     {
       "name": "komga_toast_failed",
@@ -2992,7 +3108,7 @@
     },
     {
       "name": "kavita_status_failed",
-      "value": "接続に失敗しました。Kavita サーバーの設定を確認し、再度試してみてください"
+      "value": "%s\n%s"
     },
     {
       "name": "kavita_toast_failed",
@@ -3124,7 +3240,7 @@
     },
     {
       "name": "opds_status_failed",
-      "value": "接続に失敗しました。OPDSカタログの設定を確認し、再度試してみてください"
+      "value": "%s\n%s"
     },
     {
       "name": "opds_toast_failed",
@@ -3164,7 +3280,7 @@
     },
     {
       "name": "webdav_status_success",
-      "value": "接続成功、ルートがアクセス可能 (%sのプロパティ)"
+      "value": "接続しました。ルートフォルダを閲覧できます。"
     },
     {
       "name": "webdav_toast_success",
@@ -3172,7 +3288,7 @@
     },
     {
       "name": "webdav_status_failed",
-      "value": "接続に失敗しました。WebDAVサーバーの設定を確認し、再度試してみてください"
+      "value": "%s\n%s"
     },
     {
       "name": "webdav_toast_failed",
@@ -5645,7 +5761,7 @@
     },
     {
       "name": "opds_action_read_images",
-      "value": "%s画像を読む"
+      "value": "%s ページを読む"
     },
     {
       "name": "opds_catalog_label",
@@ -5661,11 +5777,11 @@
     },
     {
       "name": "opds_no_readable_urls",
-      "value": "直接読み取れる画像/readingOrder/ページリストURLが見つかりません"
+      "value": "オンラインで読めるページがありません。閲覧権限とカタログの種類を確認してください"
     },
     {
       "name": "opds_empty_catalog",
-      "value": "このカタログにはナビゲーションアイテムや出版物がありません"
+      "value": "このカタログは空です"
     },
     {
       "name": "webdav_config_required",

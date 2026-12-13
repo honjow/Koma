@@ -51,16 +51,17 @@ export interface KomgaResolvedCredential {
   sessionToken?: string
 }
 
-export interface KomgaLibraryDto {
-  id: KomgaLibraryId
+export interface KomgaCatalogItem {
+  id: string
   name: string
+}
+
+export interface KomgaLibraryDto extends KomgaCatalogItem {
   root?: string
   type?: string
 }
 
-export interface KomgaSeriesDto {
-  id: KomgaSeriesId
-  name: string
+export interface KomgaSeriesDto extends KomgaCatalogItem {
   sortName?: string
   metadata?: KomgaSeriesMetadataDto
   booksCount?: number
@@ -84,10 +85,8 @@ export interface KomgaAuthorDto {
   role?: string
 }
 
-export interface KomgaBookDto {
-  id: KomgaBookId
+export interface KomgaBookDto extends KomgaCatalogItem {
   seriesId: KomgaSeriesId
-  name: string
   url?: string
   number?: string
   numberSort?: number

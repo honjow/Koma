@@ -1,3 +1,4 @@
+import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
 import { komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -53,9 +54,12 @@ export struct WebDavServerPage {
         return
       }
       this.baseUrl = saved.server.baseUrl
-     this.rootPath = saved.server.rootPath === undefined ? '' : saved.server.rootPath
+      this.rootPath = saved.server.rootPath === undefined ? '' : saved.server.rootPath
       this.hasSavedBasicCredential = saved.server.credentialRef !== undefined &&
         saved.credential?.basicToken !== undefined && saved.credential.basicToken.length > 0
+      if (saved.server.credentialRef !== undefined && !this.hasSavedBasicCredential) {
+        this.setStatus('server_error_reenter_credentials')
+      }
       console.info('[WebDAV] step=settings_load configured=true')
     } catch (error) {
       void error
@@ -101,15 +105,15 @@ export struct WebDavServerPage {
       this.setStatus('server_status_testing')
       console.info('[WebDAV] step=test_connection_start')
       try {
-        const resources = await store.createWebDavClient(record).propfind([], 0)
+        // Depth 0 can read the directory itself even if the account cannot list it.
+        const resources = await store.createWebDavClient(record).propfind([], 1)
 
-        this.setStatus('webdav_status_success', [`${resources.length}`])
+        this.setStatus('webdav_status_success')
         this.showToast(s('webdav_toast_success'))
         console.info(`[WebDAV] step=test_connection_ok resources=${resources.length}`)
       } catch (error) {
-        void error
-        this.setStatus('webdav_status_failed')
-        DiagnosticLogger.error('web_dav_server_page', 'test_connection_failed', '[WebDAV] step=test_connection_failed reason=connection_test')
+        this.setStatus('webdav_status_failed', [s('server_error_directory'), privateLibraryFailureMessage(error as Error, 'WebDAV')])
+        DiagnosticLogger.error('web_dav_server_page', 'test_connection_failed', `[WebDAV] step=server_error_directory reason=${privateLibraryDiagnostic(error as Error)}`)
         this.showToast(s('webdav_toast_failed'))
       }
     } finally {
@@ -168,13 +172,13 @@ export struct WebDavServerPage {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
         KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://test.webdav.org/', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
           }
         } })
         KomaFormTextField({ label: s('webdav_label_root_path'), placeholder: s('webdav_placeholder_root_path'), value: this.rootPath, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+          if (!this.formBusy() && value !== this.rootPath) {
             this.rootPath = value
             this.draftEdited()
           }
@@ -184,14 +188,14 @@ export struct WebDavServerPage {
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
-        KomaFormTextField({ label: s('common_username'), placeholder: s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
-          if (!this.formBusy()) {
+        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+          if (!this.formBusy() && value !== this.username) {
             this.username = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_password'), placeholder: s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
-          if (!this.formBusy()) {
+        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+          if (!this.formBusy() && value !== this.password) {
             this.password = value
             this.draftEdited()
           }
@@ -224,6 +228,7 @@ export struct WebDavServerPage {
       if (this.statusText().length > 0) {
         Text(this.statusText())
           .width('100%')
+          .textAlign(privateLibraryFormFailed(this.statusKey) ? TextAlign.Center : TextAlign.Start)
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)

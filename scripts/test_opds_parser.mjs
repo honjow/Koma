@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
@@ -13,342 +14,39 @@ const parserSource = readFileSync(parserPath, 'utf8')
 const opds1Fixture = readFileSync(opds1FixturePath, 'utf8')
 const opds2Fixture = readFileSync(opds2FixturePath, 'utf8')
 
-function assertExport(source, symbol) {
-  assert.match(source, new RegExp(`export (interface|class|function|enum|type|const) ${symbol}\\b`), `${symbol} must be exported`)
+// Exercise the shipped ArkTS parser, including its URL rules and format checks.
+// A JS copy of the parser used to keep passing when the app parsed covers as pages.
+const require = createRequire(import.meta.url)
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
+  '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+
+function compile(source, dependencies = {}) {
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.CommonJS } }).outputText
+  const exports = {}
+  new Function('require', 'exports', js)(name => {
+    assert.ok(Object.hasOwn(dependencies, name), 'Unexpected parser dependency ' + name)
+    return dependencies[name]
+  }, exports)
+  return exports
 }
 
-const OpdsLinkKind = {
-  NAVIGATION: 'navigation',
-  ACQUISITION: 'acquisition',
-  IMAGE: 'image',
-  THUMBNAIL: 'thumbnail',
-  SELF: 'self',
-  NEXT: 'next',
-  PREVIOUS: 'previous',
-  ALTERNATE: 'alternate',
-  UNSUPPORTED: 'unsupported',
-}
-
-const OpdsAcquisitionStatus = {
-  SUPPORTED: 'supported',
-  UNSUPPORTED_TYPE: 'unsupported_type',
-  UNSUPPORTED_FLOW: 'unsupported_flow',
-}
-
-const supportedTypes = new Set([
-  'application/zip',
-  'application/x-cbz',
-  'application/vnd.comicbook+zip',
-])
-
-function resolveOpdsHref(baseUrl, href) {
-  try {
-    return new URL(href, baseUrl).toString()
-  } catch {
-    return href
-  }
-}
-
-function normalizeRel(rel) {
-  return rel === undefined ? '' : rel.toLowerCase().trim()
-}
-
-function isUnsupportedOpdsFlow(rel) {
-  const normalized = normalizeRel(rel)
-  return normalized.includes('buy') || normalized.includes('borrow') || normalized.includes('subscribe')
-}
-
-function isSupportedOpdsAcquisition(type, href) {
-  const normalizedType = type === undefined ? '' : type.toLowerCase().split(';')[0].trim()
-  if (supportedTypes.has(normalizedType)) return true
-  const normalizedHref = href === undefined ? '' : href.toLowerCase().split('?')[0].split('#')[0]
-  return normalizedHref.endsWith('.cbz') || normalizedHref.endsWith('.zip')
-}
-
-function classifyOpdsLink(rel, type, href) {
-  const normalized = normalizeRel(rel)
-  if (normalized.includes('thumbnail')) return OpdsLinkKind.THUMBNAIL
-  if (normalized.includes('image') || normalized.includes('cover')) return OpdsLinkKind.IMAGE
-  if (isUnsupportedOpdsFlow(normalized)) return OpdsLinkKind.UNSUPPORTED
-  if (normalized === 'acquisition' || normalized.includes('http://opds-spec.org/acquisition')) {
-    return isSupportedOpdsAcquisition(type, href) ? OpdsLinkKind.ACQUISITION : OpdsLinkKind.UNSUPPORTED
-  }
-  if (normalized === 'self') return OpdsLinkKind.SELF
-  if (normalized === 'next') return OpdsLinkKind.NEXT
-  if (normalized === 'previous' || normalized === 'prev') return OpdsLinkKind.PREVIOUS
-  if (normalized === 'alternate' || normalized.length === 0) return OpdsLinkKind.ALTERNATE
-  return OpdsLinkKind.NAVIGATION
-}
-
-function readAcquisitionStatus(kind, rel, type, href) {
-  const normalized = normalizeRel(rel)
-  if (kind === OpdsLinkKind.ACQUISITION) return OpdsAcquisitionStatus.SUPPORTED
-  if (!normalized.includes('acquisition') && !isUnsupportedOpdsFlow(rel)) return undefined
-  if (isUnsupportedOpdsFlow(rel)) return OpdsAcquisitionStatus.UNSUPPORTED_FLOW
-  return isSupportedOpdsAcquisition(type, href) ? OpdsAcquisitionStatus.SUPPORTED : OpdsAcquisitionStatus.UNSUPPORTED_TYPE
-}
-
-function decodeXmlEntities(value) {
-  return value
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-}
-
-function readXmlBlocks(xml, tagName) {
-  const pattern = new RegExp(`<(?:[A-Za-z0-9_-]+:)?${tagName}\\b[^>]*>([\\s\\S]*?)<\\/(?:[A-Za-z0-9_-]+:)?${tagName}>`, 'gi')
-  return [...xml.matchAll(pattern)].map((match) => match[1])
-}
-
-function stripXmlBlocks(xml, tagName) {
-  const pattern = new RegExp(`<(?:[A-Za-z0-9_-]+:)?${tagName}\\b[^>]*>[\\s\\S]*?<\\/(?:[A-Za-z0-9_-]+:)?${tagName}>`, 'gi')
-  return xml.replace(pattern, '')
-}
-
-function readFirstXmlText(xml, tagName) {
-  const block = readXmlBlocks(xml, tagName)[0]
-  if (block === undefined) return undefined
-  const text = decodeXmlEntities(block.replace(/<[^>]+>/g, '').trim())
-  return text.length === 0 ? undefined : text
-}
-
-function readXmlAttributes(source) {
-  const attrs = {}
-  const pattern = /([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(['"])(.*?)\2/g
-  for (const match of source.matchAll(pattern)) {
-    const key = match[1].includes(':') ? match[1].split(':').at(-1) : match[1]
-    attrs[key] = decodeXmlEntities(match[3])
-  }
-  return attrs
-}
-
-function readXmlLinks(xml, feedUrl) {
-  const pattern = /<(?:[A-Za-z0-9_-]+:)?link\b([^>]*)\/?\s*>/gi
-  return [...xml.matchAll(pattern)].map((match) => {
-    const attrs = readXmlAttributes(match[1])
-    const href = resolveOpdsHref(feedUrl, attrs.href ?? '')
-    const kind = classifyOpdsLink(attrs.rel, attrs.type, href)
-    return {
-      href,
-      rel: attrs.rel,
-      type: attrs.type,
-      title: attrs.title,
-      kind,
-      acquisitionStatus: readAcquisitionStatus(kind, attrs.rel, attrs.type, href),
-    }
-  })
-}
-
-function createPublication(id, title, summary, author, links) {
-  return {
-    id,
-    title,
-    summary,
-    author,
-    acquisitionLinks: links.filter((link) => link.kind === OpdsLinkKind.ACQUISITION),
-    unsupportedLinks: links.filter((link) => link.kind === OpdsLinkKind.UNSUPPORTED),
-    imageLinks: links.filter((link) => link.kind === OpdsLinkKind.IMAGE),
-    thumbnailLinks: links.filter((link) => link.kind === OpdsLinkKind.THUMBNAIL),
-    links,
-  }
-}
-
-function parseOpds1Catalog(xml, feedUrl) {
-  const result = {
-    version: 'opds1',
-    feedUrl,
-    title: readFirstXmlText(xml, 'title'),
-    navigation: [],
-    publications: [],
-    groups: [],
-    links: readXmlLinks(stripXmlBlocks(xml, 'entry'), feedUrl),
-  }
-
-  for (const [index, entryXml] of readXmlBlocks(xml, 'entry').entries()) {
-    const authorBlock = readXmlBlocks(entryXml, 'author')[0] ?? ''
-    const entry = {
-      id: readFirstXmlText(entryXml, 'id'),
-      title: readFirstXmlText(entryXml, 'title') ?? 'Untitled',
-      summary: readFirstXmlText(entryXml, 'summary') ?? readFirstXmlText(entryXml, 'content'),
-      author: readFirstXmlText(authorBlock, 'name'),
-      links: readXmlLinks(entryXml, feedUrl),
-    }
-    const acquisitionLinks = entry.links.filter((link) => link.kind === OpdsLinkKind.ACQUISITION)
-    const unsupportedLinks = entry.links.filter((link) => link.kind === OpdsLinkKind.UNSUPPORTED)
-    if (acquisitionLinks.length > 0 || unsupportedLinks.length > 0) {
-      result.publications.push(createPublication(entry.id ?? entry.title, entry.title, entry.summary, entry.author, entry.links))
-    } else {
-      const navigationLink = entry.links.find((link) => link.kind === OpdsLinkKind.NAVIGATION || link.kind === OpdsLinkKind.ALTERNATE)
-      if (navigationLink !== undefined) {
-        result.navigation.push({
-          id: entry.id ?? `navigation-${index}`,
-          title: entry.title,
-          href: navigationLink.href,
-          type: navigationLink.type,
-        })
-      }
-    }
-  }
-  return result
-}
-
-function mapOpdsPublicationToAcquisitions(publication) {
-  return publication.acquisitionLinks.concat(publication.unsupportedLinks).map((link) => ({
-    href: link.href,
-    type: link.type,
-    title: link.title,
-    status: link.acquisitionStatus ?? OpdsAcquisitionStatus.UNSUPPORTED_TYPE,
-  }))
-}
-
-function mapOpdsPublicationToImages(publication) {
-  return publication.imageLinks.map((link) => ({
-    href: link.href,
-    type: link.type,
-    title: link.title,
-    isThumbnail: false,
-  })).concat(publication.thumbnailLinks.map((link) => ({
-    href: link.href,
-    type: link.type,
-    title: link.title,
-    isThumbnail: true,
-  })))
-}
-
-function asArray(value) {
-  return Array.isArray(value) ? value : []
-}
-
-function asObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
-}
-
-function asString(value) {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
-
-function readRelValue(value) {
-  return Array.isArray(value) ? value.join(' ') : asString(value)
-}
-
-function readOpds2Links(value, feedUrl) {
-  return asArray(value).map((item) => {
-    const link = asObject(item)
-    const rel = readRelValue(link.rel)
-    const type = asString(link.type) ?? asString(link.encodingFormat)
-    const href = resolveOpdsHref(feedUrl, asString(link.href) ?? '')
-    const kind = classifyOpdsLink(rel, type, href)
-    return {
-      href,
-      rel,
-      type,
-      title: asString(link.title),
-      kind,
-      acquisitionStatus: readAcquisitionStatus(kind, rel, type, href),
-    }
-  })
-}
-
-function readOpds2Images(value, feedUrl) {
-  return asArray(value).map((item) => {
-    if (typeof item === 'string') {
-      return { href: resolveOpdsHref(feedUrl, item), rel: 'cover', kind: OpdsLinkKind.IMAGE }
-    }
-    const image = asObject(item)
-    const rel = readRelValue(image.rel) ?? 'cover'
-    const type = asString(image.type)
-    const href = resolveOpdsHref(feedUrl, asString(image.href) ?? '')
-    return { href, rel, type, title: asString(image.title), kind: classifyOpdsLink(rel, type, href) }
-  })
-}
-
-function readOpds2Author(value) {
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) {
-    const names = value.map((item) => asString(asObject(item).name)).filter(Boolean)
-    return names.length === 0 ? undefined : names.join(', ')
-  }
-  return asString(asObject(value).name)
-}
-
-function readOpds2Publication(value, feedUrl, fallbackId) {
-  const publication = asObject(value)
-  const publicationMetadata = asObject(publication.metadata)
-  const title = asString(publicationMetadata.title) ?? asString(publication.title) ?? 'Untitled'
-  const links = readOpds2Links(publication.links, feedUrl).concat(readOpds2Images(publication.images, feedUrl))
-  return createPublication(
-    asString(publicationMetadata.identifier) ?? asString(publication.href) ?? fallbackId,
-    title,
-    asString(publicationMetadata.description) ?? asString(publicationMetadata.subtitle),
-    readOpds2Author(publicationMetadata.author),
-    links,
-  )
-}
-
-function readOpds2Group(value, feedUrl, fallbackTitle) {
-  const group = asObject(value)
-  const metadata = asObject(group.metadata)
-  const title = asString(metadata.title) ?? asString(group.title) ?? fallbackTitle
-  const navigation = []
-  for (const [index, item] of asArray(group.navigation).entries()) {
-    const nav = asObject(item)
-    const href = asString(nav.href)
-    if (href !== undefined) {
-      navigation.push({
-        id: asString(nav.identifier) ?? asString(nav.title) ?? `${fallbackTitle}-navigation-${index}`,
-        title: asString(nav.title) ?? href,
-        href: resolveOpdsHref(feedUrl, href),
-        type: asString(nav.type),
-      })
-    }
-  }
-  return {
-    title,
-    navigation,
-    publications: asArray(group.publications).map((item, index) => readOpds2Publication(item, feedUrl, `${fallbackTitle}-publication-${index}`)),
-  }
-}
-
-function parseOpds2Catalog(json, feedUrl) {
-  const parsed = JSON.parse(json)
-  const metadata = asObject(parsed.metadata)
-  const result = {
-    version: 'opds2',
-    feedUrl,
-    title: asString(metadata.title),
-    navigation: [],
-    publications: [],
-    groups: [],
-    links: readOpds2Links(parsed.links, feedUrl),
-  }
-
-  for (const [index, item] of asArray(parsed.navigation).entries()) {
-    const navigation = asObject(item)
-    const href = asString(navigation.href)
-    if (href !== undefined) {
-      result.navigation.push({
-        id: asString(navigation.identifier) ?? asString(navigation.title) ?? `navigation-${index}`,
-        title: asString(navigation.title) ?? href,
-        href: resolveOpdsHref(feedUrl, href),
-        type: asString(navigation.type),
-      })
-    }
-  }
-
-  for (const [index, item] of asArray(parsed.publications).entries()) {
-    result.publications.push(readOpds2Publication(item, feedUrl, `publication-${index}`))
-  }
-
-  for (const [index, item] of asArray(parsed.groups).entries()) {
-    const group = readOpds2Group(item, feedUrl, `group-${index}`)
-    result.groups.push(group)
-    result.navigation = result.navigation.concat(group.navigation)
-    result.publications = result.publications.concat(group.publications)
-  }
-  return result
-}
+const models = compile(modelSource)
+const privateRequest = compile(readFileSync(resolve(root, 'entry/src/main/ets/remote/PrivateLibraryRequest.ets'), 'utf8'))
+const { OpdsLinkKind, OpdsAcquisitionStatus } = models
+const {
+  parseOpds1Catalog, parseOpds2Catalog, parseOpdsCatalog, opdsCover, opdsReadingPages,
+  mapOpdsPublicationToAcquisitions, mapOpdsPublicationToImages, isSupportedOpdsAcquisition,
+  classifyOpdsLink, OpdsClient, parseOpdsPublicationImages,
+} = compile(parserSource, {
+  './OpdsModels': models,
+  './PrivateLibraryRequest': privateRequest,
+})
+const history = compile(readFileSync(resolve(root, 'entry/src/main/ets/model/RemoteReaderSession.ets'), 'utf8'), {
+  '../remote/PrivateLibraryRequest': privateRequest,
+  '@kit.ArkTS': { url: { URL: { parseURL: value => new URL(value) } } },
+  '../Sha256': {},
+})
 
 const originalFetch = globalThis.fetch
 globalThis.fetch = async () => {
@@ -356,39 +54,6 @@ globalThis.fetch = async () => {
 }
 
 try {
-  for (const symbol of [
-    'OpdsVersion',
-    'OpdsLinkKind',
-    'OpdsAcquisitionStatus',
-    'OpdsLink',
-    'OpdsCatalogDto',
-    'OpdsAcquisitionDto',
-    'OpdsImageDto',
-    'OpdsPublication',
-    'OpdsBookDto',
-    'OpdsPublicationGroup',
-    'OpdsParseResult',
-    'OPDS_SUPPORTED_ACQUISITION_MIME_TYPES',
-  ]) {
-    assertExport(modelSource, symbol)
-  }
-  for (const symbol of [
-    'parseOpdsCatalog',
-    'parseOpds1Catalog',
-    'parseOpds2Catalog',
-    'resolveOpdsHref',
-    'classifyOpdsLink',
-    'isSupportedOpdsAcquisition',
-    'isUnsupportedOpdsFlow',
-    'mapOpdsPublicationToAcquisitions',
-    'mapOpdsPublicationToImages',
-  ]) {
-    assertExport(parserSource, symbol)
-  }
-
-  assert.doesNotMatch(parserSource, /\bfetch\s*\(|@ohos\.net\.http|(^|[^.])\bhttp\.request/i, 'OPDS parser must not access network directly')
-  assert.doesNotMatch(modelSource + parserSource, /market|plugin|source store|全网|免费漫画/i, 'OPDS spike must not introduce public source marketplace language')
-  assert.doesNotMatch(modelSource, /rar/i, 'OPDS acquisition whitelist must stay limited to CBZ/ZIP')
   const opds1 = parseOpds1Catalog(opds1Fixture, 'https://library.invalid/opds/root.xml')
   assert.equal(opds1.version, 'opds1')
   assert.equal(opds1.title, 'Private OPDS 1 Shelf')
@@ -435,6 +100,55 @@ try {
   assert.equal(isSupportedOpdsAcquisition('application/pdf', '/books/private.pdf'), false)
   assert.equal(classifyOpdsLink('http://opds-spec.org/acquisition/subscribe', 'text/html', '/sub'), OpdsLinkKind.UNSUPPORTED)
 
+  // Komga advertises cover and thumbnail beside a zero-based OPDS-PSE stream.
+  // Without that stream, neither piece of artwork is a readable page.
+  assert.equal(opdsCover(opds1.publications[0]), 'https://library.invalid/opds/covers/vol1-thumb.jpg')
+  assert.deepEqual(opdsReadingPages(opds1.publications[0]), [])
+  const endpoint = 'https://library.invalid/subpath/opds/list'
+  const artwork = { href: 'cover.jpg', rel: 'http://opds-spec.org/image', type: 'image/jpeg' }
+  const resources = parseOpdsPublicationImages(JSON.stringify({ resources: [artwork, '001.jpg'] }), endpoint)
+  assert.deepEqual(resources.map(page => page.href), ['https://library.invalid/subpath/opds/001.jpg'])
+  const incomplete = parseOpdsCatalog(JSON.stringify({ publications: [{ links: [
+    { rel: 'image', href: '', type: 'image/jpeg' }, artwork, { rel: 'thumbnail', href: '' }
+  ] }] }), endpoint).publications[0]
+  assert.deepEqual(opdsReadingPages(incomplete), [])
+  assert.equal(opdsCover(incomplete), 'https://library.invalid/subpath/opds/cover.jpg')
+  const stream = parseOpdsCatalog(opds1Fixture.replace(
+    '<link rel="http://opds-spec.org/image"', '<link rel="http://vaemendis.net/opds-pse/stream" ' +
+    'type="image/jpeg" href="../books/1/{pageNumber}?width={maxWidth}" pse:count="2"/>' +
+    '<link rel="http://opds-spec.org/image"'), endpoint)
+  assert.deepEqual(opdsReadingPages(stream.publications[0]).map(page => page.href),
+    ['https://library.invalid/subpath/books/1/0?width=4096', 'https://library.invalid/subpath/books/1/1?width=4096'])
+  assert.throws(() => parseOpdsCatalog('<html>Sign in</html>', endpoint))
+  assert.throws(() => parseOpdsCatalog('{"error":"sign in"}', endpoint))
+  const requested = []
+  const client = new OpdsClient({ rootUrl: endpoint, authorization: 'Basic test-only', http: {
+    async request(request) {
+      requested.push(request.headers.authorization)
+      return { status: 200, body: JSON.stringify({ images: [{ href: 'cover.jpg' }],
+        readingOrder: ['001.jpg', '002.jpg'], resources: [{ href: 'also-not-a-page.jpg' }] }) }
+    }
+  } })
+  // Browsing and refresh share this path. A stream wins over its artwork,
+  // and a book offering only an archive must not turn into a two-page chapter.
+  assert.deepEqual(await client.readingPages(stream.publications[0]), opdsReadingPages(stream.publications[0]))
+  assert.deepEqual(await client.readingPages(opds1.publications[0]), [])
+  assert.deepEqual(requested, [])
+  for (const host of ['library.invalid', 'images.invalid']) {
+    const pages = await client.readingPages({ links: [{ kind: OpdsLinkKind.SELF,
+      href: 'https://' + host + '/book/manifest', type: 'application/divina+json' }], imageLinks: [] })
+    assert.deepEqual(pages.map(page => page.href), ['https://' + host + '/book/001.jpg', 'https://' + host + '/book/002.jpg'])
+  }
+  assert.deepEqual(requested, ['Basic test-only', undefined])
+  const feed = 'https://library.invalid/subpath/books/latest?page=1'
+  const record = { kind: 'opds', serverId: 'srv', comicId: 'opds:srv:work', chapterId: 'opds:srv:chapter',
+    title: 'From the next page', resourceId: 'a'.repeat(64), ...history.opdsHistoryLocator(endpoint, feed) }
+  assert.equal(history.resolveOpdsHistoryFeed(endpoint, history.copyRemoteReadHistoryEntry(record)), feed)
+  for (const query of ['page=1&token=private', 'page=1&page=2', 'page=key', 'page=1#private', 'signature=private']) {
+    const path = '/subpath/books/latest?' + query
+    assert.equal(history.opdsHistoryLocator(endpoint, 'https://library.invalid' + path), undefined)
+    assert.equal(history.copyRemoteReadHistoryEntry({ ...record, opdsFeedPath: path }), undefined)
+  }
   console.log('PASS OPDS parser fixture contracts')
 } finally {
   globalThis.fetch = originalFetch

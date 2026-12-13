@@ -66,6 +66,7 @@ import {
 } from './RemoteServerStore'
 import { privateServerHeadersForRequest } from './CoverImageCacheService'
 import { KomgaHeaders } from '../remote/KomgaClient'
+import { privateLibraryHttpUrl } from '../remote/PrivateLibraryRequest'
 import { normalizeKavitaBaseUrl } from '../remote/KavitaClient'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SOURCE_IMAGE_PROCESSOR_KIND } from '../sourceRuntime/SourceRequiredImageDecodeDeclaration'
@@ -361,7 +362,7 @@ function resolveServerImageHeaders(
       if (record === undefined || comic.remoteServerId !== record.server.id) {
         return new ResolvedReaderImageHeaders('', null)
       }
-      return new ResolvedReaderImageHeaders(record.server.baseUrl, store.getKomgaImageHeaders(record))
+      return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.baseUrl), store.getKomgaImageHeaders(record))
     })
   }
   if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
@@ -369,7 +370,7 @@ function resolveServerImageHeaders(
       if (record === undefined || comic.remoteServerId !== record.server.id) {
         return new ResolvedReaderImageHeaders('', null)
       }
-      return new ResolvedReaderImageHeaders(record.server.baseUrl, store.getKavitaImageHeaders(record), record.credential.apiKey)
+      return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.baseUrl), store.getKavitaImageHeaders(record), record.credential.apiKey)
     })
   }
   if (comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE) {
@@ -377,7 +378,7 @@ function resolveServerImageHeaders(
       if (record === undefined || comic.remoteServerId !== record.server.id) {
         return new ResolvedReaderImageHeaders('', null)
       }
-      return new ResolvedReaderImageHeaders(record.server.baseUrl, store.getWebDavImageHeaders(record))
+      return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.baseUrl), store.getWebDavImageHeaders(record))
     })
   }
   if (comic.sourceKind === ComicSourceKind.OPDS_REMOTE) {
@@ -385,7 +386,7 @@ function resolveServerImageHeaders(
       if (record === undefined || comic.remoteServerId !== record.server.id) {
         return new ResolvedReaderImageHeaders('', null)
       }
-      return new ResolvedReaderImageHeaders(record.server.rootUrl, store.getOpdsImageHeaders(record))
+      return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.rootUrl), store.getOpdsImageHeaders(record))
     })
   }
   return Promise.resolve(new ResolvedReaderImageHeaders('', null))
@@ -1692,7 +1693,12 @@ function createReaderPageRenderSourceWithOfflinePath(
   offlinePath: string,
   offlineOnly: boolean,
 ): ReaderPageRenderSource {
-  const pageUri = index >= 0 && index < config.pageUris.length ? config.pageUris[index] : ''
+  const storedUri = index >= 0 && index < config.pageUris.length ? config.pageUris[index] : ''
+  // Older shelf entries may still contain an IPv4 address without http://.
+  const pageUri = config.remoteServerId !== undefined && (config.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
+    config.sourceKind === ComicSourceKind.KAVITA_REMOTE || config.sourceKind === ComicSourceKind.WEBDAV_REMOTE ||
+    config.sourceKind === ComicSourceKind.OPDS_REMOTE)
+    ? privateLibraryHttpUrl(storedUri) : storedUri
   const pageId = readerPageIdAt(config, index)
   if (offlinePath.length > 0) {
     return {
