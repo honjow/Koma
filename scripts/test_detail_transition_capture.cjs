@@ -28,6 +28,7 @@ function fixture(applySync = action => action()) {
           return states.get(key)
         } },
       }
+      if (name === '@kit.BasicServicesKit') return { systemDateTime: { getUptime: Date.now, TimeType: { STARTUP: 1 } } }
       if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace() {}, finishTrace() {} } }
       if (name === '../common/RouterHelper') return { RouterHelper: { getAppPathStack: () => stack } }
       if (name === '../common/Constants') return { RouteName: { MANGA_DETAIL: 'MangaDetailPage' } }
@@ -55,7 +56,7 @@ function fixture(applySync = action => action()) {
     getComponentSnapshot: () => ({ get: () => capture }),
   }
   return {
-    Coordinator, Phase, MangaDetailReturnLayout, state, get navigations() { return navigations },
+    load, Coordinator, Phase, MangaDetailReturnLayout, state, get navigations() { return navigations },
     stageReplacement: () => {
       state.eligible = true
       state.phase = Phase.OPEN
@@ -136,4 +137,43 @@ test('route ownership is released once even when synchronous refresh fails befor
     frames.shift().onIdle()
     assert.deepEqual(events, ['release', 'system', 'begin', 'done'])
   }
+})
+
+test('reader return uses the current MiniBar surface, not the entry size or artwork', () => {
+  const { load } = fixture()
+  const { ReadButtonTransition } = load('navigation/ReadButtonTransition')
+  const { ReaderEntrySurface } = load('state/ReaderEntrySurface')
+  load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
+  const surface = new ReaderEntrySurface()
+  let target = { artworkId: 'expanded', left: 80, bottom: 24, width: 280, height: 56 }
+  surface.readButtonBounds = () => target
+  const captured = [], released = []
+  const ui = {
+    getComponentSnapshot: () => ({ getSync(id) {
+      captured.push(id)
+      return { release: async () => { released.push(id) } }
+    } }),
+    animateTo: (_, apply) => apply(),
+    createAnimator: () => ({ play() { this.onFrame(1); this.onFinish() } }),
+    keyframeAnimateTo: (opts, frames) => { frames.forEach(frame => frame.event()); opts.onFinish() },
+  }
+  const flight = ReadButtonTransition.capture(ui, surface)
+  assert.equal(flight.width, 280)
+  const open = flight.transition(ui, true)
+  open.transition({ finishTransition: () => open.onTransitionEnd(true) })
+  assert.equal(flight.active, false)
+  const close = flight.transition(ui, false, run => {
+    target = { artworkId: 'collapsed', left: 374, bottom: 30, width: 44, height: 44 }
+    run()
+  })
+  close.transition({ finishTransition: () => close.onTransitionEnd(true) })
+  assert.deepEqual(captured, ['expanded', 'collapsed'])
+  assert.deepEqual(released, captured)
+  assert.equal(flight.width, 44)
+  assert.equal(flight.height, 44)
+  assert.equal(flight.offsetX + (440 - flight.width) / 2, 374)
+  assert.equal(flight.offsetY + (720 - flight.height) / 2, 646)
+  assert.equal(surface.readButtonInTransition, false)
+  target = undefined
+  assert.equal(ReadButtonTransition.capture(ui, surface), undefined)
 })

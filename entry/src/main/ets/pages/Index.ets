@@ -1,10 +1,12 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
+import { ReadButtonBounds, ReaderEntrySurface } from '../state/ReaderEntrySurface'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID,
   MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
+import { RootTabMotion } from '../state/RootTabMotion'
 import { noteRootScroll, noteRootTouch } from '../state/RootScrollActivity'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
 import { SyncReadingWorkConflict } from '../deviceSync/DeviceSyncEngine'
@@ -113,7 +115,8 @@ import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { MembershipAccountContent } from '../membership/MembershipViews'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
-import { buildResumeMiniBarContent, ResumeMiniBarContentParams, ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
+import { buildResumeMiniBarContent, MINI_BAR_COVER_ID, MINI_BAR_ID, ResumeMiniBarContentParams,
+  ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
@@ -488,19 +491,20 @@ struct Index {
   }
 
   private captureSharedReaderEntry(newRoute: boolean, animated: boolean = true,
-    detailEntry?: MangaDetailRouteChromeState | 'catalog'): boolean {
+    entry?: ReaderEntrySurface | 'catalog'): boolean {
     this.continuationObservedPage = undefined
     if (this.readerWebChallenge !== null) this.finishReaderWebChallenge(this.readerWebChallenge, false)
     if (newRoute) {
       // The chapter list uses Navigation's own push/pop. Resume intent alone cannot
       // distinguish a tap on an unread chapter from a tap on the floating button.
-      this.readButtonTransition = animated && detailEntry !== undefined && detailEntry !== 'catalog'
-        ? ReadButtonTransition.capture(this.getUIContext(), detailEntry) : undefined
-      if (animated && detailEntry === undefined) this.readerRouteTransition.begin()
-      else this.readerRouteTransition.skip()
+      this.readButtonTransition = animated && entry !== undefined && entry !== 'catalog'
+        ? ReadButtonTransition.capture(this.getUIContext(), entry) : undefined
+      if (animated && (entry === undefined || (entry === this.miniBarEntry && !this.readButtonTransition))) {
+        this.readerRouteTransition.begin()
+      } else this.readerRouteTransition.skip()
     }
     const config = this.readerSessionConfig
-    this.entrySourceKey = newRoute && animated && detailEntry !== undefined ? this.previewSourceKey(config) : ''
+    this.entrySourceKey = newRoute && animated && entry !== undefined ? this.previewSourceKey(config) : ''
     this.entryPreview = this.takeReaderResume(config)
     const resume = this.entryPreview
     if (resume?.cachedChapter !== undefined) {
@@ -525,6 +529,7 @@ struct Index {
     const request = this.readerLabLaunch.consume()
     if (request !== null) this.appPathStack.pushPath({ name: 'ReaderLab', param: request })
   }
+  private readonly rootTabMotion: RootTabMotion = new RootTabMotion()
   @Local selectedTab: number = TabIndex.LIBRARY
   @Local private rootNavigation: RootNavigationState = new RootNavigationState()
   private lastRootBackAt: number | undefined = undefined
@@ -838,6 +843,7 @@ struct Index {
   }
 
   private tabController: HdsTabsController = new HdsTabsController()
+  private readonly miniBarEntry: ReaderEntrySurface = new ReaderEntrySurface()
   @Local private resumeMiniBarExpanded: boolean = false
   @Local private resumeMiniBarContent?: ComponentContent<ResumeMiniBarContentParams>
   private libraryScroller: ListScroller = new ListScroller()
@@ -1208,7 +1214,8 @@ struct Index {
       (id: string): boolean => this.readerSessionStore.isChapterRead(comic.id, id), chapterReadingSortFor(comic.id))?.id
   }
 
-  private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false): void {
+  private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false,
+    entry?: ReaderEntrySurface): void {
     if (privateShelf && (!this.privateShelfIsTopRoute() || !this.allowPrivateShelfWork(comicId))) return
     if (!this.canOpenLibraryComic(comicId)) return
     const comic = this.libraryStore.getComic(comicId)
@@ -1217,7 +1224,7 @@ struct Index {
       return
     }
     const chapterId = this.readerChapterIdForComic(comic)
-    void this.openReader(comicId, chapterId)
+    void this.openReader(comicId, chapterId, 'resume', undefined, undefined, undefined, entry)
   }
 
   private resumeMiniBarCard(): ContinueReadingCardViewModel {
@@ -1267,6 +1274,30 @@ struct Index {
     }
   }
 
+  private resumeMiniBarBounds(): ReadButtonBounds | undefined {
+    // Measure both legs independently. HDS decides the location, size and
+    // handedness of the slot. Never land on a hidden or different work.
+    if (this.displayedResumeMiniBarCard?.comicId !== this.readerSessionConfig.comicId) return undefined
+    const ui = this.getUIContext()
+    const artworkId = this.resumeMiniBarExpanded ? MINI_BAR_ID : MINI_BAR_COVER_ID
+    try {
+      const bar = ui.getFrameNodeById(artworkId)
+      if (!bar) return undefined
+      // HDS translates the floating slot after layout. Its layout offset
+      // alone can be the bottom-left corner even when the bar is centered.
+      const origin = bar.getPositionToWindowWithTransform()
+      const size = bar.getMeasuredSize()
+      const height = ui.px2vp(size.height)
+      return {
+        artworkId, tint: Color.Transparent,
+        width: ui.px2vp(size.width), height, left: origin.x,
+        bottom: this.layoutSafeArea.windowSizeVp.height - origin.y - height,
+      }
+    } catch (_error) {
+      return undefined
+    }
+  }
+
   private resumeMiniBarParams(): ResumeMiniBarContentParams {
     return {
       info: this.displayedResumeMiniBarCard,
@@ -1274,9 +1305,10 @@ struct Index {
       onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination): void => {
         if (this.resumeMiniBarExpanded && this.canShowResumeMiniBar() &&
           comicId === this.resumeMiniBarCard().comicId) {
-          this.tabController.applyMiniBarStyle(HdsBarStyle.COLLAPSE)
+          // Only the user controls the native MiniBar. Opening a destination
+          // must not ask HDS to collapse it underneath the outgoing frame.
           if (destination === 'detail') this.openLibraryMangaDetail(comicId)
-          else this.openLibraryContinueReading(comicId)
+          else this.openLibraryContinueReading(comicId, false, this.miniBarEntry)
         }
       },
     }
@@ -2343,7 +2375,7 @@ struct Index {
     comicSnapshot?: Comic,
     validatedDownload?: OfflineDownloadManifestValidation,
     continuationPageIndex?: number,
-    detailEntry?: MangaDetailRouteChromeState | 'catalog',
+    entry?: ReaderEntrySurface | 'catalog',
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId)) return
     const openEpoch = ++this.readerOpenEpoch
@@ -2395,7 +2427,7 @@ struct Index {
         if (!isCurrent()) return
         if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED &&
           validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
-          await this.openSourceReader(request, intent, offline, continuationPageIndex, detailEntry)
+          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry)
           return
         }
       }
@@ -2451,7 +2483,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry)
     // Starting a chapter from a detail page that was opened by Reader updates
     // the already-mounted Reader beneath it.  It is not a second Reader route.
     if (readerDetailVisible) {
@@ -2508,7 +2540,7 @@ struct Index {
     intent: ReaderChapterOpenIntent = 'resume',
     offline?: Promise<OfflineDownloadManifestValidation | undefined>,
     continuationPageIndex?: number,
-    detailEntry?: MangaDetailRouteChromeState | 'catalog',
+    entry?: ReaderEntrySurface | 'catalog',
   ): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId)) return
     const nextRequest = cloneSourceReaderSessionRequest(request)
@@ -2558,7 +2590,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, detailEntry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry)
     // This matches normal Reader chapter switching: a detail page opened from
     // Reader is popped before the already-mounted Reader receives its next
     // transient session.
@@ -4191,9 +4223,17 @@ struct Index {
     stack.pushPath({ name: RouteName.DEVICE_SYNC_REVIEW, param })
   }
 
+  private changeSelectedTab(index: number): void {
+    const previous = this.selectedTab
+    this.selectedTab = index
+    if (this.rootTabsMounted && this.rootNavigation.visible) {
+      this.rootTabMotion.switchTo(this.getUIContext(), previous, index)
+    }
+  }
+
   private selectRootTab(index: number): void {
     this.leaveLibrarySelection(index)
-    this.selectedTab = index
+    this.changeSelectedTab(index)
     this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
     this.titleScroller = this.rootTabScrollers[index]
     this.tabController.changeIndex(index)
@@ -4742,6 +4782,7 @@ struct Index {
     this.readingConflictHold = undefined
     this.readingStatisticsRecorder.close()
     // HdsTabs owns the MiniBar through reader and detail navigation.
+    this.miniBarEntry.readButtonBounds = undefined
     this.resumeMiniBarContent?.dispose()
     this.resumeMiniBarContent = undefined
     if (this.browseCatalogTitleBottom !== undefined && !this.browseCatalogTitleBottom.isDisposed()) {
@@ -4758,6 +4799,7 @@ struct Index {
 
   aboutToAppear(): void {
     this.healthSchedulerMounted = true
+    this.miniBarEntry.readButtonBounds = (): ReadButtonBounds | undefined => this.resumeMiniBarBounds()
     this.resumeMiniBarContent = new ComponentContent<ResumeMiniBarContentParams>(this.getUIContext(),
       wrapBuilder<[ResumeMiniBarContentParams]>(buildResumeMiniBarContent), this.resumeMiniBarParams())
     this.handleReaderLabLaunch()
@@ -5000,8 +5042,11 @@ struct Index {
       const opening = operation === NavigationOperation.PUSH && to.name === RouteName.READER
       const closing = operation === NavigationOperation.POP && from.name === RouteName.READER
       const detail = opening ? from : to
-      if ((opening || closing) && detail.name === RouteName.MANGA_DETAIL && detail.param !== undefined &&
-        RouterHelper.ensureMangaDetailRouteChrome(detail.param as MangaDetailRouteParam) === flight.chrome) {
+      const ownsSource = flight.chrome === this.miniBarEntry
+        ? detail.index === -1 || !detail.name
+        : detail.name === RouteName.MANGA_DETAIL && detail.param !== undefined &&
+          RouterHelper.ensureMangaDetailRouteChrome(detail.param as MangaDetailRouteParam) === flight.chrome
+      if ((opening || closing) && ownsSource) {
         return flight.transition(this.getUIContext(), opening, (run: () => void) => this.afterTwoFrames(run))
       }
     }
@@ -6631,6 +6676,7 @@ struct Index {
               })
               .brightness(this.detailTransition.seamlessSourceBrightness(MANGA_DETAIL_MODERN_SHELF_SURFACE_ID))
             }.tabBar(this.TabIcon(tabLabel(TabIndex.LIBRARY), TabIndex.LIBRARY))
+              .attributeModifier(this.rootTabMotion.pose(TabIndex.LIBRARY))
 
             TabContent() {
               BrowsePage({
@@ -6668,6 +6714,7 @@ struct Index {
                 }
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.BROWSE), TabIndex.BROWSE))
+              .attributeModifier(this.rootTabMotion.pose(TabIndex.BROWSE))
 
             TabContent() {
               HistoryPage({
@@ -6707,6 +6754,7 @@ struct Index {
                 }
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.HISTORY), TabIndex.HISTORY))
+              .attributeModifier(this.rootTabMotion.pose(TabIndex.HISTORY))
 
             TabContent() {
               SettingsPage({
@@ -6758,8 +6806,11 @@ struct Index {
                 }
               })
             }.tabBar(this.TabIcon(tabLabel(TabIndex.SETTINGS), TabIndex.SETTINGS))
+              .attributeModifier(this.rootTabMotion.pose(TabIndex.SETTINGS))
           }
           .id(MANGA_DETAIL_ROOT_TABS_ID)
+          .scale({ x: this.miniBarEntry.readerBackdropScale, y: this.miniBarEntry.readerBackdropScale })
+          .brightness(this.miniBarEntry.readerBackdropBrightness)
           .onTouch((event: TouchEvent): void => {
             if (event.type !== TouchType.Move) noteRootTouch()
           })
@@ -6782,7 +6833,7 @@ struct Index {
           })
           .onChange((index: number) => {
             this.leaveLibrarySelection(index)
-            this.selectedTab = index
+            this.changeSelectedTab(index)
             this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
             this.titleScroller = this.rootTabScrollers[index]
             this.restoreBottomBar()

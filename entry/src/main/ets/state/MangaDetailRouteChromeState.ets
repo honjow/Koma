@@ -1,3 +1,4 @@
+import { ReaderEntrySurface } from './ReaderEntrySurface'
 import { ChapterListPresentation } from '../components/ChapterListSection'
 import { MangaChapterItem } from '../model/MangaDetailModels'
 
@@ -35,14 +36,6 @@ export enum MangaDetailTitleAction {
   RESTORE_COVER = 'restore_cover',
 }
 
-export interface ReadButtonBounds {
-  tint: ResourceColor
-  left: number
-  bottom: number
-  width: number
-  height: number
-}
-
 interface MangaDetailMenuBounds {
   width: number
   height: number
@@ -51,7 +44,7 @@ interface MangaDetailMenuBounds {
 }
 
 @ObservedV2
-export class MangaDetailRouteChromeState {
+export class MangaDetailRouteChromeState extends ReaderEntrySurface {
   private static nextMenuId: number = 0
   readonly menuAnchorId: string = `manga-detail-more-${MangaDetailRouteChromeState.nextMenuId++}`
   readonly menuSurfaceId: string = `${this.menuAnchorId}-surface`
@@ -64,10 +57,6 @@ export class MangaDetailRouteChromeState {
   @Trace displayedChapters: MangaChapterItem[] = []
   @Trace chapterDownloadAvailable: boolean = false
   @Trace selectedChapterDownloadEnabled: boolean = false
-  readButtonBounds?: () => ReadButtonBounds
-  @Trace readerBackdropScale: number = 1
-  @Trace readerBackdropBrightness: number = 1
-  @Trace readButtonInTransition: boolean = false
   @Trace visible: boolean = false
   @Trace resolvedTitle: string = ''
   @Trace showTitle: boolean = false

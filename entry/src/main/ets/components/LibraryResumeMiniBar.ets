@@ -12,6 +12,9 @@ const FLOATING_BAR_HEIGHT = 56
 const EXPANDED_COVER_LEFT_INSET = (FLOATING_BAR_HEIGHT - COVER_SIZE) / 2
 const EXPANDED_PLAY_RIGHT_INSET = (FLOATING_BAR_HEIGHT - ThemeConstants.TOUCH_TARGET_SM) / 2
 
+export const MINI_BAR_ID = 'library-resume-minibar'
+export const MINI_BAR_COVER_ID = 'library-resume-minibar-cover'
+
 export type ResumeMiniBarDestination = 'detail' | 'reader'
 
 export interface ResumeMiniBarContentParams {
@@ -23,6 +26,8 @@ export interface ResumeMiniBarContentParams {
 @Builder
 export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
   if (params.info !== undefined) {
+    // The reader's material covers the live slot while expanding. Leave
+    // the native content mounted and visible for the final handoff.
     LibraryResumeMiniBar({ info: params.info, expanded: params.expanded, onOpen: params.onOpen })
   }
 }
@@ -68,7 +73,7 @@ export struct LibraryResumeMiniBar {
     .borderRadius(COVER_SIZE / 2)
     .clip(true)
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-    .id('library-resume-minibar-cover')
+    .id(MINI_BAR_COVER_ID)
     .accessibilityText(this.expanded ? '' : this.info.title)
     // HdsTabs owns the tap that expands the collapsed slot.
     .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
@@ -109,6 +114,6 @@ export struct LibraryResumeMiniBar {
     .height('100%')
     .padding(this.expanded ? { left: EXPANDED_COVER_LEFT_INSET, right: EXPANDED_PLAY_RIGHT_INSET } : 0)
     .justifyContent(this.expanded ? FlexAlign.Start : FlexAlign.Center)
-    .id('library-resume-minibar')
+    .id(MINI_BAR_ID)
   }
 }

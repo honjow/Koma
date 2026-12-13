@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T04:51:24+08:00",
+  "updatedAt": "2026-12-14T05:08:07+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,29 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "APP_MOTION_AND_RESUME",
+      "number": 491,
+      "title": "动画速度、底栏换页和迷你栏续读转场",
+      "kind": "active",
+      "reportedDate": "2026-12-14",
+      "reportedAtSource": "用户选定优雅、均衡、快速三档，保留阅读器翻页和系统控件的原有速度。迷你栏由用户手动收放，返回时按当时的状态落位。",
+      "relatedItems": [
+        "LIBRARY_GRID_REFLOW",
+        "RESUME_MINIBAR_COVER_AND_PLAY"
+      ],
+      "updatedAt": "2026-12-14T05:08:07+08:00",
+      "status": "237 正在验证速度、结果入场与数据重排",
+      "result": "外观设置新增动画速度。均衡保持原时序，优雅和快速同时调整时长和错峰间隔。保留系统底栏与页面滚动位置，标签切换只移动并淡入目标内容。迷你栏不再自动收起，播放与详情页阅读按钮复用阅读器转场，返回时按当前作品、展开状态和原生浮动栏实际位置重新取目标。",
+      "remaining": "验证书源与搜索可见新结果、收藏和书签局部反馈，以及最近阅读与历史同步重排。237 本次原包和候选的当前续读作品均在书源 get_pages 解析图片顺序时失败。已验证进出阅读器，未据此判定正文显示成功。",
+      "evidence": [
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/01-main-tabs.gif",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/02-minibar.gif",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/cliprepeat03/repeat03.mp4",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/menu03/snap.png",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/backup2.txt"
+      ]
+    },
     {
       "id": "PRIVATE_LIBRARY_NAVIGATION_AND_READING",
       "number": 490,
@@ -14335,6 +14358,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "motion-237-initial-20261214",
+      "at": "2026-12-14T05:08:07+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "动画三档与应用转场接入，237 复核迷你栏往返和底栏换页",
+      "detail": "237 展开竖屏。旧实现点播放自动折叠。首次候选采用布局坐标时偏到左下角，改读含系统平移的窗口坐标。原生内容始终保留，避免 ComponentContent 的外层隐藏在退场后没有恢复。连测两次回到原展开栏，手动收放保留。备份恢复通过。",
+      "evidence": [
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/01-main-tabs.gif",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/02-minibar.gif",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/cliprepeat03/repeat03.mp4",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/menu03/snap.png",
+        ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/backup2.txt"
+      ]
+    },
     {
       "id": "ui-thread-pager-outbox-20261214",
       "at": "2026-12-14T04:43:18+08:00",

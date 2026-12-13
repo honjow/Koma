@@ -3,7 +3,8 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPlacement, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { connectAppearanceState } from '../state/AppearanceState'
-import { MangaDetailRouteChromeState, ReadButtonBounds } from '../state/MangaDetailRouteChromeState'
+import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
+import { ReadButtonBounds } from '../state/ReaderEntrySurface'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 const READ_BUTTON_HEIGHT = 54
@@ -285,7 +286,7 @@ export struct MangaDetailReadButton {
   // The glass tab uses a padded inner slot. Publish the actual outer
   // capsule geometry, including the current grip edge and scroll morph.
   private readBounds = (): ReadButtonBounds => ({
-    tint: this.glassTint, left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM,
+    artworkId: 'manga-detail-floating-read', tint: this.glassTint, left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM,
     width: this.frame.width, height: READ_BUTTON_HEIGHT,
   })
 

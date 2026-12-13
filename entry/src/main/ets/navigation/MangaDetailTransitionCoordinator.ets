@@ -1,3 +1,5 @@
+import { appMotion } from '../state/AppMotion'
+import { beginAppMotion } from '../state/RootScrollActivity'
 import { screenCornerRadii } from '../utils/ScreenCorners'
 import { RouteName } from '../common/Constants'
 import { MangaDetailRouteParam, RouterHelper, SourceBrowseRouteParam } from '../common/RouterHelper'
@@ -73,11 +75,15 @@ const MANGA_DETAIL_CLOSE_UNDIM_END_TIME: number = mangaDetailTimeAtProgress(
   MANGA_DETAIL_CLOSE_UNDIM_END_PROGRESS,
 )
 
-export function mangaDetailBrightnessAnimation(opening: boolean): AnimateParam {
-  if (opening) return { duration: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_DIM_END_TIME, curve: Curve.Linear }
+export function detailMotionDuration(opening: boolean): number {
+  return appMotion().duration(opening ? MANGA_DETAIL_OPEN_DURATION_MS : MANGA_DETAIL_CLOSE_DURATION_MS)
+}
+
+export function mangaDetailBrightnessAnimation(opening: boolean, duration: number): AnimateParam {
+  if (opening) return { duration: duration * MANGA_DETAIL_OPEN_DIM_END_TIME, curve: Curve.Linear }
   return {
-    delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_UNDIM_START_TIME,
-    duration: MANGA_DETAIL_CLOSE_DURATION_MS * (MANGA_DETAIL_CLOSE_UNDIM_END_TIME - MANGA_DETAIL_CLOSE_UNDIM_START_TIME),
+    delay: duration * MANGA_DETAIL_CLOSE_UNDIM_START_TIME,
+    duration: duration * (MANGA_DETAIL_CLOSE_UNDIM_END_TIME - MANGA_DETAIL_CLOSE_UNDIM_START_TIME),
     curve: Curve.Linear,
   }
 }
@@ -995,6 +1001,8 @@ export class MangaDetailTransitionCoordinator {
     const routeToken: number = transition.routeToken
     const current: () => boolean = (): boolean => transition.owns(routeToken) &&
       transitionSerial === MangaDetailTransitionCoordinator.transitionSerial
+    const duration = detailMotionDuration(isPush)
+    let releaseMotion: (() => void) | undefined
     const returnSearchFocus = isPop && to.name === RouteName.SOURCE_BROWSE
       ? (from.param as MangaDetailRouteParam).returnSearchFocus : undefined
     const returnSource = returnSearchFocus === undefined ? undefined : (to.param as SourceBrowseRouteParam | undefined)?.chrome
@@ -1020,6 +1028,7 @@ export class MangaDetailTransitionCoordinator {
     return {
       timeout: MANGA_DETAIL_TRANSITION_TIMEOUT_MS,
       transition: async (proxy: NavigationTransitionProxy): Promise<void> => {
+        releaseMotion = beginAppMotion(duration + 250)
         let proxyFinished: boolean = false
         let finishScheduled: boolean = false
         const finishProxy: () => void = (): void => {
@@ -1075,7 +1084,7 @@ export class MangaDetailTransitionCoordinator {
           mangaDetailEntryPerformance.animationStarted(routeToken, transition.mode)
           MangaDetailTransitionCoordinator.dismissKeyboardForRoute(uiContext, routeToken)
           uiContext.animateTo({
-            duration: MANGA_DETAIL_OPEN_DURATION_MS,
+            duration,
             curve: MANGA_DETAIL_OPEN_CURVE,
             onFinish: (): void => {
               if (current()) {
@@ -1090,15 +1099,15 @@ export class MangaDetailTransitionCoordinator {
               transition.expandWindow(screenRadius)
             })
           })
-          uiContext.animateTo(mangaDetailBrightnessAnimation(true), (): void => {
+          uiContext.animateTo(mangaDetailBrightnessAnimation(true, duration), (): void => {
             UIUtils.applySync((): void => {
               transition.sourceSurfaceBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
             })
           })
           if (!coverExpand) {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME,
-              duration: MANGA_DETAIL_OPEN_DURATION_MS * (
+              delay: duration * MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME,
+              duration: duration * (
                 MANGA_DETAIL_OPEN_CARD_EXIT_END_TIME - MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME
               ),
               curve: Curve.Linear,
@@ -1107,8 +1116,8 @@ export class MangaDetailTransitionCoordinator {
             })
           } else {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_OPEN_DURATION_MS * MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME,
-              duration: MANGA_DETAIL_OPEN_DURATION_MS * (
+              delay: duration * MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME,
+              duration: duration * (
                 MANGA_DETAIL_COVER_OPEN_CARD_EXIT_END_TIME -
                   MANGA_DETAIL_COVER_OPEN_CARD_EXIT_START_TIME
               ),
@@ -1147,7 +1156,7 @@ export class MangaDetailTransitionCoordinator {
           })
           const coverExpand: boolean = transition.isCoverExpand()
           uiContext.animateTo({
-            duration: MANGA_DETAIL_CLOSE_DURATION_MS,
+            duration,
             curve: MANGA_DETAIL_CLOSE_CURVE,
             onFinish: (): void => {
               if (current()) {
@@ -1160,13 +1169,13 @@ export class MangaDetailTransitionCoordinator {
               transition.collapseWindow()
             })
           })
-          uiContext.animateTo(mangaDetailBrightnessAnimation(false), (): void => {
+          uiContext.animateTo(mangaDetailBrightnessAnimation(false, duration), (): void => {
             UIUtils.applySync((): void => { transition.sourceSurfaceBrightness = 1 })
           })
           if (!coverExpand) {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME,
-              duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
+              delay: duration * MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME,
+              duration: duration * (
                 MANGA_DETAIL_CLOSE_CARD_ENTRY_END_TIME - MANGA_DETAIL_CLOSE_CARD_ENTRY_START_TIME
               ),
               curve: Curve.Linear,
@@ -1175,8 +1184,8 @@ export class MangaDetailTransitionCoordinator {
             })
           } else {
             uiContext.animateTo({
-              delay: MANGA_DETAIL_CLOSE_DURATION_MS * MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME,
-              duration: MANGA_DETAIL_CLOSE_DURATION_MS * (
+              delay: duration * MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME,
+              duration: duration * (
                 MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_END_TIME -
                   MANGA_DETAIL_COVER_CLOSE_CARD_ENTRY_START_TIME
               ),
@@ -1267,6 +1276,7 @@ export class MangaDetailTransitionCoordinator {
         }
       },
       onTransitionEnd: (success: boolean): void => {
+        releaseMotion?.()
         if (isPush) mangaDetailEntryPerformance.finish(routeToken, success && current())
         if (!current()) {
           restoreReturnAvoidance()

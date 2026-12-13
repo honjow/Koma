@@ -3,13 +3,15 @@ import { MANGA_DETAIL_SOURCE_SURFACE_SCALE, MANGA_DETAIL_SOURCE_SURFACE_DIMMED_B
 import { AnimatorResult, UIContext, UIUtils, curves } from '@kit.ArkUI'
 import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 import { screenCornerRadii } from '../utils/ScreenCorners'
-import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
+import { ReaderEntrySurface } from '../state/ReaderEntrySurface'
+import { beginAppMotion } from '../state/RootScrollActivity'
 import {
-  mangaDetailBrightnessAnimation, MANGA_DETAIL_OPEN_DURATION_MS, MANGA_DETAIL_CLOSE_DURATION_MS,
+  mangaDetailBrightnessAnimation, detailMotionDuration,
   MANGA_DETAIL_OPEN_CURVE, MANGA_DETAIL_CLOSE_CURVE,
 } from './MangaDetailTransitionCoordinator'
 
 interface ReadAnchor {
+  artworkId: string
   tint: ResourceColor
   x: number
   y: number
@@ -24,7 +26,7 @@ interface ReadAnchor {
 // reading position never follow the aspect ratio of the opening capsule.
 @ObservedV2
 export class ReadButtonTransition {
-  readonly chrome: MangaDetailRouteChromeState
+  readonly chrome: ReaderEntrySurface
   @Trace private anchor: ReadAnchor
   @Trace active: boolean = true
   @Trace opacity: number = 0
@@ -49,9 +51,9 @@ export class ReadButtonTransition {
   get labelScaleY(): number { return Math.min(this.labelScaleX * 1.3, this.frameHeight / this.anchor.height) }
 
   // Capture just the transparent label and icon, never the old rounded plate.
-  private captureLabel(ui: UIContext): void {
+  private captureLabel(ui: UIContext, anchor: ReadAnchor): void {
     try {
-      this.label = ui.getComponentSnapshot().getSync('manga-detail-floating-read')
+      this.label = ui.getComponentSnapshot().getSync(anchor.artworkId)
     } catch (_error) {
       this.label = undefined
     }
@@ -60,7 +62,7 @@ export class ReadButtonTransition {
   @Trace private y: number = 0
   @Trace radius: number | BorderRadiuses = 0
 
-  private constructor(chrome: MangaDetailRouteChromeState, anchor: ReadAnchor) {
+  private constructor(chrome: ReaderEntrySurface, anchor: ReadAnchor) {
     this.chrome = chrome
     this.anchor = anchor
     this.radius = Math.min(anchor.width, anchor.height) / 2
@@ -155,22 +157,22 @@ export class ReadButtonTransition {
     ui.keyframeAnimateTo({ onFinish: finish }, frames)
   }
 
-  private static measure(ui: UIContext, chrome: MangaDetailRouteChromeState): ReadAnchor | undefined {
+  private static measure(ui: UIContext, chrome: ReaderEntrySurface): ReadAnchor | undefined {
     const pill = chrome.readButtonBounds?.()
     if (pill === undefined) return undefined
     const viewport = connectLayoutSafeArea().windowSizeVp
     const y = viewport.height - pill.bottom - pill.height
     if (!(pill.width > 0 && pill.height > 0 && pill.left >= 0 && y >= 0 &&
       pill.left + pill.width <= viewport.width + 1 && pill.bottom >= 0)) return undefined
-    return { tint: pill.tint, x: pill.left, y, width: pill.width, height: pill.height,
+    return { artworkId: pill.artworkId, tint: pill.tint, x: pill.left, y, width: pill.width, height: pill.height,
       viewportWidth: viewport.width, viewportHeight: viewport.height, screenRadius: screenCornerRadii(ui) }
   }
 
-  static capture(ui: UIContext, chrome: MangaDetailRouteChromeState): ReadButtonTransition | undefined {
+  static capture(ui: UIContext, chrome: ReaderEntrySurface): ReadButtonTransition | undefined {
     const anchor = ReadButtonTransition.measure(ui, chrome)
     if (!anchor) return undefined
     const flight = new ReadButtonTransition(chrome, anchor)
-    flight.captureLabel(ui)
+    flight.captureLabel(ui, anchor)
     return flight
   }
 
@@ -179,12 +181,15 @@ export class ReadButtonTransition {
     // Only the newest leg may change the clip, backdrop or captured artwork.
     const id = ++this.transitionId
     const reversing = !opening && this.active && this.chrome.readButtonInTransition
+    const duration = detailMotionDuration(opening)
+    let releaseMotion: (() => void) | undefined
     let ended = false
     const current = (): boolean => !ended && id === this.transitionId
     return {
       timeout: 2500,
       transition: (proxy: NavigationTransitionProxy): void => {
         if (!current()) return
+        releaseMotion = beginAppMotion(duration + 200)
         if (reversing) this.stopOpening()
         const animate = (): void => {
           if (!current()) return
@@ -193,7 +198,7 @@ export class ReadButtonTransition {
             // resolves the latest grip, insets and title width after reading.
             const target = ReadButtonTransition.measure(ui, this.chrome)
             if (target === undefined) { proxy.finishTransition(); return }
-            this.captureLabel(ui)
+            this.captureLabel(ui, target)
             UIUtils.applySync((): void => {
               this.chrome.readerBackdropScale = MANGA_DETAIL_SOURCE_SURFACE_SCALE
               this.chrome.readerBackdropBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
@@ -203,10 +208,9 @@ export class ReadButtonTransition {
               this.active = true
             })
           }
-          ui.animateTo(mangaDetailBrightnessAnimation(opening), (): void => {
+          ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
             this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
           })
-          const duration = opening ? MANGA_DETAIL_OPEN_DURATION_MS : MANGA_DETAIL_CLOSE_DURATION_MS
           const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
           this.morph(ui, opening, duration, curve, (): void => { if (current()) proxy.finishTransition() }, reversing)
           ui.animateTo({ duration, curve }, (): void => {
@@ -218,6 +222,7 @@ export class ReadButtonTransition {
         else afterLayout(animate)
       },
       onTransitionEnd: (success: boolean): void => {
+        releaseMotion?.()
         if (!current()) return
         ended = true
         this.stopOpening()
