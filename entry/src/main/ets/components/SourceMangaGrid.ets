@@ -17,7 +17,9 @@ class SourceGridClipModifier implements AttributeModifier<GridAttribute> {
   applyNormalAttribute(grid: GridAttribute): void {
     if (this.rows > 0) grid.cachedCount(this.rows, true)
     if (this.unclipped) grid.clip(false)
-    else grid.clipContent(ContentClipMode.CONTENT_ONLY)
+    // The last column can spring a few pixels into the side padding. Clipping
+    // at the inset flattens its outer corners until the spring settles.
+    else grid.clipContent(this.rows > 0 ? ContentClipMode.BOUNDARY : ContentClipMode.CONTENT_ONLY)
   }
 }
 

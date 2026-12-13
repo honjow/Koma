@@ -4002,7 +4002,7 @@ export struct LibraryPage {
     .contentEndOffset(this.gridMotion.trailing(pane?.scroller ?? this.libraryScroller))
     .padding(this.layoutSafeArea.sidePadding(this.libraryHorizontalInset(), undefined, true,
       ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
-    .clipContent(pane === undefined ? ContentClipMode.CONTENT_ONLY : ContentClipMode.BOUNDARY)
+    .clipContent(pane === undefined ? this.gridMotion.cardClipMode(this.libraryScroller) : ContentClipMode.BOUNDARY)
     .enableScrollInteraction(this.scrollEnabled)
     .edgeEffect(pane === undefined && this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
       alwaysEnabled: pane === undefined,
@@ -4079,7 +4079,7 @@ export struct LibraryPage {
         }
         .width('100%').height('100%')
         .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'image'))
-        .borderRadius(ThemeConstants.RADIUS_COVER)
+        .borderRadius(ThemeConstants.RADIUS_COVER * this.gridMotion.radiusScale(this.rowLayoutId(row, pane)))
         .clip(true)
         .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
         libraryUnreadBadgeBackdrop({ count: this.unreadForCover(readCard().id, pane), context: this.getUIContext(),
@@ -4432,6 +4432,7 @@ export struct LibraryPage {
         listSpace: this.simpleCategoryEmpty ? 0 :
           (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG),
         horizontalPadding: this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset(),
+        contentClipMode: this.gridMotion.cardClipMode(this.libraryScroller),
         bottomPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.SPACE_XL,
         floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
       }) {

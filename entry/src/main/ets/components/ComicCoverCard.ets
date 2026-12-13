@@ -22,8 +22,8 @@ const COMPACT_COVER_TITLE_SHADOW_COLOR: ResourceColor = '#99000000'
 const GRID_COVER_TITLE_LINE_HEIGHT: number = 18
 
 @Extend(Column)
-function captionShade() {
-  .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
+function captionShade(radius: number) {
+  .borderRadius({ bottomLeft: radius, bottomRight: radius })
   .linearGradient({
     direction: GradientDirection.Bottom,
     colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
@@ -41,7 +41,8 @@ interface LeavingCaption {
 export function leavingCaptionShade($$: LeavingCaption) {
   if ($$.height > 0) {
     Column() {
-      Column().width('100%').height($$.height + '%').captionShade()
+      // The outgoing shade is already clipped by the animated image surface.
+      Column().width('100%').height($$.height + '%').captionShade(0)
     }
     .width('100%')
     .height('100%')
@@ -195,7 +196,7 @@ export struct ComicCoverCard {
           .height(LayoutPolicy.matchParent)
           .id(this.partId('scrim'))
           .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'scrim'))
-          .captionShade()
+          .captionShade(ThemeConstants.RADIUS_COVER * (this.layoutMotion?.radiusScale(this.layoutCoverId, 'scrim') ?? 1))
         Column({ space: ThemeConstants.SPACE_XS }) {
           Text(this.displayTitle())
             .id(this.partId('title'))
@@ -277,7 +278,7 @@ export struct ComicCoverCard {
     .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'image'))
     // Keep the placeholder in the same surface as the image fade.
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
-    .borderRadius(ThemeConstants.RADIUS_COVER)
+    .borderRadius(ThemeConstants.RADIUS_COVER * (this.layoutMotion?.radiusScale(this.layoutCoverId) ?? 1))
     .clip(true)
     .shadow({ radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS, color: ThemeConstants.SHADOW_CARD,
       offsetY: ThemeConstants.GRID_COVER_SHADOW_OFFSET_Y })

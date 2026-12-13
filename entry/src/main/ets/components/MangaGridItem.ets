@@ -180,7 +180,7 @@ export struct MangaGridItem {
     .width('100%').height('100%')
     .id(this.layoutCoverId ? this.layoutCoverId + ':cover' : '')
     .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'image'))
-    .borderRadius(ThemeConstants.RADIUS_COVER)
+    .borderRadius(ThemeConstants.RADIUS_COVER * (this.layoutMotion?.radiusScale(this.layoutCoverId) ?? 1))
     .clip(true)
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
     .shadow(this.listLayout ? undefined : { radius: ThemeConstants.GRID_COVER_SHADOW_RADIUS,

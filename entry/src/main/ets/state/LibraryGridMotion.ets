@@ -86,6 +86,13 @@ class LayoutPose implements AttributeModifier<CommonAttribute> {
     node.scale({ x: this.scale, y: this.scaleY, centerX: 0, centerY: 0 })
     node.opacity(this.alpha)
   }
+
+  // The destination clip is scaled with the image. In the first frame it
+  // already has to look like the old cover. Balance both axes because the
+  // list and grid thumbnails have slightly different aspect ratios.
+  radiusScale(): number {
+    return 1 / Math.sqrt(this.scale * this.scaleY)
+  }
 }
 
 const REST = new LayoutPose()
@@ -452,13 +459,29 @@ export class LibraryGridMotion {
     return step?.pending && step.density !== undefined ? step.density : value
   }
 
-  part(id: string, name: string): AttributeModifier<CommonAttribute> {
+  private pose(id: string, name: string): LayoutPose {
     const step = this.cardSequence?.cards.get(id)
     return step?.pending ? step.parts.get(name) ?? REST : REST
   }
 
+  part(id: string, name: string): AttributeModifier<CommonAttribute> {
+    return this.pose(id, name)
+  }
+
+  // Use the very same pending flag and spring as the image, including its
+  // stagger delay. A recycled or unmeasured item keeps its normal radius.
+  radiusScale(id: string, part: string = 'image'): number {
+    return this.pose(id, part).radiusScale()
+  }
+
   movingCard(id: string): boolean {
     return this.cardSequence?.cards.has(id) === true
+  }
+
+  // A card crossing layouts or settling at the last column may temporarily
+  // extend into the inset. Keep the normal content clip for every other list.
+  cardClipMode(scroller: Scroller): ContentClipMode {
+    return this.cardSequence?.scroller === scroller ? ContentClipMode.BOUNDARY : ContentClipMode.CONTENT_ONLY
   }
 
   leavingShadeHeight(id: string): number {
