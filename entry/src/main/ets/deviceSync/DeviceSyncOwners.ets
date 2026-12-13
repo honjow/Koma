@@ -38,7 +38,8 @@ import {
   syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory, SyncWorkSlice,
 } from './DeviceSyncData'
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
-  SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, syncArchiveGroups, syncGroupFacts } from './DeviceSyncStorage'
+  SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, prepareSyncOwnerJournal, syncArchiveGroups, syncGroupFacts,
+  writeSyncParts } from './DeviceSyncStorage'
 import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncCaptureId, SyncReadingActionCapture,
   SyncReadingCapture, SyncReadingPositionId, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
@@ -99,6 +100,16 @@ interface ParsedReadingChange {
   key: string[]
   comicId: string
   value: string
+}
+
+function largeOwnerJournal(journal: LocalJournal): boolean {
+  const reading = journal.readingEdits
+  if (reading !== undefined && (reading.before.chapters.length + reading.after.chapters.length +
+    (reading.before.syncPositions?.length ?? 0) + (reading.before.syncActions?.length ?? 0) + reading.scope.length > 128)) {
+    return true
+  }
+  return (journal.shelfEdits?.comicIds.length ?? 0) > 128 ||
+    journal.files.some((file: SyncFileImage): boolean => file.after.length + (file.before?.length ?? 0) > 131072)
 }
 
 interface SyncParsedLibrary {
@@ -1319,7 +1330,18 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const journal: LocalJournal = { id, files, filesStarted: false, readingEdits, shelfEdits,
         previousPreferences, nextPreferences, previousSearch, nextSearch,
         previousSubscriptions, nextSubscriptions }
-      writeAppTextFile(this.path(this.journalName), JSON.stringify(journal))
+      const journalPath = this.path(this.journalName)
+      const startedPath = journalPath + '.tmp'
+      let startedParts: string[] | undefined
+      if (largeOwnerJournal(journal)) {
+        startedParts = await prepareSyncOwnerJournal(journalPath, journal, (): void => {
+          if (stillAllowed?.() === false || reader.currentDeviceSyncRevision() !== readerRevision) {
+            throw new Error('sync_local_changed')
+          }
+        })
+      } else {
+        writeAppTextFile(journalPath, JSON.stringify(journal))
+      }
       let receipt: SyncPreparedReceipt | undefined
       let committed = false
       try {
@@ -1327,19 +1349,26 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         if (nextSearch !== undefined) await new SearchHistoryStore(this.context).applyDeviceSyncEntries(nextSearch)
         if (nextSubscriptions !== undefined) await new SourceIndexService(this.context).applyDeviceSyncSnapshot(nextSubscriptions)
         receipt = await prepareCursor(id)
+        // Stage the verified sibling off-thread. A crash or a local edit here
+        // still sees filesStarted=false. Never await after the final checks.
+        if (startedParts !== undefined) await writeSyncParts(startedPath, startedParts)
         if (localChanged()) throw new Error('sync_local_changed')
         receipt.check()
         // Keep the owner files and receipt publication in one synchronous turn.
         // A crash before the receipt replacement still rolls back via the journal.
-        journal.filesStarted = true
-        writeAppTextFile(this.path(this.journalName), JSON.stringify(journal))
+        if (startedParts !== undefined) {
+          fs.renameSync(startedPath, journalPath)
+        } else {
+          journal.filesStarted = true
+          writeAppTextFile(journalPath, JSON.stringify(journal))
+        }
         for (const image of files) this.writeOwnerFile(image.name, image.after)
         if (readingEdits !== undefined) {
           writeLiveReadingEdits(this.context.filesDir, readingEdits.scope, readingEdits.after, readingEdits.before)
         }
         if (shelfEdits !== undefined) writeLiveLibrarySyncEdits(this.context.filesDir, shelfEdits, shelfEdits.after)
         receipt.publish()
-        fs.unlinkSync(this.path(this.journalName))
+        fs.unlinkSync(journalPath)
         committed = true
       } catch (error) {
         try {
@@ -1394,6 +1423,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   async recoverBeforeStartup(): Promise<void> {
     const raw = readFile(this.path(this.journalName))
     if (raw === undefined) return
+    // An unpublished sibling is never a recovery source, even if its flag is true.
+    const sibling = this.path(this.journalName) + '.tmp'
+    try {
+      if (fs.accessSync(sibling)) fs.unlinkSync(sibling)
+    } catch (_error) {
+      console.warn('[Sync] step=discard_staged_owner_journal_failed')
+    }
     const journal = JSON.parse(raw) as LocalJournal
     if (!Array.isArray(journal.files) || journal.files.some((image: SyncFileImage): boolean =>
       ![LIBRARY_STORE_PERSISTENCE_FILE_NAME, READER_PROGRESS_PERSISTENCE_FILE_NAME, this.projectionName].includes(image.name))) {

@@ -450,12 +450,15 @@ class SyncStateJson {
   readonly parts: string[] = []
   private readonly budget: DeviceSyncSliceBudget
   private readonly limit?: number
+  private readonly journal?: Object
+  startedIndex: number = -1
   private chars: number = 0
   limitField: string = 'metadata'
 
-  constructor(budget: DeviceSyncSliceBudget, limit?: number) {
+  constructor(budget: DeviceSyncSliceBudget, limit?: number, journal?: Object) {
     this.budget = budget
     this.limit = limit
+    this.journal = journal
   }
 
   append(...parts: string[]): void {
@@ -481,6 +484,7 @@ class SyncStateJson {
       if (pause !== undefined) await pause
       this.append(separator, JSON.stringify(name), ':')
       separator = ','
+      if (record === this.journal && name === 'filesStarted') this.startedIndex = this.parts.length
       const archived = name === 'groups' ? archivedGroupBodies.get(record) : undefined
       if (archived !== undefined) {
         this.append(typeof archived === 'string' ? archived : await archived())
@@ -491,10 +495,11 @@ class SyncStateJson {
           this.append(await encoded)
         } else {
           const rows = await readSyncRowBatches(original, this.budget)
-          await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) ||
+          await this.writeArray(rows, SYNC_STATE_RECORD_LISTS.has(name) || (this.journal !== undefined && name === 'scope') ||
             (this.limit !== undefined && rows[0] !== null && typeof rows[0] === 'object'), this.limitField)
         }
-      } else if (value !== null && typeof value === 'object' && (this.limit !== undefined || SYNC_STATE_RECORD_FIELDS.has(name))) {
+      } else if (value !== null && typeof value === 'object' &&
+        (this.journal !== undefined || this.limit !== undefined || SYNC_STATE_RECORD_FIELDS.has(name))) {
         await this.writeRecord(value, this.limitField)
       } else {
         if (this.limit !== undefined && typeof value === 'string' && value.length > this.limit) {
@@ -534,6 +539,25 @@ function stageSyncState(path: string, parts: string[]): string {
   } catch (error) {
     return (error as Error).message || 'sync_local_state_write_failed'
   }
+}
+
+/** @throws 暂存任务执行或写入失败时向状态提交准备流程传播。 */
+export async function writeSyncParts(path: string, parts: string[]): Promise<void> {
+  const error = await taskpool.execute(stageSyncState, path, parts) as string
+  if (error.length > 0) throw new Error(error)
+}
+
+/** Encode both journal images once. Only the top-level flag changes. Text
+ * embedded in an owner image may itself contain the same field name.
+ * @throws 日志编码、复核或首次写入失败时禁止开始本地提交。 */
+export async function prepareSyncOwnerJournal(path: string, journal: Object, guard: () => void): Promise<string[]> {
+  const body = new SyncStateJson(new DeviceSyncSliceBudget(guard), undefined, journal)
+  await body.writeRecord(journal)
+  if (body.parts[body.startedIndex] !== 'false') throw new Error('sync_local_journal_invalid')
+  guard()
+  await writeSyncParts(path, body.parts)
+  body.parts[body.startedIndex] = 'true'
+  return body.parts
 }
 
 /** A reading receipt is derived from the same committed base as its sync facts. */
@@ -628,7 +652,7 @@ export class DeviceSyncStorage {
         const index: StoredSyncCheckpointOutline = { header: outline.header, ranges: outline.ranges,
           schema: SYNC_CHECKPOINT_OUTLINE_SCHEMA, identity, tail }
         // The index is derived from the immutable base and is safe to recreate.
-        await this.writeStaged(outlinePath, [JSON.stringify(index)]).catch((): void => {})
+        await writeSyncParts(outlinePath, [JSON.stringify(index)]).catch((): void => {})
       }
       const loaded = checkpoint?.journalGeneration === undefined ? checkpoint : await this.replay(checkpoint)
       this.acceptLoadedState(loaded)
@@ -905,7 +929,7 @@ export class DeviceSyncStorage {
         guard()
         if (this.current !== original || this.durable !== base) return undefined
         const deltaChars = body.parts.reduce((count: number, part: string): number => count + part.length, 0)
-        await this.writeStaged(path, body.parts)
+        await writeSyncParts(path, body.parts)
         guard()
         if (this.current !== original || this.durable !== base) return undefined
         hiTraceMeter.traceByValue('KomaDeviceSyncStateDeltaChars', deltaChars)
@@ -949,15 +973,9 @@ export class DeviceSyncStorage {
     hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeSliceMs', budget.peak())
     if (budget.motionYields > 0) hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeMotionYields', budget.motionYields)
     hiTraceMeter.traceByValue('KomaDeviceSyncStateEncodeMs', syncMetricUptime() - budget.started)
-    await this.writeStaged(path, body.parts)
+    await writeSyncParts(path, body.parts)
     guard()
     return this.current === original
-  }
-
-  /** @throws 暂存任务执行或写入失败时向状态提交准备流程传播。 */
-  private async writeStaged(path: string, parts: string[]): Promise<void> {
-    const error = await taskpool.execute(stageSyncState, path, parts) as string
-    if (error.length > 0) throw new Error(error)
   }
 
   private async discardStage(path: string): Promise<void> {

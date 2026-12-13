@@ -850,6 +850,14 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './DeviceSyncWire': wire, './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:' },
   })
   const forbiddenSnapshot = () => { throw new Error('unexpected_full_snapshot') }
+  let journalStorage
+  const journals = () => journalStorage ??= compile('DeviceSyncStorage', {
+    '@kit.CoreFileKit': nativeFs, '@kit.AssetStoreKit': {},
+    '@kit.ArkTS': { util: { generateRandomUUID: randomUUID },
+      taskpool: { execute: async (fn, ...args) => fn(...structuredClone(args)) } },
+    '../model/AppFileTextPersistence': { writeAppTextFile },
+    './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
+  })
   const { KomaDeviceSyncOwners } = compile('DeviceSyncOwners', {
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '@kit.CoreFileKit': nativeFs, '@kit.ArkTS': {
@@ -889,6 +897,8 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './DeviceSyncShelfApply': shelfApply, './DeviceSyncReadingSnapshot': readingSnapshot, './DeviceSyncPlanner': planner,
     './DeviceSyncMetrics': metrics,
     './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:',
+      prepareSyncOwnerJournal: (...args) => journals().prepareSyncOwnerJournal(...args),
+      writeSyncParts: (...args) => journals().writeSyncParts(...args),
       syncArchiveGroups: async archive => archive?.groups ?? [],
       prepareSyncGroup: async () => {}, syncGroupFacts: group => group?.facts ?? [] },
   })
@@ -950,6 +960,34 @@ test('automatic RDB reading projects and receives exact pages without a full she
   assert.equal(persisted.progress[0].pageIndex, 6)
   assert.equal(reader.getProgress(comicId).chapterId, '67')
   assert.equal(reader.getSourceHistory(comicId).chapterTitle, '第67章')
+})
+
+test('a page turn during a large journal write wins before publication and the same sync can retry', async () => {
+  const device = await readingDevice(engineFixture(), A, new Map())
+  const { owner, reader, coldReader, files, filesDir } = device
+  const source = 'com.example.reader', work = 'book', comicId = source + ':' + work
+  const changes = Array.from({ length: 240 }, (_, index) =>
+    ({ key: data.syncKey(['read', source, work, String(index)]), value: 'true' }))
+  const path = filesDir + '/device-sync-local-commit.v1.json'
+  let published = 0
+  const commit = () => owner.commit([{ group: 'reading', changes }], [], async () =>
+    ({ check: noop, publish: () => published++, dispose: async () => {} }))
+  device.onWrite(file => {
+    if (file !== path + '.tmp') return
+    reader.saveProgress({ comicId, chapterId: '10', pageIndex: 5, totalPages: 20,
+      progressRatio: 0.3, completed: false, updatedAt: 200 })
+  })
+  await assert.rejects(commit(), /sync_local_changed/)
+  assert.equal(published, 0)
+  assert.equal(coldReader().getProgress(comicId).pageIndex, 5)
+  assert.equal(coldReader().isChapterRead(comicId, '239'), false)
+  device.onWrite(noop)
+  await commit()
+  assert.equal(published, 1)
+  assert.equal(coldReader().getProgress(comicId).pageIndex, 5)
+  assert.equal(coldReader().isChapterRead(comicId, '239'), true)
+  assert.equal(files.has(path), false)
+  assert.equal(files.has(path + '.tmp'), false)
 })
 
 test('background page turns retain chapter order and cannot replace a newer durable edit', async () => {
