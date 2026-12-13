@@ -19,13 +19,24 @@ import { connectLibraryUpdateState, LibraryUpdateState } from '../state/LibraryU
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { PullRefreshController } from '../components/PullRefresh'
-import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
+import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+
+// Preserve PullRefreshListScaffold's space between complete sections. A
+// calendar day can have hundreds of rows and must not be one layout task.
+const UPDATE_SECTION_SPACE = ThemeConstants.SPACE_SM - 2
+
+interface ChapterDisplayRow {
+  row: ChapterUpdateRow
+  key: string
+  heading?: string
+  last: boolean
+}
 
 function updateRowKey(row: ChapterUpdateRow): string {
   return JSON.stringify([row.comic.id, row.chapterId])
@@ -126,20 +137,35 @@ export struct LibraryUpdatesPage {
   }
 
   @Computed
-  private get rowsByDay(): Record<string, ChapterUpdateRow[]> {
+  private get displayRows(): ChapterDisplayRow[] {
     const groups: Record<string, ChapterUpdateRow[]> = {}
     const dateFormat = new Intl.DateTimeFormat(this.language.effectiveLocale,
       { year: 'numeric', month: 'long', day: 'numeric' })
+    const labels = new Map<number, string>()
     this.filteredRows.forEach((row: ChapterUpdateRow): void => {
-      const date = dateFormat.format(new Date(row.discoveredAt))
+      let date = labels.get(row.discoveredAt)
+      if (date === undefined) {
+        date = dateFormat.format(new Date(row.discoveredAt))
+        labels.set(row.discoveredAt, date)
+      }
       if (groups[date] === undefined) groups[date] = []
       groups[date].push(row)
     })
-    return groups
+    const items: ChapterDisplayRow[] = []
+    const occurrences = new Map<string, number>()
+    for (const day of Object.keys(groups)) {
+      const rows = groups[day]
+      rows.forEach((row: ChapterUpdateRow, index: number): void => {
+        const base = JSON.stringify([day, row.comic.id, row.chapterId, row.comic.title, row.chapterTitle,
+          row.comic.coverUri, this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)])
+        const occurrence = occurrences.get(base) ?? 0
+        occurrences.set(base, occurrence + 1)
+        items.push({ row, key: base + ':' + occurrence, heading: index === 0 ? day : undefined,
+          last: index === rows.length - 1 })
+      })
+    }
+    return items
   }
-
-  @Computed
-  private get days(): string[] { return Object.keys(this.rowsByDay) }
 
   private readRows(limit?: number): ChapterUpdateRow[] | undefined {
     try {
@@ -319,12 +345,6 @@ export struct LibraryUpdatesPage {
     }
   }
 
-  private isLastRow(day: string, row: ChapterUpdateRow): boolean {
-    const rows = this.rowsByDay[day]
-    const last = rows[rows.length - 1]
-    return last.comic.id === row.comic.id && last.chapterId === row.chapterId
-  }
-
   @Builder
   private Cover(row: ChapterUpdateRow) {
     Button({ type: ButtonType.Normal }) {
@@ -424,13 +444,14 @@ export struct LibraryUpdatesPage {
           try { await this.onRefresh(); this.reload() } finally { this.refreshing = false }
         },
           onReachEnd: (): void => { this.extendList() },
+          listSpace: 0, contentBoundarySpacing: UPDATE_SECTION_SPACE,
           bottomPadding: ThemeConstants.SPACE_XL }) {
           if (this.updateState.busy && !this.refreshing) {
             ListItem() {
               Row({ space: ThemeConstants.SPACE_SM }) {
                 Text(AppStrings.get('library_updates_checking')).fontColor(ThemeConstants.TEXT_SECONDARY)
               }.padding(ThemeConstants.SPACE_MD)
-            }
+            }.margin({ bottom: UPDATE_SECTION_SPACE })
           }
           // Keep the reports in the list when selection changes so the pressed row stays in place.
           if (this.clearedFailureAt !== this.failures.reportAt &&
@@ -446,7 +467,7 @@ export struct LibraryUpdatesPage {
                     this.failuresShown = true
                   } })
               }
-            }.transition(noticeTransition())
+            }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
           }
           if (this.clearedSkipAt !== this.failures.reportAt && this.visibleSkipped.length > 0) {
             ListItem() {
@@ -458,7 +479,7 @@ export struct LibraryUpdatesPage {
                     this.failuresShown = true
                   } })
               }
-            }.transition(noticeTransition())
+            }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
           }
           // Refresh updates the saved snapshot in the background. Its activity
           // must not replace either existing rows or the confirmed empty state.
@@ -478,18 +499,25 @@ export struct LibraryUpdatesPage {
               }
             }
           } else {
-            ForEach(this.days, (day: string) => {
-              ListItem() {
-                GroupedListSection({ title: day }) {
-                  ForEach(this.rowsByDay[day], (row: ChapterUpdateRow) => {
-                    this.UpdateRow(row)
-                    if (!this.isLastRow(day, row)) { ListDivider() }
-                  }, (row: ChapterUpdateRow): string => JSON.stringify([row.comic.id, row.chapterId,
-                    row.comic.title, row.chapterTitle, row.comic.coverUri,
-                    this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)]))
+            Repeat<ChapterDisplayRow>(this.displayRows)
+              .each((item: RepeatItem<ChapterDisplayRow>) => {
+                ListItem() {
+                  Column({ space: ThemeConstants.SPACE_XS }) {
+                    if (item.item.heading !== undefined) { SectionHeader({ title: item.item.heading }) }
+                    GroupedListRowSurface({ first: item.item.heading !== undefined, last: item.item.last }) {
+                      // Adjacent ListItems can overlap by a physical pixel
+                      // after rounding. Draw the divider on the later surface.
+                      if (item.item.heading === undefined) { ListDivider() }
+                      this.UpdateRow(item.item.row)
+                    }
+                  }
+                  .width('100%')
+                  .alignItems(HorizontalAlign.Start)
+                  .padding({ top: item.item.heading !== undefined && item.index > 0 ? UPDATE_SECTION_SPACE : 0 })
                 }
-              }
-            }, (day: string): string => day)
+              })
+              .key((item: ChapterDisplayRow): string => item.key)
+              .virtualScroll({ reusable: false })
           }
         }
       }
