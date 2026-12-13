@@ -15,7 +15,7 @@ import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRow
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { outboxChunks, ReaderOutboxRows, readActionOutbox, readPositionOutbox } from './ReaderOutboxRows'
+import { outboxChunks, ReaderOutboxRows, readActionOutbox, readOutboxImage, readPositionOutbox, usableOutboxImage } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -39,6 +39,7 @@ export interface ReaderOutboxChunks {
 }
 
 export interface ReaderSyncInputChunks extends ReaderOutboxChunks {
+  outboxImage?: string[]
   progress: string[]
   chapters: string[]
   history: string[]
@@ -593,7 +594,10 @@ export class ReaderRdbStorage {
     const snapshot = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
     try {
       const input = this.readSyncEdits(scope, snapshot)
-      return { progress: outboxChunks(input.progress), chapters: outboxChunks(input.chapters),
+      const largeQueue = (input.syncPositions?.length ?? 0) + (input.syncActions?.length ?? 0) > 128
+      const image = largeQueue ? readOutboxImage(snapshot) : undefined
+      return { outboxImage: image !== undefined && usableOutboxImage(image) ? image : undefined,
+        progress: outboxChunks(input.progress), chapters: outboxChunks(input.chapters),
         history: outboxChunks(input.sourceHistory), positions: outboxChunks(input.syncPositions ?? []),
         actions: outboxChunks(input.syncActions ?? []) }
     } finally {
@@ -605,6 +609,30 @@ export class ReaderRdbStorage {
    * Remote server history and local reading statistics have separate owners.
    * @throws 读取同步变更失败时向调用者传播。 */
   readSyncEdits(scope: ReaderSyncWorkScope[], reader: LocalDataReader = this.store): ReaderSessionDocumentSnapshot {
+    const reading = this.readSyncWorks(scope, reader)
+    reading.syncPositions = readPositionOutbox(reader)
+    reading.syncActions = readActionOutbox(reader)
+    return reading
+  }
+
+  /** The same logical comparison still decides any physical mismatch. Replaced
+   * rows with identical content must not cause a spurious sync conflict.
+   * @throws 复核时读取失败不得发布回执。 */
+  syncInputCurrent(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot, image?: string[]): boolean {
+    if (image !== undefined) {
+      const live = readOutboxImage(this.store)
+      if (live !== undefined && live.length === image.length && live.every((block: string, i: number): boolean => block === image[i])) {
+        const work = this.readSyncWorks(scope, this.store)
+        return JSON.stringify(work.progress) === JSON.stringify(before.progress) &&
+          JSON.stringify(work.sourceHistory) === JSON.stringify(before.sourceHistory) &&
+          JSON.stringify(work.chapters) === JSON.stringify(before.chapters)
+      }
+    }
+    return JSON.stringify(this.readSyncEdits(scope)) === JSON.stringify(before)
+  }
+
+  /** @throws 查询指定阅读范围失败时中止提交。 */
+  private readSyncWorks(scope: ReaderSyncWorkScope[], reader: LocalDataReader): ReaderSessionDocumentSnapshot {
     const ids = scope.map((work: ReaderSyncWorkScope): string => work.comicId)
     const unique = Array.from(new Set(ids))
     const reading: ReaderSessionDocumentSnapshot = {
@@ -629,8 +657,6 @@ export class ReaderRdbStorage {
       }
     }
     flush()
-    reading.syncPositions = readPositionOutbox(reader)
-    reading.syncActions = readActionOutbox(reader)
     return reading
   }
 

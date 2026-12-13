@@ -1145,6 +1145,59 @@ test('a confirmed chapter batch publishes once after commit without replacing a 
   }
 })
 
+test('a large reading draft still detects changes to child rows, queue order and the requested chapter', async () => {
+  const env = fixture()
+  try {
+    const context = { filesDir: '/reading-check' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const reader = new ReaderRdbStorage(db)
+    const sessions = env.load('ReaderSessionStore')
+    const observed = [{ replica: 'peer', sequence: 7 }]
+    const scope = [{ comicId: 's:book', chapterIds: ['c'] }]
+    const syncActions = Array.from({ length: 160 }, (_, i) => ({
+      space: i % 2 ? 'a' : 'b', id: 'id' + (i >> 1), source: 's', work: 'book', chapterId: 'c',
+      edits: [{ key: 'key', kind: 'set', value: 'val\u0000"' + i, observed }],
+    }))
+    await reader.migrate({
+      progress: [], sourceHistory: [], syncActions,
+      chapters: [{ comicId: 's:book', chapterId: 'c', isRead: false, updatedAt: 13 }],
+      syncPositions: [{ space: 'a', id: 'p', source: 's', work: 'book', comicId: 's:book', chapterId: 'c',
+        page: 1, total: 3, complete: false, date: 5, positionSeen: observed, observedActions: ['id0'] }],
+    })
+    await sessions.prepareLiveReaderStorage(context, false)
+    const draft = await sessions.prepareLiveReadingEdits(context, scope, () => {})
+    assert.equal(draft.current(), true)
+    for (const change of [
+      'UPDATE reader_outbox_positions SET page_index = 2',
+      'UPDATE reader_outbox_position_versions SET sequence = 8',
+      "DELETE FROM reader_outbox_position_observed_actions WHERE action_id = 'id0'",
+      "UPDATE reader_outbox_actions SET list_order = -1 WHERE space = 'a' AND capture_id = 'id79'",
+      "UPDATE reader_outbox_action_edits SET edit_value = 'val' || char(0) || 'changed' WHERE space = 'a' AND capture_id = 'id79'",
+      "UPDATE reader_outbox_action_versions SET sequence = 8 WHERE space = 'b' AND capture_id = 'id0'",
+      "UPDATE reader_chapter_states_local SET is_read = 1 WHERE chapter_id = 'c'",
+    ]) {
+      db.beginTransaction()
+      try {
+        db.executeSync(change)
+        assert.equal(draft.current(), false, change)
+      } finally {
+        db.rollBack()
+      }
+    }
+    // Moving a row without changing its logical order isn't a reading conflict.
+    db.executeSync('UPDATE reader_outbox_positions SET rowid = 100')
+    assert.equal(draft.current(), true)
+    db.executeSync('UPDATE reader_outbox_action_edits SET edit_value = ? WHERE capture_id = ?', ['x'.repeat(20000), 'id0'])
+    const large = await sessions.prepareLiveReadingEdits(context, scope, () => {})
+    assert.equal(large.current(), true)
+    db.executeSync("UPDATE reader_outbox_action_edits SET edit_value = edit_value || '!' WHERE capture_id = 'id0'")
+    assert.equal(large.current(), false)
+  } finally {
+    env.close()
+  }
+})
+
 test('page turns atomically update the current and chapter positions with the corresponding pending operations', async () => {
   const env = fixture()
   try {

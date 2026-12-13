@@ -47,10 +47,59 @@ interface ActionVersionRow extends SyncVersion {
   order: number
 }
 
+// These six device-local tables store only text, integers and NULL. Compare
+// full rows including order and parent keys from the draft's read transaction.
+// Rebuilding identical rows may change rowids, so a mismatch still needs
+// the original logical comparison.
+interface OutboxTableImage {
+  appendBlocks(store: LocalDataReader, blocks: string[]): boolean
+}
+
+class OutboxTable<T> extends LocalDataRows<T> implements OutboxTableImage {
+  private readonly blockSelect: string
+
+  constructor(table: string, keys: string[], fields: string[], order: string,
+    encode: (record: T) => LocalColumnValue[], decode: (row: relationalStore.ResultSet) => T) {
+    super(table, keys, fields, order, encode, decode)
+    const names = keys.concat(fields)
+    // Don't use SQLite's decimal conversion as proof for REAL values. Bound
+    // the aggregate before returning it through the ArkData result window.
+    const valid = names.map((name: string): string =>
+      "typeof(" + name + ") NOT IN ('real','blob')").join(' AND ')
+    const row = 'json_array(rowid, ' + names.join(', ') + ')'
+    this.blockSelect = 'SELECT json_group_array(CASE WHEN ' + valid + ' AND length(CAST(' +
+      row + ' AS BLOB)) <= 8192 THEN ' + row + ' END) FROM ' + table + ' GROUP BY rowid / 64 ORDER BY rowid / 64'
+  }
+
+  /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
+  appendBlocks(store: LocalDataReader, blocks: string[]): boolean {
+    let rows: relationalStore.ResultSet
+    try {
+      rows = store.querySqlSync(this.blockSelect)
+    } catch (_error) {
+      // A store without JSON aggregation still has the ordinary row reader.
+      return false
+    }
+    const start = blocks.length
+    try {
+      while (rows.goToNextRow()) {
+        const block = rows.getString(0)
+        if (block.length === 0) throw new Error('incomplete_local_rows')
+        blocks.push(block)
+      }
+      if (blocks.length - start !== rows.rowCount) throw new Error('incomplete_local_rows')
+    } finally {
+      rows.close()
+    }
+    blocks.push('') // Separate tables, including empty ones.
+    return true
+  }
+}
+
 const POSITION_TABLE = 'reader_outbox_positions'
 const ACTION_TABLE = 'reader_outbox_actions'
 
-const positionCaptures = new LocalDataRows<OrderedCapture<SyncReadingCapture>>(POSITION_TABLE, ['space', 'capture_id'],
+const positionCaptures = new OutboxTable<OrderedCapture<SyncReadingCapture>>(POSITION_TABLE, ['space', 'capture_id'],
   ['list_order', 'source_id', 'source_work_id', 'comic_id', 'chapter_id', 'page_index', 'total_pages', 'completed',
     'saved_at', 'recent_chapter_id', 'recent_chapter_title', 'recent_title', 'recent_source_name', 'recent_source_version',
     'recent_saved_at', 'recent_page_index', 'recent_work_url'], 'list_order',
@@ -76,7 +125,7 @@ const positionCaptures = new LocalDataRows<OrderedCapture<SyncReadingCapture>>(P
     } }
   })
 
-const positionVersions = new LocalDataRows<PositionVersionRow>('reader_outbox_position_versions',
+const positionVersions = new OutboxTable<PositionVersionRow>('reader_outbox_position_versions',
   ['space', 'capture_id', 'field_kind', 'vector_order'], ['replica', 'sequence'], 'space, capture_id, field_kind, vector_order',
   (row: PositionVersionRow): LocalColumnValue[] => [row.space, row.id, row.field, row.order, row.replica, row.sequence],
   (row: relationalStore.ResultSet): PositionVersionRow => ({
@@ -84,14 +133,14 @@ const positionVersions = new LocalDataRows<PositionVersionRow>('reader_outbox_po
     replica: row.getString(4), sequence: row.getLong(5),
   }))
 
-const positionActions = new LocalDataRows<RelatedActionRow>('reader_outbox_position_observed_actions',
+const positionActions = new OutboxTable<RelatedActionRow>('reader_outbox_position_observed_actions',
   ['space', 'capture_id', 'action_order'], ['action_id'], 'space, capture_id, action_order',
   (row: RelatedActionRow): LocalColumnValue[] => [row.space, row.id, row.order, row.actionId],
   (row: relationalStore.ResultSet): RelatedActionRow => ({
     space: row.getString(0), id: row.getString(1), order: row.getLong(2), actionId: row.getString(3),
   }))
 
-const actionCaptures = new LocalDataRows<OrderedCapture<SyncReadingActionCapture>>(ACTION_TABLE, ['space', 'capture_id'],
+const actionCaptures = new OutboxTable<OrderedCapture<SyncReadingActionCapture>>(ACTION_TABLE, ['space', 'capture_id'],
   ['list_order', 'source_id', 'source_work_id', 'chapter_id'], 'list_order',
   (record: OrderedCapture<SyncReadingActionCapture>): LocalColumnValue[] => [
     record.capture.space, record.capture.id, record.order, record.capture.source,
@@ -105,7 +154,7 @@ const actionCaptures = new LocalDataRows<OrderedCapture<SyncReadingActionCapture
 
 // edit_key/value are WebDAV operation fields. Business reading state lives in
 // its own tables. Reconstructing an operation from state would lose its intent.
-const actionEdits = new LocalDataRows<ActionEditRow>('reader_outbox_action_edits',
+const actionEdits = new OutboxTable<ActionEditRow>('reader_outbox_action_edits',
   ['space', 'capture_id', 'edit_order'], ['edit_key', 'edit_kind', 'edit_value'], 'space, capture_id, edit_order',
   (row: ActionEditRow): LocalColumnValue[] => [row.space, row.id, row.order, row.edit.key, row.edit.kind, row.edit.value],
   (row: relationalStore.ResultSet): ActionEditRow => ({
@@ -113,13 +162,39 @@ const actionEdits = new LocalDataRows<ActionEditRow>('reader_outbox_action_edits
     edit: { key: row.getString(3), kind: row.getString(4) as SyncEditKind, value: row.getString(5), observed: [] },
   }))
 
-const actionVersions = new LocalDataRows<ActionVersionRow>('reader_outbox_action_versions',
+const actionVersions = new OutboxTable<ActionVersionRow>('reader_outbox_action_versions',
   ['space', 'capture_id', 'edit_order', 'vector_order'], ['replica', 'sequence'], 'space, capture_id, edit_order, vector_order',
   (row: ActionVersionRow): LocalColumnValue[] => [row.space, row.id, row.editOrder, row.order, row.replica, row.sequence],
   (row: relationalStore.ResultSet): ActionVersionRow => ({
     space: row.getString(0), id: row.getString(1), editOrder: row.getLong(2), order: row.getLong(3),
     replica: row.getString(4), sequence: row.getLong(5),
   }))
+
+const OUTBOX_TABLES: OutboxTableImage[] = [positionCaptures, positionVersions, positionActions,
+  actionCaptures, actionEdits, actionVersions]
+
+/** An image exists only for one large commit. Nothing is cached on disk or
+ * added to the recovery journal. NULL in place of a row requires the ordinary
+ * comparison, including when just one operation is too large for a block.
+ * @throws 查询结果不完整时不得据此确认待发队列。 */
+export function readOutboxImage(store: LocalDataReader): string[] | undefined {
+  const blocks: string[] = []
+  for (const table of OUTBOX_TABLES) {
+    if (!table.appendBlocks(store, blocks)) return undefined
+  }
+  return blocks
+}
+
+/** @throws 后台快照块损坏时拒绝本轮草稿。 */
+export function usableOutboxImage(blocks: string[]): boolean {
+  for (const block of blocks) {
+    if (block.length === 0) continue
+    const rows = JSON.parse(block) as (LocalColumnValue[] | null)[]
+    if (!Array.isArray(rows) || rows.length === 0 ||
+      rows.some((row: LocalColumnValue[] | null): boolean => !Array.isArray(row))) return false
+  }
+  return true
+}
 
 function positionVector(row: SyncReadingCapture, field: string): SyncVersion[] {
   if (field === 'position') return row.positionSeen

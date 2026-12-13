@@ -455,11 +455,9 @@ export function readLiveReadingWork(filesDir: string, comicId: string): ReaderSe
   return storage.readWorkForSync(comicId)
 }
 
-/** @throws 阅读记录数据库不可用或读取失败时向同步流程传播。 */
-export function readLiveReadingEdits(filesDir: string, scope: ReaderSyncWorkScope[]): ReaderSessionDocumentSnapshot {
-  const storage = liveReaderStorage.get(filesDir)
-  if (storage === undefined) throw new Error('reader_database_unavailable')
-  return storage.readSyncEdits(scope)
+export interface ReaderSyncDraft {
+  before: ReaderSessionDocumentSnapshot
+  current: () => boolean
 }
 
 async function decodeSyncInput<T>(chunks: string[], budget: DeviceSyncSliceBudget): Promise<T[]> {
@@ -476,10 +474,14 @@ async function decodeSyncInput<T>(chunks: string[], budget: DeviceSyncSliceBudge
  * compares every original row with the live database in the committing turn.
  * @throws 读库、解码或复核失败时不得写入任何同步记录。 */
 export async function prepareLiveReadingEdits(context: common.Context, scope: ReaderSyncWorkScope[],
-  guard: () => void): Promise<ReaderSessionDocumentSnapshot> {
+  guard: () => void): Promise<ReaderSyncDraft> {
   const storage = liveReaderStorage.get(context.filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
-  if (!storage.largeSyncInput(scope)) return storage.readSyncEdits(scope)
+  const draftFor = (before: ReaderSessionDocumentSnapshot, image?: string[]): ReaderSyncDraft => ({
+    before,
+    current: (): boolean => liveReaderStorage.get(context.filesDir) === storage && storage.syncInputCurrent(scope, before, image),
+  })
+  if (!storage.largeSyncInput(scope)) return draftFor(storage.readSyncEdits(scope))
   const check = (): void => {
     guard()
     if (storage !== liveReaderStorage.get(context.filesDir)) throw new Error('sync_local_changed')
@@ -495,7 +497,7 @@ export async function prepareLiveReadingEdits(context: common.Context, scope: Re
     syncActions: await decodeSyncInput<SyncReadingActionCapture>(data.actions, budget),
   }
   check()
-  return draft
+  return draftFor(draft, data.outboxImage)
 }
 
 /** @throws 阅读记录数据库不可用或查询失败时向调用者传播。 */

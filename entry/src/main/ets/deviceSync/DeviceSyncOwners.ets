@@ -15,7 +15,7 @@ import type { LibraryShelfSyncDocument, LibraryShelfSyncEdits } from '../model/L
 import {
   AppFilesReaderSessionPersistenceAdapter, ChapterReadingState, ReaderSessionDocumentSnapshot,
   READER_PROGRESS_PERSISTENCE_FILE_NAME, appReaderSessionStore,
-  prepareLiveReadingEdits, readLiveReadingEdits, readLiveReadingWork, usesReaderDatabase, writeLiveReaderSnapshot, writeLiveReadingEdits,
+  prepareLiveReadingEdits, readLiveReadingWork, usesReaderDatabase, writeLiveReaderSnapshot, writeLiveReadingEdits,
 } from '../model/ReaderSessionStore'
 import type { ReaderSyncWorkScope } from '../model/ReaderRdbStorage'
 import {
@@ -98,6 +98,11 @@ interface SyncReadingEdits {
   scope: ReaderSyncWorkScope[]
   before: ReaderSessionDocumentSnapshot
   after: ReaderSessionDocumentSnapshot
+}
+
+interface PreparedSyncReadingEdits {
+  edits: SyncReadingEdits
+  current: () => boolean
 }
 
 interface ParsedReadingChange {
@@ -1131,7 +1136,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
 
   /** @throws 阅读记录读取或变更解析失败时向同步事务传播。 */
   private async prepareReadingEdits(changes: SyncLocalValue[], receipts: ReceivedReadingEdit[],
-    guard: () => void): Promise<SyncReadingEdits> {
+    guard: () => void): Promise<PreparedSyncReadingEdits> {
     const works = new Map<string, Set<string>>()
     const parsed: ParsedReadingChange[] = []
     const work = new DeviceSyncSliceBudget(guard)
@@ -1151,7 +1156,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     works.forEach((chapters: Set<string>, comicId: string): void => {
       scope.push({ comicId, chapterIds: Array.from(chapters) })
     })
-    const before = await prepareLiveReadingEdits(this.context, scope, guard)
+    const draft = await prepareLiveReadingEdits(this.context, scope, guard)
+    const before = draft.before
     const after: ReaderSessionDocumentSnapshot = {
       progress: before.progress.map((row: ReadingProgress): ReadingProgress => datedProgress(row, row.updatedAt)),
       sourceHistory: before.sourceHistory.map((row: SourceReadHistoryEntry): SourceReadHistoryEntry => ({
@@ -1173,7 +1179,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     await this.applyReading(parsed, after, receipts, work)
     guard()
     this.pruneReadingOutbox(after)
-    return { scope, before, after }
+    return { edits: { scope, before, after }, current: draft.current }
   }
 
   private pruneReadingOutbox(reading: ReaderSessionDocumentSnapshot): void {
@@ -1350,7 +1356,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       let projection = ordered ? await this.commitProjection(request) : undefined
       const originalProjection = projection?.text
       const files: SyncFileImage[] = []
-      let readingEdits: SyncReadingEdits | undefined
+      let preparedReading: PreparedSyncReadingEdits | undefined
       let shelfEdits: LibraryShelfSyncEdits | undefined
       let previousPreferences: ReaderDeviceSyncPreferences | undefined
       let nextPreferences: ReaderDeviceSyncPreferences | undefined
@@ -1386,7 +1392,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         } else if (group.group === 'reading') {
           if (useReadingRows) {
             const receipts: ReceivedReadingEdit[] = []
-            readingEdits = await this.prepareReadingEdits(group.changes, receipts, checkReading)
+            preparedReading = await this.prepareReadingEdits(group.changes, receipts, checkReading)
             if (receipts.length > 0) {
               const budget = new DeviceSyncSliceBudget(checkReading)
               const chunks = await packInputRows(receipts, (): Promise<void> | undefined => budget.yieldIfNeeded())
@@ -1424,6 +1430,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         }
       }
       const id = util.generateRandomUUID()
+      const readingEdits = preparedReading?.edits
       // Recheck a complete owner image only when the journal is about to
       // replace that owner. Publishing a receipt cannot replace an untouched shelf.
       const replacedFiles = new Set<string>(files.map((image: SyncFileImage): string => image.name))
@@ -1434,8 +1441,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           this.readOwnerFile(name) !== admittedFiles[index]) ||
         (databaseReading && readingRevision?.startsWith(databaseReadingShelfRevision(
           liveReadingMetadata(this.context.filesDir))) !== true) ||
-        (readingEdits !== undefined && JSON.stringify(readLiveReadingEdits(this.context.filesDir, readingEdits.scope)) !==
-          JSON.stringify(readingEdits.before))
+        (preparedReading !== undefined && !preparedReading.current())
       if (files.length === 0 && readingEdits === undefined && shelfEdits === undefined && nextPreferences === undefined &&
         nextSearch === undefined && nextSubscriptions === undefined) {
         const receipt = await prepareCursor(id)
