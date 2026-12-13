@@ -305,17 +305,23 @@ export class LocalRowBlocks {
         valid.push('(' + name + " IS NULL OR (typeof(" + name + ") = 'real' AND CAST(" + quoted + ' AS REAL) = ' + name + '))')
         values.push(quoted)
       } else {
-        valid.push("typeof(" + name + ") NOT IN ('real','blob')")
+        // Bookmarks and read marks often have no position. Skip the type
+        // function on those NULLs without trusting a non-null column's affinity.
+        valid.push(ratio === undefined ?
+          'CASE typeof(' + name + ") WHEN 'real' THEN 0 WHEN 'blob' THEN 0 ELSE 1 END" :
+          '(' + name + " IS NULL OR typeof(" + name + ") NOT IN ('real','blob'))")
         values.push(name)
       }
     }
     // Bound each result window. The merged chapter view can contain both
     // the shared and local row with the same storage_order.
-    const row = 'json_array(' + values.join(', ') + ')'
-    this.select = 'SELECT json_group_array(CASE WHEN ' + valid.join(' AND ') + ' AND length(CAST(' +
-      row + ' AS BLOB)) <= 8192 THEN ' + row + ' END) FROM ' + table
+    // A non-flattened inner query encodes each row once. Keep a literal null
+    // for an oversized/unsupported row: group_concat skips SQL NULL entirely.
     const group = order + (order === 'rowid' ? ' / 64' : ' / 32')
-    this.grouping = ' GROUP BY ' + group + ' ORDER BY ' + group
+    this.select = "SELECT '[' || group_concat(CASE WHEN length(CAST(encoded AS BLOB)) <= 8192 THEN encoded " +
+      "ELSE 'null' END) || ']' FROM (SELECT " + group + ' AS block_id, CASE WHEN ' +
+      valid.join(' AND ') + ' THEN json_array(' + values.join(', ') + ') END AS encoded FROM ' + table
+    this.grouping = ' LIMIT -1) GROUP BY block_id ORDER BY block_id'
   }
 
   /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
