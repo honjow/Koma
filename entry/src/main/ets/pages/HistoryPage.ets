@@ -105,6 +105,29 @@ interface HistoryItem {
   remoteHistory?: RemoteReadHistoryEntry
 }
 
+// Resolve localized package metadata once per refresh. When a package
+// is missing, two works from the same source can have different saved names.
+class HistorySourceNames {
+  private readonly names = new Map<string, Map<string, string>>()
+
+  resolve(sourceId?: string, savedName?: string, historyName?: string): string {
+    if (!sourceId) return ''
+    const name = savedName?.trim() ?? ''
+    const history = historyName?.trim() ?? ''
+    const fallback = name && name !== sourceId ? name : history === sourceId ? '' : history
+    let variants = this.names.get(sourceId)
+    if (variants === undefined) {
+      variants = new Map<string, string>()
+      this.names.set(sourceId, variants)
+    }
+    const cached = variants.get(fallback)
+    if (cached !== undefined) return cached
+    const label = sourceDisplayName(sourceId, fallback)
+    variants.set(fallback, label)
+    return label
+  }
+}
+
 @ComponentV2
 export struct HistoryPage {
   @Param scroller: Scroller = new Scroller()
@@ -267,37 +290,40 @@ export struct HistoryPage {
         progressByComicId.set(progress.comicId, progress)
       })
     }
-    const libraryItems: HistoryItem[] = this.libraryStore.listReadLibraryItems(progressByComicId, missing)
-      .map((item: LibraryItem): HistoryItem => this.libraryHistoryItem(item, sourceByComic.get(item.comicId)))
-    const libraryComicIds: Set<ComicId> = new Set<ComicId>()
-    libraryItems.forEach((item: HistoryItem): void => {
-      libraryComicIds.add(item.comicId)
-    })
-    const sourceItems: HistoryItem[] = []
-    const remoteItems: HistoryItem[] = []
-    if (sessionStore !== undefined) {
+    const library = this.libraryStore
+    const names = new HistorySourceNames()
+    const items: HistoryItem[] = []
+    for (const item of library.listReadLibraryItems(progressByComicId, missing)) {
+      const savedName = item.sourceRuntimeId ? library.getComicSummary(item.comicId)?.sourceMetadata?.sourceName : undefined
+      items.push(this.libraryHistoryItem(item, names, savedName, sourceByComic.get(item.comicId)))
+      progressByComicId.delete(item.comicId)
+    }
+    // Only shelf entries consume a position. The same unshelved position
+    // can still project both a source record and a matching remote record.
+    const shelfCount = items.length
+    if (sessionStore !== undefined && progressByComicId.size > 0) {
       sourceEntries.forEach((entry: SourceReadHistoryEntry): void => {
         const progress = progressByComicId.get(entry.comicId)
-        if (!libraryComicIds.has(entry.comicId) && progress !== undefined) {
-          sourceItems.push(this.sourceHistoryItem(sessionStore.getSourceHistoryForResume(entry.comicId) ?? entry, progress))
+        if (progress !== undefined) {
+          items.push(this.sourceHistoryItem(sessionStore, entry, progress, names))
         }
       })
       sessionStore.listRemoteHistory().forEach((entry: RemoteReadHistoryEntry): void => {
         const progress = progressByComicId.get(entry.comicId)
-        if (!libraryComicIds.has(entry.comicId) && progress !== undefined && progress.chapterId === entry.chapterId) {
-          remoteItems.push(this.remoteHistoryItem(entry, progress))
+        if (progress !== undefined && progress.chapterId === entry.chapterId) {
+          items.push(this.remoteHistoryItem(entry, progress))
         }
       })
+    }
+    if (items.length > shelfCount) {
+      items.sort((a: HistoryItem, b: HistoryItem): number => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))
     }
     // History keeps every visible saved position; Repeat virtualizes the rendered rows.
     this.presentedReadingRevision = this.readerProgressRevision
     this.presentedLibraryRevision = this.libraryRevision
     this.historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
     this.historyLookups.set(this.libraryStore, missing)
-    this.publishHistoryItems(libraryItems.concat(sourceItems, remoteItems)
-      .sort((a: HistoryItem, b: HistoryItem): number => {
-        return (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)
-      }))
+    this.publishHistoryItems(items)
     this.historyReady = true
     console.info(`[History] step=load_done count=${this.historyItems.length}`)
   }
@@ -310,8 +336,9 @@ export struct HistoryPage {
     this.libraryStore.loadWorkSummaries(Array.from(changed), missing)
     const dates = new Set<number | undefined>()
     const updates: HistoryItem[] = []
+    const names = new HistorySourceNames()
     for (const id of changed) {
-      const updated = this.historyItemsForWork(store, id, missing)
+      const updated = this.historyItemsForWork(store, id, missing, names)
       // Preserve the original library/source/remote tie order on exact dates.
       if (updated.some((item: HistoryItem): boolean => dates.has(item.lastReadAt))) {
         this.reloadHistory('history_date_tie')
@@ -338,15 +365,18 @@ export struct HistoryPage {
       (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0)))
   }
 
-  private historyItemsForWork(store: ReaderSessionStore, id: ComicId, missing: Set<ComicId>): HistoryItem[] {
+  private historyItemsForWork(store: ReaderSessionStore, id: ComicId, missing: Set<ComicId>,
+    names: HistorySourceNames): HistoryItem[] {
     const progress = store.getProgress(id)
     if (progress === undefined) return []
     const comic = this.libraryStore.getComicSummary(id, missing)
     if (!showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)) return []
     const history = store.getSourceHistory(id)
-    if (comic !== undefined) return [this.libraryHistoryItem(comicToLibraryItem(comic, progress), history)]
+    if (comic !== undefined) {
+      return [this.libraryHistoryItem(comicToLibraryItem(comic, progress), names, comic.sourceMetadata?.sourceName, history)]
+    }
     const rows: HistoryItem[] = []
-    if (history !== undefined) rows.push(this.sourceHistoryItem(store.getSourceHistoryForResume(id) ?? history, progress))
+    if (history !== undefined) rows.push(this.sourceHistoryItem(store, history, progress, names))
     const remote = store.getRemoteHistory(id)
     if (remote?.chapterId === progress.chapterId) rows.push(this.remoteHistoryItem(remote, progress))
     return rows
@@ -367,22 +397,15 @@ export struct HistoryPage {
       pageCount: progress.totalPages, lastReadAt: progress.updatedAt, progress, remoteHistory: entry }
   }
 
-  private historySourceName(sourceId?: string, savedName?: string, historyName?: string): string {
-    if (!sourceId) return ''
-    const name = savedName?.trim() ?? ''
-    const fallback = historyName?.trim() ?? ''
-    return sourceDisplayName(sourceId, name && name !== sourceId ? name : fallback === sourceId ? '' : fallback)
-  }
-
-  private libraryHistoryItem(item: LibraryItem, history?: SourceReadHistoryEntry): HistoryItem {
+  private libraryHistoryItem(item: LibraryItem, names: HistorySourceNames, savedName?: string,
+    history?: SourceReadHistoryEntry): HistoryItem {
     return {
       id: item.id,
       comicId: item.comicId,
       title: item.title,
       coverUri: item.coverUri || history?.coverUri,
       sourceRuntimeId: item.sourceRuntimeId,
-      sourceName: this.historySourceName(item.sourceRuntimeId,
-        this.libraryStore.getComicSummary(item.comicId)?.sourceMetadata?.sourceName,
+      sourceName: names.resolve(item.sourceRuntimeId, savedName,
         history?.sourceId === item.sourceRuntimeId ? history?.sourceName : undefined),
       sourceMangaUrl: item.sourcePath,
       sourceImageId: item.sourceImageId,
@@ -395,14 +418,18 @@ export struct HistoryPage {
     }
   }
 
-  private sourceHistoryItem(entry: SourceReadHistoryEntry, progress: ReadingProgress): HistoryItem {
+  private sourceHistoryItem(store: ReaderSessionStore, saved: SourceReadHistoryEntry, progress: ReadingProgress,
+    names: HistorySourceNames): HistoryItem {
+    // Both reader APIs returned a copy. Only a stale chapter needs the
+    // resume reconciliation that also drops an obsolete chapter title.
+    const entry = saved.chapterId === progress.chapterId ? saved : store.getSourceHistoryForResume(saved.comicId) ?? saved
     return {
       id: `source-history:${entry.comicId}`,
       comicId: entry.comicId,
       title: entry.title,
       coverUri: entry.coverUri,
       sourceRuntimeId: entry.sourceId,
-      sourceName: this.historySourceName(entry.sourceId, entry.sourceName),
+      sourceName: names.resolve(entry.sourceId, entry.sourceName),
       sourceMangaUrl: entry.mangaUrl,
       sourceImageId: entry.mangaId,
       chapterCount: 1,
