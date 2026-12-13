@@ -1221,6 +1221,18 @@ test('a large reading draft still detects changes to child rows, queue order and
         db.rollBack()
       }
     }
+    // Restoring an older journal may drop a whole run of new chapters.
+    // Keep the local chapter outside that run, including across a retry.
+    const localAfterEdit = plain(reader.readSyncEdits(scope).chapters)
+    const onlyLocal = { ...pages.before, chapters: [] }
+    env.failNextCommit()
+    assert.throws(() => reader.writeSyncEdits(selected, onlyLocal), /interrupted write/)
+    assert.equal(pages.current(), true)
+    reader.writeSyncEdits(selected, onlyLocal)
+    assert.deepEqual(plain(reader.readSyncEdits(selected).chapters), [])
+    assert.deepEqual(plain(reader.readSyncEdits(scope).chapters), localAfterEdit)
+    reader.writeSyncEdits(selected, pages.before)
+    assert.equal(pages.current(), true)
   } finally {
     env.close()
   }

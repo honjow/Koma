@@ -771,15 +771,27 @@ export class ReaderRdbStorage {
         const source = history.get(work.comicId)
         if (source === undefined) readerSourceHistory.remove(this.store, [work.comicId])
         else readerSourceHistory.put(this.store, source, sharedHistory(source))
-        for (const chapterId of work.chapterIds) {
-          const chapter = chapters.get(work.comicId)?.get(chapterId)
-          if (chapter === undefined) {
-            this.putSelectedChapters(pending, share)
-            pending.length = 0
-            readerChapterStates.remove(this.store, [work.comicId, chapterId])
-          } else {
+        // Preserve the order between deletes and inserts. Reusing a freed
+        // rowid affects the merged journal order during crash recovery.
+        const selected = chapters.get(work.comicId)
+        const ids = work.chapterIds
+        for (let i = 0; i < ids.length;) {
+          const chapter = selected?.get(ids[i])
+          if (chapter !== undefined) {
             pending.push(chapter)
+            i++
+            continue
           }
+          this.putSelectedChapters(pending, share)
+          pending.length = 0
+          const start = i
+          if (selected === undefined) {
+            i = ids.length
+          } else {
+            i++
+            while (i < ids.length && !selected.has(ids[i])) i++
+          }
+          readerChapterStates.removeSelected(this.store, work.comicId, ids, start, i)
         }
       }
       this.putSelectedChapters(pending, share)

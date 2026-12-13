@@ -295,6 +295,21 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
     return states
   }
 
+  /** Delete only the consecutive missing IDs for one work, from both partitions.
+   * @throws 任一批次失败时由外层阅读事务整体回滚。 */
+  removeSelected(store: relationalStore.RdbStore, comicId: string, ids: string[], start: number, end: number): void {
+    if (end === start + 1) {
+      this.remove(store, [comicId, ids[start]])
+      return
+    }
+    for (let i = start; i < end; i += 200) {
+      const batch = ids.slice(i, Math.min(end, i + 200))
+      const filter = 'chapter_id IN (' + batch.map((): string => '?').join(', ') + ')'
+      this.shared.removeByColumn(store, 'comic_id', comicId, filter, batch)
+      this.local.removeByColumn(store, 'comic_id', comicId, filter, batch)
+    }
+  }
+
   /** History may have been removed after a chapter reached the shared
    * table. Only an exact pair still in that table inherits its scope.
    * @throws 读取不完整时禁止把共享记录误存到本机表。 */
