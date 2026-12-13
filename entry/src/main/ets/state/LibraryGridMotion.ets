@@ -184,6 +184,7 @@ class LayoutStep {
   parts: Map<string, LayoutPose> = new Map()
   density?: string
   fromCover: boolean = false
+  shadeHeight: number = 0
 }
 
 @ObservedV2
@@ -344,6 +345,10 @@ function cardStep(step: LayoutStep, from: LayoutItem, to: LayoutItem): void {
     }
   }
   step.fromCover = from.caption?.onCover === true
+  if (step.fromCover && !to.caption?.onCover && source) {
+    const shade = from.parts.get('scrim')
+    if (shade) step.shadeHeight = 100 * shade.height / source.height
+  }
   to.parts.forEach((end: LayoutBox, part: string): void => {
     const start = from.parts.get(part)
     let scale = 1
@@ -522,6 +527,10 @@ export class LibraryGridMotion {
 
   movingCard(id: string): boolean {
     return this.cardSequence?.cards.has(id) === true
+  }
+
+  leavingShadeHeight(id: string): number {
+    return this.cardSequence?.cards.get(id)?.shadeHeight ?? 0
   }
 
   captionOnCover(id: string, target: boolean): boolean {

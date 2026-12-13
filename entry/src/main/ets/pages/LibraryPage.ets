@@ -25,6 +25,7 @@ import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import {
   COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo, COVER_SUBTITLE_FONT_SIZE, COVER_TITLE_FONT_SIZE,
+  leavingCaptionShade,
 } from '../components/ComicCoverCard'
 import { PullRefresh, PullRefreshController } from '../components/PullRefresh'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
@@ -4073,6 +4074,8 @@ export struct LibraryPage {
               .fontSize(ThemeConstants.FONT_SIZE_H2)
               .fontColor([ThemeConstants.TEXT_TERTIARY])
           }
+          leavingCaptionShade({ height: this.gridMotion.leavingShadeHeight(this.rowLayoutId(row, pane)),
+            visible: this.gridMotion.captionOnCover(this.rowLayoutId(row, pane), false) })
         }
         .width('100%').height('100%')
         .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'image'))
@@ -4184,7 +4187,8 @@ export struct LibraryPage {
             .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'chapters'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .fontColor(this.gridMotion.captionOnCover(this.rowLayoutId(row, pane), false) ?
+              '#D9FFFFFF' : ThemeConstants.TEXT_SECONDARY)
             .maxLines(1)
             .flexShrink(0)
         }

@@ -21,6 +21,36 @@ const COMPACT_COVER_TITLE_SHADOW_OFFSET: number = 1
 const COMPACT_COVER_TITLE_SHADOW_COLOR: ResourceColor = '#99000000'
 const GRID_COVER_TITLE_LINE_HEIGHT: number = 18
 
+@Extend(Column)
+function captionShade() {
+  .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
+  .linearGradient({
+    direction: GradientDirection.Bottom,
+    colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
+  })
+}
+
+interface LeavingCaption {
+  height: number
+  visible: boolean
+}
+
+// White text still needs the old contrast while the new text color takes
+// over. Reuse the previous caption's measured fraction of the same image.
+@Builder
+export function leavingCaptionShade($$: LeavingCaption) {
+  if ($$.height > 0) {
+    Column() {
+      Column().width('100%').height($$.height + '%').captionShade()
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.End)
+    .opacity($$.visible ? 1 : 0)
+    .hitTestBehavior(HitTestMode.None)
+  }
+}
+
 @ComponentV2
 export struct ComicCoverCard {
   @Param transitionCardId: string = ''
@@ -165,11 +195,7 @@ export struct ComicCoverCard {
           .height(LayoutPolicy.matchParent)
           .id(this.partId('scrim'))
           .attributeModifier(cardLayoutPart(this.layoutMotion, this.layoutCoverId, 'scrim'))
-          .borderRadius({ bottomLeft: ThemeConstants.RADIUS_COVER, bottomRight: ThemeConstants.RADIUS_COVER })
-          .linearGradient({
-            direction: GradientDirection.Bottom,
-            colors: [[Color.Transparent, 0], [COVER_TITLE_SCRIM, 1]],
-          })
+          .captionShade()
         Column({ space: ThemeConstants.SPACE_XS }) {
           Text(this.displayTitle())
             .id(this.partId('title'))
@@ -239,6 +265,10 @@ export struct ComicCoverCard {
           .width('100%')
           .height('100%')
           .backgroundColor(ThemeConstants.SELECTED_OVERLAY)
+      }
+      if (!this.titleOnCover && this.layoutMotion) {
+        leavingCaptionShade({ height: this.layoutMotion.leavingShadeHeight(this.layoutCoverId),
+          visible: this.useCoverText() })
       }
     }
     .width('100%')
