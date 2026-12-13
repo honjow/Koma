@@ -57,7 +57,11 @@ class OutboxTable<T> extends LocalDataRows<T> {
   constructor(table: string, keys: string[], fields: string[], order: string,
     encode: (record: T) => LocalColumnValue[], decode: (row: relationalStore.ResultSet) => T) {
     super(table, keys, fields, order, encode, decode)
-    this.image = new LocalRowBlocks(table, keys.concat(fields))
+    this.image = new LocalRowBlocks(table, keys.concat(fields), {
+      integers: ['list_order', 'page_index', 'total_pages', 'completed', 'saved_at', 'recent_saved_at',
+        'recent_page_index', 'vector_order', 'sequence', 'action_order', 'edit_order'],
+      nullable: fields.filter((name: string): boolean => name.startsWith('recent_')),
+    })
   }
 }
 

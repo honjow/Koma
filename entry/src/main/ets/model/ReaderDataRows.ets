@@ -277,8 +277,12 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
 
   private imageBlocks(): LocalRowBlocks {
     if (this.blocks === undefined) {
-      this.blocks = new LocalRowBlocks(this.table + '_all', CHAPTER_KEYS.concat(CHAPTER_FIELDS),
-        'storage_order', 'progress_ratio')
+      this.blocks = new LocalRowBlocks(this.table + '_all', CHAPTER_KEYS.concat(CHAPTER_FIELDS), {
+        integers: ['is_read', 'bookmarked', 'updated_at', 'has_position', 'page_index', 'total_pages', 'completed', 'saved_at'],
+        nullable: CHAPTER_FIELDS.filter((name: string): boolean => name !== 'has_position'),
+        ratio: 'progress_ratio',
+        nullTailFrom: 'position_comic_id_override',
+      }, 'storage_order')
     }
     return this.blocks
   }

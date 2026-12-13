@@ -295,6 +295,13 @@ export class LocalDataRows<T> {
   }
 }
 
+interface LocalImageFields {
+  integers: string[]
+  nullable: string[]
+  ratio?: string
+  nullTailFrom?: string
+}
+
 /** Exact transient comparison for a synchronous commit. Include row identity,
  * all decoded fields and storage order. An unsupported value uses the regular
  * reader. Never treat decimal rounding as proof that a saved page is unchanged. */
@@ -302,22 +309,32 @@ export class LocalRowBlocks {
   private readonly select: string
   private readonly grouping: string
 
-  constructor(table: string, columns: string[], order: string = 'rowid', ratio?: string) {
+  constructor(table: string, columns: string[], fields: LocalImageFields, order: string = 'rowid') {
     const valid: string[] = []
     const values: string[] = [order]
     for (const name of columns) {
-      if (name === ratio) {
+      if (name === fields.ratio) {
         const quoted = 'quote(' + name + ')'
         valid.push('(' + name + " IS NULL OR (typeof(" + name + ") = 'real' AND CAST(" + quoted + ' AS REAL) = ' + name + '))')
         values.push(quoted)
       } else {
-        // Bookmarks and read marks often have no position. Skip the type
-        // function on those NULLs without trusting a non-null column's affinity.
-        valid.push(ratio === undefined ?
-          'CASE typeof(' + name + ") WHEN 'real' THEN 0 WHEN 'blob' THEN 0 ELSE 1 END" :
-          '(' + name + " IS NULL OR typeof(" + name + ") NOT IN ('real','blob'))")
+        // Check the actual storage class once. A legacy value of any other
+        // type still goes through the original logical comparison.
+        const kind = fields.integers.includes(name) ? 'integer' : 'text'
+        const type = 'typeof(' + name + ") = '" + kind + "'"
+        valid.push(fields.nullable.includes(name) ? '(' + name + ' IS NULL OR ' + type + ')' : type)
         values.push(name)
       }
+    }
+    const encoded = 'json_array(' + values.join(', ') + ')'
+    const tail = fields.nullTailFrom === undefined ? -1 : columns.indexOf(fields.nullTailFrom)
+    let row = 'CASE WHEN ' + valid.join(' AND ') + ' THEN ' + encoded + ' END'
+    if (tail > 0) {
+      // The short form is unambiguous by length. Do not trust has_position
+      // alone: even an unused non-null field must participate in the proof.
+      row = 'CASE WHEN ' + valid.slice(0, tail).join(' AND ') + ' THEN CASE WHEN coalesce(' +
+        columns.slice(tail).join(', ') + ') IS NULL THEN json_array(' + values.slice(0, tail + 1).join(', ') +
+        ') WHEN ' + valid.slice(tail).join(' AND ') + ' THEN ' + encoded + ' END END'
     }
     // Bound each result window. The merged chapter view can contain both
     // the shared and local row with the same storage_order.
@@ -325,8 +342,7 @@ export class LocalRowBlocks {
     // for an oversized/unsupported row: group_concat skips SQL NULL entirely.
     const group = order + (order === 'rowid' ? ' / 64' : ' / 32')
     this.select = "SELECT '[' || group_concat(CASE WHEN length(CAST(encoded AS BLOB)) <= 8192 THEN encoded " +
-      "ELSE 'null' END) || ']' FROM (SELECT " + group + ' AS block_id, CASE WHEN ' +
-      valid.join(' AND ') + ' THEN json_array(' + values.join(', ') + ') END AS encoded FROM ' + table
+      "ELSE 'null' END) || ']' FROM (SELECT " + group + ' AS block_id, ' + row + ' AS encoded FROM ' + table
     this.grouping = ') GROUP BY block_id ORDER BY block_id'
   }
 
