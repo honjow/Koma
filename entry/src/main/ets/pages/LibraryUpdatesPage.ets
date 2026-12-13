@@ -10,7 +10,7 @@ import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
-import { LibraryChapterSelectionCheck, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
+import { LibraryChapterSelectionCheck, LibraryChapterTargets, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
   cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
@@ -435,31 +435,42 @@ export struct LibraryUpdatesPage {
       else this.selectAll(this.updateList)
       return
     }
-    let selected: ChapterUpdateRow[]
-    const list = this.updateList
+    this.prepareTargets(this.updateList, new LibraryChapterTargets(), this.chrome.action === 'download')
+  }
+
+  private prepareTargets(list: LibraryChapterUpdateList, scan: LibraryChapterTargets, downloading: boolean): void {
+    const deadline = Date.now() + UPDATE_SLICE_MS
+    const keys = UIUtils.getTarget(this.chrome.selectedKeys)
+    let selected: ChapterUpdateRow[] | undefined
     try {
-      selected = list.selectedRows(UIUtils.getTarget(this.chrome.selectedKeys), updateRowKey)
+      do {
+        selected = list.nextSelectedRows(keys, updateRowKey, scan)
+      } while (selected === undefined && Date.now() < deadline)
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
       return
     }
-    if (selected.length === 0) return
-    if (this.chrome.action === 'download') this.confirmTargets(true, selected.filter(canDownloadUpdate))
-    else this.prepareMarkRead(list, selected, 0, [])
+    if (selected === undefined) {
+      this.deferSelectionAction(list, (): void => this.prepareTargets(list, scan, downloading))
+    } else if (selected.length > 0) {
+      this.filterTargets(list, selected, downloading, 0, [])
+    }
   }
 
   // Publish one exact count. Confirmation still rechecks the current catalog
   // and reading state before committing any changes.
-  private prepareMarkRead(list: LibraryChapterUpdateList, selected: ChapterUpdateRow[], offset: number,
-    targets: ChapterUpdateRow[]): void {
+  private filterTargets(list: LibraryChapterUpdateList, selected: ChapterUpdateRow[], downloading: boolean,
+    offset: number, targets: ChapterUpdateRow[]): void {
     const deadline = Date.now() + UPDATE_SLICE_MS
     let next = offset
     try {
       do {
         const batch = selected.slice(next, next + 100)
-        this.readerSessionStore?.prepareUpdateChapterStates(batch)
+        if (!downloading) this.readerSessionStore?.prepareUpdateChapterStates(batch)
         for (const row of batch) {
-          if (!this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)) targets.push(row)
+          if (downloading ? canDownloadUpdate(row) : !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)) {
+            targets.push(row)
+          }
         }
         next += batch.length
       } while (next < selected.length && Date.now() < deadline)
@@ -467,8 +478,8 @@ export struct LibraryUpdatesPage {
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
       return
     }
-    if (next === selected.length) this.confirmTargets(false, targets)
-    else this.deferSelectionAction(list, (): void => this.prepareMarkRead(list, selected, next, targets))
+    if (next === selected.length) this.confirmTargets(downloading, targets)
+    else this.deferSelectionAction(list, (): void => this.filterTargets(list, selected, downloading, next, targets))
   }
 
   private confirmTargets(downloading: boolean, targets: ChapterUpdateRow[]): void {

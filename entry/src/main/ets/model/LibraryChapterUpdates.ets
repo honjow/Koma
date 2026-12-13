@@ -29,6 +29,14 @@ export class LibraryChapterSelectionCheck {
   all: boolean = true
 }
 
+// Owned by one confirmation request. Browsing can keep advancing the
+// list while this scan checks older, potentially repeated discoveries.
+export class LibraryChapterTargets {
+  index: number = 0
+  remaining: number = -1
+  readonly rows: LibraryChapterUpdateRow[] = []
+}
+
 /** A page owns this cursor for one combination of shelf, privacy, records
  * and read state. Browse only as far as needed, without limiting Select All. */
 export class LibraryChapterUpdateList {
@@ -62,12 +70,16 @@ export class LibraryChapterUpdateList {
   /** @throws 查询失败时不越过本批，保留重试位置。 */
   private readNext(): void {
     const batch = this.records.slice(this.offset, this.offset + 100)
+    this.matches.push(...this.resolve(batch))
+    this.offset += batch.length
+  }
+
+  /** @throws 解析失败时不能把本批记录当作已移除。 */
+  private resolve(batch: LibraryChapterUpdate[]): LibraryChapterUpdateRow[] {
     const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles, this.missingBooks)
     if (this.unreadOnly) this.reader?.prepareUpdateChapterStates(rows)
-    const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
+    return this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
       !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows
-    this.matches.push(...accepted)
-    this.offset += batch.length
   }
 
   /** @throws 阅读状态失败时不越过没有准备好的行。 */
@@ -109,32 +121,47 @@ export class LibraryChapterUpdateList {
     return this.matches.slice(0, end)
   }
 
-  // A small selection is normally already in the displayed prefix. Only a
-  // verified snapshot can rule out later copies of a selected chapter. For
-  // older data check the remaining references in order, without fetching
-  // unrelated titles or treating the preview as the whole history.
-  /** @throws 目标读取失败时不以部分结果弹出确认框。 */
+  /** @throws 目标读取失败时不返回部分结果。 */
   selectedRows(keys: Set<string>, keyOf: (record: LibraryChapterUpdate) => string): LibraryChapterUpdateRow[] {
+    const scan = new LibraryChapterTargets()
+    let result = this.nextSelectedRows(keys, keyOf, scan)
+    while (result === undefined) result = this.nextSelectedRows(keys, keyOf, scan)
+    return result
+  }
+
+  // Only a verified snapshot can rule out later copies of a selected
+  // chapter. Scan a bounded prefix or one batch of remaining references.
+  /** @throws 目标读取失败时放弃本次确认，不能使用已收集的部分记录。 */
+  nextSelectedRows(keys: Set<string>, keyOf: (record: LibraryChapterUpdate) => string,
+    scan: LibraryChapterTargets): LibraryChapterUpdateRow[] | undefined {
     if (keys.size === 0) return []
     if (this.eligibleKeys === keys && this.keyOf === keyOf &&
       this.indexedKeys.length === this.matches.length && this.offset === this.records.length) return this.matches.slice()
-    const selected: LibraryChapterUpdateRow[] = []
     const unique = orderedUnique && this.records === cachedUpdates
-    const indexed = this.keyOf === keyOf ? this.indexedKeys.length : 0
-    for (let i = 0; i < this.matches.length; i++) {
-      const row = this.matches[i]
-      if (keys.has(i < indexed ? this.indexedKeys[i] : keyOf(row))) selected.push(row)
-      if (unique && selected.length === keys.size) return selected
+    if (scan.remaining < 0) {
+      const indexed = this.keyOf === keyOf ? this.indexedKeys.length : 0
+      const end = Math.min(this.matches.length, scan.index + 100)
+      for (; scan.index < end; scan.index++) {
+        const i = scan.index
+        const row = this.matches[i]
+        if (keys.has(i < indexed ? this.indexedKeys[i] : keyOf(row))) scan.rows.push(row)
+        if (unique && scan.rows.length === keys.size) return scan.rows
+      }
+      if (scan.index < this.matches.length) return undefined
+      // Freeze the boundary once. Later scrolling must not count the same
+      // discovery both as a newly visible row and as an unresolved reference.
+      scan.remaining = this.offset
+    } else {
+      const end = Math.min(this.records.length, scan.remaining + 100)
+      const selected: LibraryChapterUpdate[] = []
+      for (; scan.remaining < end; scan.remaining++) {
+        const record = this.records[scan.remaining]
+        if (keys.has(keyOf(record))) selected.push(record)
+      }
+      if (selected.length > 0) scan.rows.push(...this.resolve(selected))
+      if (unique && scan.rows.length === keys.size) return scan.rows
     }
-    if (this.offset === this.records.length) return selected
-    const remaining: LibraryChapterUpdate[] = []
-    for (let i = this.offset; i < this.records.length; i++) {
-      const record = this.records[i]
-      if (keys.has(keyOf(record))) remaining.push(record)
-    }
-    if (remaining.length === 0) return selected
-    const tail = new LibraryChapterUpdateList(remaining, this.library, this.reader, this.visible, this.unreadOnly)
-    return selected.concat(tail.take())
+    return scan.remaining === this.records.length ? scan.rows : undefined
   }
 
   // Advance at most one batch, including when scrolling already resolved the
